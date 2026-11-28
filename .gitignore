@@ -35,3 +35,7 @@ qa-artifacts/
 # impeccable: lokale Engine-Binaries und Hook-Einstellungen
 .claude/skills/impeccable/scripts/bin/
 .claude/settings.local.json
+
+# Impeccable lokal halten (eingebunden ueber claude-config/scripts/add-impeccable.ps1)
+.claude/skills/impeccable/
+.claude/agents/impeccable-*.md
