@@ -1,4 +1,4 @@
-import { collectErrors, launchBrowser, pdfInput, revealInPages } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, openDrafts, pdfInput, returnToSelection, revealInPages, saveDraft, togglePages } from './browser-helper.mjs'
 import {
   confirmDefaultExport,
   openProtectedExport,
@@ -122,14 +122,14 @@ try {
   await query('<script>alert(1)</script>', 0)
   assert.equal(await btn('Nächster Treffer').isDisabled(), true)
   await query('Antrag', 2)
-  await btn('Rechteck').click()
+  await chooseTool(p, 'Rechteck')
   const box = await p.locator('.page').first().boundingBox()
   await p.mouse.move(box.x + 60, box.y + 200)
   await p.mouse.down()
   await p.mouse.move(box.x + 160, box.y + 280, { steps: 4 })
   await p.mouse.up()
   await p.locator('.shape-overlay').first().waitFor({ state: 'attached' })
-  await btn('Auswahl').click()
+  await returnToSelection(p)
   await p.setViewportSize({ width: 1280, height: 500 })
   await btn('Nächster Treffer').click()
   await p.waitForFunction(
@@ -193,7 +193,7 @@ try {
   assert.equal(await p.locator('.search-window').count(), 0)
   assert.equal(await p.locator('.search-highlights').count(), 0)
   // Real text-page insertion through the existing page-management UI.
-  await btn('Seiten verwalten').click()
+  await togglePages(p)
   await btn('Seiten einfügen').click()
   await p.getByLabel('Quelle', { exact: true }).selectOption('text')
   await p.locator('.page-insert-dialog textarea').fill('InsertedOnly Antrag')
@@ -213,7 +213,7 @@ try {
     '2',
   )
   await btn('Suche schließen').click()
-  await btn('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   const page = p.locator('.pages .page').nth(2)
   await page.scrollIntoViewIfNeeded()
   const r = await page.boundingBox()
@@ -241,7 +241,7 @@ try {
       document.querySelector('.pages .page[data-page-index="2"] canvas')?.width >
       0,
   )
-  await btn('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   const live = await p
     .locator('.pages .page[data-page-index="2"]')
     .boundingBox()
@@ -255,14 +255,14 @@ try {
   }
   await hitCount(4)
   await btn('Suche schließen').click()
-  await btn('Speichern').click()
+  await saveDraft(p)
   await p.waitForFunction(() =>
     document
       .querySelector('.draft-save-status')
       ?.textContent.includes('Entwurf gespeichert'),
   )
   await p.reload()
-  await p.getByRole('button', { name: /Entwürfe/ }).click()
+  await openDrafts(p)
   await p.locator('.draft-open').first().click()
   await revealInPages(p, '.textbox textarea')
   await btn('Suchen').click()
@@ -410,7 +410,7 @@ try {
   }, Array.from(protectedBytes))
   assert.ok(result.text.includes('Searchable secret fixture'))
   assert.ok(result.fields.includes('Grace'))
-  await btn('Speichern').click()
+  await saveDraft(p)
   await p.waitForFunction(() =>
     document
       .querySelector('.draft-save-status')
@@ -444,7 +444,7 @@ try {
     JSON.stringify(stored.records, null, 2),
   )
   await p.reload()
-  await p.getByRole('button', { name: /Entwürfe/ }).click()
+  await openDrafts(p)
   await p.locator('.draft-open').first().click()
   await p.getByRole('textbox', { name: 'Name', exact: true }).waitFor()
   assert.equal(
@@ -473,7 +473,7 @@ try {
   await p.waitForFunction(
     () =>
       document.querySelector(
-        '.toolbar-navigation button[title="Im Dokument suchen (Strg/⌘+F)"]',
+        'header.toolbar .bar-search',
       ) === document.activeElement,
     null,
     { timeout: 5000 },
@@ -488,7 +488,7 @@ try {
   await btn('Suchen').click()
   await query('REDACTION-SECRET', 1)
   await btn('Suche schließen').click()
-  await btn('Schwärzen').click()
+  await chooseTool(p, 'Schwärzen')
   const page1 = p.locator('.pages .page').first()
   await page1.scrollIntoViewIfNeeded()
   const rr = await page1.boundingBox()
@@ -503,14 +503,14 @@ try {
   await p.waitForFunction(
     () =>
       !document.querySelector(
-        '.toolbar button[title="Im Dokument suchen (Strg/⌘+F)"]',
+        'header.toolbar .bar-search',
       )?.disabled,
   )
   await btn('Suchen').click()
   await query('REDACTION-SECRET', 0)
   await query('PUBLIC-REMAINS', 1)
   await btn('Suche schließen').click()
-  await btn('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   await page1.scrollIntoViewIfNeeded()
   const rt = await page1.boundingBox()
   await p.mouse.click(rt.x + 60, rt.y + 200)

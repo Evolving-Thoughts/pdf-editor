@@ -1,6 +1,6 @@
 // Optional local real fixture: SOURCE_TEXT_PDF, SOURCE_TEXT_FIND and
 // SOURCE_TEXT_REPLACE. No supplied document or extracted fonts enter the repo.
-import { clickExport, collectErrors, launchBrowser } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -62,9 +62,7 @@ try {
     .locator('.page canvas[data-render-state="ready"]')
     .first()
     .waitFor()
-  await page
-    .getByRole('button', { name: 'Originaltext korrigieren', exact: true })
-    .click()
+  await chooseTool(page, 'Text ändern')
   if (index) await page.getByRole('button', { name: `Seite ${index + 1} anzeigen`, exact: true }).click()
   await page.locator('.source-run-hit').first().waitFor()
   const target = page.locator('.source-run-hit').filter({ hasText: find }).first()

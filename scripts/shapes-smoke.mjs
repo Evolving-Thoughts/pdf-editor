@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { clickExport, collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, openDrafts, pdfInput, returnToSelection } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Real UI/command/export boundaries; isolated browser data, no fixture store injection.
 import assert from 'node:assert/strict'
@@ -22,7 +22,9 @@ async function open(p) {
   await p.waitForFunction(() => document.querySelector('.page canvas')?.width > 0)
 }
 async function draw(p, label, a, b) {
-  await p.getByRole('button', { name: label, exact: true }).click()
+  // A fresh choice starts without a selected shape, as a click on the tool always did.
+  await p.keyboard.press('Escape')
+  await chooseTool(p, label)
   assert.equal(await p.locator('.shape-toolbar').count(), 0)
   const r = await p.locator('.page').first().boundingBox()
   await p.mouse.move(r.x + a[0], r.y + a[1])
@@ -32,7 +34,7 @@ async function draw(p, label, a, b) {
   await p.waitForSelector('.shape-overlay.selected', { state: 'attached' })
   await p.waitForSelector('.shape-toolbar')
   // This legacy suite deliberately tests editing; creation itself now stays active.
-  await p.getByRole('button', { name: 'Auswahl', exact: true }).click()
+  await returnToSelection(p)
 }
 async function geometry(p) {
   return p.locator('.shape-overlay.selected').evaluate((e) => ({
@@ -151,7 +153,7 @@ try {
   // Selected-only toolbar, no creation state leaking.
   await page.keyboard.press('Escape')
   assert.equal(await page.locator('.shape-toolbar').count(), 0)
-  await page.getByRole('button', { name: 'Ellipse', exact: true }).click()
+  await chooseTool(page, 'Ellipse')
   assert.equal(await page.locator('.shape-toolbar').count(), 0)
   // Escape hides and cancels an unfinished creation, without adding history/state.
   const previewArea = await page.locator('.page').first().boundingBox()
@@ -188,7 +190,7 @@ try {
   assert.equal(Math.round((await geometry(page)).h), 30)
   await draw(page, 'Pfeil', [360, 500], [500, 560])
   assert.equal(await page.locator('.shape-overlay.selected [data-endpoint]').count(), 2)
-  await draw(page, 'Textmarker', [120, 560], [310, 560])
+  await draw(page, 'Markieren', [120, 560], [310, 560])
   assert.equal(await page.locator('.shape-overlay').count(), 5)
   assert.equal(
     await page.locator('.shape-toolbar').getByRole('group', { name: 'Füllung', exact: true }).count(),
@@ -199,7 +201,7 @@ try {
   await page.screenshot({ path: join(artifacts, 'desktop-marker.png') })
   const markerBefore = await geometry(page),
     markerId = await page.locator('.shape-overlay.selected').getAttribute('data-shape-id')
-  await page.getByRole('button', { name: 'Radierer', exact: true }).click()
+  await chooseTool(page, 'Radierer')
   const markerArea = await page.locator('.page').first().boundingBox()
   await page.mouse.click(
     markerArea.x + markerBefore.x + markerBefore.w / 2,
@@ -216,9 +218,9 @@ try {
   // Real auto-save / reopen.
   await page.waitForTimeout(800)
   await page.reload()
-  await page.getByRole('button', { name: /Entwürfe/ }).click()
+  await openDrafts(page)
   await page
-    .getByRole('button', { name: /zweiseitig.pdf/ })
+    .locator('.drafts-menu').getByRole('button', { name: /zweiseitig.pdf/ })
     .first()
     .click()
   await page.waitForSelector('.shape-overlay')
@@ -317,12 +319,12 @@ try {
   await exported.getByRole('button', { name: 'Füllung: Weiß', exact: true }).click()
   await exported.getByRole('button', { name: 'Kontur: Keine Kontur', exact: true }).click()
   const coverId = await exported.locator('.shape-overlay').getAttribute('data-shape-id')
-  await exported.getByRole('button', { name: 'T Text', exact: true }).click()
+  await chooseTool(exported, 'Ausfüllen')
   const area = await exported.locator('.page').boundingBox()
   await exported.mouse.click(area.x + 110, area.y + 260)
   await exported.locator('.textbox textarea').fill('Neuer Text')
   await exported.locator('.textbox textarea').press('Escape')
-  await exported.getByRole('button', { name: 'Auswahl', exact: true }).click()
+  await returnToSelection(exported)
   await exported.locator(`[data-shape-id="${coverId}"]`).focus()
   await exported.screenshot({ path: join(artifacts, 'correction-layer.png') })
   // Later textbox stays after selected cover in DOM painting order (no selected z-index).
@@ -337,7 +339,7 @@ try {
     }),
     true,
   )
-  await draw(exported, 'Textmarker', [100, 330], [300, 330])
+  await draw(exported, 'Markieren', [100, 330], [300, 330])
   const markerR = await geometry(exported)
   const download2 = exported.waitForEvent('download')
   await clickExport(exported); await confirmDefaultExport(exported)
@@ -376,7 +378,7 @@ try {
   })
   collectErrors(mobile, errors)
   await open(mobile)
-  await mobile.getByRole('button', { name: 'Rechteck', exact: true }).click()
+  await chooseTool(mobile, 'Rechteck')
   const mobilePage = await mobile.locator('.page').first().boundingBox(),
     session = await mobile.context().newCDPSession(mobile)
   // At 390×900 the wrapped toolbar + save status leave only a narrow strip

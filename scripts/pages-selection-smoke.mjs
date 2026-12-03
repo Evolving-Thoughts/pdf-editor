@@ -1,4 +1,4 @@
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { collectErrors, launchBrowser, openDrafts, pdfInput, saveDraft, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Approved sidebar: independently scrollable list + checkbox/Shift/Ctrl selection.
 import { PDFDocument, StandardFonts } from 'pdf-lib'
@@ -40,7 +40,7 @@ try {
   await p.goto(process.env.SMOKE_URL ?? 'http://localhost:5207')
   await pdfInput(p).setInputFiles({ name: 'many.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) })
   await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
-  await btn('Seiten verwalten').click(); await ready(); assert.equal(await p.locator('.page-manager-row').count(), 32)
+  await togglePages(p); await ready(); assert.equal(await p.locator('.page-manager-row').count(), 32)
   // T14 sidebar A: all nine actions remain; at least half the panel is list.
   for (const viewport of [
     { width: 1440, height: 960 },
@@ -140,9 +140,9 @@ try {
   assert.equal(await btn('Exportieren').isDisabled(), true); assert.equal(await btn('Alle auswählen').isDisabled(), true)
   await btn('Rückgängig').click(); await ready(); assert.equal((await checked()).length, 32)
   output = await download('Exportieren', 'before-save.pdf'); const rotations = output.getPages().map(page => page.getRotation().angle)
-  await btn('Speichern').click(); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
-  await p.reload(); await p.getByRole('button', { name: /Entwürfe/ }).click(); await p.locator('.draft-open').first().click(); await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
-  await btn('Seiten verwalten').click(); await ready(); output = await download('Exportieren', 'restored.pdf')
+  await saveDraft(p); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
+  await p.reload(); await openDrafts(p); await p.locator('.draft-open').first().click(); await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
+  await togglePages(p); await ready(); output = await download('Exportieren', 'restored.pdf')
   assert.deepEqual(output.getPages().map(page => page.getRotation().angle), rotations); assert.equal(output.getForm().getTextField('shared').getText(), 'Ada')
   assert.deepEqual(errors, [])
   console.log('PASS 32-page PDF: independent desktop/mobile list scroll; Shift/Ctrl/Meta/checkbox selection, inclusive ranges/current order, keyboard; atomic rotate/delete undo/redo; confirmation/Escape/empty; multi-extraction with real text and edited native widgets parsed by PDF.js; durable drafts; no page errors.')

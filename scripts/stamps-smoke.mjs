@@ -1,5 +1,5 @@
 // T23: stamps through the picker, as editable image overlays, with date stability.
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, openPicker, pageReady, pdfInput, saveDraft } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
@@ -21,16 +21,16 @@ await page.goto(process.env.SMOKE_URL ?? 'http://localhost:5199')
 await pdfInput(page).setInputFiles({ name: 'stempel.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await source()) })
 await pageReady(page)
 
-const openPicker = () => page.getByRole('button', { name: 'Stempel auswählen', exact: true }).click()
+const openStamps = () => openPicker(page, 'Stempel')
 const pick = async name => {
-  await openPicker()
+  await openStamps()
   await page.getByRole('button', { name, exact: true }).click()
 }
 const pageAt = index => page.locator(`.page[data-page-index="${index}"]`)
 const overlays = () => page.locator('.image-overlay')
 const pictures = () => page.evaluate(() => [...document.querySelectorAll('.image-overlay img')].map(img => img.src))
 
-await openPicker()
+await openStamps()
 assert.match(await page.locator('.stamp-popover').textContent(), /keine digitale Signatur/)
 await page.keyboard.press('Escape')
 
@@ -66,7 +66,7 @@ await page.getByRole('button', { name: 'Rückgängig', exact: true }).click()
 assert.equal(await overlays().count(), 3)
 
 // The chosen date is drawn into the picture, so it is the same after a reload.
-await openPicker()
+await openStamps()
 await page.getByLabel('Datum für Datumsstempel').fill('2024-02-29')
 await page.getByRole('button', { name: 'Stempel ERLEDIGT AM', exact: true }).click()
 await pageAt(0).click({ position: { x: 200, y: 300 } })
@@ -76,22 +76,22 @@ const withDate = await pictures()
 const dated = withDate.at(-1)
 
 // Own stamps stay available after a reload.
-await openPicker()
+await openStamps()
 await page.getByRole('button', { name: 'Eigener Stempel …', exact: true }).click()
 await page.locator('.stamp-form input[type="text"]').fill('Bezahlt')
 await page.locator('.stamp-form').getByRole('button', { name: 'Speichern', exact: true }).click()
 await page.getByRole('button', { name: 'Stempel Bezahlt', exact: true }).waitFor()
 await page.keyboard.press('Escape')
 
-await page.getByRole('button', { name: 'Speichern', exact: true }).click()
+await saveDraft(page)
 await page.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
 await page.reload()
-await page.locator('button:has-text("Entwürfe")').first().click()
-await page.getByRole('button', { name: /stempel\.pdf/ }).first().click()
+await openDrafts(page)
+await draftEntry(page, /stempel\.pdf/).first().click()
 await page.waitForFunction(() => document.querySelectorAll('.image-overlay').length === 4)
 assert.deepEqual((await pictures()).sort(), [...withDate].sort(), 'draft restores the exact pictures')
 assert.ok((await pictures()).includes(dated), 'the date stamp did not change')
-await openPicker()
+await openStamps()
 await page.getByRole('button', { name: 'Stempel Bezahlt', exact: true }).waitFor()
 await page.getByRole('button', { name: 'Stempel Bezahlt löschen', exact: true }).click()
 assert.equal(await page.getByRole('button', { name: 'Stempel Bezahlt', exact: true }).count(), 0)

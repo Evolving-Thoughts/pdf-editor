@@ -1,6 +1,6 @@
 // T17: the export dialog reports risks, locks export until they are confirmed,
 // and leaves document and draft untouched when cancelled.
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
 import { PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -59,7 +59,7 @@ await dialog().getByRole('button', { name: 'Abbrechen', exact: true }).click()
 
 // An unsupported character is shown with text and font; nothing is replaced unasked.
 await open(await (await plain()).save())
-await page.getByRole('button', { name: 'T Text', exact: true }).click()
+await chooseTool(page, 'Ausfüllen')
 await page.locator('.page').click({ position: { x: 100, y: 200 } })
 await page.keyboard.type('Widerstand 5 Ω gemessen')
 await page.keyboard.press('Escape')
@@ -121,7 +121,7 @@ assert.ok(readFileSync(await fallback.path()).length > 0)
 // Extracting asks about the same risks, and a cancel leaves everything as it was.
 await page.reload()
 await open(await signed())
-await page.getByRole('button', { name: 'Seiten verwalten', exact: true }).click()
+await togglePages(page)
 await page.getByRole('button', { name: 'Alle auswählen', exact: true }).click()
 const check = page.getByRole('group', { name: 'Extrahieren bestätigen', exact: true })
 await page.getByRole('button', { name: 'Extrahieren', exact: true }).click()

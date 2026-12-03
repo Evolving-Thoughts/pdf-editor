@@ -1,4 +1,4 @@
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, openDrafts, pageReady, pdfInput, saveDraft } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
@@ -27,7 +27,7 @@ async function load(name = 'source-text.pdf', buffer = input) {
   await pageReady(page)
 }
 async function openPanel() {
-  await page.getByRole('button', { name: 'Originaltext korrigieren', exact: true }).click()
+  await chooseTool(page, 'Text ändern')
   await page.locator('.source-block-outline').first().waitFor()
 }
 async function edit(text) {
@@ -105,7 +105,7 @@ try {
   items = await downloadText(); assert.equal(items.map(item => item.str).join(' '), originalText + ' Following paragraph stays here.')
   await page.getByRole('button', { name: 'Wiederholen', exact: true }).click()
   await pageReady(page)
-  await page.getByRole('button', { name: 'Speichern', exact: true }).click()
+  await saveDraft(page)
   await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
   await openPanel(); await edit('This paragraph has short words.')
   await page.getByRole('button', { name: 'Weiter bearbeiten', exact: true }).click()
@@ -120,7 +120,7 @@ try {
   page.once('dialog', dialog => dialog.accept())
   await load('another-document.pdf')
   assert.equal(await page.locator('.source-correction').count(), 0, 'document switch cancels panel/request')
-  await page.getByRole('button', { name: 'Entwürfe', exact: true }).click()
+  await openDrafts(page)
   await page.locator('.draft-open').filter({ hasText: 'source-text.pdf' }).click()
   await pageReady(page)
   items = await downloadText(); assert.equal(items.map(item => item.str).join(' '), 'This paragraph contains short words. Following paragraph stays here.', 'saved source revision reopens correctly')

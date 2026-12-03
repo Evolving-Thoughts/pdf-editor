@@ -1,10 +1,10 @@
-// T14: observable grouped toolbar, responsive controls, and existing entry points.
+// T21.2: shell bar with tasks, „Mehr“, single keys, page rail, zoom names and responsive controls.
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { collectErrors, launchBrowser } from './browser-helper.mjs'
+import { chooseTool, collectErrors, fileMenu, launchBrowser, openDrafts, openPicker, returnToSelection, togglePages, topBar } from './browser-helper.mjs'
 
 const out = process.env.SMOKE_ARTIFACT_DIR
 if (out) mkdirSync(out, { recursive: true })
@@ -14,174 +14,163 @@ try {
   const errors = []
   collectErrors(page, errors)
   await page.goto(process.env.SMOKE_URL ?? 'http://127.0.0.1:5240')
+  const bar = topBar(page)
+  assert.equal(await bar.getByRole('button', { name: 'PDF öffnen', exact: true }).count(), 1, 'Without a PDF the bar offers opening')
+  assert.equal(await bar.getByRole('button', { name: 'Exportieren', exact: true }).count(), 0, 'Without a PDF there is nothing to export')
   await page
     .locator('input[type=file][accept="application/pdf"]')
-    .setInputFiles(
-      fileURLToPath(
-        new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url),
-      ),
-    )
+    .setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await page.waitForSelector('.page canvas')
-  const primary = page.getByRole('group', {
-    name: 'Datei und Navigation',
-    exact: true,
-  })
-  const tools = page.getByRole('group', {
-    name: 'Bearbeitungswerkzeuge',
-    exact: true,
-  })
-  assert.equal(
-    await primary.count(),
-    1,
-    'File actions and navigation have their own labelled top row',
-  )
-  const expected = {
-    'Einfügen und Auswählen': [
-      'Auswahl',
-      'T Text',
-      'Bild einfügen',
-      'Symbol auswählen',
-    ],
-    Zeichnen: ['Stift', 'Radierer', 'Textmarker'],
-    Formen: ['Rechteck', 'Ellipse', 'Linie', 'Pfeil'],
-    Vertraulich: ['Schwärzen'],
+
+  const tasks = bar.getByRole('group', { name: 'Aufgabe', exact: true })
+  for (const [name, key] of [['Ausfüllen', 'T'], ['Unterschreiben', 'U'], ['Kommentieren', 'K']]) {
+    const button = tasks.getByRole('button', { name, exact: true })
+    assert.equal(await button.count(), 1, `Task in front: ${name}`)
+    assert.equal(await button.getAttribute('aria-keyshortcuts'), key)
   }
-  for (const [name, actions] of Object.entries(expected)) {
-    const group = tools.getByRole('group', { name, exact: true })
-    assert.equal(await group.count(), 1, `Visible tool group: ${name}`)
-    for (const action of actions)
-      assert.equal(
-        await group.getByRole('button', { name: new RegExp(action) }).count(),
-        1,
-      )
+  assert.equal(await bar.getByRole('button', { name: 'Text ändern', exact: true }).getAttribute('aria-keyshortcuts'), 'E')
+  assert.equal(await bar.locator('.toolbar-tools, .toolbar-group-label').count(), 0, 'The old second tool row is gone')
+
+  // „Mehr“ follows the menu pattern and shows every key.
+  const more = bar.getByRole('button', { name: 'Mehr', exact: true })
+  await more.click()
+  const menu = page.getByRole('menu', { name: 'Weitere Werkzeuge' })
+  const items = menu.getByRole('menuitem')
+  const expectedItems = ['Rechteck', 'Ellipse', 'Linie', 'Pfeil', 'Bild einfügen', 'Symbol', 'Stempel', 'Markieren', 'Radierer', 'Schwärzen', 'Tabelle exportieren', 'Text erkennen (OCR)']
+  assert.deepEqual(await items.evaluateAll(list => list.map(item => item.querySelector('.menu-label').textContent)), expectedItems)
+  const keys = await items.evaluateAll(list => list.map(item => [item.getAttribute('aria-keyshortcuts'), item.querySelector('kbd')?.textContent]))
+  for (const [aria, shown] of keys) assert.ok(aria && aria === shown, 'Every entry shows its key')
+  assert.equal(new Set(keys.map(([aria]) => aria)).size, keys.length, 'Keys do not collide')
+  for (const [name, key] of [['Schwärzen', 'S'], ['Rechteck', 'R'], ['Markieren', 'M']])
+    assert.equal(await menu.getByRole('menuitem', { name, exact: true }).getAttribute('aria-keyshortcuts'), key)
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'RechteckR', 'Opening focuses the first entry')
+  await page.keyboard.press('ArrowDown')
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'EllipseO')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Text erkennen (OCR)C', 'Arrows wrap around')
+  await page.keyboard.press('Escape')
+  assert.equal(await menu.count(), 0)
+  assert.equal(await more.evaluate(el => el === document.activeElement), true, 'Escape returns focus to „Mehr“')
+
+  // The last tool from „Mehr“ becomes the fifth button and is remembered per device.
+  await chooseTool(page, 'Rechteck')
+  const recent = bar.getByRole('button', { name: 'Rechteck', exact: true })
+  assert.equal(await recent.getAttribute('aria-pressed'), 'true')
+  await recent.click()
+  assert.equal(await recent.getAttribute('aria-pressed'), 'false', 'Clicking the active tool returns to selection')
+
+  // Single keys, but not while typing.
+  await page.keyboard.press('k')
+  assert.equal(await tasks.getByRole('button', { name: 'Kommentieren', exact: true }).getAttribute('aria-pressed'), 'true')
+  await page.keyboard.press('k')
+  assert.equal(await tasks.getByRole('button', { name: 'Kommentieren', exact: true }).getAttribute('aria-pressed'), 'false', 'The same key returns to selection')
+  await page.keyboard.press('s')
+  assert.equal(await bar.getByRole('button', { name: 'Schwärzen', exact: true }).getAttribute('aria-pressed'), 'true', 'S takes redaction into the bar')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+f')
+  await page.getByRole('textbox', { name: 'Suchtext', exact: true }).fill('tuk')
+  assert.equal(await bar.locator('.bar-tasks [aria-pressed="true"]').count(), 0, 'Letters typed into a field are text, not tools')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Suchen', null, { timeout: 2000 })
+    .catch(() => assert.fail('Closing search returns to the magnifier'))
+
+  // Zoom names, the announced value and fit to width.
+  const zoom = bar.getByRole('group', { name: 'Zoom', exact: true })
+  assert.equal(await zoom.locator('output[aria-live="polite"]').textContent(), '100 %')
+  await zoom.getByRole('button', { name: 'Vergrößern', exact: true }).click()
+  assert.equal(await zoom.locator('output').textContent(), '125 %')
+  await zoom.getByRole('button', { name: 'Verkleinern', exact: true }).click()
+  await zoom.getByRole('button', { name: 'An Breite anpassen', exact: true }).click()
+  const fitted = await page.evaluate(() => {
+    const pages = document.querySelector('.pages'), sheet = pages.querySelector('.page')
+    return { free: pages.clientWidth - sheet.getBoundingClientRect().width, zoom: document.querySelector('.zoom-label').textContent }
+  })
+  assert.ok(fitted.free >= 24 && fitted.free <= 60, `Fit to width fills the document area (${JSON.stringify(fitted)})`)
+
+  // Page rail: every page, the current one marked, a click jumps.
+  const rail = page.getByRole('navigation', { name: 'Seiten', exact: true })
+  assert.equal(await rail.getByRole('button').count(), 2)
+  assert.equal(await rail.getByRole('button', { name: 'Seite 1', exact: true }).getAttribute('aria-current'), 'page')
+  await rail.getByRole('button', { name: 'Seite 2', exact: true }).click()
+  await page.waitForFunction(() => document.querySelector('.rail-page[aria-current="page"]')?.getAttribute('aria-label') === 'Seite 2')
+  const second = await page.evaluate(() => {
+    const pages = document.querySelector('.pages')
+    return pages.querySelector('.page[data-page-index="1"]').getBoundingClientRect().top - pages.getBoundingClientRect().top
+  })
+  assert.ok(Math.abs(second - 12) < 4, 'Rail click brings the page to the top')
+  await page.waitForFunction(() => [...document.querySelectorAll('.rail-sheet canvas')].filter(canvas => canvas.width > 0).length === 2)
+  await zoom.getByRole('button', { name: 'Vergrößern', exact: true }).click()
+  await page.reload()
+  await page
+    .locator('input[type=file][accept="application/pdf"]')
+    .setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
+  await page.waitForSelector('.page canvas')
+  assert.equal(await bar.getByRole('button', { name: 'Schwärzen', exact: true }).count(), 1, 'The fifth button (last used via key) survives a reload')
+
+  // One row at desktop widths.
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 960 })
+    const rows = await bar.evaluate(header => {
+      const boxes = [...header.querySelectorAll('button, output')].filter(el => el.offsetParent && !el.closest('[role="menu"], .drafts-menu, .symbol-popover')).map(el => el.getBoundingClientRect())
+      return { spread: Math.max(...boxes.map(b => b.top + b.height / 2)) - Math.min(...boxes.map(b => b.top + b.height / 2)), height: header.getBoundingClientRect().height }
+    })
+    assert.ok(rows.spread < 2 && rows.height <= 60, `The bar is one row at ${width}px (${JSON.stringify(rows)})`)
   }
-  const primaryBox = await primary.boundingBox(),
-    toolsBox = await tools.boundingBox()
-  assert.ok(
-    primaryBox.y + primaryBox.height <= toolsBox.y,
-    'Tools are below file/navigation actions',
-  )
-  const desktopYs = await tools
-    .getByRole('button')
-    .evaluateAll((buttons) =>
-      buttons.map((button) => button.getBoundingClientRect().y),
-    )
-  assert.ok(
-    Math.max(...desktopYs) - Math.min(...desktopYs) < 2,
-    'Desktop tools occupy one stable second row',
-  )
-  assert.equal(
-    await primary
-      .getByRole('button', { name: 'Exportieren', exact: true })
-      .count(),
-    1,
-  )
-  assert.equal(
-    await primary
-      .getByRole('button', { name: 'Speichern', exact: true })
-      .count(),
-    1,
-  )
-  assert.equal(
-    await primary
-      .getByRole('button', { name: 'Mit Passwort exportieren', exact: false })
-      .count(),
-    0,
-  )
+
   for (const width of [1440, 1280, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: width <= 390 ? 844 : 960 })
-    assert.ok(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-      `No page overflow at ${width}px`,
-    )
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `No page overflow at ${width}px`)
     for (const button of await page.locator('header button').all()) {
       if (!(await button.isVisible())) continue
       const box = await button.boundingBox()
-      assert.ok(
-        box.x >= 0 && box.x + box.width <= width + 1,
-        `Control stays within viewport at ${width}px`,
-      )
-      assert.ok(
-        box.height >= 44,
-        'Main toolbar controls retain 44px touch targets',
-      )
+      assert.ok(box.x >= 0 && box.x + box.width <= width + 1, `Control stays within viewport at ${width}px`)
+      assert.ok(box.height >= 44, 'Main toolbar controls retain 44px touch targets')
     }
-    assert.ok(
-      (await page.locator('.workspace').boundingBox()).height >= 200,
-      `Document remains usable at ${width}px`,
-    )
-    await primary.getByRole('button', { name: /Entwürfe/ }).click()
-    const menu = page.locator('.drafts-menu')
-    await menu.waitFor({ state: 'visible' })
-    const menuBox = await menu.boundingBox()
-    assert.ok(
-      menuBox.x >= 0 && menuBox.x + menuBox.width <= width + 1,
-      `Draft menu stays on screen at ${width}px`,
-    )
-    await primary.getByRole('button', { name: /Entwürfe/ }).click()
-    await tools
-      .getByRole('button', { name: 'Symbol auswählen', exact: true })
-      .click()
+    assert.ok((await page.locator('.workspace').boundingBox()).height >= 200, `Document remains usable at ${width}px`)
+    assert.equal(await rail.isVisible(), width > 640, `Page rail ${width > 640 ? 'shown' : 'hidden'} at ${width}px`)
+    await openDrafts(page)
+    const menuBox = await page.locator('.drafts-menu').boundingBox()
+    assert.ok(menuBox.x >= 0 && menuBox.x + menuBox.width <= width + 1, `Draft menu stays on screen at ${width}px`)
+    await page.keyboard.press('Escape')
+    await bar.getByRole('button', { name: 'Mehr', exact: true }).click()
+    const moreBox = await page.getByRole('menu', { name: 'Weitere Werkzeuge' }).boundingBox()
+    assert.ok(moreBox.x >= 0 && moreBox.x + moreBox.width <= width + 1, `„Mehr“ stays on screen at ${width}px`)
+    await page.keyboard.press('Escape')
+    await openPicker(page, 'Symbol')
     const symbols = page.locator('.symbol-popover')
     await symbols.waitFor({ state: 'visible' })
     const symbolBox = await symbols.boundingBox()
-    assert.ok(
-      symbolBox.x >= 0 && symbolBox.x + symbolBox.width <= width + 1,
-      `Symbol menu stays on screen at ${width}px`,
-    )
+    assert.ok(symbolBox.x >= 0 && symbolBox.x + symbolBox.width <= width + 1, `Symbol menu stays on screen at ${width}px`)
     await symbols.getByRole('button', { name: 'Symbol ✓', exact: true }).click()
-    assert.equal(
-      await tools
-        .getByRole('button', { name: 'Symbol auswählen', exact: true })
-        .getAttribute('aria-pressed'),
-      'true',
-    )
-    await tools.getByRole('button', { name: /Auswahl/, exact: false }).click()
+    assert.equal(await bar.getByRole('button', { name: 'Symbol auswählen', exact: true }).getAttribute('aria-pressed'), 'true')
+    await returnToSelection(page)
+    assert.equal(await bar.getByRole('button', { name: 'Symbol auswählen', exact: true }).getAttribute('aria-pressed'), 'false')
   }
   await page.setViewportSize({ width: 1440, height: 960 })
   await page.keyboard.press('Control+f')
   await page.locator('.search-window').waitFor({ state: 'visible' })
   await page.keyboard.press('Escape')
-  await primary
-    .getByRole('button', { name: 'Seiten verwalten', exact: true })
-    .click()
-  assert.equal(
-    await tools.count(),
-    0,
-    'Editing tools are hidden in page manager as before',
-  )
-  assert.equal(
-    await primary.getByRole('button', { name: '+', exact: true }).count(),
-    0,
-    'Editor zoom stays hidden in page manager',
-  )
-  await primary
-    .getByRole('button', { name: 'Zur Dokumentbearbeitung', exact: true })
-    .click()
-  assert.equal(await tools.count(), 1, 'Returning restores all editing tools')
-  await primary
-    .getByRole('button', { name: 'Exportieren', exact: true })
-    .click()
+  await togglePages(page)
+  assert.equal(await tasks.count(), 0, 'Editing tools are hidden in page manager as before')
+  assert.equal(await bar.getByRole('button', { name: 'Vergrößern', exact: true }).count(), 0, 'Editor zoom stays hidden in page manager')
+  assert.equal(await rail.count(), 0, 'The page manager brings its own page list')
+  await bar.getByRole('button', { name: 'Zur Dokumentbearbeitung', exact: true }).click()
+  assert.equal(await tasks.count(), 1, 'Returning restores all editing tools')
+  await fileMenu(page, 'Dokumentinfo …')
+  await page.getByRole('dialog', { name: 'Dokumentinfo', exact: true }).waitFor()
+  await page.keyboard.press('t')
+  assert.equal(await tasks.getByRole('button', { name: 'Ausfüllen', exact: true }).getAttribute('aria-pressed'), 'false', 'Keys stay with an open dialog')
+  await page.getByRole('dialog', { name: 'Dokumentinfo', exact: true }).getByRole('button', { name: 'Abbrechen', exact: true }).click()
+  await bar.locator('.bar-file').click()
+  assert.equal(await page.getByRole('menu', { name: 'Datei' }).getByRole('menuitem', { name: 'Speichern', exact: true }).count(), 1)
+  await page.keyboard.press('Escape')
+  assert.equal(await bar.getByRole('button', { name: 'Mit Passwort exportieren', exact: false }).count(), 0)
+  await bar.getByRole('button', { name: 'Exportieren', exact: true }).click()
   await page.locator('.export-dialog').waitFor({ state: 'visible' })
-  assert.equal(
-    await page
-      .getByRole('radio', { name: /Bilddaten komprimieren/ })
-      .isChecked(),
-    false,
-  )
-  assert.equal(
-    await page
-      .getByRole('checkbox', { name: /Mit Passwort schützen/ })
-      .isChecked(),
-    false,
-  )
-  assert.equal(
-    await page.locator('header').getAttribute('inert'),
-    '',
-    'Toolbar stays inert during export',
-  )
+  assert.equal(await page.getByRole('radio', { name: /Bilddaten komprimieren/ }).isChecked(), false)
+  assert.equal(await page.getByRole('checkbox', { name: /Mit Passwort schützen/ }).isChecked(), false)
+  assert.equal(await page.locator('header').getAttribute('inert'), '', 'Toolbar stays inert during export')
   await page.getByRole('button', { name: 'Abbrechen', exact: true }).click()
   if (out) {
     await page.emulateMedia({ colorScheme: 'dark' })
@@ -191,7 +180,7 @@ try {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.screenshot({ path: join(out, 'editor-mobile.png') })
   }
-  // The native-field switch moved into the footer, but still controls the same layer.
+  // The native-field switch lives in the footer, but still controls the same layer.
   const formDoc = await PDFDocument.create()
   const sheet = formDoc.addPage([600, 800])
   const field = formDoc.getForm().createTextField('Name')
@@ -199,42 +188,23 @@ try {
   field.addToPage(sheet, { x: 40, y: 690, width: 250, height: 28 })
   await page
     .locator('input[type=file][accept="application/pdf"]')
-    .setInputFiles({
-      name: 'layout-form.pdf',
-      mimeType: 'application/pdf',
-      buffer: Buffer.from(await formDoc.save()),
-    })
-  const toggle = page
-    .locator('.drawing-footer')
-    .getByRole('checkbox', { name: 'Felder hervorheben', exact: true })
+    .setInputFiles({ name: 'layout-form.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await formDoc.save()) })
+  const toggle = page.locator('.drawing-footer').getByRole('checkbox', { name: 'Felder hervorheben', exact: true })
   await toggle.waitFor({ state: 'visible' })
   await toggle.uncheck()
   assert.equal(await page.locator('.native-form-layer.highlighted').count(), 0)
   await toggle.check()
   assert.equal(await page.locator('.native-form-layer.highlighted').count(), 1)
-  assert.equal(
-    await page
-      .locator('.pages')
-      .getByRole('textbox', { name: 'Name', exact: true })
-      .inputValue(),
-    'Ada',
-  )
+  assert.equal(await page.locator('.pages').getByRole('textbox', { name: 'Name', exact: true }).inputValue(), 'Ada')
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
-    assert.ok(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-      `Native footer stays within ${width}px`,
-    )
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Native footer stays within ${width}px`)
     assert.ok((await page.locator('.workspace').boundingBox()).height >= 200)
     const footer = await page.locator('.drawing-footer').boundingBox()
     assert.ok(footer.y + footer.height <= 845)
   }
   assert.deepEqual(errors, [], 'No runtime errors')
-  console.log(
-    'PASS T14 grouped toolbar, desktop row, six widths, touch targets, popovers, search/page/export entry points',
-  )
+  console.log('PASS T21.2 shell bar: tasks, „Mehr“ menu with keys, fifth button, single keys, zoom, page rail, one row at 1280, six widths, touch targets')
 } finally {
   await browser.close()
 }

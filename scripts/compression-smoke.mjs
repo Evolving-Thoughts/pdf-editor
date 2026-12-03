@@ -1,4 +1,4 @@
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, pdfInput, saveDraft } from './browser-helper.mjs'
 // T12 approved A: real image optimization, preservation and combined encryption.
 import { PDFDocument, PDFRawStream, PDFName, PDFNumber } from 'pdf-lib'
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync } from 'node:fs'
@@ -48,7 +48,7 @@ async function prepare() {
     .waitFor({ timeout: 60000 })
 }
 async function draft() {
-  await btn('Speichern').click()
+  await saveDraft(p)
   await p.waitForFunction(() =>
     document
       .querySelector('.draft-save-status')
@@ -279,7 +279,7 @@ try {
   await initial()
   await p.keyboard.press('Escape')
   // Redaction + replacement: optimize only sanitized export pixels, never source.
-  await btn('Schwärzen').click()
+  await chooseTool(p, 'Schwärzen')
   const page = p.locator('.pages .page').first()
   await page.scrollIntoViewIfNeeded()
   const r = await page.boundingBox()
@@ -294,7 +294,7 @@ try {
   await p
     .getByRole('textbox', { name: 'Public', exact: true })
     .waitFor({ timeout: 60000 })
-  await btn('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   const rr = await p.locator('.pages .page').first().boundingBox()
   await p.mouse.click(rr.x + 45, rr.y + 400)
   await p.locator('.textbox textarea').fill('REPLACEMENT-VISIBLE')

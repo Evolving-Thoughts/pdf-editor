@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { chromiumPath, collectErrors, pdfInput } from './browser-helper.mjs'
+import { chooseTool, chromiumPath, collectErrors, openDrafts, openPicker, pdfInput, topBar } from './browser-helper.mjs'
 // Dev-server smoke test: exercises the full textbox interaction flow in a
 // real browser. Usage:
 //   npm run dev -- --port 5199 --strictPort
@@ -25,7 +25,7 @@ await pdfInput(page).setInputFiles(fileURLToPath(new URL('../tests/fixtures/zwei
 await page.waitForSelector('canvas')
 
 // 0. Empty-box cleanup: create with text tool, Escape without typing -> removed
-await page.getByRole('button', { name: 'T Text', exact: true }).click()
+await chooseTool(page, 'Ausfüllen')
 await page.locator('.page').first().click({ position: { x: 500, y: 500 } })
 check('Leere Box nach Erstellen vorhanden', (await page.locator('.textbox').count()) === 1)
 await page.keyboard.press('Escape')
@@ -45,7 +45,7 @@ await page.keyboard.press('Escape')
 check('Leere Box nach Auswahl + Esc entfernt', (await page.locator('.textbox').count()) === 0)
 
 // 1. Create a textbox with the text tool
-await page.getByRole('button', { name: 'T Text', exact: true }).click()
+await chooseTool(page, 'Ausfüllen')
 await page.locator('.page').first().click({ position: { x: 200, y: 300 } })
 await page.keyboard.type('Hallo Welt')
 await page.keyboard.press('Escape')
@@ -177,10 +177,10 @@ check('Redo stellt Nudges wieder her', Math.round(redone.x - before.x) === -1)
 
 // 14. Escape switches to the select tool
 await page.keyboard.press('Escape')
-check('Esc → Auswahl-Tool aktiv', await page.getByRole('button', { name: /Auswahl/ }).getAttribute('aria-pressed') === 'true')
+check('Esc → Auswahl-Tool aktiv', (await topBar(page).locator('.bar-tasks [aria-pressed="true"]').count()) === 0)
 
 // 14b. Symbols are a separate placement tool, not textbox formatting
-await page.getByRole('button', { name: 'Symbol auswählen' }).click()
+await openPicker(page, 'Symbol')
 const symbolPalette = page.locator('.toolbar .symbol-popover')
 check('Symbol-Palette in der Haupt-Toolbar (16 Symbole)', (await symbolPalette.locator('button').count()) === 16)
 await symbolPalette.getByRole('button', { name: 'Symbol ✓' }).click()
@@ -191,7 +191,7 @@ check('Symbol als eigene Box platziert', (await page.locator('.textbox').count()
 check('Symbolbox enthält ✓', (await symbolBox.locator('textarea').inputValue()) === '✓')
 check('Symbolbox ist schreibgeschützt', (await symbolBox.locator('textarea').getAttribute('readonly')) !== null)
 await symbolBox.locator('textarea').click({ force: true })
-await page.keyboard.type('abc')
+await page.keyboard.type('123')
 check('Symbol lässt sich nicht mit Text mischen', (await symbolBox.locator('textarea').inputValue()) === '✓')
 check('Symbolbox zeigt keine B/I/U-Buttons', (await symbolBox.locator('button[aria-label="Fett"]').count()) === 0)
 await page.locator('.minibar button[aria-label="Textbox löschen"]').click()
@@ -199,7 +199,7 @@ check('Symbolbox wieder gelöscht', (await page.locator('.textbox').count()) ===
 await page.waitForTimeout(900)
 
 // 15. Draft menu: active draft is listed with useful metadata
-await page.getByRole('button', { name: /Entwürfe/ }).click()
+await openDrafts(page)
 const menu = page.locator('.drafts-menu')
 check('Entwürfe-Menü öffnet', await menu.isVisible())
 check(
@@ -219,7 +219,7 @@ check('Esc schließt Entwürfe-Menü', (await menu.count()) === 0)
 await pdfInput(page).setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
 await page.waitForFunction(() => document.querySelector('canvas') && !document.querySelector('.textbox'))
 check('Neue PDF startet ohne alte Boxen', (await page.locator('.textbox').count()) === 0)
-await page.getByRole('button', { name: 'T Text', exact: true }).click()
+await chooseTool(page, 'Ausfüllen')
 await page.locator('.page').first().click({ position: { x: 220, y: 320 } })
 await page.keyboard.type('Zweiter Entwurf')
 await page.keyboard.press('Escape')
@@ -239,7 +239,7 @@ const draftCount = await page.evaluate(async () => {
   return all.length
 })
 check('Zwei Entwürfe liegen parallel in IndexedDB', draftCount === 2)
-await page.getByRole('button', { name: /Entwürfe/ }).click()
+await openDrafts(page)
 const draftRows = page.locator('.drafts-menu .draft-open')
 check('Menü listet beide Entwürfe', (await draftRows.count()) === 2)
 await draftRows.nth(1).click()
@@ -249,20 +249,22 @@ check('Wechsel lädt ersten Entwurf zurück', (await page.locator('.textbox text
 // 17. Full reload: the chosen draft survives closing/reopening the tab
 await page.waitForTimeout(900) // let the restore-triggered save update the order
 await page.reload()
-await page.getByRole('button', { name: /Entwürfe/ }).click()
+await openDrafts(page)
 check('Entwürfe überleben Reload', (await page.locator('.drafts-menu .draft-open').count()) === 2)
 await page.locator('.drafts-menu .draft-open').first().click()
 await page.waitForSelector('.textbox textarea')
 check('Reload + Öffnen stellt Overlay wieder her', (await page.locator('.textbox textarea').inputValue()) === 'Hallo Welt')
 
 // 18. Delete current and remaining draft from the menu
-await page.getByRole('button', { name: /Entwürfe/ }).click()
+await openDrafts(page)
 const activeDeleteButton = page.getByRole('button', { name: /Entwurf „zweiseitig.pdf“ löschen/ }).first()
 await activeDeleteButton.focus()
 page.once('dialog', (dialog) => void dialog.accept())
 await page.keyboard.press(' ')
 await page.waitForFunction(() => !document.querySelector('canvas'))
 check('Aktiven Entwurf per Leertaste löschen schließt Dokument', (await page.locator('canvas').count()) === 0)
+// Without a document the bar shows the start state, whose own drafts button reopens the list.
+await openDrafts(page)
 check('Ein Entwurf bleibt nach dem Löschen übrig', (await page.locator('.drafts-menu .draft-open').count()) === 1)
 const remainingDeleteButton = page.getByRole('button', { name: /Entwurf „zweiseitig.pdf“ löschen/ }).first()
 await remainingDeleteButton.focus()

@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, openDrafts, pdfInput } from './browser-helper.mjs'
 // Focused regression checks for the labelled top grip, width buttons and
 // document-wide, undoable drawing deletion. Uses a disposable browser context.
 import assert from 'node:assert/strict'
@@ -16,7 +16,7 @@ try {
   await page.goto(process.env.SMOKE_URL ?? 'http://localhost:5201')
   await pdfInput(page).setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await page.waitForSelector('.page canvas')
-  await page.getByRole('button', { name: 'Stift', exact: true }).click()
+  await chooseTool(page, 'Unterschreiben')
   const bar = page.getByRole('group', { name: 'Zeichenoptionen', exact: true })
   const grip = page.getByRole('button', { name: 'Kontextleiste verschieben', exact: true })
   assert.match(await grip.innerText(), /Leiste ziehen/, 'Der ganze obere Griff ist verständlich beschriftet')
@@ -35,8 +35,9 @@ try {
   const gripBox = await grip.boundingBox()
   assert.ok(gripBox.y + gripBox.height <= colorsBox.y, 'Griff und Optionen sind getrennt')
   assert.ok(gripBox.width > (await bar.boundingBox()).width - 4, 'Die ganze Kopfzeile ist der Griff')
-  assert.equal(await page.getByRole('button', { name: 'Schwarz', exact: true }).getAttribute('aria-pressed'), 'true')
-  assert.equal(await page.getByRole('button', { name: 'Schwarz', exact: true }).locator('svg.color-check').count(), 1, 'Gewählte Farbe zeigt ein Häkchen')
+  // Unterschreiben starts with blue signature ink (T21.2).
+  assert.equal(await page.getByRole('button', { name: 'Blau', exact: true }).getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.getByRole('button', { name: 'Blau', exact: true }).locator('svg.color-check').count(), 1, 'Gewählte Farbe zeigt ein Häkchen')
   const clear = page.getByRole('button', { name: 'Zeichnung löschen', exact: true })
   assert.ok(await clear.isDisabled(), 'Ohne Striche ist Löschen deaktiviert')
 
@@ -66,11 +67,11 @@ try {
   if (artifacts) await page.screenshot({ path: join(artifacts, 'toolbar-desktop.png') })
   await reset.click()
 
-  await page.getByRole('button', { name: /T Text/, exact: true }).click()
+  await chooseTool(page, 'Ausfüllen')
   await page.locator('.page').first().click({ position: { x: 420, y: 500 } })
   await page.keyboard.type('Text bleibt erhalten')
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Stift', exact: true }).click()
+  await chooseTool(page, 'Unterschreiben')
   await page.locator('.pages').evaluate(container => {
     container.scrollTop = container.querySelectorAll('.page')[1].offsetTop - 16
   })
@@ -93,7 +94,7 @@ try {
   assert.equal(await strokes.count(), 0)
   await page.waitForTimeout(900)
   await page.reload()
-  await page.getByRole('button', { name: /Entwürfe/ }).click()
+  await openDrafts(page)
   await page.locator('.draft-open').first().click()
   await page.waitForSelector('.textbox textarea')
   assert.equal(await strokes.count(), 0, 'Gelöschte Zeichnung bleibt nach Auto-Save und Reload gelöscht')
@@ -101,11 +102,11 @@ try {
   assert.ok(await clear.isDisabled())
   console.log('PASS Zeichnung löschen: alle Seiten, Texte/PDF bleiben, ein Undo/Redo, Auto-Save')
 
-  await page.getByRole('button', { name: 'Stift', exact: true }).click()
+  await chooseTool(page, 'Unterschreiben')
   await draw(0, 350)
   assert.equal(await strokes.count(), 1)
   if (artifacts) await page.screenshot({ path: join(artifacts, 'toolbar-home.png') })
-  await page.getByRole('button', { name: 'Radierer', exact: true }).click()
+  await chooseTool(page, 'Radierer')
   const eraserSizes = page.getByRole('group', { name: 'Radierergröße', exact: true })
   assert.equal(await eraserSizes.getByRole('button').count(), 3, 'Radierergröße hat drei Vorschau-Buttons')
   assert.equal(await page.getByRole('combobox', { name: 'Radierergröße', exact: true }).count(), 0)
@@ -137,7 +138,7 @@ try {
   await page.getByRole('button', { name: '32 pt Radierergröße', exact: true }).click()
   if (artifacts) await bar.screenshot({ path: join(artifacts, 'eraser-detail.png') })
   console.log('PASS Radiererbuttons: drei Größen, Tastatur, Vorschau, tatsächliche Radierbreite und Undo')
-  await page.getByRole('button', { name: 'Stift', exact: true }).click()
+  await chooseTool(page, 'Unterschreiben')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(100)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -152,7 +153,7 @@ try {
     assert.ok(box.x >= smallBar.x && box.x + box.width <= smallBar.x + smallBar.width)
   }
   if (artifacts) await page.screenshot({ path: join(artifacts, 'toolbar-mobile.png') })
-  await page.getByRole('button', { name: 'Radierer', exact: true }).click()
+  await chooseTool(page, 'Radierer')
   assert.equal(await page.getByRole('button', { name: '32 pt Radierergröße', exact: true }).getAttribute('aria-pressed'), 'true',
     'Werkzeugwechsel behält die Radierergröße')
   for (const control of await bar.locator('button').all()) {
@@ -163,10 +164,10 @@ try {
   if (artifacts) await page.screenshot({ path: join(artifacts, 'toolbar-mobile-eraser.png') })
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.getByRole('button', { name: 'Stift', exact: true }).click()
+  await chooseTool(page, 'Unterschreiben')
   await reset.click()
   if (artifacts) await page.screenshot({ path: join(artifacts, 'toolbar-dark.png') })
-  await page.getByRole('button', { name: 'Radierer', exact: true }).click()
+  await chooseTool(page, 'Radierer')
   if (artifacts) await bar.screenshot({ path: join(artifacts, 'eraser-dark-detail.png') })
   assert.deepEqual(errors, [], 'Keine Laufzeitfehler')
   console.log('PASS Mobil: kein Overflow, Touchflächen und Radierer')

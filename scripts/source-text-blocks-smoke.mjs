@@ -1,7 +1,7 @@
 // Word-like source: every fragment is its own clipped BT/ET with absolute Tm,
 // one marked-content sequence per paragraph. The paragraph must behave as one
 // automatic block: one click selects it, shortening pulls the period along.
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -42,7 +42,7 @@ try {
   await page.goto(process.env.SMOKE_URL ?? 'http://127.0.0.1:5237')
   await pdfInput(page).setInputFiles({ name: 'word-like.pdf', mimeType: 'application/pdf', buffer: bytes })
   await pageReady(page)
-  await page.getByRole('button', { name: 'Originaltext korrigieren', exact: true }).click()
+  await chooseTool(page, 'Text ändern')
   await page.locator('.source-run-hit').first().waitFor()
   assert.equal(await page.locator('.source-block-outline').count(), 2, 'one outline per paragraph, not per fragment')
   assert.equal(await page.locator('.source-run-hit[tabindex="0"]').count(), 2, 'one keyboard stop per block')

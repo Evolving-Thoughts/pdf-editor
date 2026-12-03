@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { collectErrors, launchBrowser } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, returnToSelection, topBar } from './browser-helper.mjs'
 // Continuous creation uses real pointer input and disposable storage, not mocked store state.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync } from 'node:fs'
@@ -52,7 +52,7 @@ async function snapshot(page) {
     })),
   )
 }
-const tools = ['Rechteck', 'Ellipse', 'Linie', 'Pfeil', 'Textmarker']
+const tools = ['Rechteck', 'Ellipse', 'Linie', 'Pfeil', 'Markieren']
 try {
   for (const [touch, viewport] of [
     [false, { width: 1280, height: 1000 }],
@@ -71,12 +71,12 @@ try {
     for (const label of tools) {
       console.log('Checking', touch ? 'touch' : 'mouse', label)
       // No toolbar during an empty creation selection. A completed selection does expose options.
-      await page.getByRole('button', { name: label, exact: true }).click()
+      await chooseTool(page, label)
       assert.equal(await page.locator('.shape-toolbar').count(), 0)
       const count = await page.locator('.shape-overlay').count()
       await draw(page, [100, 60], [260, 130], touch)
       assert.equal(
-        await page.getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed'),
+        await topBar(page).getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed'),
         'true',
         `${label} stays active`,
       )
@@ -96,7 +96,7 @@ try {
       )
       assert.deepEqual((await snapshot(page)).slice(0, -1), first, 'previous source is not moved or replaced')
       assert.equal(
-        await page.getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed'),
+        await topBar(page).getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed'),
         'true',
       )
       await page.waitForSelector('.shape-toolbar')
@@ -126,7 +126,7 @@ try {
       await page.getByRole('button', { name: 'Form frei drehen', exact: true }).focus()
       await page.keyboard.press('ArrowRight')
       assert.equal(
-        await page.getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed'),
+        await topBar(page).getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed'),
         'true',
       )
       assert.equal(await page.locator('.shape-overlay').count(), count + 3)
@@ -136,12 +136,12 @@ try {
       const grip = await page.getByRole('button', { name: 'Form frei drehen', exact: true }).boundingBox()
       await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
       await page.mouse.down()
-      await page.getByRole('button', { name: 'Auswahl', exact: true }).press('Enter')
+      await topBar(page).getByRole('button', { name: label, exact: true }).press('Enter')
       await page.mouse.move(grip.x + grip.width / 2 + 30, grip.y + grip.height / 2 + 20)
       await page.mouse.up()
       assert.deepEqual(await snapshot(page), beforeSwitch)
       // Explicit selection can still move/edit instead of painting another object.
-      await page.getByRole('button', { name: 'Auswahl', exact: true }).click()
+      await returnToSelection(page)
       await page.locator('.shape-overlay').last().focus()
       const original = await snapshot(page)
       await page.keyboard.press('ArrowRight')

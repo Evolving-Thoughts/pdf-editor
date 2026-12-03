@@ -1,4 +1,6 @@
 import type { ShapeKind } from '../core/model'
+import type { IconName } from './Icon'
+
 export type Tool = 'redact' | 'select' | 'text' | 'comment' | 'symbol' | 'stamp' | 'pen' | 'eraser' | ShapeKind
 export const SHAPE_TOOLS: { tool: ShapeKind; label: string; path: string }[] = [
   { tool: 'rect', label: 'Rechteck', path: 'M 4 5 H 20 V 19 H 4 Z' },
@@ -9,3 +11,60 @@ export const SHAPE_TOOLS: { tool: ShapeKind; label: string; path: string }[] = [
 ]
 export const isShapeTool = (tool: Tool): tool is ShapeKind =>
   SHAPE_TOOLS.some((option) => option.tool === tool)
+
+/** The three tasks and „Text ändern“ always stand in the bar. */
+export type TaskId = 'text' | 'pen' | 'comment' | 'sourceText'
+/** Everything else waits in „Mehr“; the last one used gets its own button. */
+export type MoreItemId = 'rect' | 'ellipse' | 'line' | 'arrow' | 'image' | 'symbol' | 'stamp' | 'marker' | 'eraser' | 'redact' | 'table' | 'ocr'
+export type BarCommand = TaskId | MoreItemId
+
+export interface BarItem<Id extends BarCommand> {
+  id: Id
+  label: string
+  /** Single key, shown as `<kbd>` and in `aria-keyshortcuts`. */
+  key: string
+  icon: IconName
+  hint: string
+}
+
+export const TASKS: BarItem<TaskId>[] = [
+  { id: 'text', label: 'Ausfüllen', key: 'T', icon: 'type', hint: 'Text auf die Seite schreiben, zum Beispiel in ein Formularfeld' },
+  { id: 'pen', label: 'Unterschreiben', key: 'U', icon: 'sign', hint: 'Mit dem Stift unterschreiben oder frei zeichnen' },
+  { id: 'comment', label: 'Kommentieren', key: 'K', icon: 'comment', hint: 'Klick auf die Seite setzt eine Notiz' },
+  { id: 'sourceText', label: 'Text ändern', key: 'E', icon: 'retext', hint: 'Vorhandenen Text in derselben Schrift ändern' },
+]
+
+export const MORE_ITEMS: BarItem<MoreItemId>[] = [
+  { id: 'rect', label: 'Rechteck', key: 'R', icon: 'rect', hint: 'Rechteck aufziehen' },
+  { id: 'ellipse', label: 'Ellipse', key: 'O', icon: 'ellipse', hint: 'Ellipse aufziehen' },
+  { id: 'line', label: 'Linie', key: 'L', icon: 'line', hint: 'Linie ziehen' },
+  { id: 'arrow', label: 'Pfeil', key: 'P', icon: 'arrow', hint: 'Pfeil ziehen' },
+  { id: 'image', label: 'Bild einfügen', key: 'B', icon: 'image', hint: 'PNG- oder JPG-Bild einfügen · auch per Drag & Drop' },
+  { id: 'symbol', label: 'Symbol', key: 'Y', icon: 'symbol', hint: 'Häkchen oder anderes Symbol per Klick setzen' },
+  { id: 'stamp', label: 'Stempel', key: 'A', icon: 'stamp', hint: 'Stempel auswählen und per Klick setzen' },
+  { id: 'marker', label: 'Markieren', key: 'M', icon: 'marker', hint: 'Textmarker über Text ziehen' },
+  { id: 'eraser', label: 'Radierer', key: 'D', icon: 'eraser', hint: 'Freihandstriche wegradieren' },
+  { id: 'redact', label: 'Schwärzen', key: 'S', icon: 'redact', hint: 'Bereiche zum Schwärzen vormerken' },
+  { id: 'table', label: 'Tabelle exportieren', key: 'X', icon: 'table', hint: 'Tabelle von einer Seite als XLSX oder ODS speichern' },
+  { id: 'ocr', label: 'Text erkennen (OCR)', key: 'C', icon: 'ocr', hint: 'Text in gescannten Seiten erkennen' },
+]
+
+export const isMoreItem = (value: unknown): value is MoreItemId =>
+  MORE_ITEMS.some(item => item.id === value)
+
+export const barItem = (id: BarCommand): BarItem<BarCommand> =>
+  [...TASKS, ...MORE_ITEMS].find(item => item.id === id)!
+
+/** Commands that switch a placement tool; the rest open a view, dialog or file chooser. */
+export const COMMAND_TOOL: Partial<Record<BarCommand, Tool>> = {
+  text: 'text', pen: 'pen', comment: 'comment', rect: 'rect', ellipse: 'ellipse', line: 'line', arrow: 'arrow',
+  symbol: 'symbol', stamp: 'stamp', marker: 'marker', eraser: 'eraser', redact: 'redact',
+}
+
+export function commandForTool(tool: Tool): BarCommand | null {
+  const entry = Object.entries(COMMAND_TOOL).find(([, value]) => value === tool)
+  return entry ? entry[0] as BarCommand : null
+}
+
+/** Signing reuses the pen: blue ink at a medium width, still changeable in the drawing bar. */
+export const SIGNATURE_INK = { color: '#2455c7', width: 3 }

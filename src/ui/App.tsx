@@ -3,7 +3,11 @@ import type { SourceHistory } from './SourceTextPanel'
 import { ExportDialog } from './ExportDialog'
 import { useDraftPersistence } from './useDraftPersistence'
 import { useExportFlow } from './useExportFlow'
-import { ToolbarTools } from './ToolbarTools'
+import { TopBar, type BarDocument } from './TopBar'
+import type { FileMenuItem } from './FileMenu'
+import { PageRail } from './PageRail'
+import { resolveShortcut } from './shortcuts'
+import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
 import { inspectStructures, type TextIssue } from '../core/pdf/preflight'
 import { setMetadataCommand } from '../core/pdf/metadata'
 import { IncorrectPasswordError } from '../core/pdf/unlockPdf'
@@ -31,10 +35,8 @@ import { importImage } from '../core/images/importImage'
 import { initialImageGeometry } from '../core/images/geometry'
 import type { ShapeStyle } from '../core/shapes'
 import { ShapeToolbar } from './ShapeToolbar'
-import { isShapeTool } from './tools'
-import { zoomIn, zoomOut } from '../core/viewerState'
-import { DraftsMenu } from './DraftsMenu'
-import { DocumentMenu } from './DocumentMenu'
+import { COMMAND_TOOL, commandForTool, isMoreItem, isShapeTool, SIGNATURE_INK, type BarCommand, type MoreItemId } from './tools'
+import { fitWidthZoom, zoomIn, zoomOut } from '../core/viewerState'
 import { DocumentInfoDialog } from './DocumentInfoDialog'
 import { PageLabelsDialog } from './PageLabelsDialog'
 import { OcrDialog } from './OcrDialog'
@@ -91,8 +93,11 @@ export default function App() {
   const [tool, setTool] = useState<Tool>('select')
   const [symbol, setSymbol] = useState('✓')
   const [stamp, setStamp] = useState<ChosenStamp | null>(null)
-  const [strokeColor, setStrokeColor] = useState('#111111')
-  const [strokeWidth, setStrokeWidth] = useState(3)
+  const [strokeColor, setStrokeColor] = useState(SIGNATURE_INK.color)
+  const [strokeWidth, setStrokeWidth] = useState(SIGNATURE_INK.width)
+  const [recentTool, setRecentTool] = useState<MoreItemId | null>(() => loadRecentTool(browserStorage()))
+  const [picker, setPicker] = useState<'symbol' | 'stamp' | null>(null)
+  const [currentPage, setCurrentPage] = useState(0)
   const [shapeStyle,setShapeStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#2455c7',strokeWidth:3})
   const [markerStyle,setMarkerStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#ffe34d',strokeWidth:24})
   const [eraserRadius, setEraserRadius] = useState(8)
@@ -172,6 +177,8 @@ export default function App() {
     textboxClipboard.current = null
     setRedactionFill('black')
     setCropActive(false)
+    setPicker(null)
+    setCurrentPage(0)
   }, [views])
 
   const askPassword = useCallback((fileName: string, problem: string | null) => new Promise<string | null>((resolve) => {
@@ -377,6 +384,85 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [sourceTextOpen, store, selectedId, pageBusy, pageManagerOpen, cropActive, busy, pdf, views, visiblePageIndex])
 
+  const viewLocked = pageBusy || cropActive || redactions.length > 0
+  const commandDisabled = useCallback((command: BarCommand) =>
+    (command === 'sourceText' || command === 'table' || command === 'ocr') && viewLocked, [viewLocked])
+
+  /** One path for bar clicks, „Mehr“ and single keys, so all three behave alike. */
+  const runCommand = useCallback((command: BarCommand, via: 'pointer' | 'key') => {
+    if (!pdf || busy || pageBusy || cropActive || pageManagerOpen || commandDisabled(command)) return
+    if (isMoreItem(command)) {
+      setRecentTool(command)
+      saveRecentTool(browserStorage(), command)
+    }
+    const page = visiblePageIndex()
+    const otherView = sourceTextOpen || tableOpen
+    if (command === 'sourceText') { views.toggleSourceText(page); setSelectedId(null); setTool('select'); setPicker(null); return }
+    if (command === 'table') {
+      if (tableOpen) views.closeMain()
+      else { views.openTable(page); setSelectedId(null); setTool('select') }
+      setPicker(null)
+      return
+    }
+    if (command === 'ocr') { views.openDialog('ocr', page); return }
+    if (otherView) views.closeMain()
+    if (command === 'image') { imageInputRef.current?.click(); return }
+    const next = COMMAND_TOOL[command]!
+    const picks = command === 'symbol' || command === 'stamp'
+    if (!otherView && tool === next && !(picks && via === 'pointer')) { setTool('select'); setPicker(null); return }
+    if (command !== 'text') setSelectedId(null)
+    if (command === 'stamp' && !stamp) { setPicker('stamp'); return }
+    setTool(next)
+    setPicker(picks && via === 'pointer' ? command : null)
+  }, [busy, commandDisabled, cropActive, pageBusy, pageManagerOpen, pdf, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target instanceof HTMLElement ? event.target : null
+      const action = resolveShortcut(event, {
+        documentOpen: !!pdf && !busy,
+        toolsAvailable: !!pdf && !busy && !pageBusy && !cropActive && !pageManagerOpen,
+        typing: !!target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'),
+        blocked: !!target?.closest('dialog, [role="menu"]') || !!document.querySelector('dialog[open]'),
+      })
+      if (!action) return
+      event.preventDefault()
+      if (event.repeat) return
+      if (action.type === 'save') {
+        // Like clicking „Speichern“: leaving the field commits the text being typed, then editing continues.
+        const editing = target?.closest('textarea, input')
+        if (editing instanceof HTMLElement) editing.blur()
+        void onManualSave()
+        if (editing instanceof HTMLElement) requestAnimationFrame(() => { if (editing.isConnected) editing.focus() })
+      } else runCommand(action.command, 'key')
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [busy, cropActive, onManualSave, pageBusy, pageManagerOpen, pdf, runCommand])
+
+  const jumpToPage = useCallback((index: number) => {
+    const scroller = scrollerBox()
+    const page = pageElement(index)
+    if (!scroller || !page) return
+    scroller.scrollTop += page.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 12
+    setCurrentPage(index)
+  }, [pageElement, scrollerBox])
+
+  const scrollFrame = useRef(0)
+  const onPagesScroll = useCallback(() => {
+    cancelAnimationFrame(scrollFrame.current)
+    scrollFrame.current = requestAnimationFrame(() => setCurrentPage(visiblePageIndex()))
+  }, [visiblePageIndex])
+  useEffect(() => () => cancelAnimationFrame(scrollFrame.current), [])
+
+  const fitWidth = useCallback(() => {
+    const scroller = scrollerBox()
+    if (!scroller || !documentPages?.length) return
+    const padding = parseFloat(getComputedStyle(scroller).paddingLeft) + parseFloat(getComputedStyle(scroller).paddingRight)
+    const next = fitWidthZoom(scroller.clientWidth - padding, documentPages.map(page => pageSize(page).width))
+    if (next) setZoom(next)
+  }, [documentPages, scrollerBox])
+
   const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
     if (!stamp) return
     try {
@@ -461,6 +547,48 @@ export default function App() {
     : visibleSave?.status === 'error' ? 'Der Entwurf konnte nicht gespeichert werden. Bitte erneut versuchen.'
     : 'Automatisches Speichern ist aktiv · Entwürfe bleiben unverschlüsselt auf diesem Gerät.'
 
+  const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
+  const pageCount = documentPages?.length ?? pdf?.pageCount ?? 0
+  const fileItems: FileMenuItem[] = [
+    { label: 'PDF öffnen …', onSelect: () => fileInputRef.current?.click() },
+    { label: 'Entwürfe …', onSelect: () => {}, drafts: true },
+    { label: visibleSave?.status === 'saving' ? 'Speichert …' : 'Speichern', onSelect: () => void onManualSave(), disabled: visibleSave?.status === 'saving' },
+    { label: 'Seiten verwalten', checked: pageManagerOpen, disabled: pageBusy || redactions.length > 0,
+      onSelect: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setCropActive(false); setPicker(null) } },
+    { label: 'Dokumentinfo …', disabled: pageManagerOpen || viewLocked, onSelect: () => views.openDialog('info', visiblePageIndex()) },
+    { label: 'Seitenzahlen, Kopf- und Fußzeile …', disabled: pageManagerOpen || viewLocked, onSelect: () => views.openDialog('labels', visiblePageIndex()) },
+  ]
+  const barDocument: BarDocument | null = pdf ? {
+    fileName: pdf.fileName,
+    pageCount,
+    pagesOpen: pageManagerOpen,
+    fileItems,
+    active: sourceTextOpen ? 'sourceText' : tableOpen ? 'table' : commandForTool(tool),
+    recent: recentTool,
+    commandDisabled,
+    onCommand: command => runCommand(command, 'pointer'),
+    onBackToDocument: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setCropActive(false) },
+    backDisabled: pageBusy,
+    picker,
+    onPicker: setPicker,
+    symbol,
+    onSymbol: next => { setSymbol(next); setSelectedId(null); setTool('symbol') },
+    onStamp: chosen => { setSelectedId(null); setStamp(chosen); setTool('stamp') },
+    search: {
+      open: searchOpen, disabled: pageBusy || cropActive,
+      onToggle: () => { views.toggleSearch(visiblePageIndex()); setSelectedId(null) },
+    },
+    zoom: { value: zoom, visible: documentView, onOut: () => setZoom(z => zoomOut(z)), onIn: () => setZoom(z => zoomIn(z)), onFit: fitWidth },
+    history: {
+      undoDisabled: !undoStep || pageBusy || cropActive,
+      redoDisabled: !redoStep || pageBusy || cropActive,
+      onUndo: () => { if (undoStep === 'draft') sourceHistory?.undo(); else if (undoStep === 'document') store.undo() },
+      onRedo: () => { if (redoStep === 'draft') sourceHistory?.redo(); else if (redoStep === 'document') store.redo() },
+    },
+    exportDisabled: pageBusy || cropActive || redactions.length > 0 || !documentPages?.length,
+    onExport: () => setExportDialogOpen(true),
+  } : null
+
   return (
     <div className="app" onDragOverCapture={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy'}}}
       onDropCapture={event=>{
@@ -477,229 +605,40 @@ export default function App() {
       if ((event.target as HTMLElement).closest('.export-dialog')) return
       noteInput()
     }}>
-      <header
-        className="toolbar"
-        inert={
-          exportDialogOpen ||
-          busy
-        }
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/pdf"
-          className="visually-hidden"
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (file) void onOpenFile(file)
-          }}
-        />
-        <input
-          ref={imageInputRef}
-          type="file"
-          accept="image/png,image/jpeg"
-          className="visually-hidden"
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (file) void onImportImage(file)
-          }}
-        />
-        <div
-          className="toolbar-primary"
-          role="group"
-          aria-label="Datei und Navigation"
-        >
-          <div className="toolbar-file-actions">
-            <button type="button" onClick={() => fileInputRef.current?.click()}>
-              PDF öffnen
-            </button>
-            <DraftsMenu
-              drafts={drafts}
-              activeDraftId={activeDraftId}
-              loadingDraftId={loadingDraftId}
-              error={draftsError}
-              onMenuOpen={onDraftsMenuOpen}
-              onOpenDraft={(id) => void onOpenDraft(id)}
-              onDeleteDraft={(id) => void onDeleteDraft(id)}
-              onNewPdf={() => fileInputRef.current?.click()}
-            />
-            {pdf && (
-              <>
-                <button
-                  type="button"
-                  aria-label="Speichern"
-                  title="Aktuellen Entwurf auf diesem Gerät speichern"
-                  disabled={visibleSave?.status === 'saving'}
-                  onClick={() => void onManualSave()}
-                >
-                  <svg
-                    className="tool-icon"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    aria-hidden="true"
-                  >
-                    <path d="M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-8h8v8" />
-                  </svg>
-                  <span className="compact-hide">
-                    {visibleSave?.status === 'saving'
-                      ? 'Speichert …'
-                      : 'Speichern'}
-                  </span>
-                </button>
-                {!pageManagerOpen && <DocumentMenu
-                  disabled={pageBusy || cropActive || redactions.length > 0}
-                  items={[
-                    { label: 'Dokumentinfo …', onSelect: () => views.openDialog('info', visiblePageIndex()) },
-                    { label: 'Seitenzahlen, Kopf- und Fußzeile …', onSelect: () => views.openDialog('labels', visiblePageIndex()) },
-                    { label: 'Text erkennen (OCR) …', onSelect: () => views.openDialog('ocr', visiblePageIndex()) },
-                    { label: 'Tabelle exportieren …', onSelect: () => { views.openTable(visiblePageIndex()); setSelectedId(null); setTool('select') } },
-                  ]}
-                />}
-              </>
-            )}
-          </div>
-          {pdf && (
-            <>
-              <span className="file-info">
-                {pdf.fileName} · {documentPages?.length ?? pdf.pageCount}{' '}
-                {(documentPages?.length ?? pdf.pageCount) === 1
-                  ? 'Seite'
-                  : 'Seiten'}
-              </span>
-              <div className="toolbar-navigation">
-                <button
-                  type="button"
-                  aria-pressed={pageManagerOpen}
-                  disabled={pageBusy || redactions.length > 0}
-                  onClick={() => {
-                    views.togglePages(visiblePageIndex())
-                    setSelectedId(null)
-                    setCropActive(false)
-                  }}
-                >
-                  {pageManagerOpen
-                    ? 'Zur Dokumentbearbeitung'
-                    : 'Seiten verwalten'}
-                </button>
-                <button
-                  ref={searchButtonRef}
-                  type="button"
-                  disabled={pageBusy || cropActive}
-                  aria-pressed={searchOpen}
-                  onClick={() => {
-                    views.toggleSearch(visiblePageIndex())
-                    setSelectedId(null)
-                  }}
-                  title="Im Dokument suchen (Strg/⌘+F)"
-                >
-                  Suchen
-                </button>
-                {!pageManagerOpen && (
-                  <div className="toolbar-zoom">
-                    <button
-                      type="button"
-                      onClick={() => setZoom((z) => zoomOut(z))}
-                    >
-                      −
-                    </button>
-                    <span className="zoom-label">
-                      {Math.round(zoom * 100)} %
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setZoom((z) => zoomIn(z))}
-                    >
-                      +
-                    </button>
-                  </div>
-                )}
-              </div>
-              {!pageManagerOpen && <button aria-label={sourceTextOpen ? undefined : 'Originaltext korrigieren'} title={sourceTextOpen ? 'Textkorrektur schließen und zur normalen Ansicht zurückkehren' : 'Originaltext in derselben Schrift korrigieren'} disabled={pageBusy || cropActive || !!redactions.length} aria-pressed={sourceTextOpen} onClick={() => { views.toggleSourceText(visiblePageIndex()); setSelectedId(null); setTool('select') }}>{sourceTextOpen ? 'Zur Dokumentbearbeitung' : 'Textkorrektur'}</button>}
-              <div
-                className="toolbar-history"
-                role="group"
-                aria-label="Verlauf"
-              >
-                <button
-                  type="button"
-                  aria-label="Rückgängig"
-                  disabled={!undoStep || pageBusy || cropActive}
-                  onClick={() => { if (undoStep === 'draft') sourceHistory?.undo(); else if (undoStep === 'document') store.undo() }}
-                  title="Rückgängig (Strg+Z)"
-                >
-                  <svg
-                    className="tool-icon"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m9 5-5 5 5 5M4 10h9a6 6 0 0 1 0 12" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  aria-label="Wiederholen"
-                  disabled={!redoStep || pageBusy || cropActive}
-                  onClick={() => { if (redoStep === 'draft') sourceHistory?.redo(); else if (redoStep === 'document') store.redo() }}
-                  title="Wiederholen (Strg+Y)"
-                >
-                  <svg
-                    className="tool-icon"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m15 5 5 5-5 5M20 10h-9a6 6 0 0 0 0 12" />
-                  </svg>
-                </button>
-              </div>
-              <button
-                type="button"
-                className="export-button"
-                disabled={
-                  pageBusy ||
-                  cropActive ||
-                  redactions.length > 0 ||
-                  !documentPages?.length
-                }
-                onClick={() => setExportDialogOpen(true)}
-              >
-                Exportieren
-              </button>
-            </>
-          )}
-        </div>
-        {pdf && !pageManagerOpen && !sourceTextOpen && !tableOpen && (
-          <ToolbarTools
-            tool={tool}
-            symbol={symbol}
-            imageInputRef={imageInputRef}
-            onTool={setTool}
-            onClearSelection={() => setSelectedId(null)}
-            onSymbol={setSymbol}
-            onStamp={setStamp}
+      <TopBar inert={exportDialogOpen || busy} document={barDocument} searchButtonRef={searchButtonRef} onOpenPdf={() => fileInputRef.current?.click()}
+        drafts={{
+          drafts, activeDraftId, loadingDraftId, error: draftsError, onMenuOpen: onDraftsMenuOpen,
+          onOpenDraft: id => void onOpenDraft(id), onDeleteDraft: id => void onDeleteDraft(id), onNewPdf: () => fileInputRef.current?.click(),
+        }}
+        inputs={<>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/pdf"
+            className="visually-hidden"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) void onOpenFile(file)
+            }}
           />
-        )}
-      </header>
-      {pdf && <p className="draft-save-status" role={visibleSave?.status === 'error' ? 'alert' : 'status'}>
-        {visibleSave?.status === 'saved' && <Icon name="check" size={16} className="status-icon" />}{saveMessage}
-      </p>}
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/png,image/jpeg"
+            className="visually-hidden"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) void onImportImage(file)
+            }}
+          />
+        </>}
+      />
       {pdf&&!pageManagerOpen&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));setSelectedId(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));setSelectedId(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy}/>}
       {redactionBusy&&<p role="status" className="redaction-notice">Seiten werden sicher gerastert und neu aufgebaut …</p>}
       {pdf&&(redactions.length>0||documentPages?.some(p=>p.redacted))&&<p className="redaction-notice">Originaldatei und lokale Entwürfe können vertrauliche Inhalte enthalten. Nur das geprüfte Export-PDF weitergeben. Gerasterte Seiten sind nicht mehr durchsuchbar; neue Textboxen bleiben echter Text.</p>}
@@ -720,6 +659,9 @@ export default function App() {
         </p>
       )}
       {openingFile && <p role="status" className="hint">PDF wird geöffnet …</p>}
+      <div className="editor-body">
+      {pdf && documentView && !pageBusy && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(currentPage, pageCount - 1)}
+        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={jumpToPage} />}
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}/>}
         {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onCropActive={setCropActive} initialPage={views.viewedPage} onPage={onViewedPage} />}
@@ -740,7 +682,7 @@ export default function App() {
         {pdf && !pageBusy && commentsOpen && <CommentsPanel comments={comments} selectedId={selectedId} store={store}
           pageNumber={(comment: CommentOverlay) => (documentPages?.findIndex(page => page.id === comment.pageId) ?? -1) + 1}
           onJump={jumpToComment} onClose={() => setCommentsOpen(false)} />}
-        <div className="pages">
+        <div className="pages" onScroll={onPagesScroll}>
         {pdf && !pageBusy &&
           (documentPages ?? Array.from({length:pdf.pageCount},(_,index)=>({id:String(index)}))).map((page,index) => (
             <VirtualPage
@@ -783,42 +725,44 @@ export default function App() {
         </div>
         </>}
       </div>
+      </div>
+      {pdf && (
+        <footer className="app-footer">
+          <p className="draft-save-status" role={visibleSave?.status === 'error' ? 'alert' : 'status'}>
+            {visibleSave?.status === 'saved' && <Icon name="check" size={16} className="status-icon" />}{saveMessage}
+          </p>
+          {documentView && !pageBusy && (
+            <div className="drawing-footer" inert={exportDialogOpen || busy}>
+              {nativeWidgets.length > 0 && (
+                <label className="native-highlight-toggle">
+                  <input
+                    type="checkbox"
+                    checked={highlightFields}
+                    onChange={(event) => setHighlightFields(event.target.checked)}
+                  />{' '}
+                  Felder hervorheben
+                </label>
+              )}
+              <button
+                type="button"
+                disabled={!overlays.some((o) => isStroke(o) || isMarker(o))}
+                title="Freihandstriche und Textmarker löschen · Formen, Texte, Bilder und PDF bleiben erhalten"
+                onClick={() => {
+                  if (store.state.overlays.some((o) => isStroke(o) || isMarker(o)))
+                    store.dispatch(clearDrawing(store.state.overlays))
+                }}
+              >
+                Zeichnung löschen
+              </button>
+            </div>
+          )}
+        </footer>
+      )}
       {exportDialogOpen && <ExportDialog onCancel={()=>setExportDialogOpen(false)} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}
       {passwordRequest && <PasswordDialog key={passwordEpoch} request={passwordRequest}/>}
-      {pdf && !pageManagerOpen && !sourceTextOpen && !tableOpen && !pageBusy && (
-        <footer
-          className="drawing-footer"
-          inert={
-            exportDialogOpen ||
-            busy
-          }
-        >
-          {nativeWidgets.length > 0 && (
-            <label className="native-highlight-toggle">
-              <input
-                type="checkbox"
-                checked={highlightFields}
-                onChange={(event) => setHighlightFields(event.target.checked)}
-              />{' '}
-              Felder hervorheben
-            </label>
-          )}
-          <button
-            type="button"
-            disabled={!overlays.some((o) => isStroke(o) || isMarker(o))}
-            title="Freihandstriche und Textmarker löschen · Formen, Texte, Bilder und PDF bleiben erhalten"
-            onClick={() => {
-              if (store.state.overlays.some((o) => isStroke(o) || isMarker(o)))
-                store.dispatch(clearDrawing(store.state.overlays))
-            }}
-          >
-            Zeichnung löschen
-          </button>
-        </footer>
-      )}
     </div>
   )
 }

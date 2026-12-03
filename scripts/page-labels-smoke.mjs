@@ -1,5 +1,5 @@
 // T22: page labels through the dialog, on mixed pages, with undo, draft and export.
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { clickExport, collectErrors, fileMenu, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, StandardFonts, degrees } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
@@ -41,8 +41,7 @@ await pageReady(page)
 
 const dialog = () => page.getByRole('dialog', { name: 'Seitenzahlen, Kopf- und Fußzeile', exact: true })
 const openDialog = async () => {
-  await page.getByRole('button', { name: 'Dokument', exact: true }).click()
-  await page.getByRole('menuitem', { name: /Seitenzahlen/ }).click()
+  await fileMenu(page, 'Seitenzahlen, Kopf- und Fußzeile …')
   await dialog().getByTestId('label-preview').waitFor()
 }
 const apply = name => dialog().getByRole('button', { name, exact: true })
@@ -94,7 +93,7 @@ for (const item of found) {
   assert.equal(item.fromBottom, 28)
 }
 // Reordering afterwards: the numbers follow without applying again.
-await page.getByRole('button', { name: 'Seiten verwalten', exact: true }).click()
+await togglePages(page)
 await page.getByRole('button', { name: 'Seite 3 nach oben', exact: true }).click()
 await page.waitForTimeout(600)
 await page.getByRole('button', { name: 'Zur Dokumentbearbeitung', exact: true }).click()

@@ -1,5 +1,5 @@
 // T21: export runs in its own worker, stops on cancel, and the page stays alive.
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -28,7 +28,7 @@ await pdfInput(page).setInputFiles({ name: 'lang.pdf', mimeType: 'application/pd
 await pageReady(page)
 
 // A heavy rebuild: every page is copied into a new document.
-await page.getByRole('button', { name: 'Seiten verwalten', exact: true }).click()
+await togglePages(page)
 await page.locator('.page-manager-row').nth(1).locator('button').first().waitFor()
 await page.getByRole('button', { name: 'Zur Dokumentbearbeitung', exact: true }).click()
 

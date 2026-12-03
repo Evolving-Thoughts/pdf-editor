@@ -1,0 +1,135 @@
+import type { ReactNode, RefObject } from 'react'
+import { DraftsMenu } from './DraftsMenu'
+import { FileMenu, type DraftsMenuData, type FileMenuItem } from './FileMenu'
+import { Icon } from './Icon'
+import { MoreMenu } from './MoreMenu'
+import { StampPicker, type ChosenStamp } from './StampPicker'
+import { SymbolPicker } from './SymbolPicker'
+import { barItem, isMoreItem, TASKS, type BarCommand, type MoreItemId } from './tools'
+
+export interface BarDocument {
+  fileName: string
+  pageCount: number
+  /** Page management replaces the tools; the bar then offers the way back. */
+  pagesOpen: boolean
+  fileItems: FileMenuItem[]
+  active: BarCommand | null
+  recent: MoreItemId | null
+  commandDisabled: (command: BarCommand) => boolean
+  onCommand: (command: BarCommand) => void
+  onBackToDocument: () => void
+  backDisabled: boolean
+  picker: 'symbol' | 'stamp' | null
+  onPicker: (picker: 'symbol' | 'stamp' | null) => void
+  symbol: string
+  onSymbol: (symbol: string) => void
+  onStamp: (stamp: ChosenStamp) => void
+  search: { open: boolean; disabled: boolean; onToggle: () => void }
+  zoom: { value: number; visible: boolean; onOut: () => void; onIn: () => void; onFit: () => void }
+  history: { undoDisabled: boolean; redoDisabled: boolean; onUndo: () => void; onRedo: () => void }
+  exportDisabled: boolean
+  onExport: () => void
+}
+
+/** The shell bar: file on the left, the tasks in the middle, finding, zoom, history and export on the right. */
+export function TopBar({ inert, inputs, document: doc, drafts, onOpenPdf, searchButtonRef }: {
+  inert: boolean
+  searchButtonRef: RefObject<HTMLButtonElement | null>
+  inputs: ReactNode
+  document: BarDocument | null
+  drafts: DraftsMenuData
+  onOpenPdf: () => void
+}) {
+  return (
+    <header className="toolbar" inert={inert}>
+      {inputs}
+      {doc ? <DocumentBar doc={doc} drafts={drafts} searchButtonRef={searchButtonRef} /> : (
+        <div className="bar-start">
+          <p className="bar-brand"><Icon name="layers" />PDF-Editor</p>
+          <button type="button" className="bar-btn" onClick={onOpenPdf}>PDF öffnen</button>
+          <DraftsMenu {...drafts} />
+        </div>
+      )}
+    </header>
+  )
+}
+
+function DocumentBar({ doc, drafts, searchButtonRef }: { doc: BarDocument; drafts: DraftsMenuData; searchButtonRef: RefObject<HTMLButtonElement | null> }) {
+  const { active, recent, commandDisabled, onCommand } = doc
+  const activeMore = active && isMoreItem(active) ? active : null
+  const taskButton = (id: BarCommand, outlined = false) => {
+    const item = barItem(id)
+    return (
+      <button key={id} type="button" className={`bar-task${outlined ? ' outlined' : ''}`} aria-pressed={active === id}
+        aria-keyshortcuts={item.key} title={`${item.hint} (${item.key})`} disabled={commandDisabled(id)} onClick={() => onCommand(id)}>
+        <Icon name={item.icon} /><span className="bar-label">{item.label}</span><kbd aria-hidden="true">{item.key}</kbd>
+      </button>
+    )
+  }
+  const recentButton = () => {
+    if (!recent) return null
+    if (recent === 'symbol') return <SymbolPicker value={doc.symbol} active={active === 'symbol'} open={doc.picker === 'symbol'}
+      onOpenChange={open => doc.onPicker(open ? 'symbol' : null)} onPick={doc.onSymbol} />
+    if (recent === 'stamp') return <StampPicker active={active === 'stamp'} open={doc.picker === 'stamp'}
+      onOpenChange={open => doc.onPicker(open ? 'stamp' : null)} onPick={doc.onStamp} />
+    const item = barItem(recent)
+    const toggles = recent !== 'image' && recent !== 'ocr'
+    return (
+      <button type="button" className="bar-task bar-recent" aria-pressed={toggles ? active === recent : undefined}
+        aria-keyshortcuts={item.key} title={`${item.label} (${item.key}) · zuletzt aus „Mehr“`} disabled={commandDisabled(recent)}
+        onClick={() => onCommand(recent)}>
+        <Icon name={item.icon} /><span className="bar-label">{item.label}</span>
+      </button>
+    )
+  }
+
+  return (
+    <>
+      <div className="bar-start">
+        <FileMenu fileName={doc.fileName} pageCount={doc.pageCount} items={doc.fileItems} drafts={drafts} />
+      </div>
+      {doc.pagesOpen ? (
+        <div className="bar-tasks">
+          <button type="button" className="bar-task outlined" disabled={doc.backDisabled} onClick={doc.onBackToDocument}>
+            <Icon name="back" /><span>Zur Dokumentbearbeitung</span>
+          </button>
+        </div>
+      ) : (
+        <div className="bar-tasks" role="group" aria-label="Werkzeuge">
+          <div className="bar-seg" role="group" aria-label="Aufgabe">
+            {TASKS.filter(task => task.id !== 'sourceText').map(task => taskButton(task.id))}
+          </div>
+          <span className="bar-sep" aria-hidden="true" />
+          {taskButton('sourceText', true)}
+          <MoreMenu active={activeMore} disabled={id => commandDisabled(id)} onChoose={id => onCommand(id)} />
+          {recentButton()}
+        </div>
+      )}
+      <div className="bar-end">
+        <button ref={searchButtonRef} type="button" className="bar-icon bar-search" aria-label="Suchen" aria-expanded={doc.search.open}
+          aria-keyshortcuts="Control+F" title="Im Dokument suchen (Strg/⌘+F)" disabled={doc.search.disabled} onClick={doc.search.onToggle}>
+          <Icon name="search" />
+        </button>
+        {doc.zoom.visible && <>
+          <span className="bar-sep" aria-hidden="true" />
+          <div className="bar-zoom" role="group" aria-label="Zoom">
+            <button type="button" className="bar-icon narrow" aria-label="Verkleinern" title="Verkleinern" onClick={doc.zoom.onOut}><Icon name="minus" /></button>
+            <output className="zoom-label" aria-live="polite">{Math.round(doc.zoom.value * 100)} %</output>
+            <button type="button" className="bar-icon narrow" aria-label="Vergrößern" title="Vergrößern" onClick={doc.zoom.onIn}><Icon name="plus" /></button>
+            <button type="button" className="bar-fit" aria-label="An Breite anpassen" title="An Breite anpassen" onClick={doc.zoom.onFit}>Breite</button>
+          </div>
+        </>}
+        <span className="bar-sep" aria-hidden="true" />
+        <div className="bar-history" role="group" aria-label="Verlauf">
+        <button type="button" className="bar-icon" aria-label="Rückgängig" title="Rückgängig (Strg+Z)" aria-keyshortcuts="Control+Z"
+          disabled={doc.history.undoDisabled} onClick={doc.history.onUndo}><Icon name="undo" /></button>
+        <button type="button" className="bar-icon" aria-label="Wiederholen" title="Wiederholen (Strg+Y)" aria-keyshortcuts="Control+Y"
+          disabled={doc.history.redoDisabled} onClick={doc.history.onRedo}><Icon name="redo" /></button>
+        </div>
+        <button type="button" className="export-button" disabled={doc.exportDisabled} onClick={doc.onExport}>
+          <Icon name="download" /><span>Exportieren</span>
+        </button>
+      </div>
+    </>
+  )
+}

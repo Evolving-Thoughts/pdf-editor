@@ -1,4 +1,4 @@
-import { collectErrors, launchBrowser } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, openDrafts, saveDraft, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PNG_DATA_URL } from '../tests/imageFixtures.js'
 import { PDFDocument } from 'pdf-lib'
@@ -77,12 +77,12 @@ try {
     .locator('input[accept="application/pdf"]')
     .setInputFiles({ name: 'zweiseitig.pdf', mimeType: 'application/pdf', buffer: fixture })
   await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
-  await button('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   const r = await p.locator('.pages .page').first().boundingBox()
   await p.mouse.click(r.x + 100, r.y + 240)
   await p.locator('.textbox textarea').fill('Drehbarer Korrekturtext')
   await p.locator('.textbox textarea').press('Escape')
-  await button('Seiten verwalten').click()
+  await togglePages(p)
   await settled()
   assert.equal(await p.locator('.page-manager-row').count(), 2)
   // A selected page must not override append-at-end as the fresh dialog default.
@@ -161,15 +161,15 @@ try {
   const all = await download('Exportieren', 'all-pages.pdf')
   assert.equal((await PDFDocument.load(all)).getPageCount(), 6)
   assert((await parsed(all))[0].text.some((x) => x.str === 'Notizen zum Antrag'))
-  await button('Speichern').click()
+  await saveDraft(p)
   await p.waitForFunction(() =>
     document.querySelector('.draft-save-status').textContent.includes('Entwurf gespeichert'),
   )
   await p.reload()
-  await p.getByRole('button', { name: /Entwürfe/ }).click()
+  await openDrafts(p)
   await p.locator('.draft-open').first().click()
   await p.waitForFunction(() => document.querySelector('.file-info')?.textContent.includes('6 Seiten'))
-  await button('Seiten verwalten').click()
+  await togglePages(p)
   await settled()
   assert.equal(await p.locator('.page-manager-row').count(), 6)
   await button('Seite löschen').click(); await button('1 Seite löschen').click()

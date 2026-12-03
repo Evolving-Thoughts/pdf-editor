@@ -33,6 +33,19 @@ const ICONS = {
   select: <path d="M5.5 4l5.2 15 2.3-6.2 6.5-2.4z" />,
   'arrow-up': <path d="M12 19V5M6 11l6-6 6 6" />,
   'arrow-down': <path d="M12 5v14M6 13l6 6 6-6" />,
+  rect: <rect x="4" y="5.5" width="16" height="13" rx="1.5" />,
+  ellipse: <ellipse cx="12" cy="12" rx="8.5" ry="6.5" />,
+  line: <path d="M5 19L19 5" />,
+  arrow: <path d="M5 19L19 5M10 5h9v9" />,
+  marker: <path d="M5.5 14.5l8.5-9 5 5-8.5 9H7zM4 21h9" />,
+  eraser: <path d="M4.5 14.5l9-9 6 6-9 9H8zM9 10l6 6M11.5 20.5H20" />,
+  image: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><circle cx="9" cy="10" r="1.75" /><path d="M20.5 16l-4.5-4.5-8.5 8" /></>,
+  symbol: <><rect x="4" y="4" width="16" height="16" rx="2.5" /><path d="M8 12.5l2.8 2.8L16 9.5" /></>,
+  stamp: <path d="M9.5 4.5h5l-.8 6.5H20v4.5H4V11h6.3zM5.5 19.5h13" />,
+  table: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 9.5h17M3.5 14.5h17M10 9.5v10" /></>,
+  ocr: <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 9h8M12 9v7" />,
+  back: <path d="M10 6l-6 6 6 6M4 12h16" />,
+  'fit-width': <path d="M3.5 5v14M20.5 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3" />,
 } satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof ICONS

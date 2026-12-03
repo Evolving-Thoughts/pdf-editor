@@ -1,0 +1,77 @@
+import { useCallback, useRef, useState } from 'react'
+import { DraftsPopover } from './DraftsMenu'
+import type { DraftSummary } from '../core/persistence/drafts'
+import { Icon } from './Icon'
+import { MenuPopover } from './Menu'
+import { useDismiss } from './useDismiss'
+
+export interface FileMenuItem {
+  label: string
+  onSelect: () => void
+  disabled?: boolean
+  /** Shown as a checked menu item, e.g. while the page view is open. */
+  checked?: boolean
+  /** Opens the drafts list in place instead of running an action. */
+  drafts?: boolean
+}
+
+export interface DraftsMenuData {
+  drafts: DraftSummary[]
+  activeDraftId: string | null
+  loadingDraftId: string | null
+  error: string | null
+  onMenuOpen: () => void
+  onOpenDraft: (id: string) => void
+  onDeleteDraft: (id: string) => void
+  onNewPdf: () => void
+}
+
+const pageCountText = (count: number) => `${count} ${count === 1 ? 'Seite' : 'Seiten'}`
+
+/** File name in the bar; everything about the file as a whole lives behind it. */
+export function FileMenu({ fileName, pageCount, items, drafts }: {
+  fileName: string
+  pageCount: number
+  items: FileMenuItem[]
+  drafts: DraftsMenuData
+}) {
+  const [open, setOpen] = useState<'menu' | 'drafts' | null>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const dismiss = useCallback(() => setOpen(null), [])
+  useDismiss(open !== null, wrapRef, dismiss)
+  const close = (restoreFocus: boolean) => {
+    setOpen(null)
+    if (restoreFocus) buttonRef.current?.focus()
+  }
+  const { onMenuOpen, ...draftList } = drafts
+
+  return (
+    <div className="file-menu" ref={wrapRef}>
+      <button ref={buttonRef} type="button" className="bar-file" aria-haspopup="menu" aria-expanded={open !== null}
+        title={fileName} onClick={() => setOpen(open ? null : 'menu')}
+        onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); setOpen('menu') } }}>
+        <Icon name="file" />
+        <span className="file-info"><span className="file-name">{fileName}</span><span className="visually-hidden"> · {pageCountText(pageCount)}</span></span>
+        <Icon name="chevron-down" size={16} className="bar-chevron" />
+      </button>
+      {open === 'menu' && (
+        <MenuPopover label="Datei" className="file-menu-popover" onClose={close}>
+          {items.map(item => (
+            <button key={item.label} type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              aria-checked={item.checked} disabled={item.disabled}
+              onClick={() => {
+                if (item.drafts) { onMenuOpen(); setOpen('drafts'); return }
+                close(true)
+                item.onSelect()
+              }}>
+              <span>{item.label}</span>
+              {item.checked && <Icon name="check" size={16} />}
+            </button>
+          ))}
+        </MenuPopover>
+      )}
+      {open === 'drafts' && <DraftsPopover {...draftList} onClose={close} />}
+    </div>
+  )
+}

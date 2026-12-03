@@ -10,6 +10,59 @@ export const pdfInput = page => page.locator('input[accept="application/pdf"]')
 export const pageReady = page => page.locator('.page canvas[data-render-state="ready"]').first().waitFor()
 export const clickExport = page => page.getByRole('button', { name: 'Exportieren', exact: true }).click()
 
+/* T21.2 bar: tools, menus and zoom by their current names, so a rename lands here once. */
+export const topBar = page => page.locator('header.toolbar')
+
+/** Makes the named tool active: directly in the bar, else through „Mehr“. Never toggles an active tool off. */
+export async function chooseTool(page, name, action = 'click') {
+  const direct = topBar(page).getByRole('button', { name, exact: true })
+  if (await direct.count() && await direct.isVisible()) {
+    if (await direct.getAttribute('aria-pressed') !== 'true') await direct[action]()
+    return
+  }
+  await topBar(page).getByRole('button', { name: 'Mehr', exact: true })[action]()
+  await page.getByRole('menu', { name: 'Weitere Werkzeuge' }).getByRole('menuitem', { name, exact: true })[action]()
+}
+
+/** Back to the selection tool the way a user would: click the active tool again. */
+export async function returnToSelection(page) {
+  const active = topBar(page).locator('.bar-tasks [aria-pressed="true"]')
+  if (!await active.count()) return
+  // Symbol and stamp buttons open their picker; Esc is their way back.
+  if (await active.first().getAttribute('aria-expanded') !== null) await page.keyboard.press('Escape')
+  else await active.first().click()
+}
+
+/** The drafts list entry for a file, not the file button that carries the same name. */
+export const draftEntry = (page, name) => page.locator('.drafts-menu').getByRole('button', { name })
+
+/** Runs an entry of the file menu (the button carrying the file name). */
+export async function fileMenu(page, name) {
+  await topBar(page).locator('.bar-file').click()
+  await page.getByRole('menu', { name: 'Datei' }).getByRole(name === 'Seiten verwalten' ? 'menuitemcheckbox' : 'menuitem', { name, exact: true }).click()
+}
+
+/** Opens the drafts list: on the start bar directly, with a document through the file menu. */
+export async function openDrafts(page) {
+  const start = topBar(page).getByRole('button', { name: 'Entwürfe', exact: true })
+  if (await start.count()) await start.click()
+  else await fileMenu(page, 'Entwürfe …')
+  await page.locator('.drafts-menu').waitFor()
+}
+
+/** Opens the symbol or stamp picker, through „Mehr“ until it has its own button. */
+export async function openPicker(page, kind) {
+  const trigger = topBar(page).getByRole('button', { name: `${kind} auswählen`, exact: true })
+  if (await trigger.count()) {
+    if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
+  } else await chooseTool(page, kind)
+}
+
+export const saveDraft = page => fileMenu(page, 'Speichern')
+export const togglePages = page => fileMenu(page, 'Seiten verwalten')
+export const zoomButton = (page, direction) =>
+  topBar(page).getByRole('button', { name: direction === 'in' ? 'Vergrößern' : 'Verkleinern', exact: true })
+
 /** Pages mount near the view only (T20): scroll until an overlay on a later page exists. */
 export async function revealInPages(page, selector) {
   await page.waitForSelector('.pages .page-slot')

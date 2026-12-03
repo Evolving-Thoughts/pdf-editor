@@ -1,5 +1,5 @@
 // Direct native mouse selection must bind to proved source characters, not search text.
-import { collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput, topBar } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -35,7 +35,7 @@ try{
  await page.goto(process.env.SMOKE_URL??'http://127.0.0.1:5237')
  await pdfInput(page).setInputFiles({name:'direct-selection.pdf',mimeType:'application/pdf',buffer:input})
  await pageReady(page)
- await page.getByRole('button',{name:'Originaltext korrigieren',exact:true}).click();await ready()
+ await chooseTool(page, 'Text ändern');await ready()
  assert.equal(await editor().count(),0,'no automatic first run selection')
  const run=page.locator('.source-run-hit').filter({hasText:'Hallo Welt Grüße München.'})
  await drag(run,6,10);await editor().waitFor()
@@ -95,7 +95,7 @@ try{
  assert.equal(await drafts(),1,'a page switch keeps the unchecked draft of the other page')
  assert.match(await page.locator('.source-drafts li').first().innerText(),/^Seite 2 · /,'drafts of another page name their page')
  assert.equal(await page.locator('.source-pages button',{has:page.locator('.source-page-mark')}).getAttribute('aria-label'),'Seite 2 anzeigen','the page strip marks the page with a draft')
- assert.equal(await page.getByRole('button',{name:'Zur Dokumentbearbeitung',exact:true}).count(),1,'the toolbar button leads back to the normal view')
+ assert.equal(await topBar(page).getByRole('button',{name:'Text ändern',exact:true}).getAttribute('aria-pressed'),'true','the pressed bar button leads back to the normal view')
  await run.scrollIntoViewIfNeeded();await drag(run,6,10);await page.keyboard.insertText('Erde')
  assert.match(await page.locator('.source-drafts h3').innerText(),/2 geänderte Absätze auf 2 Seiten/)
  await checkInPdf(page)

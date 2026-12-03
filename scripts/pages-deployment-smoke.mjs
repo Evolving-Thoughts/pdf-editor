@@ -6,7 +6,7 @@ import { readFile, stat, mkdir } from 'node:fs/promises'
 import { resolve, extname, sep, join } from 'node:path'
 import { PDFDocument, PDFName, PDFNumber, StandardFonts } from 'pdf-lib'
 import { PDFDocument as SecureDocument, PDFName as SecureName } from '@cantoo/pdf-lib'
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
 import { confirmDefaultExport, openProtectedExport } from './export-smoke-helper.mjs'
 
 const prefix = '/pdf-editor/'
@@ -81,7 +81,7 @@ try {
   await ready()
   await search('Pages fixture')
   await page.locator('.native-form-layer input[type=text]').fill('Grace')
-  await button('T Text').click()
+  await chooseTool(page, 'Ausfüllen')
   await page.locator('.pages .page').first().click({ position: { x: 100, y: 350 } })
   await page.keyboard.type('Pages Overlay')
   await page.keyboard.press('Escape')

@@ -14,3 +14,10 @@ export function zoomIn(zoom: number): number {
 export function zoomOut(zoom: number): number {
   return clampZoom(zoom - ZOOM_STEP)
 }
+
+/** Zoom at which the widest page fills the available width; null without pages or room. */
+export function fitWidthZoom(availableWidth: number, pageWidths: readonly number[]): number | null {
+  const widest = Math.max(0, ...pageWidths)
+  if (widest <= 0 || availableWidth <= 0) return null
+  return clampZoom(Math.floor((availableWidth / widest) * 100) / 100)
+}

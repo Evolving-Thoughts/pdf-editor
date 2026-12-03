@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { clickExport, collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, openDrafts, pdfInput, returnToSelection, zoomButton } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
@@ -19,7 +19,7 @@ try {
   await page.goto(baseUrl)
   await pdfInput(page).setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await page.waitForSelector('.page canvas')
-  const pen = page.getByRole('button', { name: 'Stift', exact: true })
+  const pen = page.locator('header.toolbar').getByRole('button', { name: 'Unterschreiben', exact: true })
   assert.equal(await pen.count(), 1, 'Freihand-Werkzeug ist erreichbar')
   await pen.click()
   const sheet = await page.locator('.page').first().boundingBox()
@@ -43,7 +43,7 @@ try {
   assert.ok(moved.x > initial.x + 100 && moved.y > initial.y + 80, 'Leiste lässt sich am Griff verschieben')
   await page.getByRole('button', { name: 'Blau', exact: true }).click()
   assert.deepEqual(await bar.boundingBox(), moved, 'Farbwahl verschiebt die Leiste nicht')
-  await page.getByRole('button', { name: 'Auswahl', exact: false }).click()
+  await returnToSelection(page)
   assert.equal(await bar.isVisible(), false, 'Leiste nur beim Zeichnen sichtbar')
   await pen.click()
   assert.deepEqual(await bar.boundingBox(), moved, 'Position bleibt beim Werkzeugwechsel erhalten')
@@ -63,7 +63,7 @@ try {
   assert.equal(await page.locator('.stroke').count(), 2)
   assert.equal(await page.locator('.stroke').nth(1).getAttribute('stroke'), '#2455c7')
   assert.equal(await page.locator('.stroke').nth(1).getAttribute('stroke-width'), '6')
-  await page.getByRole('button', { name: 'Radierer', exact: true }).click()
+  await chooseTool(page, 'Radierer')
   await page.mouse.move(sheet.x + 200, sheet.y + 285)
   await page.mouse.down()
   await page.mouse.move(sheet.x + 200, sheet.y + 315, { steps: 10 })
@@ -97,8 +97,8 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Kein horizontales Seiten-Overflow')
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.getByRole('button', { name: 'Position zurücksetzen' }).click()
-  await page.getByRole('button', { name: '+', exact: true }).click()
-  await page.getByRole('button', { name: '+', exact: true }).click()
+  await zoomButton(page, 'in').click()
+  await zoomButton(page, 'in').click()
   await page.waitForFunction(() => document.querySelector('.zoom-label')?.textContent?.includes('150'))
   await page.locator('.pages').evaluate(container => {
     container.scrollTop = container.querySelectorAll('.page')[1].offsetTop - 16
@@ -112,13 +112,13 @@ try {
   await page.mouse.up()
   assert.equal(await page.locator('.page').nth(1).locator('.stroke').getAttribute('d'), 'M 60 140 L 160 140', 'Zoom und zweite Seite verwenden PDF-Punkte')
   await page.getByRole('button', { name: 'Rückgängig', exact: true }).click()
-  await page.getByRole('button', { name: '−', exact: true }).click()
-  await page.getByRole('button', { name: '−', exact: true }).click()
+  await zoomButton(page, 'out').click()
+  await zoomButton(page, 'out').click()
   await page.locator('.pages').evaluate(container => { container.scrollTop = 0 })
   console.log('PASS Zoom und zweite Seite')
   await page.waitForTimeout(750)
   await page.reload()
-  await page.getByRole('button', { name: /Entwürfe/ }).click()
+  await openDrafts(page)
   await page.locator('.draft-open').first().click()
   await page.waitForSelector('.stroke', { state: 'attached' })
   assert.deepEqual(await page.locator('.stroke').evaluateAll(paths => paths.map(p => p.getAttribute('d'))), erasedPaths, 'Striche und Teilradierung überleben Reload')
@@ -129,7 +129,7 @@ try {
   assert.equal((await PDFDocument.load(readFileSync(join(artifactDir, 'drawing-export.pdf')))).getPageCount(), 2)
   await pen.click()
   await page.screenshot({ path: join(artifactDir, 'desktop.png') })
-  await page.getByRole('button', { name: 'Radierer', exact: true }).click()
+  await chooseTool(page, 'Radierer')
   await page.screenshot({ path: join(artifactDir, 'eraser.png') })
   await pen.click()
   console.log('PASS Begrenzung, kleiner Viewport, Auto-Save, Reload und Export')
@@ -140,7 +140,7 @@ try {
   await touchPage.goto(baseUrl)
   await pdfInput(touchPage).setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await touchPage.waitForSelector('.page canvas')
-  await touchPage.getByRole('button', { name: 'Stift', exact: true }).tap()
+  await chooseTool(touchPage, 'Unterschreiben', 'tap')
   const touchSheet = await touchPage.locator('.page').first().boundingBox()
   const cdp = await touchContext.newCDPSession(touchPage)
   const touch = async (type, x, y) => {
@@ -173,7 +173,7 @@ try {
   await touchPage.getByRole('button', { name: 'Rückgängig', exact: true }).tap()
   assert.equal(await touchPage.locator('.stroke').count(), 1, 'Touch-Undo stellt die Zeichnung wieder her')
   const touchPath = await touchPage.locator('.stroke').getAttribute('d')
-  await touchPage.getByRole('button', { name: 'Radierer', exact: true }).tap()
+  await chooseTool(touchPage, 'Radierer', 'tap')
   await touchPage.getByRole('button', { name: '48 pt Radierergröße', exact: true }).tap()
   assert.equal(await touchPage.getByRole('button', { name: '48 pt Radierergröße', exact: true }).getAttribute('aria-pressed'), 'true')
   await touch('touchStart', touchSheet.x + 150, touchSheet.y + 215)
@@ -182,7 +182,7 @@ try {
   assert.equal(await touchPage.locator('.stroke').count(), 2, 'Gewählte Touch-Radierergröße schneidet den Strich')
   await touchPage.getByRole('button', { name: 'Rückgängig', exact: true }).tap()
   assert.equal(await touchPage.locator('.stroke').getAttribute('d'), touchPath)
-  await touchPage.getByRole('button', { name: 'Stift', exact: true }).tap()
+  await chooseTool(touchPage, 'Unterschreiben', 'tap')
   await touchPage.screenshot({ path: join(artifactDir, 'mobile.png') })
   await touchContext.close()
   assert.deepEqual(errors, [], 'Keine Laufzeitfehler')

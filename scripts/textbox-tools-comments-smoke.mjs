@@ -3,7 +3,7 @@
 import { PDFDocument, PDFName } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, pageReady, pdfInput, returnToSelection, topBar } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 
 const browser = await launchBrowser()
@@ -25,14 +25,14 @@ try {
   await pageReady(p)
 
   // 1. Place a box and type: it moves at once with the grip, without switching to „Auswahl".
-  await button('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   await page0().click({ position: { x: 100, y: 120 } })
   await p.keyboard.type('Erste')
   const grip = selectedBox().getByRole('button', { name: 'Textbox verschieben' })
   const start = await grip.boundingBox()
   await p.mouse.move(start.x + 11, start.y + 11); await p.mouse.down()
   await p.mouse.move(start.x + 91, start.y + 61, { steps: 5 }); await p.mouse.up()
-  assert.equal(await p.getByRole('button', { name: 'T Text', exact: true }).getAttribute('aria-pressed'), 'true', 'Text tool stays active')
+  assert.equal(await topBar(p).getByRole('button', { name: 'Ausfüllen', exact: true }).getAttribute('aria-pressed'), 'true', 'Text tool stays active')
   const [moved] = await stored()
   assert.equal(moved.text, 'Erste', 'Typed text is kept while moving')
   const placed = await selectedBox().boundingBox()
@@ -80,27 +80,27 @@ try {
   await p.keyboard.press('Control+z')
   assert.equal(await selectedBox().evaluate(el => el.style.transform), turned, 'Undo restores the dragged angle')
 
-  // 5. The settings bar stays on top and visible, also at the top edge below the save notice.
-  await button('Auswahl').click()
+  // 5. The settings bar stays on top and visible, also at the top edge below the shell bar.
+  await returnToSelection(p)
   await p.locator('.pages').evaluate(el => { el.scrollTop = 0 })
   await boxes().first().locator('.drag-surface').click()
   await p.locator('.pages').evaluate(el => { el.scrollTop += el.querySelector('.page').getBoundingClientRect().top - el.getBoundingClientRect().top + 30 })
   await p.waitForTimeout(150)
   const geometry = await p.evaluate(() => {
     const barBox = document.querySelector('.minibar').getBoundingClientRect()
-    const notice = document.querySelector('.draft-save-status').getBoundingClientRect()
+    const notice = document.querySelector('.workspace').getBoundingClientRect()
     const top = document.elementFromPoint(barBox.left + 8, barBox.top + barBox.height / 2)
-    return { barTop: barBox.top, noticeBottom: notice.bottom, onTop: !!top?.closest('.minibar'), hidden: getComputedStyle(document.querySelector('.minibar')).visibility === 'hidden' }
+    return { barTop: barBox.top, noticeBottom: notice.top, onTop: !!top?.closest('.minibar'), hidden: getComputedStyle(document.querySelector('.minibar')).visibility === 'hidden' }
   })
   assert.equal(geometry.hidden, false, 'Bar is visible while its box is on screen')
   {
-    assert.ok(geometry.barTop >= geometry.noticeBottom, 'Bar is not covered by the save notice')
+    assert.ok(geometry.barTop >= geometry.noticeBottom, 'Bar is not covered by the shell bar')
     assert.ok(geometry.onTop, 'Bar is the topmost element where it is drawn')
   }
   await p.locator('.pages').evaluate(el => { el.scrollTop = 0 })
 
   // 6. Comments: place, type, list, jump, move, delete with undo, persist in the export as text annotations.
-  await button('Kommentar').click()
+  await chooseTool(p, 'Kommentieren')
   await page0().click({ position: { x: 400, y: 200 } })
   await p.getByRole('textbox', { name: 'Kommentartext' }).fill('Bitte Zahl prüfen')
   await p.getByRole('button', { name: 'Fertig' }).click()
@@ -117,7 +117,7 @@ try {
   assert.equal(await p.getByRole('textbox', { name: 'Kommentartext' }).inputValue(), 'Zweiter Hinweis', 'Jump opens the note')
   await p.getByRole('textbox', { name: 'Kommentartext' }).fill('Zweiter Hinweis, ergänzt')
   await p.getByRole('textbox', { name: 'Kommentartext' }).press('Control+Enter')
-  await button('Auswahl').click()
+  await returnToSelection(p)
   const pin = p.locator('.comment-pin').first()
   await pin.evaluate(el => el.scrollIntoView({ block: 'center' }))
   const pinBox = await pin.boundingBox()

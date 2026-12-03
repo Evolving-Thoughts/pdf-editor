@@ -1,4 +1,4 @@
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { collectErrors, launchBrowser, openDrafts, pdfInput, saveDraft, togglePages } from './browser-helper.mjs'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,7 +25,7 @@ try {
     buffer: Buffer.from(await doc.save()),
   })
   await p.waitForFunction(() => document.querySelector('.page canvas')?.width > 0)
-  await btn('Seiten verwalten').click()
+  await togglePages(p)
   await settled()
   await btn('Seite löschen').click(); await btn('1 Seite löschen').click()
   await p.waitForSelector('.page-manager-empty')
@@ -35,15 +35,15 @@ try {
   assert.equal(await p.locator('.page-manager-row').count(), 1)
   await btn('Seite löschen').click(); await btn('1 Seite löschen').click()
   await p.waitForSelector('.page-manager-empty')
-  await btn('Speichern').click()
+  await saveDraft(p)
   await p.waitForFunction(() =>
     document.querySelector('.draft-save-status').textContent.includes('Entwurf gespeichert'),
   )
   await p.reload()
-  await p.getByRole('button', { name: /Entwürfe/ }).click()
+  await openDrafts(p)
   await p.locator('.draft-open').first().click()
   await p.waitForFunction(() => document.querySelector('.file-info')?.textContent.includes('0 Seiten'))
-  await btn('Seiten verwalten').click()
+  await togglePages(p)
   await p.waitForSelector('.page-manager-empty')
   await btn('Seiten einfügen').click()
   assert.equal(await p.getByLabel('Einfügeposition').inputValue(), '0')

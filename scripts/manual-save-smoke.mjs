@@ -1,4 +1,4 @@
-import { collectErrors, launchBrowser } from './browser-helper.mjs'
+import { chooseTool, collectErrors, draftEntry, launchBrowser, openDrafts, saveDraft } from './browser-helper.mjs'
 // Real UI + IndexedDB regression: explicit save is durable, includes active text,
 // stays truthful during concurrent edits, handles failure/retry and document switches.
 import assert from 'node:assert/strict'
@@ -36,8 +36,15 @@ async function records() {
 }
 try {
   await page.goto(base)
-  const button = page.getByRole('button', { name: 'Speichern', exact: true })
-  assert.equal(await button.count(), 0, 'no save action without an active document')
+  const fileButton = page.locator('header.toolbar .bar-file')
+  const saveItem = name => page.getByRole('menu', { name: 'Datei' }).getByRole('menuitem', { name, exact: true })
+  const saveEnabled = async name => {
+    await fileButton.click()
+    const enabled = await saveItem(name).isEnabled()
+    await page.keyboard.press('Escape')
+    return enabled
+  }
+  assert.equal(await fileButton.count(), 0, 'no save action without an active document')
   const doc = await PDFDocument.create()
   doc.addPage([600, 800])
   const bytes = Buffer.from(await doc.save())
@@ -75,7 +82,7 @@ try {
       return tx
     }
   })
-  await page.getByRole('button', { name: 'T Text', exact: true }).click()
+  await chooseTool(page, 'Ausfüllen')
   await page.locator('.page').click({ position: { x: 200, y: 400 } })
   const text = page.locator('.textbox textarea')
   await text.click() // Enter editing through a real focus/click before replacing text.
@@ -85,7 +92,7 @@ try {
     window.saveTrace = []
     return performance.now()
   })
-  await button.click()
+  await saveDraft(page)
   await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
   const trace = await page.evaluate(() => window.saveTrace)
   assert.equal(trace.length, 1, 'manual save clears the debounced write instead of duplicating it')
@@ -94,21 +101,21 @@ try {
   const first = (await records())[0],
     firstId = first.id
   assert.equal(first.overlays[0].text, 'Noch aktiv bearbeiteter Text')
-  // Click while focused also works through keyboard activation after Tab/focus blur.
+  // Strg+S saves from inside the text field instead of opening the browser dialog.
   await text.click() // Enter editing through a real focus/click before replacing text.
-  await text.fill('Mit Enter gespeichert')
-  await button.focus()
-  await button.press('Enter')
-  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
-  assert.equal((await records())[0].overlays[0].text, 'Mit Enter gespeichert')
+  await text.fill('Mit Strg+S gespeichert')
+  await text.press('Control+s')
+  // The status still reads „gespeichert“ from the first save, so wait for the record itself.
+  for (let tries = 0; tries < 30 && (await records())[0].overlays[0].text !== 'Mit Strg+S gespeichert'; tries++) await page.waitForTimeout(100)
+  assert.equal((await records())[0].overlays[0].text, 'Mit Strg+S gespeichert')
   // Do not announce saved until the transaction is complete; later uncommitted
   // textarea input also invalidates confirmation of the earlier snapshot.
   await page.evaluate(() => {
     window.holdWrites = true
   })
-  await button.click()
+  await saveDraft(page)
   await page.getByText('Entwurf wird gespeichert …', { exact: true }).waitFor()
-  assert.equal(await button.isDisabled(), true)
+  assert.equal(await saveEnabled('Speichert …'), false)
   await text.click() // Enter editing through a real focus/click before replacing text.
   await text.fill('Neue Eingabe während der Speicherung')
   await page.waitForTimeout(100)
@@ -119,9 +126,9 @@ try {
   await page.evaluate(() => {
     window.holdWrites = false
   })
-  await page.waitForFunction(() => !document.querySelector('button[aria-label="Speichern"]').disabled)
+  await page.waitForFunction(() => !document.querySelector('.draft-save-status')?.textContent.includes('wird gespeichert'))
   assert.match(await page.locator('.draft-save-status').textContent(), /Automatisches Speichern ist aktiv/)
-  await button.click()
+  await saveDraft(page)
   await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
   assert.equal((await records())[0].overlays[0].text, 'Neue Eingabe während der Speicherung')
   // Quota/private-storage failures must never produce a success confirmation.
@@ -130,15 +137,15 @@ try {
   })
   await text.click() // Enter editing through a real focus/click before replacing text.
   await text.fill('Nach einem Fehler erneut speichern')
-  await button.click()
+  await saveDraft(page)
   await page.locator('.draft-save-status[role="alert"]').waitFor()
   assert.match(await page.locator('.draft-save-status').textContent(), /nicht gespeichert/)
-  assert.equal(await button.isDisabled(), false)
+  assert.equal(await saveEnabled('Speichern'), true)
   assert.equal((await records())[0].overlays[0].text, 'Neue Eingabe während der Speicherung')
   await page.evaluate(() => {
     window.failWrites = false
   })
-  await button.click()
+  await saveDraft(page)
   await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
   assert.equal((await records())[0].overlays[0].text, 'Nach einem Fehler erneut speichern')
   await page.screenshot({ path: join(artifacts, 'desktop-saved.png') })
@@ -148,12 +155,12 @@ try {
     .setInputFiles({ name: 'save-two.pdf', mimeType: 'application/pdf', buffer: bytes })
   await page.getByText('save-two.pdf · 1 Seite', { exact: true }).waitFor()
   assert.match(await page.locator('.draft-save-status').textContent(), /Automatisches Speichern ist aktiv/)
-  await button.click()
+  await saveDraft(page)
   await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
   assert.equal((await records()).length, 2, 'saving does not duplicate an existing draft')
   await page.reload()
-  await page.getByRole('button', { name: /Entwürfe/ }).click()
-  await page.getByRole('button', { name: /^save-one\.pdf/ }).click()
+  await openDrafts(page)
+  await draftEntry(page, /^save-one\.pdf/).click()
   await page.waitForSelector('.textbox')
   assert.equal(await text.inputValue(), 'Nach einem Fehler erneut speichern')
   assert.equal(
@@ -162,9 +169,9 @@ try {
   )
   await page.setViewportSize({ width: 390, height: 900 })
   await page.emulateMedia({ colorScheme: 'light' })
-  await button.click()
+  await saveDraft(page)
   await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
-  const box = await button.boundingBox()
+  const box = await fileButton.boundingBox()
   assert.ok(box.x >= 0 && box.x + box.width <= 390)
   await page.screenshot({ path: join(artifacts, 'mobile-saved.png') })
   await page.emulateMedia({ colorScheme: 'dark' })

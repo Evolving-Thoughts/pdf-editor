@@ -1,5 +1,5 @@
 // T20: long documents must hold only a few canvases, whatever the page count.
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -67,7 +67,7 @@ await page.keyboard.press('Escape')
 
 // Overlays live in the store: leaving and returning restores them.
 await scrollTo(0)
-await page.getByRole('button', { name: 'T Text', exact: true }).click()
+await chooseTool(page, 'Ausfüllen')
 await page.locator('.page[data-page-index="0"]').click({ position: { x: 200, y: 300 } })
 await page.keyboard.type('Bleibt erhalten')
 await page.keyboard.press('Escape')

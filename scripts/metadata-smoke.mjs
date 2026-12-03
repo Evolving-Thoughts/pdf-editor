@@ -1,6 +1,6 @@
 // T24: document info through the real menu, undo, draft restore and an
 // independently read export.
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { clickExport, collectErrors, draftEntry, fileMenu, launchBrowser, openDrafts, pageReady, pdfInput, saveDraft } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
@@ -36,8 +36,7 @@ await pageReady(page)
 
 const info = () => page.getByRole('dialog', { name: 'Dokumentinfo', exact: true })
 const openInfo = async () => {
-  await page.getByRole('button', { name: 'Dokument', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Dokumentinfo …' }).click()
+  await fileMenu(page, 'Dokumentinfo …')
   await info().getByLabel('Titel').waitFor()
 }
 const exported = async () => {
@@ -69,11 +68,11 @@ await info().getByRole('button', { name: 'Abbrechen', exact: true }).click()
 await page.getByRole('button', { name: 'Wiederholen', exact: true }).click()
 
 // The decision survives a reload through the draft.
-await page.getByRole('button', { name: 'Speichern', exact: true }).click()
+await saveDraft(page)
 await page.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
 await page.reload()
-await page.locator('.drafts-menu button, button:has-text("Entwürfe")').first().click()
-await page.getByRole('button', { name: /info\.pdf/ }).first().click()
+await openDrafts(page)
+await draftEntry(page, /info\.pdf/).first().click()
 await pageReady(page)
 await openInfo()
 assert.equal(await info().getByLabel('Titel').inputValue(), 'Neuer Titel äöü')

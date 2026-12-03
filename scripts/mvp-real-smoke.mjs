@@ -1,5 +1,5 @@
 // Real public blank forms; scan/encryption are explicitly labelled derivatives.
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, openDrafts, pdfInput, saveDraft } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, PDFDict, PDFName } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -142,7 +142,7 @@ try {
       reopened.getForm().getTextField(edited.getName()).getText(),
       'EDITED IN SECOND READER',
     )
-    await btn('Speichern').click()
+    await saveDraft(p)
     await p.waitForFunction(() =>
       document
         .querySelector('.draft-save-status')
@@ -153,7 +153,7 @@ try {
     p = await context.newPage()
     listen(p)
     await p.goto(url)
-    await p.getByRole('button', { name: /Entwürfe/ }).click()
+    await openDrafts(p)
     await p
       .locator('.draft-open')
       .filter({ hasText: fixture.file })
@@ -198,7 +198,7 @@ try {
     'No OCR invented for image-only scan',
   )
   assert.equal(await p.locator('.pages input[type=text]').count(), 0)
-  await btn('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   await p
     .locator('.pages .page')
     .first()
