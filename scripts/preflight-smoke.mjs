@@ -1,6 +1,6 @@
 // T17: the export dialog reports risks, locks export until they are confirmed,
 // and leaves document and draft untouched when cancelled.
-import { chooseTool, clickExport, collectErrors, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, exportDialog, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
 import { PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -33,7 +33,7 @@ const open = async bytes => {
   await page.waitForFunction(value => document.querySelector('.file-info')?.textContent.includes(value), name)
   await pageReady(page)
 }
-const dialog = () => page.getByRole('dialog', { name: 'PDF exportieren', exact: true })
+const dialog = () => exportDialog(page)
 const exportButton = () => dialog().locator('.export-primary')
 const openExport = async () => {
   await clickExport(page)

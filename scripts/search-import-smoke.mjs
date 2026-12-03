@@ -1,4 +1,4 @@
-import { chooseTool, closePages, collectErrors, confirmRedaction, launchBrowser, openDrafts, pdfInput, returnToSelection, revealInPages, saveDraft, togglePages } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, confirmRedaction, DOWNLOAD, launchBrowser, openDrafts, pdfInput, returnToSelection, revealInPages, saveDraft, togglePages } from './browser-helper.mjs'
 import {
   confirmDefaultExport,
   openProtectedExport,
@@ -368,7 +368,7 @@ try {
   await openProtectedExport(p)
   await p.getByLabel('Export-Passwort', { exact: true }).fill('export-demo')
   await p.getByLabel('Passwort wiederholen', { exact: true }).fill('mismatch')
-  await btn('Geschützt exportieren').click()
+  await btn(DOWNLOAD).click()
   assert.ok(
     (await p.getByRole('dialog').getByRole('alert').textContent()).includes(
       'nicht überein',
@@ -377,10 +377,7 @@ try {
   await p
     .getByLabel('Passwort wiederholen', { exact: true })
     .fill('export-demo')
-  const protectedBytes = await download(
-    'Geschützt exportieren',
-    'protected.pdf',
-  )
+  const protectedBytes = await download(DOWNLOAD, 'protected.pdf')
   await assert.rejects(() => PDFDocument.load(protectedBytes))
   // The dialog closes just after the download has started.
   await p.locator('.password-dialog').waitFor({ state: 'detached' })
@@ -523,7 +520,7 @@ try {
   await p
     .getByLabel('Passwort wiederholen', { exact: true })
     .fill('safe-export')
-  await download('Geschützt exportieren', 'protected-redacted.pdf')
+  await download(DOWNLOAD, 'protected-redacted.pdf')
   assert.deepEqual(errors, [])
   console.log(
     'PASS: real PDF and rotated-page search, inserted text page, live overlays, shortcuts, literal/no-result cases, draft restoration, same-row arrows+close at desktop/mobile; real PDF drop, existing image-on-page drop, invalid/multiple preservation; wrong/cancel/correct encrypted open; editable forms; plaintext and AES-256 export, confirmation mismatch; independent PDF.js readback; no stored password; draft reopen; dark mobile dialog; modal Escape/focus; rasterized original exclusion and searchable replacement; protected redacted export; no page errors.',

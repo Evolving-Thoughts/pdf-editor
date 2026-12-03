@@ -4,6 +4,7 @@ import { Icon } from './Icon'
 import { LockableButton } from './Lockable'
 import type { LockReason } from './locks'
 import { MoreMenu } from './MoreMenu'
+import { editCount } from '../core/foil'
 import { StampPicker, type ChosenStamp } from './StampPicker'
 import { SymbolPicker } from './SymbolPicker'
 import { barItem, isMoreItem, TASKS, type BarCommand, type MoreItemId } from './tools'
@@ -32,12 +33,15 @@ export interface BarDocument {
   history: { undoDisabled: boolean; redoDisabled: boolean; lock: LockReason; onUndo: () => void; onRedo: () => void }
   exportLock: LockReason
   onExport: () => void
+  /** Phones reach „Auf der Folie“ through a counter in the row under the bar. */
+  foil: { count: number; open: boolean; onToggle: () => void }
 }
 
 /** The shell bar: file on the left, the tasks in the middle, finding, zoom, history and export on the right. */
-export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef }: {
+export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef, foilButtonRef }: {
   inert: boolean
   searchButtonRef: RefObject<HTMLButtonElement | null>
+  foilButtonRef: RefObject<HTMLButtonElement | null>
   inputs: ReactNode
   document: BarDocument | null
   drafts: DraftsMenuData
@@ -46,7 +50,7 @@ export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef }
     <header className="toolbar" inert={inert}>
       {inputs}
       {/* Without a document the start page offers opening and the drafts. */}
-      {doc ? <DocumentBar doc={doc} drafts={drafts} searchButtonRef={searchButtonRef} /> : (
+      {doc ? <DocumentBar doc={doc} drafts={drafts} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef} /> : (
         <div className="bar-start">
           <p className="bar-brand"><Icon name="layers" />PDF-Editor</p>
         </div>
@@ -55,7 +59,7 @@ export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef }
   )
 }
 
-function DocumentBar({ doc, drafts, searchButtonRef }: { doc: BarDocument; drafts: DraftsMenuData; searchButtonRef: RefObject<HTMLButtonElement | null> }) {
+function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: BarDocument; drafts: DraftsMenuData; searchButtonRef: RefObject<HTMLButtonElement | null>; foilButtonRef: RefObject<HTMLButtonElement | null> }) {
   const { active, recent, commandLock, onCommand } = doc
   const activeMore = active && isMoreItem(active) ? active : null
   const taskButton = (id: BarCommand, outlined = false) => {
@@ -113,6 +117,10 @@ function DocumentBar({ doc, drafts, searchButtonRef }: { doc: BarDocument; draft
         </LockableButton>
         {/* On phones zoom and history share a slim row below the bar. */}
         <div className="bar-sub">
+          {doc.zoom.visible && <button ref={foilButtonRef} type="button" className="bar-foil" aria-expanded={doc.foil.open} aria-controls="foil-panel"
+            aria-label={`Auf der Folie: ${editCount(doc.foil.count)}`} onClick={doc.foil.onToggle}>
+            <Icon name="layers" size={18} /><span className="bar-foil-word">Folie · </span>{doc.foil.count}
+          </button>}
           {doc.zoom.visible && <>
             <span className="bar-sep" aria-hidden="true" />
             <div className="bar-zoom" role="group" aria-label="Zoom">

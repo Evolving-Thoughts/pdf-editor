@@ -1,0 +1,91 @@
+import { useEffect, useRef } from 'react'
+import { editCount, type FoilItem, type FoilKind } from '../core/foil'
+import { Icon, type IconName } from './Icon'
+
+const KIND_ICON: Record<FoilKind, IconName> = {
+  textbox: 'type', symbol: 'symbol', label: 'file', field: 'type', ink: 'sign', comment: 'comment',
+  shape: 'rect', marker: 'marker', image: 'image', stamp: 'stamp', redaction: 'redact', retext: 'retext',
+}
+
+interface Props {
+  items: FoilItem[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Key of the item whose element is selected on the page. */
+  selectedKey: string | null
+  lifted: boolean
+  onLift: () => void
+  onJump: (item: FoilItem) => void
+  /** Removing is offered where the page offers it too; null when this item cannot be removed here. */
+  removeLabel: (item: FoilItem) => string | null
+  onRemove: (item: FoilItem) => void
+}
+
+/** „Auf der Folie“: every edit of the document, the way to it, and the original underneath. */
+export function FoilPanel({ items, open, onOpenChange, selectedKey, lifted, onLift, onJump, removeLabel, onRemove }: Props) {
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const changed = useRef(false)
+  // The open and the closed panel have their own toggle; focus follows a toggle the user pressed.
+  useEffect(() => {
+    if (changed.current && toggleRef.current?.offsetParent) toggleRef.current.focus()
+    changed.current = false
+  }, [open])
+  const toggle = (next: boolean) => {
+    changed.current = true
+    onOpenChange(next)
+  }
+
+  if (!open) return (
+    <aside className="foil-panel" data-collapsed="" aria-label="Auf der Folie">
+      <button ref={toggleRef} type="button" className="foil-expand" aria-expanded="false" aria-controls="foil-panel"
+        aria-label={`Auf der Folie: ${editCount(items.length)}`} title="Auf der Folie anzeigen" onClick={() => toggle(true)}>
+        <Icon name="layers" /><span className="foil-count">{items.length}</span>
+      </button>
+    </aside>
+  )
+
+  return (
+    <aside id="foil-panel" className="foil-panel" aria-label="Auf der Folie"
+      onKeyDown={event => {
+        // On phones the panel is a sheet; Escape closes it unless the foil is lifted (Escape lays it back first).
+        if (event.key === 'Escape' && !lifted && window.matchMedia('(max-width: 640px)').matches) {
+          event.stopPropagation()
+          toggle(false)
+        }
+      }}>
+      <div className="foil-head">
+        <h2>Auf der Folie <span className="foil-count">{items.length}</span></h2>
+        <button ref={toggleRef} type="button" className="foil-collapse" aria-expanded="true" aria-controls="foil-panel"
+          aria-label="Auf der Folie einklappen" title="Einklappen" onClick={() => toggle(false)}>
+          <Icon name="panel" className="foil-collapse-panel" /><Icon name="close" className="foil-collapse-close" />
+        </button>
+      </div>
+      <button type="button" className="foil-lift" role="switch" aria-checked={lifted} aria-describedby="foil-lift-note" onClick={onLift}>
+        <Icon name="eye" />
+        <span>Folie abheben<small id="foil-lift-note">Original ansehen, ohne deine Änderungen</small></span>
+        <i className="foil-switch" aria-hidden="true" />
+      </button>
+      {items.length === 0
+        ? <p className="foil-empty">Noch nichts auf der Folie. Was du ausfüllst, unterschreibst oder kommentierst, erscheint hier.</p>
+        : (
+          <ol className="foil-list">
+            {items.map(item => {
+              const remove = removeLabel(item)
+              return (
+                <li key={item.key} className="foil-item" data-kind={item.kind}>
+                  <button type="button" className="foil-jump" aria-current={item.key === selectedKey ? 'true' : undefined}
+                    title="Zur Stelle springen" onClick={() => onJump(item)}>
+                    <span className="foil-icon"><Icon name={KIND_ICON[item.kind]} size={18} /></span>
+                    <span className="foil-text"><span className="foil-title">{item.title}</span><small>{item.detail}</small></span>
+                  </button>
+                  {remove && <button type="button" className="foil-remove" aria-label={remove} title={`${remove} (rückgängig mit Strg+Z)`}
+                    disabled={lifted} onClick={() => onRemove(item)}><Icon name="trash" size={18} /></button>}
+                </li>
+              )
+            })}
+          </ol>
+        )}
+      <p className="foil-foot"><Icon name="info" size={18} />Beim Export werden diese Änderungen fest in eine neue PDF geschrieben.</p>
+    </aside>
+  )
+}

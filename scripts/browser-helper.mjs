@@ -9,6 +9,16 @@ export const collectErrors = (page, errors) => page.on('pageerror', error => err
 export const pdfInput = page => page.locator('input[accept="application/pdf"]')
 export const pageReady = page => page.locator('.page canvas[data-render-state="ready"]').first().waitFor()
 export const clickExport = page => page.getByRole('button', { name: 'Exportieren', exact: true }).click()
+/* T21.6 export dialog: „Änderungen ins PDF schreiben“, main button „‹Datei› herunterladen“ (direct, protected or prepared). */
+export const EXPORT_TITLE = 'Änderungen ins PDF schreiben'
+export const exportDialog = page => page.getByRole('dialog', { name: EXPORT_TITLE, exact: true })
+export const DOWNLOAD = /herunterladen$/
+/** „Auf der Folie“ (T21.6): opens the panel or sheet if it is closed and returns it. */
+export async function openFoil(page) {
+  if (!(await page.locator('#foil-panel').count())) await page.getByRole('button', { name: /^Auf der Folie:/ }).first().click()
+  return page.locator('#foil-panel')
+}
+export const liftSwitch = page => page.getByRole('switch', { name: 'Folie abheben' })
 
 /* T21.2 bar: tools, menus and zoom by their current names, so a rename lands here once. */
 export const topBar = page => page.locator('header.toolbar')

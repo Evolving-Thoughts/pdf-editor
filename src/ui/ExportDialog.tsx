@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useReducer, useRef, useState } from 'react'
 import { COMPRESSION_PRESETS, type CompressionPreset } from '../core/pdf/compressPdf'
-import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
+import type { ExportProgress, ExportSize } from '../core/pdf/exportPipeline'
+import { exportStep, START, working, type PreparedExport } from '../core/exportFlow'
 import { Icon } from './Icon'
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport, type TextIssue } from '../core/pdf/preflight'
-export interface PreparedExport extends ExportResult {
-  name: string
-}
+export type { PreparedExport }
 type SizeMode = ExportSize['mode']
 function formatSize(bytes: number) {
   const unit = bytes >= 1024 * 1024 ? 'MiB' : 'KiB'
@@ -14,12 +13,18 @@ function formatSize(bytes: number) {
 const VISIBLE_TEXT_ISSUES = 5
 
 export function ExportDialog({
+  fileName,
+  summary,
   onCancel,
   onCheck,
   onJump,
   onPrepare,
   onDownload,
 }: {
+  /** The name the downloaded file gets. */
+  fileName: string
+  /** What the foil writes into the file, e.g. „1 Feld ausgefüllt · 1 Kommentar“; empty when nothing. */
+  summary: string
   onCancel: () => void
   onCheck: (signal: AbortSignal) => Promise<PreflightReport>
   onJump: (issue: TextIssue) => void
@@ -44,12 +49,13 @@ export function ExportDialog({
   const [preset, setPreset] = useState<CompressionPreset>('balanced')
   const [password, setPassword] = useState(''),
     [confirmation, setConfirmation] = useState('')
-  const [error, setError] = useState(''),
-    [busy, setBusy] = useState(false),
-    [progress, setProgress] = useState(''),
-    [progressShare, setProgressShare] = useState<number | null>(null)
-  const [prepared, setPrepared] = useState<PreparedExport | null>(null)
-  const [failedPreparation, setFailedPreparation] = useState(false)
+  // One explicit state for the work (exportFlow.ts); the check below runs beside it.
+  const [step, send] = useReducer(exportStep, START)
+  const busy = working(step)
+  const prepared = step.kind === 'prepared' ? step.result : step.kind === 'saving' ? step.from : null
+  const error = step.kind === 'settings' || step.kind === 'prepared' ? step.problem ?? '' : ''
+  const progress = step.kind === 'preparing' || step.kind === 'saving' ? step.progress : ''
+  const progressShare = step.kind === 'preparing' ? step.share : null
   // Absent while the check runs; the export stays locked until it reports.
   const [report, setReport] = useState<PreflightReport | null>(null)
   const [confirmed, setConfirmed] = useState<ReadonlySet<Assessment['kind']>>(new Set())
@@ -70,102 +76,66 @@ export function ExportDialog({
     }
   }, [])
   useEffect(() => {
-    if (prepared) actionRef.current?.focus()
-  }, [prepared])
+    if (step.kind === 'prepared') actionRef.current?.focus()
+  }, [step.kind])
   const close = () => {
     operation.current?.abort()
     setPassword('')
     setConfirmation('')
     onCancel()
   }
-  const validPassword = () => {
-    if (!protect) return true
-    if (!password.length) {
-      setError('Bitte ein Export-Passwort eingeben.')
-      return false
-    }
-    if (password !== confirmation) {
-      setError('Die Passwörter stimmen nicht überein.')
-      return false
-    }
-    return true
-  }
+  const passwordProblem = () =>
+    !protect ? null : !password.length ? 'Bitte ein Export-Passwort eingeben.' : password !== confirmation ? 'Die Passwörter stimmen nicht überein.' : null
+  const saving = protect ? 'PDF wird verschlüsselt …' : 'PDF wird gespeichert …'
+  /** Runs one piece of work; a closed dialog (aborted) reports nothing. */
   const run = async (work: (signal: AbortSignal) => Promise<void>) => {
     if (operation.current) return
     const controller = new AbortController()
     operation.current = controller
-    setError('')
-    setBusy(true)
     try {
       await work(controller.signal)
     } catch (problem) {
       if (!controller.signal.aborted)
-        setError(
-          problem instanceof Error
-            ? problem.message
-            : 'Der Export ist fehlgeschlagen. Es wurde keine Datei gespeichert.',
-        )
+        send({ type: 'fail', problem: problem instanceof Error ? problem.message : 'Der Export ist fehlgeschlagen. Es wurde keine Datei gespeichert.' })
     } finally {
-      if (!controller.signal.aborted) {
-        setBusy(false)
-        setProgress('')
-      }
       if (operation.current === controller) operation.current = null
     }
   }
   const prepare = (withoutCompression = false) => {
-    if (!validPassword()) return
+    const refused = passwordProblem()
+    if (refused) { send({ type: 'refuse', problem: refused }); return }
+    if (operation.current) return
+    send({ type: 'prepare' })
     void run(async (signal) => {
-      setFailedPreparation(false)
-      setProgress('PDF wird vorbereitet …')
-      let result: PreparedExport
-      try {
-        result = await onPrepare(
-          withoutCompression || sizeMode === 'none' ? { mode: 'none' } : sizeMode === 'structure' ? { mode: 'structure' } : { mode: 'images', preset },
-          signal,
-          (step) => {
-            if (signal.aborted) return
-            setProgressShare(step.stage === 'images' && step.total ? step.done / step.total : null)
-            if (step.stage === 'images') setProgress(`Bilder verkleinern: ${step.done} / ${step.total}`)
-            else if (step.stage === 'structure') setProgress('Datei wird verlustfrei verkleinert …')
-            else setProgress('PDF wird vorbereitet …')
-          },
-        )
-      } catch (problem) {
-        if (!signal.aborted) setFailedPreparation(true)
-        throw problem
-      }
+      const result = await onPrepare(
+        withoutCompression || sizeMode === 'none' ? { mode: 'none' } : sizeMode === 'structure' ? { mode: 'structure' } : { mode: 'images', preset },
+        signal,
+        (stage) => {
+          if (signal.aborted) return
+          send({
+            type: 'progress',
+            share: stage.stage === 'images' && stage.total ? stage.done / stage.total : null,
+            progress: stage.stage === 'images' ? `Bilder verkleinern: ${stage.done} / ${stage.total}`
+              : stage.stage === 'structure' ? 'Datei wird verlustfrei verkleinert …' : 'PDF wird vorbereitet …',
+          })
+        },
+      )
       if (signal.aborted) return
-      if (sizeMode !== 'none' && !withoutCompression) setPrepared(result)
-      else {
-        setProgressShare(null)
-        setProgress(
-          protect ? 'PDF wird verschlüsselt …' : 'PDF wird gespeichert …',
-        )
-        await onDownload(
-          result.original,
-          result.name,
-          protect ? password : undefined,
-          signal,
-        )
-        if (!signal.aborted) close()
-      }
+      if (sizeMode !== 'none' && !withoutCompression) { send({ type: 'ready', result }); return }
+      send({ type: 'save', progress: saving })
+      await onDownload(result.original, result.name, protect ? password : undefined, signal)
+      if (!signal.aborted) close()
     })
   }
   const output = prepared?.optimization?.bytes ?? prepared?.compression?.bytes ?? prepared?.original
   const save = (original = false) => {
-    if (!prepared || !output || !validPassword()) return
+    if (step.kind !== 'prepared' || !output || operation.current) return
+    const refused = passwordProblem()
+    if (refused) { send({ type: 'refuse', problem: refused }); return }
+    const file = step.result
+    send({ type: 'save', progress: saving })
     void run(async (signal) => {
-      setProgressShare(null)
-      setProgress(
-        protect ? 'PDF wird verschlüsselt …' : 'PDF wird gespeichert …',
-      )
-      await onDownload(
-        original ? prepared.original : output,
-        prepared.name,
-        protect ? password : undefined,
-        signal,
-      )
+      await onDownload(original ? file.original : output, file.name, protect ? password : undefined, signal)
       if (!signal.aborted) close()
     })
   }
@@ -181,6 +151,8 @@ export function ExportDialog({
     : prepared?.optimization?.outcome === 'not-verified'
       ? 'Die Optimierung ließ sich nicht sicher bestätigen. Die unveränderte Ausgabe wird verwendet.'
       : 'Keine Ersparnis. Die unveränderte Ausgabe wird verwendet.'
+  const download = `${prepared?.name ?? fileName} herunterladen`
+  const fallback = prepared ? saved > 0 : step.kind === 'settings' && step.fallback && sizeMode !== 'none'
   return (
     <dialog
       ref={dialog}
@@ -199,9 +171,12 @@ export function ExportDialog({
         }}
       >
         <h2 id="export-title">
-          {prepared ? 'Export vorbereitet' : 'PDF exportieren'}
+          {prepared ? 'Export vorbereitet' : 'Änderungen ins PDF schreiben'}
         </h2>
-        <p>Originaldatei und lokaler Entwurf bleiben unverändert.</p>
+        <p className="export-core">Deine Änderungen werden fest in eine neue PDF geschrieben. Dein Original und der Entwurf bleiben unverändert.</p>
+        {!prepared && (
+          <p className="export-summary"><strong>Im Export:</strong> {summary ? summary.split(' · ').map((part, index) => <Fragment key={part}>{index > 0 && ' · '}<span>{part}</span></Fragment>) : 'keine Bearbeitungen auf der Folie'}</p>
+        )}
         {!prepared && (
           <section className="export-check" aria-label="Prüfung vor dem Export">
             {!report && <p role="status">Dokument wird geprüft …</p>}
@@ -250,13 +225,13 @@ export function ExportDialog({
         {!prepared ? (
           <fieldset disabled={busy}>
             <div role="radiogroup" aria-labelledby="export-size-label" className="export-size">
-              <p id="export-size-label"><strong>Dateigröße</strong></p>
+              <p id="export-size-label">Dateigröße</p>
               {([
                 ['none', 'Nicht optimieren', 'Die Datei wird so geschrieben, wie sie ist.'],
                 ['structure', 'Verlustfrei verkleinern', 'Räumt den inneren Aufbau der Datei auf. Text, Bilder und Grafiken bleiben genau gleich. Keine Einsparung garantiert, das hängt vom PDF ab.'],
                 ['images', 'Bilder verkleinern', 'Kleinere Datei, Bilder können unschärfer werden. Betrifft vor allem eingescannte und geschwärzte Seiten, die als Bild gespeichert sind.'],
               ] as const).map(([value, title, detail], index) => (
-                <label key={value} className="export-toggle">
+                <label key={value} className="export-toggle export-option">
                   <input
                     autoFocus={index === 0}
                     type="radio"
@@ -264,8 +239,7 @@ export function ExportDialog({
                     checked={sizeMode === value}
                     onChange={() => {
                       setSizeMode(value)
-                      setError('')
-                      setFailedPreparation(false)
+                      send({ type: 'edit' })
                     }}
                   />
                   <span>
@@ -303,7 +277,7 @@ export function ExportDialog({
               </div>
             )}
             <div className="export-protection">
-              <label className="export-toggle">
+              <label className="export-toggle export-lock">
                 <input
                   type="checkbox"
                   checked={protect}
@@ -311,13 +285,15 @@ export function ExportDialog({
                     setProtect(event.target.checked)
                     setPassword('')
                     setConfirmation('')
-                    setError('')
+                    send({ type: 'edit' })
                   }}
                 />
+                <Icon name="lock" className="export-lock-icon" />
                 <span>
                   <strong>Mit Passwort schützen</strong>
                   <small>Starke Verschlüsselung (AES-256), mit jeder Dateigröße kombinierbar.</small>
                 </span>
+                <i className="switch-track" aria-hidden="true" />
               </label>
               {protect && (
                 <>
@@ -399,14 +375,7 @@ export function ExportDialog({
             Abbrechen
           </button>
           {prepared && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setPrepared(null)
-                setError('')
-              }}
-            >
+            <button type="button" disabled={busy} onClick={() => send({ type: 'back' })}>
               Einstellungen
             </button>
           )}
@@ -416,19 +385,10 @@ export function ExportDialog({
             disabled={busy || (!prepared && checkPending)}
             className="export-primary"
           >
-            {prepared
-              ? saved > 0
-                ? 'Kleinere Datei speichern'
-                : 'Datei speichern'
-              : sizeMode !== 'none'
-                ? 'Export vorbereiten'
-                : protect
-                  ? 'Geschützt exportieren'
-                  : 'Ohne Optimierung exportieren'}
+            {prepared || sizeMode === 'none' ? <><Icon name="download" size={18} />{download}</> : 'Export vorbereiten'}
           </button>
         </div>
-        {((prepared && saved > 0) ||
-          (!prepared && failedPreparation && sizeMode !== 'none')) && (
+        {fallback && (
           <button
             className="export-fallback"
             type="button"

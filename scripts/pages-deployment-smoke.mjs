@@ -6,7 +6,7 @@ import { readFile, stat, mkdir } from 'node:fs/promises'
 import { resolve, extname, sep, join } from 'node:path'
 import { PDFDocument, PDFName, PDFNumber, StandardFonts } from 'pdf-lib'
 import { PDFDocument as SecureDocument, PDFName as SecureName } from '@cantoo/pdf-lib'
-import { chooseTool, collectErrors, exportSizeOption, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, DOWNLOAD, exportSizeOption, launchBrowser, pdfInput } from './browser-helper.mjs'
 import { confirmDefaultExport, openProtectedExport } from './export-smoke-helper.mjs'
 
 const prefix = '/pdf-editor/'
@@ -119,7 +119,7 @@ try {
   await openProtectedExport(page)
   await page.getByLabel('Export-Passwort', { exact: true }).fill('pages-output-demo')
   await page.getByLabel('Passwort wiederholen', { exact: true }).fill('pages-output-demo')
-  const encrypted = await download(() => button('Geschützt exportieren').click())
+  const encrypted = await download(() => button(DOWNLOAD).click())
   const decrypted = await SecureDocument.load(encrypted, { password: 'pages-output-demo' })
   // Probe the on-disk trailer before decrypting; the fork removes it on load with a password.
   const probe = await SecureDocument.load(encrypted, { ignoreEncryption: true, updateMetadata: false })

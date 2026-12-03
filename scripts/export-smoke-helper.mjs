@@ -1,8 +1,9 @@
+import { DOWNLOAD, exportDialog } from './browser-helper.mjs'
 // The approved T12 dialog adds one explicit confirmation to normal exports.
 export async function confirmDefaultExport(page) {
-  const dialog = page.getByRole('dialog', { name: 'PDF exportieren', exact: true })
+  const dialog = exportDialog(page)
   await confirmExportRisks(page)
-  await dialog.getByRole('button', { name: 'Ohne Optimierung exportieren', exact: true }).click()
+  await dialog.getByRole('button', { name: DOWNLOAD }).click()
 }
 // The check (T17) asks for a decision on real risks, such as lost tags after a page rebuild.
 export async function confirmExportRisks(page) {

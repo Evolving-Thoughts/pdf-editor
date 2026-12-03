@@ -19,6 +19,7 @@ import { ShapeView } from './ShapeView'
 import { isShapeTool } from './tools'
 import { TextboxView } from './TextboxView'
 import type { Tool } from './tools'
+import type { Box } from '../core/foil'
 
 interface PageViewProps {
   searchHits?: SearchHit[]
@@ -51,6 +52,14 @@ interface PageViewProps {
   onTextStyle?: (style: TextStyle) => void
   /** Reading-order numbers of the document's comments. */
   commentNumbers?: ReadonlyMap<string, number>
+  /** „Folie abheben“: edits fade away and the page is only looked at. */
+  lifted?: boolean
+  /** While lifted: the page's text before it was changed, drawn over the current page. */
+  original?: { pdf: PdfHandle; pageNumber: number }
+  /** Edits lie on this page: it gets the foil's edge. */
+  onFoil?: boolean
+  /** Areas of signatures and drawings, for their foil edge (page points, y upwards). */
+  inkBounds?: Box[]
 }
 
 interface DrawingGesture {
@@ -70,7 +79,7 @@ export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selectedId, onSelect,
   shapeStyle, markerStyle, onImageDrop, onPlaceStamp, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
-  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers,
+  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers, lifted = false, original, onFoil = false, inkBounds = [],
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -255,9 +264,10 @@ export function PageView({
   const shapePreview = isShapeTool(tool) && previewPoints.length > 0 ? createShape(tool, previewPoints, pageId, preview!.style) : null
   return (
     <div
-      className={`page${tool==='redact'?' redact-tool':''}${tool === 'text' ? ' text-tool' : ''}${tool === 'comment' ? ' comment-tool' : ''}${tool === 'symbol' || tool === 'stamp' ? ' symbol-tool' : ''}${drawing ? ' drawing-tool' : ''}`}
+      className={`page${lifted ? ' lifted' : ''}${tool==='redact'?' redact-tool':''}${tool === 'text' ? ' text-tool' : ''}${tool === 'comment' ? ' comment-tool' : ''}${tool === 'symbol' || tool === 'stamp' ? ' symbol-tool' : ''}${drawing ? ' drawing-tool' : ''}`}
       ref={wrapperRef}
       data-page-index={pageIndex}
+      data-foil={onFoil || undefined}
       inert={readOnly}
       style={{pointerEvents: readOnly ? 'none' : undefined, overflow: store.state.pages?.[pageIndex]?.cropped ? 'hidden' : undefined}}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}
@@ -274,6 +284,7 @@ export function PageView({
       onLostPointerCapture={cancelDrawing}
     >
       <canvas ref={canvasRef} />
+      {original && <OriginalCanvas pdf={original.pdf} pageNumber={original.pageNumber} zoom={zoom} />}
       {selectableText && <div
         ref={textLayerRef}
         className="textLayer"
@@ -326,6 +337,9 @@ export function PageView({
               <div key={`${overlay.id}-clip-${clipIndex}`} className="overlay-clip" style={{ clipPath: `polygon(${polygon.map(p => `${p.x * zoom}px ${(pageSize.height - p.y) * zoom}px`).join(',')})` }}>{child}</div>
             ), element)
           })}
+      {pageSize && inkBounds.length > 0 && <svg className="foil-edges" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
+        {inkBounds.map((box, index) => <rect key={index} className="foil-edge" x={box.x - 3} y={pageSize.height - box.y - box.height - 3} width={box.width + 6} height={box.height + 6} rx="2" />)}
+      </svg>}
       {pageSize && previewPoints.length > 0 && tool!=='redact' && !isShapeTool(tool) && (
         <svg className="stroke-layer" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
           <path className="stroke-preview" d={strokeToSvgPath(previewPoints, pageSize.height)} fill="none"
@@ -345,4 +359,18 @@ export function PageView({
       </svg>}
     </div>
   )
+}
+
+/** Its own canvas, so the current page's canvas keeps its picture and two documents never draw on one canvas. */
+function OriginalCanvas({ pdf, pageNumber, zoom }: { pdf: PdfHandle; pageNumber: number; zoom: number }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    if (canvasRef.current) void pdf.renderPage(pageNumber, canvasRef.current, zoom, controller.signal).then(() => setFailed(false)).catch(() => {
+      if (!controller.signal.aborted) setFailed(true)
+    })
+    return () => controller.abort()
+  }, [pdf, pageNumber, zoom])
+  return <canvas ref={canvasRef} className="original-canvas" hidden={failed} aria-hidden="true" />
 }

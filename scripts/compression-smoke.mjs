@@ -1,4 +1,4 @@
-import { chooseTool, collectErrors, confirmRedaction, exportSizeOption, launchBrowser, pdfInput, saveDraft } from './browser-helper.mjs'
+import { chooseTool, collectErrors, confirmRedaction, DOWNLOAD, exportSizeOption, launchBrowser, pdfInput, saveDraft } from './browser-helper.mjs'
 // T12 approved A: real image optimization, preservation and combined encryption.
 import { PDFDocument, PDFRawStream, PDFName, PDFNumber } from 'pdf-lib'
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync } from 'node:fs'
@@ -169,11 +169,11 @@ try {
   const originalDraft = await draft()
   await initial()
   await p.screenshot({ path: join(out, 'export-default-desktop.png') })
-  const plain = await save('Ohne Optimierung exportieren', 'plain.pdf')
+  const plain = await save(DOWNLOAD, 'plain.pdf')
   await initial()
   await prepare()
   await p.screenshot({ path: join(out, 'prepared-desktop.png') })
-  const optimized = await save('Kleinere Datei speichern', 'compressed.pdf')
+  const optimized = await save(DOWNLOAD, 'compressed.pdf')
   assert.ok(optimized.length < plain.length)
   const parsedPlain = await inspect(plain),
     parsedOptimized = await inspect(optimized)
@@ -209,10 +209,7 @@ try {
   await p.getByLabel('Passwort wiederholen', { exact: true }).fill('t12-demo')
   await btn('Export vorbereiten').click()
   await p.getByRole('dialog', { name: 'Export vorbereitet' }).waitFor()
-  const encrypted = await save(
-    'Kleinere Datei speichern',
-    'encrypted-compressed.pdf',
-  )
+  const encrypted = await save(DOWNLOAD, 'encrypted-compressed.pdf')
   await assert.rejects(() => PDFDocument.load(encrypted))
   assert.deepEqual(
     (await inspect(encrypted, 't12-demo')).map(({ text, fields, size }) => ({
@@ -300,10 +297,7 @@ try {
   await p.locator('.textbox textarea').fill('REPLACEMENT-VISIBLE')
   await p.locator('.textbox textarea').press('Escape')
   await initial()
-  const redactedPlain = await save(
-    'Ohne Optimierung exportieren',
-    'redacted-plain.pdf',
-  )
+  const redactedPlain = await save(DOWNLOAD, 'redacted-plain.pdf')
   await initial()
   await comp().check()
   await protect().check()
@@ -313,12 +307,10 @@ try {
   await p
     .getByRole('dialog', { name: 'Export vorbereitet' })
     .waitFor({ timeout: 60000 })
-  assert.equal(await btn('Kleinere Datei speichern').count(), 1)
+  // A smaller file offers the plain one as the alternative.
+  assert.equal(await btn('Stattdessen ohne Optimierung exportieren').count(), 1)
   await p.screenshot({ path: join(out, 'redacted-result.png') })
-  const protectedRedacted = await save(
-    'Kleinere Datei speichern',
-    'redacted-encrypted.pdf',
-  )
+  const protectedRedacted = await save(DOWNLOAD, 'redacted-encrypted.pdf')
   const readback = await inspect(protectedRedacted, 't12-safe')
   assert.ok(readback[0].text.includes('REPLACEMENT-VISIBLE'))
   assert.ok(!readback[0].text.includes('SECRET'))
@@ -355,7 +347,8 @@ try {
   await initial()
   await prepare()
   assert.match(await dialog().innerText(), /Keine Ersparnis/)
-  await save('Datei speichern', 'vector.pdf')
+  assert.equal(await btn('Stattdessen ohne Optimierung exportieren').count(), 0)
+  await save(DOWNLOAD, 'vector.pdf')
   // Narrow and dark dialogs: no horizontal overflow, long form scrolls within dialog.
   for (const colorScheme of ['light', 'dark']) {
     await p.setViewportSize({ width: 390, height: 900 })

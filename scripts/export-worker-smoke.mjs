@@ -1,5 +1,5 @@
 // T21: export runs in its own worker, stops on cancel, and the page stays alive.
-import { clickExport, closePages, collectErrors, exportSizeOption, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
+import { clickExport, closePages, collectErrors, exportDialog, exportSizeOption, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -32,7 +32,7 @@ await togglePages(page)
 await page.locator('.page-manager-row').nth(1).locator('button').first().waitFor()
 await closePages(page)
 
-const dialog = () => page.getByRole('dialog', { name: 'PDF exportieren', exact: true })
+const dialog = () => exportDialog(page)
 const openExport = async () => {
   await clickExport(page)
   await dialog().locator('.export-check .export-detail').first().waitFor()

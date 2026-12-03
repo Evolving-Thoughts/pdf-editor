@@ -1,0 +1,128 @@
+import { expect, test } from 'vitest'
+import { foilItems, foilSummary, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
+import type { EditorState, ImageOverlay, Overlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
+import type { DocumentPage } from '../../src/core/pages'
+
+const sheet = (id: string, extra: Partial<DocumentPage> = {}): DocumentPage =>
+  ({ id, name: id, sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 600, height: 800 }, unit: 1, rotation: 0, ...extra })
+const textbox = (extra: Partial<Textbox> = {}): Textbox =>
+  ({ id: 't1', pageId: 'p1', x: 100, y: 700, text: 'Max Mustermann', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false, ...extra })
+
+test('a textbox is listed with its page and its text', () => {
+  const state: EditorState = { pages: [sheet('p0'), sheet('p1')], overlays: [textbox()] }
+  expect(foilItems(state)).toEqual([
+    expect.objectContaining({ kind: 'textbox', pageIndex: 1, title: 'Textfeld „Max Mustermann“', detail: 'Seite 2', target: { type: 'overlay', ids: ['t1'] } }),
+  ])
+})
+
+const note = (id: string, pageId: string, y: number, text: string): Overlay =>
+  ({ kind: 'comment', id, pageId, x: 50, y, note: text, createdAt: 1 })
+
+test('items follow the reading order, and comments keep their number', () => {
+  const state: EditorState = {
+    pages: [sheet('p0'), sheet('p1')],
+    overlays: [note('c2', 'p1', 300, 'Zweiter Hinweis'), textbox({ pageId: 'p1', y: 500 }), note('c1', 'p0', 100, 'Bitte Zahl prüfen\nmehr'), note('c3', 'p1', 600, '  ')],
+  }
+  expect(foilItems(state).map(item => [item.kind, item.title, item.detail, item.number])).toEqual([
+    ['comment', 'Kommentar „Bitte Zahl prüfen“', '#1 · Seite 1', 1],
+    ['comment', 'Kommentar ohne Text', '#2 · Seite 2', 2],
+    ['textbox', 'Textfeld „Max Mustermann“', 'Seite 2', undefined],
+    ['comment', 'Kommentar „Zweiter Hinweis“', '#3 · Seite 2', 3],
+  ])
+})
+
+const shape = (id: string, kind: ShapeOverlay['shape'], y: number): ShapeOverlay =>
+  ({ kind: 'shape', shape: kind, id, pageId: 'p0', x: 10, y, width: 50, height: 20, rotation: 0, fill: null, strokeColor: '#000', strokeWidth: 1,
+    ...(kind === 'marker' ? { markerPoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }] } : {}) })
+const picture = (id: string, name: string, y: number): ImageOverlay =>
+  ({ kind: 'image', id, pageId: 'p0', x: 10, y, width: 50, height: 20, lockAspectRatio: true, name, pixelWidth: 5, pixelHeight: 2, dataUrl: 'data:' })
+
+test('symbols, shapes, markers, pictures and stamps each say what they are', () => {
+  const state: EditorState = {
+    pages: [sheet('p0')],
+    overlays: [
+      textbox({ id: 's1', pageId: 'p0', y: 790, text: '✓', font: 'zapfdingbats' }),
+      shape('r', 'rect', 700), shape('e', 'ellipse', 690), shape('l', 'line', 680), shape('a', 'arrow', 670), shape('m', 'marker', 660),
+      picture('i', 'scan.png', 600), picture('st', 'Stempel: ERLEDIGT', 500),
+    ],
+  }
+  expect(foilItems(state).map(item => [item.kind, item.title])).toEqual([
+    ['symbol', 'Symbol ✓'],
+    ['shape', 'Rechteck'], ['shape', 'Ellipse'], ['shape', 'Linie'], ['shape', 'Pfeil'],
+    ['marker', 'Markierung'],
+    ['image', 'Bild „scan.png“'],
+    ['stamp', 'Stempel „ERLEDIGT“'],
+  ])
+})
+
+const ink = (id: string, pageId: string, points: [number, number][]): Stroke =>
+  ({ id, pageId, points: points.map(([x, y]) => ({ x, y })), color: '#1f3c8a', width: 2 })
+
+test('strokes written close together count as one signature or drawing, with the area they cover', () => {
+  const state: EditorState = {
+    pages: [sheet('p0')],
+    overlays: [
+      ink('a', 'p0', [[100, 100], [140, 120]]), ink('b', 'p0', [[150, 110], [190, 100]]), ink('c', 'p0', [[195, 95], [200, 125]]),
+      ink('far', 'p0', [[400, 600], [450, 610]]),
+    ],
+  }
+  const items = foilItems(state)
+  expect(items.map(item => [item.kind, item.title, item.target])).toEqual([
+    ['ink', 'Unterschrift oder Zeichnung', { type: 'overlay', ids: ['far'] }],
+    ['ink', 'Unterschrift oder Zeichnung', { type: 'overlay', ids: ['a', 'b', 'c'] }],
+  ])
+  expect(items[1].bounds).toEqual({ x: 99, y: 94, width: 102, height: 32 })
+})
+
+test('page numbers, headers and footers are one entry per group, however many pages carry them', () => {
+  const label = (id: string, pageId: string): Textbox => textbox({ id, pageId, y: 30, text: `Seite ${id}`, labelGroup: 'g1' })
+  const state: EditorState = { pages: [sheet('p0'), sheet('p1'), sheet('p2')], overlays: [label('1', 'p0'), label('2', 'p1'), label('3', 'p2')] }
+  expect(foilItems(state)).toEqual([expect.objectContaining({
+    kind: 'label', pageIndex: 0, title: 'Seitenzahlen, Kopf- und Fußzeile', detail: 'Auf 3 Seiten', target: { type: 'overlay', ids: ['1', '2', '3'] },
+  })])
+})
+
+test('pending redactions and pages whose original text was changed are on the foil too', () => {
+  const state: EditorState = {
+    pages: [sheet('p0'), sheet('p1', { sourceId: 'rev-1', revisionOf: 'original' })],
+    redactions: [{ id: 'x1', pageId: 'p0', x: 20, y: 400, width: 100, height: 20, fill: 'black' }],
+    overlays: [],
+  }
+  expect(foilItems(state)).toEqual([
+    expect.objectContaining({ kind: 'redaction', pageIndex: 0, title: 'Schwärzung vorgemerkt', detail: 'Seite 1', target: { type: 'redaction', id: 'x1' }, at: { x: 20, y: 420 } }),
+    expect.objectContaining({ kind: 'retext', pageIndex: 1, title: 'Originaltext geändert', detail: 'Seite 2', target: { type: 'page', id: 'p1' } }),
+  ])
+})
+
+const field = (extra: Partial<FoilField>): FoilField =>
+  ({ key: 'k', label: 'Name des Mieters', kind: 'text', value: '', pageIndex: 0, x: 100, y: 50, ...extra })
+
+test('a form field counts once it holds something other than what the PDF brought', () => {
+  const state: EditorState = {
+    pages: [sheet('p0')], overlays: [],
+    formValues: { name: 'Max Mustermann', same: 'alt', box: true, radio: 'ja' },
+  }
+  const widgets = [
+    field({ key: 'name' }),
+    field({ key: 'same', value: 'alt', label: 'Unverändert' }),
+    field({ key: 'box', kind: 'checkbox', value: false, label: 'Einverstanden', y: 100 }),
+    field({ key: 'radio', kind: 'radio', label: 'Haustiere', y: 200 }), field({ key: 'radio', kind: 'radio', label: 'Haustiere', y: 220 }),
+  ]
+  expect(foilItems(state, widgets).map(item => [item.kind, item.title, item.detail, item.at])).toEqual([
+    ['field', '„Name des Mieters“ ausgefüllt', 'Seite 1 · Max Mustermann', { x: 100, y: 750 }],
+    ['field', '„Einverstanden“ ausgefüllt', 'Seite 1 · angekreuzt', { x: 100, y: 700 }],
+    ['field', '„Haustiere“ ausgefüllt', 'Seite 1 · ja', { x: 100, y: 600 }],
+  ])
+})
+
+const items = (...kinds: FoilKind[]) => kinds.map((kind, index) =>
+  ({ key: String(index), kind, pageIndex: 0, at: { x: 0, y: 0 }, title: '', detail: '', target: { type: 'page', id: 'p' } }) as FoilItem)
+
+test('the export summary counts each kind once, in words that fit the number', () => {
+  expect(foilSummary(items('comment', 'retext', 'ink', 'field'))).toBe('1 Feld ausgefüllt · 1 Unterschrift/Zeichnung · 1 Kommentar · 1 Originaltext geändert')
+  expect(foilSummary(items('field', 'field', 'textbox', 'textbox', 'textbox', 'ink', 'ink', 'stamp', 'stamp', 'image', 'image', 'symbol', 'symbol')))
+    .toBe('2 Felder ausgefüllt · 3 Textfelder · 2 Unterschriften/Zeichnungen · 2 Symbole · 2 Bilder · 2 Stempel')
+  expect(foilSummary(items('shape', 'marker', 'marker', 'label', 'redaction', 'redaction', 'retext', 'retext')))
+    .toBe('2 Originaltexte geändert · 1 Form · 2 Markierungen · 1 Seitenbeschriftung · 2 Schwärzungen vorgemerkt')
+  expect(foilSummary([])).toBe('')
+})

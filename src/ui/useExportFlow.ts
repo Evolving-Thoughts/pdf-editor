@@ -5,7 +5,7 @@ import type { ExportProgress, ExportSize } from '../core/pdf/exportPipeline'
 import { downloadPdf } from '../core/pdf/downloadPdf'
 import type { DocumentSession } from '../core/documentSession'
 import type { EditorStore } from '../core/editorStore'
-import type { PreparedExport } from './ExportDialog'
+import type { PreparedExport } from '../core/exportFlow'
 
 /** The export dialog's three steps. Each runs in a worker and refuses an outdated state. */
 export function useExportFlow(store: EditorStore, session: DocumentSession, pageBusy: boolean) {
@@ -19,7 +19,8 @@ export function useExportFlow(store: EditorStore, session: DocumentSession, page
       return await preflightInWorker(session.snapshot(), { signal })
     } finally {
       // A failed check is confirmed in the dialog, and that answer is about this state too.
-      checkedVersionRef.current = version
+      // A check of a closed dialog says nothing about the one open now.
+      if (!signal.aborted) checkedVersionRef.current = version
     }
   }, [store, session])
   const prepareExport = useCallback(

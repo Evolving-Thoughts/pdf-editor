@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import { lockReason, type LockState } from '../../src/ui/locks'
 
-const free: LockState = { pageBusy: false, pendingPageChange: null, redactionsPending: false, pagesOpen: false, hasPages: true }
-const actions = ['export', 'managePages', 'leavePages', 'documentDialog', 'otherView', 'search', 'history'] as const
+const free: LockState = { pageBusy: false, pendingPageChange: null, redactionsPending: false, pagesOpen: false, hasPages: true, lifted: false }
+const actions = ['export', 'managePages', 'leavePages', 'documentDialog', 'otherView', 'search', 'history', 'tools'] as const
 
 test('nothing is locked in a plain document', () => {
   for (const action of actions) expect(lockReason(free, action)).toBeNull()
@@ -32,4 +32,11 @@ test('running page work locks everything with one reason', () => {
 test('document dialogs wait for the page view to close; an empty document cannot be exported', () => {
   expect(lockReason({ ...free, pagesOpen: true }, 'documentDialog')).toBe('Zuerst die Seitenverwaltung schließen.')
   expect(lockReason({ ...free, hasPages: false }, 'export')).toBe('Das Dokument hat keine Seiten.')
+})
+
+test('a lifted foil is for looking: every edit waits until it is laid back, looking and exporting do not', () => {
+  const state = { ...free, lifted: true }
+  for (const action of ['tools', 'managePages', 'documentDialog', 'otherView', 'history'] as const)
+    expect(lockReason(state, action)).toBe('Die Folie ist abgehoben. Zum Bearbeiten wieder auflegen (Esc).')
+  for (const action of ['export', 'search', 'leavePages'] as const) expect(lockReason(state, action)).toBeNull()
 })

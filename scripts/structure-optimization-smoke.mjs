@@ -1,6 +1,6 @@
 // T18: "Verlustfrei verkleinern" (formerly "Struktur optimieren") in the real dialog: savings, the unchanged case, and
 // that protection and the plain export still work next to it.
-import { clickExport, collectErrors, exportSizeOption, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { clickExport, collectErrors, DOWNLOAD, exportSizeOption, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
 import { PDFDocument, PDFRawStream, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -61,7 +61,7 @@ await page.getByRole('button', { name: 'Abbrechen', exact: true }).click()
 
 await startExport()
 assert.match(await page.locator('.export-dialog').innerText(), /% kleiner · Verlustfrei/)
-const smaller = await save('Kleinere Datei speichern')
+const smaller = await save(DOWNLOAD)
 assert.match(await textOf(smaller), /Bleibt lesbar/)
 
 // The passphrase step still sits behind the optimized output.
@@ -73,14 +73,14 @@ await page.getByLabel('Passwort wiederholen').fill('geheim')
 await exportSizeOption(page, 'lossless').check()
 await page.getByRole('button', { name: 'Export vorbereiten', exact: true }).click()
 await page.getByRole('dialog', { name: 'Export vorbereitet' }).waitFor({ timeout: 60000 })
-const protectedOutput = await save('Kleinere Datei speichern')
+const protectedOutput = await save(DOWNLOAD)
 await assert.rejects(textOf(protectedOutput), /[Pp]assword/)
 
 // Nothing to gain: the dialog says so and hands over the unchanged output.
 await open(await tight())
 await startExport()
 assert.match(await page.locator('.export-dialog').innerText(), /Keine Ersparnis/)
-await save('Datei speichern')
+await save(DOWNLOAD)
 
 assert.deepEqual(errors, [])
 console.log('PASS structure optimization: Einsparung, Passwort, keine Ersparnis')

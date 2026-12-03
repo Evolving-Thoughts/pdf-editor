@@ -3,7 +3,7 @@
 import { PDFDocument, PDFName } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { chooseTool, clickExport, collectErrors, launchBrowser, pageReady, pdfInput, returnToSelection, topBar } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection, topBar } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 
 const browser = await launchBrowser()
@@ -110,10 +110,10 @@ try {
   // Clicking elsewhere keeps the typed note; the new, empty one is removed when left.
   await p.keyboard.press('Escape')
   await p.waitForFunction(() => document.querySelectorAll('.comment-pin').length === 2)
-  await p.getByRole('button', { name: /^Kommentarliste/ }).click()
-  const list = p.getByRole('complementary', { name: 'Kommentare' })
-  assert.deepEqual(await list.locator('.comment-jump').allInnerTexts(), ['#1 · Seite 1\nBitte Zahl prüfen', '#2 · Seite 1\nZweiter Hinweis'])
-  await list.locator('.comment-jump').nth(1).click()
+  const list = await openFoil(p)
+  const commentRows = list.locator('.foil-item[data-kind="comment"] .foil-jump')
+  assert.deepEqual(await commentRows.allInnerTexts(), ['Kommentar „Bitte Zahl prüfen“\n#1 · Seite 1', 'Kommentar „Zweiter Hinweis“\n#2 · Seite 1'])
+  await commentRows.nth(1).click()
   assert.equal(await p.getByRole('textbox', { name: 'Kommentartext' }).inputValue(), 'Zweiter Hinweis', 'Jump opens the note')
   await p.getByRole('textbox', { name: 'Kommentartext' }).fill('Zweiter Hinweis, ergänzt')
   await p.getByRole('textbox', { name: 'Kommentartext' }).press('Control+Enter')

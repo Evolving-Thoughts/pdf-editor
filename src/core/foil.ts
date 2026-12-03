@@ -1,0 +1,166 @@
+// What lies on the foil over the original: every edit of the document, derived from the
+// editing state alone (no second truth). Framework-free (ADR-004).
+import { documentComments } from './comments'
+import type { NativeFieldValue, NativeWidget } from './forms'
+import { pageSize } from './pages'
+import { STAMP_NAME_PREFIX } from './stamps'
+import { isComment, isImage, isMarker, isShape, isStroke, isTextbox, type EditorState, type ShapeKind, type Stroke, type StrokePoint } from './model'
+
+export type FoilKind = 'textbox' | 'symbol' | 'label' | 'field' | 'ink' | 'comment' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction' | 'retext'
+
+export interface Box { x: number; y: number; width: number; height: number }
+
+export type FoilTarget =
+  | { type: 'overlay'; ids: string[] }
+  | { type: 'redaction'; id: string }
+  | { type: 'field'; key: string }
+  | { type: 'page'; id: string }
+
+/** What the foil needs to know about a native form field: its original value and where it sits (CSS-style top-left, page points). */
+export type FoilField = Pick<NativeWidget, 'key' | 'label' | 'kind' | 'value' | 'pageIndex' | 'x' | 'y'>
+
+export interface FoilItem {
+  key: string
+  kind: FoilKind
+  pageIndex: number
+  /** Top-left of the edit in page points (y upwards): where a jump lands. */
+  at: StrokePoint
+  title: string
+  detail: string
+  target: FoilTarget
+  /** Freehand only: the area its strokes cover, in page points (y upwards). */
+  bounds?: Box
+  /** Comments only: the number its pin shows. */
+  number?: number
+}
+
+const excerpt = (text: string, length = 40) => {
+  const line = text.trim().split('\n')[0]?.trim() ?? ''
+  return line.length > length ? `${line.slice(0, length - 1)}…` : line
+}
+const quoted = (text: string) => `„${excerpt(text)}“`
+const onPage = (index: number) => `Seite ${index + 1}`
+const SHAPE_NAMES: Record<Exclude<ShapeKind, 'marker'>, string> = { rect: 'Rechteck', ellipse: 'Ellipse', line: 'Linie', arrow: 'Pfeil' }
+/** Strokes closer than this (page points) belong to one signature or drawing. */
+const INK_GAP = 24
+
+const strokeBox = (stroke: Stroke): Box => {
+  const xs = stroke.points.map(point => point.x), ys = stroke.points.map(point => point.y), pad = stroke.width / 2
+  const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad
+  return { x, y, width: Math.max(...xs) + pad - x, height: Math.max(...ys) + pad - y }
+}
+const near = (a: Box, b: Box) => a.x - INK_GAP <= b.x + b.width && b.x - INK_GAP <= a.x + a.width && a.y - INK_GAP <= b.y + b.height && b.y - INK_GAP <= a.y + a.height
+const union = (a: Box, b: Box): Box => {
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y)
+  return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y }
+}
+
+/** Groups one page's strokes into signatures or drawings: strokes written close together. */
+function inkGroups(strokes: Stroke[]): { ids: string[]; bounds: Box }[] {
+  const groups = strokes.filter(stroke => stroke.points.length).map(stroke => ({ ids: [stroke.id], bounds: strokeBox(stroke) }))
+  for (let merged = true; merged;) {
+    merged = false
+    for (let i = 0; i < groups.length && !merged; i++)
+      for (let j = i + 1; j < groups.length && !merged; j++)
+        if (near(groups[i].bounds, groups[j].bounds)) {
+          groups[i] = { ids: [...groups[i].ids, ...groups[j].ids], bounds: union(groups[i].bounds, groups[j].bounds) }
+          groups.splice(j, 1)
+          merged = true
+        }
+  }
+  return groups
+}
+
+const fieldValue = (value: NativeFieldValue) =>
+  typeof value === 'boolean' ? (value ? 'angekreuzt' : 'nicht angekreuzt') : excerpt(Array.isArray(value) ? value.join(', ') : value)
+const sameValue = (a: NativeFieldValue, b: NativeFieldValue) => JSON.stringify(a) === JSON.stringify(b)
+
+/** All edits in reading order: by page, then top to bottom, then left to right. */
+export function foilItems(state: EditorState, fields: readonly FoilField[] = []): FoilItem[] {
+  const pageOf = new Map((state.pages ?? []).map((page, index) => [page.id, index]))
+  const commentNumber = new Map(documentComments(state).map((comment, index) => [comment.id, index + 1]))
+  const items: FoilItem[] = []
+  const strokes = new Map<number, Stroke[]>(), labels = new Map<string, { ids: string[]; pages: Set<number>; at: StrokePoint; pageIndex: number }>()
+  for (const overlay of state.overlays) {
+    const pageIndex = pageOf.get(overlay.pageId)
+    if (pageIndex === undefined) continue
+    const target: FoilTarget = { type: 'overlay', ids: [overlay.id] }
+    if (isComment(overlay)) {
+      const text = excerpt(overlay.note), number = commentNumber.get(overlay.id)
+      items.push({ key: overlay.id, kind: 'comment', pageIndex, at: { x: overlay.x, y: overlay.y }, target, number,
+        title: text ? `Kommentar ${quoted(text)}` : 'Kommentar ohne Text', detail: `#${number} · ${onPage(pageIndex)}` })
+    } else if (isStroke(overlay)) {
+      strokes.set(pageIndex, [...strokes.get(pageIndex) ?? [], overlay])
+    } else if (isTextbox(overlay) && overlay.labelGroup) {
+      const group = labels.get(overlay.labelGroup) ?? { ids: [], pages: new Set<number>(), at: { x: overlay.x, y: overlay.y + overlay.fontSize }, pageIndex }
+      group.ids.push(overlay.id)
+      group.pages.add(pageIndex)
+      if (pageIndex < group.pageIndex) Object.assign(group, { pageIndex, at: { x: overlay.x, y: overlay.y + overlay.fontSize } })
+      labels.set(overlay.labelGroup, group)
+    } else if (isTextbox(overlay)) {
+      const symbol = overlay.font === 'zapfdingbats'
+      items.push({ key: overlay.id, kind: symbol ? 'symbol' : 'textbox', pageIndex, at: { x: overlay.x, y: overlay.y + overlay.fontSize }, target,
+        title: symbol ? `Symbol ${excerpt(overlay.text)}` : `Textfeld ${quoted(overlay.text)}`, detail: onPage(pageIndex) })
+    } else if (isShape(overlay) || isImage(overlay)) {
+      const at = { x: overlay.x, y: overlay.y + overlay.height }, detail = onPage(pageIndex)
+      if (isMarker(overlay)) items.push({ key: overlay.id, kind: 'marker', pageIndex, at, target, title: 'Markierung', detail })
+      else if (isShape(overlay)) items.push({ key: overlay.id, kind: 'shape', pageIndex, at, target, title: SHAPE_NAMES[overlay.shape as keyof typeof SHAPE_NAMES] ?? 'Form', detail })
+      else if (overlay.name.startsWith(STAMP_NAME_PREFIX))
+        items.push({ key: overlay.id, kind: 'stamp', pageIndex, at, target, title: `Stempel ${quoted(overlay.name.slice(STAMP_NAME_PREFIX.length))}`, detail })
+      else items.push({ key: overlay.id, kind: 'image', pageIndex, at, target, title: `Bild ${quoted(overlay.name)}`, detail })
+    }
+  }
+  for (const mark of state.redactions ?? []) {
+    const pageIndex = pageOf.get(mark.pageId)
+    if (pageIndex !== undefined) items.push({ key: mark.id, kind: 'redaction', pageIndex, at: { x: mark.x, y: mark.y + mark.height },
+      target: { type: 'redaction', id: mark.id }, title: 'Schwärzung vorgemerkt', detail: onPage(pageIndex) })
+  }
+  state.pages?.forEach((page, pageIndex) => {
+    if (page.revisionOf) items.push({ key: `retext-${page.id}`, kind: 'retext', pageIndex, at: { x: 0, y: pageSize(page).height },
+      target: { type: 'page', id: page.id }, title: 'Originaltext geändert', detail: onPage(pageIndex) })
+  })
+  const listed = new Set<string>()
+  for (const field of fields) {
+    const page = state.pages?.[field.pageIndex], value = state.formValues?.[field.key]
+    if (!page || value === undefined || listed.has(field.key) || sameValue(value, field.value)) continue
+    listed.add(field.key)
+    const shown = fieldValue(value)
+    items.push({ key: `field-${field.key}`, kind: 'field', pageIndex: field.pageIndex, at: { x: field.x, y: pageSize(page).height - field.y },
+      target: { type: 'field', key: field.key }, title: `${quoted(field.label)} ausgefüllt`, detail: shown ? `${onPage(field.pageIndex)} · ${shown}` : onPage(field.pageIndex) })
+  }
+  for (const [pageIndex, page] of strokes)
+    for (const group of inkGroups(page))
+      items.push({ key: group.ids[0], kind: 'ink', pageIndex, at: { x: group.bounds.x, y: group.bounds.y + group.bounds.height }, bounds: group.bounds,
+        target: { type: 'overlay', ids: group.ids }, title: 'Unterschrift oder Zeichnung', detail: onPage(pageIndex) })
+  for (const [group, { ids, pages, at, pageIndex }] of labels)
+    items.push({ key: group, kind: 'label', pageIndex, at, target: { type: 'overlay', ids }, title: 'Seitenzahlen, Kopf- und Fußzeile',
+      detail: pages.size > 1 ? `Auf ${pages.size} Seiten` : onPage(pageIndex) })
+  return items.sort((a, b) => a.pageIndex - b.pageIndex || b.at.y - a.at.y || a.at.x - b.at.x)
+}
+
+/** Singular and plural, in the order the summary names them. */
+const SUMMARY: [FoilKind, string, string][] = [
+  ['field', 'Feld ausgefüllt', 'Felder ausgefüllt'],
+  ['textbox', 'Textfeld', 'Textfelder'],
+  ['ink', 'Unterschrift/Zeichnung', 'Unterschriften/Zeichnungen'],
+  ['comment', 'Kommentar', 'Kommentare'],
+  ['retext', 'Originaltext geändert', 'Originaltexte geändert'],
+  ['symbol', 'Symbol', 'Symbole'],
+  ['shape', 'Form', 'Formen'],
+  ['marker', 'Markierung', 'Markierungen'],
+  ['image', 'Bild', 'Bilder'],
+  ['stamp', 'Stempel', 'Stempel'],
+  ['label', 'Seitenbeschriftung', 'Seitenbeschriftungen'],
+  ['redaction', 'Schwärzung vorgemerkt', 'Schwärzungen vorgemerkt'],
+]
+
+/** „1 Feld ausgefüllt · 2 Kommentare“; empty when nothing lies on the foil. */
+export function foilSummary(items: readonly FoilItem[]): string {
+  return SUMMARY.flatMap(([kind, one, many]) => {
+    const count = items.filter(item => item.kind === kind).length
+    return count ? [`${count} ${count === 1 ? one : many}`] : []
+  }).join(' · ')
+}
+
+/** „1 Bearbeitung“, „4 Bearbeitungen“. */
+export const editCount = (count: number) => (count === 1 ? '1 Bearbeitung' : `${count} Bearbeitungen`)
