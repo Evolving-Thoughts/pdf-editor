@@ -57,7 +57,7 @@ async function parsed(bytes) {
   }, Array.from(bytes))
 }
 async function insertFile(name, mimeType, buffer, position) {
-  await button('＋ Seiten einfügen').click()
+  await button('Seiten einfügen').click()
   await p.locator('.page-insert-dialog input[type=file]').setInputFiles({ name, mimeType, buffer })
   if (position !== undefined) await p.getByLabel('Einfügeposition').selectOption(String(position))
   await p.locator('.page-insert-dialog').getByRole('button', { name: 'Einfügen', exact: true }).click()
@@ -86,13 +86,13 @@ try {
   await settled()
   assert.equal(await p.locator('.page-manager-row').count(), 2)
   // A selected page must not override append-at-end as the fresh dialog default.
-  await button('＋ Seiten einfügen').click()
+  await button('Seiten einfügen').click()
   assert.equal(await p.getByLabel('Einfügeposition').inputValue(), '2')
   assert.deepEqual(await p.getByLabel('Einfügeposition').locator('option').allTextContents(),
     ['Am Ende anhängen', 'Am Anfang einfügen', 'Zwischen Seite 1 und 2'])
   await p.getByLabel('Einfügeposition').selectOption('0')
   await p.keyboard.press('Escape')
-  await button('＋ Seiten einfügen').click()
+  await button('Seiten einfügen').click()
   assert.equal(await p.getByLabel('Einfügeposition').inputValue(), '2')
   await p.keyboard.press('Escape')
   await button('1 Seite im Uhrzeigersinn drehen').click()
@@ -149,7 +149,7 @@ try {
   const png = Buffer.from(PNG_DATA_URL.split(',')[1], 'base64')
   await insertFile('foto.png', 'image/png', png, 4)
   assert.equal(await p.locator('.page-manager-row').count(), 5)
-  await button('＋ Seiten einfügen').click()
+  await button('Seiten einfügen').click()
   await p.getByLabel('Quelle', { exact: true }).selectOption('text')
   await p.locator('.page-insert-dialog').getByRole('button', { name: 'Einfügen', exact: true }).click()
   assert.match(await p.locator('.page-insert-dialog [role=alert]').textContent(), /Text eingeben/)

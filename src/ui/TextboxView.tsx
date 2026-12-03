@@ -8,6 +8,7 @@ import type { OverlayFont, Textbox } from '../core/model'
 import { arrowTurn, moveTextbox, pointerAngle } from '../core/overlayGesture'
 import { rotateTextbox, textStyleOf, type TextStyle } from '../core/textboxes'
 import { FloatingBar } from './FloatingBar'
+import { Icon } from './Icon'
 import { RotationIcon } from './ImageView'
 import { useOverlayGesture } from './useOverlayGesture'
 import { TEXT_LINE_HEIGHT as LINE_HEIGHT } from '../core/textLayout'
@@ -399,9 +400,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
               store.dispatch(removeOverlay(box))
               onSelect(null)
             }}
-          >
-            🗑
-          </button>
+          ><Icon name="trash" size={18} /></button>
         </FloatingBar>
       )}
       <textarea

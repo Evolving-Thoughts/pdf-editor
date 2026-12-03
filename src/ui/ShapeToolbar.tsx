@@ -6,6 +6,7 @@ import { shapeGeometry, rotateShape, type ShapeChanges } from '../core/shapes'
 import type { Bounds } from '../core/images/geometry'
 import { RotationIcon } from './ImageView'
 import { BarGrip } from './BarGrip'
+import { Icon } from './Icon'
 import { useMovableBar } from './useMovableBar'
 import { SHAPE_TOOLS } from './tools'
 const FILL = [
@@ -179,7 +180,7 @@ function ColorRow({
             className={`shape-color${option.value === null ? ' no-color' : option.value === '#ffffff' ? ' light-color' : ''}`}
             style={option.value ? { background: option.value } : undefined}
           >
-            {value === option.value && option.value !== null ? '✓' : ''}
+            {value === option.value && option.value !== null && <Icon name="check" size={14} className="color-check" />}
           </span>
         </button>
       ))}

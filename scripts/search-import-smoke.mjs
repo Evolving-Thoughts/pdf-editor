@@ -129,7 +129,7 @@ try {
   await p.mouse.move(box.x + 160, box.y + 280, { steps: 4 })
   await p.mouse.up()
   await p.locator('.shape-overlay').first().waitFor({ state: 'attached' })
-  await btn('⬚ Auswahl').click()
+  await btn('Auswahl').click()
   await p.setViewportSize({ width: 1280, height: 500 })
   await btn('Nächster Treffer').click()
   await p.waitForFunction(
@@ -194,7 +194,7 @@ try {
   assert.equal(await p.locator('.search-highlights').count(), 0)
   // Real text-page insertion through the existing page-management UI.
   await btn('Seiten verwalten').click()
-  await btn('＋ Seiten einfügen').click()
+  await btn('Seiten einfügen').click()
   await p.getByLabel('Quelle', { exact: true }).selectOption('text')
   await p.locator('.page-insert-dialog textarea').fill('InsertedOnly Antrag')
   await p

@@ -95,7 +95,7 @@ const cases = [
 ]
 // The machine's spell checker paints squiggles a moment later, and the glyph comparison would see them.
 const hideEditorChrome = (page) => page.addStyleTag({
-  content: '.minibar, .textbox-grip, .textbox-rotate { visibility: hidden; } .textbox textarea::spelling-error, .textbox textarea::grammar-error { text-decoration: none; }',
+  content: '.minibar, .textbox-grip, .textbox-rotate { visibility: hidden; } .textbox textarea::spelling-error, .textbox textarea::grammar-error { text-decoration: none; } .textbox textarea { border-color: transparent !important; }',
 })
 async function runCase(page, test) {
   const pdf = await PDFDocument.create()
@@ -138,7 +138,7 @@ async function runCase(page, test) {
     (zoom) => document.querySelector('.page canvas')?.width === 600 * zoom,
     test.zoom,
   )
-  await page.getByRole('button', { name: '⬚ Auswahl', exact: true }).click()
+  await page.getByRole('button', { name: 'Auswahl', exact: true }).click()
   await page.locator('.textbox .drag-surface').click()
   if (test.second) {
     await page.getByRole('button', { name: 'T Text', exact: true }).click()
@@ -146,7 +146,7 @@ async function runCase(page, test) {
     await page.mouse.click(currentArea.x + 200 * test.zoom, currentArea.y + 250 * test.zoom)
     await page.locator('.textbox textarea').last().fill('test')
     await page.locator('.textbox textarea').last().press('Escape')
-    await page.getByRole('button', { name: '⬚ Auswahl', exact: true }).click()
+    await page.getByRole('button', { name: 'Auswahl', exact: true }).click()
     await page.locator('.textbox .drag-surface').first().click()
   }
   await page.evaluate(() => document.fonts.ready)

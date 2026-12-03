@@ -70,10 +70,10 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
         const base = page.getViewport({ scale: 1 })
         const plan = renderPlan(base.width, base.height, zoom, window.devicePixelRatio ?? 1)
         const viewport = page.getViewport({ scale: plan.scale })
-        canvas.width = Math.max(1, Math.floor(viewport.width))
-        canvas.height = Math.max(1, Math.floor(viewport.height))
-        canvas.style.width = `${Math.floor(plan.cssWidth)}px`
-        canvas.style.height = `${Math.floor(plan.cssHeight)}px`
+        canvas.width = Math.max(1, Math.floor(viewport.width + 1e-6))
+        canvas.height = Math.max(1, Math.floor(viewport.height + 1e-6))
+        canvas.style.width = `${Math.floor(plan.cssWidth + 1e-6)}px`
+        canvas.style.height = `${Math.floor(plan.cssHeight + 1e-6)}px`
         const task = page.render({ canvas, viewport })
         const cancel = () => task.cancel()
         if (active.aborted) cancel()

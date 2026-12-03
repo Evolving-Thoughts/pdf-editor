@@ -20,6 +20,7 @@ import { InlineSourceEditor } from './InlineSourceEditor'
 import type { TextRange } from './InlineSourceEditor'
 import { pdfDocuments } from './sourcePdfCache'
 import type { PdfDocuments } from './sourcePdfCache'
+import { Icon } from './Icon'
 
 /** Undo/redo of unchecked drafts for the toolbar (see App). */
 export interface SourceHistory { canUndo: boolean; canRedo: boolean; dirty: boolean; undo: () => void; redo: () => void }
@@ -430,7 +431,7 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
       {allKeys.length > 0 && <div className="source-drafts"><h3>{allKeys.length === 1 ? '1 geänderter Absatz' : `${allKeys.length} geänderte Absätze`}{scope} · {candidate ? 'geprüft' : 'noch nicht geprüft'}</h3><ul>
         {listed.map(k => { const f = fitOf(k), p = splitKey(k).pageId, where = draftPages.size > 1 || p !== pageId ? `Seite ${pageNumberOf(p)} · ` : ''; return <li key={k} className={k === draft.active?.id ? 'source-draft-active' : undefined}>
           <button type="button" className="source-draft-open" disabled={checking || !!candidate} onClick={() => openDraft(k)}><span>{where}„{snippet(k)}“</span><small className={`source-fit-${f.tone}`}>{f.text}</small></button>
-          <button type="button" className="source-draft-discard" disabled={checking || !!candidate} aria-label={`Änderung verwerfen: ${snippet(k)}`} title="Änderung an diesem Absatz verwerfen" onClick={() => discardBlock(k)}>×</button>
+          <button type="button" className="source-draft-discard" disabled={checking || !!candidate} aria-label={`Änderung verwerfen: ${snippet(k)}`} title="Änderung an diesem Absatz verwerfen" onClick={() => discardBlock(k)}><Icon name="close" size={16} /></button>
         </li> })}
       </ul></div>}
       {pending && <div className="source-pending" role="alert"><p>Die aktuelle Korrektur ist noch nicht übernommen. Verwerfen und die neue Auswahl bearbeiten?</p><button onClick={() => accept(pending)}>Auswahl wechseln</button><button onClick={() => { setPending(null); textarea.current?.focus() }}>Weiter bearbeiten</button></div>}

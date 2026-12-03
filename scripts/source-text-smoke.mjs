@@ -106,7 +106,7 @@ try {
   await page.getByRole('button', { name: 'Wiederholen', exact: true }).click()
   await pageReady(page)
   await page.getByRole('button', { name: 'Speichern', exact: true }).click()
-  await page.getByText('✓ Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
+  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
   await openPanel(); await edit('This paragraph has short words.')
   await page.getByRole('button', { name: 'Weiter bearbeiten', exact: true }).click()
   assert.equal(await applyButton(page).count(), 0, 'editing again discards the checked result')

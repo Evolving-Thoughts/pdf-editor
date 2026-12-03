@@ -132,7 +132,7 @@ await page.keyboard.press('Escape')
 // Fast switching leaves exactly one finished layer.
 for (let round = 0; round < 6; round++) {
   await page.getByRole('button', { name: 'Stift', exact: true }).click()
-  await page.getByRole('button', { name: '⬚ Auswahl', exact: true }).click()
+  await page.getByRole('button', { name: 'Auswahl', exact: true }).click()
 }
 await page.waitForSelector('.textLayer .endOfContent', { state: 'attached' })
 assert.equal(await page.locator('.textLayer').count(), 1)

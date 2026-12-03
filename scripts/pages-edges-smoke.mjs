@@ -45,7 +45,7 @@ try {
   await p.waitForFunction(() => document.querySelector('.file-info')?.textContent.includes('0 Seiten'))
   await btn('Seiten verwalten').click()
   await p.waitForSelector('.page-manager-empty')
-  await btn('＋ Seiten einfügen').click()
+  await btn('Seiten einfügen').click()
   assert.equal(await p.getByLabel('Einfügeposition').inputValue(), '0')
   assert.deepEqual(await p.getByLabel('Einfügeposition').locator('option').allTextContents(), ['Am Ende anhängen'])
   await p
@@ -56,7 +56,7 @@ try {
   assert.equal(await p.locator('.page-manager-row').count(), 0)
   await p.keyboard.press('Escape')
   assert.equal(await p.locator('.page-insert-dialog').count(), 0)
-  await btn('＋ Seiten einfügen').click()
+  await btn('Seiten einfügen').click()
   await p.locator('.page-insert-dialog').getByRole('button', { name: 'Einfügen', exact: true }).click()
   assert.match(await p.locator('.page-insert-dialog [role=alert]').textContent(), /auswählen/)
   await p.getByLabel('Quelle', { exact: true }).selectOption('text')
@@ -65,7 +65,7 @@ try {
   await p.locator('.page-insert-dialog').waitFor({ state: 'detached' })
   await settled()
   assert.equal(await p.locator('.page-manager-row').count(), 1)
-  await btn('＋ Seiten einfügen').click()
+  await btn('Seiten einfügen').click()
   assert.equal(await p.getByLabel('Einfügeposition').inputValue(), '1')
   assert.deepEqual(await p.getByLabel('Einfügeposition').locator('option').allTextContents(), ['Am Ende anhängen', 'Am Anfang einfügen'])
   await p.keyboard.press('Escape')
@@ -87,7 +87,7 @@ try {
   const field = formDoc.getForm().createTextField('name')
   field.setText('Ada Lovelace')
   field.addToPage(formPage, { x: 20, y: 180, width: 150, height: 25 })
-  await btn('＋ Seiten einfügen').click()
+  await btn('Seiten einfügen').click()
   await p.getByLabel('Quelle', { exact: true }).selectOption('file')
   await p.locator('.page-insert-dialog input[type=file]').setInputFiles({
     name: 'form.pdf',

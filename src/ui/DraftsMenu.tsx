@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DraftSummary } from '../core/persistence/drafts'
+import { Icon } from './Icon'
 
 interface DraftsMenuProps {
   drafts: DraftSummary[]
@@ -109,9 +110,7 @@ export function DraftsMenu({
                       event.stopPropagation()
                       onDeleteDraft(draft.id)
                     }}
-                  >
-                    🗑
-                  </button>
+                  ><Icon name="trash" size={18} /></button>
                 </div>
               )
             })}
@@ -123,7 +122,7 @@ export function DraftsMenu({
               onNewPdf()
             }}
           >
-            ＋ Neue PDF öffnen…
+            <Icon name="plus" size={18} className="tool-icon" />Neue PDF öffnen…
           </button>
         </div>
       )}

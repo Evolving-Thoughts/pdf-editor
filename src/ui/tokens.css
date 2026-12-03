@@ -1,0 +1,159 @@
+/* Design tokens for "Folie über dem Original" (values from docs/design/mischung.html).
+   Light is the default; the dark scheme only overrides tokens. */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --ground: #e3e9ea;
+  --canvas: #ecf1f1;
+  --surf: #f5f8f8;
+  --paper: #fff;
+  --line: #d3dddf;
+  --line2: #e6eded;
+  --line-strong: #b9c8ca;
+
+  /* Ink */
+  --ink: #13252b;
+  --ink2: #3d5157;
+  --mut: #55686d;
+
+  /* Shell: graphite petrol */
+  --shell: #12343b;
+  --shell2: #1d4952;
+  --shell3: #0d282e;
+  --on: #eaf5f5;
+  --on2: #a9c6c8;
+
+  /* Foil turquoise: accent, active tools, foil edges, focus */
+  --acc: #0f8b8d;
+  --acc-ink: #0a6567;
+  --acc-btn: #0b6f71;
+  --acc-btn-hover: #095e60;
+  --on-acc: #fff;
+  --wash: #e1f2f2;
+  --edge: rgba(15, 139, 141, .5);
+  --select: #bfe5e5;
+  --select-strong: #7fd3d4;
+  --focus: var(--acc);
+  --focus-on-shell: #7fd3d4;
+
+  /* Redaction: pending = petrol cross-hatch, applied = full black; red only for the final step and errors */
+  --redact-pending-line: rgba(11, 111, 113, .55);
+  --redact-pending:
+    repeating-linear-gradient(45deg, var(--redact-pending-line) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(-45deg, var(--redact-pending-line) 0 1px, transparent 1px 4px);
+  --redact-applied: #111;
+  --red: #b42318;
+  --red-wash: rgba(180, 35, 24, .08);
+  --warn: #8a5a00;
+  --warn-wash: #fdf0c8;
+
+  /* Marks drawn over the white PDF page; they stay the same in the dark scheme */
+  --on-page-acc: #0f8b8d;
+  --on-page-acc-strong: #0b6f71;
+  --on-page-edge: rgba(15, 139, 141, .5);
+  --on-page-tint: rgba(15, 139, 141, .07);
+  --on-page-wash: #e1f2f2;
+  --on-page-select: rgba(15, 139, 141, .28);
+  --on-page-found: rgba(15, 139, 141, .22);
+  --on-page-found-current: rgba(15, 139, 141, .42);
+  --on-page-warn: rgba(138, 90, 0, .7);
+  --on-page-red-wash: rgba(180, 35, 24, .12);
+  --on-page-red-strong: rgba(180, 35, 24, .6);
+  --pin: #0b6f71;
+
+  /* Depth */
+  --shadow-1: 0 1px 2px rgba(19, 37, 43, .08), 0 2px 6px -2px rgba(19, 37, 43, .12);
+  --shadow-pop: 0 4px 10px -4px rgba(19, 37, 43, .18), 0 18px 40px -20px rgba(19, 37, 43, .35);
+  --shadow-page: 0 1px 2px rgba(19, 37, 43, .1), 0 10px 28px -14px rgba(19, 37, 43, .28);
+  --shadow-dialog: 0 2px 6px rgba(19, 37, 43, .12), 0 30px 70px -24px rgba(18, 52, 59, .6);
+  --scrim: rgba(18, 52, 59, .42);
+
+  /* Space, radius */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  /* Type */
+  --font-ui: 'Figtree Variable', system-ui, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+  --text-base: 15px;
+  --text-sm: 13px;
+  --text-xs: 12px;
+  --leading: 1.5;
+
+  /* Motion */
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --dur-short: .12s;
+  --dur: .22s;
+  --dur-long: .45s;
+
+  /* Older names, kept as aliases so existing rules follow the palette */
+  --text: var(--ink2);
+  --text-h: var(--ink);
+  --bg: var(--paper);
+  --border: var(--line);
+  --code-bg: var(--surf);
+  --accent: var(--acc);
+  --accent-bg: var(--wash);
+  --accent-border: var(--edge);
+  --shadow: var(--shadow-pop);
+  --sans: var(--font-ui);
+  --heading: var(--font-ui);
+  --mono: var(--font-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ground: #0b171a;
+    --canvas: #0e1c20;
+    --surf: #15262b;
+    --paper: #1a2c31;
+    --line: #2c434a;
+    --line2: #22373d;
+    --line-strong: #456169;
+    --ink: #e4eff0;
+    --ink2: #b8cacd;
+    --mut: #8fa6aa;
+    --shell: #0b2227;
+    --shell2: #163c44;
+    --shell3: #061619;
+    --acc: #2bb3b5;
+    --acc-ink: #79d4d5;
+    --acc-btn: #0b6f71;
+    --acc-btn-hover: #0d7c7e;
+    --wash: #133d40;
+    --edge: rgba(43, 179, 181, .55);
+    --select: #1f5f60;
+    --select-strong: #2b8486;
+    --redact-pending-line: rgba(121, 212, 213, .6);
+    --red: #f97066;
+    --red-wash: rgba(249, 112, 102, .14);
+    --warn: #f0b44c;
+    --warn-wash: #3a2c0c;
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, .4), 0 2px 6px -2px rgba(0, 0, 0, .5);
+    --shadow-pop: 0 4px 10px -4px rgba(0, 0, 0, .5), 0 18px 40px -20px rgba(0, 0, 0, .7);
+    --shadow-page: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 28px -14px rgba(0, 0, 0, .6);
+    --shadow-dialog: 0 2px 6px rgba(0, 0, 0, .4), 0 30px 70px -24px rgba(0, 0, 0, .8);
+    --scrim: rgba(3, 12, 14, .6);
+  }
+}
+
+/* Less and gentler movement; colour and opacity feedback stay. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ease: ease-out;
+    --dur-short: .08s;
+    --dur: .12s;
+    --dur-long: .16s;
+  }
+}

@@ -6,6 +6,7 @@ import { buildOds, buildXlsx } from '../core/tables/workbook'
 import { downloadFile } from '../core/pdf/downloadPdf'
 import { pageSize, type DocumentPage } from '../core/pages'
 import type { PdfHandle } from '../core/pdf/loadPdf'
+import { Icon } from './Icon'
 
 const STAGE_WIDTH = 460
 const MIN_DRAG = 6
@@ -170,7 +171,7 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
                 {rows.map((row, rowIndex) => (
                   <tr key={rowIndex}>
                     <td className="table-row-actions">
-                      <button type="button" aria-label={`Zeile ${rowIndex + 1} löschen`} onClick={() => setReview(state => deleteRow(state, rowIndex))}>×</button>
+                      <button type="button" aria-label={`Zeile ${rowIndex + 1} löschen`} onClick={() => setReview(state => deleteRow(state, rowIndex))}><Icon name="close" size={16} /></button>
                       <button type="button" aria-label={`Zeile ${rowIndex + 1} mit nächster verbinden`} disabled={rowIndex === rows.length - 1} onClick={() => setReview(state => mergeWithNext(state, rowIndex))}>↓</button>
                     </td>
                     {row.map((cell, columnIndex) => (

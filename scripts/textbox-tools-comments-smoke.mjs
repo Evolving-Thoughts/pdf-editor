@@ -81,7 +81,7 @@ try {
   assert.equal(await selectedBox().evaluate(el => el.style.transform), turned, 'Undo restores the dragged angle')
 
   // 5. The settings bar stays on top and visible, also at the top edge below the save notice.
-  await button('⬚ Auswahl').click()
+  await button('Auswahl').click()
   await p.locator('.pages').evaluate(el => { el.scrollTop = 0 })
   await boxes().first().locator('.drag-surface').click()
   await p.locator('.pages').evaluate(el => { el.scrollTop += el.querySelector('.page').getBoundingClientRect().top - el.getBoundingClientRect().top + 30 })
@@ -100,7 +100,7 @@ try {
   await p.locator('.pages').evaluate(el => { el.scrollTop = 0 })
 
   // 6. Comments: place, type, list, jump, move, delete with undo, persist in the export as text annotations.
-  await button('💬 Kommentar').click()
+  await button('Kommentar').click()
   await page0().click({ position: { x: 400, y: 200 } })
   await p.getByRole('textbox', { name: 'Kommentartext' }).fill('Bitte Zahl prüfen')
   await p.getByRole('button', { name: 'Fertig' }).click()
@@ -117,7 +117,7 @@ try {
   assert.equal(await p.getByRole('textbox', { name: 'Kommentartext' }).inputValue(), 'Zweiter Hinweis', 'Jump opens the note')
   await p.getByRole('textbox', { name: 'Kommentartext' }).fill('Zweiter Hinweis, ergänzt')
   await p.getByRole('textbox', { name: 'Kommentartext' }).press('Control+Enter')
-  await button('⬚ Auswahl').click()
+  await button('Auswahl').click()
   const pin = p.locator('.comment-pin').first()
   await pin.evaluate(el => el.scrollIntoView({ block: 'center' }))
   const pinBox = await pin.boundingBox()

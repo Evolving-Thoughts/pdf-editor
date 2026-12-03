@@ -6,6 +6,7 @@ import type { Bounds } from '../core/images/geometry'
 import type { CommentOverlay } from '../core/model'
 import type { GestureStep } from '../core/overlayGesture'
 import { FloatingBar } from './FloatingBar'
+import { Icon } from './Icon'
 import type { Tool } from './tools'
 import { useOverlayGesture } from './useOverlayGesture'
 
@@ -131,7 +132,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
                 onSelect(null)
               }}
             >
-              🗑 Löschen
+              <Icon name="trash" size={16} className="tool-icon" />Löschen
             </button>
             <button
               type="button"

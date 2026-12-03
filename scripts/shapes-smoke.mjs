@@ -32,7 +32,7 @@ async function draw(p, label, a, b) {
   await p.waitForSelector('.shape-overlay.selected', { state: 'attached' })
   await p.waitForSelector('.shape-toolbar')
   // This legacy suite deliberately tests editing; creation itself now stays active.
-  await p.getByRole('button', { name: '⬚ Auswahl', exact: true }).click()
+  await p.getByRole('button', { name: 'Auswahl', exact: true }).click()
 }
 async function geometry(p) {
   return p.locator('.shape-overlay.selected').evaluate((e) => ({
@@ -322,7 +322,7 @@ try {
   await exported.mouse.click(area.x + 110, area.y + 260)
   await exported.locator('.textbox textarea').fill('Neuer Text')
   await exported.locator('.textbox textarea').press('Escape')
-  await exported.getByRole('button', { name: '⬚ Auswahl', exact: true }).click()
+  await exported.getByRole('button', { name: 'Auswahl', exact: true }).click()
   await exported.locator(`[data-shape-id="${coverId}"]`).focus()
   await exported.screenshot({ path: join(artifacts, 'correction-layer.png') })
   // Later textbox stays after selected cover in DOM painting order (no selected z-index).

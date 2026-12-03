@@ -40,7 +40,7 @@ try {
   const area = await p.locator('.pages .page').first().boundingBox()
   await p.mouse.click(area.x + 200, area.y + 300); await p.locator('.textbox textarea').fill('Editable A4 text'); await p.locator('.textbox textarea').press('Escape')
   await btn('Seiten verwalten').click(); await ready()
-  await btn('＋ Seiten einfügen').click()
+  await btn('Seiten einfügen').click()
   assert.equal(await p.getByLabel('Einfügeposition').inputValue(), '2')
   await p.locator('.page-insert-dialog input[type=file]').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from(PNG_DATA_URL.split(',')[1], 'base64') })
   await p.locator('.page-insert-dialog').getByRole('button', { name: 'Einfügen', exact: true }).click(); await ready()

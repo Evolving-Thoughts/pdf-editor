@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Icon } from './Icon'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import {
   visibleFragments,
@@ -225,20 +226,14 @@ export function SearchWindow({
           aria-label="Vorheriger Treffer"
           disabled={!hits.length}
           onClick={() => move(-1)}
-        >
-          ↑
-        </button>
+        ><Icon name="arrow-up" /></button>
         <button
           type="button"
           aria-label="Nächster Treffer"
           disabled={!hits.length}
           onClick={() => move(1)}
-        >
-          ↓
-        </button>
-        <button type="button" aria-label="Suche schließen" onClick={onClose}>
-          ×
-        </button>
+        ><Icon name="arrow-down" /></button>
+        <button type="button" aria-label="Suche schließen" onClick={onClose}><Icon name="close" /></button>
       </div>
       <small>PDF-Text und Textboxen · keine OCR</small>
     </section>

@@ -2,6 +2,7 @@ import type { NativeWidget } from '../core/forms'
 import { selectPages, type PageSelectionGesture } from '../core/pageSelection'
 import { downloadPdf } from '../core/pdf/downloadPdf'
 import { useEffect, useRef, useState } from 'react'
+import { Icon } from './Icon'
 import { EditorStore } from '../core/editorStore'
 import {
   a4Size,
@@ -415,7 +416,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                 setInserting(true)
               }}
             >
-              ＋ Seiten einfügen
+              <Icon name="plus" size={18} className="tool-icon" />Seiten einfügen
             </button>
             <button
               disabled={!selection.length || locked}
@@ -537,18 +538,14 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                 onClick={() =>
                   run(() => store.dispatch(movePage(store.state, p.id, i - 1)), 'Seite verschoben.')
                 }
-              >
-                ↑
-              </button>
+              ><Icon name="arrow-up" size={18} /></button>
               <button
                 disabled={locked || i === pages.length - 1}
                 aria-label={`Seite ${i + 1} nach unten`}
                 onClick={() =>
                   run(() => store.dispatch(movePage(store.state, p.id, i + 1)), 'Seite verschoben.')
                 }
-              >
-                ↓
-              </button>
+              ><Icon name="arrow-down" size={18} /></button>
               </span>
             </div>
           ))}

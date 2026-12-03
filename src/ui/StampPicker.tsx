@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { customStamp, loadCustomStamps, saveCustomStamps, STAMP_COLORS, STAMP_TEMPLATES, stampLines, todayValue, type StampDesign } from '../core/stamps'
+import { Icon } from './Icon'
 
 export interface ChosenStamp { design: StampDesign; lines: string[] }
 
@@ -68,7 +69,7 @@ export function StampPicker({ active, onPick }: { active: boolean; onPick: (stam
           {[...STAMP_TEMPLATES, ...custom].map(design => (
             <span key={design.id} className="stamp-row">
               <button type="button" aria-label={`Stempel ${design.text}`} onClick={() => choose(design)}><StampChip design={design} /></button>
-              {custom.includes(design) && <button type="button" aria-label={`Stempel ${design.text} löschen`} onClick={() => store(custom.filter(item => item !== design))}>×</button>}
+              {custom.includes(design) && <button type="button" aria-label={`Stempel ${design.text} löschen`} onClick={() => store(custom.filter(item => item !== design))}><Icon name="close" size={16} /></button>}
             </span>
           ))}
           <label className="stamp-date">Datum für Datumsstempel

@@ -52,6 +52,7 @@ import type { ChosenStamp } from './StampPicker'
 import { renderStampImage } from './stampImage'
 import { stampOverlay } from '../core/stamps'
 import type { Tool } from './tools'
+import { Icon } from './Icon'
 import './app.css'
 
 export default function App() {
@@ -456,7 +457,7 @@ export default function App() {
   const visibleSave = manualSave?.draftId === activeDraftId &&
     (manualSave.status !== 'saved' || manualSave.version === store.getVersion()) ? manualSave : null
   const saveMessage = visibleSave?.status === 'saving' ? 'Entwurf wird gespeichert …'
-    : visibleSave?.status === 'saved' ? '✓ Entwurf gespeichert · Nur auf diesem Gerät.'
+    : visibleSave?.status === 'saved' ? 'Entwurf gespeichert · Nur auf diesem Gerät.'
     : visibleSave?.status === 'error' ? 'Der Entwurf konnte nicht gespeichert werden. Bitte erneut versuchen.'
     : 'Automatisches Speichern ist aktiv · Entwürfe bleiben unverschlüsselt auf diesem Gerät.'
 
@@ -542,7 +543,7 @@ export default function App() {
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth="1.7"
+                    strokeWidth="1.75"
                     aria-hidden="true"
                   >
                     <path d="M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-8h8v8" />
@@ -639,7 +640,7 @@ export default function App() {
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth="1.7"
+                    strokeWidth="1.75"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     aria-hidden="true"
@@ -659,7 +660,7 @@ export default function App() {
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth="1.7"
+                    strokeWidth="1.75"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     aria-hidden="true"
@@ -697,7 +698,7 @@ export default function App() {
         )}
       </header>
       {pdf && <p className="draft-save-status" role={visibleSave?.status === 'error' ? 'alert' : 'status'}>
-        {saveMessage}
+        {visibleSave?.status === 'saved' && <Icon name="check" size={16} className="status-icon" />}{saveMessage}
       </p>}
       {pdf&&!pageManagerOpen&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));setSelectedId(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));setSelectedId(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy}/>}
       {redactionBusy&&<p role="status" className="redaction-notice">Seiten werden sicher gerastert und neu aufgebaut …</p>}
@@ -710,7 +711,7 @@ export default function App() {
       {signedDocument === originalBytes && originalBytes && <p role="status" className="hint">Dieses PDF ist digital signiert. Jede Änderung macht die Signatur ungültig.</p>}
       {sizeWarning && !error && (
         <p role="status" className="hint">
-          ⚠️ Große Datei (über 50 MB) – automatisches Speichern und Exportieren können träge werden.
+          <Icon name="warning" size={18} className="status-icon" />Große Datei (über 50 MB) – automatisches Speichern und Exportieren können träge werden.
         </p>
       )}
       {!pdf && !error && (
@@ -735,7 +736,7 @@ export default function App() {
           onStyle={shape=>{const next={fill:shape.fill,strokeColor:shape.strokeColor,strokeWidth:shape.strokeWidth};if(shape.shape==='marker')setMarkerStyle(next);else setShapeStyle(next)}} />}
         {formInfo?.pages === documentPages && !!formInfo?.unsupported.length && <p className="hint" role="status">Nicht unterstützte Formularfelder bleiben unverändert: {formInfo.unsupported.join(', ')}. Signaturen, XFA und PDF-JavaScript werden nicht ausgeführt oder neu erstellt.</p>}
         {pdf && !pageBusy && !commentsOpen && comments.length > 0 && <button type="button" className="comments-toggle" aria-label={`Kommentarliste (${comments.length})`}
-          title="Alle Kommentare am Rand anzeigen" onClick={() => setCommentsOpen(true)}>💬 {comments.length}</button>}
+          title="Alle Kommentare am Rand anzeigen" onClick={() => setCommentsOpen(true)}><Icon name="comment" size={18} />{comments.length}</button>}
         {pdf && !pageBusy && commentsOpen && <CommentsPanel comments={comments} selectedId={selectedId} store={store}
           pageNumber={(comment: CommentOverlay) => (documentPages?.findIndex(page => page.id === comment.pageId) ?? -1) + 1}
           onJump={jumpToComment} onClose={() => setCommentsOpen(false)} />}

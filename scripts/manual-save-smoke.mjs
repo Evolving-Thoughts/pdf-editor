@@ -86,7 +86,7 @@ try {
     return performance.now()
   })
   await button.click()
-  await page.getByText('✓ Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
+  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
   const trace = await page.evaluate(() => window.saveTrace)
   assert.equal(trace.length, 1, 'manual save clears the debounced write instead of duplicating it')
   assert.ok(trace[0].at - started < 500, 'manual write starts before the autosave debounce')
@@ -99,7 +99,7 @@ try {
   await text.fill('Mit Enter gespeichert')
   await button.focus()
   await button.press('Enter')
-  await page.getByText('✓ Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
+  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
   assert.equal((await records())[0].overlays[0].text, 'Mit Enter gespeichert')
   // Do not announce saved until the transaction is complete; later uncommitted
   // textarea input also invalidates confirmation of the earlier snapshot.
@@ -113,7 +113,7 @@ try {
   await text.fill('Neue Eingabe während der Speicherung')
   await page.waitForTimeout(100)
   assert.equal(
-    await page.getByText('✓ Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).count(),
+    await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).count(),
     0,
   )
   await page.evaluate(() => {
@@ -122,7 +122,7 @@ try {
   await page.waitForFunction(() => !document.querySelector('button[aria-label="Speichern"]').disabled)
   assert.match(await page.locator('.draft-save-status').textContent(), /Automatisches Speichern ist aktiv/)
   await button.click()
-  await page.getByText('✓ Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
+  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
   assert.equal((await records())[0].overlays[0].text, 'Neue Eingabe während der Speicherung')
   // Quota/private-storage failures must never produce a success confirmation.
   await page.evaluate(() => {
@@ -139,7 +139,7 @@ try {
     window.failWrites = false
   })
   await button.click()
-  await page.getByText('✓ Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
+  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
   assert.equal((await records())[0].overlays[0].text, 'Nach einem Fehler erneut speichern')
   await page.screenshot({ path: join(artifacts, 'desktop-saved.png') })
   // A new document does not inherit a success/error message for the old one.
@@ -149,7 +149,7 @@ try {
   await page.getByText('save-two.pdf · 1 Seite', { exact: true }).waitFor()
   assert.match(await page.locator('.draft-save-status').textContent(), /Automatisches Speichern ist aktiv/)
   await button.click()
-  await page.getByText('✓ Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
+  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
   assert.equal((await records()).length, 2, 'saving does not duplicate an existing draft')
   await page.reload()
   await page.getByRole('button', { name: /Entwürfe/ }).click()
@@ -163,7 +163,7 @@ try {
   await page.setViewportSize({ width: 390, height: 900 })
   await page.emulateMedia({ colorScheme: 'light' })
   await button.click()
-  await page.getByText('✓ Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
+  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
   const box = await button.boundingBox()
   assert.ok(box.x >= 0 && box.x + box.width <= 390)
   await page.screenshot({ path: join(artifacts, 'mobile-saved.png') })

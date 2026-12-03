@@ -1,4 +1,5 @@
 import type { RefObject } from 'react'
+import { Icon } from './Icon'
 import { SymbolPicker } from './SymbolPicker'
 import { StampPicker, type ChosenStamp } from './StampPicker'
 import { SHAPE_TOOLS, type Tool } from './tools'
@@ -30,7 +31,9 @@ export function ToolbarTools({ tool, symbol, imageInputRef, onTool, onClearSelec
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.7"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
         aria-hidden="true"
       >
         <path d={option.path} />
@@ -61,7 +64,7 @@ export function ToolbarTools({ tool, symbol, imageInputRef, onTool, onClearSelec
             title="Auswahl-Werkzeug (Esc)"
             onClick={() => onTool('select')}
           >
-            ⬚ Auswahl
+            <Icon name="select" size={16} className="tool-icon" />Auswahl
           </button>
           <button
             type="button"
@@ -77,13 +80,13 @@ export function ToolbarTools({ tool, symbol, imageInputRef, onTool, onClearSelec
             className="tool"
             aria-pressed={tool === 'comment'}
             title="Kommentar-Werkzeug: Klick auf die Seite setzt eine Notiz"
-            aria-label="💬 Kommentar"
+            aria-label="Kommentar"
             onClick={() => {
               onClearSelection()
               onTool('comment')
             }}
           >
-            💬
+            <Icon name="comment" size={18} />
           </button>
           <button
             type="button"
@@ -135,7 +138,7 @@ export function ToolbarTools({ tool, symbol, imageInputRef, onTool, onClearSelec
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.7"
+              strokeWidth="1.75"
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
@@ -159,7 +162,7 @@ export function ToolbarTools({ tool, symbol, imageInputRef, onTool, onClearSelec
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.7"
+              strokeWidth="1.75"
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"

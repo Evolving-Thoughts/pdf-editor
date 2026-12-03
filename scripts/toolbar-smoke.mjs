@@ -36,7 +36,7 @@ try {
   assert.ok(gripBox.y + gripBox.height <= colorsBox.y, 'Griff und Optionen sind getrennt')
   assert.ok(gripBox.width > (await bar.boundingBox()).width - 4, 'Die ganze Kopfzeile ist der Griff')
   assert.equal(await page.getByRole('button', { name: 'Schwarz', exact: true }).getAttribute('aria-pressed'), 'true')
-  assert.equal(await page.getByRole('button', { name: 'Schwarz', exact: true }).innerText(), '✓')
+  assert.equal(await page.getByRole('button', { name: 'Schwarz', exact: true }).locator('svg.color-check').count(), 1, 'Gewählte Farbe zeigt ein Häkchen')
   const clear = page.getByRole('button', { name: 'Zeichnung löschen', exact: true })
   assert.ok(await clear.isDisabled(), 'Ohne Striche ist Löschen deaktiviert')
 

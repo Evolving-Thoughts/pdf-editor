@@ -1,5 +1,6 @@
 import type { RefObject } from 'react'
 import { BarGrip } from './BarGrip'
+import { Icon } from './Icon'
 import { useMovableBar } from './useMovableBar'
 import type { Tool } from './tools'
 
@@ -39,7 +40,7 @@ export function DrawingToolbar({
               <button key={option.value} type="button" aria-label={option.label} title={option.label}
                 aria-pressed={color === option.value} onClick={() => onColor(option.value)}>
                 <span className="color-dot" style={{ background: option.value }}>
-                  {color === option.value ? '✓' : ''}
+                  {color === option.value && <Icon name="check" size={16} className="color-check" />}
                 </span>
               </button>
             ))}
