@@ -4,7 +4,7 @@ import { MORE_ITEMS, TASKS } from '../../src/ui/tools'
 
 const press = (key: string, modifiers: Partial<KeyInput> = {}): KeyInput =>
   ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...modifiers })
-const editing: ShortcutContext = { documentOpen: true, toolsAvailable: true, typing: false, blocked: false }
+const editing: ShortcutContext = { documentOpen: true, toolsAvailable: true, typing: false, blocked: false, textBoxSelected: false }
 
 describe('single-key tool shortcuts', () => {
   test('the spec keys pick their tools', () => {
@@ -31,6 +31,12 @@ describe('single-key tool shortcuts', () => {
     expect(resolveShortcut(press('t'), { ...editing, typing: true })).toBeNull()
     expect(resolveShortcut(press('t'), { ...editing, blocked: true })).toBeNull()
     expect(resolveShortcut(press('t'), { ...editing, toolsAvailable: false })).toBeNull()
+  })
+
+  test('a selected text or symbol box keeps letters from switching tools, Strg+S still saves', () => {
+    expect(resolveShortcut(press('a'), { ...editing, textBoxSelected: true })).toBeNull()
+    expect(resolveShortcut(press('b'), { ...editing, textBoxSelected: true })).toBeNull()
+    expect(resolveShortcut(press('s', { ctrlKey: true }), { ...editing, textBoxSelected: true })).toEqual({ type: 'save' })
   })
 
   test('modifier combinations are not tool keys', () => {

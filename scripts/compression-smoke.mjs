@@ -1,4 +1,4 @@
-import { chooseTool, collectErrors, launchBrowser, pdfInput, saveDraft } from './browser-helper.mjs'
+import { chooseTool, collectErrors, confirmRedaction, exportSizeOption, launchBrowser, pdfInput, saveDraft } from './browser-helper.mjs'
 // T12 approved A: real image optimization, preservation and combined encryption.
 import { PDFDocument, PDFRawStream, PDFName, PDFNumber } from 'pdf-lib'
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync } from 'node:fs'
@@ -17,7 +17,7 @@ const p = await browser.newPage({
   errors = []
 collectErrors(p, errors)
 const btn = (name) => p.getByRole('button', { name, exact: true })
-const comp = () => p.getByRole('radio', { name: /Bilddaten komprimieren/ })
+const comp = () => exportSizeOption(p, 'images')
 const protect = () => p.getByRole('checkbox', { name: /Mit Passwort schützen/ })
 const dialog = () => p.getByRole('dialog')
 async function open(bytes, name = 'compression.pdf') {
@@ -289,7 +289,7 @@ try {
   await p.mouse.up()
   assert.equal(await btn('Exportieren').isDisabled(), true)
   await btn('Schwärzung anwenden …').click()
-  await btn('Jetzt wirklich schwärzen').click()
+  await confirmRedaction(p)
   await p.waitForFunction(() => !document.querySelector('.redaction-overlay'))
   await p
     .getByRole('textbox', { name: 'Public', exact: true })

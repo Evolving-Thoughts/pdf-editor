@@ -1,22 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Redaction } from '../core/redactions'
+import { Icon } from './Icon'
 interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: string | null; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean }
 export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear, onApply, busy }: Props) {
   const [confirm, setConfirm] = useState(false), dialog = useRef<HTMLDialogElement>(null), count = new Set(marks.map(m => m.pageId)).size
   useEffect(() => { const element = dialog.current; if (confirm && !element?.open) element?.showModal(); if (!confirm && element?.open) element.close() }, [confirm])
+  const pages = count === 1 ? 'Die betroffene Seite wird' : `Die ${count} betroffenen Seiten werden`
   return <section className="redaction-bar" aria-label="Schwärzung vormerken und anwenden">
-    <div><strong>{marks.length} {marks.length === 1 ? 'Bereich' : 'Bereiche'} vorgemerkt</strong><small>Bereiche ziehen; zum Ändern auswählen und an vier Ecken skalieren. Noch nicht sicher entfernt.</small></div>
-    <label>Bereich <select aria-label="Schwärzungsfarbe" value={fill} disabled={busy} onChange={e => onFill(e.target.value as Redaction['fill'])}><option value="black">Schwarz</option><option value="white">Weiß · für Ersatztext</option></select></label>
+    <div className="redaction-state">
+      <span className="redaction-swatch" aria-hidden="true" />
+      {marks.length
+        ? <p><strong>{marks.length} {marks.length === 1 ? 'Bereich' : 'Bereiche'} vorgemerkt</strong><small>Noch nicht entfernt. Zum Exportieren zuerst anwenden oder verwerfen.</small></p>
+        : <p><strong>Schwärzen</strong><small>Zieh einen Rahmen über alles, was verschwinden soll. Ecken eines gewählten Bereichs ziehen, um ihn anzupassen.</small></p>}
+    </div>
+    <label>Füllung <select value={fill} disabled={busy} onChange={e => onFill(e.target.value as Redaction['fill'])}><option value="black">Schwarz</option><option value="white">Weiß · für Ersatztext</option></select></label>
     <button disabled={busy || !marks.some(m => m.id === selected)} onClick={onRemove}>Bereich entfernen</button>
     <button disabled={busy || !marks.length} onClick={onClear}>Vormerkungen verwerfen</button>
     <button className="redaction-primary" disabled={busy || !marks.length} onClick={() => setConfirm(true)}>Schwärzung anwenden …</button>
-    <dialog ref={dialog} className="redaction-confirm" aria-labelledby="redaction-title" onCancel={() => setConfirm(false)}>
-      <h2 id="redaction-title">Schwärzung auf {count} {count === 1 ? 'Seite' : 'Seiten'} anwenden?</h2>
-      <p>Die <strong>gesamten betroffenen Seiten</strong> werden mit 300 dpi als Bild neu aufgebaut — einschließlich vorhandener Textboxen, Bilder und Formularfelder. Originaltext ist dort nicht mehr durchsuchbar; vorhandene Ergänzungen und Felder sind dort nicht mehr einzeln bearbeitbar.</p>
-      <p>Andere Seiten bleiben vektorbasiert. Auf weißen Bereichen werden anschließend normale, leere Textboxen angelegt; Schrift und Position sind nur eine Näherung und anpassbar.</p>
-      <p>Im Schwärzungs-Export entfallen außerdem Dokumentmetadaten, Verknüpfungsaktionen und nicht sichtbare Formularwerte. Nicht sicher prüfbare PDF-Strukturen werden abgelehnt, statt still übernommen.</p>
-      <p><strong>Originaldatei und lokale Entwürfe können weiterhin vertrauliche Daten enthalten.</strong> Nur das geprüfte Export-PDF weitergeben; auch andere Vorkommen im Dokument kontrollieren. Undo stellt den lokalen vorherigen Stand wieder her.</p>
-      <div><button onClick={() => setConfirm(false)}>Abbrechen</button><button className="redaction-primary" onClick={() => { setConfirm(false); onApply() }}>Jetzt wirklich schwärzen</button></div>
+    <dialog ref={dialog} className="redaction-confirm" aria-labelledby="redaction-title" aria-describedby="redaction-core" onCancel={() => setConfirm(false)}>
+      <h2 id="redaction-title">Endgültig schwärzen?</h2>
+      <p id="redaction-core" className="redaction-core">{pages} als Bild neu aufgebaut. Was unter den Bereichen steht, ist danach im Export-PDF endgültig weg.</p>
+      <details>
+        <summary>Was passiert genau?<Icon name="chevron-down" size={16} /></summary>
+        <ul>
+          <li>Die <strong>ganzen betroffenen Seiten</strong> werden als Bild mit 300 dpi gespeichert, auch Textboxen, Bilder und Formularfelder darauf. Ihr Text ist dort danach nicht mehr markier- oder durchsuchbar, Ergänzungen und Felder sind nicht mehr einzeln bearbeitbar.</li>
+          <li>Alle anderen Seiten bleiben unverändert, ihr Text bleibt durchsuchbar.</li>
+          <li>Auf weißen Bereichen entstehen anschließend leere Textboxen für Ersatztext. Schrift und Position sind nur eine Näherung und lassen sich anpassen.</li>
+          <li>Beim Export entfallen außerdem Dokumentangaben (Titel, Autor), Link-Aktionen und unsichtbare Formularwerte. PDF-Bestandteile, die sich nicht sicher prüfen lassen, werden abgelehnt statt still übernommen.</li>
+        </ul>
+      </details>
+      <p className="redaction-warning"><Icon name="warning" size={18} /><span><strong>Originaldatei und lokale Entwürfe enthalten weiter die vertraulichen Inhalte.</strong> Gib nur das geprüfte Export-PDF weiter und prüfe, ob dieselben Angaben noch an anderen Stellen im Dokument stehen.</span></p>
+      <p className="redaction-undo"><Icon name="undo" size={18} />Rückgängig stellt den vorherigen Stand auf diesem Gerät wieder her.</p>
+      <div className="redaction-actions"><button onClick={() => setConfirm(false)}>Abbrechen</button><button className="redaction-final" onClick={() => { setConfirm(false); onApply() }}>Jetzt endgültig schwärzen</button></div>
     </dialog>
   </section>
 }

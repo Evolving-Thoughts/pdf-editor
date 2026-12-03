@@ -66,5 +66,5 @@ export function commandForTool(tool: Tool): BarCommand | null {
   return entry ? entry[0] as BarCommand : null
 }
 
-/** Signing reuses the pen: blue ink at a medium width, still changeable in the drawing bar. */
-export const SIGNATURE_INK = { color: '#2455c7', width: 3 }
+/** Signing reuses the pen: dark blue ink at a medium width, still changeable in the drawing bar. */
+export const SIGNATURE_INK = { color: '#1f3c8a', width: 2 }

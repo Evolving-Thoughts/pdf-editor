@@ -35,9 +35,10 @@ try {
   const gripBox = await grip.boundingBox()
   assert.ok(gripBox.y + gripBox.height <= colorsBox.y, 'Griff und Optionen sind getrennt')
   assert.ok(gripBox.width > (await bar.boundingBox()).width - 4, 'Die ganze Kopfzeile ist der Griff')
-  // Unterschreiben starts with blue signature ink (T21.2).
-  assert.equal(await page.getByRole('button', { name: 'Blau', exact: true }).getAttribute('aria-pressed'), 'true')
-  assert.equal(await page.getByRole('button', { name: 'Blau', exact: true }).locator('svg.color-check').count(), 1, 'Gewählte Farbe zeigt ein Häkchen')
+  // Unterschreiben starts with dark blue ink at 2 pt (T21.2, T21.3).
+  assert.equal(await page.getByRole('button', { name: 'Tinte', exact: true }).getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.getByRole('button', { name: 'Tinte', exact: true }).locator('svg.color-check').count(), 1, 'Gewählte Farbe zeigt ein Häkchen')
+  assert.equal(await page.getByRole('button', { name: '2 pt Strichstärke', exact: true }).getAttribute('aria-pressed'), 'true')
   const clear = page.getByRole('button', { name: 'Zeichnung löschen', exact: true })
   assert.ok(await clear.isDisabled(), 'Ohne Striche ist Löschen deaktiviert')
 
@@ -49,7 +50,7 @@ try {
     await page.mouse.move(sheet.x + 260, sheet.y + y, { steps: 10 })
     await page.mouse.up()
   }
-  for (const [index, width] of [1, 3, 6].entries()) {
+  for (const [index, width] of [1, 2, 6].entries()) {
     const button = page.getByRole('button', { name: `${width} pt Strichstärke`, exact: true })
     await button.click()
     assert.equal(await button.getAttribute('aria-pressed'), 'true')
@@ -113,9 +114,9 @@ try {
   assert.equal(await page.getByRole('button', { name: '16 pt Radierergröße', exact: true }).getAttribute('aria-pressed'), 'true')
   const originalPath = await strokes.getAttribute('d')
   const eraserSheet = await page.locator('.page').first().boundingBox()
-  // Width 3 pt adds half its thickness to each eraser radius: 8, 16, 24 pt.
+  // The signing width of 2 pt adds half its thickness to each eraser radius: 8, 16, 24 pt.
   // Independent worked expectations for a cut centred at x=180.
-  for (const [diameter, leftEnd, rightStart] of [[16, 170.5, 189.5], [32, 162.5, 197.5], [48, 154.5, 205.5]]) {
+  for (const [diameter, leftEnd, rightStart] of [[16, 171, 189], [32, 163, 197], [48, 155, 205]]) {
     const button = page.getByRole('button', { name: `${diameter} pt Radierergröße`, exact: true })
     await button.focus()
     await page.keyboard.press('Enter')

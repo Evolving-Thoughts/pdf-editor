@@ -61,6 +61,10 @@
   --on-page-red-wash: rgba(180, 35, 24, .12);
   --on-page-red-strong: rgba(180, 35, 24, .6);
   --pin: #0b6f71;
+  --on-page-redact-line: rgba(11, 111, 113, .6);
+  --on-page-redact-pending:
+    repeating-linear-gradient(45deg, var(--on-page-redact-line) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(-45deg, var(--on-page-redact-line) 0 1px, transparent 1px 4px);
 
   /* Depth */
   --shadow-1: 0 1px 2px rgba(19, 37, 43, .08), 0 2px 6px -2px rgba(19, 37, 43, .12);

@@ -143,7 +143,7 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
               <option value="en">Englisch (1,234.50)</option>
             </select>
           </label>
-          <button type="button" onClick={onClose}>Zur Dokumentbearbeitung</button>
+          <button type="button" onClick={onClose}>Tabellenansicht schließen</button>
         </div>
         {problem && <p role="alert" className="export-error">{problem}</p>}
         {replaced && <p role="status" className="password-warning">Die Tabelle wurde neu aufgebaut, frühere Korrekturen sind darin nicht enthalten. <button type="button" onClick={() => setReview(restoreCorrections)}>Korrekturen wiederherstellen</button></p>}

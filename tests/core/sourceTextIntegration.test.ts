@@ -144,7 +144,7 @@ test('source revision refuses overlays and leaves duplicate page copies and orig
   store.restore({ overlays: [], pages: [...pages, { ...pages[0], id: 'another-copy' }], pageSources: [] })
   store.state.overlays.push({ id: 'overlay', pageId: pages[0].id, x: 50, y: 700, text: 'overlay', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false })
   const before = store.state.pages
-  expect(() => sourceRevision(store.state, pages[0].id, Uint8Array.from(bytes).buffer)).toThrow(/Overlays/)
+  expect(() => sourceRevision(store.state, pages[0].id, Uint8Array.from(bytes).buffer)).toThrow(/Ergänzungen auf der Seite/)
   expect(store.state.pages).toBe(before); expect(store.canUndo).toBe(false)
   store.state.overlays = []
   store.dispatch(sourceRevision(store.state, pages[0].id, Uint8Array.from(bytes).buffer))

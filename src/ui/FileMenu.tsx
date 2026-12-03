@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from 'react'
 import { DraftsPopover } from './DraftsMenu'
 import type { DraftSummary } from '../core/persistence/drafts'
 import { Icon } from './Icon'
+import { LockableButton } from './Lockable'
+import type { LockReason } from './locks'
 import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
 
@@ -9,6 +11,8 @@ export interface FileMenuItem {
   label: string
   onSelect: () => void
   disabled?: boolean
+  /** Temporarily unavailable: stays focusable and says why when chosen. */
+  lock?: LockReason
   /** Shown as a checked menu item, e.g. while the page view is open. */
   checked?: boolean
   /** Opens the drafts list in place instead of running an action. */
@@ -58,8 +62,8 @@ export function FileMenu({ fileName, pageCount, items, drafts }: {
       {open === 'menu' && (
         <MenuPopover label="Datei" className="file-menu-popover" onClose={close}>
           {items.map(item => (
-            <button key={item.label} type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-              aria-checked={item.checked} disabled={item.disabled}
+            <LockableButton key={item.label} role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              aria-checked={item.checked} disabled={item.disabled} reason={item.lock ?? null}
               onClick={() => {
                 if (item.drafts) { onMenuOpen(); setOpen('drafts'); return }
                 close(true)
@@ -67,7 +71,7 @@ export function FileMenu({ fileName, pageCount, items, drafts }: {
               }}>
               <span>{item.label}</span>
               {item.checked && <Icon name="check" size={16} />}
-            </button>
+            </LockableButton>
           ))}
         </MenuPopover>
       )}

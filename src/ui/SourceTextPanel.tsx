@@ -437,13 +437,13 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
       {pending && <div className="source-pending" role="alert"><p>Die aktuelle Korrektur ist noch nicht übernommen. Verwerfen und die neue Auswahl bearbeiten?</p><button onClick={() => accept(pending)}>Auswahl wechseln</button><button onClick={() => { setPending(null); textarea.current?.focus() }}>Weiter bearbeiten</button></div>}
       {!active && run && <p className="source-font">{run.fontName} · {run.fontSize} pt · Nur dieses Textfragment – kein Absatzumbruch</p>}
       {!active && selection && <><label htmlFor="source-replacement">Ersatztext</label><textarea ref={textarea} id="source-replacement" maxLength={4096} value={text} disabled={!run || busy || !!pending || !!candidate} onChange={event => { invalid(); setText(event.target.value) }} /></>}
-      {checking && <p role="status">{allKeys.length > 1 ? `${allKeys.length} Absätze${scope} werden isoliert in der PDF geprüft …` : 'Text wird isoliert in der PDF geprüft …'}</p>}{error && <p role="alert">{error}</p>}
-      {candidate && <p role="status">{!result ? `Ergebnis${resultPages} bereit. Geprüfte Seiten sind in der Seitenliste markiert.` : ready ? (candidate.paragraphs > 1 ? `Ergebnis mit ${candidate.paragraphs} geänderten Absätzen${resultPages} in der echten PDF bereit. Absätze und Übergänge ansehen.` : 'Ergebnis in der echten PDF bereit. Absatz und Übergang zum Folgeinhalt ansehen.') : 'PDF-Ergebnis wird gerendert …'}</p>}
+      {checking && <p role="status">{allKeys.length > 1 ? `${allKeys.length} Absätze${scope} werden in einer Kopie der PDF geprüft …` : 'Text wird in einer Kopie der PDF geprüft …'}</p>}{error && <p role="alert">{error}</p>}
+      {candidate && <p role="status">{!result ? `Ergebnis${resultPages} bereit. Geprüfte Seiten sind in der Seitenliste markiert.` : ready ? (candidate.paragraphs > 1 ? `Ergebnis mit ${candidate.paragraphs} geänderten Absätzen${resultPages} in der echten PDF bereit. Absätze und Übergänge ansehen.` : 'Ergebnis in der echten PDF bereit. Absatz und Übergang zum Folgeinhalt ansehen.') : 'PDF-Ergebnis wird angezeigt …'}</p>}
       <div className="source-actions">
         {!candidate && (allKeys.length > 0 || selection) && <button className="export-button" disabled={busy || !!pending || (allKeys.length ? !checkable : !run || !text.trim() || text === selection?.text)} onClick={() => void check()}>In PDF prüfen</button>}
         {candidate && <><button onClick={keepEditing}>Weiter bearbeiten</button><button className="export-button" disabled={!canApply} onClick={apply}>Übernehmen</button></>}
         {allKeys.length > 1 && !candidate && <button onClick={discardAll} disabled={checking}>Alle Änderungen verwerfen</button>}
-        <button onClick={() => { if (discard()) onClose() }}>Schließen</button>
+        <button onClick={() => { if (discard()) onClose() }}>Text ändern beenden</button>
       </div>
       <p>Weniger Zeilen lassen freien Platz unter dem Absatz. Mehr Zeilen nur bei sicher freiem Raum. Kein Verkleinern oder Stauchen. Folgende Absätze, Bilder und Grafiken bleiben unverändert. Rückgängig und Entwurfsspeicherung bleiben verfügbar.</p>
       <PageStrip docs={docs} pages={pages} sourceOf={sourceOf} current={pageId} disabled={checking} live={shown} onPick={pickPage}

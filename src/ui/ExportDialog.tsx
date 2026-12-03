@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { COMPRESSION_PRESETS, type CompressionPreset } from '../core/pdf/compressPdf'
 import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
+import { Icon } from './Icon'
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport, type TextIssue } from '../core/pdf/preflight'
 export interface PreparedExport extends ExportResult {
   name: string
@@ -125,8 +126,8 @@ export function ExportDialog({
           (step) => {
             if (signal.aborted) return
             setProgressShare(step.stage === 'images' && step.total ? step.done / step.total : null)
-            if (step.stage === 'images') setProgress(`Bilddaten optimieren: ${step.done} / ${step.total}`)
-            else if (step.stage === 'structure') setProgress('Struktur wird optimiert …')
+            if (step.stage === 'images') setProgress(`Bilder verkleinern: ${step.done} / ${step.total}`)
+            else if (step.stage === 'structure') setProgress('Datei wird verlustfrei verkleinert …')
             else setProgress('PDF wird vorbereitet …')
           },
         )
@@ -169,6 +170,7 @@ export function ExportDialog({
     })
   }
   const rejected = report ? rejection(report) : undefined
+  const clean = !!report && !report.xmpDropped && report.assessments.every(item => item.decision === 'ok') && !report.textIssues.length
   const open = report?.assessments.filter(item => item.decision === 'confirm' && !confirmed.has(item.kind)) ?? []
   const textOpen = !!report?.textIssues.length && !textConfirmed
   const checkPending = !report || !!rejected || open.length > 0 || textOpen
@@ -231,10 +233,18 @@ export function ExportDialog({
                 <span>Diese Zeichen im Export durch „?“ ersetzen. In Symbolfeldern werden sie weggelassen.</span>
               </label>
             </div>}
-            {report?.xmpDropped && <p className="password-warning">Die XMP-Angaben dieser Datei lassen sich nicht einzeln ändern. Sie entfallen beim Export komplett, auch solche, die nichts mit den gewählten Feldern zu tun haben.</p>}
-            {report && !report.xmpDropped && !report.assessments.some(item => item.decision !== 'ok') && !report.textIssues.length && <p className="export-detail">Keine Risiken gefunden.</p>}
-            {report?.assessments.filter(item => item.decision === 'ok' && item.state === 'present').map(item => <p key={item.kind} className="export-detail">{item.message}</p>)}
-            {report && <p className="export-detail">Diese Prüfung ist keine Sicherheits- oder Konformitätsbestätigung.</p>}
+            {report?.xmpDropped && <p className="password-warning">Zusätzliche Dateiangaben (XMP) lassen sich bei dieser Datei nicht einzeln ändern. Sie entfallen beim Export komplett, auch solche, die nichts mit den gewählten Feldern zu tun haben.</p>}
+            {report && <details className="export-detail export-checked">
+              <summary>
+                {clean && <><Icon name="check" size={18} className="export-checked-ok" />Geprüft: keine Probleme gefunden</>}
+                <em>Was wurde geprüft?</em><Icon name="chevron-down" size={16} />
+              </summary>
+              <ul>
+                {report.assessments.filter(item => item.decision === 'ok').map(item => <li key={item.kind}>{item.message}</li>)}
+                <li>Eingetragener Text: ob jedes Zeichen in der gewählten Schrift darstellbar ist.</li>
+              </ul>
+              <p>Diese Prüfung ist keine Sicherheits- oder Konformitätsbestätigung.</p>
+            </details>}
           </section>
         )}
         {!prepared ? (
@@ -243,8 +253,8 @@ export function ExportDialog({
               <p id="export-size-label"><strong>Dateigröße</strong></p>
               {([
                 ['none', 'Nicht optimieren', 'Die Datei wird so geschrieben, wie sie ist.'],
-                ['structure', 'Struktur optimieren', 'Verlustfrei · Bilder, Text und Vektoren bleiben identisch. Keine Einsparung garantiert.'],
-                ['images', 'Bilddaten komprimieren', 'Qualität kann sinken · besonders für gerasterte Seiten und Bilder.'],
+                ['structure', 'Verlustfrei verkleinern', 'Räumt den inneren Aufbau der Datei auf. Text, Bilder und Grafiken bleiben genau gleich. Keine Einsparung garantiert, das hängt vom PDF ab.'],
+                ['images', 'Bilder verkleinern', 'Kleinere Datei, Bilder können unschärfer werden. Betrifft vor allem eingescannte und geschwärzte Seiten, die als Bild gespeichert sind.'],
               ] as const).map(([value, title, detail], index) => (
                 <label key={value} className="export-toggle">
                   <input
@@ -282,15 +292,13 @@ export function ExportDialog({
                   ))}
                 </select>
                 <small>
-                  Optimierte Bilder: längste Kante höchstens{' '}
-                  {COMPRESSION_PRESETS[preset].maxEdge} Pixel · kleinere Bilder
-                  werden nicht vergrößert.
+                  {`Bilder werden an der längsten Seite auf höchstens ${COMPRESSION_PRESETS[preset].maxEdge} Pixel verkleinert. Kleinere Bilder bleiben, wie sie sind.`}
                 </small>
                 <p className="password-warning">
-                  Bildqualität kann sinken. Prüfe kleine Schrift und Details.
-                  PDF-Text, Vektoren und Formularfelder werden nicht gerastert.
-                  Transparente oder nicht unterstützte Bildtypen bleiben
-                  unverändert.
+                  Bilder können unschärfer werden. Prüfe kleine Schrift und
+                  Details. Text, Linien und Formularfelder bleiben scharf, sie
+                  werden nicht in Bilder umgewandelt. Transparente oder nicht
+                  unterstützte Bildarten bleiben unverändert.
                 </p>
               </div>
             )}
@@ -308,7 +316,7 @@ export function ExportDialog({
                 />
                 <span>
                   <strong>Mit Passwort schützen</strong>
-                  <small>AES-256 · unabhängig von der Komprimierung.</small>
+                  <small>Starke Verschlüsselung (AES-256), mit jeder Dateigröße kombinierbar.</small>
                 </span>
               </label>
               {protect && (
@@ -360,10 +368,10 @@ export function ExportDialog({
             <p className="password-warning">{outcomeNote}</p>
             {stats && (
               <p className="export-detail">
-                {stats.optimizedImages} Bildobjekte optimiert ·{' '}
+                {stats.optimizedImages} Bilder verkleinert ·{' '}
                 {stats.unchangedImages} unverändert
                 {stats.failedImages
-                  ? ` · ${stats.failedImages} konnten nicht optimiert werden und bleiben unverändert`
+                  ? ` · ${stats.failedImages} konnten nicht verkleinert werden und bleiben unverändert`
                   : ''}
                 .
               </p>

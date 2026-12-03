@@ -1,4 +1,4 @@
-import { chooseTool, collectErrors, launchBrowser, openDrafts, pdfInput, saveDraft } from './browser-helper.mjs'
+import { chooseTool, collectErrors, confirmRedaction, launchBrowser, openDrafts, pdfInput, redactionFill, saveDraft } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument,StandardFonts } from 'pdf-lib'
 import { mkdirSync,readFileSync,mkdtempSync } from 'node:fs'
@@ -23,6 +23,11 @@ try{
  await p.locator('.pages .page canvas').first().waitFor()
  await chooseTool(p, 'Ausfüllen');await drag(0,50,230,50,230);await p.locator('.textbox textarea').fill('SECRET-OVERLAY');await p.locator('.textbox textarea').press('Escape')
  await chooseTool(p, 'Schwärzen');await drag(0,30,160,390,310);await p.locator('.redaction-overlay.selected').waitFor();assert.equal(await btn('Exportieren').isDisabled(),true)
+ // T21.3: locked, not silently disabled. Pressing it explains why, by mouse and keyboard, and opens nothing.
+ const exportButton=btn('Exportieren');assert.equal(await exportButton.getAttribute('aria-disabled'),'true');assert.equal(await exportButton.getAttribute('disabled'),null)
+ assert.match(await p.locator('.redaction-bar').textContent(),/Zum Exportieren zuerst anwenden oder verwerfen\./)
+ await exportButton.click({force:true});await p.locator('.lock-hint[data-visible]').filter({hasText:'Zum Exportieren zuerst die Schwärzung anwenden oder verwerfen.'}).waitFor();assert.equal(await p.getByRole('dialog').count(),0)
+ await exportButton.evaluate(el=>el.blur());await p.locator('.lock-hint[data-visible]').waitFor({state:'detached'});await exportButton.focus();await p.keyboard.press('Enter');await p.locator('.lock-hint[data-visible]').waitFor();assert.equal(await p.getByRole('dialog').count(),0);await p.locator('.redaction-overlay.selected').waitFor()
  const gripStyle=await p.locator('.redaction-grip').first().evaluate(el=>({target:el.getBoundingClientRect().width,visible:getComputedStyle(el,'::after').width}));assert.equal(gripStyle.visible,'8px');assert.ok(gripStyle.target>=44)
  // Every corner grip resizes freely; pending areas also move without dragging page content.
  for(const corner of ['nw','ne','sw','se']){const grip=p.locator(`.redaction-grip.${corner}`),r=await grip.boundingBox();await p.mouse.move(r.x+r.width/2,r.y+r.height/2);await p.mouse.down();await p.mouse.move(r.x+r.width/2+(corner.endsWith('w')?-4:4),r.y+r.height/2+(corner.startsWith('n')?-4:4));await p.mouse.up()}
@@ -33,7 +38,7 @@ try{
  await saveDraft(p);await p.waitForFunction(()=>document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
  await p.reload();await openDrafts(p);await p.locator('.draft-open').first().click();await p.locator('.redaction-overlay').waitFor();assert.equal(await btn('Exportieren').isDisabled(),true)
  await btn('Schwärzung anwenden …').click();await p.getByRole('dialog').waitFor();await btn('Abbrechen').click();assert.equal(await p.locator('.redaction-overlay').count(),1)
- await btn('Schwärzung anwenden …').click();await btn('Jetzt wirklich schwärzen').click();await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages')?.textContent.includes('aktualisiert'))
+ await btn('Schwärzung anwenden …').click();await confirmRedaction(p);await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages')?.textContent.includes('aktualisiert'))
  await p.getByRole('textbox',{name:'Public',exact:true}).waitFor();assert.equal(await p.getByRole('textbox',{name:'Private',exact:true}).count(),0)
  const black=await exported('black.pdf'),read=await parsed(black)
  assert.equal(read[0].text,'');assert.deepEqual(read[0].fields,[]);assert.equal(read[0].vector,false);assert.deepEqual(read[0].pixel,[0,0,0,255]);assert.ok(read[1].text.includes('PUBLIC-VECTOR-PAGE'));assert.equal(read[1].vector,true);assert.deepEqual(read[1].fields,['Public'])
@@ -44,8 +49,8 @@ try{
  await p.screenshot({path:join(out,'desktop-black.png')})
  // White mask: uses the exact existing textbox implementation and PDF.js-derived starting size/baseline.
  await pdfInput(p).setInputFiles({name:'white.pdf',mimeType:'application/pdf',buffer:Buffer.from(bytes)})
- await p.getByRole('textbox',{name:'Private',exact:true}).waitFor();await chooseTool(p, 'Schwärzen');await p.getByRole('combobox',{name:'Schwärzungsfarbe'}).selectOption('white');await drag(0,30,160,390,310)
- await btn('Schwärzung anwenden …').click();await btn('Jetzt wirklich schwärzen').click();await p.locator('.textbox textarea').waitFor();await p.locator('.textbox textarea').fill('REPLACEMENT-VISIBLE');await p.locator('.textbox textarea').press('Escape')
+ await p.getByRole('textbox',{name:'Private',exact:true}).waitFor();await chooseTool(p, 'Schwärzen');await redactionFill(p).selectOption('white');await drag(0,30,160,390,310)
+ await btn('Schwärzung anwenden …').click();await confirmRedaction(p);await p.locator('.textbox textarea').waitFor();await p.locator('.textbox textarea').fill('REPLACEMENT-VISIBLE');await p.locator('.textbox textarea').press('Escape')
  const white=await parsed(await exported('white.pdf'));assert.ok(white[0].text.includes('REPLACEMENT-VISIBLE'));assert.ok(!white[0].text.includes('SECRET'));assert.deepEqual(white[0].pixel,[255,255,255,255]);assert.ok(white[1].text.includes('PUBLIC-VECTOR-PAGE'))
  await p.screenshot({path:join(out,'desktop-white.png')});await p.setViewportSize({width:390,height:900});await p.screenshot({path:join(out,'mobile-white.png'),fullPage:true})
  assert.equal((await PDFDocument.load(bytes)).getForm().getTextField('Private').getText(),'SECRET-FIELD');assert.deepEqual(errors,[])

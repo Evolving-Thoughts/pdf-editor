@@ -1,6 +1,6 @@
 // T26: from a PDF table to reviewed XLSX and ODS files. The saved files stay in
 // SMOKE_ARTIFACT_DIR for scripts/verify-table-export.py.
-import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, closeTable, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -124,7 +124,7 @@ writeFileSync(join(out, 'expected.json'), JSON.stringify({
 }))
 
 // The document itself is untouched: leaving the panel shows the same editor.
-await page.getByRole('button', { name: 'Zur Dokumentbearbeitung', exact: true }).click()
+await closeTable(page)
 await page.waitForSelector('.pages .page canvas')
 assert.equal(await page.locator('.textbox').count(), 0)
 assert.deepEqual(errors, [])

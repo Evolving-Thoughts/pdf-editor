@@ -1,4 +1,4 @@
-import { chooseTool, collectErrors, launchBrowser, openDrafts, pdfInput, returnToSelection, revealInPages, saveDraft, togglePages } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, confirmRedaction, launchBrowser, openDrafts, pdfInput, returnToSelection, revealInPages, saveDraft, togglePages } from './browser-helper.mjs'
 import {
   confirmDefaultExport,
   openProtectedExport,
@@ -202,7 +202,7 @@ try {
     .getByRole('button', { name: 'Einfügen', exact: true })
     .click()
   await p.locator('.page-insert-dialog').waitFor({ state: 'detached' })
-  await btn('Zur Dokumentbearbeitung').click()
+  await closePages(p)
   await p.locator('.pages .page').nth(2).waitFor()
   await btn('Suchen').click()
   await query('InsertedOnly', 1)
@@ -498,13 +498,11 @@ try {
   await p.mouse.up()
   assert.equal(await btn('Exportieren').isDisabled(), true)
   await btn('Schwärzung anwenden …').click()
-  await btn('Jetzt wirklich schwärzen').click()
+  await confirmRedaction(p)
   await p.waitForFunction(() => !document.querySelector('.redaction-overlay'))
   await p.waitForFunction(
     () =>
-      !document.querySelector(
-        'header.toolbar .bar-search',
-      )?.disabled,
+      document.querySelector('header.toolbar .bar-search')?.getAttribute('aria-disabled') !== 'true',
   )
   await btn('Suchen').click()
   await query('REDACTION-SECRET', 0)

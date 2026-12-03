@@ -2,7 +2,7 @@ import type { RefObject } from 'react'
 import { BarGrip } from './BarGrip'
 import { Icon } from './Icon'
 import { useMovableBar } from './useMovableBar'
-import type { Tool } from './tools'
+import { SIGNATURE_INK, type Tool } from './tools'
 
 interface DrawingToolbarProps {
   workspaceRef: RefObject<HTMLDivElement | null>
@@ -16,6 +16,7 @@ interface DrawingToolbarProps {
 }
 
 const COLORS = [
+  { value: SIGNATURE_INK.color, label: 'Tinte' },
   { value: '#111111', label: 'Schwarz' },
   { value: '#2455c7', label: 'Blau' },
   { value: '#c72b32', label: 'Rot' },
@@ -49,7 +50,7 @@ export function DrawingToolbar({
         <div className="drawing-line-controls">
           {tool === 'pen' ? (
             <div className="drawing-widths" role="group" aria-label="Strichstärke">
-              {[1, 3, 6].map((value, index) => (
+              {[1, SIGNATURE_INK.width, 6].map((value, index) => (
                 <button key={value} type="button" aria-label={`${value} pt Strichstärke`}
                   title={`${['Dünn', 'Mittel', 'Dick'][index]} · ${value} pt`}
                   aria-pressed={width === value} onClick={() => onWidth(value)}>

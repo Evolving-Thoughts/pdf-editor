@@ -147,7 +147,7 @@ const LABELS: Record<StructureKind, string> = {
   xfa: 'XFA-Formular',
   forms: 'Formularfelder',
   outline: 'Lesezeichen',
-  tags: 'Struktur-Tags',
+  tags: 'Vorlesestruktur (Tags)',
 }
 
 /** What exporting does to one structure. Rebuilt documents get a new page tree (T7),
@@ -173,8 +173,8 @@ export function assessExport(finding: StructureFinding, rebuilt: boolean, kept: 
       if (rebuilt && kept.outline) return assessed('ok', 'Lesezeichen: bleiben erhalten, soweit ihre Zielseiten im Dokument bleiben.')
       return rebuilt ? assessed('confirm', 'Lesezeichen: gehen verloren.') : assessed('ok', 'Lesezeichen: bleiben erhalten.')
     case 'tags':
-      if (rebuilt && !kept.tags) return assessed('confirm', 'Struktur-Tags: gehen verloren, weil sich Seiten geändert haben.')
-      return assessed('ok', 'Struktur-Tags: bleiben erhalten.')
+      if (rebuilt && !kept.tags) return assessed('confirm', 'Vorlesestruktur (Tags): geht verloren, weil sich Seiten geändert haben.')
+      return assessed('ok', 'Vorlesestruktur (Tags): bleibt erhalten.')
     default:
       return rebuilt
         ? assessed('confirm', `${label}: gehen durch die Seitenänderungen verloren.`)

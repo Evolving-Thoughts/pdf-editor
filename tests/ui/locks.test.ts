@@ -1,0 +1,35 @@
+import { expect, test } from 'vitest'
+import { lockReason, type LockState } from '../../src/ui/locks'
+
+const free: LockState = { pageBusy: false, pendingPageChange: null, redactionsPending: false, pagesOpen: false, hasPages: true }
+const actions = ['export', 'managePages', 'leavePages', 'documentDialog', 'otherView', 'search', 'history'] as const
+
+test('nothing is locked in a plain document', () => {
+  for (const action of actions) expect(lockReason(free, action)).toBeNull()
+})
+
+test('pending redactions lock export, page management, document dialogs and other views, but not search or undo', () => {
+  const state = { ...free, redactionsPending: true }
+  expect(lockReason(state, 'export')).toBe('Zum Exportieren zuerst die Schwärzung anwenden oder verwerfen.')
+  for (const action of ['managePages', 'documentDialog', 'otherView'] as const)
+    expect(lockReason(state, action)).toBe('Zuerst die vorgemerkte Schwärzung anwenden oder verwerfen.')
+  for (const action of ['search', 'history', 'leavePages'] as const) expect(lockReason(state, action)).toBeNull()
+})
+
+test('an open crop, A4 preview or delete question names itself and still lets the page view close', () => {
+  expect(lockReason({ ...free, pagesOpen: true, pendingPageChange: 'crop' }, 'export')).toBe('Zuerst den Zuschnitt anwenden oder abbrechen.')
+  expect(lockReason({ ...free, pagesOpen: true, pendingPageChange: 'a4' }, 'search')).toBe('Zuerst die A4-Umstellung anwenden oder abbrechen.')
+  expect(lockReason({ ...free, pagesOpen: true, pendingPageChange: 'delete' }, 'history')).toBe('Zuerst das Löschen bestätigen oder abbrechen.')
+  expect(lockReason({ ...free, pagesOpen: true, pendingPageChange: 'crop' }, 'leavePages')).toBeNull()
+  expect(lockReason({ ...free, pagesOpen: true, pendingPageChange: 'crop' }, 'managePages')).toBeNull()
+})
+
+test('running page work locks everything with one reason', () => {
+  for (const action of actions)
+    expect(lockReason({ ...free, pageBusy: true, redactionsPending: true }, action)).toBe('Die Seiten werden gerade aktualisiert. Gleich wieder verfügbar.')
+})
+
+test('document dialogs wait for the page view to close; an empty document cannot be exported', () => {
+  expect(lockReason({ ...free, pagesOpen: true }, 'documentDialog')).toBe('Zuerst die Seitenverwaltung schließen.')
+  expect(lockReason({ ...free, hasPages: false }, 'export')).toBe('Das Dokument hat keine Seiten.')
+})

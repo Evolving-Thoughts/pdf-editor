@@ -1,4 +1,4 @@
-import { chooseTool, collectErrors, launchBrowser, openDrafts, pdfInput, saveDraft, togglePages } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, launchBrowser, openDrafts, pdfInput, saveDraft, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // T9 variant C: real fields + overlay text, undo, drafts, page operations and live export.
 import { PDFDocument, StandardFonts } from 'pdf-lib'
@@ -66,10 +66,10 @@ try {
   await p.screenshot({ path: join(out, 'desktop.png') })
   await togglePages(p); await ready(); await btn('1 Seite im Uhrzeigersinn drehen').click(); await ready()
   const extracted = await exportDoc('Extrahieren', 'rotated-subset.pdf'); checkValues(extracted); assert.equal(extracted.getPageCount(), 1); assert.equal(extracted.getPage(0).getRotation().angle, 90)
-  await btn('Zur Dokumentbearbeitung').click(); await name().waitFor(); await name().fill('Rotated edit'); full = await exportDoc('Exportieren', 'rotated-edit.pdf'); checkValues(full, 'Rotated edit')
+  await closePages(p); await name().waitFor(); await name().fill('Rotated edit'); full = await exportDoc('Exportieren', 'rotated-edit.pdf'); checkValues(full, 'Rotated edit')
   await togglePages(p); await ready(); await btn('Alle Seiten auf A4 …').click(); await p.waitForFunction(() => document.querySelector('.page-manager-message')?.textContent.includes('A4-Vorschau:'))
   await btn('2 Seiten auf A4 setzen').click(); await ready(); full = await exportDoc('Exportieren', 'a4.pdf'); checkValues(full, 'Rotated edit')
-  await btn('Zur Dokumentbearbeitung').click(); await name().waitFor(); assert.equal(await name().inputValue(), 'Rotated edit'); await name().fill('After A4'); full = await exportDoc('Exportieren', 'a4-edit.pdf'); checkValues(full, 'After A4')
+  await closePages(p); await name().waitFor(); assert.equal(await name().inputValue(), 'Rotated edit'); await name().fill('After A4'); full = await exportDoc('Exportieren', 'a4-edit.pdf'); checkValues(full, 'After A4')
   await saveDraft(p); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
   await p.reload(); await openDrafts(p); await p.locator('.draft-open').first().click(); await name().waitFor(); assert.equal(await name().inputValue(), 'After A4')
   await p.setViewportSize({ width: 390, height: 1000 }); await name().fill('Mobile edit'); await p.screenshot({ path: join(out, 'mobile.png'), fullPage: true }); full = await exportDoc('Exportieren', 'mobile.pdf'); checkValues(full, 'Mobile edit')

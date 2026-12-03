@@ -14,7 +14,7 @@ export function sourceTextBlocker(state: EditorState, pageId: string): string | 
   const page = state.pages?.find(value => value.id === pageId)
   if (page?.hasForms || page?.hasXfa) return 'PDFs mit Formularfeldern können derzeit nicht im Originaltext korrigiert werden.'
   if (!page || page.cropped || page.rotation !== 0 || page.unit !== 1 || page.redacted || state.redactions?.length || state.overlays.some(overlay => overlay.pageId === pageId))
-    return 'Diese Seite ist derzeit nicht unterstützt: Drehung, Zuschnitt, Schwärzungen oder Overlays verhindern eine sichere Originaltext-Korrektur.'
+    return 'Diese Seite ist derzeit nicht unterstützt: Drehung, Zuschnitt, Schwärzungen oder Ergänzungen auf der Seite verhindern eine sichere Originaltext-Korrektur.'
   return null
 }
 

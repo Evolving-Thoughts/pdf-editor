@@ -1,4 +1,4 @@
-import { chooseTool, collectErrors, launchBrowser, openDrafts, pdfInput, returnToSelection, revealInPages, saveDraft, togglePages } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, launchBrowser, openDrafts, pdfInput, returnToSelection, revealInPages, saveDraft, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Optional A4 via real UI, real PDF export, native fields, overlays and local drafts.
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
@@ -72,7 +72,7 @@ try {
   near(parsed.text[0][0], 14 * W / 612)
   await btn('Rückgängig').click(); await ready(); await expectSizes(await download('Exportieren', 'undone.pdf'), false)
   await btn('Wiederholen').click(); await ready(); await expectSizes(await download('Exportieren', 'redone.pdf'), true)
-  await btn('Zur Dokumentbearbeitung').click()
+  await closePages(p)
   await p.waitForSelector('.pages .image-overlay')
   const image = p.locator('.pages .image-overlay'), width = await image.evaluate(el => parseFloat(el.style.width))
   near(width, 275 * H / 700)

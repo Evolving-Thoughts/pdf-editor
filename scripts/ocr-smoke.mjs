@@ -1,5 +1,5 @@
 // T25: real recognition of synthetic German and English scans in the browser.
-import { chooseTool, clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, pageReady, pdfInput, saveDraft } from './browser-helper.mjs'
+import { chooseTool, clickExport, closeTable, collectErrors, draftEntry, launchBrowser, openDrafts, pageReady, pdfInput, saveDraft } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, StandardFonts, degrees } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
@@ -179,7 +179,7 @@ tableDoc.addPage([595, 842]).drawImage(tableImage, { x: 0, y: 0, width: 595, hei
 await open(await tableDoc.save(), 'tabellenscan.pdf')
 await chooseTool(page, 'Tabelle exportieren')
 await page.getByText('Diese Seite hat keine Textebene').waitFor()
-await page.getByRole('button', { name: 'Zur Dokumentbearbeitung', exact: true }).click()
+await closeTable(page)
 await openDialog()
 await run('1', 'Deutsch')
 await dialog().getByRole('textbox', { name: 'Erkannter Text von Seite 1' }).waitFor({ timeout: 120000 })
@@ -192,7 +192,7 @@ assert.match(await page.locator('.table-review').textContent(), /Texterkennung/)
 const scanned = []
 for (let row = 1; row <= 3; row++) for (let column = 1; column <= 3; column++) scanned.push(await page.getByLabel(`Zeile ${row}, Spalte ${column}`, { exact: true }).inputValue())
 assert.deepEqual(scanned, ['Artikel', 'Menge', 'Preis', 'Papier', '12,5', '89,90', 'Toner', '3', '45,00'])
-await page.getByRole('button', { name: 'Zur Dokumentbearbeitung', exact: true }).click()
+await closeTable(page)
 
 // Nothing left this machine: every request stayed on the app's own address.
 const origin = new URL(base).origin

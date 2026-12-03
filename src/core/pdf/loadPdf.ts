@@ -159,11 +159,11 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
     async rasterizePage(pageNumber, marks) {
       const page=await pdfDocument.getPage(pageNumber),view=page.getViewport({scale:1}),scale=300/72
       const viewport=page.getViewport({scale}),width=Math.ceil(viewport.width),height=Math.ceil(viewport.height)
-      if(!Number.isFinite(width*height)||width*height>32_000_000)throw new Error('Die Seite ist für eine sichere Rasterung mit 300 dpi zu groß. Der Stand bleibt unverändert.')
+      if(!Number.isFinite(width*height)||width*height>32_000_000)throw new Error('Die Seite ist zu groß, um sie sicher als Bild (300 dpi) neu aufzubauen. Der Stand bleibt unverändert.')
       if(!marks.length||marks.some(mark=>![mark.x,mark.y,mark.width,mark.height].every(Number.isFinite)||mark.x<0||mark.y<0||mark.width<2||mark.height<2||mark.x+mark.width>view.width+1e-6||mark.y+mark.height>view.height+1e-6||!['black','white'].includes(mark.fill)))throw new Error('Ungültiger Schwärzungsbereich.')
       const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height
       const context=canvas.getContext('2d',{alpha:false})
-      if(!context)throw new Error('Die Seite konnte nicht gerastert werden.')
+      if(!context)throw new Error('Die Seite konnte nicht als Bild aufgebaut werden.')
       try {
         await page.render({canvas,viewport,background:'rgb(255,255,255)'}).promise
         // Masks must be opaque regardless of the renderer's last graphics state.

@@ -7,6 +7,7 @@ import { TopBar, type BarDocument } from './TopBar'
 import type { FileMenuItem } from './FileMenu'
 import { PageRail } from './PageRail'
 import { resolveShortcut } from './shortcuts'
+import { lockReason, type LockedAction, type PendingPageChange } from './locks'
 import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
 import { inspectStructures, type TextIssue } from '../core/pdf/preflight'
 import { setMetadataCommand } from '../core/pdf/metadata'
@@ -57,6 +58,11 @@ import type { Tool } from './tools'
 import { Icon } from './Icon'
 import './app.css'
 
+const SAVE_TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
+const SAVE_DAY_TIME = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+/** „10:42“ for today, with the day for an older draft. */
+const saveTime = (at: number) => (new Date(at).toDateString() === new Date().toDateString() ? SAVE_TIME : SAVE_DAY_TIME).format(at)
+
 export default function App() {
   const [views] = useState(() => new EditorViews())
   useSyncExternalStore(views.subscribe, views.getVersion)
@@ -88,7 +94,8 @@ export default function App() {
   const [redactionFill,setRedactionFill]=useState<Redaction['fill']>('black')
   const [highlightFields, setHighlightFields] = useState(true)
   const [formInfo, setFormInfo] = useState<{ pages: DocumentPage[]; widgets: NativeWidget[]; unsupported: string[] } | null>(null)
-  const [cropActive, setCropActive] = useState(false)
+  const [pendingPageChange, setPendingPageChange] = useState<PendingPageChange | null>(null)
+  const cropActive = pendingPageChange !== null
   const [zoom, setZoom] = useState(1)
   const [tool, setTool] = useState<Tool>('select')
   const [symbol, setSymbol] = useState('✓')
@@ -176,7 +183,7 @@ export default function App() {
     setTextStyle(DEFAULT_TEXT_STYLE)
     textboxClipboard.current = null
     setRedactionFill('black')
-    setCropActive(false)
+    setPendingPageChange(null)
     setPicker(null)
     setCurrentPage(0)
   }, [views])
@@ -384,9 +391,13 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [sourceTextOpen, store, selectedId, pageBusy, pageManagerOpen, cropActive, busy, pdf, views, visiblePageIndex])
 
-  const viewLocked = pageBusy || cropActive || redactions.length > 0
+  const lock = (action: LockedAction) => lockReason({
+    pageBusy, pendingPageChange, redactionsPending: redactions.length > 0, pagesOpen: pageManagerOpen, hasPages: !!documentPages?.length,
+  }, action)
+  const viewLock = lock('otherView')
+  const commandLock = (command: BarCommand) => command === 'sourceText' || command === 'table' || command === 'ocr' ? viewLock : null
   const commandDisabled = useCallback((command: BarCommand) =>
-    (command === 'sourceText' || command === 'table' || command === 'ocr') && viewLocked, [viewLocked])
+    (command === 'sourceText' || command === 'table' || command === 'ocr') && viewLock !== null, [viewLock])
 
   /** One path for bar clicks, „Mehr“ and single keys, so all three behave alike. */
   const runCommand = useCallback((command: BarCommand, via: 'pointer' | 'key') => {
@@ -424,6 +435,7 @@ export default function App() {
         toolsAvailable: !!pdf && !busy && !pageBusy && !cropActive && !pageManagerOpen,
         typing: !!target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'),
         blocked: !!target?.closest('dialog, [role="menu"]') || !!document.querySelector('dialog[open]'),
+        textBoxSelected: !!selectedId && store.state.overlays.some(overlay => overlay.id === selectedId && isTextbox(overlay)),
       })
       if (!action) return
       event.preventDefault()
@@ -438,7 +450,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [busy, cropActive, onManualSave, pageBusy, pageManagerOpen, pdf, runCommand])
+  }, [busy, cropActive, onManualSave, pageBusy, pageManagerOpen, pdf, runCommand, selectedId, store])
 
   const jumpToPage = useCallback((index: number) => {
     const scroller = scrollerBox()
@@ -542,10 +554,13 @@ export default function App() {
 
   const visibleSave = manualSave?.draftId === activeDraftId &&
     (manualSave.status !== 'saved' || manualSave.version === store.getVersion()) ? manualSave : null
+  const lastSavedAt = drafts.find(draft => draft.id === activeDraftId)?.updatedAt
+  const savedTime = lastSavedAt === undefined ? null : saveTime(lastSavedAt)
   const saveMessage = visibleSave?.status === 'saving' ? 'Entwurf wird gespeichert …'
-    : visibleSave?.status === 'saved' ? 'Entwurf gespeichert · Nur auf diesem Gerät.'
     : visibleSave?.status === 'error' ? 'Der Entwurf konnte nicht gespeichert werden. Bitte erneut versuchen.'
-    : 'Automatisches Speichern ist aktiv · Entwürfe bleiben unverschlüsselt auf diesem Gerät.'
+    : visibleSave?.status === 'saved' ? (savedTime ? `Entwurf gespeichert · ${savedTime} · nur auf diesem Gerät` : 'Entwurf gespeichert · nur auf diesem Gerät')
+    : null
+  const autoSaveMessage = savedTime ? `Automatisch gespeichert · ${savedTime} · nur auf diesem Gerät` : 'Automatisches Speichern ist aktiv · nur auf diesem Gerät'
 
   const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
   const pageCount = documentPages?.length ?? pdf?.pageCount ?? 0
@@ -553,10 +568,10 @@ export default function App() {
     { label: 'PDF öffnen …', onSelect: () => fileInputRef.current?.click() },
     { label: 'Entwürfe …', onSelect: () => {}, drafts: true },
     { label: visibleSave?.status === 'saving' ? 'Speichert …' : 'Speichern', onSelect: () => void onManualSave(), disabled: visibleSave?.status === 'saving' },
-    { label: 'Seiten verwalten', checked: pageManagerOpen, disabled: pageBusy || redactions.length > 0,
-      onSelect: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setCropActive(false); setPicker(null) } },
-    { label: 'Dokumentinfo …', disabled: pageManagerOpen || viewLocked, onSelect: () => views.openDialog('info', visiblePageIndex()) },
-    { label: 'Seitenzahlen, Kopf- und Fußzeile …', disabled: pageManagerOpen || viewLocked, onSelect: () => views.openDialog('labels', visiblePageIndex()) },
+    { label: 'Seiten verwalten', checked: pageManagerOpen, lock: lock('managePages'),
+      onSelect: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setPendingPageChange(null); setPicker(null) } },
+    { label: 'Dokumentinfo …', lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },
+    { label: 'Seitenzahlen, Kopf- und Fußzeile …', lock: lock('documentDialog'), onSelect: () => views.openDialog('labels', visiblePageIndex()) },
   ]
   const barDocument: BarDocument | null = pdf ? {
     fileName: pdf.fileName,
@@ -565,27 +580,28 @@ export default function App() {
     fileItems,
     active: sourceTextOpen ? 'sourceText' : tableOpen ? 'table' : commandForTool(tool),
     recent: recentTool,
-    commandDisabled,
+    commandLock,
     onCommand: command => runCommand(command, 'pointer'),
-    onBackToDocument: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setCropActive(false) },
-    backDisabled: pageBusy,
+    onBackToDocument: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setPendingPageChange(null) },
+    backLock: lock('leavePages'),
     picker,
     onPicker: setPicker,
     symbol,
     onSymbol: next => { setSymbol(next); setSelectedId(null); setTool('symbol') },
     onStamp: chosen => { setSelectedId(null); setStamp(chosen); setTool('stamp') },
     search: {
-      open: searchOpen, disabled: pageBusy || cropActive,
+      open: searchOpen, lock: lock('search'),
       onToggle: () => { views.toggleSearch(visiblePageIndex()); setSelectedId(null) },
     },
     zoom: { value: zoom, visible: documentView, onOut: () => setZoom(z => zoomOut(z)), onIn: () => setZoom(z => zoomIn(z)), onFit: fitWidth },
     history: {
-      undoDisabled: !undoStep || pageBusy || cropActive,
-      redoDisabled: !redoStep || pageBusy || cropActive,
+      undoDisabled: !undoStep,
+      redoDisabled: !redoStep,
+      lock: lock('history'),
       onUndo: () => { if (undoStep === 'draft') sourceHistory?.undo(); else if (undoStep === 'document') store.undo() },
       onRedo: () => { if (redoStep === 'draft') sourceHistory?.redo(); else if (redoStep === 'document') store.redo() },
     },
-    exportDisabled: pageBusy || cropActive || redactions.length > 0 || !documentPages?.length,
+    exportLock: lock('export'),
     onExport: () => setExportDialogOpen(true),
   } : null
 
@@ -640,8 +656,8 @@ export default function App() {
         </>}
       />
       {pdf&&!pageManagerOpen&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));setSelectedId(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));setSelectedId(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy}/>}
-      {redactionBusy&&<p role="status" className="redaction-notice">Seiten werden sicher gerastert und neu aufgebaut …</p>}
-      {pdf&&(redactions.length>0||documentPages?.some(p=>p.redacted))&&<p className="redaction-notice">Originaldatei und lokale Entwürfe können vertrauliche Inhalte enthalten. Nur das geprüfte Export-PDF weitergeben. Gerasterte Seiten sind nicht mehr durchsuchbar; neue Textboxen bleiben echter Text.</p>}
+      {redactionBusy&&<p role="status" className="redaction-notice">Seiten werden sicher als Bild neu aufgebaut …</p>}
+      {pdf&&(redactions.length>0||documentPages?.some(p=>p.redacted))&&<p className="redaction-notice">Originaldatei und lokale Entwürfe können vertrauliche Inhalte enthalten. Nur das geprüfte Export-PDF weitergeben. Geschwärzte Seiten sind als Bild gespeichert und nicht mehr durchsuchbar; neue Textboxen bleiben echter Text.</p>}
       {error && (
         <p role="alert" className="error">
           {error}
@@ -664,7 +680,7 @@ export default function App() {
         sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={jumpToPage} />}
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}/>}
-        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onCropActive={setCropActive} initialPage={views.viewedPage} onPage={onViewedPage} />}
+        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={setPendingPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
         {pdf && sourceTextOpen && originalBytes && !pageBusy && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} initialPage={views.viewedPage} onPage={onViewedPage} onClose={() => views.closeMain()} onHistory={setSourceHistory} />}
         {pdf && tableOpen && documentPages && <TablePanel key={activeDraftId} pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
@@ -729,8 +745,14 @@ export default function App() {
       {pdf && (
         <footer className="app-footer">
           <p className="draft-save-status" role={visibleSave?.status === 'error' ? 'alert' : 'status'}>
-            {visibleSave?.status === 'saved' && <Icon name="check" size={16} className="status-icon" />}{saveMessage}
+            {visibleSave?.status !== 'error' && <Icon name={visibleSave?.status === 'saved' ? 'check' : 'device'} size={16} className="status-icon" />}
+            {/* Every edit saves again; only a save the user asked for is announced. */}
+            {saveMessage ?? <span aria-live="off">{autoSaveMessage}</span>}
           </p>
+          <details className="save-details">
+            <summary>Details<Icon name="chevron-up" size={16} /></summary>
+            <p>Entwürfe liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.</p>
+          </details>
           {documentView && !pageBusy && (
             <div className="drawing-footer" inert={exportDialogOpen || busy}>
               {nativeWidgets.length > 0 && (

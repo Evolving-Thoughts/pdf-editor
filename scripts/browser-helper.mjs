@@ -63,6 +63,19 @@ export const togglePages = page => fileMenu(page, 'Seiten verwalten')
 export const zoomButton = (page, direction) =>
   topBar(page).getByRole('button', { name: direction === 'in' ? 'Vergrößern' : 'Verkleinern', exact: true })
 
+/* T21.3: names that changed with the plain-language pass, kept in one place. */
+export const closePages = page => topBar(page).getByRole('button', { name: 'Seitenverwaltung schließen', exact: true }).click()
+export const closeTable = page => page.getByRole('button', { name: 'Tabellenansicht schließen', exact: true }).click()
+/** The footer after a manual save: „Entwurf gespeichert · 10:42 · nur auf diesem Gerät“. */
+export const savedStatus = page => page.locator('.draft-save-status').filter({ hasText: /^Entwurf gespeichert · [^·]+ · nur auf diesem Gerät$/ })
+/** The footer while only automatic saving speaks, before or after its first write. */
+export const AUTO_SAVE_STATUS = /^(Automatisch gespeichert · [^·]+|Automatisches Speichern ist aktiv) · nur auf diesem Gerät$/
+export const confirmRedaction = page => page.getByRole('button', { name: 'Jetzt endgültig schwärzen', exact: true }).click()
+export const redactionFill = page => page.getByRole('combobox', { name: 'Füllung', exact: true })
+const EXPORT_SIZE = { none: 'Nicht optimieren', lossless: 'Verlustfrei verkleinern', images: 'Bilder verkleinern' }
+/** A file size choice in the export dialog: 'none', 'lossless' or 'images'. */
+export const exportSizeOption = (page, kind) => page.getByRole('radio', { name: new RegExp(`^${EXPORT_SIZE[kind]}`) })
+
 /** Pages mount near the view only (T20): scroll until an overlay on a later page exists. */
 export async function revealInPages(page, selector) {
   await page.waitForSelector('.pages .page-slot')

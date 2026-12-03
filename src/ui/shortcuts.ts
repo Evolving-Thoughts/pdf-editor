@@ -17,6 +17,8 @@ export interface ShortcutContext {
   typing: boolean
   /** A modal dialog or a menu takes the keys. */
   blocked: boolean
+  /** A text or symbol box is selected without its field focused: a letter may be meant for it, not for a tool. */
+  textBoxSelected: boolean
 }
 
 export type ShortcutAction = { type: 'save' } | { type: 'command'; command: BarCommand }
@@ -31,7 +33,7 @@ export function resolveShortcut(input: KeyInput, context: ShortcutContext): Shor
   const key = input.key.toLowerCase()
   const command = input.ctrlKey || input.metaKey
   if (command && !input.altKey && !input.shiftKey && key === 's') return context.documentOpen ? { type: 'save' } : null
-  if (command || input.altKey || input.shiftKey || context.typing || !context.toolsAvailable) return null
+  if (command || input.altKey || input.shiftKey || context.typing || context.textBoxSelected || !context.toolsAvailable) return null
   const found = COMMAND_BY_KEY.get(key)
   return found ? { type: 'command', command: found } : null
 }

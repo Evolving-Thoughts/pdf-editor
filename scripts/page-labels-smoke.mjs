@@ -1,5 +1,5 @@
 // T22: page labels through the dialog, on mixed pages, with undo, draft and export.
-import { clickExport, collectErrors, fileMenu, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
+import { clickExport, closePages, collectErrors, fileMenu, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, StandardFonts, degrees } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
@@ -96,7 +96,7 @@ for (const item of found) {
 await togglePages(page)
 await page.getByRole('button', { name: 'Seite 3 nach oben', exact: true }).click()
 await page.waitForTimeout(600)
-await page.getByRole('button', { name: 'Zur Dokumentbearbeitung', exact: true }).click()
+await closePages(page)
 await page.waitForSelector('.pages .page canvas')
 const [second] = await Promise.all([page.waitForEvent('download'), (async () => {
   await clickExport(page)

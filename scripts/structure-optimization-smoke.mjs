@@ -1,6 +1,6 @@
-// T18: "Struktur optimieren" in the real dialog: savings, the unchanged case, and
+// T18: "Verlustfrei verkleinern" (formerly "Struktur optimieren") in the real dialog: savings, the unchanged case, and
 // that protection and the plain export still work next to it.
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { clickExport, collectErrors, exportSizeOption, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
 import { PDFDocument, PDFRawStream, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -42,7 +42,7 @@ const open = async bytes => {
 }
 const startExport = async () => {
   await clickExport(page)
-  await page.getByRole('radio', { name: /Struktur optimieren/ }).check()
+  await exportSizeOption(page, 'lossless').check()
   await page.getByRole('button', { name: 'Export vorbereiten', exact: true }).click()
   await page.getByRole('dialog', { name: 'Export vorbereitet' }).waitFor({ timeout: 60000 })
 }
@@ -53,9 +53,9 @@ const save = async name => {
 
 await open(await wasteful())
 await clickExport(page)
-assert.equal(await page.getByRole('radio', { name: /Nicht optimieren/ }).isChecked(), true, 'optimizing stays opt-in')
+assert.equal(await exportSizeOption(page, 'none').isChecked(), true, 'optimizing stays opt-in')
 assert.match(await page.locator('.export-size').textContent(), /Keine Einsparung garantiert/)
-await page.getByRole('radio', { name: /Struktur optimieren/ }).check()
+await exportSizeOption(page, 'lossless').check()
 assert.equal(await page.locator('#export-quality').count(), 0, 'lossless mode shows no quality choice')
 await page.getByRole('button', { name: 'Abbrechen', exact: true }).click()
 
@@ -70,7 +70,7 @@ await page.getByRole('button', { name: 'Einstellungen', exact: true }).click()
 await page.getByRole('checkbox', { name: /Mit Passwort schützen/ }).check()
 await page.getByLabel('Export-Passwort').fill('geheim')
 await page.getByLabel('Passwort wiederholen').fill('geheim')
-await page.getByRole('radio', { name: /Struktur optimieren/ }).check()
+await exportSizeOption(page, 'lossless').check()
 await page.getByRole('button', { name: 'Export vorbereiten', exact: true }).click()
 await page.getByRole('dialog', { name: 'Export vorbereitet' }).waitFor({ timeout: 60000 })
 const protectedOutput = await save('Kleinere Datei speichern')

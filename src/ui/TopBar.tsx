@@ -2,6 +2,8 @@ import type { ReactNode, RefObject } from 'react'
 import { DraftsMenu } from './DraftsMenu'
 import { FileMenu, type DraftsMenuData, type FileMenuItem } from './FileMenu'
 import { Icon } from './Icon'
+import { LockableButton } from './Lockable'
+import type { LockReason } from './locks'
 import { MoreMenu } from './MoreMenu'
 import { StampPicker, type ChosenStamp } from './StampPicker'
 import { SymbolPicker } from './SymbolPicker'
@@ -15,19 +17,21 @@ export interface BarDocument {
   fileItems: FileMenuItem[]
   active: BarCommand | null
   recent: MoreItemId | null
-  commandDisabled: (command: BarCommand) => boolean
+  /** Why a tool cannot start right now; null when it can. */
+  commandLock: (command: BarCommand) => LockReason
   onCommand: (command: BarCommand) => void
   onBackToDocument: () => void
-  backDisabled: boolean
+  backLock: LockReason
   picker: 'symbol' | 'stamp' | null
   onPicker: (picker: 'symbol' | 'stamp' | null) => void
   symbol: string
   onSymbol: (symbol: string) => void
   onStamp: (stamp: ChosenStamp) => void
-  search: { open: boolean; disabled: boolean; onToggle: () => void }
+  search: { open: boolean; lock: LockReason; onToggle: () => void }
   zoom: { value: number; visible: boolean; onOut: () => void; onIn: () => void; onFit: () => void }
-  history: { undoDisabled: boolean; redoDisabled: boolean; onUndo: () => void; onRedo: () => void }
-  exportDisabled: boolean
+  /** Nothing to undo/redo stays plainly disabled; a lock explains a temporary block. */
+  history: { undoDisabled: boolean; redoDisabled: boolean; lock: LockReason; onUndo: () => void; onRedo: () => void }
+  exportLock: LockReason
   onExport: () => void
 }
 
@@ -55,15 +59,15 @@ export function TopBar({ inert, inputs, document: doc, drafts, onOpenPdf, search
 }
 
 function DocumentBar({ doc, drafts, searchButtonRef }: { doc: BarDocument; drafts: DraftsMenuData; searchButtonRef: RefObject<HTMLButtonElement | null> }) {
-  const { active, recent, commandDisabled, onCommand } = doc
+  const { active, recent, commandLock, onCommand } = doc
   const activeMore = active && isMoreItem(active) ? active : null
   const taskButton = (id: BarCommand, outlined = false) => {
     const item = barItem(id)
     return (
-      <button key={id} type="button" className={`bar-task${outlined ? ' outlined' : ''}`} aria-pressed={active === id}
-        aria-keyshortcuts={item.key} title={`${item.hint} (${item.key})`} disabled={commandDisabled(id)} onClick={() => onCommand(id)}>
+      <LockableButton key={id} className={`bar-task${outlined ? ' outlined' : ''}`} aria-pressed={active === id}
+        aria-keyshortcuts={item.key} title={`${item.hint} (${item.key})`} reason={commandLock(id)} onClick={() => onCommand(id)}>
         <Icon name={item.icon} /><span className="bar-label">{item.label}</span><kbd aria-hidden="true">{item.key}</kbd>
-      </button>
+      </LockableButton>
     )
   }
   const recentButton = () => {
@@ -75,11 +79,11 @@ function DocumentBar({ doc, drafts, searchButtonRef }: { doc: BarDocument; draft
     const item = barItem(recent)
     const toggles = recent !== 'image' && recent !== 'ocr'
     return (
-      <button type="button" className="bar-task bar-recent" aria-pressed={toggles ? active === recent : undefined}
-        aria-keyshortcuts={item.key} title={`${item.label} (${item.key}) · zuletzt aus „Mehr“`} disabled={commandDisabled(recent)}
+      <LockableButton className="bar-task bar-recent" aria-pressed={toggles ? active === recent : undefined}
+        aria-keyshortcuts={item.key} title={`${item.label} (${item.key}) · zuletzt aus „Mehr“`} reason={commandLock(recent)}
         onClick={() => onCommand(recent)}>
         <Icon name={item.icon} /><span className="bar-label">{item.label}</span>
-      </button>
+      </LockableButton>
     )
   }
 
@@ -90,9 +94,9 @@ function DocumentBar({ doc, drafts, searchButtonRef }: { doc: BarDocument; draft
       </div>
       {doc.pagesOpen ? (
         <div className="bar-tasks">
-          <button type="button" className="bar-task outlined" disabled={doc.backDisabled} onClick={doc.onBackToDocument}>
-            <Icon name="back" /><span>Zur Dokumentbearbeitung</span>
-          </button>
+          <LockableButton className="bar-task outlined" reason={doc.backLock} onClick={doc.onBackToDocument}>
+            <Icon name="back" /><span>Seitenverwaltung schließen</span>
+          </LockableButton>
         </div>
       ) : (
         <div className="bar-tasks" role="group" aria-label="Werkzeuge">
@@ -101,15 +105,15 @@ function DocumentBar({ doc, drafts, searchButtonRef }: { doc: BarDocument; draft
           </div>
           <span className="bar-sep" aria-hidden="true" />
           {taskButton('sourceText', true)}
-          <MoreMenu active={activeMore} disabled={id => commandDisabled(id)} onChoose={id => onCommand(id)} />
+          <MoreMenu active={activeMore} lock={commandLock} onChoose={id => onCommand(id)} />
           {recentButton()}
         </div>
       )}
       <div className="bar-end">
-        <button ref={searchButtonRef} type="button" className="bar-icon bar-search" aria-label="Suchen" aria-expanded={doc.search.open}
-          aria-keyshortcuts="Control+F" title="Im Dokument suchen (Strg/⌘+F)" disabled={doc.search.disabled} onClick={doc.search.onToggle}>
+        <LockableButton ref={searchButtonRef} className="bar-icon bar-search" aria-label="Suchen" aria-expanded={doc.search.open}
+          aria-keyshortcuts="Control+F" title="Im Dokument suchen (Strg/⌘+F)" reason={doc.search.lock} onClick={doc.search.onToggle}>
           <Icon name="search" />
-        </button>
+        </LockableButton>
         {doc.zoom.visible && <>
           <span className="bar-sep" aria-hidden="true" />
           <div className="bar-zoom" role="group" aria-label="Zoom">
@@ -121,14 +125,14 @@ function DocumentBar({ doc, drafts, searchButtonRef }: { doc: BarDocument; draft
         </>}
         <span className="bar-sep" aria-hidden="true" />
         <div className="bar-history" role="group" aria-label="Verlauf">
-        <button type="button" className="bar-icon" aria-label="Rückgängig" title="Rückgängig (Strg+Z)" aria-keyshortcuts="Control+Z"
-          disabled={doc.history.undoDisabled} onClick={doc.history.onUndo}><Icon name="undo" /></button>
-        <button type="button" className="bar-icon" aria-label="Wiederholen" title="Wiederholen (Strg+Y)" aria-keyshortcuts="Control+Y"
-          disabled={doc.history.redoDisabled} onClick={doc.history.onRedo}><Icon name="redo" /></button>
+        <LockableButton className="bar-icon" aria-label="Rückgängig" title="Rückgängig (Strg+Z)" aria-keyshortcuts="Control+Z"
+          disabled={doc.history.undoDisabled} reason={doc.history.undoDisabled ? null : doc.history.lock} onClick={doc.history.onUndo}><Icon name="undo" /></LockableButton>
+        <LockableButton className="bar-icon" aria-label="Wiederholen" title="Wiederholen (Strg+Y)" aria-keyshortcuts="Control+Y"
+          disabled={doc.history.redoDisabled} reason={doc.history.redoDisabled ? null : doc.history.lock} onClick={doc.history.onRedo}><Icon name="redo" /></LockableButton>
         </div>
-        <button type="button" className="export-button" disabled={doc.exportDisabled} onClick={doc.onExport}>
+        <LockableButton className="export-button" reason={doc.exportLock} onClick={doc.onExport}>
           <Icon name="download" /><span>Exportieren</span>
-        </button>
+        </LockableButton>
       </div>
     </>
   )

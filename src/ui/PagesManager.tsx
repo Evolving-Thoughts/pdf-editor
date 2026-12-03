@@ -17,6 +17,7 @@ import {
   pagePreviewSize,
   rotatePages,
   type CropMargins, cropFits, dragCropCorner } from '../core/pages'
+import type { PendingPageChange } from './locks'
 import { importPageFile, preparePages, textPageBytes } from '../core/pdf/pageOperations'
 import { extractInWorker, preflightInWorker } from '../core/pdf/exportJob'
 import { selectDocument, type DocumentSnapshot } from '../core/pdf/documentOutput'
@@ -54,13 +55,14 @@ interface Props {
   store: EditorStore
   original: ArrayBuffer
   busy: boolean
-  onCropActive: (active: boolean) => void
+  /** An open crop, A4 preview or delete question that blocks the rest of the app. */
+  onPendingChange: (pending: PendingPageChange | null) => void
   /** Page index shown first (the page viewed before opening). */
   initialPage?: number
   onPage?: (index: number) => void
   snapshot: () => DocumentSnapshot
 }
-export function PagesManager({ nativeWidgets = [], pdf, store, original, snapshot, busy, onCropActive, initialPage = 0, onPage }: Props) {
+export function PagesManager({ nativeWidgets = [], pdf, store, original, snapshot, busy, onPendingChange, initialPage = 0, onPage }: Props) {
   const pages = store.state.pages ?? []
   const first = pages[initialPage] ?? pages[0]
   const [selected, setSelected] = useState(first?.id ?? '')
@@ -101,9 +103,9 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
   const frameMargins = activeCrop && cropFits(size, activeCrop.margins) ? activeCrop.margins : zero()
   const locked = busy || working || !!activeCrop || a4Open || !!deletePending || !!extractCheck
   useEffect(() => {
-    onCropActive(!!activeCrop || a4Open || !!deletePending)
-    return () => onCropActive(false)
-  }, [activeCrop, a4Open, deletePending, onCropActive])
+    onPendingChange(activeCrop ? 'crop' : a4Open ? 'a4' : deletePending ? 'delete' : null)
+    return () => onPendingChange(null)
+  }, [activeCrop, a4Open, deletePending, onPendingChange])
   useEffect(() => () => { void a4Preview?.pdf.destroy().catch(() => {}) }, [a4Preview])
   useEffect(
     () => () => {
@@ -338,7 +340,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
             <h3>Alle Seiten auf A4</h3>
             <p>Hoch-/Querformat wird beibehalten.</p>
             <p>Hochformat: 210 × 297 mm<br />Querformat: 297 × 210 mm</p>
-            <p>Inhalte werden proportional eingepasst und zentriert — ohne Abschneiden oder Verzerren. Formularfelder und Overlays bleiben erhalten.</p>
+            <p>Inhalte werden proportional eingepasst und zentriert — ohne Abschneiden oder Verzerren. Formularfelder und deine Ergänzungen bleiben erhalten.</p>
             <div className="page-manager-actions">
               <button onClick={cancelA4}>Abbrechen</button>
               <button disabled={working || !a4Preview} onClick={() => run(() => {

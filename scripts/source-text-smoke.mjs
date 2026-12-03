@@ -1,4 +1,4 @@
-import { chooseTool, clickExport, collectErrors, launchBrowser, openDrafts, pageReady, pdfInput, saveDraft } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, openDrafts, pageReady, pdfInput, saveDraft, savedStatus } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
@@ -106,7 +106,7 @@ try {
   await page.getByRole('button', { name: 'Wiederholen', exact: true }).click()
   await pageReady(page)
   await saveDraft(page)
-  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
+  await savedStatus(page).waitFor()
   await openPanel(); await edit('This paragraph has short words.')
   await page.getByRole('button', { name: 'Weiter bearbeiten', exact: true }).click()
   assert.equal(await applyButton(page).count(), 0, 'editing again discards the checked result')

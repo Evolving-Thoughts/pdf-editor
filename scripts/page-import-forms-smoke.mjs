@@ -1,4 +1,4 @@
-import { collectErrors, launchBrowser, openDrafts, pdfInput, returnToSelection, saveDraft, togglePages } from './browser-helper.mjs'
+import { closePages, collectErrors, launchBrowser, openDrafts, pdfInput, returnToSelection, saveDraft, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Real local files and UI: matching sheet sizes, editable image overlay, native PDF widgets.
 import { PDFDocument, PDFArray, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
@@ -41,7 +41,7 @@ try {
   let exported = await download('Exportieren', 'inserted.pdf')
   assert.deepEqual(exported.getPages().map(page => page.getSize()), Array(4).fill({ width: 612, height: 792 }))
   assert.equal(exported.getForm().getTextField('person.name').getText(), 'Ada Lovelace')
-  await btn('Zur Dokumentbearbeitung').click()
+  await closePages(p)
   await returnToSelection(p)
   await p.locator('.image-overlay').click()
   await p.waitForFunction(() => document.querySelector('.image-options')?.style.visibility === 'visible')

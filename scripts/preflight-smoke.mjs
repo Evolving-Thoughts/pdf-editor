@@ -43,7 +43,7 @@ const openExport = async () => {
 // A plain document exports without extra questions.
 await open(await (await plain()).save())
 await openExport()
-assert.match(await dialog().locator('.export-check').textContent(), /Keine Risiken gefunden/)
+assert.match(await dialog().locator('.export-check').textContent(), /Geprüft: keine Probleme gefunden/)
 assert.match(await dialog().locator('.export-check').textContent(), /keine Sicherheits- oder Konformitätsbestätigung/)
 assert.equal(await exportButton().isEnabled(), true)
 await dialog().getByRole('button', { name: 'Abbrechen', exact: true }).click()

@@ -1,4 +1,4 @@
-import { chooseTool, collectErrors, draftEntry, launchBrowser, openDrafts, saveDraft } from './browser-helper.mjs'
+import { AUTO_SAVE_STATUS, chooseTool, collectErrors, draftEntry, launchBrowser, openDrafts, saveDraft, savedStatus } from './browser-helper.mjs'
 // Real UI + IndexedDB regression: explicit save is durable, includes active text,
 // stays truthful during concurrent edits, handles failure/retry and document switches.
 import assert from 'node:assert/strict'
@@ -53,7 +53,7 @@ try {
     .setInputFiles({ name: 'save-one.pdf', mimeType: 'application/pdf', buffer: bytes })
   await page.waitForFunction(() => document.querySelector('.page canvas')?.width > 0)
   await page.waitForTimeout(700) // Finish the initial automatic empty-draft write.
-  assert.match(await page.locator('.draft-save-status').textContent(), /Automatisches Speichern ist aktiv/)
+  assert.match(await page.locator('.draft-save-status').textContent(), AUTO_SAVE_STATUS)
   // Instrument actual writes; a keepalive request can hold transaction completion.
   await page.evaluate(() => {
     window.saveTrace = []
@@ -93,7 +93,7 @@ try {
     return performance.now()
   })
   await saveDraft(page)
-  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
+  await savedStatus(page).waitFor()
   const trace = await page.evaluate(() => window.saveTrace)
   assert.equal(trace.length, 1, 'manual save clears the debounced write instead of duplicating it')
   assert.ok(trace[0].at - started < 500, 'manual write starts before the autosave debounce')
@@ -120,16 +120,16 @@ try {
   await text.fill('Neue Eingabe während der Speicherung')
   await page.waitForTimeout(100)
   assert.equal(
-    await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).count(),
+    await savedStatus(page).count(),
     0,
   )
   await page.evaluate(() => {
     window.holdWrites = false
   })
   await page.waitForFunction(() => !document.querySelector('.draft-save-status')?.textContent.includes('wird gespeichert'))
-  assert.match(await page.locator('.draft-save-status').textContent(), /Automatisches Speichern ist aktiv/)
+  assert.match(await page.locator('.draft-save-status').textContent(), AUTO_SAVE_STATUS)
   await saveDraft(page)
-  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
+  await savedStatus(page).waitFor()
   assert.equal((await records())[0].overlays[0].text, 'Neue Eingabe während der Speicherung')
   // Quota/private-storage failures must never produce a success confirmation.
   await page.evaluate(() => {
@@ -146,7 +146,7 @@ try {
     window.failWrites = false
   })
   await saveDraft(page)
-  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
+  await savedStatus(page).waitFor()
   assert.equal((await records())[0].overlays[0].text, 'Nach einem Fehler erneut speichern')
   await page.screenshot({ path: join(artifacts, 'desktop-saved.png') })
   // A new document does not inherit a success/error message for the old one.
@@ -154,9 +154,9 @@ try {
     .locator('input[accept="application/pdf"]')
     .setInputFiles({ name: 'save-two.pdf', mimeType: 'application/pdf', buffer: bytes })
   await page.getByText('save-two.pdf · 1 Seite', { exact: true }).waitFor()
-  assert.match(await page.locator('.draft-save-status').textContent(), /Automatisches Speichern ist aktiv/)
+  assert.match(await page.locator('.draft-save-status').textContent(), AUTO_SAVE_STATUS)
   await saveDraft(page)
-  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
+  await savedStatus(page).waitFor()
   assert.equal((await records()).length, 2, 'saving does not duplicate an existing draft')
   await page.reload()
   await openDrafts(page)
@@ -170,7 +170,7 @@ try {
   await page.setViewportSize({ width: 390, height: 900 })
   await page.emulateMedia({ colorScheme: 'light' })
   await saveDraft(page)
-  await page.getByText('Entwurf gespeichert · Nur auf diesem Gerät.', { exact: true }).waitFor()
+  await savedStatus(page).waitFor()
   const box = await fileButton.boundingBox()
   assert.ok(box.x >= 0 && box.x + box.width <= 390)
   await page.screenshot({ path: join(artifacts, 'mobile-saved.png') })

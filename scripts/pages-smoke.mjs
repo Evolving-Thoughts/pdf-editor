@@ -1,4 +1,4 @@
-import { chooseTool, collectErrors, launchBrowser, openDrafts, saveDraft, togglePages } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, launchBrowser, openDrafts, saveDraft, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PNG_DATA_URL } from '../tests/imageFixtures.js'
 import { PDFDocument } from 'pdf-lib'
@@ -185,7 +185,7 @@ try {
   await p.keyboard.press('Escape')
   assert.equal(await p.locator('.page-crop-controls').count(), 0)
   await p.setViewportSize({ width: 1280, height: 1000 })
-  await button('Zur Dokumentbearbeitung').click()
+  await closePages(p)
   await p.waitForFunction(() => document.querySelectorAll('.pages .page').length === 6)
   await p.screenshot({ path: `${out}/editor-pages.png` })
   assert.deepEqual(errors, [])

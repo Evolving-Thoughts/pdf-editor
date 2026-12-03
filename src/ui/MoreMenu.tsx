@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { Icon } from './Icon'
+import { LockableButton } from './Lockable'
+import type { LockReason } from './locks'
 import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
 import { MORE_ITEMS, type MoreItemId } from './tools'
@@ -7,9 +9,9 @@ import { MORE_ITEMS, type MoreItemId } from './tools'
 const GROUP_STARTS = new Set<MoreItemId>(['image', 'marker', 'redact', 'table'])
 
 /** „Mehr“: every tool beyond the three tasks, each with its single key. */
-export function MoreMenu({ active, disabled, onChoose }: {
+export function MoreMenu({ active, lock, onChoose }: {
   active: MoreItemId | null
-  disabled: (id: MoreItemId) => boolean
+  lock: (id: MoreItemId) => LockReason
   onChoose: (id: MoreItemId) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -18,7 +20,6 @@ export function MoreMenu({ active, disabled, onChoose }: {
   const dismiss = useCallback(() => setOpen(false), [])
   useDismiss(open, wrapRef, dismiss)
   const choose = (id: MoreItemId) => {
-    if (disabled(id)) return
     setOpen(false)
     buttonRef.current?.focus()
     onChoose(id)
@@ -32,7 +33,10 @@ export function MoreMenu({ active, disabled, onChoose }: {
         if (!item) return
         event.preventDefault()
         event.stopPropagation()
-        choose(item.id)
+        // Through the item itself, so a locked one shows its reason in place.
+        const entry = wrapRef.current?.querySelector<HTMLButtonElement>(`[data-item="${item.id}"]`)
+        entry?.focus()
+        entry?.click()
       }}>
       <button ref={buttonRef} type="button" className="bar-task" aria-haspopup="menu" aria-expanded={open}
         onClick={() => setOpen(value => !value)}
@@ -43,13 +47,13 @@ export function MoreMenu({ active, disabled, onChoose }: {
         <MenuPopover label="Weitere Werkzeuge" className="more-menu-popover" onClose={restore => { setOpen(false); if (restore) buttonRef.current?.focus() }}>
           {MORE_ITEMS.map(item => [
             GROUP_STARTS.has(item.id) && <span key={`${item.id}-separator`} role="separator" className="menu-separator" />,
-            <button key={item.id} type="button" role="menuitem" aria-keyshortcuts={item.key} title={item.hint}
-              aria-current={active === item.id ? 'true' : undefined} disabled={disabled(item.id)}
+            <LockableButton key={item.id} role="menuitem" data-item={item.id} aria-keyshortcuts={item.key} title={item.hint}
+              aria-current={active === item.id ? 'true' : undefined} reason={lock(item.id)}
               onClick={() => choose(item.id)}>
               <Icon name={item.icon} />
               <span className="menu-label">{item.label}</span>
               <kbd aria-hidden="true">{item.key}</kbd>
-            </button>,
+            </LockableButton>,
           ])}
         </MenuPopover>
       )}

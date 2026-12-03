@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { chooseTool, collectErrors, fileMenu, launchBrowser, openDrafts, openPicker, returnToSelection, togglePages, topBar } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, exportSizeOption, fileMenu, launchBrowser, openDrafts, openPicker, returnToSelection, togglePages, topBar } from './browser-helper.mjs'
 
 const out = process.env.SMOKE_ARTIFACT_DIR
 if (out) mkdirSync(out, { recursive: true })
@@ -155,7 +155,7 @@ try {
   assert.equal(await tasks.count(), 0, 'Editing tools are hidden in page manager as before')
   assert.equal(await bar.getByRole('button', { name: 'Vergrößern', exact: true }).count(), 0, 'Editor zoom stays hidden in page manager')
   assert.equal(await rail.count(), 0, 'The page manager brings its own page list')
-  await bar.getByRole('button', { name: 'Zur Dokumentbearbeitung', exact: true }).click()
+  await closePages(page)
   assert.equal(await tasks.count(), 1, 'Returning restores all editing tools')
   await fileMenu(page, 'Dokumentinfo …')
   await page.getByRole('dialog', { name: 'Dokumentinfo', exact: true }).waitFor()
@@ -168,7 +168,7 @@ try {
   assert.equal(await bar.getByRole('button', { name: 'Mit Passwort exportieren', exact: false }).count(), 0)
   await bar.getByRole('button', { name: 'Exportieren', exact: true }).click()
   await page.locator('.export-dialog').waitFor({ state: 'visible' })
-  assert.equal(await page.getByRole('radio', { name: /Bilddaten komprimieren/ }).isChecked(), false)
+  assert.equal(await exportSizeOption(page, 'images').isChecked(), false)
   assert.equal(await page.getByRole('checkbox', { name: /Mit Passwort schützen/ }).isChecked(), false)
   assert.equal(await page.locator('header').getAttribute('inert'), '', 'Toolbar stays inert during export')
   await page.getByRole('button', { name: 'Abbrechen', exact: true }).click()
