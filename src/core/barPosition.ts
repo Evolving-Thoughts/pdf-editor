@@ -13,6 +13,23 @@ export function boundBar(next: BarPosition, space: Size, bar: Size): BarPosition
   }
 }
 
+const GUTTER = 16
+/** Up to this workspace width the bar docks at the bottom, near the phone tab bar. */
+export const NARROW_WORKSPACE = 640
+
+/**
+ * Where a bar starts before anyone moves it: in the free strip beside the page when it fits there,
+ * docked at the bottom on narrow screens, otherwise the top corner. `page` is relative to the space.
+ */
+export function homeBar(space: Size, bar: Size, page: { left: number; right: number } | null): BarPosition {
+  const need = bar.width + GUTTER + MARGIN
+  let next = BAR_HOME
+  if (page && page.left >= need) next = { x: page.left - GUTTER - bar.width, y: GUTTER }
+  else if (page && space.width - page.right >= need) next = { x: page.right + GUTTER, y: GUTTER }
+  else if (space.width <= NARROW_WORKSPACE) next = { x: MARGIN, y: space.height - bar.height - MARGIN }
+  return boundBar(next, space, bar)
+}
+
 /** The grip's keys. Null for any other key. */
 export function barKeyTarget({ key, shiftKey }: { key: string; shiftKey: boolean }, from: BarPosition): BarPosition | null {
   const step = shiftKey ? 40 : 10

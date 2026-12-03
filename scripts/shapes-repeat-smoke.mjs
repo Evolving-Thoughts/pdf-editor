@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { chooseTool, collectErrors, launchBrowser, returnToSelection, topBar } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, leaveToolByKey, returnToSelection, toolPressed } from './browser-helper.mjs'
 // Continuous creation uses real pointer input and disposable storage, not mocked store state.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync } from 'node:fs'
@@ -76,7 +76,7 @@ try {
       const count = await page.locator('.shape-overlay').count()
       await draw(page, [100, 60], [260, 130], touch)
       assert.equal(
-        await topBar(page).getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed'),
+        await toolPressed(page, label),
         'true',
         `${label} stays active`,
       )
@@ -96,7 +96,7 @@ try {
       )
       assert.deepEqual((await snapshot(page)).slice(0, -1), first, 'previous source is not moved or replaced')
       assert.equal(
-        await topBar(page).getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed'),
+        await toolPressed(page, label),
         'true',
       )
       await page.waitForSelector('.shape-toolbar')
@@ -126,7 +126,7 @@ try {
       await page.getByRole('button', { name: 'Form frei drehen', exact: true }).focus()
       await page.keyboard.press('ArrowRight')
       assert.equal(
-        await topBar(page).getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed'),
+        await toolPressed(page, label),
         'true',
       )
       assert.equal(await page.locator('.shape-overlay').count(), count + 3)
@@ -136,7 +136,7 @@ try {
       const grip = await page.getByRole('button', { name: 'Form frei drehen', exact: true }).boundingBox()
       await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
       await page.mouse.down()
-      await topBar(page).getByRole('button', { name: label, exact: true }).press('Enter')
+      await leaveToolByKey(page, label)
       await page.mouse.move(grip.x + grip.width / 2 + 30, grip.y + grip.height / 2 + 20)
       await page.mouse.up()
       assert.deepEqual(await snapshot(page), beforeSwitch)

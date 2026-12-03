@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { Icon } from './Icon'
-import { useDismiss } from './useDismiss'
+import { useDismiss, useFocusBack } from './useDismiss'
 
 // Verified against pdf-lib's ZapfDingbats encoding (scripts: dingbats check).
 const SYMBOLS = [
@@ -37,16 +37,17 @@ export function SymbolPicker({ value, active, open, onOpenChange, onPick }: Symb
   const popoverRef = useRef<HTMLSpanElement>(null)
   const close = useCallback(() => onOpenChange(false), [onOpenChange])
   useDismiss(open, wrapRef, close)
+  const focusBack = useFocusBack(open, buttonRef)
   useEffect(() => { if (open) popoverRef.current?.querySelector<HTMLElement>('button')?.focus() }, [open])
   const pick = (symbol: string) => {
     onOpenChange(false)
     onPick(symbol)
-    buttonRef.current?.focus()
+    focusBack()
   }
 
   return (
     <span className="symbol-picker" ref={wrapRef}
-      onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); close(); buttonRef.current?.focus() } }}>
+      onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); close(); focusBack() } }}>
       <button
         ref={buttonRef}
         type="button"

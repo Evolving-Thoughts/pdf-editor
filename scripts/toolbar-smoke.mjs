@@ -30,7 +30,8 @@ try {
   const colorsBox = await colors.boundingBox()
   const widthsBox = await widths.boundingBox()
   const resetBox = await reset.boundingBox()
-  assert.equal(colorsBox.y, widthsBox.y, 'Farben und Stärken stehen nebeneinander')
+  // T21.4: two short rows (colours, then strengths) so the bar fits beside the page.
+  assert.ok(widthsBox.y >= colorsBox.y + colorsBox.height, 'Stärken stehen in der Zeile unter den Farben')
   assert.equal(resetBox.y, widthsBox.y, 'Reset steht in derselben Optionszeile')
   const gripBox = await grip.boundingBox()
   assert.ok(gripBox.y + gripBox.height <= colorsBox.y, 'Griff und Optionen sind getrennt')

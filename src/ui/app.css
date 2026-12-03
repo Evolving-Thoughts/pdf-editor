@@ -65,6 +65,9 @@
 .toolbar .bar-task[aria-pressed="true"] kbd { color: var(--acc-ink); }
 .toolbar .bar-file { min-width: 0; max-width: 280px; padding: 0 10px; font-weight: 600; }
 .bar-file .file-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* At least about 16 characters of the file name stay readable; longer names end in „…“ with the full name as title. */
+@media (min-width: 641px) { .toolbar .bar-file { min-width: 172px; } }
+@media (min-width: 1440px) and (max-width: 1535px) { .toolbar:has(.bar-recent, .bar-tasks .symbol-picker) .bar-task kbd { display: none; } }
 .bar-chevron { color: var(--on2); flex-shrink: 0; }
 [aria-expanded="true"] > .bar-chevron { color: inherit; }
 .toolbar .bar-icon { width: 44px; padding: 0; }
@@ -99,6 +102,7 @@
 .lock-hint {
   position: fixed;
   z-index: 60;
+  box-sizing: border-box;
   width: max-content;
   max-width: min(300px, calc(100vw - 16px));
   padding: 7px 10px;
@@ -119,6 +123,7 @@
 .lock-hint:not([data-visible]) { width: 1px; height: 1px; padding: 0; overflow: hidden; }
 .lock-hint[data-visible] { opacity: 1; transform: none; }
 .lock-hint[data-visible]::before { content: ''; position: absolute; top: -5px; width: 10px; height: 10px; background: inherit; transform: rotate(45deg); }
+.lock-hint[data-above]::before { top: auto; bottom: -5px; }
 .lock-hint[data-side="left"]::before { left: calc(var(--hint-arrow) - 5px); }
 .lock-hint[data-side="right"]::before { right: calc(var(--hint-arrow) - 5px); }
 
@@ -197,7 +202,8 @@
 .save-details summary::-webkit-details-marker { display: none; }
 .save-details summary:hover { color: var(--ink2); }
 .save-details summary .icon { transition: transform var(--dur) var(--ease); }
-.save-details:not([open]) summary .icon { transform: rotate(180deg); }
+.save-details-info { display: none; }
+.save-details:not([open]) summary .icon:not(.save-details-info) { transform: rotate(180deg); }
 .save-details p { position: absolute; left: var(--space-4); right: var(--space-4); bottom: calc(100% + 6px); z-index: 20; max-width: 60ch; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink2); font-size: 13px; box-shadow: var(--shadow-pop); }
 
 .drafts-menu-wrap {
@@ -367,11 +373,15 @@
 }
 
 .drawing-toolbar[hidden] { display: none; }
+/* Two short rows (colours, then strength) so the bar fits the free strip beside the page. */
 .drawing-options {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  width: 252px;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 8px;
 }
 .drawing-colors,
@@ -470,20 +480,79 @@
   .bar-end .bar-sep { display: none; }
 }
 
+/* Phone (T21.4): file, search and export on top; zoom and history in a slim light row; the tasks as a tab bar at the bottom.
+   Same buttons and handlers as the desktop bar, only arranged differently. */
+.app { --tabbar-h: 68px; }
+.bar-sub { display: contents; }
+.bar-menu-icon { display: none; }
 @media (max-width: 640px) {
-  .toolbar { padding: 4px 8px; gap: 4px; }
-  .bar-start { flex: 1 1 120px; }
-  .toolbar .bar-file { max-width: none; }
+  .app:has(.bar-tasks) { box-sizing: border-box; padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+  .toolbar { flex-wrap: wrap; gap: 2px; row-gap: 0; min-height: 0; padding: 0 4px; }
+  .bar-start { flex: 1 1 0; min-height: 56px; }
+  .toolbar .bar-file { flex: 1; max-width: none; justify-content: flex-start; gap: 10px; padding: 0 8px 0 10px; font-size: 15.5px; }
+  .toolbar .bar-file :is(.bar-file-icon, .bar-chevron) { display: none; }
+  .bar-menu-icon { display: block; flex-shrink: 0; }
   .bar-end { display: contents; }
   .bar-search { order: 1; }
-  .toolbar .export-button { order: 2; margin-left: 2px; padding: 0 12px; }
-  .bar-zoom, .bar-history { order: 3; }
+  .toolbar .export-button { order: 2; margin: 0 4px 0 2px; padding: 0 12px; }
+  .bar-sub { order: 3; display: flex; align-items: center; gap: 2px; flex: 0 0 calc(100% + 8px); box-sizing: border-box; height: 48px; margin: 0 -4px; padding: 0 6px; background: var(--paper); border-bottom: 1px solid var(--line); color: var(--ink2); }
+  .bar-sub .bar-sep { display: none; }
   .bar-history { margin-left: auto; }
-  .bar-tasks { order: 4; }
-  .toolbar .bar-fit { margin-left: 0; }
-  .page-rail { display: none; }
-  .symbol-popover { left: auto; right: 0; }
+  .toolbar .bar-sub :is(.bar-icon, .bar-fit) { color: var(--ink2); }
+  .toolbar .bar-sub :is(.bar-icon, .bar-fit):hover:not(:disabled, [aria-disabled="true"]) { background: var(--surf); }
+  .toolbar .bar-sub .bar-fit { margin-left: var(--space-1); }
+  .toolbar .bar-sub .bar-fit::before { border-color: var(--line-strong); }
+  .bar-sub .zoom-label { color: var(--ink); }
+  .toolbar .bar-sub :focus-visible, .toolbar .bar-tasks :focus-visible { outline-color: var(--focus); }
+
+  .bar-tasks {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch; gap: 0;
+    width: auto; height: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); margin: 0;
+    padding: 4px 4px calc(8px + env(safe-area-inset-bottom)); box-sizing: border-box;
+    background: var(--paper); border-top: 1px solid var(--line2);
+  }
+  .bar-tasks .bar-seg { display: contents; }
+  .bar-tasks > .bar-sep, .bar-tasks .bar-recent, .bar-tasks :is(.symbol-picker, .stamp-picker) > .bar-task { display: none; }
+  .bar-tasks :is(.symbol-picker, .stamp-picker) { display: contents; }
+  .bar-tasks .more-menu { display: flex; }
+  .toolbar .bar-tasks .bar-task {
+    flex: 1; flex-direction: column; gap: 3px; min-width: 0; min-height: 52px; padding: 0 2px;
+    border: 0; border-radius: var(--radius-lg); background: transparent; box-shadow: none;
+    color: var(--ink2); font-size: 10.5px; font-weight: 500; letter-spacing: -.02em;
+  }
+  .toolbar .bar-tasks .bar-task .bar-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  @media (max-width: 359px) {
+    /* The two long labels get a little more room than „Mehr“. */
+    .bar-tasks { padding-inline: 0; grid-template-columns: 1fr 1.2fr 1.2fr 1fr .8fr; }
+    .toolbar .bar-tasks .bar-task { padding: 0; }
+  }
+  .bar-tasks .bar-task > .icon { width: 44px; height: 28px; padding: 4px 12px; box-sizing: border-box; border-radius: 14px; transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+  .toolbar .bar-tasks .bar-task:hover:not(:disabled, [aria-disabled="true"]) { background: transparent; }
+  .toolbar .bar-tasks .bar-task:hover:not(:disabled, [aria-disabled="true"]) > .icon { background: var(--surf); }
+  .toolbar .bar-tasks .bar-task:is([aria-pressed="true"], [aria-expanded="true"]),
+  .toolbar .bar-tasks .more-menu[data-active] > .bar-task { background: transparent; box-shadow: none; color: var(--acc-ink); font-weight: 600; }
+  .toolbar .bar-tasks .bar-task:is([aria-pressed="true"], [aria-expanded="true"]) > .icon,
+  .toolbar .bar-tasks .more-menu[data-active] > .bar-task > .icon { background: var(--wash); box-shadow: inset 0 0 0 1px var(--edge); }
+  /* In page management the bar holds only the way back. */
+  .bar-tasks:not([role="group"]) { display: flex; justify-content: center; align-items: center; }
+  .toolbar .bar-tasks:not([role="group"]) .bar-task { flex: 0 1 auto; flex-direction: row; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line-strong); color: var(--ink); font-size: 14px; letter-spacing: 0; }
+  .bar-tasks:not([role="group"]) .bar-task > .icon { width: 20px; height: 20px; padding: 0; }
+
+  /* Menus as sheets: file menu across the width under the bar, „Mehr“ and pickers above the tab bar. */
   .menu-popover { position: fixed; top: auto; left: 8px; right: 8px; min-width: 0; margin-top: 6px; }
+  .file-menu-popover { top: 60px; margin-top: 0; }
+  .more-menu-popover, .bar-tasks .symbol-popover {
+    position: fixed; top: auto; left: 0; right: 0; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+    max-height: calc(100svh - var(--tabbar-h) - 64px); overflow-y: auto; overscroll-behavior: contain;
+    margin: 0; padding: var(--space-2) var(--space-2) var(--space-3); border-width: 1px 0 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    box-shadow: var(--shadow-dialog);
+  }
+  .toolbar .more-menu-popover button { min-height: 44px; }
+  .bar-tasks .symbol-popover:not(.stamp-popover) { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; }
+  .toolbar .bar-tasks .symbol-popover:not(.stamp-popover) button { width: auto; height: 44px; font-size: 18px; }
+  .bar-tasks .symbol-popover.stamp-popover { width: auto; }
+  .page-rail { display: none; }
   .drafts-menu {
     position: fixed;
     top: 58px;
@@ -492,11 +561,19 @@
     min-width: 0;
     max-width: none;
   }
-  .app-footer { flex-wrap: wrap; padding: 0 8px; gap: 4px 8px; }
-  .app .draft-save-status { padding: 4px 0; font-size: 12px; line-height: 1.4; }
+  .app-footer { flex-wrap: wrap; padding: 0 4px 0 12px; gap: 0 4px; }
+  .app .draft-save-status { padding: 5px 0; font-size: 11.5px; line-height: 1.35; }
+  .save-details summary { min-width: 44px; justify-content: center; }
+  .save-details summary .save-details-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .save-details summary .icon:not(.save-details-info) { display: none; }
+  .save-details-info { display: block; }
+  /* The drawing switches take a row only when they can do something. */
+  .drawing-footer:not(:has(button:enabled, input)) { display: none; }
   .drawing-footer { padding: 4px 0; gap: 8px; }
   .drawing-footer button { font-size: 12px; padding: 6px 8px; }
-  .pages { align-items: flex-start; }
+  .pages { align-items: flex-start; padding: 12px 8px; }
+  .workspace:has(> .drawing-toolbar:not([hidden])) .pages { padding-bottom: 200px; }
+  .workspace:has(> .shape-toolbar) .pages { padding-bottom: 60svh; }
   .page { align-self: flex-start; }
 }
 
@@ -720,6 +797,10 @@
   box-shadow: var(--shadow-1);
 }
 .comment-pin.selected { outline: 2px solid var(--pin); outline-offset: 2px; }
+/* Touch: the pin stays small on the page, its target grows to 44 px. */
+@media (pointer: coarse), (max-width: 640px) {
+  .comment-pin::before { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+}
 .page.drawing-tool .comment-pin, .page.redact-tool .comment-pin { pointer-events: none; }
 .comment-popover {
   display: grid;

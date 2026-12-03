@@ -24,12 +24,24 @@ export async function chooseTool(page, name, action = 'click') {
   await page.getByRole('menu', { name: 'Weitere Werkzeuge' }).getByRole('menuitem', { name, exact: true })[action]()
 }
 
+/* T21.4 phone: the tasks sit in a tab bar at the bottom, zoom and history in a slim row below the bar. */
+export const tabBar = page => topBar(page).locator('.bar-tasks')
+export const PHONE_TABS = ['Ausfüllen', 'Unterschreiben', 'Kommentieren', 'Text ändern', 'Mehr']
+/** Whether a tool is active, also when its button is not shown (the fifth button on phones). */
+export const toolPressed = (page, name) => topBar(page).locator('.bar-tasks button').filter({ hasText: new RegExp(`^${name}$`) }).first().getAttribute('aria-pressed')
+/** Leaves a tool by keyboard: Enter on its button, or Esc where the button is not shown. */
+export async function leaveToolByKey(page, name) {
+  const button = topBar(page).getByRole('button', { name, exact: true })
+  if (await button.count() && await button.isVisible()) await button.press('Enter')
+  else await page.keyboard.press('Escape')
+}
+
 /** Back to the selection tool the way a user would: click the active tool again. */
 export async function returnToSelection(page) {
   const active = topBar(page).locator('.bar-tasks [aria-pressed="true"]')
   if (!await active.count()) return
-  // Symbol and stamp buttons open their picker; Esc is their way back.
-  if (await active.first().getAttribute('aria-expanded') !== null) await page.keyboard.press('Escape')
+  // Symbol and stamp buttons open their picker, and on phones the fifth button is not shown; Esc is their way back.
+  if (await active.first().getAttribute('aria-expanded') !== null || !await active.first().isVisible()) await page.keyboard.press('Escape')
   else await active.first().click()
 }
 
@@ -50,10 +62,10 @@ export async function openDrafts(page) {
   await page.locator('.drafts-menu').waitFor()
 }
 
-/** Opens the symbol or stamp picker, through „Mehr“ until it has its own button. */
+/** Opens the symbol or stamp picker, through „Mehr“ until it has its own button (phones always go through „Mehr“). */
 export async function openPicker(page, kind) {
   const trigger = topBar(page).getByRole('button', { name: `${kind} auswählen`, exact: true })
-  if (await trigger.count()) {
+  if (await trigger.count() && await trigger.isVisible()) {
     if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
   } else await chooseTool(page, kind)
 }

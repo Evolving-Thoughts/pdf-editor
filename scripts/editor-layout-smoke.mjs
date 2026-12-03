@@ -1,10 +1,11 @@
 // T21.2: shell bar with tasks, „Mehr“, single keys, page rail, zoom names and responsive controls.
+// T21.4: on phones the same buttons as a tab bar at the bottom, zoom and history in a slim row, sheets, fit to width, pin targets.
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { chooseTool, closePages, collectErrors, exportSizeOption, fileMenu, launchBrowser, openDrafts, openPicker, returnToSelection, togglePages, topBar } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, exportSizeOption, fileMenu, launchBrowser, openDrafts, openPicker, PHONE_TABS, returnToSelection, tabBar, togglePages, topBar } from './browser-helper.mjs'
 
 const out = process.env.SMOKE_ARTIFACT_DIR
 if (out) mkdirSync(out, { recursive: true })
@@ -129,6 +130,41 @@ try {
     }
     assert.ok((await page.locator('.workspace').boundingBox()).height >= 200, `Document remains usable at ${width}px`)
     assert.equal(await rail.isVisible(), width > 640, `Page rail ${width > 640 ? 'shown' : 'hidden'} at ${width}px`)
+    if (width <= 640) {
+      // One tool logic, phone arrangement: file, search and export on top, tasks at the bottom.
+      const tabs = tabBar(page)
+      const tabsBox = await tabs.boundingBox()
+      assert.ok(Math.abs(tabsBox.y + tabsBox.height - 844) <= 1, `Tab bar sits at the bottom at ${width}px (${JSON.stringify(tabsBox)})`)
+      const visibleTabs = []
+      for (const button of await tabs.getByRole('button').all()) {
+        if (!(await button.isVisible())) continue
+        const box = await button.boundingBox()
+        assert.ok(box.width >= 44 && box.height >= 44, `Tab ${await button.getAttribute('aria-label') ?? await button.innerText()} is a 44px target at ${width}px`)
+        visibleTabs.push((await button.innerText()).trim())
+      }
+      assert.deepEqual(visibleTabs, PHONE_TABS, `Five tabs with icon and label at ${width}px`)
+      for (const name of ['Suchen', 'Exportieren']) {
+        const box = await bar.getByRole('button', { name, exact: true }).boundingBox()
+        assert.ok(box.y < 56, `${name} in the top row at ${width}px`)
+      }
+      assert.ok((await bar.locator('.bar-file').boundingBox()).y < 56, `File menu in the top row at ${width}px`)
+      for (const name of ['Rückgängig', 'Wiederholen', 'Verkleinern', 'Vergrößern', 'An Breite anpassen'])
+        assert.equal(await bar.getByRole('button', { name, exact: true }).isVisible(), true, `${name} stays reachable at ${width}px`)
+      const workspace = await page.locator('.workspace').boundingBox()
+      assert.ok(workspace.height >= 844 * 0.6, `The document gets most of the height at ${width}px (${workspace.height})`)
+      assert.ok(workspace.y + workspace.height <= tabsBox.y + 1, 'The tab bar never covers the document')
+      // „Mehr“ as a sheet above the tab bar, focus back on Escape.
+      await tabs.getByRole('button', { name: 'Mehr', exact: true }).click()
+      const sheet = await page.getByRole('menu', { name: 'Weitere Werkzeuge' }).boundingBox()
+      assert.ok(sheet.x <= 1 && sheet.width >= width - 1 && sheet.y >= 0 && sheet.y + sheet.height <= tabsBox.y + 1, `„Mehr“ opens as a full sheet at ${width}px (${JSON.stringify(sheet)})`)
+      await page.keyboard.press('Escape')
+      assert.equal(await tabs.getByRole('button', { name: 'Mehr', exact: true }).evaluate(el => el === document.activeElement), true, 'Escape returns focus to „Mehr“ on phones')
+      await bar.locator('.bar-file').click()
+      const fileSheet = await page.getByRole('menu', { name: 'Datei' }).boundingBox()
+      assert.ok(fileSheet.x >= 0 && fileSheet.x + fileSheet.width <= width + 1 && fileSheet.width >= width - 20 && fileSheet.y + fileSheet.height <= 844, `File menu spans the width at ${width}px`)
+      await page.keyboard.press('Escape')
+      assert.equal(await bar.locator('.bar-file').evaluate(el => el === document.activeElement), true, 'Escape returns focus to the file menu on phones')
+    } else assert.equal(await tabBar(page).evaluate(el => getComputedStyle(el).position), 'static', `Tasks stay in the bar at ${width}px`)
     await openDrafts(page)
     const menuBox = await page.locator('.drafts-menu').boundingBox()
     assert.ok(menuBox.x >= 0 && menuBox.x + menuBox.width <= width + 1, `Draft menu stays on screen at ${width}px`)
@@ -142,10 +178,14 @@ try {
     await symbols.waitFor({ state: 'visible' })
     const symbolBox = await symbols.boundingBox()
     assert.ok(symbolBox.x >= 0 && symbolBox.x + symbolBox.width <= width + 1, `Symbol menu stays on screen at ${width}px`)
+    if (width <= 640) assert.ok(symbolBox.y + symbolBox.height <= (await tabBar(page).boundingBox()).y + 1, 'Symbols open above the tab bar')
     await symbols.getByRole('button', { name: 'Symbol ✓', exact: true }).click()
-    assert.equal(await bar.getByRole('button', { name: 'Symbol auswählen', exact: true }).getAttribute('aria-pressed'), 'true')
+    if (width <= 640) assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Mehr', 'Without its own button the picker hands focus back to „Mehr“')
+    // On phones the fifth button is not shown (tab bar keeps five entries), so read its state directly.
+    const symbolButton = bar.locator('[aria-label="Symbol auswählen"]')
+    assert.equal(await symbolButton.getAttribute('aria-pressed'), 'true')
     await returnToSelection(page)
-    assert.equal(await bar.getByRole('button', { name: 'Symbol auswählen', exact: true }).getAttribute('aria-pressed'), 'false')
+    assert.equal(await symbolButton.getAttribute('aria-pressed'), 'false')
   }
   await page.setViewportSize({ width: 1440, height: 960 })
   await page.keyboard.press('Control+f')
@@ -203,8 +243,33 @@ try {
     const footer = await page.locator('.drawing-footer').boundingBox()
     assert.ok(footer.y + footer.height <= 845)
   }
+
+  // A phone opens the document fitted to its width; comment pins get a 44px target.
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  collectErrors(phone, errors)
+  await phone.goto(process.env.SMOKE_URL ?? 'http://127.0.0.1:5240')
+  await phone.locator('input[type=file][accept="application/pdf"]').setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
+  await phone.waitForSelector('.page canvas')
+  const opened = await phone.evaluate(() => {
+    const pages = document.querySelector('.pages'), sheet = pages.querySelector('.page').getBoundingClientRect()
+    return { zoom: parseInt(document.querySelector('.zoom-label').textContent), fits: sheet.left >= pages.getBoundingClientRect().left && sheet.right <= pages.getBoundingClientRect().right, overflow: pages.scrollWidth - pages.clientWidth }
+  })
+  assert.ok(opened.zoom < 100 && opened.fits && opened.overflow <= 0, `The page opens fitted to the phone width (${JSON.stringify(opened)})`)
+  await tabBar(phone).getByRole('button', { name: 'Kommentieren', exact: true }).tap()
+  const sheet0 = await phone.locator('.page').first().boundingBox()
+  await phone.touchscreen.tap(sheet0.x + 120, sheet0.y + 150)
+  await phone.getByRole('textbox', { name: 'Kommentartext' }).fill('Hier')
+  await phone.getByRole('button', { name: 'Fertig' }).tap()
+  await tabBar(phone).getByRole('button', { name: 'Kommentieren', exact: true }).tap()
+  const pin = await phone.locator('.comment-pin').first().boundingBox()
+  assert.ok(pin.width < 44, 'The pin itself stays small on the page')
+  const target = await phone.evaluate(([x, y]) => [[x - 21, y], [x + 21, y], [x, y - 21], [x, y + 21]].every(([px, py]) => document.elementFromPoint(px, py)?.closest('.comment-pin')),
+    [pin.x + pin.width / 2, pin.y + pin.height / 2])
+  assert.ok(target, 'Comment pins answer within a 44px target')
+  await phone.close()
+
   assert.deepEqual(errors, [], 'No runtime errors')
-  console.log('PASS T21.2 shell bar: tasks, „Mehr“ menu with keys, fifth button, single keys, zoom, page rail, one row at 1280, six widths, touch targets')
+  console.log('PASS T21.2/T21.4 shell bar: tasks, „Mehr“ menu with keys, fifth button, single keys, zoom, page rail, one row at 1280, six widths, touch targets; phone tab bar, sheets, fit to width, pin targets')
 } finally {
   await browser.close()
 }

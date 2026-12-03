@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useDismiss } from './useDismiss'
+import { useDismiss, useFocusBack } from './useDismiss'
 import { customStamp, loadCustomStamps, saveCustomStamps, STAMP_COLORS, STAMP_TEMPLATES, stampLines, todayValue, type StampDesign } from '../core/stamps'
 import { Icon } from './Icon'
 
@@ -28,13 +28,14 @@ export function StampPicker({ active, open, onOpenChange, onPick }: { active: bo
   const popoverRef = useRef<HTMLSpanElement>(null)
   const close = useCallback(() => onOpenChange(false), [onOpenChange])
   useDismiss(open, wrapRef, close)
+  const focusBack = useFocusBack(open, buttonRef)
   useEffect(() => { if (open) popoverRef.current?.querySelector<HTMLElement>('button')?.focus() }, [open])
 
   const choose = (design: StampDesign) => {
     try {
       onPick({ design, lines: stampLines(design, date) })
       setOpen(false)
-      buttonRef.current?.focus()
+      focusBack()
       setProblem('')
     } catch (error) {
       setProblem(error instanceof Error ? error.message : 'Dieser Stempel ist nicht verfügbar.')
@@ -57,7 +58,7 @@ export function StampPicker({ active, open, onOpenChange, onPick }: { active: bo
   }
 
   return (
-    <span className="symbol-picker stamp-picker" ref={wrapRef} onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false); buttonRef.current?.focus() } }}>
+    <span className="symbol-picker stamp-picker" ref={wrapRef} onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false); focusBack() } }}>
       <button ref={buttonRef} type="button" className="bar-task" aria-label="Stempel auswählen" aria-expanded={open} aria-pressed={active} aria-keyshortcuts="A" title="Stempel auswählen und per Klick platzieren (A)" onClick={() => setOpen(!open)}>
         <Icon name="stamp" /><span className="bar-label">Stempel</span>
         <Icon name="chevron-down" size={16} className="bar-chevron" />

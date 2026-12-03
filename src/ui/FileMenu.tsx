@@ -55,7 +55,8 @@ export function FileMenu({ fileName, pageCount, items, drafts }: {
       <button ref={buttonRef} type="button" className="bar-file" aria-haspopup="menu" aria-expanded={open !== null}
         title={fileName} onClick={() => setOpen(open ? null : 'menu')}
         onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); setOpen('menu') } }}>
-        <Icon name="file" />
+        <Icon name="file" className="bar-file-icon" />
+        <Icon name="menu" className="bar-menu-icon" />
         <span className="file-info"><span className="file-name">{fileName}</span><span className="visually-hidden"> · {pageCountText(pageCount)}</span></span>
         <Icon name="chevron-down" size={16} className="bar-chevron" />
       </button>

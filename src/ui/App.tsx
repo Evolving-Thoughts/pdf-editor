@@ -22,7 +22,7 @@ import { prepareRedaction } from '../core/pdf/redactDocument'
 import { RedactionBar } from './RedactionBar'
 import type { NativeWidget } from '../core/forms'
 import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroForm'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { addOverlay, clearDrawing, removeOverlay } from '../core/commands'
 import { EditorStore } from '../core/editorStore'
 import { DocumentSession } from '../core/documentSession'
@@ -467,13 +467,27 @@ export default function App() {
   }, [visiblePageIndex])
   useEffect(() => () => cancelAnimationFrame(scrollFrame.current), [])
 
-  const fitWidth = useCallback(() => {
+  const widthZoom = useCallback(() => {
     const scroller = scrollerBox()
-    if (!scroller || !documentPages?.length) return
+    if (!scroller || !documentPages?.length) return null
     const padding = parseFloat(getComputedStyle(scroller).paddingLeft) + parseFloat(getComputedStyle(scroller).paddingRight)
-    const next = fitWidthZoom(scroller.clientWidth - padding, documentPages.map(page => pageSize(page).width))
-    if (next) setZoom(next)
+    return fitWidthZoom(scroller.clientWidth - padding, documentPages.map(page => pageSize(page).width))
   }, [documentPages, scrollerBox])
+  const fitWidth = useCallback(() => {
+    const next = widthZoom()
+    if (next) setZoom(next)
+  }, [widthZoom])
+  // A newly opened document that is wider than the screen (phones) starts fitted to its width.
+  const fittedPdf = useRef<unknown>(null)
+  useLayoutEffect(() => {
+    if (!pdf || !documentPages?.length || fittedPdf.current === pdf) return
+    const next = widthZoom()
+    if (next === null) return
+    fittedPdf.current = pdf
+    // Measured from the laid-out scroller, before the first page paints at the wrong size.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (next < 1) setZoom(next)
+  }, [documentPages, pdf, widthZoom])
 
   const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
     if (!stamp) return
@@ -750,7 +764,7 @@ export default function App() {
             {saveMessage ?? <span aria-live="off">{autoSaveMessage}</span>}
           </p>
           <details className="save-details">
-            <summary>Details<Icon name="chevron-up" size={16} /></summary>
+            <summary><span className="save-details-label">Details</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
             <p>Entwürfe liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.</p>
           </details>
           {documentView && !pageBusy && (

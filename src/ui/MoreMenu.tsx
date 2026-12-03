@@ -26,7 +26,7 @@ export function MoreMenu({ active, lock, onChoose }: {
   }
 
   return (
-    <div className="more-menu" ref={wrapRef}
+    <div className="more-menu" ref={wrapRef} data-active={active ? '' : undefined}
       onKeyDown={event => {
         if (!open || event.ctrlKey || event.metaKey || event.altKey) return
         const item = MORE_ITEMS.find(entry => entry.key.toLowerCase() === event.key.toLowerCase())

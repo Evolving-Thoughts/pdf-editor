@@ -3,18 +3,23 @@ import type { LockReason } from './locks'
 
 const HINT_MS = 4000
 
-type Place = { style: CSSProperties; side: 'left' | 'right'; arrow: number }
+type Place = { style: CSSProperties; side: 'left' | 'right'; above: boolean; arrow: number }
 
-/** Where the hint sits: below the control, kept inside the window. */
-function placeBelow(target: HTMLElement): Place {
+const HINT_ROOM = 96
+
+/** Where the hint sits: below the control, above it near the bottom edge (phone tab bar), kept inside the window. */
+function placeHint(target: HTMLElement): Place {
   const box = target.getBoundingClientRect()
   const arrow = Math.min(box.width / 2, 24)
   const fromRight = box.left + box.width / 2 > window.innerWidth / 2
+  const above = box.bottom + HINT_ROOM > window.innerHeight
+  const vertical = above ? { bottom: window.innerHeight - box.top + 8 } : { top: box.bottom + 8 }
   return {
     style: fromRight
-      ? { top: box.bottom + 8, right: Math.max(8, window.innerWidth - box.right) }
-      : { top: box.bottom + 8, left: Math.max(8, box.left) },
+      ? { ...vertical, right: Math.max(8, window.innerWidth - box.right) }
+      : { ...vertical, left: Math.max(8, box.left) },
     side: fromRight ? 'right' : 'left',
+    above,
     arrow,
   }
 }
@@ -33,7 +38,7 @@ export function LockableButton({ reason, onClick, onBlur, onKeyDown, ref, childr
   const hide = () => { window.clearTimeout(timer.current); setPlace(null) }
   const show = (target: HTMLElement) => {
     window.clearTimeout(timer.current)
-    setPlace(placeBelow(target))
+    setPlace(placeHint(target))
     timer.current = window.setTimeout(() => setPlace(null), HINT_MS)
   }
   const visible = !!reason && !!place
@@ -54,7 +59,7 @@ export function LockableButton({ reason, onClick, onBlur, onKeyDown, ref, childr
         {children}
       </button>
       {reason && <span id={`${id}-reason`} className="visually-hidden">{reason}</span>}
-      <span role="status" className="lock-hint" data-visible={visible || undefined} data-side={place?.side}
+      <span role="status" className="lock-hint" data-visible={visible || undefined} data-side={place?.side} data-above={place?.above || undefined}
         style={{ ...place?.style, '--hint-arrow': `${place?.arrow ?? 0}px` } as CSSProperties}>
         {visible ? reason : ''}
       </span>

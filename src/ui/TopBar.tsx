@@ -114,21 +114,24 @@ function DocumentBar({ doc, drafts, searchButtonRef }: { doc: BarDocument; draft
           aria-keyshortcuts="Control+F" title="Im Dokument suchen (Strg/⌘+F)" reason={doc.search.lock} onClick={doc.search.onToggle}>
           <Icon name="search" />
         </LockableButton>
-        {doc.zoom.visible && <>
+        {/* On phones zoom and history share a slim row below the bar. */}
+        <div className="bar-sub">
+          {doc.zoom.visible && <>
+            <span className="bar-sep" aria-hidden="true" />
+            <div className="bar-zoom" role="group" aria-label="Zoom">
+              <button type="button" className="bar-icon narrow" aria-label="Verkleinern" title="Verkleinern" onClick={doc.zoom.onOut}><Icon name="minus" /></button>
+              <output className="zoom-label" aria-live="polite">{Math.round(doc.zoom.value * 100)} %</output>
+              <button type="button" className="bar-icon narrow" aria-label="Vergrößern" title="Vergrößern" onClick={doc.zoom.onIn}><Icon name="plus" /></button>
+              <button type="button" className="bar-fit" aria-label="An Breite anpassen" title="An Breite anpassen" onClick={doc.zoom.onFit}>Breite</button>
+            </div>
+          </>}
           <span className="bar-sep" aria-hidden="true" />
-          <div className="bar-zoom" role="group" aria-label="Zoom">
-            <button type="button" className="bar-icon narrow" aria-label="Verkleinern" title="Verkleinern" onClick={doc.zoom.onOut}><Icon name="minus" /></button>
-            <output className="zoom-label" aria-live="polite">{Math.round(doc.zoom.value * 100)} %</output>
-            <button type="button" className="bar-icon narrow" aria-label="Vergrößern" title="Vergrößern" onClick={doc.zoom.onIn}><Icon name="plus" /></button>
-            <button type="button" className="bar-fit" aria-label="An Breite anpassen" title="An Breite anpassen" onClick={doc.zoom.onFit}>Breite</button>
+          <div className="bar-history" role="group" aria-label="Verlauf">
+            <LockableButton className="bar-icon" aria-label="Rückgängig" title="Rückgängig (Strg+Z)" aria-keyshortcuts="Control+Z"
+              disabled={doc.history.undoDisabled} reason={doc.history.undoDisabled ? null : doc.history.lock} onClick={doc.history.onUndo}><Icon name="undo" /></LockableButton>
+            <LockableButton className="bar-icon" aria-label="Wiederholen" title="Wiederholen (Strg+Y)" aria-keyshortcuts="Control+Y"
+              disabled={doc.history.redoDisabled} reason={doc.history.redoDisabled ? null : doc.history.lock} onClick={doc.history.onRedo}><Icon name="redo" /></LockableButton>
           </div>
-        </>}
-        <span className="bar-sep" aria-hidden="true" />
-        <div className="bar-history" role="group" aria-label="Verlauf">
-        <LockableButton className="bar-icon" aria-label="Rückgängig" title="Rückgängig (Strg+Z)" aria-keyshortcuts="Control+Z"
-          disabled={doc.history.undoDisabled} reason={doc.history.undoDisabled ? null : doc.history.lock} onClick={doc.history.onUndo}><Icon name="undo" /></LockableButton>
-        <LockableButton className="bar-icon" aria-label="Wiederholen" title="Wiederholen (Strg+Y)" aria-keyshortcuts="Control+Y"
-          disabled={doc.history.redoDisabled} reason={doc.history.redoDisabled ? null : doc.history.lock} onClick={doc.history.onRedo}><Icon name="redo" /></LockableButton>
         </div>
         <LockableButton className="export-button" reason={doc.exportLock} onClick={doc.onExport}>
           <Icon name="download" /><span>Exportieren</span>
