@@ -16,12 +16,20 @@ try {
   collectErrors(page, errors)
   await page.goto(process.env.SMOKE_URL ?? 'http://127.0.0.1:5240')
   const bar = topBar(page)
-  assert.equal(await bar.getByRole('button', { name: 'PDF öffnen', exact: true }).count(), 1, 'Without a PDF the bar offers opening')
+  // T21.5: without a PDF the start page promises, explains and offers opening; the title names the app.
+  const start = page.locator('main.start')
+  assert.equal(await start.getByRole('heading', { level: 1 }).innerText(), 'Deine PDF verlässt dieses Gerät nicht.')
+  assert.equal(await start.getByRole('button', { name: 'PDF öffnen', exact: true }).count(), 1, 'Without a PDF the start page offers opening')
+  assert.equal(await start.getByRole('heading', { name: 'Vorhandenen Text wirklich ändern – nicht nur überdecken.' }).count(), 1)
+  assert.equal(await start.getByRole('heading', { name: 'Zuletzt bearbeitet', exact: true }).count(), 1)
+  assert.equal(await start.locator('.steps-caps li').count(), 3, 'Three steps: original, foil, finished PDF')
+  assert.equal(await page.title(), 'PDF-Editor')
   assert.equal(await bar.getByRole('button', { name: 'Exportieren', exact: true }).count(), 0, 'Without a PDF there is nothing to export')
-  await page
-    .locator('input[type=file][accept="application/pdf"]')
-    .setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
+  const chooser = page.waitForEvent('filechooser')
+  await start.getByRole('button', { name: 'PDF öffnen', exact: true }).click()
+  await (await chooser).setFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await page.waitForSelector('.page canvas')
+  assert.equal(await page.title(), 'zweiseitig.pdf – PDF-Editor', 'The title names the open file')
 
   const tasks = bar.getByRole('group', { name: 'Aufgabe', exact: true })
   for (const [name, key] of [['Ausfüllen', 'T'], ['Unterschreiben', 'U'], ['Kommentieren', 'K']]) {
@@ -248,6 +256,13 @@ try {
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   collectErrors(phone, errors)
   await phone.goto(process.env.SMOKE_URL ?? 'http://127.0.0.1:5240')
+  // T21.5 phone start: one column, opening before the explanation, the drawing scaled down.
+  const startLayout = await phone.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect()
+    return { open: box('.start .drop-button'), steps: box('.steps-drawing'), overflow: document.documentElement.scrollWidth - innerWidth }
+  })
+  assert.ok(startLayout.open.bottom <= 844 && startLayout.open.top < startLayout.steps.top, `„PDF öffnen“ comes first on phones (${JSON.stringify(startLayout)})`)
+  assert.ok(startLayout.steps.width <= 390 && startLayout.overflow <= 0, 'The drawing fits the phone width')
   await phone.locator('input[type=file][accept="application/pdf"]').setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await phone.waitForSelector('.page canvas')
   const opened = await phone.evaluate(() => {
@@ -269,7 +284,7 @@ try {
   await phone.close()
 
   assert.deepEqual(errors, [], 'No runtime errors')
-  console.log('PASS T21.2/T21.4 shell bar: tasks, „Mehr“ menu with keys, fifth button, single keys, zoom, page rail, one row at 1280, six widths, touch targets; phone tab bar, sheets, fit to width, pin targets')
+  console.log('PASS T21.5 start page and title; T21.2/T21.4 shell bar: tasks, „Mehr“ menu with keys, fifth button, single keys, zoom, page rail, one row at 1280, six widths, touch targets; phone tab bar, sheets, fit to width, pin targets')
 } finally {
   await browser.close()
 }

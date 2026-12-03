@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { DraftsPopover } from './DraftsMenu'
+import { pageCountText } from './draftLabels'
 import type { DraftSummary } from '../core/persistence/drafts'
 import { Icon } from './Icon'
 import { LockableButton } from './Lockable'
@@ -26,11 +27,9 @@ export interface DraftsMenuData {
   error: string | null
   onMenuOpen: () => void
   onOpenDraft: (id: string) => void
-  onDeleteDraft: (id: string) => void
+  onDeleteDraft: (id: string) => Promise<boolean>
   onNewPdf: () => void
 }
-
-const pageCountText = (count: number) => `${count} ${count === 1 ? 'Seite' : 'Seiten'}`
 
 /** File name in the bar; everything about the file as a whole lives behind it. */
 export function FileMenu({ fileName, pageCount, items, drafts }: {

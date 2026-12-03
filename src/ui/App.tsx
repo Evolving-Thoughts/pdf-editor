@@ -56,6 +56,9 @@ import { renderStampImage } from './stampImage'
 import { stampOverlay } from '../core/stamps'
 import type { Tool } from './tools'
 import { Icon } from './Icon'
+import { StartPage } from './StartPage'
+import { ConfirmDialog, type ConfirmQuestion, type ConfirmRequest } from './ConfirmDialog'
+import { draftDetails, draftNames } from './draftLabels'
 import './app.css'
 
 const SAVE_TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
@@ -80,6 +83,20 @@ export default function App() {
     null,
   )
   const passwordPending = useRef<((password: string | null) => void) | null>(null)
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null)
+  const confirmPending = useRef<ConfirmRequest | null>(null)
+  const askConfirm = useCallback((question: ConfirmQuestion) => new Promise<boolean>(resolve => {
+    confirmPending.current?.resolve(false)
+    const request: ConfirmRequest = { ...question, resolve: confirmed => {
+      if (confirmPending.current === request) { confirmPending.current = null; setConfirmRequest(null) }
+      resolve(confirmed)
+    } }
+    confirmPending.current = request
+    setConfirmRequest(request)
+  }), [])
+  /** Said once after a draft was deleted; the start page also shows it. */
+  const [notice, setNotice] = useState<string | null>(null)
+  const [focusRecent, setFocusRecent] = useState(0)
   const [passwordEpoch, setPasswordEpoch] = useState(0)
   const searchButtonRef = useRef<HTMLButtonElement>(null)
   const onSearchHits = useCallback(
@@ -143,7 +160,7 @@ export default function App() {
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const sizeWarning = (originalBytes?.byteLength ?? 0) > DRAFT_SIZE_WARN_BYTES
   const {
-    drafts, draftsError, manualSave, saver, forgetDraft, noteInput,
+    drafts, draftsError, draftsLoaded, manualSave, saver, forgetDraft, noteInput,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave, onDraftsMenuOpen,
   } = useDraftPersistence(store, session)
   const redactions = store.state.redactions ?? []
@@ -201,13 +218,19 @@ export default function App() {
 
   const saveCurrentDraft = useCallback(() => saveBeforeLeaving(persistActiveDraft, (problem) => {
     reportDraftProblem(problem, 'Der bisherige Entwurf konnte nicht gespeichert werden.')
-    return window.confirm('Der bisherige Entwurf konnte nicht gespeichert werden, zum Beispiel weil der Speicher voll ist. Ungespeicherte Änderungen verwerfen und trotzdem öffnen?')
-  }), [persistActiveDraft, reportDraftProblem])
+    return askConfirm({
+      title: 'Bisherigen Entwurf nicht gespeichert',
+      message: 'Der bisherige Entwurf konnte nicht gespeichert werden, zum Beispiel weil der Speicher voll ist. Ungespeicherte Änderungen verwerfen und trotzdem öffnen?',
+      confirmLabel: 'Verwerfen und öffnen',
+      danger: true,
+    })
+  }), [askConfirm, persistActiveDraft, reportDraftProblem])
 
   const onOpenFile = useCallback(
     async (file: File) => {
       passwordPending.current?.(null)
       setError(null)
+      setNotice(null)
       try {
         if (!await session.openFile(file, { save: saveCurrentDraft, beforeReplace: pauseSaving, askPassword })) return
         resetView()
@@ -233,6 +256,7 @@ export default function App() {
     async (id: string) => {
       if (session.loadingDraftId) return
       setError(null)
+      setNotice(null)
       try {
         const outcome = await session.openDraft(id, {
           save: saveCurrentDraft,
@@ -254,9 +278,15 @@ export default function App() {
   const onDeleteDraft = useCallback(
     async (id: string) => {
       const draft = drafts.find((item) => item.id === id)
-      if (draft && !window.confirm(`Entwurf „${draft.name}“ löschen? Das kann nicht rückgängig gemacht werden.`)) {
-        return
-      }
+      const name = draftNames(drafts).get(id) ?? draft?.name ?? 'Entwurf'
+      const closes = id === session.activeDraftId
+      if (draft && !await askConfirm({
+        title: 'Entwurf löschen?',
+        subject: `„${name}“ · ${draftDetails(draft)}`,
+        message: `${closes ? 'Der Entwurf wird mit allen Änderungen von diesem Gerät gelöscht und das Dokument geschlossen.' : 'Der Entwurf wird mit allen Änderungen von diesem Gerät gelöscht.'} Das kann nicht rückgängig gemacht werden. Deine PDF-Datei selbst bleibt unberührt.`,
+        confirmLabel: 'Entwurf löschen',
+        danger: true,
+      })) return false
       const isActive = id === session.activeDraftId
       const remove = () => saver.queue(db => deleteDraft(db, id))
       try {
@@ -272,12 +302,19 @@ export default function App() {
           setSelectedId(null)
         } else await remove()
         forgetDraft(id)
+        setNotice(`Entwurf „${name}“ gelöscht.`)
+        // The document is closed: land on the start page's list of drafts.
+        if (isActive) setFocusRecent(count => count + 1)
+        return true
       } catch (problem) {
         reportDraftProblem(problem, 'Der Entwurf konnte nicht gelöscht werden.')
+        return false
       }
     },
-    [drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session],
+    [askConfirm, drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session],
   )
+
+  useEffect(() => { document.title = pdf ? `${pdf.fileName} – PDF-Editor` : 'PDF-Editor' }, [pdf])
 
   // Release the worker document when the app unmounts.
   useEffect(() => () => { passwordPending.current?.(null); session.dispose() }, [session])
@@ -635,10 +672,10 @@ export default function App() {
       if ((event.target as HTMLElement).closest('.export-dialog')) return
       noteInput()
     }}>
-      <TopBar inert={exportDialogOpen || busy} document={barDocument} searchButtonRef={searchButtonRef} onOpenPdf={() => fileInputRef.current?.click()}
+      <TopBar inert={exportDialogOpen || busy} document={barDocument} searchButtonRef={searchButtonRef}
         drafts={{
           drafts, activeDraftId, loadingDraftId, error: draftsError, onMenuOpen: onDraftsMenuOpen,
-          onOpenDraft: id => void onOpenDraft(id), onDeleteDraft: id => void onDeleteDraft(id), onNewPdf: () => fileInputRef.current?.click(),
+          onOpenDraft: id => void onOpenDraft(id), onDeleteDraft, onNewPdf: () => fileInputRef.current?.click(),
         }}
         inputs={<>
           <input
@@ -672,7 +709,7 @@ export default function App() {
       {pdf&&!pageManagerOpen&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));setSelectedId(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));setSelectedId(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy}/>}
       {redactionBusy&&<p role="status" className="redaction-notice">Seiten werden sicher als Bild neu aufgebaut …</p>}
       {pdf&&(redactions.length>0||documentPages?.some(p=>p.redacted))&&<p className="redaction-notice">Originaldatei und lokale Entwürfe können vertrauliche Inhalte enthalten. Nur das geprüfte Export-PDF weitergeben. Geschwärzte Seiten sind als Bild gespeichert und nicht mehr durchsuchbar; neue Textboxen bleiben echter Text.</p>}
-      {error && (
+      {pdf && error && (
         <p role="alert" className="error">
           {error}
         </p>
@@ -683,13 +720,12 @@ export default function App() {
           <Icon name="warning" size={18} className="status-icon" />Große Datei (über 50 MB) – automatisches Speichern und Exportieren können träge werden.
         </p>
       )}
-      {!pdf && !error && (
-        <p className="hint">
-          Wähle eine PDF-Datei oder ziehe sie in den Editor – oder öffne über <b>Entwürfe&nbsp;▾</b> einen früheren Stand.
-        </p>
-      )}
-      {openingFile && <p role="status" className="hint">PDF wird geöffnet …</p>}
-      <div className="editor-body">
+      {pdf && openingFile && <p role="status" className="hint">PDF wird geöffnet …</p>}
+      <p className="visually-hidden" role="status">{notice}</p>
+      {!pdf && <StartPage drafts={drafts} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
+        openingFile={openingFile} problem={error} notice={notice} focusRecent={focusRecent} onOpenPdf={() => fileInputRef.current?.click()}
+        onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft} />}
+      {pdf && <div className="editor-body">
       {pdf && documentView && !pageBusy && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(currentPage, pageCount - 1)}
         sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={jumpToPage} />}
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
@@ -755,7 +791,7 @@ export default function App() {
         </div>
         </>}
       </div>
-      </div>
+      </div>}
       {pdf && (
         <footer className="app-footer">
           <p className="draft-save-status" role={visibleSave?.status === 'error' ? 'alert' : 'status'}>
@@ -799,6 +835,7 @@ export default function App() {
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}
       {passwordRequest && <PasswordDialog key={passwordEpoch} request={passwordRequest}/>}
+      {confirmRequest && <ConfirmDialog request={confirmRequest} />}
     </div>
   )
 }

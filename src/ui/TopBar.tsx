@@ -1,5 +1,4 @@
 import type { ReactNode, RefObject } from 'react'
-import { DraftsMenu } from './DraftsMenu'
 import { FileMenu, type DraftsMenuData, type FileMenuItem } from './FileMenu'
 import { Icon } from './Icon'
 import { LockableButton } from './Lockable'
@@ -36,22 +35,20 @@ export interface BarDocument {
 }
 
 /** The shell bar: file on the left, the tasks in the middle, finding, zoom, history and export on the right. */
-export function TopBar({ inert, inputs, document: doc, drafts, onOpenPdf, searchButtonRef }: {
+export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef }: {
   inert: boolean
   searchButtonRef: RefObject<HTMLButtonElement | null>
   inputs: ReactNode
   document: BarDocument | null
   drafts: DraftsMenuData
-  onOpenPdf: () => void
 }) {
   return (
     <header className="toolbar" inert={inert}>
       {inputs}
+      {/* Without a document the start page offers opening and the drafts. */}
       {doc ? <DocumentBar doc={doc} drafts={drafts} searchButtonRef={searchButtonRef} /> : (
         <div className="bar-start">
           <p className="bar-brand"><Icon name="layers" />PDF-Editor</p>
-          <button type="button" className="bar-btn" onClick={onOpenPdf}>PDF öffnen</button>
-          <DraftsMenu {...drafts} />
         </div>
       )}
     </header>

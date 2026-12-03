@@ -16,9 +16,12 @@ export interface DraftRecord extends EditorState {
 export interface DraftSummary {
   id: string
   name: string
+  createdAt: number
   updatedAt: number
   sizeBytes: number
   overlayCount: number
+  /** Missing only if a draft has no page list. */
+  pageCount?: number
 }
 
 /** Spec: files beyond this get a warning instead of silent slowness. */
@@ -187,9 +190,11 @@ export async function listDrafts(db: IDBDatabase): Promise<DraftSummary[]> {
           .map((record) => ({
             id: record.id,
             name: record.name,
+            createdAt: record.createdAt,
             updatedAt: record.updatedAt,
             sizeBytes: record.sizeBytes,
             overlayCount: record.overlays.length,
+            pageCount: record.pages?.length,
           }))
           .sort((a, b) => b.updatedAt - a.updatedAt),
       )

@@ -20,9 +20,11 @@ function draftSummary(record: DraftRecord): DraftSummary {
   return {
     id: record.id,
     name: record.name,
+    createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     sizeBytes: draftSizeBytes(record),
     overlayCount: record.overlays.length,
+    pageCount: record.pages?.length,
   }
 }
 
@@ -30,6 +32,8 @@ function draftSummary(record: DraftRecord): DraftSummary {
 export function useDraftPersistence(store: EditorStore, session: DocumentSession) {
   const [drafts, setDrafts] = useState<DraftSummary[]>([])
   const [draftsError, setDraftsError] = useState<string | null>(null)
+  /** The first list from the database has arrived (or failed), so an empty list really is empty. */
+  const [draftsLoaded, setDraftsLoaded] = useState(false)
   const [manualSave, setManualSave] = useState<ManualSave | null>(null)
   const manualSaveRequestRef = useRef<object | null>(null)
   const inputEpochRef = useRef(0)
@@ -114,6 +118,7 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
       .catch((problem) => {
         if (!cancelled) reportDraftProblem(problem, 'Gespeicherte Entwürfe sind auf diesem Gerät nicht verfügbar.')
       })
+      .finally(() => { if (!cancelled) setDraftsLoaded(true) })
     return () => {
       cancelled = true
     }
@@ -142,7 +147,7 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
   }, [persistActiveDraft, reportDraftProblem, saver, session, store])
 
   return {
-    drafts, draftsError, manualSave, saver, forgetDraft, noteInput,
+    drafts, draftsError, draftsLoaded, manualSave, saver, forgetDraft, noteInput,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave, onDraftsMenuOpen,
   }
 }

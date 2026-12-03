@@ -1,11 +1,16 @@
 import { useEffect, useRef, type RefObject } from 'react'
 
-/** Closes a popover on a pointer press outside its wrapper. */
+/** Closes a popover on a pointer press outside its wrapper; a question it asked in a modal dialog leaves it open. */
 export function useDismiss(open: boolean, wrapRef: RefObject<HTMLElement | null>, close: () => void) {
   useEffect(() => {
     if (!open) return
     const onPointerDown = (event: PointerEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) close()
+      const wrap = wrapRef.current
+      const target = event.target as Node
+      if (wrap?.contains(target)) return
+      const dialog = target instanceof Element ? target.closest('dialog[open]') : null
+      if (dialog && !dialog.contains(wrap)) return
+      close()
     }
     window.addEventListener('pointerdown', onPointerDown)
     return () => window.removeEventListener('pointerdown', onPointerDown)

@@ -1,4 +1,4 @@
-import { chooseTool, clickExport, collectErrors, launchBrowser, openDrafts, pdfInput, returnToSelection, zoomButton } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, pdfInput, returnToSelection, zoomButton } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Compare actual editor glyph pixels against exported PDF.js pixels after arrow nudges.
 import assert from 'node:assert/strict'
@@ -247,10 +247,7 @@ async function runCase(page, test) {
   await page.waitForTimeout(800)
   await page.reload()
   await openDrafts(page)
-  await page
-    .locator('.drafts-menu').getByRole('button', { name: /^position\.pdf/ })
-    .first()
-    .click()
+  await draftEntry(page, /^position\.pdf/).first().click()
   await page.waitForSelector('.textbox')
   await hideEditorChrome(page)
   for (let i = 0; i < Math.abs(test.zoom - 1) / 0.25; i++)

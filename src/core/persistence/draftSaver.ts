@@ -11,11 +11,11 @@ interface OpenDraft { id: string; name: string; createdAt: number; bytes: ArrayB
 export class UnsavedDraftError extends Error {}
 
 /** Leaving a document saves it first. If that fails, only the user can decide to lose the changes. */
-export async function saveBeforeLeaving(save: () => Promise<unknown>, discard: (problem: unknown) => boolean) {
+export async function saveBeforeLeaving(save: () => Promise<unknown>, discard: (problem: unknown) => boolean | Promise<boolean>) {
   try {
     await save()
   } catch (problem) {
-    if (!discard(problem)) throw new UnsavedDraftError()
+    if (!await discard(problem)) throw new UnsavedDraftError()
   }
 }
 

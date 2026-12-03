@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { chooseTool, chromiumPath, collectErrors, openDrafts, openPicker, pdfInput, topBar } from './browser-helper.mjs'
+import { chooseTool, chromiumPath, collectErrors, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, openDrafts, openPicker, pdfInput, topBar } from './browser-helper.mjs'
 // Dev-server smoke test: exercises the full textbox interaction flow in a
 // real browser. Usage:
 //   npm run dev -- --port 5199 --strictPort
@@ -240,9 +240,9 @@ const draftCount = await page.evaluate(async () => {
 })
 check('Zwei Entwürfe liegen parallel in IndexedDB', draftCount === 2)
 await openDrafts(page)
-const draftRows = page.locator('.drafts-menu .draft-open')
-check('Menü listet beide Entwürfe', (await draftRows.count()) === 2)
-await draftRows.nth(1).click()
+const menuRows = page.locator('.drafts-menu .draft-open')
+check('Menü listet beide Entwürfe', (await menuRows.count()) === 2)
+await menuRows.nth(1).click()
 await page.waitForFunction(() => document.querySelector('.textbox textarea')?.value === 'Hallo Welt')
 check('Wechsel lädt ersten Entwurf zurück', (await page.locator('.textbox textarea').inputValue()) === 'Hallo Welt')
 
@@ -250,29 +250,44 @@ check('Wechsel lädt ersten Entwurf zurück', (await page.locator('.textbox text
 await page.waitForTimeout(900) // let the restore-triggered save update the order
 await page.reload()
 await openDrafts(page)
-check('Entwürfe überleben Reload', (await page.locator('.drafts-menu .draft-open').count()) === 2)
-await page.locator('.drafts-menu .draft-open').first().click()
+check('Entwürfe überleben Reload', (await draftRows(page).count()) === 2)
+await draftRows(page).first().click()
 await page.waitForSelector('.textbox textarea')
 check('Reload + Öffnen stellt Overlay wieder her', (await page.locator('.textbox textarea').inputValue()) === 'Hallo Welt')
 
-// 18. Delete current and remaining draft from the menu
+// 18. Delete current and remaining draft: own dialog, focus on „Abbrechen“, Esc keeps the draft, the start page afterwards
 await openDrafts(page)
-const activeDeleteButton = page.getByRole('button', { name: /Entwurf „zweiseitig.pdf“ löschen/ }).first()
+check('Gleichnamige Entwürfe unterscheidbar', new Set(await draftRows(page).allInnerTexts()).size === 2 &&
+  (await page.locator('.drafts-menu .draft-name').allInnerTexts()).some(name => /\(2\)/.test(name)))
+const activeDeleteButton = draftDeleteButton(page, 'zweiseitig.pdf').first()
 await activeDeleteButton.focus()
-page.once('dialog', (dialog) => void dialog.accept())
 await page.keyboard.press(' ')
+await deleteDraftDialog(page).waitFor()
+check('Löschen fragt im eigenen Dialog mit Datum und Hinweis', /nicht rückgängig/.test(await deleteDraftDialog(page).innerText()) &&
+  /zweiseitig\.pdf.*·/.test(await deleteDraftDialog(page).locator('.confirm-subject').innerText()))
+check('Fokus startet auf „Abbrechen“', await page.evaluate(() => document.activeElement?.textContent === 'Abbrechen'))
+await page.keyboard.press('Escape')
+await deleteDraftDialog(page).waitFor({ state: 'detached' })
+check('Esc behält den Entwurf und gibt den Fokus zurück', (await draftRows(page).count()) === 2 &&
+  await activeDeleteButton.evaluate(el => el === document.activeElement))
+await page.keyboard.press(' ')
+await confirmDeleteDraft(page)
 await page.waitForFunction(() => !document.querySelector('canvas'))
-check('Aktiven Entwurf per Leertaste löschen schließt Dokument', (await page.locator('canvas').count()) === 0)
-// Without a document the bar shows the start state, whose own drafts button reopens the list.
+check('Aktiven Entwurf löschen schließt Dokument', (await page.locator('canvas').count()) === 0)
+await page.locator('.start').waitFor()
+check('Danach Startseite mit „Zuletzt bearbeitet“ und Fokus dort', await page.waitForFunction(() => document.activeElement?.id === 'recent-title', null, { timeout: 3000 }).then(() => true, () => false))
+check('Statusmeldung „Entwurf gelöscht“', /Entwurf „zweiseitig\.pdf“ gelöscht\./.test(await page.locator('[role="status"].visually-hidden').innerText()))
+check('Seitentitel ohne PDF', (await page.title()) === 'PDF-Editor')
 await openDrafts(page)
-check('Ein Entwurf bleibt nach dem Löschen übrig', (await page.locator('.drafts-menu .draft-open').count()) === 1)
-const remainingDeleteButton = page.getByRole('button', { name: /Entwurf „zweiseitig.pdf“ löschen/ }).first()
+check('Ein Entwurf bleibt nach dem Löschen übrig', (await draftRows(page).count()) === 1)
+const remainingDeleteButton = draftDeleteButton(page, 'zweiseitig.pdf').first()
 await remainingDeleteButton.focus()
-page.once('dialog', (dialog) => void dialog.accept())
 await page.keyboard.press('Enter')
-await page.waitForFunction(() => document.querySelectorAll('.drafts-menu .draft-open').length === 0)
-check('Letzten Entwurf per Enter löschen leert die Liste', (await page.locator('.drafts-menu .draft-open').count()) === 0)
-check('Leerzustand im Entwürfe-Menü', await page.getByText('Keine Entwürfe vorhanden.').isVisible())
+await confirmDeleteDraft(page)
+await page.waitForFunction(() => document.querySelectorAll('.start .draft-open').length === 0)
+check('Letzten Entwurf per Enter löschen leert die Liste', (await draftRows(page).count()) === 0)
+check('Leerzustand auf der Startseite', await page.getByText('Noch keine Entwürfe.', { exact: false }).isVisible())
+check('Fokus nach dem letzten Entwurf auf der Überschrift', await page.waitForFunction(() => document.activeElement?.id === 'recent-title', null, { timeout: 3000 }).then(() => true, () => false))
 
 check('Keine Konsolen-/Seitenfehler', errors.length === 0)
 if (errors.length) console.log(errors.join('\n'))

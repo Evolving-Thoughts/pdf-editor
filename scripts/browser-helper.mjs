@@ -45,8 +45,18 @@ export async function returnToSelection(page) {
   else await active.first().click()
 }
 
+/* T21.5: without a document the drafts are listed on the start page („Zuletzt bearbeitet“), with one in the file menu. */
+const draftLists = page => page.locator('.drafts-menu, .start .recent')
 /** The drafts list entry for a file, not the file button that carries the same name. */
-export const draftEntry = (page, name) => page.locator('.drafts-menu').getByRole('button', { name })
+export const draftEntry = (page, name) => draftLists(page).getByRole('button', { name })
+/** The open buttons of all listed drafts, wherever the list is shown. */
+export const draftRows = page => draftLists(page).locator('.draft-open')
+/** The delete button of a draft; names of drafts sharing a file name end in „(2)“, „(3)“ … */
+export const draftDeleteButton = (page, fileName) =>
+  draftLists(page).getByRole('button', { name: new RegExp(`^Entwurf „${fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(\\d+\\))?“ löschen$`) })
+/** The question before deleting a draft. */
+export const deleteDraftDialog = page => page.getByRole('dialog', { name: 'Entwurf löschen?' })
+export const confirmDeleteDraft = page => deleteDraftDialog(page).getByRole('button', { name: 'Entwurf löschen', exact: true }).click()
 
 /** Runs an entry of the file menu (the button carrying the file name). */
 export async function fileMenu(page, name) {
@@ -54,12 +64,13 @@ export async function fileMenu(page, name) {
   await page.getByRole('menu', { name: 'Datei' }).getByRole(name === 'Seiten verwalten' ? 'menuitemcheckbox' : 'menuitem', { name, exact: true }).click()
 }
 
-/** Opens the drafts list: on the start bar directly, with a document through the file menu. */
+/** Shows the drafts list: on the start page it is already there once loaded, with a document through the file menu. */
 export async function openDrafts(page) {
-  const start = topBar(page).getByRole('button', { name: 'Entwürfe', exact: true })
-  if (await start.count()) await start.click()
-  else await fileMenu(page, 'Entwürfe …')
-  await page.locator('.drafts-menu').waitFor()
+  if (await page.locator('.start').count()) await page.locator('.start .recent[aria-busy="false"]').waitFor()
+  else {
+    await fileMenu(page, 'Entwürfe …')
+    await page.locator('.drafts-menu').waitFor()
+  }
 }
 
 /** Opens the symbol or stamp picker, through „Mehr“ until it has its own button (phones always go through „Mehr“). */

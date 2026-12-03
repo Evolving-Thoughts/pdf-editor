@@ -1,25 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { DraftSummary } from '../core/persistence/drafts'
 import { Icon } from './Icon'
-import { useDismiss } from './useDismiss'
-
-interface DraftsMenuProps {
-  drafts: DraftSummary[]
-  activeDraftId: string | null
-  loadingDraftId: string | null
-  error: string | null
-  onMenuOpen: () => void
-  onOpenDraft: (id: string) => void
-  onDeleteDraft: (id: string) => void
-  onNewPdf: () => void
-}
-
-const dateFormatter = new Intl.DateTimeFormat('de-DE', {
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-})
+import { draftDetails, draftNames } from './draftLabels'
+import { focusAfterRemoval } from './draftFocus'
 
 function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -28,7 +11,7 @@ function formatSize(bytes: number): string {
 
 function formatDraftMeta(draft: DraftSummary): string {
   const changes = draft.overlayCount === 1 ? '1 Änderung' : `${draft.overlayCount} Änderungen`
-  return `${dateFormatter.format(new Date(draft.updatedAt))} · ${formatSize(draft.sizeBytes)} · ${changes}`
+  return `${draftDetails(draft)} · ${formatSize(draft.sizeBytes)} · ${changes}`
 }
 
 interface DraftsPopoverProps {
@@ -37,16 +20,19 @@ interface DraftsPopoverProps {
   loadingDraftId: string | null
   error: string | null
   onOpenDraft: (id: string) => void
-  onDeleteDraft: (id: string) => void
+  /** Resolves true once the draft is gone. */
+  onDeleteDraft: (id: string) => Promise<boolean>
   onNewPdf: () => void
   /** restoreFocus: Escape returns to whatever opened the list. */
   onClose: (restoreFocus: boolean) => void
 }
 
-/** The list of locally stored drafts; opened from the start bar or the file menu. */
+/** The list of locally stored drafts in the file menu; the start page shows the same drafts. */
 export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, onOpenDraft, onDeleteDraft, onNewPdf, onClose }: DraftsPopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const footer = useRef<HTMLButtonElement>(null)
   useEffect(() => { ref.current?.querySelector<HTMLElement>('button')?.focus() }, [])
+  const names = draftNames(drafts)
   return (
     <div ref={ref} className="drafts-menu" role="group" aria-label="Gespeicherte Entwürfe"
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(true) } }}>
@@ -57,7 +43,8 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
       )}
       {!error && drafts.length === 0 && <p className="draft-menu-message">Keine Entwürfe vorhanden.</p>}
       {!error &&
-        drafts.map((draft) => {
+        drafts.map((draft, index) => {
+          const name = names.get(draft.id) ?? draft.name
           const active = draft.id === activeDraftId
           const loading = draft.id === loadingDraftId
           return (
@@ -72,7 +59,7 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
                 }}
               >
                 <span className="draft-name">
-                  {draft.name}
+                  {name}
                   {active && <span className="draft-badge">Aktiv</span>}
                   {loading && <span className="draft-badge">Öffnet…</span>}
                 </span>
@@ -82,16 +69,17 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
                 type="button"
                 className="draft-delete"
                 title="Entwurf löschen"
-                aria-label={`Entwurf „${draft.name}“ löschen`}
+                aria-label={`Entwurf „${name}“ löschen`}
                 onClick={(event) => {
                   event.stopPropagation()
-                  onDeleteDraft(draft.id)
+                  void onDeleteDraft(draft.id).then(deleted => { if (deleted) focusAfterRemoval(ref.current, index, () => footer.current) })
                 }}
               ><Icon name="trash" size={18} /></button>
             </div>
           )
         })}
       <button
+        ref={footer}
         type="button"
         className="draft-menu-footer"
         onClick={() => {
@@ -101,30 +89,6 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
       >
         <Icon name="plus" size={18} className="tool-icon" />Neue PDF öffnen…
       </button>
-    </div>
-  )
-}
-
-/** Start-bar button for reopening and deleting locally stored drafts. */
-export function DraftsMenu({ onMenuOpen, ...popover }: DraftsMenuProps) {
-  const [open, setOpen] = useState(false)
-  const wrapRef = useRef<HTMLDivElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const close = useCallback(() => setOpen(false), [])
-  useDismiss(open, wrapRef, close)
-
-  const toggle = () => {
-    const nextOpen = !open
-    setOpen(nextOpen)
-    if (nextOpen) onMenuOpen()
-  }
-
-  return (
-    <div className="drafts-menu-wrap" ref={wrapRef}>
-      <button ref={buttonRef} type="button" className="bar-btn" aria-expanded={open} onClick={toggle}>
-        Entwürfe<Icon name="chevron-down" size={16} className="bar-chevron" />
-      </button>
-      {open && <DraftsPopover {...popover} onClose={restore => { setOpen(false); if (restore) buttonRef.current?.focus() }} />}
     </div>
   )
 }

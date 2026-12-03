@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { chooseTool, clickExport, collectErrors, launchBrowser, openDrafts, pdfInput, returnToSelection } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, pdfInput, returnToSelection } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Real UI/command/export boundaries; isolated browser data, no fixture store injection.
 import assert from 'node:assert/strict'
@@ -219,10 +219,7 @@ try {
   await page.waitForTimeout(800)
   await page.reload()
   await openDrafts(page)
-  await page
-    .locator('.drafts-menu').getByRole('button', { name: /zweiseitig.pdf/ })
-    .first()
-    .click()
+  await draftEntry(page, /zweiseitig.pdf/).first().click()
   await page.waitForSelector('.shape-overlay')
   assert.equal(await page.locator('.shape-overlay').count(), 5)
   const download = page.waitForEvent('download')

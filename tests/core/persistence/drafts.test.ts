@@ -142,7 +142,15 @@ test('listDrafts summarizes multiple drafts newest first, without loading bytes'
   expect(list[0].name).toBe('formular-b.pdf')
   expect(list[0].sizeBytes).toBeGreaterThan(0)
   expect(list[0].overlayCount).toBe(2)
+  expect(list[0].createdAt).toBe(1000)
+  expect(list[0].pageCount).toBeUndefined()
   expect('pdfBytes' in list[0]).toBe(false)
+})
+
+test('listDrafts names the page count from the stored page list', async () => {
+  const db = await openDb()
+  await saveDraft(db, { ...sampleDraft('pages'), pages: fullState().pages })
+  expect((await listDrafts(db))[0].pageCount).toBe(fullState().pages.length)
 })
 
 test('drafts from before page identity are dropped, and the store works afterwards', async () => {
