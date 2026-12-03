@@ -1,0 +1,106 @@
+# T21 – Redesign „Folie über dem Original“
+
+Grundlage: Impeccable-Critique vom 2026-12-03 (23/40, drei P1), Variantenvergleich im Artifact „PDF-Editor Richtungen“, gewählte Mischung [docs/design/mischung.html](design/mischung.html), Direction-Contract `.impeccable/surfaces/src-ui-app-tsx.md`. PRODUCT.md gilt vor allem hier.
+
+## Ziel
+
+Gelegenheitsnutzer erledigen „ausfüllen, unterschreiben, exportieren“ ohne Einarbeitung; Vielnutzer werden nicht langsamer. Die Oberfläche macht zwei Dinge sichtbar, die das Produkt ausmachen: Bearbeitungen liegen auf einer Folie über dem Original und werden beim Export fest in ein echtes PDF geschrieben; vorhandener Text wird wirklich geändert, mit ehrlichen Grenzen und Auswegen statt Sackgassen.
+
+Die Entscheidung im Editor: *Was will ich an diesem Dokument tun?* Dafür braucht man die drei Aufgaben vorne und den Stand der Änderungen im Blick; die abschließende Aktion ist „Exportieren“.
+
+## Entscheidungen (2026-12-03)
+
+- Umfang: **alles in einem Zug**, Oberfläche und neue Funktionen. Reihenfolge der Tickets unten.
+- T14-Regel „alle Werkzeuge direkt sichtbar“ wird ersetzt. Ausgleich für Vielnutzer: **Einzeltasten-Kürzel für alle Werkzeuge** (im Mehr-Menü angezeigt) und **das zuletzt aus „Mehr“ genutzte Werkzeug erscheint direkt in der Leiste**.
+- „Unterschreiben“ = vorhandener **Stift mit Unterschrift-Voreinstellung** (dunkle Tinte, passende Strichstärke). Nichts Neues wird gespeichert.
+- Produktname bleibt offen; neutral „PDF-Editor“.
+
+## Grenzen, die nicht verletzt werden
+
+- Kern bleibt framework-frei (ADR-004); jede Änderung läuft über den Befehlsstapel (ADR-002) und ist rückgängig zu machen.
+- Kein Server, keine neue Speicherung außer Bedienkomfort pro Gerät (zuletzt genutztes Werkzeug), getrennt pro Browser.
+- Accessible Names, auf die Smoke-Tests in `scripts/*-smoke.mjs` zugreifen, ändern sich nur zusammen mit den Tests im selben Ticket. `npm test`, `npm run lint`, `npm run build` und `npm run qa:ci` bleiben grün.
+- Neue Funktionen mit asynchronem Prüfen, Vorschau oder Ansichtsumschaltung bekommen vorher einen ausdrücklichen Zustandstyp (Skill `implicit-state-machines`, Präventionsmodus).
+- Tastatur und Screenreader bleiben Pflicht; Handy bis 390 px.
+
+## Tägliche Jobs (Redesign-Prüfung)
+
+| Job | Heute | Neu | Wirkung |
+|---|---|---|---|
+| Formular ausfüllen, Text setzen | „Text“ in Werkzeugzeile | „Ausfüllen“ vorne, Kürzel T | gleich/schneller |
+| Unterschreiben | „Stift“ suchen | „Unterschreiben“ vorne, Kürzel U | schneller |
+| Kommentieren | 💬-Knopf | „Kommentieren“ vorne, Kürzel K | gleich |
+| Formen, Bild, Symbol, Stempel, Markieren, Radierer | direkt sichtbar | „Mehr“ + Kürzel + zuletzt genutzt in Leiste | Mausnutzer: ein Klick mehr beim ersten Mal, danach gleich |
+| Schwärzen | Werkzeugzeile „Vertraulich“ | unter „Mehr“, Kürzel S, im Schwärzungsmodus eigene Leiste | ein Klick mehr, Kürzel gleich schnell |
+| Originaltext korrigieren | „Textkorrektur“-Modus | „Text ändern“ vorne, Kürzel E | gleich, sichtbarer |
+| Suchen, Zoom, Seiten | erste Zeile | obere Leiste, Seitenleiste links | gleich |
+| Rückgängig, Strg+Z/Y/F/C/V | vorhanden | bleibt | gleich |
+
+Nichts Tägliches fällt weg.
+
+## Tickets
+
+Jedes Ticket endet mit grünen Tests, Screenshot-Prüfung Desktop (1440 und 1280) und Handy (390), und einem eigenen Commit. Impeccable-Befehl in Klammern.
+
+### T21.1 Visuelle Grundlage (`/impeccable document`-Vorarbeit, `polish`)
+- Vite-Template-Reste aus `src/index.css` entfernen (`#root` mit 1440 px und `text-align:center`, `h1` 56 px, `--accent #aa3bff`).
+- Tokens in einer Datei: Grund, Tinte, Graphit-Petrol (Shell), Folien-Türkis (Akzent, Fokusring), Petrol-Muster für vorgemerkte Schwärzung, Rot nur für endgültiges Schwärzen; Abstände, Radien, Dauer- und Easing-Tokens. Alle fünf Lila-Töne und der blaue Fokusring in `app.css` laufen auf diese Tokens.
+- Schrift Figtree (selbst gehostet über `@fontsource`, kein Google-CDN), tabellarische Ziffern.
+- Ein Icon-Satz (SVG, Strichstil der Bordkarte); Emoji (💬, 🗑, ⚠️, ✓, ＋, ⬚) ersetzen.
+- Heller Grund als Standard; dunkles Schema bleibt als Variante der Tokens erhalten.
+
+### T21.2 Leiste und Werkzeuge (`/impeccable distill`, `layout`)
+- Obere Leiste als volle Shell-Fläche: links Datei-Menü (Öffnen, Entwürfe, Speichern, Seiten verwalten, Dokument-Infos), Mitte Ausfüllen · Unterschreiben · Kommentieren | Text ändern | Mehr, rechts Suche (Lupe, öffnet Feld unter der Leiste), Zoom (−, %, +, Breite), Rückgängig/Wiederholen, Exportieren. Bei 1280 px eine Zeile.
+- „Mehr“: Formen, Bild, Symbol, Stempel, Markieren, Radierer, Schwärzen, Tabellen, OCR – jeweils mit Kürzel. Zuletzt aus „Mehr“ genutztes Werkzeug erscheint als fünfter Knopf in der Leiste (pro Gerät gemerkt).
+- Einzeltasten-Kürzel (nur wenn kein Eingabefeld fokussiert ist): T, U, K, E, S, R (Rechteck), M (Markieren), … ; Strg+S speichert den Entwurf statt den Browser-Dialog zu öffnen.
+- Seitenleiste links mit allen Seiten im festen Maßstab, Zoom-Knöpfe mit Namen („Verkleinern“, „Vergrößern“) und angesagtem Wert, „An Breite anpassen“.
+- Kontextleiste der Textbox bleibt; Schriftauswahl bekommt ein Label.
+- „Unterschreiben“ öffnet den Stift mit Unterschrift-Voreinstellung.
+
+### T21.3 Klarheit, gesperrte Knöpfe, Texte (`/impeccable clarify`)
+- Bei vorgemerkter Schwärzung: Exportieren, Seiten verwalten, Dokument, Text ändern nicht mehr stumm `disabled`, sondern `aria-disabled` mit Hinweis beim Klick; Satz in der Schwärzungsleiste „Zum Exportieren zuerst anwenden oder verwerfen.“ Dasselbe Muster für Zuschneiden und laufende Seitenaktionen.
+- Schwärzungs-Bestätigung: ein Kernsatz, „Was passiert genau?“ aufklappbar, linksbündig, Knopf „Jetzt endgültig schwärzen“.
+- Vorgemerkte Schwärzung als Petrol-Kreuzmuster, angewendet schwarz.
+- Fachbegriffe in Alltagssprache (Export: „Struktur optimieren“, „gerastert“, „vektorbasiert“; Hinweis „Keine Risiken gefunden“ → „Geprüft: keine Probleme gefunden“ mit „Was wurde geprüft?“).
+- Speicherhinweis: „Automatisch gespeichert · 10:42 · nur auf diesem Gerät“, Unverschlüsselt-Hinweis aufklappbar statt als erster Satz.
+- Doppelte Zoom-Steuerung und gleichlautender Knopf „Zur Dokumentbearbeitung“ in zwei Modi auflösen.
+
+### T21.4 Handy (`/impeccable adapt`)
+- Kopfzeile: Menü, Dateiname, Lupe, Export. Unten Leiste mit Ausfüllen, Unterschreiben, Kommentieren, Text ändern, Mehr (je ≥ 44 px), Rückgängig/Wiederholen erreichbar.
+- Seite beim Öffnen auf Breite eingepasst; Kommentar-Pins mit ≥ 44 px Trefferfläche; Dokument bekommt den größten Teil der Höhe.
+
+### T21.5 Start und Entwürfe (`/impeccable onboard`)
+- Startseite: „Deine PDF verlässt dieses Gerät nicht.“, Drei-Schritte-Zeichnung Original → Folie → fertiges PDF, zweite Aussage „Vorhandenen Text wirklich ändern – nicht nur überdecken“, Ablagefläche und „PDF öffnen“, „Zuletzt bearbeitet“.
+- Gleichnamige Entwürfe unterscheidbar (Seitenzahl, Datum, ggf. laufende Nummer); Löschen mit eigenem Dialog statt `window.confirm`.
+- Seitentitel zeigt den Dateinamen.
+
+### T21.6 Folie (neu)
+- Panel „Auf der Folie“ rechts, einklappbar: Liste aller Bearbeitungen (Textfeld, Unterschrift, Kommentar, Form, Bild, Originaltext geändert, Schwärzung vorgemerkt) mit Seite und Sprung. Quelle ist der vorhandene Dokumentzustand, keine zweite Wahrheit.
+- Schalter „Folie abheben – Original ansehen“: reine Ansicht, blendet alle Bearbeitungen aus und zeigt bei Originaltext-Änderungen den alten Stand; keine Bearbeitung in diesem Zustand. Zustandstyp vorher festlegen.
+- Feine Folienkante (Türkis) an Bearbeitungen.
+- Export-Dialog „Änderungen ins PDF schreiben“: Kernsatz, Zusammenfassung („1 Feld ausgefüllt · 1 Unterschrift · 1 Kommentar · 1 Originaltext geändert“), Vorprüfung, Dateigröße, Passwort, Knopf „‹Dateiname› herunterladen“.
+
+### T21.7 Text ändern: Platz, Auswege, automatische Prüfung (neu)
+- Beim Öffnen eines Absatzes: „Noch etwa N Zeilen Platz · ca. M Zeichen“.
+- Passt nicht: Kernsatz + Auswege „Etwas enger setzen“ (Zeichenabstand/Größe um höchstens wenige Prozent, nur auf Klick, Vorschau), „Absätze darunter nachrücken“ (nur wenn unten auf der Seite Platz ist; folgende Absätze rücken gemeinsam, nur diese Seite; eigene Bestätigung), „Als Textfeld darüberlegen“ (mit Hinweis, dass der alte Text darunter bleibt), „Kürzer formulieren“.
+- Seite nicht änderbar (Formular, gedreht, zugeschnitten): Grund + „Stattdessen Textfeld darüberlegen“.
+- Automatische Prüfung beim Verlassen des Absatzes ersetzt „In PDF prüfen“/„Übernehmen“; Ergebnis „Geprüft · passt“ und Eintrag auf der Folie. Fehlgeschlagene Prüfung bleibt als offener Entwurf mit Grund sichtbar. Zustandstyp für Entwurf → prüfend → geprüft/abgelehnt vorher festlegen.
+- Bestehende Garantien bleiben: nur der Kandidat aus dem Worker kann übernommen werden; alles ein rückgängig machbarer Befehl.
+
+### T21.8 Fehlende Zeichen aus derselben Schrift (neu)
+- Fehlt ein Zeichen in der Schrift des Absatzes, wird dokumentweit nach derselben Schrift gesucht (Grundname ohne Teilmengen-Präfix **und** identische Umrisse gemeinsamer Glyphen). Gefunden: Zeichen wird still verwendet, die Schrift als zusätzliche Ressource auf die Seite übernommen.
+- Nicht gefunden: automatisch Ersatzvorschlag („ß → ss“, typografische → gerade Anführungszeichen); sonst kein Knopf.
+- Suche im Worker, gecacht, nur Schriften mit passendem Namen; große PDFs (T20) dürfen nicht spürbar langsamer werden.
+- Vorher am Korpus messen, wie oft der Fall auftritt; Ergebnis hier nachtragen.
+
+### T21.9 Tastatur, Screenreader, Abschluss (`/impeccable harden`, `polish`)
+- Namen und Rollen: Zoom, Schriftauswahl, Kommentar, Suchen (Label = sichtbarer Text), Entwürfe als Menü-Muster.
+- Fokusreihenfolge und Fokus-Rückgabe in allen neuen Panels und Popovers.
+- Kleinkram aus der Critique: lose „0“ im Seitenmanager, Gruppen-Labels ≥ 12 px, Statuszeile mit Randabstand.
+- Abschluss: Impeccable-Finish-Review gegen den Direction-Contract, danach DESIGN.md aus dem gebauten Stand (Impeccable `document`), erneute `/impeccable critique` mit Vergleich zu 23/40.
+
+## Offene Punkte
+
+- Produktname.
+- Messung zu T21.8 (wie oft fehlt ein Zeichen, das anderswo in derselben Schrift vorhanden ist).
+- Englische Oberfläche ist weiterhin gefordert, aber nicht Teil von T21; neue Texte so anlegen, dass eine spätere Übersetzungsschicht sie findet.
