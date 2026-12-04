@@ -1,5 +1,5 @@
 import { chooseTool, closePages, collectErrors, launchBrowser, openDrafts, pdfInput, saveDraft, togglePages } from './browser-helper.mjs'
-import { confirmDefaultExport } from './export-smoke-helper.mjs'
+import { confirmDefaultExport, confirmExportRisks } from './export-smoke-helper.mjs'
 // T9 variant C: real fields + overlay text, undo, drafts, page operations and live export.
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
@@ -76,7 +76,7 @@ try {
   // A value outside the standard font must remain recoverable in a local draft.
   await name().fill('Unsupported 🙂'); await saveDraft(p); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
   await p.reload(); await openDrafts(p); await p.locator('.draft-open').first().click(); await name().waitFor(); assert.equal(await name().inputValue(), 'Unsupported 🙂')
-  await btn('Exportieren').click(); await confirmDefaultExport(p); await p.getByRole('alert').filter({ hasText: 'Standardschrift' }).waitFor(); await p.keyboard.press('Escape')
+  await btn('Exportieren').click(); await confirmExportRisks(p); await p.getByRole('dialog').getByRole('button', { name: /herunterladen$/ }).click(); await p.getByRole('alert').filter({ hasText: 'Standardschrift' }).waitFor(); await p.keyboard.press('Escape')
   await name().fill('Recovered'); full = await exportDoc('Exportieren', 'recovered.pdf'); checkValues(full, 'Recovered')
   assert.equal((await PDFDocument.load(original)).getForm().getTextField('Name').getText(), 'Ada'); assert.deepEqual(errors, [])
   console.log('PASS T9 variant C: real native text/multiline/check/radio/single+multi-choice/read-only/shared widgets, grouped undo/redo, mixed overlay text, independent PDF.js values and later native edit, draft reload, rotation/subset export, A4 + subsequent edit/reload, mobile viewport; no page errors. Original immutable.')

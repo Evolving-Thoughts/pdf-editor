@@ -1,6 +1,7 @@
 import { chooseTool, closePages, collectErrors, confirmRedaction, DOWNLOAD, launchBrowser, openDrafts, pdfInput, returnToSelection, revealInPages, saveDraft, togglePages } from './browser-helper.mjs'
 import {
   confirmDefaultExport,
+  finishExport,
   openProtectedExport,
 } from './export-smoke-helper.mjs'
 import { PNG_DATA_URL } from '../tests/imageFixtures.js'
@@ -379,8 +380,8 @@ try {
     .fill('export-demo')
   const protectedBytes = await download(DOWNLOAD, 'protected.pdf')
   await assert.rejects(() => PDFDocument.load(protectedBytes))
-  // The dialog closes just after the download has started.
-  await p.locator('.password-dialog').waitFor({ state: 'detached' })
+  // After the download the dialog says where the file went (T22.6), then closes.
+  await finishExport(p)
   // Verify browser PDF.js can open the AES output using the provided password.
   const result = await p.evaluate(async (data) => {
     const { getDocument, GlobalWorkerOptions } =

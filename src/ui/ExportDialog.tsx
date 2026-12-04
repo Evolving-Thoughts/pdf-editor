@@ -49,6 +49,7 @@ export function ExportDialog({
   const dialog = useRef<HTMLDialogElement>(null)
   const operation = useRef<AbortController | null>(null)
   const actionRef = useRef<HTMLButtonElement>(null)
+  const doneRef = useRef<HTMLButtonElement>(null)
   // Fresh component on every open: neither preference nor password enters drafts.
   const [sizeMode, setSizeMode] = useState<SizeMode>('none'),
     [protect, setProtect] = useState(false)
@@ -83,6 +84,7 @@ export function ExportDialog({
   }, [])
   useEffect(() => {
     if (step.kind === 'prepared') actionRef.current?.focus()
+    if (step.kind === 'done') doneRef.current?.focus()
   }, [step.kind])
   const close = () => {
     operation.current?.abort()
@@ -93,6 +95,12 @@ export function ExportDialog({
   const passwordProblem = () =>
     !protect ? null : !password.length ? 'Bitte ein Export-Passwort eingeben.' : password !== confirmation ? 'Die Passwörter stimmen nicht überein.' : null
   const saving = protect ? 'PDF wird verschlüsselt …' : 'PDF wird gespeichert …'
+  /** The file is out: the password has no further use here. */
+  const finished = (name: string) => {
+    setPassword('')
+    setConfirmation('')
+    send({ type: 'saved', name })
+  }
   /** Runs one piece of work; a closed dialog (aborted) reports nothing. */
   const run = async (work: (signal: AbortSignal) => Promise<void>) => {
     if (operation.current) return
@@ -130,7 +138,7 @@ export function ExportDialog({
       if (sizeMode !== 'none' && !withoutCompression) { send({ type: 'ready', result }); return }
       send({ type: 'save', progress: saving })
       await onDownload(result.original, result.name, protect ? password : undefined, signal)
-      if (!signal.aborted) close()
+      if (!signal.aborted) finished(result.name)
     })
   }
   const output = prepared?.optimization?.bytes ?? prepared?.compression?.bytes ?? prepared?.original
@@ -142,7 +150,7 @@ export function ExportDialog({
     send({ type: 'save', progress: saving })
     void run(async (signal) => {
       await onDownload(original ? file.original : output, file.name, protect ? password : undefined, signal)
-      if (!signal.aborted) close()
+      if (!signal.aborted) finished(file.name)
     })
   }
   const rejected = report ? rejection(report) : undefined
@@ -169,7 +177,19 @@ export function ExportDialog({
         close()
       }}
     >
-      <form
+      {step.kind === 'done' ? (
+        <div className="export-done">
+          <span className="export-done-mark" aria-hidden="true"><Icon name="check" size={28} /></span>
+          <div role="status">
+            <h2 id="export-title">Fertig – liegt in deinem Download-Ordner.</h2>
+            <p className="export-core">Nichts wurde hochgeladen.</p>
+          </div>
+          <p className="export-detail export-done-file"><Icon name="file" size={16} />{step.name}{protect ? ' · mit Passwort geschützt' : ''}</p>
+          <div className="password-actions">
+            <button ref={doneRef} type="button" className="export-primary" onClick={close}>Schließen</button>
+          </div>
+        </div>
+      ) : <form
         onSubmit={(event) => {
           event.preventDefault()
           if (prepared) save()
@@ -406,7 +426,7 @@ export function ExportDialog({
             Stattdessen ohne Optimierung exportieren
           </button>
         )}
-      </form>
+      </form>}
     </dialog>
   )
 }

@@ -1,6 +1,7 @@
 // T18: "Verlustfrei verkleinern" (formerly "Struktur optimieren") in the real dialog: savings, the unchanged case, and
 // that protection and the plain export still work next to it.
 import { clickExport, collectErrors, DOWNLOAD, exportSizeOption, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { finishExport } from './export-smoke-helper.mjs'
 import { PDFDocument, PDFRawStream, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -48,6 +49,7 @@ const startExport = async () => {
 }
 const save = async name => {
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name, exact: true }).click()])
+  await finishExport(page)
   return new Uint8Array(readFileSync(await download.path()))
 }
 

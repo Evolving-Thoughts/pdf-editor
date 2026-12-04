@@ -163,11 +163,14 @@ try {
   const touchBar = touchPage.getByRole('group', { name: 'Zeichenoptionen' })
   const touchGrip = await touchPage.getByRole('button', { name: 'Kontextleiste verschieben' }).boundingBox()
   const touchOriginal = await touchBar.boundingBox()
-  // On phones the bar starts docked at the bottom (T21.4), so the grip pulls it up.
+  // On phones the bar starts docked at the top, off the lower third where one signs (T22.6), so the grip pulls it down.
+  const touchWork = await touchPage.locator('.workspace').boundingBox()
+  assert.ok(touchOriginal.y - touchWork.y < 20, 'Die Zeichenleiste dockt auf dem Handy oben an')
+  assert.ok(touchOriginal.y + touchOriginal.height < touchWork.y + touchWork.height * 2 / 3, 'Sie liegt nicht über dem unteren Drittel')
   await touch('touchStart', touchGrip.x + 20, touchGrip.y + 20)
-  await touch('touchMove', touchGrip.x + 20, touchGrip.y - 60)
+  await touch('touchMove', touchGrip.x + 20, touchGrip.y + 100)
   await touch('touchEnd')
-  assert.ok((await touchBar.boundingBox()).y < touchOriginal.y - 60, 'Touch verschiebt die Leiste nur am Griff')
+  assert.ok((await touchBar.boundingBox()).y > touchOriginal.y + 60, 'Touch verschiebt die Leiste nur am Griff')
   await touchPage.getByRole('button', { name: 'Position zurücksetzen' }).tap()
   await touchPage.waitForFunction(top => Math.abs(document.querySelector('.drawing-toolbar')?.getBoundingClientRect().top - top) < 1, touchOriginal.y)
   await touchPage.getByRole('button', { name: 'Zeichnung löschen', exact: true }).tap()

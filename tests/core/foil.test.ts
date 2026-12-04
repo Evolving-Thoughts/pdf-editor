@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { draftFoilItem, foilItems, foilSummary, openDraftsNote, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
+import { draftFoilItem, foilItems, foilSummary, openDraftsNote, shapeName, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
 import type { EditorState, ImageOverlay, Overlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { DocumentPage } from '../../src/core/pages'
 
@@ -141,4 +141,9 @@ test('a paragraph being typed is on the foil too, and open changes are named as 
   expect(openDraftsNote(0)).toBe('')
   expect(openDraftsNote(1)).toBe('1 offene Änderung aus „Text ändern“ ist noch nicht in der PDF und kommt nicht in den Export.')
   expect(openDraftsNote(3)).toMatch(/^3 offene Änderungen .* kommen nicht in den Export\.$/)
+})
+
+test('every kind of shape has a German name for screen readers and the foil', () => {
+  expect((['rect', 'ellipse', 'line', 'arrow', 'marker', 'signature'] as const).map(shapeName))
+    .toEqual(['Rechteck', 'Ellipse', 'Linie', 'Pfeil', 'Markierung', 'Unterschrift'])
 })

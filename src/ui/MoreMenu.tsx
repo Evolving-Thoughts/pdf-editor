@@ -25,6 +25,11 @@ export function MoreMenu({ active, lock, singleKeys, onChoose }: {
     setOpen(false)
     buttonRef.current?.focus()
     onChoose(id)
+    // Once the chosen tool is on in its own place in the bar, focus goes there: Enter then sets its object (T22.1).
+    requestAnimationFrame(() => {
+      const slot = wrapRef.current?.parentElement?.querySelector<HTMLElement>(`.bar-recent-slot [data-command="${id}"][aria-pressed="true"]`)
+      if (slot?.getClientRects().length && document.activeElement === buttonRef.current) slot.focus()
+    })
   }
 
   return (

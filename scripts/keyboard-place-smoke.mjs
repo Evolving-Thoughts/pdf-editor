@@ -82,6 +82,20 @@ try {
   assert.equal(await shape.count(), 1)
   await p.keyboard.press('Escape')
 
+  // A tool taken from „Mehr“ by keyboard: focus lands on its own place in the bar, so Enter sets its object (T22.6).
+  const more = topBar(p).getByRole('button', { name: 'Mehr', exact: true })
+  await more.focus(); await p.keyboard.press('Enter')
+  await p.getByRole('menu', { name: 'Weitere Werkzeuge' }).waitFor()
+  await p.keyboard.press('o')
+  const ellipseButton = topBar(p).locator('.bar-recent-slot').getByRole('button', { name: 'Ellipse', exact: true })
+  await expectFocus(ellipseButton, 'after choosing from „Mehr“ the focus is on the chosen tool')
+  assert.equal(await ellipseButton.getAttribute('aria-pressed'), 'true')
+  await p.keyboard.press('Enter')
+  await expectFocus(p.getByRole('group', { name: 'Ellipse', exact: true }), 'Enter there sets an ellipse, named in German')
+  assert.equal(await p.getByRole('menu', { name: 'Weitere Werkzeuge' }).count(), 0, 'Enter does not open „Mehr“ again')
+  await p.keyboard.press('Control+z')
+  await p.keyboard.press('Escape')
+
   // „?“ opens the overview; the switch turns single keys off, Strg shortcuts stay.
   await blur()
   await p.keyboard.press('?')

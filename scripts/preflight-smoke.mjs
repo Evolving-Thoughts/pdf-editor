@@ -1,6 +1,7 @@
 // T17: the export dialog reports risks, locks export until they are confirmed,
 // and leaves document and draft untouched when cancelled.
 import { chooseTool, clickExport, collectErrors, exportDialog, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
+import { finishExport } from './export-smoke-helper.mjs'
 import { PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -93,6 +94,7 @@ await page.keyboard.press('Escape')
 await openExport()
 await dialog().getByRole('checkbox', { name: /durch „\?“ ersetzen/ }).check()
 const [download] = await Promise.all([page.waitForEvent('download'), exportButton().click()])
+await finishExport(page)
 const task = getDocument({ data: new Uint8Array(readFileSync(await download.path())) })
 const pdf = await task.promise
 const text = (await (await pdf.getPage(1)).getTextContent()).items.map(item => item.str).join(' ')
@@ -116,6 +118,7 @@ await page.evaluate(() => {
 await clickExport(page)
 await dialog().getByRole('checkbox', { name: /Prüfung konnte nicht abgeschlossen/ }).check()
 const [fallback] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }), exportButton().click()])
+await finishExport(page)
 assert.ok(readFileSync(await fallback.path()).length > 0)
 
 // Extracting asks about the same risks, and a cancel leaves everything as it was.

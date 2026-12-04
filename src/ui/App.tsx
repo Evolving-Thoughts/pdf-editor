@@ -942,7 +942,8 @@ export default function App() {
   const fileItems: FileMenuItem[] = [
     { label: 'PDF öffnen …', onSelect: () => fileInputRef.current?.click() },
     { label: 'Entwürfe …', onSelect: () => {}, drafts: true },
-    { label: visibleSave?.status === 'saving' ? 'Speichert …' : 'Speichern', onSelect: () => void onManualSave(), disabled: visibleSave?.status === 'saving' },
+    { label: visibleSave?.status === 'saving' ? 'Entwurf wird gespeichert …' : 'Entwurf jetzt speichern', onSelect: () => void onManualSave(), disabled: visibleSave?.status === 'saving',
+      detail: 'Geschieht auch automatisch und bleibt auf diesem Gerät. Die PDF-Datei entsteht erst beim Exportieren.', keys: { shown: 'Strg+S', aria: 'Control+S' } },
     { label: 'Seiten verwalten', checked: pageManagerOpen, lock: lock('managePages'),
       onSelect: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setPendingPageChange(null); setPicker(null) } },
     { label: 'Dokumentinfo …', lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },
@@ -1093,7 +1094,9 @@ export default function App() {
         {pageBusy && <p role="status" className="hint">Seitenansicht wird aktualisiert …</p>}
         {pdf && !pageBusy && (
           <DrawingToolbar workspaceRef={workspaceRef} tool={tool} color={strokeColor} width={strokeWidth}
-            eraserRadius={eraserRadius} onColor={setStrokeColor} onWidth={setStrokeWidth} onEraserRadius={setEraserRadius} />
+            eraserRadius={eraserRadius} onColor={setStrokeColor} onWidth={setStrokeWidth} onEraserRadius={setEraserRadius}
+            canClear={overlays.some(o => isStroke(o) || isMarker(o))}
+            onClear={() => { if (store.state.overlays.some(o => isStroke(o) || isMarker(o))) store.dispatch(clearDrawing(store.state.overlays)) }} />
         )}
         {pdf && !pageBusy && (tool==='select' || isShapeTool(tool)) && selectedShape && isShape(selectedShape) && !isSignature(selectedShape) && shapePage && <ShapeToolbar
           key={activeDraftId} workspaceRef={workspaceRef} shape={selectedShape} pageSize={pageSize(shapePage)} store={store} onSelect={setSelectedId}
@@ -1185,29 +1188,16 @@ export default function App() {
             <summary><span className="save-details-label">Details</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
             <p>Entwürfe liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.</p>
           </details>
-          {documentView && !pageBusy && (
+          {documentView && !pageBusy && nativeWidgets.length > 0 && (
             <div className="drawing-footer" inert={exportDialogOpen || busy || lifted}>
-              {nativeWidgets.length > 0 && (
-                <label className="native-highlight-toggle">
-                  <input
-                    type="checkbox"
-                    checked={highlightFields}
-                    onChange={(event) => setHighlightFields(event.target.checked)}
-                  />{' '}
-                  Felder hervorheben
-                </label>
-              )}
-              <button
-                type="button"
-                disabled={!overlays.some((o) => isStroke(o) || isMarker(o))}
-                title="Freihandstriche und Textmarker löschen · Formen, Texte, Bilder und PDF bleiben erhalten"
-                onClick={() => {
-                  if (store.state.overlays.some((o) => isStroke(o) || isMarker(o)))
-                    store.dispatch(clearDrawing(store.state.overlays))
-                }}
-              >
-                Zeichnung löschen
-              </button>
+              <label className="native-highlight-toggle">
+                <input
+                  type="checkbox"
+                  checked={highlightFields}
+                  onChange={(event) => setHighlightFields(event.target.checked)}
+                />{' '}
+                Felder hervorheben
+              </label>
             </div>
           )}
         </footer>

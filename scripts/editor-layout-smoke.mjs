@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { chooseTool, closePages, collectErrors, exportSizeOption, fileMenu, launchBrowser, openDrafts, openPicker, PHONE_TABS, returnToSelection, tabBar, togglePages, topBar } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, exportSizeOption, fileMenu, launchBrowser, openDrafts, openPicker, PHONE_TABS, returnToSelection, SAVE_DRAFT, tabBar, togglePages, topBar } from './browser-helper.mjs'
 
 const out = process.env.SMOKE_ARTIFACT_DIR
 if (out) mkdirSync(out, { recursive: true })
@@ -158,10 +158,11 @@ try {
         visibleTabs.push((await button.innerText()).trim())
       }
       assert.deepEqual(visibleTabs, PHONE_TABS, `Five tabs with icon and label at ${width}px`)
-      for (const name of ['Suchen', 'Exportieren']) {
-        const box = await bar.getByRole('button', { name, exact: true }).boundingBox()
-        assert.ok(box.y < 56, `${name} in the top row at ${width}px`)
-      }
+      assert.ok((await bar.getByRole('button', { name: 'Suchen', exact: true }).boundingBox()).y < 56, `Suchen in the top row at ${width}px`)
+      // T22.6: „Exportieren“ sits within thumb reach, at the right of the save line just above the tabs.
+      const exportBox = await bar.getByRole('button', { name: 'Exportieren', exact: true }).boundingBox()
+      assert.ok(exportBox.y + exportBox.height <= tabsBox.y && exportBox.y >= tabsBox.y - 56 && exportBox.x + exportBox.width <= width,
+        `Exportieren just above the tab bar at ${width}px (${JSON.stringify(exportBox)})`)
       assert.ok((await bar.locator('.bar-file').boundingBox()).y < 56, `File menu in the top row at ${width}px`)
       for (const name of ['Rückgängig', 'Wiederholen', 'Verkleinern', 'Vergrößern', 'An Breite anpassen'])
         assert.equal(await bar.getByRole('button', { name, exact: true }).isVisible(), true, `${name} stays reachable at ${width}px`)
@@ -218,7 +219,7 @@ try {
   assert.equal(await tasks.getByRole('button', { name: 'Ausfüllen', exact: true }).getAttribute('aria-pressed'), 'false', 'Keys stay with an open dialog')
   await page.getByRole('dialog', { name: 'Dokumentinfo', exact: true }).getByRole('button', { name: 'Abbrechen', exact: true }).click()
   await bar.locator('.bar-file').click()
-  assert.equal(await page.getByRole('menu', { name: 'Datei' }).getByRole('menuitem', { name: 'Speichern', exact: true }).count(), 1)
+  assert.equal(await page.getByRole('menu', { name: 'Datei' }).getByRole('menuitem', { name: SAVE_DRAFT, exact: true }).count(), 1)
   await page.keyboard.press('Escape')
   assert.equal(await bar.getByRole('button', { name: 'Mit Passwort exportieren', exact: false }).count(), 0)
   await bar.getByRole('button', { name: 'Exportieren', exact: true }).click()

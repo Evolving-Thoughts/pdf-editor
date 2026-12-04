@@ -14,6 +14,8 @@ export type ExportStep =
   | { kind: 'prepared'; result: PreparedExport; problem: string | null }
   /** Encrypting and downloading. `from` is the prepared file a failure returns to. */
   | { kind: 'saving'; from: PreparedExport | null; progress: string }
+  /** The browser has the file; the dialog says where it went and that nothing left the device. */
+  | { kind: 'done'; name: string }
 
 export type ExportEvent =
   | { type: 'prepare' }
@@ -22,6 +24,8 @@ export type ExportEvent =
   | { type: 'ready'; result: PreparedExport }
   /** Encrypting and downloading start, from the prepared file or straight after preparing. */
   | { type: 'save'; progress: string }
+  /** The download was handed to the browser. */
+  | { type: 'saved'; name: string }
   | { type: 'fail'; problem: string }
   /** A start refused before any work, such as a missing password. */
   | { type: 'refuse'; problem: string }
@@ -41,6 +45,8 @@ export function exportStep(step: ExportStep, event: ExportEvent): ExportStep {
     case 'save':
       if (step.kind === 'prepared') return { kind: 'saving', from: step.result, progress: event.progress }
       return step.kind === 'preparing' ? { kind: 'saving', from: null, progress: event.progress } : step
+    case 'saved':
+      return step.kind === 'saving' ? { kind: 'done', name: event.name } : step
     case 'fail':
       if (step.kind === 'preparing') return { kind: 'settings', problem: event.problem, fallback: true }
       if (step.kind !== 'saving') return step

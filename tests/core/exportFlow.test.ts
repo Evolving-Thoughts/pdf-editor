@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { exportStep, START, type ExportStep } from '../../src/core/exportFlow'
+import { exportStep, START, working, type ExportStep } from '../../src/core/exportFlow'
 
 const result = { name: 'a.pdf', original: new Uint8Array(10) }
 
@@ -31,4 +31,15 @@ test('while working, nothing else starts and late progress is ignored; a refused
   const prepared: ExportStep = { kind: 'prepared', result, problem: null }
   expect(exportStep(prepared, { type: 'refuse', problem: 'Die Passwörter stimmen nicht überein.' })).toEqual({ ...prepared, problem: 'Die Passwörter stimmen nicht überein.' })
   expect(exportStep(prepared, { type: 'back' })).toEqual(START)
+})
+
+test('a finished download ends in „done“ with the file name; nothing else moves it, and only a download gets there', () => {
+  const saving: ExportStep = { kind: 'saving', from: result, progress: 'PDF wird gespeichert …' }
+  const done = exportStep(saving, { type: 'saved', name: 'a.pdf' })
+  expect(done).toEqual({ kind: 'done', name: 'a.pdf' })
+  for (const event of [{ type: 'prepare' }, { type: 'fail', problem: 'x' }, { type: 'back' }, { type: 'edit' }, { type: 'save', progress: 'y' }] as const)
+    expect(exportStep(done, event)).toBe(done)
+  expect(exportStep(START, { type: 'saved', name: 'a.pdf' })).toBe(START)
+  expect(exportStep({ kind: 'prepared', result, problem: null }, { type: 'saved', name: 'a.pdf' })).toEqual({ kind: 'prepared', result, problem: null })
+  expect(working(done)).toBe(false)
 })

@@ -187,7 +187,7 @@ Kühle, leicht grünstichige Neutraltöne mit einem einzigen Akzent (Folien-Tür
 - **Tinte** (`--ink` #13252b Text und Überschriften, `--ink2` #3d5157 Fließtext und Icons, `--mut` #55686d Nebeninfo).
 
 ### Auf der Seite
-Markierungen über dem weißen PDF-Papier haben eigene `--on-page-*`-Tokens, die im dunklen Schema gleich bleiben (z. B. `--on-page-foil-edge` rgba(15,139,141,.3), `--on-page-foil-tone` rgba(15,139,141,.045) für den leichten Folienton über bearbeiteten Seiten, `--on-page-found` / `--on-page-found-current` für Suchtreffer, `--pin` #0b6f71 für Kommentar-Pins, `--on-page-redact-pending` für das Kreuzmuster).
+Markierungen über dem weißen PDF-Papier haben eigene `--on-page-*`-Tokens, die im dunklen Schema gleich bleiben (z. B. `--on-page-ink` #13252b für die Notiz-Vorschau am Kommentar-Pin, `--on-page-foil-edge` rgba(15,139,141,.3), `--on-page-foil-tone` rgba(15,139,141,.045) für den leichten Folienton über bearbeiteten Seiten, `--on-page-found` / `--on-page-found-current` für Suchtreffer, `--pin` #0b6f71 für Kommentar-Pins, `--on-page-redact-pending` für das Kreuzmuster).
 
 ### Folie über der Seite
 Seiten mit Einträgen auf der Folie tragen ein Folienblatt (`.page[data-foil]::before`, 6 px größer als die Seite): Kante `--foil-sheet-edge` (= `--acc`, auf `--canvas` und `--ground` mindestens 3:1 in beiden Schemata, im Kontrast-Test), darüber der Folienton, oben rechts eine umgeschlagene Ecke (Maske plus Lasche `.foil-grip`). Einzelne Bearbeitungen behalten die feine Kante. Alles nur im Editor, nie im Export.
@@ -223,13 +223,14 @@ Folgt `prefers-color-scheme: dark` und überschreibt nur Tokens (z. B. `--ground
 
 ## Layout
 
-- **Desktop (ab 1280 px):** eine Leiste in einer Zeile – links Dateimenü mit Dateiname (min. 172 px), Mitte Aufgaben-Segment | Text ändern | Mehr | zuletzt benutztes Mehr-Werkzeug (fester Platz, auch leer: ab 1600 px 168 px mit Name, darunter 44 px nur Icon; Werkzeuge mit eigener Leiste – Schwärzen – belegen ihn nicht), rechts Suche, Zoom (−, %, +, Breite), Rückgängig/Wiederholen, Exportieren. Darunter Seitenleiste links (feste Skala), Dokument, Panel „Auf der Folie“ rechts (296 px, einklappbar auf 52 px, ab 1400 px standardmäßig offen, Zustand pro Gerät in localStorage), Fußzeile mit Lokal-Status.
+- **Desktop (ab 1280 px):** eine Leiste in einer Zeile – links Dateimenü mit Dateiname (min. 172 px), Mitte Aufgaben-Segment | Text ändern | Mehr | zuletzt benutztes Mehr-Werkzeug (fester Platz, auch leer: ab 1600 px 168 px mit Name, darunter 44 px nur Icon; Werkzeuge mit eigener Leiste – Schwärzen – belegen ihn nicht), rechts Suche, Zoom (−, %, +, Breite), Rückgängig/Wiederholen, Exportieren. Zwischen 1280 und 1439 px ist „Breite“ ein Icon (Name bleibt „An Breite anpassen“), die Abstände sind enger und der Dateiknopf hat mindestens 196 px (etwa 18 Zeichen); so bleibt in jedem Modus rund 15 px Luft. Darunter Seitenleiste links (feste Skala), Dokument, Panel „Auf der Folie“ rechts (296 px, einklappbar auf 52 px, ab 1400 px standardmäßig offen, Zustand pro Gerät in localStorage), Fußzeile mit Lokal-Status.
 - **Ab 1600 px** stehen die Kürzel als `kbd` neben den Aufgaben (1440–1599 px ohne, damit der Dateiname Platz behält); darunter sind sie ausgeblendet (Name und `aria-keyshortcuts` bleiben).
 - **≤ 1279 px:** Werkzeuge in eigener zweiter Zeile (seit T22.2; der feste Zuletzt-Platz passt darunter nicht mehr in eine Zeile); Menüs öffnen rechtsbündig. **≤ 760 px:** nur Icons in der Leiste.
 - **≤ 900 px Startseite:** eine Spalte (max. 688 px), Ablagefläche vor der Erklärung.
-- **Handy (≤ 640 px):** Kopfzeile 56 px (Menü + Dateiname, Lupe, Exportieren), darunter helle Zeile 48 px (Folie-Zähler, Zoom, Verlauf), feste Tab-Leiste unten 68 px (`--tabbar-h`, plus safe-area) mit fünf Einträgen Ausfüllen · Unterschreiben · Kommentieren · Text ändern · Mehr. Seitenleiste ausgeblendet, Seite beim Öffnen auf Breite eingepasst (390 px → 62 %). Menüs werden Sheets: Dateimenü volle Breite unter der Kopfzeile, „Mehr“, Picker und Folie als Bottom-Sheet über der Tab-Leiste, mit Scrim.
+- **Handy (≤ 640 px):** Kopfzeile 56 px (Menü + Dateiname, Lupe), darunter helle Zeile 48 px (Folie-Zähler, Zoom, Verlauf), feste Tab-Leiste unten 68 px (`--tabbar-h`, plus safe-area) mit fünf Einträgen Ausfüllen · Unterschreiben · Kommentieren · Text ändern · Mehr. Seitenleiste ausgeblendet, Seite beim Öffnen auf Breite eingepasst (390 px → 62 %). Menüs werden Sheets: Dateimenü volle Breite unter der Kopfzeile, „Mehr“, Picker und Folie als Bottom-Sheet über der Tab-Leiste, mit Scrim. „Exportieren“ steht in Daumenreichweite rechts in der Speicherzeile direkt über den Tabs (ausgeblendet, solange ein Sheet oder die Suche offen ist). Die Suche ist ein kompaktes Sheet über den Tabs (Feld und Pfeile in einer Zeile, darunter Trefferzahl, dann „Treffer schwärzen“ nebeneinander); der Treffer wird im freien Teil darüber gezeigt, der Seitenanfang bleibt sichtbar.
 - **Abstände:** 4er-Skala `--space-1` … `--space-6` (4, 8, 12, 16, 24, 32). Trefferflächen mindestens 44 px (Leistenknöpfe, Tabs, Dialogknöpfe, unsichtbare 44×44-Fläche um Kommentar-Pins auf Touch).
-- **Schwebende Leisten** (Zeichnen, Formen) haben eine Ausgangsposition: neben der Seite, wenn Platz ist (kompakt als Spalte bei offenem Panel), sonst unten angedockt (schmaler Arbeitsbereich), sonst oben links; verschoben bleiben sie, „Position zurücksetzen“/Pos1 führt zurück.
+- **Schwebende Leisten** (Zeichnen, Formen) haben eine Ausgangsposition: neben der Seite, wenn Platz ist (kompakt als Spalte bei offenem Panel; dort nur Punkte als Griff, „Leiste ziehen“ bleibt Name und Tooltip), sonst im schmalen Arbeitsbereich angedockt – die Zeichenleiste oben (das untere Seitendrittel ist der Platz zum Unterschreiben, die Seite beginnt darunter), die Formleiste unten –, sonst oben links; verschoben bleiben sie, „Position zurücksetzen“/Pos1 führt zurück.
+- **Element-Leisten** (Textbox-Minileiste, Kommentar-Notiz) halten 8 px Abstand zum Rand des sichtbaren Bereichs; auf Touch sind alle Bedienelemente der Minileiste 44 px groß, die Leiste bricht eher um, als den Bildschirm zu verlassen.
 
 ## Elevation & Depth
 
@@ -307,7 +308,15 @@ Weich, aber nicht verspielt: `--radius-xs` 4 px (kbd, kleine Marken), `--radius-
 - Platz-Fähnchen „Noch etwa N Zeilen Platz · ca. M Zeichen“. Passt nicht: Bernstein-Kasten plus Auswege-Popover (Etwas enger setzen, Absätze darunter nachrücken, Als Textfeld darüberlegen, Kürzer formulieren), auf dem Handy als Sheet. Ergebnis „Geprüft · passt“.
 
 ### Statuszeile
-- Fußzeile mit Geräte-Icon: „Automatisch gespeichert · 10:42 · nur auf diesem Gerät“, „Details“ klappt den Unverschlüsselt-Hinweis auf. Fehler „Nicht gespeichert – …“ in einer `role=alert`-Region mit „Erneut versuchen“.
+- Fußzeile mit Geräte-Icon: „Automatisch gespeichert · 10:42 · nur auf diesem Gerät“, „Details“ klappt den Unverschlüsselt-Hinweis auf. Fehler „Nicht gespeichert – …“ in einer `role=alert`-Region mit „Erneut versuchen“. Sonst nur „Felder hervorheben“ bei Formular-PDFs.
+- **Dateimenü „Entwurf jetzt speichern“** (Strg+S): darunter ein Satz, der es abgrenzt – „Geschieht auch automatisch und bleibt auf diesem Gerät. Die PDF-Datei entsteht erst beim Exportieren.“
+- **„Zeichnung löschen“** steht klein und leise am Ende der Zeichenleiste (Stift, Radierer; Lösch-Hover rot), nicht mehr in der Fußzeile über den Handy-Tabs. Ein Schritt, rückgängig zu machen.
+
+### Kommentare
+- Pin (Nummer, `--pin`) mit der ersten Zeile der Notiz daneben (`.comment-preview`, `--on-page-wash` mit `--on-page-ink`, höchstens 200 px, Ellipse; ab 60 % der Seitenbreite links vom Pin). Die Vorschau gehört zum Pin (gleiche Trefferfläche, für Screenreader trägt der Pin-Name den Text).
+
+### Ende der Reise
+- Nach dem Download bleibt der Export-Dialog offen und wird zum Fertig-Zustand (`ExportStep` `done`): Häkchen in `--wash`, „Fertig – liegt in deinem Download-Ordner.“, „Nichts wurde hochgeladen.“, Dateiname (und „mit Passwort geschützt“), Fokus auf „Schließen“. Die Bestätigung ist eine Status-Region.
 
 ### Bewegung
 - **Tokens:** `--ease` cubic-bezier(.16,1,.3,1) (exponentielles Ausrollen), `--dur-short` .12s (Deckkraft kleiner Hinweise), `--dur` .22s (Farb- und Zustandswechsel, Chevron-Drehung, Banner, Scrim, Panel ein-/ausklappen), `--dur-long` .45s (Folie abheben/auflegen, Folie setzt sich auf der Startseite). Weg: `--foil-lift` 12px −16px (Handy 0 −16px, dort ist neben der Seite kein Platz).

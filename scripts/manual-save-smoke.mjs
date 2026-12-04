@@ -1,4 +1,4 @@
-import { AUTO_SAVE_STATUS, chooseTool, collectErrors, draftEntry, launchBrowser, openDrafts, saveDraft, savedStatus } from './browser-helper.mjs'
+import { AUTO_SAVE_STATUS, chooseTool, collectErrors, draftEntry, launchBrowser, openDrafts, SAVE_DRAFT, SAVING_DRAFT, saveDraft, savedStatus } from './browser-helper.mjs'
 // Real UI + IndexedDB regression: explicit save is durable, includes active text,
 // stays truthful during concurrent edits, handles failure/retry and document switches.
 import assert from 'node:assert/strict'
@@ -115,7 +115,7 @@ try {
   })
   await saveDraft(page)
   await page.getByText('Entwurf wird gespeichert …', { exact: true }).waitFor()
-  assert.equal(await saveEnabled('Speichert …'), false)
+  assert.equal(await saveEnabled(SAVING_DRAFT), false)
   await text.click() // Enter editing through a real focus/click before replacing text.
   await text.fill('Neue Eingabe während der Speicherung')
   await page.waitForTimeout(100)
@@ -157,7 +157,7 @@ try {
   await saveDraft(page)
   await page.locator('.draft-save-status [role="alert"]:not(:empty)').waitFor()
   assert.match(await page.locator('.draft-save-status').textContent(), /nicht gespeichert/)
-  assert.equal(await saveEnabled('Speichern'), true)
+  assert.equal(await saveEnabled(SAVE_DRAFT), true)
   assert.equal((await records())[0].overlays[0].text, 'Neue Eingabe während der Speicherung')
   await page.evaluate(() => {
     window.failWrites = false

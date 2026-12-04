@@ -28,13 +28,14 @@ export function StartPage({
   const list = useRef<HTMLUListElement>(null)
   const dragging = useFileDrag()
   const names = draftNames(drafts)
+  const noDrafts = draftsLoaded && !draftsError && drafts.length === 0
   useEffect(() => { if (focusRecent) recentTitle.current?.focus() }, [focusRecent])
 
   return (
     <main className="start" aria-labelledby="start-title">
       <h1 id="start-title" className="start-title">Deine PDF verlässt dieses Gerät nicht.</h1>
 
-      <section className="start-open" aria-label="PDF öffnen und Entwürfe">
+      <section className="start-open" aria-label="PDF öffnen und Entwürfe" data-empty={noDrafts || undefined}>
         {/* Dropping works anywhere in the app; this area says so and opens the file picker. */}
         <div className="drop" data-dragging={dragging || undefined} onClick={event => { if (event.target === event.currentTarget) onOpenPdf() }}>
           <span className="drop-icon" aria-hidden="true"><Icon name="upload" size={24} /></span>

@@ -103,6 +103,7 @@ try {
   await page.waitForSelector('.textbox textarea')
   assert.equal(await strokes.count(), 0, 'Gelöschte Zeichnung bleibt nach Auto-Save und Reload gelöscht')
   assert.equal(await page.locator('.textbox textarea').inputValue(), 'Text bleibt erhalten')
+  await chooseTool(page, 'Stift')
   assert.ok(await clear.isDisabled())
   console.log('PASS Zeichnung löschen: alle Seiten, Texte/PDF bleiben, ein Undo/Redo, Auto-Save')
 

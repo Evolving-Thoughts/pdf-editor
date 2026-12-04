@@ -1,4 +1,5 @@
 import { chooseTool, collectErrors, confirmRedaction, DOWNLOAD, exportSizeOption, launchBrowser, pdfInput, saveDraft } from './browser-helper.mjs'
+import { finishExport } from './export-smoke-helper.mjs'
 // T12 approved A: real image optimization, preservation and combined encryption.
 import { PDFDocument, PDFRawStream, PDFName, PDFNumber } from 'pdf-lib'
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync } from 'node:fs'
@@ -32,6 +33,7 @@ async function save(action, file) {
   const event = p.waitForEvent('download')
   await btn(action).click()
   await (await event).saveAs(join(out, file))
+  await finishExport(p)
   return new Uint8Array(readFileSync(join(out, file)))
 }
 async function initial() {

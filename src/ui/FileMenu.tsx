@@ -18,6 +18,9 @@ export interface FileMenuItem {
   checked?: boolean
   /** Opens the drafts list in place instead of running an action. */
   drafts?: boolean
+  /** One sentence under the label that tells this entry apart from its neighbours. */
+  detail?: string
+  keys?: { shown: string; aria: string }
 }
 
 export interface DraftsMenuData {
@@ -64,12 +67,14 @@ export function FileMenu({ fileName, pageCount, items, drafts }: {
           {items.map(item => (
             <LockableButton key={item.label} role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
               aria-checked={item.checked} disabled={item.disabled} reason={item.lock ?? null}
+              aria-description={item.detail} aria-keyshortcuts={item.keys?.aria}
               onClick={() => {
                 if (item.drafts) { onMenuOpen(); setOpen('drafts'); return }
                 close(true)
                 item.onSelect()
               }}>
-              <span>{item.label}</span>
+              <span className="file-menu-text">{item.label}{item.detail && <small aria-hidden="true">{item.detail}</small>}</span>
+              {item.keys && <kbd aria-hidden="true">{item.keys.shown}</kbd>}
               {item.checked && <Icon name="check" size={16} />}
             </LockableButton>
           ))}

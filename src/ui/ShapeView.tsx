@@ -14,6 +14,7 @@ import {
   type ShapeChanges,
 } from '../core/shapes'
 import { strokeToSvgPath } from '../core/drawing'
+import { shapeName } from '../core/foil'
 import { RotationIcon } from './ImageView'
 import type { ShapeOverlay } from '../core/model'
 import { arrowStep, arrowTurn, pointerAngle, type GestureStep } from '../core/overlayGesture'
@@ -120,7 +121,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, tool, store, onSele
         className={`shape-overlay${active ? ' selected' : ''}`}
         tabIndex={tool === 'select' ? 0 : -1}
         role="group"
-        aria-label={signature ? 'Unterschrift' : `Form: ${shape.shape}`}
+        aria-label={shapeName(shape.shape)}
         data-shape-id={shape.id}
         style={{
           left: geometry.x * zoom,

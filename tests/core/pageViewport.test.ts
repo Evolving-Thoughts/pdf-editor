@@ -32,3 +32,8 @@ test('a panel over the view moves the point below it, one beside the center does
   expect(scrollToPoint({ x: 0, y: 0 }, view, view, 1, client, box(0, 0, 100, 42)).top).toBe(-75)
   expect(scrollToPoint({ x: 0, y: 0 }, view, view, 1, client, box(70, 0, 30, 42)).top).toBe(-50)
 })
+
+test('a sheet at the bottom of the view (phones) moves the point into the part above it', () => {
+  const client = { width: 100, height: 100 }
+  expect(scrollToPoint({ x: 0, y: 0 }, view, view, 1, client, box(0, 60, 100, 40)).top).toBe(-26)
+})

@@ -82,6 +82,8 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
   }, [selected, comment.id, store])
 
   const size = COMMENT_PIN_SIZE * zoom
+  // The note's first line beside the pin, so a comment reads as a note and not only as a number.
+  const preview = comment.note.trim().split('\n')[0]?.trim() ?? ''
   return (
     <>
       <button
@@ -102,6 +104,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
         onFocus={() => onSelect(comment.id)}
       >
         {number}
+        {!selected && preview && <span className="comment-preview" aria-hidden="true" data-side={position.x > pageSize.width * .6 ? 'left' : undefined} style={{ fontSize: Math.max(12, 11 * zoom) }}>{preview}</span>}
       </button>
       {selected && (
         <FloatingBar anchor={pinRef} barRef={barRef} className="comment-popover" label={`Kommentar ${number}`}>

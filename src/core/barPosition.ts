@@ -14,19 +14,20 @@ export function boundBar(next: BarPosition, space: Size, bar: Size): BarPosition
 }
 
 const GUTTER = 16
-/** Up to this workspace width the bar docks at the bottom, near the phone tab bar. */
+/** Up to this workspace width the bar docks at an edge of the workspace (phones). */
 export const NARROW_WORKSPACE = 640
 
 /**
  * Where a bar starts before anyone moves it: in the free strip beside the page when it fits there,
- * docked at the bottom on narrow screens, otherwise the top corner. `page` is relative to the space.
+ * docked at the bottom (or `top`) on narrow screens, otherwise the top corner. `page` is relative to the space.
  */
-export function homeBar(space: Size, bar: Size, page: { left: number; right: number } | null): BarPosition {
+export type NarrowDock = 'top' | 'bottom'
+export function homeBar(space: Size, bar: Size, page: { left: number; right: number } | null, dock: NarrowDock = 'bottom'): BarPosition {
   const need = bar.width + GUTTER + MARGIN
   let next = BAR_HOME
   if (page && page.left >= need) next = { x: page.left - GUTTER - bar.width, y: GUTTER }
   else if (page && space.width - page.right >= need) next = { x: page.right + GUTTER, y: GUTTER }
-  else if (space.width <= NARROW_WORKSPACE) next = { x: MARGIN, y: space.height - bar.height - MARGIN }
+  else if (space.width <= NARROW_WORKSPACE) next = { x: MARGIN, y: dock === 'top' ? MARGIN : space.height - bar.height - MARGIN }
   return boundBar(next, space, bar)
 }
 
@@ -34,11 +35,11 @@ export function homeBar(space: Size, bar: Size, page: { left: number; right: num
  * Like `homeBar`, for a bar that also has a narrow column form: when the wide bar does not fit beside
  * the page but the column does, the column sits there instead of covering the page.
  */
-export function homeLayout(space: Size, wide: Size, compactWidth: number | null, page: { left: number; right: number } | null): { position: BarPosition; compact: boolean } {
+export function homeLayout(space: Size, wide: Size, compactWidth: number | null, page: { left: number; right: number } | null, dock: NarrowDock = 'bottom'): { position: BarPosition; compact: boolean } {
   const fits = (width: number) => !!page && Math.max(page.left, space.width - page.right) >= width + GUTTER + MARGIN
   if (compactWidth !== null && space.width > NARROW_WORKSPACE && !fits(wide.width) && fits(compactWidth))
-    return { position: homeBar(space, { ...wide, width: compactWidth }, page), compact: true }
-  return { position: homeBar(space, wide, page), compact: false }
+    return { position: homeBar(space, { ...wide, width: compactWidth }, page, dock), compact: true }
+  return { position: homeBar(space, wide, page, dock), compact: false }
 }
 
 /** The grip's keys. Null for any other key. */
@@ -54,6 +55,8 @@ export function barKeyTarget({ key, shiftKey }: { key: string; shiftKey: boolean
 
 export interface Rect { left: number; top: number; right: number; bottom: number }
 const GAP = 6
+/** Never flush with the edge: on phones the page reaches the screen edge. */
+const EDGE_INSET = 8
 
 /**
  * Where an element's own toolbar goes: above the element, below when there is
@@ -66,6 +69,6 @@ export function floatingBarPosition(element: Rect, bar: Size, area: Rect): { lef
   if (top < area.top) top = element.bottom + GAP
   if (top + bar.height > area.bottom) top = area.bottom - bar.height
   top = Math.max(area.top, top)
-  const left = Math.max(area.left, Math.min(element.left, area.right - bar.width))
+  const left = Math.max(area.left + EDGE_INSET, Math.min(element.left, area.right - bar.width - EDGE_INSET))
   return { left, top, hidden }
 }

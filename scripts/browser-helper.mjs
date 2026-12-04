@@ -13,6 +13,9 @@ export const clickExport = page => page.getByRole('button', { name: 'Exportieren
 export const EXPORT_TITLE = 'Änderungen ins PDF schreiben'
 export const exportDialog = page => page.getByRole('dialog', { name: EXPORT_TITLE, exact: true })
 export const DOWNLOAD = /herunterladen$/
+/** T22.6: after the download the same dialog says „Fertig – liegt in deinem Download-Ordner.“ */
+export const EXPORT_DONE = 'Fertig – liegt in deinem Download-Ordner.'
+export const exportDone = page => page.getByRole('dialog', { name: EXPORT_DONE, exact: true })
 /** „Auf der Folie“ (T21.6): opens the panel or sheet if it is closed and returns it. */
 export async function openFoil(page) {
   if (!(await page.locator('#foil-panel').count())) await page.getByRole('button', { name: /^Auf der Folie:/ }).first().click()
@@ -136,7 +139,10 @@ export async function openPicker(page, kind) {
   } else await chooseTool(page, kind)
 }
 
-export const saveDraft = page => fileMenu(page, 'Speichern')
+/** T22.6: „Speichern“ says what it saves, apart from automatic saving and the export. */
+export const SAVE_DRAFT = 'Entwurf jetzt speichern'
+export const SAVING_DRAFT = 'Entwurf wird gespeichert …'
+export const saveDraft = page => fileMenu(page, SAVE_DRAFT)
 export const togglePages = page => fileMenu(page, 'Seiten verwalten')
 export const zoomButton = (page, direction) =>
   topBar(page).getByRole('button', { name: direction === 'in' ? 'Vergrößern' : 'Verkleinern', exact: true })

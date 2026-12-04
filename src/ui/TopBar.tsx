@@ -151,7 +151,7 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: Bar
               <button type="button" className="bar-icon narrow" aria-label="Verkleinern" title="Verkleinern" onClick={doc.zoom.onOut}><Icon name="minus" /></button>
               <output className="zoom-label" aria-live="polite">{Math.round(doc.zoom.value * 100)} %</output>
               <button type="button" className="bar-icon narrow" aria-label="Vergrößern" title="Vergrößern" onClick={doc.zoom.onIn}><Icon name="plus" /></button>
-              <button type="button" className="bar-fit" aria-label="An Breite anpassen" title="An Breite anpassen" onClick={doc.zoom.onFit}>Breite</button>
+              <button type="button" className="bar-fit" aria-label="An Breite anpassen" title="An Breite anpassen" onClick={doc.zoom.onFit}><Icon name="fit-width" size={18} className="bar-fit-icon" /><span className="bar-fit-label">Breite</span></button>
             </div>
           </>}
           <span className="bar-sep" aria-hidden="true" />

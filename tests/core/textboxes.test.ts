@@ -73,8 +73,11 @@ test('the settings bar sits above its element, below when there is no room, and 
   expect(floatingBarPosition({ left: 50, top: 300, right: 150, bottom: 320 }, bar, area)).toEqual({ left: 50, top: 264, hidden: false })
   // Close to the top edge (where the save notice is): below the element instead of underneath the notice.
   expect(floatingBarPosition({ left: 50, top: 110, right: 150, bottom: 130 }, bar, area)).toEqual({ left: 50, top: 136, hidden: false })
-  // Near the right edge: shifted left so all buttons stay reachable.
-  expect(floatingBarPosition({ left: 700, top: 300, right: 760, bottom: 320 }, bar, area).left).toBe(500)
+  // Near the right edge: shifted left so all buttons stay reachable, and never flush with the edge.
+  expect(floatingBarPosition({ left: 700, top: 300, right: 760, bottom: 320 }, bar, area).left).toBe(492)
+  expect(floatingBarPosition({ left: -20, top: 300, right: 60, bottom: 320 }, bar, area).left).toBe(8)
+  // An area narrower than the bar plus both insets: the start stays reachable.
+  expect(floatingBarPosition({ left: 0, top: 300, right: 60, bottom: 320 }, bar, { ...area, right: 310 }).left).toBe(8)
   // Element scrolled out of view: no floating bar over other content.
   expect(floatingBarPosition({ left: 50, top: 20, right: 150, bottom: 40 }, bar, area).hidden).toBe(true)
 })

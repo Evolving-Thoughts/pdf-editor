@@ -7,7 +7,7 @@ export function BarGrip({ label, handlers }: { label: string; handlers: ReturnTy
       <svg width="18" height="22" viewBox="0 0 18 22" fill="currentColor" aria-hidden="true">
         {[5, 11, 17].flatMap((y) => [5, 13].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.7" />))}
       </svg>
-      Leiste ziehen
+      <span className="drawing-grip-label">Leiste ziehen</span>
     </button>
   )
 }

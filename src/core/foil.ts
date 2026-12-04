@@ -42,7 +42,9 @@ const excerpt = (text: string, length = 40) => {
 }
 const quoted = (text: string) => `„${excerpt(text)}“`
 const onPage = (index: number) => `Seite ${index + 1}`
-const SHAPE_NAMES: Record<Exclude<ShapeKind, 'marker' | 'signature'>, string> = { rect: 'Rechteck', ellipse: 'Ellipse', line: 'Linie', arrow: 'Pfeil' }
+const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rechteck', ellipse: 'Ellipse', line: 'Linie', arrow: 'Pfeil', marker: 'Markierung', signature: 'Unterschrift' }
+/** What a shape is called, on the foil and for screen readers. */
+export const shapeName = (kind: ShapeKind) => SHAPE_NAMES[kind]
 /** Strokes closer than this (page points) belong to one signature or drawing. */
 const INK_GAP = 24
 
@@ -105,9 +107,7 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [])
         title: symbol ? `Symbol ${excerpt(overlay.text)}` : `Textfeld ${quoted(overlay.text)}`, detail: onPage(pageIndex) })
     } else if (isShape(overlay) || isImage(overlay)) {
       const at = { x: overlay.x, y: overlay.y + overlay.height }, detail = onPage(pageIndex)
-      if (isSignature(overlay)) items.push({ key: overlay.id, kind: 'signature', pageIndex, at, target, title: 'Unterschrift', detail })
-      else if (isMarker(overlay)) items.push({ key: overlay.id, kind: 'marker', pageIndex, at, target, title: 'Markierung', detail })
-      else if (isShape(overlay)) items.push({ key: overlay.id, kind: 'shape', pageIndex, at, target, title: SHAPE_NAMES[overlay.shape as keyof typeof SHAPE_NAMES] ?? 'Form', detail })
+      if (isShape(overlay)) items.push({ key: overlay.id, kind: isSignature(overlay) ? 'signature' : isMarker(overlay) ? 'marker' : 'shape', pageIndex, at, target, title: shapeName(overlay.shape), detail })
       else if (overlay.name.startsWith(STAMP_NAME_PREFIX))
         items.push({ key: overlay.id, kind: 'stamp', pageIndex, at, target, title: `Stempel ${quoted(overlay.name.slice(STAMP_NAME_PREFIX.length))}`, detail })
       else items.push({ key: overlay.id, kind: 'image', pageIndex, at, target, title: `Bild ${quoted(overlay.name)}`, detail })

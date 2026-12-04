@@ -62,4 +62,6 @@ test('marks on the white page keep their contrast in both schemes', () => {
   const page = new Map([...light, ['white', '#fff']])
   expect(contrast(page, 'white', 'pin', 'white')).toBeGreaterThanOrEqual(4.5)
   expect(contrast(page, 'on-page-acc', 'white', 'white')).toBeGreaterThanOrEqual(3)
+  // The note preview beside a pin (T22.6): dark text on the foil wash, the same in both schemes.
+  for (const tokens of [light, dark]) expect(contrast(new Map([...tokens, ['white', '#fff']]), 'on-page-ink', 'on-page-wash', 'white')).toBeGreaterThanOrEqual(4.5)
 })

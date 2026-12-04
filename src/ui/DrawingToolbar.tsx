@@ -13,6 +13,9 @@ interface DrawingToolbarProps {
   onColor: (color: string) => void
   onWidth: (width: number) => void
   onEraserRadius: (radius: number) => void
+  /** Strokes or markers exist; „Zeichnung löschen“ removes them all in one step. */
+  canClear: boolean
+  onClear: () => void
 }
 
 const COLORS = [
@@ -27,9 +30,10 @@ const COMPACT_WIDTH = 112
 
 /** Context options stay outside the scrolling PDF surface; only the grip moves them. */
 export function DrawingToolbar({
-  workspaceRef, tool, color, width, eraserRadius, onColor, onWidth, onEraserRadius,
+  workspaceRef, tool, color, width, eraserRadius, onColor, onWidth, onEraserRadius, canClear, onClear,
 }: DrawingToolbarProps) {
-  const { barRef, position, compact, grip, reset } = useMovableBar(workspaceRef, COMPACT_WIDTH)
+  // On phones the bar docks at the top: the lower third of a page is where one signs.
+  const { barRef, position, compact, grip, reset } = useMovableBar(workspaceRef, COMPACT_WIDTH, 'top')
   const active = tool === 'pen' || tool === 'eraser'
 
   return (
@@ -88,6 +92,10 @@ export function DrawingToolbar({
           </button>
         </div>
       </div>
+      <button type="button" className="drawing-clear" disabled={!canClear}
+        title="Freihandstriche und Textmarker löschen · Formen, Texte, Bilder und PDF bleiben erhalten" onClick={onClear}>
+        <Icon name="trash" size={16} /><span className="drawing-clear-label">Zeichnung löschen</span>
+      </button>
     </div>
   )
 }

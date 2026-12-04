@@ -185,7 +185,7 @@ try {
   const pr = await page.locator('.page').first().boundingBox()
   await page.mouse.click(pr.x + 420, pr.y + 430)
   await page.waitForSelector('.shape-overlay.selected', { state: 'attached' })
-  assert.equal(await page.locator('.shape-overlay.selected').getAttribute('aria-label'), 'Form: line')
+  assert.equal(await page.locator('.shape-overlay.selected').getAttribute('aria-label'), 'Linie')
   await drag(page, page.getByRole('button', { name: 'Form-Endpunkt: Ende', exact: true }), -20, 30)
   assert.equal(Math.round((await geometry(page)).h), 30)
   await draw(page, 'Pfeil', [360, 500], [500, 560])

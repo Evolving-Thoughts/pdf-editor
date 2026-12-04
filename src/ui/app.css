@@ -186,6 +186,9 @@
 .toolbar .menu-popover button:hover:not(:disabled, [aria-disabled="true"]) { background: var(--wash); }
 .toolbar .menu-popover button:is(:disabled, [aria-disabled="true"]) { opacity: .42; cursor: default; }
 .menu-popover .menu-label, .file-menu-popover button > span { flex: 1; }
+/* „Entwurf jetzt speichern“ says how it differs from automatic saving and the export. */
+.file-menu-text { display: grid; gap: 2px; padding-block: 7px; }
+.file-menu-text small { max-width: 34ch; color: var(--mut); font-size: var(--text-xs); line-height: 1.4; white-space: normal; }
 .menu-popover .icon { color: var(--ink2); flex-shrink: 0; }
 .toolbar .menu-popover kbd { min-width: 22px; padding: 1px 5px; border: 1px solid var(--line); border-radius: var(--radius-xs); color: var(--mut); font-size: 12px; text-align: center; }
 @media (hover: none) and (pointer: coarse) { .toolbar .menu-popover kbd { display: none; } }
@@ -458,7 +461,15 @@
 .drawing-toolbar[data-compact] .drawing-widths,
 .drawing-toolbar[data-compact] .drawing-eraser-sizes,
 .drawing-toolbar[data-compact] .drawing-line-controls { flex-wrap: wrap; justify-content: center; }
-.drawing-toolbar[data-compact] .drawing-grip { padding: 0 8px; }
+.drawing-toolbar[data-compact] .drawing-grip { justify-content: center; padding: 0 8px; }
+.drawing-toolbar .drawing-grip { white-space: nowrap; }
+/* The column is too narrow for the words; the name and the tooltip still say what the dots do. */
+.drawing-toolbar[data-compact] :is(.drawing-grip-label, .drawing-clear-label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Quiet and at the end of the bar: it removes every stroke at once (one undo step brings them back). */
+.drawing-toolbar .drawing-clear { align-self: stretch; justify-content: flex-start; gap: 6px; margin: 0 8px 8px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink2); font-size: 13px; white-space: nowrap; }
+.drawing-toolbar .drawing-clear:hover:not(:disabled) { background: var(--red-wash); color: var(--red); }
+.drawing-toolbar .drawing-clear:disabled { opacity: .45; cursor: default; }
+.drawing-toolbar[data-compact] .drawing-clear { justify-content: center; margin: 0 6px 6px; }
 
 .drawing-footer {
   display: flex;
@@ -495,6 +506,17 @@
   .toolbar .bar-task { padding: 0 9px; }
   .toolbar .export-button .icon { display: none; }
   .toolbar :is(.symbol-picker, .stamp-picker) .bar-chevron { display: none; }
+}
+/* 1280–1439: one row with room to spare (T22.6) – the file name keeps about 18 characters in every mode. */
+.bar-fit-icon { display: none; }
+@media (min-width: 1280px) and (max-width: 1439px) {
+  .toolbar { padding-inline: 10px; }
+  .toolbar .bar-file { min-width: 196px; }
+  .bar-tasks { gap: var(--space-1); }
+  .toolbar .bar-fit { width: 40px; padding: 0; }
+  .toolbar .bar-fit .bar-fit-icon { display: block; }
+  .toolbar .bar-fit .bar-fit-label { display: none; }
+  .toolbar .export-button { margin-left: var(--space-1); padding: 0 12px; }
 }
 @media (max-width: 1279px) {
   .toolbar { flex-wrap: wrap; row-gap: 0; padding-block: 6px; }
@@ -603,7 +625,12 @@
   .drawing-footer { padding: 4px 0; gap: 8px; }
   .drawing-footer button { font-size: 12px; padding: 6px 8px; }
   .pages { align-items: flex-start; padding: 24px 8px 12px; }
-  .workspace:has(> .drawing-toolbar:not([hidden])) .pages { padding-bottom: 200px; }
+  /* The drawing bar docks at the top (the lower third is where one signs): the page starts below it. */
+  .workspace:has(> .drawing-toolbar:not([hidden], [data-compact])) .pages { padding-top: 172px; }
+  .drawing-toolbar:not([data-compact]) { flex-direction: row; flex-wrap: wrap; width: calc(100% - 16px); }
+  .drawing-toolbar:not([data-compact]) .drawing-grip { flex: 1 1 0; min-width: 0; border-radius: 7px 0 0 0; }
+  .drawing-toolbar:not([data-compact]) .drawing-clear { order: 1; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--border); border-radius: 0 7px 0 0; background: color-mix(in srgb, var(--text-h) 4%, var(--bg)); }
+  .drawing-toolbar:not([data-compact]) .drawing-options { order: 2; flex: 1 0 100%; width: auto; }
   .workspace:has(> .shape-toolbar) .pages { padding-bottom: 60svh; }
   .page { align-self: flex-start; }
 }
@@ -829,6 +856,9 @@
   box-shadow: var(--shadow-1);
 }
 .comment-pin.selected { outline: 2px solid var(--pin); outline-offset: 2px; }
+/* The note's first line beside its pin (T22.6); near the right edge it hangs to the left. */
+.comment-preview { position: absolute; top: 0; left: calc(100% + 4px); max-width: min(200px, 45vw); overflow: hidden; padding: 2px 8px; border: 1px solid var(--on-page-edge); border-radius: 2px 6px 6px 6px; background: var(--on-page-wash); box-shadow: var(--shadow-1); color: var(--on-page-ink); font-weight: 500; line-height: 1.4; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.comment-preview[data-side="left"] { left: auto; right: calc(100% + 4px); border-radius: 6px 2px 6px 6px; }
 /* Touch: the pin stays small on the page, its target grows to 44 px. */
 @media (pointer: coarse), (max-width: 640px) {
   .comment-pin::before { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
@@ -869,6 +899,11 @@
 .minibar .style-toggle[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--accent-bg);
+}
+/* Touch: every control of the text bar is a 44 px target (T22.6); the bar wraps rather than leaving the screen. */
+@media (pointer: coarse) {
+  .minibar { flex-wrap: wrap; max-width: calc(100vw - 16px); box-sizing: border-box; gap: 4px; padding: 4px; }
+  .minibar :is(select, button), .font-size-popover :is(input, button) { min-height: 44px; min-width: 44px; }
 }
 
 .font-size-picker {
@@ -1423,8 +1458,8 @@
 .search-controls button:disabled { opacity: .4; cursor: default; }
 .search-window :focus-visible, .password-dialog :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 640px) {
-  /* Leave room above the first page so its first match cannot hide behind the panel. */
-  .workspace:has(.search-window) .pages { padding-top: 180px; }
+  /* The search sheet sits at the bottom: room below the last page, so its last match can scroll above the sheet. */
+  .workspace:has(.search-window) .pages { padding-bottom: 200px; }
 }
 
 /* T12 / chosen A: a single export dialog, both optional switches default off. */
@@ -1667,6 +1702,11 @@
 .demo ins { padding: 0 2px; border-radius: 2px; background: var(--on-page-wash); box-shadow: 0 0 0 1px var(--on-page-edge); text-decoration: none; }
 
 .start-open { grid-area: open; padding: 48px 44px 40px; border-left: 1px solid var(--line); background: var(--paper); }
+/* Without drafts the column is not left half empty: the drop area takes the room (T22.6). */
+@media (min-width: 901px) {
+  .start-open[data-empty] { display: flex; flex-direction: column; }
+  .start-open[data-empty] > .drop { flex: 1 1 auto; height: auto; min-height: 280px; max-height: 620px; }
+}
 .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 280px; padding: var(--space-4); box-sizing: border-box; border: 1.5px dashed color-mix(in srgb, var(--acc) 70%, transparent); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--wash) 55%, transparent); text-align: center; cursor: pointer; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
 .drop:hover, .drop[data-dragging] { border-color: var(--acc); background: var(--wash); }
 .drop[data-dragging] { border-style: solid; }
@@ -1937,6 +1977,16 @@
 .export-dialog .export-lock:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .export-lock-icon { flex: none; color: var(--ink2); }
 .export-dialog .export-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+/* The end of the journey: where the file went, and that it never left the device. */
+.export-done { display: grid; justify-items: start; }
+.export-done-mark { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 16px; border-radius: 50%; background: var(--wash); box-shadow: inset 0 0 0 1px var(--edge); color: var(--acc-ink); animation: export-done-in var(--dur-long) var(--ease); }
+.export-done h2 { margin: 0; text-wrap: balance; }
+.export-done-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin: 16px 0 0; color: var(--mut); overflow-wrap: anywhere; }
+.export-done-file .icon { flex: none; }
+.export-dialog .export-done .password-actions { position: static; width: 100%; margin: 20px 0 0; padding: 0; }
+@keyframes export-done-in { from { opacity: 0; transform: scale(.8); } }
+@media (prefers-reduced-motion: reduce) { .export-done-mark { animation-name: export-done-fade; } }
+@keyframes export-done-fade { from { opacity: 0; } }
 
 /* T21.7: Text ändern – Platz, Auswege, Vorschau, gesperrte Seite. */
 .source-flag { position:absolute; z-index:4; display:flex; align-items:center; gap:7px; min-height:30px; max-width:300px; margin:0; padding:5px 10px; background:var(--paper); border-radius:8px; font-size:12.5px; font-weight:500; line-height:1.35; color:var(--ink2); box-shadow:0 0 0 1px var(--line), var(--shadow-1); pointer-events:none; }
@@ -1997,6 +2047,30 @@
   }
 }
 @keyframes scrim-in { from { opacity: 0; } }
+
+/* T22.6 phone: „Exportieren“ within thumb reach, at the right of the save line just above the tabs;
+   the search is a compact sheet there too, so the start of the page stays visible. */
+@media (max-width: 640px) {
+  .toolbar .export-button { position: fixed; right: 8px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 6px); margin: 0; }
+  .app:has(.toolbar .export-button) .app-footer { min-height: 56px; padding-right: 128px; }
+  .app:has(.toolbar :is(.more-menu-popover, .symbol-popover, .file-menu-popover, .drafts-menu), .editor-body > .foil-panel:not([data-collapsed]), .search-window) .toolbar .export-button { visibility: hidden; }
+
+  .search-window {
+    position: fixed; top: auto; left: 0; right: 0; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); z-index: 29;
+    display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 44px); align-items: center; gap: 2px 4px;
+    width: auto; max-width: none; padding: 8px 8px 6px; border-width: 1px 0 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    box-shadow: var(--shadow-dialog);
+  }
+  .search-query { grid-row: 1; grid-column: 1; }
+  .search-query input { min-height: 44px; padding: 8px 10px; }
+  .search-controls { display: contents; }
+  .search-controls button { grid-row: 1; }
+  .search-controls span[role="status"] { grid-row: 2; grid-column: 1 / -1; justify-self: start; padding-left: 2px; }
+  .search-window small { grid-row: 2; grid-column: 1 / -1; justify-self: end; color: var(--mut); }
+  .search-redact { grid-column: 1 / -1; flex-wrap: wrap; margin: 4px 0 2px; padding-top: 6px; }
+  .search-redact button { flex: 1 1 0; min-width: 0; padding: 4px 8px; font-size: 13px; line-height: 1.25; }
+  .search-done { grid-column: 1 / -1; margin: 0; }
+}
 
 /* T22.5 Unterschreiben: a small menu for the remembered signature, and the signature pad. */
 .sign-menu { position: relative; display: flex; }
