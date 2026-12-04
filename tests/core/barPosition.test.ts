@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { BAR_HOME, barKeyTarget, boundBar, homeBar } from '../../src/core/barPosition'
+import { BAR_HOME, barKeyTarget, boundBar, homeBar, homeLayout } from '../../src/core/barPosition'
 
 const space = { width: 500, height: 400 }, bar = { width: 100, height: 50 }
 
@@ -28,4 +28,13 @@ test('until moved the bar starts beside the page, docks at the bottom on phones,
   expect(homeBar({ width: 616, height: 700 }, { width: 260, height: 160 }, { left: 16, right: 600 })).toEqual({ x: 8, y: 532 })
   expect(homeBar({ width: 900, height: 700 }, { width: 400, height: 160 }, { left: 150, right: 750 })).toEqual(BAR_HOME)
   expect(homeBar({ width: 900, height: 700 }, { width: 400, height: 160 }, null)).toEqual(BAR_HOME)
+})
+
+test('too wide for the strip beside the page: a narrow column there instead of over the page', () => {
+  const space = { width: 992, height: 800 }, page = { left: 190, right: 802 }
+  expect(homeLayout(space, { width: 254, height: 160 }, 120, page)).toEqual({ position: { x: 54, y: 16 }, compact: true })
+  expect(homeLayout(space, { width: 150, height: 160 }, 120, page)).toEqual({ position: { x: 24, y: 16 }, compact: false })
+  expect(homeLayout(space, { width: 254, height: 160 }, null, page)).toEqual({ position: BAR_HOME, compact: false })
+  expect(homeLayout(space, { width: 254, height: 160 }, 120, { left: 60, right: 932 })).toEqual({ position: BAR_HOME, compact: false })
+  expect(homeLayout({ width: 600, height: 700 }, { width: 254, height: 160 }, 120, { left: 150, right: 450 }).compact).toBe(false)
 })

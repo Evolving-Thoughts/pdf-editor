@@ -101,7 +101,7 @@ function FontSizePicker({ value, onCommit }: FontSizePickerProps) {
     <span className="font-size-picker" ref={wrapRef}>
       <button
         type="button"
-        aria-label="Schriftgröße"
+        aria-label={`Schriftgröße ${value} pt`}
         aria-expanded={open}
         onClick={() => {
           if (open) close(true)
@@ -111,7 +111,7 @@ function FontSizePicker({ value, onCommit }: FontSizePickerProps) {
           }
         }}
       >
-        {value}&nbsp;▾
+        {value}<Icon name="chevron-down" size={14} />
       </button>
       {open && (
         <span className="font-size-popover">
@@ -462,7 +462,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
             onPointerDown={(event) => beginGesture(event, false)}
             {...drag.pointer}
           >
-            ✥
+            <Icon name="move" size={16} />
           </button>
           <button
             type="button"

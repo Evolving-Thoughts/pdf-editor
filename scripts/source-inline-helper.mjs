@@ -10,7 +10,7 @@ export async function openInline(page, which = 0, at = { x: 0.5, line: 0 }) {
   const lines = await block.locator('.source-run-hit').evaluateAll((els) => [...new Set(els.map((e) => Math.round(e.getBoundingClientRect().top)))].length)
   const lineHeight = box.height / Math.max(1, lines)
   await page.mouse.click(box.x + box.width * at.x, box.y + lineHeight * (at.line + 0.55))
-  await page.locator('.source-inline').waitFor()
+  await page.locator('.source-inline:not(.source-inline-passive)').waitFor()
   await inlineInput(page).waitFor({ state: 'attached' })
 }
 export async function caret(page) {

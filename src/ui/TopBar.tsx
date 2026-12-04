@@ -65,7 +65,7 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: Bar
   const taskButton = (id: BarCommand, outlined = false) => {
     const item = barItem(id)
     return (
-      <LockableButton key={id} className={`bar-task${outlined ? ' outlined' : ''}`} aria-pressed={active === id}
+      <LockableButton key={id} data-command={id} className={`bar-task${outlined ? ' outlined' : ''}`} aria-pressed={active === id}
         aria-keyshortcuts={item.key} title={`${item.hint} (${item.key})`} reason={commandLock(id)} onClick={() => onCommand(id)}>
         <Icon name={item.icon} /><span className="bar-label">{item.label}</span><kbd aria-hidden="true">{item.key}</kbd>
       </LockableButton>
@@ -80,7 +80,7 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: Bar
     const item = barItem(recent)
     const toggles = recent !== 'image' && recent !== 'ocr'
     return (
-      <LockableButton className="bar-task bar-recent" aria-pressed={toggles ? active === recent : undefined}
+      <LockableButton data-command={recent} className="bar-task bar-recent" aria-pressed={toggles ? active === recent : undefined}
         aria-keyshortcuts={item.key} title={`${item.label} (${item.key}) · zuletzt aus „Mehr“`} reason={commandLock(recent)}
         onClick={() => onCommand(recent)}>
         <Icon name={item.icon} /><span className="bar-label">{item.label}</span>

@@ -22,16 +22,19 @@ const COLORS = [
   { value: '#c72b32', label: 'Rot' },
 ]
 
+/** Width of the column form beside a page with a narrow free strip (see app.css). */
+const COMPACT_WIDTH = 112
+
 /** Context options stay outside the scrolling PDF surface; only the grip moves them. */
 export function DrawingToolbar({
   workspaceRef, tool, color, width, eraserRadius, onColor, onWidth, onEraserRadius,
 }: DrawingToolbarProps) {
-  const { barRef, position, grip, reset } = useMovableBar(workspaceRef)
+  const { barRef, position, compact, grip, reset } = useMovableBar(workspaceRef, COMPACT_WIDTH)
   const active = tool === 'pen' || tool === 'eraser'
 
   return (
     <div ref={barRef} className="drawing-toolbar" role="group" aria-label="Zeichenoptionen"
-      hidden={!active} style={{ left: position.x, top: position.y }}>
+      hidden={!active} data-compact={compact || undefined} style={{ left: position.x, top: position.y }}>
       <BarGrip label="Kontextleiste verschieben" handlers={grip} />
       <div className="drawing-options">
         <span className="drawing-label">{tool === 'pen' ? 'Stift:' : 'Radierer'}</span>

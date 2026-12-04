@@ -1,4 +1,4 @@
-import { chooseTool, clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, pdfInput, returnToSelection, zoomButton } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, pdfInput, returnToSelection, zoomButton, fontSizeButton } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Compare actual editor glyph pixels against exported PDF.js pixels after arrow nudges.
 import assert from 'node:assert/strict'
@@ -123,7 +123,7 @@ async function runCase(page, test) {
   await page.locator('.textbox textarea').fill(test.text ?? 'HgE Korrektur')
   await page.locator('.textbox textarea').press('Escape')
   if (test.size) {
-    await page.getByRole('button', { name: 'Schriftgröße', exact: true }).click()
+    await fontSizeButton(page).click()
     const picker = page.getByRole('textbox', { name: 'Schriftgröße eingeben', exact: true })
     await picker.fill(String(test.size))
     await picker.press('Enter')

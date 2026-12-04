@@ -3,7 +3,7 @@
 import { PDFDocument, PDFName } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { chooseTool, clickExport, collectErrors, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection, topBar } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection, topBar, fontSizeButton } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 
 const browser = await launchBrowser()
@@ -41,12 +41,12 @@ try {
   // 4. Settings carry over: bold + Times + 24 for the next box in this document.
   await bar().getByRole('combobox', { name: 'Schriftart' }).selectOption('times')
   await bar().getByRole('button', { name: 'Fett' }).click()
-  await bar().getByRole('button', { name: 'Schriftgröße', exact: true }).click()
+  await fontSizeButton(bar()).click()
   await bar().locator('.font-size-popover button', { hasText: /^24$/ }).dispatchEvent('pointerdown')
   await page0().click({ position: { x: 300, y: 400 } })
   assert.equal(await bar().getByRole('combobox', { name: 'Schriftart' }).inputValue(), 'times', 'Next box uses the last font')
   assert.equal(await bar().getByRole('button', { name: 'Fett' }).getAttribute('aria-pressed'), 'true', 'Next box is bold')
-  assert.match(await bar().getByRole('button', { name: 'Schriftgröße', exact: true }).innerText(), /^24/, 'Next box uses the last size')
+  assert.match(await fontSizeButton(bar()).innerText(), /^24/, 'Next box uses the last size')
   await p.keyboard.type('Zweite')
 
   // 2. Strg+C / Strg+V copies the selected box (also straight from typing, without a text selection).

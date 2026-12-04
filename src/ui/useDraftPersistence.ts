@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DocumentSession } from '../core/documentSession'
 import type { EditorStore } from '../core/editorStore'
 import { DraftSaver } from '../core/persistence/draftSaver'
+import { autoSaveStep, NO_AUTO_SAVE, type AutoSave, type AutoSaveEvent } from '../core/persistence/autoSave'
 import {
   draftSizeBytes,
   listDrafts,
@@ -35,6 +36,12 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
   /** The first list from the database has arrived (or failed), so an empty list really is empty. */
   const [draftsLoaded, setDraftsLoaded] = useState(false)
   const [manualSave, setManualSave] = useState<ManualSave | null>(null)
+  const [autoSave, setAutoSave] = useState<AutoSave>(NO_AUTO_SAVE)
+  const autoSaveRef = useRef(autoSave)
+  const autoSaveDispatch = useCallback((event: AutoSaveEvent) => {
+    autoSaveRef.current = autoSaveStep(autoSaveRef.current, event)
+    setAutoSave(autoSaveRef.current)
+  }, [])
   const manualSaveRequestRef = useRef<object | null>(null)
   const inputEpochRef = useRef(0)
   const [saver] = useState(() => new DraftSaver(openDraftDb, () => store.state, () => session.draft))
@@ -54,9 +61,10 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
   /** Saves still waiting for the current draft will not happen anymore. */
   const pauseSaving = useCallback(() => {
     saver.pause()
+    autoSaveDispatch({ type: 'reset' })
     setManualSave(null)
     manualSaveRequestRef.current = null
-  }, [saver])
+  }, [autoSaveDispatch, saver])
 
   const forgetDraft = useCallback((id: string) => {
     setDrafts((current) => current.filter((item) => item.id !== id))
@@ -70,13 +78,21 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
   }, [])
 
   const persistActiveDraft = useCallback(async () => {
-    const record = await saver.save()
+    const draftId = session.draft?.id
+    let record: DraftRecord | null
+    try {
+      record = await saver.save()
+    } catch (problem) {
+      if (draftId) autoSaveDispatch({ type: 'failed', draftId })
+      throw problem
+    }
     if (record) {
       rememberDraft(record)
       setDraftsError(null)
+      autoSaveDispatch({ type: 'saved', draftId: record.id })
     }
     return record
-  }, [rememberDraft, saver])
+  }, [autoSaveDispatch, rememberDraft, saver, session])
 
   const onManualSave = useCallback(async () => {
     const draft = session.draft
@@ -147,7 +163,7 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
   }, [persistActiveDraft, reportDraftProblem, saver, session, store])
 
   return {
-    drafts, draftsError, draftsLoaded, manualSave, saver, forgetDraft, noteInput,
+    drafts, draftsError, draftsLoaded, manualSave, autoSave, saver, forgetDraft, noteInput,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave, onDraftsMenuOpen,
   }
 }

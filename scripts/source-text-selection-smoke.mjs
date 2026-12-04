@@ -1,5 +1,5 @@
 // Direct native mouse selection must bind to proved source characters, not search text.
-import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput, topBar } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput, topBar, sourcePageButton } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -25,7 +25,7 @@ const page=await browser.newPage({viewport:{width:1440,height:1000},acceptDownlo
 const errors=[];collectErrors(page, errors)
 const editor=()=>page.locator('.source-inline')
 const marked=async()=>{const [x,y]=await caret(page);return (await inlineInput(page).inputValue()).slice(x,y)}
-const ready=()=>page.locator('.source-selection-layer[data-analysis-state="ready"]').waitFor()
+const ready=()=>page.locator('.source-page-stage:not(.source-page-loading) .source-selection-layer[data-analysis-state="ready"]').waitFor()
 async function drag(run,from,to){
  const a=await run.locator('span').nth(from).boundingBox(),b=await run.locator('span').nth(to-1).boundingBox()
  assert.ok(a&&b)
@@ -72,7 +72,7 @@ try{
  assert.equal(await inlineInput(page).inputValue(),'Hallo Erde Grüße München.','a checked paragraph opens again')
  await drag(next,0,9);await editor().waitFor()
  assert.equal(await marked(),'Following','zoom and cropped-origin mapping remain accurate')
- await page.getByRole('button',{name:'Seite 2 anzeigen',exact:true}).click();await ready()
+ await sourcePageButton(page, 2).click();await ready()
  assert.equal(await editor().count(),0,'page change resets selection')
  const unproved=page.getByRole('button',{name:/Unterstützung nicht nachgewiesen: Skewed/})
  await unproved.click()
@@ -87,7 +87,7 @@ try{
  await page.screenshot({path:artifacts+'/selection-mobile.png',fullPage:true})
  // A page switch leaves the paragraph: its change is checked and taken over too.
  await page.keyboard.insertText(' Now')
- await page.setViewportSize({width:1440,height:1000});await page.getByRole('button',{name:'Seite 1 anzeigen',exact:true}).click()
+ await page.setViewportSize({width:1440,height:1000});await sourcePageButton(page, 1).click()
  await checked(page)
  assert.equal(await drafts(),0,'the page 2 change is in the PDF')
  assert.equal(await topBar(page).getByRole('button',{name:'Text ändern',exact:true}).getAttribute('aria-pressed'),'true','the pressed bar button leads back to the normal view')

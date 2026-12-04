@@ -131,6 +131,23 @@ try {
   await saveDraft(page)
   await savedStatus(page).waitFor()
   assert.equal((await records())[0].overlays[0].text, 'Neue Eingabe während der Speicherung')
+  // A failed automatic save is said once in the footer instead of the old time; the next save recovers.
+  const alert = page.locator('.draft-save-status [role="alert"]')
+  await page.evaluate(() => { window.failWrites = true })
+  await text.fill('Automatisch nicht gespeichert'); await text.evaluate((field) => field.blur())
+  await alert.filter({ hasText: /^Nicht gespeichert – / }).waitFor()
+  assert.doesNotMatch(await page.locator('.draft-save-status').textContent(), /Automatisch gespeichert/)
+  await page.evaluate(() => {
+    window.alertChanges = 0
+    new MutationObserver(() => { window.alertChanges++ }).observe(document.querySelector('.draft-save-status [role="alert"]'), { childList: true, subtree: true, characterData: true })
+  })
+  await text.fill('Wieder nicht gespeichert'); await text.evaluate((field) => field.blur())
+  await page.waitForTimeout(900)
+  assert.equal(await page.evaluate(() => window.alertChanges), 0, 'a repeated failure is not announced again')
+  await page.evaluate(() => { window.failWrites = false })
+  await text.fill('Neue Eingabe während der Speicherung'); await text.evaluate((field) => field.blur())
+  await page.locator('.draft-save-status').filter({ hasText: /^Wieder gespeichert · [^·]+ · nur auf diesem Gerät$/ }).waitFor()
+  assert.equal(await alert.textContent(), '')
   // Quota/private-storage failures must never produce a success confirmation.
   await page.evaluate(() => {
     window.failWrites = true
@@ -138,7 +155,7 @@ try {
   await text.click() // Enter editing through a real focus/click before replacing text.
   await text.fill('Nach einem Fehler erneut speichern')
   await saveDraft(page)
-  await page.locator('.draft-save-status[role="alert"]').waitFor()
+  await page.locator('.draft-save-status [role="alert"]:not(:empty)').waitFor()
   assert.match(await page.locator('.draft-save-status').textContent(), /nicht gespeichert/)
   assert.equal(await saveEnabled('Speichern'), true)
   assert.equal((await records())[0].overlays[0].text, 'Neue Eingabe während der Speicherung')

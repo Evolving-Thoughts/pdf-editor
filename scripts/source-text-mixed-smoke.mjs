@@ -1,6 +1,6 @@
 // Optional local real fixture: SOURCE_TEXT_PDF, SOURCE_TEXT_FIND and
 // SOURCE_TEXT_REPLACE. No supplied document or extracted fonts enter the repo.
-import { chooseTool, clickExport, collectErrors, launchBrowser } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, sourcePageButton } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -63,7 +63,7 @@ try {
     .first()
     .waitFor()
   await chooseTool(page, 'Text ändern')
-  if (index) await page.getByRole('button', { name: `Seite ${index + 1} anzeigen`, exact: true }).click()
+  if (index) await sourcePageButton(page, index + 1).click()
   await page.locator('.source-run-hit').first().waitFor()
   const target = page.locator('.source-run-hit').filter({ hasText: find }).first()
   assert.equal(await target.count(), 1, 'source typo can be selected directly')

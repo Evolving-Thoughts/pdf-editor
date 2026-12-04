@@ -53,6 +53,7 @@ try {
   assert.equal(await p.locator('.textbox').count(), 3, 'Cross-page empty cleanup preserves nonempty textboxes')
   await p.keyboard.press('Escape')
   assert.equal(await p.locator('.textbox').count(), 2, 'Escape still cleans up the selected empty box')
+  // On phones the page fits the width (T21.9), so it is about 500 px tall here.
   await p.setViewportSize({ width: 390, height: 844 })
   await chooseTool(p, 'Ausfüllen')
   await p.locator('.pages .page').first().tap({ position: { x: 80, y: 320 } })
@@ -62,7 +63,7 @@ try {
   assert.equal(await box.locator('textarea').inputValue(), 'Mobil')
   await p.locator('.pages .page').first().tap({ position: { x: 80, y: 420 } })
   await activeBox()
-  await p.locator('.pages .page').first().tap({ position: { x: 80, y: 620 } })
+  await p.locator('.pages .page').first().tap({ position: { x: 80, y: 460 } })
   await activeBox()
   assert.deepEqual(errors, [])
   console.log('PASS repeated text creation, empty cleanup and cross-page focus keep the minibar; font selection returns typing focus/caret for empty and existing text; keyboard selection, Caveat and Escape work.')

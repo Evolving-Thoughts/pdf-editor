@@ -58,13 +58,18 @@ export async function returnToSelection(page) {
 /* T21.5: without a document the drafts are listed on the start page („Zuletzt bearbeitet“), with one in the file menu. */
 const draftLists = page => page.locator('.drafts-menu, .start .recent')
 /** The drafts list entry for a file, not the file button that carries the same name. */
-export const draftEntry = (page, name) => draftLists(page).getByRole('button', { name })
+// The start page lists buttons; the file menu's list follows the menu pattern (T21.9).
+const listItem = (page, name) => draftLists(page).getByRole('button', { name }).or(draftLists(page).getByRole('menuitem', { name }))
+export const draftEntry = (page, name) => listItem(page, name)
 /** The open buttons of all listed drafts, wherever the list is shown. */
 export const draftRows = page => draftLists(page).locator('.draft-open')
 /** The delete button of a draft; names of drafts sharing a file name end in „(2)“, „(3)“ … */
 export const draftDeleteButton = (page, fileName) =>
-  draftLists(page).getByRole('button', { name: new RegExp(`^Entwurf „${fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(\\d+\\))?“ löschen$`) })
+  listItem(page, new RegExp(`^Entwurf „${fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(\\d+\\))?“ löschen$`))
 /* T21.7 Text ändern: a paragraph is checked when it is left; open changes are asked about on finishing. */
+/** T21.9: names start with their visible text. */
+export const fontSizeButton = scope => scope.getByRole('button', { name: /^Schriftgröße \d/ })
+export const sourcePageButton = (page, n) => page.locator('.source-pages').getByRole('button', { name: new RegExp(`^Seite ${n} · `) })
 export const SOURCE_CHECKED = /^Geprüft · passt/
 export const sourceStatus = page => page.locator('.source-correction .source-status')
 export const finishSourceButton = page => page.getByRole('button', { name: 'Text ändern beenden', exact: true })

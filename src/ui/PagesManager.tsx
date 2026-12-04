@@ -423,20 +423,22 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
             <button
               disabled={!selection.length || locked}
               aria-label={`${pageCount(selection.length)} gegen den Uhrzeigersinn drehen`}
+              title="90° gegen den Uhrzeigersinn"
               onClick={() =>
                 run(() => store.dispatch(rotatePages(store.state, selection, false)), `${pageCount(selection.length)} um 90° gedreht.`)
               }
             >
-              <RotateIcon clockwise={false} /> 90° drehen
+              <RotateIcon clockwise={false} /> Drehen
             </button>
             <button
               disabled={!selection.length || locked}
               aria-label={`${pageCount(selection.length)} im Uhrzeigersinn drehen`}
+              title="90° im Uhrzeigersinn"
               onClick={() =>
                 run(() => store.dispatch(rotatePages(store.state, selection, true)), `${pageCount(selection.length)} um 90° gedreht.`)
               }
             >
-              <RotateIcon clockwise /> 90° drehen
+              <RotateIcon clockwise /> Drehen
             </button>
             <button
               disabled={selection.length !== 1 || locked}
@@ -528,8 +530,8 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                 <span>
                   {i + 1} · {p.name}
                   <small>
-                    {a4Open ? 'Bisher: ' : ''}{(pageSize(p).width / MM).toFixed(0)} × {(pageSize(p).height / MM).toFixed(0)} mm ·{' '}
-                    {p.rotation}°
+                    {a4Open ? 'Bisher: ' : ''}{(pageSize(p).width / MM).toFixed(0)} × {(pageSize(p).height / MM).toFixed(0)} mm
+                    {p.rotation ? ` · gedreht ${p.rotation}°` : ''}
                   </small>
                 </span>
               </button>

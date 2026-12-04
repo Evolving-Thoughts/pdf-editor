@@ -1,0 +1,27 @@
+// Outcome of the automatic save of the open draft (framework-free, ADR-004).
+// Only the outcome is kept; the time of the last success comes from the stored draft.
+
+export type AutoSave =
+  | { kind: 'idle' }
+  /** The last write worked; `recovered` once right after a failure. */
+  | { kind: 'saved'; draftId: string; recovered: boolean }
+  /** The last automatic write failed; the next change tries again. */
+  | { kind: 'failed'; draftId: string }
+
+export type AutoSaveEvent = { type: 'saved'; draftId: string } | { type: 'failed'; draftId: string } | { type: 'reset' }
+
+export const NO_AUTO_SAVE: AutoSave = { kind: 'idle' }
+
+/** Unchanged outcomes return the same state, so a repeated failure is not announced again. */
+export function autoSaveStep(state: AutoSave, event: AutoSaveEvent): AutoSave {
+  if (event.type === 'reset') return NO_AUTO_SAVE
+  const same = state.kind !== 'idle' && state.draftId === event.draftId
+  if (event.type === 'failed') return same && state.kind === 'failed' ? state : { kind: 'failed', draftId: event.draftId }
+  if (same && state.kind === 'saved' && !state.recovered) return state
+  return { kind: 'saved', draftId: event.draftId, recovered: same && state.kind === 'failed' }
+}
+
+/** The outcome as far as it concerns the open draft. */
+export function autoSaveFor(state: AutoSave, draftId: string | null): AutoSave {
+  return state.kind !== 'idle' && state.draftId === draftId ? state : NO_AUTO_SAVE
+}

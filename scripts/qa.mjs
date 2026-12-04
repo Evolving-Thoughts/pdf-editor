@@ -89,6 +89,7 @@ try {
     'drawing-smoke',
     'toolbar-smoke',
     'editor-layout-smoke',
+    'focus-smoke',
     'images-smoke',
     'image-rotation-smoke',
     'shapes-smoke',

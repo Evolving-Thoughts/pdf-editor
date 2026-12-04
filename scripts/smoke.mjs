@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { chooseTool, chromiumPath, collectErrors, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, openDrafts, openPicker, pdfInput, topBar } from './browser-helper.mjs'
+import { chooseTool, chromiumPath, collectErrors, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, openDrafts, openPicker, pdfInput, topBar, fontSizeButton } from './browser-helper.mjs'
 // Dev-server smoke test: exercises the full textbox interaction flow in a
 // real browser. Usage:
 //   npm run dev -- --port 5199 --strictPort
@@ -33,7 +33,7 @@ check('Esc ohne Tippen räumt leere Box weg', (await page.locator('.textbox').co
 
 // 0b. Blurring into the minibar keeps the empty box (e.g. set size first)
 await page.locator('.page').first().click({ position: { x: 500, y: 500 } })
-await page.locator('.minibar button[aria-label="Schriftgröße"]').click()
+await fontSizeButton(page.locator('.minibar')).click()
 check('Leere Box bleibt bei Minibar-Klick', (await page.locator('.textbox').count()) === 1)
 check('Größen-Popover offen ohne Tippen', await page.locator('.font-size-popover').isVisible())
 await page.keyboard.press('Escape') // close picker
@@ -115,7 +115,7 @@ await underlineBtn.click()
 check('U erneut deaktiviert Unterstrichen', !((await ta.evaluate((el) => getComputedStyle(el).textDecorationLine))).includes('underline'))
 
 // 5. Font-size picker: opens with input + all 7 presets visible
-const sizeButton = page.locator('.minibar').locator('button[aria-label="Schriftgröße"]')
+const sizeButton = fontSizeButton(page.locator('.minibar'))
 await sizeButton.click()
 const popover = page.locator('.minibar').locator('.font-size-popover')
 check('Größen-Popover geht auf', await popover.isVisible())
@@ -154,7 +154,7 @@ await sizeButton.click()
 await sizeInput.fill('10')
 await sizeInput.press('Escape')
 check('Esc im Picker verwirft', (await sizeButton.textContent()).includes('200'))
-await page.locator('.minibar').locator('button[aria-label="Schriftgröße"]').click() // reopen
+await fontSizeButton(page.locator('.minibar')).click() // reopen
 await sizeInput.fill('13.5')
 await sizeInput.press('Enter')
 
@@ -203,10 +203,15 @@ await openDrafts(page)
 const menu = page.locator('.drafts-menu')
 check('Entwürfe-Menü öffnet', await menu.isVisible())
 check(
-  'Entwurfsliste nutzt einfache Gruppen-Semantik',
-  (await page.locator('.drafts-menu[role="menu"]').count()) === 0 &&
-    (await page.locator('.drafts-menu [role="menuitemradio"]').count()) === 0,
+  'Entwurfsliste folgt dem Menü-Muster',
+  (await page.locator('.drafts-menu[role="menu"]').count()) === 1 &&
+    (await page.locator('.drafts-menu [role="menuitem"]').count()) === 3 &&
+    await page.locator('.drafts-menu .draft-open').evaluate(el => el === document.activeElement),
 )
+await page.keyboard.press('ArrowDown')
+check('Pfeil nach unten erreicht das Löschen', await page.locator('.drafts-menu .draft-delete').evaluate(el => el === document.activeElement))
+await page.keyboard.press('End')
+check('Ende erreicht „Neue PDF öffnen…“', await page.locator('.drafts-menu .draft-menu-footer').evaluate(el => el === document.activeElement))
 check('Aktiver Entwurf ist markiert', (await page.locator('.draft-row.active .draft-badge').textContent()) === 'Aktiv')
 check(
   'Entwurf zeigt Änderungszahl',
@@ -214,6 +219,7 @@ check(
 )
 await page.keyboard.press('Escape')
 check('Esc schließt Entwürfe-Menü', (await menu.count()) === 0)
+check('Esc gibt den Fokus an den Dateiknopf zurück', await page.locator('.bar-file').evaluate(el => el === document.activeElement))
 
 // 16. Multiple drafts: open a second PDF, edit it, then switch back
 await pdfInput(page).setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))

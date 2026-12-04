@@ -1,26 +1,42 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { BAR_HOME, barKeyTarget, boundBar, homeBar, type BarPosition } from '../core/barPosition'
+import { BAR_HOME, barKeyTarget, boundBar, homeLayout, type BarPosition } from '../core/barPosition'
 
 const fit = (next: BarPosition, workspace: HTMLElement, bar: HTMLElement) => boundBar(next,
   { width: workspace.clientWidth, height: workspace.clientHeight }, { width: bar.offsetWidth, height: bar.offsetHeight })
 
-function measureHome(workspace: HTMLElement, bar: HTMLElement): BarPosition {
+interface Home { position: BarPosition; compact: boolean }
+
+function measureHome(workspace: HTMLElement, bar: HTMLElement, wideWidth: number, compactWidth: number | null): Home {
   const sheet = workspace.querySelector<HTMLElement>('.pages .page, .pages .page-slot')
   const origin = workspace.getBoundingClientRect()
   const box = sheet?.getBoundingClientRect()
-  return homeBar({ width: workspace.clientWidth, height: workspace.clientHeight }, { width: bar.offsetWidth, height: bar.offsetHeight },
+  return homeLayout({ width: workspace.clientWidth, height: workspace.clientHeight }, { width: wideWidth, height: bar.offsetHeight }, compactWidth,
     box ? { left: box.left - origin.left, right: box.right - origin.left } : null)
 }
 
 const same = (a: BarPosition, b: BarPosition) => a.x === b.x && a.y === b.y
+const sameHome = (a: Home, b: Home) => same(a.position, b.position) && a.compact === b.compact
 
-/** A toolbar that stays outside the scrolling PDF surface; only its grip moves it. Until moved it keeps off the page where it can. */
-export function useMovableBar(workspaceRef: RefObject<HTMLDivElement | null>) {
+/**
+ * A toolbar that stays outside the scrolling PDF surface; only its grip moves it. Until moved it keeps off the page where it can,
+ * as a narrow column (`compactWidth`) when only that fits beside the page.
+ */
+export function useMovableBar(workspaceRef: RefObject<HTMLDivElement | null>, compactWidth: number | null = null) {
   const barRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<{ pointerId: number; x: number; y: number; from: BarPosition; moved: BarPosition | null } | null>(null)
-  const [home, setHome] = useState(BAR_HOME)
+  const [home, setHomeState] = useState<Home>({ position: BAR_HOME, compact: false })
   const [moved, setMoved] = useState<BarPosition | null>(null)
-  const position = moved ?? home
+  const position = moved ?? home.position
+  /** Width of the wide form, measured while it is shown. */
+  const wideWidth = useRef(0)
+  const measure = (workspace: HTMLElement, bar: HTMLElement) => {
+    if (!home.compact || !wideWidth.current) wideWidth.current = bar.offsetWidth
+    const next = measureHome(workspace, bar, wideWidth.current, compactWidth)
+    setHomeState(current => sameHome(current, next) ? current : next)
+  }
+
+  const measureRef = useRef(measure), movedRef = useRef(moved)
+  useLayoutEffect(() => { measureRef.current = measure; movedRef.current = moved })
 
   const bounded = (next: BarPosition) => {
     const workspace = workspaceRef.current, bar = barRef.current
@@ -32,8 +48,7 @@ export function useMovableBar(workspaceRef: RefObject<HTMLDivElement | null>) {
   useLayoutEffect(() => {
     const workspace = workspaceRef.current, bar = barRef.current
     if (moved || !workspace || !bar || bar.hidden) return
-    const next = measureHome(workspace, bar)
-    setHome(current => same(current, next) ? current : next)
+    measure(workspace, bar)
   })
 
   // A smaller viewport or differently sized options must not strand the grip.
@@ -43,8 +58,7 @@ export function useMovableBar(workspaceRef: RefObject<HTMLDivElement | null>) {
     if (!workspace || !bar) return
     const observer = new ResizeObserver(() => {
       if (bar.hidden) return
-      const next = measureHome(workspace, bar)
-      setHome(current => same(current, next) ? current : next)
+      if (!movedRef.current) measureRef.current(workspace, bar)
       setMoved((current) => {
         if (!current) return current
         const bound = fit(current, workspace, bar)
@@ -87,5 +101,5 @@ export function useMovableBar(workspaceRef: RefObject<HTMLDivElement | null>) {
       setMoved(event.key === 'Home' ? null : bounded(target))
     },
   }
-  return { barRef, position, grip, reset: () => setMoved(null) }
+  return { barRef, position, compact: home.compact, grip, reset: () => setMoved(null) }
 }

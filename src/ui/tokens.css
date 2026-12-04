@@ -139,11 +139,11 @@
     --acc-btn-hover: #0d7c7e;
     --wash: #133d40;
     --edge: rgba(43, 179, 181, .55);
-    --select: #1f5f60;
+    --select: #1c5859;
     --select-strong: #2b8486;
     --redact-pending-line: rgba(121, 212, 213, .6);
-    --red: #f97066;
-    --red-wash: rgba(249, 112, 102, .14);
+    --red: #fb7c73;
+    --red-wash: rgba(251, 124, 115, .14);
     --warn: #f0b44c;
     --warn-wash: #3a2c0c;
     --shadow-1: 0 1px 2px rgba(0, 0, 0, .4), 0 2px 6px -2px rgba(0, 0, 0, .5);

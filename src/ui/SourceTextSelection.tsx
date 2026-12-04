@@ -14,6 +14,8 @@ interface Props {
   onReject: (text: string) => void
   /** Blocks with an inline editor model; a click opens it at that point. */
   blocks: ReadonlySet<string>
+  /** False while the page's previous analysis is shown and the new one is still being made. */
+  fresh?: boolean
   /** Block currently edited inline (drawn by the editor instead). */
   editing?: string
   /** Blocks with an unchecked draft (drawn by a passive editor instead). */
@@ -21,7 +23,7 @@ interface Props {
   onBlock: (id: string, from?: { x: number; y: number }, to?: { x: number; y: number }) => void
 }
 
-export function SourceTextSelection({ runs, size, fragments, selection, onSelect, onReject, blocks, editing, drafted, onBlock }: Props) {
+export function SourceTextSelection({ runs, size, fragments, selection, onSelect, onReject, blocks, fresh = true, editing, drafted, onBlock }: Props) {
   const lastUp = useRef<{ x: number; y: number } | undefined>(undefined)
   const mask = useId().replace(/:/g, ''), dragged = useRef(false), layer = useRef<HTMLDivElement>(null), downAt = useRef<{ x: number; y: number } | undefined>(undefined)
   const transform = size.sourceTransform
@@ -96,7 +98,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     if (value) onSelect(value)
     else onReject('Diese Auswahl überschreitet unabhängig positionierte oder nicht unterstützte Textbereiche. Bitte eine einzelne unterstützte Stelle markieren.')
   }
-  return <div ref={layer} className="source-selection-layer" data-analysis-state="ready" onPointerDown={event => { downAt.current = pagePoint(event) }} onPointerUp={event => { lastUp.current = pagePoint(event); finish() }}>
+  return <div ref={layer} className="source-selection-layer" data-analysis-state={fresh ? 'ready' : 'stale'} onPointerDown={event => { downAt.current = pagePoint(event) }} onPointerUp={event => { lastUp.current = pagePoint(event); finish() }}>
     <svg className="source-support-mask" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true">
       <defs><mask id={mask}><rect width={size.width} height={size.height} fill="black" />
         {fragments.map((f, i) => <polygon key={i} points={f.quad.map(p => `${p.x},${p.y}`).join(' ')} fill="white" />)}

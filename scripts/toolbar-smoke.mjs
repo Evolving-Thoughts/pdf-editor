@@ -32,7 +32,9 @@ try {
   const resetBox = await reset.boundingBox()
   // T21.4: two short rows (colours, then strengths) so the bar fits beside the page.
   assert.ok(widthsBox.y >= colorsBox.y + colorsBox.height, 'Stärken stehen in der Zeile unter den Farben')
-  assert.equal(resetBox.y, widthsBox.y, 'Reset steht in derselben Optionszeile')
+  // T21.9: beside the page with the foil panel open, the bar becomes a narrow column; Reset then follows the strengths.
+  if (await page.locator('.drawing-toolbar[data-compact]').count()) assert.ok(resetBox.y >= widthsBox.y, 'Reset folgt in der schmalen Leiste den Stärken')
+  else assert.equal(resetBox.y, widthsBox.y, 'Reset steht in derselben Optionszeile')
   const gripBox = await grip.boundingBox()
   assert.ok(gripBox.y + gripBox.height <= colorsBox.y, 'Griff und Optionen sind getrennt')
   assert.ok(gripBox.width > (await bar.boundingBox()).width - 4, 'Die ganze Kopfzeile ist der Griff')

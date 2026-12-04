@@ -8,6 +8,7 @@ import type { FileMenuItem } from './FileMenu'
 import { PageRail } from './PageRail'
 import { resolveShortcut } from './shortcuts'
 import { lockReason, type LockedAction, type PendingPageChange } from './locks'
+import { useLockHint } from './useLockHint'
 import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
 import { inspectStructures, type TextIssue } from '../core/pdf/preflight'
 import { setMetadataCommand } from '../core/pdf/metadata'
@@ -64,6 +65,8 @@ import { Icon } from './Icon'
 import { StartPage } from './StartPage'
 import { ConfirmDialog, type ConfirmQuestion, type ConfirmRequest } from './ConfirmDialog'
 import { draftDetails, draftNames } from './draftLabels'
+import { saveStatus } from './saveStatus'
+import { autoSaveFor } from '../core/persistence/autoSave'
 import './app.css'
 
 const SAVE_TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
@@ -184,7 +187,7 @@ export default function App() {
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const sizeWarning = (originalBytes?.byteLength ?? 0) > DRAFT_SIZE_WARN_BYTES
   const {
-    drafts, draftsError, draftsLoaded, manualSave, saver, forgetDraft, noteInput,
+    drafts, draftsError, draftsLoaded, manualSave, autoSave, saver, forgetDraft, noteInput,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave, onDraftsMenuOpen,
   } = useDraftPersistence(store, session)
   const redactions = store.state.redactions ?? []
@@ -467,7 +470,9 @@ export default function App() {
     pageBusy, pendingPageChange, redactionsPending: redactions.length > 0, pagesOpen: pageManagerOpen, hasPages: !!documentPages?.length, lifted,
   }, action)
   const viewLock = lock('otherView')
-  const commandLock = (command: BarCommand) => command === 'sourceText' || command === 'table' || command === 'ocr' ? viewLock : lock('tools')
+  const toolsLock = lock('tools')
+  const commandLock = useCallback((command: BarCommand) =>
+    command === 'sourceText' || command === 'table' || command === 'ocr' ? viewLock : toolsLock, [viewLock, toolsLock])
   const commandDisabled = useCallback((command: BarCommand) =>
     (command === 'sourceText' || command === 'table' || command === 'ocr') && viewLock !== null, [viewLock])
 
@@ -499,12 +504,23 @@ export default function App() {
     setPicker(picks && via === 'pointer' ? command : null)
   }, [busy, commandDisabled, cropActive, lifted, pageBusy, pageManagerOpen, pdf, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
 
+  const keyHint = useLockHint()
+  const { show: showKeyHint } = keyHint
+  /** A key for a tool that cannot start says why, like a click on its button. */
+  const explainLockedKey = useCallback((command: BarCommand, reason: string) => {
+    const visible = (element: HTMLElement | null) => element && element.offsetParent !== null ? element : null
+    const button = visible(document.querySelector<HTMLElement>(`.toolbar [data-command="${command}"]`))
+    if (button) { button.click(); return }
+    const place = visible(document.querySelector<HTMLElement>('.toolbar .more-menu > button')) ?? document.querySelector<HTMLElement>('.toolbar')
+    if (place) showKeyHint(place, reason)
+  }, [showKeyHint])
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : null
       const action = resolveShortcut(event, {
         documentOpen: !!pdf && !busy,
-        toolsAvailable: !!pdf && !busy && !pageBusy && !cropActive && !pageManagerOpen && !lifted,
+        toolsAvailable: !!pdf && !busy && !pageBusy && !cropActive && !pageManagerOpen,
         typing: !!target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'),
         blocked: !!target?.closest('dialog, [role="menu"]') || !!document.querySelector('dialog[open]'),
         textBoxSelected: !!selectedId && store.state.overlays.some(overlay => overlay.id === selectedId && isTextbox(overlay)),
@@ -518,11 +534,15 @@ export default function App() {
         if (editing instanceof HTMLElement) editing.blur()
         void onManualSave()
         if (editing instanceof HTMLElement) requestAnimationFrame(() => { if (editing.isConnected) editing.focus() })
-      } else runCommand(action.command, 'key')
+      } else {
+        const reason = commandLock(action.command)
+        if (reason) explainLockedKey(action.command, reason)
+        else runCommand(action.command, 'key')
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [busy, cropActive, lifted, onManualSave, pageBusy, pageManagerOpen, pdf, runCommand, selectedId, store])
+  }, [busy, commandLock, cropActive, explainLockedKey, onManualSave, pageBusy, pageManagerOpen, pdf, runCommand, selectedId, store])
 
   const jumpToPage = useCallback((index: number) => {
     const scroller = scrollerBox()
@@ -560,6 +580,21 @@ export default function App() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (next < 1) setZoom(next)
   }, [documentPages, pdf, widthZoom])
+
+  // Crossing the phone width fits the page again: narrower only shrinks, wider undoes a phone fit.
+  useEffect(() => {
+    const phone = window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`)
+    let frame = 0
+    const change = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const next = widthZoom()
+        if (next !== null) setZoom(current => phone.matches ? Math.min(current, next) : current < 1 ? Math.min(1, next) : current)
+      })
+    }
+    phone.addEventListener('change', change)
+    return () => { phone.removeEventListener('change', change); cancelAnimationFrame(frame) }
+  }, [widthZoom])
 
   const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
     if (!stamp) return
@@ -661,7 +696,8 @@ export default function App() {
   const toggleFoil = useCallback((open: boolean) => {
     setFoilOpen(open)
     if (window.innerWidth > PHONE_WIDTH) saveFoilPanel(browserStorage(), open)
-    else if (!open) requestAnimationFrame(() => foilButtonRef.current?.focus())
+    // A phone sheet takes the focus while open and gives it back to its counter.
+    else requestAnimationFrame(() => (open ? document.querySelector<HTMLElement>('.foil-panel .foil-collapse') : foilButtonRef.current)?.focus())
   }, [])
   const toggleLift = useCallback(() => {
     if (lift.state.kind !== 'laid') { lift.land(); return }
@@ -691,11 +727,7 @@ export default function App() {
     (manualSave.status !== 'saved' || manualSave.version === store.getVersion()) ? manualSave : null
   const lastSavedAt = drafts.find(draft => draft.id === activeDraftId)?.updatedAt
   const savedTime = lastSavedAt === undefined ? null : saveTime(lastSavedAt)
-  const saveMessage = visibleSave?.status === 'saving' ? 'Entwurf wird gespeichert …'
-    : visibleSave?.status === 'error' ? 'Der Entwurf konnte nicht gespeichert werden. Bitte erneut versuchen.'
-    : visibleSave?.status === 'saved' ? (savedTime ? `Entwurf gespeichert · ${savedTime} · nur auf diesem Gerät` : 'Entwurf gespeichert · nur auf diesem Gerät')
-    : null
-  const autoSaveMessage = savedTime ? `Automatisch gespeichert · ${savedTime} · nur auf diesem Gerät` : 'Automatisches Speichern ist aktiv · nur auf diesem Gerät'
+  const saveLine = saveStatus({ manual: visibleSave?.status ?? null, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime })
 
   const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
   const pageCount = documentPages?.length ?? pdf?.pageCount ?? 0
@@ -807,6 +839,7 @@ export default function App() {
       )}
       {pdf && openingFile && <p role="status" className="hint">PDF wird geöffnet …</p>}
       <p className="visually-hidden" role="status">{notice}</p>
+      {keyHint.region}
       {!pdf && <StartPage drafts={drafts} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
         openingFile={openingFile} problem={error} notice={notice} focusRecent={focusRecent} onOpenPdf={() => fileInputRef.current?.click()}
         onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft} />}
@@ -892,10 +925,12 @@ export default function App() {
       </div>}
       {pdf && (
         <footer className="app-footer">
-          <p className="draft-save-status" role={visibleSave?.status === 'error' ? 'alert' : 'status'}>
-            {visibleSave?.status !== 'error' && <Icon name={visibleSave?.status === 'saved' ? 'check' : 'device'} size={16} className="status-icon" />}
-            {/* Every edit saves again; only a save the user asked for is announced. */}
-            {saveMessage ?? <span aria-live="off">{autoSaveMessage}</span>}
+          <p className="draft-save-status" data-problem={saveLine.problem ? '' : undefined}>
+            <Icon name={saveLine.problem ? 'warning' : saveLine.icon} size={16} className="status-icon" />
+            {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
+            <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off">{saveLine.text}</span> : saveLine.text)}</span>
+            <span role="alert">{saveLine.problem}</span>
+            {saveLine.problem && <button type="button" className="save-retry" onClick={() => void onManualSave()}>Erneut versuchen</button>}
           </p>
           <details className="save-details">
             <summary><span className="save-details-label">Details</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
@@ -928,7 +963,12 @@ export default function App() {
           )}
         </footer>
       )}
-      {exportDialogOpen && <ExportDialog fileName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} summary={foilSummary(foil)} onCancel={()=>setExportDialogOpen(false)} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
+      {/* Phones: sheets dim the page; a tap there only closes them. */}
+      {pdf && <div className="sheet-scrim" aria-hidden="true" onPointerDown={event => {
+        event.preventDefault()
+        if (foilOpen && window.innerWidth <= PHONE_WIDTH) toggleFoil(false)
+      }} />}
+      {exportDialogOpen && <ExportDialog fileName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} summary={foilSummary(foil)} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.toolbar .export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}

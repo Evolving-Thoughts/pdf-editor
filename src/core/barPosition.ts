@@ -30,6 +30,17 @@ export function homeBar(space: Size, bar: Size, page: { left: number; right: num
   return boundBar(next, space, bar)
 }
 
+/**
+ * Like `homeBar`, for a bar that also has a narrow column form: when the wide bar does not fit beside
+ * the page but the column does, the column sits there instead of covering the page.
+ */
+export function homeLayout(space: Size, wide: Size, compactWidth: number | null, page: { left: number; right: number } | null): { position: BarPosition; compact: boolean } {
+  const fits = (width: number) => !!page && Math.max(page.left, space.width - page.right) >= width + GUTTER + MARGIN
+  if (compactWidth !== null && space.width > NARROW_WORKSPACE && !fits(wide.width) && fits(compactWidth))
+    return { position: homeBar(space, { ...wide, width: compactWidth }, page), compact: true }
+  return { position: homeBar(space, wide, page), compact: false }
+}
+
 /** The grip's keys. Null for any other key. */
 export function barKeyTarget({ key, shiftKey }: { key: string; shiftKey: boolean }, from: BarPosition): BarPosition | null {
   const step = shiftKey ? 40 : 10

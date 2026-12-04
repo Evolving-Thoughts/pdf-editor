@@ -3,6 +3,7 @@ import type { DraftSummary } from '../core/persistence/drafts'
 import { Icon } from './Icon'
 import { draftDetails, draftNames } from './draftLabels'
 import { focusAfterRemoval } from './draftFocus'
+import { menuKeys } from './menuKeys'
 
 function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -31,11 +32,11 @@ interface DraftsPopoverProps {
 export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, onOpenDraft, onDeleteDraft, onNewPdf, onClose }: DraftsPopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
   const footer = useRef<HTMLButtonElement>(null)
-  useEffect(() => { ref.current?.querySelector<HTMLElement>('button')?.focus() }, [])
+  useEffect(() => { ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus() }, [])
   const names = draftNames(drafts)
   return (
-    <div ref={ref} className="drafts-menu" role="group" aria-label="Gespeicherte Entwürfe"
-      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(true) } }}>
+    <div ref={ref} className="drafts-menu" role="menu" aria-label={!error && drafts.length === 0 ? 'Gespeicherte Entwürfe · keine vorhanden' : 'Gespeicherte Entwürfe'}
+      onKeyDown={event => menuKeys(ref.current, onClose)(event)}>
       {error && (
         <p className="draft-menu-message" role="status">
           {error}
@@ -48,9 +49,10 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
           const active = draft.id === activeDraftId
           const loading = draft.id === loadingDraftId
           return (
-            <div key={draft.id} className={`draft-row${active ? ' active' : ''}`}>
+            <div key={draft.id} className={`draft-row${active ? ' active' : ''}`} role="none">
               <button
                 type="button"
+                role="menuitem"
                 className="draft-open"
                 aria-current={active ? 'true' : undefined}
                 onClick={() => {
@@ -67,6 +69,7 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
               </button>
               <button
                 type="button"
+                role="menuitem"
                 className="draft-delete"
                 title="Entwurf löschen"
                 aria-label={`Entwurf „${name}“ löschen`}
@@ -81,6 +84,7 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
       <button
         ref={footer}
         type="button"
+        role="menuitem"
         className="draft-menu-footer"
         onClick={() => {
           onClose(false)

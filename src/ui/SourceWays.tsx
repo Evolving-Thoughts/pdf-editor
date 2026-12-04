@@ -16,18 +16,42 @@ export function ParagraphFlag({ style, room, checked, children }: { style: CSSPr
   </p>
 }
 
+const scrollerOf = (element: HTMLElement) => {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node)
+    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) return node
+  }
+  return null
+}
+/** As a sheet over the page (phones), the open paragraph is scrolled above it instead of hidden under it. */
+function useParagraphAboveSheet() {
+  const sheet = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const own = sheet.current, frame = document.querySelector<HTMLElement>('.source-inline:not(.source-inline-passive) .source-inline-frame')
+    if (!own || !frame || getComputedStyle(own).position !== 'fixed') return
+    const scroller = scrollerOf(frame)
+    if (!scroller) return
+    const paragraph = frame.getBoundingClientRect(), top = scroller.getBoundingClientRect().top, limit = own.getBoundingClientRect().top - 12
+    const below = paragraph.bottom - limit
+    if (below > 0) scroller.scrollBy({ top: Math.min(below, paragraph.top - top - 8) })
+  }, [])
+  return sheet
+}
+
 /** „Passt nicht“: the core sentence and the ways out, beside the paragraph (a sheet on phones). */
 export function WaysPopover({ style, title, tighten, push, onTighten, onPush, onTextbox, onShorter }: {
   style: CSSProperties; title: string; tighten: WayOffer; push?: WayOffer
   onTighten: () => void; onPush: () => void; onTextbox: () => void; onShorter: () => void
 }) {
+  const sheet = useParagraphAboveSheet()
   const way = (offer: WayOffer, name: string, onClick: () => void, extra?: ReactNode) => (
     <button type="button" className="source-way" aria-disabled={offer.available ? undefined : 'true'}
       onClick={() => { if (offer.available) onClick() }}>
       <b>{name}</b><small>{offer.text}</small>{extra}
     </button>
   )
-  return <div className="source-ways" style={style} role="group" aria-labelledby="source-ways-title">
+  // Escape from a way goes back to the text, like „Kürzer formulieren“.
+  return <div ref={sheet} className="source-ways" style={style} role="group" aria-labelledby="source-ways-title" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onShorter() } }}>
     <h3 id="source-ways-title"><Icon name="info" size={18} />{title}</h3>
     {way(tighten, 'Etwas enger setzen', onTighten)}
     {push && way(push, 'Absätze darunter nachrücken', onPush)}
@@ -43,14 +67,17 @@ const named = (c: string) => SPACES[c] ?? (DASHES[c] ? `„${c}“ (${DASHES[c]}
 
 /** A character the paragraph's typeface has nowhere in the document: the honest
  * reason, and a plain stand-in as a one-click suggestion when the font has one. */
-export function SubstitutePopover({ style, chars, suggestion, onApply }: {
+export function SubstitutePopover({ style, chars, suggestion, onApply, onBack }: {
   style: CSSProperties; chars: readonly string[]
   suggestion: { text: string; swaps: { from: string; to: string; count: number }[] } | null
   onApply: () => void
+  /** Escape: back to the text. */
+  onBack: () => void
 }) {
   const list = chars.map(named).join(', '), one = chars.length === 1
   const places = suggestion?.swaps.reduce((sum, s) => sum + s.count, 0) ?? 0
-  return <div className="source-ways" style={style} role="group" aria-labelledby="source-substitute-title">
+  const sheet = useParagraphAboveSheet()
+  return <div ref={sheet} className="source-ways" style={style} role="group" aria-labelledby="source-substitute-title" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onBack() } }}>
     <h3 id="source-substitute-title"><Icon name="info" size={18} />{`${list} gibt es in dieser Schrift nicht.`}</h3>
     <p className="source-ways-why">{one ? 'Auch anderswo im Dokument hat dieselbe Schrift dieses Zeichen nicht.' : 'Auch anderswo im Dokument hat dieselbe Schrift diese Zeichen nicht.'} Eine fremde Schrift wird nicht eingesetzt.</p>
     {suggestion && <button type="button" className="source-way source-substitute" onClick={onApply}>
