@@ -5,6 +5,8 @@ import type { EditModel, LiveFont } from '../core/sourceText/editModel'
 import { cssFill } from '../core/sourceText/editModel'
 import { caretStops, hitOffset, nearestOffset, paintedGlyphs, selectionRects } from '../core/sourceText/inlineLayout'
 import type { InlineView } from '../core/sourceText/inlineLayout'
+import { pageBackground } from './pageBackground'
+import type { Box } from '../core/sourceText/space'
 
 export interface TextRange { start: number; end: number; backward?: boolean }
 interface Props {
@@ -24,32 +26,9 @@ interface Props {
   onRedo?: () => void
   /** A changed paragraph that is not being edited: drawn, not focused. */
   passive?: boolean
+  /** Tooltip of a passive paragraph: why it is still open. */
+  note?: string
   onActivate?: (at?: { x: number; y: number }) => void
-}
-type Box = { left: number; right: number; bottom: number; top: number }
-
-/** Most frequent colour inside page rectangles of the rendered canvas. */
-function background(canvas: HTMLCanvasElement | null, rects: Box[], size: SourcePageGeometry) {
-  const ctx = canvas?.getContext('2d', { willReadFrequently: true })
-  if (!canvas || !ctx || !canvas.width) return '#fff'
-  const t = size.sourceTransform, sx = canvas.width / size.width, sy = canvas.height / size.height
-  const counts = new Map<number, { n: number; r: number; g: number; b: number }>()
-  for (const r of rects) {
-    const x0 = Math.max(0, Math.floor((r.left + t[4]) * sx)), x1 = Math.min(canvas.width, Math.ceil((r.right + t[4]) * sx))
-    const y0 = Math.max(0, Math.floor((t[5] - r.top) * sy)), y1 = Math.min(canvas.height, Math.ceil((t[5] - r.bottom) * sy))
-    if (x1 <= x0 || y1 <= y0) continue
-    const data = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data, step = Math.max(1, Math.floor(Math.sqrt(((x1 - x0) * (y1 - y0)) / 4000)))
-    for (let y = 0; y < y1 - y0; y += step)
-      for (let x = 0; x < x1 - x0; x += step) {
-        const i = (y * (x1 - x0) + x) * 4, key = ((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3)
-        const c = counts.get(key) ?? { n: 0, r: 0, g: 0, b: 0 }
-        c.n++; c.r += data[i]; c.g += data[i + 1]; c.b += data[i + 2]
-        counts.set(key, c)
-      }
-  }
-  let best: { n: number; r: number; g: number; b: number } | undefined
-  for (const c of counts.values()) if (!best || c.n > best.n) best = c
-  return best ? `rgb(${Math.round(best.r / best.n)},${Math.round(best.g / best.n)},${Math.round(best.b / best.n)})` : '#fff'
 }
 const weight = (name: string) => (/bold|black|heavy|semibold|demi/i.test(name) ? 'bold' : 'normal')
 const slant = (name: string) => (/italic|oblique/i.test(name) ? 'italic' : 'normal')
@@ -58,12 +37,12 @@ const slant = (name: string) => (/italic|oblique/i.test(name) ? 'italic' : 'norm
  * page background and the live layout is drawn with the font's own outlines
  * (or a CSS fallback with the same advances). A hidden textarea carries
  * input, IME and clipboard; caret and selection are drawn here. */
-export function InlineSourceEditor({ model, view, text, range, size, canvas, disabled, onChange, onRange, onSubmit, onCancel, onUndo, onRedo, passive, onActivate }: Props) {
+export function InlineSourceEditor({ model, view, text, range, size, canvas, disabled, onChange, onRange, onSubmit, onCancel, onUndo, onRedo, passive, note, onActivate }: Props) {
   const area = useRef<HTMLTextAreaElement>(null), svg = useRef<SVGSVGElement>(null)
   const goal = useRef<number | null>(null), drag = useRef<number | null>(null)
   const t = size.sourceTransform
   const X = (x: number) => x + t[4], Y = (y: number) => t[5] - y
-  const fill = useMemo(() => background(canvas, model.slots, size), [canvas, model.slots, size])
+  const fill = useMemo(() => pageBackground(canvas, model.slots, size), [canvas, model.slots, size])
   const stops = useMemo(() => (view ? caretStops(view) : null), [view])
   const focus = range.backward ? range.start : range.end
   // Keep the hidden textarea's selection equal to the drawn one.
@@ -148,7 +127,7 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
         ? <rect className="source-inline-frame source-inline-draft" x={X(frame.left)} y={Y(frame.top)} width={frame.right - frame.left} height={frame.top - frame.bottom} />
         : <rect className="source-inline-frame" x={X(frame.left)} y={Y(frame.top)} width={frame.right - frame.left} height={frame.top - frame.bottom} onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }} />}
     </svg>
-    {passive && <button type="button" className="source-inline-open" style={box(frame)} disabled={disabled} aria-label={`Geänderten Absatz bearbeiten: ${text.slice(0, 80)}`} title="Geänderter Absatz · noch nicht in der PDF geprüft"
+    {passive && <button type="button" className="source-inline-open" style={box(frame)} disabled={disabled} aria-label={`Geänderten Absatz bearbeiten: ${text.slice(0, 80)}`} title={note ?? 'Geänderter Absatz · noch nicht in der PDF geprüft'}
       onClick={event => onActivate?.(event.detail ? pagePoint(event) : undefined)} />}
     {!passive && <textarea ref={area} className="source-inline-input" aria-label={`Absatz bearbeiten: ${model.text.slice(0, 80)}`} aria-describedby="source-fit" spellCheck={false} autoCapitalize="off" autoComplete="off" maxLength={4096} disabled={disabled} value={text} style={{ left: pct(textareaAt.left, 'x'), top: pct(textareaAt.top, 'y') }}
       onChange={event => {

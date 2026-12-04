@@ -78,6 +78,8 @@ export default function App() {
   const pageManagerOpen = views.main === 'pages', sourceTextOpen = views.main === 'sourceText', tableOpen = views.main === 'table'
   // Unchecked inline drafts of the correction panel come before document history.
   const [sourceHistory, setSourceHistory] = useState<SourceHistory | null>(null)
+  const [sourceDrafts, setSourceDrafts] = useState<FoilItem[]>([])
+  const [draftRequest, setDraftRequest] = useState<{ key: string; n: number } | null>(null)
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
   const [signedDocument, setSignedDocument] = useState<ArrayBuffer | null>(null)
   const [searchResult, setSearchResult] = useState<{
@@ -609,9 +611,11 @@ export default function App() {
   }, [pageElement, views])
   /** From the foil list to the edit: selects what the page can select and brings its place into view. */
   const jumpToItem = useCallback((item: FoilItem) => {
+    if (item.target.type === 'draft') { const key = item.target.key; setDraftRequest(current => ({ key, n: (current?.n ?? 0) + 1 })); return }
     lift.land()
     const page = documentPages?.[item.pageIndex]
     if (!page) return
+    if (sourceTextOpen) views.closeMain()
     const selectable = item.target.type === 'redaction' ? item.target.id
       : item.target.type === 'overlay' && item.target.ids.length === 1 ? item.target.ids[0] : null
     setTool(current => current === 'comment' && item.kind === 'comment' ? current : 'select')
@@ -629,7 +633,14 @@ export default function App() {
       scroller.scrollTo({ left: scroller.scrollLeft + distance.left, top: scroller.scrollTop + distance.top })
     }
     requestAnimationFrame(() => scroll(0))
-  }, [documentPages, lift, pageElement, scrollerBox, zoom])
+  }, [documentPages, lift, pageElement, scrollerBox, sourceTextOpen, views, zoom])
+  /** „Als Textfeld darüberlegen“ from Text ändern: the new textbox, selected in the document. */
+  const laidOver = useCallback((id: string) => { views.closeMain(); setPicker(null); setTool('select'); setSelectedId(id) }, [views])
+  /** A page Text ändern cannot change: continue with the text tool on it. */
+  const textToolOn = useCallback((pageIndex: number) => {
+    views.closeMain(); setPicker(null); setSelectedId(null); setTool('text')
+    requestAnimationFrame(() => pageElement(pageIndex)?.scrollIntoView({ block: 'start' }))
+  }, [pageElement, views])
   const removeLabel = useCallback((item: FoilItem): string | null => {
     if (item.kind === 'comment') return `Kommentar ${item.number} löschen`
     if (item.target.type === 'overlay' || item.target.type === 'redaction') return `${item.title} löschen`
@@ -805,7 +816,8 @@ export default function App() {
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}/>}
         {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={setPendingPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
-        {pdf && sourceTextOpen && originalBytes && !pageBusy && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} initialPage={views.viewedPage} onPage={onViewedPage} onClose={() => views.closeMain()} onHistory={setSourceHistory} />}
+        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} initialPage={views.viewedPage} onPage={onViewedPage} onClose={() => views.closeMain()} onHistory={setSourceHistory}
+          confirm={askConfirm} onDrafts={setSourceDrafts} draftRequest={draftRequest} onTextbox={laidOver} onTextTool={textToolOn} />}
         {pdf && tableOpen && documentPages && <TablePanel key={activeDraftId} pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
         {pageBusy && <p role="status" className="hint">Seitenansicht wird aktualisiert …</p>}
@@ -875,6 +887,8 @@ export default function App() {
       {documentView && !pageBusy && <FoilPanel items={foil} open={foilOpen} onOpenChange={toggleFoil}
         selectedKey={selectedId && foil.find(item => item.target.type === 'redaction' ? item.target.id === selectedId : item.target.type === 'overlay' && item.target.ids.includes(selectedId))?.key || null}
         lifted={lifted} onLift={toggleLift} onJump={jumpToItem} removeLabel={removeLabel} onRemove={removeItem} />}
+      {pdf && sourceTextOpen && <FoilPanel items={[...sourceDrafts, ...foil]} open={foilOpen} onOpenChange={toggleFoil} selectedKey={null}
+        lifted={false} onJump={jumpToItem} removeLabel={() => null} onRemove={() => undefined} />}
       </div>}
       {pdf && (
         <footer className="app-footer">

@@ -34,6 +34,8 @@ import {
 } from './mixedBlocks'
 import type { BlockGlyph, BlockInput, BlockRect, PlacedLine, SourceBlock } from './mixedBlocks'
 import { editModels } from './editModel'
+import { tightenBlock } from './tighten'
+import { pushPlan } from './pushDown'
 
 type Matrix = [number, number, number, number, number, number]
 interface Rect {
@@ -1071,47 +1073,52 @@ function editable(run: Run) {
     run.font.codec.encode(run.view.text).ok
   )
 }
+/** Per-character selection geometry of a run, or undefined when it cannot be proved. */
+function runGeometry(r: Run) {
+  const scale = r.scale ?? 1,
+    chars = runChars(r)
+  // Locked spans (e.g. multi-code ActualText) have no per-code characters.
+  if (chars.length !== r.codes.length) return undefined
+  let offset = 0
+  const characters = r.codes.flatMap((code, i) => {
+    // Preserve original TJ positioning and Tc/Tw, not replacement metrics.
+    offset -= ((r.adjustments[i] ?? 0) * r.state.size * scale) / 1000
+    const char = chars[i]
+    const width =
+      ((codeAdvance(r.font, code, char) * r.state.size) / 1000 +
+        r.state.tc +
+        (r.font.codeBytes === 1 && code === 32 ? r.state.tw : 0)) *
+      scale
+    // A ligature glyph is split evenly for selection geometry only.
+    const parts = Array.from(char).length
+    const value = Array.from({ length: parts }, (_, k) => ({
+      offset: offset + (width * k) / parts,
+      width: width / parts,
+    }))
+    offset += width
+    return value
+  })
+  return characters.length === r.view.text.length &&
+    characters.every(
+      (c, i) =>
+        Number.isFinite(c.offset) &&
+        Number.isFinite(c.width) &&
+        c.width > 0 &&
+        (i === 0 || c.offset >= characters[i - 1].offset),
+    )
+    ? characters
+    : undefined
+}
+/** Blocks offered for inline editing: every member has proved geometry. */
+function offeredBlocks(result: Analysis) {
+  const views = result.runs.map(runGeometry)
+  return { views, offered: result.blocks.filter((block) => block.members.every((i) => views[i])) }
+}
 export async function inspectPageSource(bytes: Uint8Array, pageIndex: number) {
   const result: Analysis = await analyze(bytes, pageIndex)
-  const geometry = (r: Run) => {
-    const scale = r.scale ?? 1,
-      chars = runChars(r)
-    // Locked spans (e.g. multi-code ActualText) have no per-code characters.
-    if (chars.length !== r.codes.length) return undefined
-    let offset = 0
-    const characters = r.codes.flatMap((code, i) => {
-      // Preserve original TJ positioning and Tc/Tw, not replacement metrics.
-      offset -= ((r.adjustments[i] ?? 0) * r.state.size * scale) / 1000
-      const char = chars[i]
-      const width =
-        ((codeAdvance(r.font, code, char) * r.state.size) / 1000 +
-          r.state.tc +
-          (r.font.codeBytes === 1 && code === 32 ? r.state.tw : 0)) *
-        scale
-      // A ligature glyph is split evenly for selection geometry only.
-      const parts = Array.from(char).length
-      const value = Array.from({ length: parts }, (_, k) => ({
-        offset: offset + (width * k) / parts,
-        width: width / parts,
-      }))
-      offset += width
-      return value
-    })
-    return characters.length === r.view.text.length &&
-      characters.every(
-        (c, i) =>
-          Number.isFinite(c.offset) &&
-          Number.isFinite(c.width) &&
-          c.width > 0 &&
-          (i === 0 || c.offset >= characters[i - 1].offset),
-      )
-      ? characters
-      : undefined
-  }
-  const views = result.runs.map(geometry),
-    member = new Map<number, SourceBlock>()
   // A block is offered only as a whole; one unsafe member keeps it fragment-only.
-  const offered = result.blocks.filter((block) => block.members.every((i) => views[i]))
+  const { views, offered } = offeredBlocks(result),
+    member = new Map<number, SourceBlock>()
   for (const block of offered) for (const i of block.members) member.set(i, block)
   // One shared object per block: structured clone sends shared objects once,
   // not once per member run (HTML renderers emit one run per character).
@@ -1198,6 +1205,7 @@ export async function previewPageSource(
   input: Uint8Array,
   selection: SourceSelection,
   replacement: string,
+  way: EditWay = {},
 ) {
   selection = { ...selection }
   if (!selection.runId.startsWith('mixed:')) throw new Error('Ungültige Textauswahl.')
@@ -1218,8 +1226,9 @@ export async function previewPageSource(
       fail(
         'Diese Textstelle ist keinem nachgewiesenen Absatz zugeordnet. Sie kann nur als einzelnes Textfragment korrigiert werden.',
       )
-    return previewBlock(result, block, replacement, pageIndex)
+    return previewBlock(result, block, replacement, pageIndex, way)
   }
+  if (way.tighten || way.push) fail('Nur ganze Absätze können enger gesetzt oder nachgerückt werden.')
   if (!editable(run))
     fail(
       'Der Schrift- oder Transformationszustand dieser Textstelle ist nicht sicher bearbeitbar.',
@@ -1395,7 +1404,7 @@ const advanceShow = (r: Run, dx: number) =>
   `[${pdfNumber((-dx * 1000) / (r.state.size * r.state.hz))}] TJ\n`
 
 /** Geometry shared by the worker check and the inline fit display. */
-function layoutContext(result: Analysis, block: SourceBlock, edited: readonly BlockGlyph[]) {
+function layoutContext(result: Analysis, block: SourceBlock, edited: readonly BlockGlyph[], moved?: { members: ReadonlySet<number>; dy: number }) {
   const { page, runs, obstacles } = result
   const members = new Set(block.members)
   let bandBottom = 0,
@@ -1419,8 +1428,9 @@ function layoutContext(result: Analysis, block: SourceBlock, edited: readonly Bl
     slot(l.left, l.baseline, Math.max(placeLine(block.glyphs, l.from, l.to, l.left).extent, oldBoxes[i]?.right ?? -Infinity)),
   )
   const whole = oldBoxes.reduce<Rect | undefined>((a, b) => (a && b ? union(a, b) : (a ?? b)), undefined)
+  const lower = (r: Rect): Rect => (moved ? { ...r, bottom: r.bottom - moved.dy, top: r.top - moved.dy } : r)
   const others = [
-    ...runs.filter((r, i) => !members.has(i) && r.view.text.trim()).map((r) => r.bounds),
+    ...runs.flatMap((r, i) => (!members.has(i) && r.view.text.trim() ? [moved?.members.has(i) ? lower(r.bounds) : r.bounds] : [])),
     ...obstacles,
   ]
   // Glyph overhangs that the original clip already cut (e.g. a side bearing
@@ -1451,25 +1461,87 @@ function glyphBoxes(glyphs: readonly BlockGlyph[], lines: readonly PlacedLine[])
     }
   return out
 }
+/** Ways to fit a paragraph the person chose: character spacing a few percent
+ * tighter, or the following paragraphs of the column moved down by `push` pt. */
+export interface EditWay { tighten?: number; push?: number }
+
+/** Union of a block's painted runs and its clip (as the inline editor sees them). */
+function blockArea(result: Analysis, block: SourceBlock) {
+  let whole: Rect | undefined
+  for (const i of block.members) if (result.runs[i].view.text.trim()) whole = whole ? union(whole, result.runs[i].bounds) : result.runs[i].bounds
+  const own = result.runs[block.members[0]].clip
+  return { whole, clip: own && whole ? union(own, whole) : own }
+}
+/** The paragraphs that move down with `block` (see pushPlan), from the same
+ * inputs the inline preview uses: offered blocks, other text, obstacles. */
+function planPush(result: Analysis, block: SourceBlock, shift: number) {
+  const { offered } = offeredBlocks(result)
+  const inBlock = new Set(offered.flatMap((b) => b.members))
+  const items = offered.filter((b) => b !== block).flatMap((b) => {
+    const { whole, clip } = blockArea(result, b)
+    return whole ? [{ id: b.id, box: whole, clip, block: b }] : []
+  })
+  const fixed = [...result.runs.filter((r, i) => !inBlock.has(i) && r.view.text.trim()).map((r) => r.bounds), ...result.obstacles]
+  const own = blockArea(result, block).whole
+  if (!own) fail('Der Absatz ist nicht nachweisbar.')
+  const plan = pushPlan({ block: own, leading: block.leading, shift, items, fixed, limits: [result.page.getMediaBox(), result.page.getCropBox()].map(pageRect) })
+  if (!plan.ok) fail(plan.reason)
+  return plan.moved.map((id) => items.find((i) => i.id === id)!.block)
+}
+/** Emission of one laid-out block at its first member; every other member
+ * show is replaced by an invisible show of the same advance and the text
+ * state of the first member is restored afterwards. */
+function emitAt(result: Analysis, block: SourceBlock, glyphs: readonly BlockGlyph[], placed: readonly PlacedLine[]) {
+  const { runs } = result
+  const first = runs[block.members[0]],
+    ctm = first.state.ctm,
+    det = ctm[0] * ctm[3] - ctm[1] * ctm[2]
+  const emitted = emitBlock(glyphs, placed, {
+    linear: first.state.tm.slice(0, 4),
+    toText: (x, y) => {
+      const X = x - ctm[4],
+        Y = y - ctm[5]
+      return [(ctm[3] * X - ctm[2] * Y) / det, (-ctm[1] * X + ctm[0] * Y) / det]
+    },
+    toPage: (e, f) => [ctm[0] * e + ctm[2] * f + ctm[4], ctm[1] * e + ctm[3] * f + ctm[5]],
+  })
+  const restore =
+    `${first.fontRaw} ${pdfNumber(first.state.size)} Tf\n${first.fill}\n` +
+    `${pdfNumber(first.state.tc)} Tc\n${pdfNumber(first.state.tw)} Tw\n` +
+    `${first.state.lm.map(pdfNumber).join(' ')} Tm\n` +
+    advanceShow(first, first.state.dx + first.advance)
+  const edits = block.members.map((index, i) => {
+    const r = runs[index]
+    // Operands may directly follow an operator (e.g. `0.2 Tc[...]TJ`): always delimit.
+    return { stream: r.stream, start: r.token.start, end: r.end, text: i ? ` ${showPrefix(r)}${advanceShow(r, r.advance)}` : `\n${emitted.content}${restore}` }
+  })
+  return { expected: emitted.expected, edits }
+}
 /** Re-lay out a reconstructed paragraph block: whole words move between its
  * lines, following fragments move with the text, and nothing outside the block
  * moves. The block stays top anchored; extra lines need proved free space.
  * Every member show is replaced by an invisible show of the same advance and
- * the text state is restored, so operators between members keep their effect. */
-export async function previewBlock(result: Analysis, block: SourceBlock, replacement: string, pageIndex: number) {
+ * the text state is restored, so operators between members keep their effect.
+ * With `way.push` the following paragraphs of the column are emitted again,
+ * unchanged but `push` pt lower; the re-analysis must find each of them glyph
+ * for glyph at its old x and its old baseline minus `push`. */
+export async function previewBlock(result: Analysis, block: SourceBlock, replacement: string, pageIndex: number, way: EditWay = {}) {
   const { doc, page, runs, obstacles, refs } = result
   if (!supportedSourceText(replacement) || !replacement.trim())
     fail('Dieser Ersatztext wird nicht unterstützt.')
   if (replacement === block.text) fail('Der Absatz wurde nicht verändert.')
-  const layout = layoutEdit(block, replacement)
+  if (way.push !== undefined && !(way.push > 0 && way.push < 400)) fail('Ungültiger Korrekturauftrag.')
+  const layout = layoutEdit(way.tighten ? tightenBlock(block, way.tighten) : block, replacement)
   if (!layout.ok)
     fail(
       layout.reason === 'char'
         ? `Das Zeichen „${layout.char}“ fehlt in der Originalschrift dieses Absatzes oder ist nicht eindeutig kodierbar.`
         : 'Ein Wort ist breiter als der Absatz. Es wird nicht verkleinert, gestaucht oder neu getrennt.',
     )
+  const moved = way.push ? planPush(result, block, way.push) : []
+  const dy = way.push ?? 0
   const { glyphs, lines: placed } = layout
-  const ctx = layoutContext(result, block, glyphs)
+  const ctx = layoutContext(result, block, glyphs, moved.length ? { members: new Set(moved.flatMap((b) => b.members)), dy } : undefined)
   placed.forEach((line, i) => {
     const ink = inkBox(glyphs, line)
     if (!ink) return
@@ -1495,37 +1567,10 @@ export async function previewBlock(result: Analysis, block: SourceBlock, replace
         fail('Text würde in eine Hinterlegung, Unterstreichung oder einen Link hineinlaufen.')
     }
   }
-  const first = runs[block.members[0]],
-    ctm = first.state.ctm,
-    det = ctm[0] * ctm[3] - ctm[1] * ctm[2]
-  const emitted = emitBlock(glyphs, placed, {
-    linear: first.state.tm.slice(0, 4),
-    toText: (x, y) => {
-      const X = x - ctm[4],
-        Y = y - ctm[5]
-      return [(ctm[3] * X - ctm[2] * Y) / det, (-ctm[1] * X + ctm[0] * Y) / det]
-    },
-    toPage: (e, f) => [ctm[0] * e + ctm[2] * f + ctm[4], ctm[1] * e + ctm[3] * f + ctm[5]],
-  })
-  // Restore the text state of the first member, including its advance.
-  const restore =
-    `${first.fontRaw} ${pdfNumber(first.state.size)} Tf\n${first.fill}\n` +
-    `${pdfNumber(first.state.tc)} Tc\n${pdfNumber(first.state.tw)} Tw\n` +
-    `${first.state.lm.map(pdfNumber).join(' ')} Tm\n` +
-    advanceShow(first, first.state.dx + first.advance)
-  const members = new Set(block.members)
+  const lowered = (b: SourceBlock) => b.lines.map((l) => ({ from: l.from, to: l.to, left: l.left, baseline: Number((l.baseline - dy).toFixed(6)), ...placeLine(b.glyphs, l.from, l.to, l.left) }))
+  const parts = [{ block, out: emitAt(result, block, glyphs, placed) }, ...moved.map((b) => ({ block: b, out: emitAt(result, b, b.glyphs, lowered(b)) }))]
   const edits = new Map<Run['stream'], { start: number; end: number; text: string }[]>()
-  block.members.forEach((index, i) => {
-    const r = runs[index],
-      list = edits.get(r.stream) ?? []
-    // Operands may directly follow an operator (e.g. `0.2 Tc[...]TJ`): always delimit.
-    list.push({
-      start: r.token.start,
-      end: r.end,
-      text: i ? ` ${showPrefix(r)}${advanceShow(r, r.advance)}` : `\n${emitted.content}${restore}`,
-    })
-    edits.set(r.stream, list)
-  })
+  for (const { out } of parts) for (const e of out.edits) edits.set(e.stream, [...(edits.get(e.stream) ?? []), e])
   const changes = [...edits].map(([stream, list]) => {
     let text = stream.text
     for (const e of list.sort((a, b) => b.start - a.start))
@@ -1535,11 +1580,26 @@ export async function previewBlock(result: Analysis, block: SourceBlock, replace
   writeStreams(doc, page, refs, changes)
   const bytes = await doc.save({ updateFieldAppearances: false }),
     checked = await analyze(bytes, pageIndex)
+  const firsts = new Map(parts.map((p) => [p.block.members[0], p.out.expected])),
+    members = new Set(parts.flatMap((p) => p.block.members))
   const expected: ExpectedRun[] = []
   runs.forEach((r, i) => {
-    if (i === block.members[0]) expected.push(...emitted.expected)
+    if (firsts.has(i)) expected.push(...firsts.get(i)!)
     else if (!members.has(i)) expected.push(expectedRun(r))
   })
   verifyResult(checked, expected, obstacles)
+  for (const b of moved) verifyMoved(checked, b, dy)
   return bytes
+}
+/** A moved paragraph must look exactly as before, only `dy` lower. */
+function verifyMoved(checked: Analysis, b: SourceBlock, dy: number) {
+  const top = b.lines[0]
+  const found = checked.blocks.filter((c) => c.text === b.text && Math.abs(c.lines[0].left - top.left) < 1e-3 && Math.abs(c.lines[0].baseline - (top.baseline - dy)) < 1e-3)
+  const same = found.length === 1 && found[0].lines.length === b.lines.length && b.lines.every((l, i) => {
+    const c = found[0].lines[i]
+    if (c.to - c.from !== l.to - l.from || Math.abs(c.left - l.left) > 1e-3 || Math.abs(c.baseline - (l.baseline - dy)) > 1e-3) return false
+    const before = placeLine(b.glyphs, l.from, l.to, l.left).positions, after = placeLine(found[0].glyphs, c.from, c.to, c.left).positions
+    return before.every((x, k) => Math.abs(x - after[k]) <= 0.01)
+  })
+  if (!same) fail('Die Ergebnisprüfung fand eine Abweichung an einem nachgerückten Absatz.')
 }

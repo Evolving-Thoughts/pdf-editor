@@ -1,8 +1,9 @@
 import type { SourceRun, SourceSelection } from './sourceTypes'
 import type { EditFont, EditModel } from './editModel'
 import type { Box } from './space'
+import type { EditWay } from './mixedPdf'
 export interface SourceAnalysis { digest: string; runs: SourceRun[]; blocks: EditModel[]; fonts: EditFont[]; rects: Box[] }
-export interface SourceEdit { selection: SourceSelection; replacement: string }
+export interface SourceEdit { selection: SourceSelection; replacement: string; way?: EditWay }
 interface Request { action: 'inspect' | 'preview'; bytes: ArrayBuffer; selection?: SourceSelection; replacement?: string; edits?: SourceEdit[]; pageIndex?: number }
 const spawn = () => new Worker(new URL('./sourceText.worker.ts', import.meta.url), { type: 'module' })
 /** Idle workers of the default factory. Workers keep no state between

@@ -1,4 +1,4 @@
-import { chooseTool, clickExport, collectErrors, launchBrowser, openDrafts, pageReady, pdfInput, saveDraft, savedStatus } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, confirmDiscardOpen, discardOpenDialog, finishSourceButton, launchBrowser, openDrafts, openFoil, pageReady, pdfInput, previewBar, saveDraft, savedStatus, sourceWay, sourceWays } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
@@ -6,7 +6,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { applyButton, caret, checkInPdf, fit, inlineInput, openInline, setInlineText } from './source-inline-helper.mjs'
+import { caret, checked, checkInPdf, finishSource, fit, inlineInput, openInline, setInlineText } from './source-inline-helper.mjs'
 const base = process.env.SMOKE_URL ?? 'http://127.0.0.1:5237'
 const artifacts = process.env.SMOKE_ARTIFACT_DIR ?? '/tmp/pdf-editor-source-text'
 mkdirSync(artifacts, { recursive: true })
@@ -29,12 +29,6 @@ async function load(name = 'source-text.pdf', buffer = input) {
 async function openPanel() {
   await chooseTool(page, 'Text ändern')
   await page.locator('.source-block-outline').first().waitFor()
-}
-async function edit(text) {
-  await openInline(page)
-  await setInlineText(page, text)
-  assert.match(await fit(page), /^Passt/)
-  await checkInPdf(page)
 }
 async function downloadText() {
   const pending = page.waitForEvent('download')
@@ -81,12 +75,12 @@ try {
   assert.equal(await inlineInput(page).inputValue(), originalText + ' More', 'Enter inserts no hard break')
   await setInlineText(page, 'This paragraph contains short words.')
   assert.ok((await fit(page)).startsWith(`Passt · ${lines.length} → 1 Zeilen · darunter bleibt freier Platz`))
+  assert.match(await page.locator('.source-flag').innerText(), /^Noch etwa \d+ Zeilen Platz · ca\. \d+ Zeichen$/, 'room left beside the paragraph')
   await page.screenshot({ path: artifacts + '/inline.png', fullPage: true })
+  // Leaving the paragraph checks it in a copy of the PDF and takes it over.
   await checkInPdf(page)
-  await page.getByRole('button', { name: 'Original anzeigen', exact: true }).click()
-  assert.equal(await applyButton(page).isDisabled(), true, 'apply only while the checked result is shown')
-  await page.getByRole('button', { name: 'Ergebnis anzeigen', exact: true }).click()
-  await page.getByText('Ergebnis in der echten PDF bereit. Absatz und Übergang zum Folgeinhalt ansehen.', { exact: true }).waitFor()
+  await page.locator('.source-flag-checked').filter({ hasText: 'Geprüft · passt' }).waitFor()
+  await (await openFoil(page)).getByText('Originaltext geändert', { exact: true }).waitFor()
   await page.screenshot({ path: artifacts + '/desktop.png', fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no mobile page overflow')
@@ -94,9 +88,7 @@ try {
   await page.locator('.source-pdf-preview canvas[data-render-state="ready"]').waitFor()
   await page.screenshot({ path: artifacts + '/mobile.png', fullPage: true })
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.getByText('Ergebnis in der echten PDF bereit. Absatz und Übergang zum Folgeinhalt ansehen.', { exact: true }).waitFor()
-  await applyButton(page).click()
-  await pageReady(page)
+  await finishSource(page)
   let items = await downloadText()
   assert.equal(items.map(item => item.str).join(' '), 'This paragraph contains short words. Following paragraph stays here.')
   assert.equal(items.at(-1).transform[5], 540, 'following paragraph stays in position')
@@ -107,23 +99,44 @@ try {
   await pageReady(page)
   await saveDraft(page)
   await savedStatus(page).waitFor()
-  await openPanel(); await edit('This paragraph has short words.')
-  await page.getByRole('button', { name: 'Weiter bearbeiten', exact: true }).click()
-  assert.equal(await applyButton(page).count(), 0, 'editing again discards the checked result')
-  assert.equal(await inlineInput(page).inputValue(), 'This paragraph has short words.', 'text is kept for further editing')
+  // A text that does not fit offers the ways out; left, it stays an open change with its reason.
+  await openPanel(); await openInline(page)
   await setInlineText(page, 'W'.repeat(1000))
   assert.match(await fit(page), /^Passt nicht · Der Absatz würde die Seiten- oder Zuschnittgrenze überschreiten/)
-  await page.getByRole('button', { name: 'In PDF prüfen', exact: true }).click()
-  await page.locator('.source-editor [role="alert"]').waitFor()
-  assert.equal(await applyButton(page).count(), 0, 'a rejected check offers no apply')
+  await sourceWays(page).waitFor()
+  assert.equal(await sourceWay(page, 'Etwas enger setzen').getAttribute('aria-disabled'), 'true', 'tightening cannot make this fit')
+  assert.equal(await sourceWay(page, 'Absätze darunter nachrücken').count(), 0, 'no push at the page edge')
+  await sourceWay(page, 'Als Textfeld darüberlegen').waitFor()
   await page.screenshot({ path: artifacts + '/rejected.png', fullPage: true })
-  page.once('dialog', dialog => dialog.accept())
+  await inlineInput(page).focus(); await page.keyboard.press('Escape')
+  await page.locator('.source-drafts li[data-state="open"]').waitFor()
+  await (await openFoil(page)).getByText('Originaltext · offen', { exact: true }).waitFor()
+  await finishSourceButton(page).click()
+  await discardOpenDialog(page).waitFor()
+  await confirmDiscardOpen(page)
+  await pageReady(page)
   await load('another-document.pdf')
   assert.equal(await page.locator('.source-correction').count(), 0, 'document switch cancels panel/request')
   await openDrafts(page)
   await page.locator('.draft-open').filter({ hasText: 'source-text.pdf' }).click()
   await pageReady(page)
   items = await downloadText(); assert.equal(items.map(item => item.str).join(' '), 'This paragraph contains short words. Following paragraph stays here.', 'saved source revision reopens correctly')
+  // Too long for the space above the next paragraph: the paragraphs below move down, after a preview.
+  await load('push.pdf'); await openPanel(); await openInline(page)
+  const long = [originalText, originalText, originalText].join(' ')
+  await setInlineText(page, long)
+  assert.match(await fit(page), /^Passt nicht/)
+  await sourceWays(page).waitFor()
+  await sourceWay(page, 'Absätze darunter nachrücken').click()
+  await previewBar(page).waitFor()
+  await page.screenshot({ path: artifacts + '/push-preview.png', fullPage: true })
+  await previewBar(page).getByRole('button', { name: 'Nachrücken übernehmen', exact: true }).click()
+  await checked(page)
+  await finishSource(page)
+  items = await downloadText()
+  assert.equal(items.map(item => item.str).join(' ').replace(/\s+/g, ' '), long + ' Following paragraph stays here.')
+  const moved = items.find(item => item.str.startsWith('Following'))
+  assert.ok(moved.transform[5] < 540 && moved.transform[5] % 20 === 0, 'the following paragraph moved down by whole lines: ' + moved.transform[5])
   const embedded = await PDFDocument.create(); embedded.registerFontkit(fontkit)
   const embeddedFont = await embedded.embedFont(readFileSync('node_modules/@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff'), { subset: true })
   embedded.addPage().drawText('Grüße München Hallo Welt äöüÄÖÜß', { font: embeddedFont, size: 12, x: 50, y: 700 })
@@ -132,10 +145,9 @@ try {
   assert.ok(await page.locator('.source-inline-svg path').count() > 10, 'embedded subset glyphs are drawn from their outlines')
   await setInlineText(page, 'Hallo München Grüße Welt äöüÄÖÜß')
   await checkInPdf(page)
-  await applyButton(page).click()
-  await pageReady(page)
+  await finishSource(page)
   items = await downloadText(); assert.equal(items.map(item => item.str).join(''), 'Hallo München Grüße Welt äöüÄÖÜß', 'real embedded subset works through worker and UI')
 
   assert.deepEqual(errors, [])
-  console.log('PASS source text: inline editor (click/drag/caret keys/fit), real worker check, apply/export/undo/redo/save/rejection/switch/desktop/mobile, embedded subset')
+  console.log('PASS source text: inline editor (click/drag/caret keys/fit), automatic check on leaving, foil entry, export/undo/redo/save, ways out, open change, push with preview, switch/desktop/mobile, embedded subset')
 } catch (error) { console.error('Browser errors:', errors); console.error((await page.locator('body').innerText()).slice(-2500)); await page.screenshot({ path: artifacts + '/failure.png', fullPage: true }); throw error } finally { await browser.close() }

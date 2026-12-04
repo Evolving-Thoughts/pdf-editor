@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { emptyHistory, historyStep, recordEdit, recordStep, redoDraft, undoDraft, withDraft } from '../../src/core/sourceText/draftHistory'
+import { compactHistory, emptyHistory, historyStep, mapDraftKeys, mapDraftState, recordEdit, recordStep, redoDraft, undoDraft, withDraft } from '../../src/core/sourceText/draftHistory'
 import type { DraftHistory, DraftState } from '../../src/core/sourceText/draftHistory'
 
 const original = { a: 'Hallo Welt', b: 'Zweiter Absatz' }
@@ -44,4 +44,23 @@ test('drafts take a step first, and the document only when nothing unchecked is 
   expect(historyStep(false, false, true)).toBe('document')
   expect(historyStep(false, true, true)).toBeNull()
   expect(historyStep(false, false, false)).toBeNull()
+})
+
+test('a paragraph taken into the PDF leaves the draft history; moved paragraphs keep theirs under the new key', () => {
+  const s0: DraftState = { drafts: {}, active: null }
+  const s1: DraftState = { drafts: { a: 'A1' }, active: { id: 'a', range: { start: 2, end: 2 } } }
+  const s2: DraftState = { drafts: { a: 'A1', b: 'B1' }, active: { id: 'b', range: { start: 2, end: 2 } } }
+  const history = { past: [s0, s1], future: [s2] }
+  const next = mapDraftKeys(history, key => (key === 'a' ? null : key === 'b' ? 'b2' : key))
+  expect(next.past).toEqual([s0, { drafts: {}, active: null }])
+  expect(next.future).toEqual([{ drafts: { b2: 'B1' }, active: { id: 'b2', range: { start: 2, end: 2 } } }])
+  expect(mapDraftState(s2, key => (key === 'a' ? null : key))).toEqual({ drafts: { b: 'B1' }, active: { id: 'b', range: { start: 2, end: 2 } } })
+})
+
+test('steps that change nothing any more (after a paragraph left the history) are not offered as undo', () => {
+  const empty: DraftState = { drafts: {}, active: null }
+  const b: DraftState = { drafts: { b: 'B' }, active: null }
+  const history = { past: [empty, empty, b, b], future: [b, empty] }
+  expect(compactHistory(history, b)).toEqual({ past: [empty], future: [empty] })
+  expect(compactHistory({ past: [empty], future: [] }, empty).past).toEqual([])
 })

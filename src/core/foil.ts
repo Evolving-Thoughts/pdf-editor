@@ -6,7 +6,7 @@ import { pageSize } from './pages'
 import { STAMP_NAME_PREFIX } from './stamps'
 import { isComment, isImage, isMarker, isShape, isStroke, isTextbox, type EditorState, type ShapeKind, type Stroke, type StrokePoint } from './model'
 
-export type FoilKind = 'textbox' | 'symbol' | 'label' | 'field' | 'ink' | 'comment' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction' | 'retext'
+export type FoilKind = 'textbox' | 'symbol' | 'label' | 'field' | 'ink' | 'comment' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction' | 'retext' | 'draft'
 
 export interface Box { x: number; y: number; width: number; height: number }
 
@@ -15,6 +15,8 @@ export type FoilTarget =
   | { type: 'redaction'; id: string }
   | { type: 'field'; key: string }
   | { type: 'page'; id: string }
+  /** A changed paragraph in „Text ändern“ that is not in the PDF yet. */
+  | { type: 'draft'; key: string }
 
 /** What the foil needs to know about a native form field: its original value and where it sits (CSS-style top-left, page points). */
 export type FoilField = Pick<NativeWidget, 'key' | 'label' | 'kind' | 'value' | 'pageIndex' | 'x' | 'y'>
@@ -136,6 +138,16 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [])
     items.push({ key: group, kind: 'label', pageIndex, at, target: { type: 'overlay', ids }, title: 'Seitenzahlen, Kopf- und Fußzeile',
       detail: pages.size > 1 ? `Auf ${pages.size} Seiten` : onPage(pageIndex) })
   return items.sort((a, b) => a.pageIndex - b.pageIndex || b.at.y - a.at.y || a.at.x - b.at.x)
+}
+
+/** A paragraph change of „Text ändern“ that is not in the PDF yet: being checked, or open with its reason. */
+export function draftFoilItem(draft: { key: string; pageIndex: number; at: StrokePoint; text: string; status: { kind: 'checking' } | { kind: 'open'; reason: string } }): FoilItem {
+  const checking = draft.status.kind === 'checking'
+  return {
+    key: `draft-${draft.key}`, kind: 'draft', pageIndex: draft.pageIndex, at: draft.at, target: { type: 'draft', key: draft.key },
+    title: checking ? 'Originaltext · wird geprüft' : 'Originaltext · offen',
+    detail: draft.status.kind === 'open' ? `${onPage(draft.pageIndex)} · ${draft.status.reason}` : `${onPage(draft.pageIndex)} · ${quoted(draft.text)}`,
+  }
 }
 
 /** Singular and plural, in the order the summary names them. */

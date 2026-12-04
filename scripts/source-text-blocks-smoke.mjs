@@ -8,7 +8,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { applyButton, checkInPdf, fit, inlineInput } from './source-inline-helper.mjs'
+import { checkInPdf, finishSource, fit, inlineInput } from './source-inline-helper.mjs'
 const artifacts = process.env.SMOKE_ARTIFACT_DIR ?? '/tmp/pdf-editor-source-blocks'
 mkdirSync(artifacts, { recursive: true })
 const d = await PDFDocument.create(), p = d.addPage([595, 842]), n = PDFName.of
@@ -60,9 +60,8 @@ try {
   assert.match(await fit(page), /^Passt · 3 Zeilen/)
   await page.screenshot({ path: artifacts + '/blocks-inline.png', fullPage: true })
   await checkInPdf(page)
-  await page.screenshot({ path: artifacts + '/blocks-preview.png', fullPage: true })
-  await applyButton(page).click()
-  await pageReady(page)
+  await page.screenshot({ path: artifacts + '/blocks-checked.png', fullPage: true })
+  await finishSource(page)
   const pending = page.waitForEvent('download')
   await clickExport(page); await confirmDefaultExport(page)
   const output = readFileSync(await (await pending).path())

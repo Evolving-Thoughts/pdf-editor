@@ -4,7 +4,7 @@ import { Icon, type IconName } from './Icon'
 
 const KIND_ICON: Record<FoilKind, IconName> = {
   textbox: 'type', symbol: 'symbol', label: 'file', field: 'type', ink: 'sign', comment: 'comment',
-  shape: 'rect', marker: 'marker', image: 'image', stamp: 'stamp', redaction: 'redact', retext: 'retext',
+  shape: 'rect', marker: 'marker', image: 'image', stamp: 'stamp', redaction: 'redact', retext: 'retext', draft: 'retext',
 }
 
 interface Props {
@@ -14,7 +14,8 @@ interface Props {
   /** Key of the item whose element is selected on the page. */
   selectedKey: string | null
   lifted: boolean
-  onLift: () => void
+  /** Absent while the original text is being changed: the foil cannot be lifted then. */
+  onLift?: () => void
   onJump: (item: FoilItem) => void
   /** Removing is offered where the page offers it too; null when this item cannot be removed here. */
   removeLabel: (item: FoilItem) => string | null
@@ -60,11 +61,11 @@ export function FoilPanel({ items, open, onOpenChange, selectedKey, lifted, onLi
           <Icon name="panel" className="foil-collapse-panel" /><Icon name="close" className="foil-collapse-close" />
         </button>
       </div>
-      <button type="button" className="foil-lift" role="switch" aria-checked={lifted} aria-describedby="foil-lift-note" onClick={onLift}>
+      {onLift && <button type="button" className="foil-lift" role="switch" aria-checked={lifted} aria-describedby="foil-lift-note" onClick={onLift}>
         <Icon name="eye" />
         <span>Folie abheben<small id="foil-lift-note">Original ansehen, ohne deine Änderungen</small></span>
         <i className="foil-switch" aria-hidden="true" />
-      </button>
+      </button>}
       {items.length === 0
         ? <p className="foil-empty">Noch nichts auf der Folie. Was du ausfüllst, unterschreibst oder kommentierst, erscheint hier.</p>
         : (

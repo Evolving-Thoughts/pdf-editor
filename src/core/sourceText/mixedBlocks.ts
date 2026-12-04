@@ -79,6 +79,8 @@ export interface SourceBlock {
   /** Page-space size of the first glyph (display only; glyphs carry their own). */
   size: number
   justified: boolean
+  /** Character spacing reduced by this many percent („Etwas enger setzen“): the whole paragraph is wrapped again. */
+  tightened?: number
 }
 export interface PlacedLine { from: number; to: number; left: number; baseline: number; positions: number[]; kerns: number[]; extent: number }
 
@@ -406,7 +408,7 @@ export function layoutEdit(block: SourceBlock, replacement: string): EditLayout 
   // A shorter first word may move up into the previous line; earlier lines
   // cannot change, so wrapping from there equals a greedy wrap of the whole
   // paragraph and the result stays reproducible for later edits.
-  const reflowFrom = Math.max(0, changedFrom - 1), start = block.lines[reflowFrom].from
+  const reflowFrom = block.tightened ? 0 : Math.max(0, changedFrom - 1), start = block.lines[reflowFrom].from
   const glyphs = block.justified ? edited.glyphs.map((g, k, all) => (k < start ? g : natural(g, all[k - 1]))) : [...edited.glyphs]
   const rest = wrapBlock(glyphs, lefts, block.right, n === 1, start, reflowFrom)
   if (!rest) return { ok: false, reason: 'wide' }

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { foilItems, foilSummary, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
+import { draftFoilItem, foilItems, foilSummary, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
 import type { EditorState, ImageOverlay, Overlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { DocumentPage } from '../../src/core/pages'
 
@@ -125,4 +125,12 @@ test('the export summary counts each kind once, in words that fit the number', (
   expect(foilSummary(items('shape', 'marker', 'marker', 'label', 'redaction', 'redaction', 'retext', 'retext')))
     .toBe('2 Originaltexte geändert · 1 Form · 2 Markierungen · 1 Seitenbeschriftung · 2 Schwärzungen vorgemerkt')
   expect(foilSummary([])).toBe('')
+})
+
+test('an open paragraph change is on the foil as „offen“ with its reason, and counts as nothing for the export', () => {
+  const open = draftFoilItem({ key: 'k', pageIndex: 1, at: { x: 50, y: 700 }, text: 'Die Miete beträgt 870 Euro monatlich zuzüglich Nebenkosten.', status: { kind: 'open', reason: 'Der Text ist eine Zeile zu lang für den Platz darunter.' } })
+  expect(open).toMatchObject({ kind: 'draft', title: 'Originaltext · offen', target: { type: 'draft', key: 'k' } })
+  expect(open.detail).toBe('Seite 2 · Der Text ist eine Zeile zu lang für den Platz darunter.')
+  expect(draftFoilItem({ key: 'k', pageIndex: 0, at: { x: 0, y: 0 }, text: 'x', status: { kind: 'checking' } }).title).toBe('Originaltext · wird geprüft')
+  expect(foilSummary([open])).toBe('')
 })

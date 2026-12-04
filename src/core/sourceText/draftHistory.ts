@@ -73,3 +73,28 @@ export function redoDraft(history: DraftHistory, current: DraftState): { history
   if (!state) return null
   return { state, history: { past: [...history.past, current], future: history.future.slice(1), group: undefined } }
 }
+
+/** Rename or drop (null) draft keys: a paragraph taken into the PDF leaves the
+ * history, so undo never brings its old text back as a draft; a paragraph that
+ * moved down keeps its drafts under its new key. */
+export function mapDraftState(state: DraftState, key: (id: string) => string | null): DraftState {
+  const drafts: Record<string, string> = {}
+  for (const [id, text] of Object.entries(state.drafts)) { const to = key(id); if (to !== null) drafts[to] = text }
+  const active = state.active && key(state.active.id)
+  return { drafts, active: state.active && active ? { ...state.active, id: active } : null }
+}
+export const mapDraftKeys = (history: DraftHistory, key: (id: string) => string | null): DraftHistory => ({
+  past: history.past.map(s => mapDraftState(s, key)), future: history.future.map(s => mapDraftState(s, key)), group: undefined,
+})
+const sameDrafts = (a: DraftState, b: DraftState) => {
+  const ka = Object.keys(a.drafts), kb = Object.keys(b.drafts)
+  return ka.length === kb.length && ka.every(k => a.drafts[k] === b.drafts[k])
+}
+/** Drop steps whose drafts equal their neighbour towards `current`: undo and redo always change something. */
+export function compactHistory(history: DraftHistory, current: DraftState): DraftHistory {
+  const past: DraftState[] = []
+  history.past.forEach((s, i) => { if (!sameDrafts(s, history.past[i + 1] ?? current)) past.push(s) })
+  const future: DraftState[] = []
+  history.future.forEach((s, i) => { if (!sameDrafts(s, i ? history.future[i - 1] : current)) future.push(s) })
+  return { past, future, group: undefined }
+}

@@ -64,6 +64,15 @@ export const draftRows = page => draftLists(page).locator('.draft-open')
 /** The delete button of a draft; names of drafts sharing a file name end in „(2)“, „(3)“ … */
 export const draftDeleteButton = (page, fileName) =>
   draftLists(page).getByRole('button', { name: new RegExp(`^Entwurf „${fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(\\d+\\))?“ löschen$`) })
+/* T21.7 Text ändern: a paragraph is checked when it is left; open changes are asked about on finishing. */
+export const SOURCE_CHECKED = /^Geprüft · passt/
+export const sourceStatus = page => page.locator('.source-correction .source-status')
+export const finishSourceButton = page => page.getByRole('button', { name: 'Text ändern beenden', exact: true })
+export const discardOpenDialog = page => page.getByRole('dialog', { name: /^(Offene Änderung|\d+ offene Änderungen) verwerfen\?$/ })
+export const confirmDiscardOpen = page => discardOpenDialog(page).getByRole('button', { name: 'Verwerfen und beenden', exact: true }).click()
+export const sourceWays = page => page.locator('.source-ways[role="group"]')
+export const sourceWay = (page, name) => page.locator('.source-ways').getByRole('button', { name: new RegExp(`^${name}`) })
+export const previewBar = page => page.locator('.source-preview-bar')
 /** The question before deleting a draft. */
 export const deleteDraftDialog = page => page.getByRole('dialog', { name: 'Entwurf löschen?' })
 export const confirmDeleteDraft = page => deleteDraftDialog(page).getByRole('button', { name: 'Entwurf löschen', exact: true }).click()

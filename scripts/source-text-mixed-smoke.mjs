@@ -7,7 +7,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { applyButton, caret, checkInPdf, fit, inlineInput } from './source-inline-helper.mjs'
+import { caret, checkInPdf, finishSource, fit, inlineInput } from './source-inline-helper.mjs'
 const real = process.env.SOURCE_TEXT_PDF,
   find = process.env.SOURCE_TEXT_FIND ?? 'small typo',
   replacement = process.env.SOURCE_TEXT_REPLACE ?? 'fixed typo'
@@ -82,12 +82,8 @@ try {
   assert.equal(await inlineInput(page).inputValue(), text.slice(0, s0) + replacement + text.slice(s1))
   assert.match(await fit(page), /^Passt/)
   await checkInPdf(page)
-  await page.screenshot({ path: artifacts + '/mixed-preview.png', fullPage: true })
-  await applyButton(page).click()
-  await page
-    .locator('.page canvas[data-render-state="ready"]')
-    .first()
-    .waitFor()
+  await page.screenshot({ path: artifacts + '/mixed-checked.png', fullPage: true })
+  await finishSource(page)
   const pending = page.waitForEvent('download')
   await clickExport(page)
   await confirmDefaultExport(page)
@@ -112,7 +108,7 @@ try {
   }
   assert.deepEqual(errors, [])
   console.log(
-    'PASS mixed original text: selected page, tagged/TJ source, inline editor, real worker check, apply and independently read export' +
+    'PASS mixed original text: selected page, tagged/TJ source, inline editor, automatic check on leaving, then independently read export' +
       (real ? ' (local supplied PDF)' : ''),
   )
 } catch (error) {

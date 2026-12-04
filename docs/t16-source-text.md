@@ -19,39 +19,45 @@ dimmed (click for the reason).
 - A hidden textarea carries typing, IME, clipboard and undo of the browser;
   caret and selection are drawn on the page. Arrow keys, Shift selection,
   Home/End and Up/Down follow the visual lines. Enter inserts no hard break,
-  Ctrl/Cmd+Enter checks, Esc leaves the paragraph.
+  Ctrl/Cmd+Enter and Esc leave the paragraph (and check it).
 - The **fit display** updates on every keystroke: `Passt · 3 → 4 Zeilen`, or a
   concrete reason (no free space below, page/clip edge, neighbour content, text
   under a link/highlight would move, a character missing from the original font —
   drawn as a red placeholder — or an unsupported character). Lines that do not
   fit are drawn in red.
-- **Several paragraphs at once:** clicking another paragraph keeps the current
-  change as an unchecked draft (still drawn in place with a green outline, click
-  to continue editing it). The panel lists all changed paragraphs with their
-  fit status and a × to discard one; **Alle Änderungen verwerfen** drops all.
-  Esc leaves a paragraph and keeps its draft. The live fit of each paragraph
-  takes the new line boxes of the other drafts into account. No discard prompt appears
-  when switching paragraphs.
-- **Several pages at once:** drafts are kept per page (key = page id + block
-  id) and survive page switches; the list names the page of each draft and the
-  thumbnails mark pages with drafts (`geändert`) or checked results (`geprüft`).
-  **In PDF prüfen** checks every page with drafts (page order, top to bottom),
-  renders every result page before it can be applied, and **Übernehmen** applies
-  all pages as one undoable command (`sourceRevisions`). Errors name the page.
-  Undo/redo of a draft on another page switches to that page.
+- **Several paragraphs at once:** clicking another paragraph leaves the
+  current one (checked when it fits). Open drafts stay drawn in place with a
+  green outline (click to continue). The panel lists them with their status and
+  a × to discard one; **Alle Änderungen verwerfen** drops all. No discard prompt
+  appears when switching paragraphs.
+- **Automatic check (T21.7):** leaving a paragraph (Esc, another paragraph, a
+  page switch, a draft from the list, „Text ändern beenden“) checks a change
+  that fits in a copy of the real PDF (`previewPageSources`, one paragraph),
+  renders the result page and applies it as one undoable command
+  (`sourceRevisions`). The paragraph shows „Geprüft · passt“, the foil lists
+  „Originaltext geändert“. Checks run one at a time in the order paragraphs were
+  left; each carries a run token and the text it checked, and a result for older
+  text, another run or changed page bytes is never applied (`paragraphFlow.ts`).
+  A change that does not fit, or that the worker refuses, stays an open draft
+  with its reason (list and foil: „offen“). Closing with open drafts asks with
+  the app's own dialog. Drafts are keyed by page id + paragraph identity
+  (original text + first-line origin), so they survive changes of other
+  paragraphs on the page.
+- **Room and ways out:** an open paragraph shows „Noch etwa N Zeilen Platz · ca.
+  M Zeichen“ (`textRoom.ts`). A text that does not fit gets the core sentence
+  and the ways out: **Etwas enger setzen** (character spacing, at most 5 %,
+  preview first, `tighten.ts`), **Absätze darunter nachrücken** (only with room
+  at the bottom of this page; preview of what moves, `pushDown.ts`), **Als
+  Textfeld darüberlegen** (textbox plus a page-coloured cover in one command; the
+  old text stays underneath, `coverBox.ts`) and **Kürzer formulieren**. A chosen
+  way travels with the check (`EditWay` in `mixedPdf.ts`); the worker verifies
+  it. A page that cannot be changed says why and offers the text tool instead.
 - **Undo before checking:** typing is grouped per word (new step at a space, a
   pause > 1 s or a paragraph switch; `draftHistory.ts`). The toolbar
   **Rückgängig/Wiederholen** and Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z step through the
   unchecked drafts first (including discarding); the document history is used
-  again once nothing is pending.
-- **In PDF prüfen** checks all drafts together in one candidate: the worker
-  (`previewPageSources`) applies them top to bottom, re-analyzes the page after
-  each paragraph and finds the next block again by text and first-line
-  position; errors name the paragraph. It writes the change into a copy of the real PDF in the worker,
-  re-analyzes and renders it. **Übernehmen** applies it (one undoable command),
-  **Weiter bearbeiten** returns to the editor with the same text, **Original
-  anzeigen** compares. There is no review checkbox or reflow confirmation for
-  proved blocks; the real-PDF check is the gate.
+  again once nothing is pending. Steps of an applied paragraph are dropped from
+  the draft history (`compactHistory`).
 
 The live layout runs the same code as the worker (`layoutEdit` in
 `mixedBlocks.ts`, free-space rules in `space.ts`) on a serialized block model
@@ -111,13 +117,20 @@ rejections never modify the document or draft.
 
 - Following paragraphs, images, graphics and annotations never move or change:
   after emission the page is re-analyzed and every non-member show (text, font,
-  fill, position, advance) and every obstacle must be identical.
+  fill, position, advance) and every obstacle must be identical. Only exception:
+  „Absätze darunter nachrücken“, chosen by the user after a preview. The
+  following paragraphs of the column then move down by the same distance, on this
+  page only; the worker checks each moved paragraph glyph for glyph (same text,
+  lines and x positions, baselines exactly lower by the shift), and anything
+  that cannot move between them refuses.
 - Extra lines are only added into proved free space below the block with the
   contextual gap `max(3, min(original gap, leading / 2))` pt, inside MediaBox,
   CropBox, the original clip and any background box (with its margin).
 - Existing lines keep origin and baseline; text under a link, highlight or
   underline keeps its exact position (otherwise the edit is refused).
-- No shrinking, squeezing or substitute fonts; edits are atomic.
+- No shrinking or substitute fonts; edits are atomic. Only exception:
+  „Etwas enger setzen“ (character spacing at most 5 % of the mean glyph width,
+  after a preview and a click).
 
 ## Reconstructed source blocks
 
