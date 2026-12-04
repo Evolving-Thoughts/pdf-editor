@@ -1,0 +1,61 @@
+# T22 – Findings der Critique 27/40 umsetzen
+
+Grundlage: `.impeccable/critique/2026-12-04T11-48-59Z__src-ui-app-tsx.md` (27/40, zwei P1, drei P2), Direction-Contract `.impeccable/surfaces/src-ui-app-tsx.md`, `DESIGN.md`, `docs/t21-redesign.md`. Auftrag des Nutzers (2026-12-04): alle Findings mit ihren Vorschlägen umsetzen.
+
+## Entscheidungen (2026-12-04)
+
+- Critique-Frage 2: „Text ändern“ bleibt ein eigener Modus, aber im normalen Editor-Rahmen (Seitenleiste, Leistenzoom, Kürzel, Esc wie im Editor).
+- Critique-Frage 3: „Unterschreiben“ bekommt eine Unterschriftsfläche und eine lokal gespeicherte Unterschrift, die man wieder setzen und löschen kann. Ehrlich benannt: unverschlüsselt in diesem Browser, wie Entwürfe.
+- Einzeltasten-Kürzel werden abschaltbar (WCAG 2.1.4); die Kürzel-Übersicht ist der Hilfe-Einstieg.
+- **Offen, Entscheidung beim Nutzer:** 10,5-px-Beschriftung der Handy-Tabs (Kernaufgaben umbenennen oder Ausnahme behalten). Wird in T22 nicht angefasst.
+
+## Grenzen
+
+Wie T21: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (ADR-002) und rückgängig zu machen; keine neue Speicherung außer Bedienkomfort pro Gerät und der gespeicherten Unterschrift (T22.5); Accessible Names nur zusammen mit den Smoke-Tests ändern; Tastatur, Screenreader und Handy bis 390 px bleiben Pflicht; neue asynchrone oder gespeicherte Zustände bekommen vorher einen ausdrücklichen Typ (Skill `implicit-state-machines`). Pro Ticket: `npm test`, `npm run lint`, `npm run build`, `npm run qa:ci` grün, Screenshots 1440/1280/768/390 hell und dunkel, ein Commit.
+
+## Tickets
+
+### T22.1 Objekte per Tastatur, Kürzel abschaltbar (`/impeccable harden`)
+- Aktives Werkzeug + Enter (auf der Seite bzw. am Werkzeugknopf) setzt Textfeld, Kommentar, Form oder Schwärzungsbereich in die sichtbare Seitenmitte und fokussiert es; Pfeile verschieben (vorhanden), Umschalt+Pfeile ändern die Größe, wo sinnvoll. Ein Befehl, rückgängig zu machen.
+- Einzeltasten-Kürzel abschaltbar (Einstellung pro Gerät), Kürzel-Übersicht als Hilfe-Einstieg (Taste „?“ und Eintrag im Datei- oder Mehr-Menü); Übersicht nennt auch Strg-Kürzel.
+
+### T22.2 Schwärzen: Auswahl, Suche, Ansicht (`/impeccable layout`)
+- Schwärzen aus markiertem Text und aus Suchtreffern, inklusive „Alle Treffer schwärzen“ (vormerken, nicht sofort anwenden).
+- Sperrgrund so verankern, dass er die lösenden Knöpfe nicht verdeckt; auf Touch schließbar.
+- Hinweisstreifen (Original/Entwürfe enthalten weiter vertrauliche Inhalte) in den Bestätigungsdialog statt dauerhaft über der Seite.
+- Kein Zuletzt-Slot für Werkzeuge mit eigener Leiste (Schwärzen); der Zuletzt-Slot verschiebt die Leiste nicht (fester Platz).
+- Bestätigung für Vielnutzer verkürzen, ohne die Endgültigkeit zu verstecken (z. B. Kernsatz und Knopf sofort, Details aufklappbar, Fokus auf „Abbrechen“).
+
+### T22.3 Text ändern im Editor-Rahmen (`/impeccable distill`, dann `clarify`)
+- Seitenleiste und Leistenzoom behalten, eigene Seitenliste und eigenen Zoom entfernen.
+- Ein Name („Text ändern“), eine Überschrift; Anleitung auf einen Satz plus „Mehr dazu“.
+- Legende am Absatz statt als Kasten, in Alltagssprache.
+- Überlauf abschneiden oder schraffieren statt über den nächsten Absatz drucken.
+- Offene Entwürfe zählen auf der Folie als eigene Gruppe („offen“).
+- Globale Kürzel und Esc wie im Editor.
+
+### T22.4 Folie sichtbar machen (`/impeccable animate`)
+- Kräftigere Folienkante bzw. leichter Folienton über bearbeiteten Seiten, auch im Dunkelmodus.
+- Griff an der Seitenkante zum Abheben (zusätzlich zum Schalter im Panel).
+- Abheben und Wieder-Auflegen als ein Bewegungsmoment mit den Tokens aus `DESIGN.md`; Panel ein-/ausklappen animiert; reduzierte Bewegung = kürzer und nur Deckkraft, nicht aus.
+- Panel-Fuß ohne dauerhafte Wiederholung des Export-Satzes; bei 768 px neu einpassen, wenn das Folien-Panel öffnet.
+
+### T22.5 Unterschrift mit Fläche und Speicher (neu)
+- Zustand vorher festlegen (keine / wird gezeichnet / gespeichert / wird gesetzt; Speicherfehler).
+- „Unterschreiben“ öffnet eine Unterschriftsfläche (Dialog/Sheet) zum Zeichnen; „Speichern und setzen“ legt sie auf der Seite ab (verschiebbar, skalierbar, ein Befehl).
+- Gespeicherte Unterschrift lokal pro Browser, ehrlich als unverschlüsselt benannt; wieder setzen mit einem Klick, löschen mit eigenem Dialog. Freihandstift bleibt unter „Mehr“ erreichbar.
+- Tastatur: Fläche hat Alternative (z. B. getippter Name in Schreibschrift), damit Unterschreiben nicht nur per Zeiger geht.
+
+### T22.6 Ende der Reise, Handy, Kleinkram (`/impeccable clarify`, `adapt`)
+- Fertig-Zustand nach dem Download: „Fertig – liegt in deinem Download-Ordner. Nichts wurde hochgeladen.“
+- „Zeichnung löschen“ klein und weg von der Tab-Leiste; „Speichern“ im Dateimenü klar von automatischem Speichern und Export abgegrenzt.
+- Kommentar nicht nur als nummerierte Kachel (Vorschau des Textes an der Notiz).
+- Handy: Exportieren in Daumenreichweite; Zeichenleiste nicht über dem unteren Seitendrittel; Textbox-Minileiste auf Touch ≥ 44 px und nicht bündig am Rand.
+- „Leiste ziehen“ bricht in der Spaltenform nicht um; leere rechte Startspalte bei 1440 ohne Entwürfe füllen oder schließen.
+
+### T22.7 Abschluss
+- Erneute `/impeccable critique`, Vergleich mit 27/40; `DESIGN.md` nachziehen; offene Punkte hier nachtragen.
+
+## Offene Punkte
+
+- Handy-Tab-Beschriftung 10,5 px (siehe Entscheidungen).
