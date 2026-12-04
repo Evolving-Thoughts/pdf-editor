@@ -33,9 +33,12 @@ import {
   placeLine,
 } from './mixedBlocks'
 import type { BlockGlyph, BlockInput, BlockRect, PlacedLine, SourceBlock } from './mixedBlocks'
-import { editModels } from './editModel'
+import { donorFont, editModels } from './editModel'
+import type { EditFont } from './editModel'
 import { tightenBlock } from './tighten'
 import { pushPlan } from './pushDown'
+import { findDonors } from './sameFont'
+import type { Donor } from './sameFont'
 
 type Matrix = [number, number, number, number, number, number]
 interface Rect {
@@ -1531,11 +1534,11 @@ export async function previewBlock(result: Analysis, block: SourceBlock, replace
     fail('Dieser Ersatztext wird nicht unterstützt.')
   if (replacement === block.text) fail('Der Absatz wurde nicht verändert.')
   if (way.push !== undefined && !(way.push > 0 && way.push < 400)) fail('Ungültiger Korrekturauftrag.')
-  const layout = layoutEdit(way.tighten ? tightenBlock(block, way.tighten) : block, replacement)
+  const { layout, resources } = await layoutWithDonors(result, way.tighten ? tightenBlock(block, way.tighten) : block, replacement)
   if (!layout.ok)
     fail(
       layout.reason === 'char'
-        ? `Das Zeichen „${layout.char}“ fehlt in der Originalschrift dieses Absatzes oder ist nicht eindeutig kodierbar.`
+        ? `Das Zeichen „${layout.char}“ fehlt in der Originalschrift dieses Absatzes und auch in derselben Schrift anderswo im Dokument (oder ist nicht eindeutig kodierbar).`
         : 'Ein Wort ist breiter als der Absatz. Es wird nicht verkleinert, gestaucht oder neu getrennt.',
     )
   const moved = way.push ? planPush(result, block, way.push) : []
@@ -1577,6 +1580,7 @@ export async function previewBlock(result: Analysis, block: SourceBlock, replace
       text = text.slice(0, e.start) + e.text + text.slice(e.end)
     return { stream, text }
   })
+  addFontResources(result, resources.filter((r) => glyphs.some((g) => g.fontRaw === r.raw)))
   writeStreams(doc, page, refs, changes)
   const bytes = await doc.save({ updateFieldAppearances: false }),
     checked = await analyze(bytes, pageIndex)
@@ -1590,6 +1594,75 @@ export async function previewBlock(result: Analysis, block: SourceBlock, replace
   verifyResult(checked, expected, obstacles)
   for (const b of moved) verifyMoved(checked, b, dy)
   return bytes
+}
+/** Which of `chars` other subsets of the paragraph's typefaces can write, as
+ * fonts for the inline editor's live layout. The search runs only when a
+ * character is actually missing, never when a document is opened. */
+export async function findGlyphSources(input: Uint8Array, selection: SourceSelection, chars: readonly string[]) {
+  if (!selection.runId.startsWith('mixed:') || chars.length > 64 || chars.some((c) => typeof c !== 'string' || Array.from(c).length !== 1)) fail('Ungültige Suchanfrage.')
+  const pageIndex = Number(selection.runId.split(':')[1]),
+    result = await analyze(input, pageIndex)
+  const index = result.runs.findIndex((r) => r.view.id === selection.runId),
+    block = result.blocks.find((b) => b.members.includes(index))
+  if (selection.digest !== result.revision || index < 0 || result.runs[index].view.text !== selection.expectedText || !block)
+    fail('Die Textauswahl ist veraltet. Bitte die Textstelle erneut auswählen.')
+  const donors = await findDonors(result.doc, result.revision, blockFonts(block), chars)
+  const fonts: EditFont[] = [], order: Donor[] = [], found: [string, number][] = []
+  for (const c of chars) {
+    const d = donors.get(c)
+    if (!d) continue
+    if (!order.includes(d)) order.push(d)
+    found.push([c, order.indexOf(d)])
+  }
+  order.forEach((d) => fonts.push(donorFont(d.font, found.filter(([, i]) => order[i] === d).map(([c]) => c))))
+  return { fonts, found, absent: chars.filter((c) => !donors.has(c)) }
+}
+/** Fonts of the block whose typeface may lend a missing character. */
+const blockFonts = (block: SourceBlock) => [...new Set(block.glyphs.filter((g) => !g.actual).map((g) => g.font))]
+interface FontResource { raw: string; value: PDFRef | PDFDict }
+/** T21.8: the block's own fonts first; a character they lack is taken from
+ * another subset of the same typeface in this document (sameFont.ts), placed
+ * on the page as an additional font resource. The re-analysis then proves the
+ * new show like any other: text, font name, resource, position, advance. */
+async function layoutWithDonors(result: Analysis, block: SourceBlock, replacement: string) {
+  let target = block,
+    layout = layoutEdit(target, replacement)
+  const resources: FontResource[] = [], tried = new Set<string>()
+  while (!layout.ok && layout.reason === 'char' && !tried.has(layout.char) && tried.size < 16) {
+    tried.add(layout.char)
+    const donor = (await findDonors(result.doc, result.revision, blockFonts(block), [layout.char])).get(layout.char)
+    if (!donor) break
+    if (!target.donors?.some((d) => d.font === donor.font))
+      target = { ...target, donors: [...(target.donors ?? []), { font: donor.font, fontRaw: donorResource(result, donor, resources) }] }
+    layout = layoutEdit(target, replacement)
+  }
+  return { layout, resources }
+}
+function donorResource(result: Analysis, donor: Donor, resources: FontResource[]) {
+  const pages = result.doc.getPages(),
+    value = pages[donor.page]?.node.Resources()?.lookupMaybe(n('Font'), PDFDict)?.get(n(donor.key))
+  if (!value) fail('Die Schrift für ein fehlendes Zeichen ist nicht mehr auffindbar.')
+  const own = result.page.node.Resources()?.lookupMaybe(n('Font'), PDFDict)
+  for (const [key, existing] of own?.entries() ?? [])
+    if (existing === value || (value instanceof PDFRef && existing instanceof PDFRef && existing.toString() === value.toString())) return key.toString()
+  const taken = new Set([...(own?.keys() ?? []).map((k) => k.toString()), ...resources.map((r) => r.raw)])
+  let i = 0
+  while (taken.has(`/T21F${i}`)) i++
+  const resource = { raw: `/T21F${i}`, value: value instanceof PDFRef ? value : result.doc.context.register(value as PDFDict) }
+  resources.push(resource)
+  return resource.raw
+}
+/** Copy-on-write: only this page gets the additional fonts, shared or inherited resources stay. */
+function addFontResources(result: Analysis, resources: readonly FontResource[]) {
+  if (!resources.length) return
+  const { doc, page } = result,
+    current = page.node.Resources(),
+    fonts = current?.lookupMaybe(n('Font'), PDFDict)
+  const nextFonts = fonts ? fonts.clone(doc.context) : doc.context.obj({})
+  for (const r of resources) nextFonts.set(n(r.raw.slice(1)), r.value)
+  const next = current ? current.clone(doc.context) : doc.context.obj({})
+  next.set(n('Font'), nextFonts)
+  page.node.set(n('Resources'), next)
 }
 /** A moved paragraph must look exactly as before, only `dy` lower. */
 function verifyMoved(checked: Analysis, b: SourceBlock, dy: number) {

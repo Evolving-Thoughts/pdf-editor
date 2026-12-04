@@ -72,6 +72,8 @@ export const discardOpenDialog = page => page.getByRole('dialog', { name: /^(Off
 export const confirmDiscardOpen = page => discardOpenDialog(page).getByRole('button', { name: 'Verwerfen und beenden', exact: true }).click()
 export const sourceWays = page => page.locator('.source-ways[role="group"]')
 export const sourceWay = (page, name) => page.locator('.source-ways').getByRole('button', { name: new RegExp(`^${name}`) })
+/** T21.8: the one-click stand-in for a character the typeface lacks („„-“ statt „–““). */
+export const substituteWay = page => page.locator('.source-ways').getByRole('button', { name: /statt/ })
 export const previewBar = page => page.locator('.source-preview-bar')
 /** The question before deleting a draft. */
 export const deleteDraftDialog = page => page.getByRole('dialog', { name: 'Entwurf löschen?' })

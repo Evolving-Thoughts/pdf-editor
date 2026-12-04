@@ -6,11 +6,14 @@ import { draftFoilItem } from '../core/foil'
 import type { FoilItem } from '../core/foil'
 import { selectedReplacement } from '../core/sourceText/directSelection'
 import type { DirectSelection } from '../core/sourceText/directSelection'
-import { cachedInspection, prefetchInspection, previewSource, previewSources, warmSourceWorkers } from '../core/sourceText/client'
+import { cachedInspection, glyphSources, prefetchInspection, previewSource, previewSources, warmSourceWorkers } from '../core/sourceText/client'
 import type { SourceAnalysis } from '../core/sourceText/client'
 import type { EditWay } from '../core/sourceText/mixedPdf'
 import { draftSpace, liveBlock, liveFont } from '../core/sourceText/editModel'
-import type { EditModel } from '../core/sourceText/editModel'
+import type { EditFont, EditModel, LiveFont } from '../core/sourceText/editModel'
+import { donorsFor, glyphStep, NO_SEARCH, searchPhase, unsearched } from '../core/sourceText/glyphSearch'
+import type { GlyphEvent, GlyphSearch } from '../core/sourceText/glyphSearch'
+import { substituteSuggestion } from '../core/sourceText/substitute'
 import { caretStops, hitOffset, inlineLayout, modelLimits } from '../core/sourceText/inlineLayout'
 import type { BlockLimits, InlineView } from '../core/sourceText/inlineLayout'
 import { compactHistory, historyStep, emptyHistory, mapDraftKeys, mapDraftState, recordEdit, recordStep, redoDraft, undoDraft, withDraft } from '../core/sourceText/draftHistory'
@@ -35,7 +38,7 @@ import { pdfDocuments } from './sourcePdfCache'
 import type { PdfDocuments } from './sourcePdfCache'
 import { Icon } from './Icon'
 import type { ConfirmQuestion } from './ConfirmDialog'
-import { ParagraphFlag, PreviewBar, PushPreview, RefuseCard, WaysPopover } from './SourceWays'
+import { ParagraphFlag, PreviewBar, PushPreview, RefuseCard, SubstitutePopover, WaysPopover } from './SourceWays'
 import type { WayOffer } from './SourceWays'
 
 /** Undo/redo of unchecked drafts for the toolbar (see App). */
@@ -160,6 +163,15 @@ const keyOf = (pageId: string, ident: string) => pageId + SEP + ident
 const splitKey = (key: string) => { const i = key.indexOf(SEP); return { pageId: key.slice(0, i), ident: key.slice(i + 1) } }
 const identOf = (m: EditModel) => paragraphIdentity(m.text, m.lines[0].left, m.lines[0].baseline)
 const fitOk = (v: InlineView | null | undefined) => v?.status.kind === 'ok'
+/** A number per page source buffer: the scope of the character search. */
+const bufferIds = new WeakMap<ArrayBuffer, number>()
+let nextBufferId = 0
+const bufferId = (bytes: ArrayBuffer) => { let id = bufferIds.get(bytes); if (id === undefined) bufferIds.set(bytes, (id = ++nextBufferId)); return id }
+const quoteChars = (chars: readonly string[]) => chars.map(c => `„${c}“`).join(', ')
+const missingOf = (v: InlineView | null | undefined) => (v?.status.kind === 'missing' ? v.status.chars ?? [] : [])
+/** Donor fonts are converted once, so live blocks stay stable between renders. */
+const donorFonts = new WeakMap<EditFont, LiveFont>()
+const liveDonor = (f: EditFont) => { let l = donorFonts.get(f); if (!l) donorFonts.set(f, (l = liveFont(f))); return l }
 const unionBox = (boxes: readonly Box[]) => boxes.reduce<Box | undefined>((a, b) => (a ? union(a, b) : b), undefined)
 /** One way out at a time: a preview to confirm or discard. */
 type WayStep =
@@ -222,6 +234,10 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
   const checksRef = useRef(checks)
   const step = useCallback((event: CheckEvent) => { checksRef.current = paragraphStep(checksRef.current, event); setChecks(checksRef.current) }, [])
   const requests = useRef(new Map<string, AbortController>())
+  // Missing characters searched in other subsets of the same typeface (T21.8).
+  const [glyphs, setGlyphs] = useState<GlyphSearch>(NO_SEARCH)
+  const glyphsRef = useRef(glyphs)
+  const glyphDispatch = useCallback((event: GlyphEvent) => { glyphsRef.current = glyphStep(glyphsRef.current, event); setGlyphs(glyphsRef.current) }, [])
   const [way, setWay] = useState<WayStep>({ kind: 'closed' })
   /** The last paragraph taken into the PDF: „Geprüft · passt“ beside it. */
   const [passed, setPassed] = useState<{ pageId: string; ident: string } | null>(null)
@@ -251,7 +267,11 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
   const blockIds = useMemo(() => new Set(models.keys()), [models])
   const allKeys = useMemo(() => Object.keys(draft.drafts), [draft.drafts])
   const draftModels = useMemo(() => allKeys.map(splitKey).filter(k => k.pageId === pageId && byIdent.has(k.ident)).map(k => byIdent.get(k.ident)!), [allKeys, byIdent, pageId])
-  const lives = useMemo(() => new Map([...models.values()].map(m => [m.id, liveBlock(m, fonts)])), [models, fonts])
+  // Search answers belong to the analysis they were asked for; another page source starts empty.
+  const searchScope = current ? bufferId(current.bytes) : null, digest = current?.digest ?? ''
+  useLayoutEffect(() => { glyphDispatch({ type: 'scope', scope: searchScope }) }, [searchScope, glyphDispatch])
+  const search = glyphs.scope === searchScope ? glyphs : NO_SEARCH
+  const lives = useMemo(() => new Map([...models.values()].map(m => [m.id, liveBlock(m, fonts, donorsFor(search, m.id).map(liveDonor))])), [models, fonts, search])
   const live = useCallback((m: EditModel) => lives.get(m.id) ?? liveBlock(m, fonts), [lives, fonts])
   const textOf = useCallback((m: EditModel) => draft.drafts[keyOf(pageId, identOf(m))] ?? m.text, [draft.drafts, pageId])
   const activeKey = draft.active ? splitKey(draft.active.id) : null
@@ -265,7 +285,26 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
     return out
   }, [draftModels, model, live, textOf, limitsOf])
   const baseView = model ? views.get(model.id) ?? null : null
-  const fit = model ? fitMessage(baseView?.status) : undefined
+  const missing = useMemo(() => missingOf(baseView), [baseView]), missingKey = missing.join('')
+  const phase = model && missing.length ? searchPhase(search, model.id, missing) : null
+  /** The fit line, also while a missing character is being looked for. */
+  const fitFor = (m: EditModel) => {
+    const v = views.get(m.id), lacking = missingOf(v), at = lacking.length ? searchPhase(search, m.id, lacking) : null
+    return at === 'searching' || at === 'unsearched' ? { tone: 'neutral', text: `Suche ${quoteChars(lacking)} in derselben Schrift anderswo im Dokument …` } : fitMessage(v?.status, at === 'absent')
+  }
+  const fit = model ? fitFor(model) : undefined
+  // A missing character is looked for only when it is actually missing, never on opening.
+  useEffect(() => {
+    const bytes = sourceOf(pageId)
+    if (!model || searchScope === null || !bytes || bufferId(bytes) !== searchScope || !missingKey) return
+    const open = unsearched(glyphsRef.current.scope === searchScope ? glyphsRef.current : NO_SEARCH, model.id, Array.from(missingKey))
+    if (!open.length) return
+    glyphDispatch({ type: 'search', scope: searchScope, block: model.id, chars: open })
+    const run = glyphsRef.current.run
+    void glyphSources(bytes, { digest, runId: model.runId, expectedText: model.expectedText, scope: 'paragraph' }, open, new AbortController().signal)
+      .then(found => glyphDispatch({ type: 'answer', scope: searchScope, run, block: model.id, fonts: found }))
+      .catch(() => glyphDispatch({ type: 'failed', scope: searchScope, run, block: model.id, chars: open }))
+  }, [model, searchScope, digest, missingKey, glyphDispatch, sourceOf, pageId])
   // Ways out are worked out a moment after typing, not on every key.
   const settledText = useDeferredValue(activeText)
   const ways = useMemo(() => {
@@ -291,6 +330,12 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
     }
     return { title: overflowTitle(status), tighten, percent, push }
   }, [model, current, baseView, settledText, activeText, live, limitsOf])
+  // Nowhere in the typeface: a plain stand-in the font has, as a one-click suggestion.
+  const substitute = useMemo(() => {
+    if (!model || !baseView || phase !== 'absent' || settledText !== activeText) return null
+    const block = live(model), limits = limitsOf(model)
+    return { chars: missing, suggestion: substituteSuggestion(activeText, missing, t => missingOf(inlineLayout(block, t, limits))) }
+  }, [model, baseView, phase, settledText, activeText, live, limitsOf, missing])
   const previewing = way.kind !== 'closed' && !!active && way.key === active.key && way.text === activeText ? way : null
   const view = useMemo(() => {
     if (!model || !previewing || !current) return baseView
@@ -406,7 +451,10 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
     if (m) setFits(prev => ({ ...prev, [key]: message.text }))
     const kind = checkOf(checksRef.current, key).kind
     if (kind === 'queued' || kind === 'checking') return
-    step({ type: 'leave', key, text: value, problem: m && !fitOk(v) ? (v && (v.status.kind === 'overflow' || v.status.kind === 'limit') ? overflowTitle(v.status) : message.text.replace(/^Passt nicht · /, '')) : undefined })
+    // Still looking for a missing character: the worker searches the same way and decides.
+    const own = sourceOf(p), scoped = own && glyphsRef.current.scope === bufferId(own) ? glyphsRef.current : NO_SEARCH
+    const looking = !!m && missingOf(v).length > 0 && searchPhase(scoped, m.id, missingOf(v)) !== 'absent'
+    step({ type: 'leave', key, text: value, problem: m && !fitOk(v) && !looking ? (v && (v.status.kind === 'overflow' || v.status.kind === 'limit') ? overflowTitle(v.status) : message.text.replace(/^Passt nicht · /, '')) : undefined })
   }
   const leaveActive = () => {
     const a = draftRef.current.active
@@ -512,6 +560,14 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
     step({ type: 'edit', key })
     setDrafts(withDraft(before, key, value, m.text, range)); setPassed(null); bump()
   }
+  /** The suggestion becomes one undo step of the draft; the paragraph stays open. */
+  function takeSubstitute(m: EditModel, value: string) {
+    history.current = { ...history.current, group: undefined }
+    const end = Math.min(value.length, draftRef.current.active?.range.end ?? value.length)
+    edit(m, value, { start: end, end })
+    history.current = { ...history.current, group: undefined }
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.source-inline-input')?.focus({ preventScroll: true }))
+  }
   function discardBlock(key: string) {
     const before = draftRef.current
     if (!(key in before.drafts)) return
@@ -575,7 +631,7 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
     if (c.kind === 'queued' || c.kind === 'checking') return { kind: 'checking' }
     if (c.kind === 'open') return { kind: 'open', reason: c.reason }
     const { pageId: p, ident } = splitKey(key), m = p === pageId ? byIdent.get(ident) : undefined
-    return { kind: 'draft', fit: m ? fitMessage(views.get(m.id)?.status).text : fits[key] ?? 'Noch nicht geprüft.' }
+    return { kind: 'draft', fit: m ? fitFor(m).text : fits[key] ?? 'Noch nicht geprüft.' }
   }
   const listed = [...allKeys].sort((a, b) => pageNumberOf(splitKey(a).pageId) - pageNumberOf(splitKey(b).pageId) || identityParts(splitKey(b).ident).baseline - identityParts(splitKey(a).ident).baseline)
   const foilDrafts = JSON.stringify(listed.flatMap(k => {
@@ -683,6 +739,8 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
             onTighten={() => { if (ways.percent) setWay({ kind: 'tighten', key: active.key, text: activeText, percent: ways.percent }) }}
             onPush={() => { if (ways.push?.available && ways.push.shift && ways.push.moved) setWay({ kind: 'push', key: active.key, text: activeText, shift: ways.push.shift, moved: ways.push.moved }) }}
             onTextbox={() => laidOver(stage)} onShorter={backToText} />}
+          {active && model && substitute && !previewing && <SubstitutePopover style={placeBeside(stage, paragraphBox(model, view), 320)} chars={substitute.chars} suggestion={substitute.suggestion}
+            onApply={() => { if (substitute.suggestion) takeSubstitute(model, substitute.suggestion.text) }} />}
           {flagged && <ParagraphFlag style={placeBeside(stage, unionBox(flagged.slots)!, 160)} checked>Geprüft · passt</ParagraphFlag>}
         </>}
       </PdfPreview>}

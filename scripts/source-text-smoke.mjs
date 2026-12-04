@@ -1,4 +1,4 @@
-import { chooseTool, clickExport, collectErrors, confirmDiscardOpen, discardOpenDialog, finishSourceButton, launchBrowser, openDrafts, openFoil, pageReady, pdfInput, previewBar, saveDraft, savedStatus, sourceWay, sourceWays } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, confirmDiscardOpen, discardOpenDialog, finishSourceButton, launchBrowser, openDrafts, openFoil, pageReady, pdfInput, previewBar, saveDraft, savedStatus, sourceWay, sourceWays, substituteWay } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
@@ -7,6 +7,7 @@ import { readFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { caret, checked, checkInPdf, finishSource, fit, inlineInput, openInline, setInlineText } from './source-inline-helper.mjs'
+import { twoSubsetsPdf } from './fixtures/two-subsets.mjs'
 const base = process.env.SMOKE_URL ?? 'http://127.0.0.1:5237'
 const artifacts = process.env.SMOKE_ARTIFACT_DIR ?? '/tmp/pdf-editor-source-text'
 mkdirSync(artifacts, { recursive: true })
@@ -148,6 +149,23 @@ try {
   await finishSource(page)
   items = await downloadText(); assert.equal(items.map(item => item.str).join(''), 'Hallo München Grüße Welt äöüÄÖÜß', 'real embedded subset works through worker and UI')
 
+  // T21.8: „ß“ is missing in this paragraph's subset but exists in the same typeface on page 2;
+  // „–“ exists nowhere in the typeface, so a plain hyphen is offered with one click.
+  await load('zwei-teilmengen.pdf', Buffer.from(await twoSubsetsPdf())); await openPanel()
+  await openInline(page, 'Strasse')
+  await setInlineText(page, 'Die Ost-West-Straße ist lang – und breit.')
+  await substituteWay(page).waitFor()
+  assert.equal(await page.locator('.source-inline-missing').count(), 1, 'only „–“ is missing; „ß“ comes from the other subset')
+  assert.match(await fit(page), /Zeichen fehlt in dieser Schrift, auch anderswo im Dokument: „–“/)
+  assert.match(await substituteWay(page).innerText(), /„-“ \(Bindestrich\) statt „–“ \(Gedankenstrich\)/)
+  await substituteWay(page).click()
+  assert.equal(await inlineInput(page).inputValue(), 'Die Ost-West-Straße ist lang - und breit.', 'the suggestion replaced the dash')
+  assert.ok((await fit(page)).startsWith('Passt'), 'with the hyphen the paragraph fits')
+  assert.equal(await page.locator('.source-inline-missing').count(), 0)
+  await checkInPdf(page)
+  await finishSource(page)
+  items = await downloadText(); assert.equal(items.map(item => item.str).join(''), 'Die Ost-West-Straße ist lang - und breit.', '„ß“ from the other subset is in the exported PDF')
+
   assert.deepEqual(errors, [])
-  console.log('PASS source text: inline editor (click/drag/caret keys/fit), automatic check on leaving, foil entry, export/undo/redo/save, ways out, open change, push with preview, switch/desktop/mobile, embedded subset')
+  console.log('PASS source text: inline editor (click/drag/caret keys/fit), automatic check on leaving, foil entry, export/undo/redo/save, ways out, open change, push with preview, switch/desktop/mobile, embedded subset, missing character from another subset and stand-in suggestion')
 } catch (error) { console.error('Browser errors:', errors); console.error((await page.locator('body').innerText()).slice(-2500)); await page.screenshot({ path: artifacts + '/failure.png', fullPage: true }); throw error } finally { await browser.close() }

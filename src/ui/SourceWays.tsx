@@ -37,6 +37,29 @@ export function WaysPopover({ style, title, tighten, push, onTighten, onPush, on
   </div>
 }
 
+const SPACES: Readonly<Record<string, string>> = { ' ': 'Leerzeichen', ' ': 'geschütztes Leerzeichen', ' ': 'schmales geschütztes Leerzeichen', ' ': 'schmales Leerzeichen', ' ': 'Ziffernleerzeichen' }
+const DASHES: Readonly<Record<string, string>> = { '-': 'Bindestrich', '–': 'Gedankenstrich', '—': 'langer Gedankenstrich' }
+const named = (c: string) => SPACES[c] ?? (DASHES[c] ? `„${c}“ (${DASHES[c]})` : `„${c}“`)
+
+/** A character the paragraph's typeface has nowhere in the document: the honest
+ * reason, and a plain stand-in as a one-click suggestion when the font has one. */
+export function SubstitutePopover({ style, chars, suggestion, onApply }: {
+  style: CSSProperties; chars: readonly string[]
+  suggestion: { text: string; swaps: { from: string; to: string; count: number }[] } | null
+  onApply: () => void
+}) {
+  const list = chars.map(named).join(', '), one = chars.length === 1
+  const places = suggestion?.swaps.reduce((sum, s) => sum + s.count, 0) ?? 0
+  return <div className="source-ways" style={style} role="group" aria-labelledby="source-substitute-title">
+    <h3 id="source-substitute-title"><Icon name="info" size={18} />{`${list} gibt es in dieser Schrift nicht.`}</h3>
+    <p className="source-ways-why">{one ? 'Auch anderswo im Dokument hat dieselbe Schrift dieses Zeichen nicht.' : 'Auch anderswo im Dokument hat dieselbe Schrift diese Zeichen nicht.'} Eine fremde Schrift wird nicht eingesetzt.</p>
+    {suggestion && <button type="button" className="source-way source-substitute" onClick={onApply}>
+      <b>{suggestion.swaps.map(s => `${named(s.to)} statt ${named(s.from)}`).join(', ')}</b>
+      <small>{places === 1 ? 'Ändert 1 Stelle in diesem Absatz.' : `Ändert ${places} Stellen in diesem Absatz.`} Rückgängig mit Strg+Z.</small>
+    </button>}
+  </div>
+}
+
 /** Bottom bar of a preview: what is shown, and confirm or go back. */
 export function PreviewBar({ title, scope, back, confirm, onBack, onConfirm }: {
   title: string; scope: string; back: string; confirm: string; onBack: () => void; onConfirm: () => void

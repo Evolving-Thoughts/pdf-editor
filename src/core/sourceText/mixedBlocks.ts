@@ -81,6 +81,8 @@ export interface SourceBlock {
   justified: boolean
   /** Character spacing reduced by this many percent („Etwas enger setzen“): the whole paragraph is wrapped again. */
   tightened?: number
+  /** Other subsets of the block's typefaces (T21.8, see sameFont.ts), tried after the block's own fonts. */
+  donors?: readonly { font: SourceFont; fontRaw: string }[]
 }
 export interface PlacedLine { from: number; to: number; left: number; baseline: number; positions: number[]; kerns: number[]; extent: number }
 
@@ -326,8 +328,9 @@ export function buildBlocks(inputs: readonly BlockInput[], pageIndex: number, ba
 
 /** Apply a full-text replacement. Unchanged glyphs keep code, font, colour and
  * kerning; inserted glyphs take the style of the replaced (or preceding) text and
- * fall back only to another subset of the SAME typeface and colour, or to an
- * existing glyph of the block for that exact character (e.g. a no-break space). */
+ * fall back only to another subset of the SAME typeface and colour (in the block,
+ * then the block's donors), or to an existing glyph of the block for that exact
+ * character (e.g. a no-break space). */
 export function editBlock(block: SourceBlock, replacement: string) {
   const old = block.glyphs
   // Glyph-level diff: an untouched ligature stays the original glyph; editing
@@ -344,6 +347,7 @@ export function editBlock(block: SourceBlock, replacement: string) {
   const style = replaced ? old[prefix] : old[prefix - 1] ?? old[prefix]
   const styles: BlockGlyph[] = [style]
   for (const g of old) if (!g.actual && !styles.some(s => sameStyle(s, g)) && g.fill === style.fill && baseFontName(g.font.name) === baseFontName(style.font.name)) styles.push(g)
+  for (const d of block.donors ?? []) if (baseFontName(d.font.name) === baseFontName(style.font.name)) styles.push({ ...style, font: d.font, fontRaw: d.fontRaw, actual: false })
   const middle: BlockGlyph[] = []
   for (const char of chars) {
     let glyph: BlockGlyph | undefined

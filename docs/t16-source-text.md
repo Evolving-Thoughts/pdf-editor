@@ -52,6 +52,19 @@ dimmed (click for the reason).
   old text stays underneath, `coverBox.ts`) and **Kürzer formulieren**. A chosen
   way travels with the check (`EditWay` in `mixedPdf.ts`); the worker verifies
   it. A page that cannot be changed says why and offers the text tool instead.
+- **Missing characters (T21.8):** a character the paragraph's font subset
+  lacks is looked for in other subsets of the same typeface in the page's
+  source PDF: same name without the six-letter subset tag and identical
+  outlines and widths of every shared glyph (`sameFont.ts`). Only resources
+  whose declared name matches are read (at most 48), per document cached in
+  the worker; nothing is searched when a document opens. The inline editor asks
+  the worker (`findGlyphSources`, search state `glyphSearch.ts`) and draws the
+  lent glyph from its outline; the check finds the same subset on its own and
+  adds it to this page only, as an extra font resource (copy of the page's
+  resources). The re-analysis proves the new show like any other. Not found:
+  the honest reason, and a plain stand-in the font has as a one-click
+  suggestion (ß → ss, „“ → ", – → -, `substitute.ts`); no stand-in, no button.
+  Pages from another inserted PDF are a different source and are not searched.
 - **Undo before checking:** typing is grouped per word (new step at a space, a
   pause > 1 s or a paragraph switch; `draftHistory.ts`). The toolbar
   **Rückgängig/Wiederholen** and Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z step through the
@@ -128,7 +141,8 @@ rejections never modify the document or draft.
   CropBox, the original clip and any background box (with its margin).
 - Existing lines keep origin and baseline; text under a link, highlight or
   underline keeps its exact position (otherwise the edit is refused).
-- No shrinking or substitute fonts; edits are atomic. Only exception:
+- No shrinking or substitute fonts (a subset of the SAME typeface, proved by
+  identical shared outlines, is not a substitute); edits are atomic. Only exception:
   „Etwas enger setzen“ (character spacing at most 5 % of the mean glyph width,
   after a preview and a click).
 

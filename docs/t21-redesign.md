@@ -92,6 +92,11 @@ Jedes Ticket endet mit grünen Tests, Screenshot-Prüfung Desktop (1440 und 1280
 - Nicht gefunden: automatisch Ersatzvorschlag („ß → ss“, typografische → gerade Anführungszeichen); sonst kein Knopf.
 - Suche im Worker, gecacht, nur Schriften mit passendem Namen; große PDFs (T20) dürfen nicht spürbar langsamer werden.
 - Vorher am Korpus messen, wie oft der Fall auftritt; Ergebnis hier nachtragen.
+- **Messung (4.12.2026):** `node scripts/measure-missing-glyphs.mjs` prüft für jeden nachgewiesenen Absatz 87 Probezeichen (Buchstaben, Ziffern, Umlaute, ß, übliche Satzzeichen) mit demselben Code wie der Worker; identische Dateien zählen einmal.
+  - Lokale Fixtures: 151 verschiedene PDFs (synthetische Fixtures, `qa-artifacts/`, vor allem Exporte der App mit Standard-14-Schriften oder einer einzigen eingebetteten Teilmenge), 456 Absätze: 3896 fehlende Absatz×Zeichen-Paare, davon **0** in derselben Schrift anderswo im Dokument (0 von 150 PDFs; nur das eigens gebaute Fixture `zwei-teilmengen.pdf` trifft, 16 Paare).
+  - Echter Korpus (`npm run fixtures:real`, `tests/fixtures/real/`: kg1.pdf, fw9.pdf, dod_character.pdf): nur `dod_character.pdf` hat nachgewiesene Absätze (1 Seite, 14 Absätze, 496 fehlende Paare, **0** aus derselben Schrift). `kg1.pdf` (verschlüsselt) und `fw9.pdf` (XFA) lehnt die Textkorrektur grundsätzlich ab.
+  - Ergebnis: Der Fall tritt in keinem vorhandenen PDF auf; die Funktion ist deshalb schlank gebaut. Der echte Korpus ist klein und enthält keine Word-/LibreOffice-PDFs mit mehreren Teilmengen derselben Schrift; dafür eigene Dateien messen: `node scripts/measure-missing-glyphs.mjs pfad/oder/ordner`.
+- **Umgesetzt:** `sameFont.ts` (Name ohne Teilmengen-Präfix, Umrissvergleich gemeinsamer Glyphen, Suche nur in Schriften mit passendem Namen, höchstens 48 gelesene Schriften, Cache je Dokument im Worker), `previewBlock` nimmt eine gefundene Teilmenge als zusätzliche Schriftressource nur auf diese Seite (Kopie der Ressourcen, ein Befehl, rückgängig); die Ergebnisprüfung beweist den neuen Text wie jeden anderen. Ersatzvorschläge `substitute.ts` (ß → ss, Umlaute → ae/oe/ue, typografische → gerade Anführungszeichen, Striche → Bindestrich, … → ..., Sonderleerzeichen → Leerzeichen, Ligaturen), nur wenn die Schrift den Ersatz hat. Dauer der Suche: 400-Seiten-PDF aus `large-document-smoke` 1–2 ms, 400 Seiten mit je eigener Teilmenge derselben Schrift 30–60 ms (erst beim tatsächlichen Fehlen, danach aus dem Cache unter 1 ms; `--timing`).
 
 ### T21.9 Tastatur, Screenreader, Abschluss (`/impeccable harden`, `polish`)
 - Namen und Rollen: Zoom, Schriftauswahl, Kommentar, Suchen (Label = sichtbarer Text), Entwürfe als Menü-Muster.
@@ -102,5 +107,5 @@ Jedes Ticket endet mit grünen Tests, Screenshot-Prüfung Desktop (1440 und 1280
 ## Offene Punkte
 
 - Produktname.
-- Messung zu T21.8 (wie oft fehlt ein Zeichen, das anderswo in derselben Schrift vorhanden ist).
+- T21.8: Lokal und im echten Korpus kein Fall (siehe T21.8); aussagekräftig wären Word-/LibreOffice-PDFs mit mehreren Teilmengen derselben Schrift (`node scripts/measure-missing-glyphs.mjs <pfad>`).
 - Englische Oberfläche ist weiterhin gefordert, aber nicht Teil von T21; neue Texte so anlegen, dass eine spätere Übersetzungsschicht sie findet.

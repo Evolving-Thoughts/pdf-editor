@@ -1840,6 +1840,7 @@
 .source-way small { display:block; margin-top:1px; font-size:12.5px; line-height:1.4; color:var(--mut); }
 .source-way em { display:block; margin-top:5px; padding-top:5px; border-top:1px dashed var(--line); font-size:12px; font-style:normal; color:var(--ink2); }
 .source-ways-row { display:flex; justify-content:flex-end; margin-top:10px; }
+.source-ways-why { margin:6px 0 0 26px; font-size:12.5px; line-height:1.45; color:var(--ink2); }
 .source-link { min-height:44px; padding:0 4px; border:0; background:transparent; color:var(--acc-ink); font:inherit; font-size:13.5px; font-weight:600; cursor:pointer; }
 .source-link:hover { text-decoration:underline; }
 .source-preview-bar { position:sticky; bottom:0; z-index:6; display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:12px -20px -20px; padding:8px 16px; min-height:56px; background:var(--paper); border-top:1px solid var(--line); font-size:13.5px; }

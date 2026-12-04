@@ -8,7 +8,8 @@ export function overflowTitle(status: FitStatus) {
 }
 
 /** Fit message for the inline editor (live layout; the PDF check decides). */
-export function fitMessage(status: FitStatus | undefined) {
+/** `searched`: the missing characters were also looked for in the same typeface elsewhere in the document. */
+export function fitMessage(status: FitStatus | undefined, searched = false) {
   if (!status) return { tone: 'bad', text: 'Ein Wort ist breiter als der Absatz. Es wird nicht verkleinert, gestaucht oder neu getrennt.' }
   const lines = status.before === status.after ? `${status.after} ${status.after === 1 ? 'Zeile' : 'Zeilen'}` : `${status.before} → ${status.after} Zeilen`
   switch (status.kind) {
@@ -17,7 +18,7 @@ export function fitMessage(status: FitStatus | undefined) {
     case 'overflow': return { tone: 'bad', text: `Passt nicht · ${lines}: ${overflowTitle(status)}` }
     case 'limit': return { tone: 'bad', text: `Passt nicht · ${status.reason}` }
     case 'pinned': return { tone: 'bad', text: 'Passt nicht · Text unter einem Link, einer Hinterlegung oder Unterstreichung würde sich verschieben.' }
-    case 'missing': return { tone: 'bad', text: `Zeichen fehlt in der Originalschrift: ${status.chars!.map(c => `„${c}“`).join(', ')} (rot markiert).` }
+    case 'missing': return { tone: 'bad', text: `${searched ? 'Zeichen fehlt in dieser Schrift, auch anderswo im Dokument' : 'Zeichen fehlt in der Originalschrift'}: ${status.chars!.map(c => `„${c}“`).join(', ')} (rot markiert).` }
     case 'invalid': return { tone: 'bad', text: status.chars?.length ? `Nicht unterstütztes Zeichen: ${status.chars.map(c => `„${c}“`).join(', ')} (rot markiert).` : 'Ein Absatz darf nicht leer sein.' }
     default: return { tone: 'bad', text: 'Passt nicht.' }
   }

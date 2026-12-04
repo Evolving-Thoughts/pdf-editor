@@ -4,7 +4,7 @@ import type { Box } from './space'
 import type { EditWay } from './mixedPdf'
 export interface SourceAnalysis { digest: string; runs: SourceRun[]; blocks: EditModel[]; fonts: EditFont[]; rects: Box[] }
 export interface SourceEdit { selection: SourceSelection; replacement: string; way?: EditWay }
-interface Request { action: 'inspect' | 'preview'; bytes: ArrayBuffer; selection?: SourceSelection; replacement?: string; edits?: SourceEdit[]; pageIndex?: number }
+interface Request { action: 'inspect' | 'preview' | 'glyphs'; chars?: string[]; bytes: ArrayBuffer; selection?: SourceSelection; replacement?: string; edits?: SourceEdit[]; pageIndex?: number }
 const spawn = () => new Worker(new URL('./sourceText.worker.ts', import.meta.url), { type: 'module' })
 /** Idle workers of the default factory. Workers keep no state between
  * requests; reusing one only saves module start-up. Aborted or timed-out
@@ -70,4 +70,26 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
     signal.addEventListener('abort', abort, { once: true })
     promise.then(value => { signal.removeEventListener('abort', abort); resolve(value) }, error => { signal.removeEventListener('abort', abort); reject(error) })
   })
+}
+
+/** Reply of the search for missing characters (T21.8): fonts that lend them. */
+export interface GlyphSources { fonts: EditFont[]; found: [string, number][]; absent: string[] }
+/** Per source buffer, paragraph and character: the lending font or null. A
+ * buffer never changes, so an answer stays valid for it; a new document or a
+ * changed page is a new buffer and searches again. Failed searches are not kept. */
+const glyphAnswers = new WeakMap<ArrayBuffer, Map<string, Promise<EditFont | null>>>()
+export function glyphSources(bytes: ArrayBuffer, selection: SourceSelection, chars: readonly string[], signal: AbortSignal): Promise<Map<string, EditFont | null>> {
+  let answers = glyphAnswers.get(bytes)
+  if (!answers) glyphAnswers.set(bytes, (answers = new Map()))
+  const key = (c: string) => `${selection.digest}\u0000${selection.runId}\u0000${c}`
+  const open = [...new Set(chars)].filter(c => !answers.has(key(c)))
+  if (open.length) {
+    const shared = sourceTextRequest<GlyphSources>({ action: 'glyphs', bytes, selection, chars: open }, new AbortController().signal)
+    for (const c of open) {
+      const one = shared.then(reply => { const hit = reply.found.find(([x]) => x === c); return hit ? reply.fonts[hit[1]] : null })
+      answers.set(key(c), one)
+      one.catch(() => { if (answers.get(key(c)) === one) answers.delete(key(c)) })
+    }
+  }
+  return abortable(Promise.all(chars.map(c => answers.get(key(c))!.then(font => [c, font] as const))).then(list => new Map(list)), signal)
 }
