@@ -90,6 +90,7 @@ try {
     'toolbar-smoke',
     'editor-layout-smoke',
     'focus-smoke',
+    'keyboard-place-smoke',
     'images-smoke',
     'image-rotation-smoke',
     'shapes-smoke',

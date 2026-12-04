@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { Icon } from './Icon'
+import { barItem } from './tools'
 import { useDismiss, useFocusBack } from './useDismiss'
 
 // Verified against pdf-lib's ZapfDingbats encoding (scripts: dingbats check).
@@ -28,10 +29,11 @@ interface SymbolPickerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onPick: (symbol: string) => void
+  singleKeys?: boolean
 }
 
 /** Bar picker: choosing a symbol arms the symbol placement tool. */
-export function SymbolPicker({ value, active, open, onOpenChange, onPick }: SymbolPickerProps) {
+export function SymbolPicker({ value, active, open, onOpenChange, onPick, singleKeys = true }: SymbolPickerProps) {
   const wrapRef = useRef<HTMLSpanElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const popoverRef = useRef<HTMLSpanElement>(null)
@@ -55,8 +57,9 @@ export function SymbolPicker({ value, active, open, onOpenChange, onPick }: Symb
         aria-label="Symbol auswählen"
         aria-expanded={open}
         aria-pressed={active}
-        aria-keyshortcuts="Y"
-        title="Symbol auswählen und per Klick platzieren (Y)"
+        aria-keyshortcuts={singleKeys ? 'Y' : undefined}
+        aria-description={barItem('symbol').place}
+        title={singleKeys ? 'Symbol auswählen und per Klick platzieren (Y)' : 'Symbol auswählen und per Klick platzieren'}
         onClick={() => onOpenChange(!open)}
       >
         <Icon name="symbol" /><span className="bar-label"><span aria-hidden="true">{value}</span> Symbol</span>

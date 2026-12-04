@@ -7,6 +7,9 @@ import { TopBar, type BarDocument } from './TopBar'
 import type { FileMenuItem } from './FileMenu'
 import { PageRail } from './PageRail'
 import { resolveShortcut } from './shortcuts'
+import { loadSingleKeys, saveSingleKeys, SINGLE_KEYS_KEY, type SingleKeySetting } from './shortcutPreference'
+import { ShortcutsDialog } from './ShortcutsDialog'
+import { isPlaceableTool, placeAt } from '../core/keyboardPlacement'
 import { lockReason, type LockedAction, type PendingPageChange } from './locks'
 import { useLockHint } from './useLockHint'
 import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
@@ -50,7 +53,7 @@ import { importImage } from '../core/images/importImage'
 import { initialImageGeometry } from '../core/images/geometry'
 import type { ShapeStyle } from '../core/shapes'
 import { ShapeToolbar } from './ShapeToolbar'
-import { COMMAND_TOOL, commandForTool, isMoreItem, isShapeTool, SIGNATURE_INK, type BarCommand, type MoreItemId } from './tools'
+import { barItem, COMMAND_TOOL, commandForTool, isMoreItem, isShapeTool, SIGNATURE_INK, type BarCommand, type MoreItemId } from './tools'
 import { fitWidthZoom, zoomIn, zoomOut } from '../core/viewerState'
 import { DocumentInfoDialog } from './DocumentInfoDialog'
 import { PageLabelsDialog } from './PageLabelsDialog'
@@ -61,7 +64,7 @@ import { PageView } from './PageView'
 import { VirtualPage } from './VirtualPage'
 import { EditorViews } from '../core/editorViews'
 import { saveBeforeLeaving, UnsavedDraftError } from '../core/persistence/draftSaver'
-import { largestVisiblePage, polygonCenter, scrollToPoint, visibleCenter } from '../core/pageViewport'
+import { largestVisiblePage, polygonCenter, scrollToPoint, visibleArea, visibleCenter } from '../core/pageViewport'
 import { arrowStep, nudgeCommand } from '../core/overlayGesture'
 import { PagesManager } from './PagesManager'
 import { pageSize, type DocumentPage } from '../core/pages'
@@ -138,6 +141,8 @@ export default function App() {
   const [strokeColor, setStrokeColor] = useState(SIGNATURE_INK.color)
   const [strokeWidth, setStrokeWidth] = useState(SIGNATURE_INK.width)
   const [recentTool, setRecentTool] = useState<MoreItemId | null>(() => loadRecentTool(browserStorage()))
+  const [singleKeys, setSingleKeys] = useState<SingleKeySetting>(() => loadSingleKeys(browserStorage()))
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [picker, setPicker] = useState<'symbol' | 'stamp' | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
   const [shapeStyle,setShapeStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#2455c7',strokeWidth:3})
@@ -509,6 +514,56 @@ export default function App() {
     setPicker(picks && via === 'pointer' ? command : null)
   }, [busy, commandDisabled, cropActive, lifted, pageBusy, pageManagerOpen, pdf, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
 
+  const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
+    if (!stamp) return null
+    try {
+      const overlay = stampOverlay(renderStampImage(stamp.lines, stamp.design.color), stamp.design.text, pageId, point, page)
+      store.dispatch(addOverlay(overlay))
+      return overlay.id
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'Der Stempel konnte nicht platziert werden.')
+      return null
+    }
+  }, [stamp, store])
+
+  const placingTool = !pageManagerOpen && !sourceTextOpen && !tableOpen && !lifted && (isPlaceableTool(tool) || (tool === 'stamp' && !!stamp))
+  const placeHint = placingTool ? barItem(commandForTool(tool)!).place : undefined
+  /** Enter with a tool that sets something: the object lands in the middle of what is visible of the page, selected and focused. */
+  const placeByKey = useCallback((target: HTMLElement | null) => {
+    const pages = store.state.pages
+    const own = target?.closest<HTMLElement>('.pages .page[data-page-index]')
+    const index = own ? Number(own.dataset.pageIndex) : visiblePageIndex()
+    const page = pages?.[index]
+    if (!page) return
+    const size = pageSize(page)
+    const rect = pageElement(index)?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
+    const center = rect && view && visibleArea(rect, view) > 0 ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 }
+    let id: string | null = null, focus: string | null = null
+    if (tool === 'stamp') {
+      id = placeStamp(page.id, center, size)
+      focus = `[data-image-id="${id}"]`
+    } else {
+      const placed = placeAt(tool, page.id, center, size, { textStyle, symbol, shapeStyle, markerStyle, redactionFill })
+      if (placed?.kind === 'redaction') {
+        store.dispatch(replaceRedactions(store.state, [...(store.state.redactions ?? []), placed.mark]))
+        id = placed.mark.id
+        focus = `[data-redaction-id="${id}"]`
+      } else if (placed) {
+        store.dispatch(addOverlay(placed.overlay))
+        id = placed.overlay.id
+        // Textboxes and comments focus their own field; a symbol stays selected for the arrow keys.
+        focus = isShape(placed.overlay) ? `[data-shape-id="${id}"]` : null
+        if (isTextbox(placed.overlay) && tool === 'symbol') setNotice('Symbol gesetzt. Pfeiltasten verschieben es.')
+      }
+    }
+    if (!id) return
+    setSelectedId(id)
+    if (focus) {
+      const selector = focus
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }))
+    }
+  }, [markerStyle, pageElement, placeStamp, redactionFill, scrollerBox, shapeStyle, store, symbol, textStyle, tool, visiblePageIndex, zoom])
+
   const keyHint = useLockHint()
   const { show: showKeyHint } = keyHint
   /** A key for a tool that cannot start says why, like a click on its button. */
@@ -523,12 +578,17 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : null
+      // The page, an object on it without its own controls (a shape just set), or the active tool's button.
+      const onPlace = !target || target === document.body || target.matches('header.toolbar .bar-tasks [aria-pressed="true"]') ||
+        (!!target.closest('.pages') && !target.closest('button, a[href], input, textarea, select, [contenteditable]'))
       const action = resolveShortcut(event, {
         documentOpen: !!pdf && !busy,
         toolsAvailable: !!pdf && !busy && !pageBusy && !cropActive && !pageManagerOpen,
         typing: !!target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'),
         blocked: !!target?.closest('dialog, [role="menu"]') || !!document.querySelector('dialog[open]'),
         textBoxSelected: !!selectedId && store.state.overlays.some(overlay => overlay.id === selectedId && isTextbox(overlay)),
+        singleKeys: singleKeys.on,
+        placing: placingTool && onPlace,
       })
       if (!action) return
       event.preventDefault()
@@ -539,7 +599,9 @@ export default function App() {
         if (editing instanceof HTMLElement) editing.blur()
         void onManualSave()
         if (editing instanceof HTMLElement) requestAnimationFrame(() => { if (editing.isConnected) editing.focus() })
-      } else {
+      } else if (action.type === 'help') setShortcutsOpen(true)
+      else if (action.type === 'place') placeByKey(target)
+      else {
         const reason = commandLock(action.command)
         if (reason) explainLockedKey(action.command, reason)
         else runCommand(action.command, 'key')
@@ -547,7 +609,13 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [busy, commandLock, cropActive, explainLockedKey, onManualSave, pageBusy, pageManagerOpen, pdf, runCommand, selectedId, store])
+  }, [busy, commandLock, cropActive, explainLockedKey, onManualSave, pageBusy, pageManagerOpen, pdf, placeByKey, placingTool, runCommand, selectedId, singleKeys.on, store])
+  // Another tab of this browser changed the setting: follow it.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => { if (event.key === SINGLE_KEYS_KEY) setSingleKeys(loadSingleKeys(browserStorage())) }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   const jumpToPage = useCallback((index: number) => {
     const scroller = scrollerBox()
@@ -601,14 +669,6 @@ export default function App() {
     return () => { phone.removeEventListener('change', change); cancelAnimationFrame(frame) }
   }, [widthZoom])
 
-  const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
-    if (!stamp) return
-    try {
-      store.dispatch(addOverlay(stampOverlay(renderStampImage(stamp.lines, stamp.design.color), stamp.design.text, pageId, point, page)))
-    } catch (problem) {
-      setError(problem instanceof Error ? problem.message : 'Der Stempel konnte nicht platziert werden.')
-    }
-  }, [stamp, store])
 
   const onSearchJump = useCallback(
     (hit: SearchHit) => {
@@ -744,6 +804,7 @@ export default function App() {
       onSelect: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setPendingPageChange(null); setPicker(null) } },
     { label: 'Dokumentinfo …', lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },
     { label: 'Seitenzahlen, Kopf- und Fußzeile …', lock: lock('documentDialog'), onSelect: () => views.openDialog('labels', visiblePageIndex()) },
+    { label: 'Tastenkürzel …', onSelect: () => setShortcutsOpen(true) },
   ]
   const barDocument: BarDocument | null = pdf ? {
     fileName: pdf.fileName,
@@ -776,6 +837,7 @@ export default function App() {
     exportLock: lock('export'),
     onExport: () => setExportDialogOpen(true),
     foil: { count: foil.length, open: foilOpen, onToggle: () => toggleFoil(!foilOpen) },
+    singleKeys: singleKeys.on,
   } : null
 
   return (
@@ -916,6 +978,7 @@ export default function App() {
               textStyle={textStyle}
               onTextStyle={setTextStyle}
               commentNumbers={commentNumbers}
+              placeHint={placeHint}
             />
             </VirtualPage>
           ))}
@@ -979,6 +1042,7 @@ export default function App() {
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}
       {passwordRequest && <PasswordDialog key={passwordEpoch} request={passwordRequest}/>}
       {confirmRequest && <ConfirmDialog request={confirmRequest} />}
+      {shortcutsOpen && <ShortcutsDialog setting={singleKeys} onSingleKeys={on => setSingleKeys(saveSingleKeys(browserStorage(), on))} onClose={() => setShortcutsOpen(false)} />}
     </div>
   )
 }

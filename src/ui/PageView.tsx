@@ -60,6 +60,8 @@ interface PageViewProps {
   onFoil?: boolean
   /** Areas of signatures and drawings, for their foil edge (page points, y upwards). */
   inkBounds?: Box[]
+  /** The active tool can set its object by Enter: the page takes the focus and says so. */
+  placeHint?: string
 }
 
 interface DrawingGesture {
@@ -79,7 +81,7 @@ export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selectedId, onSelect,
   shapeStyle, markerStyle, onImageDrop, onPlaceStamp, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
-  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers, lifted = false, original, onFoil = false, inkBounds = [],
+  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers, lifted = false, original, onFoil = false, inkBounds = [], placeHint,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -269,6 +271,7 @@ export function PageView({
       data-page-index={pageIndex}
       data-foil={onFoil || undefined}
       inert={readOnly}
+      {...(placeHint && !readOnly ? { tabIndex: 0, role: 'group', 'aria-label': `Seite ${pageIndex + 1}`, 'aria-description': placeHint } : {})}
       style={{pointerEvents: readOnly ? 'none' : undefined, overflow: store.state.pages?.[pageIndex]?.cropped ? 'hidden' : undefined}}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}
       onDrop={event => {

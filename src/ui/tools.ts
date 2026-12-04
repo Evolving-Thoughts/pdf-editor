@@ -25,26 +25,28 @@ export interface BarItem<Id extends BarCommand> {
   key: string
   icon: IconName
   hint: string
+  /** For tools that set an object: what Enter does while the tool is active. */
+  place?: string
 }
 
 export const TASKS: BarItem<TaskId>[] = [
-  { id: 'text', label: 'Ausfüllen', key: 'T', icon: 'type', hint: 'Text auf die Seite schreiben, zum Beispiel in ein Formularfeld' },
+  { id: 'text', label: 'Ausfüllen', key: 'T', icon: 'type', hint: 'Text auf die Seite schreiben, zum Beispiel in ein Formularfeld', place: 'Ist das Werkzeug an, setzt Enter ein Textfeld in die Mitte der sichtbaren Seite.' },
   { id: 'pen', label: 'Unterschreiben', key: 'U', icon: 'sign', hint: 'Mit dem Stift unterschreiben oder frei zeichnen' },
-  { id: 'comment', label: 'Kommentieren', key: 'K', icon: 'comment', hint: 'Klick auf die Seite setzt eine Notiz' },
+  { id: 'comment', label: 'Kommentieren', key: 'K', icon: 'comment', hint: 'Klick auf die Seite setzt eine Notiz', place: 'Ist das Werkzeug an, setzt Enter eine Notiz in die Mitte der sichtbaren Seite.' },
   { id: 'sourceText', label: 'Text ändern', key: 'E', icon: 'retext', hint: 'Vorhandenen Text in derselben Schrift ändern' },
 ]
 
 export const MORE_ITEMS: BarItem<MoreItemId>[] = [
-  { id: 'rect', label: 'Rechteck', key: 'R', icon: 'rect', hint: 'Rechteck aufziehen' },
-  { id: 'ellipse', label: 'Ellipse', key: 'O', icon: 'ellipse', hint: 'Ellipse aufziehen' },
-  { id: 'line', label: 'Linie', key: 'L', icon: 'line', hint: 'Linie ziehen' },
-  { id: 'arrow', label: 'Pfeil', key: 'P', icon: 'arrow', hint: 'Pfeil ziehen' },
+  { id: 'rect', label: 'Rechteck', key: 'R', icon: 'rect', hint: 'Rechteck aufziehen', place: 'Ist das Werkzeug an, setzt Enter ein Rechteck in die Mitte der sichtbaren Seite.' },
+  { id: 'ellipse', label: 'Ellipse', key: 'O', icon: 'ellipse', hint: 'Ellipse aufziehen', place: 'Ist das Werkzeug an, setzt Enter eine Ellipse in die Mitte der sichtbaren Seite.' },
+  { id: 'line', label: 'Linie', key: 'L', icon: 'line', hint: 'Linie ziehen', place: 'Ist das Werkzeug an, setzt Enter eine Linie in die Mitte der sichtbaren Seite.' },
+  { id: 'arrow', label: 'Pfeil', key: 'P', icon: 'arrow', hint: 'Pfeil ziehen', place: 'Ist das Werkzeug an, setzt Enter einen Pfeil in die Mitte der sichtbaren Seite.' },
   { id: 'image', label: 'Bild einfügen', key: 'B', icon: 'image', hint: 'PNG- oder JPG-Bild einfügen · auch per Drag & Drop' },
-  { id: 'symbol', label: 'Symbol', key: 'Y', icon: 'symbol', hint: 'Häkchen oder anderes Symbol per Klick setzen' },
-  { id: 'stamp', label: 'Stempel', key: 'A', icon: 'stamp', hint: 'Stempel auswählen und per Klick setzen' },
-  { id: 'marker', label: 'Markieren', key: 'M', icon: 'marker', hint: 'Textmarker über Text ziehen' },
+  { id: 'symbol', label: 'Symbol', key: 'Y', icon: 'symbol', hint: 'Häkchen oder anderes Symbol per Klick setzen', place: 'Ist das Werkzeug an, setzt Enter das Symbol in die Mitte der sichtbaren Seite.' },
+  { id: 'stamp', label: 'Stempel', key: 'A', icon: 'stamp', hint: 'Stempel auswählen und per Klick setzen', place: 'Ist das Werkzeug an, setzt Enter den Stempel in die Mitte der sichtbaren Seite.' },
+  { id: 'marker', label: 'Markieren', key: 'M', icon: 'marker', hint: 'Textmarker über Text ziehen', place: 'Ist das Werkzeug an, setzt Enter eine Markierung in die Mitte der sichtbaren Seite.' },
   { id: 'eraser', label: 'Radierer', key: 'D', icon: 'eraser', hint: 'Freihandstriche wegradieren' },
-  { id: 'redact', label: 'Schwärzen', key: 'S', icon: 'redact', hint: 'Bereiche zum Schwärzen vormerken' },
+  { id: 'redact', label: 'Schwärzen', key: 'S', icon: 'redact', hint: 'Bereiche zum Schwärzen vormerken', place: 'Ist das Werkzeug an, setzt Enter einen Schwärzungsbereich in die Mitte der sichtbaren Seite.' },
   { id: 'table', label: 'Tabelle exportieren', key: 'X', icon: 'table', hint: 'Tabelle von einer Seite als XLSX oder ODS speichern' },
   { id: 'ocr', label: 'Text erkennen (OCR)', key: 'C', icon: 'ocr', hint: 'Text in gescannten Seiten erkennen' },
 ]

@@ -299,6 +299,9 @@ Weich, aber nicht verspielt: `--radius-xs` 4 px (kbd, kleine Marken), `--radius-
 
 ### Kürzel
 - Einzeltasten (nicht in Eingaben, nicht bei offenem Dialog/Menü, nicht bei ausgewählter Text-/Symbolbox): T Ausfüllen, U Unterschreiben, K Kommentieren, E Text ändern, R Rechteck, O Ellipse, L Linie, P Pfeil, B Bild einfügen, Y Symbol, A Stempel, M Markieren, D Radierer, S Schwärzen, X Tabelle exportieren, C Text erkennen (OCR). Erneut drücken oder Esc → Auswahl. Strg/⌘+S speichert den Entwurf; Strg+Z/Y/F/C/V wie gewohnt.
+- Einzeltasten sind pro Gerät abschaltbar (WCAG 2.1.4, `localStorage` `pdf-editor.singleKeyShortcuts`, Fehler → gilt bis zum Neuladen). Aus heißt: keine Buchstaben-Werkzeuge, kein „?“, keine `kbd` und kein `aria-keyshortcuts` an den Werkzeugen. Strg-Kürzel, Enter, Esc, Entf und Pfeile bleiben immer an.
+- Enter setzt mit aktivem Werkzeug (Ausfüllen, Kommentieren, Formen, Markieren, Symbol, Stempel, Schwärzen) das Objekt in die Mitte des sichtbaren Teils der Seite, ausgewählt und fokussiert (Textfeld: Cursor im Feld, Kommentar: Notiz offen). Gilt, wenn der Fokus auf der Seite (bei aktivem Werkzeug fokussierbar, `aria-description`), einem Objekt ohne eigene Bedienelemente oder dem aktiven Werkzeugknopf liegt; nie in Eingabefeldern. Ein Befehl, rückgängig zu machen. Leertaste am aktiven Werkzeugknopf schaltet es weiterhin aus.
+- Kürzel-Übersicht („Tastenkürzel“, `ShortcutsDialog`): Taste „?“ und „Tastenkürzel …“ im Datei-Menü; Tabelle aus `SHORTCUT_GROUPS` in `src/ui/shortcuts.ts` (Werkzeuge aus `tools.ts`, keine zweite Liste), Schalter „Einzeltasten-Kürzel“ oben, Fokus startet am Schalter und geht beim Schließen zurück.
 
 ### Ton der Texte
 - Deutsch, Du-Form, Alltagssprache; Knöpfe nennen ihre Handlung („Jetzt endgültig schwärzen“, „‹Datei› herunterladen“, „Folie wieder auflegen“).

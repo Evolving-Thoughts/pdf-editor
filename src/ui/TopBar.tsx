@@ -33,6 +33,8 @@ export interface BarDocument {
   history: { undoDisabled: boolean; redoDisabled: boolean; lock: LockReason; onUndo: () => void; onRedo: () => void }
   exportLock: LockReason
   onExport: () => void
+  /** Single-letter tool keys are on (per device); off, the bar stops showing them. */
+  singleKeys: boolean
   /** Phones reach „Auf der Folie“ through a counter in the row under the bar. */
   foil: { count: number; open: boolean; onToggle: () => void }
 }
@@ -60,28 +62,30 @@ export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef, 
 }
 
 function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: BarDocument; drafts: DraftsMenuData; searchButtonRef: RefObject<HTMLButtonElement | null>; foilButtonRef: RefObject<HTMLButtonElement | null> }) {
-  const { active, recent, commandLock, onCommand } = doc
+  const { active, recent, commandLock, onCommand, singleKeys } = doc
   const activeMore = active && isMoreItem(active) ? active : null
   const taskButton = (id: BarCommand, outlined = false) => {
     const item = barItem(id)
     return (
       <LockableButton key={id} data-command={id} className={`bar-task${outlined ? ' outlined' : ''}`} aria-pressed={active === id}
-        aria-keyshortcuts={item.key} title={`${item.hint} (${item.key})`} reason={commandLock(id)} onClick={() => onCommand(id)}>
-        <Icon name={item.icon} /><span className="bar-label">{item.label}</span><kbd aria-hidden="true">{item.key}</kbd>
+        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={item.place}
+        title={singleKeys ? `${item.hint} (${item.key})` : item.hint} reason={commandLock(id)} onClick={() => onCommand(id)}>
+        <Icon name={item.icon} /><span className="bar-label">{item.label}</span>{singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
       </LockableButton>
     )
   }
   const recentButton = () => {
     if (!recent) return null
-    if (recent === 'symbol') return <SymbolPicker value={doc.symbol} active={active === 'symbol'} open={doc.picker === 'symbol'}
+    if (recent === 'symbol') return <SymbolPicker value={doc.symbol} active={active === 'symbol'} open={doc.picker === 'symbol'} singleKeys={singleKeys}
       onOpenChange={open => doc.onPicker(open ? 'symbol' : null)} onPick={doc.onSymbol} />
-    if (recent === 'stamp') return <StampPicker active={active === 'stamp'} open={doc.picker === 'stamp'}
+    if (recent === 'stamp') return <StampPicker active={active === 'stamp'} open={doc.picker === 'stamp'} singleKeys={singleKeys}
       onOpenChange={open => doc.onPicker(open ? 'stamp' : null)} onPick={doc.onStamp} />
     const item = barItem(recent)
     const toggles = recent !== 'image' && recent !== 'ocr'
     return (
       <LockableButton data-command={recent} className="bar-task bar-recent" aria-pressed={toggles ? active === recent : undefined}
-        aria-keyshortcuts={item.key} title={`${item.label} (${item.key}) · zuletzt aus „Mehr“`} reason={commandLock(recent)}
+        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={item.place}
+        title={singleKeys ? `${item.label} (${item.key}) · zuletzt aus „Mehr“` : `${item.label} · zuletzt aus „Mehr“`} reason={commandLock(recent)}
         onClick={() => onCommand(recent)}>
         <Icon name={item.icon} /><span className="bar-label">{item.label}</span>
       </LockableButton>
@@ -106,7 +110,7 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: Bar
           </div>
           <span className="bar-sep" aria-hidden="true" />
           {taskButton('sourceText', true)}
-          <MoreMenu active={activeMore} lock={commandLock} onChoose={id => onCommand(id)} />
+          <MoreMenu active={activeMore} lock={commandLock} singleKeys={singleKeys} onChoose={id => onCommand(id)} />
           {recentButton()}
         </div>
       )}

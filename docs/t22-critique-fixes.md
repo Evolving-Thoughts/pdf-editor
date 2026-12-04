@@ -59,3 +59,4 @@ Wie T21: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 ## Offene Punkte
 
 - Handy-Tab-Beschriftung 10,5 px (siehe Entscheidungen).
+- T22.1: „Umschalt+Pfeile ändern die Größe“ kollidiert mit dem bestehenden Umschalt+Pfeil = 10-pt-Verschieben (Smokes `smoke`, `images-smoke`, `a4-smoke`, `page-import-forms-smoke`). Bis zur Entscheidung bleibt Umschalt+Pfeil Verschieben; Größe per Tastatur geht weiter über die Eck-Griffe (Bild, Form, Schwärzung: Tab zum Griff, Pfeile). Textfeld und Kommentar haben keine Größe.

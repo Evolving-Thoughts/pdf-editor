@@ -9,8 +9,10 @@ import { MORE_ITEMS, type MoreItemId } from './tools'
 const GROUP_STARTS = new Set<MoreItemId>(['image', 'marker', 'redact', 'table'])
 
 /** „Mehr“: every tool beyond the three tasks, each with its single key. */
-export function MoreMenu({ active, lock, onChoose }: {
+export function MoreMenu({ active, lock, singleKeys, onChoose }: {
   active: MoreItemId | null
+  /** Off: the global letter keys are off, so the menu stops advertising them (letters still pick inside the open menu). */
+  singleKeys: boolean
   lock: (id: MoreItemId) => LockReason
   onChoose: (id: MoreItemId) => void
 }) {
@@ -47,12 +49,12 @@ export function MoreMenu({ active, lock, onChoose }: {
         <MenuPopover label="Weitere Werkzeuge" className="more-menu-popover" onClose={restore => { setOpen(false); if (restore) buttonRef.current?.focus() }}>
           {MORE_ITEMS.map(item => [
             GROUP_STARTS.has(item.id) && <span key={`${item.id}-separator`} role="separator" className="menu-separator" />,
-            <LockableButton key={item.id} role="menuitem" data-item={item.id} aria-keyshortcuts={item.key} title={item.hint}
+            <LockableButton key={item.id} role="menuitem" data-item={item.id} aria-keyshortcuts={singleKeys ? item.key : undefined} title={item.hint} aria-description={item.place}
               aria-current={active === item.id ? 'true' : undefined} reason={lock(item.id)}
               onClick={() => choose(item.id)}>
               <Icon name={item.icon} />
               <span className="menu-label">{item.label}</span>
-              <kbd aria-hidden="true">{item.key}</kbd>
+              {singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
             </LockableButton>,
           ])}
         </MenuPopover>

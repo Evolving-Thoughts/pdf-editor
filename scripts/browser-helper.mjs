@@ -39,10 +39,10 @@ export const tabBar = page => topBar(page).locator('.bar-tasks')
 export const PHONE_TABS = ['Ausfüllen', 'Unterschreiben', 'Kommentieren', 'Text ändern', 'Mehr']
 /** Whether a tool is active, also when its button is not shown (the fifth button on phones). */
 export const toolPressed = (page, name) => topBar(page).locator('.bar-tasks button').filter({ hasText: new RegExp(`^${name}$`) }).first().getAttribute('aria-pressed')
-/** Leaves a tool by keyboard: Enter on its button, or Esc where the button is not shown. */
+/** Leaves a tool by keyboard: Space on its button (Enter there sets the tool's object, T22.1), or Esc where the button is not shown. */
 export async function leaveToolByKey(page, name) {
   const button = topBar(page).getByRole('button', { name, exact: true })
-  if (await button.count() && await button.isVisible()) await button.press('Enter')
+  if (await button.count() && await button.isVisible()) await button.press(' ')
   else await page.keyboard.press('Escape')
 }
 
@@ -89,6 +89,12 @@ export async function fileMenu(page, name) {
   await topBar(page).locator('.bar-file').click()
   await page.getByRole('menu', { name: 'Datei' }).getByRole(name === 'Seiten verwalten' ? 'menuitemcheckbox' : 'menuitem', { name, exact: true }).click()
 }
+
+/* T22.1 „Tastenkürzel“: the overview with the switch for single-letter keys, from „?“ or the file menu. */
+export const SHORTCUTS_ENTRY = 'Tastenkürzel …'
+export const shortcutsDialog = page => page.getByRole('dialog', { name: 'Tastenkürzel', exact: true })
+export const singleKeysSwitch = page => shortcutsDialog(page).getByRole('switch', { name: 'Einzeltasten-Kürzel', exact: true })
+export const SINGLE_KEYS_STORAGE = 'pdf-editor.singleKeyShortcuts'
 
 /** Shows the drafts list: on the start page it is already there once loaded, with a document through the file menu. */
 export async function openDrafts(page) {

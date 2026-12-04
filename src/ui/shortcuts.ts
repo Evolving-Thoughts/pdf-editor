@@ -19,9 +19,13 @@ export interface ShortcutContext {
   blocked: boolean
   /** A text or symbol box is selected without its field focused: a letter may be meant for it, not for a tool. */
   textBoxSelected: boolean
+  /** Single letters switch tools; can be turned off per device (WCAG 2.1.4). Strg shortcuts stay on. */
+  singleKeys: boolean
+  /** The active tool sets an object and the focus is on the page, the workspace or the tool's own button. */
+  placing: boolean
 }
 
-export type ShortcutAction = { type: 'save' } | { type: 'command'; command: BarCommand }
+export type ShortcutAction = { type: 'save' } | { type: 'help' } | { type: 'place' } | { type: 'command'; command: BarCommand }
 
 const COMMAND_BY_KEY = new Map<string, BarCommand>(
   [...TASKS, ...MORE_ITEMS].map(item => [item.key.toLowerCase(), item.id]),
@@ -33,7 +37,54 @@ export function resolveShortcut(input: KeyInput, context: ShortcutContext): Shor
   const key = input.key.toLowerCase()
   const command = input.ctrlKey || input.metaKey
   if (command && !input.altKey && !input.shiftKey && key === 's') return context.documentOpen ? { type: 'save' } : null
-  if (command || input.altKey || input.shiftKey || context.typing || context.textBoxSelected || !context.toolsAvailable) return null
+  if (command || input.altKey || context.typing) return null
+  if (key === 'enter') return !input.shiftKey && context.placing && context.toolsAvailable ? { type: 'place' } : null
+  if (!context.singleKeys) return null
+  // „?“ needs Shift on most layouts.
+  if (key === '?') return { type: 'help' }
+  if (input.shiftKey || context.textBoxSelected || !context.toolsAvailable) return null
   const found = COMMAND_BY_KEY.get(key)
   return found ? { type: 'command', command: found } : null
 }
+
+export interface ShortcutRow {
+  /** Keys pressed together, e.g. ['Strg', 'Z']. */
+  keys: string[]
+  label: string
+  /** A single letter or sign: off when single keys are turned off. */
+  singleKey?: boolean
+}
+export interface ShortcutGroup { title: string; rows: ShortcutRow[] }
+
+/** The overview („Tastenkürzel“): tool keys come from the bar's own list, so there is no second list to keep in step. */
+export const SHORTCUT_GROUPS: ShortcutGroup[] = [
+  {
+    title: 'Werkzeuge – erneut drücken wechselt zurück zum Auswählen',
+    rows: [...TASKS, ...MORE_ITEMS].map(item => ({ keys: [item.key], label: item.label, singleKey: true })),
+  },
+  {
+    title: 'Auf der Seite',
+    rows: [
+      { keys: ['Enter'], label: 'Mit aktivem Werkzeug: Textfeld, Kommentar, Form oder Schwärzungsbereich in die Mitte der sichtbaren Seite setzen' },
+      { keys: ['Pfeiltasten'], label: 'Ausgewähltes Objekt um 1 Punkt verschieben' },
+      { keys: ['Umschalt', 'Pfeiltasten'], label: 'Ausgewähltes Objekt um 10 Punkte verschieben' },
+      { keys: ['Entf'], label: 'Ausgewähltes Objekt löschen' },
+      { keys: ['Esc'], label: 'Auswahl aufheben und zurück zum Auswählen' },
+    ],
+  },
+  {
+    title: 'Dokument',
+    rows: [
+      { keys: ['Strg', 'Z'], label: 'Rückgängig' },
+      { keys: ['Strg', 'Y'], label: 'Wiederholen (auch Strg+Umschalt+Z)' },
+      { keys: ['Strg', 'S'], label: 'Entwurf speichern' },
+      { keys: ['Strg', 'F'], label: 'Im Dokument suchen' },
+      { keys: ['Strg', 'C'], label: 'Ausgewähltes Textfeld kopieren' },
+      { keys: ['Strg', 'V'], label: 'Kopiertes Textfeld einfügen' },
+    ],
+  },
+  {
+    title: 'Hilfe',
+    rows: [{ keys: ['?'], label: 'Diese Übersicht öffnen', singleKey: true }],
+  },
+]
