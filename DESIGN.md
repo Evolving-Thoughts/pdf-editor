@@ -1,0 +1,324 @@
+---
+name: PDF-Editor
+description: PDFs im Browser bearbeiten – auf einer Folie über dem unveränderten Original.
+colors:
+  ground: "#e3e9ea"
+  canvas: "#ecf1f1"
+  surface: "#f5f8f8"
+  paper: "#ffffff"
+  line: "#d3dddf"
+  line-soft: "#e6eded"
+  line-strong: "#b9c8ca"
+  ink: "#13252b"
+  ink-soft: "#3d5157"
+  muted: "#55686d"
+  shell: "#12343b"
+  shell-raised: "#1d4952"
+  shell-deep: "#0d282e"
+  on-shell: "#eaf5f5"
+  on-shell-soft: "#a9c6c8"
+  foil: "#0f8b8d"
+  foil-ink: "#0a6567"
+  foil-button: "#0b6f71"
+  foil-button-hover: "#095e60"
+  on-foil: "#ffffff"
+  foil-wash: "#e1f2f2"
+  selection: "#bfe5e5"
+  focus-on-shell: "#7fd3d4"
+  redact-applied: "#111111"
+  final-red: "#b42318"
+  warn: "#8a5a00"
+  warn-wash: "#fdf0c8"
+  pin: "#0b6f71"
+typography:
+  display:
+    fontFamily: "'Figtree Variable', system-ui, 'Segoe UI', sans-serif"
+    fontSize: "44px"
+    fontWeight: 650
+    lineHeight: 1.1
+    letterSpacing: "-0.03em"
+  headline:
+    fontFamily: "'Figtree Variable', system-ui, 'Segoe UI', sans-serif"
+    fontSize: "28px"
+    fontWeight: 650
+    lineHeight: 1.2
+    letterSpacing: "-0.015em"
+  title:
+    fontFamily: "'Figtree Variable', system-ui, 'Segoe UI', sans-serif"
+    fontSize: "20px"
+    fontWeight: 650
+    lineHeight: 1.25
+    letterSpacing: "-0.015em"
+  body:
+    fontFamily: "'Figtree Variable', system-ui, 'Segoe UI', sans-serif"
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.5
+    fontFeature: "tnum"
+  label:
+    fontFamily: "'Figtree Variable', system-ui, 'Segoe UI', sans-serif"
+    fontSize: "14px"
+    fontWeight: 500
+  small:
+    fontFamily: "'Figtree Variable', system-ui, 'Segoe UI', sans-serif"
+    fontSize: "13px"
+  caption:
+    fontFamily: "'Figtree Variable', system-ui, 'Segoe UI', sans-serif"
+    fontSize: "12px"
+  mono:
+    fontFamily: "ui-monospace, Consolas, monospace"
+    fontSize: "13px"
+rounded:
+  xs: "4px"
+  sm: "6px"
+  md: "8px"
+  lg: "10px"
+  xl: "14px"
+spacing:
+  "1": "4px"
+  "2": "8px"
+  "3": "12px"
+  "4": "16px"
+  "5": "24px"
+  "6": "32px"
+components:
+  shell-bar:
+    backgroundColor: "{colors.shell}"
+    textColor: "{colors.on-shell}"
+    height: "56px"
+    padding: "0 12px"
+  bar-button:
+    textColor: "{colors.on-shell}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    height: "44px"
+    padding: "0 11px"
+  bar-button-hover:
+    backgroundColor: "{colors.shell-raised}"
+  bar-task-active:
+    backgroundColor: "{colors.foil-wash}"
+    textColor: "{colors.shell}"
+    rounded: "{rounded.md}"
+  task-segment:
+    backgroundColor: "{colors.shell-deep}"
+    rounded: "{rounded.lg}"
+    padding: "3px"
+  button-primary:
+    backgroundColor: "{colors.foil-button}"
+    textColor: "{colors.on-foil}"
+    rounded: "{rounded.md}"
+    height: "44px"
+    padding: "0 15px"
+  button-primary-hover:
+    backgroundColor: "{colors.foil-button-hover}"
+  button-secondary:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
+    height: "44px"
+  button-final-redaction:
+    backgroundColor: "{colors.final-red}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.sm}"
+  dialog:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink-soft}"
+    rounded: "{rounded.xl}"
+    padding: "24px 26px 20px"
+  foil-panel:
+    backgroundColor: "{colors.paper}"
+    width: "296px"
+  phone-tab-bar:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink-soft}"
+    height: "68px"
+---
+
+# Design System: PDF-Editor
+
+<!-- Aus dem gebauten Stand erzeugt (T21.9, 2026-12-04) nach .claude/skills/impeccable/reference/document.md, Scan-Modus.
+     Quelle der Wahrheit für Werte: src/ui/tokens.css (Tokens), src/index.css (Grundstile), src/ui/app.css (Komponenten),
+     src/ui/Icon.tsx (Icons), src/ui/tools.ts (Werkzeuge, Kürzel). Weicht diese Datei vom Code ab, gilt der Code – dann
+     diese Datei nachziehen. Die qualitativen Namen (North Star, Farbnamen, Regeln) stammen aus dem Direction-Contract
+     .impeccable/surfaces/src-ui-app-tsx.md; die Rückfragen aus Schritt 3 von document.md konnten im Agentenlauf nicht
+     gestellt werden. -->
+
+## Overview
+
+**Creative North Star: "Folie über dem Original"**
+
+Der Editor ist ein ruhiges Werkzeug (Modus Operate, Genre Quiet mit Vertrauen). Die Oberfläche erzählt eine einzige Idee: Alles, was man tut, liegt auf einer durchsichtigen türkisen Folie über dem unveränderten Original, und erst der Export schreibt es fest in ein echtes PDF. Daraus folgt die Farbe: Graphit-Petrol trägt den Rahmen (Leiste), Folien-Türkis markiert alles, was auf der Folie liegt oder gerade aktiv ist, das Papier bleibt weiß – auch im dunklen Schema.
+
+Die Dichte ist mittel: eine Leiste mit drei benannten Aufgaben statt einer Werkzeugwand, Seitenleiste links, Dokument in der Mitte, Panel „Auf der Folie“ rechts, Lokal-Status unten. Ehrliche Grenzen sind Teil der Gestaltung: Gesperrte Knöpfe bleiben sichtbar und sagen beim Drücken warum; was nicht passt, bekommt Auswege statt einer Fehlermeldung.
+
+Bewusst verworfen (Critique 2026-12-03 und Contract): die graue Werkzeugwand mit 27 gleichrangigen Knöpfen, das Vite-Template-Lila, Emoji als Icons.
+
+**Key Characteristics:**
+- Volle Graphit-Petrol-Leiste (56 px), darin ein dunkles Segment für die drei Aufgaben Ausfüllen · Unterschreiben · Kommentieren.
+- Folien-Türkis für aktive Werkzeuge, Folienkanten, Auswahl, Fokus und die eine Hauptaktion „Exportieren“.
+- Figtree als einzige UI-Schrift, tabellarische Ziffern.
+- Strich-Icons (24er-Raster, Strich 1,75, runde Enden), keine Emoji.
+- Vorgemerkte Schwärzung als Petrol-Kreuzmuster, angewendet volles Schwarz, Rot nur für den endgültigen Schritt.
+
+## Colors
+
+Kühle, leicht grünstichige Neutraltöne mit einem einzigen Akzent (Folien-Türkis) auf einem Graphit-Petrol-Rahmen.
+
+### Primary
+- **Folien-Türkis** (`--acc`, #0f8b8d): Folienkanten, aktive Zustände, Fokusring (`--focus`), Caret, Drop-Rahmen der Startseite.
+- **Folien-Tinte** (`--acc-ink`, #0a6567): Türkis als Text und Icon auf hellem Grund (Links, „Mehr dazu“, aktive Tabs, aktuelle Menüzeile).
+- **Folien-Knopf** (`--acc-btn`, #0b6f71; Hover `--acc-btn-hover` #095e60): Fläche der Hauptaktion – „Exportieren“, „PDF öffnen“, „‹Datei› herunterladen“, „Folie wieder auflegen“. Text darauf `--on-acc` (#fff).
+- **Folien-Hauch** (`--wash`, #e1f2f2) mit Kante `--edge` (rgba(15,139,141,.5)): gedrückte Leistenknöpfe, gewählte Export-Option, Folien-Icons im Panel, Ablagefläche.
+- **Auswahl** (`--select` #bfe5e5, `--select-strong` #7fd3d4): Textauswahl (`::selection`), starke Markierung.
+
+### Secondary
+- **Graphit-Petrol** (`--shell` #12343b; erhöht `--shell2` #1d4952 für Hover; tief `--shell3` #0d282e für das Aufgaben-Segment): die obere Leiste und der Scrim-Ton (`--scrim` rgba(18,52,59,.42)). Text darauf `--on` (#eaf5f5), leiser `--on2` (#a9c6c8); Fokus auf der Leiste `--focus-on-shell` (#7fd3d4).
+
+### Tertiary
+- **Endgültig-Rot** (`--red`, #b42318; Hauch `--red-wash`): nur „Jetzt endgültig schwärzen“, „Entwurf löschen“ im Bestätigungsdialog, Lösch-Hover und echte Fehler (Speichern fehlgeschlagen, Export-Fehler).
+- **Grenze-Bernstein** (`--warn` #8a5a00, `--warn-wash` #fdf0c8): ehrliche Grenzen, die kein Fehler sind – „Passt nicht“ in Text ändern, offener Entwurf, Hinweis auf vertrauliche Inhalte im Schwärzen-Dialog, Textfragment-Kennzeichnung.
+
+### Neutral
+- **Grund** (`--ground` #e3e9ea): Fläche hinter der Startseiten-Erklärung.
+- **Arbeitsfläche** (`--canvas` #ecf1f1): Hintergrund der App und hinter den Seiten.
+- **Fläche** (`--surf` #f5f8f8): Code, leise Kästen (Export-Zusammenfassung), Hover in Listen.
+- **Papier** (`--paper` #fff): Panels, Menüs, Dialoge, Tab-Leiste. Die PDF-Seite selbst ist immer #fff.
+- **Linien** (`--line` #d3dddf, leise `--line2` #e6eded, kräftig `--line-strong` #b9c8ca für Feldränder und Hover).
+- **Tinte** (`--ink` #13252b Text und Überschriften, `--ink2` #3d5157 Fließtext und Icons, `--mut` #55686d Nebeninfo).
+
+### Auf der Seite
+Markierungen über dem weißen PDF-Papier haben eigene `--on-page-*`-Tokens, die im dunklen Schema gleich bleiben (z. B. `--on-page-foil-edge` rgba(15,139,141,.3), `--on-page-found` / `--on-page-found-current` für Suchtreffer, `--pin` #0b6f71 für Kommentar-Pins, `--on-page-redact-pending` für das Kreuzmuster).
+
+### Dunkles Schema
+Folgt `prefers-color-scheme: dark` und überschreibt nur Tokens (z. B. `--ground` #0b171a, `--paper` #1a2c31, `--ink` #e4eff0, `--acc` #2bb3b5, `--acc-ink` #79d4d5, `--red` #fb7c73, `--warn` #f0b44c). Alle Text-/Flächenpaare sind in `tests/ui/contrast.test.ts` für beide Schemata geprüft (4,5:1 Text, 3:1 UI).
+
+### Named Rules
+**The One Foil Rule.** Türkis heißt „liegt auf der Folie oder ist gerade aktiv“. Pro Bildschirm gibt es genau eine gefüllte Türkis-Fläche als Hauptaktion; alles andere Türkis ist Kante, Hauch oder Text.
+
+**The Red Is Final Rule.** Rot steht für Endgültiges und echte Fehler, nie für eine Grenze, die einen Ausweg hat. „Passt nicht“ ist Bernstein, nicht Rot.
+
+**The White Paper Rule.** Die PDF-Seite bleibt in jedem Schema weiß; Markierungen darauf nutzen die `--on-page-*`-Tokens.
+
+## Typography
+
+**Body Font:** Figtree Variable (selbst gehostet über `@fontsource-variable/figtree`, Fallback system-ui, Segoe UI, sans-serif)
+**Label/Mono Font:** ui-monospace, Consolas (nur Code und Quelltext-Ansichten)
+
+**Character:** Eine freundliche, klare Grotesk mit runden Formen; Gewicht 650 für Überschriften gibt Halt, ohne laut zu werden. Ziffern sind überall tabellarisch (`font-variant-numeric: tabular-nums`), außer im Seiteninhalt, damit Editor und Export gleich laufen.
+
+### Hierarchy
+- **Display** (650, 44px, 1.1, −0,03em; 40px ≤ 900 px, 32px auf dem Handy): „Deine PDF verlässt dieses Gerät nicht.“ – nur auf der Startseite.
+- **Headline** (650, 28px, 1.2): `h1`.
+- **Title** (650, 20px, 1.25): `h2`, Dialogtitel, Panel-Überschriften.
+- **Body** (400, 15px / `--text-base`, 1.5): Grundschrift.
+- **Label** (500–600, 14px): Leistenknöpfe, Hauptaktion (600).
+- **Small** (13px / `--text-sm`): Statuszeile, Panel-Leertexte, Beschreibungen.
+- **Caption** (12px / `--text-xs`): Kürzel (`kbd`), Optionsbeschreibungen, Seitenmarken. Untergrenze für UI-Text.
+
+### Named Rules
+**The 12-Pixel Floor.** UI-Text ist mindestens 12 px. Einzige dokumentierte Ausnahme: die Beschriftung der Handy-Tab-Leiste (10,5 px), weil „Unterschreiben“ und „Kommentieren“ bei 12 px auf 390 px kollidieren (offene Frage, siehe docs/t21-redesign.md).
+
+## Layout
+
+- **Desktop (ab 1181 px):** eine Leiste in einer Zeile – links Dateimenü mit Dateiname (min. 172 px), Mitte Aufgaben-Segment | Text ändern | Mehr | zuletzt benutztes Mehr-Werkzeug, rechts Suche, Zoom (−, %, +, Breite), Rückgängig/Wiederholen, Exportieren. Darunter Seitenleiste links (feste Skala), Dokument, Panel „Auf der Folie“ rechts (296 px, einklappbar auf 52 px, ab 1400 px standardmäßig offen, Zustand pro Gerät in localStorage), Fußzeile mit Lokal-Status.
+- **Ab 1440 px** stehen die Kürzel als `kbd` neben den Aufgaben; darunter sind sie ausgeblendet (Name und `aria-keyshortcuts` bleiben).
+- **≤ 1180 px:** Werkzeuge in eigener zweiter Zeile; Menüs öffnen rechtsbündig. **≤ 760 px:** nur Icons in der Leiste.
+- **≤ 900 px Startseite:** eine Spalte (max. 688 px), Ablagefläche vor der Erklärung.
+- **Handy (≤ 640 px):** Kopfzeile 56 px (Menü + Dateiname, Lupe, Exportieren), darunter helle Zeile 48 px (Folie-Zähler, Zoom, Verlauf), feste Tab-Leiste unten 68 px (`--tabbar-h`, plus safe-area) mit fünf Einträgen Ausfüllen · Unterschreiben · Kommentieren · Text ändern · Mehr. Seitenleiste ausgeblendet, Seite beim Öffnen auf Breite eingepasst (390 px → 62 %). Menüs werden Sheets: Dateimenü volle Breite unter der Kopfzeile, „Mehr“, Picker und Folie als Bottom-Sheet über der Tab-Leiste, mit Scrim.
+- **Abstände:** 4er-Skala `--space-1` … `--space-6` (4, 8, 12, 16, 24, 32). Trefferflächen mindestens 44 px (Leistenknöpfe, Tabs, Dialogknöpfe, unsichtbare 44×44-Fläche um Kommentar-Pins auf Touch).
+- **Schwebende Leisten** (Zeichnen, Formen) haben eine Ausgangsposition: neben der Seite, wenn Platz ist (kompakt als Spalte bei offenem Panel), sonst unten angedockt (schmaler Arbeitsbereich), sonst oben links; verschoben bleiben sie, „Position zurücksetzen“/Pos1 führt zurück.
+
+## Elevation & Depth
+
+Hybrid: Flächen sind flach und durch Töne und 1-px-Linien getrennt; Schatten gibt es nur für Dinge, die über etwas liegen (Seite über der Arbeitsfläche, Menüs, Dialoge, Banner). Schatten haben immer Versatz und weiche Unschärfe, getönt im Tinte-Petrol-Ton.
+
+### Shadow Vocabulary
+- **Leise** (`--shadow-1`: `0 1px 2px rgba(19,37,43,.08), 0 2px 6px -2px rgba(19,37,43,.12)`): Miniaturen, kleine Karten.
+- **Schwebend** (`--shadow-pop`: `0 4px 10px -4px rgba(19,37,43,.18), 0 18px 40px -20px rgba(19,37,43,.35)`): Menüs, Popover, Lift-Banner.
+- **Seite** (`--shadow-page`: `0 1px 2px rgba(19,37,43,.1), 0 10px 28px -14px rgba(19,37,43,.28)`): PDF-Seiten.
+- **Dialog** (`--shadow-dialog`: `0 2px 6px rgba(19,37,43,.12), 0 30px 70px -24px rgba(18,52,59,.6)`): modale Dialoge, mit `--scrim`.
+
+### Named Rules
+**The Lift Means Above Rule.** Ein Schatten heißt „liegt darüber und geht wieder weg“. Panels und Leisten im Raster bekommen keinen Schatten, sondern eine Linie.
+
+## Shapes
+
+Weich, aber nicht verspielt: `--radius-xs` 4 px (kbd, kleine Marken), `--radius-sm` 6 px (Felder, Standardknöpfe), `--radius` 8 px (Leistenknöpfe, Hauptaktion, Export-Optionen), `--radius-lg` 10 px (Aufgaben-Segment, Ablagefläche, Folie-Schalter-Karte), `--radius-xl` 14 px (Dialoge, Sheets oben). Pillen nur für Schalter (36×22), Lift-Banner (22 px Radius) und die Icon-Pille der Handy-Tabs (44×28, 14 px Radius). Gestrichelte Linien bedeuten „noch nicht fest“: Ablagefläche, vorgemerkte Schwärzung (1,5 px gestrichelt), Textfragmente.
+
+**Icons:** ein Satz in `src/ui/Icon.tsx` (`<Icon name size? />`, viewBox 24, Strich 1,75, runde Enden und Ecken, `aria-hidden`), Herkunft `docs/design/mischung.html` („Bordkarte“). Namen: type, sign, comment, chevron-down, chevron-up, search, undo, redo, download, upload, lock, check, file, close, more, redact, info, retext, eye, jump, layers, plus, minus, menu, device, panel, trash, warning, select, arrow-up, arrow-down, rect, ellipse, line, arrow, marker, eraser, image, symbol, stamp, table, ocr, back, move, fit-width. Neue Icons im selben Strich ergänzen, nie Emoji oder Unicode-Zeichen als Icon. Ausnahme mit Absicht: die Schriftschnitt-Knöpfe zeigen die Buchstaben **B**, *I*, U (Name „Fett“, „Kursiv“, „Unterstrichen“) – die übliche typografische Konvention.
+
+## Components
+
+### Shell-Leiste
+- **Charakter:** ruhiger dunkler Rahmen, der das Dokument hell wirken lässt.
+- **Knöpfe:** transparent auf `--shell`, 44 px hoch, Radius 8 px, 14px/500; Hover `--shell2`; gedrückt/aufgeklappt `--wash` mit `--edge`-Innenkante und Shell-Text (dunkel: `--ink`).
+- **Aufgaben-Segment:** `--shell3`, 3 px Innenabstand, Radius 10 px. „Text ändern“ steht abgesetzt mit feiner Kontur (`.outlined`).
+- **Exportieren:** einzige gefüllte Fläche (`--acc-btn`, 600, Icon download).
+- **Gesperrt:** `aria-disabled` statt `disabled`, Deckkraft .42; Drücken oder Kürzel zeigt den Grund als dunkle Sprechblase (`--ink` auf `--paper`, 12,5 px, Pfeil, 4 s).
+
+### Knöpfe
+- **Primär:** `--acc-btn`, Text `--on-acc`, Hover `--acc-btn-hover`, mind. 44 px.
+- **Sekundär:** `--paper` mit 1-px-`--line`, Radius 6 px, Hover-Kante `--line-strong`.
+- **Endgültig:** `--red`-Fläche, nur „Jetzt endgültig schwärzen“ und „Entwurf löschen“.
+- **Dialog-Aktionen:** rechtsbündig, Abbrechen links daneben; auf dem Handy untereinander, Hauptaktion oben, volle Breite.
+- **Fokus:** 2-px-Ring `--focus` mit 2 px Abstand (auf der Leiste `--focus-on-shell`).
+
+### Felder und Auswahl
+- `--paper`, 1-px-`--line-strong`, Radius 6 px, `accent-color: --acc-btn` für Radio/Checkbox, Caret `--acc`.
+- **Export-Optionen:** Karten mit 1-px-Linie, gewählt mit `--wash`-Fläche und Türkis-Kante.
+- **Schalter:** 36×22-Pille, aus `--line-strong`, an `--acc-btn`.
+
+### Menüs und Sheets
+- Helle Popover (`--paper`, `--shadow-pop`) mit Menü-Muster (Pfeile, Pos1/Ende, Esc zurück, Buchstabe wählt). Jede Mehr-Zeile: Icon, Name, `kbd`-Kürzel (auf Touch-Geräten ausgeblendet).
+- Auf dem Handy als Sheets mit `--scrim`.
+
+### Panel „Auf der Folie“ (Signature)
+- Liste aller Bearbeitungen (Textfeld, Unterschrift oder Zeichnung, Kommentar, Form, Bild, Originaltext geändert, Schwärzung vorgemerkt) mit Seite, Sprung und Entfernen; Kopf mit Zähler.
+- Karte „Folie abheben – Original ansehen“ (Schalter): reine Ansicht, Bearbeitungen gleiten mit der Folie weg (`translate 12px −16px`, `--dur-long`), Banner „Du siehst das Original. Bearbeiten ist aus.“ mit „Folie wieder auflegen“, Esc legt auf.
+- Fuß: „Beim Export werden diese Änderungen fest in eine neue PDF geschrieben.“
+
+### Dialoge
+- `<dialog>` mit `showModal`, `--paper`, Radius 14 px, `--shadow-dialog`, linksbündig. Ein Kernsatz oben, Details in `<details>` („Was passiert genau?“, „Was wurde geprüft?“).
+- Bestätigungsdialog (`ConfirmDialog`): Fokus startet auf „Abbrechen“, Esc bricht ab, Fokus geht zurück zum Auslöser.
+
+### Schwärzen
+- **Vorgemerkt:** Petrol-Kreuzmuster (`--on-page-redact-pending`, zwei 45°-Linien je 1 px auf 4 px), 1,5 px gestrichelte Petrol-Kante; Füllung Schwarz grau hinterlegt, Weiß weiß hinterlegt.
+- **Angewendet:** volles Schwarz (`--redact-applied` #111) bzw. Weiß im PDF.
+- **Leiste im Modus:** Muster-Swatch, „N Bereiche vorgemerkt“, Satz „Noch nicht entfernt. Zum Exportieren zuerst anwenden oder verwerfen.“, „Schwärzung anwenden …“ in Tinte; Export und Dokumentaktionen gesperrt mit Grund.
+
+### Text ändern – Platz und Auswege
+- Platz-Fähnchen „Noch etwa N Zeilen Platz · ca. M Zeichen“. Passt nicht: Bernstein-Kasten plus Auswege-Popover (Etwas enger setzen, Absätze darunter nachrücken, Als Textfeld darüberlegen, Kürzer formulieren), auf dem Handy als Sheet. Ergebnis „Geprüft · passt“.
+
+### Statuszeile
+- Fußzeile mit Geräte-Icon: „Automatisch gespeichert · 10:42 · nur auf diesem Gerät“, „Details“ klappt den Unverschlüsselt-Hinweis auf. Fehler „Nicht gespeichert – …“ in einer `role=alert`-Region mit „Erneut versuchen“.
+
+### Bewegung
+- **Tokens:** `--ease` cubic-bezier(.16,1,.3,1) (exponentielles Ausrollen), `--dur-short` .12s (Deckkraft kleiner Hinweise), `--dur` .22s (Farb- und Zustandswechsel, Chevron-Drehung, Banner, Scrim), `--dur-long` .45s (Folie abheben/auflegen, Folie setzt sich auf der Startseite).
+- **Reduzierte Bewegung:** `--ease` ease-out, Dauern .08s/.12s/.16s – weniger und sanfter, nicht aus; Farb- und Deckkraft-Rückmeldung bleibt.
+- **Momente:** Startseite – die Folie legt sich einmal auf (`foil-settle`, 12 px von oben); Editor – Folie abheben (Bearbeitungen gleiten 12 px nach rechts, 16 px nach oben und blenden aus, Original blendet ein). Keine Eingangsanimation auf Listen oder Panels.
+
+### Kürzel
+- Einzeltasten (nicht in Eingaben, nicht bei offenem Dialog/Menü, nicht bei ausgewählter Text-/Symbolbox): T Ausfüllen, U Unterschreiben, K Kommentieren, E Text ändern, R Rechteck, O Ellipse, L Linie, P Pfeil, B Bild einfügen, Y Symbol, A Stempel, M Markieren, D Radierer, S Schwärzen, X Tabelle exportieren, C Text erkennen (OCR). Erneut drücken oder Esc → Auswahl. Strg/⌘+S speichert den Entwurf; Strg+Z/Y/F/C/V wie gewohnt.
+
+### Ton der Texte
+- Deutsch, Du-Form, Alltagssprache; Knöpfe nennen ihre Handlung („Jetzt endgültig schwärzen“, „‹Datei› herunterladen“, „Folie wieder auflegen“).
+- Ein Kernsatz, Details aufklappbar. Grenzen ehrlich mit Grund und Ausweg („Der Text ist 2 Zeilen zu lang für den Platz darunter.“). Fachbegriffe übersetzt („Verlustfrei verkleinern“ statt „Struktur optimieren“). Keine erfundenen Zahlen, Zitate oder Versprechen. Strings ganz lassen (spätere Übersetzungsschicht).
+
+## Do's and Don'ts
+
+### Do:
+- **Do** neue Farben nur als Token in `src/ui/tokens.css` anlegen und das dunkle Schema dort mitpflegen; Kontrast in `tests/ui/contrast.test.ts` ergänzen.
+- **Do** genau eine gefüllte Türkis-Hauptaktion pro Bildschirm verwenden (`--acc-btn`).
+- **Do** Bearbeitungen auf der Seite mit der feinen Folienkante (`--on-page-foil-edge`, 1 px) kennzeichnen – nur im Editor, nie im Export.
+- **Do** gesperrte Aktionen mit `aria-disabled` und einem Grund-Satz zeigen (`LockableButton`, `lockReason`), statt sie stumm `disabled` zu setzen.
+- **Do** Dauer und Easing nur aus `--dur-short` / `--dur` / `--dur-long` und `--ease` nehmen.
+- **Do** Trefferflächen ≥ 44 px und UI-Text ≥ 12 px halten.
+- **Do** neue Icons in `Icon.tsx` im selben Strich (24er-Raster, 1,75, rund) zeichnen.
+
+### Don't:
+- **Don't** Rot für Grenzen mit Ausweg, Hinweise oder Dekoration verwenden – Rot ist endgültig oder ein Fehler.
+- **Don't** die PDF-Seite im dunklen Schema einfärben.
+- **Don't** Emoji oder Unicode-Zeichen als Icons einsetzen.
+- **Don't** Werkzeuge wieder als gleichrangige Knopfreihe in die Leiste holen; seltene Werkzeuge gehören in „Mehr“ (mit Kürzel).
+- **Don't** Schatten auf Flächen im Raster legen; Schatten heißt „schwebt darüber“.
+- **Don't** Lila oder andere Fremdakzente aus der alten Oberfläche zurückbringen.

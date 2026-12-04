@@ -104,8 +104,53 @@ Jedes Ticket endet mit grünen Tests, Screenshot-Prüfung Desktop (1440 und 1280
 - Kleinkram aus der Critique: lose „0“ im Seitenmanager, Gruppen-Labels ≥ 12 px, Statuszeile mit Randabstand.
 - Abschluss: Impeccable-Finish-Review gegen den Direction-Contract, danach DESIGN.md aus dem gebauten Stand (Impeccable `document`), erneute `/impeccable critique` mit Vergleich zu 23/40.
 
+## Ergebnis (4.12.2026)
+
+Commits auf `claude/t21-redesign-620588`:
+
+| Ticket | Commit | Inhalt |
+|---|---|---|
+| T21.1 | `13c4778` | Tokens (`src/ui/tokens.css`), Figtree, Icon-Satz (`src/ui/Icon.tsx`), Emoji und Vite-Reste weg |
+| T21.2 | `11ba5fd` | Eine Shell-Leiste mit drei Aufgaben, „Mehr“, Einzeltasten, zuletzt genutztes Werkzeug, Seitenleiste |
+| T21.3 | `2e0dc50` | Gesperrte Knöpfe sagen warum, Schwärzen klarer, Alltagssprache, Speicherstatus |
+| T21.4 | `4413172` | Handy mit Tab-Leiste unten, Seite auf Breite, schwebende Leisten neben der Seite |
+| T21.5 | `12ed8ab` | Startseite, unterscheidbare Entwürfe, eigener Lösch-Dialog |
+| T21.6 | `799944d` | Panel „Auf der Folie“, Folie abheben, Export „Änderungen ins PDF schreiben“ |
+| T21.7 | `86d5d24` | Text ändern: Platz, Auswege, automatische Prüfung |
+| T21.8 | `1d2405c` | Fehlende Zeichen aus derselben Schrift, Ersatzvorschläge |
+| T21.9 | `83d5dde` | Tastatur, Screenreader, offene Fehler, Kontrasttest |
+| T21.9 | Abschluss-Commit | Finish-Review gegen den Direction-Contract, Polish, `DESIGN.md`, neue Critique |
+
+**Critique:** alt 23/40 (2026-12-03, drei P1) → neu **27/40** (2026-12-04, `.impeccable/critique/2026-12-04T11-48-59Z__src-ui-app-tsx.md`, Methode dual-agent wie zuvor). Die drei alten P1 sind behoben bzw. weitgehend behoben (Werkzeugwand, gesperrte Knöpfe ohne Grund, Handy). Neu als P1: Objekte auf der Seite entstehen nur per Zeiger; „Text ändern“ bricht Layout und Bildsprache.
+
+**Finish-Review (Contract-Urteil):** THESIS erfüllt, Folie im Editor aber nur als feine Kante sichtbar · OWN-WORLD erfüllt (Rot bei „Passt nicht“ im Review auf Bernstein umgestellt) · STORY erfüllt, Abschluss nach dem Download schwach · FIRST VIEWPORT erfüllt bei 1440/1280, „Text ändern“ weicht ab (eigener Zoom, eigene Seitenliste) · FORM erfüllt · FINISH: Review, Urteil, `DESIGN.md` liegen vor; ausgelieferte Rastergrafiken gibt es keine (`public/`, `src/` und `dist/` ohne PNG/JPG/WebP/GIF, keine eingebetteten Raster-Data-URLs; PNGs entstehen nur zur Laufzeit beim Schwärzen und für Stempel). Der ungenutzte Vite-Rest `public/icons.svg` wurde entfernt. Screenshots: `qa-artifacts/t21/t21.9b-*` (1440, 1280, 768, 390, hell und dunkel).
+
 ## Offene Punkte
 
 - Produktname.
 - T21.8: Lokal und im echten Korpus kein Fall (siehe T21.8); aussagekräftig wären Word-/LibreOffice-PDFs mit mehreren Teilmengen derselben Schrift (`node scripts/measure-missing-glyphs.mjs <pfad>`).
 - Englische Oberfläche ist weiterhin gefordert, aber nicht Teil von T21; neue Texte so anlegen, dass eine spätere Übersetzungsschicht sie findet.
+
+Gesammelt aus den Tickets T21.1–T21.9 (je ein Satz, Ticket in Klammern):
+
+- Handy-Tab-Leiste: Beschriftung 10,5 px statt mindestens 12 px, weil „Unterschreiben“ und „Kommentieren“ bei 12 px auf 390 px kollidieren; kürzere Namen würden die Kernaufgabe umbenennen – Entscheidung offen (T21.4, T21.9).
+- Neue Textfelder, Kommentare, Formen und Schwärzungsbereiche lassen sich nur mit Zeiger setzen; ein Tastaturweg (Werkzeug + Enter setzt in die sichtbare Mitte) fehlt (Critique T21.9, P1).
+- „Text ändern“ hat eigenen Zoom, eigene Seitenliste, zwei Überschriften, viel Anleitungstext, eine Legende und zeigt Überlauftext rot über dem nächsten Absatz; Folienzähler zählt offene Entwürfe nicht (Critique T21.9, P1).
+- Die Folie ist im Editor nur als 1-px-Kante sichtbar, im dunklen Schema kaum; ein Bewegungsmoment für Abheben/Einschreiben fehlt, ebenso eine Animation beim Ein-/Ausklappen des Panels (T21.6, Critique T21.9).
+- Der Sperr-Hinweis am Export verdeckt in der Schwärzen-Leiste die lösenden Knöpfe und bleibt auf Touch stehen; der Hinweisstreifen wiederholt den Leistentext (Critique T21.9).
+- Nach dem Download fehlt ein „Fertig“-Zustand; „Zeichnung löschen“ steht als großer Knopf in der Fußzeile; „Speichern“ im Dateimenü ist neben Autosave missverständlich (Critique T21.9).
+- Einzeltasten-Kürzel lassen sich nicht abschalten (WCAG 2.1.4) (Critique T21.9).
+- Bei 768 px überdeckt ein geöffnetes Folien-Panel die Seite, weil die Breite beim Öffnen des Panels nicht neu eingepasst wird; allgemein wird nur beim Öffnen und beim Wechsel aufs Handy eingepasst (T21.4, T21.9).
+- Textbox-Minileiste (B/I/U, Größe) ist auf Touch unter 44 px und kann bei 390 px bündig am rechten Rand stehen; die Formleiste ist auf dem Desktop zu breit für den Streifen neben der Seite (T21.4).
+- Der Scrim auf dem Handy dimmt die zweite Leistenzeile (Zoom/Verlauf) nicht mit (T21.9).
+- Schwärzungs-Bestätigung ohne Miniatur der Seite; Füllwahl bleibt `<select>` statt Segment (T21.3).
+- Miniaturen der Seitenleiste aktualisieren sich nicht bei Seitenänderungen innerhalb derselben Seitenzahl (T21.2).
+- Laufende Nummer gleichnamiger Entwürfe ist nicht gespeichert und rückt nach dem Löschen des ältesten nach; die Startseite zeigt keine Miniaturen (T21.5).
+- „Folie abheben“ zeigt bei Originaltext-Änderungen den alten Stand, andere Änderungen werden nur ausgeblendet (gewollt, aber nicht „rückgerechnet“) (T21.6).
+- „Geprüft · passt“ erscheint ohne eigenen Bewegungsmoment; offene Entwürfe leben nur, solange Text ändern offen ist; Wechsel über die Leiste schließt ohne Frage (T21.7).
+- Beim Nachrücken bekommt der verschobene aktive Absatz eine neue Kennung, sein Editor kann während der Neuanalyse kurz neu montieren (T21.9).
+- Fehlende Zeichen: gesucht wird nur in derselben PDF-Quelle und nicht in Form-XObjects; offene Entwürfe auf anderen Seiten zeigen nur den allgemeinen Grund (T21.8).
+- `focus-smoke` hängt gelegentlich (1 von 8 Läufen im Abschluss, erster qa:ci-Lauf rot durch Zeitüberschreitung): nach dem Wechsel auf 390 px öffnet Enter auf dem Folie-Zähler das Sheet manchmal nicht; vermutlich ein Wettlauf mit dem Panel-Reset beim Breitenwechsel – App oder Test prüfen (T21.9).
+- Kein echtes Handy getestet, nur Edge mit emuliertem Viewport und Touch (T21.4).
+- Lint-Warnung „unused eslint-disable“ in `src/ui/useMovableBar.ts` (bestand vor T21).
+- Die Schriftschnitt-Knöpfe zeigen bewusst die Buchstaben B/I/U statt Icons (typografische Konvention, in `DESIGN.md` festgehalten) (T21.9).
