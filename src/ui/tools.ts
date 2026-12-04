@@ -22,6 +22,8 @@ export type BarCommand = TaskId | MoreItemId
 export interface BarItem<Id extends BarCommand> {
   id: Id
   label: string
+  /** Shorter word for the phone tab bar, where five names share 320–390 px; the accessible name keeps `label`. */
+  short?: string
   /** Single key, shown as `<kbd>` and in `aria-keyshortcuts`. */
   key: string
   icon: IconName
@@ -32,8 +34,8 @@ export interface BarItem<Id extends BarCommand> {
 
 export const TASKS: BarItem<TaskId>[] = [
   { id: 'text', label: 'Ausfüllen', key: 'T', icon: 'type', hint: 'Text auf die Seite schreiben, zum Beispiel in ein Formularfeld', place: 'Ist das Werkzeug an, setzt Enter ein Textfeld in die Mitte der sichtbaren Seite.' },
-  { id: 'sign', label: 'Unterschreiben', key: 'U', icon: 'sign', hint: 'Unterschrift zeichnen oder tippen, merken und auf die Seite setzen', place: 'Ist eine Unterschrift bereit, setzt Enter sie in die Mitte der sichtbaren Seite.' },
-  { id: 'comment', label: 'Kommentieren', key: 'K', icon: 'comment', hint: 'Klick auf die Seite setzt eine Notiz', place: 'Ist das Werkzeug an, setzt Enter eine Notiz in die Mitte der sichtbaren Seite.' },
+  { id: 'sign', label: 'Unterschreiben', short: 'Signieren', key: 'U', icon: 'sign', hint: 'Unterschrift zeichnen oder tippen, merken und auf die Seite setzen', place: 'Ist eine Unterschrift bereit, setzt Enter sie in die Mitte der sichtbaren Seite.' },
+  { id: 'comment', label: 'Kommentieren', short: 'Notiz', key: 'K', icon: 'comment', hint: 'Klick auf die Seite setzt eine Notiz', place: 'Ist das Werkzeug an, setzt Enter eine Notiz in die Mitte der sichtbaren Seite.' },
   { id: 'sourceText', label: 'Text ändern', key: 'E', icon: 'retext', hint: 'Vorhandenen Text in derselben Schrift ändern' },
 ]
 
@@ -52,6 +54,10 @@ export const MORE_ITEMS: BarItem<MoreItemId>[] = [
   { id: 'table', label: 'Tabelle exportieren', key: 'X', icon: 'table', hint: 'Tabelle von einer Seite als XLSX oder ODS speichern' },
   { id: 'ocr', label: 'Text erkennen (OCR)', key: 'C', icon: 'ocr', hint: 'Text in gescannten Seiten erkennen' },
 ]
+
+/** The name of a phone tab with a short word: the full name, then the word that is seen, so voice control finds it (WCAG 2.5.3). */
+export const phoneTabName = (item: BarItem<BarCommand>): string | undefined =>
+  item.short ? `${item.label} (${item.short})` : undefined
 
 export const isMoreItem = (value: unknown): value is MoreItemId =>
   MORE_ITEMS.some(item => item.id === value)

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { chooseTool, closePages, collectErrors, exportSizeOption, fileMenu, launchBrowser, openDrafts, openPicker, PHONE_TABS, returnToSelection, SAVE_DRAFT, tabBar, togglePages, topBar } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, exportSizeOption, fileMenu, launchBrowser, openDrafts, openPicker, PHONE_TABS, returnToSelection, SAVE_DRAFT, tabBar, task, togglePages, topBar } from './browser-helper.mjs'
 
 const out = process.env.SMOKE_ARTIFACT_DIR
 if (out) mkdirSync(out, { recursive: true })
@@ -158,6 +158,20 @@ try {
         visibleTabs.push((await button.innerText()).trim())
       }
       assert.deepEqual(visibleTabs, PHONE_TABS, `Five tabs with icon and label at ${width}px`)
+      // T23.4: short words at the 12 px floor, on one line and whole; the name keeps the full wording and contains the word seen (WCAG 2.5.3).
+      const labels = await tabs.locator('.bar-task').evaluateAll(list => list.filter(b => b.offsetParent).map(b => {
+        const label = b.querySelector('.bar-label'), style = getComputedStyle(b)
+        return { text: label.textContent, size: parseFloat(getComputedStyle(label).fontSize), height: label.getBoundingClientRect().height,
+          room: b.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), need: label.scrollWidth }
+      }))
+      for (const label of labels) assert.ok(label.size >= 12 && label.height < 20 && label.need <= label.room, `Tab „${label.text}“ readable and whole at ${width}px (${JSON.stringify(label)})`)
+      for (const [name, word] of [['Unterschreiben', 'Signieren'], ['Kommentieren', 'Notiz']])
+        assert.equal(await tabs.getByRole('button', task(name)).getAttribute('aria-label'), `${name} (${word})`, `The tab „${word}“ keeps its full name at ${width}px`)
+      // T23.4: the tab bar comes after the page and the footer in the focus order, as it is seen; the top bar holds no tasks.
+      assert.equal(await page.locator('header .bar-tasks').count(), 0, `No tasks in the top bar at ${width}px`)
+      assert.equal(await page.locator('.bar-tasks').count(), 1, `One tab bar at ${width}px`)
+      assert.equal(await tabs.evaluate(el => !!(document.querySelector('.app-footer').compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)), true,
+        `The tab bar follows the footer at ${width}px`)
       assert.ok((await bar.getByRole('button', { name: 'Suchen', exact: true }).boundingBox()).y < 56, `Suchen in the top row at ${width}px`)
       // T22.6: „Exportieren“ sits within thumb reach, at the right of the save line just above the tabs.
       // T22.7: it also sits there in the DOM (in the footer, after the save line), so the focus order follows what is seen.
@@ -283,17 +297,21 @@ try {
     return { zoom: parseInt(document.querySelector('.zoom-label').textContent), fits: sheet.left >= pages.getBoundingClientRect().left && sheet.right <= pages.getBoundingClientRect().right, overflow: pages.scrollWidth - pages.clientWidth }
   })
   assert.ok(opened.zoom < 100 && opened.fits && opened.overflow <= 0, `The page opens fitted to the phone width (${JSON.stringify(opened)})`)
-  await tabBar(phone).getByRole('button', { name: 'Kommentieren', exact: true }).tap()
+  await tabBar(phone).getByRole('button', task('Kommentieren')).tap()
   const sheet0 = await phone.locator('.page').first().boundingBox()
   await phone.touchscreen.tap(sheet0.x + 120, sheet0.y + 150)
   await phone.getByRole('textbox', { name: 'Kommentartext' }).fill('Hier')
   await phone.getByRole('button', { name: 'Fertig' }).tap()
-  await tabBar(phone).getByRole('button', { name: 'Kommentieren', exact: true }).tap()
+  await tabBar(phone).getByRole('button', task('Kommentieren')).tap()
   const pin = await phone.locator('.comment-pin').first().boundingBox()
   assert.ok(pin.width < 44, 'The pin itself stays small on the page')
   const target = await phone.evaluate(([x, y]) => [[x - 21, y], [x + 21, y], [x, y - 21], [x, y + 21]].every(([px, py]) => document.elementFromPoint(px, py)?.closest('.comment-pin')),
     [pin.x + pin.width / 2, pin.y + pin.height / 2])
   assert.ok(target, 'Comment pins answer within a 44px target')
+  await phone.locator('.app-footer').getByRole('button', { name: 'Exportieren', exact: true }).tap()
+  await phone.locator('.export-dialog').waitFor({ state: 'visible' })
+  assert.equal(await phone.locator('.tab-dock').getAttribute('inert'), '', 'The phone tab bar stays inert during export, like the top bar')
+  await phone.getByRole('button', { name: 'Abbrechen', exact: true }).tap()
   await phone.close()
 
   assert.deepEqual(errors, [], 'No runtime errors')

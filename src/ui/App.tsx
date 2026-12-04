@@ -3,7 +3,7 @@ import type { SourceControls, SourceHistory } from './SourceTextPanel'
 import { ExportDialog } from './ExportDialog'
 import { useDraftPersistence } from './useDraftPersistence'
 import { useExportFlow } from './useExportFlow'
-import { ExportButton, TopBar, type BarDocument } from './TopBar'
+import { ExportButton, ToolTabs, TopBar, type BarDocument } from './TopBar'
 import type { FileMenuItem } from './FileMenu'
 import { PageRail, type RailNote } from './PageRail'
 import { textLockLabel, textLockNote, useTextLocks } from './useTextLocks'
@@ -674,7 +674,7 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : null
       // The page, an object on it without its own controls (a shape just set), or the active tool's button.
-      const onPlace = !target || target === document.body || target.matches('header.toolbar .bar-tasks [aria-pressed="true"]') ||
+      const onPlace = !target || target === document.body || target.matches('.toolbar .bar-tasks [aria-pressed="true"]') ||
         (!!target.closest('.pages') && !target.closest('button, a[href], input, textarea, select, [contenteditable]'))
       const action = resolveShortcut(event, {
         documentOpen: !!pdf && !busy,
@@ -1002,7 +1002,7 @@ export default function App() {
     },
     exportLock: lock('export'),
     onExport: () => setExportDialogOpen(true),
-    exportInFooter: phoneLayout,
+    phone: phoneLayout,
     foil: { count: foil.length + (sourceTextOpen ? sourceDrafts.length : 0), open: foilOpen, onToggle: () => toggleFoil(!foilOpen) },
     singleKeys: singleKeys.on,
     sign: {
@@ -1223,6 +1223,8 @@ export default function App() {
           {phoneLayout && <ExportButton lock={lock('export')} onExport={() => setExportDialogOpen(true)} inert={exportDialogOpen || busy} />}
         </footer>
       )}
+      {/* Phones: the tab bar sits at the bottom, so it comes after the page and the footer for the keyboard too. */}
+      {pdf && phoneLayout && <div className="toolbar tab-dock" inert={exportDialogOpen || busy}><ToolTabs doc={barDocument} /></div>}
       {/* Phones: sheets dim the page; a tap there only closes them. */}
       {pdf && <div className="sheet-scrim" aria-hidden="true" onPointerDown={event => {
         event.preventDefault()

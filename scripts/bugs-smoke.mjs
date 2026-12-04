@@ -79,7 +79,7 @@ try {
     if (viewport.width <= 640) {
       // T21.4: the phone bar at the bottom holds the way back and never covers the confirmation or widens the page.
       assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `No horizontal scrolling at ${viewport.width}px`)
-      const back = await p.locator('header .bar-tasks').getByRole('button', { name: 'Seitenverwaltung schließen', exact: true }).boundingBox()
+      const back = await p.locator('.toolbar .bar-tasks').getByRole('button', { name: 'Seitenverwaltung schließen', exact: true }).boundingBox()
       assert.ok(back && back.height >= 44 && back.y + back.height <= viewport.height, `Way back sits in the bottom bar at ${viewport.width}px`)
       assert.equal(await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.textContent, [apply.x + apply.width / 2, apply.y + apply.height / 2]), 'Zuschnitt anwenden',
         `Crop confirmation is not covered at ${viewport.width}px`)

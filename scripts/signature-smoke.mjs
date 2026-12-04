@@ -209,7 +209,7 @@ try {
   await pdfInput(small).setInputFiles({ name: 'handy.pdf', mimeType: 'application/pdf', buffer: pdf })
   await pageReady(small)
   await small.waitForFunction(() => getComputedStyle(document.querySelector('.bar-tasks')).position === 'fixed')
-  assert.ok(PHONE_TABS.includes('Unterschreiben'))
+  assert.ok(PHONE_TABS.includes('Signieren'), 'the phone tab shows „Signieren“')
   await tabBar(small).getByRole('button', SIGN_BUTTON).tap()
   const sheet390 = await signatureDialog(small).boundingBox()
   near(sheet390.width, 390, 1, 'a full-width sheet')

@@ -26,12 +26,17 @@ export const liftSwitch = page => page.getByRole('switch', { name: 'Folie abhebe
 export const foilGrip = (page, index = 0, lifted = false) =>
   page.locator('.pages .page-slot').nth(index).getByRole('button', { name: lifted ? 'Folie wieder auflegen' : 'Folie abheben', exact: true })
 
-/* T21.2 bar: tools, menus and zoom by their current names, so a rename lands here once. */
-export const topBar = page => page.locator('header.toolbar')
+/* T21.2 bar: tools, menus and zoom by their current names, so a rename lands here once.
+   T23.4: on phones the tab bar follows the page and the footer in the DOM (`.tab-dock`), so the bar is both. */
+export const topBar = page => page.locator('header.toolbar, .tab-dock')
+/** T23.4: phone tabs with a short word keep the full name and add the word that is seen: „Unterschreiben (Signieren)“. */
+export const PHONE_SHORT = { Unterschreiben: 'Signieren', Kommentieren: 'Notiz' }
+/** getByRole options for a task by its full name, on every width. */
+export const task = name => PHONE_SHORT[name] ? { name: new RegExp(`^${name}( \\(${PHONE_SHORT[name]}\\))?$`) } : { name, exact: true }
 
 /** Makes the named tool active: directly in the bar, else through „Mehr“. Never toggles an active tool off. */
 export async function chooseTool(page, name, action = 'click') {
-  const direct = topBar(page).getByRole('button', { name, exact: true })
+  const direct = topBar(page).getByRole('button', task(name))
   if (await direct.count() && await direct.isVisible()) {
     if (await direct.getAttribute('aria-pressed') !== 'true') await direct[action]()
     return
@@ -42,12 +47,13 @@ export async function chooseTool(page, name, action = 'click') {
 
 /* T21.4 phone: the tasks sit in a tab bar at the bottom, zoom and history in a slim row below the bar. */
 export const tabBar = page => topBar(page).locator('.bar-tasks')
-export const PHONE_TABS = ['Ausfüllen', 'Unterschreiben', 'Kommentieren', 'Text ändern', 'Mehr']
+/** What the phone tabs show (T23.4: short words, at least 12 px). */
+export const PHONE_TABS = ['Ausfüllen', 'Signieren', 'Notiz', 'Text ändern', 'Mehr']
 /** Whether a tool is active, also when its button is not shown (the fifth button on phones). */
 export const toolPressed = (page, name) => topBar(page).locator('.bar-tasks button').filter({ hasText: new RegExp(`^${name}$`) }).first().getAttribute('aria-pressed')
 /** Leaves a tool by keyboard: Space on its button (Enter there sets the tool's object, T22.1), or Esc where the button is not shown. */
 export async function leaveToolByKey(page, name) {
-  const button = topBar(page).getByRole('button', { name, exact: true })
+  const button = topBar(page).getByRole('button', task(name))
   if (await button.count() && await button.isVisible()) await button.press(' ')
   else await page.keyboard.press('Escape')
 }
@@ -112,7 +118,7 @@ export const singleKeysSwitch = page => shortcutsDialog(page).getByRole('switch'
 export const SINGLE_KEYS_STORAGE = 'pdf-editor.singleKeyShortcuts'
 
 /* T22.5 Unterschreiben: the signature pad, the menu of a remembered signature, and placed signatures. */
-export const SIGN_BUTTON = { name: 'Unterschreiben', exact: true }
+export const SIGN_BUTTON = task('Unterschreiben')
 export const SIGNATURE_DB = 'pdf-editor-signature'
 export const signatureDialog = page => page.getByRole('dialog', { name: 'Unterschrift', exact: true })
 export const signatureSurface = page => signatureDialog(page).locator('.signature-surface')

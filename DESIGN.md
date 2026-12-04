@@ -131,6 +131,7 @@ components:
   phone-tab-bar:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.ink-soft}"
+    typography: "{typography.caption}"
     height: "68px"
 ---
 
@@ -219,7 +220,7 @@ Folgt `prefers-color-scheme: dark` und überschreibt nur Tokens (z. B. `--ground
 - **Caption** (12px / `--text-xs`): Kürzel (`kbd`), Optionsbeschreibungen, Seitenmarken. Untergrenze für UI-Text.
 
 ### Named Rules
-**The 12-Pixel Floor.** UI-Text ist mindestens 12 px. Einzige dokumentierte Ausnahme: die Beschriftung der Handy-Tab-Leiste (10,5 px), weil „Unterschreiben“ und „Kommentieren“ bei 12 px auf 390 px kollidieren (offene Frage, siehe docs/t21-redesign.md).
+**The 12-Pixel Floor.** UI-Text ist mindestens 12 px, ohne Ausnahme. Die Handy-Tab-Leiste hält ihn mit kurzen Namen (T23.4, `--text-xs`) bis 320 px.
 
 ## Layout
 
@@ -227,7 +228,7 @@ Folgt `prefers-color-scheme: dark` und überschreibt nur Tokens (z. B. `--ground
 - **Ab 1600 px** stehen die Kürzel als `kbd` neben den Aufgaben (1440–1599 px ohne, damit der Dateiname Platz behält); darunter sind sie ausgeblendet (Name und `aria-keyshortcuts` bleiben).
 - **≤ 1279 px:** Werkzeuge in eigener zweiter Zeile (seit T22.2; der feste Zuletzt-Platz passt darunter nicht mehr in eine Zeile); Menüs öffnen rechtsbündig. **≤ 760 px:** nur Icons in der Leiste.
 - **≤ 900 px Startseite:** eine Spalte (max. 688 px), Ablagefläche vor der Erklärung.
-- **Handy (≤ 640 px):** Kopfzeile 56 px (Menü + Dateiname, Lupe), darunter helle Zeile 48 px (Folie-Zähler, Zoom, Verlauf), feste Tab-Leiste unten 68 px (`--tabbar-h`, plus safe-area) mit fünf Einträgen Ausfüllen · Unterschreiben · Kommentieren · Text ändern · Mehr. Seitenleiste ausgeblendet, Seite beim Öffnen auf Breite eingepasst (390 px → 62 %). Menüs werden Sheets: Dateimenü volle Breite unter der Kopfzeile, „Mehr“, Picker und Folie als Bottom-Sheet über der Tab-Leiste, mit Scrim. „Exportieren“ steht in Daumenreichweite rechts in der Speicherzeile direkt über den Tabs (ausgeblendet, solange ein Sheet oder die Suche offen ist); auf dem Handy wird der Knopf in der Fußzeile gerendert statt in der Leiste, damit die Fokus-Reihenfolge der sichtbaren folgt (nach dem Speicherstatus, T22.7). Die Suche ist ein kompaktes Sheet über den Tabs (Feld und Pfeile in einer Zeile, darunter Trefferzahl, dann „Treffer schwärzen“ nebeneinander); der Treffer wird im freien Teil darüber gezeigt, der Seitenanfang bleibt sichtbar.
+- **Handy (≤ 640 px):** Kopfzeile 56 px (Menü + Dateiname, Lupe), darunter helle Zeile 48 px (Folie-Zähler, Zoom, Verlauf), feste Tab-Leiste unten 68 px (`--tabbar-h`, plus safe-area) mit fünf Einträgen Ausfüllen · Signieren · Notiz · Text ändern · Mehr (12 px; unter 375 px bekommt „Text ändern“ etwas mehr Breite). Die Kurzwörter stehen als `short` in `src/ui/tools.ts`; der Accessible Name behält den vollen Namen und enthält das sichtbare Wort („Unterschreiben (Signieren)“, „Kommentieren (Notiz)“, `phoneTabName`, WCAG 2.5.3), auf dem Computer bleibt alles wie gehabt. Die Tab-Leiste steht im DOM nach Seite und Fußzeile (App rendert `ToolTabs` in `.tab-dock`, `display: contents`, nur auf dem Handy; nie doppelt), damit die Fokus-Reihenfolge der sichtbaren folgt: Datei → Suchen → Unterzeile → Seiten → Details → Exportieren → Tabs. Seitenleiste ausgeblendet, Seite beim Öffnen auf Breite eingepasst (390 px → 62 %). Menüs werden Sheets: Dateimenü volle Breite unter der Kopfzeile, „Mehr“, Picker und Folie als Bottom-Sheet über der Tab-Leiste, mit Scrim. „Exportieren“ steht in Daumenreichweite rechts in der Speicherzeile direkt über den Tabs (ausgeblendet, solange ein Sheet oder die Suche offen ist); auf dem Handy wird der Knopf in der Fußzeile gerendert statt in der Leiste, damit die Fokus-Reihenfolge der sichtbaren folgt (nach dem Speicherstatus, T22.7). Die Suche ist ein kompaktes Sheet über den Tabs (Feld und Pfeile in einer Zeile, darunter Trefferzahl, dann „Treffer schwärzen“ nebeneinander); der Treffer wird im freien Teil darüber gezeigt, der Seitenanfang bleibt sichtbar.
 - **Abstände:** 4er-Skala `--space-1` … `--space-6` (4, 8, 12, 16, 24, 32). Trefferflächen mindestens 44 px (Leistenknöpfe, Tabs, Dialogknöpfe, unsichtbare 44×44-Fläche um Kommentar-Pins auf Touch).
 - **Schwebende Leisten** (Zeichnen, Formen) haben eine Ausgangsposition: neben der Seite, wenn Platz ist (kompakt als Spalte bei offenem Panel; dort nur Punkte als Griff, „Leiste ziehen“ bleibt Name und Tooltip), sonst im schmalen Arbeitsbereich angedockt – die Zeichenleiste oben (das untere Seitendrittel ist der Platz zum Unterschreiben, die Seite beginnt darunter), die Formleiste unten –, sonst oben links; verschoben bleiben sie, „Position zurücksetzen“/Pos1 führt zurück.
 - **Element-Leisten** (Textbox-Minileiste, Kommentar-Notiz) halten 8 px Abstand zum Rand des sichtbaren Bereichs; auf Touch sind alle Bedienelemente der Minileiste 44 px groß, die Leiste bricht eher um, als den Bildschirm zu verlassen.
