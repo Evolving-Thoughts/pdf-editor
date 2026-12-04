@@ -6,6 +6,7 @@ Grundlage: `.impeccable/critique/2026-12-04T11-48-59Z__src-ui-app-tsx.md` (27/40
 
 - Critique-Frage 2: „Text ändern“ bleibt ein eigener Modus, aber im normalen Editor-Rahmen (Seitenleiste, Leistenzoom, Kürzel, Esc wie im Editor).
 - Critique-Frage 3: „Unterschreiben“ bekommt eine Unterschriftsfläche und eine lokal gespeicherte Unterschrift, die man wieder setzen und löschen kann. Ehrlich benannt: unverschlüsselt in diesem Browser, wie Entwürfe.
+- Größe per Tastatur (T22.1): kein neues Umschalt+Pfeil-Verhalten. Umschalt+Pfeil bleibt 10-pt-Verschieben (bestehende Funktion); Größe geht per Tab zum Eck-Griff und Pfeilen. Die Größenänderung stand nicht in der Critique.
 - Einzeltasten-Kürzel werden abschaltbar (WCAG 2.1.4); die Kürzel-Übersicht ist der Hilfe-Einstieg.
 - **Offen, Entscheidung beim Nutzer:** 10,5-px-Beschriftung der Handy-Tabs (Kernaufgaben umbenennen oder Ausnahme behalten). Wird in T22 nicht angefasst.
 
@@ -16,7 +17,7 @@ Wie T21: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 ## Tickets
 
 ### T22.1 Objekte per Tastatur, Kürzel abschaltbar (`/impeccable harden`)
-- Aktives Werkzeug + Enter (auf der Seite bzw. am Werkzeugknopf) setzt Textfeld, Kommentar, Form oder Schwärzungsbereich in die sichtbare Seitenmitte und fokussiert es; Pfeile verschieben (vorhanden), Umschalt+Pfeile ändern die Größe, wo sinnvoll. Ein Befehl, rückgängig zu machen.
+- Aktives Werkzeug + Enter (auf der Seite bzw. am Werkzeugknopf) setzt Textfeld, Kommentar, Form oder Schwärzungsbereich in die sichtbare Seitenmitte und fokussiert es; Pfeile verschieben (vorhanden), Umschalt+Pfeile verschieben weiter in 10-pt-Schritten; Größe per Tastatur über die Eck-Griffe. Ein Befehl, rückgängig zu machen.
 - Einzeltasten-Kürzel abschaltbar (Einstellung pro Gerät), Kürzel-Übersicht als Hilfe-Einstieg (Taste „?“ und Eintrag im Datei- oder Mehr-Menü); Übersicht nennt auch Strg-Kürzel.
 
 ### T22.2 Schwärzen: Auswahl, Suche, Ansicht (`/impeccable layout`)
@@ -59,4 +60,3 @@ Wie T21: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 ## Offene Punkte
 
 - Handy-Tab-Beschriftung 10,5 px (siehe Entscheidungen).
-- T22.1: „Umschalt+Pfeile ändern die Größe“ kollidiert mit dem bestehenden Umschalt+Pfeil = 10-pt-Verschieben (Smokes `smoke`, `images-smoke`, `a4-smoke`, `page-import-forms-smoke`). Bis zur Entscheidung bleibt Umschalt+Pfeil Verschieben; Größe per Tastatur geht weiter über die Eck-Griffe (Bild, Form, Schwärzung: Tab zum Griff, Pfeile). Textfeld und Kommentar haben keine Größe.
