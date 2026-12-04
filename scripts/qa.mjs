@@ -86,6 +86,7 @@ try {
     'source-text-mixed-smoke',
     'source-text-selection-smoke',
     'source-text-blocks-smoke',
+    'source-text-locks-smoke',
     'drawing-smoke',
     'toolbar-smoke',
     'editor-layout-smoke',

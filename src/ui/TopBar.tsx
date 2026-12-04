@@ -34,6 +34,8 @@ export interface BarDocument {
   recent: RecentToolId | null
   /** Why a tool cannot start right now; null when it can. */
   commandLock: (command: BarCommand) => LockReason
+  /** Said at „Text ändern“ before the mode is entered, when nothing on the shown page can be changed; empty otherwise. */
+  sourceTextNote: string
   onCommand: (command: BarCommand) => void
   onBackToDocument: () => void
   backLock: LockReason
@@ -83,13 +85,16 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: Bar
   const { active, recent, commandLock, onCommand, singleKeys } = doc
   const activeMore = active && isMoreItem(active) ? active : null
   const taskButton = (id: BarCommand, outlined = false, popup?: { kind: 'menu' | 'dialog'; open: boolean }) => {
-    const item = barItem(id)
+    const item = barItem(id), note = id === 'sourceText' ? doc.sourceTextNote : ''
+    const hint = singleKeys ? `${item.hint} (${item.key})` : item.hint
     return (
       <LockableButton key={id} data-command={id} className={`bar-task${outlined ? ' outlined' : ''}`} aria-pressed={active === id}
         aria-haspopup={popup?.kind} aria-expanded={popup?.kind === 'menu' ? popup.open : undefined}
-        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={item.place}
-        title={singleKeys ? `${item.hint} (${item.key})` : item.hint} reason={commandLock(id)} onClick={() => onCommand(id)}>
-        <Icon name={item.icon} /><span className="bar-label">{item.label}</span>{singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
+        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={note || item.place}
+        data-limit={note ? '' : undefined}
+        title={note ? `${hint}
+${note}` : hint} reason={commandLock(id)} onClick={() => onCommand(id)}>
+        <Icon name={item.icon} /><span className="bar-label">{item.label}</span>{note && <span className="bar-limit" aria-hidden="true"><Icon name="lock" size={12} /></span>}{singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
       </LockableButton>
     )
   }

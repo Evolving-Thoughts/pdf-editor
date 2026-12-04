@@ -77,6 +77,8 @@
   .toolbar :is(.symbol-picker, .stamp-picker) .bar-chevron { display: none; }
 }
 .bar-recent-slot > *, .bar-recent-slot :is(.symbol-picker, .stamp-picker) > .bar-task { min-width: 0; max-width: 100%; }
+/* „Text ändern“ when nothing on the shown page can be changed: a small lock beside the name; the reason is in the tooltip and the description. */
+.bar-limit { display: inline-grid; place-items: center; margin-left: -2px; opacity: .8; }
 .bar-recent-slot .bar-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bar-chevron { color: var(--on2); flex-shrink: 0; }
 [aria-expanded="true"] > .bar-chevron { color: inherit; }
@@ -211,6 +213,9 @@
 .rail-page[aria-current="page"] .rail-sheet { outline: 2px solid var(--acc); outline-offset: 3px; }
 .rail-page { position: relative; }
 .rail-mark { position: absolute; top: 9px; right: 9px; padding: 0 6px; border-radius: 8px; background: var(--warn-wash); box-shadow: inset 0 0 0 1px var(--warn); color: var(--warn); font-size: var(--text-xs); font-weight: 600; line-height: 18px; }
+/* Edits on the page: a quiet count in foil turquoise at the sheet's foot. Locked paragraphs for „Text ändern“: a lock at its head. */
+.rail-edits { position: absolute; right: 9px; bottom: 30px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--wash); box-shadow: inset 0 0 0 1px var(--edge); color: var(--acc-ink); font-size: var(--text-xs); font-weight: 600; line-height: 18px; text-align: center; user-select: none; }
+.rail-lock { position: absolute; top: 9px; left: 9px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-1); color: var(--ink2); }
 
 /* Bottom line: where the draft lives, plus the drawing switches. */
 .app-footer { display: flex; align-items: center; gap: var(--space-3); flex-shrink: 0; padding: 0 var(--space-4); border-top: 1px solid var(--line); background: var(--paper); }
@@ -575,6 +580,8 @@
     color: var(--ink2); font-size: 10.5px; font-weight: 500; letter-spacing: -.02em;
   }
   .toolbar .bar-tasks .bar-task .bar-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  .toolbar .bar-tasks .bar-task { position: relative; }
+  .bar-tasks .bar-limit { position: absolute; top: 2px; left: calc(50% + 12px); margin: 0; }
   @media (max-width: 359px) {
     /* The two long labels get a little more room than „Mehr“. */
     .bar-tasks { padding-inline: 0; grid-template-columns: 1fr 1.2fr 1.2fr 1fr .8fr; }
@@ -1612,6 +1619,16 @@
 /* The markings explain themselves: a short label at a paragraph or text spot on hover and focus. */
 .source-tag { position:absolute; z-index:4; transform:translateY(calc(-100% - 6px)); padding:2px 8px; border-radius:6px; background:var(--paper); box-shadow:0 0 0 1px var(--line), var(--shadow-1); color:var(--ink2); font-size:var(--text-xs); font-weight:500; line-height:1.5; white-space:nowrap; pointer-events:none; user-select:none; opacity:0; transition:opacity var(--dur-short) var(--ease); }
 .source-block:hover > .source-tag, .source-block:focus-within > .source-tag, .source-fragment:hover + .source-tag, .source-fragment:focus-visible + .source-tag { opacity:1; }
+/* T23.2: a paragraph an edit lies on – dashed amber edge, a lock in the margin, the reason on hover/focus and in a card on click. */
+.source-block-locked .source-block-outline { border:1px dashed var(--on-page-warn); }
+.source-block-locked:hover .source-block-outline, .source-block-locked:focus-within .source-block-outline { outline:2px solid var(--on-page-warn); background:none; }
+.source-block-locked > .source-run-hit { cursor:help; }
+.source-tag-locked { color:var(--warn); background:var(--warn-wash); box-shadow:0 0 0 1px var(--warn), var(--shadow-1); }
+.source-lock-badge { position:absolute; z-index:4; display:grid; place-items:center; width:20px; height:20px; transform:translate(calc(-100% - 6px), 0); border-radius:50%; background:var(--warn-wash); color:var(--warn); box-shadow:inset 0 0 0 1px var(--warn); pointer-events:none; }
+/* Edits lie on the foil, which „Text ändern“ lifts off: their places stay as faint outlines, so a lock is seen together with its cause. */
+.source-edit-ghosts { position:absolute; inset:0; z-index:1; pointer-events:none; }
+.source-edit-ghost { position:absolute; border:1px dashed var(--on-page-acc); border-radius:2px; background:var(--on-page-foil-tone); }
+.source-edit-ghost[data-kind="redaction"] { border-color:var(--on-page-redact-line); background:var(--on-page-redact-pending); opacity:.5; }
 .source-inline-missing { fill:var(--on-page-red-strong); }
 .source-inline-caret { stroke:var(--on-page-acc); stroke-width:1.5px; vector-effect:non-scaling-stroke; animation:source-blink 1.05s steps(1) infinite; }
 @keyframes source-blink { 50% { opacity:0; } }
@@ -2032,6 +2049,10 @@
 .source-refuse-row { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin-top:14px; padding-left:30px; }
 .source-refuse details summary { display:flex; align-items:center; gap:4px; min-height:44px; color:var(--acc-ink); font-size:13.5px; font-weight:600; cursor:pointer; list-style:none; }
 .source-refuse details p { padding-left:0; font-size:13.5px!important; font-weight:400!important; color:var(--ink2); }
+.source-refuse-beside { position:absolute; z-index:6; width:min(400px, calc(100% - 8px)); padding-right:48px; }
+.source-refuse-beside p .icon { color:var(--warn); }
+.source-refuse-close { position:absolute; top:4px; right:4px; display:grid; place-items:center; width:44px; height:44px; padding:0; border:0!important; border-radius:var(--radius)!important; background:transparent!important; color:var(--mut)!important; }
+.source-refuse-close:hover { color:var(--ink)!important; background:var(--surf)!important; }
 @media (max-width:640px) {
   .source-ways { position:fixed; left:0!important; right:0; top:auto!important; bottom:calc(var(--tabbar-h, 0px) + env(safe-area-inset-bottom)); width:auto; max-height:min(70vh, calc(100dvh - var(--tabbar-h, 0px) - 120px)); overflow-y:auto; border-radius:16px 16px 0 0; padding:16px; box-shadow:0 0 0 1px var(--line), 0 -12px 32px -16px rgba(19,37,43,.4); }
   .source-flag { max-width:220px; }

@@ -4,6 +4,7 @@ import type { SourcePageGeometry } from '../core/pdf/loadPdf'
 import type { SearchFragment } from '../core/search'
 import { directSelection } from '../core/sourceText/directSelection'
 import type { DirectSelection } from '../core/sourceText/directSelection'
+import { Icon } from './Icon'
 
 interface Props {
   runs: SourceRun[]
@@ -20,10 +21,12 @@ interface Props {
   editing?: string
   /** Blocks with an unchecked draft (drawn by a passive editor instead). */
   drafted: ReadonlySet<string>
+  /** Paragraphs (by block id) and fragments (by run id) an edit lies on, with a few words why. A click asks for the reason instead of opening them. */
+  locked?: ReadonlyMap<string, string>
   onBlock: (id: string, from?: { x: number; y: number }, to?: { x: number; y: number }) => void
 }
 
-export function SourceTextSelection({ runs, size, fragments, selection, onSelect, onReject, blocks, fresh = true, editing, drafted, onBlock }: Props) {
+export function SourceTextSelection({ runs, size, fragments, selection, onSelect, onReject, blocks, fresh = true, editing, drafted, locked, onBlock }: Props) {
   const lastUp = useRef<{ x: number; y: number } | undefined>(undefined)
   const mask = useId().replace(/:/g, ''), dragged = useRef(false), layer = useRef<HTMLDivElement>(null), downAt = useRef<{ x: number; y: number } | undefined>(undefined)
   const transform = size.sourceTransform
@@ -113,23 +116,34 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     })}
     {order.map(first => {
       const id = first.run.selection?.groupId
-      if (!id) return <Fragment key={first.run.id}>{hit(first, true)}<span className="source-tag" aria-hidden="true" style={{ left: percent(first.x), top: percent(first.y, 'y') }}>Nur diese Textstelle änderbar</span></Fragment>
+      if (!id) {
+        const lock = locked?.get(first.run.id)
+        return <Fragment key={first.run.id}>{hit(first, true)}<span className={`source-tag${lock ? ' source-tag-locked' : ''}`} aria-hidden="true" style={{ left: percent(first.x), top: percent(first.y, 'y') }}>{lock ? `Gesperrt · ${lock}` : 'Nur diese Textstelle änderbar'}</span>{lock && lockBadge(first.x, first.y)}</Fragment>
+      }
       if (id === editing || drafted.has(id)) return null
       const members = groups.get(id)!
       const x = Math.min(...members.map(b => b.x)), y = Math.min(...members.map(b => b.y))
       const width = Math.max(...members.map(b => b.x + b.width)) - x, height = Math.max(...members.map(b => b.y + b.height)) - y
-      return <div key={id} className="source-block" data-block-id={id}>
+      const lock = locked?.get(id), many = members[0].run.paragraph!.lineCount > 1
+      return <div key={id} className={`source-block${lock ? ' source-block-locked' : ''}`} data-block-id={id}>
         <div className="source-block-outline" aria-hidden="true" style={{ left: percent(x), top: percent(y, 'y'), width: percent(width), height: percent(height, 'y') }} />
         {members.map((b, i) => hit(b, i === 0))}
-        <span className="source-tag" aria-hidden="true" style={{ left: percent(x), top: percent(y, 'y') }}>{members[0].run.paragraph!.lineCount > 1 ? 'Absatz · anklicken und tippen' : 'Zeile · anklicken und tippen'}</span>
+        {lock && lockBadge(x, y)}
+        <span className={`source-tag${lock ? ' source-tag-locked' : ''}`} aria-hidden="true" style={{ left: percent(x), top: percent(y, 'y') }}>{lock ? `Gesperrt · ${lock}` : many ? 'Absatz · anklicken und tippen' : 'Zeile · anklicken und tippen'}</span>
       </div>
     })}
   </div>
+  /** The lock in the margin beside a locked paragraph: seen before anything is clicked. */
+  function lockBadge(x: number, y: number) {
+    return <span className="source-lock-badge" aria-hidden="true" style={{ left: percent(x), top: percent(y, 'y') }}><Icon name="lock" size={14} /></span>
+  }
   function hit(b: typeof boxes[number], primary: boolean) {
     const run = b.run, active = selection?.runId === run.id
-    const grouped = !!run.selection?.groupId
-    const label = grouped ? `${run.paragraph!.lineCount > 1 ? 'Absatz' : 'Zeile'} auswählen: ${run.paragraph!.text.slice(0, 120)}` : `Textstelle auswählen: ${run.text}`
-    const title = grouped ? 'Zusammenhängender Absatz · klicken öffnet ihn zum Bearbeiten' : 'Nur dieses Textfragment unterstützt · markieren oder mit Enter auswählen'
+    const grouped = !!run.selection?.groupId, lock = locked?.get(grouped ? run.selection!.groupId! : run.id)
+    const noun = grouped ? (run.paragraph!.lineCount > 1 ? 'Absatz' : 'Zeile') : 'Textstelle'
+    const label = lock ? `${noun} gesperrt, ${lock}: ${(grouped ? run.paragraph!.text : run.text).slice(0, 120)}`
+      : grouped ? `${noun} auswählen: ${run.paragraph!.text.slice(0, 120)}` : `Textstelle auswählen: ${run.text}`
+    const title = lock ? `Gesperrt · ${lock} · klicken nennt den Grund` : grouped ? 'Zusammenhängender Absatz · klicken öffnet ihn zum Bearbeiten' : 'Nur dieses Textfragment unterstützt · markieren oder mit Enter auswählen'
     const focusable = !grouped || primary
     return <div key={run.id} className={`source-run-hit ${grouped ? 'source-member' : ''} ${grouped ? 'source-paragraph' : 'source-fragment'} ${!grouped && active ? 'source-picked' : ''}`} data-source-id={run.id} role={focusable ? 'button' : undefined} aria-hidden={focusable ? undefined : true} tabIndex={focusable ? 0 : -1} aria-label={focusable ? label : undefined} title={title} style={{ left: percent(b.x), top: percent(b.y, 'y'), width: percent(b.width), height: percent(b.height, 'y') }} onKeyDown={event => {
       if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(run) }

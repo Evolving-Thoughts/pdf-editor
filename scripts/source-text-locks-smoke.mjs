@@ -1,0 +1,94 @@
+// T23.2: an edit locks only the paragraph it lies on. The lock is seen before a click (badge, outline,
+// rail, bar button) and explained at the paragraph; the other paragraphs of the page stay changeable.
+import { chooseTool, collectErrors, launchBrowser, pageRail, pageReady, pdfInput, sourcePageButton, topBar } from './browser-helper.mjs'
+import { checkInPdf, finishSource, openInline, setInlineText } from './source-inline-helper.mjs'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { mkdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const base = process.env.SMOKE_URL ?? 'http://127.0.0.1:5237'
+const artifacts = process.env.SMOKE_ARTIFACT_DIR ?? '/tmp/pdf-editor-source-text-locks'
+mkdirSync(artifacts, { recursive: true })
+
+const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica)
+const first = doc.addPage([595, 842])
+first.drawText('This paragraph contains several short words\nthat can flow naturally through the existing\nlines without moving the following paragraph.', { x: 50, y: 700, size: 12, font, lineHeight: 20 })
+first.drawText('Following paragraph stays here.', { x: 50, y: 540, size: 12, font })
+doc.addPage([595, 842]).drawText('Only paragraph on the second page.', { x: 50, y: 700, size: 12, font })
+const input = Buffer.from(await doc.save())
+
+const browser = await launchBrowser()
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+const errors = []; collectErrors(page, errors)
+const sheet = n => page.locator(`.page[data-page-index="${n}"]`)
+/** A comment with its pin's top-left corner at a page point (PDF points, y up). */
+async function comment(n, x, y) {
+  await chooseTool(page, 'Kommentieren')
+  const target = sheet(n)
+  await target.scrollIntoViewIfNeeded()
+  const box = await target.boundingBox(), k = box.width / 595
+  await target.click({ position: { x: x * k, y: (842 - y) * k } })
+  await page.getByRole('textbox', { name: 'Kommentartext' }).fill(`Hinweis ${n + 1}`)
+  await page.getByRole('button', { name: 'Fertig' }).click()
+}
+const textButton = () => topBar(page).getByRole('button', { name: 'Text ändern', exact: true })
+const railSays = n => sourcePageButton(page, n).getAttribute('aria-description')
+
+try {
+  await page.goto(base)
+  await pdfInput(page).setInputFiles({ name: 'locks.pdf', mimeType: 'application/pdf', buffer: input })
+  await pageReady(page)
+  await comment(0, 80, 548)
+  await comment(1, 80, 708)
+  await page.keyboard.press('Escape')
+
+  // Document view: the rail notes the edits and, once the pages are analysed, the locked paragraphs.
+  await page.waitForFunction(() => document.querySelector('.rail-page[aria-label="Seite 1"]')?.getAttribute('aria-description')?.includes('gesperrt'))
+  assert.equal(await railSays(1), '1 Bearbeitung · Text ändern: 1 Absatz gesperrt')
+  assert.equal(await railSays(2), '1 Bearbeitung · Text ändern: alle Absätze gesperrt')
+  assert.equal(await pageRail(page).locator('.rail-edits').count(), 2, 'both pages show their edits')
+  assert.equal(await pageRail(page).locator('.rail-lock').count(), 2, 'both pages show a lock')
+
+  // The bar button names the limit before the mode is entered – only where nothing can be changed.
+  await sourcePageButton(page, 2).click()
+  await page.waitForFunction(() => document.querySelector('.toolbar [data-command="sourceText"]')?.getAttribute('aria-description')?.startsWith('Auf Seite 2'))
+  assert.match(await textButton().getAttribute('aria-description'), /^Auf Seite 2 liegt auf dem einzigen Absatz eine Ergänzung/)
+  assert.match(await textButton().getAttribute('title'), /Auf Seite 2/)
+  await sourcePageButton(page, 1).click()
+  await page.waitForFunction(() => !document.querySelector('.toolbar [data-command="sourceText"]')?.hasAttribute('data-limit'))
+
+  // Text ändern: the commented paragraph is locked and says why; the other one opens and is checked into the PDF.
+  await chooseTool(page, 'Text ändern')
+  await page.locator('.source-block-outline').first().waitFor()
+  const locked = page.locator('.source-block-locked')
+  await locked.first().waitFor()
+  assert.equal(await locked.count(), 1, 'only the paragraph under the comment is locked')
+  assert.match(await locked.textContent(), /Following paragraph/)
+  assert.equal(await page.locator('.source-lock-badge').count(), 1, 'the lock is visible before any click')
+  assert.equal(await page.locator('.source-edit-ghost').count(), 1, 'the comment\'s place shows on the page')
+  const lockedHit = locked.getByRole('button')
+  assert.match(await lockedHit.getAttribute('aria-label'), /^Zeile gesperrt, Kommentar darauf: Following paragraph/)
+  assert.equal(await page.locator('.source-correction .source-refuse').count(), 0, 'no refusal for the whole page')
+  await lockedHit.click()
+  const card = page.locator('.source-refuse-beside')
+  await card.waitFor()
+  assert.match(await card.innerText(), /Diesen Absatz kannst du nicht ändern, weil ein Kommentar darauf liegt\./)
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Stattdessen Textfeld darüberlegen', 'the way out takes the focus')
+  assert.equal(await page.locator('.source-inline').count(), 0, 'the locked paragraph does not open')
+  await page.keyboard.press('Escape')
+  await card.waitFor({ state: 'detached' })
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.startsWith('Zeile gesperrt'), null, { timeout: 3000 }).catch(() => assert.fail('Esc returns to the paragraph'))
+  assert.equal(await page.locator('.source-correction').count(), 1, 'Esc on the card does not end Text ändern')
+
+  await openInline(page, 'This paragraph')
+  await setInlineText(page, 'This paragraph has several short words that can flow naturally through the existing lines without moving the following paragraph.')
+  await checkInPdf(page)
+  assert.equal(await page.locator('.source-block-locked').count(), 1, 'after the change the commented paragraph is still locked')
+  await page.screenshot({ path: `${artifacts}/locks-1440.png` })
+  // In Text ändern the rail also notes the open state of the lock.
+  assert.match(await railSays(2), /alle Absätze gesperrt/)
+  await finishSource(page)
+  assert.deepEqual(errors, [])
+  console.log('source-text-locks-smoke passed')
+} finally {
+  await browser.close()
+}

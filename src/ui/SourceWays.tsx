@@ -129,13 +129,17 @@ export function PushPreview({ canvas, size, area, shift, fill, note }: {
   </div>
 }
 
-/** This page cannot be changed: the reason, and the way that still works. */
-export function RefuseCard({ text, why, onTextbox }: { text: string; why: string; onTextbox: () => void }) {
-  return <div className="source-refuse" role="status">
-    <p><Icon name="info" size={20} />{text}</p>
+/** This page or paragraph cannot be changed: the reason, and the way that still works. Beside a
+ * paragraph it is a small card that takes the focus and closes with Esc or its close button. */
+export function RefuseCard({ text, why, onTextbox, style, onClose }: { text: string; why: string; onTextbox: () => void; style?: CSSProperties; onClose?: () => void }) {
+  const primary = useRef<HTMLButtonElement>(null), beside = !!style
+  useEffect(() => { if (beside) primary.current?.focus({ preventScroll: true }) }, [beside, text])
+  return <div className={`source-refuse${beside ? ' source-refuse-beside' : ''}`} role="status" style={style}>
+    <p><Icon name={beside ? 'lock' : 'info'} size={20} />{text}</p>
     <div className="source-refuse-row">
-      <button type="button" className="source-primary" onClick={onTextbox}>Stattdessen Textfeld darüberlegen</button>
+      <button ref={primary} type="button" className="source-primary" onClick={onTextbox}>Stattdessen Textfeld darüberlegen</button>
       <details><summary>Warum?<Icon name="chevron-down" size={16} /></summary><p>{why}</p></details>
     </div>
+    {onClose && <button type="button" className="source-refuse-close" aria-label="Hinweis schließen" onClick={onClose}><Icon name="close" size={18} /></button>}
   </div>
 }

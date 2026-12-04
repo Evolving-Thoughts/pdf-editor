@@ -1,5 +1,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { PdfHandle } from '../core/pdf/loadPdf'
+import { editCount } from '../core/foil'
+import { Icon } from './Icon'
+
+/** What the rail notes at a page: its edits, paragraphs „Text ändern“ must leave alone, an open change. */
+export interface RailNote {
+  edits?: number
+  /** „Text ändern: 1 Absatz gesperrt“; empty when nothing is locked. */
+  lock?: string
+  open?: boolean
+}
+/** The page's notes in one sentence for screen readers and the tooltip. */
+const railNoteText = (note: RailNote | undefined) =>
+  note ? [note.edits ? editCount(note.edits) : '', note.lock ?? '', note.open ? 'Text ändern: Änderung offen' : ''].filter(Boolean).join(' · ') : ''
 
 const MAX_SCALE = 0.16
 const MAX_SHEET_WIDTH = 120
@@ -8,14 +21,14 @@ const FALLBACK = { width: 595, height: 842 }
 const RENDER_DELAY_MS = 150
 
 /** All pages at one fixed scale, so page sizes stay comparable; the current page is marked. */
-export function PageRail({ pdf, sizes, pageCount, current, onJump, marks }: {
+export function PageRail({ pdf, sizes, pageCount, current, onJump, notes }: {
   pdf: PdfHandle
   sizes: readonly { width: number; height: number }[] | null
   pageCount: number
   current: number
   onJump: (index: number) => void
-  /** Pages with something to note („offen“ in Text ändern), by index. */
-  marks?: ReadonlyMap<number, string>
+  /** Pages with something to note, by index. */
+  notes?: ReadonlyMap<number, RailNote>
 }) {
   const listRef = useRef<HTMLOListElement>(null)
   const widest = Math.max(...(sizes ?? [FALLBACK]).map(size => size.width))
@@ -46,15 +59,17 @@ export function PageRail({ pdf, sizes, pageCount, current, onJump, marks }: {
       <h2>{pageCount} {pageCount === 1 ? 'Seite' : 'Seiten'}</h2>
       <ol ref={listRef} onKeyDown={onKeyDown} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusIndex(null) }}>
         {Array.from({ length: pageCount }, (_, index) => {
-          const size = sizes?.[index] ?? FALLBACK
+          const size = sizes?.[index] ?? FALLBACK, note = notes?.get(index), said = railNoteText(note)
           return (
             <li key={index} data-rail-index={index}>
-              <button type="button" className="rail-page" aria-label={`Seite ${index + 1}`} aria-description={marks?.get(index)}
+              <button type="button" className="rail-page" aria-label={`Seite ${index + 1}`} aria-description={said || undefined} title={said || undefined}
                 aria-current={index === current ? 'page' : undefined} tabIndex={index === tabIndexPage ? 0 : -1}
                 onFocus={() => setFocusIndex(index)} onClick={() => onJump(index)}>
                 <RailSheet pdf={pdf} index={index} width={size.width * scale} height={size.height * scale} scale={scale} />
                 <span aria-hidden="true">{index + 1}</span>
-                {marks?.has(index) && <span className="rail-mark" aria-hidden="true">{marks.get(index)}</span>}
+                {note?.open && <span className="rail-mark" aria-hidden="true">offen</span>}
+                {note?.lock && <span className="rail-lock" aria-hidden="true"><Icon name="lock" size={14} /></span>}
+                {!!note?.edits && <span className="rail-edits" aria-hidden="true">{note.edits}</span>}
               </button>
             </li>
           )

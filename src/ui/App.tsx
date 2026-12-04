@@ -5,7 +5,8 @@ import { useDraftPersistence } from './useDraftPersistence'
 import { useExportFlow } from './useExportFlow'
 import { ExportButton, TopBar, type BarDocument } from './TopBar'
 import type { FileMenuItem } from './FileMenu'
-import { PageRail } from './PageRail'
+import { PageRail, type RailNote } from './PageRail'
+import { textLockLabel, textLockNote, useTextLocks } from './useTextLocks'
 import { resolveShortcut } from './shortcuts'
 import { loadSingleKeys, saveSingleKeys, SINGLE_KEYS_KEY, type SingleKeySetting } from './shortcutPreference'
 import { ShortcutsDialog } from './ShortcutsDialog'
@@ -187,7 +188,7 @@ export default function App() {
   // Editor state lives in the framework-free store (ADR-002/ADR-004);
   // React re-renders on store notifications.
   const [store] = useState(() => new EditorStore())
-  useSyncExternalStore(store.subscribe, store.getVersion)
+  const storeVersion = useSyncExternalStore(store.subscribe, store.getVersion)
   const undoStep = historyStep(!!sourceHistory?.canUndo, !!sourceHistory?.dirty, store.canUndo)
   const redoStep = historyStep(!!sourceHistory?.canRedo, !!sourceHistory?.dirty, store.canRedo)
   const [session] = useState(() => new DocumentSession(store, loadPdf))
@@ -257,7 +258,19 @@ export default function App() {
   const foilPages = useMemo(() => new Set(foil.map(item => item.pageIndex)), [foil])
   const redactionLines = useMemo(() => marks?.length ? redactionImpactLines(redactionImpact({ overlays, pages: documentPages, redactions: marks, formValues }, fields)) : [],
     [overlays, documentPages, marks, formValues, fields])
-  const sourceDraftPages = useMemo(() => new Map(sourceDrafts.map(item => [item.pageIndex, 'offen'])), [sourceDrafts])
+  const textLocks = useTextLocks(store.state, originalBytes, storeVersion)
+  // The rail notes edits and locked paragraphs everywhere; pages Text ändern cannot touch at all only in Text ändern (a form PDF would carry the lock on every page).
+  const railNotes = useMemo(() => {
+    const notes = new Map<number, RailNote>()
+    const note = (index: number) => { let n = notes.get(index); if (!n) notes.set(index, (n = {})); return n }
+    for (const item of foil) note(item.pageIndex).edits = (notes.get(item.pageIndex)?.edits ?? 0) + 1
+    documentPages?.forEach((page, index) => {
+      const lock = textLocks.get(page.id)
+      if (lock && (sourceTextOpen || lock.kind === 'paragraphs')) note(index).lock = textLockLabel(lock)
+    })
+    if (sourceTextOpen) for (const item of sourceDrafts) note(item.pageIndex).open = true
+    return notes
+  }, [foil, documentPages, textLocks, sourceTextOpen, sourceDrafts])
   const shapePage = selectedShape ? documentPages?.find(page => page.id === selectedShape.pageId) : undefined
 
   const resetView = useCallback(() => {
@@ -963,6 +976,7 @@ export default function App() {
     active: sourceTextOpen ? 'sourceText' : tableOpen ? 'table' : commandForTool(tool),
     recent: recentTool,
     commandLock,
+    sourceTextNote: sourceTextOpen ? '' : textLockNote(textLocks.get(documentPages?.[currentPage]?.id ?? ''), currentPage + 1),
     onCommand: command => runCommand(command, 'pointer'),
     onBackToDocument: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setPendingPageChange(null) },
     backLock: lock('leavePages'),
@@ -1086,9 +1100,9 @@ export default function App() {
         onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft} />}
       {pdf && <div className="editor-body">
       {pdf && documentView && !pageBusy && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(currentPage, pageCount - 1)}
-        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={jumpToPage} />}
+        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={jumpToPage} notes={railNotes} />}
       {pdf && sourceTextOpen && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(sourcePage, pageCount - 1)}
-        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={index => sourceControls.current?.showPage(index)} marks={sourceDraftPages} />}
+        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={index => sourceControls.current?.showPage(index)} notes={railNotes} />}
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}
           marks={redactions} redactLock={textRedactLock} onRedact={addTextRedactions}/>}

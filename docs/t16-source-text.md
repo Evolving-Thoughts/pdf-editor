@@ -65,6 +65,13 @@ dimmed (click for the reason).
   old text stays underneath, `coverBox.ts`) and **Kürzer formulieren**. A chosen
   way travels with the check (`EditWay` in `mixedPdf.ts`); the worker verifies
   it. A page that cannot be changed says why and offers the text tool instead.
+- **Edits lock paragraphs, not pages (T23.2):** a paragraph or fragment that an
+  edit or a pending redaction touches cannot be opened; it shows a lock and,
+  on click, the reason with the text tool as a way out (`paragraphLocks.ts`).
+  Edits are obstacles for the room below other paragraphs and for pushing
+  them down; `sourceRevisions` gets the touched area (old and new paragraph
+  from the analysis of the result, moved paragraphs) and refuses if an edit
+  lies on it. The page rail and the bar button name locks before the mode.
 - **Missing characters (T21.8):** a character the paragraph's font subset
   lacks is looked for in other subsets of the same typeface in the page's
   source PDF: same name without the six-letter subset tag and identical
