@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react'
+import { useCallback, useRef, type ReactNode, type RefObject } from 'react'
 import { FileMenu, type DraftsMenuData, type FileMenuItem } from './FileMenu'
 import { Icon } from './Icon'
 import { LockableButton } from './Lockable'
@@ -9,6 +9,20 @@ import { StampPicker, type ChosenStamp } from './StampPicker'
 import { SymbolPicker } from './SymbolPicker'
 import { barItem, isMoreItem, TASKS, type BarCommand } from './tools'
 import type { RecentToolId } from './recentTool'
+import { MenuPopover } from './Menu'
+import { useDismiss } from './useDismiss'
+import { SignaturePreview } from './SignatureDialog'
+import type { Signature } from '../core/signature'
+
+/** „Unterschreiben“ with a remembered signature opens a small menu; without one, the pad. */
+export interface SignControls {
+  saved: Signature | null
+  menuOpen: boolean
+  onMenuClose: (restoreFocus: boolean) => void
+  onSetSaved: () => void
+  onNew: () => void
+  onDelete: () => void
+}
 
 export interface BarDocument {
   fileName: string
@@ -38,6 +52,7 @@ export interface BarDocument {
   singleKeys: boolean
   /** Phones reach „Auf der Folie“ through a counter in the row under the bar. */
   foil: { count: number; open: boolean; onToggle: () => void }
+  sign: SignControls
 }
 
 /** The shell bar: file on the left, the tasks in the middle, finding, zoom, history and export on the right. */
@@ -65,10 +80,11 @@ export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef, 
 function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: BarDocument; drafts: DraftsMenuData; searchButtonRef: RefObject<HTMLButtonElement | null>; foilButtonRef: RefObject<HTMLButtonElement | null> }) {
   const { active, recent, commandLock, onCommand, singleKeys } = doc
   const activeMore = active && isMoreItem(active) ? active : null
-  const taskButton = (id: BarCommand, outlined = false) => {
+  const taskButton = (id: BarCommand, outlined = false, popup?: { kind: 'menu' | 'dialog'; open: boolean }) => {
     const item = barItem(id)
     return (
       <LockableButton key={id} data-command={id} className={`bar-task${outlined ? ' outlined' : ''}`} aria-pressed={active === id}
+        aria-haspopup={popup?.kind} aria-expanded={popup?.kind === 'menu' ? popup.open : undefined}
         aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={item.place}
         title={singleKeys ? `${item.hint} (${item.key})` : item.hint} reason={commandLock(id)} onClick={() => onCommand(id)}>
         <Icon name={item.icon} /><span className="bar-label">{item.label}</span>{singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
@@ -107,7 +123,9 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: Bar
       ) : (
         <div className="bar-tasks" role="group" aria-label="Werkzeuge">
           <div className="bar-seg" role="group" aria-label="Aufgabe">
-            {TASKS.filter(task => task.id !== 'sourceText').map(task => taskButton(task.id))}
+            {TASKS.filter(task => task.id !== 'sourceText').map(task => task.id === 'sign'
+              ? <SignTask key="sign" sign={doc.sign} button={taskButton('sign', false, { kind: doc.sign.saved ? 'menu' : 'dialog', open: doc.sign.menuOpen })} />
+              : taskButton(task.id))}
           </div>
           <span className="bar-sep" aria-hidden="true" />
           {taskButton('sourceText', true)}
@@ -149,5 +167,32 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: Bar
         </LockableButton>
       </div>
     </>
+  )
+}
+
+function SignTask({ sign, button }: { sign: SignControls; button: ReactNode }) {
+  const wrapRef = useRef<HTMLSpanElement>(null)
+  const { onMenuClose } = sign
+  const dismiss = useCallback(() => onMenuClose(false), [onMenuClose])
+  useDismiss(sign.menuOpen, wrapRef, dismiss)
+  return (
+    <span className="sign-menu" ref={wrapRef}>
+      {button}
+      {sign.menuOpen && sign.saved && (
+        <MenuPopover label="Unterschreiben" className="more-menu-popover sign-menu-popover" onClose={onMenuClose}>
+          <button type="button" role="menuitem" className="sign-saved" onClick={sign.onSetSaved}>
+            <span className="menu-label">Gespeicherte Unterschrift setzen</span>
+            <SignaturePreview signature={sign.saved} />
+          </button>
+          <button type="button" role="menuitem" onClick={sign.onNew}>
+            <Icon name="sign" /><span className="menu-label">Neue Unterschrift</span>
+          </button>
+          <span role="separator" className="menu-separator" />
+          <button type="button" role="menuitem" onClick={sign.onDelete}>
+            <Icon name="trash" /><span className="menu-label">Gespeicherte Unterschrift löschen …</span>
+          </button>
+        </MenuPopover>
+      )}
+    </span>
   )
 }

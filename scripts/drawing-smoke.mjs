@@ -19,9 +19,10 @@ try {
   await page.goto(baseUrl)
   await pdfInput(page).setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await page.waitForSelector('.page canvas')
-  const pen = page.locator('header.toolbar').getByRole('button', { name: 'Unterschreiben', exact: true })
-  assert.equal(await pen.count(), 1, 'Freihand-Werkzeug ist erreichbar')
+  // T22.5: the freehand pen is „Stift“ in „Mehr“; „Unterschreiben“ opens the signature pad.
+  const pen = { click: () => chooseTool(page, 'Stift') }
   await pen.click()
+  assert.equal(await page.locator('header.toolbar').getByRole('button', { name: 'Stift', exact: true }).getAttribute('aria-pressed'), 'true', 'Freihand-Werkzeug ist erreichbar')
   const sheet = await page.locator('.page').first().boundingBox()
   await page.mouse.move(sheet.x + 100, sheet.y + 300)
   await page.mouse.down()
@@ -140,7 +141,7 @@ try {
   await touchPage.goto(baseUrl)
   await pdfInput(touchPage).setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await touchPage.waitForSelector('.page canvas')
-  await chooseTool(touchPage, 'Unterschreiben', 'tap')
+  await chooseTool(touchPage, 'Stift', 'tap')
   const touchSheet = await touchPage.locator('.page').first().boundingBox()
   const cdp = await touchContext.newCDPSession(touchPage)
   const touch = async (type, x, y) => {
@@ -183,7 +184,7 @@ try {
   assert.equal(await touchPage.locator('.stroke').count(), 2, 'Gewählte Touch-Radierergröße schneidet den Strich')
   await touchPage.getByRole('button', { name: 'Rückgängig', exact: true }).tap()
   assert.equal(await touchPage.locator('.stroke').getAttribute('d'), touchPath)
-  await chooseTool(touchPage, 'Unterschreiben', 'tap')
+  await chooseTool(touchPage, 'Stift', 'tap')
   await touchPage.screenshot({ path: join(artifactDir, 'mobile.png') })
   await touchContext.close()
   assert.deepEqual(errors, [], 'Keine Laufzeitfehler')

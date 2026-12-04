@@ -138,7 +138,7 @@ try {
   }, PNG_DATA_URL.split(',')[1])
   await page.waitForFunction(() => document.querySelectorAll('.image-overlay').length === 3)
   assert.equal(await page.locator('.page').nth(1).locator('.image-overlay').count(), 1)
-  await chooseTool(page, 'Unterschreiben')
+  await chooseTool(page, 'Stift')
   assert.equal(await page.locator('.image-options').count(), 0)
   const sheet = await page.locator('.page').nth(1).boundingBox()
   await page.mouse.move(sheet.x + 100, Math.max(350, sheet.y + 300)); await page.mouse.down()

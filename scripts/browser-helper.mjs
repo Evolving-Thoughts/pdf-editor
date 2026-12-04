@@ -108,6 +108,17 @@ export const shortcutsDialog = page => page.getByRole('dialog', { name: 'Tastenk
 export const singleKeysSwitch = page => shortcutsDialog(page).getByRole('switch', { name: 'Einzeltasten-Kürzel', exact: true })
 export const SINGLE_KEYS_STORAGE = 'pdf-editor.singleKeyShortcuts'
 
+/* T22.5 Unterschreiben: the signature pad, the menu of a remembered signature, and placed signatures. */
+export const SIGN_BUTTON = { name: 'Unterschreiben', exact: true }
+export const SIGNATURE_DB = 'pdf-editor-signature'
+export const signatureDialog = page => page.getByRole('dialog', { name: 'Unterschrift', exact: true })
+export const signatureSurface = page => signatureDialog(page).locator('.signature-surface')
+export const rememberSignature = page => signatureDialog(page).getByRole('checkbox', { name: /^Auf diesem Gerät merken/ })
+export const setSignature = page => signatureDialog(page).getByRole('button', { name: /^(Setzen|Wird vorbereitet …)$/ })
+export const signatureMenu = page => page.getByRole('menu', { name: 'Unterschreiben', exact: true })
+export const deleteSignatureDialog = page => page.getByRole('dialog', { name: 'Gespeicherte Unterschrift löschen?', exact: true })
+export const signatureObjects = page => page.locator('.pages').getByRole('group', { name: 'Unterschrift', exact: true })
+
 /** Shows the drafts list: on the start page it is already there once loaded, with a document through the file menu. */
 export async function openDrafts(page) {
   if (await page.locator('.start').count()) await page.locator('.start .recent[aria-busy="false"]').waitFor()

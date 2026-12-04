@@ -100,7 +100,7 @@ await page.keyboard.press('Escape')
 assert.equal(await selected(), '')
 
 // Every drawing tool removes the layer, so a drag draws instead of selecting.
-await chooseTool(page, 'Unterschreiben')
+await chooseTool(page, 'Stift')
 assert.equal(await page.locator('.textLayer').count(), 0)
 const box = await page.locator('.page').boundingBox()
 // Below the drawing bar, which sits over the top of the page and grew with the ink colour (T21.3).
@@ -132,7 +132,7 @@ await page.keyboard.press('Escape')
 
 // Fast switching leaves exactly one finished layer.
 for (let round = 0; round < 6; round++) {
-  await chooseTool(page, 'Unterschreiben')
+  await chooseTool(page, 'Stift')
   await returnToSelection(page)
 }
 await page.waitForSelector('.textLayer .endOfContent', { state: 'attached' })

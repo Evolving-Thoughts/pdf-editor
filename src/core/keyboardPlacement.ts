@@ -7,7 +7,8 @@ import { createRedaction, type Redaction } from './redactions'
 import { createShape, type ShapeStyle } from './shapes'
 import { createSymbolBox, createTextbox, type TextStyle } from './textboxes'
 
-export type PlaceableTool = 'text' | 'comment' | 'symbol' | 'redact' | ShapeKind
+/** A signature is set from the pad, not by its tool (see `placeSignature`). */
+export type PlaceableTool = 'text' | 'comment' | 'symbol' | 'redact' | Exclude<ShapeKind, 'signature'>
 
 const PLACEABLE = new Set<string>(['text', 'comment', 'symbol', 'redact', 'rect', 'ellipse', 'line', 'arrow', 'marker'])
 export const isPlaceableTool = (tool: string): tool is PlaceableTool => PLACEABLE.has(tool)
@@ -23,7 +24,7 @@ export interface PlacementSettings {
 export type Placement = { kind: 'overlay'; overlay: Overlay } | { kind: 'redaction'; mark: Redaction }
 
 /** Starting sizes in page points, like a short drag. */
-const SIZE: Record<ShapeKind | 'redact', { width: number; height: number }> = {
+const SIZE: Record<Exclude<ShapeKind, 'signature'> | 'redact', { width: number; height: number }> = {
   rect: { width: 120, height: 80 },
   ellipse: { width: 120, height: 80 },
   line: { width: 120, height: 0 },

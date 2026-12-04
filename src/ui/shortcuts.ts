@@ -67,7 +67,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: 'Auf der Seite',
     rows: [
-      { keys: ['Enter'], label: 'Mit aktivem Werkzeug: Textfeld, Kommentar, Form oder Schwärzungsbereich in die Mitte der sichtbaren Seite setzen' },
+      { keys: ['Enter'], label: 'Mit aktivem Werkzeug: Textfeld, Kommentar, Form, Schwärzungsbereich oder eine bereite Unterschrift in die Mitte der sichtbaren Seite setzen' },
       { keys: ['Pfeiltasten'], label: 'Ausgewähltes Objekt um 1 Punkt verschieben' },
       { keys: ['Umschalt', 'Pfeiltasten'], label: 'Ausgewähltes Objekt um 10 Punkte verschieben' },
       { keys: ['Entf'], label: 'Ausgewähltes Objekt löschen' },

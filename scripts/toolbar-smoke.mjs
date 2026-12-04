@@ -16,7 +16,7 @@ try {
   await page.goto(process.env.SMOKE_URL ?? 'http://localhost:5201')
   await pdfInput(page).setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await page.waitForSelector('.page canvas')
-  await chooseTool(page, 'Unterschreiben')
+  await chooseTool(page, 'Stift')
   const bar = page.getByRole('group', { name: 'Zeichenoptionen', exact: true })
   const grip = page.getByRole('button', { name: 'Kontextleiste verschieben', exact: true })
   assert.match(await grip.innerText(), /Leiste ziehen/, 'Der ganze obere Griff ist verständlich beschriftet')
@@ -38,7 +38,7 @@ try {
   const gripBox = await grip.boundingBox()
   assert.ok(gripBox.y + gripBox.height <= colorsBox.y, 'Griff und Optionen sind getrennt')
   assert.ok(gripBox.width > (await bar.boundingBox()).width - 4, 'Die ganze Kopfzeile ist der Griff')
-  // Unterschreiben starts with dark blue ink at 2 pt (T21.2, T21.3).
+  // The pen („Stift“) starts with dark blue ink at 2 pt (T21.2, T21.3, T22.5).
   assert.equal(await page.getByRole('button', { name: 'Tinte', exact: true }).getAttribute('aria-pressed'), 'true')
   assert.equal(await page.getByRole('button', { name: 'Tinte', exact: true }).locator('svg.color-check').count(), 1, 'Gewählte Farbe zeigt ein Häkchen')
   assert.equal(await page.getByRole('button', { name: '2 pt Strichstärke', exact: true }).getAttribute('aria-pressed'), 'true')
@@ -75,7 +75,7 @@ try {
   await page.locator('.page').first().click({ position: { x: 420, y: 500 } })
   await page.keyboard.type('Text bleibt erhalten')
   await page.keyboard.press('Escape')
-  await chooseTool(page, 'Unterschreiben')
+  await chooseTool(page, 'Stift')
   await page.locator('.pages').evaluate(container => {
     container.scrollTop = container.querySelectorAll('.page')[1].offsetTop - 16
   })
@@ -106,7 +106,7 @@ try {
   assert.ok(await clear.isDisabled())
   console.log('PASS Zeichnung löschen: alle Seiten, Texte/PDF bleiben, ein Undo/Redo, Auto-Save')
 
-  await chooseTool(page, 'Unterschreiben')
+  await chooseTool(page, 'Stift')
   await draw(0, 350)
   assert.equal(await strokes.count(), 1)
   if (artifacts) await page.screenshot({ path: join(artifacts, 'toolbar-home.png') })
@@ -142,7 +142,7 @@ try {
   await page.getByRole('button', { name: '32 pt Radierergröße', exact: true }).click()
   if (artifacts) await bar.screenshot({ path: join(artifacts, 'eraser-detail.png') })
   console.log('PASS Radiererbuttons: drei Größen, Tastatur, Vorschau, tatsächliche Radierbreite und Undo')
-  await chooseTool(page, 'Unterschreiben')
+  await chooseTool(page, 'Stift')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(100)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -168,7 +168,7 @@ try {
   if (artifacts) await page.screenshot({ path: join(artifacts, 'toolbar-mobile-eraser.png') })
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.emulateMedia({ colorScheme: 'dark' })
-  await chooseTool(page, 'Unterschreiben')
+  await chooseTool(page, 'Stift')
   await reset.click()
   if (artifacts) await page.screenshot({ path: join(artifacts, 'toolbar-dark.png') })
   await chooseTool(page, 'Radierer')

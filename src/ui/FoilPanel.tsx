@@ -3,7 +3,7 @@ import { editCount, type FoilItem, type FoilKind } from '../core/foil'
 import { Icon, type IconName } from './Icon'
 
 const KIND_ICON: Record<FoilKind, IconName> = {
-  textbox: 'type', symbol: 'symbol', label: 'file', field: 'type', ink: 'sign', comment: 'comment',
+  textbox: 'type', symbol: 'symbol', label: 'file', field: 'type', ink: 'pen', signature: 'sign', comment: 'comment',
   shape: 'rect', marker: 'marker', image: 'image', stamp: 'stamp', redaction: 'redact', retext: 'retext', draft: 'retext',
 }
 

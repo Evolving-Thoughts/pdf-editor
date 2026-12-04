@@ -4,9 +4,9 @@ import { documentComments } from './comments'
 import type { NativeFieldValue, NativeWidget } from './forms'
 import { pageSize } from './pages'
 import { STAMP_NAME_PREFIX } from './stamps'
-import { isComment, isImage, isMarker, isShape, isStroke, isTextbox, type EditorState, type ShapeKind, type Stroke, type StrokePoint } from './model'
+import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type EditorState, type ShapeKind, type Stroke, type StrokePoint } from './model'
 
-export type FoilKind = 'textbox' | 'symbol' | 'label' | 'field' | 'ink' | 'comment' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction' | 'retext' | 'draft'
+export type FoilKind = 'textbox' | 'symbol' | 'label' | 'field' | 'ink' | 'signature' | 'comment' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction' | 'retext' | 'draft'
 
 export interface Box { x: number; y: number; width: number; height: number }
 
@@ -42,7 +42,7 @@ const excerpt = (text: string, length = 40) => {
 }
 const quoted = (text: string) => `„${excerpt(text)}“`
 const onPage = (index: number) => `Seite ${index + 1}`
-const SHAPE_NAMES: Record<Exclude<ShapeKind, 'marker'>, string> = { rect: 'Rechteck', ellipse: 'Ellipse', line: 'Linie', arrow: 'Pfeil' }
+const SHAPE_NAMES: Record<Exclude<ShapeKind, 'marker' | 'signature'>, string> = { rect: 'Rechteck', ellipse: 'Ellipse', line: 'Linie', arrow: 'Pfeil' }
 /** Strokes closer than this (page points) belong to one signature or drawing. */
 const INK_GAP = 24
 
@@ -105,7 +105,8 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [])
         title: symbol ? `Symbol ${excerpt(overlay.text)}` : `Textfeld ${quoted(overlay.text)}`, detail: onPage(pageIndex) })
     } else if (isShape(overlay) || isImage(overlay)) {
       const at = { x: overlay.x, y: overlay.y + overlay.height }, detail = onPage(pageIndex)
-      if (isMarker(overlay)) items.push({ key: overlay.id, kind: 'marker', pageIndex, at, target, title: 'Markierung', detail })
+      if (isSignature(overlay)) items.push({ key: overlay.id, kind: 'signature', pageIndex, at, target, title: 'Unterschrift', detail })
+      else if (isMarker(overlay)) items.push({ key: overlay.id, kind: 'marker', pageIndex, at, target, title: 'Markierung', detail })
       else if (isShape(overlay)) items.push({ key: overlay.id, kind: 'shape', pageIndex, at, target, title: SHAPE_NAMES[overlay.shape as keyof typeof SHAPE_NAMES] ?? 'Form', detail })
       else if (overlay.name.startsWith(STAMP_NAME_PREFIX))
         items.push({ key: overlay.id, kind: 'stamp', pageIndex, at, target, title: `Stempel ${quoted(overlay.name.slice(STAMP_NAME_PREFIX.length))}`, detail })
@@ -162,6 +163,7 @@ export function openDraftsNote(count: number): string {
 const SUMMARY: [FoilKind, string, string][] = [
   ['field', 'Feld ausgefüllt', 'Felder ausgefüllt'],
   ['textbox', 'Textfeld', 'Textfelder'],
+  ['signature', 'Unterschrift', 'Unterschriften'],
   ['ink', 'Unterschrift/Zeichnung', 'Unterschriften/Zeichnungen'],
   ['comment', 'Kommentar', 'Kommentare'],
   ['retext', 'Originaltext geändert', 'Originaltexte geändert'],

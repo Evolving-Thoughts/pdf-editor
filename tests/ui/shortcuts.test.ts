@@ -8,7 +8,7 @@ const editing: ShortcutContext = { documentOpen: true, toolsAvailable: true, typ
 
 describe('single-key tool shortcuts', () => {
   test('the spec keys pick their tools', () => {
-    const expected = { t: 'text', u: 'pen', k: 'comment', e: 'sourceText', s: 'redact', r: 'rect', m: 'marker' }
+    const expected = { t: 'text', u: 'sign', f: 'pen', k: 'comment', e: 'sourceText', s: 'redact', r: 'rect', m: 'marker' }
     for (const [key, command] of Object.entries(expected))
       expect(resolveShortcut(press(key), editing)).toEqual({ type: 'command', command })
   })

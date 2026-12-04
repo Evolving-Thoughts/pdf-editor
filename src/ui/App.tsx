@@ -32,7 +32,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { addOverlay, clearDrawing, removeOverlay, replaceOverlays } from '../core/commands'
 import { EditorStore } from '../core/editorStore'
 import { DocumentSession } from '../core/documentSession'
-import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isStroke, isTextbox, type Textbox } from '../core/model'
+import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type Textbox } from '../core/model'
 import { documentComments } from '../core/comments'
 import { DEFAULT_TEXT_STYLE, pastedTextbox, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel } from './FoilPanel'
@@ -80,6 +80,10 @@ import { ConfirmDialog, type ConfirmQuestion, type ConfirmRequest } from './Conf
 import { draftDetails, draftNames } from './draftLabels'
 import { saveStatus } from './saveStatus'
 import { autoSaveFor } from '../core/persistence/autoSave'
+import { SignatureMemory } from '../core/signatureMemory'
+import { indexedDbSignatureStorage } from '../core/persistence/signatureStore'
+import { placeSignature, type Signature } from '../core/signature'
+import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import './app.css'
 
 const SAVE_TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
@@ -153,6 +157,12 @@ export default function App() {
   const [singleKeys, setSingleKeys] = useState<SingleKeySetting>(() => loadSingleKeys(browserStorage()))
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [picker, setPicker] = useState<'symbol' | 'stamp' | null>(null)
+  // The remembered signature of this browser, and the way to a signature: its menu, its pad, or one ready to be set (tool 'signature').
+  const [signatureMemory] = useState(() => new SignatureMemory(indexedDbSignatureStorage()))
+  useSyncExternalStore(signatureMemory.subscribe, signatureMemory.getVersion)
+  useEffect(() => { void signatureMemory.load() }, [signatureMemory])
+  const [signFlow, setSignFlow] = useState<'idle' | 'menu' | 'pad'>('idle')
+  const [readySignature, setReadySignature] = useState<Signature | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
   const [shapeStyle,setShapeStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#2455c7',strokeWidth:3})
   const [markerStyle,setMarkerStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#ffe34d',strokeWidth:24})
@@ -256,6 +266,8 @@ export default function App() {
     setRedactionFill('black')
     setPendingPageChange(null)
     setPicker(null)
+    setSignFlow('idle')
+    setReadySignature(null)
     setCurrentPage(0)
     lift.reset()
   }, [lift, views])
@@ -528,6 +540,15 @@ export default function App() {
     if (command === 'ocr') { views.openDialog('ocr', page); return }
     if (otherView) views.closeMain()
     if (command === 'image') { imageInputRef.current?.click(); return }
+    if (command === 'sign') {
+      setPicker(null)
+      setSelectedId(null)
+      // Pressed again: a ready signature or the open menu is put away.
+      if (tool === 'signature' || signFlow === 'menu') { setTool('select'); setSignFlow('idle'); return }
+      setTool('select')
+      setSignFlow(signatureMemory.saved ? 'menu' : 'pad')
+      return
+    }
     const next = COMMAND_TOOL[command]!
     const picks = command === 'symbol' || command === 'stamp'
     if (!otherView && tool === next && !(picks && via === 'pointer')) { setTool('select'); setPicker(null); return }
@@ -535,7 +556,7 @@ export default function App() {
     if (command === 'stamp' && !stamp) { setPicker('stamp'); return }
     setTool(next)
     setPicker(picks && via === 'pointer' ? command : null)
-  }, [busy, commandDisabled, cropActive, leaveSource, lifted, pageBusy, pageManagerOpen, pdf, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
+  }, [busy, commandDisabled, cropActive, leaveSource, lifted, pageBusy, pageManagerOpen, pdf, signFlow, signatureMemory, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
 
   const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
     if (!stamp) return null
@@ -549,7 +570,38 @@ export default function App() {
     }
   }, [stamp, store])
 
-  const placingTool = !pageManagerOpen && !sourceTextOpen && !tableOpen && !lifted && (isPlaceableTool(tool) || (tool === 'stamp' && !!stamp))
+  /** A signature from the pad or the memory waits for a click on a page or Enter. */
+  const armSignature = useCallback((signature: Signature) => {
+    setSignFlow('idle')
+    setSelectedId(null)
+    setPicker(null)
+    setReadySignature(signature)
+    setTool('signature')
+    setNotice('Unterschrift bereit. Klicke auf die Seite, wo sie stehen soll, oder drücke Enter für die Mitte der sichtbaren Seite.')
+  }, [])
+  const placeReadySignature = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
+    if (!readySignature) return null
+    const shape = placeSignature(readySignature, pageId, point, page)
+    store.dispatch(addOverlay(shape))
+    setTool('select')
+    setSelectedId(shape.id)
+    setNotice('Unterschrift gesetzt. Pfeiltasten verschieben sie, die Eck-Griffe ändern die Größe.')
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-shape-id="${shape.id}"]`)?.focus({ preventScroll: true }))
+    return shape.id
+  }, [readySignature, store])
+  const deleteSavedSignature = useCallback(async () => {
+    setSignFlow('idle')
+    if (!await askConfirm({
+      title: 'Gespeicherte Unterschrift löschen?',
+      message: 'Die Unterschrift wird aus diesem Browser gelöscht. Schon gesetzte Unterschriften bleiben im Dokument. Das kann nicht rückgängig gemacht werden.',
+      confirmLabel: 'Unterschrift löschen',
+      danger: true,
+    })) return
+    await signatureMemory.remove()
+    if (signatureMemory.state.kind === 'none') setNotice('Gespeicherte Unterschrift gelöscht.')
+  }, [askConfirm, signatureMemory])
+
+  const placingTool = !pageManagerOpen && !sourceTextOpen && !tableOpen && !lifted && (isPlaceableTool(tool) || (tool === 'stamp' && !!stamp) || (tool === 'signature' && !!readySignature))
   const placeHint = placingTool ? barItem(commandForTool(tool)!).place : undefined
   /** Enter with a tool that sets something: the object lands in the middle of what is visible of the page, selected and focused. */
   const placeByKey = useCallback((target: HTMLElement | null) => {
@@ -562,6 +614,10 @@ export default function App() {
     const rect = pageElement(index)?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
     const center = rect && view && visibleArea(rect, view) > 0 ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 }
     let id: string | null = null, focus: string | null = null
+    if (tool === 'signature') {
+      placeReadySignature(page.id, center, size)
+      return
+    }
     if (tool === 'stamp') {
       id = placeStamp(page.id, center, size)
       focus = `[data-image-id="${id}"]`
@@ -585,7 +641,7 @@ export default function App() {
       const selector = focus
       requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }))
     }
-  }, [markerStyle, pageElement, placeStamp, redactionFill, scrollerBox, shapeStyle, store, symbol, textStyle, tool, visiblePageIndex, zoom])
+  }, [markerStyle, pageElement, placeReadySignature, placeStamp, redactionFill, scrollerBox, shapeStyle, store, symbol, textStyle, tool, visiblePageIndex, zoom])
 
   const keyHint = useLockHint()
   const { show: showKeyHint } = keyHint
@@ -928,6 +984,22 @@ export default function App() {
     onExport: () => setExportDialogOpen(true),
     foil: { count: foil.length + (sourceTextOpen ? sourceDrafts.length : 0), open: foilOpen, onToggle: () => toggleFoil(!foilOpen) },
     singleKeys: singleKeys.on,
+    sign: {
+      saved: signatureMemory.saved,
+      menuOpen: signFlow === 'menu',
+      onMenuClose: restore => {
+        setSignFlow('idle')
+        if (restore) requestAnimationFrame(() => document.querySelector<HTMLElement>('.toolbar [data-command="sign"]')?.focus())
+      },
+      onSetSaved: () => {
+        if (!signatureMemory.saved) return
+        armSignature(signatureMemory.saved)
+        // The menu is gone: back on „Unterschreiben“, where Enter sets the signature.
+        requestAnimationFrame(() => document.querySelector<HTMLElement>('.toolbar [data-command="sign"]')?.focus())
+      },
+      onNew: () => setSignFlow('pad'),
+      onDelete: () => void deleteSavedSignature(),
+    },
   } : null
 
   return (
@@ -987,6 +1059,12 @@ export default function App() {
           {error}
         </p>
       )}
+      {pdf && signatureMemory.state.kind === 'failed' && signatureMemory.state.action !== 'load' && (
+        <p role="alert" className="error signature-memory-problem">
+          {signatureMemory.state.message}
+          <button type="button" onClick={() => signatureMemory.acknowledge()}>Verstanden</button>
+        </p>
+      )}
       {signedDocument === originalBytes && originalBytes && <p role="status" className="hint">Dieses PDF ist digital signiert. Jede Änderung macht die Signatur ungültig.</p>}
       {sizeWarning && !error && (
         <p role="status" className="hint">
@@ -1017,10 +1095,16 @@ export default function App() {
           <DrawingToolbar workspaceRef={workspaceRef} tool={tool} color={strokeColor} width={strokeWidth}
             eraserRadius={eraserRadius} onColor={setStrokeColor} onWidth={setStrokeWidth} onEraserRadius={setEraserRadius} />
         )}
-        {pdf && !pageBusy && (tool==='select' || isShapeTool(tool)) && selectedShape && isShape(selectedShape) && shapePage && <ShapeToolbar
+        {pdf && !pageBusy && (tool==='select' || isShapeTool(tool)) && selectedShape && isShape(selectedShape) && !isSignature(selectedShape) && shapePage && <ShapeToolbar
           key={activeDraftId} workspaceRef={workspaceRef} shape={selectedShape} pageSize={pageSize(shapePage)} store={store} onSelect={setSelectedId}
           onStyle={shape=>{const next={fill:shape.fill,strokeColor:shape.strokeColor,strokeWidth:shape.strokeWidth};if(shape.shape==='marker')setMarkerStyle(next);else setShapeStyle(next)}} />}
         {formInfo?.pages === documentPages && !!formInfo?.unsupported.length && <p className="hint" role="status">Nicht unterstützte Formularfelder bleiben unverändert: {formInfo.unsupported.join(', ')}. Signaturen, XFA und PDF-JavaScript werden nicht ausgeführt oder neu erstellt.</p>}
+        {tool === 'signature' && readySignature && !lifted && <div className="lift-banner signature-ready">
+          <SignaturePreview signature={readySignature} height={24} />
+          <span><span className="on-pointer">Klicke auf die Seite, wo die Unterschrift stehen soll.</span><span className="on-touch">Tippe auf die Seite, wo die Unterschrift stehen soll.</span>
+            <small>Enter setzt sie in die Mitte der sichtbaren Seite.</small></span>
+          <button type="button" onClick={() => setTool('select')}>Abbrechen</button>
+        </div>}
         {lifted && <div className="lift-banner" role="status">
           <Icon name="eye" size={18} />
           <span>{lift.state.kind === 'lifting' ? 'Original wird geladen …' : 'Du siehst das Original. Bearbeiten ist aus.'}
@@ -1068,6 +1152,8 @@ export default function App() {
               onSelect={setSelectedId}
               onImageDrop={(file, pageIndex, point) => void onImportImage(file, pageIndex, point)}
               onPlaceStamp={placeStamp}
+              onPlaceSignature={placeReadySignature}
+              readySignature={tool === 'signature' ? readySignature : null}
               textStyle={textStyle}
               onTextStyle={setTextStyle}
               commentNumbers={commentNumbers}
@@ -1136,6 +1222,13 @@ export default function App() {
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}
       {passwordRequest && <PasswordDialog key={passwordEpoch} request={passwordRequest}/>}
+      {signFlow === 'pad' && pdf && <SignatureDialog
+        loadProblem={signatureMemory.state.kind === 'failed' && signatureMemory.state.action === 'load' ? signatureMemory.state.message : null}
+        onClose={() => setSignFlow('idle')}
+        onSet={(signature, remember) => {
+          if (remember) void signatureMemory.save(signature)
+          armSignature(signature)
+        }} />}
       {confirmRequest && <ConfirmDialog request={confirmRequest} />}
       {shortcutsOpen && <ShortcutsDialog setting={singleKeys} onSingleKeys={on => setSingleKeys(saveSingleKeys(browserStorage(), on))} onClose={() => setShortcutsOpen(false)} />}
     </div>

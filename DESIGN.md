@@ -286,6 +286,12 @@ Weich, aber nicht verspielt: `--radius-xs` 4 px (kbd, kleine Marken), `--radius-
 - `<dialog>` mit `showModal`, `--paper`, Radius 14 px, `--shadow-dialog`, linksbündig. Ein Kernsatz oben, Details in `<details>` („Was passiert genau?“, „Was wurde geprüft?“).
 - Bestätigungsdialog (`ConfirmDialog`): Fokus startet auf „Abbrechen“, Esc bricht ab, Fokus geht zurück zum Auslöser.
 
+### Unterschreiben
+- **Einstieg:** „Unterschreiben“ öffnet ohne gemerkte Unterschrift direkt die Unterschriftsfläche, mit gemerkter ein kleines Menü (Vorschau + „Gespeicherte Unterschrift setzen“, „Neue Unterschrift“, „Gespeicherte Unterschrift löschen …“ mit eigenem Bestätigungsdialog). Der Freihandstift heißt „Stift“ und steht unter „Mehr“.
+- **Fläche:** modaler Dialog, auf dem Handy volles Sheet (quer mehr Platz). Tabs „Zeichnen“ / „Tippen“ (Name in Caveat), die Fläche ist Papier (#fff in beiden Schemata) mit gestrichelter Kante und Grundlinie. Tinte Dunkelblau `#1f3c8a` oder Schwarz. „Auf diesem Gerät merken“ ist aus, darunter ehrlich: unverschlüsselt in diesem Browser, wie Entwürfe. „Setzen“ ist die Hauptaktion; ohne Inhalt sagt es warum.
+- **Setzen (Signature-Moment):** die bereite Unterschrift folgt blass mit gestrichelter Türkis-Box dem Zeiger, genau dort, wo ein Klick sie ablegt; ein Banner unten sagt „Klicke auf die Seite …“ (Touch: „Tippe …“), Enter setzt in die Mitte. Danach ist sie ausgewählt: Eck-Griffe mit festem Seitenverhältnis (die Linie wächst mit), Drehen, Pfeile.
+- **Fehler:** Abgelehntes Speichern ist ein Fehler (`role=alert`, „Verstanden“), die Unterschrift ist trotzdem gesetzt.
+
 ### Schwärzen
 - **Vorgemerkt:** Petrol-Kreuzmuster (`--on-page-redact-pending`, zwei 45°-Linien je 1 px auf 4 px), 1,5 px gestrichelte Petrol-Kante; Füllung Schwarz grau hinterlegt, Weiß weiß hinterlegt.
 - **Angewendet:** volles Schwarz (`--redact-applied` #111) bzw. Weiß im PDF.
@@ -311,9 +317,9 @@ Weich, aber nicht verspielt: `--radius-xs` 4 px (kbd, kleine Marken), `--radius-
 - **Reduziert:** kein Weg (kein Versatz, keine Breitenanimation), nur Deckkraft und Schatten in den kürzeren Dauern.
 
 ### Kürzel
-- Einzeltasten (nicht in Eingaben, nicht bei offenem Dialog/Menü, nicht bei ausgewählter Text-/Symbolbox): T Ausfüllen, U Unterschreiben, K Kommentieren, E Text ändern, R Rechteck, O Ellipse, L Linie, P Pfeil, B Bild einfügen, Y Symbol, A Stempel, M Markieren, D Radierer, S Schwärzen, X Tabelle exportieren, C Text erkennen (OCR). Erneut drücken oder Esc → Auswahl. Strg/⌘+S speichert den Entwurf; Strg+Z/Y/F/C/V wie gewohnt.
+- Einzeltasten (nicht in Eingaben, nicht bei offenem Dialog/Menü, nicht bei ausgewählter Text-/Symbolbox): T Ausfüllen, U Unterschreiben, K Kommentieren, E Text ändern, R Rechteck, O Ellipse, L Linie, P Pfeil, B Bild einfügen, Y Symbol, A Stempel, M Markieren, F Stift, D Radierer, S Schwärzen, X Tabelle exportieren, C Text erkennen (OCR). Erneut drücken oder Esc → Auswahl. Strg/⌘+S speichert den Entwurf; Strg+Z/Y/F/C/V wie gewohnt.
 - Einzeltasten sind pro Gerät abschaltbar (WCAG 2.1.4, `localStorage` `pdf-editor.singleKeyShortcuts`, Fehler → gilt bis zum Neuladen). Aus heißt: keine Buchstaben-Werkzeuge, kein „?“, keine `kbd` und kein `aria-keyshortcuts` an den Werkzeugen. Strg-Kürzel, Enter, Esc, Entf und Pfeile bleiben immer an.
-- Enter setzt mit aktivem Werkzeug (Ausfüllen, Kommentieren, Formen, Markieren, Symbol, Stempel, Schwärzen) das Objekt in die Mitte des sichtbaren Teils der Seite, ausgewählt und fokussiert (Textfeld: Cursor im Feld, Kommentar: Notiz offen). Gilt, wenn der Fokus auf der Seite (bei aktivem Werkzeug fokussierbar, `aria-description`), einem Objekt ohne eigene Bedienelemente oder dem aktiven Werkzeugknopf liegt; nie in Eingabefeldern. Ein Befehl, rückgängig zu machen. Leertaste am aktiven Werkzeugknopf schaltet es weiterhin aus.
+- Enter setzt mit aktivem Werkzeug (Ausfüllen, Kommentieren, Formen, Markieren, Symbol, Stempel, Schwärzen, bereite Unterschrift) das Objekt in die Mitte des sichtbaren Teils der Seite, ausgewählt und fokussiert (Textfeld: Cursor im Feld, Kommentar: Notiz offen). Gilt, wenn der Fokus auf der Seite (bei aktivem Werkzeug fokussierbar, `aria-description`), einem Objekt ohne eigene Bedienelemente oder dem aktiven Werkzeugknopf liegt; nie in Eingabefeldern. Ein Befehl, rückgängig zu machen. Leertaste am aktiven Werkzeugknopf schaltet es weiterhin aus.
 - In „Text ändern“ gelten dieselben Kürzel; Esc verlässt den Absatz (er wird geprüft), ein zweites Esc beendet den Modus. Strg+F, ein Werkzeug oder der Leistenknopf beenden ihn ebenso über „Text ändern beenden“ (erst prüfen, offene Änderungen erfragen).
 - Kürzel-Übersicht („Tastenkürzel“, `ShortcutsDialog`): Taste „?“ und „Tastenkürzel …“ im Datei-Menü; Tabelle aus `SHORTCUT_GROUPS` in `src/ui/shortcuts.ts` (Werkzeuge aus `tools.ts`, keine zweite Liste), Schalter „Einzeltasten-Kürzel“ oben, Fokus startet am Schalter und geht beim Schließen zurück.
 

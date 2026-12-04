@@ -91,6 +91,7 @@ try {
     'editor-layout-smoke',
     'focus-smoke',
     'keyboard-place-smoke',
+    'signature-smoke',
     'images-smoke',
     'image-rotation-smoke',
     'shapes-smoke',

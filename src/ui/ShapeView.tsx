@@ -47,6 +47,9 @@ const cornerNames: Record<Corner, string> = {
 export function ShapeView({ shape, zoom, pageSize, selected, tool, store, onSelect }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
   const active = selected && (tool === 'select' || tool === shape.shape)
+  // A signature keeps its proportions; it is named for what it is.
+  const signature = shape.shape === 'signature'
+  const noun = signature ? 'Unterschrift' : 'Form'
   const commit = (next: ShapeChanges, keyboardAction?: ShapeKeyboardAction) => {
     const before = shapeGeometry(shape)
     if (JSON.stringify(before) !== JSON.stringify(next))
@@ -69,7 +72,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, tool, store, onSele
       return setShapeEndpoint(shape, data.endpoint, { x: initial.x + dx, y: initial.y + dy }, pageSize)
     }
     return data.corner
-      ? resizeShape(data.before, data.corner, dx, dy, pageSize)
+      ? resizeShape(data.before, data.corner, dx, dy, pageSize, signature)
       : moveShape(data.before, dx, dy, pageSize)
   }
   const gesture = useOverlayGesture<Gesture, ShapeChanges>(
@@ -117,7 +120,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, tool, store, onSele
         className={`shape-overlay${active ? ' selected' : ''}`}
         tabIndex={tool === 'select' ? 0 : -1}
         role="group"
-        aria-label={`Form: ${shape.shape}`}
+        aria-label={signature ? 'Unterschrift' : `Form: ${shape.shape}`}
         data-shape-id={shape.id}
         style={{
           left: geometry.x * zoom,
@@ -199,7 +202,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, tool, store, onSele
               key={corner}
               className={`image-handle ${corner}`}
               type="button"
-              aria-label={`Form skalieren: ${cornerNames[corner]}`}
+              aria-label={`${noun} skalieren: ${cornerNames[corner]}`}
               title="Ziehen zum Skalieren · Pfeiltasten für Feinschritte"
               data-corner={corner}
               onPointerDown={onShapePointerDown}
@@ -208,7 +211,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, tool, store, onSele
                 if (!step) return
                 event.preventDefault()
                 event.stopPropagation()
-                commit(resizeShape(shapeGeometry(shape), corner, step.dx, step.dy, pageSize), `resize:${corner}`)
+                commit(resizeShape(shapeGeometry(shape), corner, step.dx, step.dy, pageSize, signature), `resize:${corner}`)
               }}
             >
               <span />
@@ -219,7 +222,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, tool, store, onSele
             type="button"
             className="image-rotate-handle"
             data-rotate="true"
-            aria-label="Form frei drehen"
+            aria-label={`${noun} frei drehen`}
             title="Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1°"
             onPointerDown={onShapePointerDown}
             onKeyDown={(event) => {

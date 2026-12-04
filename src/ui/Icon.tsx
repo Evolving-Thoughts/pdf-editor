@@ -38,6 +38,7 @@ const ICONS = {
   line: <path d="M5 19L19 5" />,
   arrow: <path d="M5 19L19 5M10 5h9v9" />,
   marker: <path d="M5.5 14.5l8.5-9 5 5-8.5 9H7zM4 21h9" />,
+  pen: <path d="M4.5 19.5l1-4.5L15.8 4.7a2.1 2.1 0 0 1 3 3L8.5 18zM13.8 6.7l3 3" />,
   eraser: <path d="M4.5 14.5l9-9 6 6-9 9H8zM9 10l6 6M11.5 20.5H20" />,
   image: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><circle cx="9" cy="10" r="1.75" /><path d="M20.5 16l-4.5-4.5-8.5 8" /></>,
   symbol: <><rect x="4" y="4" width="16" height="16" rx="2.5" /><path d="M8 12.5l2.8 2.8L16 9.5" /></>,

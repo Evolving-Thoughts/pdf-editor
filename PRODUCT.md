@@ -25,6 +25,7 @@ Ein PDF-Editor, der PDFs vollständig im Browser bearbeitet: Text, Formen, Bilde
 - Statische Web-App, veröffentlicht auf GitHub Pages; kein Server.
 - Echte, oft fremde PDFs: Formulare, gescannte Dokumente, große Dateien, verschlüsselte PDFs.
 - Entwürfe werden lokal gespeichert. Sie sind **unverschlüsselt**, auch wenn das Original passwortgeschützt ist.
+- Eine Unterschrift kann man auf Wunsch in diesem Browser merken (getrennt von den Entwürfen, ebenso **unverschlüsselt**, jederzeit löschbar); ohne Häkchen wird nichts gespeichert. Sie ist ein Bild der Unterschrift, keine digitale Signatur.
 
 ## Capabilities and Constraints
 

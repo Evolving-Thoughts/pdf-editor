@@ -21,6 +21,7 @@ import { TextboxView } from './TextboxView'
 import type { Tool } from './tools'
 import type { Box } from '../core/foil'
 import { Icon } from './Icon'
+import { placeSignature, type Signature } from '../core/signature'
 
 interface PageViewProps {
   searchHits?: SearchHit[]
@@ -45,6 +46,10 @@ interface PageViewProps {
   strokeWidth?: number
   onImageDrop: (file: File, pageIndex: number, point: StrokePoint) => void
   onPlaceStamp?: (pageId: string, point: StrokePoint, page: PageSize) => void
+  /** A ready signature lands where the page is clicked. */
+  onPlaceSignature?: (pageId: string, point: StrokePoint, page: PageSize) => void
+  /** The ready signature: it follows the pointer over the page, faint, where a click would set it. */
+  readySignature?: Signature | null
   shapeStyle: ShapeStyle
   markerStyle: ShapeStyle
   eraserRadius?: number
@@ -83,7 +88,7 @@ interface DrawingGesture {
 export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selectedId, onSelect,
-  shapeStyle, markerStyle, onImageDrop, onPlaceStamp, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
+  shapeStyle, markerStyle, onImageDrop, onPlaceStamp, onPlaceSignature, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
   textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -100,6 +105,8 @@ export function PageView({
   const [preview, setPreview] = useState<DrawingGesture | null>(null)
   const previewPoints = preview && preview.pdf === pdf && preview.tool === tool && preview.zoom === zoom && preview.version === store.getVersion()
     ? preview.points : []
+  const [ghostAt, setGhostAt] = useState<StrokePoint | null>(null)
+  const ghost = tool === 'signature' && readySignature && ghostAt && pageSize ? placeSignature(readySignature, pageId, ghostAt, pageSize, 'ghost') : null
   const drawing = tool === 'redact' || tool === 'pen' || tool === 'eraser' || isShapeTool(tool)
 
   useEffect(() => {
@@ -217,6 +224,10 @@ export function PageView({
       onPlaceStamp?.(pageId, pointFrom(event.clientX, event.clientY), pageSize)
       return
     }
+    if (tool === 'signature') {
+      onPlaceSignature?.(pageId, pointFrom(event.clientX, event.clientY), pageSize)
+      return
+    }
     const point = { x: cssX / zoom, y: pageSize.height - cssY / zoom }
     if (tool === 'comment') {
       const comment = createComment(pageId, point, pageSize)
@@ -289,7 +300,7 @@ export function PageView({
   const shapePreview = isShapeTool(tool) && previewPoints.length > 0 ? createShape(tool, previewPoints, pageId, preview!.style) : null
   return (
     <div
-      className={`page${lifted ? ' lifted' : ''}${tool==='redact'?' redact-tool':''}${tool === 'text' ? ' text-tool' : ''}${tool === 'comment' ? ' comment-tool' : ''}${tool === 'symbol' || tool === 'stamp' ? ' symbol-tool' : ''}${drawing ? ' drawing-tool' : ''}`}
+      className={`page${lifted ? ' lifted' : ''}${tool==='redact'?' redact-tool':''}${tool === 'text' ? ' text-tool' : ''}${tool === 'comment' ? ' comment-tool' : ''}${tool === 'symbol' || tool === 'stamp' || tool === 'signature' ? ' symbol-tool' : ''}${drawing ? ' drawing-tool' : ''}`}
       ref={wrapperRef}
       data-page-index={pageIndex}
       data-foil={onFoil || undefined}
@@ -304,7 +315,11 @@ export function PageView({
         if (!readOnly && file && pageSize) onImageDrop(file, pageIndex, pointFrom(event.clientX, event.clientY))
       }}
       onPointerDown={onPagePointerDown}
-      onPointerMove={appendPoints}
+      onPointerMove={event => {
+        if (tool === 'signature' && readySignature && pageSize && event.pointerType !== 'touch') setGhostAt(pointFrom(event.clientX, event.clientY))
+        appendPoints(event)
+      }}
+      onPointerLeave={() => setGhostAt(null)}
       onPointerUp={finishDrawing}
       onPointerCancel={cancelDrawing}
       onLostPointerCapture={cancelDrawing}
@@ -379,6 +394,12 @@ export function PageView({
         </svg>
       )}
       {pageSize && (store.state.redactions??[]).filter(mark=>mark.pageId===pageId).map(mark=><RedactionView key={mark.id} mark={mark} zoom={zoom} pageSize={pageSize} selected={selectedId===mark.id} tool={tool} store={store} onSelect={onSelect} readOnly={readOnly}/>)}
+      {ghost && pageSize && <svg className="signature-ghost" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
+        <g transform={`translate(${ghost.x},${pageSize.height - ghost.y - ghost.height})`}>
+          <rect width={ghost.width} height={ghost.height} rx="2" />
+          <path d={shapeToSvgPath(ghost)} fill={ghost.fill ?? 'none'} stroke={ghost.strokeColor ?? 'none'} strokeWidth={ghost.strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      </svg>}
       {pageSize && redactionPreview && <div className={`redaction-overlay preview ${redactionPreview.fill}`} style={{left:redactionPreview.x*zoom,top:(pageSize.height-redactionPreview.y-redactionPreview.height)*zoom,width:redactionPreview.width*zoom,height:redactionPreview.height*zoom,pointerEvents:'none'}}/>}
       {pageSize && shapePreview && <svg className="stroke-layer" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true"
         style={tool === 'marker' ? {mixBlendMode:'multiply'} : undefined}>

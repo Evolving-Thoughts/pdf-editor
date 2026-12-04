@@ -1,6 +1,7 @@
 import type { ShapeKind } from '../core/model'
 import type { IconName } from './Icon'
 
+/** 'signature': a signature from the pad waits to be set by a click on a page or by Enter. */
 export type Tool = 'redact' | 'select' | 'text' | 'comment' | 'symbol' | 'stamp' | 'pen' | 'eraser' | ShapeKind
 export const SHAPE_TOOLS: { tool: ShapeKind; label: string; path: string }[] = [
   { tool: 'rect', label: 'Rechteck', path: 'M 4 5 H 20 V 19 H 4 Z' },
@@ -9,13 +10,13 @@ export const SHAPE_TOOLS: { tool: ShapeKind; label: string; path: string }[] = [
   { tool: 'arrow', label: 'Pfeil', path: 'M 4 20 L 20 4 M 8 4 H 20 V 16' },
   { tool: 'marker', label: 'Textmarker', path: 'M 5 14 L 14 4 L 21 11 L 12 21 H 7 Z M 4 22 H 12' },
 ]
-export const isShapeTool = (tool: Tool): tool is ShapeKind =>
+export const isShapeTool = (tool: Tool): tool is Exclude<ShapeKind, 'signature'> =>
   SHAPE_TOOLS.some((option) => option.tool === tool)
 
 /** The three tasks and „Text ändern“ always stand in the bar. */
-export type TaskId = 'text' | 'pen' | 'comment' | 'sourceText'
+export type TaskId = 'text' | 'sign' | 'comment' | 'sourceText'
 /** Everything else waits in „Mehr“; the last one used gets its own button. */
-export type MoreItemId = 'rect' | 'ellipse' | 'line' | 'arrow' | 'image' | 'symbol' | 'stamp' | 'marker' | 'eraser' | 'redact' | 'table' | 'ocr'
+export type MoreItemId = 'rect' | 'ellipse' | 'line' | 'arrow' | 'image' | 'symbol' | 'stamp' | 'marker' | 'pen' | 'eraser' | 'redact' | 'table' | 'ocr'
 export type BarCommand = TaskId | MoreItemId
 
 export interface BarItem<Id extends BarCommand> {
@@ -31,7 +32,7 @@ export interface BarItem<Id extends BarCommand> {
 
 export const TASKS: BarItem<TaskId>[] = [
   { id: 'text', label: 'Ausfüllen', key: 'T', icon: 'type', hint: 'Text auf die Seite schreiben, zum Beispiel in ein Formularfeld', place: 'Ist das Werkzeug an, setzt Enter ein Textfeld in die Mitte der sichtbaren Seite.' },
-  { id: 'pen', label: 'Unterschreiben', key: 'U', icon: 'sign', hint: 'Mit dem Stift unterschreiben oder frei zeichnen' },
+  { id: 'sign', label: 'Unterschreiben', key: 'U', icon: 'sign', hint: 'Unterschrift zeichnen oder tippen, merken und auf die Seite setzen', place: 'Ist eine Unterschrift bereit, setzt Enter sie in die Mitte der sichtbaren Seite.' },
   { id: 'comment', label: 'Kommentieren', key: 'K', icon: 'comment', hint: 'Klick auf die Seite setzt eine Notiz', place: 'Ist das Werkzeug an, setzt Enter eine Notiz in die Mitte der sichtbaren Seite.' },
   { id: 'sourceText', label: 'Text ändern', key: 'E', icon: 'retext', hint: 'Vorhandenen Text in derselben Schrift ändern' },
 ]
@@ -45,6 +46,7 @@ export const MORE_ITEMS: BarItem<MoreItemId>[] = [
   { id: 'symbol', label: 'Symbol', key: 'Y', icon: 'symbol', hint: 'Häkchen oder anderes Symbol per Klick setzen', place: 'Ist das Werkzeug an, setzt Enter das Symbol in die Mitte der sichtbaren Seite.' },
   { id: 'stamp', label: 'Stempel', key: 'A', icon: 'stamp', hint: 'Stempel auswählen und per Klick setzen', place: 'Ist das Werkzeug an, setzt Enter den Stempel in die Mitte der sichtbaren Seite.' },
   { id: 'marker', label: 'Markieren', key: 'M', icon: 'marker', hint: 'Textmarker über Text ziehen', place: 'Ist das Werkzeug an, setzt Enter eine Markierung in die Mitte der sichtbaren Seite.' },
+  { id: 'pen', label: 'Stift', key: 'F', icon: 'pen', hint: 'Frei zeichnen, mit dem Finger oder der Maus' },
   { id: 'eraser', label: 'Radierer', key: 'D', icon: 'eraser', hint: 'Freihandstriche wegradieren' },
   { id: 'redact', label: 'Schwärzen', key: 'S', icon: 'redact', hint: 'Bereiche zum Schwärzen vormerken', place: 'Ist das Werkzeug an, setzt Enter einen Schwärzungsbereich in die Mitte der sichtbaren Seite.' },
   { id: 'table', label: 'Tabelle exportieren', key: 'X', icon: 'table', hint: 'Tabelle von einer Seite als XLSX oder ODS speichern' },
@@ -59,7 +61,7 @@ export const barItem = (id: BarCommand): BarItem<BarCommand> =>
 
 /** Commands that switch a placement tool; the rest open a view, dialog or file chooser. */
 export const COMMAND_TOOL: Partial<Record<BarCommand, Tool>> = {
-  text: 'text', pen: 'pen', comment: 'comment', rect: 'rect', ellipse: 'ellipse', line: 'line', arrow: 'arrow',
+  text: 'text', sign: 'signature', pen: 'pen', comment: 'comment', rect: 'rect', ellipse: 'ellipse', line: 'line', arrow: 'arrow',
   symbol: 'symbol', stamp: 'stamp', marker: 'marker', eraser: 'eraser', redact: 'redact',
 }
 
@@ -68,5 +70,5 @@ export function commandForTool(tool: Tool): BarCommand | null {
   return entry ? entry[0] as BarCommand : null
 }
 
-/** Signing reuses the pen: dark blue ink at a medium width, still changeable in the drawing bar. */
+/** The pen starts with the signature's dark blue ink at a medium width, still changeable in the drawing bar. */
 export const SIGNATURE_INK = { color: '#1f3c8a', width: 2 }

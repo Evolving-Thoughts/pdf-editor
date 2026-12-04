@@ -23,10 +23,16 @@ test('a tool with its own bar never takes the slot (T22.2): Schwärzen brings th
 
 test('unknown or foreign values are ignored', () => {
   const storage = memory()
-  storage.setItem(RECENT_TOOL_KEY, 'pen')
+  storage.setItem(RECENT_TOOL_KEY, 'sign')
   expect(loadRecentTool(storage)).toBeNull()
   storage.setItem(RECENT_TOOL_KEY, '<script>')
   expect(loadRecentTool(storage)).toBeNull()
+})
+
+test('the pen sits in „Mehr“ (T22.5) and can take the slot', () => {
+  const storage = memory()
+  expect(saveRecentTool(storage, 'pen')).toBe(true)
+  expect(loadRecentTool(storage)).toBe('pen')
 })
 
 test('a refusing browser does not break the bar', () => {
