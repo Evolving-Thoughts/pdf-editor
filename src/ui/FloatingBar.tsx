@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { floatingBarPosition, type Rect } from '../core/barPosition'
 
@@ -8,6 +8,7 @@ interface Props {
   barRef?: RefObject<HTMLDivElement | null>
   className: string
   label: string
+  onKeyDown?: KeyboardEventHandler<HTMLDivElement>
   children: ReactNode
 }
 
@@ -42,7 +43,7 @@ function visibleArea(anchor: HTMLElement): Rect {
  * position). It follows the element while scrolling and zooming and is not
  * rotated or clipped with the page.
  */
-export function FloatingBar({ anchor, barRef, className, label, children }: Props) {
+export function FloatingBar({ anchor, barRef, className, label, onKeyDown, children }: Props) {
   const ownRef = useRef<HTMLDivElement>(null)
   const ref = barRef ?? ownRef
   const [position, setPosition] = useState<Placement | null>(null)
@@ -74,6 +75,7 @@ export function FloatingBar({ anchor, barRef, className, label, children }: Prop
       role="toolbar"
       aria-label={label}
       className={`floating-bar ${className}`}
+      onKeyDown={onKeyDown}
       style={{
         left: position?.left ?? 0,
         top: position?.top ?? 0,

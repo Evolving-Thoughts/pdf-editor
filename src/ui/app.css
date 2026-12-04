@@ -84,6 +84,8 @@
 [aria-expanded="true"] > .bar-chevron { color: inherit; }
 .toolbar .bar-icon { width: 44px; padding: 0; }
 .toolbar .bar-icon.narrow { width: 32px; }
+/* Touch (T23.5): zoom steps and „Breite“ are 44 px targets too. */
+@media (pointer: coarse), (max-width: 640px) { .toolbar .bar-icon.narrow { width: 44px; } .toolbar .bar-fit { min-width: 44px; } }
 .bar-zoom { font-size: 13.5px; }
 .zoom-label { min-width: 46px; text-align: center; font-weight: 500; }
 .toolbar .bar-fit { position: relative; margin-left: var(--space-1); padding: 0 9px; font-size: 13px; }
@@ -232,6 +234,7 @@
 .save-details summary { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 6px; border-radius: var(--radius-xs); color: var(--mut); font-size: 12.5px; cursor: pointer; list-style: none; }
 .save-details summary::-webkit-details-marker { display: none; }
 .save-details summary:hover { color: var(--ink2); }
+@media (pointer: coarse), (max-width: 640px) { .save-details summary { min-height: 44px; } }
 .save-details summary .icon { transition: transform var(--dur) var(--ease); }
 .save-details-info { display: none; }
 .save-details:not([open]) summary .icon:not(.save-details-info) { transform: rotate(180deg); }
@@ -560,6 +563,14 @@
   .toolbar .bar-sub :is(.bar-icon, .bar-fit):hover:not(:disabled, [aria-disabled="true"]) { background: var(--surf); }
   .toolbar .bar-sub .bar-fit { margin-left: var(--space-1); }
   .toolbar .bar-sub .bar-fit::before { border-color: var(--line-strong); }
+  /* With 44 px zoom steps (T23.5) the row fits down to 320 px only if „Breite“ shows as its icon below 400 px (the name stays). */
+  @media (max-width: 400px) {
+    .bar-sub { padding: 0 4px; }
+    .toolbar .bar-sub .bar-fit { width: 44px; margin-left: 0; padding: 0; }
+    .toolbar .bar-sub .bar-fit .bar-fit-icon { display: block; }
+    .toolbar .bar-sub .bar-fit .bar-fit-label { display: none; }
+    .bar-sub .zoom-label { min-width: 36px; }
+  }
   .bar-sub .zoom-label { color: var(--ink); }
   .toolbar .bar-sub :focus-visible, .toolbar .bar-tasks :focus-visible { outline-color: var(--focus); }
 
@@ -648,6 +659,11 @@
   background: #fff;
   box-shadow: var(--shadow-page);
 }
+
+/* Skip links (T23.5): out of sight until focused, then a paper chip over the bar. */
+.skip-links a { position: fixed; z-index: 120; top: 6px; left: 8px; display: inline-flex; align-items: center; box-sizing: border-box; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--acc-ink); font-size: 14px; font-weight: 600; text-decoration: none; box-shadow: var(--shadow-pop); transform: translateY(calc(-100% - 12px)); }
+.skip-links a:focus { transform: none; }
+#foil-title:focus-visible, #draft-save-status:focus-visible { outline-offset: 4px; border-radius: var(--radius-xs); }
 
 /* Visually hidden but keyboard-focusable (a11y: hidden would remove it from the tab order) */
 .visually-hidden {
@@ -851,13 +867,14 @@
   display: grid;
   place-items: center;
   padding: 0;
-  min-height: 0;
+  min-width: 16px;
+  min-height: 16px;
   border: 1px solid var(--pin);
   border-radius: 6px 6px 6px 2px;
   background: var(--pin);
   color: #fff;
   font-weight: 600;
-  font-size: 12px;
+  font-size: max(10px, var(--pin-font, 11px));
   line-height: 1;
   cursor: pointer;
   touch-action: none;
@@ -868,10 +885,17 @@
 /* The note's first line beside its pin (T22.6); near the right edge it hangs to the left. */
 .comment-preview { position: absolute; top: 0; left: calc(100% + 4px); max-width: min(200px, 45vw); overflow: hidden; padding: 2px 8px; border: 1px solid var(--on-page-edge); border-radius: 2px 6px 6px 6px; background: var(--on-page-wash); box-shadow: var(--shadow-1); color: var(--on-page-ink); font-weight: 500; line-height: 1.4; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .comment-preview[data-side="left"] { left: auto; right: calc(100% + 4px); border-radius: 6px 2px 6px 6px; }
-/* Touch: the pin stays small on the page, its target grows to 44 px. */
+/* T23.5: below 80 % zoom the note would cover the page text – only the pin, the note on hover; opened, the popover shows it. */
+.comment-pin[data-compact] .comment-preview { display: none; }
+@media (hover: hover) and (pointer: fine) { .comment-pin[data-compact]:hover .comment-preview { display: block; } }
+/* The target is never under 24 px (WCAG 2.5.8), even when the page is zoomed out. */
+.comment-pin::before { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 24px); height: max(100%, 24px); transform: translate(-50%, -50%); }
+/* Touch: a pin readable at a glance (20 px at any zoom), its target 44 px; no hover, so the note shows when the pin is tapped. */
 @media (pointer: coarse), (max-width: 640px) {
-  .comment-pin::before { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  .comment-pin { min-width: 20px; min-height: 20px; font-size: max(11px, var(--pin-font, 11px)); }
+  .comment-pin::before { width: max(100%, 44px); height: max(100%, 44px); }
 }
+@media (pointer: coarse) { .comment-preview { display: none; } }
 .page.drawing-tool .comment-pin, .page.redact-tool .comment-pin { pointer-events: none; }
 .comment-popover {
   display: grid;
@@ -885,6 +909,11 @@
 }
 .comment-popover textarea { font: inherit; font-size: 13px; min-height: 72px; resize: vertical; }
 .comment-popover .comment-actions { display: flex; justify-content: space-between; gap: 6px; }
+.comment-actions button { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.comment-actions button:hover { border-color: var(--line-strong); }
+.comment-actions .comment-delete { border-color: transparent; background: transparent; color: var(--ink2); }
+.comment-actions .comment-delete:hover { color: var(--red); background: var(--surf); }
+@media (pointer: coarse), (max-width: 640px) { .comment-actions button { min-height: 44px; padding: 0 14px; } }
 
 .minibar select,
 .minibar input,
@@ -1299,6 +1328,7 @@
 .redaction-confirm details{margin-top:12px}
 .redaction-confirm summary{display:inline-flex;align-items:center;gap:4px;min-height:32px;color:var(--acc-ink);font-size:13.5px;font-weight:600;cursor:pointer;list-style:none}
 .redaction-confirm summary::-webkit-details-marker{display:none}
+@media (pointer: coarse), (max-width: 640px) { .redaction-confirm summary { min-height: 44px; } }
 .redaction-confirm summary .icon{transition:transform var(--dur) var(--ease)}.redaction-confirm details[open] summary .icon{transform:rotate(180deg)}
 .redaction-confirm ul{margin:4px 0 0;padding-left:18px;display:grid;gap:6px;font-size:13.5px;max-width:60ch}
 .redaction-confirm .redaction-warning{display:flex;gap:8px;margin-top:14px;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink)}
@@ -2167,6 +2197,7 @@
 .signature-baseline { stroke: #b8c4c7; stroke-width: 1.5; }
 .signature-placeholder { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); color: #6b7a7e; font-size: 14px; pointer-events: none; }
 .signature-clear { position: absolute; top: 8px; right: 8px; min-height: 36px; padding: 0 12px; font-size: 13.5px; }
+@media (pointer: coarse), (max-width: 640px) { .signature-clear { min-height: 44px; padding: 0 14px; } }
 .signature-turn { display: none; margin: 6px 0 0; color: var(--mut); font-size: 12.5px; }
 @media (max-width: 640px) and (orientation: portrait) { .signature-turn { display: block; } }
 .signature-type { display: grid; gap: var(--space-2); }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 import { removeOverlay, updateOverlay } from '../core/commands'
 import { COMMENT_PIN_SIZE, moveComment } from '../core/comments'
 import type { EditorStore } from '../core/editorStore'
@@ -7,6 +7,7 @@ import type { CommentOverlay } from '../core/model'
 import { commentNoteSide } from '../core/redactionImpact'
 import type { GestureStep } from '../core/overlayGesture'
 import { FloatingBar } from './FloatingBar'
+import { nextInTabOrder } from './focusOrder'
 import { Icon } from './Icon'
 import type { Tool } from './tools'
 import { useOverlayGesture } from './useOverlayGesture'
@@ -24,6 +25,9 @@ interface Props {
 }
 
 interface Point { x: number; y: number }
+
+/** Below this zoom the note beside the pin would cover the page text: only the pin shows, the note on hover or when opened. */
+export const COMMENT_PREVIEW_MIN_ZOOM = 0.8
 
 /** A pin on the page; selecting it opens the note for editing. */
 export function CommentView({ comment, number, zoom, pageSize, selected, tool, store, onSelect }: Props) {
@@ -82,6 +86,31 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
     if (current && 'note' in current && current.note.trim() === '') store.dispatch(removeOverlay(current))
   }, [selected, comment.id, store])
 
+  // Closing the note puts the focus back on its pin; that focus must not open the note again.
+  const returning = useRef(false)
+  const backToPin = () => {
+    returning.current = true
+    pinRef.current?.focus({ preventScroll: true })
+    returning.current = false
+    onSelect(current => current === comment.id ? null : current)
+  }
+  /** Tab past the end of the note goes on where Tab after the pin would go: the note belongs right after its pin. */
+  const pastNote = () => {
+    const pin = pinRef.current
+    const next = pin && nextInTabOrder(pin, barRef.current)
+    onSelect(current => current === comment.id ? null : current)
+    if (next) next.focus()
+    else pin?.focus()
+  }
+
+  /** Into the note from the keyboard: the caret at the end, ready to go on writing. */
+  const typeInNote = () => {
+    const field = textareaRef.current
+    if (!field) return
+    field.focus()
+    field.setSelectionRange(field.value.length, field.value.length)
+  }
+
   const size = COMMENT_PIN_SIZE * zoom
   // The note's first line beside the pin, so a comment reads as a note and not only as a number.
   const preview = comment.note.trim().split('\n')[0]?.trim() ?? ''
@@ -95,20 +124,39 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
         aria-label={`Kommentar ${number}${comment.note ? `: ${comment.note.split('\n')[0]}` : ''}`}
         aria-expanded={selected}
         title={comment.note || 'Kommentar'}
-        style={{ left: position.x * zoom, top: (pageSize.height - position.y) * zoom, width: size, height: size, fontSize: Math.max(9, 11 * zoom) }}
+        data-compact={zoom < COMMENT_PREVIEW_MIN_ZOOM || undefined}
+        style={{ left: position.x * zoom, top: (pageSize.height - position.y) * zoom, width: size, height: size, '--pin-font': `${11 * zoom}px` } as CSSProperties}
         onPointerDown={(event) => {
           event.stopPropagation()
           if (movable && drag.begin(event, { x: comment.x, y: comment.y })) onSelect(comment.id)
           else onSelect(comment.id)
         }}
         {...drag.pointer}
-        onFocus={() => onSelect(comment.id)}
+        onFocus={() => { if (!returning.current) onSelect(comment.id) }}
+        onClick={(event) => {
+          // Enter or Space on the pin (a click without a pointer) opens the note for typing.
+          if (event.detail !== 0) return
+          onSelect(comment.id)
+          requestAnimationFrame(typeInNote)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Tab' && !event.shiftKey && selected && textareaRef.current) {
+            event.preventDefault()
+            typeInNote()
+          }
+        }}
       >
         {number}
         {!selected && preview && <span className="comment-preview" aria-hidden="true" data-side={commentNoteSide(position.x, pageSize.width) === 'left' ? 'left' : undefined} style={{ fontSize: Math.max(12, 11 * zoom) }}>{preview}</span>}
       </button>
       {selected && (
-        <FloatingBar anchor={pinRef} barRef={barRef} className="comment-popover" label={`Kommentar ${number}`}>
+        <FloatingBar anchor={pinRef} barRef={barRef} className="comment-popover" label={`Kommentar ${number}`} onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            backToPin()
+          }
+        }}>
           <textarea
             ref={textareaRef}
             aria-label="Kommentartext"
@@ -116,8 +164,8 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
             value={shownNote}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Escape') event.currentTarget.blur()
-              if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) event.currentTarget.blur()
+              if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); backToPin() }
+              if (event.key === 'Tab' && event.shiftKey) { event.preventDefault(); pinRef.current?.focus() }
             }}
             onBlur={(event) => {
               const staysInside = event.relatedTarget instanceof Node &&
@@ -128,21 +176,30 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
           <div className="comment-actions">
             <button
               type="button"
+              className="comment-delete"
               aria-label="Kommentar löschen"
               onPointerDown={(event) => event.preventDefault()}
-              onClick={() => {
+              onClick={(event) => {
+                // From the keyboard the focus goes on to what follows the pin, not to the start of the page.
+                const next = event.detail === 0 && pinRef.current ? nextInTabOrder(pinRef.current, barRef.current) : null
                 setDraft(null)
                 store.dispatch(removeOverlay(comment))
                 onSelect(null)
+                next?.focus()
               }}
             >
               <Icon name="trash" size={16} className="tool-icon" />Löschen
             </button>
             <button
               type="button"
-              onClick={() => {
+              onClick={(event) => {
                 commit(true)
-                onSelect(current => current === comment.id ? null : current)
+                // A pointer leaves the focus where it is; the keyboard returns to the pin.
+                if (event.detail === 0 && store.state.overlays.some(overlay => overlay.id === comment.id)) backToPin()
+                else onSelect(current => current === comment.id ? null : current)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Tab' && !event.shiftKey) { event.preventDefault(); pastNote() }
               }}
             >
               Fertig

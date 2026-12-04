@@ -55,6 +55,21 @@ test('symbols, shapes, markers, pictures and stamps each say what they are', () 
   ])
 })
 
+test('an item without text never shows empty quotes', () => {
+  const state: EditorState = {
+    pages: [sheet('p0')],
+    overlays: [
+      textbox({ id: 't', pageId: 'p0', y: 790, text: '' }), textbox({ id: 'w', pageId: 'p0', y: 780, text: '  \n ' }),
+      textbox({ id: 's', pageId: 'p0', y: 770, text: '', font: 'zapfdingbats' }),
+      picture('i', '', 600), picture('st', 'Stempel: ', 500),
+    ],
+  }
+  const fields: FoilField[] = [{ key: 'f', label: ' ', kind: 'text', pageIndex: 0, x: 10, y: 10, value: '' }]
+  expect(foilItems({ ...state, formValues: { f: 'Ja' } }, fields).map(item => item.title).sort()).toEqual([
+    'Bild', 'Feld ausgefüllt', 'Stempel', 'Symbol', 'Textfeld ohne Text', 'Textfeld ohne Text',
+  ])
+})
+
 const ink = (id: string, pageId: string, points: [number, number][]): Stroke =>
   ({ id, pageId, points: points.map(([x, y]) => ({ x, y })), color: '#1f3c8a', width: 2 })
 

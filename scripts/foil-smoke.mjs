@@ -70,7 +70,8 @@ try {
   // The folded corner at the page lifts and lays back; it and the switch show one state.
   const grip = foilGrip(p, 0)
   const hit = await grip.boundingBox()
-  assert.ok(hit.width >= 44 && hit.height >= 44, `The grip is a 44 px target ${JSON.stringify(hit)}`)
+  // Rounded: the page sits on fractional pixels, so 44 px can measure 43.999996.
+  assert.ok(Math.round(hit.width) >= 44 && Math.round(hit.height) >= 44, `The grip is a 44 px target ${JSON.stringify(hit)}`)
   await grip.click()
   assert.equal(await lift.getAttribute('aria-checked'), 'true', 'The grip lifts the foil like the switch')
   await p.locator('.lift-banner').waitFor()

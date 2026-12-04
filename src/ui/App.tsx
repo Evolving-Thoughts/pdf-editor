@@ -30,7 +30,7 @@ import { selectedTextParts } from './textSelection'
 import { RedactionBar } from './RedactionBar'
 import type { NativeWidget } from '../core/forms'
 import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroForm'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { addOverlay, clearDrawing, removeOverlay, replaceOverlays } from '../core/commands'
 import { EditorStore } from '../core/editorStore'
 import { DocumentSession } from '../core/documentSession'
@@ -1023,6 +1023,15 @@ export default function App() {
     },
   } : null
 
+  const foilShown = (documentView && !pageBusy) || (!!pdf && sourceTextOpen)
+  /** Skip links for long documents: every page is a stop, so the panel and the status line would come far behind. */
+  const skipTo = (selectors: string[]) => (event: MouseEvent) => {
+    event.preventDefault()
+    const target = selectors.map(selector => document.querySelector<HTMLElement>(selector)).find(element => element && element.getClientRects().length > 0)
+    target?.focus()
+    target?.scrollIntoView({ block: 'nearest' })
+  }
+
   return (
     <div className="app" onDragOverCapture={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy'}}}
       onDropCapture={event=>{
@@ -1039,6 +1048,11 @@ export default function App() {
       if ((event.target as HTMLElement).closest('.export-dialog')) return
       noteInput()
     }}>
+      {pdf && <div className="skip-links" inert={exportDialogOpen || busy}>
+        {/* On phones the panel is a sheet: the link goes to its counter. */}
+        {foilShown && <a href="#foil-panel" onClick={skipTo(['#foil-title', '.foil-panel .foil-expand', '.toolbar .bar-foil'])}>Zum Folien-Panel springen</a>}
+        <a href="#draft-save-status" onClick={skipTo(['#draft-save-status'])}>Zur Statuszeile springen</a>
+      </div>}
       <TopBar inert={exportDialogOpen || busy} document={barDocument} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef}
         drafts={{
           drafts, activeDraftId, loadingDraftId, error: draftsError, onMenuOpen: onDraftsMenuOpen,
@@ -1197,7 +1211,7 @@ export default function App() {
       </div>}
       {pdf && (
         <footer className="app-footer">
-          <p className="draft-save-status" data-problem={saveLine.problem ? '' : undefined}>
+          <p id="draft-save-status" className="draft-save-status" tabIndex={-1} data-problem={saveLine.problem ? '' : undefined}>
             <Icon name={saveLine.problem ? 'warning' : saveLine.icon} size={16} className="status-icon" />
             {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
             <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off">{saveLine.text}</span> : saveLine.text)}</span>

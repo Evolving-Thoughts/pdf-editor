@@ -93,6 +93,7 @@ try {
     'editor-layout-smoke',
     'focus-smoke',
     'keyboard-place-smoke',
+    'comments-touch-smoke',
     'signature-smoke',
     'images-smoke',
     'image-rotation-smoke',

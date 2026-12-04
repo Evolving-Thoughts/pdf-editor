@@ -136,6 +136,9 @@ try {
 
   for (const width of [1440, 1280, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: width <= 390 ? 844 : 960 })
+    // The tasks move between the top bar and the phone tab bar: wait until the app has laid out for this width.
+    await page.waitForFunction(() => (innerWidth <= 640) === !document.querySelector('header .bar-tasks'))
+    await page.waitForTimeout(50)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `No page overflow at ${width}px`)
     for (const button of await page.locator('header button').all()) {
       if (!(await button.isVisible())) continue

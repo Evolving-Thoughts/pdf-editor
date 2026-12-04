@@ -41,6 +41,8 @@ const excerpt = (text: string, length = 40) => {
   return line.length > length ? `${line.slice(0, length - 1)}…` : line
 }
 const quoted = (text: string) => `„${excerpt(text)}“`
+/** „Textfeld „Max““, or „Textfeld ohne Text“ – never empty quotes. */
+const named = (kind: string, text: string, empty = kind) => excerpt(text) ? `${kind} ${quoted(text)}` : empty
 const onPage = (index: number) => `Seite ${index + 1}`
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rechteck', ellipse: 'Ellipse', line: 'Linie', arrow: 'Pfeil', marker: 'Markierung', signature: 'Unterschrift' }
 /** What a shape is called, on the foil and for screen readers. */
@@ -104,13 +106,13 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [])
     } else if (isTextbox(overlay)) {
       const symbol = overlay.font === 'zapfdingbats'
       items.push({ key: overlay.id, kind: symbol ? 'symbol' : 'textbox', pageIndex, at: { x: overlay.x, y: overlay.y + overlay.fontSize }, target,
-        title: symbol ? `Symbol ${excerpt(overlay.text)}` : `Textfeld ${quoted(overlay.text)}`, detail: onPage(pageIndex) })
+        title: symbol ? (excerpt(overlay.text) ? `Symbol ${excerpt(overlay.text)}` : 'Symbol') : named('Textfeld', overlay.text, 'Textfeld ohne Text'), detail: onPage(pageIndex) })
     } else if (isShape(overlay) || isImage(overlay)) {
       const at = { x: overlay.x, y: overlay.y + overlay.height }, detail = onPage(pageIndex)
       if (isShape(overlay)) items.push({ key: overlay.id, kind: isSignature(overlay) ? 'signature' : isMarker(overlay) ? 'marker' : 'shape', pageIndex, at, target, title: shapeName(overlay.shape), detail })
       else if (overlay.name.startsWith(STAMP_NAME_PREFIX))
-        items.push({ key: overlay.id, kind: 'stamp', pageIndex, at, target, title: `Stempel ${quoted(overlay.name.slice(STAMP_NAME_PREFIX.length))}`, detail })
-      else items.push({ key: overlay.id, kind: 'image', pageIndex, at, target, title: `Bild ${quoted(overlay.name)}`, detail })
+        items.push({ key: overlay.id, kind: 'stamp', pageIndex, at, target, title: named('Stempel', overlay.name.slice(STAMP_NAME_PREFIX.length)), detail })
+      else items.push({ key: overlay.id, kind: 'image', pageIndex, at, target, title: named('Bild', overlay.name), detail })
     }
   }
   for (const mark of state.redactions ?? []) {
@@ -129,7 +131,7 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [])
     listed.add(field.key)
     const shown = fieldValue(value)
     items.push({ key: `field-${field.key}`, kind: 'field', pageIndex: field.pageIndex, at: { x: field.x, y: pageSize(page).height - field.y },
-      target: { type: 'field', key: field.key }, title: `${quoted(field.label)} ausgefüllt`, detail: shown ? `${onPage(field.pageIndex)} · ${shown}` : onPage(field.pageIndex) })
+      target: { type: 'field', key: field.key }, title: excerpt(field.label) ? `${quoted(field.label)} ausgefüllt` : 'Feld ausgefüllt', detail: shown ? `${onPage(field.pageIndex)} · ${shown}` : onPage(field.pageIndex) })
   }
   for (const [pageIndex, page] of strokes)
     for (const group of inkGroups(page))

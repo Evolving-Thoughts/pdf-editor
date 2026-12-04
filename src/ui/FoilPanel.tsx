@@ -76,7 +76,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
         }
       }}>
       <div className="foil-head">
-        <h2>Auf der Folie <span className="foil-count">{items.length}</span></h2>
+        <h2 id="foil-title" tabIndex={-1}>Auf der Folie <span className="foil-count">{items.length}</span></h2>
         <button ref={toggleRef} type="button" className="foil-collapse" aria-expanded="true" aria-controls="foil-panel"
           aria-label="Auf der Folie einklappen" title="Einklappen" onClick={() => toggle(false)}>
           <Icon name="panel" className="foil-collapse-panel" /><Icon name="close" className="foil-collapse-close" />
