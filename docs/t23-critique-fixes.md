@@ -1,0 +1,72 @@
+# T23 – Findings der Critique 30/40 umsetzen
+
+Grundlage: `.impeccable/critique/2026-12-04T20-06-24Z__src-ui-app-tsx.md` (30/40, drei P1, zwei P2, Minor Observations), Direction-Contract `.impeccable/surfaces/src-ui-app-tsx.md`, `DESIGN.md`, `docs/t22-critique-fixes.md`. Auftrag des Nutzers (2026-12-04): alle Findings mit ihren Vorschlägen umsetzen; die vier offenen Fragen jeweils mit der empfohlenen Variante.
+
+## Entscheidungen (2026-12-04)
+
+- **Schwärzen und Kommentare:** Kommentare außerhalb der geschwärzten Bereiche bleiben nach dem Rastern als echte Kommentar-Annotationen erhalten. Kommentare, deren Pin oder Notiz in einem geschwärzten Bereich liegt, fallen weg, damit nichts durchsickert. Der Bestätigungsdialog nennt konkret, was passiert (z. B. „1 Textfeld wird Teil des Bildes · 1 Kommentar im geschwärzten Bereich entfällt“). Der Export nennt eingebrannte Ergänzungen. Während des Neuaufbaus bleibt die Seite blass stehen.
+- **„Text ändern“ und Ergänzungen:** Gesperrt sind nur Absätze, die eine Ergänzung überdeckt, nicht mehr die ganze Seite. Die Grenze ist vorher sichtbar (Marke in der Seitenleiste, Grund am Knopf bzw. Absatz).
+- **„Text ändern“ auf dem Handy:** wird voll bedienbar (Absatz-Zoom, Kopf in einer Zeile mit „Beenden“, Seitenwechsel ‹ 2/3 › im Kopf, Auswege-Sheet verdeckt den Absatz nicht).
+- **Handy-Tabs:** kürzere Namen nur auf dem Handy (Vorschlag „Ausfüllen · Signieren · Notiz“ o. ä.), mindestens 12 px; auf dem Computer volle Namen; Accessible Names mit vollem Wortlaut.
+- **Tab-Leiste ans Ende der Fokus-Reihenfolge (Handy):** nur, wenn der Umbau sauber geht; sonst offener Punkt.
+
+## Grenzen
+
+Wie T22: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (ADR-002) und rückgängig zu machen (das endgültige Schwärzen bleibt bewusst endgültig); keine neue Speicherung außer Bedienkomfort pro Gerät; Accessible Names nur zusammen mit den Smoke-Tests ändern; Tastatur, Screenreader und Handy bis 390 px bleiben Pflicht; neue asynchrone oder gespeicherte Zustände bekommen vorher einen ausdrücklichen Typ (Skill `implicit-state-machines`); Kernlogik testgetrieben. Pro Ticket: `npm test`, `npm run lint`, `npm run build`, `npm run qa:ci` grün, Screenshots 1440/1280/768/390 hell und dunkel, ein Commit.
+
+## Tickets
+
+### T23.1 Schwärzen erhält Kommentare und sagt, was passiert (`/impeccable clarify`, `harden`)
+- Zustand des endgültigen Schwärzens vorher festlegen (z. B. bestätigt / baut neu auf / fertig / Fehler) inklusive was die Seite währenddessen zeigt.
+- Kommentare außerhalb geschwärzter Bereiche nach dem Rastern als Kommentar-Annotationen erhalten (Folie und Export zeigen sie weiter); Kommentare mit Pin oder Notiz in einem geschwärzten Bereich entfallen.
+- Bestätigungsdialog nennt pro Art konkret, was fest wird bzw. entfällt; Export-Dialog nennt eingebrannte Ergänzungen statt „keine Bearbeitungen“.
+- Während des Neuaufbaus bleibt die alte Seite blass stehen statt leerer Fläche.
+
+### T23.2 „Text ändern“: Sperre pro Absatz, Grenze vorher sichtbar (`/impeccable clarify`)
+- `src/core/sourceText/revision.ts:24` umbauen: nur Absätze sperren, die eine Ergänzung überdeckt; Tests zuerst.
+- Gesperrte Absätze zeigen ihren Grund am Absatz; der Leistenknopf nennt die Grenze, bevor man den Modus betritt (wenn eine ganze Seite betroffen ist).
+- Seitenleiste zeigt, auf welchen Seiten Bearbeitungen liegen (Minor/Spezifität) und markiert Absätze bzw. Seiten mit Sperre für „Text ändern“.
+
+### T23.3 „Text ändern“ auf dem Handy (`/impeccable adapt`)
+- Beim Öffnen eines Absatzes auf Absatzbreite zoomen; beim Schließen zurück.
+- Kopf auf eine Zeile mit „Beenden“; Seitenwechsel ‹ 2/3 › im Kopf.
+- Auswege-Sheet verdeckt den bearbeiteten Absatz nicht; „zu lang“ nicht viermal gleichzeitig (Kopf, Popover, Fähnchen, Panel – eine Stelle führt).
+- Kopf von „Text ändern“ bricht bei 1440 nicht mit einem Wort um; bei 768 mit offenem Panel nicht sechszeilig.
+
+### T23.4 Handy-Tabs mit kurzen Namen (`/impeccable clarify`, `adapt`)
+- Kurze sichtbare Namen nur ≤ 640 px, Schrift ≥ 12 px; Accessible Names voller Wortlaut; Computer unverändert.
+- Fokus-Reihenfolge der Tab-Leiste ans Ende (nach Seite und Fußzeile), wenn sauber möglich; sonst offener Punkt.
+
+### T23.5 Kommentare, Touch-Ziele, Fokus (`/impeccable adapt`, `polish`)
+- Kommentar-Vorschau unter etwa 80 % Zoom und auf Touch nur bei Auswahl/Hover, sonst nur der Pin.
+- Touch-Ziele ≥ 44 px: Notiz-Knöpfe „Kommentar löschen“/„Fertig“, Zoom ±, „Details“, „Was passiert genau?“, Unterschrift „Löschen“; sichtbarer Pin größer als 12 px.
+- Offenes Kommentar-Popover in der Fokus-Reihenfolge direkt nach seinem Pin (bzw. Fokus hinein beim Öffnen und zurück beim Schließen).
+- Sprungmarke zum Folien-Panel (und zur Statuszeile) für lange Dokumente; Panel-Eintrag beim Tippen nicht „Textfeld „““ (leer sinnvoll benennen).
+
+### T23.6 Leisten und Handy-Layout (`/impeccable layout`, `adapt`)
+- Zeichenleiste bei Platzmangel (1280/768 mit offenem Panel) an den Rand docken statt über den Seitenanfang; Formleiste auf dem Handy wie die Zeichenleiste oben.
+- Schwärzen-Leiste auf 390 deutlich niedriger (≈ 230 px heute); nur ein schwerer gefüllter Knopf.
+- Unterschriftsfläche auf dem Handy nutzt das Sheet (heute ≈ 120 px hoch, darunter leer); Vorschaugeist beim Setzen auf Touch.
+- Datei-Menü auf 390 als Sheet; bei 768 mit offenem Panel die Seite größer; Fenster-Resize passt neu ein.
+- Lange Dateinamen bei 1280/1440 möglichst ganz lesbar (z. B. Mitte kürzen statt Ende, Endung behalten).
+
+### T23.7 Feinschliff, Tokens, Texte (`/impeccable polish`)
+- Kontrast „Hier unterschreiben“ ≥ 4,5:1 über Token statt fest codiert; `.demo del` und rgba-Schatten auf Tokens.
+- Token-Drift bei Radien und Schriftgrößen in `app.css` auf die Skala aus `DESIGN.md` (Fehlalarme laut Critique ausnehmen).
+- Fertig-Satz so, dass er auch bei Browsern mit Speicherort-Frage stimmt.
+- Kürzel-Übersicht: „Schließen“ oben erreichbar, Tabelle ohne breite Lücke, straggler „Strg.“ in der Einleitung.
+- Überlauf-Abdeckung blendet den nächsten Absatz nicht ganz aus (keine blitzenden Ziffern am Rand).
+- `user-select: none` für Leistenbeschriftungen; Sperr-Hinweis bleibt, solange Zeiger oder Fokus am Knopf ist, statt nach 4 s zu verschwinden.
+- Andere Tabs sehen eine neu gemerkte Unterschrift ohne Neuladen; Strichbreite der Unterschrift wählbar (zwei Stufen), wenn es ohne neue Speicherung geht.
+
+### T23.8 Abschluss
+- Erneute `/impeccable critique`, Vergleich mit 30/40; `DESIGN.md` nachziehen; offene Punkte hier nachtragen.
+
+## Nicht in T23
+
+- Mehrfachauswahl auf der Seite (eigene Funktion, nicht als Vorschlag in der Critique ausgeführt).
+- Allgemeine Hilfe über Kürzel-Übersicht und „Mehr dazu“ hinaus.
+
+## Offene Punkte
+
+(werden in T23.8 nachgetragen)
