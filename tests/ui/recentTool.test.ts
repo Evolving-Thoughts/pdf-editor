@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { loadRecentTool, RECENT_TOOL_KEY, saveRecentTool } from '../../src/ui/recentTool'
+import { loadRecentTool, RECENT_TOOL_KEY, saveRecentTool, takesRecentSlot } from '../../src/ui/recentTool'
 
 const memory = () => {
   const values = new Map<string, string>()
@@ -9,8 +9,16 @@ const memory = () => {
 test('the last tool from „Mehr“ survives a reload', () => {
   const storage = memory()
   expect(loadRecentTool(storage)).toBeNull()
-  expect(saveRecentTool(storage, 'redact')).toBe(true)
-  expect(loadRecentTool(storage)).toBe('redact')
+  expect(saveRecentTool(storage, 'table')).toBe(true)
+  expect(loadRecentTool(storage)).toBe('table')
+})
+
+test('a tool with its own bar never takes the slot (T22.2): Schwärzen brings the redaction bar', () => {
+  expect(takesRecentSlot('redact')).toBe(false)
+  expect(takesRecentSlot('rect')).toBe(true)
+  const storage = memory()
+  storage.setItem(RECENT_TOOL_KEY, 'redact')
+  expect(loadRecentTool(storage)).toBeNull()
 })
 
 test('unknown or foreign values are ignored', () => {

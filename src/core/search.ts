@@ -13,10 +13,13 @@ export interface SearchFragment {
 export interface SearchGroup {
   pageIndex: number
   fragments: SearchFragment[]
+  /** Text of a textbox on the foil, not of the PDF page. */
+  textbox?: boolean
 }
 export interface SearchHit {
   pageIndex: number
   polygons: SearchPoint[][]
+  textbox?: boolean
 }
 
 function normalize(text: string) {
@@ -101,7 +104,7 @@ export function searchDocument(
         if (visible.length > 2) visiblePolygons.push(visible)
       }
       if (visiblePolygons.length)
-        hits.push({ pageIndex: group.pageIndex, polygons: visiblePolygons })
+        hits.push({ pageIndex: group.pageIndex, polygons: visiblePolygons, ...(group.textbox ? { textbox: true } : {}) })
     }
   }
   return hits.sort((a, b) => a.pageIndex - b.pageIndex)

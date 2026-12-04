@@ -127,6 +127,17 @@ export const savedStatus = page => page.locator('.draft-save-status').filter({ h
 export const AUTO_SAVE_STATUS = /^(Automatisch gespeichert · [^·]+|Automatisches Speichern ist aktiv) · nur auf diesem Gerät$/
 export const confirmRedaction = page => page.getByRole('button', { name: 'Jetzt endgültig schwärzen', exact: true }).click()
 export const redactionFill = page => page.getByRole('combobox', { name: 'Füllung', exact: true })
+/* T22.2: text becomes pending redaction areas from a selection or from search hits. */
+export const redactSelectionButton = page => page.getByRole('button', { name: 'Auswahl schwärzen', exact: true })
+export const redactHitButton = page => page.getByRole('group', { name: 'Treffer schwärzen', exact: true }).getByRole('button', { name: 'Diesen Treffer schwärzen', exact: true })
+/** „Alle Treffer schwärzen (N)“: N counts the hits in PDF text not yet marked. */
+export const redactAllHitsButton = page => page.getByRole('group', { name: 'Treffer schwärzen', exact: true }).getByRole('button', { name: /^Alle Treffer schwärzen \(\d+\)$/ })
+/** The bar's count: „N Bereiche vorgemerkt“ (or „1 Bereich …“), 0 when nothing is pending. */
+export const pendingRedactions = async page => {
+  const state = page.locator('.redaction-bar .redaction-state strong')
+  const text = await state.count() ? await state.textContent() : ''
+  return Number(/^(\d+) Bereich/.exec(text ?? '')?.[1] ?? 0)
+}
 const EXPORT_SIZE = { none: 'Nicht optimieren', lossless: 'Verlustfrei verkleinern', images: 'Bilder verkleinern' }
 /** A file size choice in the export dialog: 'none', 'lossless' or 'images'. */
 export const exportSizeOption = (page, kind) => page.getByRole('radio', { name: new RegExp(`^${EXPORT_SIZE[kind]}`) })

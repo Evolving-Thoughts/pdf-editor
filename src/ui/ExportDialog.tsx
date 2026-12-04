@@ -15,6 +15,7 @@ const VISIBLE_TEXT_ISSUES = 5
 export function ExportDialog({
   fileName,
   summary,
+  confidential = false,
   onCancel,
   onCheck,
   onJump,
@@ -25,6 +26,8 @@ export function ExportDialog({
   fileName: string
   /** What the foil writes into the file, e.g. „1 Feld ausgefüllt · 1 Kommentar“; empty when nothing. */
   summary: string
+  /** Pages are redacted: the original and local drafts still hold what was removed. */
+  confidential?: boolean
   onCancel: () => void
   onCheck: (signal: AbortSignal) => Promise<PreflightReport>
   onJump: (issue: TextIssue) => void
@@ -177,6 +180,7 @@ export function ExportDialog({
         {!prepared && (
           <p className="export-summary"><strong>Im Export:</strong> {summary ? summary.split(' · ').map((part, index) => <Fragment key={part}>{index > 0 && ' · '}<span>{part}</span></Fragment>) : 'keine Bearbeitungen auf der Folie'}</p>
         )}
+        {confidential && <p className="export-confidential"><Icon name="warning" size={18} /><span><strong>Originaldatei und lokale Entwürfe enthalten weiter die geschwärzten Inhalte.</strong> Gib nur dieses geprüfte Export-PDF weiter.</span></p>}
         {!prepared && (
           <section className="export-check" aria-label="Prüfung vor dem Export">
             {!report && <p role="status">Dokument wird geprüft …</p>}

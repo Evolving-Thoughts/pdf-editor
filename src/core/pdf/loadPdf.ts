@@ -31,7 +31,7 @@ export interface PdfHandle {
   getPageSize(pageNumber: number): Promise<PageSize>
   /** Opt-in source mapping; keep the existing size-only contract unchanged. */
   getPageGeometry(pageNumber: number): Promise<SourcePageGeometry>
-  /** Fills the container with transparent, selectable spans over the page. Says whether the page has text. */
+  /** Fills the container with transparent, selectable spans over the page (`data-fragment`: index into `getSearchText`). Says whether the page has text. */
   renderTextLayer(pageNumber: number, container: HTMLElement, zoom: number, signal: AbortSignal): Promise<boolean>
   /** Text and geometry from PDF.js; raster/image pages return no text. */
   getSearchText(pageNumber: number): Promise<SearchFragment[]>
@@ -112,6 +112,9 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
       const cancel = () => layer.cancel()
       signal.addEventListener('abort', cancel, { once: true })
       try { await layer.render() } finally { signal.removeEventListener('abort', cancel) }
+      // Each span names its search fragment (the same non-empty text items), so a selection maps to text geometry.
+      let fragment = 0
+      layer.textDivs.forEach((div, index) => { if (layer.textContentItemsStr[index]) div.dataset.fragment = String(fragment++) })
       return content.items.some(item => 'str' in item && item.str.trim().length > 0)
     },
 

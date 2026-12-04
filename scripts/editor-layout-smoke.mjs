@@ -62,8 +62,11 @@ try {
   assert.equal(await menu.count(), 0)
   assert.equal(await more.evaluate(el => el === document.activeElement), true, 'Escape returns focus to „Mehr“')
 
-  // The last tool from „Mehr“ becomes the fifth button and is remembered per device.
+  // The last tool from „Mehr“ becomes the fifth button and is remembered per device. Its place is fixed (T22.2).
+  const tasksLeft = async () => (await bar.getByRole('button', { name: 'Text ändern', exact: true }).boundingBox()).x
+  const emptySlot = await tasksLeft()
   await chooseTool(page, 'Rechteck')
+  assert.ok(Math.abs(await tasksLeft() - emptySlot) < 1, 'The fifth button appears in its own place without shifting the tasks')
   const recent = bar.getByRole('button', { name: 'Rechteck', exact: true })
   assert.equal(await recent.getAttribute('aria-pressed'), 'true')
   await recent.click()
@@ -75,7 +78,10 @@ try {
   await page.keyboard.press('k')
   assert.equal(await tasks.getByRole('button', { name: 'Kommentieren', exact: true }).getAttribute('aria-pressed'), 'false', 'The same key returns to selection')
   await page.keyboard.press('s')
-  assert.equal(await bar.getByRole('button', { name: 'Schwärzen', exact: true }).getAttribute('aria-pressed'), 'true', 'S takes redaction into the bar')
+  // T22.2: Schwärzen brings its own bar, so it does not take the fifth button; the slot keeps Rechteck.
+  await page.locator('.redaction-bar').waitFor()
+  assert.equal(await bar.getByRole('button', { name: 'Schwärzen', exact: true }).count(), 0, 'Redaction takes no fifth button')
+  assert.equal(await bar.getByRole('button', { name: 'Rechteck', exact: true }).count(), 1, 'The fifth button keeps the previous tool')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+f')
   await page.getByRole('textbox', { name: 'Suchtext', exact: true }).fill('tuk')
@@ -115,7 +121,7 @@ try {
     .locator('input[type=file][accept="application/pdf"]')
     .setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await page.waitForSelector('.page canvas')
-  assert.equal(await bar.getByRole('button', { name: 'Schwärzen', exact: true }).count(), 1, 'The fifth button (last used via key) survives a reload')
+  assert.equal(await bar.getByRole('button', { name: 'Rechteck', exact: true }).count(), 1, 'The fifth button survives a reload')
 
   // One row at desktop widths.
   for (const width of [1440, 1280]) {
@@ -125,6 +131,7 @@ try {
       return { spread: Math.max(...boxes.map(b => b.top + b.height / 2)) - Math.min(...boxes.map(b => b.top + b.height / 2)), height: header.getBoundingClientRect().height }
     })
     assert.ok(rows.spread < 2 && rows.height <= 60, `The bar is one row at ${width}px (${JSON.stringify(rows)})`)
+    assert.ok(await bar.locator('.bar-file .file-info').evaluate(el => el.scrollWidth <= el.clientWidth), `The file name stays readable beside the fifth button at ${width}px`)
   }
 
   for (const width of [1440, 1280, 1024, 768, 390, 320]) {

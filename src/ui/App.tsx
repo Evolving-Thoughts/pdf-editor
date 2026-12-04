@@ -12,7 +12,7 @@ import { ShortcutsDialog } from './ShortcutsDialog'
 import { isPlaceableTool, placeAt } from '../core/keyboardPlacement'
 import { lockReason, type LockedAction, type PendingPageChange } from './locks'
 import { useLockHint } from './useLockHint'
-import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
+import { browserStorage, loadRecentTool, saveRecentTool, takesRecentSlot, type RecentToolId } from './recentTool'
 import { inspectStructures, type TextIssue } from '../core/pdf/preflight'
 import { setMetadataCommand } from '../core/pdf/metadata'
 import { IncorrectPasswordError } from '../core/pdf/unlockPdf'
@@ -23,6 +23,8 @@ import { SearchWindow } from './SearchWindow'
 import type { SearchHit } from '../core/search'
 import { applyRedactionResult,replaceRedactions,type Redaction } from '../core/redactions'
 import { prepareRedaction } from '../core/pdf/redactDocument'
+import { redactionMarks, selectionPolygons, type RedactionTarget } from '../core/textRedaction'
+import { selectedTextParts } from './textSelection'
 import { RedactionBar } from './RedactionBar'
 import type { NativeWidget } from '../core/forms'
 import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroForm'
@@ -53,7 +55,7 @@ import { importImage } from '../core/images/importImage'
 import { initialImageGeometry } from '../core/images/geometry'
 import type { ShapeStyle } from '../core/shapes'
 import { ShapeToolbar } from './ShapeToolbar'
-import { barItem, COMMAND_TOOL, commandForTool, isMoreItem, isShapeTool, SIGNATURE_INK, type BarCommand, type MoreItemId } from './tools'
+import { barItem, COMMAND_TOOL, commandForTool, isMoreItem, isShapeTool, SIGNATURE_INK, type BarCommand } from './tools'
 import { fitWidthZoom, zoomIn, zoomOut } from '../core/viewerState'
 import { DocumentInfoDialog } from './DocumentInfoDialog'
 import { PageLabelsDialog } from './PageLabelsDialog'
@@ -140,7 +142,7 @@ export default function App() {
   const [stamp, setStamp] = useState<ChosenStamp | null>(null)
   const [strokeColor, setStrokeColor] = useState(SIGNATURE_INK.color)
   const [strokeWidth, setStrokeWidth] = useState(SIGNATURE_INK.width)
-  const [recentTool, setRecentTool] = useState<MoreItemId | null>(() => loadRecentTool(browserStorage()))
+  const [recentTool, setRecentTool] = useState<RecentToolId | null>(() => loadRecentTool(browserStorage()))
   const [singleKeys, setSingleKeys] = useState<SingleKeySetting>(() => loadSingleKeys(browserStorage()))
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [picker, setPicker] = useState<'symbol' | 'stamp' | null>(null)
@@ -489,7 +491,7 @@ export default function App() {
   /** One path for bar clicks, „Mehr“ and single keys, so all three behave alike. */
   const runCommand = useCallback((command: BarCommand, via: 'pointer' | 'key') => {
     if (!pdf || busy || pageBusy || cropActive || pageManagerOpen || lifted || commandDisabled(command)) return
-    if (isMoreItem(command)) {
+    if (isMoreItem(command) && takesRecentSlot(command)) {
       setRecentTool(command)
       saveRecentTool(browserStorage(), command)
     }
@@ -774,6 +776,33 @@ export default function App() {
   }, [lift, session, store])
   useEffect(() => { if (!pdf) lift.reset() }, [lift, pdf])
   useEffect(() => () => lift.reset(), [lift])
+  /** Text from search or a selection becomes pending areas: one command, nothing applied yet. */
+  const textRedactLock = toolsLock ?? (redactionBusy ? 'Die Schwärzung wird gerade angewendet.' : null)
+  const markText = useCallback((targets: RedactionTarget[]) => {
+    const added = redactionMarks(store.state.redactions ?? [], targets, redactionFill)
+    if (added.length) store.dispatch(replaceRedactions(store.state, [...(store.state.redactions ?? []), ...added]))
+    return added
+  }, [store, redactionFill])
+  const addTextRedactions = useCallback((targets: RedactionTarget[]) => markText(targets).length, [markText])
+  const redactSelection = useCallback(() => {
+    const selection = window.getSelection(), pages = store.state.pages
+    if (!pdf || !pages || !selection?.rangeCount || selection.isCollapsed) return
+    const chosen = selectedTextParts(selection.getRangeAt(0), document)
+    void Promise.all(chosen.map(async ({ pageIndex, parts }) => {
+      const [fragments, size] = await Promise.all([pdf.getSearchText(pageIndex + 1), pdf.getPageSize(pageIndex + 1)])
+      return { pageId: pages[pageIndex].id, size, polygons: selectionPolygons(fragments, parts) }
+    })).then(targets => {
+      // Pages changed meanwhile: the page numbers no longer name the same pages.
+      if (store.state.pages !== pages) return
+      const marks = markText(targets), added = marks.length
+      window.getSelection()?.removeAllRanges()
+      // The button goes with the selection: the focus moves on to the first new area.
+      if (marks[0]) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-redaction-id="${marks[0].id}"]`)?.focus({ preventScroll: true }))
+      setNotice(added
+        ? `${added} ${added === 1 ? 'Bereich' : 'Bereiche'} zum Schwärzen vorgemerkt. Angewendet wird erst über „Schwärzung anwenden …“.`
+        : 'Die Auswahl ist schon zum Schwärzen vorgemerkt.')
+    }).catch(() => setError('Die Auswahl ließ sich nicht vormerken. Bitte einen Bereich aufziehen.'))
+  }, [markText, pdf, store])
   const onApplyRedactions = async () => {
     const draft=session.draft
     if(!draft||redactionBusy||pageBusy||!store.state.redactions?.length)return
@@ -892,7 +921,6 @@ export default function App() {
       />
       {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));setSelectedId(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));setSelectedId(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy}/>}
       {redactionBusy&&<p role="status" className="redaction-notice">Seiten werden sicher als Bild neu aufgebaut …</p>}
-      {pdf&&(redactions.length>0||documentPages?.some(p=>p.redacted))&&<p className="redaction-notice">Originaldatei und lokale Entwürfe können vertrauliche Inhalte enthalten. Nur das geprüfte Export-PDF weitergeben. Geschwärzte Seiten sind als Bild gespeichert und nicht mehr durchsuchbar; neue Textboxen bleiben echter Text.</p>}
       {pdf && error && (
         <p role="alert" className="error">
           {error}
@@ -914,7 +942,8 @@ export default function App() {
       {pdf && documentView && !pageBusy && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(currentPage, pageCount - 1)}
         sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={jumpToPage} />}
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
-        {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}/>}
+        {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}
+          marks={redactions} redactLock={textRedactLock} onRedact={addTextRedactions}/>}
         {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={setPendingPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
         {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} initialPage={views.viewedPage} onPage={onViewedPage} onClose={() => views.closeMain()} onHistory={setSourceHistory}
           confirm={askConfirm} onDrafts={setSourceDrafts} draftRequest={draftRequest} onTextbox={laidOver} onTextTool={textToolOn} />}
@@ -979,6 +1008,7 @@ export default function App() {
               onTextStyle={setTextStyle}
               commentNumbers={commentNumbers}
               placeHint={placeHint}
+              onRedactSelection={textRedactLock ? undefined : redactSelection}
             />
             </VirtualPage>
           ))}
@@ -1036,7 +1066,7 @@ export default function App() {
         event.preventDefault()
         if (foilOpen && window.innerWidth <= PHONE_WIDTH) toggleFoil(false)
       }} />}
-      {exportDialogOpen && <ExportDialog fileName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} summary={foilSummary(foil)} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.toolbar .export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
+      {exportDialogOpen && <ExportDialog fileName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} summary={foilSummary(foil)} confidential={isSecure(store.state)} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.toolbar .export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}

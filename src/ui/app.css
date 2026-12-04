@@ -67,7 +67,17 @@
 .bar-file .file-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* At least about 16 characters of the file name stay readable; longer names end in „…“ with the full name as title. */
 @media (min-width: 641px) { .toolbar .bar-file { min-width: 172px; } }
-@media (min-width: 1440px) and (max-width: 1535px) { .toolbar:has(.bar-recent, .bar-tasks .symbol-picker) .bar-task kbd { display: none; } }
+/* The last tool from „Mehr“ has a fixed place (T22.2): it never shifts the tasks or squeezes the file name. */
+.bar-recent-slot { display: flex; flex: none; width: 168px; }
+@media (min-width: 1440px) and (max-width: 1599px) {
+  .toolbar .bar-task kbd { display: none; }
+  .bar-recent-slot { width: 44px; }
+  .toolbar :is(.bar-recent, .symbol-picker, .stamp-picker) .bar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .toolbar .bar-recent, .toolbar :is(.symbol-picker, .stamp-picker) .bar-task { padding: 0 9px; }
+  .toolbar :is(.symbol-picker, .stamp-picker) .bar-chevron { display: none; }
+}
+.bar-recent-slot > *, .bar-recent-slot :is(.symbol-picker, .stamp-picker) > .bar-task { min-width: 0; max-width: 100%; }
+.bar-recent-slot .bar-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bar-chevron { color: var(--on2); flex-shrink: 0; }
 [aria-expanded="true"] > .bar-chevron { color: inherit; }
 .toolbar .bar-icon { width: 44px; padding: 0; }
@@ -121,7 +131,9 @@
   transition: opacity var(--dur-short) var(--ease), transform var(--dur) var(--ease);
 }
 .lock-hint:not([data-visible]) { width: 1px; height: 1px; padding: 0; overflow: hidden; }
-.lock-hint[data-visible] { opacity: 1; transform: none; }
+.lock-hint[data-visible] { opacity: 1; transform: none; padding-right: 28px; pointer-events: auto; cursor: pointer; }
+/* Any tap closes the hint; the × says so on touch, where a button keeps no focus to lose. */
+.lock-hint-close { position: absolute; top: 8px; right: 8px; opacity: .75; }
 .lock-hint[data-visible]::before { content: ''; position: absolute; top: -5px; width: 10px; height: 10px; background: inherit; transform: rotate(45deg); }
 .lock-hint[data-above]::before { top: auto; bottom: -5px; }
 .lock-hint[data-side="left"]::before { left: calc(var(--hint-arrow) - 5px); }
@@ -474,13 +486,14 @@
   .toolbar .bar-task kbd { display: none; }
   .toolbar .more-menu .bar-label, .toolbar .bar-recent .bar-label, .toolbar .symbol-picker .bar-label, .toolbar .stamp-picker .bar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .toolbar .bar-recent, .toolbar .symbol-picker .bar-task, .toolbar .stamp-picker .bar-task { padding: 0 9px; }
+  .bar-recent-slot { width: 44px; }
   .toolbar .bar-file { max-width: 200px; }
   .toolbar { gap: 6px; }
   .toolbar .bar-task { padding: 0 9px; }
   .toolbar .export-button .icon { display: none; }
   .toolbar :is(.symbol-picker, .stamp-picker) .bar-chevron { display: none; }
 }
-@media (max-width: 1180px) {
+@media (max-width: 1279px) {
   .toolbar { flex-wrap: wrap; row-gap: 0; padding-block: 6px; }
   .bar-tasks { order: 3; width: 100%; justify-content: center; margin: 0; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--on2) 20%, transparent); }
   .bar-end { margin-left: auto; }
@@ -528,6 +541,7 @@
   .bar-tasks .bar-seg { display: contents; }
   .bar-tasks > .bar-sep, .bar-tasks .bar-recent, .bar-tasks :is(.symbol-picker, .stamp-picker) > .bar-task { display: none; }
   .bar-tasks :is(.symbol-picker, .stamp-picker) { display: contents; }
+  .bar-recent-slot { display: contents; }
   .bar-tasks .more-menu { display: flex; }
   /* Below the 12 px floor on purpose: five long German labels share 390 px, and each label is the name. */
   .toolbar .bar-tasks .bar-task {
@@ -1230,7 +1244,7 @@
 .redaction-bar label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
 .redaction-bar button,.redaction-bar select,.redaction-confirm button{font:inherit;font-size:14px;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);color:var(--ink)}
 .redaction-bar button:disabled{opacity:.5}.redaction-primary{background:var(--ink)!important;color:var(--paper)!important;border-color:var(--ink)!important;font-weight:600!important}
-.redaction-confirm{width:min(540px,calc(100vw - 24px));max-height:85svh;overflow:auto;padding:24px 26px 20px;background:var(--paper);color:var(--ink2);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow-dialog);text-align:left}
+.redaction-confirm{box-sizing:border-box;width:min(540px,calc(100vw - 24px));max-height:85svh;overflow:auto;padding:24px 26px 20px;background:var(--paper);color:var(--ink2);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow-dialog);text-align:left}
 .redaction-confirm::backdrop{background:var(--scrim)}
 .redaction-confirm h2{margin:0;font-size:20px;font-weight:650;letter-spacing:-.015em;color:var(--ink)}
 .redaction-confirm p{margin:0;font-size:14px;line-height:1.5}
@@ -1253,6 +1267,11 @@
 .redaction-grip.nw{left:-22px;top:-22px;cursor:nwse-resize}.redaction-grip.ne{right:-22px;top:-22px;cursor:nesw-resize}.redaction-grip.sw{left:-22px;bottom:-22px;cursor:nesw-resize}.redaction-grip.se{right:-22px;bottom:-22px;cursor:nwse-resize}
 .page.redact-tool .textbox,.page.redact-tool .textbox *,.page.redact-tool .image-overlay,.page.redact-tool .image-overlay *,.page.redact-tool .shape-overlay,.page.redact-tool .shape-overlay *{pointer-events:none!important}
 .redaction-notice{font-size:12px;padding:6px 12px;margin:0;background:var(--accent-bg);flex-shrink:0}
+/* T22.2: the warning moved from a strip over the page into the confirmation and the export dialog. */
+.export-confidential{display:flex;gap:8px;margin:10px 0 0;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink);font-size:13.5px;line-height:1.45}
+.export-confidential .icon{flex:none;margin-top:1px;color:var(--warn)}
+.selection-redact{position:absolute;z-index:9;transform:translateX(-100%);display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--ink);border-radius:var(--radius);background:var(--ink);color:var(--paper);font:inherit;font-size:14px;font-weight:600;white-space:nowrap;box-shadow:var(--shadow-pop);cursor:pointer}
+.selection-redact:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
 /* The wrapped mobile toolbar must not squeeze the document down to a few pixels. */
 @media (max-width: 640px) {
@@ -1273,6 +1292,13 @@
 .search-controls span { flex: 1; min-width: 0; font-size: 12px; }
 .search-controls button { flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; font: inherit; }
 .search-window small { font-size: var(--text-xs); }
+.search-redact { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; padding-top: 8px; border-top: 1px solid var(--line2); }
+.search-redact button { flex: 1 1 auto; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: inherit; font-size: 13.5px; cursor: pointer; }
+.search-redact button:hover:not([aria-disabled="true"]) { border-color: var(--line-strong); }
+.search-redact button[aria-disabled="true"] { opacity: .5; cursor: default; }
+.search-note { flex: 1 0 100%; margin: 0; font-size: 12.5px; color: var(--ink2); }
+.search-done { margin: 0 0 6px; font-size: 12.5px; color: var(--acc-ink); }
+.search-done:empty { margin: 0; }
 .search-highlights { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; overflow: hidden; }
 .search-highlights polygon { fill: var(--on-page-found); stroke: none; }
 .search-highlights polygon.active { fill: var(--on-page-found-current); stroke: var(--acc-ink); stroke-width: 1; }

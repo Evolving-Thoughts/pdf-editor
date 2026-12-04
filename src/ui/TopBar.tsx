@@ -7,7 +7,8 @@ import { MoreMenu } from './MoreMenu'
 import { editCount } from '../core/foil'
 import { StampPicker, type ChosenStamp } from './StampPicker'
 import { SymbolPicker } from './SymbolPicker'
-import { barItem, isMoreItem, TASKS, type BarCommand, type MoreItemId } from './tools'
+import { barItem, isMoreItem, TASKS, type BarCommand } from './tools'
+import type { RecentToolId } from './recentTool'
 
 export interface BarDocument {
   fileName: string
@@ -16,7 +17,7 @@ export interface BarDocument {
   pagesOpen: boolean
   fileItems: FileMenuItem[]
   active: BarCommand | null
-  recent: MoreItemId | null
+  recent: RecentToolId | null
   /** Why a tool cannot start right now; null when it can. */
   commandLock: (command: BarCommand) => LockReason
   onCommand: (command: BarCommand) => void
@@ -111,7 +112,8 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: Bar
           <span className="bar-sep" aria-hidden="true" />
           {taskButton('sourceText', true)}
           <MoreMenu active={activeMore} lock={commandLock} singleKeys={singleKeys} onChoose={id => onCommand(id)} />
-          {recentButton()}
+          {/* A fixed place, also while empty: the last tool from „Mehr“ never shifts or squeezes the bar. */}
+          <span className="bar-recent-slot">{recentButton()}</span>
         </div>
       )}
       <div className="bar-end">

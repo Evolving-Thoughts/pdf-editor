@@ -20,6 +20,7 @@ import { isShapeTool } from './tools'
 import { TextboxView } from './TextboxView'
 import type { Tool } from './tools'
 import type { Box } from '../core/foil'
+import { Icon } from './Icon'
 
 interface PageViewProps {
   searchHits?: SearchHit[]
@@ -62,6 +63,8 @@ interface PageViewProps {
   inkBounds?: Box[]
   /** The active tool can set its object by Enter: the page takes the focus and says so. */
   placeHint?: string
+  /** Marks the selected text for redaction; absent while that is not possible. */
+  onRedactSelection?: () => void
 }
 
 interface DrawingGesture {
@@ -81,7 +84,7 @@ export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selectedId, onSelect,
   shapeStyle, markerStyle, onImageDrop, onPlaceStamp, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
-  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers, lifted = false, original, onFoil = false, inkBounds = [], placeHint,
+  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -147,6 +150,26 @@ export function PageView({
     }
   }, [pdf, pageIndex, zoom, selectableText])
 
+  // „Auswahl schwärzen“ sits at the end of a text selection that ends on this page, right after the text in tab order.
+  const [selectionEnd, setSelectionEnd] = useState<{ left: number; top: number } | null>(null)
+  const canRedactSelection = selectableText && !!onRedactSelection
+  useEffect(() => {
+    if (!canRedactSelection) return
+    const update = () => {
+      const layer = textLayerRef.current, wrapper = wrapperRef.current, selection = window.getSelection()
+      const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null
+      if (!layer || !wrapper || !range || !layer.contains(range.endContainer)) { setSelectionEnd(null); return }
+      const page = wrapper.getBoundingClientRect()
+      const rects = [...range.getClientRects()].filter(rect => rect.width > 0 && rect.bottom > page.top && rect.top < page.bottom)
+      const last = rects.at(-1)
+      if (!last) { setSelectionEnd(null); return }
+      const below = last.bottom - page.top + 6, room = page.height - 52
+      setSelectionEnd({ left: Math.min(page.width - 4, Math.max(180, last.right - page.left)), top: below < room ? below : Math.max(0, last.top - page.top - 50) })
+    }
+    document.addEventListener('selectionchange', update)
+    return () => { document.removeEventListener('selectionchange', update); setSelectionEnd(null) }
+  }, [canRedactSelection, zoom])
+
   useEffect(() => {
     if (!noTextHint) return
     const timer = setTimeout(() => setNoTextHint(false), 5000)
@@ -165,7 +188,7 @@ export function PageView({
   const onPagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (readOnly) return
     if (!event.isPrimary || event.button !== 0 || gestureRef.current) return
-    if ((event.target as HTMLElement).closest('.textbox, .image-overlay, .shape-overlay, .native-widget, .redaction-overlay, .comment-pin')) return
+    if ((event.target as HTMLElement).closest('.textbox, .image-overlay, .shape-overlay, .native-widget, .redaction-overlay, .comment-pin, .selection-redact')) return
     if (tool === 'select') {
       onSelect(null)
       return
@@ -308,6 +331,10 @@ export function PageView({
         }}
         onPointerCancel={event => event.currentTarget.classList.remove('selecting')}
       />}
+      {canRedactSelection && selectionEnd && <button type="button" className="selection-redact" style={{ left: selectionEnd.left, top: selectionEnd.top }}
+        onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()} onClick={onRedactSelection}>
+        <Icon name="redact" size={18} />Auswahl schwärzen
+      </button>}
       {selectableText && pageHasNoText && noTextHint && <p role="status" className="page-no-text">Diese Seite hat keine Textebene. Text lässt sich hier nicht markieren.</p>}
       {renderError?.pdf === pdf && renderError.pageIndex === pageIndex && renderError.zoom === zoom && <p role="alert">{renderError.message}</p>}
       {pageSize && !!searchHits.length && <svg className="search-highlights" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">

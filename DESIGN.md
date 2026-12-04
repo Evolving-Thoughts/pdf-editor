@@ -220,9 +220,9 @@ Folgt `prefers-color-scheme: dark` und überschreibt nur Tokens (z. B. `--ground
 
 ## Layout
 
-- **Desktop (ab 1181 px):** eine Leiste in einer Zeile – links Dateimenü mit Dateiname (min. 172 px), Mitte Aufgaben-Segment | Text ändern | Mehr | zuletzt benutztes Mehr-Werkzeug, rechts Suche, Zoom (−, %, +, Breite), Rückgängig/Wiederholen, Exportieren. Darunter Seitenleiste links (feste Skala), Dokument, Panel „Auf der Folie“ rechts (296 px, einklappbar auf 52 px, ab 1400 px standardmäßig offen, Zustand pro Gerät in localStorage), Fußzeile mit Lokal-Status.
-- **Ab 1440 px** stehen die Kürzel als `kbd` neben den Aufgaben; darunter sind sie ausgeblendet (Name und `aria-keyshortcuts` bleiben).
-- **≤ 1180 px:** Werkzeuge in eigener zweiter Zeile; Menüs öffnen rechtsbündig. **≤ 760 px:** nur Icons in der Leiste.
+- **Desktop (ab 1280 px):** eine Leiste in einer Zeile – links Dateimenü mit Dateiname (min. 172 px), Mitte Aufgaben-Segment | Text ändern | Mehr | zuletzt benutztes Mehr-Werkzeug (fester Platz, auch leer: ab 1600 px 168 px mit Name, darunter 44 px nur Icon; Werkzeuge mit eigener Leiste – Schwärzen – belegen ihn nicht), rechts Suche, Zoom (−, %, +, Breite), Rückgängig/Wiederholen, Exportieren. Darunter Seitenleiste links (feste Skala), Dokument, Panel „Auf der Folie“ rechts (296 px, einklappbar auf 52 px, ab 1400 px standardmäßig offen, Zustand pro Gerät in localStorage), Fußzeile mit Lokal-Status.
+- **Ab 1600 px** stehen die Kürzel als `kbd` neben den Aufgaben (1440–1599 px ohne, damit der Dateiname Platz behält); darunter sind sie ausgeblendet (Name und `aria-keyshortcuts` bleiben).
+- **≤ 1279 px:** Werkzeuge in eigener zweiter Zeile (seit T22.2; der feste Zuletzt-Platz passt darunter nicht mehr in eine Zeile); Menüs öffnen rechtsbündig. **≤ 760 px:** nur Icons in der Leiste.
 - **≤ 900 px Startseite:** eine Spalte (max. 688 px), Ablagefläche vor der Erklärung.
 - **Handy (≤ 640 px):** Kopfzeile 56 px (Menü + Dateiname, Lupe, Exportieren), darunter helle Zeile 48 px (Folie-Zähler, Zoom, Verlauf), feste Tab-Leiste unten 68 px (`--tabbar-h`, plus safe-area) mit fünf Einträgen Ausfüllen · Unterschreiben · Kommentieren · Text ändern · Mehr. Seitenleiste ausgeblendet, Seite beim Öffnen auf Breite eingepasst (390 px → 62 %). Menüs werden Sheets: Dateimenü volle Breite unter der Kopfzeile, „Mehr“, Picker und Folie als Bottom-Sheet über der Tab-Leiste, mit Scrim.
 - **Abstände:** 4er-Skala `--space-1` … `--space-6` (4, 8, 12, 16, 24, 32). Trefferflächen mindestens 44 px (Leistenknöpfe, Tabs, Dialogknöpfe, unsichtbare 44×44-Fläche um Kommentar-Pins auf Touch).
@@ -254,7 +254,7 @@ Weich, aber nicht verspielt: `--radius-xs` 4 px (kbd, kleine Marken), `--radius-
 - **Knöpfe:** transparent auf `--shell`, 44 px hoch, Radius 8 px, 14px/500; Hover `--shell2`; gedrückt/aufgeklappt `--wash` mit `--edge`-Innenkante und Shell-Text (dunkel: `--ink`).
 - **Aufgaben-Segment:** `--shell3`, 3 px Innenabstand, Radius 10 px. „Text ändern“ steht abgesetzt mit feiner Kontur (`.outlined`).
 - **Exportieren:** einzige gefüllte Fläche (`--acc-btn`, 600, Icon download).
-- **Gesperrt:** `aria-disabled` statt `disabled`, Deckkraft .42; Drücken oder Kürzel zeigt den Grund als dunkle Sprechblase (`--ink` auf `--paper`, 12,5 px, Pfeil, 4 s).
+- **Gesperrt:** `aria-disabled` statt `disabled`, Deckkraft .42; Drücken oder Kürzel zeigt den Grund als dunkle Sprechblase (`--ink` auf `--paper`, 12,5 px, Pfeil, 4 s). Sie verdeckt nie die Knöpfe, die die Sperre lösen (`data-hint-keep-clear`, z. B. „Vormerkungen verwerfen“ / „Schwärzung anwenden …“): liegt sie darüber, rückt sie darunter und zeigt auf sie. Jedes Antippen oder Klicken schließt sie (×-Zeichen), ebenso Blur und Esc.
 
 ### Knöpfe
 - **Primär:** `--acc-btn`, Text `--on-acc`, Hover `--acc-btn-hover`, mind. 44 px.
@@ -284,7 +284,9 @@ Weich, aber nicht verspielt: `--radius-xs` 4 px (kbd, kleine Marken), `--radius-
 ### Schwärzen
 - **Vorgemerkt:** Petrol-Kreuzmuster (`--on-page-redact-pending`, zwei 45°-Linien je 1 px auf 4 px), 1,5 px gestrichelte Petrol-Kante; Füllung Schwarz grau hinterlegt, Weiß weiß hinterlegt.
 - **Angewendet:** volles Schwarz (`--redact-applied` #111) bzw. Weiß im PDF.
-- **Leiste im Modus:** Muster-Swatch, „N Bereiche vorgemerkt“, Satz „Noch nicht entfernt. Zum Exportieren zuerst anwenden oder verwerfen.“, „Schwärzung anwenden …“ in Tinte; Export und Dokumentaktionen gesperrt mit Grund.
+- **Leiste im Modus:** Muster-Swatch, „N Bereiche vorgemerkt“, Satz „Noch nicht entfernt. Zum Exportieren zuerst anwenden oder verwerfen.“, „Schwärzung anwenden …“ in Tinte; Export und Dokumentaktionen gesperrt mit Grund. Kein Dauerstreifen über der Seite: der Hinweis auf Originaldatei und Entwürfe steht im Bestätigungsdialog und im Export-Dialog, sobald Seiten geschwärzt sind.
+- **Aus Text:** „Auswahl schwärzen“ (Tinte-Knopf am Ende einer Textauswahl, in der Tab-Reihenfolge direkt nach dem Text) und im Suchfenster „Diesen Treffer schwärzen“ / „Alle Treffer schwärzen (N)“. Alles nur vorgemerkt, ein Befehl pro Aktion. Treffer in Textboxen werden nicht geschwärzt und so benannt.
+- **Bestätigung:** „Endgültig schwärzen?“, Kernsatz, Bernstein-Hinweis (Originaldatei und Entwürfe), roter Knopf „Jetzt endgültig schwärzen“ sofort sichtbar; alles Weitere unter „Was passiert genau?“. Fokus startet auf „Abbrechen“, keine „nicht mehr fragen“-Option.
 
 ### Text ändern – Platz und Auswege
 - Platz-Fähnchen „Noch etwa N Zeilen Platz · ca. M Zeichen“. Passt nicht: Bernstein-Kasten plus Auswege-Popover (Etwas enger setzen, Absätze darunter nachrücken, Als Textfeld darüberlegen, Kürzer formulieren), auf dem Handy als Sheet. Ergebnis „Geprüft · passt“.

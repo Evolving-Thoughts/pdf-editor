@@ -13,6 +13,10 @@ import { resolvedOverlayClips } from '../core/overlayClipping'
 import type { DocumentPage } from '../core/pages'
 import { TEXT_LINE_HEIGHT } from '../core/textLayout'
 import { FONT_CSS } from './fontStacks'
+import { LockableButton } from './Lockable'
+import type { LockReason } from './locks'
+import type { Redaction } from '../core/redactions'
+import { redactionMarks, type RedactionTarget } from '../core/textRedaction'
 
 // Browser font measurement follows the editor fonts. PDF substring advances
 // are font-measured estimates (PDF.js does not expose individual glyph advances).
@@ -67,6 +71,7 @@ function overlayGroups(
       {
         pageIndex,
         fragments: visibleFragments(fragments, size, clips),
+        textbox: true,
       },
     ]
   })
@@ -79,6 +84,9 @@ export function SearchWindow({
   onClose,
   onHits,
   onJump,
+  marks,
+  redactLock,
+  onRedact,
 }: {
   pdf: PdfHandle
   overlays: Overlay[]
@@ -86,6 +94,12 @@ export function SearchWindow({
   onClose: () => void
   onHits: (hits: SearchHit[], active: number) => void
   onJump: (hit: SearchHit) => void
+  /** Pending redaction areas: hits they already cover count as marked. */
+  marks: readonly Redaction[]
+  /** Why hits cannot be marked for redaction right now. */
+  redactLock: LockReason
+  /** Marks the hits' text for redaction (pending only) as one command; returns how many areas were added. */
+  onRedact: (targets: RedactionTarget[]) => number
 }) {
   const input = useRef<HTMLInputElement>(null)
   const windowRef = useRef<HTMLElement>(null)
@@ -137,6 +151,25 @@ export function SearchWindow({
     [ready, data, overlays, pages, query],
   )
   const active = hits.length ? Math.min(index, hits.length - 1) : 0
+  const [marked, setMarked] = useState<{ query: string; text: string } | null>(null)
+  const target = (hit: SearchHit): RedactionTarget[] => {
+    const page = pages[hit.pageIndex], size = data?.sizes[hit.pageIndex]
+    return page && size ? [{ pageId: page.id, size, polygons: hit.polygons }] : []
+  }
+  // Text on the foil is not the PDF's: its hit geometry is a font estimate and the box can still move, so it is left out.
+  const textHits = hits.filter(hit => !hit.textbox)
+  const open = textHits.filter(hit => redactionMarks(marks, target(hit), 'black').length > 0)
+  const inTextboxes = hits.length - textHits.length
+  const activeHit = hits[active] as SearchHit | undefined
+  const thisLock: LockReason = redactLock ?? (activeHit?.textbox
+    ? 'Dieser Treffer liegt in einer Textbox. Ändere oder lösche dafür die Textbox.'
+    : activeHit && !open.includes(activeHit) ? 'Dieser Treffer ist schon zum Schwärzen vorgemerkt.' : null)
+  const allLock: LockReason = redactLock ?? (open.length ? null
+    : textHits.length ? 'Alle Treffer sind schon zum Schwärzen vorgemerkt.' : 'Die Treffer liegen nur in Textboxen.')
+  const redact = (chosen: SearchHit[]) => {
+    const added = onRedact(chosen.flatMap(target))
+    if (added) setMarked({ query, text: `${added} ${added === 1 ? 'Bereich' : 'Bereiche'} zum Schwärzen vorgemerkt. Angewendet wird erst über „Schwärzung anwenden …“.` })
+  }
   const move = (delta: number) =>
     setIndex((current) =>
       hits.length
@@ -144,7 +177,7 @@ export function SearchWindow({
           hits.length
         : 0,
     )
-  const activeHit = useRef<SearchHit | undefined>(undefined)
+  const jumpHit = useRef<SearchHit | undefined>(undefined)
   const jumpedTo = useRef<string | null>(null)
   useEffect(() => {
     onHits(hits, active)
@@ -152,7 +185,7 @@ export function SearchWindow({
   // Edits elsewhere recompute the hits: the marks follow, the view only moves
   // for a new query or another hit.
   useEffect(() => {
-    activeHit.current = hits[active]
+    jumpHit.current = hits[active]
     const target = hits[active] ? `${active}:${query}` : null
     if (target !== null && target !== jumpedTo.current) onJump(hits[active])
     jumpedTo.current = target
@@ -162,7 +195,7 @@ export function SearchWindow({
     const parent = windowRef.current?.parentElement
     if (!parent) return
     const observer = new ResizeObserver(() => {
-      if (activeHit.current) onJump(activeHit.current)
+      if (jumpHit.current) onJump(jumpHit.current)
     })
     observer.observe(parent)
     return () => observer.disconnect()
@@ -235,6 +268,14 @@ export function SearchWindow({
         ><Icon name="arrow-down" /></button>
         <button type="button" aria-label="Suche schließen" onClick={onClose}><Icon name="close" /></button>
       </div>
+      {ready && query.trim() && hits.length > 0 && <div className="search-redact" role="group" aria-label="Treffer schwärzen">
+        <LockableButton reason={thisLock} onClick={() => activeHit && redact([activeHit])}>Diesen Treffer schwärzen</LockableButton>
+        <LockableButton reason={allLock} onClick={() => redact(open)}>Alle Treffer schwärzen ({open.length})</LockableButton>
+        {inTextboxes > 0 && <p className="search-note">{inTextboxes === 1
+          ? '1 Treffer liegt in einer Textbox und wird nicht geschwärzt. Ändere oder lösche dafür die Textbox.'
+          : `${inTextboxes} Treffer liegen in Textboxen und werden nicht geschwärzt. Ändere oder lösche dafür die Textbox.`}</p>}
+      </div>}
+      <p className="search-done" role="status">{marked?.query === query ? marked.text : ''}</p>
       <small>PDF-Text und Textboxen · keine OCR</small>
     </section>
   )
