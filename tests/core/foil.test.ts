@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { draftFoilItem, foilItems, foilSummary, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
+import { draftFoilItem, foilItems, foilSummary, openDraftsNote, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
 import type { EditorState, ImageOverlay, Overlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { DocumentPage } from '../../src/core/pages'
 
@@ -133,4 +133,12 @@ test('an open paragraph change is on the foil as „offen“ with its reason, an
   expect(open.detail).toBe('Seite 2 · Der Text ist eine Zeile zu lang für den Platz darunter.')
   expect(draftFoilItem({ key: 'k', pageIndex: 0, at: { x: 0, y: 0 }, text: 'x', status: { kind: 'checking' } }).title).toBe('Originaltext · wird geprüft')
   expect(foilSummary([open])).toBe('')
+})
+
+test('a paragraph being typed is on the foil too, and open changes are named as not exported', () => {
+  const typing = draftFoilItem({ key: 'k', pageIndex: 0, at: { x: 0, y: 0 }, text: 'Neuer Text', status: { kind: 'editing' } })
+  expect(typing).toMatchObject({ kind: 'draft', title: 'Originaltext · wird geändert', detail: 'Seite 1 · „Neuer Text“' })
+  expect(openDraftsNote(0)).toBe('')
+  expect(openDraftsNote(1)).toBe('1 offene Änderung aus „Text ändern“ ist noch nicht in der PDF und kommt nicht in den Export.')
+  expect(openDraftsNote(3)).toMatch(/^3 offene Änderungen .* kommen nicht in den Export\.$/)
 })

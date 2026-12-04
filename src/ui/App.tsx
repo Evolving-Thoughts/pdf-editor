@@ -1,5 +1,5 @@
 import { SourceTextPanel } from './SourceTextPanel'
-import type { SourceHistory } from './SourceTextPanel'
+import type { SourceControls, SourceHistory } from './SourceTextPanel'
 import { ExportDialog } from './ExportDialog'
 import { useDraftPersistence } from './useDraftPersistence'
 import { useExportFlow } from './useExportFlow'
@@ -36,7 +36,7 @@ import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isStroke
 import { documentComments } from '../core/comments'
 import { DEFAULT_TEXT_STYLE, pastedTextbox, type TextStyle } from '../core/textboxes'
 import { FoilPanel } from './FoilPanel'
-import { foilItems, foilSummary, type FoilItem } from '../core/foil'
+import { foilItems, foilSummary, openDraftsNote, type FoilItem } from '../core/foil'
 import { FoilLift, isLifted } from '../core/foilLift'
 import { composePages } from '../core/pdf/pageOperations'
 import { isSecure } from '../core/pdf/documentOutput'
@@ -95,7 +95,14 @@ export default function App() {
   // Unchecked inline drafts of the correction panel come before document history.
   const [sourceHistory, setSourceHistory] = useState<SourceHistory | null>(null)
   const [sourceDrafts, setSourceDrafts] = useState<FoilItem[]>([])
-  const [draftRequest, setDraftRequest] = useState<{ key: string; n: number } | null>(null)
+  /** „Text ändern“ shows one page at a time; the page rail and the bar talk to it through its controls. */
+  const sourceControls = useRef<SourceControls | null>(null)
+  const onSourceControls = useCallback((controls: SourceControls | null) => { sourceControls.current = controls }, [])
+  const [sourcePage, setSourcePage] = useState(0)
+  /** Leaves „Text ändern“ the way its finish button does (checks first, asks before dropping open changes). */
+  const leaveSource = useCallback(async () => (sourceControls.current ? sourceControls.current.finish() : true), [])
+  /** What continues once „Text ändern“ has ended (always the latest version, after the view changed). */
+  const afterSource = useRef<{ command: (command: BarCommand, via: 'pointer' | 'key') => void; jump: (item: FoilItem) => void } | null>(null)
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
   const [signedDocument, setSignedDocument] = useState<ArrayBuffer | null>(null)
   const [searchResult, setSearchResult] = useState<{
@@ -183,7 +190,8 @@ export default function App() {
   }))
   useSyncExternalStore(lift.subscribe, lift.getVersion)
   const lifted = isLifted(lift.state)
-  const scrollerBox = useCallback(() => workspaceRef.current?.querySelector<HTMLElement>('.pages') ?? null, [])
+  // „Text ändern“ shows its page in its own scroller with the same padding, so „Breite“ fits it alike.
+  const scrollerBox = useCallback(() => workspaceRef.current?.querySelector<HTMLElement>('.pages, .source-scroller') ?? null, [])
   const pageElement = useCallback((index: number) => scrollerBox()?.querySelector<HTMLElement>(`.page[data-page-index="${index}"]`) ?? null, [scrollerBox])
   const visiblePageIndex = useCallback(() => {
     const scroller = scrollerBox()
@@ -194,6 +202,7 @@ export default function App() {
   }, [scrollerBox, views])
   const takeSnapshot = useCallback(() => session.snapshot(), [session])
   const onViewedPage = useCallback((index: number) => { views.rememberPage(index) }, [views])
+  const onSourcePage = useCallback((index: number) => { views.rememberPage(index); setSourcePage(index) }, [views])
 
   const { pdf, activeDraftId, loadingDraftId, busy, pagesStale: pageBusy, original: originalBytes } = session
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
@@ -235,6 +244,7 @@ export default function App() {
   const foil = useMemo(() => foilItems({ overlays, pages: documentPages, redactions: marks, formValues }, fields),
     [overlays, documentPages, marks, formValues, fields])
   const foilPages = useMemo(() => new Set(foil.map(item => item.pageIndex)), [foil])
+  const sourceDraftPages = useMemo(() => new Map(sourceDrafts.map(item => [item.pageIndex, 'offen'])), [sourceDrafts])
   const shapePage = selectedShape ? documentPages?.find(page => page.id === selectedShape.pageId) : undefined
 
   const resetView = useCallback(() => {
@@ -398,6 +408,12 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement
       if (target.closest('dialog')) return
+      // In Text ändern, Strg+F searches like in the editor: the mode ends first (with its own questions).
+      if (sourceTextOpen && pdf && !busy && !pageBusy && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+        event.preventDefault()
+        void leaveSource().then(left => { if (left) views.openSearch(views.viewedPage) })
+        return
+      }
       if (sourceTextOpen || busy || pageBusy || (pageManagerOpen && cropActive)) return
       if (pdf && (event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='f') {
         event.preventDefault();views.openSearch(visiblePageIndex());setSelectedId(null);return
@@ -476,7 +492,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [sourceTextOpen, store, selectedId, pageBusy, pageManagerOpen, cropActive, busy, pdf, views, visiblePageIndex, lifted, lift])
+  }, [sourceTextOpen, store, selectedId, pageBusy, pageManagerOpen, cropActive, busy, pdf, views, visiblePageIndex, lifted, lift, leaveSource])
 
   const lock = (action: LockedAction) => lockReason({
     pageBusy, pendingPageChange, redactionsPending: redactions.length > 0, pagesOpen: pageManagerOpen, hasPages: !!documentPages?.length, lifted,
@@ -489,8 +505,13 @@ export default function App() {
     (command === 'sourceText' || command === 'table' || command === 'ocr') && viewLock !== null, [viewLock])
 
   /** One path for bar clicks, „Mehr“ and single keys, so all three behave alike. */
-  const runCommand = useCallback((command: BarCommand, via: 'pointer' | 'key') => {
+  const runCommand = useCallback((command: BarCommand, via: 'pointer' | 'key', sourceLeft = false) => {
     if (!pdf || busy || pageBusy || cropActive || pageManagerOpen || lifted || commandDisabled(command)) return
+    // Leaving Text ändern by a tool or its own button ends it like „Text ändern beenden“: nothing open is dropped unasked.
+    if (sourceTextOpen && !sourceLeft) {
+      void leaveSource().then(left => { if (left && command !== 'sourceText') afterSource.current?.command(command, via) })
+      return
+    }
     if (isMoreItem(command) && takesRecentSlot(command)) {
       setRecentTool(command)
       saveRecentTool(browserStorage(), command)
@@ -514,7 +535,7 @@ export default function App() {
     if (command === 'stamp' && !stamp) { setPicker('stamp'); return }
     setTool(next)
     setPicker(picks && via === 'pointer' ? command : null)
-  }, [busy, commandDisabled, cropActive, lifted, pageBusy, pageManagerOpen, pdf, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
+  }, [busy, commandDisabled, cropActive, leaveSource, lifted, pageBusy, pageManagerOpen, pdf, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
 
   const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
     if (!stamp) return null
@@ -712,12 +733,12 @@ export default function App() {
     requestAnimationFrame(() => pageElement(issue.pageIndex)?.scrollIntoView({ block: 'center' }))
   }, [pageElement, views])
   /** From the foil list to the edit: selects what the page can select and brings its place into view. */
-  const jumpToItem = useCallback((item: FoilItem) => {
-    if (item.target.type === 'draft') { const key = item.target.key; setDraftRequest(current => ({ key, n: (current?.n ?? 0) + 1 })); return }
+  const jumpToItem = useCallback((item: FoilItem, sourceLeft = false) => {
+    if (item.target.type === 'draft') { sourceControls.current?.openDraft(item.target.key); return }
+    if (sourceTextOpen && !sourceLeft) { void leaveSource().then(left => { if (left) afterSource.current?.jump(item) }); return }
     lift.land()
     const page = documentPages?.[item.pageIndex]
     if (!page) return
-    if (sourceTextOpen) views.closeMain()
     const selectable = item.target.type === 'redaction' ? item.target.id
       : item.target.type === 'overlay' && item.target.ids.length === 1 ? item.target.ids[0] : null
     setTool(current => current === 'comment' && item.kind === 'comment' ? current : 'select')
@@ -735,7 +756,8 @@ export default function App() {
       scroller.scrollTo({ left: scroller.scrollLeft + distance.left, top: scroller.scrollTop + distance.top })
     }
     requestAnimationFrame(() => scroll(0))
-  }, [documentPages, lift, pageElement, scrollerBox, sourceTextOpen, views, zoom])
+  }, [documentPages, leaveSource, lift, pageElement, scrollerBox, sourceTextOpen, zoom])
+  useLayoutEffect(() => { afterSource.current = { command: (command, via) => runCommand(command, via, true), jump: item => jumpToItem(item, true) } })
   /** „Als Textfeld darüberlegen“ from Text ändern: the new textbox, selected in the document. */
   const laidOver = useCallback((id: string) => { views.closeMain(); setPicker(null); setTool('select'); setSelectedId(id) }, [views])
   /** A page Text ändern cannot change: continue with the text tool on it. */
@@ -853,9 +875,12 @@ export default function App() {
     onStamp: chosen => { setSelectedId(null); setStamp(chosen); setTool('stamp') },
     search: {
       open: searchOpen, lock: lock('search'),
-      onToggle: () => { views.toggleSearch(visiblePageIndex()); setSelectedId(null) },
+      onToggle: () => {
+        if (sourceTextOpen) { void leaveSource().then(left => { if (left) views.openSearch(views.viewedPage) }); return }
+        views.toggleSearch(visiblePageIndex()); setSelectedId(null)
+      },
     },
-    zoom: { value: zoom, visible: documentView, onOut: () => setZoom(z => zoomOut(z)), onIn: () => setZoom(z => zoomIn(z)), onFit: fitWidth },
+    zoom: { value: zoom, visible: documentView || sourceTextOpen, onOut: () => setZoom(z => zoomOut(z)), onIn: () => setZoom(z => zoomIn(z)), onFit: fitWidth },
     history: {
       undoDisabled: !undoStep,
       redoDisabled: !redoStep,
@@ -865,7 +890,7 @@ export default function App() {
     },
     exportLock: lock('export'),
     onExport: () => setExportDialogOpen(true),
-    foil: { count: foil.length, open: foilOpen, onToggle: () => toggleFoil(!foilOpen) },
+    foil: { count: foil.length + (sourceTextOpen ? sourceDrafts.length : 0), open: foilOpen, onToggle: () => toggleFoil(!foilOpen) },
     singleKeys: singleKeys.on,
   } : null
 
@@ -941,12 +966,14 @@ export default function App() {
       {pdf && <div className="editor-body">
       {pdf && documentView && !pageBusy && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(currentPage, pageCount - 1)}
         sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={jumpToPage} />}
+      {pdf && sourceTextOpen && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(sourcePage, pageCount - 1)}
+        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={index => sourceControls.current?.showPage(index)} marks={sourceDraftPages} />}
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}
           marks={redactions} redactLock={textRedactLock} onRedact={addTextRedactions}/>}
         {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={setPendingPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
-        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} initialPage={views.viewedPage} onPage={onViewedPage} onClose={() => views.closeMain()} onHistory={setSourceHistory}
-          confirm={askConfirm} onDrafts={setSourceDrafts} draftRequest={draftRequest} onTextbox={laidOver} onTextTool={textToolOn} />}
+        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} initialPage={views.viewedPage} onPage={onSourcePage} onClose={() => views.closeMain()} onHistory={setSourceHistory}
+          confirm={askConfirm} onDrafts={setSourceDrafts} onControls={onSourceControls} onTextbox={laidOver} onTextTool={textToolOn} />}
         {pdf && tableOpen && documentPages && <TablePanel key={activeDraftId} pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
         {pageBusy && <p role="status" className="hint">Seitenansicht wird aktualisiert …</p>}
@@ -1019,7 +1046,8 @@ export default function App() {
         selectedKey={selectedId && foil.find(item => item.target.type === 'redaction' ? item.target.id === selectedId : item.target.type === 'overlay' && item.target.ids.includes(selectedId))?.key || null}
         lifted={lifted} onLift={toggleLift} onJump={jumpToItem} removeLabel={removeLabel} onRemove={removeItem} />}
       {pdf && sourceTextOpen && <FoilPanel items={[...sourceDrafts, ...foil]} open={foilOpen} onOpenChange={toggleFoil} selectedKey={null}
-        lifted={false} onJump={jumpToItem} removeLabel={() => null} onRemove={() => undefined} />}
+        lifted={false} onJump={jumpToItem} removeLabel={item => (item.target.type === 'draft' ? `Änderung verwerfen: ${item.detail}` : null)}
+        onRemove={item => { if (item.target.type === 'draft') sourceControls.current?.discard(item.target.key) }} />}
       </div>}
       {pdf && (
         <footer className="app-footer">
@@ -1066,7 +1094,7 @@ export default function App() {
         event.preventDefault()
         if (foilOpen && window.innerWidth <= PHONE_WIDTH) toggleFoil(false)
       }} />}
-      {exportDialogOpen && <ExportDialog fileName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} summary={foilSummary(foil)} confidential={isSecure(store.state)} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.toolbar .export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
+      {exportDialogOpen && <ExportDialog fileName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} summary={foilSummary(foil)} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.toolbar .export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}

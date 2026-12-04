@@ -69,7 +69,16 @@ export const draftDeleteButton = (page, fileName) =>
 /* T21.7 Text ändern: a paragraph is checked when it is left; open changes are asked about on finishing. */
 /** T21.9: names start with their visible text. */
 export const fontSizeButton = scope => scope.getByRole('button', { name: /^Schriftgröße \d/ })
-export const sourcePageButton = (page, n) => page.locator('.source-pages').getByRole('button', { name: new RegExp(`^Seite ${n} · `) })
+/* T22.3: Text ändern keeps the editor frame – the page rail, the bar's zoom, the foil panel. */
+export const pageRail = page => page.getByRole('navigation', { name: 'Seiten', exact: true })
+export const sourcePageButton = (page, n) => pageRail(page).getByRole('button', { name: `Seite ${n}`, exact: true })
+/** Messages of Text ändern (refused selection, failed check), above the page. */
+export const sourceAlert = page => page.locator('.source-correction .source-alert')
+/** Open changes of Text ändern: their own group „Offen“ on the foil (being typed, checked or open). */
+export const sourceDraftItems = page => page.locator('#foil-panel .foil-item[data-kind="draft"]')
+export const discardSourceDraft = page => page.locator('#foil-panel').getByRole('button', { name: /^Änderung verwerfen:/ })
+/** The number beside „Auf der Folie“ in the open panel. */
+export const foilCount = async page => Number(await page.locator('#foil-panel .foil-head .foil-count').textContent())
 export const SOURCE_CHECKED = /^Geprüft · passt/
 export const sourceStatus = page => page.locator('.source-correction .source-status')
 export const finishSourceButton = page => page.getByRole('button', { name: 'Text ändern beenden', exact: true })

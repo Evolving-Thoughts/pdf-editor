@@ -43,6 +43,17 @@ import type { WayOffer } from './SourceWays'
 
 /** Undo/redo of unchecked drafts for the toolbar (see App). */
 export interface SourceHistory { canUndo: boolean; canRedo: boolean; dirty: boolean; undo: () => void; redo: () => void }
+/** What the editor frame around „Text ändern“ (page rail, foil, bar, keys) asks of it. */
+export interface SourceControls {
+  /** Like „Text ändern beenden“: checks what fits, asks before dropping open changes; true when it closed. */
+  finish: () => Promise<boolean>
+  /** Show this page (from the page rail). */
+  showPage: (index: number) => void
+  /** Open this draft (from the foil list). */
+  openDraft: (key: string) => void
+  /** Drop this open change (from the foil list), undoable. */
+  discard: (key: string) => void
+}
 
 type Stage = { bytes: ArrayBuffer; pageNumber: number; size: SourcePageGeometry; fragments: SearchFragment[]; width: number; height: number; canvas: HTMLCanvasElement }
 /** Rendered pages of the panel (most recent last), so returning to a page or
@@ -57,10 +68,11 @@ function stageCache(limit = 5) {
     return `${id}:${page}:${scale.toFixed(4)}`
   }
   return {
-    get(docs: PdfDocuments, bytes: ArrayBuffer, pageNumber: number, width: number, magnification: number): Promise<Stage> {
+    /** `scale` is the editor's zoom: the page has the same size here as in the document view. */
+    get(docs: PdfDocuments, bytes: ArrayBuffer, pageNumber: number, scale: number): Promise<Stage> {
       return docs.get(bytes).then(async pdf => {
         const size = await pdf.getPageGeometry(pageNumber)
-        const scale = Math.min(3, width / size.width * magnification), k = key(bytes, pageNumber, scale)
+        const k = key(bytes, pageNumber, scale)
         const hit = stages.get(k)
         if (hit) { stages.delete(k); stages.set(k, hit); return hit.promise }
         const canvas = document.createElement('canvas')
@@ -79,81 +91,35 @@ function stageCache(limit = 5) {
 type StageCache = ReturnType<typeof stageCache>
 /** Renders off-screen and swaps the finished canvas in, so the previous page
  * stays visible while the next one renders (no blank flash). */
-function PdfPreview({ docs, stages, view, bytes, pageNumber, prefetch, onReady, label, children }: {
+function PdfPreview({ docs, stages, view, bytes, pageNumber, scale, prefetch, onError, label, children }: {
   docs: PdfDocuments; stages: StageCache
   /** The page shown: while its changed bytes render, the previous rendering of the same page stays usable. */
   view: string
-  bytes: ArrayBuffer; pageNumber: number; prefetch?: { bytes: ArrayBuffer; pageNumber: number }[]
-  onReady: (ready: boolean) => void; label: string; children?: (stage: Stage) => ReactNode
+  bytes: ArrayBuffer; pageNumber: number; scale: number; prefetch?: { bytes: ArrayBuffer; pageNumber: number }[]
+  onError: (problem: string) => void; label: string; children?: (stage: Stage) => ReactNode
 }) {
-  const host = useRef<HTMLDivElement>(null), container = useRef<HTMLDivElement>(null)
-  const [error, setError] = useState(''), [magnification, setMagnification] = useState(1)
-  const [shownStage, setStage] = useState<{ stage: Stage; view: string; magnification: number } | null>(null)
+  const host = useRef<HTMLDivElement>(null)
+  const [shownStage, setStage] = useState<{ stage: Stage; view: string; scale: number } | null>(null)
   const stage = shownStage?.stage ?? null
-  const current = !!stage && stage.bytes === bytes && stage.pageNumber === pageNumber && shownStage?.magnification === magnification
+  const current = !!stage && stage.bytes === bytes && stage.pageNumber === pageNumber && shownStage?.scale === scale
   const sameView = !!stage && shownStage?.view === view
   useEffect(() => {
     let stopped = false
-    queueMicrotask(() => { if (!stopped) setError('') })
-    const width = Math.min(950, Math.max(200, (container.current?.clientWidth ?? 600) - 32))
-    void stages.get(docs, bytes, pageNumber, width, magnification).then(value => {
+    void stages.get(docs, bytes, pageNumber, scale).then(value => {
       if (stopped) return
-      setStage({ stage: value, view, magnification })
+      setStage({ stage: value, view, scale })
       // Prerender the likely next pages once this one is shown.
-      for (const p of prefetch ?? []) void stages.get(docs, p.bytes, p.pageNumber, width, magnification).catch(() => undefined)
-    }).catch(problem => { if (!stopped) { setError(problem instanceof Error ? problem.message : 'Vorschau nicht verfügbar.'); onReady(false) } })
+      for (const p of prefetch ?? []) void stages.get(docs, p.bytes, p.pageNumber, scale).catch(() => undefined)
+    }).catch(problem => { if (!stopped) onError(problem instanceof Error ? problem.message : 'Vorschau nicht verfügbar.') })
     return () => { stopped = true }
-  }, [docs, stages, view, bytes, pageNumber, onReady, magnification, prefetch])
+  }, [docs, stages, view, bytes, pageNumber, onError, scale, prefetch])
   useLayoutEffect(() => {
     if (!stage || !host.current) return
     stage.canvas.setAttribute('aria-label', label)
     if (host.current.firstChild !== stage.canvas) host.current.replaceChildren(stage.canvas)
   }, [stage, label])
-  useEffect(() => { onReady(current) }, [current, onReady])
-  return <><div className="source-zoom"><button aria-label="Vorschau verkleinern" disabled={magnification <= 1} onClick={() => setMagnification(value => Math.max(1, value - .5))}><Icon name="minus" size={18} /></button><span>{Math.round(magnification * 100)} %</span><button aria-label="Vorschau vergrößern" disabled={magnification >= 3} onClick={() => setMagnification(value => Math.min(3, value + .5))}><Icon name="plus" size={18} /></button></div>
-    <div ref={container} className="source-pdf-preview">{error && <p role="alert">{error}</p>}<div className={`source-page-stage${current ? '' : ' source-page-loading'}`} style={stage ? { width: stage.width, height: stage.height } : undefined}><div ref={host} className="source-canvas-host" />{sameView && children?.(stage)}</div></div></>
+  return <div className={`source-page-stage${current ? '' : ' source-page-loading'}`} style={stage ? { width: stage.width, height: stage.height } : undefined}><div ref={host} className="source-canvas-host" />{sameView && children?.(stage)}</div>
 }
-
-/** Page thumbnails, rendered lazily from the cached source documents. */
-function PageStrip({ docs, pages, sourceOf, current, disabled, live, onPick, marks }: {
-  docs: PdfDocuments; pages: { id: string; name: string; sourceIndex: number }[]; sourceOf: (id: string) => ArrayBuffer | undefined
-  current: string; disabled: boolean; live: boolean; onPick: (id: string) => void
-  /** Pages with drafts or checked results, with a short label. */
-  marks: ReadonlyMap<string, string>
-}) {
-  const list = useRef<HTMLOListElement>(null)
-  useEffect(() => { list.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' }) }, [current])
-  return <nav className="source-pages" aria-label="Seiten"><h3>Seiten</h3><ol ref={list}>
-    {pages.map((p, i) => <li key={p.id}><button type="button" aria-current={p.id === current ? 'page' : undefined} disabled={disabled} onClick={() => onPick(p.id)}>
-      <Thumb docs={docs} bytes={live ? sourceOf(p.id) : undefined} pageNumber={p.sourceIndex + 1} root={list} /><span className="source-page-name"><span className="visually-hidden">Seite </span>{i + 1} · {p.name}</span>{marks.has(p.id) && <span className="source-page-mark">{marks.get(p.id)}</span>}
-    </button></li>)}
-  </ol></nav>
-}
-function Thumb({ docs, bytes, pageNumber, root }: { docs: PdfDocuments; bytes?: ArrayBuffer; pageNumber: number; root: { current: HTMLElement | null } }) {
-  const ref = useRef<HTMLSpanElement>(null), [visible, setVisible] = useState(false)
-  useEffect(() => {
-    const element = ref.current
-    if (!element) return
-    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setVisible(true) }, { root: root.current, rootMargin: '200px 0px' })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [root])
-  useEffect(() => {
-    const element = ref.current
-    if (!visible || !bytes || !element) return
-    let stopped = false
-    void (async () => {
-      const pdf = await docs.get(bytes), size = await pdf.getPageSize(pageNumber)
-      if (stopped) return
-      const canvas = document.createElement('canvas')
-      await pdf.renderPage(pageNumber, canvas, Math.min(84 / size.width, 108 / size.height))
-      if (!stopped) element.replaceChildren(canvas)
-    })().catch(() => undefined)
-    return () => { stopped = true }
-  }, [visible, docs, bytes, pageNumber])
-  return <span ref={ref} className="source-thumb" aria-hidden="true" />
-}
-
 
 const clock = () => Date.now()
 const NO_PAGES: NonNullable<EditorStore['state']['pages']> = []
@@ -200,15 +166,16 @@ function pushedLimits(model: EditModel, models: readonly EditModel[], rects: rea
   return { room: model.room, pinned: model.pinned, slots: model.slots, space: draftSpace(model, rects, removed, extra) }
 }
 
-export function SourceTextPanel({ store, original, onClose, onHistory, initialPage = 0, onPage, confirm, onDrafts, draftRequest, onTextbox, onTextTool }: {
+export function SourceTextPanel({ store, original, zoom, onClose, onHistory, initialPage = 0, onPage, confirm, onDrafts, onControls, onTextbox, onTextTool }: {
   store: EditorStore; original: ArrayBuffer; onClose: () => void; onHistory?: (history: SourceHistory | null) => void
+  /** The editor's zoom from the bar: the page is shown at the same size as in the document view. */
+  zoom: number
   /** Page index shown first (the page viewed before opening). */
   initialPage?: number; onPage?: (index: number) => void
   confirm: (question: ConfirmQuestion) => Promise<boolean>
   /** Open changes for the foil list. */
   onDrafts?: (items: FoilItem[]) => void
-  /** Open this draft (from the foil list). */
-  draftRequest?: { key: string; n: number } | null
+  onControls?: (controls: SourceControls | null) => void
   /** A textbox was laid over a paragraph: show it in the document. */
   onTextbox?: (id: string) => void
   /** This page cannot be changed: continue with the text tool on it. */
@@ -216,8 +183,8 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
 }) {
   const version = useSyncExternalStore(store.subscribe, store.getVersion)
   const [docs] = useState(() => pdfDocuments()), [stages] = useState(() => stageCache())
-  // Thumbnails wait for the first page view, which has priority.
-  const [shown, setShown] = useState(false)
+  const [previewError, setPreviewError] = useState<{ pageId: string; text: string } | null>(null)
+  const [moreOpen, setMoreOpen] = useState(false)
   useEffect(() => () => docs.destroy(), [docs])
   useEffect(() => { warmSourceWorkers(2) }, [])
   const [pageId, setPageId] = useState(() => (store.state.pages?.[initialPage] ?? store.state.pages?.[0])?.id ?? '')
@@ -352,7 +319,6 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
       ? inlineLayout(tightenBlock(live(model), previewing.percent), activeText, limitsOf(model))
       : inlineLayout(live(model), activeText, pushedLimits(model, current.blocks, current.rects, previewing.moved, previewing.shift))
   }, [model, previewing, current, baseView, live, activeText, limitsOf])
-  const draftPages = useMemo(() => new Set(allKeys.map(k => splitKey(k).pageId)), [allKeys])
   const fragmentDirty = !!selection && text !== selection.text
   const dirty = allKeys.length > 0 || fragmentDirty
   const bump = () => setCounts({ past: history.current.past.length, future: history.current.future.length })
@@ -561,8 +527,8 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
     history.current = { ...history.current, group: undefined }
     setDrafts({ ...draftRef.current, active: { id: key, range: { start: end, end } } }); setPageId(p); setPassed(null)
   }
-  const openDraftRef = useRef(openDraft), openBlockRef = useRef(openBlock)
-  useLayoutEffect(() => { openDraftRef.current = openDraft; openBlockRef.current = openBlock })
+  const openBlockRef = useRef(openBlock)
+  useLayoutEffect(() => { openBlockRef.current = openBlock })
   useEffect(() => {
     const wanted = pendingOpen.current
     if (!current || stale || !wanted) return
@@ -570,7 +536,6 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
     const m = wanted.pageId === pageId ? byIdent.get(wanted.ident) : undefined
     if (m) openBlockRef.current(m.id, wanted.from, wanted.to)
   }, [current, stale, byIdent, pageId])
-  useEffect(() => { if (draftRequest) openDraftRef.current(draftRequest.key) }, [draftRequest])
   function edit(m: EditModel, value: string, range: TextRange) {
     if (!current) return
     const before = draftRef.current, key = keyOf(pageId, identOf(m))
@@ -609,8 +574,8 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
     setPageId(id)
   }
   /** „Text ändern beenden“: what fits is checked first; open changes are only dropped after asking. */
-  async function finish() {
-    if (closing) return
+  async function finish(): Promise<boolean> {
+    if (closing) return false
     leaveActive()
     if (fragmentDirty && fragment.kind === 'editing') await checkFragment()
     setClosing(true)
@@ -620,8 +585,9 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
       title: open === 1 ? 'Offene Änderung verwerfen?' : `${open} offene Änderungen verwerfen?`,
       message: open === 1 ? 'Ein geänderter Absatz passt so nicht in die PDF und ist noch nicht übernommen. Beim Beenden geht diese Änderung verloren.' : `${open} geänderte Absätze passen so nicht in die PDF und sind noch nicht übernommen. Beim Beenden gehen diese Änderungen verloren.`,
       confirmLabel: 'Verwerfen und beenden', danger: true,
-    })) { setClosing(false); return }
+    })) { setClosing(false); return false }
     onClose()
+    return true
   }
   /** „Als Textfeld darüberlegen“: one command with the cover field and the textbox. */
   function laidOver(stage: Stage) {
@@ -643,6 +609,36 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
     setDrafts({ ...draftRef.current, active: null }); setWay({ kind: 'closed' })
   }
   const backToText = () => { setWay({ kind: 'closed' }); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.source-inline-input')?.focus({ preventScroll: true })) }
+  /** Esc as in the editor: the first leaves the paragraph (it is checked), the next one ends Text ändern. */
+  function escape() {
+    if (previewing) backToText()
+    else if (draftRef.current.active) leaveActive()
+    else void finish()
+  }
+  // The editor frame (page rail, foil, bar, keys) reaches the panel through these, always with the latest state.
+  const latest = useRef({ finish, pickPage, openDraft, discardBlock, escape })
+  useLayoutEffect(() => { latest.current = { finish, pickPage, openDraft, discardBlock, escape } })
+  useEffect(() => {
+    onControls?.({
+      finish: () => latest.current.finish(),
+      showPage: index => { const target = store.state.pages?.[index]; if (target) latest.current.pickPage(target.id) },
+      openDraft: key => latest.current.openDraft(key),
+      discard: key => latest.current.discardBlock(key),
+    })
+    return () => onControls?.(null)
+  }, [onControls, store])
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return
+      const target = event.target instanceof HTMLElement ? event.target : null
+      // Fields, menus and dialogs keep their own Escape (the paragraph's own input leaves the paragraph itself).
+      if (document.querySelector('dialog[open]') || target?.closest('dialog, [role="menu"], input, textarea, select, [contenteditable="true"]')) return
+      event.preventDefault()
+      latest.current.escape()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   // Open changes for the list and the foil, in document order.
   const statusOf = (key: string): { kind: 'checking' } | { kind: 'open'; reason: string } | { kind: 'draft'; fit: string } => {
@@ -653,30 +649,19 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
     return { kind: 'draft', fit: m ? fitFor(m).text : fits[key] ?? 'Noch nicht geprüft.' }
   }
   const listed = [...allKeys].sort((a, b) => pageNumberOf(splitKey(a).pageId) - pageNumberOf(splitKey(b).pageId) || identityParts(splitKey(b).ident).baseline - identityParts(splitKey(a).ident).baseline)
-  const foilDrafts = JSON.stringify(listed.flatMap(k => {
+  const foilDrafts = JSON.stringify(listed.map(k => {
     const status = statusOf(k), { pageId: p, ident } = splitKey(k), parts = identityParts(ident)
-    if (status.kind === 'draft' && k === draft.active?.id) return []
-    return [draftFoilItem({ key: k, pageIndex: pageNumberOf(p) - 1, at: { x: parts.left, y: parts.baseline }, text: draft.drafts[k], status: status.kind === 'draft' ? { kind: 'open', reason: 'Noch nicht geprüft.' } : status })]
+    const shown = status.kind !== 'draft' ? status : k === draft.active?.id ? { kind: 'editing' as const } : { kind: 'open' as const, reason: 'Noch nicht geprüft.' }
+    return draftFoilItem({ key: k, pageIndex: pageNumberOf(p) - 1, at: { x: parts.left, y: parts.baseline }, text: draft.drafts[k], status: shown })
   }))
   useEffect(() => { onDrafts?.(JSON.parse(foilDrafts) as FoilItem[]) }, [onDrafts, foilDrafts])
   useEffect(() => () => onDrafts?.([]), [onDrafts])
-  // The changed part of a paragraph, with a little context.
-  const snippet = (key: string) => {
-    const before = identityParts(splitKey(key).ident).text, after = draft.drafts[key] ?? before
-    let i = 0
-    while (i < before.length && i < after.length && before[i] === after[i]) i++
-    let start = Math.max(0, i - 20)
-    if (start) { const space = after.indexOf(' ', start); start = space >= 0 && space < i ? space + 1 : start }
-    const end = Math.min(after.length, start + 56)
-    return `${start ? '… ' : ''}${after.slice(start, end)}${end < after.length ? ' …' : ''}`
-  }
-  const scope = draftPages.size > 1 ? ` auf ${draftPages.size} Seiten` : ''
   const busyChecking = Object.values(checks.items).some(c => c.kind === 'checking' || c.kind === 'queued') || fragment.kind === 'checking'
   const neighbours = useMemo(() => {
     const at = pages.findIndex(value => value.id === pageId)
     return [pages[at + 1], pages[at - 1]].filter(Boolean).map(p => ({ bytes: sourceOf(p.id)!, pageNumber: p.sourceIndex + 1 })).filter(p => p.bytes)
   }, [pages, pageId, sourceOf])
-  const onPreviewReady = useCallback((value: boolean) => { if (value) setShown(true) }, [])
+  const onPreviewError = useCallback((text: string) => setPreviewError({ pageId: pageRef.current, text }), [])
   const passive = draftModels.filter(m => m.id !== model?.id)
   const flagged = passed?.pageId === pageId && !model ? byIdent.get(passed.ident) : undefined
 
@@ -705,48 +690,66 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
     return `${moved.length === 1 ? `„${first.slice(0, 24)}${first.length > 24 ? '…' : ''}“ rückt` : `„${first.slice(0, 24)}${first.length > 24 ? '…' : ''}“ und ${moved.length - 1} weitere Absätze rücken`} ${lines === 1 ? 'eine Zeile' : `${lines} Zeilen`} nach unten. Andere Seiten bleiben, wie sie sind.`
   }
 
-  return <section className="source-correction" aria-label="Originaltext korrigieren">
-    <aside className="source-editor">
-      <h2>Originaltext korrigieren</h2><p>Einen umrahmten Absatz anklicken und direkt auf der Seite tippen. Beim Verlassen des Absatzes wird die Änderung in einer Kopie der PDF geprüft und übernommen, wenn sie passt.</p>
-      {!selection && !active && !allKeys.length && <p className="source-instruction">Noch nichts ausgewählt. Absatz anklicken (Klickstelle = Cursor) oder mit Tab und Enter wählen. Gestrichelte Textfragmente erscheinen zum Bearbeiten hier im Seitenbereich.</p>}
-      {active && model && <>
-        <p className="source-font">Absatz mit {model.lines.length} {model.lines.length === 1 ? 'Zeile' : 'Zeilen'} · {model.size.toFixed(1).replace('.0', '')} pt{model.justified ? ' · Blocksatz' : ''}</p>
-        <p id="source-fit" className={`source-fit source-fit-${fit!.tone}`} role="status">{fit!.text}</p>
-        <p className="source-hint">Pfeiltasten, Pos1/Ende und Maus wie gewohnt. Strg+Z/Strg+Y nimmt Eingaben zurück. Esc oder ein Klick in einen anderen Absatz verlässt den Absatz und prüft ihn.</p>
-      </>}
-      {allKeys.length > 0 && <div className="source-drafts"><h3>{allKeys.length === 1 ? '1 offene Änderung' : `${allKeys.length} offene Änderungen`}{scope}</h3><ul>
-        {listed.map(k => { const s = statusOf(k), p = splitKey(k).pageId, where = draftPages.size > 1 || p !== pageId ? `Seite ${pageNumberOf(p)} · ` : ''; return <li key={k} className={k === draft.active?.id ? 'source-draft-active' : undefined} data-state={s.kind}>
-          <button type="button" className="source-draft-open" onClick={() => openDraft(k)}><span>{where}„{snippet(k)}“</span><small className={s.kind === 'open' ? 'source-fit-bad' : undefined}>{s.kind === 'checking' ? 'Wird geprüft …' : s.kind === 'open' ? `Offen · ${s.reason}` : s.fit}</small></button>
-          <button type="button" className="source-draft-discard" aria-label={`Änderung verwerfen: ${snippet(k)}`} title="Änderung an diesem Absatz verwerfen" onClick={() => discardBlock(k)}><Icon name="close" size={16} /></button>
-        </li> })}
-      </ul></div>}
-      {!active && run && <p className="source-font">{run.fontName} · {run.fontSize} pt · Nur dieses Textfragment – kein Absatzumbruch</p>}
-      {!active && selection && <><label htmlFor="source-replacement">Ersatztext</label><textarea ref={textarea} id="source-replacement" maxLength={4096} value={text} disabled={!run || fragment.kind === 'checking'}
-        onChange={event => { fragmentRequest.current?.abort(); fragmentRun.current++; setFragment({ kind: 'editing' }); setText(event.target.value) }}
-        onBlur={() => void checkFragment()}
-        onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void checkFragment() } }} />
-        <p className="source-hint">Beim Verlassen des Felds (oder mit Strg+Enter) wird der Text in einer Kopie der PDF geprüft und übernommen.</p></>}
-      {fragment.kind === 'failed' && <p role="alert">{fragment.reason}</p>}
-      <p role="status" className="source-status">{closing ? 'Änderungen werden geprüft …' : busyChecking ? 'Text wird in einer Kopie der PDF geprüft …' : notice}</p>
-      {analysisError && <p role="alert">{analysisError}</p>}
-      <div className="source-actions">
-        {allKeys.length > 1 && <button onClick={discardAll}>Alle Änderungen verwerfen</button>}
-        <button onClick={() => void finish()} disabled={closing}>Text ändern beenden</button>
+  const statusText = closing ? 'Änderungen werden geprüft …' : busyChecking ? 'Text wird in einer Kopie der PDF geprüft …' : notice
+  /** The label at a changed paragraph that is not being edited: its state in a few words. */
+  const draftLabel = (key: string) => {
+    const s = statusOf(key)
+    return s.kind === 'checking' ? { tone: 'neutral', text: 'Geändert · wird geprüft …' }
+      : s.kind === 'open' ? { tone: 'bad', text: `Offen · ${s.reason}` }
+      : { tone: 'neutral', text: 'Geändert · noch nicht geprüft' }
+  }
+
+  return <section className="source-correction" aria-labelledby="source-title">
+    <header className="source-head">
+      <div className="source-intro">
+        <h2 id="source-title">Text ändern</h2>
+        <p>Einen umrahmten Absatz anklicken und auf der Seite tippen. Beim Verlassen prüft die App, ob der Text in die PDF passt.</p>
       </div>
-      <p>Weniger Zeilen lassen freien Platz unter dem Absatz. Passt ein Text nicht, bieten sich Auswege an: etwas enger setzen, die Absätze darunter nachrücken oder ein Textfeld darüberlegen. Rückgängig bleibt verfügbar.</p>
-      <PageStrip docs={docs} pages={pages} sourceOf={sourceOf} current={pageId} disabled={false} live={shown} onPick={pickPage}
-        marks={new Map([...draftPages].map(p => [p, 'geändert']))} />
-    </aside>
-    <div className="source-context"><h2>Original-PDF · direkt im Absatz bearbeiten</h2>
-      {current && !refusal && <div className="source-legend" aria-label="Unterstützung der Textbereiche"><span className="legend-paragraph">Durchgezogen: Absatz direkt bearbeitbar</span><span className="legend-fragment">Gestrichelt: nur Textfragment</span><span>Ausgegraut: Unterstützung nicht nachgewiesen · für Grund anklicken</span><small>Die Platzanzeige rechnet mit den Originalschriften. Verbindlich ist die Prüfung in der echten PDF.</small></div>}
+      {/* One row for „Mehr dazu“ and the state of the open paragraph, so opening one does not move the page. */}
+      <div className="source-now">
+        <button type="button" className="source-more-toggle" aria-expanded={moreOpen} aria-controls="source-more" onClick={() => setMoreOpen(open => !open)}>Mehr dazu<Icon name="chevron-down" size={16} /></button>
+        {active && model && <p id="source-fit" className={`source-fit source-fit-${fit!.tone}`} role="status">{fit!.text}</p>}
+        {active && model && <p className="source-font">{model.lines.length} {model.lines.length === 1 ? 'Zeile' : 'Zeilen'} · {model.size.toFixed(1).replace('.0', '')} pt{model.justified ? ' · Blocksatz' : ''}</p>}
+        <p role="status" className="source-status">{statusText}</p>
+      </div>
+      {moreOpen && <ul id="source-more" className="source-more">
+        <li>Umrahmte Absätze lassen sich direkt ändern. Gestrichelt umrandete Stellen nur einzeln: Dafür erscheint hier oben ein Eingabefeld. Blasse Stellen kann die App nicht sicher ändern, ein Klick nennt den Grund.</li>
+        <li>Passt ein Text nicht, bieten sich Auswege an: etwas enger setzen, die Absätze darunter nachrücken oder ein Textfeld darüberlegen. Was nicht passt, bleibt offen und kommt nicht in den Export.</li>
+        <li>Kürzerer Text lässt unter dem Absatz Platz frei. Die Platzanzeige schätzt mit den Schriften der PDF; verbindlich ist die Prüfung in einer Kopie der PDF.</li>
+        <li>Tastatur: Tab und Enter öffnen einen Absatz, Pfeile und Pos1/Ende bewegen den Cursor. Esc verlässt den Absatz und prüft ihn, ein zweites Esc beendet „Text ändern“. Strg+Z nimmt Eingaben zurück.</li>
+      </ul>}
+      <div className="source-actions">
+        {allKeys.length > 1 && <button type="button" onClick={discardAll}>Alle Änderungen verwerfen</button>}
+        <button type="button" className="source-finish" onClick={() => void finish()} disabled={closing} aria-keyshortcuts="Escape">Text ändern beenden</button>
+      </div>
+      {!active && selection && <div className="source-fragment-edit">
+        <label htmlFor="source-replacement">Ersatztext <small>{run ? `${run.fontName} · ${run.fontSize} pt · nur diese Textstelle, ohne Zeilenumbruch` : ''}</small></label>
+        <textarea ref={textarea} id="source-replacement" maxLength={4096} value={text} disabled={!run || fragment.kind === 'checking'}
+          onChange={event => { fragmentRequest.current?.abort(); fragmentRun.current++; setFragment({ kind: 'editing' }); setText(event.target.value) }}
+          onBlur={() => void checkFragment()}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void checkFragment() }
+            // Esc leaves the field like a paragraph: the text is checked on leaving.
+            if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.blur() }
+          }} />
+        <p className="source-hint">Beim Verlassen des Felds (Esc, Tab oder Strg+Enter) wird der Text in einer Kopie der PDF geprüft und übernommen.</p>
+      </div>}
+    </header>
+    <div className="source-scroller">
+      {(fragment.kind === 'failed' || analysisError || (previewError?.pageId === pageId)) && <div className="source-alerts">
+        {fragment.kind === 'failed' && <p role="alert" className="source-alert">{fragment.reason}</p>}
+        {analysisError && <p role="alert" className="source-alert">{analysisError}</p>}
+        {previewError?.pageId === pageId && <p role="alert" className="source-alert">{previewError.text}</p>}
+      </div>}
       {refusal && page && <RefuseCard text={refusal.text} why={refusal.why} onTextbox={() => onTextTool?.(pageNumberOf(page.id) - 1)} />}
-      {!current && !refusal && <p role="status">Analyse läuft – Unterstützung noch unbekannt.</p>}
-      {source && page && <PdfPreview docs={docs} stages={stages} view={pageId} prefetch={neighbours} bytes={source} pageNumber={page.sourceIndex + 1} onReady={onPreviewReady} label="PDF-Seite mit bearbeitbaren Absätzen">
+      {!current && !refusal && <p role="status" className="source-waiting">Absätze werden erkannt …</p>}
+      {source && page && <PdfPreview docs={docs} stages={stages} view={pageId} prefetch={neighbours} bytes={source} pageNumber={page.sourceIndex + 1} scale={zoom} onError={onPreviewError} label="PDF-Seite mit bearbeitbaren Absätzen">
         {stage => current && !refusal && <>
           <SourceTextSelection runs={current.runs} size={stage.size} fragments={stage.fragments} selection={selection} onSelect={select} onReject={setAnalysisError} blocks={blockIds} fresh={!stale} editing={model?.id} drafted={new Set(passive.map(m => m.id))} onBlock={openBlock} />
-          {passive.map(m => { const k = keyOf(pageId, identOf(m)), s = statusOf(k); return <InlineSourceEditor key={k} model={m} view={views.get(m.id) ?? null} text={textOf(m)} range={{ start: 0, end: 0 }} size={stage.size} canvas={stage.canvas} passive
-            note={s.kind === 'open' ? `Offene Änderung · ${s.reason}` : s.kind === 'checking' ? 'Wird geprüft …' : undefined}
+          {passive.map(m => { const k = keyOf(pageId, identOf(m)), label = draftLabel(k); return <InlineSourceEditor key={k} model={m} view={views.get(m.id) ?? null} text={textOf(m)} range={{ start: 0, end: 0 }} size={stage.size} canvas={stage.canvas} passive
+            note={label.text}
             onChange={() => undefined} onRange={() => undefined} onSubmit={() => undefined} onCancel={() => undefined} onActivate={at => openBlock(m.id, at)} /> })}
+          {passive.map(m => { const k = keyOf(pageId, identOf(m)), label = draftLabel(k); return <ParagraphFlag key={`flag-${k}`} style={placeBeside(stage, paragraphBox(m, views.get(m.id) ?? null), 220)} tone={label.tone}>{label.text}</ParagraphFlag> })}
           {moving && previewing?.kind === 'push' && <PushPreview canvas={stage.canvas} size={stage.size} area={moving} shift={previewing.shift} fill={pageBackground(stage.canvas, [moving], stage.size)} note={movedNote(previewing.moved, previewing.shift)} />}
           {active && model && <InlineSourceEditor key={active.key} model={model} view={view} text={activeText} range={active.range} size={stage.size} canvas={stage.canvas}
             onChange={(value, range) => edit(model, value, range)}
@@ -763,8 +766,8 @@ export function SourceTextPanel({ store, original, onClose, onHistory, initialPa
           {flagged && <ParagraphFlag style={placeBeside(stage, unionBox(flagged.slots)!, 160)} checked>Geprüft · passt</ParagraphFlag>}
         </>}
       </PdfPreview>}
-      {previewing?.kind === 'tighten' && <PreviewBar title={`Vorschau · Zeichenabstand ${previewing.percent} % enger`} scope="nur dieser Absatz" back="Verwerfen" confirm="Enger setzen übernehmen" onBack={backToText} onConfirm={confirmWay} />}
-      {previewing?.kind === 'push' && page && <PreviewBar title="Vorschau · Nachrücken" scope={`nur Seite ${pageNumberOf(page.id)}`} back="Zurück" confirm="Nachrücken übernehmen" onBack={backToText} onConfirm={confirmWay} />}
     </div>
+    {previewing?.kind === 'tighten' && <PreviewBar title={`Vorschau · Zeichenabstand ${previewing.percent} % enger`} scope="nur dieser Absatz" back="Verwerfen" confirm="Enger setzen übernehmen" onBack={backToText} onConfirm={confirmWay} />}
+    {previewing?.kind === 'push' && page && <PreviewBar title="Vorschau · Nachrücken" scope={`nur Seite ${pageNumberOf(page.id)}`} back="Zurück" confirm="Nachrücken übernehmen" onBack={backToText} onConfirm={confirmWay} />}
   </section>
 }

@@ -24,12 +24,25 @@ dimmed (click for the reason).
   concrete reason (no free space below, page/clip edge, neighbour content, text
   under a link/highlight would move, a character missing from the original font —
   drawn as a red placeholder — or an unsupported character). Lines that do not
-  fit are drawn in red.
+  fit are cut off at a dashed amber edge: faded and hatched over a page-coloured
+  cover, never printed over the next paragraph (T22.3).
 - **Several paragraphs at once:** clicking another paragraph leaves the
   current one (checked when it fits). Open drafts stay drawn in place with a
-  green outline (click to continue). The panel lists them with their status and
-  a × to discard one; **Alle Änderungen verwerfen** drops all. No discard prompt
-  appears when switching paragraphs.
+  green outline and a label beside them („Offen · …“, „Geändert · wird geprüft …“;
+  click to continue). The foil panel lists them as their own group „Offen · nicht
+  im Export“ with a button to discard one; **Alle Änderungen verwerfen** drops all.
+  No discard prompt appears when switching paragraphs.
+- **Editor frame (T22.3):** Text ändern runs in the normal editor frame: the page
+  rail (pages with open changes marked „offen“) and the bar's zoom; the page is
+  rendered at the editor's zoom in a scroller with the same padding as `.pages`,
+  so „Breite“ and the phone fit work alike. One heading „Text ändern“, one
+  sentence, „Mehr dazu“ for the rest. The panel still shows one page at a time
+  with its own preview rendering and worker candidate; the frame talks to it
+  through `SourceControls` (finish, showPage, openDraft, discard). Esc leaves the
+  paragraph (it is checked), a second Esc ends Text ändern like the finish button.
+  Strg+F, the search button, a tool or the bar button end it the same way
+  (checks first, asks before dropping open changes). The export dialog names open
+  changes as not exported.
 - **Automatic check (T21.7):** leaving a paragraph (Esc, another paragraph, a
   page switch, a draft from the list, „Text ändern beenden“) checks a change
   that fits in a copy of the real PDF (`previewPageSources`, one paragraph),

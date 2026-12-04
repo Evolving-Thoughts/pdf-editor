@@ -1,5 +1,5 @@
 // Direct native mouse selection must bind to proved source characters, not search text.
-import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput, topBar, sourcePageButton } from './browser-helper.mjs'
+import { chooseTool, collectErrors, discardSourceDraft, launchBrowser, openFoil, pageRail, pageReady, pdfInput, sourceAlert, sourceDraftItems, tabBar, topBar, sourcePageButton, zoomButton } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -37,6 +37,9 @@ try{
  await pageReady(page)
  await chooseTool(page, 'Text ändern');await ready()
  assert.equal(await editor().count(),0,'no automatic first run selection')
+ // T22.3: open changes are listed on the foil (group „Offen“), not in a second list.
+ await openFoil(page)
+ assert.equal(await page.locator('.source-pages, .source-drafts').count(),0,'no own page list or draft list')
  const run=page.locator('.source-run-hit').filter({hasText:'Hallo Welt Grüße München.'})
  await drag(run,6,10);await editor().waitFor()
  assert.equal(await marked(),'Welt','native mouse drag selects only the marked word in the inline editor')
@@ -46,28 +49,30 @@ try{
  await page.keyboard.insertText('Erde')
  const next=page.locator('.source-run-hit').filter({hasText:'Following paragraph'})
  // Opening another paragraph leaves the first one: it is checked and taken over, without a prompt.
- const drafts=()=>page.locator('.source-drafts li').count(),undo=()=>page.getByRole('button',{name:'Rückgängig',exact:true}).click(),redo=()=>page.getByRole('button',{name:'Wiederholen',exact:true}).click()
+ // The foil follows the panel a render later: wait for the count instead of reading it once.
+ const draftsAre=async(n,message)=>{for(let i=0;i<40&&await sourceDraftItems(page).count()!==n;i++)await page.waitForTimeout(50);assert.equal(await sourceDraftItems(page).count(),n,message)}
+ const undo=()=>page.getByRole('button',{name:'Rückgängig',exact:true}).click(),redo=()=>page.getByRole('button',{name:'Wiederholen',exact:true}).click()
  await next.click()
  await checked(page);await editor().waitFor()
  assert.equal(await inlineInput(page).inputValue(),'Following paragraph remains fixed.','another paragraph opens without a discard prompt')
- assert.equal(await drafts(),0,'the first paragraph is in the PDF, not an open change')
+ await draftsAre(0,'the first paragraph is in the PDF, not an open change')
  await page.locator('.source-run-hit').filter({hasText:'Hallo Erde Grüße München.'}).waitFor()
  await inlineInput(page).focus();await page.keyboard.press('End');await page.keyboard.insertText(' Now')
- assert.equal(await drafts(),1,'second paragraph draft')
+ await draftsAre(1,'second paragraph draft')
  // Toolbar undo/redo steps through the typing first, then through the document history.
- await undo();assert.equal(await drafts(),0);assert.equal(await inlineInput(page).inputValue(),'Following paragraph remains fixed.','undo restores the second paragraph')
+ await undo();await draftsAre(0);assert.equal(await inlineInput(page).inputValue(),'Following paragraph remains fixed.','undo restores the second paragraph')
  await undo();await page.locator('.source-run-hit').filter({hasText:'Hallo Welt Grüße München.'}).waitFor()
  await editor().waitFor()
- await redo();assert.equal(await drafts(),1,'redo restores the typing')
+ await redo();await draftsAre(1,'redo restores the typing')
  await inlineInput(page).focus()
- await page.keyboard.press('Control+z');assert.equal(await drafts(),0,'Ctrl+Z inside the paragraph uses the same history')
- await page.keyboard.press('Control+y');assert.equal(await drafts(),1,'Ctrl+Y redoes it')
- await page.getByRole('button',{name:/^Änderung verwerfen:/}).click();assert.equal(await drafts(),0)
- await undo();assert.equal(await drafts(),1,'discarding is undoable');await page.getByRole('button',{name:/^Änderung verwerfen:/}).click()
+ await page.keyboard.press('Control+z');await draftsAre(0,'Ctrl+Z inside the paragraph uses the same history')
+ await page.keyboard.press('Control+y');await draftsAre(1,'Ctrl+Y redoes it')
+ await discardSourceDraft(page).click();await draftsAre(0)
+ await undo();await draftsAre(1,'discarding is undoable');await discardSourceDraft(page).click()
  await drag(run,6,10);await page.keyboard.insertText('Erde')
  await checkInPdf(page)
  const changed=page.locator('.source-run-hit').filter({hasText:'Hallo Erde Grüße München.'})
- await page.getByRole('button',{name:'Vorschau vergrößern',exact:true}).click();await ready()
+ await zoomButton(page,'in').click();await ready()
  await changed.click();await editor().waitFor()
  assert.equal(await inlineInput(page).inputValue(),'Hallo Erde Grüße München.','a checked paragraph opens again')
  await drag(next,0,9);await editor().waitFor()
@@ -76,9 +81,10 @@ try{
  assert.equal(await editor().count(),0,'page change resets selection')
  const unproved=page.getByRole('button',{name:/Unterstützung nicht nachgewiesen: Skewed/})
  await unproved.click()
- assert.match(await page.locator('.source-editor [role="alert"]').innerText(),/nicht als sicher markierbarer/)
+ assert.match(await sourceAlert(page).innerText(),/nicht als sicher markierbarer/)
  assert.equal(await editor().count(),0,'unproved text never authorizes an edit')
  await page.setViewportSize({width:390,height:844})
+ await tabBar(page).locator('button').first().waitFor();await page.waitForFunction(()=>document.querySelector('.source-page-stage')?.getBoundingClientRect().width<390)
  const safe=page.locator('.source-run-hit').filter({hasText:'Safe fragment'})
  await safe.scrollIntoViewIfNeeded();await safe.focus();await page.keyboard.press('Enter');await editor().waitFor()
  assert.equal(await inlineInput(page).inputValue(),'Safe fragment for correction.','keyboard selection works on mobile layout')
@@ -87,9 +93,9 @@ try{
  await page.screenshot({path:artifacts+'/selection-mobile.png',fullPage:true})
  // A page switch leaves the paragraph: its change is checked and taken over too.
  await page.keyboard.insertText(' Now')
- await page.setViewportSize({width:1440,height:1000});await sourcePageButton(page, 1).click()
- await checked(page)
- assert.equal(await drafts(),0,'the page 2 change is in the PDF')
+ await page.setViewportSize({width:1440,height:1000});await pageRail(page).waitFor();await sourcePageButton(page, 1).click()
+ await checked(page);await openFoil(page)
+ await draftsAre(0,'the page 2 change is in the PDF')
  assert.equal(await topBar(page).getByRole('button',{name:'Text ändern',exact:true}).getAttribute('aria-pressed'),'true','the pressed bar button leads back to the normal view')
  await finishSource(page)
  const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Exportieren',exact:true}).click();await confirmDefaultExport(page)

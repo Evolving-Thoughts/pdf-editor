@@ -140,14 +140,22 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [])
   return items.sort((a, b) => a.pageIndex - b.pageIndex || b.at.y - a.at.y || a.at.x - b.at.x)
 }
 
-/** A paragraph change of „Text ändern“ that is not in the PDF yet: being checked, or open with its reason. */
-export function draftFoilItem(draft: { key: string; pageIndex: number; at: StrokePoint; text: string; status: { kind: 'checking' } | { kind: 'open'; reason: string } }): FoilItem {
-  const checking = draft.status.kind === 'checking'
+/** A paragraph change of „Text ändern“ that is not in the PDF yet: being typed, being checked, or open with its reason. */
+export function draftFoilItem(draft: { key: string; pageIndex: number; at: StrokePoint; text: string; status: { kind: 'editing' } | { kind: 'checking' } | { kind: 'open'; reason: string } }): FoilItem {
+  const titles = { editing: 'Originaltext · wird geändert', checking: 'Originaltext · wird geprüft', open: 'Originaltext · offen' }
   return {
     key: `draft-${draft.key}`, kind: 'draft', pageIndex: draft.pageIndex, at: draft.at, target: { type: 'draft', key: draft.key },
-    title: checking ? 'Originaltext · wird geprüft' : 'Originaltext · offen',
+    title: titles[draft.status.kind],
     detail: draft.status.kind === 'open' ? `${onPage(draft.pageIndex)} · ${draft.status.reason}` : `${onPage(draft.pageIndex)} · ${quoted(draft.text)}`,
   }
+}
+
+/** Open changes of „Text ändern“ are not written into the export: said plainly in the export dialog. */
+export function openDraftsNote(count: number): string {
+  if (!count) return ''
+  return count === 1
+    ? '1 offene Änderung aus „Text ändern“ ist noch nicht in der PDF und kommt nicht in den Export.'
+    : `${count} offene Änderungen aus „Text ändern“ sind noch nicht in der PDF und kommen nicht in den Export.`
 }
 
 /** Singular and plural, in the order the summary names them. */

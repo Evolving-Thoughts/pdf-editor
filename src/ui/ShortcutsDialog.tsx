@@ -42,9 +42,9 @@ export function ShortcutsDialog({ setting, onSingleKeys, onClose }: {
             <thead className="visually-hidden"><tr><th scope="col">Taste</th><th scope="col">Wirkung</th></tr></thead>
             <tbody>
               {group.rows.map(row => (
-                <tr key={row.keys.join('+')} data-off={row.singleKey && !setting.on ? '' : undefined}>
+                <tr key={`${row.keys.join('+')}${row.sequence ? '-then' : ''}`} data-off={row.singleKey && !setting.on ? '' : undefined}>
                   <th scope="row">
-                    {row.keys.map((key, index) => <span key={key}>{index > 0 && <span className="shortcuts-plus">+</span>}<kbd>{key}</kbd></span>)}
+                    {row.keys.map((key, index) => <span key={index}>{index > 0 && <span className="shortcuts-plus">{row.sequence ? 'dann' : '+'}</span>}<kbd>{key}</kbd></span>)}
                   </th>
                   <td>{row.label}{row.singleKey && !setting.on && <span className="shortcuts-off"> · aus</span>}</td>
                 </tr>

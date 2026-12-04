@@ -34,6 +34,7 @@ Wie T21: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 - Überlauf abschneiden oder schraffieren statt über den nächsten Absatz drucken.
 - Offene Entwürfe zählen auf der Folie als eigene Gruppe („offen“).
 - Globale Kürzel und Esc wie im Editor.
+- Umgesetzt (T22.3): Das Panel gibt nur seine eigene Navigation ab und zeigt die Seite weiter einzeln mit eigener Vorschau und eigenem Worker-Kandidaten (kein Umbau in `.pages`); Seitenleiste und Leistenzoom steuern es über `SourceControls`. Werkzeug, Leistenknopf, Strg+F und Suche beenden „Text ändern“ jetzt wie „Text ändern beenden“ (erst prüfen, offene Änderungen erfragen) statt sie still zu verwerfen.
 
 ### T22.4 Folie sichtbar machen (`/impeccable animate`)
 - Kräftigere Folienkante bzw. leichter Folienton über bearbeiteten Seiten, auch im Dunkelmodus.

@@ -60,6 +60,7 @@
   --on-page-found: rgba(15, 139, 141, .22);
   --on-page-found-current: rgba(15, 139, 141, .42);
   --on-page-warn: rgba(138, 90, 0, .7);
+  --on-page-warn-wash: rgba(253, 240, 200, .6);
   --on-page-red-wash: rgba(180, 35, 24, .12);
   --on-page-red-strong: rgba(180, 35, 24, .6);
   --pin: #0b6f71;

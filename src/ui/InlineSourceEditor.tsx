@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
 import type { EditModel, LiveFont } from '../core/sourceText/editModel'
@@ -39,6 +39,7 @@ const slant = (name: string) => (/italic|oblique/i.test(name) ? 'italic' : 'norm
  * input, IME and clipboard; caret and selection are drawn here. */
 export function InlineSourceEditor({ model, view, text, range, size, canvas, disabled, onChange, onRange, onSubmit, onCancel, onUndo, onRedo, passive, note, onActivate }: Props) {
   const area = useRef<HTMLTextAreaElement>(null), svg = useRef<SVGSVGElement>(null)
+  const hatch = `source-hatch-${useId().replace(/:/g, '')}`
   const goal = useRef<number | null>(null), drag = useRef<number | null>(null)
   const t = size.sourceTransform
   const X = (x: number) => x + t[4], Y = (y: number) => t[5] - y
@@ -53,6 +54,8 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
   }, [text, range])
   useEffect(() => { if (!disabled && !passive) area.current?.focus({ preventScroll: true }) }, [disabled, passive, model.id])
   const lines = view?.lines ?? []
+  /** Lines beyond the room: hatched and faded, the edge of the room marked. */
+  const over = view ? [...view.overflow].sort((a, b) => a - b) : []
   const lastBaseline = lines.at(-1)?.baseline ?? model.lines.at(-1)!.baseline
   const frame: Box = {
     left: Math.min(...model.slots.map(s => s.left), ...lines.map(l => l.left)) - 2,
@@ -113,15 +116,21 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
   return <div className={`source-inline${passive ? ' source-inline-passive' : ''}`} data-block-id={model.id}>
     <svg ref={svg} className="source-inline-svg" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true">
       {model.slots.map((s, i) => <rect key={i} x={X(s.left) - 0.6} y={Y(s.top) - 0.6} width={s.right - s.left + 1.2} height={s.top - s.bottom + 1.2} fill={fill} />)}
-      {view && [...view.overflow].map(i => <rect key={`o${i}`} className="source-inline-overflow" x={X(lines[i].left)} y={Y(lines[i].baseline + 0.9 * model.size)} width={Math.max(1, lines[i].extent - lines[i].left)} height={1.15 * model.size} />)}
+      {over.length > 0 && <defs><pattern id={hatch} className="source-inline-hatch" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" /></pattern></defs>}
+      {over.map(i => <rect key={`c${i}`} className="source-inline-overflow-cover" x={X(frame.left)} y={Y(lines[i].baseline + 0.9 * model.size)} width={frame.right - frame.left} height={1.15 * model.size} fill={fill} />)}
+      {over.map(i => <rect key={`o${i}`} className="source-inline-overflow" x={X(frame.left)} y={Y(lines[i].baseline + 0.9 * model.size)} width={frame.right - frame.left} height={1.15 * model.size} />)}
       {view && stops && !passive && selectionRects(view, stops, range.start, range.end, model.size).map((r, i) => <rect key={`s${i}`} className="source-inline-selection" x={X(r.left)} y={Y(r.top)} width={r.right - r.left} height={r.top - r.bottom} />)}
       {view && paintedGlyphs(view).map(p => {
-        const g = p.glyph, font = g.font as LiveFont, x = X(p.x), y = Y(p.baseline), bad = view.missing.has(p.k), over = view.overflow.has(p.line)
+        const g = p.glyph, font = g.font as LiveFont, x = X(p.x), y = Y(p.baseline), bad = view.missing.has(p.k), overflowing = view.overflow.has(p.line)
         if (bad) return <rect key={p.k} className="source-inline-missing" x={x} y={y - 0.7 * g.size} width={Math.max(g.width, 0.3 * g.size)} height={0.8 * g.size} />
-        const color = over ? '#c62828' : cssFill(g.fill), path = font.paths?.get(g.code)
-        if (path) return <path key={p.k} d={path} fill={color} transform={`translate(${x} ${y}) scale(${g.size / 1000} ${-g.size / 1000})`} />
-        return <text key={p.k} x={x} y={y} fontSize={g.size} fill={color} fontFamily={font.family ?? 'sans-serif'} fontWeight={weight(font.name)} fontStyle={slant(font.name)} textLength={g.width > 0 ? g.width : undefined} lengthAdjust="spacingAndGlyphs">{p.char}</text>
+        const color = cssFill(g.fill), path = font.paths?.get(g.code), faded = overflowing ? 'source-inline-over-text' : undefined
+        if (path) return <path key={p.k} className={faded} d={path} fill={color} transform={`translate(${x} ${y}) scale(${g.size / 1000} ${-g.size / 1000})`} />
+        return <text key={p.k} className={faded} x={x} y={y} fontSize={g.size} fill={color} fontFamily={font.family ?? 'sans-serif'} fontWeight={weight(font.name)} fontStyle={slant(font.name)} textLength={g.width > 0 ? g.width : undefined} lengthAdjust="spacingAndGlyphs">{p.char}</text>
       })}
+      {over.length > 0 && <>
+        <rect x={X(frame.left)} y={Y(lines[over[0]].baseline + 0.9 * model.size)} width={frame.right - frame.left} height={lines[over[0]].baseline - lines[over.at(-1)!].baseline + 1.15 * model.size} fill={`url(#${hatch})`} pointerEvents="none" />
+        <line className="source-inline-limit" x1={X(frame.left)} x2={X(frame.right)} y1={Y(lines[over[0]].baseline + 0.9 * model.size)} y2={Y(lines[over[0]].baseline + 0.9 * model.size)} />
+      </>}
       {caret && caretLine && range.start === range.end && !disabled && !passive && <line key={`${focus}:${text.length}`} className="source-inline-caret" x1={X(caret.x)} x2={X(caret.x)} y1={Y(caretLine.baseline - 0.22 * model.size)} y2={Y(caretLine.baseline + 0.88 * model.size)} />}
       {passive
         ? <rect className="source-inline-frame source-inline-draft" x={X(frame.left)} y={Y(frame.top)} width={frame.right - frame.left} height={frame.top - frame.bottom} />

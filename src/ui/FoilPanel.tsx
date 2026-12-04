@@ -23,20 +23,41 @@ interface Props {
 }
 
 /** „Auf der Folie“: every edit of the document, the way to it, and the original underneath. */
-export function FoilPanel({ items, open, onOpenChange, selectedKey, lifted, onLift, onJump, removeLabel, onRemove }: Props) {
+export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, lifted, onLift, onJump, removeLabel, onRemove }: Props) {
   const toggleRef = useRef<HTMLButtonElement>(null)
   const changed = useRef(false)
   // The open and the closed panel have their own toggle; focus follows a toggle the user pressed.
   useEffect(() => {
     if (changed.current && toggleRef.current?.offsetParent) toggleRef.current.focus()
     changed.current = false
-  }, [open])
+  }, [panelOpen])
   const toggle = (next: boolean) => {
     changed.current = true
     onOpenChange(next)
   }
 
-  if (!open) return (
+  // Open changes of „Text ändern“ are their own group: on the foil, but not in the PDF yet.
+  const pending = items.filter(item => item.kind === 'draft'), done = items.filter(item => item.kind !== 'draft')
+  const list = (shown: FoilItem[]) => (
+    <ol className="foil-list">
+      {shown.map(item => {
+        const remove = removeLabel(item)
+        return (
+          <li key={item.key} className="foil-item" data-kind={item.kind}>
+            <button type="button" className="foil-jump" aria-current={item.key === selectedKey ? 'true' : undefined}
+              title="Zur Stelle springen" onClick={() => onJump(item)}>
+              <span className="foil-icon"><Icon name={KIND_ICON[item.kind]} size={18} /></span>
+              <span className="foil-text"><span className="foil-title">{item.title}</span><small>{item.detail}</small></span>
+            </button>
+            {remove && <button type="button" className="foil-remove" aria-label={remove} title={`${remove} (rückgängig mit Strg+Z)`}
+              disabled={lifted} onClick={() => onRemove(item)}><Icon name="trash" size={18} /></button>}
+          </li>
+        )
+      })}
+    </ol>
+  )
+
+  if (!panelOpen) return (
     <aside className="foil-panel" data-collapsed="" aria-label="Auf der Folie">
       <button ref={toggleRef} type="button" className="foil-expand" aria-expanded="false" aria-controls="foil-panel"
         aria-label={`Auf der Folie: ${editCount(items.length)}`} title="Auf der Folie anzeigen" onClick={() => toggle(true)}>
@@ -68,24 +89,13 @@ export function FoilPanel({ items, open, onOpenChange, selectedKey, lifted, onLi
       </button>}
       {items.length === 0
         ? <p className="foil-empty">Noch nichts auf der Folie. Was du ausfüllst, unterschreibst oder kommentierst, erscheint hier.</p>
-        : (
-          <ol className="foil-list">
-            {items.map(item => {
-              const remove = removeLabel(item)
-              return (
-                <li key={item.key} className="foil-item" data-kind={item.kind}>
-                  <button type="button" className="foil-jump" aria-current={item.key === selectedKey ? 'true' : undefined}
-                    title="Zur Stelle springen" onClick={() => onJump(item)}>
-                    <span className="foil-icon"><Icon name={KIND_ICON[item.kind]} size={18} /></span>
-                    <span className="foil-text"><span className="foil-title">{item.title}</span><small>{item.detail}</small></span>
-                  </button>
-                  {remove && <button type="button" className="foil-remove" aria-label={remove} title={`${remove} (rückgängig mit Strg+Z)`}
-                    disabled={lifted} onClick={() => onRemove(item)}><Icon name="trash" size={18} /></button>}
-                </li>
-              )
-            })}
-          </ol>
-        )}
+        : pending.length > 0
+          ? <div className="foil-groups">
+            <h3 className="foil-group" data-group="open">Offen · nicht im Export</h3>
+            {list(pending)}
+            {done.length > 0 && <><h3 className="foil-group">Im Export</h3>{list(done)}</>}
+          </div>
+          : list(items)}
       <p className="foil-foot"><Icon name="info" size={18} />Beim Export werden diese Änderungen fest in eine neue PDF geschrieben.</p>
     </aside>
   )

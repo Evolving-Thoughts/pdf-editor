@@ -1,4 +1,4 @@
-import { chooseTool, clickExport, collectErrors, confirmDiscardOpen, discardOpenDialog, finishSourceButton, launchBrowser, openDrafts, openFoil, pageReady, pdfInput, previewBar, saveDraft, savedStatus, sourceWay, sourceWays, substituteWay } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, confirmDiscardOpen, discardOpenDialog, exportDialog, foilCount, launchBrowser, openDrafts, openFoil, pageRail, pageReady, pdfInput, previewBar, saveDraft, savedStatus, sourceAlert, sourceDraftItems, sourceWay, sourceWays, substituteWay, tabBar, topBar, zoomButton } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
@@ -42,6 +42,14 @@ async function downloadText() {
 try {
   await page.goto(base); await load(); await openPanel()
   assert.equal(await page.locator('.source-block-outline').count(), 2, 'paragraph and following paragraph are blocks')
+  // T22.3: the editor frame stays – one page list (the rail), one zoom (the bar), one heading.
+  assert.equal(await page.getByRole('navigation', { name: 'Seiten' }).count(), 1, 'no second page list in Text ändern')
+  assert.ok(await pageRail(page).isVisible(), 'the page rail stays in Text ändern')
+  assert.equal(await page.getByRole('button', { name: /^Vorschau (vergrößern|verkleinern)$/ }).count(), 0, 'no second zoom')
+  assert.equal(await zoomButton(page, 'in').count(), 1, 'the bar zoom is there')
+  assert.deepEqual(await page.locator('.source-correction h2').allInnerTexts(), ['Text ändern'], 'one name, one heading')
+  const editorWidth = await page.locator('.source-page-stage').evaluate(el => el.getBoundingClientRect().width)
+  assert.ok(Math.abs(editorWidth - 595) < 2, 'the page has the editor size at 100 %: ' + editorWidth)
   // A drag across two paragraphs is refused; a drag inside one opens the inline editor with that range.
   const sourceRuns = page.locator('.source-run-hit')
   async function dragBetween(first, from, last, to) {
@@ -50,7 +58,7 @@ try {
     await page.mouse.move(b.x + b.width - .05, b.y + b.height * .55, { steps: 15 }); await page.mouse.up()
   }
   await dragBetween(sourceRuns.first(), 5, sourceRuns.last(), 5)
-  await page.locator('.source-editor [role="alert"]').waitFor()
+  await sourceAlert(page).waitFor()
   assert.equal(await page.locator('.source-inline').count(), 0, 'cross-paragraph selection does not silently combine text')
   await dragBetween(sourceRuns.first(), 5, sourceRuns.nth(1), 5)
   await page.locator('.source-inline').waitFor()
@@ -84,11 +92,18 @@ try {
   await (await openFoil(page)).getByText('Originaltext geändert', { exact: true }).waitFor()
   await page.screenshot({ path: artifacts + '/desktop.png', fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
+  // The phone layout is there once the tab bar shows; the page is fitted to the width as in the editor.
+  await tabBar(page).locator('button').first().waitFor()
+  await page.waitForFunction(() => document.querySelector('.source-page-stage')?.getBoundingClientRect().width < 390)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no mobile page overflow')
-  await page.getByRole('button', { name: 'Vorschau vergrößern' }).click()
-  await page.locator('.source-pdf-preview canvas[data-render-state="ready"]').waitFor()
+  const phoneWidth = await page.locator('.source-page-stage').evaluate(el => el.getBoundingClientRect().width)
+  assert.ok(phoneWidth > 330, 'the page fills the phone width like in the editor: ' + phoneWidth)
+  await zoomButton(page, 'in').click()
+  await page.waitForFunction(width => document.querySelector('.source-page-stage:not(.source-page-loading)')?.getBoundingClientRect().width > width, phoneWidth)
   await page.screenshot({ path: artifacts + '/mobile.png', fullPage: true })
   await page.setViewportSize({ width: 1440, height: 1000 })
+  await pageRail(page).waitFor()
+  await topBar(page).getByRole('button', { name: 'An Breite anpassen', exact: true }).waitFor()
   await finishSource(page)
   let items = await downloadText()
   assert.equal(items.map(item => item.str).join(' '), 'This paragraph contains short words. Following paragraph stays here.')
@@ -110,9 +125,21 @@ try {
   await sourceWay(page, 'Als Textfeld darüberlegen').waitFor()
   await page.screenshot({ path: artifacts + '/rejected.png', fullPage: true })
   await inlineInput(page).focus(); await page.keyboard.press('Escape')
-  await page.locator('.source-drafts li[data-state="open"]').waitFor()
-  await (await openFoil(page)).getByText('Originaltext · offen', { exact: true }).waitFor()
-  await finishSourceButton(page).click()
+  // The first Esc leaves the paragraph: it stays open on the foil, in its own group and in the count.
+  const foil = await openFoil(page)
+  await foil.getByText('Originaltext · offen', { exact: true }).waitFor()
+  await foil.getByRole('heading', { name: 'Offen · nicht im Export' }).waitFor()
+  assert.equal(await sourceDraftItems(page).count(), 1, 'the open change is in the group „Offen“')
+  assert.equal(await foilCount(page), await foil.locator('.foil-item').count(), 'the foil count includes the open change')
+  assert.ok(await foilCount(page) >= 1)
+  await page.locator('.source-flag[data-tone="bad"]').filter({ hasText: /^Offen · / }).waitFor()
+  // The export names it honestly as not in the file.
+  await clickExport(page)
+  await exportDialog(page).locator('.export-open').filter({ hasText: /^1 offene Änderung aus „Text ändern“ .* nicht in den Export\.$/ }).waitFor()
+  assert.doesNotMatch(await exportDialog(page).locator('.export-summary').innerText(), /offen/i, 'the summary counts only what is in the PDF')
+  await exportDialog(page).getByRole('button', { name: 'Abbrechen', exact: true }).click()
+  // The second Esc ends Text ändern: the open change is asked about first.
+  await page.locator('body').press('Escape')
   await discardOpenDialog(page).waitFor()
   await confirmDiscardOpen(page)
   await pageReady(page)
@@ -146,7 +173,10 @@ try {
   assert.ok(await page.locator('.source-inline-svg path').count() > 10, 'embedded subset glyphs are drawn from their outlines')
   await setInlineText(page, 'Hallo München Grüße Welt äöüÄÖÜß')
   await checkInPdf(page)
-  await finishSource(page)
+  // Esc after Esc: nothing open, so Text ändern ends without a question.
+  await page.locator('body').press('Escape')
+  await page.locator('.source-correction').waitFor({ state: 'detached' })
+  await pageReady(page)
   items = await downloadText(); assert.equal(items.map(item => item.str).join(''), 'Hallo München Grüße Welt äöüÄÖÜß', 'real embedded subset works through worker and UI')
 
   // T21.8: „ß“ is missing in this paragraph's subset but exists in the same typeface on page 2;
@@ -163,9 +193,15 @@ try {
   assert.ok((await fit(page)).startsWith('Passt'), 'with the hyphen the paragraph fits')
   assert.equal(await page.locator('.source-inline-missing').count(), 0)
   await checkInPdf(page)
-  await finishSource(page)
+  // Strg+F searches like in the editor: Text ändern ends (nothing open, no question) and the search opens.
+  // Like in the editor it waits while the pages are refreshed after the change.
+  await topBar(page).locator('.bar-search:not([aria-disabled="true"])').waitFor()
+  await page.locator('body').press('ControlOrMeta+f')
+  await page.locator('.source-correction').waitFor({ state: 'detached' })
+  await page.getByRole('textbox', { name: 'Suchtext' }).waitFor()
+  await pageReady(page)
   items = await downloadText(); assert.equal(items.map(item => item.str).join(''), 'Die Ost-West-Straße ist lang - und breit.', '„ß“ from the other subset is in the exported PDF')
 
   assert.deepEqual(errors, [])
-  console.log('PASS source text: inline editor (click/drag/caret keys/fit), automatic check on leaving, foil entry, export/undo/redo/save, ways out, open change, push with preview, switch/desktop/mobile, embedded subset, missing character from another subset and stand-in suggestion')
+  console.log('PASS source text: editor frame (rail, bar zoom, one heading, editor size, phone fit), Esc then Esc, Strg+F, open change on the foil and in the count, export names it, inline editor (click/drag/caret keys/fit), automatic check on leaving, foil entry, export/undo/redo/save, ways out, open change, push with preview, switch/desktop/mobile, embedded subset, missing character from another subset and stand-in suggestion')
 } catch (error) { console.error('Browser errors:', errors); console.error((await page.locator('body').innerText()).slice(-2500)); await page.screenshot({ path: artifacts + '/failure.png', fullPage: true }); throw error } finally { await browser.close() }

@@ -7,9 +7,9 @@ import { Icon } from './Icon'
 /** One way out of „passt nicht“: available with a description, or unavailable with the reason. */
 export type WayOffer = { available: true; text: string } | { available: false; text: string }
 
-/** Small note beside the open paragraph: room left, or „Geprüft · passt“. */
-export function ParagraphFlag({ style, room, checked, children }: { style: CSSProperties; room?: number; checked?: boolean; children: ReactNode }) {
-  return <p className={`source-flag${checked ? ' source-flag-checked' : ''}`} style={style}>
+/** Small label beside a paragraph: room left, its state („Offen · …“), or „Geprüft · passt“. */
+export function ParagraphFlag({ style, room, checked, tone, children }: { style: CSSProperties; room?: number; checked?: boolean; tone?: string; children: ReactNode }) {
+  return <p className={`source-flag${checked ? ' source-flag-checked' : ''}`} data-tone={tone} style={style}>
     {checked && <Icon name="check" size={16} />}
     {room !== undefined && <span className="source-room" aria-hidden="true">{[0, 1, 2].map(i => <i key={i} data-free={i < room || undefined} />)}</span>}
     {children}

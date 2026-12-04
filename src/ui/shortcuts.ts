@@ -53,6 +53,8 @@ export interface ShortcutRow {
   label: string
   /** A single letter or sign: off when single keys are turned off. */
   singleKey?: boolean
+  /** The keys are pressed one after the other, not together. */
+  sequence?: boolean
 }
 export interface ShortcutGroup { title: string; rows: ShortcutRow[] }
 
@@ -70,6 +72,15 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ['Umschalt', 'Pfeiltasten'], label: 'Ausgewähltes Objekt um 10 Punkte verschieben' },
       { keys: ['Entf'], label: 'Ausgewähltes Objekt löschen' },
       { keys: ['Esc'], label: 'Auswahl aufheben und zurück zum Auswählen' },
+    ],
+  },
+  {
+    title: 'Text ändern',
+    rows: [
+      { keys: ['Tab', 'Enter'], label: 'Absatz wählen und zum Tippen öffnen', sequence: true },
+      { keys: ['Esc'], label: 'Absatz verlassen – die Änderung wird geprüft' },
+      { keys: ['Esc', 'Esc'], label: 'Noch einmal Esc: Text ändern beenden (offene Änderungen werden vorher erfragt)', sequence: true },
+      { keys: ['Strg', 'Z'], label: 'Eingaben im Absatz zurücknehmen, danach übernommene Änderungen' },
     ],
   },
   {

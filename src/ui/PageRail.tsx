@@ -8,12 +8,14 @@ const FALLBACK = { width: 595, height: 842 }
 const RENDER_DELAY_MS = 150
 
 /** All pages at one fixed scale, so page sizes stay comparable; the current page is marked. */
-export function PageRail({ pdf, sizes, pageCount, current, onJump }: {
+export function PageRail({ pdf, sizes, pageCount, current, onJump, marks }: {
   pdf: PdfHandle
   sizes: readonly { width: number; height: number }[] | null
   pageCount: number
   current: number
   onJump: (index: number) => void
+  /** Pages with something to note („offen“ in Text ändern), by index. */
+  marks?: ReadonlyMap<number, string>
 }) {
   const listRef = useRef<HTMLOListElement>(null)
   const widest = Math.max(...(sizes ?? [FALLBACK]).map(size => size.width))
@@ -47,11 +49,12 @@ export function PageRail({ pdf, sizes, pageCount, current, onJump }: {
           const size = sizes?.[index] ?? FALLBACK
           return (
             <li key={index} data-rail-index={index}>
-              <button type="button" className="rail-page" aria-label={`Seite ${index + 1}`}
+              <button type="button" className="rail-page" aria-label={`Seite ${index + 1}`} aria-description={marks?.get(index)}
                 aria-current={index === current ? 'page' : undefined} tabIndex={index === tabIndexPage ? 0 : -1}
                 onFocus={() => setFocusIndex(index)} onClick={() => onJump(index)}>
                 <RailSheet pdf={pdf} index={index} width={size.width * scale} height={size.height * scale} scale={scale} />
                 <span aria-hidden="true">{index + 1}</span>
+                {marks?.has(index) && <span className="rail-mark" aria-hidden="true">{marks.get(index)}</span>}
               </button>
             </li>
           )

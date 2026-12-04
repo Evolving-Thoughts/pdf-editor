@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react'
+import { Fragment, useId, useRef } from 'react'
 import type { SourceRun } from '../core/sourceText/sourceTypes'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
 import type { SearchFragment } from '../core/search'
@@ -113,7 +113,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     })}
     {order.map(first => {
       const id = first.run.selection?.groupId
-      if (!id) return hit(first, true)
+      if (!id) return <Fragment key={first.run.id}>{hit(first, true)}<span className="source-tag" aria-hidden="true" style={{ left: percent(first.x), top: percent(first.y, 'y') }}>Nur diese Textstelle änderbar</span></Fragment>
       if (id === editing || drafted.has(id)) return null
       const members = groups.get(id)!
       const x = Math.min(...members.map(b => b.x)), y = Math.min(...members.map(b => b.y))
@@ -121,6 +121,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
       return <div key={id} className="source-block" data-block-id={id}>
         <div className="source-block-outline" aria-hidden="true" style={{ left: percent(x), top: percent(y, 'y'), width: percent(width), height: percent(height, 'y') }} />
         {members.map((b, i) => hit(b, i === 0))}
+        <span className="source-tag" aria-hidden="true" style={{ left: percent(x), top: percent(y, 'y') }}>{members[0].run.paragraph!.lineCount > 1 ? 'Absatz · anklicken und tippen' : 'Zeile · anklicken und tippen'}</span>
       </div>
     })}
   </div>
