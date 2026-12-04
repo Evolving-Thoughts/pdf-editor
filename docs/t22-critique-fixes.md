@@ -41,6 +41,7 @@ Wie T21: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 - Griff an der Seitenkante zum Abheben (zusätzlich zum Schalter im Panel).
 - Abheben und Wieder-Auflegen als ein Bewegungsmoment mit den Tokens aus `DESIGN.md`; Panel ein-/ausklappen animiert; reduzierte Bewegung = kürzer und nur Deckkraft, nicht aus.
 - Panel-Fuß ohne dauerhafte Wiederholung des Export-Satzes; bei 768 px neu einpassen, wenn das Folien-Panel öffnet.
+- Umgesetzt (T22.4): Folienblatt über bearbeiteten Seiten (Kante `--foil-sheet-edge` ≥ 3:1, Ton `--on-page-foil-tone`, umgeschlagene Ecke) mit der Ecke als Knopf `.foil-grip` („Folie abheben“ / „Folie wieder auflegen“, derselbe `LiftState` wie der Schalter). Abheben: Blatt, Griff und Bearbeitungen gleiten um `--foil-lift` (neu), das Blatt wird blass und wirft `--shadow-pop`. Panel gleitet in der Breite (`--foil-panel-w`), Handy-Sheet fährt hoch. Export-Satz nur noch im leeren Zustand. Öffnen auf schmalen Desktops passt die Seite ein (wenn sie passte oder ≤ 100 % hatte) und hält die Lesestelle; Schließen gibt den Zoom zurück. `.pages` oben 24 px Luft für das gehobene Blatt.
 
 ### T22.5 Unterschrift mit Fläche und Speicher (neu)
 - Zustand vorher festlegen (keine / wird gezeichnet / gespeichert / wird gesetzt; Speicherfehler).

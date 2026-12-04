@@ -19,6 +19,9 @@ export async function openFoil(page) {
   return page.locator('#foil-panel')
 }
 export const liftSwitch = page => page.getByRole('switch', { name: 'Folie abheben' })
+/** The folded corner at a page with edits (T22.4): „Folie abheben“, while lifted „Folie wieder auflegen“. */
+export const foilGrip = (page, index = 0, lifted = false) =>
+  page.locator('.pages .page-slot').nth(index).getByRole('button', { name: lifted ? 'Folie wieder auflegen' : 'Folie abheben', exact: true })
 
 /* T21.2 bar: tools, menus and zoom by their current names, so a rename lands here once. */
 export const topBar = page => page.locator('header.toolbar')

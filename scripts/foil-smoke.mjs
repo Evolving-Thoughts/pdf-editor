@@ -1,15 +1,16 @@
 // „Auf der Folie“ (T21.6): list and jump, „Folie abheben“ with locks, Esc, the foil edge and the export summary.
+// T22.4: the grip at the page lifts and lays back in step with the switch; at 768 px the opened panel leaves the page whole.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/foil-smoke.mjs
 import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
-import { chooseTool, clickExport, collectErrors, exportDialog, launchBrowser, liftSwitch, openFoil, pageReady, pdfInput, returnToSelection, topBar } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, exportDialog, foilGrip, launchBrowser, liftSwitch, openFoil, pageReady, pdfInput, returnToSelection, topBar } from './browser-helper.mjs'
 
 const browser = await launchBrowser()
 const p = await browser.newPage({ viewport: { width: 1440, height: 900 } }), errors = []
 collectErrors(p, errors)
 const page = index => p.locator('.pages .page').nth(index)
 try {
-  const doc = await PDFDocument.create(); doc.addPage([600, 800]); doc.addPage([600, 800])
+  const doc = await PDFDocument.create(); for (let i = 0; i < 4; i++) doc.addPage([600, 800])
   await p.goto(process.env.SMOKE_URL ?? 'http://localhost:5199')
   await p.evaluate(() => localStorage.removeItem('pdf-editor.foilPanel'))
   await pdfInput(p).setInputFiles({ name: 'folie.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) })
@@ -19,6 +20,7 @@ try {
   const panel = p.locator('#foil-panel')
   await panel.waitFor()
   assert.match(await panel.locator('.foil-empty').innerText(), /^Noch nichts auf der Folie/)
+  assert.equal(await p.locator('.pages .foil-grip').count(), 0, 'No grip while nothing lies on the foil')
 
   await chooseTool(p, 'Ausfüllen')
   await page(0).click({ position: { x: 100, y: 120 } })
@@ -34,6 +36,8 @@ try {
   assert.deepEqual(await panel.locator('.foil-title').allInnerTexts(), ['Textfeld „Max Mustermann“', 'Kommentar „Kaution prüfen“'])
   assert.equal(await page(0).getAttribute('data-foil'), 'true', 'Edited page carries the foil edge')
   assert.equal(await page(1).getAttribute('data-foil'), 'true')
+  assert.equal(await page(2).getAttribute('data-foil'), null, 'A page without edits has no foil sheet')
+  assert.equal(await p.locator('.pages .foil-grip').count(), 2, 'Only pages with edits carry the grip')
 
   // The jump selects the textbox and brings it into view.
   await p.locator('.pages').evaluate(el => { el.scrollTop = el.scrollHeight })
@@ -63,6 +67,23 @@ try {
   await p.waitForFunction(() => getComputedStyle(document.querySelector('.textbox')).visibility === 'visible')
   assert.notEqual(await tool.getAttribute('aria-disabled'), 'true')
 
+  // The folded corner at the page lifts and lays back; it and the switch show one state.
+  const grip = foilGrip(p, 0)
+  const hit = await grip.boundingBox()
+  assert.ok(hit.width >= 44 && hit.height >= 44, `The grip is a 44 px target ${JSON.stringify(hit)}`)
+  await grip.click()
+  assert.equal(await lift.getAttribute('aria-checked'), 'true', 'The grip lifts the foil like the switch')
+  await p.locator('.lift-banner').waitFor()
+  await foilGrip(p, 1, true).waitFor()
+  await foilGrip(p, 0, true).click()
+  assert.equal(await lift.getAttribute('aria-checked'), 'false', 'The grip lays the foil back')
+  await p.locator('.lift-banner').waitFor({ state: 'detached' })
+  await lift.click()
+  await foilGrip(p, 0, true).waitFor()
+  await lift.click()
+  await foilGrip(p, 0).waitFor()
+  await p.waitForFunction(() => getComputedStyle(document.querySelector('.textbox')).visibility === 'visible')
+
   // Removing from the list is one undo step.
   await panel.getByRole('button', { name: 'Kommentar 1 löschen' }).click()
   assert.equal(await p.locator('.comment-pin').count(), 0)
@@ -79,6 +100,24 @@ try {
   const dialog = exportDialog(p)
   assert.equal(await dialog.locator('.export-summary').innerText(), 'Im Export: 1 Textfeld · 1 Kommentar')
   await dialog.getByRole('button', { name: /^folie\.pdf herunterladen$/ }).waitFor()
+  await p.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+
+  // At 768 px the opened panel fits the page into the room left and keeps the reading place.
+  await p.getByRole('button', { name: 'Auf der Folie einklappen' }).click()
+  await p.setViewportSize({ width: 768, height: 900 })
+  await p.waitForFunction(() => document.querySelector('.editor-body > .foil-panel[data-collapsed]')?.getBoundingClientRect().right === 768)
+  await p.locator('.pages').evaluate(el => { el.scrollTop += el.querySelectorAll('.page')[1].getBoundingClientRect().top - el.getBoundingClientRect().top - 24 })
+  await openFoil(p)
+  await p.waitForFunction(() => { const panel = document.querySelector('#foil-panel'); return panel.getBoundingClientRect().width > 200 && !panel.getAnimations({ subtree: true }).length })
+  const geometry = await p.evaluate(() => {
+    const pages = document.querySelector('.pages'), view = pages.getBoundingClientRect()
+    return { panel: document.querySelector('#foil-panel').getBoundingClientRect().left, page: document.querySelectorAll('.pages .page')[1].getBoundingClientRect(),
+      top: view.top, scroll: pages.scrollWidth - pages.clientWidth }
+  })
+  assert.ok(geometry.page.right <= geometry.panel, `The open panel leaves the page whole ${JSON.stringify(geometry)}`)
+  assert.ok(geometry.scroll <= 0, 'No sideways scrolling after opening the panel')
+  assert.ok(Math.abs(geometry.page.top - geometry.top - 24) <= 2, `The reading place stays ${JSON.stringify(geometry)}`)
   assert.deepEqual(errors, [])
   console.log('Foil smoke passed')
 } finally {

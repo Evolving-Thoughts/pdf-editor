@@ -88,7 +88,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
         <i className="foil-switch" aria-hidden="true" />
       </button>}
       {items.length === 0
-        ? <p className="foil-empty">Noch nichts auf der Folie. Was du ausfüllst, unterschreibst oder kommentierst, erscheint hier.</p>
+        ? <p className="foil-empty">Noch nichts auf der Folie. Was du ausfüllst, unterschreibst oder kommentierst, erscheint hier und wird erst beim Export fest in eine neue PDF geschrieben.</p>
         : pending.length > 0
           ? <div className="foil-groups">
             <h3 className="foil-group" data-group="open">Offen · nicht im Export</h3>
@@ -96,7 +96,18 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
             {done.length > 0 && <><h3 className="foil-group">Im Export</h3>{list(done)}</>}
           </div>
           : list(items)}
-      <p className="foil-foot"><Icon name="info" size={18} />Beim Export werden diese Änderungen fest in eine neue PDF geschrieben.</p>
     </aside>
+  )
+}
+
+/** The folded corner of the foil over a page with edits: lifts the whole foil, or lays it back (the same state as the switch). */
+export function FoilGrip({ lifted, onLift }: { lifted: boolean; onLift: () => void }) {
+  return (
+    <div className="foil-grip-anchor">
+      <button type="button" className="foil-grip" data-lifted={lifted || undefined} onClick={onLift}>
+        <svg className="foil-grip-ear" viewBox="0 0 16 16" aria-hidden="true"><path d="M.5 .5 15.5 15.5H.5Z" /></svg>
+        <span className="foil-grip-label">{lifted ? 'Folie wieder auflegen' : 'Folie abheben'}</span>
+      </button>
+    </div>
   )
 }

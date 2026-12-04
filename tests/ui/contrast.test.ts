@@ -44,6 +44,7 @@ const pairs: [fg: string, bg: string, min: number][] = [
   ['on', 'shell', 4.5], ['on', 'shell2', 4.5], ['on', 'shell3', 4.5], ['on2', 'shell', 4.5], ['on2', 'shell2', 4.5],
   ['focus', 'paper', 3], ['focus', 'surf', 3], ['focus', 'canvas', 3], ['focus-on-shell', 'shell', 3], ['focus-on-shell', 'shell2', 3],
   ['acc', 'paper', 3],
+  ['foil-sheet-edge', 'canvas', 3], ['foil-sheet-edge', 'ground', 3],
 ]
 
 for (const [scheme, tokens] of [['light', light], ['dark', dark]] as const) {

@@ -36,6 +36,8 @@
   --select-strong: #7fd3d4;
   --focus: var(--acc);
   --focus-on-shell: #7fd3d4;
+  /* The foil sheet over a page with edits: its edge on the workspace (≥ 3:1 against --canvas) */
+  --foil-sheet-edge: var(--acc);
 
   /* Redaction: pending = petrol cross-hatch, applied = full black; red only for the final step and errors */
   --redact-pending-line: rgba(11, 111, 113, .55);
@@ -54,6 +56,8 @@
   --on-page-edge: rgba(15, 139, 141, .5);
   /* The foil's fine edge around each edit: editor only, never exported */
   --on-page-foil-edge: rgba(15, 139, 141, .3);
+  /* The foil sheet's light tone over a page with edits: editor only, never exported */
+  --on-page-foil-tone: rgba(15, 139, 141, .045);
   --on-page-tint: rgba(15, 139, 141, .07);
   --on-page-wash: #e1f2f2;
   --on-page-select: rgba(15, 139, 141, .28);
@@ -102,6 +106,8 @@
   --dur-short: .12s;
   --dur: .22s;
   --dur-long: .45s;
+  /* How far the lifted foil travels: a little right and up, like a sheet taken by its corner */
+  --foil-lift: 12px -16px;
 
   /* Older names, kept as aliases so existing rules follow the palette */
   --text: var(--ink2);
@@ -153,6 +159,11 @@
     --shadow-dialog: 0 2px 6px rgba(0, 0, 0, .4), 0 30px 70px -24px rgba(0, 0, 0, .8);
     --scrim: rgba(3, 12, 14, .6);
   }
+}
+
+/* Phones have no room beside the page: the foil only rises. */
+@media (max-width: 640px) {
+  :root { --foil-lift: 0 -16px; }
 }
 
 /* Less and gentler movement; colour and opacity feedback stay. */

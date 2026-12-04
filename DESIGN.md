@@ -187,7 +187,10 @@ Kühle, leicht grünstichige Neutraltöne mit einem einzigen Akzent (Folien-Tür
 - **Tinte** (`--ink` #13252b Text und Überschriften, `--ink2` #3d5157 Fließtext und Icons, `--mut` #55686d Nebeninfo).
 
 ### Auf der Seite
-Markierungen über dem weißen PDF-Papier haben eigene `--on-page-*`-Tokens, die im dunklen Schema gleich bleiben (z. B. `--on-page-foil-edge` rgba(15,139,141,.3), `--on-page-found` / `--on-page-found-current` für Suchtreffer, `--pin` #0b6f71 für Kommentar-Pins, `--on-page-redact-pending` für das Kreuzmuster).
+Markierungen über dem weißen PDF-Papier haben eigene `--on-page-*`-Tokens, die im dunklen Schema gleich bleiben (z. B. `--on-page-foil-edge` rgba(15,139,141,.3), `--on-page-foil-tone` rgba(15,139,141,.045) für den leichten Folienton über bearbeiteten Seiten, `--on-page-found` / `--on-page-found-current` für Suchtreffer, `--pin` #0b6f71 für Kommentar-Pins, `--on-page-redact-pending` für das Kreuzmuster).
+
+### Folie über der Seite
+Seiten mit Einträgen auf der Folie tragen ein Folienblatt (`.page[data-foil]::before`, 6 px größer als die Seite): Kante `--foil-sheet-edge` (= `--acc`, auf `--canvas` und `--ground` mindestens 3:1 in beiden Schemata, im Kontrast-Test), darüber der Folienton, oben rechts eine umgeschlagene Ecke (Maske plus Lasche `.foil-grip`). Einzelne Bearbeitungen behalten die feine Kante. Alles nur im Editor, nie im Export.
 
 ### Dunkles Schema
 Folgt `prefers-color-scheme: dark` und überschreibt nur Tokens (z. B. `--ground` #0b171a, `--paper` #1a2c31, `--ink` #e4eff0, `--acc` #2bb3b5, `--acc-ink` #79d4d5, `--red` #fb7c73, `--warn` #f0b44c). Alle Text-/Flächenpaare sind in `tests/ui/contrast.test.ts` für beide Schemata geprüft (4,5:1 Text, 3:1 UI).
@@ -274,8 +277,10 @@ Weich, aber nicht verspielt: `--radius-xs` 4 px (kbd, kleine Marken), `--radius-
 
 ### Panel „Auf der Folie“ (Signature)
 - Liste aller Bearbeitungen (Textfeld, Unterschrift oder Zeichnung, Kommentar, Form, Bild, Originaltext geändert, Schwärzung vorgemerkt) mit Seite, Sprung und Entfernen; Kopf mit Zähler.
-- Karte „Folie abheben – Original ansehen“ (Schalter): reine Ansicht, Bearbeitungen gleiten mit der Folie weg (`translate 12px −16px`, `--dur-long`), Banner „Du siehst das Original. Bearbeiten ist aus.“ mit „Folie wieder auflegen“, Esc legt auf.
-- Fuß: „Beim Export werden diese Änderungen fest in eine neue PDF geschrieben.“
+- Karte „Folie abheben – Original ansehen“ (Schalter): reine Ansicht, Bearbeitungen gleiten mit der Folie weg (`--foil-lift`, `--dur-long`), Banner „Du siehst das Original. Bearbeiten ist aus.“ mit „Folie wieder auflegen“, Esc legt auf.
+- Griff an der Seite (Signature-Moment): die umgeschlagene Ecke des Folienblatts ist ein echter Knopf (44 × 44 px Trefferfläche, Name „Folie abheben“ bzw. „Folie wieder auflegen“, Etikett bei Hover/Fokus). Er schaltet denselben Zustand wie der Schalter (eine Wahrheit, `LiftState`); beim Zeigen hebt sich das Blatt 2 px/3 px an, beim Abheben wandert der Griff mit dem Blatt.
+- Kein dauerhafter Fuß: Der Export-Satz steht nur im leeren Zustand („… erscheint hier und wird erst beim Export fest in eine neue PDF geschrieben.“); mit Einträgen sagen die Gruppen „Offen · nicht im Export“ / „Im Export“ und der Export-Dialog, was in die Datei kommt.
+- Breite über `--foil-panel-w` (296 px, ≤ 1180 px 272 px). Öffnen auf schmalen Desktops (z. B. 768 px) passt die Seite in den verbleibenden Platz ein, wenn sie vorher passte oder höchstens 100 % hatte; die Lesestelle (dieselbe Stelle derselben Seite oben) bleibt. Schließen gibt diesen Zoom zurück, solange er nicht verändert wurde.
 
 ### Dialoge
 - `<dialog>` mit `showModal`, `--paper`, Radius 14 px, `--shadow-dialog`, linksbündig. Ein Kernsatz oben, Details in `<details>` („Was passiert genau?“, „Was wurde geprüft?“).
@@ -299,9 +304,11 @@ Weich, aber nicht verspielt: `--radius-xs` 4 px (kbd, kleine Marken), `--radius-
 - Fußzeile mit Geräte-Icon: „Automatisch gespeichert · 10:42 · nur auf diesem Gerät“, „Details“ klappt den Unverschlüsselt-Hinweis auf. Fehler „Nicht gespeichert – …“ in einer `role=alert`-Region mit „Erneut versuchen“.
 
 ### Bewegung
-- **Tokens:** `--ease` cubic-bezier(.16,1,.3,1) (exponentielles Ausrollen), `--dur-short` .12s (Deckkraft kleiner Hinweise), `--dur` .22s (Farb- und Zustandswechsel, Chevron-Drehung, Banner, Scrim), `--dur-long` .45s (Folie abheben/auflegen, Folie setzt sich auf der Startseite).
+- **Tokens:** `--ease` cubic-bezier(.16,1,.3,1) (exponentielles Ausrollen), `--dur-short` .12s (Deckkraft kleiner Hinweise), `--dur` .22s (Farb- und Zustandswechsel, Chevron-Drehung, Banner, Scrim, Panel ein-/ausklappen), `--dur-long` .45s (Folie abheben/auflegen, Folie setzt sich auf der Startseite). Weg: `--foil-lift` 12px −16px (Handy 0 −16px, dort ist neben der Seite kein Platz).
 - **Reduzierte Bewegung:** `--ease` ease-out, Dauern .08s/.12s/.16s – weniger und sanfter, nicht aus; Farb- und Deckkraft-Rückmeldung bleibt.
-- **Momente:** Startseite – die Folie legt sich einmal auf (`foil-settle`, 12 px von oben); Editor – Folie abheben (Bearbeitungen gleiten 12 px nach rechts, 16 px nach oben und blenden aus, Original blendet ein). Keine Eingangsanimation auf Listen oder Panels.
+- **Momente:** Startseite – die Folie legt sich einmal auf (`foil-settle`, 12 px von oben); Editor – Folie abheben, ein Moment für Schalter, Griff und Esc: das Folienblatt samt Griff gleitet um `--foil-lift`, wird blass (.5) und bekommt `--shadow-pop` (es liegt jetzt über der Seite), die Bearbeitungen gleiten mit und blenden aus, das Original blendet ein; Auflegen ist derselbe Weg zurück.
+- **Panel:** Ein-/Ausklappen gleitet in der Breite (`--dur`), der Inhalt blendet ein; auf dem Handy fährt das Sheet 24 px hoch. Sonst keine Eingangsanimation auf Listen.
+- **Reduziert:** kein Weg (kein Versatz, keine Breitenanimation), nur Deckkraft und Schatten in den kürzeren Dauern.
 
 ### Kürzel
 - Einzeltasten (nicht in Eingaben, nicht bei offenem Dialog/Menü, nicht bei ausgewählter Text-/Symbolbox): T Ausfüllen, U Unterschreiben, K Kommentieren, E Text ändern, R Rechteck, O Ellipse, L Linie, P Pfeil, B Bild einfügen, Y Symbol, A Stempel, M Markieren, D Radierer, S Schwärzen, X Tabelle exportieren, C Text erkennen (OCR). Erneut drücken oder Esc → Auswahl. Strg/⌘+S speichert den Entwurf; Strg+Z/Y/F/C/V wie gewohnt.
@@ -319,7 +326,7 @@ Weich, aber nicht verspielt: `--radius-xs` 4 px (kbd, kleine Marken), `--radius-
 ### Do:
 - **Do** neue Farben nur als Token in `src/ui/tokens.css` anlegen und das dunkle Schema dort mitpflegen; Kontrast in `tests/ui/contrast.test.ts` ergänzen.
 - **Do** genau eine gefüllte Türkis-Hauptaktion pro Bildschirm verwenden (`--acc-btn`).
-- **Do** Bearbeitungen auf der Seite mit der feinen Folienkante (`--on-page-foil-edge`, 1 px) kennzeichnen – nur im Editor, nie im Export.
+- **Do** Bearbeitungen auf der Seite mit der feinen Folienkante (`--on-page-foil-edge`, 1 px) kennzeichnen und bearbeitete Seiten mit dem Folienblatt (`--foil-sheet-edge`, `--on-page-foil-tone`) – nur im Editor, nie im Export.
 - **Do** gesperrte Aktionen mit `aria-disabled` und einem Grund-Satz zeigen (`LockableButton`, `lockReason`), statt sie stumm `disabled` zu setzen.
 - **Do** Dauer und Easing nur aus `--dur-short` / `--dur` / `--dur-long` und `--ease` nehmen.
 - **Do** Trefferflächen ≥ 44 px und UI-Text ≥ 12 px halten.

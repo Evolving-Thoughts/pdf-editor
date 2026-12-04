@@ -35,7 +35,7 @@ import { DocumentSession } from '../core/documentSession'
 import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isStroke, isTextbox, type Textbox } from '../core/model'
 import { documentComments } from '../core/comments'
 import { DEFAULT_TEXT_STYLE, pastedTextbox, type TextStyle } from '../core/textboxes'
-import { FoilPanel } from './FoilPanel'
+import { FoilGrip, FoilPanel } from './FoilPanel'
 import { foilItems, foilSummary, openDraftsNote, type FoilItem } from '../core/foil'
 import { FoilLift, isLifted } from '../core/foilLift'
 import { composePages } from '../core/pdf/pageOperations'
@@ -655,12 +655,47 @@ export default function App() {
   }, [visiblePageIndex])
   useEffect(() => () => cancelAnimationFrame(scrollFrame.current), [])
 
-  const widthZoom = useCallback(() => {
+  /** `narrower`: room the scroller is about to lose (an opening panel). */
+  const widthZoom = useCallback((narrower = 0) => {
     const scroller = scrollerBox()
     if (!scroller || !documentPages?.length) return null
     const padding = parseFloat(getComputedStyle(scroller).paddingLeft) + parseFloat(getComputedStyle(scroller).paddingRight)
-    return fitWidthZoom(scroller.clientWidth - padding, documentPages.map(page => pageSize(page).width))
+    return fitWidthZoom(scroller.clientWidth - padding - narrower, documentPages.map(page => pageSize(page).width))
   }, [documentPages, scrollerBox])
+  /** A zoom that keeps the reading place: the same spot of the same page stays at the top of the view. */
+  const readingPlace = useRef<{ index: number; ratio: number } | null>(null)
+  const zoomKeepingPlace = useCallback((next: number) => {
+    const scroller = scrollerBox(), index = visiblePageIndex(), page = pageElement(index)
+    if (scroller && page) {
+      const view = scroller.getBoundingClientRect(), box = page.getBoundingClientRect()
+      readingPlace.current = { index, ratio: (view.top - box.top) / box.height }
+    }
+    setZoom(next)
+  }, [pageElement, scrollerBox, visiblePageIndex])
+  useLayoutEffect(() => {
+    const place = readingPlace.current
+    readingPlace.current = null
+    const scroller = scrollerBox(), page = place && pageElement(place.index)
+    if (!place || !scroller || !page) return
+    const view = scroller.getBoundingClientRect(), box = page.getBoundingClientRect()
+    scroller.scrollTop += box.top + place.ratio * box.height - view.top
+  }, [zoom, pageElement, scrollerBox])
+  /** Opening the foil panel on a narrow desktop fits the page into the room left, unless it was zoomed in past the width on purpose; closing gives that zoom back. */
+  const panelFit = useRef<{ from: number; to: number } | null>(null)
+  const fitForPanel = useCallback((open: boolean) => {
+    const fitted = panelFit.current
+    panelFit.current = null
+    if (!open) {
+      if (fitted && fitted.to === zoom) zoomKeepingPlace(fitted.from)
+      return
+    }
+    const panel = document.querySelector<HTMLElement>('.editor-body > .foil-panel'), fits = widthZoom()
+    if (!panel?.parentElement || fits === null || (fits < zoom && zoom > 1)) return
+    const next = widthZoom(parseFloat(getComputedStyle(panel.parentElement).getPropertyValue('--foil-panel-w')) - panel.offsetWidth)
+    if (next === null || next >= zoom) return
+    panelFit.current = { from: zoom, to: next }
+    zoomKeepingPlace(next)
+  }, [widthZoom, zoom, zoomKeepingPlace])
   const fitWidth = useCallback(() => {
     const next = widthZoom()
     if (next) setZoom(next)
@@ -784,10 +819,11 @@ export default function App() {
   }, [lift, store])
   const toggleFoil = useCallback((open: boolean) => {
     setFoilChoice({ open, phone: isPhoneLayout() })
+    if (!isPhoneLayout()) fitForPanel(open)
     if (window.innerWidth > PHONE_WIDTH) saveFoilPanel(browserStorage(), open)
     // A phone sheet takes the focus while open and gives it back to its counter.
     else requestAnimationFrame(() => (open ? document.querySelector<HTMLElement>('.foil-panel .foil-collapse') : foilButtonRef.current)?.focus())
-  }, [])
+  }, [fitForPanel])
   const toggleLift = useCallback(() => {
     if (lift.state.kind !== 'laid') { lift.land(); return }
     setSelectedId(null)
@@ -1001,6 +1037,7 @@ export default function App() {
               zoom={zoom}
               keepMounted={overlays.some(overlay => overlay.id === selectedId && overlay.pageId === page.id) || redactions.some(mark => mark.id === selectedId && mark.pageId === page.id)}
             >
+            {foilPages.has(index) && <FoilGrip lifted={lifted} onLift={toggleLift} />}
             <PageView
               pdf={pdf}
               readOnly={lifted}
