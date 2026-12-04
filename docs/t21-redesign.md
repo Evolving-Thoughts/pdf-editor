@@ -119,7 +119,8 @@ Commits auf `claude/t21-redesign-620588`:
 | T21.7 | `86d5d24` | Text ändern: Platz, Auswege, automatische Prüfung |
 | T21.8 | `1d2405c` | Fehlende Zeichen aus derselben Schrift, Ersatzvorschläge |
 | T21.9 | `83d5dde` | Tastatur, Screenreader, offene Fehler, Kontrasttest |
-| T21.9 | Abschluss-Commit | Finish-Review gegen den Direction-Contract, Polish, `DESIGN.md`, neue Critique |
+| T21.9 | `57dcedf` | Finish-Review gegen den Direction-Contract, Polish, `DESIGN.md`, neue Critique |
+| T21.9 | Nachtrag | `focus-smoke` wartet auf das Umschalten auf Handybreite (war gelegentlich hängen geblieben); Folien-Panel merkt sich, in welcher Breite es geöffnet wurde |
 
 **Critique:** alt 23/40 (2026-12-03, drei P1) → neu **27/40** (2026-12-04, `.impeccable/critique/2026-12-04T11-48-59Z__src-ui-app-tsx.md`, Methode dual-agent wie zuvor). Die drei alten P1 sind behoben bzw. weitgehend behoben (Werkzeugwand, gesperrte Knöpfe ohne Grund, Handy). Neu als P1: Objekte auf der Seite entstehen nur per Zeiger; „Text ändern“ bricht Layout und Bildsprache.
 
@@ -150,7 +151,6 @@ Gesammelt aus den Tickets T21.1–T21.9 (je ein Satz, Ticket in Klammern):
 - „Geprüft · passt“ erscheint ohne eigenen Bewegungsmoment; offene Entwürfe leben nur, solange Text ändern offen ist; Wechsel über die Leiste schließt ohne Frage (T21.7).
 - Beim Nachrücken bekommt der verschobene aktive Absatz eine neue Kennung, sein Editor kann während der Neuanalyse kurz neu montieren (T21.9).
 - Fehlende Zeichen: gesucht wird nur in derselben PDF-Quelle und nicht in Form-XObjects; offene Entwürfe auf anderen Seiten zeigen nur den allgemeinen Grund (T21.8).
-- `focus-smoke` hängt gelegentlich (1 von 8 Läufen im Abschluss, erster qa:ci-Lauf rot durch Zeitüberschreitung): nach dem Wechsel auf 390 px öffnet Enter auf dem Folie-Zähler das Sheet manchmal nicht; vermutlich ein Wettlauf mit dem Panel-Reset beim Breitenwechsel – App oder Test prüfen (T21.9).
 - Kein echtes Handy getestet, nur Edge mit emuliertem Viewport und Touch (T21.4).
 - Lint-Warnung „unused eslint-disable“ in `src/ui/useMovableBar.ts` (bestand vor T21).
 - Die Schriftschnitt-Knöpfe zeigen bewusst die Buchstaben B/I/U statt Icons (typografische Konvention, in `DESIGN.md` festgehalten) (T21.9).

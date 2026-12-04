@@ -8,10 +8,10 @@ import { inlineInput } from './source-inline-helper.mjs'
 const browser = await launchBrowser()
 const p = await browser.newPage({ viewport: { width: 1440, height: 900 } }), errors = []
 collectErrors(p, errors)
-const focused = locator => locator.evaluate(el => el === document.activeElement)
+const focused = locator => locator.evaluate(el => el === document.activeElement, undefined, { timeout: 2000 })
 async function expectFocus(locator, message) {
   for (let tries = 0; tries < 20 && !(await focused(locator).catch(() => false)); tries++) await p.waitForTimeout(50)
-  assert.ok(await focused(locator), message)
+  assert.ok(await focused(locator).catch(() => false), message)
 }
 try {
   const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica)
@@ -76,7 +76,8 @@ try {
 
   // Phone: the foil sheet takes the focus and gives it back to its counter.
   await p.setViewportSize({ width: 390, height: 844 })
-  const counter = p.locator('.bar-foil')
+  // Until the browser reports the phone width, the desktop panel is still open: wait for the sheet's closed start.
+  const counter = p.locator('.bar-foil[aria-expanded="false"]')
   await counter.waitFor()
   await counter.focus(); await p.keyboard.press('Enter')
   await expectFocus(p.getByRole('button', { name: 'Auf der Folie einklappen' }), 'the opened sheet takes the focus')

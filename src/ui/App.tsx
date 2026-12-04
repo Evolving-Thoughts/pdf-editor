@@ -35,7 +35,15 @@ import { foilItems, foilSummary, type FoilItem } from '../core/foil'
 import { FoilLift, isLifted } from '../core/foilLift'
 import { composePages } from '../core/pdf/pageOperations'
 import { isSecure } from '../core/pdf/documentOutput'
-import { initialFoilPanel, PHONE_WIDTH, saveFoilPanel } from './foilPanelPreference'
+import { foilPanelOpen, initialFoilPanel, PHONE_WIDTH, saveFoilPanel, type FoilPanelChoice } from './foilPanelPreference'
+
+const phoneQuery = () => window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`)
+const isPhoneLayout = () => phoneQuery().matches
+const subscribePhoneLayout = (change: () => void) => {
+  const query = phoneQuery()
+  query.addEventListener('change', change)
+  return () => query.removeEventListener('change', change)
+}
 import { deleteDraft, DRAFT_SIZE_WARN_BYTES, loadDraft } from '../core/persistence/drafts'
 import { loadPdf } from '../core/pdf/loadPdf'
 import { importImage } from '../core/images/importImage'
@@ -139,15 +147,12 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // The next textbox takes over the settings last chosen in this document.
   const [textStyle, setTextStyle] = useState<TextStyle>(DEFAULT_TEXT_STYLE)
-  const [foilOpen, setFoilOpen] = useState(() => initialFoilPanel(browserStorage(), window.innerWidth))
-  const foilButtonRef = useRef<HTMLButtonElement>(null)
+  const phoneLayout = useSyncExternalStore(subscribePhoneLayout, isPhoneLayout)
+  const [foilChoice, setFoilChoice] = useState<FoilPanelChoice>(() =>
+    ({ open: initialFoilPanel(browserStorage(), window.innerWidth), phone: isPhoneLayout() }))
   // Crossing the phone width starts the panel over: a sheet starts closed, a desktop panel as remembered.
-  useEffect(() => {
-    const phone = window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`)
-    const change = () => setFoilOpen(initialFoilPanel(browserStorage(), window.innerWidth))
-    phone.addEventListener('change', change)
-    return () => phone.removeEventListener('change', change)
-  }, [])
+  const foilOpen = foilPanelOpen(foilChoice, phoneLayout, browserStorage(), window.innerWidth)
+  const foilButtonRef = useRef<HTMLButtonElement>(null)
   /** In-app clipboard for Strg+C / Strg+V of textboxes. */
   const textboxClipboard = useRef<Textbox | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -694,7 +699,7 @@ export default function App() {
     setSelectedId(current => current && (item.target.type === 'redaction' ? item.target.id === current : item.target.type === 'overlay' && item.target.ids.includes(current)) ? null : current)
   }, [lift, store])
   const toggleFoil = useCallback((open: boolean) => {
-    setFoilOpen(open)
+    setFoilChoice({ open, phone: isPhoneLayout() })
     if (window.innerWidth > PHONE_WIDTH) saveFoilPanel(browserStorage(), open)
     // A phone sheet takes the focus while open and gives it back to its counter.
     else requestAnimationFrame(() => (open ? document.querySelector<HTMLElement>('.foil-panel .foil-collapse') : foilButtonRef.current)?.focus())

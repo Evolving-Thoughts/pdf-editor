@@ -27,3 +27,11 @@ export function saveFoilPanel(storage: KeyValueStorage | undefined, open: boolea
     return false
   }
 }
+
+/** Open or closed, together with the layout the choice was made in. */
+export type FoilPanelChoice = { open: boolean; phone: boolean }
+
+/** A choice holds only in its own layout; in the other one the panel starts over. */
+export function foilPanelOpen(choice: FoilPanelChoice, phone: boolean, storage: KeyValueStorage | undefined, width: number): boolean {
+  return choice.phone === phone ? choice.open : initialFoilPanel(storage, width)
+}
