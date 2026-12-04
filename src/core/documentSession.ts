@@ -1,7 +1,8 @@
 // The open document's lifecycle (framework-free, ADR-004): which file is open, which
 // long activity holds it, and whether a running activity still belongs to it.
 import type { EditorStore } from './editorStore'
-import { createId, type EditorState } from './model'
+import type { Command } from './commands'
+import { copyEditorState, createId, type EditorState } from './model'
 import type { DocumentPage } from './pages'
 import { assertFileBudget } from './pdf/documentBudget'
 import { previewDocument, snapshotDocument, type DocumentSnapshot } from './pdf/documentOutput'
@@ -234,6 +235,26 @@ export class DocumentSession {
     return () => {
       cancelled = true
     }
+  }
+
+  /** Applies a page change together with the view that shows it: the old pages stay on screen until the new
+   * ones are ready, and the document never shows a state without its pages. `still` re-checks the moment. */
+  async applyWithView(command: Command, still: () => boolean): Promise<void> {
+    const draft = this.draft
+    if (!draft || !this.original) throw new Error('Es ist kein Dokument geöffnet.')
+    const next = copyEditorState(this.store.state)
+    command.apply(next)
+    const view = await this.load(draft.name, await previewDocument(snapshotDocument(new Uint8Array(this.original), next)))
+    if (!still() || this.draft !== draft) {
+      void view.destroy()
+      throw new Error('Der Stand hat sich geändert. Bitte erneut versuchen.')
+    }
+    const old = this.pdf
+    this.store.dispatch(command)
+    this.pdf = view
+    this.renderedPages = this.store.state.pages
+    void old?.destroy()
+    this.changed()
   }
 
   /** Saving is off while the open draft is deleted, and the view stays. If that fails,

@@ -24,6 +24,8 @@ export interface DocumentPage {
   previewBox?: DocumentPage['box']
   /** Rebuilt solely from masked pixels; the original source remains only in local drafts/history. */
   redacted?: boolean
+  /** Redacted pages only: how many edits became part of the page image. */
+  burned?: number
   /** Source contains native AcroForm fields; preserved on page operations/export. */
   hasForms?: boolean
   /** XFA is not supported by pdf-lib; refuse page edits rather than lose it. */

@@ -1,0 +1,114 @@
+// What applying the pending redactions does to the edits on the affected pages, said before it happens.
+// Framework-free (ADR-004).
+import { COMMENT_PIN_SIZE } from './comments'
+import { foilItems, type Box, type FoilField, type FoilItem, type FoilKind } from './foil'
+import type { Bounds } from './images/geometry'
+import { isComment, type CommentOverlay, type EditorState } from './model'
+import { pageSize, type DocumentPage } from './pages'
+import type { Redaction } from './redactions'
+
+/** The note beside a pin, as the page shows it at 100 %: its widest first line and its height, in page points. */
+const NOTE_GAP = 4, NOTE_MAX_WIDTH = 200, NOTE_HEIGHT = 24
+
+/** Near the right edge the note hangs to the left of its pin. */
+export const commentNoteSide = (x: number, pageWidth: number): 'left' | 'right' => x > pageWidth * .6 ? 'left' : 'right'
+
+const pinBox = (comment: CommentOverlay): Box => ({ x: comment.x, y: comment.y - COMMENT_PIN_SIZE, width: COMMENT_PIN_SIZE, height: COMMENT_PIN_SIZE })
+const noteBox = (comment: CommentOverlay, page: Bounds): Box | null => {
+  if (!comment.note.trim()) return null
+  const x = commentNoteSide(comment.x, page.width) === 'left' ? comment.x - NOTE_GAP - NOTE_MAX_WIDTH : comment.x + COMMENT_PIN_SIZE + NOTE_GAP
+  return { x, y: comment.y - NOTE_HEIGHT, width: NOTE_MAX_WIDTH, height: NOTE_HEIGHT }
+}
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+const touchedAreas = (comment: CommentOverlay, marks: readonly Redaction[], page: Bounds) => {
+  const boxes = [pinBox(comment), noteBox(comment, page)].filter((box): box is Box => !!box)
+  return marks.filter(mark => mark.pageId === comment.pageId && boxes.some(box => overlaps(box, mark)))
+}
+
+/** Whether the comment's pin or its note reaches into an area on its page: then it would tell what was blacked out. */
+export function commentInRedaction(comment: CommentOverlay, marks: readonly Redaction[], page: Bounds): boolean {
+  return touchedAreas(comment, marks, page).length > 0
+}
+
+export interface RedactionImpact {
+  /** The pages that are rebuilt as an image. */
+  pageIds: string[]
+  /** Edits on those pages that become part of the image. */
+  burned: FoilItem[]
+  burnedByPage: Map<string, number>
+  /** Comments on those pages that fall away because they touch an area. */
+  dropped: CommentOverlay[]
+  /** How many areas the dropped comments touch, for „im geschwärzten Bereich“ or „in geschwärzten Bereichen“. */
+  touched: number
+  /** Comments on those pages that stay real comments. */
+  kept: CommentOverlay[]
+}
+
+export function redactionImpact(state: EditorState, fields: readonly FoilField[] = []): RedactionImpact {
+  const marks = state.redactions ?? [], pages = state.pages ?? []
+  const pageIds = pages.filter(page => marks.some(mark => mark.pageId === page.id)).map(page => page.id), affected = new Set(pageIds)
+  const indexes = new Set(pages.flatMap((page, index) => affected.has(page.id) ? [index] : []))
+  const onAffected = state.overlays.filter(overlay => affected.has(overlay.pageId))
+  const burned = foilItems({ ...state, overlays: onAffected.filter(overlay => !isComment(overlay)), redactions: [] }, fields)
+    .filter(item => indexes.has(item.pageIndex))
+  const burnedByPage = new Map<string, number>()
+  for (const item of burned) {
+    const id = pages[item.pageIndex].id
+    burnedByPage.set(id, (burnedByPage.get(id) ?? 0) + 1)
+  }
+  const sizes = new Map(pages.map(page => [page.id, pageSize(page)]))
+  const comments = onAffected.filter(isComment)
+  const touched = new Map(comments.map(comment => [comment, touchedAreas(comment, marks, sizes.get(comment.pageId)!)]))
+  const dropped = comments.filter(comment => touched.get(comment)!.length)
+  return {
+    pageIds, burned, burnedByPage, dropped, kept: comments.filter(comment => !dropped.includes(comment)),
+    touched: new Set(dropped.flatMap(comment => touched.get(comment)!.map(mark => mark.id))).size,
+  }
+}
+
+/** Singular and plural as they read inside „… wird/werden Teil des Bildes“, in the order the foil names them. */
+const BURNED: [FoilKind, string, string][] = [
+  ['field', 'ausgefülltes Feld', 'ausgefüllte Felder'],
+  ['textbox', 'Textfeld', 'Textfelder'],
+  ['signature', 'Unterschrift', 'Unterschriften'],
+  ['ink', 'Unterschrift oder Zeichnung', 'Unterschriften oder Zeichnungen'],
+  ['retext', 'geänderter Originaltext', 'geänderte Originaltexte'],
+  ['symbol', 'Symbol', 'Symbole'],
+  ['shape', 'Form', 'Formen'],
+  ['marker', 'Markierung', 'Markierungen'],
+  ['image', 'Bild', 'Bilder'],
+  ['stamp', 'Stempel', 'Stempel'],
+  ['label', 'Seitenbeschriftung', 'Seitenbeschriftungen'],
+]
+const listed = (parts: string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
+
+/** One whole sentence per consequence, for the confirmation; empty when the pages carry no edits. */
+export function redactionImpactLines(impact: RedactionImpact): string[] {
+  const counts = BURNED.flatMap(([kind, one, many]) => {
+    const count = impact.burned.filter(item => item.kind === kind).length
+    return count ? [{ count, text: `${count} ${count === 1 ? one : many}` }] : []
+  })
+  const lines: string[] = []
+  if (counts.length) {
+    const single = counts.length === 1 && counts[0].count === 1
+    lines.push(single ? `${counts[0].text} wird Teil des Bildes.` : `${listed(counts.map(part => part.text))} werden Teil des Bildes.`)
+  }
+  const dropped = impact.dropped.length, one = impact.touched === 1
+  if (dropped === 1) lines.push(one ? '1 Kommentar im geschwärzten Bereich entfällt.' : '1 Kommentar in geschwärzten Bereichen entfällt.')
+  else if (dropped) lines.push(one ? `${dropped} Kommentare im geschwärzten Bereich entfallen.` : `${dropped} Kommentare in geschwärzten Bereichen entfallen.`)
+  const kept = impact.kept.length
+  if (kept) lines.push(kept === 1 ? '1 Kommentar bleibt als Kommentar erhalten.' : `${kept} Kommentare bleiben als Kommentar erhalten.`)
+  return lines
+}
+
+/** For the export summary: „1 Seite geschwärzt · 2 Ergänzungen ins Seitenbild eingebrannt“; empty without redacted pages. */
+export function redactedPagesSummary(pages: readonly DocumentPage[]): string {
+  const redacted = pages.filter(page => page.redacted)
+  if (!redacted.length) return ''
+  const burned = redacted.reduce((sum, page) => sum + (page.burned ?? 0), 0)
+  return [
+    redacted.length === 1 ? '1 Seite geschwärzt' : `${redacted.length} Seiten geschwärzt`,
+    ...(burned ? [burned === 1 ? '1 Ergänzung ins Seitenbild eingebrannt' : `${burned} Ergänzungen ins Seitenbild eingebrannt`] : []),
+  ].join(' · ')
+}

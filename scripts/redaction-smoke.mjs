@@ -1,6 +1,6 @@
 import { chooseTool, collectErrors, confirmRedaction, launchBrowser, openDrafts, pdfInput, pendingRedactions, redactAllHitsButton, redactHitButton, redactionFill, redactSelectionButton, returnToSelection, saveDraft } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
-import { PDFDocument,StandardFonts } from 'pdf-lib'
+import { PDFDocument,PDFName,StandardFonts } from 'pdf-lib'
 import { mkdirSync,readFileSync,mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -83,6 +83,29 @@ try{
  assert.ok(!searched[0].text.includes(secret)&&!searched[1].text.includes(secret),'The found word is no longer extractable');assert.ok(searched[2].text.includes('NUR-OEFFENTLICH')&&searched[2].vector,'An unmarked page keeps its text')
  const hitPixel=await p.evaluate(async({data,x,y})=>{const {getDocument,GlobalWorkerOptions}=await import('/node_modules/pdfjs-dist/build/pdf.mjs');GlobalWorkerOptions.workerSrc='/node_modules/pdfjs-dist/build/pdf.worker.min.mjs';const task=getDocument({data:new Uint8Array(data)}),doc=await task.promise;try{const page=await doc.getPage(1),v=page.getViewport({scale:1}),canvas=document.createElement('canvas');canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);await page.render({canvas,viewport:v}).promise;const c=canvas.getContext('2d');return [Array.from(c.getImageData(x,y,1,1).data),Array.from(c.getImageData(20,40,1,1).data)]}finally{await task.destroy()}},{data:Array.from(readFileSync(join(out,'search.pdf'))),x:Math.round(40+helv.widthOfTextAtSize(prefix,20)+helv.widthOfTextAtSize(secret,20)/2),y:800-600-7})
  assert.deepEqual(hitPixel[0],[0,0,0,255],'The word lies under an opaque mask');assert.deepEqual(hitPixel[1],[255,255,255,255],'Only the word is masked, not the page')
+ // T23.1: comments outside the areas stay real comments in the export, a comment touching an area falls away; the dialog says both, the export names what was burned in, and the old page stays (pale) while it is rebuilt.
+ {const notes=await PDFDocument.create(),nf=await notes.embedFont(StandardFonts.Helvetica),np=notes.addPage([600,800]);np.drawText('KOMMENTAR-SEITE',{x:40,y:600,size:20,font:nf})
+  await pdfInput(p).setInputFiles({name:'notes.pdf',mimeType:'application/pdf',buffer:Buffer.from(await notes.save())});await p.locator('.bar-file').filter({hasText:'notes.pdf'}).waitFor();await p.locator('.pages .page canvas[data-render-state="ready"]').first().waitFor()
+  const first=p.locator('.pages .page').first();await first.scrollIntoViewIfNeeded()
+  await chooseTool(p,'Ausfüllen');await drag(0,60,420,60,420);await p.locator('.textbox textarea').fill('ERGAENZUNG');await p.locator('.textbox textarea').press('Escape')
+  await chooseTool(p,'Kommentieren');await first.click({position:{x:200,y:220}});await p.getByRole('textbox',{name:'Kommentartext'}).fill('GEHEIM-NOTIZ');await p.getByRole('button',{name:'Fertig',exact:true}).click()
+  await first.click({position:{x:40,y:560}});await p.getByRole('textbox',{name:'Kommentartext'}).fill('BLEIBT-NOTIZ');await p.getByRole('button',{name:'Fertig',exact:true}).click()
+  await p.waitForFunction(()=>document.querySelectorAll('.comment-pin').length===2);await returnToSelection(p)
+  await chooseTool(p,'Schwärzen');await drag(0,30,160,390,310);await p.locator('.redaction-overlay.selected').waitFor()
+  await btn('Schwärzung anwenden …').click();const confirm=p.getByRole('dialog',{name:'Endgültig schwärzen?'});await confirm.waitFor()
+  assert.deepEqual(await confirm.locator('.redaction-impact li').allInnerTexts(),['1 Textfeld wird Teil des Bildes.','1 Kommentar im geschwärzten Bereich entfällt.','1 Kommentar bleibt als Kommentar erhalten.'])
+  assert.match(await confirm.getAttribute('aria-describedby'),/redaction-impact/)
+  await p.evaluate(()=>{window.__rebuild={pale:false,empty:false};const look=()=>{const pages=document.querySelector('.pages[data-rebuilding]');if(pages?.querySelector('.page canvas')&&getComputedStyle(pages.querySelector('.page')).opacity<1)window.__rebuild.pale=true;if(document.body.textContent.includes('Seitenansicht wird aktualisiert'))window.__rebuild.empty=true};window.__rebuildTimer=setInterval(look,25)})
+  await confirmRedaction(p);await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages[data-rebuilding]'))
+  const rebuild=await p.evaluate(()=>{clearInterval(window.__rebuildTimer);return window.__rebuild});assert.deepEqual(rebuild,{pale:true,empty:false},'The old page stays pale while it is rebuilt, never an empty area')
+  await p.waitForFunction(()=>document.querySelectorAll('.comment-pin').length===1);assert.match(await p.locator('.comment-pin').getAttribute('aria-label'),/BLEIBT-NOTIZ/)
+  const event=p.waitForEvent('download');await btn('Exportieren').click();const summary=p.locator('.export-summary');await summary.waitFor()
+  assert.equal(await summary.innerText(),'Im Export: 1 Seite geschwärzt · 1 Ergänzung ins Seitenbild eingebrannt · 1 Kommentar')
+  await confirmDefaultExport(p);await (await event).saveAs(join(out,'notes.pdf'))
+  const exportedNotes=await PDFDocument.load(readFileSync(join(out,'notes.pdf'))),annots=exportedNotes.getPage(0).node.Annots()?.asArray().map(ref=>exportedNotes.context.lookup(ref))??[]
+  const texts=annots.filter(a=>a.get(PDFName.of('Subtype'))?.toString()==='/Text').map(a=>a.lookup(PDFName.of('Contents')).decodeText())
+  assert.deepEqual(texts,['BLEIBT-NOTIZ'],'Only the comment outside the area is exported, as a text annotation')
+  assert.ok(!(await parsed(new Uint8Array(readFileSync(join(out,'notes.pdf')))))[0].text.includes('GEHEIM'),'Nothing of the dropped note is in the page')}
  assert.equal((await PDFDocument.load(bytes)).getForm().getTextField('Private').getText(),'SECRET-FIELD');assert.deepEqual(errors,[])
- console.log('PASS real black/white 300-dpi redaction; selection and „Alle Treffer schwärzen“ as pending, undoable areas (textbox hit left out) with masked, non-extractable export; lock hint leaves the solving buttons free; short confirmation with focus on Abbrechen; all four corner grips + moving; pending/export blocking + draft reload; confirmation/cancel; native fields and pre-existing overlay text removed from affected output; unaffected page remains vector + native; undo/redo; durable applied draft; normal replacement textbox + selectable exported text; desktop/mobile viewport; source immutable; no page errors.')
+ console.log('PASS comments outside the areas stay as annotations, touching ones fall away, dialog and export name it, old page stays pale while rebuilt; real black/white 300-dpi redaction; selection and „Alle Treffer schwärzen“ as pending, undoable areas (textbox hit left out) with masked, non-extractable export; lock hint leaves the solving buttons free; short confirmation with focus on Abbrechen; all four corner grips + moving; pending/export blocking + draft reload; confirmation/cancel; native fields and pre-existing overlay text removed from affected output; unaffected page remains vector + native; undo/redo; durable applied draft; normal replacement textbox + selectable exported text; desktop/mobile viewport; source immutable; no page errors.')
 }finally{await browser.close()}

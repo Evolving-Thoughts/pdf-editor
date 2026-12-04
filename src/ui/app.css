@@ -1305,6 +1305,10 @@
 .redaction-grip.nw{left:-22px;top:-22px;cursor:nwse-resize}.redaction-grip.ne{right:-22px;top:-22px;cursor:nesw-resize}.redaction-grip.sw{left:-22px;bottom:-22px;cursor:nesw-resize}.redaction-grip.se{right:-22px;bottom:-22px;cursor:nwse-resize}
 .page.redact-tool .textbox,.page.redact-tool .textbox *,.page.redact-tool .image-overlay,.page.redact-tool .image-overlay *,.page.redact-tool .shape-overlay,.page.redact-tool .shape-overlay *{pointer-events:none!important}
 .redaction-notice{font-size:12px;padding:6px 12px;margin:0;background:var(--accent-bg);flex-shrink:0}
+/* T23.1: while the pages are rebuilt as an image, the old ones stay in place, pale, instead of an empty area. */
+.pages[data-rebuilding]{cursor:progress}
+.pages[data-rebuilding] .page{opacity:.45;transition:opacity var(--dur) var(--ease)}
+.redaction-confirm .redaction-impact{margin:10px 0 0;gap:2px;font-size:14px;color:var(--ink)}
 /* T22.2: the warning moved from a strip over the page into the confirmation and the export dialog. */
 .export-confidential{display:flex;gap:8px;margin:10px 0 0;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink);font-size:13.5px;line-height:1.45}
 .export-confidential .icon{flex:none;margin-top:1px;color:var(--warn)}

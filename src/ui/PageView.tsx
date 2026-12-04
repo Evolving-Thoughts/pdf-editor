@@ -194,6 +194,8 @@ export function PageView({
 
   const onPagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (readOnly) return
+    // Popovers (e.g. a comment's „Fertig“) are portals: their presses reach this handler through React, not through the page.
+    if (!event.currentTarget.contains(event.target as Node)) return
     if (!event.isPrimary || event.button !== 0 || gestureRef.current) return
     if ((event.target as HTMLElement).closest('.textbox, .image-overlay, .shape-overlay, .native-widget, .redaction-overlay, .comment-pin, .selection-redact')) return
     if (tool === 'select') {

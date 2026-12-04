@@ -23,6 +23,7 @@ import { SearchWindow } from './SearchWindow'
 import type { SearchHit } from '../core/search'
 import { applyRedactionResult,replaceRedactions,type Redaction } from '../core/redactions'
 import { prepareRedaction } from '../core/pdf/redactDocument'
+import { redactedPagesSummary, redactionImpact, redactionImpactLines } from '../core/redactionImpact'
 import { redactionMarks, selectionPolygons, type RedactionTarget } from '../core/textRedaction'
 import { selectedTextParts } from './textSelection'
 import { RedactionBar } from './RedactionBar'
@@ -254,6 +255,8 @@ export default function App() {
   const foil = useMemo(() => foilItems({ overlays, pages: documentPages, redactions: marks, formValues }, fields),
     [overlays, documentPages, marks, formValues, fields])
   const foilPages = useMemo(() => new Set(foil.map(item => item.pageIndex)), [foil])
+  const redactionLines = useMemo(() => marks?.length ? redactionImpactLines(redactionImpact({ overlays, pages: documentPages, redactions: marks, formValues }, fields)) : [],
+    [overlays, documentPages, marks, formValues, fields])
   const sourceDraftPages = useMemo(() => new Map(sourceDrafts.map(item => [item.pageIndex, 'offen'])), [sourceDrafts])
   const shapePage = selectedShape ? documentPages?.find(page => page.id === selectedShape.pageId) : undefined
 
@@ -925,7 +928,9 @@ export default function App() {
     try {
       const prepared=await prepareRedaction(new Uint8Array(draft.bytes),store.state)
       if(!task.sameState())throw new Error('Der Stand hat sich geändert. Schwärzung bitte erneut prüfen und anwenden.')
-      store.dispatch(applyRedactionResult(store.state,prepared.source,prepared.replacements,prepared.newText))
+      // The old pages stay on screen, pale, until the rebuilt ones are ready; state and view change in one step.
+      const { burnedByPage } = redactionImpact(store.state, fields)
+      await session.applyWithView(applyRedactionResult(store.state,prepared.source,prepared.replacements,prepared.newText,burnedByPage),task.sameState)
       setSelectedId(prepared.newText[0]?.id??null);setTool(prepared.newText.length?'text':'select')
     } catch(problem) {if(session.draft===draft)setError(problem instanceof Error?problem.message:'Die Schwärzung konnte nicht angewendet werden. Der Stand bleibt unverändert.')}
     finally {task.finish()}
@@ -1054,7 +1059,7 @@ export default function App() {
           />
         </>}
       />
-      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));setSelectedId(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));setSelectedId(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy}/>}
+      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));setSelectedId(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));setSelectedId(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} impact={redactionLines}/>}
       {redactionBusy&&<p role="status" className="redaction-notice">Seiten werden sicher als Bild neu aufgebaut …</p>}
       {pdf && error && (
         <p role="alert" className="error">
@@ -1115,7 +1120,7 @@ export default function App() {
             {lift.state.kind === 'lifted' && lift.state.problem && <small>{lift.state.problem}</small>}</span>
           <button type="button" onClick={() => lift.land()}>Folie wieder auflegen</button>
         </div>}
-        <div className="pages" onScroll={onPagesScroll}>
+        <div className="pages" onScroll={onPagesScroll} data-rebuilding={redactionBusy || undefined} aria-busy={redactionBusy || undefined}>
         {pdf && !pageBusy &&
           (documentPages ?? Array.from({length:pdf.pageCount},(_,index)=>({id:String(index)}))).map((page,index) => (
             <VirtualPage
@@ -1209,7 +1214,7 @@ export default function App() {
         event.preventDefault()
         if (foilOpen && window.innerWidth <= PHONE_WIDTH) toggleFoil(false)
       }} />}
-      {exportDialogOpen && <ExportDialog fileName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} summary={foilSummary(foil)} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
+      {exportDialogOpen && <ExportDialog fileName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}

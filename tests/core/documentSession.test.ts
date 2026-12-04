@@ -135,6 +135,28 @@ test('an abandoned page rebuild does not reach the viewer', async () => {
   expect(session.pagesStale).toBe(true)
 })
 
+test('a change applied with its view keeps the old pages on screen until the new view is ready, then swaps both at once', async () => {
+  await session.openFile(await file('a.pdf'), ports())
+  const [first, second] = store.state.pages!, shown = session.pdf, version = store.getVersion()
+  const applying = session.applyWithView(movePage(store.state, second.id, 0), () => true)
+  expect(store.getVersion()).toBe(version)
+  expect(session.pdf).toBe(shown)
+  await applying
+  expect(store.state.pages!.map(page => page.id)).toEqual([second.id, first.id])
+  expect(session.pdf).not.toBe(shown)
+  expect(session.pagesStale).toBe(false)
+  expect(handles[0].destroy).toHaveBeenCalledOnce()
+})
+
+test('a change whose moment passed while its view was built is not applied', async () => {
+  await session.openFile(await file('a.pdf'), ports())
+  const shown = session.pdf, pages = store.state.pages
+  await expect(session.applyWithView(movePage(store.state, pages![1].id, 0), () => false)).rejects.toThrow(/geändert/)
+  expect(store.state.pages).toBe(pages)
+  expect(session.pdf).toBe(shown)
+  expect(handles[1].destroy).toHaveBeenCalledOnce()
+})
+
 test('a failed delete keeps the same draft and saves it again', async () => {
   await session.openFile(await file('a.pdf'), ports())
   const running = session.watch(), draft = session.draft

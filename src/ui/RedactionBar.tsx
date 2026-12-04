@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { Redaction } from '../core/redactions'
 import { Icon } from './Icon'
 import { KEEP_CLEAR } from './useLockHint'
-interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: string | null; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean }
+interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: string | null; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean
+  /** What happens to the edits on the affected pages, one whole sentence each (redactionImpactLines). */
+  impact?: string[] }
 /** The buttons that resolve a pending redaction; a lock hint elsewhere never covers them. */
 const solves = { [KEEP_CLEAR]: '' }
-export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear, onApply, busy }: Props) {
+export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear, onApply, busy, impact = [] }: Props) {
   const [confirm, setConfirm] = useState(false), dialog = useRef<HTMLDialogElement>(null), cancel = useRef<HTMLButtonElement>(null), count = new Set(marks.map(m => m.pageId)).size
   useEffect(() => {
     const element = dialog.current
@@ -25,14 +27,16 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
     <button {...solves} disabled={busy || !marks.length} onClick={onClear}>Vormerkungen verwerfen</button>
     <button {...solves} className="redaction-primary" disabled={busy || !marks.length} onClick={() => setConfirm(true)}>Schwärzung anwenden …</button>
     {/* Short for frequent use: the core sentence, the warning and the red button at once; the rest on request. Focus starts on „Abbrechen“. */}
-    <dialog ref={dialog} className="redaction-confirm" aria-labelledby="redaction-title" aria-describedby="redaction-core" onCancel={() => setConfirm(false)} onClose={() => setConfirm(false)}>
+    <dialog ref={dialog} className="redaction-confirm" aria-labelledby="redaction-title" aria-describedby={impact.length ? 'redaction-core redaction-impact' : 'redaction-core'} onCancel={() => setConfirm(false)} onClose={() => setConfirm(false)}>
       <h2 id="redaction-title">Endgültig schwärzen?</h2>
       <p id="redaction-core" className="redaction-core">{pages} als Bild neu aufgebaut. Was unter den Bereichen steht, ist danach im Export-PDF endgültig weg.</p>
+      {impact.length > 0 && <ul id="redaction-impact" className="redaction-impact">{impact.map(line => <li key={line}>{line}</li>)}</ul>}
       <p className="redaction-warning"><Icon name="warning" size={18} /><span><strong>Originaldatei und lokale Entwürfe enthalten weiter die vertraulichen Inhalte.</strong> Gib nur das geprüfte Export-PDF weiter.</span></p>
       <details>
         <summary>Was passiert genau?<Icon name="chevron-down" size={16} /></summary>
         <ul>
           <li>Die <strong>ganzen betroffenen Seiten</strong> werden als Bild mit 300 dpi gespeichert, auch Textboxen, Bilder und Formularfelder darauf. Ihr Text ist dort danach nicht mehr markier- oder durchsuchbar, Ergänzungen und Felder sind nicht mehr einzeln bearbeitbar.</li>
+          <li>Kommentare bleiben echte Kommentare. Liegt ihr Pin oder ihre Notiz in einem geschwärzten Bereich, entfallen sie, damit nichts vom Geschwärzten durchsickert.</li>
           <li>Alle anderen Seiten bleiben unverändert, ihr Text bleibt durchsuchbar.</li>
           <li>Geschwärzt wird nur, was vorgemerkt ist. Prüfe, ob dieselben Angaben noch an anderen Stellen im Dokument stehen, zum Beispiel mit der Suche.</li>
           <li>Auf weißen Bereichen entstehen anschließend leere Textboxen für Ersatztext. Sie bleiben echter Text; Schrift und Position sind nur eine Näherung und lassen sich anpassen.</li>

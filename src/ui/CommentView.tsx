@@ -4,6 +4,7 @@ import { COMMENT_PIN_SIZE, moveComment } from '../core/comments'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import type { CommentOverlay } from '../core/model'
+import { commentNoteSide } from '../core/redactionImpact'
 import type { GestureStep } from '../core/overlayGesture'
 import { FloatingBar } from './FloatingBar'
 import { Icon } from './Icon'
@@ -104,7 +105,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
         onFocus={() => onSelect(comment.id)}
       >
         {number}
-        {!selected && preview && <span className="comment-preview" aria-hidden="true" data-side={position.x > pageSize.width * .6 ? 'left' : undefined} style={{ fontSize: Math.max(12, 11 * zoom) }}>{preview}</span>}
+        {!selected && preview && <span className="comment-preview" aria-hidden="true" data-side={commentNoteSide(position.x, pageSize.width) === 'left' ? 'left' : undefined} style={{ fontSize: Math.max(12, 11 * zoom) }}>{preview}</span>}
       </button>
       {selected && (
         <FloatingBar anchor={pinRef} barRef={barRef} className="comment-popover" label={`Kommentar ${number}`}>
