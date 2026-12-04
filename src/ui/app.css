@@ -86,7 +86,7 @@
 .zoom-label { min-width: 46px; text-align: center; font-weight: 500; }
 .toolbar .bar-fit { position: relative; margin-left: var(--space-1); padding: 0 9px; font-size: 13px; }
 .toolbar .bar-fit::before { content: ''; position: absolute; inset: 7px 0; border: 1px solid color-mix(in srgb, var(--on2) 40%, transparent); border-radius: 7px; pointer-events: none; }
-.toolbar .export-button {
+:is(.toolbar, .app-footer) .export-button {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -105,8 +105,9 @@
   cursor: pointer;
   transition: background-color var(--dur) var(--ease);
 }
-.toolbar .export-button:hover:not(:disabled, [aria-disabled="true"]) { background: var(--acc-btn-hover); }
-.toolbar button:is(:disabled, [aria-disabled="true"]) { opacity: .42; cursor: default; }
+:is(.toolbar, .app-footer) .export-button:hover:not(:disabled, [aria-disabled="true"]) { background: var(--acc-btn-hover); }
+.toolbar button:is(:disabled, [aria-disabled="true"]), .app-footer .export-button[aria-disabled="true"] { opacity: .42; cursor: default; }
+.app-footer .export-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* Hint at a control that cannot act right now (T21.3): pressed anyway, it says why. */
 .lock-hint {
@@ -504,7 +505,7 @@
   .toolbar .bar-file { max-width: 200px; }
   .toolbar { gap: 6px; }
   .toolbar .bar-task { padding: 0 9px; }
-  .toolbar .export-button .icon { display: none; }
+  :is(.toolbar, .app-footer) .export-button .icon { display: none; }
   .toolbar :is(.symbol-picker, .stamp-picker) .bar-chevron { display: none; }
 }
 /* 1280–1439: one row with room to spare (T22.6) – the file name keeps about 18 characters in every mode. */
@@ -545,7 +546,6 @@
   .bar-menu-icon { display: block; flex-shrink: 0; }
   .bar-end { display: contents; }
   .bar-search { order: 1; }
-  .toolbar .export-button { order: 2; margin: 0 4px 0 2px; padding: 0 12px; }
   .bar-sub { order: 3; display: flex; align-items: center; gap: 2px; flex: 0 0 calc(100% + 8px); box-sizing: border-box; height: 48px; margin: 0 -4px; padding: 0 6px; background: var(--paper); border-bottom: 1px solid var(--line); color: var(--ink2); }
   .bar-sub .bar-sep { display: none; }
   .bar-history { margin-left: auto; }
@@ -2048,12 +2048,12 @@
 }
 @keyframes scrim-in { from { opacity: 0; } }
 
-/* T22.6 phone: „Exportieren“ within thumb reach, at the right of the save line just above the tabs;
+/* T22.6 phone: „Exportieren“ within thumb reach, at the right of the save line just above the tabs (T22.7: rendered in the footer, so the focus order matches);
    the search is a compact sheet there too, so the start of the page stays visible. */
 @media (max-width: 640px) {
-  .toolbar .export-button { position: fixed; right: 8px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 6px); margin: 0; }
-  .app:has(.toolbar .export-button) .app-footer { min-height: 56px; padding-right: 128px; }
-  .app:has(.toolbar :is(.more-menu-popover, .symbol-popover, .file-menu-popover, .drafts-menu), .editor-body > .foil-panel:not([data-collapsed]), .search-window) .toolbar .export-button { visibility: hidden; }
+  .app-footer .export-button { position: fixed; right: 8px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 6px); margin: 0; padding: 0 12px; }
+  .app-footer:has(.export-button) { min-height: 56px; padding-right: 128px; }
+  .app:has(.toolbar :is(.more-menu-popover, .symbol-popover, .file-menu-popover, .drafts-menu), .editor-body > .foil-panel:not([data-collapsed]), .search-window) .app-footer .export-button { visibility: hidden; }
 
   .search-window {
     position: fixed; top: auto; left: 0; right: 0; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); z-index: 29;

@@ -3,7 +3,7 @@ import type { SourceControls, SourceHistory } from './SourceTextPanel'
 import { ExportDialog } from './ExportDialog'
 import { useDraftPersistence } from './useDraftPersistence'
 import { useExportFlow } from './useExportFlow'
-import { TopBar, type BarDocument } from './TopBar'
+import { ExportButton, TopBar, type BarDocument } from './TopBar'
 import type { FileMenuItem } from './FileMenu'
 import { PageRail } from './PageRail'
 import { resolveShortcut } from './shortcuts'
@@ -983,6 +983,7 @@ export default function App() {
     },
     exportLock: lock('export'),
     onExport: () => setExportDialogOpen(true),
+    exportInFooter: phoneLayout,
     foil: { count: foil.length + (sourceTextOpen ? sourceDrafts.length : 0), open: foilOpen, onToggle: () => toggleFoil(!foilOpen) },
     singleKeys: singleKeys.on,
     sign: {
@@ -1200,6 +1201,7 @@ export default function App() {
               </label>
             </div>
           )}
+          {phoneLayout && <ExportButton lock={lock('export')} onExport={() => setExportDialogOpen(true)} inert={exportDialogOpen || busy} />}
         </footer>
       )}
       {/* Phones: sheets dim the page; a tap there only closes them. */}
@@ -1207,7 +1209,7 @@ export default function App() {
         event.preventDefault()
         if (foilOpen && window.innerWidth <= PHONE_WIDTH) toggleFoil(false)
       }} />}
-      {exportDialogOpen && <ExportDialog fileName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} summary={foilSummary(foil)} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.toolbar .export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
+      {exportDialogOpen && <ExportDialog fileName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} summary={foilSummary(foil)} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}

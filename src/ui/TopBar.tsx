@@ -48,6 +48,8 @@ export interface BarDocument {
   history: { undoDisabled: boolean; redoDisabled: boolean; lock: LockReason; onUndo: () => void; onRedo: () => void }
   exportLock: LockReason
   onExport: () => void
+  /** Phones show „Exportieren“ in the save line above the tabs; it then sits there in the DOM too, so focus follows what is seen. */
+  exportInFooter: boolean
   /** Single-letter tool keys are on (per device); off, the bar stops showing them. */
   singleKeys: boolean
   /** Phones reach „Auf der Folie“ through a counter in the row under the bar. */
@@ -162,11 +164,17 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: Bar
               disabled={doc.history.redoDisabled} reason={doc.history.redoDisabled ? null : doc.history.lock} onClick={doc.history.onRedo}><Icon name="redo" /></LockableButton>
           </div>
         </div>
-        <LockableButton className="export-button" reason={doc.exportLock} onClick={doc.onExport}>
-          <Icon name="download" /><span>Exportieren</span>
-        </LockableButton>
+        {!doc.exportInFooter && <ExportButton lock={doc.exportLock} onExport={doc.onExport} />}
       </div>
     </>
+  )
+}
+
+export function ExportButton({ lock, onExport, inert }: { lock: LockReason; onExport: () => void; inert?: boolean }) {
+  return (
+    <LockableButton className="export-button" inert={inert} reason={lock} onClick={onExport}>
+      <Icon name="download" /><span>Exportieren</span>
+    </LockableButton>
   )
 }
 

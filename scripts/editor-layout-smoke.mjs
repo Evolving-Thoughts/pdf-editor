@@ -160,7 +160,12 @@ try {
       assert.deepEqual(visibleTabs, PHONE_TABS, `Five tabs with icon and label at ${width}px`)
       assert.ok((await bar.getByRole('button', { name: 'Suchen', exact: true }).boundingBox()).y < 56, `Suchen in the top row at ${width}px`)
       // T22.6: „Exportieren“ sits within thumb reach, at the right of the save line just above the tabs.
-      const exportBox = await bar.getByRole('button', { name: 'Exportieren', exact: true }).boundingBox()
+      // T22.7: it also sits there in the DOM (in the footer, after the save line), so the focus order follows what is seen.
+      assert.equal(await bar.getByRole('button', { name: 'Exportieren', exact: true }).count(), 0, `Exportieren is not in the top bar at ${width}px`)
+      const footerExport = page.locator('.app-footer').getByRole('button', { name: 'Exportieren', exact: true })
+      assert.equal(await footerExport.evaluate(button => !!(button.closest('.app-footer').querySelector('.save-details').compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING)), true,
+        `Exportieren follows the save line in the focus order at ${width}px`)
+      const exportBox = await footerExport.boundingBox()
       assert.ok(exportBox.y + exportBox.height <= tabsBox.y && exportBox.y >= tabsBox.y - 56 && exportBox.x + exportBox.width <= width,
         `Exportieren just above the tab bar at ${width}px (${JSON.stringify(exportBox)})`)
       assert.ok((await bar.locator('.bar-file').boundingBox()).y < 56, `File menu in the top row at ${width}px`)

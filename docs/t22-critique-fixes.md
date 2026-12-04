@@ -60,7 +60,58 @@ Wie T21: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 
 ### T22.7 Abschluss
 - Erneute `/impeccable critique`, Vergleich mit 27/40; `DESIGN.md` nachziehen; offene Punkte hier nachtragen.
+- Umgesetzt (T22.7): Vorlauf-Fix WCAG 2.4.3 – auf dem Handy (≤ 640 px) wird „Exportieren“ in der Fußzeile nach dem Speicherstatus gerendert statt in der Kopfleiste (`ExportButton` aus `TopBar.tsx`, `BarDocument.exportInFooter`); sichtbar unverändert rechts über den Tabs, die Fokus-Reihenfolge folgt jetzt der sichtbaren (editor-layout-smoke prüft Ort und DOM-Reihenfolge). Critique `.impeccable/critique/2026-12-04T20-06-24Z__src-ui-app-tsx.md`, DESIGN.md nachgezogen.
+
+## Ergebnis
+
+Critique 2026-12-04T20-06-24Z (dual-agent: Design-Review und Detektor/Browser-Overlay isoliert, Synthese im Abschluss-Agenten): **30/40, Good (unterer Rand)**, vorher 27/40. P0 0, P1 3, P2 2.
+
+| # | Heuristik | Alt | Neu |
+|---|---|---|---|
+| 1 | Systemstatus | 3 | 3 |
+| 2 | Reale Welt | 3 | 3 |
+| 3 | Kontrolle/Freiheit | 3 | 3 |
+| 4 | Konsistenz | 2 | 3 |
+| 5 | Fehlervermeidung | 3 | 3 |
+| 6 | Wiedererkennen | 3 | 3 |
+| 7 | Effizienz | 3 | 3 |
+| 8 | Minimalismus | 2 | 3 |
+| 9 | Fehlerbehebung | 3 | 3 |
+| 10 | Hilfe | 2 | 3 |
+| | **Gesamt** | **27** | **30** |
+
+Kurzfazit: Alle fünf alten Priority Issues sind erledigt oder weitgehend erledigt (Objekte per Tastatur, Text ändern im Editor-Rahmen, sichtbare Folie mit Griff, Hinweise ohne Verdecken, Fertig-Zustand), ebenso Unterschrift mit Fläche und Speicher, abschaltbare Einzeltasten und Kürzel-Übersicht. Keine Heuristik erreicht 4. Die neuen Schwächen liegen an den Nahtstellen zwischen Aufgaben: Schwärzen nimmt Kommentare der Seite still mit, „Text ändern“ lehnt Seiten mit Ergänzungen erst nach dem Klick ab und ist auf dem Handy kaum bedienbar. Der Detektor fand keine Slop-Muster in der Oberfläche, nur Token-Drift (Radien, Schriftgrößen) und die 10,5-px-Tabs.
 
 ## Offene Punkte
 
-- Handy-Tab-Beschriftung 10,5 px (siehe Entscheidungen).
+Stand T22.7, geprüft gegen Code und Critique. Ohne Entscheidung wird keiner davon umgesetzt.
+
+**Entscheidung beim Nutzer**
+- Handy-Tab-Beschriftung 10,5 px (siehe Entscheidungen; Detektor: undersized-ui-text ×5).
+- „B“ als Fett-Knopf (Buchstaben B/I/U statt Strich-Icons, in DESIGN.md als Ausnahme geführt) – behalten oder eigene Icons.
+- Fokus-Reihenfolge Handy: Die Tab-Leiste steht im DOM in der Kopfleiste und kommt im Fokus vor „Suchen“ und der Zeile darunter, sichtbar ist sie unten. Das zu ändern wäre ein Umbau der Leiste (TopBar rendert die Aufgaben in der Kopfleiste), nicht klein.
+- Kommentare auf geschwärzten Seiten (Critique P1): nennen und verlieren, oder als Annotation erhalten (Rasterung ist gewollt, siehe `src/core/pdf/redactDocument.ts`).
+- „Text ändern“ auf Seiten mit Ergänzungen (Critique P1, `src/core/sourceText/revision.ts`): Grenze vorher zeigen, Folie beim Ändern ausblenden oder nur überdeckte Absätze sperren.
+
+**Neu aus der Critique (Priorität)**
+- [P1] Endgültiges Schwärzen: Bestätigungsdialog nennt Kommentare nicht, die auf den Seiten verloren gehen; danach Folie „0“ und Export „keine Bearbeitungen“, obwohl Textfeld/Unterschrift eingebrannt sind; während des Neuaufbaus leere Fläche. → clarify, harden
+- [P1] „Text ändern“ lehnt jede Seite mit Ergänzung erst nach dem Klick ab. → clarify
+- [P1] „Text ändern“ auf dem Handy: Kopf ≈ 217 px, Seite bei 62 % mit ≈ 7-px-Text, Auswege-Sheet deckt den Rest, kein Seitenwechsel im Modus. → adapt
+- [P2] Kommentar-Vorschau verdeckt bei Zoom < 100 % den Seitentext (390, 768 mit Panel). → layout
+- [P2] Touch-Ziele: Kommentar-Notiz „Kommentar löschen“/„Fertig“ 20 px hoch, Zoom ± 32 px breit, „Details“ 32 px hoch; offenes Kommentar-Popover kommt in der Fokus-Reihenfolge erst nach „Exportieren“. → adapt, polish
+- [P2] Zeichenleiste liegt bei 1280/768 mit offenem Panel über dem Seitenanfang; Schwärzen-Leiste nimmt auf 390 ≈ 230 px oben ein. → adapt
+- [P3] „Hier unterschreiben“ (`.signature-placeholder` #6b7a7e) 4,46:1, knapp unter 4,5:1; fest codiert statt Token.
+- [P3] Token-Drift in app.css: Radien 2/3/7/9/11/12/16/18/20/22 px und Schriftgrößen 16/17/18/22 px neben der Skala (Detektor, 34 bzw. 15 echte Funde).
+- [P3] Überlauf-Abdeckung in „Text ändern“ blendet den nächsten Absatz ganz aus; Kopf bricht bei 1440 mit einem Wort um und wird bei 768 mit offenem Panel sechszeilig.
+- [P3] Seitenleiste zeigt nicht, auf welchen Seiten etwas auf der Folie liegt; keine Mehrfachauswahl; Panel-Eintrag beim Tippen „Textfeld „““; Kürzel-Übersicht: „Schließen“ nur am Ende, straggler „Strg.“; Leistenbeschriftungen per Ziehen markierbar.
+
+**Aus T22.1–T22.6 übrig**
+- „Fertig – liegt in deinem Download-Ordner.“ stimmt nicht, wenn der Browser jedes Mal nach dem Speicherort fragt.
+- Formleiste dockt auf dem Handy unten (nur die Zeichenleiste oben).
+- Dateinamen über etwa 18 Zeichen werden bei 1280 gekürzt (Titel trägt den ganzen Namen).
+- Andere Tabs desselben Browsers sehen eine neu gemerkte oder gelöschte Unterschrift erst nach Neuladen.
+- Kein Vorschaugeist der bereiten Unterschrift auf Touch (kein Hover).
+- Feste Strichbreite der Unterschrift, keine Wahl.
+- Sperr-Hinweis verschwindet nach 4 s.
+- 768 px mit offenem Folien-Panel: Seite bleibt klein (52 %); Fenster-Resize passt nicht neu ein.
+- Getippte Unterschrift nur mit Zeichen aus Caveat (z. B. „Ł“ nicht).
