@@ -87,6 +87,7 @@ try {
     'source-text-selection-smoke',
     'source-text-blocks-smoke',
     'source-text-locks-smoke',
+    'source-text-phone-smoke',
     'drawing-smoke',
     'toolbar-smoke',
     'editor-layout-smoke',

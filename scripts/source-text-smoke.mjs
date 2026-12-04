@@ -118,8 +118,11 @@ try {
   // A text that does not fit offers the ways out; left, it stays an open change with its reason.
   await openPanel(); await openInline(page)
   await setInlineText(page, 'W'.repeat(1000))
-  assert.match(await fit(page), /^Passt nicht · Der Absatz würde die Seiten- oder Zuschnittgrenze überschreiten/)
+  assert.match(await fit(page), /^Passt nicht/)
   await sourceWays(page).waitFor()
+  // The ways out say why; the head then only names the lines (T23.3: „zu lang“ once at a time).
+  await sourceWays(page).getByRole('heading', { name: /^Der Absatz würde die Seiten- oder Zuschnittgrenze überschreiten/ }).waitFor()
+  await page.waitForFunction(() => /^Passt nicht · \d+( → \d+)? Zeilen?$/.test(document.querySelector('#source-fit')?.textContent ?? ''))
   assert.equal(await sourceWay(page, 'Etwas enger setzen').getAttribute('aria-disabled'), 'true', 'tightening cannot make this fit')
   assert.equal(await sourceWay(page, 'Absätze darunter nachrücken').count(), 0, 'no push at the page edge')
   await sourceWay(page, 'Als Textfeld darüberlegen').waitFor()

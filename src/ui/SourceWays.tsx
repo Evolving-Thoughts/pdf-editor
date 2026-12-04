@@ -23,8 +23,9 @@ const scrollerOf = (element: HTMLElement) => {
   }
   return null
 }
-/** As a sheet over the page (phones), the open paragraph is scrolled above it instead of hidden under it. */
-function useParagraphAboveSheet() {
+/** As a sheet over the page (phones), the open paragraph is scrolled above it instead of hidden under it,
+ * again whenever the paragraph's place changes (it grows while typing, the page is zoomed). */
+function useParagraphAboveSheet(place: CSSProperties) {
   const sheet = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const own = sheet.current, frame = document.querySelector<HTMLElement>('.source-inline:not(.source-inline-passive) .source-inline-frame')
@@ -34,7 +35,7 @@ function useParagraphAboveSheet() {
     const paragraph = frame.getBoundingClientRect(), top = scroller.getBoundingClientRect().top, limit = own.getBoundingClientRect().top - 12
     const below = paragraph.bottom - limit
     if (below > 0) scroller.scrollBy({ top: Math.min(below, paragraph.top - top - 8) })
-  }, [])
+  }, [place.top, place.left])
   return sheet
 }
 
@@ -43,7 +44,7 @@ export function WaysPopover({ style, title, tighten, push, onTighten, onPush, on
   style: CSSProperties; title: string; tighten: WayOffer; push?: WayOffer
   onTighten: () => void; onPush: () => void; onTextbox: () => void; onShorter: () => void
 }) {
-  const sheet = useParagraphAboveSheet()
+  const sheet = useParagraphAboveSheet(style)
   const way = (offer: WayOffer, name: string, onClick: () => void, extra?: ReactNode) => (
     <button type="button" className="source-way" aria-disabled={offer.available ? undefined : 'true'}
       onClick={() => { if (offer.available) onClick() }}>
@@ -76,7 +77,7 @@ export function SubstitutePopover({ style, chars, suggestion, onApply, onBack }:
 }) {
   const list = chars.map(named).join(', '), one = chars.length === 1
   const places = suggestion?.swaps.reduce((sum, s) => sum + s.count, 0) ?? 0
-  const sheet = useParagraphAboveSheet()
+  const sheet = useParagraphAboveSheet(style)
   return <div ref={sheet} className="source-ways" style={style} role="group" aria-labelledby="source-substitute-title" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onBack() } }}>
     <h3 id="source-substitute-title"><Icon name="info" size={18} />{`${list} gibt es in dieser Schrift nicht.`}</h3>
     <p className="source-ways-why">{one ? 'Auch anderswo im Dokument hat dieselbe Schrift dieses Zeichen nicht.' : 'Auch anderswo im Dokument hat dieselbe Schrift diese Zeichen nicht.'} Eine fremde Schrift wird nicht eingesetzt.</p>
@@ -132,9 +133,10 @@ export function PushPreview({ canvas, size, area, shift, fill, note }: {
 /** This page or paragraph cannot be changed: the reason, and the way that still works. Beside a
  * paragraph it is a small card that takes the focus and closes with Esc or its close button. */
 export function RefuseCard({ text, why, onTextbox, style, onClose }: { text: string; why: string; onTextbox: () => void; style?: CSSProperties; onClose?: () => void }) {
-  const primary = useRef<HTMLButtonElement>(null), beside = !!style
-  useEffect(() => { if (beside) primary.current?.focus({ preventScroll: true }) }, [beside, text])
-  return <div className={`source-refuse${beside ? ' source-refuse-beside' : ''}`} role="status" style={style}>
+  const primary = useRef<HTMLButtonElement>(null), card = useRef<HTMLDivElement>(null), beside = !!style
+  // Beside the paragraph (below it on phones): brought into view without moving the paragraph more than needed.
+  useEffect(() => { if (beside) { primary.current?.focus({ preventScroll: true }); card.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) } }, [beside, text])
+  return <div ref={card} className={`source-refuse${beside ? ' source-refuse-beside' : ''}`} role="status" style={style}>
     <p><Icon name={beside ? 'lock' : 'info'} size={20} />{text}</p>
     <div className="source-refuse-row">
       <button ref={primary} type="button" className="source-primary" onClick={onTextbox}>Stattdessen Textfeld darüberlegen</button>

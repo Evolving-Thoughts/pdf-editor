@@ -141,13 +141,14 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [])
   return items.sort((a, b) => a.pageIndex - b.pageIndex || b.at.y - a.at.y || a.at.x - b.at.x)
 }
 
-/** A paragraph change of „Text ändern“ that is not in the PDF yet: being typed, being checked, or open with its reason. */
-export function draftFoilItem(draft: { key: string; pageIndex: number; at: StrokePoint; text: string; status: { kind: 'editing' } | { kind: 'checking' } | { kind: 'open'; reason: string } }): FoilItem {
+/** A paragraph change of „Text ändern“ that is not in the PDF yet: being typed, being checked, or open. */
+export function draftFoilItem(draft: { key: string; pageIndex: number; at: StrokePoint; text: string; status: { kind: 'editing' | 'checking' | 'open' } }): FoilItem {
   const titles = { editing: 'Originaltext · wird geändert', checking: 'Originaltext · wird geprüft', open: 'Originaltext · offen' }
   return {
     key: `draft-${draft.key}`, kind: 'draft', pageIndex: draft.pageIndex, at: draft.at, target: { type: 'draft', key: draft.key },
     title: titles[draft.status.kind],
-    detail: draft.status.kind === 'open' ? `${onPage(draft.pageIndex)} · ${draft.status.reason}` : `${onPage(draft.pageIndex)} · ${quoted(draft.text)}`,
+    // Which paragraph, not why: the reason stands beside the paragraph, once.
+    detail: `${onPage(draft.pageIndex)} · ${quoted(draft.text)}`,
   }
 }
 

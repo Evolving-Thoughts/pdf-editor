@@ -21,6 +21,9 @@ import type { DraftHistory, DraftState } from '../core/sourceText/draftHistory'
 import { checkOf, identityParts, isCurrent, nextQueued, NO_CHECKS, paragraphIdentity, paragraphStep } from '../core/sourceText/paragraphFlow'
 import type { CheckEvent, Checks, Way } from '../core/sourceText/paragraphFlow'
 import { pushPlan, pushShift } from '../core/sourceText/pushDown'
+import { closeParagraph, NOT_ZOOMED, openParagraph, paragraphWidthZoom } from '../core/paragraphZoom'
+import type { ParagraphZoom } from '../core/paragraphZoom'
+import { PHONE_WIDTH } from './foilPanelPreference'
 import { roomLeft, roomMessage } from '../core/sourceText/textRoom'
 import { TIGHTEN_MAX, tightenBlock, tighteningFor } from '../core/sourceText/tighten'
 import { coverOverlays, hexColor } from '../core/sourceText/coverBox'
@@ -93,12 +96,14 @@ function stageCache(limit = 5) {
 type StageCache = ReturnType<typeof stageCache>
 /** Renders off-screen and swaps the finished canvas in, so the previous page
  * stays visible while the next one renders (no blank flash). */
-function PdfPreview({ docs, stages, view, bytes, pageNumber, scale, prefetch, onError, label, children }: {
+function PdfPreview({ docs, stages, view, bytes, pageNumber, scale, prefetch, onError, onShown, label, children }: {
   docs: PdfDocuments; stages: StageCache
   /** The page shown: while its changed bytes render, the previous rendering of the same page stays usable. */
   view: string
   bytes: ArrayBuffer; pageNumber: number; scale: number; prefetch?: { bytes: ArrayBuffer; pageNumber: number }[]
   onError: (problem: string) => void; label: string; children?: (stage: Stage) => ReactNode
+  /** A rendering is shown, laid out at its size (before paint). */
+  onShown?: (stage: Stage, element: HTMLElement) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const [shownStage, setStage] = useState<{ stage: Stage; view: string; scale: number } | null>(null)
@@ -120,6 +125,7 @@ function PdfPreview({ docs, stages, view, bytes, pageNumber, scale, prefetch, on
     stage.canvas.setAttribute('aria-label', label)
     if (host.current.firstChild !== stage.canvas) host.current.replaceChildren(stage.canvas)
   }, [stage, label])
+  useLayoutEffect(() => { if (stage && host.current?.parentElement) onShown?.(stage, host.current.parentElement) }, [stage, onShown])
   return <div className={`source-page-stage${current ? '' : ' source-page-loading'}`} style={stage ? { width: stage.width, height: stage.height } : undefined}><div ref={host} className="source-canvas-host" />{sameView && children?.(stage)}</div>
 }
 
@@ -154,6 +160,13 @@ type WayStep =
 type FragmentCheck = { kind: 'editing' } | { kind: 'checking'; run: number } | { kind: 'failed'; reason: string }
 const wayEdit = (way: Way): EditWay => (way.kind === 'tighten' ? { tighten: way.percent } : way.kind === 'push' ? { push: way.shift } : {})
 
+/** Page-space box → its place on the stage, in pixels. */
+function stageBox(stage: Stage, box: Box) {
+  const t = stage.size.sourceTransform, k = stage.width / stage.size.width
+  return { left: (box.left + t[4]) * k, top: (t[5] - box.top) * k, width: (box.right - box.left) * k, height: (box.top - box.bottom) * k }
+}
+const isPhone = () => window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`).matches
+
 /** Where a paragraph's new lines can go: below its last line, as wide as it may set. */
 const reach = (m: EditModel) => ({ lastBaseline: m.lines.at(-1)!.baseline, leading: m.leading, left: Math.min(...m.slots.map(s => s.left)), right: Math.max(m.right, ...m.slots.map(s => s.right)) })
 /** Inputs of the push plan from the page analysis (the worker builds the same from its own). Edits on
@@ -179,10 +192,12 @@ function touchedBy(model: EditModel, after: SourceAnalysis, moved: readonly Edit
   return [before, now, ...moved.map(m => { const box = unionBox(m.slots)!; return { ...box, bottom: box.bottom - shift } })]
 }
 
-export function SourceTextPanel({ store, original, zoom, onClose, onHistory, initialPage = 0, onPage, confirm, onDrafts, onControls, onTextbox, onTextTool }: {
+export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHistory, initialPage = 0, onPage, confirm, onDrafts, onControls, onTextbox, onTextTool }: {
   store: EditorStore; original: ArrayBuffer; onClose: () => void; onHistory?: (history: SourceHistory | null) => void
   /** The editor's zoom from the bar: the page is shown at the same size as in the document view. */
   zoom: number
+  /** On phones an opened paragraph is zoomed to its width, and closing it gives the zoom back. */
+  onZoom?: (zoom: number) => void
   /** Page index shown first (the page viewed before opening). */
   initialPage?: number; onPage?: (index: number) => void
   confirm: (question: ConfirmQuestion) => Promise<boolean>
@@ -289,11 +304,10 @@ export function SourceTextPanel({ store, original, zoom, onClose, onHistory, ini
   const missing = useMemo(() => missingOf(baseView), [baseView]), missingKey = missing.join('')
   const phase = model && missing.length ? searchPhase(search, model.id, missing) : null
   /** The fit line, also while a missing character is being looked for. */
-  const fitFor = (m: EditModel) => {
+  const fitFor = (m: EditModel, waysShown = false) => {
     const v = views.get(m.id), lacking = missingOf(v), at = lacking.length ? searchPhase(search, m.id, lacking) : null
-    return at === 'searching' || at === 'unsearched' ? { tone: 'neutral', text: `Suche ${quoteChars(lacking)} in derselben Schrift anderswo im Dokument …` } : fitMessage(v?.status, at === 'absent')
+    return at === 'searching' || at === 'unsearched' ? { tone: 'neutral', text: `Suche ${quoteChars(lacking)} in derselben Schrift anderswo im Dokument …` } : fitMessage(v?.status, at === 'absent', waysShown)
   }
-  const fit = model ? fitFor(model) : undefined
   // A missing character is looked for only when it is actually missing, never on opening.
   useEffect(() => {
     const bytes = sourceOf(pageId)
@@ -340,6 +354,9 @@ export function SourceTextPanel({ store, original, zoom, onClose, onHistory, ini
     return { chars: missing, suggestion: substituteSuggestion(activeText, missing, t => missingOf(inlineLayout(block, t, limits))) }
   }, [model, baseView, phase, settledText, activeText, live, limitsOf, missing])
   const previewing = way.kind !== 'closed' && !!active && way.key === active.key && way.text === activeText ? way : null
+  /** The ways out (or the missing-character note) beside the paragraph lead; the head then only names the lines. */
+  const besideShown = !!model && !previewing && (!!ways || !!substitute)
+  const fit = model ? fitFor(model, besideShown) : undefined
   const view = useMemo(() => {
     if (!model || !previewing || !current) return baseView
     return previewing.kind === 'tighten'
@@ -614,6 +631,8 @@ export function SourceTextPanel({ store, original, zoom, onClose, onHistory, ini
     for (const k of Object.keys(before.drafts)) { requests.current.get(k)?.abort(); step({ type: 'discard', key: k }) }
     setDrafts(NONE); setWay({ kind: 'closed' }); bump()
   }
+  /** The page rail (through SourceControls) and the phone head's page switch. */
+  function showPage(index: number) { const target = store.state.pages?.[index]; if (target) pickPage(target.id) }
   function pickPage(id: string) {
     if (id === pageId) return
     setLockShown(null)
@@ -673,17 +692,17 @@ export function SourceTextPanel({ store, original, zoom, onClose, onHistory, ini
     else void finish()
   }
   // The editor frame (page rail, foil, bar, keys) reaches the panel through these, always with the latest state.
-  const latest = useRef({ finish, pickPage, openDraft, discardBlock, escape })
-  useLayoutEffect(() => { latest.current = { finish, pickPage, openDraft, discardBlock, escape } })
+  const latest = useRef({ finish, showPage, openDraft, discardBlock, escape })
+  useLayoutEffect(() => { latest.current = { finish, showPage, openDraft, discardBlock, escape } })
   useEffect(() => {
     onControls?.({
       finish: () => latest.current.finish(),
-      showPage: index => { const target = store.state.pages?.[index]; if (target) latest.current.pickPage(target.id) },
+      showPage: index => latest.current.showPage(index),
       openDraft: key => latest.current.openDraft(key),
       discard: key => latest.current.discardBlock(key),
     })
     return () => onControls?.(null)
-  }, [onControls, store])
+  }, [onControls])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return
@@ -697,6 +716,45 @@ export function SourceTextPanel({ store, original, zoom, onClose, onHistory, ini
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Phones: an opened paragraph is zoomed to its width and keeps its place on screen; closing it gives the zoom back.
+  const scroller = useRef<HTMLDivElement>(null)
+  const zoomed = useRef<ParagraphZoom>(NOT_ZOOMED), zoomNow = useRef(zoom), zoomTo = useRef(onZoom)
+  useLayoutEffect(() => { zoomNow.current = zoom; zoomTo.current = onZoom })
+  const lastStage = useRef<{ stage: Stage; element: HTMLElement } | null>(null)
+  /** The paragraph held in place while the page renders at the new zoom: its box and its distance from the top of the view. */
+  const holdPlace = useRef<{ box: Box; top: number; zoom: number } | null>(null)
+  const zoomedBox = useRef<Box | null>(null)
+  const openKey = active && model ? active.key : null
+  useEffect(() => {
+    const box = model ? unionBox(model.slots)! : null, view = scroller.current
+    let next: { state: ParagraphZoom; zoom: number }
+    // Grown past the phone width meanwhile: the zoom stays as it is, the desktop has its own.
+    if (!isPhone()) next = { state: NOT_ZOOMED, zoom: zoomNow.current }
+    else if (box && view) {
+      const style = getComputedStyle(view)
+      next = openParagraph(zoomed.current, zoomNow.current, paragraphWidthZoom(view.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), box.right - box.left))
+    } else next = closeParagraph(zoomed.current, zoomNow.current)
+    const held = box ?? zoomedBox.current
+    zoomed.current = next.state; zoomedBox.current = box
+    if (next.zoom === zoomNow.current || !held || !view) return
+    const on = lastStage.current
+    holdPlace.current = { box: held, zoom: next.zoom, top: on ? on.element.getBoundingClientRect().top + stageBox(on.stage, held).top - view.getBoundingClientRect().top : 8 }
+    zoomTo.current?.(next.zoom)
+    // Only opening and closing a paragraph moves the zoom, not typing in it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openKey])
+  useEffect(() => () => { const back = closeParagraph(zoomed.current, zoomNow.current); if (isPhone() && back.zoom !== zoomNow.current) zoomTo.current?.(back.zoom) }, [])
+  const onShown = useCallback((stage: Stage, element: HTMLElement) => {
+    lastStage.current = { stage, element }
+    const hold = holdPlace.current, view = scroller.current
+    if (!hold || !view || Math.abs(stage.width / stage.size.width - hold.zoom) > .001) return
+    holdPlace.current = null
+    const place = stageBox(stage, hold.box), frame = view.getBoundingClientRect(), at = element.getBoundingClientRect()
+    const top = Math.max(8, Math.min(hold.top, view.clientHeight - place.height - 8))
+    view.scrollLeft += at.left + place.left - 6 * hold.zoom - frame.left - parseFloat(getComputedStyle(view).paddingLeft)
+    view.scrollTop += at.top + place.top - frame.top - top
+  }, [])
+
   // Open changes for the list and the foil, in document order.
   const statusOf = (key: string): { kind: 'checking' } | { kind: 'open'; reason: string } | { kind: 'draft'; fit: string } => {
     const c = checkOf(checks, key)
@@ -708,8 +766,8 @@ export function SourceTextPanel({ store, original, zoom, onClose, onHistory, ini
   const listed = [...allKeys].sort((a, b) => pageNumberOf(splitKey(a).pageId) - pageNumberOf(splitKey(b).pageId) || identityParts(splitKey(b).ident).baseline - identityParts(splitKey(a).ident).baseline)
   const foilDrafts = JSON.stringify(listed.map(k => {
     const status = statusOf(k), { pageId: p, ident } = splitKey(k), parts = identityParts(ident)
-    const shown = status.kind !== 'draft' ? status : k === draft.active?.id ? { kind: 'editing' as const } : { kind: 'open' as const, reason: 'Noch nicht geprüft.' }
-    return draftFoilItem({ key: k, pageIndex: pageNumberOf(p) - 1, at: { x: parts.left, y: parts.baseline }, text: draft.drafts[k], status: shown })
+    const shown = status.kind === 'checking' ? 'checking' : status.kind === 'draft' && k === draft.active?.id ? 'editing' : 'open'
+    return draftFoilItem({ key: k, pageIndex: pageNumberOf(p) - 1, at: { x: parts.left, y: parts.baseline }, text: draft.drafts[k], status: { kind: shown } })
   }))
   useEffect(() => { onDrafts?.(JSON.parse(foilDrafts) as FoilItem[]) }, [onDrafts, foilDrafts])
   useEffect(() => () => onDrafts?.([]), [onDrafts])
@@ -723,11 +781,6 @@ export function SourceTextPanel({ store, original, zoom, onClose, onHistory, ini
   const flagged = passed?.pageId === pageId && !model ? byIdent.get(passed.ident) : undefined
 
   const shownLock = lockShown && locks.has(lockShown) && placesOf.has(lockShown) ? { lock: locks.get(lockShown)!, box: placesOf.get(lockShown)!.box } : null
-  /** Page-space box → its place on the stage. */
-  function stageBox(stage: Stage, box: Box): CSSProperties {
-    const t = stage.size.sourceTransform, k = stage.width / stage.size.width
-    return { left: (box.left + t[4]) * k, top: (t[5] - box.top) * k, width: (box.right - box.left) * k, height: (box.top - box.bottom) * k }
-  }
   /** Page-space box → position on the stage, and where a note beside it fits. */
   function placeBeside(stage: Stage, box: Box, width: number): CSSProperties {
     const t = stage.size.sourceTransform, k = stage.width / stage.size.width
@@ -762,18 +815,26 @@ export function SourceTextPanel({ store, original, zoom, onClose, onHistory, ini
       : { tone: 'neutral', text: 'Geändert · noch nicht geprüft' }
   }
 
+  const pageIndex = pageNumberOf(pageId) - 1
+  const turn = (to: number) => { if (to >= 0 && to < pages.length) showPage(to) }
   return <section className="source-correction" aria-labelledby="source-title">
-    <header className="source-head">
+    <header className="source-head" data-more={moreOpen || undefined} data-fit={fit && fit.tone === 'bad' && !besideShown ? 'bad' : undefined}>
       <div className="source-intro">
         <h2 id="source-title">Text ändern</h2>
-        <p>Einen umrahmten Absatz anklicken und auf der Seite tippen. Beim Verlassen prüft die App, ob der Text in die PDF passt.</p>
+        <p className="source-lead">Einen umrahmten Absatz anklicken und auf der Seite tippen. Beim Verlassen prüft die App, ob er in die PDF passt.</p>
       </div>
-      {/* One row for „Mehr dazu“ and the state of the open paragraph, so opening one does not move the page. */}
+      {/* Phones have no page rail: the same page switch sits in the head. */}
+      {pages.length > 1 && <nav className="source-page-switch" aria-label="Seite wechseln">
+        <button type="button" aria-label="Vorherige Seite" aria-disabled={pageIndex <= 0 || undefined} onClick={() => turn(pageIndex - 1)}><Icon name="chevron-left" size={20} /></button>
+        <span className="source-page-count" aria-live="polite"><span aria-hidden="true">{pageIndex + 1}/{pages.length}</span><span className="visually-hidden">Seite {pageIndex + 1} von {pages.length}</span></span>
+        <button type="button" aria-label="Nächste Seite" aria-disabled={pageIndex >= pages.length - 1 || undefined} onClick={() => turn(pageIndex + 1)}><Icon name="chevron-right" size={20} /></button>
+      </nav>}
+      <button type="button" className="source-more-toggle" aria-expanded={moreOpen} aria-controls="source-more" onClick={() => setMoreOpen(open => !open)}>Mehr dazu<Icon name="chevron-down" size={16} /></button>
+      {/* One row for the state of the open paragraph, so opening one does not move the page. */}
       <div className="source-now">
-        <button type="button" className="source-more-toggle" aria-expanded={moreOpen} aria-controls="source-more" onClick={() => setMoreOpen(open => !open)}>Mehr dazu<Icon name="chevron-down" size={16} /></button>
-        {active && model && <p id="source-fit" className={`source-fit source-fit-${fit!.tone}`} role="status">{fit!.text}</p>}
+        {active && model && <p id="source-fit" className={`source-fit source-fit-${fit!.tone}`} role="status" title={fit!.text}>{fit!.text}</p>}
         {active && model && <p className="source-font">{model.lines.length} {model.lines.length === 1 ? 'Zeile' : 'Zeilen'} · {model.size.toFixed(1).replace('.0', '')} pt{model.justified ? ' · Blocksatz' : ''}</p>}
-        <p role="status" className="source-status">{statusText}</p>
+        <p role="status" className="source-status" title={statusText || undefined}>{statusText}</p>
       </div>
       {moreOpen && <ul id="source-more" className="source-more">
         <li>Umrahmte Absätze lassen sich direkt ändern. Gestrichelt umrandete Stellen nur einzeln: Dafür erscheint hier oben ein Eingabefeld. Blasse Stellen kann die App nicht sicher ändern, ein Klick nennt den Grund.</li>
@@ -782,8 +843,8 @@ export function SourceTextPanel({ store, original, zoom, onClose, onHistory, ini
         <li>Tastatur: Tab und Enter öffnen einen Absatz, Pfeile und Pos1/Ende bewegen den Cursor. Esc verlässt den Absatz und prüft ihn, ein zweites Esc beendet „Text ändern“. Strg+Z nimmt Eingaben zurück.</li>
       </ul>}
       <div className="source-actions">
-        {allKeys.length > 1 && <button type="button" onClick={discardAll}>Alle Änderungen verwerfen</button>}
-        <button type="button" className="source-finish" onClick={() => void finish()} disabled={closing} aria-keyshortcuts="Escape">Text ändern beenden</button>
+        {allKeys.length > 1 && <button type="button" className="source-discard" onClick={discardAll}>Alle Änderungen verwerfen</button>}
+        <button type="button" className="source-finish" onClick={() => void finish()} disabled={closing} aria-keyshortcuts="Escape" aria-label="Text ändern beenden"><span className="source-finish-long" aria-hidden="true">Text ändern beenden</span><span className="source-finish-short" aria-hidden="true">Beenden</span></button>
       </div>
       {!active && selection && <div className="source-fragment-edit">
         <label htmlFor="source-replacement">Ersatztext <small>{run ? `${run.fontName} · ${run.fontSize} pt · nur diese Textstelle, ohne Zeilenumbruch` : ''}</small></label>
@@ -798,7 +859,7 @@ export function SourceTextPanel({ store, original, zoom, onClose, onHistory, ini
         <p className="source-hint">Beim Verlassen des Felds (Esc, Tab oder Strg+Enter) wird der Text in einer Kopie der PDF geprüft und übernommen.</p>
       </div>}
     </header>
-    <div className="source-scroller">
+    <div ref={scroller} className="source-scroller">
       {(fragment.kind === 'failed' || analysisError || (previewError?.pageId === pageId)) && <div className="source-alerts">
         {fragment.kind === 'failed' && <p role="alert" className="source-alert">{fragment.reason}</p>}
         {analysisError && <p role="alert" className="source-alert">{analysisError}</p>}
@@ -806,7 +867,7 @@ export function SourceTextPanel({ store, original, zoom, onClose, onHistory, ini
       </div>}
       {refusal && page && <RefuseCard text={refusal.text} why={refusal.why} onTextbox={textboxInstead} />}
       {!current && !refusal && <p role="status" className="source-waiting">Absätze werden erkannt …</p>}
-      {source && page && <PdfPreview docs={docs} stages={stages} view={pageId} prefetch={neighbours} bytes={source} pageNumber={page.sourceIndex + 1} scale={zoom} onError={onPreviewError} label="PDF-Seite mit bearbeitbaren Absätzen">
+      {source && page && <PdfPreview docs={docs} stages={stages} view={pageId} prefetch={neighbours} bytes={source} pageNumber={page.sourceIndex + 1} scale={zoom} onError={onPreviewError} onShown={onShown} label="PDF-Seite mit bearbeitbaren Absätzen">
         {stage => current && !refusal && <>
           {areas.length > 0 && <div className="source-edit-ghosts" aria-hidden="true">{areas.map(area => <span key={area.id} className="source-edit-ghost" data-kind={area.kind} style={stageBox(stage, area.box)} />)}</div>}
           <SourceTextSelection runs={current.runs} size={stage.size} fragments={stage.fragments} selection={selection} onSelect={select} onReject={setAnalysisError} blocks={blockIds} fresh={!stale} editing={model?.id} drafted={new Set(passive.map(m => m.id))} locked={lockTags} onBlock={openBlock} />

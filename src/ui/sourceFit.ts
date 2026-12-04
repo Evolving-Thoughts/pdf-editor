@@ -8,10 +8,12 @@ export function overflowTitle(status: FitStatus) {
 }
 
 /** Fit message for the inline editor (live layout; the PDF check decides). */
-/** `searched`: the missing characters were also looked for in the same typeface elsewhere in the document. */
-export function fitMessage(status: FitStatus | undefined, searched = false) {
+/** `searched`: the missing characters were also looked for in the same typeface elsewhere in the document.
+ * `waysShown`: the ways out beside the paragraph say why it does not fit; here only the lines are named. */
+export function fitMessage(status: FitStatus | undefined, searched = false, waysShown = false) {
   if (!status) return { tone: 'bad', text: 'Ein Wort ist breiter als der Absatz. Es wird nicht verkleinert, gestaucht oder neu getrennt.' }
   const lines = status.before === status.after ? `${status.after} ${status.after === 1 ? 'Zeile' : 'Zeilen'}` : `${status.before} → ${status.after} Zeilen`
+  if (waysShown && (status.kind === 'overflow' || status.kind === 'limit')) return { tone: 'bad', text: `Passt nicht · ${lines}` }
   switch (status.kind) {
     case 'same': return { tone: 'neutral', text: `Unverändert · ${lines}. Direkt im Absatz tippen.` }
     case 'ok': return { tone: 'good', text: `Passt · ${lines}${status.after < status.before ? ' · darunter bleibt freier Platz' : ''}` }

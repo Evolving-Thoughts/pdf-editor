@@ -1537,15 +1537,16 @@
 .redaction-grip:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
 
 /* T22.3 Text ändern in the editor frame: a slim head over the page, the page in the same place and size as in the editor. */
-.source-correction { display:flex; flex-direction:column; height:100%; min-height:0; text-align:left; background:var(--canvas); }
+.source-correction { display:flex; flex-direction:column; height:100%; min-height:0; text-align:left; background:var(--canvas); container:source-mode / inline-size; }
 .source-correction * { box-sizing:border-box; }
-.source-head { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"intro actions" "now now" "more more" "fragment fragment"; align-items:start; gap:2px var(--space-3); padding:10px 16px 6px 20px; background:var(--paper); border-bottom:1px solid var(--line); color:var(--ink); }
-.source-intro { grid-area:intro; min-width:0; }
+.source-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-template-areas:"intro intro actions" "toggle now now" "more more more" "fragment fragment fragment"; align-items:start; gap:2px var(--space-3); padding:10px 16px 6px 20px; background:var(--paper); border-bottom:1px solid var(--line); color:var(--ink); }
+.source-intro { grid-area:intro; min-width:0; text-wrap:balance; }
 .source-intro h2 { display:inline; margin:0 10px 0 0; font-size:15px; font-weight:650; color:var(--ink); }
-.source-intro > p { display:inline; margin:0; font-size:13.5px; line-height:1.45; color:var(--ink2); text-wrap:pretty; }
+.source-intro > p { display:inline; margin:0; font-size:13.5px; line-height:1.45; color:var(--ink2); }
 .source-now { grid-area:now; display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; min-height:36px; }
+.source-page-switch { grid-area:pages; display:none; }
 .source-now p { margin:0; font-size:13px; }
-.source-more-toggle { display:inline-flex; align-items:center; gap:4px; min-height:36px; margin-left:-4px; padding:0 4px; border:0; border-radius:4px; background:transparent; color:var(--acc-ink); font:inherit; font-size:13.5px; font-weight:600; cursor:pointer; }
+.source-more-toggle { grid-area:toggle; align-self:center; display:inline-flex; align-items:center; gap:4px; min-height:36px; margin-left:-4px; padding:0 4px; border:0; border-radius:4px; background:transparent; color:var(--acc-ink); font:inherit; font-size:13.5px; font-weight:600; cursor:pointer; }
 .source-more-toggle .icon { transition:transform var(--dur) var(--ease); }
 .source-more-toggle[aria-expanded="true"] .icon { transform:rotate(180deg); }
 .source-more-toggle:hover { text-decoration:underline; }
@@ -1563,6 +1564,19 @@
 .source-actions button { min-height:40px; padding:0 14px; border:1px solid var(--line-strong); border-radius:var(--radius); background:var(--paper); color:var(--ink); font:inherit; font-size:13.5px; font-weight:600; cursor:pointer; transition:background-color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
 .source-actions button:hover:not(:disabled) { background:var(--surf); }
 .source-actions button:disabled { opacity:.5; cursor:not-allowed; }
+.source-finish-short { display:none; }
+/* A narrow head (768 px with the foil panel): title and „Beenden“ in one row, the instruction under „Mehr dazu“. */
+@container source-mode (max-width:560px) {
+  .source-head { grid-template-areas:"title title actions" "toggle now now" "lead lead lead" "more more more" "fragment fragment fragment"; }
+  .source-intro { display:contents; }
+  .source-intro > h2 { grid-area:title; align-self:center; }
+  .source-intro > .source-lead { grid-area:lead; display:none; }
+  .source-head[data-more] .source-intro > .source-lead { display:block; margin:2px 0 4px; }
+  .source-font { display:none; }
+  /* One line, so opening a paragraph does not move the page; the full text is in the status and the tooltip. */
+  .source-now { flex-wrap:nowrap; min-width:0; }
+  .source-now p { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+}
 .source-fragment-edit { grid-area:fragment; max-width:640px; padding-top:6px; }
 .source-fragment-edit label { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline; font-size:13.5px; font-weight:600; }
 .source-fragment-edit label small { font-weight:400; color:var(--mut); font-size:var(--text-xs); }
@@ -1576,12 +1590,29 @@
 .source-waiting { margin:0; font-size:13.5px; color:var(--ink2); }
 .source-page-stage canvas:not(.source-push-copy) { display:block; background:white; box-shadow:var(--shadow-page); }
 @media (max-width:640px) {
-  /* The head scrolls away with the page, so the page keeps the screen. */
-  .source-correction { display:block; overflow:auto; }
-  .source-head { grid-template-areas:"intro intro" "now actions" "more more" "fragment fragment"; align-items:center; padding:8px 12px; }
-  .source-font { display:none; }
-  .source-actions button { min-height:44px; padding:0 12px; }
-  .source-scroller { min-height:0; overflow:visible; align-items:flex-start; padding:12px 8px; }
+  /* One row stays on top: page switch, „Mehr dazu“, „Beenden“. The paragraph's state stands beside it on the page. */
+  .source-head { grid-template-areas:"pages toggle actions" "now now now" "lead lead lead" "more more more" "discard discard discard" "fragment fragment fragment"; align-items:center; gap:0 8px; padding:2px 8px 2px 2px; }
+  .source-intro > h2 { grid-area:auto; position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .source-page-switch { display:flex; align-items:center; }
+  .source-page-switch button { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:var(--radius); background:transparent; color:var(--ink); cursor:pointer; }
+  .source-page-switch button:hover:not([aria-disabled]) { background:var(--surf); }
+  .source-page-switch button[aria-disabled] { color:var(--mut); opacity:.5; cursor:default; }
+  .source-page-switch button:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+  .source-page-count { min-width:3.2ch; font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; text-align:center; }
+  .source-more-toggle { justify-self:start; min-height:44px; margin-left:0; }
+  .source-actions { display:contents; }
+  .source-finish { grid-area:actions; }
+  .source-discard { grid-area:discard; display:none; justify-self:start; margin:0 0 8px 8px; }
+  .source-head[data-more] .source-discard { display:block; }
+  .source-finish-long { display:none; }
+  .source-finish-short { display:inline; }
+  .source-actions button { min-height:44px; padding:0 14px; }
+  .source-now { min-height:0; padding:0 0 6px 8px; flex-wrap:wrap; }
+  .source-now p { overflow:visible; white-space:normal; }
+  .source-head:not([data-fit]) .source-now { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .source-more { margin-left:8px; }
+  .source-intro > .source-lead, .source-fragment-edit { margin-left:8px; }
+  .source-scroller { align-items:flex-start; padding:12px 8px; }
   .source-scroller > .source-page-stage { align-self:flex-start; }
 }
 
