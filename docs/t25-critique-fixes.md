@@ -66,6 +66,51 @@ Wie T24: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 ### T25.7 Abschluss
 - Erneute `/impeccable critique`, Vergleich mit 28/40; `DESIGN.md` nachziehen; offene Punkte hier nachtragen.
 - Branch pushen, PR gegen `main` mit Zusammenfassung T21–T25 (Ziel, Entscheidungen, Critique-Verlauf, offene Punkte, Testplan). Nicht mergen, kein Auto-Merge.
+- Umgesetzt (T25.7): Critique `.impeccable/critique/2026-12-05T18-34-55Z__src-ui-app-tsx.md` (dual-agent: A Design-Review live ohne alte Critique, Fix-Dokumente und Detektor, 409 Screenshots, 9 Exporte per pdf.js geprüft; B `impeccable detect --json src index.html` mit 60 Funden, Overlay in 120 Scans, Messungen zu Touch-Zielen, Seitenversatz und Überlappung; Belege `qa-artifacts/t25/t257/a|b/`), **29/40**, P0 0, P1 1. DESIGN.md: dunkles Schema vollständig (alle überschriebenen Tokens statt Beispielen), Handy-Pille „Folie · N“ und 1–2-px-Kleinstmarken unter Shapes, Grundlinie der Unterschriftsfläche #b8c4c7. Pushen und PR übernimmt der Nutzer; Entwurf der PR-Beschreibung liegt außerhalb des Repos.
+
+## Ergebnis
+
+| # | Heuristik | 28/40 (T24.8) | 29/40 (T25.7) | Grund neu |
+|---|---|---|---|---|
+| 1 | Systemstatus | 3 | 3 | Export-Prüfung stimmt nachweislich; bei 768/Handy nach dem Setzen nur nummerierte Pins |
+| 2 | Reale Welt | 3 | 3 | Alltagssprache trägt; Kürzel nicht deutsch-mnemonisch, „Wo….pdf“ |
+| 3 | Kontrolle/Freiheit | 3 | 3 | Reparatur-Knopf im Export; Pin-Klick verschluckt die Eingabe |
+| 4 | Konsistenz | 2 | **3** | Leisten einheitlich, 0 px Versatz beim Werkzeugwechsel; „Text ändern“ +89/−12 px, Warnung heißt je Ort anders (Grenzwert) |
+| 5 | Fehlervermeidung | 2 | 2 | Wort-Lücke zu; neu: Einzeltasten machen einen verschluckten Klick zum Werkzeugwechsel |
+| 6 | Wiedererkennen | 3 | **2** | Tooltips nur per `title` (nicht bei Fokus/Touch), `kbd` erst ab 1600, Schloss unerklärt; teils strengerer Prüfer |
+| 7 | Effizienz | 3 | 3 | Zoom bis 25 %, „Nur ganze Wörter“; keine Mehrfachaktionen (bewusst) |
+| 8 | Minimalismus | 3 | 3 | Notizen in der Spalte; Folien-Karte bei 0 Einträgen, Handy-Textleiste zweizeilig, Suchfenster über Text |
+| 9 | Fehlerbehebung | 3 | **4** | Sperrkarte mit drei Auswegen, Export-Reparatur, Namenshinweise |
+| 10 | Hilfe | 3 | 3 | unverändert gut, kein zentraler Einstieg (bewusst) |
+| **Gesamt** | | **28** | **29** | Good (73 %) |
+
+**Kurzfazit:** Alle fünf Priority Issues der Runde 28/40 sind erledigt oder weitgehend erledigt (Status-Tabelle in der Critique): Schwärzen denkt in Wörtern und die Warnung stimmt nachweislich, die Seite steht beim Werkzeugwechsel auf allen Breiten still, Notizen und Zustände überlappen keinen Text mehr, die Touch-Ziele halten, „Folie abheben“ funktioniert am Handy. Detektor 60 Funde (alle bewusst oder Fehlalarm), Overlay ohne echte Funde außer dem Suchfenster über einer Notiz, kein UI-Text unter 12 px, kein Überlauf. Der Score steigt um einen Punkt, nicht mehr: Wiedererkennen fällt auf 2 (Tooltips nur per `title`, teils strengere Lesart), die Fehlervermeidung bleibt wegen der Einzeltasten bei 2, und der neue P1 (Pin-Klick plus Kürzel) zeigt, dass die Ränder des Eingabemodells noch nicht abgesichert sind. Konsistenz auf 3 ist ein Grenzwert; B's Versatz in „Text ändern“ hätte auch 2 getragen.
+
+## Offene Punkte
+
+### Fragen der Critique (Entscheidung beim Nutzer)
+1. Einzeltasten-Kürzel ab Werk: aus bis zum Einschalten im Kürzel-Dialog, an nur bei Fokus auf der Arbeitsfläche mit „… gewählt · Rückgängig“, oder mit Umschalttaste?
+2. Klick auf einen vorhandenen Pin im Kommentar-Modus: immer öffnen (mit „Neu daneben“ im Popover), immer neu mit automatischem Versatz, oder Klick öffnet / Doppelklick setzt neu?
+3. Schwärzen und Seitenbild: nur Zeilen um die Bereiche neu aufbauen, Textschicht ohne die geschwärzten Wörter, oder „Seite 1–2 nicht mehr durchsuchbar“ als eigene Zeile im Export?
+4. Folie auf schmalen Breiten: Notiz-Streifen unter der Seite, Tipp auf den Folie-Zähler zeigt alle Notizen, oder Karte „Folie abheben“ erst ab dem ersten Eintrag?
+
+### Neue Findings (Critique T25.7)
+- [P1] Klick auf den Rand eines Pins im Kommentar-Modus öffnet nichts, der Fokus bleibt am Leistenknopf; danach getippter Text löst Einzeltasten aus (Rechteck, Unterschrift-Dialog), der Text ist weg (`qa-artifacts/t25/t257/a/pinclick.mjs`). → harden
+- [P2] Etikett „Endet mitten im Wort“/„Schneidet Text an“ an der vorgemerkten Schwärzung liegt auf der Zeile darüber; Suchfenster deckt bei 768/390 Zeilen und bei 1280 die Notiz in der Spalte ab; Hover-Vorschau bei 768 mit Panel auf dem Text. → layout
+- [P2] „Text ändern“ verschiebt die Seite beim Öffnen (+89 px Desktop, +36 Handy), nach dem Beenden steht sie 12 px höher. → layout
+- [P2] Handy-Textleiste zweizeilig (374×102) über dem Inhalt, Tipp auf B/I/U nimmt dem Feld den Fokus; `.foil-remove` im Folien-Sheet 36×36. → adapt
+- [P2] Dateiname bei 1280–1439 „Mietvertrag Wo….pdf“; nach dem Schwärzen kürzt das Schloss an „Text ändern“ auch bei 1440. → clarify
+- [P3] Tooltips nur als `title` (nicht bei Fokus/Touch), Kürzel nicht mnemonisch (A/Y/F/D/C). → clarify
+- Minor: Schalter-Schiene „aus“ 1,72:1 (WCAG 1.4.11 verlangt 3:1); Einrasten nimmt das Wort vor dem Rahmenstart mit; uneinheitliche Wörter für dieselbe Schnitt-Warnung; Folien-Karte bei 0 Einträgen; Desktop-Fokus bleibt nach „Folie abheben“ am Schalter; nahe Pins überlagern sich; neues Textfeld ≈ 4 px über der Label-Grundlinie; Zoom nach „Breite“ und zurück 86 %; Mehr-Menü 13 Einträge; doppelte Bindestriche im bereinigten Dateinamen.
+
+### Reste aus T25.1–T25.6 (geprüft, trifft noch zu)
+- Silbengetrennte Wörter bleiben zwei Wörter (T25.1).
+- Formleiste bei 1440 ohne Panel in breiter Form neben der Seite (T25.2); Fragment-Meldung verschwindet schon beim Öffnen derselben Textstelle (T25.2).
+- Sehr viele Notizen können am Seitenende über den Seitenabstand laufen; Pin-Hover hebt die Notiz in der Spalte nicht hervor; Hover-Hinweise ohne Spalte stehen über dem Absatz; Notizen und lange Sperr-Sätze in der 98-px-Spalte (1280 + Panel) abgeschnitten – von A bestätigt (97×40) (T25.3).
+- Sehr kurze Zeilen („Name:“) auf Touch schmaler als 44 px; Überschriften im dichten Text ≈ 21 px hoch (bewusst begrenzt); gedrehte Textfelder: Griffe immer daneben; Drehgriff kann auf einer Formularlinie liegen; „Mehr“ bleibt beim Abheben bedienbar (T25.4).
+- Enter-Setzen übernimmt keine Größe; Schriftart neuer Textfelder nicht übernommen (T25.5).
+- 1280 ohne letztes Wort im Dateiknopf (jetzt P2); Schloss an „Text ändern“ kürzt den Dateiknopf (von A auch bei 1440 gesehen); Filter im Panel nach Art (T25.6).
+- Aus T24 übernommen, in T25.7 nicht neu geprüft: ältere Entwürfe ohne `DocumentPage.cut`; tiefe technische Fehlertexte der Preflight-Prüfung; Absatz-Zoom ohne Animation; wiederhergestellter Entwurf mit nur Drehen/Löschen gilt nicht als bearbeitet.
 
 ## Nicht in T25
 
