@@ -4,10 +4,15 @@ import { Icon } from './Icon'
 import { KEEP_CLEAR } from './useLockHint'
 interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: string | null; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean
   /** What happens to the edits on the affected pages, one whole sentence each (redactionImpactLines). */
-  impact?: string[] }
+  impact?: string[]
+  /** How many areas cut text; „Zeile ganz abdecken“ grows them over their lines as one command. */
+  cut?: number
+  onCoverLines?: () => void }
 /** The buttons that resolve a pending redaction; a lock hint elsewhere never covers them. */
 const solves = { [KEEP_CLEAR]: '' }
-export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear, onApply, busy, impact = [] }: Props) {
+export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear, onApply, busy, impact = [], cut = 0, onCoverLines }: Props) {
+  // Said once after „Zeile ganz abdecken“ while the dialog stays open; cleared when it opens again.
+  const [covered, setCovered] = useState(0)
   const [confirm, setConfirm] = useState(false), dialog = useRef<HTMLDialogElement>(null), cancel = useRef<HTMLButtonElement>(null), count = new Set(marks.map(m => m.pageId)).size
   useEffect(() => {
     const element = dialog.current
@@ -26,12 +31,18 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
     {/* Phones show an icon or a short word; the full words stay the buttons' names. */}
     <button className="redaction-remove" disabled={busy || !marks.some(m => m.id === selected)} onClick={onRemove}><Icon name="trash" size={18} className="redaction-short" /><span className="redaction-long">Bereich entfernen</span></button>
     <button {...solves} disabled={busy || !marks.length} onClick={onClear}><span className="redaction-short" aria-hidden="true">Verwerfen</span><span className="redaction-long">Vormerkungen verwerfen</span></button>
-    <button {...solves} className="redaction-primary" disabled={busy || !marks.length} onClick={() => setConfirm(true)}><span className="redaction-short" aria-hidden="true">Anwenden …</span><span className="redaction-long">Schwärzung anwenden …</span></button>
+    <button {...solves} className="redaction-primary" disabled={busy || !marks.length} onClick={() => { setCovered(0); setConfirm(true) }}><span className="redaction-short" aria-hidden="true">Anwenden …</span><span className="redaction-long">Schwärzung anwenden …</span></button>
     {/* Short for frequent use: the core sentence, the warning and the red button at once; the rest on request. Focus starts on „Abbrechen“. */}
-    <dialog ref={dialog} className="redaction-confirm" aria-labelledby="redaction-title" aria-describedby={impact.length ? 'redaction-core redaction-impact' : 'redaction-core'} onCancel={() => setConfirm(false)} onClose={() => setConfirm(false)}>
+    <dialog ref={dialog} className="redaction-confirm" aria-labelledby="redaction-title" aria-describedby={['redaction-core', impact.length && 'redaction-impact', cut && 'redaction-cut'].filter(Boolean).join(' ')} onCancel={() => setConfirm(false)} onClose={() => setConfirm(false)}>
       <h2 id="redaction-title">Endgültig schwärzen?</h2>
       <p id="redaction-core" className="redaction-core">{pages} als Bild neu aufgebaut. Was unter den Bereichen steht, ist danach im Export-PDF endgültig weg.</p>
       {impact.length > 0 && <ul id="redaction-impact" className="redaction-impact">{impact.map(line => <li key={line}>{line}</li>)}</ul>}
+      {cut > 0 && <div id="redaction-cut" className="redaction-cut">
+        <Icon name="warning" size={18} />
+        <p><strong>{cut === 1 ? '1 Bereich schneidet Text an.' : `${cut} Bereiche schneiden Text an.`}</strong> Was nur halb bedeckt ist, kann danach lesbar bleiben.</p>
+        <button type="button" onClick={() => { onCoverLines?.(); setCovered(cut); cancel.current?.focus() }}>{cut === 1 ? 'Zeile ganz abdecken' : 'Zeilen ganz abdecken'}</button>
+      </div>}
+      <p role="status" className="redaction-covered">{covered && !cut ? covered === 1 ? 'Der Bereich deckt jetzt die ganze Zeile ab.' : 'Die Bereiche decken jetzt die ganzen Zeilen ab.' : ''}</p>
       <p className="redaction-warning"><Icon name="warning" size={18} /><span><strong>Originaldatei und lokale Entwürfe enthalten weiter die vertraulichen Inhalte.</strong> Gib nur das geprüfte Export-PDF weiter.</span></p>
       <details>
         <summary>Was passiert genau?<Icon name="chevron-down" size={16} /></summary>

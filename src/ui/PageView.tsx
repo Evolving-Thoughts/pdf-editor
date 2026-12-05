@@ -22,6 +22,8 @@ import type { Tool } from './tools'
 import type { Box } from '../core/foil'
 import { Icon } from './Icon'
 import { placeSignature, type Signature } from '../core/signature'
+import { snapMark, type GlyphBox } from '../core/textCover'
+import type { AreaText, LoadPageText } from './usePageText'
 
 interface PageViewProps {
   searchHits?: SearchHit[]
@@ -72,7 +74,14 @@ interface PageViewProps {
   onRedactSelection?: () => void
   /** Touch: where the ready signature rests until a tap sets it (page points), since no pointer moves over the page. */
   restingGhost?: StrokePoint
+  /** The page's glyphs: a drawn redaction area snaps to the lines it touches. */
+  loadText?: LoadPageText
+  /** What lies under each pending area. */
+  areaText?: (id: string) => AreaText
 }
+
+/** The text a drawn redaction area snaps to; `glyphs` null: the text could not be read, so areas stay as drawn. */
+interface SnapText { pdf: PdfHandle; pageIndex: number; glyphs: readonly GlyphBox[] | null }
 
 interface DrawingGesture {
   pointerId: number
@@ -85,13 +94,15 @@ interface DrawingGesture {
   width: number
   radius: number
   points: StrokePoint[]
+  /** Redaction only: Alt is held, the area stays exactly as drawn instead of snapping to the text. */
+  free: boolean
 }
 
 export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selectedId, onSelect,
   shapeStyle, markerStyle, onImageDrop, onPlaceStamp, onPlaceSignature, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
-  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost,
+  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -111,6 +122,35 @@ export function PageView({
   const ghostPoint = ghostAt ?? restingGhost
   const ghost = tool === 'signature' && readySignature && ghostPoint && pageSize ? placeSignature(readySignature, pageId, ghostPoint, pageSize, 'ghost') : null
   const drawing = tool === 'redact' || tool === 'pen' || tool === 'eraser' || isShapeTool(tool)
+  const [snapText, setSnapText] = useState<SnapText | null>(null)
+  const glyphs = snapText?.pdf === pdf && snapText.pageIndex === pageIndex ? snapText.glyphs : null
+  useEffect(() => {
+    if (tool !== 'redact' || !loadText) return
+    let cancelled = false
+    loadText(pageIndex).then(text => { if (!cancelled) setSnapText({ pdf, pageIndex, glyphs: text.glyphs }) },
+      () => { if (!cancelled) setSnapText({ pdf, pageIndex, glyphs: null }) })
+    return () => { cancelled = true }
+  }, [tool, loadText, pdf, pageIndex])
+  const redacting = preview?.tool === 'redact'
+  useEffect(() => {
+    if (!redacting) return
+    // Alt pressed or let go while the pointer rests still switches between snapping and free at once.
+    const toggle = (event: KeyboardEvent) => {
+      const gesture = gestureRef.current
+      if (event.key !== 'Alt' || !gesture || gesture.tool !== 'redact') return
+      event.preventDefault()
+      gesture.free = event.type === 'keydown'
+      setPreview({ ...gesture, points: [...gesture.points] })
+    }
+    window.addEventListener('keydown', toggle)
+    window.addEventListener('keyup', toggle)
+    return () => { window.removeEventListener('keydown', toggle); window.removeEventListener('keyup', toggle) }
+  }, [redacting])
+  /** The area as drawn and, unless Alt is held, grown over every line it cuts. */
+  const drawnRedaction = (points: StrokePoint[], free: boolean) => {
+    const drawn = createRedaction(pageId, points[0], points.at(-1)!, pageSize!, redactionFill)
+    return { drawn, mark: drawn && glyphs && !free ? snapMark(drawn, glyphs, pageSize!) : drawn }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -218,7 +258,7 @@ export function PageView({
       if (!isShapeTool(tool)) onSelect(null)
       gestureRef.current = {
         pointerId: event.pointerId, pdf, tool, zoom, version: store.getVersion(), style: { ...(tool === 'marker' ? markerStyle : shapeStyle) }, color: strokeColor,
-        width: strokeWidth, radius: eraserRadius,
+        width: strokeWidth, radius: eraserRadius, free: event.altKey,
         points: [pointFrom(event.clientX, event.clientY)],
       }
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -257,6 +297,7 @@ export function PageView({
     const gesture = gestureRef.current
     if (!gesture || gesture.pointerId !== event.pointerId || !pageSize) return
     if (gesture.pdf !== pdf || gesture.zoom !== zoom || gesture.tool !== tool || gesture.version !== store.getVersion()) return
+    gesture.free = event.altKey
     const coalesced = event.nativeEvent.getCoalescedEvents?.() ?? []
     const samples = coalesced.length ? coalesced : [event]
     for (const sample of samples) {
@@ -289,7 +330,7 @@ export function PageView({
         id: createId(), pageId, points: gesture.points, color: gesture.color, width: gesture.width,
       }))
     } else if (gesture.tool === 'redact') {
-      const mark = createRedaction(pageId,gesture.points[0],gesture.points.at(-1)!,pageSize!,redactionFill)
+      const { mark } = drawnRedaction(gesture.points, gesture.free)
       if(mark){store.dispatch(replaceRedactions(store.state,[...(store.state.redactions??[]),mark]));onSelect(mark.id)}
     } else if (isShapeTool(gesture.tool)) {
       const shape = createShape(gesture.tool, gesture.points, pageId, gesture.style)
@@ -301,7 +342,7 @@ export function PageView({
     }
   }
 
-  const redactionPreview = tool==='redact'&&previewPoints.length?createRedaction(pageId,previewPoints[0],previewPoints.at(-1)!,pageSize!,redactionFill):null
+  const redactionPreview = tool === 'redact' && previewPoints.length ? drawnRedaction(previewPoints, preview!.free) : null
   const shapePreview = isShapeTool(tool) && previewPoints.length > 0 ? createShape(tool, previewPoints, pageId, preview!.style) : null
   return (
     <div
@@ -398,14 +439,14 @@ export function PageView({
             opacity={tool === 'eraser' ? 0.25 : 1} strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       )}
-      {pageSize && (store.state.redactions??[]).filter(mark=>mark.pageId===pageId).map(mark=><RedactionView key={mark.id} mark={mark} zoom={zoom} pageSize={pageSize} selected={selectedId===mark.id} tool={tool} store={store} onSelect={onSelect} readOnly={readOnly}/>)}
+      {pageSize && (store.state.redactions??[]).filter(mark=>mark.pageId===pageId).map(mark=><RedactionView key={mark.id} mark={mark} zoom={zoom} pageSize={pageSize} selected={selectedId===mark.id} tool={tool} store={store} onSelect={onSelect} readOnly={readOnly} text={areaText?.(mark.id)}/>)}
       {ghost && pageSize && <svg className="signature-ghost" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
         <g transform={`translate(${ghost.x},${pageSize.height - ghost.y - ghost.height})`}>
           <rect width={ghost.width} height={ghost.height} rx="2" />
           <path d={shapeToSvgPath(ghost)} fill={ghost.fill ?? 'none'} stroke={ghost.strokeColor ?? 'none'} strokeWidth={ghost.strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
         </g>
       </svg>}
-      {pageSize && redactionPreview && <div className={`redaction-overlay preview ${redactionPreview.fill}`} style={{left:redactionPreview.x*zoom,top:(pageSize.height-redactionPreview.y-redactionPreview.height)*zoom,width:redactionPreview.width*zoom,height:redactionPreview.height*zoom,pointerEvents:'none'}}/>}
+      {pageSize && redactionPreview?.mark && <RedactionPreview {...redactionPreview} mark={redactionPreview.mark} free={preview!.free} zoom={zoom} pageHeight={pageSize.height} />}
       {pageSize && shapePreview && <svg className="stroke-layer" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true"
         style={tool === 'marker' ? {mixBlendMode:'multiply'} : undefined}>
         <g transform={`translate(${shapePreview.x},${pageSize.height-shapePreview.y-shapePreview.height})`}>
@@ -418,6 +459,20 @@ export function PageView({
 }
 
 /** Its own canvas, so the current page's canvas keeps its picture and two documents never draw on one canvas. */
+const placed = (mark: Redaction, zoom: number, pageHeight: number) =>
+  ({ left: mark.x * zoom, top: (pageHeight - mark.y - mark.height) * zoom, width: mark.width * zoom, height: mark.height * zoom })
+
+/** While drawing: the area that will be marked, the frame as drawn where snapping grew it, and a word on what happened. */
+function RedactionPreview({ drawn, mark, free, zoom, pageHeight }: { drawn: Redaction | null; mark: Redaction; free: boolean; zoom: number; pageHeight: number }) {
+  const snapped = !!drawn && drawn !== mark, area = placed(mark, zoom, pageHeight)
+  const note = free ? 'Frei gezogen' : snapped ? 'An ganze Zeilen angepasst · Alt zieht frei' : null
+  return <>
+    <div className={`redaction-overlay preview ${mark.fill}${snapped ? ' snapped' : ''}`} style={{ ...area, pointerEvents: 'none' }} />
+    {snapped && <div className="redaction-drawn" style={{ ...placed(drawn, zoom, pageHeight), pointerEvents: 'none' }} />}
+    {note && <span className="redaction-snap-note" aria-hidden="true" style={{ left: area.left, top: area.top }}>{note}</span>}
+  </>
+}
+
 function OriginalCanvas({ pdf, pageNumber, zoom }: { pdf: PdfHandle; pageNumber: number; zoom: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [failed, setFailed] = useState(false)

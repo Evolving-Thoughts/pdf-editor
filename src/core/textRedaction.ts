@@ -3,12 +3,15 @@
 import { createId } from './model'
 import type { Redaction } from './redactions'
 import { fragmentRange, type SearchFragment, type SearchPoint } from './search'
+import { snapToText, type GlyphBox } from './textCover'
 
 /** Text on one page: polygons in displayed page points with the origin at the top left, as search delivers them. */
 export interface RedactionTarget {
   pageId: string
   size: { width: number; height: number }
   polygons: SearchPoint[][]
+  /** The page's glyphs (pageGlyphs): an area that would cut one grows over it, so only whole glyphs are covered. */
+  glyphs?: readonly GlyphBox[]
 }
 
 /** Selected characters `[from, to)` of one search fragment (a PDF.js text item). */
@@ -89,8 +92,9 @@ export function redactionMarks(existing: readonly Redaction[], targets: readonly
   for (const target of targets) {
     const boxes = joinLines(target.polygons.map(paddedBox).filter((box): box is Box => !!box))
     for (const raw of boxes) {
-      const box = onPage(raw, target.size)
-      if (!box) continue
+      const placed = onPage(raw, target.size)
+      if (!placed) continue
+      const box = target.glyphs ? onPage(snapToText(placed, target.glyphs), target.size)! : placed
       const place = { pageId: target.pageId, x: box.left, y: target.size.height - box.bottom, width: box.right - box.left, height: box.bottom - box.top }
       if (known.some(mark => covers(mark, place))) continue
       const mark: Redaction = { id: createId(), ...place, fill }

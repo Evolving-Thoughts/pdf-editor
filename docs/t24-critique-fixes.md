@@ -24,6 +24,7 @@ Wie T23: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 - Bestätigungsdialog: „1 Bereich schneidet Text an“ mit „Zeile ganz abdecken“ (ein Befehl, rückgängig zu machen).
 - Export-Prüfung meldet angeschnittene Glyphen; nach einem Schwärzen nie „Geprüft: keine Probleme gefunden“ (`src/ui/ExportDialog.tsx:242`), sondern was geprüft wurde und was nicht.
 - Straggler „Bildes.“ in der Folgenliste (390).
+- Umgesetzt (T24.1): Kern `src/core/textCover.ts` (Glyphen-Boxen je Seite, Abdeckung ganz/angeschnitten/keine, Einrasten, „Zeile ganz abdecken“), Ziehen rastet mit Vorschau ein (Alt frei), Suchtreffer und Auswahl decken nur ganze Glyphen, Vormerkungen zeigen Abdeckung samt Beschreibung, Dialog warnt mit „Zeile ganz abdecken“ (ein Befehl), beim Anwenden merkt sich jede Seite die angeschnittenen Bereiche (`DocumentPage.cut`), die Export-Prüfung meldet sie (Bestätigung nötig) und sagt nach dem Schwärzen, was geprüft wurde und was nicht, statt „keine Probleme gefunden“.
 
 ### T24.2 [P1] Export-Dateiname und Fertig-Zustand (`/impeccable clarify`)
 - Vorschlag „…-geschwaerzt.pdf“ / „…-bearbeitet.pdf“ (`src/ui/useExportFlow.ts:43`, heute `draft.name`), im Dialog als Feld änderbar; leere oder ungültige Eingaben sinnvoll behandeln (Endung `.pdf` ergänzen, verbotene Zeichen). Namenslogik im Kern, Tests zuerst.

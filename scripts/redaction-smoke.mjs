@@ -106,6 +106,39 @@ try{
   const texts=annots.filter(a=>a.get(PDFName.of('Subtype'))?.toString()==='/Text').map(a=>a.lookup(PDFName.of('Contents')).decodeText())
   assert.deepEqual(texts,['BLEIBT-NOTIZ'],'Only the comment outside the area is exported, as a text annotation')
   assert.ok(!(await parsed(new Uint8Array(readFileSync(join(out,'notes.pdf')))))[0].text.includes('GEHEIM'),'Nothing of the dropped note is in the page')}
+ // T24.1: a frame over half a line snaps to the whole line; Alt draws freely, the dialog warns and „Zeile ganz abdecken“ fixes it as one undoable step; the export check never says „keine Probleme“ after redacting and names cut text.
+ {const ibanDoc=await PDFDocument.create(),hf=await ibanDoc.embedFont(StandardFonts.Helvetica),ip=ibanDoc.addPage([600,800]),iban='DE12 5001 0517 0648 4898 90'
+  ip.drawText('IBAN '+iban,{x:40,y:600,size:20,font:hf});ip.drawText('OFFEN-BLEIBT',{x:40,y:400,size:20,font:hf})
+  await pdfInput(p).setInputFiles({name:'iban.pdf',mimeType:'application/pdf',buffer:Buffer.from(await ibanDoc.save())});await p.locator('.bar-file').filter({hasText:'iban.pdf'}).waitFor();await p.locator('.pages .page canvas[data-render-state="ready"]').first().waitFor()
+  const sheet=p.locator('.pages .page').first();await sheet.scrollIntoViewIfNeeded();const zoom=(await sheet.boundingBox()).width/600
+  // The line's baseline lies 200 pt from the top, its glyphs reach about 14 pt above and 4 pt below: the frame takes only the lower half.
+  const half=async alt=>{if(alt)await p.keyboard.down('Alt');await drag(0,30*zoom,201*zoom,560*zoom,214*zoom);if(alt)await p.keyboard.up('Alt');await p.locator('.redaction-overlay.selected').waitFor()}
+  const areaBox=async()=>{const s=await sheet.boundingBox(),b=await p.locator('.redaction-overlay').first().boundingBox();return {top:(b.y-s.y)/zoom,bottom:(b.y+b.height-s.y)/zoom}}
+  const described=async()=>p.locator('.redaction-overlay').first().evaluate(el=>document.getElementById(el.getAttribute('aria-describedby'))?.textContent)
+  await chooseTool(p,'Schwärzen');await half(false)
+  await p.locator('.redaction-overlay[data-cover="full"]').waitFor();const snapped=await areaBox()
+  assert.ok(snapped.top<=188&&snapped.bottom>=203,`The frame grew to the whole line: ${JSON.stringify(snapped)}`);assert.equal(await described(),'Text ganz bedeckt.')
+  await btn('Rückgängig').click();await p.waitForFunction(()=>!document.querySelector('.redaction-overlay'))
+  await half(true);await p.locator('.redaction-overlay[data-cover="partial"]').waitFor();const free=await areaBox()
+  assert.ok(Math.abs(free.top-201)<1.5&&Math.abs(free.bottom-214)<1.5,`Alt draws freely: ${JSON.stringify(free)}`);assert.match(await described(),/^Schneidet Text an/);await p.locator('.redaction-cut-badge').filter({hasText:'Schneidet Text an'}).waitFor()
+  await btn('Schwärzung anwenden …').click();const dialog=p.getByRole('dialog',{name:'Endgültig schwärzen?'});await dialog.waitFor()
+  assert.match(await dialog.locator('.redaction-cut').innerText(),/1 Bereich schneidet Text an\./);assert.match(await dialog.getAttribute('aria-describedby'),/redaction-cut/)
+  await p.screenshot({path:join(out,'cut-confirm.png')})
+  await btn('Zeile ganz abdecken').click();await dialog.locator('.redaction-cut').waitFor({state:'detached'});await p.locator('.redaction-overlay[data-cover="full"]').waitFor()
+  assert.equal(await dialog.getByRole('status').innerText(),'Der Bereich deckt jetzt die ganze Zeile ab.');assert.ok((await areaBox()).top<=188)
+  await btn('Abbrechen').click();await btn('Rückgängig').click();await p.locator('.redaction-overlay[data-cover="partial"]').waitFor();await btn('Wiederholen').click();await p.locator('.redaction-overlay[data-cover="full"]').waitFor()
+  await btn('Schwärzung anwenden …').click();await dialog.waitFor();assert.equal(await dialog.locator('.redaction-cut').count(),0,'No warning once the line is covered')
+  await confirmRedaction(p);await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages[data-rebuilding]'))
+  const ibanEvent=p.waitForEvent('download');await btn('Exportieren').click();const check=p.locator('.export-check');await check.locator('.export-redaction-checked').waitFor()
+  const checkText=await check.innerText();assert.ok(!checkText.includes('keine Probleme'),'After redacting the check never says „keine Probleme gefunden“');assert.match(checkText,/Kein Schwärzungsbereich hat erkannten Text angeschnitten\. Nicht prüfen lässt sich Text in Bildern/)
+  await confirmDefaultExport(p);await (await ibanEvent).saveAs(join(out,'iban.pdf'))
+  const ibanText=(await parsed(new Uint8Array(readFileSync(join(out,'iban.pdf')))))[0].text;assert.ok(!ibanText.includes('5001')&&!ibanText.includes('IBAN'),'The line is gone from the export');assert.equal(ibanText,'','The rebuilt page carries no text')
+  // Applied while still cut: the export check names it and asks before exporting.
+  await btn('Rückgängig').click();await p.locator('.redaction-overlay[data-cover="full"]').waitFor();await btn('Rückgängig').click();await p.locator('.redaction-overlay[data-cover="partial"]').waitFor()
+  await btn('Schwärzung anwenden …').click();await dialog.locator('.redaction-cut').waitFor();await confirmRedaction(p);await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages[data-rebuilding]'))
+  await btn('Exportieren').click();const cut=p.locator('.export-cut');await cut.waitFor();assert.match(await cut.innerText(),/1 Bereich auf Seite 1 hat beim Schwärzen Text angeschnitten\./)
+  assert.ok(!(await p.locator('.export-check').innerText()).includes('keine Probleme'));assert.equal(await p.getByRole('button',{name:/herunterladen$/}).isDisabled(),true,'Export waits for a decision')
+  await p.screenshot({path:join(out,'cut-export.png')});await p.locator('.export-dialog').getByRole('button',{name:'Abbrechen',exact:true}).click()}
  assert.equal((await PDFDocument.load(bytes)).getForm().getTextField('Private').getText(),'SECRET-FIELD');assert.deepEqual(errors,[])
- console.log('PASS comments outside the areas stay as annotations, touching ones fall away, dialog and export name it, old page stays pale while rebuilt; real black/white 300-dpi redaction; selection and „Alle Treffer schwärzen“ as pending, undoable areas (textbox hit left out) with masked, non-extractable export; lock hint leaves the solving buttons free; short confirmation with focus on Abbrechen; all four corner grips + moving; pending/export blocking + draft reload; confirmation/cancel; native fields and pre-existing overlay text removed from affected output; unaffected page remains vector + native; undo/redo; durable applied draft; normal replacement textbox + selectable exported text; desktop/mobile viewport; source immutable; no page errors.')
+ console.log('PASS half-hit frames snap to whole lines, Alt draws freely, the dialog warns about cut text and „Zeile ganz abdecken“ fixes it undoably, the export check names cut text and never says „keine Probleme“ after redacting; comments outside the areas stay as annotations, touching ones fall away, dialog and export name it, old page stays pale while rebuilt; real black/white 300-dpi redaction; selection and „Alle Treffer schwärzen“ as pending, undoable areas (textbox hit left out) with masked, non-extractable export; lock hint leaves the solving buttons free; short confirmation with focus on Abbrechen; all four corner grips + moving; pending/export blocking + draft reload; confirmation/cancel; native fields and pre-existing overlay text removed from affected output; unaffected page remains vector + native; undo/redo; durable applied draft; normal replacement textbox + selectable exported text; desktop/mobile viewport; source immutable; no page errors.')
 }finally{await browser.close()}

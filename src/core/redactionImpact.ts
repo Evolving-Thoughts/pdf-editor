@@ -112,3 +112,36 @@ export function redactedPagesSummary(pages: readonly DocumentPage[]): string {
     ...(burned ? [burned === 1 ? '1 Ergänzung ins Seitenbild eingebrannt' : `${burned} Ergänzungen ins Seitenbild eingebrannt`] : []),
   ].join(' · ')
 }
+
+export interface RedactionCheck {
+  /** How many pages are redacted. */
+  pages: number
+  /** Pages whose areas cut text when they were applied: remnants of those lines may stay readable. */
+  cut: { pageIndex: number; areas: number }[]
+  /** Redacted pages for which that is not known (redacted before it was measured). */
+  unknown: number[]
+}
+
+/** What the export check can say about the redaction; null without redacted pages. */
+export function redactionCheck(pages: readonly DocumentPage[]): RedactionCheck | null {
+  const redacted = pages.flatMap((page, pageIndex) => page.redacted ? [{ page, pageIndex }] : [])
+  if (!redacted.length) return null
+  return {
+    pages: redacted.length,
+    cut: redacted.flatMap(({ page, pageIndex }) => page.cut ? [{ pageIndex, areas: page.cut }] : []),
+    unknown: redacted.flatMap(({ page, pageIndex }) => page.cut === undefined ? [pageIndex] : []),
+  }
+}
+
+const NOT_CHECKED = 'Nicht prüfen lässt sich Text in Bildern und eingescannten Seiten. Sieh dir die geschwärzten Seiten im Export an.'
+
+/** For the export check: the cut areas, if any, and what was checked and what not; never „keine Probleme“. */
+export function redactionCheckLines(check: RedactionCheck): { cut: string | null; checked: string } {
+  const pageList = (indexes: number[]) => listed(indexes.map(index => String(index + 1)))
+  const areas = check.cut.reduce((sum, page) => sum + page.areas, 0)
+  const cut = !areas ? null
+    : `${areas === 1 ? '1 Bereich' : `${areas} Bereiche`} auf Seite ${pageList(check.cut.map(page => page.pageIndex))} ${areas === 1 ? 'hat' : 'haben'} beim Schwärzen Text angeschnitten.`
+  const known = check.unknown.length ? `Für Seite ${pageList(check.unknown)} ist nicht bekannt, ob ein Bereich Text angeschnitten hat.`
+    : areas ? '' : 'Geprüft: Kein Schwärzungsbereich hat erkannten Text angeschnitten.'
+  return { cut, checked: [known, NOT_CHECKED].filter(Boolean).join(' ') }
+}

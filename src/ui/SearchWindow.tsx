@@ -17,6 +17,7 @@ import { LockableButton } from './Lockable'
 import type { LockReason } from './locks'
 import type { Redaction } from '../core/redactions'
 import { redactionMarks, type RedactionTarget } from '../core/textRedaction'
+import { pageGlyphs } from '../core/textCover'
 
 // Browser font measurement follows the editor fonts. PDF substring advances
 // are font-measured estimates (PDF.js does not expose individual glyph advances).
@@ -152,9 +153,11 @@ export function SearchWindow({
   )
   const active = hits.length ? Math.min(index, hits.length - 1) : 0
   const [marked, setMarked] = useState<{ query: string; text: string } | null>(null)
+  // Hits cover whole glyphs: an area that would cut a neighbouring glyph grows over it.
+  const glyphs = useMemo(() => ready ? data.groups.map(group => pageGlyphs(group.fragments, data.sizes[group.pageIndex])) : [], [ready, data])
   const target = (hit: SearchHit): RedactionTarget[] => {
     const page = pages[hit.pageIndex], size = data?.sizes[hit.pageIndex]
-    return page && size ? [{ pageId: page.id, size, polygons: hit.polygons }] : []
+    return page && size ? [{ pageId: page.id, size, polygons: hit.polygons, glyphs: glyphs[hit.pageIndex] }] : []
   }
   // Text on the foil is not the PDF's: its hit geometry is a font estimate and the box can still move, so it is left out.
   const textHits = hits.filter(hit => !hit.textbox)

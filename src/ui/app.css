@@ -1367,6 +1367,25 @@
 .pages[data-rebuilding]{cursor:progress}
 .pages[data-rebuilding] .page{opacity:.45;transition:opacity var(--dur) var(--ease)}
 .redaction-confirm .redaction-impact{margin:10px 0 0;gap:2px;font-size:14px;color:var(--ink)}
+/* T24.1: no lone last word in the consequences. */
+.redaction-confirm :is(p, li){text-wrap:pretty}
+/* T24.1: a pending area shows what it covers. Text covered whole: denser and solid; text cut: amber, with the reach of „Zeile ganz abdecken“. */
+.redaction-overlay[data-cover="full"]{border-style:solid;background-color:rgba(17,17,17,.34)}
+.redaction-overlay.white[data-cover="full"]{background-color:rgba(255,255,255,.92)}
+.redaction-overlay[data-cover="partial"]{border:2px dashed var(--on-page-warn)}
+.redaction-reach{position:absolute;box-sizing:border-box;border:1.5px dashed var(--on-page-warn);border-radius:2px;pointer-events:none}
+.redaction-cut-badge{position:absolute;left:-2px;bottom:calc(100% + 4px);display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:var(--radius-xs);background:var(--on-page-warn-chip);color:var(--on-page-ink);font-size:var(--text-xs);font-weight:600;line-height:1.4;white-space:nowrap;pointer-events:none;box-shadow:0 0 0 1px var(--on-page-warn)}
+.redaction-cut-badge .icon{color:var(--on-page-warn-ink)}
+.redaction-drawn{position:absolute;box-sizing:border-box;border:1px dashed var(--on-page-mut);border-radius:2px;z-index:4}
+.redaction-snap-note{position:absolute;z-index:5;transform:translateY(calc(-100% - 6px));padding:2px 8px;border-radius:var(--radius-xs);background:var(--on-page-ink);color:var(--on-page-note);font-size:var(--text-xs);line-height:1.5;white-space:nowrap;pointer-events:none}
+.redaction-confirm .redaction-cut{display:grid;grid-template-columns:auto 1fr;gap:6px 8px;align-items:start;margin-top:14px;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink)}
+.redaction-cut .icon{margin-top:1px;color:var(--warn)}
+.redaction-cut button{grid-column:2;justify-self:start}
+.redaction-confirm .redaction-covered:empty{display:none}
+.redaction-confirm .redaction-covered{margin-top:10px;font-size:13px;color:var(--acc-ink)}
+.export-redaction-checked{display:flex;gap:8px;margin:10px 0 0;font-size:13px;line-height:1.45;color:var(--ink2);text-wrap:pretty}
+.export-redaction-checked .icon{flex:none;margin-top:1px;color:var(--acc-ink)}
+.export-cut{margin-top:10px;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink);font-size:13px;line-height:1.45}
 /* T22.2: the warning moved from a strip over the page into the confirmation and the export dialog. */
 .export-confidential{display:flex;gap:8px;margin:10px 0 0;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink);font-size:13px;line-height:1.45}
 .export-confidential .icon{flex:none;margin-top:1px;color:var(--warn)}

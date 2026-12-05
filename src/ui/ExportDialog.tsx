@@ -3,6 +3,7 @@ import { COMPRESSION_PRESETS, type CompressionPreset } from '../core/pdf/compres
 import type { ExportProgress, ExportSize } from '../core/pdf/exportPipeline'
 import { exportStep, START, working, type PreparedExport } from '../core/exportFlow'
 import { Icon } from './Icon'
+import { redactionCheckLines, type RedactionCheck } from '../core/redactionImpact'
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport, type TextIssue } from '../core/pdf/preflight'
 export type { PreparedExport }
 type SizeMode = ExportSize['mode']
@@ -17,6 +18,7 @@ export function ExportDialog({
   summary,
   notExported = '',
   confidential = false,
+  redaction = null,
   onCancel,
   onCheck,
   onJump,
@@ -31,6 +33,8 @@ export function ExportDialog({
   notExported?: string
   /** Pages are redacted: the original and local drafts still hold what was removed. */
   confidential?: boolean
+  /** What is known about the redaction: areas that cut text when applied. Null without redacted pages. */
+  redaction?: RedactionCheck | null
   onCancel: () => void
   onCheck: (signal: AbortSignal) => Promise<PreflightReport>
   onJump: (issue: TextIssue) => void
@@ -67,6 +71,8 @@ export function ExportDialog({
   const [report, setReport] = useState<PreflightReport | null>(null)
   const [confirmed, setConfirmed] = useState<ReadonlySet<Assessment['kind']>>(new Set())
   const [textConfirmed, setTextConfirmed] = useState(false)
+  const [cutConfirmed, setCutConfirmed] = useState(false)
+  const redactionLines = redaction ? redactionCheckLines(redaction) : null
   useEffect(() => {
     const controller = new AbortController()
     void onCheck(controller.signal).then(result => { if (!controller.signal.aborted) setReport(result) }).catch(() => {
@@ -157,7 +163,8 @@ export function ExportDialog({
   const clean = !!report && !report.xmpDropped && report.assessments.every(item => item.decision === 'ok') && !report.textIssues.length
   const open = report?.assessments.filter(item => item.decision === 'confirm' && !confirmed.has(item.kind)) ?? []
   const textOpen = !!report?.textIssues.length && !textConfirmed
-  const checkPending = !report || !!rejected || open.length > 0 || textOpen
+  const cutOpen = !!redactionLines?.cut && !cutConfirmed
+  const checkPending = !report || !!rejected || open.length > 0 || textOpen || cutOpen
   const stats = prepared?.compression
   const saved = prepared && output ? prepared.original.length - output.length : 0
   const outcomeNote = saved > 0
@@ -236,15 +243,21 @@ export function ExportDialog({
                 <span>Diese Zeichen im Export durch „?“ ersetzen. In Symbolfeldern werden sie weggelassen.</span>
               </label>
             </div>}
+            {report && redactionLines?.cut && <label className="export-confirm export-cut">
+              <input type="checkbox" disabled={busy} checked={cutConfirmed} onChange={event => setCutConfirmed(event.target.checked)} />
+              <span><strong>{redactionLines.cut}</strong> Was nur halb bedeckt ist, kann im Export lesbar sein. Rückgängig holt die Vormerkung zurück, dort „Zeile ganz abdecken“. Trotzdem so exportieren.</span>
+            </label>}
+            {report && redactionLines && <p className="export-redaction-checked"><Icon name="info" size={18} /><span>{redactionLines.checked}</span></p>}
             {report?.xmpDropped && <p className="password-warning">Zusätzliche Dateiangaben (XMP) lassen sich bei dieser Datei nicht einzeln ändern. Sie entfallen beim Export komplett, auch solche, die nichts mit den gewählten Feldern zu tun haben.</p>}
             {report && <details className="export-detail export-checked">
               <summary>
-                {clean && <><Icon name="check" size={18} className="export-checked-ok" />Geprüft: keine Probleme gefunden</>}
+                {clean && !redaction && <><Icon name="check" size={18} className="export-checked-ok" />Geprüft: keine Probleme gefunden</>}
                 <em>Was wurde geprüft?</em><Icon name="chevron-down" size={16} />
               </summary>
               <ul>
                 {report.assessments.filter(item => item.decision === 'ok').map(item => <li key={item.kind}>{item.message}</li>)}
                 <li>Eingetragener Text: ob jedes Zeichen in der gewählten Schrift darstellbar ist.</li>
+                {redaction && <li>Schwärzung: ob ein Bereich beim Anwenden erkannten Text nur teilweise bedeckte. Text in Bildern und Scans erkennt diese Prüfung nicht.</li>}
               </ul>
               <p>Diese Prüfung ist keine Sicherheits- oder Konformitätsbestätigung.</p>
             </details>}

@@ -42,3 +42,11 @@ test('applying keeps comments outside the areas on the rebuilt page, drops those
  expect(store.state.overlays.map(o=>o.id)).toEqual(['outside']);expect(store.state.pages?.[0].burned).toBe(2)
  store.undo();expect(store.state.overlays.map(o=>o.id)).toEqual(['t','outside','inside']);expect(store.state.pages?.[0].burned).toBe(1)
 })
+test('applying remembers per page how many areas cut text; a page whose earlier redaction was not measured stays unknown',()=>{
+ const store=new EditorStore(),wide={...page,box:{x:0,y:0,width:600,height:800}},area={id:'r',pageId:'p',x:100,y:400,width:200,height:100,fill:'black' as const}
+ store.restore({overlays:[],pages:[wide,{...wide,id:'q',redacted:true},{...wide,id:'s',redacted:true,cut:1}],pageSources:[],redactions:[area,{...area,id:'r2',pageId:'q'},{...area,id:'r3',pageId:'s'}]})
+ const source={id:'raster',bytes:new Uint8Array([1]).buffer},raster=(id:string)=>({...wide,id,sourceId:'raster',redacted:true})
+ store.dispatch(applyRedactionResult(store.state,source,[raster('p'),raster('q'),raster('s')],[],new Map(),new Map([['p',1],['q',0],['s',2]])))
+ expect(store.state.pages?.map(p=>p.cut)).toEqual([1,undefined,3])
+ store.undo();expect(store.state.pages?.map(p=>p.cut)).toEqual([undefined,undefined,1])
+})
