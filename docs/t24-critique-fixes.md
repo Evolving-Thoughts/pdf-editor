@@ -75,6 +75,55 @@ Wie T23: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 
 ### T24.8 Abschluss
 - Erneute `/impeccable critique`, Vergleich mit 29/40; `DESIGN.md` nachziehen; offene Punkte hier nachtragen.
+- Umgesetzt (T24.8): Critique `.impeccable/critique/2026-12-05T12-55-18Z__src-ui-app-tsx.md` (dual-agent: A Design-Review live ohne alte Critique und ohne Detektor, B `impeccable detect --json src index.html` + Overlay in 88 Scans und Messungen; Belege `qa-artifacts/t24/t248/a|b/`), **28/40**, P0 0, P1 1. DESIGN.md nachgezogen, wo T24 fehlte oder Veraltetes stand: Einrasten beim Schwärzen, Warnung „schneidet Text an“ mit „Zeile ganz abdecken“, Export-Prüfung und `DocumentPage.cut`, Kommentar-Nummern im Schwärzen-Dialog, „Teil des Seitenbilds“ statt „eingebrannt“, Sperr-Etikett und Auswege zur Ursache, Fertig-Zustand mit Siegel und „gespeichert als …“, Feld „Dateiname“ samt Namensregeln, „PDF herunterladen“, Panel nennt getippten Text, leiser Export bei abgehobener Folie, Autosave-Satz, Öffnen-Fehler, leere Suche, Tokens `--on-page-warn-chip/-ink`, `--on-page-note`.
+
+## Ergebnis
+
+| # | Heuristik | 29/40 (T23.8) | 28/40 (T24.8) | Grund neu |
+|---|---|---|---|---|
+| 1 | Systemstatus | 3 | 3 | Panel, Autosave, Fertig-Zustand gelöst; Export-Prüfung sagt „nichts angeschnitten“ trotz IBAN-Rest, alte Erfolgsmeldung im Kopf von „Text ändern“ |
+| 2 | Reale Welt | 3 | 3 | Fachwörter weitgehend weg; „Teil des Seitenbilds“, „···“ ohne Wort |
+| 3 | Kontrolle/Freiheit | 3 | 3 | Sperre mit Weg zur Ursache; Reparatur angeschnittener Bereiche nur über Merkkette, Handy-Sheet über dem Original |
+| 4 | Konsistenz | 3 | **2** | Formleiste dockt quer und schiebt die Seite, wo die Stift-Leiste neben der Seite steht; Handy Stift 158 / Form 106 px |
+| 5 | Fehlervermeidung | 2 | 2 | Glyphen-Lücke zu, Wort-Lücke offen (IBAN-Rest, Suchtreffer in Wortteilen) |
+| 6 | Wiedererkennen | 3 | 3 | Kürzel erst ab 1600 px, Werkzeuge hinter „···“ |
+| 7 | Effizienz | 3 | 3 | Zoom ab 50 %, keine Mehrfachauswahl (nicht in T24) |
+| 8 | Minimalismus | 3 | 3 | Formleiste 106 px; Vorschauen/Chips auf dem Text, 239 px Leisten bei 768 im Schwärzen |
+| 9 | Fehlerbehebung | 3 | 3 | Öffnen-Fehler mit Ursache; Dateiname wird still umgebaut |
+| 10 | Hilfe | 3 | 3 | unverändert gut, keine allgemeine Hilfe (bewusst) |
+| **Gesamt** | | **29** | **28** | Good (unterer Rand) |
+
+**Kurzfazit:** Alle fünf Priority Issues der Runde 29/40 sind erledigt oder weitgehend erledigt (Status-Tabelle in der Critique), die Messwerte sind die saubersten bisher (kein UI-Text < 12 px, kein Überlauf, kein UI-Ziel < 44 px auf 390, Detektor 58 Funde = 55 alte + 3 neue bewusste, keine echten Overlay-Funde). Der Score sinkt trotzdem um einen Punkt: Die Konsistenz fällt auf 2, weil die Formleiste seit T24.3 beim Wählen andockt und sich dabei anders verhält als die Stift-Leiste, und die Fehlervermeidung bleibt bei 2, weil hinter der geschlossenen Glyphen-Lücke eine Wort-Lücke liegt (neuer P1). Ein Teil der Differenz ist Streuung zwischen unabhängigen Prüfern; die Synthese hat die Werte nicht zurückgerundet.
+
+## Offene Punkte
+
+### Fragen der Critique (Entscheidung beim Nutzer)
+1. Schwärzen waagerecht in ganzen Wörtern/Zahlengruppen: immer einrasten (Alt frei), nur warnen mit „Wort ganz abdecken“, und/oder Suche mit „Nur ganze Wörter“ vor „Alle Treffer schwärzen“?
+2. Angedockte Leisten: Formleiste neben der Seite wie die Stift-Leiste, eine Zeile mit Griffpunkten und Scroll-Ausgleich, oder kontextuell an der Form?
+3. Notiz-Vorschauen und Zustands-Chips: Folienrand neben der Seite, nur bei Hover/Fokus, oder Notiz nur im Panel?
+4. „Original ansehen“ am Handy: Sheet schließt beim Abheben, Peek per Gedrückthalten, oder Schalter neben „Folie · N“?
+
+### Neue Findings (Critique T24.8)
+- [P1] Schwärzen lässt Wort-/Zahlenreste stehen (IBAN „2 0130 00,“), Export-Prüfung meldet „nichts angeschnitten“; Suche und „Alle Treffer schwärzen“ treffen Wortteile. → harden
+- [P2] Angedockte Leisten schieben die Seite (Form +98 px beim Wählen, Handy-Stift +150, Schwärzen-Leiste ≈ 74 + 13 px) und Form-/Stift-Leiste verhalten sich bei 1440 verschieden; Griffzeile 44 von 106 px. → layout
+- [P2] Notiz-Vorschauen und Fähnchen/Etiketten liegen auf Dokumenttext (100 %, 768/77 %, „Text ändern“). → layout
+- [P2] Touch: Textfeld-Griff und -Drehgriff 22×22, B/I/U 26 px breit (Spezifität `app.css:991` gegen `:1004`, widerspricht DESIGN.md); Absatz-Treffer in „Text ändern“ bei 62 % 8–9 px hoch. → adapt
+- [P2] Handy: „Folie abheben“ im Sheet verdeckt Banner und Original, Sheet bleibt beim Tab-Wechsel offen. → adapt
+- Minor: Dateiname im Export still umgebaut (verbotene Zeichen, leer → Vorschlag) und „ae“; Dateiknopf 1440 mit Lücke vor „.pdf“, leerer Zuletzt-Platz ≈ 80 px; Erfolgsmeldung „… liegt jetzt neben dem Absatz“ bleibt im Kopf beim nächsten Absatz (Kopf zweizeilig, Seite rutscht ≈ 15 px); Export-Startfokus überspringt Dateiname und Prüfergebnis (für Tastatur ein Umweg); Signatur „Tippen“: erste Zeichen bei schnellem Tippen verloren (Fokus per rAF, zu prüfen); Kommentar-Popover nach Esc evtl. noch im Tab-Ablauf (zu prüfen); Such-Popover verdeckt bei 1440 die rechte Seitenhälfte, „Alle Treffer schwärzen“ sehr gewichtig; neue Textfelder 14 pt neben 11-pt-Text; dunkel: Unterschrift-Radios kaum sichtbar, Leiste verschmilzt mit der Fläche; Panel nach Position statt nach Art; Seitenleisten-Marke „offen“ über der Überschrift.
+- Doku-Lücken (Detektor-Teil): Alias-Tokens in `tokens.css` 131–140, `--font-ui`/`--font-mono`, weitere `--on-page-*` ohne Wert, `--redact-pending(-line)`, Siegel-Tokens `--paper-*` mit rohen Hex-Werten doppelt (`app.css:1847`/`:2185`), Layout-Tokens `--tabbar-h`, `--foil-panel-w`, `--bar-dock-h`.
+
+### Reste aus T24.1–T24.7 (geprüft, trifft noch zu)
+- Seite rückt beim Wählen eines Form-Werkzeugs um 98 px und beim Verlassen zurück (T24.3; jetzt Teil des P2 „Leisten“).
+- Dateinamen bei 1280–1599 px: letztes Wort erscheint nie, nur „Mietvertrag W….pdf“ (T24.7); Handy zeigt mehr als Desktop.
+- Platz-Fähnchen „über dem Absatz“ kann bei engem Zeilenabstand über der Vorzeile liegen (T24.7); Chips liegen generell auf Text (P2).
+- Beim Tippen der Unterschrift bleibt unter dem Namensfeld eine leere Zeile (Platz von „Strich“, T24.7).
+- Ältere Entwürfe ohne Schnittmesswert (`DocumentPage.cut` unbekannt) – Export kann angeschnittene Bereiche dort nicht melden (T24.1).
+- Auswege-Popover „Nachrücken gesperrt“ nennt die Ergänzung, ist aber nur im Kern getestet, nicht per Smoke (T24.4); „Kommentar zeigen“ und „Textfeld darüberlegen“ in der Critique nicht live geklickt.
+- Tiefe technische Fehlertexte (Type3, FontFile, XFA in der Preflight-Prüfung) nicht umformuliert (T24.6).
+- Absatz-Zoom springt ohne Animation (T24.5); am Handy schneidet der Zoom den linken Absatzrahmen um 1–2 px an; Hand-Scrollen während eines offenen Absatzes wird beim Verlassen überschrieben.
+- Wiederhergestellter Entwurf, dessen einzige Änderung Drehen oder Löschen der letzten Seiten war, gilt nicht als bearbeitet → Vorschlag Originalname (T24.2).
+- Seitenleiste zeigt nicht, wo auf der Seite Bearbeitungen liegen (seit T23).
+- Erledigt und daher nicht mehr offen: Accessible Names „Textbox …“ (T24.7 angeglichen), „Text erkennen (OCR)“ (T24.7), „Strg+S“ im Handy-Sheet (T24.7), Lint-Warnung `useMovableBar` (T24.7).
 
 ## Nicht in T24
 
