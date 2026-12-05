@@ -88,6 +88,17 @@ try {
   assert.ok(await p.locator('.sheet-scrim').isVisible(), 'the page behind the sheet is dimmed')
   await p.keyboard.press('Escape'); await expectFocus(counter, 'Esc closes the sheet back to its counter')
   assert.equal(await p.locator('.sheet-scrim').isVisible(), false)
+  // T25.4: the tabs rest under the sheet; lifting closes it and the banner takes the focus, laying back returns it to the counter.
+  await counter.focus(); await p.keyboard.press('Enter')
+  await expectFocus(p.getByRole('button', { name: 'Auf der Folie einklappen' }), 'the reopened sheet takes the focus')
+  assert.equal(await p.locator('.tab-dock').getAttribute('inert'), '', 'the tabs are out of reach under the sheet')
+  await p.getByRole('switch', { name: 'Folie abheben' }).focus(); await p.keyboard.press('Enter')
+  await p.locator('#foil-panel').waitFor({ state: 'detached' })
+  await expectFocus(p.locator('.lift-banner').getByRole('button', { name: 'Folie wieder auflegen', exact: true }), 'lifting closes the sheet, the banner takes the focus')
+  assert.equal(await p.locator('.tab-dock').getAttribute('inert'), null, 'without the sheet the tabs are back')
+  await p.keyboard.press('Enter')
+  await p.locator('.lift-banner').waitFor({ state: 'detached' })
+  await expectFocus(p.locator('.bar-foil'), 'laid back, the focus returns to the counter')
 
   // T24.7: the page rail's tab stop is the page in view, also after a click left the focus on another page;
   // „Text ändern“ starts on the page in view.

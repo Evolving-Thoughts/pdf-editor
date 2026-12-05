@@ -945,6 +945,21 @@
 .textbox-rotate svg { width: 14px; height: 14px; }
 .textbox-grip:focus-visible,
 .textbox-rotate:focus-visible { outline: 2px solid var(--accent); }
+/* T25.4: beside the box, below or above its corner, wherever no text lies (handlePlaces); on touch an invisible 44 px target
+   that grows away from the box, like the pins. */
+.textbox-grip[data-side="beside"] { left: -28px; top: 0; }
+.textbox-rotate[data-side="beside"] { right: -28px; top: 0; }
+.textbox-grip:is([data-side="below"], [data-side="above"]) { left: -11px; }
+.textbox-rotate:is([data-side="below"], [data-side="above"]) { right: -11px; }
+.textbox :is(.textbox-grip, .textbox-rotate)[data-side="below"] { top: calc(100% + 4px); }
+.textbox :is(.textbox-grip, .textbox-rotate)[data-side="above"] { top: -28px; }
+@media (pointer: coarse), (max-width: 640px) {
+  .textbox-grip::before, .textbox-rotate::before { content: ''; position: absolute; inset: -12px; }
+  .textbox-grip[data-side="beside"]::before { left: -24px; right: 0; }
+  .textbox-rotate[data-side="beside"]::before { left: 0; right: -24px; }
+  :is(.textbox-grip, .textbox-rotate)[data-side="below"]::before { top: 0; bottom: -24px; }
+  :is(.textbox-grip, .textbox-rotate)[data-side="above"]::before { top: -24px; bottom: 0; }
+}
 
 /* Comments: a pin on the page, a note popover and a list at the edge. */
 .comment-pin {
@@ -1039,10 +1054,11 @@
   border-color: var(--accent);
   background: var(--accent-bg);
 }
-/* Touch: every control of the text bar is a 44 px target (T22.6); the bar wraps rather than leaving the screen. */
-@media (pointer: coarse) {
+/* Touch: every control of the text bar is a 44 px target (T22.6); the bar wraps rather than leaving the screen.
+   `.minibar.minibar` outranks every desktop rule for one control class (.minibar .style-toggle, T25.4); touch-targets-smoke measures them all. */
+@media (pointer: coarse), (max-width: 640px) {
   .minibar { flex-wrap: wrap; max-width: calc(100vw - 16px); box-sizing: border-box; gap: 4px; padding: 4px; }
-  .minibar :is(select, button), .font-size-popover :is(input, button) { min-height: 44px; min-width: 44px; }
+  .minibar.minibar :is(select, input, button), .font-size-popover.font-size-popover :is(input, button) { min-height: 44px; min-width: 44px; }
 }
 
 .font-size-picker {
@@ -1808,6 +1824,9 @@
 .source-support-mask { pointer-events:none; }
 .source-run-hit { position:absolute; z-index:2; border:1px solid var(--on-page-edge); container-type:size; color:transparent; cursor:text; user-select:text; white-space:pre; line-height:1; }
 .source-run-hit.source-fragment { border:1px dashed var(--on-page-warn); }
+/* Touch (T25.4): an invisible target around each line, towards 44 px but only halfway to the next line (touchReach);
+   the reach is a share of the line's height (100% is the box inside the 1 px border). */
+@media (pointer: coarse), (max-width: 640px) { .source-run-hit::before { content:''; position:absolute; left:0; right:0; top:calc(-1px - (100% + 2px) * var(--reach-up, 0)); bottom:calc(-1px - (100% + 2px) * var(--reach-down, 0)); } }
 .source-run-hit:hover,.source-run-hit:focus-visible { outline:2px solid var(--on-page-acc); outline-offset:2px; background:var(--on-page-tint); }
 .source-run-hit span { color:transparent; user-select:text; line-height:1.25; }
 .source-run-hit span::selection { background:var(--on-page-select); color:transparent; }
@@ -2141,6 +2160,8 @@
 .lift-banner small { display: block; color: var(--ink2); font-size: var(--text-xs); }
 .lift-banner button { flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--acc-btn); color: var(--on-acc); font: inherit; font-weight: 600; cursor: pointer; }
 .lift-banner button:hover { background: var(--acc-btn-hover); }
+/* Touch: the 36 px pill keeps its look, its target reaches 44 px inside the banner's padding (T25.4). */
+@media (pointer: coarse), (max-width: 640px) { .lift-banner button { position: relative; } .lift-banner button::before { content: ''; position: absolute; inset: -4px 0; } }
 @keyframes lift-banner-in { from { opacity: 0; translate: 0 6px; } }
 .drawing-footer[inert] { opacity: .45; }
 
@@ -2349,6 +2370,8 @@
   .app:has(.toolbar :is(.more-menu-popover, .symbol-popover, .file-menu-popover, .drafts-menu), .editor-body > .foil-panel:not([data-collapsed])) .sheet-scrim {
     display: block; position: fixed; inset: 0; z-index: 28; background: var(--scrim); animation: scrim-in var(--dur) var(--ease);
   }
+  /* The foil sheet does not come from a tab: the tabs rest under its scrim (inert, T25.4). */
+  .app:has(.editor-body > .foil-panel:not([data-collapsed])) .bar-tasks { z-index: 27; }
 }
 @keyframes scrim-in { from { opacity: 0; } }
 

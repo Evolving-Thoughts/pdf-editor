@@ -8,7 +8,7 @@ import { resolvedOverlayClips } from '../core/overlayClipping'
 import { addOverlay, replaceOverlays } from '../core/commands'
 import { eraseStrokes, strokeToSvgPath } from '../core/drawing'
 import type { EditorStore } from '../core/editorStore'
-import { createId, isComment, isImage, isShape, isStroke, type Overlay, type StrokePoint } from '../core/model'
+import { createId, isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type StrokePoint } from '../core/model'
 import { createComment } from '../core/comments'
 import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, type TextStyle } from '../core/textboxes'
 import { CommentView } from './CommentView'
@@ -128,13 +128,16 @@ export function PageView({
   const drawing = tool === 'redact' || tool === 'pen' || tool === 'eraser' || isShapeTool(tool)
   const [snapText, setSnapText] = useState<SnapText | null>(null)
   const glyphs = snapText?.pdf === pdf && snapText.pageIndex === pageIndex ? snapText.glyphs : null
+  // A selected textbox keeps its handles off the text around it (T25.4).
+  const textboxSelected = !!selectedId && overlays.some(overlay => overlay.id === selectedId && overlay.pageId === pageId && isTextbox(overlay))
+  const needsText = tool === 'redact' || textboxSelected
   useEffect(() => {
-    if (tool !== 'redact' || !loadText) return
+    if (!needsText || !loadText) return
     let cancelled = false
     loadText(pageIndex).then(text => { if (!cancelled) setSnapText({ pdf, pageIndex, glyphs: text.glyphs }) },
       () => { if (!cancelled) setSnapText({ pdf, pageIndex, glyphs: null }) })
     return () => { cancelled = true }
-  }, [tool, loadText, pdf, pageIndex])
+  }, [needsText, loadText, pdf, pageIndex])
   const redacting = preview?.tool === 'redact'
   useEffect(() => {
     if (!redacting) return
@@ -433,7 +436,7 @@ export function PageView({
               selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} inMargin={noteMargin?.kind === 'column'} />
           ) : (
             <TextboxView key={overlay.id} box={overlay} zoom={zoom} pageSize={pageSize}
-              selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} onStyle={onTextStyle} />
+              selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} onStyle={onTextStyle} text={overlay.id === selectedId ? glyphs : null} />
           )
             return resolvedOverlayClips(overlay).reduceRight<ReactNode>((child, polygon, clipIndex) => (
               <div key={`${overlay.id}-clip-${clipIndex}`} className="overlay-clip" style={{ clipPath: `polygon(${polygon.map(p => `${p.x * zoom}px ${(pageSize.height - p.y) * zoom}px`).join(',')})` }}>{child}</div>

@@ -4,8 +4,12 @@ import type { SourceRun } from '../core/sourceText/sourceTypes'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
 import type { SearchFragment } from '../core/search'
 import { directSelection } from '../core/sourceText/directSelection'
+import { touchReach } from '../core/touchTargets'
 import type { DirectSelection } from '../core/sourceText/directSelection'
 import { Icon } from './Icon'
+
+/** Screen pixels a paragraph target on touch should be high at least. */
+const TOUCH_TARGET = 44
 
 interface Props {
   runs: SourceRun[]
@@ -75,6 +79,9 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     const left = Math.min(0, ...chars.map(c => c.offset)), right = Math.max(run.width, ...chars.map(c => c.offset + c.width))
     return { run, x: p.x + left, y: p.y - run.fontSize * .95, width: right - left, height: run.fontSize * 1.25 }
   })
+  // On touch a line's target grows towards 44 px, halfway to its neighbours at most (T25.4).
+  const reaches = touchReach(boxes.map(b => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height })), TOUCH_TARGET / scale, { top: 0, bottom: size.height })
+  const reach = new Map(boxes.map((b, i) => [b.run.id, reaches[i]]))
   const unknown = fragments.filter(fragment => !fragment.quad.every(p => boxes.some(b => p.x >= b.x - 1 && p.x <= b.x + b.width + 1 && p.y >= b.y - 1 && p.y <= b.y + b.height + 1)))
   // One outline per proved paragraph/source block; its member runs carry the
   // selectable characters but no frames of their own.
@@ -165,6 +172,10 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
   function lockBadge(x: number, y: number) {
     return <span className="source-lock-badge" aria-hidden="true" style={{ left: percent(x), top: percent(y, 'y') }}><Icon name="lock" size={14} /></span>
   }
+  function reachStyle(b: typeof boxes[number]): CSSProperties {
+    const r = reach.get(b.run.id)
+    return r ? { '--reach-up': r.up / b.height, '--reach-down': r.down / b.height } as CSSProperties : {}
+  }
   function hit(b: typeof boxes[number], primary: boolean) {
     const run = b.run, active = selection?.runId === run.id
     const grouped = !!run.selection?.groupId, lock = locked?.get(grouped ? run.selection!.groupId! : run.id)
@@ -173,7 +184,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
       : grouped ? `${noun} auswählen: ${run.paragraph!.text.slice(0, 120)}` : `Textstelle auswählen: ${run.text}`
     const title = lock ? `Gesperrt · ${lock} · klicken nennt den Grund` : grouped ? 'Zusammenhängender Absatz · klicken öffnet ihn zum Bearbeiten' : 'Nur dieses Textfragment unterstützt · markieren oder mit Enter auswählen'
     const focusable = !grouped || primary
-    return <div key={run.id} className={`source-run-hit ${grouped ? 'source-member' : ''} ${grouped ? 'source-paragraph' : 'source-fragment'} ${!grouped && active ? 'source-picked' : ''}`} data-source-id={run.id} role={focusable ? 'button' : undefined} aria-hidden={focusable ? undefined : true} tabIndex={focusable ? 0 : -1} aria-label={focusable ? label : undefined} title={title} style={{ left: percent(b.x), top: percent(b.y, 'y'), width: percent(b.width), height: percent(b.height, 'y') }} onKeyDown={event => {
+    return <div key={run.id} className={`source-run-hit ${grouped ? 'source-member' : ''} ${grouped ? 'source-paragraph' : 'source-fragment'} ${!grouped && active ? 'source-picked' : ''}`} data-source-id={run.id} role={focusable ? 'button' : undefined} aria-hidden={focusable ? undefined : true} tabIndex={focusable ? 0 : -1} aria-label={focusable ? label : undefined} title={title} style={{ left: percent(b.x), top: percent(b.y, 'y'), width: percent(b.width), height: percent(b.height, 'y'), ...reachStyle(b) }} onKeyDown={event => {
       if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(run) }
     }} onClick={event => {
       if (dragged.current) { dragged.current = false; return }

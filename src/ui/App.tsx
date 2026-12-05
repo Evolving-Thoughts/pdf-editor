@@ -580,6 +580,12 @@ export default function App() {
   /** One path for bar clicks, „Mehr“ and single keys, so all three behave alike. */
   const runCommand = useCallback((command: BarCommand, via: 'pointer' | 'key', sourceLeft = false) => {
     if (!pdf || busy || pageBusy || cropActive || pageManagerOpen || lifted || commandDisabled(command)) return
+    // Another tab or tool puts the phone's foil sheet away (T25.4); a focus inside the sheet goes to the chosen tab.
+    if (phoneLayout && foilOpen) {
+      setFoilChoice({ open: false, phone: true })
+      if (document.activeElement?.closest('#foil-panel')) requestAnimationFrame(() =>
+        [document.querySelector<HTMLElement>(`.bar-tasks [data-command="${command}"]`), foilButtonRef.current].find(element => element?.offsetParent)?.focus())
+    }
     // Leaving Text ändern by a tool or its own button ends it like „Text ändern beenden“: nothing open is dropped unasked.
     if (sourceTextOpen && !sourceLeft) {
       void leaveSource().then(left => { if (left && command !== 'sourceText') afterSource.current?.command(command, via) })
@@ -617,7 +623,7 @@ export default function App() {
     if (command === 'stamp' && !stamp) { setPicker('stamp'); return }
     setTool(next)
     setPicker(picks && via === 'pointer' ? command : null)
-  }, [busy, commandDisabled, cropActive, leaveSource, lifted, pageBusy, pageManagerOpen, pdf, signFlow, signatureMemory, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
+  }, [busy, commandDisabled, cropActive, foilOpen, leaveSource, lifted, pageBusy, pageManagerOpen, pdf, phoneLayout, signFlow, signatureMemory, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
 
   const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
     if (!stamp) return null
@@ -1009,7 +1015,18 @@ export default function App() {
     setPicker(null)
     window.getSelection()?.removeAllRanges()
     lift.lift(store.state.pages, session.original)
-  }, [lift, session, store])
+    // A phone sheet would hide the original and the way back (T25.4): it closes, the banner takes the focus.
+    if (phoneLayout && foilOpen) {
+      setFoilChoice({ open: false, phone: true })
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('.lift-banner:not(.signature-ready) button')?.focus())
+    }
+  }, [foilOpen, lift, phoneLayout, session, store])
+  /** „Folie wieder auflegen“ in the banner: the banner goes, the focus goes back to the foil's switch or counter. */
+  const landFromBanner = useCallback(() => {
+    lift.land()
+    requestAnimationFrame(() => [document.querySelector<HTMLElement>('.foil-panel .foil-lift'), foilButtonRef.current, document.querySelector<HTMLElement>('.foil-panel .foil-expand')]
+      .find(element => element?.offsetParent)?.focus())
+  }, [lift])
   useEffect(() => { if (!pdf) lift.reset() }, [lift, pdf])
   useEffect(() => () => lift.reset(), [lift])
   /** Text from search or a selection becomes pending areas: one command, nothing applied yet. */
@@ -1291,7 +1308,7 @@ export default function App() {
           <Icon name="eye" size={18} />
           <span>{lift.state.kind === 'lifting' ? 'Original wird geladen …' : 'Du siehst das Original. Bearbeiten ist aus.'}
             {lift.state.kind === 'lifted' && lift.state.problem && <small>{lift.state.problem}</small>}</span>
-          <button type="button" onClick={() => lift.land()}>Folie wieder auflegen</button>
+          <button type="button" onClick={landFromBanner}>Folie wieder auflegen</button>
         </div>}
         <div className="pages" ref={pagesRef} onScroll={onPagesScroll} data-rebuilding={redactionBusy || undefined} aria-busy={redactionBusy || undefined}>
         {pdf && !pageBusy &&
@@ -1387,7 +1404,8 @@ export default function App() {
         </footer>
       )}
       {/* Phones: the tab bar sits at the bottom, so it comes after the page and the footer for the keyboard too. */}
-      {pdf && phoneLayout && <div className="toolbar tab-dock" inert={exportDialogOpen || busy}><ToolTabs doc={barDocument} /></div>}
+      {/* Under the foil sheet's scrim the tabs rest (T25.4): a tap there lands on the scrim and closes the sheet. */}
+      {pdf && phoneLayout && <div className="toolbar tab-dock" inert={exportDialogOpen || busy || foilOpen}><ToolTabs doc={barDocument} /></div>}
       {/* Phones: sheets dim the page; a tap there only closes them. */}
       {pdf && <div className="sheet-scrim" aria-hidden="true" onPointerDown={event => {
         event.preventDefault()

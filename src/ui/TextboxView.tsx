@@ -1,12 +1,14 @@
 import './fonts.css'
 import { fontSupportsItalic } from '../core/fonts'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { nudgeOverlay, updateOverlay, removeOverlay } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import type { OverlayFont, Textbox } from '../core/model'
 import { arrowTurn, moveTextbox, pointerAngle } from '../core/overlayGesture'
 import { rotateTextbox, textStyleOf, type TextStyle } from '../core/textboxes'
+import type { GlyphBox } from '../core/textCover'
+import { handlePlaces, type HandleSide } from '../core/touchTargets'
 import { FloatingBar } from './FloatingBar'
 import { Icon } from './Icon'
 import { RotationIcon } from './ImageView'
@@ -163,12 +165,19 @@ interface TextboxViewProps {
   onSelect: Dispatch<SetStateAction<string | null>>
   /** Called with the box's settings after the user changes them: the next textbox takes them over. */
   onStyle?: (style: TextStyle) => void
+  /** The page's glyphs (page units, origin top-left) while selected: the handles keep off them. */
+  text?: readonly GlyphBox[] | null
 }
+
+type HandleSides = { grip: HandleSide; rotate: HandleSide }
+const BESIDE: HandleSides = { grip: 'beside', rotate: 'beside' }
+/** Visible handle and its gap to the box, in screen pixels (app.css .textbox-grip). */
+const HANDLE = { size: 22, gap: 6 }
 
 interface Placement { x: number; y: number; rotation: number }
 interface Gesture { before: Placement; rotating: boolean; center: { x: number; y: number }; startAngle: number }
 
-export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSelect, onStyle }: TextboxViewProps) {
+export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSelect, onStyle, text }: TextboxViewProps) {
   const [draft, setDraft] = useState(box.text)
   const [focused, setFocused] = useState(false)
   const beforeEdit = useRef(box.text)
@@ -293,6 +302,17 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
   }
 
   const rotation = position.rotation
+  const glyphs = useMemo(() => text?.map(g => ({ left: g.left * zoom, top: g.top * zoom, right: g.right * zoom, bottom: g.bottom * zoom })) ?? null, [text, zoom])
+  const [sides, setSides] = useState<HandleSides>(BESIDE)
+  // After every layout (the box grows while typing); while dragged the handles stay where the finger holds them.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- every render on purpose; setSides only stores a changed side
+  useLayoutEffect(() => {
+    if (drag.shown) return
+    const el = anchorRef.current
+    const next = !selected || !glyphs || rotation !== 0 || !el ? BESIDE
+      : handlePlaces({ left: el.offsetLeft, top: el.offsetTop, right: el.offsetLeft + el.offsetWidth, bottom: el.offsetTop + el.offsetHeight }, glyphs, HANDLE)
+    setSides(current => (current.grip === next.grip && current.rotate === next.rotate ? current : next))
+  })
   const turnBy = (degrees: number) => {
     const next = rotateTextbox((box.rotation ?? 0) + degrees)
     if (next !== (box.rotation ?? 0)) store.dispatch(nudgeOverlay(box.id, { rotation: box.rotation }, { rotation: next }, 'rotate'))
@@ -460,9 +480,9 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
           <button
             type="button"
             className="textbox-grip"
+            data-side={sides.grip}
             aria-label="Textfeld verschieben"
             title="Ziehen zum Verschieben · Pfeiltasten: 1 pt, Shift: 10 pt"
-            style={{ left: -28, top: 0 }}
             onPointerDown={(event) => beginGesture(event, false)}
             {...drag.pointer}
           >
@@ -472,8 +492,8 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
             type="button"
             className="textbox-rotate"
             aria-label="Textfeld drehen"
+            data-side={sides.rotate}
             title={`Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1° · jetzt ${Math.round(rotation)}°`}
-            style={{ right: -28, top: 0 }}
             onPointerDown={(event) => beginGesture(event, true)}
             {...drag.pointer}
             onKeyDown={(event) => {
