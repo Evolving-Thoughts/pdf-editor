@@ -13,6 +13,7 @@ interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Re
   onCoverLines?: () => void
   /** Said in place of the hint once, e.g. after the export undid the redaction and covered the words. */
   notice?: string }
+const EMPTY_HINT = 'Zieh einen Rahmen über alles, was verschwinden soll, oder markiere Text oder Suchtreffer.'
 /** The buttons that resolve a pending redaction; a lock hint elsewhere never covers them. */
 const solves = { [KEEP_CLEAR]: '' }
 const CUT_TEXT: Record<Cut, { one: string; many: (count: number) => string; why: string; fix: [string, string]; done: [string, string] }> = {
@@ -40,13 +41,16 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
     if (confirm && !element?.open) { element?.showModal(); cancel.current?.focus() }
     if (!confirm && element?.open) element.close()
   }, [confirm])
+  const title = `${marks.length} ${marks.length === 1 ? 'Bereich' : 'Bereiche'} vorgemerkt`
+  const hint = notice ?? 'Noch nicht entfernt. Zum Exportieren zuerst anwenden oder verwerfen.'
   const pages = count === 1 ? 'Die betroffene Seite wird' : `Die ${count} betroffenen Seiten werden`
   return <section className="redaction-bar" aria-label="Schwärzung vormerken und anwenden">
     <div className="redaction-state">
       <span className="redaction-swatch" aria-hidden="true" />
+      {/* At most two lines (app.css); the tooltip keeps the whole sentence where it is cut short. */}
       {marks.length
-        ? <p><strong>{marks.length} {marks.length === 1 ? 'Bereich' : 'Bereiche'} vorgemerkt</strong><small role="status">{notice ?? 'Noch nicht entfernt. Zum Exportieren zuerst anwenden oder verwerfen.'}</small></p>
-        : <p><strong>Schwärzen</strong><small>Zieh einen Rahmen über alles, was verschwinden soll. Markierten Text oder Suchtreffer kannst du auch direkt vormerken.</small></p>}
+        ? <p title={`${title} ${hint}`}><strong>{title}</strong><small role="status">{hint}</small></p>
+        : <p title={`Schwärzen. ${EMPTY_HINT}`}><strong>Schwärzen</strong><small>{EMPTY_HINT}</small></p>}
     </div>
     <label><span className="redaction-fill-label">Füllung</span> <select value={fill} disabled={busy} onChange={e => onFill(e.target.value as Redaction['fill'])}><option value="black">Schwarz</option><option value="white">Weiß · für Ersatztext</option></select></label>
     {/* Phones show an icon or a short word; the full words stay the buttons' names. */}

@@ -380,6 +380,8 @@ try {
   collectErrors(mobile, errors)
   await open(mobile)
   await chooseTool(mobile, 'Rechteck')
+  // T25.2: docking keeps the text being read in place, so the page start may lie under the bar; scrolled up it begins below it.
+  await mobile.locator('.pages').evaluate(el => { el.scrollTop = 0 })
   const mobilePage = await mobile.locator('.page').first().boundingBox(),
     session = await mobile.context().newCDPSession(mobile)
   // T23.6: on phones the palette docks at the top and the page starts below it, so a shape near the top of the

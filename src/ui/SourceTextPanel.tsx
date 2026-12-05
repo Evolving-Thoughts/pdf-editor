@@ -562,7 +562,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     setLockShown(null)
     leaveActive()
     if (fragmentDirty) void checkFragment()
-    setSelection(value); setText(value.text); setFragment({ kind: 'editing' }); setAnalysisError(''); setPassed(null)
+    setSelection(value); setText(value.text); setFragment({ kind: 'editing' }); setAnalysisError(''); setPassed(null); setNotice('')
   }
   /** `unlocked`: the lock was just lifted (its edit moved aside), before this render knows. */
   function openBlock(id: string, from?: { x: number; y: number }, to?: { x: number; y: number }, unlocked = false) {
@@ -582,7 +582,8 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
       const stops = caretStops(v), a = hitOffset(v, stops, from.x, from.y, m.size), b = to ? hitOffset(v, stops, to.x, to.y, m.size) : a
       range = b < a ? { start: b, end: a, backward: true } : { start: a, end: b }
     }
-    setSelection(null); setText(''); setAnalysisError(''); setPassed(null); setWay({ kind: 'closed' })
+    // The head's last message belonged to the paragraph before (T25.2).
+    setSelection(null); setText(''); setAnalysisError(''); setPassed(null); setNotice(''); setWay({ kind: 'closed' })
     history.current = { ...history.current, group: undefined }
     setDrafts({ ...draftRef.current, active: { id: key, range } })
   }
@@ -595,7 +596,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     if (fragmentDirty) void checkFragment()
     const end = draftRef.current.drafts[key]?.length ?? 0
     history.current = { ...history.current, group: undefined }
-    setDrafts({ ...draftRef.current, active: { id: key, range: { start: end, end } } }); setPageId(p); setPassed(null)
+    setDrafts({ ...draftRef.current, active: { id: key, range: { start: end, end } } }); setPageId(p); setPassed(null); setNotice('')
   }
   // Undoing a move puts the edit back on the open paragraph: it closes (a typed change stays open) and says why.
   const showLockRef = useRef(showLock)
@@ -701,11 +702,13 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     if (!command) return
     store.dispatch(command)
     const named = editsNamed(lock.blockers)
-    setNotice(`${named.text} ${named.many ? 'liegen' : 'liegt'} jetzt neben ${place.fragment ? 'der Textstelle' : 'dem Absatz'}. Rückgängig mit Strg+Z.`)
     setLockShown(null)
-    if (paragraphLock(editAreas(store.state, pageId), place.box)) return
-    if (!place.fragment) openBlock(id, undefined, undefined, true)
-    else requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-source-id="${CSS.escape(id)}"][role="button"]`)?.focus({ preventScroll: true }))
+    if (!paragraphLock(editAreas(store.state, pageId), place.box)) {
+      if (!place.fragment) openBlock(id, undefined, undefined, true)
+      else requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-source-id="${CSS.escape(id)}"][role="button"]`)?.focus({ preventScroll: true }))
+    }
+    // After opening the freed paragraph, which clears the message of the one before.
+    setNotice(`${named.text} ${named.many ? 'liegen' : 'liegt'} jetzt neben ${place.fragment ? 'der Textstelle' : 'dem Absatz'}. Rückgängig mit Strg+Z.`)
   }
   /** „Kommentar #2 zeigen“: like „Text ändern beenden“ first (checks, asks before dropping open changes), then the edit in the document. */
   const showEdit = (id: string) => { void finish().then(closed => { if (closed) onShowEdit?.(id) }) }

@@ -502,21 +502,40 @@
 .drawing-toolbar .drawing-clear:disabled { opacity: .45; cursor: default; }
 .drawing-toolbar[data-compact] .drawing-clear { justify-content: center; margin: 0 6px 6px; }
 /* Docked (T23.6): without room beside the page – phones, or beside an open panel – the bar is a strip across the top
-   of the workspace and the page starts below it, never under it. The hook measures the strip's height. */
-.workspace:has(> .drawing-toolbar[data-dock]:not([hidden])) .pages { padding-top: calc(var(--bar-dock-h, 160px) + var(--space-4)); }
-.drawing-toolbar[data-dock] { flex-direction: row; flex-wrap: wrap; width: calc(100% - 16px); }
-.drawing-toolbar[data-dock] .drawing-grip { flex: 1 1 0; min-width: 0; border-radius: calc(var(--radius) - 1px) 0 0 0; }
-.drawing-toolbar[data-dock] .drawing-clear { order: 1; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--border); border-radius: 0 calc(var(--radius) - 1px) 0 0; background: color-mix(in srgb, var(--text-h) 4%, var(--bg)); }
-.drawing-toolbar[data-dock] :is(.drawing-options, .shape-options) { order: 2; flex: 1 0 100%; width: auto; }
-.drawing-toolbar.shape-toolbar[data-dock]:not(:has(> .shape-delete)) .drawing-grip { border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; }
+   of the workspace and the page starts below it, never under it. The hook measures the strip's height; the page scroller
+   takes the change along (useSteadyContent), so the text being read stays where it was. */
+/* scroll-padding: what is brought into view (a selected shape, a jump) lands below the strip, not under it. */
+.workspace:has(> .drawing-toolbar[data-dock]:not([hidden])) .pages { padding-top: calc(var(--bar-dock-h, 60px) + var(--space-4)); scroll-padding-top: calc(var(--bar-dock-h, 60px) + var(--space-2)); }
+/* T25.2: docked, both bars are one row – grip, options, „löschen“ at the end – about 58 px instead of 106. */
+.drawing-toolbar[data-dock] { flex-direction: row; align-items: center; gap: 6px; width: calc(100% - 16px); padding: 6px; container-type: inline-size; }
+.drawing-toolbar[data-dock] .drawing-grip { flex: none; width: 44px; padding: 0; justify-content: center; border-bottom: 0; border-radius: var(--radius-sm); }
+.drawing-toolbar[data-dock] :is(.drawing-options, .shape-options) { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; width: auto; padding: 0; gap: 6px; }
+.drawing-toolbar[data-dock] .drawing-clear { flex: none; margin: 0; padding: 0 10px; }
+.drawing-toolbar[data-dock] .drawing-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawing-toolbar[data-dock] .drawing-grip-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.drawing-pickers { display: none; gap: 6px; }
+.drawing-pickers .shape-trigger-caption { display: none; }
+@container (max-width: 639px) {
+  .drawing-toolbar[data-dock] .drawing-clear { width: 44px; padding: 0; justify-content: center; }
+  .drawing-toolbar[data-dock] .drawing-clear-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* Too narrow for every swatch (phones, 768 with the panel): colour and width as pickers, like the shape bar. */
+@container (max-width: 529px) {
+  .drawing-toolbar[data-dock] .drawing-pickers { display: flex; }
+  .drawing-toolbar[data-dock] :is(.drawing-colors, .drawing-widths) { display: none; }
+}
+@container (max-width: 399px) {
+  .drawing-toolbar[data-dock] .drawing-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 /* T24.3: the shape bar takes the drawing bar's form – grip, one row of swatch pickers (Füllung, Kontur, Stärke, „Mehr“),
    „Element löschen“ – so docked it is as low as the drawing bar. Captions only where the strip has room. */
 .shape-toolbar { width: 254px; container-type: inline-size; }
 .shape-toolbar[data-dock] { width: calc(100% - 16px); }
 .shape-toolbar .shape-options { width: 100%; }
 .shape-toolbar:not([data-dock]) .drawing-label { flex: 1 0 100%; }
-.shape-toolbar[data-dock] .shape-options { flex-wrap: nowrap; }
-.shape-toolbar[data-dock] .drawing-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* T25.2: the column beside the page, as the drawing bar's: two pickers a row, no chevrons, „Element löschen“ as an icon. */
+.shape-toolbar[data-compact] .drawing-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shape-toolbar[data-compact] .shape-trigger-chevron { display: none; }
 .shape-picker { position: relative; display: flex; flex: none; }
 .drawing-toolbar .shape-trigger { gap: 6px; padding: 0 8px; }
 .shape-trigger-caption { display: none; }
@@ -1431,19 +1450,31 @@
 /* Phones (T23.6): two rows instead of five – the state in one flowing sentence, then fill, remove, discard, apply.
    The buttons show short words; their names stay whole. */
 .redaction-short { display: none; }
-@media (max-width: 640px) {
-  .redaction-bar { gap: 6px; padding: 8px; }
-  .redaction-state { flex: 1 0 100%; align-items: flex-start; gap: 8px; }
-  .redaction-state .redaction-swatch { margin-top: 3px; }
-  .redaction-state p { font-size: var(--text-sm); line-height: 1.35; }
-  .redaction-state strong { margin-right: 4px; }
-  .redaction-bar .redaction-state small { display: inline; font-size: var(--text-xs); }
-  .redaction-bar label { flex: none; }
+/* T25.2: one row of constant height – the state is one flowing sentence of at most two lines, so the first area,
+   a notice or the empty hint never change the bar's height (the page used to move twice). */
+.redaction-bar { flex-wrap: nowrap; }
+.redaction-state { flex: 1 1 auto; }
+.redaction-state p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.35; }
+.redaction-state strong { margin-right: 6px; }
+.redaction-bar .redaction-state small { display: inline; }
+.redaction-bar label, .redaction-bar button { flex: none; }
+/* Below 1100 px the buttons take their short words, so the sentence keeps room (768: one row instead of three). */
+@media (max-width: 1099px) {
   .redaction-bar select { width: 96px; padding-inline: 8px; }
-  .redaction-bar button { flex: 1 1 auto; padding-inline: 10px; }
-  .redaction-bar .redaction-remove { flex: none; width: 44px; padding: 0; }
+  .redaction-bar .redaction-remove { width: 44px; padding: 0; }
   .redaction-bar :is(.redaction-fill-label, .redaction-long) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .redaction-short { display: inline; }
+}
+/* Phones (T23.6): two rows – the sentence, then fill, remove, discard, apply. Two lines kept free for the sentence. */
+@media (max-width: 640px) {
+  .redaction-bar { flex-wrap: wrap; gap: 6px; padding: 8px; }
+  .redaction-state { flex: 1 0 100%; align-items: flex-start; gap: 8px; }
+  .redaction-state .redaction-swatch { margin-top: 3px; }
+  .redaction-state p { min-height: 2lh; font-size: var(--text-sm); }
+  .redaction-state strong { margin-right: 4px; }
+  .redaction-bar .redaction-state small { font-size: var(--text-xs); }
+  .redaction-bar button { flex: 1 1 auto; padding-inline: 10px; }
+  .redaction-bar .redaction-remove { flex: none; }
 }
 
 /* T11: approved compact floating search. Navigation and close never wrap. */
@@ -1674,7 +1705,11 @@
 .source-intro { grid-area:intro; min-width:0; text-wrap:balance; }
 .source-intro h2 { display:inline; margin:0 10px 0 0; font-size:var(--text-base); font-weight:650; color:var(--ink); }
 .source-intro > p { display:inline; margin:0; font-size:var(--text-sm); line-height:1.45; color:var(--ink2); }
-.source-now { grid-area:now; display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; min-height:36px; }
+/* One line of fixed height (T25.2): a long message is cut short with its whole text in the tooltip, so the head never grows. */
+.source-now { grid-area:now; display:flex; flex-wrap:nowrap; align-items:center; gap:4px 12px; min-width:0; min-height:36px; }
+.source-now p { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.source-now .source-font { flex:none; }
+.source-now .source-status { flex:1 1 0; }
 .source-page-switch { grid-area:pages; display:none; }
 .source-now p { margin:0; font-size:var(--text-sm); }
 .source-more-toggle { grid-area:toggle; align-self:center; display:inline-flex; align-items:center; gap:4px; min-height:36px; margin-left:-4px; padding:0 4px; border:0; border-radius:var(--radius-xs); background:transparent; color:var(--acc-ink); font:inherit; font-size:var(--text-label); font-weight:600; cursor:pointer; }
@@ -1704,9 +1739,6 @@
   .source-intro > .source-lead { grid-area:lead; display:none; }
   .source-head[data-more] .source-intro > .source-lead { display:block; margin:2px 0 4px; }
   .source-font { display:none; }
-  /* One line, so opening a paragraph does not move the page; the full text is in the status and the tooltip. */
-  .source-now { flex-wrap:nowrap; min-width:0; }
-  .source-now p { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 }
 .source-fragment-edit { grid-area:fragment; max-width:640px; padding-top:6px; }
 .source-fragment-edit label { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline; font-size:var(--text-label); font-weight:600; }

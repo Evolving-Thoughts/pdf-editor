@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { removeOverlay, updateOverlay } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
 import type { ShapeKind, ShapeOverlay } from '../core/model'
@@ -7,7 +7,8 @@ import type { Bounds } from '../core/images/geometry'
 import { RotationIcon } from './ImageView'
 import { BarGrip } from './BarGrip'
 import { Icon } from './Icon'
-import { menuKeys } from './menuKeys'
+import { FillSwatch, StrokeSwatch, StylePicker, WidthSwatch, type Choice } from './StylePicker'
+import { usePopoverPlace } from './usePopoverPlace'
 import { useDismiss } from './useDismiss'
 import { useMovableBar } from './useMovableBar'
 import { SHAPE_TOOLS } from './tools'
@@ -27,9 +28,8 @@ export type ShapeBarSubject =
 /** At most one popover of the bar is open. */
 type ShapePopover = 'fill' | 'stroke' | 'width' | 'more'
 
-/** Width of the form beside the page, as the drawing bar's (see app.css); without room it docks at the top. */
-const SHAPE_FORMS = { wide: 254, compact: null, dockWhenCrowded: true }
-interface Choice<T> { value: T; label: string }
+/** The drawing bar's forms (see app.css): beside the page, as the narrow column where only that fits, else docked at the top. */
+const SHAPE_FORMS = { wide: 254, compact: 112, dockWhenCrowded: true }
 const FILL: Choice<string | null>[] = [
   { value: null, label: 'Keine Füllung' },
   { value: '#ffffff', label: 'Weiß' },
@@ -81,7 +81,7 @@ export function ShapeToolbar({
     if (shape) commit({ ...shapeGeometry(shape), ...change })
     onStyle(kind, next)
   }
-  const { barRef, position, docked, grip, reset } = useMovableBar(workspaceRef, SHAPE_FORMS)
+  const { barRef, position, docked, compact, grip, reset } = useMovableBar(workspaceRef, SHAPE_FORMS)
   const [popover, setPopover] = useState<ShapePopover | null>(null)
   const optionsRef = useRef<HTMLDivElement>(null)
   const close = useCallback(() => setPopover(null), [])
@@ -109,6 +109,7 @@ export function ShapeToolbar({
       aria-label="Formoptionen"
       aria-description={shape ? undefined : `Gilt für die nächste Form: ${toolLabel}`}
       data-dock={docked ? 'top' : undefined}
+      data-compact={compact || undefined}
       data-subject={subject.kind}
       style={{ left: position.x, top: position.y }}
     >
@@ -198,114 +199,8 @@ export function ShapeToolbar({
           }}
         >
           <Icon name="trash" size={16} />
-          <span>Element löschen</span>
+          <span className="drawing-clear-label">Element löschen</span>
         </button>
-      )}
-    </div>
-  )
-}
-
-/** Keeps a popover inside the workspace: shifted left at the right edge, above the trigger when there is no room below. */
-function usePopoverPlace(open: boolean) {
-  const ref = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const popover = ref.current
-    if (!open || !popover) return
-    const area = popover.closest('.workspace')?.getBoundingClientRect() ?? document.documentElement.getBoundingClientRect()
-    const box = popover.getBoundingClientRect()
-    const overflow = box.right - (Math.min(area.right, window.innerWidth) - 8)
-    if (overflow > 0) popover.style.left = `${Math.min(0, -overflow)}px`
-    if (box.bottom > Math.min(area.bottom, window.innerHeight) - 8) popover.dataset.side = 'top'
-  }, [open])
-  return ref
-}
-
-function StylePicker<T extends string | number | null>({
-  name,
-  caption = name,
-  options,
-  value,
-  itemName,
-  swatch,
-  open,
-  onToggle,
-  onClose,
-  onPick,
-}: {
-  name: string
-  caption?: string
-  options: Choice<T>[]
-  value: T
-  itemName: (option: Choice<T>) => string
-  swatch: (value: T) => ReactNode
-  open: boolean
-  onToggle: () => void
-  onClose: () => void
-  onPick: (value: T) => void
-}) {
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const popoverRef = usePopoverPlace(open)
-  const current = options.find((option) => option.value === value)
-  useEffect(() => {
-    if (!open) return
-    const items = popoverRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]')
-    const checked = popoverRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')
-    ;(checked ?? items?.[0])?.focus()
-  }, [open, popoverRef])
-  const closeTo = (restore: boolean) => {
-    onClose()
-    if (restore) triggerRef.current?.focus()
-  }
-  return (
-    <div className="shape-picker">
-      <button
-        ref={triggerRef}
-        type="button"
-        className="shape-trigger"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`${name} (${current?.label ?? 'eigene'})`}
-        title={`${name}: ${current?.label ?? 'eigene'}`}
-        onClick={onToggle}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown' && !open) {
-            event.preventDefault()
-            onToggle()
-          }
-        }}
-      >
-        {swatch(value)}
-        <span className="shape-trigger-caption" aria-hidden="true">{caption}</span>
-        <svg className="shape-trigger-chevron" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-          <path d="M 2 3.5 L 5 6.5 L 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      {open && (
-        <div
-          ref={popoverRef}
-          role="menu"
-          aria-label={name}
-          className="shape-popover"
-          onKeyDown={(event) => menuKeys(popoverRef.current, closeTo)(event)}
-        >
-          {options.map((option) => (
-            <button
-              key={String(option.value)}
-              type="button"
-              role="menuitemradio"
-              aria-checked={option.value === value}
-              aria-label={itemName(option)}
-              onClick={() => {
-                onPick(option.value)
-                closeTo(true)
-              }}
-            >
-              {swatch(option.value)}
-              <span className="shape-popover-label">{option.label}</span>
-              {option.value === value && <Icon name="check" size={16} className="shape-popover-check" />}
-            </button>
-          ))}
-        </div>
       )}
     </div>
   )
@@ -373,32 +268,6 @@ function MorePopover({ open, onToggle, onClose, children }: { open: boolean; onT
         </div>
       )}
     </div>
-  )
-}
-
-function FillSwatch({ value, round = false }: { value: string | null; round?: boolean }) {
-  return (
-    <span
-      className={`shape-swatch${round ? ' round' : ''}${value === null ? ' no-color' : value === '#ffffff' ? ' light-color' : ''}`}
-      style={value ? { background: value } : undefined}
-      aria-hidden="true"
-    />
-  )
-}
-function StrokeSwatch({ value }: { value: string | null }) {
-  return (
-    <span
-      className={`shape-swatch ring${value === null ? ' no-color' : ''}`}
-      style={value ? { borderColor: value } : undefined}
-      aria-hidden="true"
-    />
-  )
-}
-function WidthSwatch({ width }: { width: number }) {
-  return (
-    <svg className="shape-width-swatch" width="28" height="20" viewBox="0 0 28 20" aria-hidden="true">
-      <path d="M 4 10 H 24" stroke="currentColor" strokeWidth={width} strokeLinecap="round" />
-    </svg>
   )
 }
 

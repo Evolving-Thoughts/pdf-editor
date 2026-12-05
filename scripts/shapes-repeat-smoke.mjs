@@ -73,6 +73,8 @@ try {
       // T24.3: with the tool chosen the bar is already there (docked where needed) and sets the next shape's style.
       await chooseTool(page, label)
       assert.equal(await page.locator('.shape-toolbar').getAttribute('data-subject'), 'next')
+      // T25.2: docking keeps the text being read in place; scrolled to the start, the page begins below the bar.
+      await page.locator('.pages').evaluate(el => { el.scrollTop = 0 })
       const count = await page.locator('.shape-overlay').count()
       await draw(page, [100, 60], [260, 130], touch)
       assert.equal(

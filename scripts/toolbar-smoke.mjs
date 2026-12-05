@@ -150,9 +150,13 @@ try {
   const smallBar = await bar.boundingBox()
   const work = await page.locator('.workspace').boundingBox()
   assert.ok(smallBar.x >= work.x && smallBar.x + smallBar.width <= work.x + work.width)
-  assert.equal((await reset.boundingBox()).y, (await widths.boundingBox()).y,
-    'Auch mobil bleibt Reset bei den Stärkenbuttons statt in einer eigenen Zeile')
-  for (const control of await bar.locator('button').all()) {
+  // T25.2: docked on the phone the bar is one row; colour and width are pickers there, as in the shape bar.
+  const widthPicker = page.getByRole('button', { name: /^Strichstärke \(/ })
+  assert.equal(await widths.isVisible(), false, 'mobil stehen die Stärken in einer Auswahl')
+  assert.equal((await reset.boundingBox()).y, (await widthPicker.boundingBox()).y,
+    'Auch mobil bleibt Reset bei der Stärke statt in einer eigenen Zeile')
+  assert.ok((await bar.boundingBox()).height <= 64, 'angedockt eine Zeile mit dem Griff')
+  for (const control of await bar.locator('button:visible').all()) {
     const box = await control.boundingBox()
     assert.ok(box.width >= 44 && box.height >= 44, 'Alle Bedienelemente haben ausreichende Touchflächen')
     assert.ok(box.x >= smallBar.x && box.x + box.width <= smallBar.x + smallBar.width)
@@ -161,7 +165,7 @@ try {
   await chooseTool(page, 'Radierer')
   assert.equal(await page.getByRole('button', { name: '32 pt Radierergröße', exact: true }).getAttribute('aria-pressed'), 'true',
     'Werkzeugwechsel behält die Radierergröße')
-  for (const control of await bar.locator('button').all()) {
+  for (const control of await bar.locator('button:visible').all()) {
     const box = await control.boundingBox()
     assert.ok(box.width >= 44 && box.height >= 44)
     assert.ok(box.x >= smallBar.x && box.x + box.width <= smallBar.x + smallBar.width)

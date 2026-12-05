@@ -1,5 +1,7 @@
 // T23.6: bars dock at the top instead of over the page start, the page refits with its room, long file names are
 // shortened in the middle, and the phone gets a file sheet, a two-row redaction bar, a tall signature field and a resting ghost.
+// T25.2: docked bars are one row (grip in it), the shape bar stands beside the page like the drawing bar, and choosing
+// Stift, Rechteck or Schwärzen never moves the text being read: the scroll takes the bar's height along.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/bars-layout-smoke.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -28,8 +30,60 @@ async function zoomBecomes(page, test, message) {
   }
   assert.fail(`${message} (zoom ${await zoomValue(page)} %)`)
 }
-/** Highest docked shape bar: one row of pickers under the grip, like the drawing bar (≈ 106 px; before T24.3 183–333 px). */
-const SHAPE_BAR_MAX = 120
+/** Highest docked bar: one row with the grip in it (≈ 58 px; T24.3 106 px, the phone's drawing bar 158 px). */
+const DOCKED_MAX = 64
+/** How far the text being read may move when a bar comes or goes. */
+const STEADY = 3
+const blur = page => page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur())
+/**
+ * T25.2: a point of the page some way down the visible part – the text under where a docked bar goes – keeps its place on
+ * screen when Stift, Rechteck or Schwärzen is chosen and left again. Returns the bars' heights and whether they stood beside the page.
+ */
+async function readingPointSteady(page, where, touch = false) {
+  const action = touch ? 'tap' : 'click'
+  await page.locator('.pages').evaluate(el => { el.scrollTop = 160 })
+  await page.waitForTimeout(150)
+  const sheet = page.locator('.pages .page').first()
+  const at = async () => (await box(sheet)).top
+  const result = {}
+  for (const [tool, selector] of [['Stift', '.drawing-toolbar:not(.shape-toolbar)'], ['Rechteck', '.shape-toolbar']]) {
+    const before = await at()
+    await chooseTool(page, tool, action)
+    const bar = page.locator(selector)
+    await bar.waitFor()
+    await page.waitForTimeout(300)
+    const [chosen, barBox, sheetBox] = [await at(), await box(bar), await box(sheet)]
+    assert.ok(Math.abs(chosen - before) <= STEADY, `${where}: choosing ${tool} keeps the reading point (${before} → ${chosen})`)
+    const docked = await bar.getAttribute('data-dock') === 'top'
+    if (docked) assert.ok(barBox.height <= DOCKED_MAX, `${where}: the docked ${tool} bar is one row (${barBox.height} px)`)
+    result[tool] = { docked, height: barBox.height, beside: !docked && (barBox.right <= sheetBox.left || barBox.left >= sheetBox.right) }
+    await returnToSelection(page)
+    await bar.waitFor({ state: 'hidden' }).catch(() => {})
+    await page.waitForTimeout(300)
+    assert.ok(Math.abs(await at() - before) <= STEADY, `${where}: leaving ${tool} keeps it too (${before} → ${await at()})`)
+  }
+  // Schwärzen: the bar above the page comes without moving the page, and keeps its height after the first area.
+  const before = await at()
+  await blur(page)
+  await page.keyboard.press('s')
+  const redaction = page.locator('.redaction-bar')
+  await redaction.waitFor()
+  await page.waitForTimeout(300)
+  const [entered, empty] = [await at(), await box(redaction)]
+  assert.ok(Math.abs(entered - before) <= STEADY, `${where}: entering Schwärzen keeps the reading point (${before} → ${entered})`)
+  await page.keyboard.press('Enter')
+  await page.locator('.redaction-overlay').first().waitFor()
+  await page.waitForTimeout(300)
+  const [marked, withArea] = [await at(), await box(redaction)]
+  assert.ok(Math.abs(withArea.height - empty.height) <= 1, `${where}: the redaction bar keeps its height (${empty.height} → ${withArea.height} px)`)
+  assert.ok(Math.abs(marked - before) <= STEADY, `${where}: the first area does not move the page (${before} → ${marked})`)
+  result.redaction = { height: withArea.height, pagesTop: (await box(page.locator('.pages'))).top }
+  await page.getByRole('button', { name: 'Vormerkungen verwerfen', exact: true })[action]()
+  await redaction.waitFor({ state: 'detached' })
+  await page.waitForTimeout(300)
+  assert.ok(Math.abs(await at() - before) <= STEADY, `${where}: leaving Schwärzen keeps it too`)
+  return result
+}
 /**
  * T24.3: choosing a shape tool docks the bar right away, one row high and without overflow; drawing the shape then
  * moves neither the page nor the shape just drawn.
@@ -42,7 +96,7 @@ async function shapeBarSteady(page, where, touch = false) {
   await page.waitForTimeout(300)
   const chosen = await box(bar)
   assert.equal(await bar.getAttribute('data-dock'), 'top', `${where}: the shape bar docks when the tool is chosen`)
-  assert.ok(chosen.height <= SHAPE_BAR_MAX, `${where}: the docked shape bar is one row high (${chosen.height} px)`)
+  assert.ok(chosen.height <= DOCKED_MAX, `${where}: the docked shape bar is one row high (${chosen.height} px)`)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth
     && [...document.querySelectorAll('.shape-toolbar, .shape-options')].every(el => el.scrollWidth <= el.clientWidth + 1)), true, `${where}: no overflow`)
   const sheet = page.locator('.pages .page').first()
@@ -72,6 +126,25 @@ async function shapeBarSteady(page, where, touch = false) {
 }
 
 try {
+  // T25.2, 1440 with the panel open: both bars stand beside the page as a column; the redaction bar is one row.
+  const desk = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  await open(desk)
+  if (!(await desk.locator('.foil-panel:not([data-collapsed])').count())) await openFoil(desk)
+  await desk.waitForTimeout(500)
+  const at1440 = await readingPointSteady(desk, '1440')
+  assert.ok(at1440.Stift.beside && at1440.Rechteck.beside, `1440: Stift and Rechteck both beside the page (${JSON.stringify(at1440)})`)
+  assert.ok(at1440.redaction.height <= 64, `1440: the redaction bar is one row (${at1440.redaction.height} px)`)
+  await desk.close()
+  console.log(`PASS 1440: both bars beside the page, reading point steady for Stift, Rechteck, Schwärzen ${JSON.stringify(at1440)}`)
+
+  // 1280 without the panel: the column beside the page, steady as well.
+  const narrowDesk = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await open(narrowDesk)
+  const at1280 = await readingPointSteady(narrowDesk, '1280')
+  assert.ok(at1280.Stift.beside && at1280.Rechteck.beside, `1280: both bars beside the page (${JSON.stringify(at1280)})`)
+  await narrowDesk.close()
+  console.log(`PASS 1280: reading point steady ${JSON.stringify(at1280)}`)
+
   // 1280 with the panel open: no room beside the page for the drawing bar, so it docks above the page.
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   await open(page, LONG)
@@ -91,12 +164,19 @@ try {
   assert.ok(shown.word === null || shown.word === 'endgültig', `the last word is whole or not shown (${JSON.stringify(shown)})`)
 
   await openFoil(page)
+  await page.waitForTimeout(500)
+  const at1280p = await readingPointSteady(page, '1280 with the panel')
+  assert.ok(at1280p.Stift.docked && at1280p.Rechteck.docked, `1280 with the panel: both bars docked (${JSON.stringify(at1280p)})`)
+  console.log(`PASS 1280 with the panel: reading point steady ${JSON.stringify(at1280p)}`)
   await chooseTool(page, 'Stift')
   const bar = page.getByRole('group', { name: 'Zeichenoptionen' })
   await page.waitForFunction(() => document.querySelector('.drawing-toolbar:not(.shape-toolbar)')?.dataset.dock === 'top')
   await page.waitForTimeout(100)
+  // The page keeps its place when the bar docks (T25.2); scrolled to the start it begins below the bar, never under it.
+  await page.locator('.pages').evaluate(el => { el.scrollTop = 0 })
+  await page.waitForTimeout(100)
   const [barBox, sheet] = [await box(bar), await box(page.locator('.pages .page').first())]
-  assert.ok(barBox.bottom <= sheet.top, `the docked drawing bar ends above the page (${JSON.stringify({ barBox, sheet })})`)
+  assert.ok(barBox.bottom <= sheet.top, `the docked drawing bar ends above the page start (${JSON.stringify({ barBox, sheet })})`)
   await page.keyboard.press('Escape')
   console.log('PASS 1280: long file name shortened in the middle; drawing bar docked above the page with the panel open')
 
@@ -154,6 +234,12 @@ try {
   await openFoil(tablet)
   await zoomBecomes(tablet, value => value >= 70, 'the page stays large at 768 px with the panel open')
   assert.equal(await tablet.locator('.page-rail').isVisible(), false, 'the rail gives its room to the open panel')
+  const at768 = await readingPointSteady(tablet, '768 with the panel')
+  assert.ok(at768.Stift.docked && at768.Rechteck.docked, `768: both bars docked (${JSON.stringify(at768)})`)
+  // Before T25.2 the bars over the page took 239 px in Schwärzen (two-row bar under the two-row top bar).
+  assert.ok(at768.redaction.pagesTop <= 190, `768: the page starts high in Schwärzen (${at768.redaction.pagesTop} px)`)
+  console.log(`PASS 768 with the panel: reading point steady, docked bars one row ${JSON.stringify(at768)}`)
+  await tablet.locator('.pages').evaluate(el => { el.scrollTop = 0 })
   const tabletShapeBar = await shapeBarSteady(tablet, '768 with the panel')
   await returnToSelection(tablet)
   console.log(`PASS 768: shape bar ${tabletShapeBar} px with the panel open, page steady while drawing`)
@@ -179,6 +265,10 @@ try {
   await small.keyboard.press('Escape')
   assert.equal(await small.locator('header .bar-file').evaluate(el => el === document.activeElement), true, 'Esc returns the focus to the file button')
 
+  const at390 = await readingPointSteady(small, '390', true)
+  assert.ok(at390.Stift.docked && at390.Rechteck.docked && at390.redaction.height <= 110, `390: docked bars one row, redaction two rows (${JSON.stringify(at390)})`)
+  console.log(`PASS 390: reading point steady ${JSON.stringify(at390)}`)
+  await small.locator('.pages').evaluate(el => { el.scrollTop = 0 })
   const phoneShapeBar = await shapeBarSteady(small, '390', true)
   await small.locator('.shape-toolbar').getByRole('button', { name: 'Element löschen' }).tap()
   console.log(`PASS 390: shape bar ${phoneShapeBar} px, page steady while drawing`)

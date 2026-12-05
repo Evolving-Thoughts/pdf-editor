@@ -73,6 +73,7 @@ import { PageLabelsDialog } from './PageLabelsDialog'
 import { OcrDialog } from './OcrDialog'
 import { TablePanel } from './TablePanel'
 import { DrawingToolbar } from './DrawingToolbar'
+import { useSteadyContent } from './useSteadyContent'
 import { PageView } from './PageView'
 import { VirtualPage } from './VirtualPage'
 import { EditorViews } from '../core/editorViews'
@@ -212,6 +213,7 @@ export default function App() {
   const imageInputRef = useRef<HTMLInputElement>(null)
   const imageImportRef = useRef(0)
   const workspaceRef = useRef<HTMLDivElement>(null)
+  const steadyPages = useSteadyContent()
   // Editor state lives in the framework-free store (ADR-002/ADR-004);
   // React re-renders on store notifications.
   const [store] = useState(() => new EditorStore())
@@ -1280,7 +1282,7 @@ export default function App() {
             {lift.state.kind === 'lifted' && lift.state.problem && <small>{lift.state.problem}</small>}</span>
           <button type="button" onClick={() => lift.land()}>Folie wieder auflegen</button>
         </div>}
-        <div className="pages" onScroll={onPagesScroll} data-rebuilding={redactionBusy || undefined} aria-busy={redactionBusy || undefined}>
+        <div className="pages" ref={steadyPages} onScroll={onPagesScroll} data-rebuilding={redactionBusy || undefined} aria-busy={redactionBusy || undefined}>
         {pdf && !pageBusy &&
           (documentPages ?? Array.from({length:pdf.pageCount},(_,index)=>({id:String(index)}))).map((page,index) => (
             <VirtualPage

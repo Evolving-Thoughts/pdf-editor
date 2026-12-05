@@ -1,6 +1,8 @@
-import type { RefObject } from 'react'
+import { useCallback, useRef, useState, type RefObject } from 'react'
 import { BarGrip } from './BarGrip'
 import { Icon } from './Icon'
+import { FillSwatch, StylePicker, WidthSwatch } from './StylePicker'
+import { useDismiss } from './useDismiss'
 import { useMovableBar } from './useMovableBar'
 import { SIGNATURE_INK, type Tool } from './tools'
 
@@ -25,6 +27,8 @@ const COLORS = [
   { value: '#c72b32', label: 'Rot' },
 ]
 
+const WIDTHS = [1, SIGNATURE_INK.width, 6].map((value, index) => ({ value, label: `${['Dünn', 'Mittel', 'Dick'][index]} · ${value} pt` }))
+
 /** Widths of the two-row form and the column form beside a page with a narrow free strip (see app.css). */
 const FORMS = { wide: 254, compact: 112, dockWhenCrowded: true }
 
@@ -32,9 +36,19 @@ const FORMS = { wide: 254, compact: 112, dockWhenCrowded: true }
 export function DrawingToolbar({
   workspaceRef, tool, color, width, eraserRadius, onColor, onWidth, onEraserRadius, canClear, onClear,
 }: DrawingToolbarProps) {
-  // Without room beside the page the bar docks at the top, never over the page start: the lower third of a page is where one signs.
+  // Without room beside the page the bar docks at the top, off the lower third of a page where one signs; the page start lies below it.
   const { barRef, position, docked, compact, grip, reset } = useMovableBar(workspaceRef, FORMS)
   const active = tool === 'pen' || tool === 'eraser'
+  // A docked strip too narrow for every swatch (phones, 768 with the panel) shows colour and width as pickers, as the shape bar does (app.css).
+  const [popover, setPopover] = useState<'color' | 'width' | null>(null)
+  const pickersRef = useRef<HTMLDivElement>(null)
+  const close = useCallback(() => setPopover(null), [])
+  useDismiss(popover !== null, pickersRef, close)
+  const picker = (id: 'color' | 'width') => ({
+    open: popover === id,
+    onToggle: () => setPopover((current) => (current === id ? null : id)),
+    onClose: close,
+  })
 
   return (
     <div ref={barRef} className="drawing-toolbar" role="group" aria-label="Zeichenoptionen"
@@ -42,6 +56,14 @@ export function DrawingToolbar({
       <BarGrip label="Kontextleiste verschieben" handlers={grip} />
       <div className="drawing-options">
         <span className="drawing-label">{tool === 'pen' ? 'Stift:' : 'Radierer'}</span>
+        {tool === 'pen' && docked && (
+          <div ref={pickersRef} className="drawing-pickers" onKeyDown={(event) => { if (event.key.startsWith('Arrow')) event.stopPropagation() }}>
+            <StylePicker {...picker('color')} name="Stiftfarbe" options={COLORS} value={color}
+              itemName={(option) => `Stiftfarbe: ${option.label}`} swatch={(value) => <FillSwatch value={value} round />} onPick={onColor} />
+            <StylePicker {...picker('width')} name="Strichstärke" options={WIDTHS} value={width}
+              itemName={(option) => `${option.value} pt Strichstärke`} swatch={(value) => <WidthSwatch width={value} />} onPick={onWidth} />
+          </div>
+        )}
         {tool === 'pen' && (
           <div className="drawing-colors" role="group" aria-label="Stiftfarbe">
             {COLORS.map((option) => (

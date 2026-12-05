@@ -102,7 +102,12 @@ try {
   await page.keyboard.press('Escape')
   await card.waitFor({ state: 'detached' })
 
+  // T25.2: the head's message belongs to the paragraph before; the next one clears it and the head keeps its height.
+  const head = page.locator('.source-correction .source-head')
+  const headBefore = (await head.boundingBox()).height, said = await page.locator('.source-status').textContent()
   await openInline(page, 'This paragraph')
+  assert.equal(await page.locator('.source-status').textContent(), '', `the next paragraph clears „${said}“`)
+  assert.ok(Math.abs((await head.boundingBox()).height - headBefore) <= 1, 'and the head keeps its height')
   await setInlineText(page, 'This paragraph has several short words that can flow naturally through the existing lines without moving the following paragraph.')
   await checkInPdf(page)
   assert.equal(await page.locator('.source-block-locked').count(), 1, 'after the change the commented paragraph is still locked')
