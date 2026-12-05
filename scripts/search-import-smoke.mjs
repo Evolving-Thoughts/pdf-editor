@@ -88,6 +88,30 @@ try {
   rotated.drawText('Antrag rotated page', { x: 50, y: 700, size: 20, font })
   const bytes = await doc.save()
   await p.goto(process.env.SMOKE_URL ?? 'http://localhost:5221')
+  // T25.1: „Nur ganze Wörter“ – „Miete“ then no longer finds „Vermietet“ or „Mieterin“; remembered on this device.
+  {
+    const lease = await PDFDocument.create(), lf = await lease.embedFont(StandardFonts.Helvetica), sheet = lease.addPage([600, 800])
+    sheet.drawText('Vermietet wird die Wohnung.', { x: 50, y: 700, size: 14, font: lf })
+    sheet.drawText('Die Miete betraegt 850 Euro.', { x: 50, y: 670, size: 14, font: lf })
+    sheet.drawText('Die Mieterin zahlt die Miete monatlich.', { x: 50, y: 640, size: 14, font: lf })
+    await open(await lease.save(), 'lease.pdf')
+    await p.keyboard.press('Control+f')
+    const whole = p.getByRole('checkbox', { name: 'Nur ganze Wörter', exact: true })
+    assert.equal(await whole.isChecked(), false, '„Nur ganze Wörter“ starts off')
+    await query('Miete', 4)
+    assert.match(await p.locator('.search-in-words').innerText(), /^2 Treffer sind Teil längerer Wörter\. Geschwärzt wird dann jeweils das ganze Wort/)
+    await whole.check()
+    await query('Miete', 2)
+    assert.equal(await p.locator('.search-in-words').count(), 0)
+    await query('miet', 0)
+    await input().press('Escape')
+    await p.keyboard.press('Control+f')
+    assert.equal(await p.getByRole('checkbox', { name: 'Nur ganze Wörter', exact: true }).isChecked(), true, 'The choice is remembered on this device')
+    await query('Miete', 2)
+    await p.getByRole('checkbox', { name: 'Nur ganze Wörter', exact: true }).uncheck()
+    await query('Miete', 4)
+    await input().press('Escape')
+  }
   await open(bytes)
   await p.keyboard.press('Control+f')
   await input().waitFor()
@@ -525,7 +549,7 @@ try {
   await download(DOWNLOAD, 'protected-redacted.pdf')
   assert.deepEqual(errors, [])
   console.log(
-    'PASS: real PDF and rotated-page search, inserted text page, live overlays, shortcuts, literal/no-result cases, draft restoration, same-row arrows+close at desktop/mobile; real PDF drop, existing image-on-page drop, invalid/multiple preservation; wrong/cancel/correct encrypted open; editable forms; plaintext and AES-256 export, confirmation mismatch; independent PDF.js readback; no stored password; draft reopen; dark mobile dialog; modal Escape/focus; rasterized original exclusion and searchable replacement; protected redacted export; no page errors.',
+    'PASS: „Nur ganze Wörter“ (Miete without Vermietet/Mieterin, note on hits inside words, remembered per device), real PDF and rotated-page search, inserted text page, live overlays, shortcuts, literal/no-result cases, draft restoration, same-row arrows+close at desktop/mobile; real PDF drop, existing image-on-page drop, invalid/multiple preservation; wrong/cancel/correct encrypted open; editable forms; plaintext and AES-256 export, confirmation mismatch; independent PDF.js readback; no stored password; draft reopen; dark mobile dialog; modal Escape/focus; rasterized original exclusion and searchable replacement; protected redacted export; no page errors.',
   )
 } finally {
   await browser.close()

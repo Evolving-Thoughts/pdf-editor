@@ -35,6 +35,9 @@ export function validateRedactions(marks: Redaction[], pages: DocumentPage[]) {
 }
 /** Comments outside the areas stay real comments on the rebuilt pages; everything else there is part of the image now. `burned` counts those edits per page,
  * `cut` the areas that cut page text (pages missing from it were not measured). */
+/** The label of the step that applies the pending areas: Rückgängig right after it brings them back. */
+export const APPLY_REDACTION = 'Apply true redaction'
+
 export function applyRedactionResult(state: EditorState, source: PageSource, replacements: DocumentPage[], newText: Overlay[], burned: ReadonlyMap<string, number> = new Map(), cut: ReadonlyMap<string, number> = new Map()): Command {
   const affected = new Set(replacements.map(p => p.id)), marks = state.redactions ?? [], sizes = new Map((state.pages ?? []).map(p => [p.id, pageSize(p)]))
   const stays = (o: Overlay) => !affected.has(o.pageId) || (isComment(o) && !commentInRedaction(o, marks, sizes.get(o.pageId)!))
@@ -48,5 +51,5 @@ export function applyRedactionResult(state: EditorState, source: PageSource, rep
   const before = { applied: state.redactionApplied, pages: structuredClone(state.pages), sources: [...(state.pageSources ?? [])], overlays: state.overlays.map(cloneOverlay), marks: structuredClone(marks) }
   const after = { applied: true, pages: state.pages!.map(p => rebuilt.find(r => r.id === p.id) ?? p), sources: [...before.sources, source], overlays: [...state.overlays.filter(stays).map(cloneOverlay), ...newText.map(cloneOverlay)], marks: [] }
   const assign = (s: EditorState, v: typeof before) => { s.redactionApplied = v.applied; s.pages = structuredClone(v.pages); s.pageSources = [...v.sources]; s.overlays = v.overlays.map(cloneOverlay); s.redactions = structuredClone(v.marks) }
-  return { label: 'Apply true redaction', apply: s => assign(s, after), revert: s => assign(s, before) }
+  return { label: APPLY_REDACTION, apply: s => assign(s, after), revert: s => assign(s, before) }
 }

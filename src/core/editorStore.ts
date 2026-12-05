@@ -29,6 +29,10 @@ export class EditorStore {
     return this.stack.canRedo
   }
 
+  get undoLabel(): string | null {
+    return this.stack.undoLabel
+  }
+
   dispatch(command: Command): void {
     this.stack.execute(command)
     this.notify()

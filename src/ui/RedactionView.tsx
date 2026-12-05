@@ -13,7 +13,8 @@ interface Props { mark: Redaction; zoom: number; pageSize: Bounds; selected: boo
 /** For screen readers, the same as the area's look. */
 const described = (text: AreaText | undefined) => !text || text.kind === 'checking' ? 'Text darunter wird geprüft.'
   : text.kind === 'unreadable' ? 'Der Text der Seite ließ sich nicht prüfen.'
-  : text.cover === 'full' ? 'Text ganz bedeckt.' : text.cover === 'partial' ? 'Schneidet Text an: Teile der Zeile bleiben lesbar.' : 'Kein erkannter Text darunter.'
+  : text.cover === 'full' ? 'Text ganz bedeckt.' : text.cover === 'none' ? 'Kein erkannter Text darunter.'
+  : text.cut === 'word' ? 'Endet mitten in einem Wort: der Rest des Worts bleibt lesbar.' : 'Schneidet Text an: Teile der Zeile bleiben lesbar.'
 export function RedactionView({ mark, zoom, pageSize, selected, tool, store, onSelect, readOnly, text }: Props) {
   const active = !readOnly && (tool === 'redact' || tool === 'select')
   const commit = (next: Redaction) => { if (JSON.stringify(next) !== JSON.stringify(mark)) store.dispatch(replaceRedactions(store.state, (store.state.redactions ?? []).map(m => m.id === mark.id ? next : m))) }
@@ -32,7 +33,7 @@ export function RedactionView({ mark, zoom, pageSize, selected, tool, store, onS
     if (step) { event.preventDefault(); event.stopPropagation(); const corner = event.currentTarget.dataset.corner as Corner | undefined; commit(corner ? resizeRedaction(mark, corner, step.dx, step.dy, pageSize) : moveRedaction(mark, step.dx, step.dy, pageSize)) }
   }
   const cover = text?.kind === 'measured' ? text.cover : text?.kind ?? 'checking'
-  // Where „Zeile ganz abdecken“ would reach, relative to the area; not while it is moved.
+  // Where „Zeile/Wort ganz abdecken“ would reach, relative to the area; not while it is moved.
   const reach = !gesture.shown && text?.kind === 'measured' && text.cover === 'partial' ? text.snapped : null
   return <div className={`redaction-overlay${selected && active ? ' selected' : ''} ${mark.fill}`} data-redaction-id={mark.id} data-cover={cover} role="group" aria-label="Vorgemerkter Schwärzungsbereich" aria-describedby={`redaction-text-${mark.id}`} tabIndex={active ? 0 : -1}
     style={{ left: shown.x * zoom, top: (pageSize.height - shown.y - shown.height) * zoom, width: shown.width * zoom, height: shown.height * zoom, pointerEvents: active ? 'auto' : 'none' }}
@@ -40,7 +41,7 @@ export function RedactionView({ mark, zoom, pageSize, selected, tool, store, onS
     <span id={`redaction-text-${mark.id}`} className="visually-hidden">{described(text)}</span>
     {/* The label sits over the whole line, not over the text the area cuts. */}
     {reach && <span className="redaction-reach" aria-hidden="true" style={{ left: (reach.x - mark.x) * zoom - 1.5, top: (mark.y + mark.height - reach.y - reach.height) * zoom - 1.5, width: reach.width * zoom, height: reach.height * zoom }}>
-      <span className="redaction-cut-badge"><Icon name="warning" size={14} />Schneidet Text an</span>
+      <span className="redaction-cut-badge"><Icon name="warning" size={14} />{text?.kind === 'measured' && text.cut === 'word' ? 'Endet mitten im Wort' : 'Schneidet Text an'}</span>
     </span>}
     {selected && active && (['nw', 'ne', 'sw', 'se'] as Corner[]).map(corner => <button key={corner} className={`redaction-grip ${corner}`} data-corner={corner} aria-label={`Schwärzungsbereich ${names[corner]} skalieren`} onPointerDown={start} {...gesture.pointer} onKeyDown={key} />)}
   </div>

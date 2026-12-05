@@ -146,7 +146,7 @@ export function PageView({
     window.addEventListener('keyup', toggle)
     return () => { window.removeEventListener('keydown', toggle); window.removeEventListener('keyup', toggle) }
   }, [redacting])
-  /** The area as drawn and, unless Alt is held, grown over every line it cuts. */
+  /** The area as drawn and, unless Alt is held, grown over every line and word it cuts. */
   const drawnRedaction = (points: StrokePoint[], free: boolean) => {
     const drawn = createRedaction(pageId, points[0], points.at(-1)!, pageSize!, redactionFill)
     return { drawn, mark: drawn && glyphs && !free ? snapMark(drawn, glyphs, pageSize!) : drawn }
@@ -465,7 +465,7 @@ const placed = (mark: Redaction, zoom: number, pageHeight: number) =>
 /** While drawing: the area that will be marked, the frame as drawn where snapping grew it, and a word on what happened. */
 function RedactionPreview({ drawn, mark, free, zoom, pageHeight }: { drawn: Redaction | null; mark: Redaction; free: boolean; zoom: number; pageHeight: number }) {
   const snapped = !!drawn && drawn !== mark, area = placed(mark, zoom, pageHeight)
-  const note = free ? 'Frei gezogen' : snapped ? 'An ganze Zeilen angepasst · Alt zieht frei' : null
+  const note = free ? 'Frei gezogen' : snapped ? 'An ganze Wörter angepasst · Alt zieht frei' : null
   return <>
     <div className={`redaction-overlay preview ${mark.fill}${snapped ? ' snapped' : ''}`} style={{ ...area, pointerEvents: 'none' }} />
     {snapped && <div className="redaction-drawn" style={{ ...placed(drawn, zoom, pageHeight), pointerEvents: 'none' }} />}

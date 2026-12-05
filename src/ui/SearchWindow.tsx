@@ -18,6 +18,8 @@ import type { LockReason } from './locks'
 import type { Redaction } from '../core/redactions'
 import { redactionMarks, type RedactionTarget } from '../core/textRedaction'
 import { pageGlyphs } from '../core/textCover'
+import { browserStorage } from './recentTool'
+import { loadWholeWords, saveWholeWords } from './searchPreference'
 
 // Browser font measurement follows the editor fonts. PDF substring advances
 // are font-measured estimates (PDF.js does not expose individual glyph advances).
@@ -106,6 +108,7 @@ export function SearchWindow({
   const windowRef = useRef<HTMLElement>(null)
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
+  const [wholeWords, setWholeWords] = useState(() => loadWholeWords(browserStorage()))
   const [data, setData] = useState<{
     pdf: PdfHandle
     groups: SearchGroup[]
@@ -147,16 +150,17 @@ export function SearchWindow({
         ? searchDocument(
             [...data.groups, ...overlayGroups(overlays, data.sizes, pages)],
             query,
+            { wholeWords },
           )
         : [],
-    [ready, data, overlays, pages, query],
+    [ready, data, overlays, pages, query, wholeWords],
   )
   const active = hits.length ? Math.min(index, hits.length - 1) : 0
   // Pages without any text are mostly scans: the search cannot see into the picture.
   const blankPages = ready ? data.groups.filter(group => !group.fragments.some(fragment => fragment.text.trim())).length : 0
   const nothingFound = ready && !!query.trim() && !hits.length
   const [marked, setMarked] = useState<{ query: string; text: string } | null>(null)
-  // Hits cover whole glyphs: an area that would cut a neighbouring glyph grows over it.
+  // Hits cover whole words: an area that would cut a word or number group grows over it.
   const glyphs = useMemo(() => ready ? data.groups.map(group => pageGlyphs(group.fragments, data.sizes[group.pageIndex])) : [], [ready, data])
   const target = (hit: SearchHit): RedactionTarget[] => {
     const page = pages[hit.pageIndex], size = data?.sizes[hit.pageIndex]
@@ -166,6 +170,7 @@ export function SearchWindow({
   const textHits = hits.filter(hit => !hit.textbox)
   const open = textHits.filter(hit => redactionMarks(marks, target(hit), 'black').length > 0)
   const inTextboxes = hits.length - textHits.length
+  const inWords = open.filter(hit => hit.inWord).length
   const activeHit = hits[active] as SearchHit | undefined
   const thisLock: LockReason = redactLock ?? (activeHit?.textbox
     ? 'Dieser Treffer liegt in einem Textfeld. Ändere oder lösche dafür das Textfeld.'
@@ -276,9 +281,20 @@ export function SearchWindow({
         ><Icon name="arrow-down" /></button>
         <button type="button" aria-label="Suche schließen" onClick={onClose}><Icon name="close" /></button>
       </div>
+      <label className="search-whole">
+        <input type="checkbox" checked={wholeWords} onChange={event => {
+          setWholeWords(event.target.checked)
+          saveWholeWords(browserStorage(), event.target.checked)
+          setIndex(0)
+        }} />
+        Nur ganze Wörter
+      </label>
       {ready && query.trim() && hits.length > 0 && <div className="search-redact" role="group" aria-label="Treffer schwärzen">
-        <LockableButton reason={thisLock} onClick={() => activeHit && redact([activeHit])}>Diesen Treffer schwärzen</LockableButton>
-        <LockableButton reason={allLock} onClick={() => redact(open)}>Alle Treffer schwärzen ({open.length})</LockableButton>
+        <LockableButton className="search-redact-one" reason={thisLock} onClick={() => activeHit && redact([activeHit])}>Diesen Treffer schwärzen</LockableButton>
+        <LockableButton className="search-redact-all" reason={allLock} onClick={() => redact(open)}>Alle Treffer schwärzen ({open.length})</LockableButton>
+        {inWords > 0 && <p className="search-note search-in-words">{inWords === 1
+          ? '1 Treffer ist Teil eines längeren Worts. Geschwärzt wird dann das ganze Wort.'
+          : `${inWords} Treffer sind Teil längerer Wörter. Geschwärzt wird dann jeweils das ganze Wort.`}</p>}
         {inTextboxes > 0 && <p className="search-note">{inTextboxes === 1
           ? '1 Treffer liegt in einem Textfeld und wird nicht geschwärzt. Ändere oder lösche dafür das Textfeld.'
           : `${inTextboxes} Treffer liegen in Textfeldern und werden nicht geschwärzt. Ändere oder lösche dafür die Textfelder.`}</p>}

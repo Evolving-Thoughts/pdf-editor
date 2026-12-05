@@ -122,7 +122,7 @@ export function redactedPagesSummary(pages: readonly DocumentPage[]): string {
 export interface RedactionCheck {
   /** How many pages are redacted. */
   pages: number
-  /** Pages whose areas cut text when they were applied: remnants of those lines may stay readable. */
+  /** Pages whose areas cut text when they were applied (glyphs, or a word or number group only partly): remnants may stay readable. */
   cut: { pageIndex: number; areas: number }[]
   /** Redacted pages for which that is not known (redacted before it was measured). */
   unknown: number[]
@@ -148,6 +148,6 @@ export function redactionCheckLines(check: RedactionCheck): { cut: string | null
   const cut = !areas ? null
     : `${areas === 1 ? '1 Bereich' : `${areas} Bereiche`} auf Seite ${pageList(check.cut.map(page => page.pageIndex))} ${areas === 1 ? 'hat' : 'haben'} beim Schwärzen Text angeschnitten.`
   const known = check.unknown.length ? `Für Seite ${pageList(check.unknown)} ist nicht bekannt, ob ein Bereich Text angeschnitten hat.`
-    : areas ? '' : 'Geprüft: Kein Schwärzungsbereich hat erkannten Text angeschnitten.'
+    : areas ? '' : 'Geprüft: Kein Schwärzungsbereich hat erkannten Text angeschnitten oder endet mitten in einem Wort.'
   return { cut, checked: [known, NOT_CHECKED].filter(Boolean).join(' ') }
 }

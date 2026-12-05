@@ -35,6 +35,11 @@ export class CommandStack {
     return this.undone.length > 0
   }
 
+  /** The label of the step Rückgängig would undo next. */
+  get undoLabel(): string | null {
+    return this.done[this.done.length - 1]?.label ?? null
+  }
+
   execute(command: Command): void {
     command.apply(this.state)
     const previous = this.done[this.done.length - 1]

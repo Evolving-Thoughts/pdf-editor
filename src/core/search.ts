@@ -20,6 +20,23 @@ export interface SearchHit {
   pageIndex: number
   polygons: SearchPoint[][]
   textbox?: boolean
+  /** The hit is part of a longer word, like „miete“ in „Vermietet“. */
+  inWord?: boolean
+}
+export interface SearchOptions {
+  /** „Nur ganze Wörter“: hits inside a longer word are left out. */
+  wholeWords?: boolean
+}
+
+const WORD_CHAR = /[\p{L}\p{N}]/u
+/** Between two items without whitespace, a gap wider than this share of the line height separates words. */
+export const WORD_GAP = 0.15
+
+/** Where an item starts at a visible distance from the one before it: a word boundary although no space is in the text. */
+function gapBefore(previous: SearchFragment, next: SearchFragment): boolean {
+  const [, tr] = previous.quad, [tl, , , bl] = next.quad
+  const height = Math.hypot(bl.x - tl.x, bl.y - tl.y)
+  return Math.hypot(tl.x - tr.x, tl.y - tr.y) > height * WORD_GAP
 }
 
 function normalize(text: string) {
@@ -60,14 +77,18 @@ export function fragmentRange(
 export function searchDocument(
   groups: SearchGroup[],
   query: string,
+  options: SearchOptions = {},
 ): SearchHit[] {
   const needle = normalize(query.trim()).value
   if (!needle) return []
   const hits: SearchHit[] = []
   for (const group of groups) {
     let text = ''
-    const spans = group.fragments.map((fragment) => {
+    const boundaries = new Set<number>()
+    const spans = group.fragments.map((fragment, index) => {
       const start = text.length
+      const previous = group.fragments[index - 1]
+      if (previous && !previous.breakAfter && previous.text.length && fragment.text.length && gapBefore(previous, fragment)) boundaries.add(start)
       text += fragment.text
       const end = text.length
       if (fragment.breakAfter) text += '\n'
@@ -86,6 +107,10 @@ export function searchDocument(
           String.fromCodePoint(
             text.codePointAt(folded.offsets[at + needle.length - 1])!,
           ).length
+      const joinsBefore = WORD_CHAR.test(needle[0]) && WORD_CHAR.test(folded.value[at - 1] ?? '') && !boundaries.has(start)
+      const joinsAfter = WORD_CHAR.test(needle[needle.length - 1]) && WORD_CHAR.test(folded.value[at + needle.length] ?? '') && !boundaries.has(end)
+      const inWord = joinsBefore || joinsAfter
+      if (inWord && options.wholeWords) continue
       while (spanCursor < spans.length && spans[spanCursor].end <= start)
         spanCursor++
       const visiblePolygons: SearchPoint[][] = []
@@ -104,7 +129,7 @@ export function searchDocument(
         if (visible.length > 2) visiblePolygons.push(visible)
       }
       if (visiblePolygons.length)
-        hits.push({ pageIndex: group.pageIndex, polygons: visiblePolygons, ...(group.textbox ? { textbox: true } : {}) })
+        hits.push({ pageIndex: group.pageIndex, polygons: visiblePolygons, ...(group.textbox ? { textbox: true } : {}), ...(inWord ? { inWord: true } : {}) })
     }
   }
   return hits.sort((a, b) => a.pageIndex - b.pageIndex)

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import type { DocumentPage } from '../core/pages'
 import type { Redaction } from '../core/redactions'
-import { markCover, pageGlyphs, snapMark, type Cover, type GlyphBox } from '../core/textCover'
+import { markCoverage, pageGlyphs, snapMark, type Cover, type Cut, type GlyphBox } from '../core/textCover'
 
 export interface PageText { glyphs: GlyphBox[]; size: { width: number; height: number } }
 export type LoadPageText = (pageIndex: number) => Promise<PageText>
@@ -23,11 +23,11 @@ export function usePageText(pdf: PdfHandle | null): LoadPageText {
   }, [cache])
 }
 
-/** What lies under a pending area, as far as known. `snapped`: the area grown over the lines it cuts. */
+/** What lies under a pending area, as far as known. `cut` is set exactly when `cover` is partial; `snapped`: the area grown over the lines and words it cuts. */
 export type AreaText =
   | { kind: 'checking' }
   | { kind: 'unreadable' }
-  | { kind: 'measured'; cover: Cover; snapped: Redaction }
+  | { kind: 'measured'; cover: Cover; cut: Cut | null; snapped: Redaction }
 
 /** Reads the text of every page with marks; a page whose text cannot be read leaves its marks unreadable, the others still count. */
 export async function measureMarks(marks: readonly Redaction[], pages: readonly DocumentPage[], load: LoadPageText): Promise<Map<string, AreaText>> {
@@ -38,7 +38,10 @@ export async function measureMarks(marks: readonly Redaction[], pages: readonly 
     try {
       if (index < 0) throw new Error('Seite fehlt')
       const { glyphs, size } = await load(index)
-      for (const mark of own) result.set(mark.id, { kind: 'measured', cover: markCover(mark, glyphs, size.height), snapped: snapMark(mark, glyphs, size) })
+      for (const mark of own) {
+        const { cover, cut } = markCoverage(mark, glyphs, size.height)
+        result.set(mark.id, { kind: 'measured', cover, cut, snapped: snapMark(mark, glyphs, size) })
+      }
     } catch {
       for (const mark of own) result.set(mark.id, { kind: 'unreadable' })
     }

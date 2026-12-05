@@ -32,6 +32,7 @@ export function ExportDialog({
   notExported = '',
   confidential = false,
   redaction = null,
+  onRepairRedaction,
   onCancel,
   onCheck,
   onJump,
@@ -50,6 +51,8 @@ export function ExportDialog({
   confidential?: boolean
   /** What is known about the redaction: areas that cut text when applied. Null without redacted pages. */
   redaction?: RedactionCheck | null
+  /** Undoes the redaction just applied and covers the cut words in full; absent when other steps came after it. */
+  onRepairRedaction?: () => void
   onCancel: () => void
   onCheck: (signal: AbortSignal) => Promise<PreflightReport>
   onJump: (issue: TextIssue) => void
@@ -286,10 +289,16 @@ export function ExportDialog({
                 <span>Diese Zeichen im Export durch „?“ ersetzen. In Symbolfeldern werden sie weggelassen.</span>
               </label>
             </div>}
-            {report && redactionLines?.cut && <label className="export-confirm export-cut">
-              <input type="checkbox" disabled={busy} checked={cutConfirmed} onChange={event => setCutConfirmed(event.target.checked)} />
-              <span><strong>{redactionLines.cut}</strong> Was nur halb bedeckt ist, kann im Export lesbar sein. Rückgängig holt die Vormerkung zurück, dort „Zeile ganz abdecken“. Trotzdem so exportieren.</span>
-            </label>}
+            {report && redactionLines?.cut && <div className="export-cut">
+              <p><strong>{redactionLines.cut}</strong> Reste von Wörtern oder Zeilen können im Export lesbar sein.</p>
+              {onRepairRedaction
+                ? <button type="button" className="export-repair" disabled={busy} onClick={onRepairRedaction}>Schwärzen rückgängig machen und Text ganz abdecken</button>
+                : <p>Mit Rückgängig kommst du zurück zum Stand vor dem Schwärzen, dort „Wort ganz abdecken“.</p>}
+              <label className="export-confirm">
+                <input type="checkbox" disabled={busy} checked={cutConfirmed} onChange={event => setCutConfirmed(event.target.checked)} />
+                <span>Trotzdem so exportieren</span>
+              </label>
+            </div>}
             {report && redactionLines && <p className="export-redaction-checked"><Icon name="info" size={18} /><span>{redactionLines.checked}</span></p>}
             {report?.xmpDropped && <p className="password-warning">Zusätzliche Dateiangaben (XMP) lassen sich bei dieser Datei nicht einzeln ändern. Sie entfallen beim Export komplett, auch solche, die nichts mit den gewählten Feldern zu tun haben.</p>}
             {report && <details className="export-detail export-checked">
@@ -300,7 +309,7 @@ export function ExportDialog({
               <ul>
                 {report.assessments.filter(item => item.decision === 'ok').map(item => <li key={item.kind}>{item.message}</li>)}
                 <li>Eingetragener Text: ob jedes Zeichen in der gewählten Schrift darstellbar ist.</li>
-                {redaction && <li>Schwärzung: ob ein Bereich beim Anwenden erkannten Text nur teilweise bedeckte. Text in Bildern und Scans erkennt diese Prüfung nicht.</li>}
+                {redaction && <li>Schwärzung: ob ein Bereich beim Anwenden erkannten Text nur teilweise bedeckte oder mitten in einem Wort endete. Text in Bildern und Scans erkennt diese Prüfung nicht.</li>}
               </ul>
               <p>Diese Prüfung ist keine Sicherheits- oder Konformitätsbestätigung.</p>
             </details>}

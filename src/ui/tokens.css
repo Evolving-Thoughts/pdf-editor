@@ -72,7 +72,7 @@
   /* Label „Schneidet Text an“ over a pending area: opaque chip, ink 8.6:1 */
   --on-page-warn-chip: #fdf0c8;
   --on-page-warn-ink: #8a5a00;
-  /* Note while drawing a redaction area („An ganze Zeilen angepasst“): white on ink */
+  /* Note while drawing a redaction area („An ganze Wörter angepasst“): white on ink */
   --on-page-note: #ffffff;
   --on-page-red-wash: rgba(180, 35, 24, .12);
   --on-page-red-strong: rgba(180, 35, 24, .6);

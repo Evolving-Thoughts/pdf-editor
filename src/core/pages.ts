@@ -26,7 +26,7 @@ export interface DocumentPage {
   redacted?: boolean
   /** Redacted pages only: how many edits became part of the page image. */
   burned?: number
-  /** Redacted pages only: how many areas cut glyphs of the page text when they were applied; absent when that is not known (older drafts). */
+  /** Redacted pages only: how many areas cut glyphs of the page text or ended inside a word or number group when they were applied; absent when that is not known (older drafts). */
   cut?: number
   /** Source contains native AcroForm fields; preserved on page operations/export. */
   hasForms?: boolean

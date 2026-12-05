@@ -130,3 +130,30 @@ it('retains every hit and geometry in a long item stream', () => {
   expect(hits).toHaveLength(20000)
   expect(hits[19999].polygons[0][0].x).toBe(799960)
 })
+
+describe('whole words', () => {
+  const lease = [{ pageIndex: 0, fragments: [fragment('Vermietet wird die Wohnung. § 2 Miete: Die Miete, an die Mieterin, für Monatsgrundmieten')] }]
+
+  it('„Nur ganze Wörter“: „Miete“ finds the word, not „Vermietet“, „Mieterin“ or „Monatsgrundmieten“', () => {
+    expect(searchDocument(lease, 'Miete')).toHaveLength(5)
+    expect(searchDocument(lease, 'Miete', { wholeWords: true })).toHaveLength(2)
+  })
+
+  it('tells which hits lie inside a longer word', () => {
+    expect(searchDocument(lease, 'Miete').filter(hit => hit.inWord)).toHaveLength(3)
+    expect(searchDocument(lease, 'Miete', { wholeWords: true }).some(hit => hit.inWord)).toBe(false)
+  })
+
+  it('reads a visible gap between two items as a word boundary, two touching items as one word', () => {
+    const gap = [{ pageIndex: 0, fragments: [fragment('Kunde'), fragment('Miete', 60)] }]
+    expect(searchDocument(gap, 'Miete', { wholeWords: true })).toHaveLength(1)
+    const touching = [{ pageIndex: 0, fragments: [fragment('Ver'), fragment('miete', 30)] }]
+    expect(searchDocument(touching, 'miete', { wholeWords: true })).toHaveLength(0)
+    expect(searchDocument(touching, 'miete')[0].inWord).toBe(true)
+  })
+
+  it('finds a phrase of whole words and a search that ends in punctuation', () => {
+    expect(searchDocument(lease, 'die miete', { wholeWords: true })).toHaveLength(1)
+    expect(searchDocument(lease, '§ 2', { wholeWords: true })).toHaveLength(1)
+  })
+})

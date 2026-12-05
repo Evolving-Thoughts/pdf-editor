@@ -21,7 +21,7 @@ import { historyStep } from '../core/sourceText/draftHistory'
 import { PasswordDialog, type PasswordRequest } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
 import type { SearchHit } from '../core/search'
-import { applyRedactionResult,replaceRedactions,type Redaction } from '../core/redactions'
+import { APPLY_REDACTION,applyRedactionResult,replaceRedactions,type Redaction } from '../core/redactions'
 import { prepareRedaction } from '../core/pdf/redactDocument'
 import { redactedPagesSummary, redactionCheck, redactionImpact, redactionImpactLines } from '../core/redactionImpact'
 import { coverLines } from '../core/textCover'
@@ -103,6 +103,14 @@ const SAVE_DAY_TIME = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 
 const saveTime = (at: number) => (new Date(at).toDateString() === new Date().toDateString() ? SAVE_TIME : SAVE_DAY_TIME).format(at)
 
 /** On phones „nur auf diesem Gerät“ steps back (still read out; „Details“ says it too), so the line stays one line. */
+/** The export's way back to a redaction that cut text: idle, undone and waiting for the restored pages, or covered. */
+type RedactionRepair =
+  | { step: 'idle' }
+  | { step: 'waiting' }
+  | { step: 'covered'; marks: readonly Redaction[]; grown: number }
+const repairSentence = (grown: number) => grown === 0 ? 'Schwärzen rückgängig gemacht. Prüfe die Bereiche und wende sie erneut an.'
+  : `Schwärzen rückgängig gemacht, ${grown === 1 ? 'der Bereich deckt' : `${grown} Bereiche decken`} jetzt ganze Wörter ab. Wende die Schwärzung erneut an.`
+
 function SaveText({ text }: { text: string }) {
   return text.endsWith(ON_DEVICE) ? <>{text.slice(0, -ON_DEVICE.length)}<span className="save-where">{ON_DEVICE}</span></> : text
 }
@@ -266,7 +274,8 @@ export default function App() {
   const { checkExport, prepareExport, downloadExport } = useExportFlow(store, session, pageBusy)
   const loadText = usePageText(pdf)
   const areaText = useAreaText(redactions, documentPages, loadText)
-  const cutAreas = redactions.filter(mark => { const text = areaText(mark.id); return text.kind === 'measured' && text.cover === 'partial' }).length
+  const cutTexts = redactions.flatMap(mark => { const text = areaText(mark.id); return text.kind === 'measured' && text.cut ? [text.cut] : [] })
+  const cutAreas = cutTexts.length, cutKind = cutTexts.every(cut => cut === 'word') ? 'word' : 'line'
   useEffect(() => session.refreshPages(problem => {
     setError(problem instanceof Error ? problem.message : 'Die Seiten konnten nicht aktualisiert werden.')
   }), [documentPages, session])
@@ -1017,16 +1026,36 @@ export default function App() {
         : 'Die Auswahl ist schon zum Schwärzen vorgemerkt.')
     }).catch(() => setError('Die Auswahl ließ sich nicht vormerken. Bitte einen Bereich aufziehen.'))
   }, [markText, pdf, store, loadText])
-  /** „Zeile ganz abdecken“: every area that cuts text grows over its lines, as one command. */
+  /** „Zeile/Wort ganz abdecken“: every area that cuts text grows over its lines and words, as one command. Resolves to how many grew. */
   const coverCutLines = useCallback(() => {
     const marks = store.state.redactions ?? [], pages = store.state.pages ?? []
     const pageIds = [...new Set(marks.map(mark => mark.pageId))]
-    void Promise.all(pageIds.map(async id => [id, await loadText(pages.findIndex(page => page.id === id))] as const)).then(texts => {
-      if (store.state.redactions !== marks) return
-      const next = coverLines(marks, new Map<string, PageText>(texts))
-      if (next.some((mark, index) => mark !== marks[index])) store.dispatch(replaceRedactions(store.state, next))
-    }).catch(() => setError('Der Text der Seite ließ sich nicht lesen. Bitte den Bereich von Hand über die ganze Zeile ziehen.'))
+    return Promise.all(pageIds.map(async id => [id, await loadText(pages.findIndex(page => page.id === id))] as const)).then(texts => {
+      if (store.state.redactions !== marks) return 0
+      const next = coverLines(marks, new Map<string, PageText>(texts)), grown = next.filter((mark, index) => mark !== marks[index]).length
+      if (grown) store.dispatch(replaceRedactions(store.state, next))
+      return grown
+    }).catch(() => { setError('Der Text der Seite ließ sich nicht lesen. Bitte den Bereich von Hand über die ganzen Wörter ziehen.'); return 0 })
   }, [loadText, store])
+  // From the export: undo the redaction just applied, wait for the view of the restored pages, then cover the cut words in one more step.
+  const [repair, setRepair] = useState<RedactionRepair>({ step: 'idle' })
+  const repairRedaction = useCallback(() => {
+    if (store.undoLabel !== APPLY_REDACTION) return
+    setExportDialogOpen(false)
+    store.undo()
+    setRepair({ step: 'waiting' })
+  }, [store])
+  useEffect(() => {
+    if (repair.step !== 'waiting' || pageBusy || !pdf) return
+    let cancelled = false
+    void coverCutLines().then(grown => {
+      if (cancelled) return
+      setRepair({ step: 'covered', marks: store.state.redactions ?? [], grown })
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('.redaction-primary')?.focus())
+    })
+    return () => { cancelled = true }
+  }, [repair, pageBusy, pdf, coverCutLines, store])
+  const repairNotice = repair.step === 'covered' && repair.marks === redactions ? repairSentence(repair.grown) : undefined
   const onApplyRedactions = async () => {
     const draft=session.draft
     if(!draft||redactionBusy||pageBusy||!store.state.redactions?.length)return
@@ -1190,7 +1219,7 @@ export default function App() {
           />
         </>}
       />
-      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));setSelectedId(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));setSelectedId(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} impact={redactionLines} cut={cutAreas} onCoverLines={coverCutLines}/>}
+      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));setSelectedId(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));setSelectedId(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} impact={redactionLines} cut={cutAreas} cutKind={cutKind} onCoverLines={() => void coverCutLines()} notice={repairNotice}/>}
       {redactionBusy&&<p role="status" className="redaction-notice">Seiten werden sicher als Bild neu aufgebaut …</p>}
       {pdf && error && (
         <p role="alert" className="error">
@@ -1350,7 +1379,7 @@ export default function App() {
         event.preventDefault()
         if (foilOpen && window.innerWidth <= PHONE_WIDTH) toggleFoil(false)
       }} />}
-      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} change={exportChange(store.state, store.canUndo)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
+      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} change={exportChange(store.state, store.canUndo)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={store.undoLabel === APPLY_REDACTION ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}
