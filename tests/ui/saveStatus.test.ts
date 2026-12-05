@@ -24,3 +24,7 @@ test('a save the user asked for speaks first', () => {
   expect(saveStatus({ manual: 'saving', auto: { kind: 'failed', draftId: 'a' }, time: null }).text).toBe('Entwurf wird gespeichert …')
   expect(saveStatus({ manual: 'saved', auto: { kind: 'idle' }, time: '10:42' }).text).toBe('Entwurf gespeichert · 10:42 · nur auf diesem Gerät')
 })
+
+test('without a change since opening the line does not claim a save', () => {
+  expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: '10:42' }).text).toBe('Automatisches Speichern ist aktiv · nur auf diesem Gerät')
+})

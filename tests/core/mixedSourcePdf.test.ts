@@ -289,7 +289,7 @@ test('structure-tree replacement text is not left as a stale accessibility cache
       K: [{ Type: 'StructElem', S: 'P', ActualText: 'cached original', K: 0 }],
     }),
   )
-  await expect(inspectPageSource(await d.save(), 0)).rejects.toThrow(/Keine sicher/)
+  await expect(inspectPageSource(await d.save(), 0)).rejects.toThrow(/keinen Text, der sich sicher ändern lässt/)
 })
 
 async function leadingOffset() {

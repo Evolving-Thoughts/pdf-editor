@@ -71,7 +71,7 @@ try{
  await redactSelectionButton(p).click();await p.waitForFunction(()=>document.querySelectorAll('.redaction-overlay').length===1);assert.equal(await pendingRedactions(p),1)
  await btn('Rückgängig').click();await p.waitForFunction(()=>!document.querySelector('.redaction-overlay'));assert.equal(await pendingRedactions(p),0)
  await p.keyboard.press('Control+f');await p.getByRole('textbox',{name:'Suchtext',exact:true}).fill(secret.toLowerCase());await p.waitForFunction(()=>document.querySelector('.search-controls [role="status"]')?.textContent==='1 / 3')
- assert.equal(await redactAllHitsButton(p).textContent(),'Alle Treffer schwärzen (2)','The textbox hit is not counted');assert.match(await p.locator('.search-note').textContent(),/1 Treffer liegt in einer Textbox und wird nicht geschwärzt/)
+ assert.equal(await redactAllHitsButton(p).textContent(),'Alle Treffer schwärzen (2)','The textbox hit is not counted');assert.match(await p.locator('.search-note').textContent(),/1 Treffer liegt in einem Textfeld und wird nicht geschwärzt/)
  await redactAllHitsButton(p).click();await p.waitForFunction(()=>document.querySelectorAll('.redaction-overlay').length===2);assert.equal(await pendingRedactions(p),2,'Two pending areas, nothing applied')
  assert.equal(await redactAllHitsButton(p).textContent(),'Alle Treffer schwärzen (0)');assert.equal(await redactHitButton(p).getAttribute('aria-disabled'),'true')
  await btn('Rückgängig').click();assert.equal(await pendingRedactions(p),0,'One undo step removes all marks of one action');await btn('Wiederholen').click();assert.equal(await pendingRedactions(p),2)
@@ -101,7 +101,7 @@ try{
   const rebuild=await p.evaluate(()=>{clearInterval(window.__rebuildTimer);return window.__rebuild});assert.deepEqual(rebuild,{pale:true,empty:false},'The old page stays pale while it is rebuilt, never an empty area')
   await p.waitForFunction(()=>document.querySelectorAll('.comment-pin').length===1);assert.match(await p.locator('.comment-pin').getAttribute('aria-label'),/BLEIBT-NOTIZ/)
   const event=p.waitForEvent('download');await btn('Exportieren').click();const summary=p.locator('.export-summary');await summary.waitFor()
-  assert.equal(await summary.innerText(),'Im Export: 1 Seite geschwärzt · 1 Ergänzung ins Seitenbild eingebrannt · 1 Kommentar')
+  assert.equal(await summary.innerText(),'Im Export: 1 Seite geschwärzt · 1 Ergänzung ist Teil des Seitenbilds · 1 Kommentar')
   await confirmDefaultExport(p);await (await event).saveAs(join(out,'notes.pdf'))
   const exportedNotes=await PDFDocument.load(readFileSync(join(out,'notes.pdf'))),annots=exportedNotes.getPage(0).node.Annots()?.asArray().map(ref=>exportedNotes.context.lookup(ref))??[]
   const texts=annots.filter(a=>a.get(PDFName.of('Subtype'))?.toString()==='/Text').map(a=>a.lookup(PDFName.of('Contents')).decodeText())

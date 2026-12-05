@@ -4,12 +4,23 @@ import type { EditorStore } from './editorStore'
 import type { Command } from './commands'
 import { copyEditorState, createId, type EditorState } from './model'
 import type { DocumentPage } from './pages'
-import { assertFileBudget } from './pdf/documentBudget'
+import { assertFileBudget, DocumentProblem } from './pdf/documentBudget'
 import { previewDocument, snapshotDocument, type DocumentSnapshot } from './pdf/documentOutput'
 import type { PdfHandle } from './pdf/loadPdf'
 import { inspectPages } from './pdf/pageOperations'
 import { IncorrectPasswordError, PasswordRequiredError, preparePdf, unlockPdf } from './pdf/unlockPdf'
 import type { DraftRecord } from './persistence/drafts'
+import { unreadableReason } from './pdf/openFailure'
+
+/** Reading the file: a failure without a known reason gets the one cause that fits these bytes. */
+async function readable<T>(input: Uint8Array, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read()
+  } catch (problem) {
+    if (problem instanceof DocumentProblem || problem instanceof IncorrectPasswordError) throw problem
+    throw new DocumentProblem(unreadableReason(input), { cause: problem })
+  }
+}
 
 export interface ActiveDraft {
   id: string
@@ -123,11 +134,14 @@ export class DocumentSession {
       assertFileBudget(file.size)
       const input = new Uint8Array(await file.arrayBuffer())
       if (!task.sameDocument()) return false
-      const bytes = await this.unlocked(input, file.name, task, ports)
-      if (!bytes || !task.sameDocument()) return false
+      const opened = await readable(input, async () => {
+        const bytes = await this.unlocked(input, file.name, task, ports)
+        if (!bytes || !task.sameDocument()) return null
+        return { bytes, pages: await inspectPages(bytes, file.name), next: await this.load(file.name, bytes) }
+      })
+      if (!opened) return false
+      const { bytes, pages, next } = opened
       const buffer = bytes.slice().buffer as ArrayBuffer
-      const pages = await inspectPages(bytes, file.name)
-      const next = await this.load(file.name, bytes)
       if (!task.sameDocument()) {
         void next.destroy()
         return false

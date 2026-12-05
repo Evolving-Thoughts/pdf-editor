@@ -178,6 +178,10 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
   const anchorRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const placement: Placement = { x: box.x, y: box.y, rotation: box.rotation ?? 0 }
+  // The foil panel names the box with what is being typed, before it is committed as one command.
+  const typing = focused && box.font !== 'zapfdingbats' && draft !== box.text
+  useEffect(() => { if (typing) store.typed.set(box.id, draft) }, [typing, draft, box.id, store])
+  useEffect(() => { if (typing) return () => store.typed.clear(box.id) }, [typing, box.id, store])
   const drag = useOverlayGesture<Gesture, Placement>(
     () => ({ zoom, version: store.getVersion(), tool, active: true }),
     ({ data, dx, dy, sample }) => data.rotating

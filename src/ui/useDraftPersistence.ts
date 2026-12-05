@@ -79,6 +79,8 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
 
   const persistActiveDraft = useCallback(async () => {
     const draftId = session.draft?.id
+    // Opening starts with an empty history: anything in it is a change the person made since.
+    const changed = store.canUndo || store.canRedo
     let record: DraftRecord | null
     try {
       record = await saver.save()
@@ -89,10 +91,10 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
     if (record) {
       rememberDraft(record)
       setDraftsError(null)
-      autoSaveDispatch({ type: 'saved', draftId: record.id })
+      autoSaveDispatch({ type: 'saved', draftId: record.id, changed })
     }
     return record
-  }, [autoSaveDispatch, rememberDraft, saver, session])
+  }, [autoSaveDispatch, rememberDraft, saver, session, store])
 
   const onManualSave = useCallback(async () => {
     const draft = session.draft

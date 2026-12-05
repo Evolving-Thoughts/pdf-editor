@@ -17,6 +17,9 @@ export interface SaveStatusLine {
   icon: 'check' | 'device'
 }
 
+/** Ends every line about a stored state; on phones it steps back so the line stays one line. */
+export const ON_DEVICE = ' · nur auf diesem Gerät'
+
 export const AUTO_SAVE_FAILED = 'Nicht gespeichert – dieser Browser nimmt den Entwurf gerade nicht an. Neuer Versuch bei der nächsten Änderung.'
 export const MANUAL_SAVE_FAILED = 'Der Entwurf konnte nicht gespeichert werden. Bitte erneut versuchen.'
 
@@ -28,5 +31,5 @@ export function saveStatus({ manual, auto, time }: SaveStatusInput): SaveStatusL
   if (manual === 'saved') return { text: `Entwurf gespeichert${at} · nur auf diesem Gerät`, quiet: false, problem: null, icon: 'check' }
   if (auto.kind === 'failed') return { text: null, quiet: false, problem: AUTO_SAVE_FAILED, icon: 'device' }
   if (auto.kind === 'saved' && auto.recovered) return { text: `Wieder gespeichert${at} · nur auf diesem Gerät`, quiet: false, problem: null, icon: 'check' }
-  return { text: time ? `Automatisch gespeichert${at} · nur auf diesem Gerät` : 'Automatisches Speichern ist aktiv · nur auf diesem Gerät', quiet: true, problem: null, icon: 'device' }
+  return { text: auto.kind === 'saved' && time ? `Automatisch gespeichert${at}${ON_DEVICE}` : `Automatisches Speichern ist aktiv${ON_DEVICE}`, quiet: true, problem: null, icon: 'device' }
 }

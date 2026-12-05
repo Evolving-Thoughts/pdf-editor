@@ -45,6 +45,9 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
   )
   const position = drag.shown ?? comment
   const shownNote = draft ?? comment.note
+  const typing = draft !== null && draft !== comment.note
+  useEffect(() => { if (typing) store.typed.set(comment.id, draft ?? '') }, [typing, draft, comment.id, store])
+  useEffect(() => { if (typing) return () => store.typed.clear(comment.id) }, [typing, comment.id, store])
 
   // A new, empty comment opens straight into typing.
   useEffect(() => {

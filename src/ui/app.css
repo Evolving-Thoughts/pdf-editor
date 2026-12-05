@@ -121,12 +121,16 @@
   cursor: pointer;
   transition: background-color var(--dur) var(--ease);
 }
-:is(.toolbar, .app-footer) .export-button:hover:not(:disabled, [aria-disabled="true"]) { background: var(--acc-btn-hover); }
+:is(.toolbar, .app-footer) .export-button:hover:not(:disabled, [aria-disabled="true"], [data-quiet]) { background: var(--acc-btn-hover); }
 .toolbar button:is(:disabled, [aria-disabled="true"]), .app-footer .export-button[aria-disabled="true"] { opacity: .42; cursor: default; }
 .app-footer .export-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Locked, Export gives up its fill (T23.6): the action that lifts the lock (e.g. „Schwärzung anwenden …“) is the one heavy button. */
-.toolbar .export-button[aria-disabled="true"] { background: transparent; color: var(--on); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on2) 55%, transparent); }
-.app-footer .export-button[aria-disabled="true"] { background: var(--paper); color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.toolbar .export-button:is([aria-disabled="true"], [data-quiet]) { background: transparent; color: var(--on); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on2) 55%, transparent); }
+.app-footer .export-button:is([aria-disabled="true"], [data-quiet]) { background: var(--paper); color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line-strong); }
+/* Quiet but available while the foil is lifted (T24.6): „Folie wieder auflegen“ is the one filled button. */
+.toolbar .export-button[data-quiet]:hover { background: var(--shell2); }
+.app-footer .export-button[data-quiet] { color: var(--ink); }
+.app-footer .export-button[data-quiet]:hover { box-shadow: inset 0 0 0 1px var(--ink2); }
 
 /* Hint at a control that cannot act right now (T21.3): pressed anyway, it says why. */
 .lock-hint {
@@ -692,7 +696,11 @@
   .toolbar .file-menu .drafts-menu { top: auto; width: auto; }
   .app-footer { flex-wrap: wrap; padding: 0 4px 0 12px; gap: 0 4px; }
   .app .draft-save-status { padding: 5px 0; font-size: var(--text-xs); line-height: 1.35; }
-  .save-details summary { min-width: 44px; justify-content: center; }
+  /* One line above the tabs (T24.6): „nur auf diesem Gerät“ is only read out, a long line ends in „…“. A problem may wrap. */
+  .app .draft-save-status:not([data-problem]) { flex-wrap: nowrap; }
+  .app .draft-save-status:not([data-problem]) [role="status"] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .save-where { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .save-details summary { min-width: 44px; padding: 0; justify-content: center; }
   .save-details summary .save-details-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .save-details summary .icon:not(.save-details-info) { display: none; }
   .save-details-info { display: block; }
@@ -1449,6 +1457,7 @@
 .search-redact button:hover:not([aria-disabled="true"]) { border-color: var(--line-strong); }
 .search-redact button[aria-disabled="true"] { opacity: .5; cursor: default; }
 .search-note { flex: 1 0 100%; margin: 0; font-size: 13px; color: var(--ink2); }
+.search-blank { margin: 0 0 6px; }
 .search-done { margin: 0 0 6px; font-size: 13px; color: var(--acc-ink); }
 .search-done:empty { margin: 0; }
 .search-highlights { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; overflow: hidden; }
@@ -2256,8 +2265,9 @@
 /* T22.6 phone: „Exportieren“ within thumb reach, at the right of the save line just above the tabs (T22.7: rendered in the footer, so the focus order matches);
    the search is a compact sheet there too, so the start of the page stays visible. */
 @media (max-width: 640px) {
-  .app-footer .export-button { position: fixed; right: 8px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 6px); margin: 0; padding: 0 12px; }
-  .app-footer:has(.export-button) { min-height: 56px; padding-right: 128px; }
+  /* T24.6: the footer is one row of 48 px, the button sits in it instead of standing above it. */
+  .app-footer .export-button { position: fixed; right: 8px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 2px); margin: 0; padding: 0 12px; }
+  .app-footer:has(.export-button) { min-height: 48px; padding-right: 114px; }
   .app:has(.toolbar :is(.more-menu-popover, .symbol-popover, .file-menu-popover, .drafts-menu), .editor-body > .foil-panel:not([data-collapsed]), .search-window) .app-footer .export-button { visibility: hidden; }
 
   .search-window {
@@ -2275,6 +2285,7 @@
   .search-redact { grid-column: 1 / -1; flex-wrap: wrap; margin: 4px 0 2px; padding-top: 6px; }
   .search-redact button { flex: 1 1 0; min-width: 0; padding: 4px 8px; font-size: 13px; line-height: 1.25; }
   .search-done { grid-column: 1 / -1; margin: 0; }
+  .search-blank { grid-column: 1 / -1; padding: 2px 2px 0; }
 }
 
 /* T22.5 Unterschreiben: a small menu for the remembered signature, and the signature pad. */

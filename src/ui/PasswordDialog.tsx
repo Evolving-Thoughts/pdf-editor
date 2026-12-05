@@ -4,7 +4,8 @@ export interface PasswordRequest {
   error: string | null
   resolve: (password: string | null) => void
 }
-export function PasswordDialog({ request }: { request: PasswordRequest }) {
+/** `documentOpen`: only then is there a state that stays open when the person cancels. */
+export function PasswordDialog({ request, documentOpen }: { request: PasswordRequest; documentOpen: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [password, setPassword] = useState('')
   useEffect(() => {
@@ -31,8 +32,9 @@ export function PasswordDialog({ request }: { request: PasswordRequest }) {
       >
         <h2 id="password-title">Geschütztes PDF öffnen</h2>
         <p>
-          „{request.fileName}“ benötigt ein Passwort. Der bisherige Stand bleibt
-          bei Abbruch oder falschem Passwort geöffnet.
+          {documentOpen
+            ? `„${request.fileName}“ benötigt ein Passwort. Der bisherige Stand bleibt bei Abbruch oder falschem Passwort geöffnet.`
+            : `„${request.fileName}“ benötigt ein Passwort.`}
         </p>
         <p className="password-warning">
           Nur die lokale Arbeitskopie wird entschlüsselt. Automatische Entwürfe

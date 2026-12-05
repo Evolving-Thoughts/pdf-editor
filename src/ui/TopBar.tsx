@@ -49,6 +49,8 @@ export interface BarDocument {
   /** Nothing to undo/redo stays plainly disabled; a lock explains a temporary block. */
   history: { undoDisabled: boolean; redoDisabled: boolean; lock: LockReason; onUndo: () => void; onRedo: () => void }
   exportLock: LockReason
+  /** Another action is the one heavy button on screen (One Foil Rule): Export stays available, without its fill. */
+  exportQuiet?: boolean
   onExport: () => void
   /** Phone arrangement: „Exportieren“ in the save line and the tasks as a tab bar below it, both placed there in the DOM
    * (after the page and the footer, see App), so focus follows what is seen; the tabs show their short names. */
@@ -117,7 +119,7 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: Bar
               disabled={doc.history.redoDisabled} reason={doc.history.redoDisabled ? null : doc.history.lock} onClick={doc.history.onRedo}><Icon name="redo" /></LockableButton>
           </div>
         </div>
-        {!doc.phone && <ExportButton lock={doc.exportLock} onExport={doc.onExport} />}
+        {!doc.phone && <ExportButton lock={doc.exportLock} quiet={doc.exportQuiet} onExport={doc.onExport} />}
       </div>
     </>
   )
@@ -183,9 +185,9 @@ ${note}` : hint} reason={commandLock(id)} onClick={() => onCommand(id)}>
   )
 }
 
-export function ExportButton({ lock, onExport, inert }: { lock: LockReason; onExport: () => void; inert?: boolean }) {
+export function ExportButton({ lock, onExport, inert, quiet }: { lock: LockReason; onExport: () => void; inert?: boolean; quiet?: boolean }) {
   return (
-    <LockableButton className="export-button" inert={inert} reason={lock} onClick={onExport}>
+    <LockableButton className="export-button" inert={inert} reason={lock} data-quiet={quiet || undefined} onClick={onExport}>
       <Icon name="download" /><span>Exportieren</span>
     </LockableButton>
   )

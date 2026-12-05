@@ -152,6 +152,9 @@ export function SearchWindow({
     [ready, data, overlays, pages, query],
   )
   const active = hits.length ? Math.min(index, hits.length - 1) : 0
+  // Pages without any text are mostly scans: the search cannot see into the picture.
+  const blankPages = ready ? data.groups.filter(group => !group.fragments.some(fragment => fragment.text.trim())).length : 0
+  const nothingFound = ready && !!query.trim() && !hits.length
   const [marked, setMarked] = useState<{ query: string; text: string } | null>(null)
   // Hits cover whole glyphs: an area that would cut a neighbouring glyph grows over it.
   const glyphs = useMemo(() => ready ? data.groups.map(group => pageGlyphs(group.fragments, data.sizes[group.pageIndex])) : [], [ready, data])
@@ -165,10 +168,10 @@ export function SearchWindow({
   const inTextboxes = hits.length - textHits.length
   const activeHit = hits[active] as SearchHit | undefined
   const thisLock: LockReason = redactLock ?? (activeHit?.textbox
-    ? 'Dieser Treffer liegt in einer Textbox. Ändere oder lösche dafür die Textbox.'
+    ? 'Dieser Treffer liegt in einem Textfeld. Ändere oder lösche dafür das Textfeld.'
     : activeHit && !open.includes(activeHit) ? 'Dieser Treffer ist schon zum Schwärzen vorgemerkt.' : null)
   const allLock: LockReason = redactLock ?? (open.length ? null
-    : textHits.length ? 'Alle Treffer sind schon zum Schwärzen vorgemerkt.' : 'Die Treffer liegen nur in Textboxen.')
+    : textHits.length ? 'Alle Treffer sind schon zum Schwärzen vorgemerkt.' : 'Die Treffer liegen nur in Textfeldern.')
   const redact = (chosen: SearchHit[]) => {
     const added = onRedact(chosen.flatMap(target))
     if (added) setMarked({ query, text: `${added} ${added === 1 ? 'Bereich' : 'Bereiche'} zum Schwärzen vorgemerkt. Angewendet wird erst über „Schwärzung anwenden …“.` })
@@ -253,9 +256,11 @@ export function SearchWindow({
             ? 'Suche fehlgeschlagen'
             : !ready
               ? 'Text wird geladen …'
-              : query.trim()
-                ? `${hits.length ? active + 1 : 0} / ${hits.length}`
-                : 'Suchtext eingeben'}
+              : nothingFound
+                ? 'Nichts gefunden.'
+                : query.trim()
+                  ? `${active + 1} / ${hits.length}`
+                  : 'Suchtext eingeben'}
         </span>
         <button
           type="button"
@@ -275,11 +280,16 @@ export function SearchWindow({
         <LockableButton reason={thisLock} onClick={() => activeHit && redact([activeHit])}>Diesen Treffer schwärzen</LockableButton>
         <LockableButton reason={allLock} onClick={() => redact(open)}>Alle Treffer schwärzen ({open.length})</LockableButton>
         {inTextboxes > 0 && <p className="search-note">{inTextboxes === 1
-          ? '1 Treffer liegt in einer Textbox und wird nicht geschwärzt. Ändere oder lösche dafür die Textbox.'
-          : `${inTextboxes} Treffer liegen in Textboxen und werden nicht geschwärzt. Ändere oder lösche dafür die Textbox.`}</p>}
+          ? '1 Treffer liegt in einem Textfeld und wird nicht geschwärzt. Ändere oder lösche dafür das Textfeld.'
+          : `${inTextboxes} Treffer liegen in Textfeldern und werden nicht geschwärzt. Ändere oder lösche dafür die Textfelder.`}</p>}
       </div>}
+      {nothingFound && blankPages > 0 && <p className="search-note search-blank">{blankPages === data?.groups.length
+        ? 'Das Dokument hat keinen lesbaren Text, vermutlich sind es gescannte Seiten. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar.'
+        : blankPages === 1
+          ? '1 Seite hat keinen lesbaren Text, vermutlich eine gescannte Seite. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar.'
+          : `${blankPages} Seiten haben keinen lesbaren Text, vermutlich gescannte Seiten. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar.`}</p>}
       <p className="search-done" role="status">{marked?.query === query ? marked.text : ''}</p>
-      <small>PDF-Text und Textboxen · keine OCR</small>
+      <small>Sucht in Seitentext und Textfeldern</small>
     </section>
   )
 }

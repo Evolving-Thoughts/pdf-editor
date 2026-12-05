@@ -1148,7 +1148,7 @@ export async function inspectPageSource(bytes: Uint8Array, pageIndex: number) {
   })
   if (!runs.length)
     fail(
-      `Seite ${pageIndex + 1}: Keine sicher kodierbare, horizontal bearbeitbare Textstelle gefunden. Scans benötigen OCR; Type3-Schriften, gedrehter Text oder geschützte Bereiche können einzelne Stellen ausschließen.`,
+      `Seite ${pageIndex + 1}: Hier gibt es keinen Text, der sich sicher ändern lässt. Gescannte Seiten sind nur ein Bild; besondere Schriften, gedrehter Text oder geschützte Bereiche können einzelne Stellen ausschließen.`,
     )
   // Page content once for all blocks; each block lists its own rectangles.
   const rectOf = new Map<number, number>(),

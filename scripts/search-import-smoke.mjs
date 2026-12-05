@@ -43,9 +43,10 @@ async function open(bytes, name = 'search.pdf') {
 async function query(text, count) {
   await input().fill(text)
   await p.waitForFunction(
+    // T24.6: no hit reads as a sentence instead of „0 / 0“.
     (count) =>
       document.querySelector('.search-controls [role=status]')?.textContent ===
-      `${count ? 1 : 0} / ${count}`,
+      (count ? `1 / ${count}` : 'Nichts gefunden.'),
     count,
   )
 }

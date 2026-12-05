@@ -162,3 +162,10 @@ test('every kind of shape has a German name for screen readers and the foil', ()
   expect((['rect', 'ellipse', 'line', 'arrow', 'marker', 'signature'] as const).map(shapeName))
     .toEqual(['Rechteck', 'Ellipse', 'Linie', 'Pfeil', 'Markierung', 'Unterschrift'])
 })
+
+test('text being typed names the entry before it reaches the document', () => {
+  const state: EditorState = { pages: [sheet('p0')], overlays: [textbox({ pageId: 'p0', text: '' }), note('c1', 'p0', 100, '')] }
+  const typed = new Map([['t1', 'Max'], ['c1', 'Bitte prüfen']])
+  expect(foilItems(state, [], typed).map(item => item.title)).toEqual(['Textfeld „Max“', 'Kommentar „Bitte prüfen“'])
+  expect(foilItems(state).map(item => item.title)).toEqual(['Textfeld ohne Text', 'Kommentar ohne Text'])
+})

@@ -81,8 +81,9 @@ const fieldValue = (value: NativeFieldValue) =>
   typeof value === 'boolean' ? (value ? 'angekreuzt' : 'nicht angekreuzt') : excerpt(Array.isArray(value) ? value.join(', ') : value)
 const sameValue = (a: NativeFieldValue, b: NativeFieldValue) => JSON.stringify(a) === JSON.stringify(b)
 
-/** All edits in reading order: by page, then top to bottom, then left to right. */
-export function foilItems(state: EditorState, fields: readonly FoilField[] = []): FoilItem[] {
+/** All edits in reading order: by page, then top to bottom, then left to right.
+ * `typed`: text being typed into a textbox or comment, by overlay id, that is not in the state yet. */
+export function foilItems(state: EditorState, fields: readonly FoilField[] = [], typed: ReadonlyMap<string, string> = new Map()): FoilItem[] {
   const pageOf = new Map((state.pages ?? []).map((page, index) => [page.id, index]))
   const commentNumber = new Map(documentComments(state).map((comment, index) => [comment.id, index + 1]))
   const items: FoilItem[] = []
@@ -92,7 +93,7 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [])
     if (pageIndex === undefined) continue
     const target: FoilTarget = { type: 'overlay', ids: [overlay.id] }
     if (isComment(overlay)) {
-      const text = excerpt(overlay.note), number = commentNumber.get(overlay.id)
+      const text = excerpt(typed.get(overlay.id) ?? overlay.note), number = commentNumber.get(overlay.id)
       items.push({ key: overlay.id, kind: 'comment', pageIndex, at: { x: overlay.x, y: overlay.y }, target, number,
         title: text ? `Kommentar ${quoted(text)}` : 'Kommentar ohne Text', detail: `#${number} · ${onPage(pageIndex)}` })
     } else if (isStroke(overlay)) {
@@ -104,9 +105,9 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [])
       if (pageIndex < group.pageIndex) Object.assign(group, { pageIndex, at: { x: overlay.x, y: overlay.y + overlay.fontSize } })
       labels.set(overlay.labelGroup, group)
     } else if (isTextbox(overlay)) {
-      const symbol = overlay.font === 'zapfdingbats'
+      const symbol = overlay.font === 'zapfdingbats', text = typed.get(overlay.id) ?? overlay.text
       items.push({ key: overlay.id, kind: symbol ? 'symbol' : 'textbox', pageIndex, at: { x: overlay.x, y: overlay.y + overlay.fontSize }, target,
-        title: symbol ? (excerpt(overlay.text) ? `Symbol ${excerpt(overlay.text)}` : 'Symbol') : named('Textfeld', overlay.text, 'Textfeld ohne Text'), detail: onPage(pageIndex) })
+        title: symbol ? (excerpt(text) ? `Symbol ${excerpt(text)}` : 'Symbol') : named('Textfeld', text, 'Textfeld ohne Text'), detail: onPage(pageIndex) })
     } else if (isShape(overlay) || isImage(overlay)) {
       const at = { x: overlay.x, y: overlay.y + overlay.height }, detail = onPage(pageIndex)
       if (isShape(overlay)) items.push({ key: overlay.id, kind: isSignature(overlay) ? 'signature' : isMarker(overlay) ? 'marker' : 'shape', pageIndex, at, target, title: shapeName(overlay.shape), detail })

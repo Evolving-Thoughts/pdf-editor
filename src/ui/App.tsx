@@ -16,8 +16,7 @@ import { useLockHint } from './useLockHint'
 import { browserStorage, loadRecentTool, saveRecentTool, takesRecentSlot, type RecentToolId } from './recentTool'
 import { inspectStructures, type TextIssue } from '../core/pdf/preflight'
 import { setMetadataCommand } from '../core/pdf/metadata'
-import { IncorrectPasswordError } from '../core/pdf/unlockPdf'
-import { DocumentProblem } from '../core/pdf/documentBudget'
+import { openFailure } from '../core/pdf/openFailure'
 import { historyStep } from '../core/sourceText/draftHistory'
 import { PasswordDialog, type PasswordRequest } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
@@ -39,7 +38,7 @@ import { DocumentSession } from '../core/documentSession'
 import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type StrokePoint, type Textbox } from '../core/model'
 import { documentComments } from '../core/comments'
 import { DEFAULT_TEXT_STYLE, pastedTextbox, type TextStyle } from '../core/textboxes'
-import { FoilGrip, FoilPanel } from './FoilPanel'
+import { FoilGrip, FoilPanel, TypedFoilPanel } from './FoilPanel'
 import { foilItems, foilSummary, openDraftsNote, type FoilItem } from '../core/foil'
 import { FoilLift, isLifted } from '../core/foilLift'
 import { composePages } from '../core/pdf/pageOperations'
@@ -53,6 +52,8 @@ const isPhoneLayout = () => phoneQuery().matches
 const RAIL_YIELDS = '(min-width: 641px) and (max-width: 1023px)'
 /** Touch screens: nothing hovers, so nothing follows a pointer. */
 const NO_HOVER = '(hover: none)'
+/** A mouse or trackpad is there, which usually comes with a keyboard: only then do key overviews help on a phone-sized screen. */
+const FINE_POINTER = '(any-hover: hover) and (any-pointer: fine)'
 const subscribePhoneLayout = (change: () => void) => {
   const query = phoneQuery()
   query.addEventListener('change', change)
@@ -88,7 +89,7 @@ import { Icon } from './Icon'
 import { StartPage } from './StartPage'
 import { ConfirmDialog, type ConfirmQuestion, type ConfirmRequest } from './ConfirmDialog'
 import { draftDetails, draftNames } from './draftLabels'
-import { saveStatus } from './saveStatus'
+import { ON_DEVICE, saveStatus } from './saveStatus'
 import { autoSaveFor } from '../core/persistence/autoSave'
 import { SignatureMemory } from '../core/signatureMemory'
 import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/persistence/signatureStore'
@@ -100,6 +101,11 @@ const SAVE_TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2
 const SAVE_DAY_TIME = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 /** „10:42“ for today, with the day for an older draft. */
 const saveTime = (at: number) => (new Date(at).toDateString() === new Date().toDateString() ? SAVE_TIME : SAVE_DAY_TIME).format(at)
+
+/** On phones „nur auf diesem Gerät“ steps back (still read out; „Details“ says it too), so the line stays one line. */
+function SaveText({ text }: { text: string }) {
+  return text.endsWith(ON_DEVICE) ? <>{text.slice(0, -ON_DEVICE.length)}<span className="save-where">{ON_DEVICE}</span></> : text
+}
 
 export default function App() {
   const [views] = useState(() => new EditorViews())
@@ -346,11 +352,7 @@ export default function App() {
         )
       } catch (problem) {
         if (problem instanceof UnsavedDraftError) return
-        setError(
-          problem instanceof IncorrectPasswordError
-            ? problem.message
-            : `„${file.name}“ konnte nicht geöffnet werden. ${problem instanceof DocumentProblem ? problem.message : 'Datei beschädigt, kein gültiges PDF oder bisheriger Entwurf nicht speicherbar. Der bisherige Stand bleibt geöffnet.'}`,
-        )
+        setError(openFailure(file.name, problem, session.draft !== null))
       }
     },
     [askPassword, pauseSaving, persistActiveDraft, reportDraftProblem, resetView, saveCurrentDraft, session],
@@ -1063,7 +1065,8 @@ export default function App() {
       onSelect: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setPendingPageChange(null); setPicker(null) } },
     { label: 'Dokumentinfo …', lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },
     { label: 'Seitenzahlen, Kopf- und Fußzeile …', lock: lock('documentDialog'), onSelect: () => views.openDialog('labels', visiblePageIndex()) },
-    { label: 'Tastenkürzel …', onSelect: () => setShortcutsOpen(true) },
+    // On a touch phone there are no keys to learn; the overview stays reachable with „?“ from a keyboard.
+    ...(!phoneLayout || window.matchMedia(FINE_POINTER).matches ? [{ label: 'Tastenkürzel …', onSelect: () => setShortcutsOpen(true) }] : []),
   ]
   const barDocument: BarDocument | null = pdf ? {
     fileName: pdf.fileName,
@@ -1098,6 +1101,8 @@ export default function App() {
       onRedo: () => { if (redoStep === 'draft') sourceHistory?.redo(); else if (redoStep === 'document') store.redo() },
     },
     exportLock: lock('export'),
+    // Lifted, the way back („Folie wieder auflegen“) is the main action; the export holds the foil the person cannot see right now.
+    exportQuiet: lifted,
     onExport: () => setExportDialogOpen(true),
     phone: phoneLayout,
     foil: { count: foil.length + (sourceTextOpen ? sourceDrafts.length : 0), open: foilOpen, onToggle: () => toggleFoil(!foilOpen) },
@@ -1302,7 +1307,7 @@ export default function App() {
         </div>
         </>}
       </div>
-      {documentView && !pageBusy && <FoilPanel items={foil} open={foilOpen} onOpenChange={toggleFoil}
+      {documentView && !pageBusy && <TypedFoilPanel store={store} fields={fields} items={foil} open={foilOpen} onOpenChange={toggleFoil}
         selectedKey={selectedId && foil.find(item => item.target.type === 'redaction' ? item.target.id === selectedId : item.target.type === 'overlay' && item.target.ids.includes(selectedId))?.key || null}
         lifted={lifted} onLift={toggleLift} onJump={jumpToItem} removeLabel={removeLabel} onRemove={removeItem} />}
       {pdf && sourceTextOpen && <FoilPanel items={[...sourceDrafts, ...foil]} open={foilOpen} onOpenChange={toggleFoil} selectedKey={null}
@@ -1314,7 +1319,7 @@ export default function App() {
           <p id="draft-save-status" className="draft-save-status" tabIndex={-1} data-problem={saveLine.problem ? '' : undefined}>
             <Icon name={saveLine.problem ? 'warning' : saveLine.icon} size={16} className="status-icon" />
             {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
-            <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off">{saveLine.text}</span> : saveLine.text)}</span>
+            <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off"><SaveText text={saveLine.text} /></span> : <SaveText text={saveLine.text} />)}</span>
             <span role="alert">{saveLine.problem}</span>
             {saveLine.problem && <button type="button" className="save-retry" onClick={() => void onManualSave()}>Erneut versuchen</button>}
           </p>
@@ -1334,7 +1339,7 @@ export default function App() {
               </label>
             </div>
           )}
-          {phoneLayout && <ExportButton lock={lock('export')} onExport={() => setExportDialogOpen(true)} inert={exportDialogOpen || busy} />}
+          {phoneLayout && <ExportButton lock={lock('export')} quiet={lifted} onExport={() => setExportDialogOpen(true)} inert={exportDialogOpen || busy} />}
         </footer>
       )}
       {/* Phones: the tab bar sits at the bottom, so it comes after the page and the footer for the keyboard too. */}
@@ -1348,7 +1353,7 @@ export default function App() {
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}
-      {passwordRequest && <PasswordDialog key={passwordEpoch} request={passwordRequest}/>}
+      {passwordRequest && <PasswordDialog key={passwordEpoch} request={passwordRequest} documentOpen={!!pdf}/>}
       {signFlow === 'pad' && pdf && <SignatureDialog
         loadProblem={signatureMemory.state.kind === 'failed' && signatureMemory.state.action === 'load' ? signatureMemory.state.message : null}
         onClose={() => setSignFlow('idle')}

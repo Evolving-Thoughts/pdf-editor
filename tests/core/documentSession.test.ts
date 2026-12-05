@@ -232,3 +232,10 @@ test('after disposal nothing publishes, and the document is released', async () 
   expect(handles[0].destroy).toHaveBeenCalledOnce()
   expect(session.draft?.name).toBe('a.pdf')
 })
+
+test('a file that is no PDF says so, without guessing at other causes', async () => {
+  await expect(session.openFile(new File([new TextEncoder().encode('Hallo')], 'brief.pdf'), ports()))
+    .rejects.toMatchObject({ reason: 'Die Datei ist kein PDF.' })
+  await expect(session.openFile(new File([new TextEncoder().encode('%PDF-1.7 kaputt')], 'kaputt.pdf'), ports()))
+    .rejects.toMatchObject({ reason: 'Die PDF-Datei ist beschädigt und lässt sich nicht lesen.' })
+})

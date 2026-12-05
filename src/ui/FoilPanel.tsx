@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
-import { editCount, type FoilItem, type FoilKind } from '../core/foil'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import type { EditorStore } from '../core/editorStore'
+import { editCount, foilItems, type FoilField, type FoilItem, type FoilKind } from '../core/foil'
 import { Icon, type IconName } from './Icon'
 
 const KIND_ICON: Record<FoilKind, IconName> = {
@@ -20,6 +21,14 @@ interface Props {
   /** Removing is offered where the page offers it too; null when this item cannot be removed here. */
   removeLabel: (item: FoilItem) => string | null
   onRemove: (item: FoilItem) => void
+}
+
+/** The panel names textboxes and comments with what is being typed; only the panel follows each key. */
+export function TypedFoilPanel({ store, fields, items, ...props }: Props & { store: EditorStore; fields?: readonly FoilField[] }) {
+  useSyncExternalStore(store.typed.subscribe, store.typed.getVersion)
+  const typed = store.typed.current
+  const shown = useMemo(() => (typed.size ? foilItems(store.state, fields, typed) : items), [typed, items, store, fields])
+  return <FoilPanel items={shown} {...props} />
 }
 
 /** „Auf der Folie“: every edit of the document, the way to it, and the original underneath. */

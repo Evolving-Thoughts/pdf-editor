@@ -102,6 +102,7 @@ try {
     'shapes-repeat-smoke',
     ...Object.keys(textboxSuites),
     'manual-save-smoke',
+    'status-language-smoke',
     'a4-smoke',
     'page-import-forms-smoke',
     'pages-edges-smoke',

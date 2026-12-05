@@ -383,7 +383,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     void cachedInspection(bytes, page.sourceIndex, controller.signal).then(result => {
       if (controller.signal.aborted) return
       setAnalysis({ ...result, pageId, bytes })
-      if (!result.runs.some(value => value.selection)) setAnalysisError('Keine sicher markierbaren Originaltextstellen nachgewiesen. Bei Scans ist zunächst OCR nötig; Text-PDFs können nicht unterstützte Schriften oder Strukturen enthalten.')
+      if (!result.runs.some(value => value.selection)) setAnalysisError('Auf dieser Seite gibt es keinen Text, der sich sicher ändern lässt. Gescannte Seiten sind nur ein Bild; bei anderen PDFs kann eine besondere Schrift oder ein besonderer Aufbau der Grund sein.')
       const idents = new Set(result.blocks.map(identOf))
       const lost = Object.keys(draftRef.current.drafts).filter(k => { const { pageId: p, ident } = splitKey(k); return p === pageId && !idents.has(ident) && !['queued', 'checking'].includes(checkOf(checksRef.current, k).kind) })
       if (lost.length) {
