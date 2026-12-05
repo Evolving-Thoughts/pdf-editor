@@ -8,6 +8,12 @@ export interface SignatureStorage {
   remove(): Promise<void>
 }
 
+/** Other tabs of this browser: they hear that the remembered signature changed, nothing more. */
+export interface SignatureSignal {
+  announce(): void
+  listen(onChange: () => void): () => void
+}
+
 export type MemoryState =
   | { kind: 'loading' }
   | { kind: 'none' }
@@ -27,9 +33,21 @@ export class SignatureMemory {
   private queue: Promise<void> = Promise.resolve()
   private listeners = new Set<() => void>()
   private version = 0
+  private signal: SignatureSignal | null
 
-  constructor(storage: SignatureStorage) {
+  constructor(storage: SignatureStorage, signal: SignatureSignal | null = null) {
     this.storage = storage
+    this.signal = signal
+  }
+
+  /** Follows changes made in other tabs until the returned function is called. */
+  connect(): () => void {
+    return this.signal?.listen(() => void this.refresh()) ?? (() => {})
+  }
+
+  /** Resolves when everything asked for so far is done. */
+  settled(): Promise<void> {
+    return this.queue
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -69,6 +87,22 @@ export class SignatureMemory {
     })
   }
 
+  /** Another tab changed what is stored: read it again. A message still to be seen stays, with the new signature
+   *  behind it; if reading fails, what is known stays (the other tab said its own problem). */
+  private refresh(): Promise<void> {
+    return this.run(async () => {
+      let signature: Signature | null
+      try {
+        const text = await this.storage.read()
+        signature = text === null ? null : parseSignature(text)
+      } catch {
+        return
+      }
+      if (this.state.kind === 'failed') this.set({ ...this.state, signature })
+      else this.set(signature ? { kind: 'present', signature } : { kind: 'none' })
+    })
+  }
+
   save(signature: Signature): Promise<void> {
     return this.run(async () => {
       const kept = this.saved
@@ -77,6 +111,7 @@ export class SignatureMemory {
         if (text.length > MAX_SIGNATURE_BYTES) throw new Error('too large')
         await this.storage.write(text)
         this.set({ kind: 'present', signature })
+        this.signal?.announce()
       } catch {
         this.set({ kind: 'failed', action: 'save', message: MESSAGES.save, signature: kept })
       }
@@ -89,6 +124,7 @@ export class SignatureMemory {
       try {
         await this.storage.remove()
         this.set({ kind: 'none' })
+        this.signal?.announce()
       } catch {
         this.set({ kind: 'failed', action: 'delete', message: MESSAGES.delete, signature: kept })
       }

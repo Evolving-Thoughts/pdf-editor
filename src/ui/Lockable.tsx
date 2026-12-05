@@ -23,7 +23,8 @@ export function LockableButton({ reason, onClick, onBlur, onKeyDown, ref, childr
         }}
         onBlur={event => { hint.hide(); onBlur?.(event) }}
         onKeyDown={event => {
-          if (event.key === 'Escape' && hint.visible) hint.hide()
+          // Esc first closes only the hint, not the dialog or tool around the button.
+          if (event.key === 'Escape' && hint.visible) { event.preventDefault(); event.stopPropagation(); hint.hide(); return }
           onKeyDown?.(event)
         }}>
         {children}

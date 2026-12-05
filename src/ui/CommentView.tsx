@@ -132,7 +132,13 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
           else onSelect(comment.id)
         }}
         {...drag.pointer}
-        onFocus={() => { if (!returning.current) onSelect(comment.id) }}
+        onFocus={(event) => {
+          if (returning.current) return
+          // Shift+Tab from what follows the pin comes back through the note, the mirror of Tab.
+          const backwards = event.relatedTarget instanceof HTMLElement && event.relatedTarget === nextInTabOrder(event.currentTarget, barRef.current)
+          onSelect(comment.id)
+          if (backwards) requestAnimationFrame(() => [...barRef.current?.querySelectorAll<HTMLElement>('button') ?? []].at(-1)?.focus())
+        }}
         onClick={(event) => {
           // Enter or Space on the pin (a click without a pointer) opens the note for typing.
           if (event.detail !== 0) return

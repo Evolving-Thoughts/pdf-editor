@@ -131,3 +131,73 @@ test('the browser store keeps the signature apart from drafts, across instances'
   expect(databases.map(db => db.name)).toContain('pdf-editor-signature')
   expect(databases.map(db => db.name)).not.toContain('pdf-editor-drafts')
 })
+
+function signal() {
+  const listeners = new Set<() => void>()
+  return {
+    sent: 0,
+    announce() { this.sent += 1 },
+    listen(onChange: () => void) { listeners.add(onChange); return () => listeners.delete(onChange) },
+    /** Another tab announced a change. */
+    elsewhere() { listeners.forEach(listener => listener()) },
+  }
+}
+
+test('saving or deleting tells other tabs; a failed write tells nobody (T23.7)', async () => {
+  const storage = memoryStorage(), tabs = signal()
+  const memory = new SignatureMemory(storage, tabs)
+  await memory.load()
+  await memory.save(signature)
+  await memory.remove()
+  expect(tabs.sent).toBe(2)
+  storage.fail = 'write'
+  await memory.save(signature)
+  expect(tabs.sent).toBe(2)
+})
+
+test('a change in another tab is read again without reloading (T23.7)', async () => {
+  const storage = memoryStorage(), tabs = signal()
+  const memory = new SignatureMemory(storage, tabs)
+  await memory.load()
+  const stop = memory.connect()
+  await new SignatureMemory(storage).save(signature)
+  tabs.elsewhere()
+  await memory.settled()
+  expect(memory.state).toEqual({ kind: 'present', signature })
+  await new SignatureMemory(storage).remove()
+  tabs.elsewhere()
+  await memory.settled()
+  expect(memory.state).toEqual({ kind: 'none' })
+  stop()
+  await new SignatureMemory(storage).save(other)
+  tabs.elsewhere()
+  await memory.settled()
+  expect(memory.state).toEqual({ kind: 'none' })
+})
+
+test('a message still to be seen stays when another tab changes the signature; it then keeps the new one (T23.7)', async () => {
+  const storage = memoryStorage(), tabs = signal()
+  const memory = new SignatureMemory(storage, tabs)
+  await memory.load()
+  memory.connect()
+  storage.fail = 'write'
+  await memory.save(signature)
+  storage.fail = null
+  await new SignatureMemory(storage).save(other)
+  tabs.elsewhere()
+  await memory.settled()
+  expect(memory.state).toMatchObject({ kind: 'failed', action: 'save', signature: other })
+  memory.acknowledge()
+  expect(memory.state).toEqual({ kind: 'present', signature: other })
+})
+
+test('reading again after a change elsewhere fails quietly and keeps what is known (T23.7)', async () => {
+  const storage = memoryStorage(serializeSignature(signature)), tabs = signal()
+  const memory = new SignatureMemory(storage, tabs)
+  await memory.load()
+  memory.connect()
+  storage.fail = 'read'
+  tabs.elsewhere()
+  await memory.settled()
+  expect(memory.state).toEqual({ kind: 'present', signature })
+})

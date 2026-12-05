@@ -106,7 +106,8 @@ try {
   await draw(page, 'Rechteck', [210, 250], [410, 350])
   assert.equal(await page.locator('.shape-overlay.selected [data-corner]').count(), 4)
   // Move the approved palette away from the rectangle for independent pointer tests.
-  await drag(page, page.getByRole('button', { name: 'Formleiste verschieben', exact: true }), 20, 430)
+  // T23.7: next to the open panel at 1280 the bar docks above the page and is out of the way already.
+  if (!(await page.locator('.shape-toolbar').getAttribute('data-dock'))) await drag(page, page.getByRole('button', { name: 'Formleiste verschieben', exact: true }), 20, 430)
   for (const [corner, dx, dy] of [
     ['nw', -15, -20],
     ['ne', 15, -20],

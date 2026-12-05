@@ -9,8 +9,8 @@ import { BarGrip } from './BarGrip'
 import { Icon } from './Icon'
 import { useMovableBar } from './useMovableBar'
 import { SHAPE_TOOLS } from './tools'
-/** Width of the bar (see app.css); on narrow workspaces it docks at the top like the drawing bar. */
-const SHAPE_FORMS = { wide: 360, compact: null, dockWhenCrowded: false }
+/** Width of the bar (see app.css); on narrow or crowded workspaces it docks at the top like the drawing bar. */
+const SHAPE_FORMS = { wide: 360, compact: null, dockWhenCrowded: true }
 const FILL = [
   { value: null, label: 'Keine Füllung' },
   { value: '#ffffff', label: 'Weiß' },

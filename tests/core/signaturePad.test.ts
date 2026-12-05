@@ -10,7 +10,7 @@ const stroke: PadEvent[] = [
 
 test('the pad starts empty on „Zeichnen“, dark blue, not remembered', () => {
   const pad = initialPad()
-  expect(pad).toMatchObject({ tab: 'draw', strokes: [], name: '', color: '#1f3c8a', remember: false, phase: { kind: 'editing' } })
+  expect(pad).toMatchObject({ tab: 'draw', strokes: [], name: '', color: '#1f3c8a', line: 'fine', remember: false, phase: { kind: 'editing' } })
   expect(padStatus(pad)).toBe('empty')
 })
 
@@ -53,6 +53,12 @@ test('ink and remembering are choices beside the content', () => {
   const pad = run([{ type: 'color', color: '#111111' }, { type: 'remember', remember: true }])
   expect(pad).toMatchObject({ color: '#111111', remember: true })
   expect(run([{ type: 'color', color: '#ff0000' }]).color).toBe('#1f3c8a')
+})
+
+test('the stroke is fine until „Kräftig“ is chosen, and only the two widths exist (T23.7)', () => {
+  expect(initialPad().line).toBe('fine')
+  expect(run([...stroke, { type: 'line', line: 'bold' }])).toMatchObject({ line: 'bold', strokes: [expect.any(Array)] })
+  expect(run([{ type: 'line', line: 'heavy' as never }]).line).toBe('fine')
 })
 
 test('setting: preparing takes no edits and no second start; a failure is said and editing goes on', () => {

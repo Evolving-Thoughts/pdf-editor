@@ -4,6 +4,12 @@ import type { StrokePoint } from './model'
 import { SIGNATURE_INKS } from './signature'
 
 export type PadTab = 'draw' | 'type'
+/** Two stroke widths for drawing; the width travels inside the signature (`lineWidth`). */
+export type PadLine = 'fine' | 'bold'
+export const PAD_LINES: { id: PadLine; label: string; units: number }[] = [
+  { id: 'fine', label: 'Fein', units: 4 },
+  { id: 'bold', label: 'Kräftig', units: 7 },
+]
 export type PadPhase =
   | { kind: 'editing' }
   | { kind: 'drawing'; pointerId: number; points: StrokePoint[] }
@@ -17,6 +23,7 @@ export interface PadState {
   strokes: StrokePoint[][]
   name: string
   color: string
+  line: PadLine
   /** „Auf diesem Gerät merken“: off until chosen. */
   remember: boolean
   phase: PadPhase
@@ -31,6 +38,7 @@ export type PadEvent =
   | { type: 'clear' }
   | { type: 'name'; name: string }
   | { type: 'color'; color: string }
+  | { type: 'line'; line: PadLine }
   | { type: 'remember'; remember: boolean }
   | { type: 'prepare' }
   | { type: 'failed'; message: string }
@@ -38,7 +46,7 @@ export type PadEvent =
 export type PadStatus = 'empty' | 'drawing' | 'drawn' | 'typed' | 'preparing' | 'failed'
 
 export const initialPad = (): PadState =>
-  ({ tab: 'draw', strokes: [], name: '', color: SIGNATURE_INKS[0].color, remember: false, phase: { kind: 'editing' } })
+  ({ tab: 'draw', strokes: [], name: '', color: SIGNATURE_INKS[0].color, line: 'fine', remember: false, phase: { kind: 'editing' } })
 
 const hasContent = (state: PadState) => (state.tab === 'draw' ? state.strokes.length > 0 : state.name.trim().length > 0)
 
@@ -70,6 +78,8 @@ export function padReducer(state: PadState, event: PadEvent): PadState {
       return { ...state, name: event.name, phase: phase.kind === 'drawing' ? phase : EDITING }
     case 'color':
       return SIGNATURE_INKS.some(ink => ink.color === event.color) ? { ...state, color: event.color } : state
+    case 'line':
+      return PAD_LINES.some(line => line.id === event.line) ? { ...state, line: event.line } : state
     case 'remember':
       return { ...state, remember: event.remember }
     case 'prepare':

@@ -181,7 +181,7 @@ export function ExportDialog({
         <div className="export-done">
           <span className="export-done-mark" aria-hidden="true"><Icon name="check" size={28} /></span>
           <div role="status">
-            <h2 id="export-title">Fertig – liegt in deinem Download-Ordner.</h2>
+            <h2 id="export-title">Fertig – gespeichert, wo dein Browser Downloads ablegt.</h2>
             <p className="export-core">Nichts wurde hochgeladen.</p>
           </div>
           <p className="export-detail export-done-file"><Icon name="file" size={16} />{step.name}{protect ? ' · mit Passwort geschützt' : ''}</p>

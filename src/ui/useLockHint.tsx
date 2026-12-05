@@ -41,18 +41,35 @@ function placeHint(target: HTMLElement): Place {
   }
 }
 
+/** A hint stays while the pointer rests on its control or the control has keyboard focus;
+ *  otherwise (a tap, a key for a tool elsewhere) for a few seconds. */
+const holds = (target: HTMLElement) => target.matches(':hover') || target.matches(':focus-visible')
+
 /** A short hint at a control, in a status region that exists before its text arrives, so it is announced.
- *  It goes after a few seconds, on blur or Esc, and on any tap or click (also on touch, where buttons keep no focus). */
+ *  It stays while the pointer or keyboard focus is at the control and goes when both have left, on blur or Esc,
+ *  and on any tap or click (also on touch, where buttons keep no focus). */
 export function useLockHint() {
   const [hint, setHint] = useState<{ place: Place; text: string } | null>(null)
   const timer = useRef(0)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const hide = useCallback(() => { window.clearTimeout(timer.current); setHint(null) }, [])
-  const show = useCallback((target: HTMLElement, text: string) => {
+  const release = useRef(() => {})
+  const end = useCallback(() => {
     window.clearTimeout(timer.current)
-    setHint({ place: placeHint(target), text })
-    timer.current = window.setTimeout(() => setHint(null), HINT_MS)
+    release.current()
+    release.current = () => {}
   }, [])
+  useEffect(() => end, [end])
+  const hide = useCallback(() => { end(); setHint(null) }, [end])
+  const show = useCallback((target: HTMLElement, text: string) => {
+    end()
+    setHint({ place: placeHint(target), text })
+    if (holds(target)) {
+      const leave = () => { if (!target.matches(':focus-visible')) hide() }
+      target.addEventListener('pointerleave', leave)
+      release.current = () => target.removeEventListener('pointerleave', leave)
+    } else {
+      timer.current = window.setTimeout(hide, HINT_MS)
+    }
+  }, [end, hide])
   const visible = !!hint
   useEffect(() => {
     if (!visible) return

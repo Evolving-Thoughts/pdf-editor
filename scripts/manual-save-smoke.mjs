@@ -52,7 +52,7 @@ try {
     .locator('input[accept="application/pdf"]')
     .setInputFiles({ name: 'save-one.pdf', mimeType: 'application/pdf', buffer: bytes })
   await page.waitForFunction(() => document.querySelector('.page canvas')?.width > 0)
-  await page.waitForTimeout(700) // Finish the initial automatic empty-draft write.
+  for (let tries = 0; tries < 100 && (await records()).length === 0; tries++) await page.waitForTimeout(50) // The initial empty-draft write.
   assert.match(await page.locator('.draft-save-status').textContent(), AUTO_SAVE_STATUS)
   // Instrument actual writes; a keepalive request can hold transaction completion.
   await page.evaluate(() => {
@@ -87,17 +87,30 @@ try {
   const text = page.locator('.textbox textarea')
   await text.click() // Enter editing through a real focus/click before replacing text.
   await text.fill('Noch aktiv bearbeiteter Text') // Deliberately no Escape/blur.
-  await page.waitForTimeout(700) // The debounced write from adding the box must be over before counting.
-  const started = await page.evaluate(() => {
-    window.saveTrace = []
-    return performance.now()
-  })
+  // The debounced write from adding the box must be stored before counting.
+  await page.waitForFunction(() => window.saveTrace.some(({ record }) => record.overlays.length === 1))
+  await page.evaluate(() => { window.saveTrace = [] })
+  // Whether the menu is quicker than the 500 ms autosave or not: one state, one write.
   await saveDraft(page)
   await savedStatus(page).waitFor()
-  const trace = await page.evaluate(() => window.saveTrace)
-  assert.equal(trace.length, 1, 'manual save clears the debounced write instead of duplicating it')
-  assert.ok(trace[0].at - started < 500, 'manual write starts before the autosave debounce')
+  let trace = await page.evaluate(() => window.saveTrace)
+  assert.equal(trace.length, 1, 'manual save takes over the debounced write instead of duplicating it')
   assert.equal(trace[0].record.overlays[0].text, 'Noch aktiv bearbeiteter Text')
+  // The slow way round on purpose: the autosave has written first, the manual save adds no second write.
+  await text.click()
+  await text.fill('Erst automatisch gespeichert')
+  await page.evaluate(() => { window.saveTrace = [] })
+  await text.evaluate((field) => field.blur())
+  await page.waitForFunction(() => window.saveTrace.length === 1)
+  await saveDraft(page)
+  await savedStatus(page).waitFor()
+  trace = await page.evaluate(() => window.saveTrace)
+  assert.equal(trace.length, 1, 'manual save after the autosave of the same state writes nothing new')
+  assert.equal(trace[0].record.overlays[0].text, 'Erst automatisch gespeichert')
+  await text.click()
+  await text.fill('Noch aktiv bearbeiteter Text')
+  await saveDraft(page)
+  await savedStatus(page).waitFor()
   const first = (await records())[0],
     firstId = first.id
   assert.equal(first.overlays[0].text, 'Noch aktiv bearbeiteter Text')
@@ -110,6 +123,9 @@ try {
   assert.equal((await records())[0].overlays[0].text, 'Mit Strg+S gespeichert')
   // Do not announce saved until the transaction is complete; later uncommitted
   // textarea input also invalidates confirmation of the earlier snapshot.
+  // A state already stored is not written again, so there has to be something new to hold.
+  await text.click()
+  await text.fill('Wird gehalten')
   await page.evaluate(() => {
     window.holdWrites = true
   })

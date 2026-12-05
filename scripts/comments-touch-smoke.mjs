@@ -95,6 +95,11 @@ try {
     return { inNote: !!active?.closest('.comment-popover'), follows: !!(pinNow.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING), open: pinNow.getAttribute('aria-expanded') }
   })
   assert.deepEqual(after, { inNote: false, follows: true, open: 'false' }, 'Tab past the note goes on after the pin and closes the note')
+  // T23.7: and back: Shift+Tab from there opens the note again at its end, then on through it to the pin.
+  await page.keyboard.press('Shift+Tab')
+  await expectFocus(popover.getByRole('button', { name: 'Fertig', exact: true }), 'Shift+Tab from after the pin lands at the end of the open note')
+  for (let step = 0; step < 3; step++) await page.keyboard.press('Shift+Tab')
+  await expectFocus(pin, 'and Shift+Tab through the note reaches the pin')
   // Escape in the note returns to the pin; Enter on the pin opens the note for typing.
   await pin.focus()
   await page.keyboard.press('Tab')

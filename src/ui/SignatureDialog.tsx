@@ -1,13 +1,13 @@
 import { useEffect, useReducer, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { initialPad, padReducer, padStatus, type PadTab } from '../core/signaturePad'
+import { initialPad, PAD_LINES, padReducer, padStatus, type PadTab } from '../core/signaturePad'
 import { drawnSignature, SIGNATURE_INKS, signaturePath, SignatureProblem, type Signature } from '../core/signature'
 import { typedSignatureInCaveat } from '../core/signatureFont'
 import { strokeToSvgPath } from '../core/drawing'
 import { LockableButton } from './Lockable'
 import type { StrokePoint } from '../core/model'
 
-/** Pad units: 600 wide, a 3:1 field on wide screens (on phones as tall as the sheet allows); the line is 4 units wide. */
-const PAD = { width: 600, height: 200, line: 4 }
+/** Pad units: 600 wide, a 3:1 field on wide screens (on phones as tall as the sheet allows); the line width comes from `PAD_LINES`. */
+const PAD = { width: 600, height: 200 }
 const TABS: { id: PadTab; label: string }[] = [{ id: 'draw', label: 'Zeichnen' }, { id: 'type', label: 'Tippen' }]
 
 /** A remembered signature as a small picture, e.g. in the menu. */
@@ -100,7 +100,7 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
     if (!canSet) return
     dispatch({ type: 'prepare' })
     try {
-      const signature = pad.tab === 'draw' ? drawnSignature(pad.strokes, PAD.line, pad.color) : await typedSignatureInCaveat(pad.name, pad.color)
+      const signature = pad.tab === 'draw' ? drawnSignature(pad.strokes, lineUnits, pad.color) : await typedSignatureInCaveat(pad.name, pad.color)
       if (!signature) throw new SignatureProblem('Bitte zuerst unterschreiben.')
       onSet(signature, pad.remember)
     } catch (problem) {
@@ -110,6 +110,7 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
   }
 
   const drawing = pad.phase.kind === 'drawing' ? pad.phase.points : null
+  const lineUnits = PAD_LINES.find(line => line.id === pad.line)!.units
   return (
     <dialog ref={dialog} className="signature-dialog" data-state={status} aria-labelledby="signature-title" aria-describedby="signature-intro"
       onCancel={event => { event.preventDefault(); if (pad.phase.kind !== 'preparing') onClose() }}>
@@ -134,7 +135,7 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
               <line className="signature-baseline" x1="40" x2={PAD.width - 40} y1={height * 0.74} y2={height * 0.74} />
               {[...pad.strokes, ...(drawing ? [drawing] : [])].map((stroke, index) => (
                 <path key={index} d={strokeToSvgPath(stroke.map(p => ({ x: p.x, y: height - p.y })), height)} fill="none" stroke={pad.color}
-                  strokeWidth={PAD.line} strokeLinecap="round" strokeLinejoin="round" />
+                  strokeWidth={lineUnits} strokeLinecap="round" strokeLinejoin="round" />
               ))}
             </svg>
             {!pad.strokes.length && !drawing && <span className="signature-placeholder" aria-hidden="true">Hier unterschreiben</span>}
@@ -151,6 +152,7 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
           </form>
         )}
       </div>
+      <div className="signature-choices">
       <fieldset className="signature-inks">
         <legend>Tinte</legend>
         {SIGNATURE_INKS.map(ink => (
@@ -160,6 +162,18 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
           </label>
         ))}
       </fieldset>
+      {pad.tab === 'draw' && (
+        <fieldset className="signature-inks signature-lines">
+          <legend>Strich</legend>
+          {PAD_LINES.map(line => (
+            <label key={line.id}>
+              <input type="radio" name="signature-line" value={line.id} checked={pad.line === line.id} onChange={() => dispatch({ type: 'line', line: line.id })} />
+              <span className="signature-line-sample" data-line={line.id} style={{ background: pad.color }} aria-hidden="true" />{line.label}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      </div>
       <label className="signature-remember">
         <input type="checkbox" checked={pad.remember} onChange={event => dispatch({ type: 'remember', remember: event.target.checked })} />
         <span>Auf diesem Gerät merken

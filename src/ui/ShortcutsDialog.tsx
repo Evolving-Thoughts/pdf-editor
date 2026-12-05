@@ -23,8 +23,11 @@ export function ShortcutsDialog({ setting, onSingleKeys, onClose }: {
   return (
     <dialog ref={dialog} className="shortcuts-dialog" aria-labelledby="shortcuts-title" aria-describedby="shortcuts-intro"
       onCancel={event => { event.preventDefault(); onClose() }}>
-      <h2 id="shortcuts-title">Tastenkürzel</h2>
-      <p id="shortcuts-intro">Kürzel wirken nicht, während du in ein Feld schreibst. Auf dem Mac gilt ⌘ statt Strg.</p>
+      <div className="shortcuts-head">
+        <h2 id="shortcuts-title">Tastenkürzel</h2>
+        <button type="button" className="shortcuts-close" onClick={onClose}>Schließen</button>
+      </div>
+      <p id="shortcuts-intro">Kürzel wirken nicht, während du in ein Feld schreibst. Auf dem Mac gilt ⌘&nbsp;statt&nbsp;Strg.</p>
       <button ref={toggle} type="button" className="shortcuts-toggle" role="switch" aria-checked={setting.on} aria-label="Einzeltasten-Kürzel" aria-describedby="shortcuts-toggle-note"
         onClick={() => onSingleKeys(!setting.on)}>
         <span>Einzeltasten-Kürzel
@@ -52,9 +55,6 @@ export function ShortcutsDialog({ setting, onSingleKeys, onClose }: {
             </tbody>
           </table>
         ))}
-      </div>
-      <div className="confirm-actions">
-        <button type="button" className="confirm-primary" onClick={onClose}>Schließen</button>
       </div>
     </dialog>
   )

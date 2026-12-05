@@ -13,8 +13,8 @@ export const clickExport = page => page.getByRole('button', { name: 'Exportieren
 export const EXPORT_TITLE = 'Änderungen ins PDF schreiben'
 export const exportDialog = page => page.getByRole('dialog', { name: EXPORT_TITLE, exact: true })
 export const DOWNLOAD = /herunterladen$/
-/** T22.6: after the download the same dialog says „Fertig – liegt in deinem Download-Ordner.“ */
-export const EXPORT_DONE = 'Fertig – liegt in deinem Download-Ordner.'
+/** T22.6/T23.7: after the download the same dialog says „Fertig – gespeichert, wo dein Browser Downloads ablegt.“ (also true when the browser asks where to save) */
+export const EXPORT_DONE = 'Fertig – gespeichert, wo dein Browser Downloads ablegt.'
 export const exportDone = page => page.getByRole('dialog', { name: EXPORT_DONE, exact: true })
 /** „Auf der Folie“ (T21.6): opens the panel or sheet if it is closed and returns it. */
 export async function openFoil(page) {

@@ -37,7 +37,8 @@ export function useMovableBar(workspaceRef: RefObject<HTMLDivElement | null>, fo
   const measure = (workspace: HTMLElement, bar: HTMLElement) => {
     const next = measureHome(workspace, { wide, compact: compactWidth, dockWhenCrowded })
     setHomeState(current => sameHome(current, next) ? current : next)
-    if (next.kind === 'docked') reserve(workspace, bar)
+    // Only the strip's own height counts, not the bar's height from before it took the docked layout.
+    if (next.kind === 'docked') { if (bar.dataset.dock) reserve(workspace, bar) }
     else dockedHeight.current = 0
   }
 

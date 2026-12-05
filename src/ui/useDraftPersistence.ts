@@ -44,7 +44,7 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
   }, [])
   const manualSaveRequestRef = useRef<object | null>(null)
   const inputEpochRef = useRef(0)
-  const [saver] = useState(() => new DraftSaver(openDraftDb, () => store.state, () => session.draft))
+  const [saver] = useState(() => new DraftSaver(openDraftDb, () => store.state, () => session.draft, store.getVersion))
 
   const rememberDraft = useCallback((record: DraftRecord) => {
     const summary = draftSummary(record)

@@ -64,4 +64,6 @@ test('marks on the white page keep their contrast in both schemes', () => {
   expect(contrast(page, 'on-page-acc', 'white', 'white')).toBeGreaterThanOrEqual(3)
   // The note preview beside a pin (T22.6): dark text on the foil wash, the same in both schemes.
   for (const tokens of [light, dark]) expect(contrast(new Map([...tokens, ['white', '#fff']]), 'on-page-ink', 'on-page-wash', 'white')).toBeGreaterThanOrEqual(4.5)
+  // Quiet text on the white signature pad and the start page demo (T23.7): the pad is paper in both schemes.
+  for (const tokens of [light, dark]) expect(contrast(new Map([...tokens, ['white', '#fff']]), 'on-page-mut', 'white', 'white')).toBeGreaterThanOrEqual(4.5)
 })

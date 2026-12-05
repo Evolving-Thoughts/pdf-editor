@@ -88,7 +88,7 @@ import { draftDetails, draftNames } from './draftLabels'
 import { saveStatus } from './saveStatus'
 import { autoSaveFor } from '../core/persistence/autoSave'
 import { SignatureMemory } from '../core/signatureMemory'
-import { indexedDbSignatureStorage } from '../core/persistence/signatureStore'
+import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/persistence/signatureStore'
 import { placeSignature, type Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import './app.css'
@@ -169,9 +169,10 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [picker, setPicker] = useState<'symbol' | 'stamp' | null>(null)
   // The remembered signature of this browser, and the way to a signature: its menu, its pad, or one ready to be set (tool 'signature').
-  const [signatureMemory] = useState(() => new SignatureMemory(indexedDbSignatureStorage()))
+  const [signatureMemory] = useState(() => new SignatureMemory(indexedDbSignatureStorage(), broadcastSignatureSignal()))
   useSyncExternalStore(signatureMemory.subscribe, signatureMemory.getVersion)
   useEffect(() => { void signatureMemory.load() }, [signatureMemory])
+  useEffect(() => signatureMemory.connect(), [signatureMemory])
   const [signFlow, setSignFlow] = useState<'idle' | 'menu' | 'pad'>('idle')
   const [readySignature, setReadySignature] = useState<Signature | null>(null)
   const [currentPage, setCurrentPage] = useState(0)

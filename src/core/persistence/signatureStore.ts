@@ -1,6 +1,6 @@
 // The remembered signature lives in a database of its own, apart from the drafts: deleting or
 // upgrading drafts never touches it. Unencrypted, like drafts. Framework-free (ADR-004).
-import type { SignatureStorage } from '../signatureMemory'
+import type { SignatureSignal, SignatureStorage } from '../signatureMemory'
 
 const DB_NAME = 'pdf-editor-signature'
 const STORE = 'signature'
@@ -41,5 +41,18 @@ export function indexedDbSignatureStorage(factory: IDBFactory = indexedDB): Sign
     },
     write: async text => { await step(factory, 'readwrite', store => store.put(text, KEY)) },
     remove: async () => { await step(factory, 'readwrite', store => store.delete(KEY)) },
+  }
+}
+
+/** Other tabs of this browser hear that the signature changed (no content is sent). A tab does not hear itself. */
+export function broadcastSignatureSignal(): SignatureSignal {
+  if (typeof BroadcastChannel === 'undefined') return { announce: () => {}, listen: () => () => {} }
+  const channel = new BroadcastChannel(DB_NAME)
+  return {
+    announce: () => channel.postMessage('changed'),
+    listen: onChange => {
+      channel.addEventListener('message', onChange)
+      return () => channel.removeEventListener('message', onChange)
+    },
   }
 }

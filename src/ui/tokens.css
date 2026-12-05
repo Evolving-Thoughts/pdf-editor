@@ -62,6 +62,8 @@
   --on-page-wash: #e1f2f2;
   /* Text of a note preview on the page (comment pins) */
   --on-page-ink: #13252b;
+  /* Quiet text on white paper (signature pad hint, struck-out text in the start page demo): 5.9:1 on #fff */
+  --on-page-mut: #55686d;
   --on-page-select: rgba(15, 139, 141, .28);
   --on-page-found: rgba(15, 139, 141, .22);
   --on-page-found-current: rgba(15, 139, 141, .42);
@@ -80,6 +82,10 @@
   --shadow-pop: 0 4px 10px -4px rgba(19, 37, 43, .18), 0 18px 40px -20px rgba(19, 37, 43, .35);
   --shadow-page: 0 1px 2px rgba(19, 37, 43, .1), 0 10px 28px -14px rgba(19, 37, 43, .28);
   --shadow-dialog: 0 2px 6px rgba(19, 37, 43, .12), 0 30px 70px -24px rgba(18, 52, 59, .6);
+  /* A sheet rising from the bottom edge on phones */
+  --shadow-sheet: 0 -12px 32px -16px rgba(19, 37, 43, .4);
+  /* The knob of a switch, on the track */
+  --shadow-knob: 0 1px 2px rgba(19, 37, 43, .25);
   --scrim: rgba(18, 52, 59, .42);
 
   /* Space, radius */
@@ -159,6 +165,8 @@
     --shadow-pop: 0 4px 10px -4px rgba(0, 0, 0, .5), 0 18px 40px -20px rgba(0, 0, 0, .7);
     --shadow-page: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 28px -14px rgba(0, 0, 0, .6);
     --shadow-dialog: 0 2px 6px rgba(0, 0, 0, .4), 0 30px 70px -24px rgba(0, 0, 0, .8);
+    --shadow-sheet: 0 -12px 32px -16px rgba(0, 0, 0, .7);
+    --shadow-knob: 0 1px 2px rgba(0, 0, 0, .4);
     --scrim: rgba(3, 12, 14, .6);
   }
 }

@@ -55,6 +55,14 @@ try {
   await page.reload()
   await pdfInput(page).setInputFiles({ name: 'unterschrift.pdf', mimeType: 'application/pdf', buffer: pdf })
   await pageReady(page)
+  // T23.7: a second tab of the same browser, open before anything is remembered.
+  const other = await context.newPage()
+  await other.goto(baseUrl)
+  await pdfInput(other).setInputFiles({ name: 'zweiter-tab.pdf', mimeType: 'application/pdf', buffer: pdf })
+  await pageReady(other)
+  const otherSign = topBar(other).getByRole('button', SIGN_BUTTON)
+  assert.equal(await otherSign.getAttribute('aria-haspopup'), 'dialog')
+  await page.bringToFront()
 
   // Without a remembered signature, „Unterschreiben“ opens the pad straight away.
   const sign = topBar(page).getByRole('button', SIGN_BUTTON)
@@ -68,6 +76,23 @@ try {
   // Setzen before anything is drawn says why instead of doing nothing.
   await setSignature(page).click({ force: true })
   await dialog.getByText('Erst auf der Fläche unterschreiben.').first().waitFor()
+  // T23.7: the hint stays while the pointer rests on the button, and goes when it moves away.
+  const lockHint = dialog.locator('.lock-hint[data-visible]')
+  await lockHint.waitFor()
+  await page.waitForTimeout(4500)
+  assert.equal(await lockHint.count(), 1, 'the hint stays past 4 s while the pointer is on the button')
+  await page.mouse.move(5, 5)
+  await lockHint.waitFor({ state: 'detached' })
+  // From the keyboard it stays while the button has focus; Esc closes the hint and leaves the dialog open.
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await lockHint.waitFor()
+  await page.waitForTimeout(4500)
+  assert.equal(await lockHint.count(), 1, 'the hint stays past 4 s while the button has keyboard focus')
+  await page.keyboard.press('Escape')
+  await lockHint.waitFor({ state: 'detached' })
+  assert.ok(await dialog.isVisible(), 'Esc closed only the hint')
   await drawOnPad(page)
   assert.equal(await signatureSurface(page).locator('path').count(), 2, 'Two strokes on the pad')
   await dialog.getByRole('button', { name: 'Löschen', exact: true }).click()
@@ -77,6 +102,7 @@ try {
   await setSignature(page).click()
   await dialog.waitFor({ state: 'detached' })
   assert.equal(await sign.getAttribute('aria-pressed'), 'true', 'The signature is ready to be set')
+  await other.waitForFunction(() => document.querySelector('.toolbar [data-command="sign"]')?.getAttribute('aria-haspopup') === 'menu')
 
   // A click on the page sets it near the pointer, as one object, one undoable step.
   const sheet = await page.locator('.pages .page').first().boundingBox()
@@ -130,6 +156,8 @@ try {
   await deleteSignatureDialog(page).getByRole('button', { name: 'Unterschrift löschen', exact: true }).click()
   await deleteSignatureDialog(page).waitFor({ state: 'detached' })
   assert.equal(await placed.count(), 2, 'Placed signatures stay in the document')
+  await other.waitForFunction(() => document.querySelector('.toolbar [data-command="sign"]')?.getAttribute('aria-haspopup') === 'dialog')
+  await other.close()
 
   // Keyboard only: „Tippen“, the name, Enter sets it ready, Enter on „Unterschreiben“ places it.
   await topBar(page).getByRole('button', SIGN_BUTTON).focus()
