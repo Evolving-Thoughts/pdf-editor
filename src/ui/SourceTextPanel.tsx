@@ -31,7 +31,7 @@ import { union } from '../core/sourceText/space'
 import type { Box } from '../core/sourceText/space'
 import { fitMessage, overflowTitle } from './sourceFit'
 import { sourceRevisions, sourceTextBlocker, sourceTextRefusal } from '../core/sourceText/revision'
-import { editAreas, limitsWithEdits, paragraphBoxes, paragraphLock, runBox } from '../core/sourceText/paragraphLocks'
+import { editAreas, editsNamed, freeByMoving, limitsWithEdits, paragraphBoxes, paragraphLock, pushBlockers, runBox } from '../core/sourceText/paragraphLocks'
 import type { EditArea, ParagraphLock } from '../core/sourceText/paragraphLocks'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
 import type { SearchFragment } from '../core/search'
@@ -192,7 +192,7 @@ function touchedBy(model: EditModel, after: SourceAnalysis, moved: readonly Edit
   return [before, now, ...moved.map(m => { const box = unionBox(m.slots)!; return { ...box, bottom: box.bottom - shift } })]
 }
 
-export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHistory, initialPage = 0, onPage, confirm, onDrafts, onControls, onTextbox, onTextTool }: {
+export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHistory, initialPage = 0, onPage, confirm, onDrafts, onControls, onTextbox, onTextTool, onShowEdit }: {
   store: EditorStore; original: ArrayBuffer; onClose: () => void; onHistory?: (history: SourceHistory | null) => void
   /** The editor's zoom from the bar: the page is shown at the same size as in the document view. */
   zoom: number
@@ -208,6 +208,8 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
   onTextbox?: (id: string) => void
   /** This page cannot be changed: continue with the text tool on it. */
   onTextTool?: (pageIndex: number) => void
+  /** Text ändern has ended to show the edit that locks a paragraph: select it in the document. */
+  onShowEdit?: (id: string) => void
 }) {
   const version = useSyncExternalStore(store.subscribe, store.getVersion)
   const [docs] = useState(() => pdfDocuments()), [stages] = useState(() => stageCache())
@@ -342,7 +344,10 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
         const free = Math.floor(plan.room / model.leading)
         push = { available: true, text: `Unten auf der Seite ${free === 1 ? 'ist 1 Zeile' : `sind ${free} Zeilen`} frei. Die folgenden Absätze rutschen gemeinsam nach unten, nur auf dieser Seite.`, shift, moved: plan.moved }
       } else if (plan && !plan.ok && planAt(lines * model.leading, [])?.ok) {
-        push = { available: false, text: 'Auf oder unter den folgenden Absätzen liegt eine Ergänzung (zum Beispiel ein Kommentar oder Textfeld). Darunter rückt nichts.' }
+        const blockers = pushBlockers(areas, only => !planAt(lines * model.leading, [...only])?.ok), named = editsNamed(blockers)
+        push = { available: false, text: blockers.length
+          ? `Auf oder unter den folgenden Absätzen ${named.many ? 'liegen' : 'liegt'} ${named.text}. Darunter rückt nichts.`
+          : 'Auf oder unter den folgenden Absätzen liegen Ergänzungen. Darunter rückt nichts.' }
       } else push = { available: false, text: plan && !plan.ok ? plan.reason : 'Auch mit nachgerückten Absätzen passt der Text nicht.' }
     }
     return { title: overflowTitle(status), tighten, percent, push }
@@ -559,10 +564,11 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     if (fragmentDirty) void checkFragment()
     setSelection(value); setText(value.text); setFragment({ kind: 'editing' }); setAnalysisError(''); setPassed(null)
   }
-  function openBlock(id: string, from?: { x: number; y: number }, to?: { x: number; y: number }) {
+  /** `unlocked`: the lock was just lifted (its edit moved aside), before this render knows. */
+  function openBlock(id: string, from?: { x: number; y: number }, to?: { x: number; y: number }, unlocked = false) {
     const m = models.get(id)
     if (!m || !current) return
-    if (locks.has(id) && !stale) { showLock(id); return }
+    if (locks.has(id) && !stale && !unlocked) { showLock(id); return }
     setLockShown(null)
     // A paragraph chosen while the page is re-analyzed opens as soon as the new analysis is there.
     if (stale) { pendingOpen.current = { pageId, ident: identOf(m), from, to }; return }
@@ -591,6 +597,11 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     history.current = { ...history.current, group: undefined }
     setDrafts({ ...draftRef.current, active: { id: key, range: { start: end, end } } }); setPageId(p); setPassed(null)
   }
+  // Undoing a move puts the edit back on the open paragraph: it closes (a typed change stays open) and says why.
+  const showLockRef = useRef(showLock)
+  useLayoutEffect(() => { showLockRef.current = showLock })
+  const lockedOpen = !!model && !stale && locks.has(model.id) ? model.id : null
+  useEffect(() => { if (lockedOpen) showLockRef.current(lockedOpen) }, [lockedOpen])
   const openBlockRef = useRef(openBlock)
   useLayoutEffect(() => { openBlockRef.current = openBlock })
   useEffect(() => {
@@ -681,6 +692,23 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     setLockShown(null)
     if (id) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] [role="button"], [data-source-id="${CSS.escape(id)}"][role="button"]`)?.focus({ preventScroll: true }))
   }
+  /** „Kommentar #2 neben den Absatz schieben“: one undoable command; the freed paragraph opens at once. */
+  function moveAside(id: string) {
+    const lock = locks.get(id), place = placesOf.get(id)
+    if (!lock || !place || !current) return
+    const obstacles = [...current.rects, ...[...placesOf.values()].filter(item => item.id !== id).map(item => item.box)]
+    const command = freeByMoving(store.state, pageId, lock.blockers, place.box, obstacles)
+    if (!command) return
+    store.dispatch(command)
+    const named = editsNamed(lock.blockers)
+    setNotice(`${named.text} ${named.many ? 'liegen' : 'liegt'} jetzt neben ${place.fragment ? 'der Textstelle' : 'dem Absatz'}. Rückgängig mit Strg+Z.`)
+    setLockShown(null)
+    if (paragraphLock(editAreas(store.state, pageId), place.box)) return
+    if (!place.fragment) openBlock(id, undefined, undefined, true)
+    else requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-source-id="${CSS.escape(id)}"][role="button"]`)?.focus({ preventScroll: true }))
+  }
+  /** „Kommentar #2 zeigen“: like „Text ändern beenden“ first (checks, asks before dropping open changes), then the edit in the document. */
+  const showEdit = (id: string) => { void finish().then(closed => { if (closed) onShowEdit?.(id) }) }
   /** Continue with a textbox: like „Text ändern beenden“ first (checks, asks), then the text tool on this page. */
   const textboxInstead = () => { if (page) { const index = pageNumberOf(page.id) - 1; void finish().then(closed => { if (closed) onTextTool?.(index) }) } }
   const backToText = () => { setWay({ kind: 'closed' }); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.source-inline-input')?.focus({ preventScroll: true })) }
@@ -780,7 +808,18 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
   const passive = draftModels.filter(m => m.id !== model?.id)
   const flagged = passed?.pageId === pageId && !model ? byIdent.get(passed.ident) : undefined
 
-  const shownLock = lockShown && locks.has(lockShown) && placesOf.has(lockShown) ? { lock: locks.get(lockShown)!, box: placesOf.get(lockShown)!.box } : null
+  const shownLock = lockShown && locks.has(lockShown) && placesOf.has(lockShown) ? (() => {
+    const lock = locks.get(lockShown)!, place = placesOf.get(lockShown)!, id = lockShown
+    const first = lock.blockers[0], beside = place.fragment ? 'neben die Textstelle schieben' : 'neben den Absatz schieben'
+    const movable = !!current && lock.blockers.every(area => area.kind === 'comment')
+      && !!freeByMoving(store.state, pageId, lock.blockers, place.box, [...current.rects, ...[...placesOf.values()].filter(item => item.id !== id).map(item => item.box)])
+    const numbers = lock.blockers.map(area => area.name.short.replace('Kommentar ', ''))
+    return {
+      id, lock, box: place.box, first: first?.id,
+      move: movable ? (lock.blockers.length === 1 ? `${first.name.short} ${beside}` : `Kommentare ${numbers.slice(0, -1).join(', ')} und ${numbers.at(-1)} ${beside}`) : null,
+      show: first ? `${first.name.short} zeigen` : null,
+    }
+  })() : null
   /** Page-space box → position on the stage, and where a note beside it fits. */
   function placeBeside(stage: Stage, box: Box, width: number): CSSProperties {
     const t = stage.size.sourceTransform, k = stage.width / stage.size.width
@@ -871,7 +910,9 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
         {stage => current && !refusal && <>
           {areas.length > 0 && <div className="source-edit-ghosts" aria-hidden="true">{areas.map(area => <span key={area.id} className="source-edit-ghost" data-kind={area.kind} style={stageBox(stage, area.box)} />)}</div>}
           <SourceTextSelection runs={current.runs} size={stage.size} fragments={stage.fragments} selection={selection} onSelect={select} onReject={setAnalysisError} blocks={blockIds} fresh={!stale} editing={model?.id} drafted={new Set(passive.map(m => m.id))} locked={lockTags} onBlock={openBlock} />
-          {shownLock && <RefuseCard text={shownLock.lock.text} why={shownLock.lock.why} style={placeBeside(stage, shownLock.box, 400)} onTextbox={textboxInstead} onClose={closeLock} />}
+          {shownLock && <RefuseCard text={shownLock.lock.text} why={shownLock.lock.why} style={placeBeside(stage, shownLock.box, 400)} onTextbox={textboxInstead} onClose={closeLock}
+            move={shownLock.move ? { label: shownLock.move, onClick: () => moveAside(shownLock.id) } : undefined}
+            show={shownLock.show && shownLock.first ? { label: shownLock.show, onClick: () => showEdit(shownLock.first!) } : undefined} />}
           {passive.map(m => { const k = keyOf(pageId, identOf(m)), label = draftLabel(k); return <InlineSourceEditor key={k} model={m} view={views.get(m.id) ?? null} text={textOf(m)} range={{ start: 0, end: 0 }} size={stage.size} canvas={stage.canvas} passive
             note={label.text}
             onChange={() => undefined} onRange={() => undefined} onSubmit={() => undefined} onCancel={() => undefined} onActivate={at => openBlock(m.id, at)} /> })}

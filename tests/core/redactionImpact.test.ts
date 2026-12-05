@@ -78,7 +78,7 @@ test('the dialog lines say it in whole sentences with clean plurals', () => {
   const one: EditorState = { pages: [sheet('p0')], redactions: [area()], overlays: [textbox(), comment({ id: 'in', x: 150, y: 480 })] }
   expect(redactionImpactLines(redactionImpact(one))).toEqual([
     '1 Textfeld wird Teil des Bildes.',
-    '1 Kommentar im geschwärzten Bereich entfällt.',
+    'Kommentar #1 „Bitte prüfen“ liegt im geschwärzten Bereich und entfällt.',
   ])
   const many: EditorState = {
     pages: [sheet('p0')], redactions: [area(), area({ id: 'r2', y: 100, height: 50 })],
@@ -86,7 +86,7 @@ test('the dialog lines say it in whole sentences with clean plurals', () => {
   }
   expect(redactionImpactLines(redactionImpact(many))).toEqual([
     '2 Textfelder und 1 Unterschrift werden Teil des Bildes.',
-    '2 Kommentare in geschwärzten Bereichen entfallen.',
+    'Kommentar #3 „Bitte prüfen“ und Kommentar #4 „Bitte prüfen“ liegen in geschwärzten Bereichen und entfallen.',
     '2 Kommentare bleiben als Kommentar erhalten.',
   ])
   const kept: EditorState = { pages: [sheet('p0')], redactions: [area()], overlays: [comment()] }
@@ -107,4 +107,15 @@ test('the export names redacted pages and what was burned into them', () => {
   expect(redactedPagesSummary([sheet('p0', { redacted: true })])).toBe('1 Seite geschwärzt')
   expect(redactedPagesSummary([sheet('p0', { redacted: true, burned: 1 }), sheet('p1')])).toBe('1 Seite geschwärzt · 1 Ergänzung ins Seitenbild eingebrannt')
   expect(redactedPagesSummary([sheet('p0', { redacted: true, burned: 2 }), sheet('p1', { redacted: true, burned: 1 })])).toBe('2 Seiten geschwärzt · 3 Ergänzungen ins Seitenbild eingebrannt')
+})
+
+test('dropped comments are named by the number their pin shows and the start of their note', () => {
+  const at = (id: string, y: number, note = 'Bitte prüfen') => comment({ id, x: 150, y, note })
+  // #1 stays (top of the page), the others lie in the area.
+  const one: EditorState = { pages: [sheet('p0')], redactions: [area()], overlays: [comment({ id: 'top', y: 790 }), at('in', 480, 'IBAN stimmt nicht mit dem Vertrag überein')] }
+  expect(redactionImpactLines(redactionImpact(one))).toContain('Kommentar #2 „IBAN stimmt nicht mit d…“ liegt im geschwärzten Bereich und entfällt.')
+  const blank: EditorState = { pages: [sheet('p0')], redactions: [area()], overlays: [at('in', 480, '')] }
+  expect(redactionImpactLines(redactionImpact(blank))).toEqual(['Kommentar #1 liegt im geschwärzten Bereich und entfällt.'])
+  const four: EditorState = { pages: [sheet('p0')], redactions: [area()], overlays: [at('a', 490), at('b', 480), at('c', 470), at('d', 460)] }
+  expect(redactionImpactLines(redactionImpact(four))).toEqual(['4 Kommentare im geschwärzten Bereich entfallen: #1, #2, #3 und #4.'])
 })

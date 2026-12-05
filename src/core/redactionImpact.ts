@@ -1,6 +1,6 @@
 // What applying the pending redactions does to the edits on the affected pages, said before it happens.
 // Framework-free (ADR-004).
-import { COMMENT_PIN_SIZE } from './comments'
+import { COMMENT_PIN_SIZE, commentLabel, documentComments } from './comments'
 import { foilItems, type Box, type FoilField, type FoilItem, type FoilKind } from './foil'
 import type { Bounds } from './images/geometry'
 import { isComment, type CommentOverlay, type EditorState } from './model'
@@ -43,6 +43,8 @@ export interface RedactionImpact {
   touched: number
   /** Comments on those pages that stay real comments. */
   kept: CommentOverlay[]
+  /** The number each comment's pin shows (reading order in the document). */
+  numbers: ReadonlyMap<string, number>
 }
 
 export function redactionImpact(state: EditorState, fields: readonly FoilField[] = []): RedactionImpact {
@@ -63,6 +65,7 @@ export function redactionImpact(state: EditorState, fields: readonly FoilField[]
   const dropped = comments.filter(comment => touched.get(comment)!.length)
   return {
     pageIds, burned, burnedByPage, dropped, kept: comments.filter(comment => !dropped.includes(comment)),
+    numbers: new Map(documentComments(state).map((comment, index) => [comment.id, index + 1])),
     touched: new Set(dropped.flatMap(comment => touched.get(comment)!.map(mark => mark.id))).size,
   }
 }
@@ -94,9 +97,12 @@ export function redactionImpactLines(impact: RedactionImpact): string[] {
     const single = counts.length === 1 && counts[0].count === 1
     lines.push(single ? `${counts[0].text} wird Teil des Bildes.` : `${listed(counts.map(part => part.text))} werden Teil des Bildes.`)
   }
-  const dropped = impact.dropped.length, one = impact.touched === 1
-  if (dropped === 1) lines.push(one ? '1 Kommentar im geschwärzten Bereich entfällt.' : '1 Kommentar in geschwärzten Bereichen entfällt.')
-  else if (dropped) lines.push(one ? `${dropped} Kommentare im geschwärzten Bereich entfallen.` : `${dropped} Kommentare in geschwärzten Bereichen entfallen.`)
+  const dropped = [...impact.dropped].sort((a, b) => (impact.numbers.get(a.id) ?? 0) - (impact.numbers.get(b.id) ?? 0))
+  const where = impact.touched === 1 ? 'im geschwärzten Bereich' : 'in geschwärzten Bereichen'
+  if (dropped.length && dropped.length <= 3) {
+    const names = listed(dropped.map(comment => commentLabel(impact.numbers.get(comment.id) ?? 0, comment.note)))
+    lines.push(dropped.length === 1 ? `${names} liegt ${where} und entfällt.` : `${names} liegen ${where} und entfallen.`)
+  } else if (dropped.length) lines.push(`${dropped.length} Kommentare ${where} entfallen: ${listed(dropped.map(comment => `#${impact.numbers.get(comment.id)}`))}.`)
   const kept = impact.kept.length
   if (kept) lines.push(kept === 1 ? '1 Kommentar bleibt als Kommentar erhalten.' : `${kept} Kommentare bleiben als Kommentar erhalten.`)
   return lines

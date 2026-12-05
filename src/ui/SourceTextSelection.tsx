@@ -1,4 +1,5 @@
-import { Fragment, useId, useRef } from 'react'
+import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import type { SourceRun } from '../core/sourceText/sourceTypes'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
 import type { SearchFragment } from '../core/search'
@@ -33,6 +34,24 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
   const horizontal = Math.abs(transform[0] - 1) < 1e-8 && Math.abs(transform[1]) < 1e-8 && Math.abs(transform[2]) < 1e-8 && Math.abs(transform[3] + 1) < 1e-8
   const position = (run: SourceRun) => ({ x: run.x + transform[4], y: -run.baseline + transform[5] })
   const percent = (x: number, axis = 'x') => `${x / (axis === 'x' ? size.width : size.height) * 100}%`
+  // Screen pixels per page unit, to know whether a lock label fits in the margin right of its paragraph.
+  const [scale, setScale] = useState(1)
+  useLayoutEffect(() => {
+    const element = layer.current
+    if (!element) return
+    const measure = () => setScale(element.clientWidth / size.width || 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [size.width])
+  /** A lock label never covers a neighbour: right of the paragraph's first line when the margin has room, else on its own first line. */
+  const lockTagPlace = (x: number, y: number, right: number, text: string): { style: CSSProperties; place: string } => {
+    const needed = text.length * 6.6 + 32
+    return (size.width - right) * scale >= needed
+      ? { style: { left: percent(right), top: percent(y, 'y') }, place: 'right' }
+      : { style: { left: percent(x), top: percent(y, 'y') }, place: 'own' }
+  }
   // Bound DOM work separately from the worker's PDF limits. Unshown runs do not
   // become editable through extraction or through a cross-line native selection.
   let budget = 40000
@@ -118,18 +137,20 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
       const id = first.run.selection?.groupId
       if (!id) {
         const lock = locked?.get(first.run.id)
-        return <Fragment key={first.run.id}>{hit(first, true)}<span className={`source-tag${lock ? ' source-tag-locked' : ''}`} aria-hidden="true" style={{ left: percent(first.x), top: percent(first.y, 'y') }}>{lock ? `Gesperrt · ${lock}` : 'Nur diese Textstelle änderbar'}</span>{lock && lockBadge(first.x, first.y)}</Fragment>
+        const place = lock ? lockTagPlace(first.x, first.y, first.x + first.width, `Gesperrt · ${lock}`) : null
+        return <Fragment key={first.run.id}>{hit(first, true)}<span className={`source-tag${lock ? ' source-tag-locked' : ''}`} data-place={place?.place} aria-hidden="true" style={place?.style ?? { left: percent(first.x), top: percent(first.y, 'y') }}>{lock ? `Gesperrt · ${lock}` : 'Nur diese Textstelle änderbar'}</span>{lock && lockBadge(first.x, first.y)}</Fragment>
       }
       if (id === editing || drafted.has(id)) return null
       const members = groups.get(id)!
       const x = Math.min(...members.map(b => b.x)), y = Math.min(...members.map(b => b.y))
       const width = Math.max(...members.map(b => b.x + b.width)) - x, height = Math.max(...members.map(b => b.y + b.height)) - y
       const lock = locked?.get(id), many = members[0].run.paragraph!.lineCount > 1
+      const firstLine = members.filter(b => Math.abs(b.y - y) < 1), place = lock ? lockTagPlace(x, y, Math.max(...firstLine.map(b => b.x + b.width)), `Gesperrt · ${lock}`) : null
       return <div key={id} className={`source-block${lock ? ' source-block-locked' : ''}`} data-block-id={id}>
         <div className="source-block-outline" aria-hidden="true" style={{ left: percent(x), top: percent(y, 'y'), width: percent(width), height: percent(height, 'y') }} />
         {members.map((b, i) => hit(b, i === 0))}
         {lock && lockBadge(x, y)}
-        <span className={`source-tag${lock ? ' source-tag-locked' : ''}`} aria-hidden="true" style={{ left: percent(x), top: percent(y, 'y') }}>{lock ? `Gesperrt · ${lock}` : many ? 'Absatz · anklicken und tippen' : 'Zeile · anklicken und tippen'}</span>
+        <span className={`source-tag${lock ? ' source-tag-locked' : ''}`} data-place={place?.place} aria-hidden="true" style={place?.style ?? { left: percent(x), top: percent(y, 'y') }}>{lock ? `Gesperrt · ${lock}` : many ? 'Absatz · anklicken und tippen' : 'Zeile · anklicken und tippen'}</span>
       </div>
     })}
   </div>

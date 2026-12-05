@@ -35,3 +35,16 @@ export function commentExcerpt(note: string, length = 80): string {
   const line = note.trim().split('\n')[0] ?? ''
   return line.length > length ? `${line.slice(0, length - 1)}…` : line
 }
+
+/** Length of a note's start where a comment is named in a sentence. */
+const LABEL_EXCERPT = 24
+/** A comment as a sentence names it: „Kommentar #2 „Bitte prüfen…““, or „Kommentar #2“ without text. */
+export function commentLabel(number: number, note: string): string {
+  const start = labelExcerpt(note)
+  return start ? `Kommentar #${number} „${start}“` : `Kommentar #${number}`
+}
+/** The start of a text as a sentence quotes it: its first line, at most a few words. */
+export function labelExcerpt(text: string): string {
+  const line = text.trim().split('\n')[0]?.trim() ?? ''
+  return line.length > LABEL_EXCERPT ? `${line.slice(0, LABEL_EXCERPT - 1).trimEnd()}…` : line
+}

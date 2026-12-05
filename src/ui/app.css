@@ -1758,6 +1758,8 @@
 .source-block-locked:hover .source-block-outline, .source-block-locked:focus-within .source-block-outline { outline:2px solid var(--on-page-warn); background:none; }
 .source-block-locked > .source-run-hit { cursor:help; }
 .source-tag-locked { color:var(--warn); background:var(--warn-wash); box-shadow:0 0 0 1px var(--warn), var(--shadow-1); }
+.source-tag-locked[data-place="right"] { transform:translate(8px, -2px); }
+.source-tag-locked[data-place="own"] { transform:translateY(-2px); }
 .source-lock-badge { position:absolute; z-index:4; display:grid; place-items:center; width:20px; height:20px; transform:translate(calc(-100% - 6px), 0); border-radius:50%; background:var(--warn-wash); color:var(--warn); box-shadow:inset 0 0 0 1px var(--warn); pointer-events:none; }
 /* Edits lie on the foil, which „Text ändern“ lifts off: their places stay as faint outlines, so a lock is seen together with its cause. */
 .source-edit-ghosts { position:absolute; inset:0; z-index:1; pointer-events:none; }
@@ -2217,9 +2219,15 @@
 .source-refuse p { display:flex; gap:10px; margin:0; font-size:15px; font-weight:500; line-height:1.4; }
 .source-refuse p .icon { flex-shrink:0; margin-top:1px; color:var(--acc-ink); }
 .source-refuse-row { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin-top:14px; padding-left:30px; }
+.source-refuse-ways { display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:14px; padding-left:30px; }
+.source-refuse-ways button { max-width:100%; padding-block:8px; text-align:left; line-height:1.3; text-wrap:balance; }
+.source-refuse-ways + .source-refuse-row { margin-top:4px; }
+.source-refuse button.source-refuse-second { padding:0 4px; border:0; background:transparent; color:var(--acc-ink); font-size:14px; }
+.source-refuse button.source-refuse-second:hover { text-decoration:underline; }
 .source-refuse details summary { display:flex; align-items:center; gap:4px; min-height:44px; color:var(--acc-ink); font-size:14px; font-weight:600; cursor:pointer; list-style:none; }
 .source-refuse details p { padding-left:0; font-size:13px!important; font-weight:400!important; color:var(--ink2); }
-.source-refuse-beside { position:absolute; z-index:6; width:min(400px, calc(100% - 8px)); padding-right:48px; }
+.source-refuse-beside { position:absolute; z-index:6; width:min(400px, calc(100% - 8px)); }
+.source-refuse-beside > p { padding-right:30px; }
 .source-refuse-beside p .icon { color:var(--warn); }
 .source-refuse-close { position:absolute; top:4px; right:4px; display:grid; place-items:center; width:44px; height:44px; padding:0; border:0!important; border-radius:var(--radius)!important; background:transparent!important; color:var(--mut)!important; }
 .source-refuse-close:hover { color:var(--ink)!important; background:var(--surf)!important; }
@@ -2231,7 +2239,7 @@
   .source-push-note { display:none; }
   .source-preview-bar { position:fixed; left:0; right:0; bottom:calc(var(--tabbar-h, 0px) + env(safe-area-inset-bottom)); margin:0; }
   .source-preview-bar b { flex-basis:100%; }
-  .source-refuse-row { padding-left:0; }
+  .source-refuse-row, .source-refuse-ways { padding-left:0; }
 }
 
 /* Phone sheets dim the page behind them; the bar with its sheets and the foil sheet stay above. */

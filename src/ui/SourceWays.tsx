@@ -130,16 +130,28 @@ export function PushPreview({ canvas, size, area, shift, fill, note }: {
   </div>
 }
 
-/** This page or paragraph cannot be changed: the reason, and the way that still works. Beside a
- * paragraph it is a small card that takes the focus and closes with Esc or its close button. */
-export function RefuseCard({ text, why, onTextbox, style, onClose }: { text: string; why: string; onTextbox: () => void; style?: CSSProperties; onClose?: () => void }) {
+/** A way to the edit that locks a paragraph: its label and what it does. */
+export interface CauseWay { label: string; onClick: () => void }
+
+/** This page or paragraph cannot be changed: the reason, and the ways that still work. Beside a
+ * paragraph it is a small card that takes the focus and closes with Esc or its close button.
+ * When an edit locks it, the first ways lead to that edit (move it aside, show it); laying a textbox over comes second. */
+export function RefuseCard({ text, why, onTextbox, style, onClose, move, show }: {
+  text: string; why: string; onTextbox: () => void; style?: CSSProperties; onClose?: () => void
+  move?: CauseWay; show?: CauseWay
+}) {
   const primary = useRef<HTMLButtonElement>(null), card = useRef<HTMLDivElement>(null), beside = !!style
   // Beside the paragraph (below it on phones): brought into view without moving the paragraph more than needed.
   useEffect(() => { if (beside) { primary.current?.focus({ preventScroll: true }); card.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) } }, [beside, text])
+  const cause = move ?? show
   return <div ref={card} className={`source-refuse${beside ? ' source-refuse-beside' : ''}`} role="status" style={style}>
     <p><Icon name={beside ? 'lock' : 'info'} size={20} />{text}</p>
+    {cause && <div className="source-refuse-ways">
+      {move && <button ref={primary} type="button" className="source-primary" onClick={move.onClick}>{move.label}</button>}
+      {show && <button ref={move ? undefined : primary} type="button" className={move ? undefined : 'source-primary'} onClick={show.onClick}>{show.label}</button>}
+    </div>}
     <div className="source-refuse-row">
-      <button ref={primary} type="button" className="source-primary" onClick={onTextbox}>Stattdessen Textfeld darüberlegen</button>
+      <button ref={cause ? undefined : primary} type="button" className={cause ? 'source-refuse-second' : 'source-primary'} onClick={onTextbox}>Stattdessen Textfeld darüberlegen</button>
       <details><summary>Warum?<Icon name="chevron-down" size={16} /></summary><p>{why}</p></details>
     </div>
     {onClose && <button type="button" className="source-refuse-close" aria-label="Hinweis schließen" onClick={onClose}><Icon name="close" size={18} /></button>}

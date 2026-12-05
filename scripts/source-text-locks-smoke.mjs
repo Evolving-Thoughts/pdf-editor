@@ -1,5 +1,7 @@
 // T23.2: an edit locks only the paragraph it lies on. The lock is seen before a click (badge, outline,
 // rail, bar button) and explained at the paragraph; the other paragraphs of the page stay changeable.
+// T24.4: the card names the comment (#N and its start) and leads to it first: move it beside the paragraph
+// (one undoable command, the paragraph opens at once) or show it (Text ändern ends, the comment is selected).
 import { chooseTool, collectErrors, launchBrowser, pageRail, pageReady, pdfInput, sourcePageButton, topBar } from './browser-helper.mjs'
 import { checkInPdf, finishSource, openInline, setInlineText } from './source-inline-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
@@ -66,18 +68,39 @@ try {
   assert.equal(await page.locator('.source-lock-badge').count(), 1, 'the lock is visible before any click')
   assert.equal(await page.locator('.source-edit-ghost').count(), 1, 'the comment\'s place shows on the page')
   const lockedHit = locked.getByRole('button')
-  assert.match(await lockedHit.getAttribute('aria-label'), /^Zeile gesperrt, Kommentar darauf: Following paragraph/)
+  assert.match(await lockedHit.getAttribute('aria-label'), /^Zeile gesperrt, Kommentar #1 darauf: Following paragraph/)
   assert.equal(await page.locator('.source-correction .source-refuse').count(), 0, 'no refusal for the whole page')
   await lockedHit.click()
   const card = page.locator('.source-refuse-beside')
   await card.waitFor()
-  assert.match(await card.innerText(), /Diesen Absatz kannst du nicht ändern, weil ein Kommentar darauf liegt\./)
-  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Stattdessen Textfeld darüberlegen', 'the way out takes the focus')
+  assert.match(await card.innerText(), /Diesen Absatz kannst du nicht ändern, weil Kommentar #1 „Hinweis 1“ darauf liegt\./)
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Kommentar #1 neben den Absatz schieben', 'the way to the cause takes the focus')
+  for (const name of ['Kommentar #1 zeigen', 'Stattdessen Textfeld darüberlegen']) assert.ok(await card.getByRole('button', { name, exact: true }).isVisible(), name)
   assert.equal(await page.locator('.source-inline').count(), 0, 'the locked paragraph does not open')
   await page.keyboard.press('Escape')
   await card.waitFor({ state: 'detached' })
   await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.startsWith('Zeile gesperrt'), null, { timeout: 3000 }).catch(() => assert.fail('Esc returns to the paragraph'))
   assert.equal(await page.locator('.source-correction').count(), 1, 'Esc on the card does not end Text ändern')
+
+  // Moving the comment beside the paragraph frees it: it opens at once, and Rückgängig puts the comment back.
+  const pinAt = () => page.evaluate(() => { const b = document.querySelector('.source-edit-ghost')?.getBoundingClientRect(); return b && { x: Math.round(b.x), y: Math.round(b.y) } })
+  const before = await pinAt()
+  await lockedHit.click()
+  await card.getByRole('button', { name: 'Kommentar #1 neben den Absatz schieben', exact: true }).click()
+  await page.locator('.source-inline:not(.source-inline-passive)').waitFor()
+  assert.equal(await page.locator('.source-block-locked').count(), 0, 'the paragraph is no longer locked')
+  assert.match(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? ''), /^Absatz bearbeiten/, 'the freed paragraph is open for typing')
+  await page.locator('.source-status').filter({ hasText: 'Kommentar #1 „Hinweis 1“ liegt jetzt neben dem Absatz.' }).waitFor()
+  const after = await pinAt(), outline = await page.locator('.source-inline-frame').boundingBox()
+  assert.ok(after.x > before.x && after.x >= outline.x + outline.width, `the pin moved beside the paragraph: ${JSON.stringify(before)} → ${JSON.stringify(after)}`)
+  await page.screenshot({ path: `${artifacts}/locks-moved-1440.png` })
+  await page.keyboard.press('ControlOrMeta+z')
+  await card.waitFor()
+  assert.equal(await page.locator('.source-block-locked').count(), 1, 'Rückgängig puts the comment back on the paragraph')
+  assert.deepEqual(await pinAt(), before)
+  assert.equal(await page.locator('.source-inline:not(.source-inline-passive)').count(), 0, 'the locked paragraph closes again')
+  await page.keyboard.press('Escape')
+  await card.waitFor({ state: 'detached' })
 
   await openInline(page, 'This paragraph')
   await setInlineText(page, 'This paragraph has several short words that can flow naturally through the existing lines without moving the following paragraph.')
@@ -86,7 +109,15 @@ try {
   await page.screenshot({ path: `${artifacts}/locks-1440.png` })
   // In Text ändern the rail also notes the open state of the lock.
   assert.match(await railSays(2), /alle Absätze gesperrt/)
-  await finishSource(page)
+  // „Kommentar #1 zeigen“ ends Text ändern and selects the comment with its note open.
+  await page.locator('.source-block-locked').getByRole('button').click()
+  await card.getByRole('button', { name: 'Kommentar #1 zeigen', exact: true }).click()
+  await page.locator('.source-correction').waitFor({ state: 'detached' })
+  const pin = page.locator('.comment-pin[aria-expanded="true"]')
+  await pin.waitFor()
+  assert.equal(await pin.textContent(), '1')
+  await page.waitForFunction(() => document.activeElement?.classList.contains('comment-pin'), null, { timeout: 3000 }).catch(() => assert.fail('the pin of the shown comment has the focus'))
+  assert.equal(await page.getByRole('textbox', { name: 'Kommentartext' }).inputValue(), 'Hinweis 1', 'its note is open')
   assert.deepEqual(errors, [])
   console.log('source-text-locks-smoke passed')
 } finally {

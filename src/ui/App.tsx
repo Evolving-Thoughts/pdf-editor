@@ -935,6 +935,20 @@ export default function App() {
   useLayoutEffect(() => { afterSource.current = { command: (command, via) => runCommand(command, via, true), jump: item => jumpToItem(item, true) } })
   /** „Als Textfeld darüberlegen“ from Text ändern: the new textbox, selected in the document. */
   const laidOver = useCallback((id: string) => { views.closeMain(); setPicker(null); setTool('select'); setSelectedId(id) }, [views])
+  /** „Kommentar #2 zeigen“ from Text ändern (which has ended): the edit selected in the document, a comment with its note open and its pin focused. */
+  const showEdit = useCallback((id: string) => {
+    const item = foil.find(entry => entry.target.type === 'redaction' ? entry.target.id === id : entry.target.type === 'overlay' && entry.target.ids.includes(id))
+    if (!item) return
+    afterSource.current?.jump(item)
+    if (item.kind !== 'comment') return
+    let tries = 0
+    const focus = () => {
+      const pin = document.querySelector<HTMLElement>(`.comment-pin[data-comment-id="${CSS.escape(id)}"]`)
+      if (pin) pin.focus({ preventScroll: true })
+      else if (tries++ < 30) requestAnimationFrame(focus)
+    }
+    requestAnimationFrame(focus)
+  }, [foil])
   /** A page Text ändern cannot change: continue with the text tool on it. */
   const textToolOn = useCallback((pageIndex: number) => {
     views.closeMain(); setPicker(null); setSelectedId(null); setTool('text')
@@ -1205,7 +1219,7 @@ export default function App() {
           marks={redactions} redactLock={textRedactLock} onRedact={addTextRedactions}/>}
         {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={setPendingPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
         {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} onZoom={setZoom} initialPage={views.viewedPage} onPage={onSourcePage} onClose={() => views.closeMain()} onHistory={setSourceHistory}
-          confirm={askConfirm} onDrafts={setSourceDrafts} onControls={onSourceControls} onTextbox={laidOver} onTextTool={textToolOn} />}
+          confirm={askConfirm} onDrafts={setSourceDrafts} onControls={onSourceControls} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} />}
         {pdf && tableOpen && documentPages && <TablePanel key={activeDraftId} pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
         {pageBusy && <p role="status" className="hint">Seitenansicht wird aktualisiert …</p>}

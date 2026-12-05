@@ -2,7 +2,8 @@
  * Edits sit at fixed places over the text: a paragraph under one may not change,
  * and no other paragraph may grow or move under one. Everything else on the page
  * stays changeable. Boxes are source page space (y up), like the paragraphs. */
-import { COMMENT_PIN_SIZE } from '../comments'
+import { replaceOverlays, type Command } from '../commands'
+import { COMMENT_PIN_SIZE, commentLabel, documentComments, labelExcerpt } from '../comments'
 import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type EditorState, type Overlay } from '../model'
 import { STAMP_NAME_PREFIX } from '../stamps'
 import { TEXT_LINE_HEIGHT } from '../textLayout'
@@ -10,7 +11,9 @@ import type { BlockLimits } from './inlineLayout'
 import { overlap, type Box } from './space'
 
 export type EditAreaKind = 'comment' | 'textbox' | 'symbol' | 'label' | 'ink' | 'signature' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction'
-export interface EditArea { id: string; kind: EditAreaKind; box: Box }
+/** How an edit is named: alone („Kommentar #2“, for „… zeigen“) and inside a sentence („Kommentar #2 „Bitte prüfen…““, „eine Zeichnung“). */
+export interface EditName { short: string; inSentence: string }
+export interface EditArea { id: string; kind: EditAreaKind; box: Box; name: EditName }
 
 /** Name, with article, plural: as they read in „weil … darauf liegt/liegen“. */
 const NAMES: Record<EditAreaKind, [string, string, string]> = {
@@ -40,6 +43,16 @@ function pointsBox(points: readonly { x: number; y: number }[], pad: number): Sh
   const xs = points.map(p => p.x), ys = points.map(p => p.y)
   const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad
   return rect(x, y, Math.max(...xs) + pad - x, Math.max(...ys) + pad - y)
+}
+
+/** Kinds whose own text names them in a sentence, with the definite article. */
+const NAMED_BY_TEXT: Partial<Record<EditAreaKind, string>> = { textbox: 'das Textfeld', label: 'die Seitenbeschriftung', image: 'das Bild', stamp: 'der Stempel' }
+function nameOf(overlay: Overlay, kind: EditAreaKind, number: number | undefined): EditName {
+  const [short, one] = NAMES[kind]
+  if (isComment(overlay)) return { short: `Kommentar #${number}`, inSentence: commentLabel(number ?? 0, overlay.note) }
+  const own = isTextbox(overlay) ? overlay.text : isImage(overlay) ? (kind === 'stamp' ? overlay.name.slice(STAMP_NAME_PREFIX.length) : overlay.name) : ''
+  const start = labelExcerpt(own), article = NAMED_BY_TEXT[kind]
+  return { short, inSentence: article && start ? `${article} „${start}“` : one }
 }
 
 /** Where an edit lies on the shown page (page points, y up). */
@@ -78,19 +91,22 @@ export function editAreas(state: EditorState, pageId: string): EditArea[] {
   const page = state.pages?.find(value => value.id === pageId)
   if (!page) return []
   const toSource = (a: Shown): Box => ({ left: a.x + page.box.x, right: a.x + a.width + page.box.x, bottom: a.y + page.box.y, top: a.y + a.height + page.box.y })
+  const numbers = new Map(documentComments(state).map((comment, index) => [comment.id, index + 1]))
   const areas: EditArea[] = []
   for (const overlay of state.overlays) {
     if (overlay.pageId !== pageId) continue
-    const shown = shownArea(overlay)
-    if (shown) areas.push({ id: overlay.id, kind: kindOf(overlay), box: toSource(shown) })
+    const shown = shownArea(overlay), kind = kindOf(overlay)
+    if (shown) areas.push({ id: overlay.id, kind, box: toSource(shown), name: nameOf(overlay, kind, numbers.get(overlay.id)) })
   }
   for (const mark of state.redactions ?? [])
-    if (mark.pageId === pageId) areas.push({ id: mark.id, kind: 'redaction', box: toSource(mark) })
+    if (mark.pageId === pageId) areas.push({ id: mark.id, kind: 'redaction', box: toSource(mark), name: { short: NAMES.redaction[0], inSentence: 'eine vorgemerkte Schwärzung' } })
   return areas
 }
 
 export interface ParagraphLock {
   kinds: EditAreaKind[]
+  /** The edits that lie on it, in reading order of the page's edits. */
+  blockers: EditArea[]
   /** A few words at the paragraph: „Kommentar darauf“. */
   tag: string
   /** One sentence: why this paragraph cannot change. */
@@ -103,6 +119,16 @@ const WHY_EDITS = 'Ergänzungen liegen an festen Stellen über dem Text. Würde 
 const WHY_REDACTION = 'Ein vorgemerkter Bereich würde sich mit der Änderung überschneiden. Andere Absätze dieser Seite lassen sich ändern; verwirfst du die Vormerkung, auch dieser.'
 const listed = (parts: string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
 
+/** The edits, named for a sentence: „Kommentar #2 „…““, „Kommentar #2 „…“ und das Textfeld „…““, or counted beyond two. */
+export function editsNamed(areas: readonly EditArea[]): { text: string; many: boolean } {
+  if (areas.length <= 2) return { text: listed(areas.map(area => area.name.inSentence)), many: areas.length > 1 }
+  const kinds = new Set(areas.map(area => area.kind))
+  if (kinds.size > 1) return { text: `${areas.length} Ergänzungen`, many: true }
+  const [kind] = kinds
+  const numbers = kind === 'comment' ? ` (${listed(areas.map(area => area.name.short.replace('Kommentar ', '')))})` : ''
+  return { text: `${areas.length} ${NAMES[kind][2]}${numbers}`, many: true }
+}
+
 /** Why the paragraph at `box` is locked; null when nothing lies on it. */
 export function paragraphLock(areas: readonly EditArea[], box: Box, subject = 'Diesen Absatz'): ParagraphLock | null {
   const on = areas.filter(area => overlap(area.box, box, TOUCH))
@@ -110,13 +136,12 @@ export function paragraphLock(areas: readonly EditArea[], box: Box, subject = 'D
   const kinds = [...new Set(on.map(area => area.kind))], count = on.length
   const say = (because: string) => `${subject} kannst du nicht ändern, weil ${because}.`
   const why = kinds.every(kind => kind === 'redaction') ? WHY_REDACTION : WHY_EDITS
-  if (kinds.length > 1) return { kinds, tag: `${count} Ergänzungen darauf`, text: say(`${count} Ergänzungen darauf liegen (${listed(kinds.map(kind => NAMES[kind][0]))})`), why }
-  const [name, one, many] = NAMES[kinds[0]]
-  if (kinds[0] === 'redaction')
-    return { kinds, tag: count === 1 ? 'Schwärzung vorgemerkt' : `${count} Schwärzungen vorgemerkt`, text: say(count === 1 ? 'darauf eine Schwärzung vorgemerkt ist' : `darauf ${count} Schwärzungen vorgemerkt sind`), why }
-  return count === 1
-    ? { kinds, tag: `${name} darauf`, text: say(`${one} darauf liegt`), why }
-    : { kinds, tag: `${count} ${many} darauf`, text: say(`${count} ${many} darauf liegen`), why }
+  if (kinds.length === 1 && kinds[0] === 'redaction')
+    return { kinds, blockers: on, tag: count === 1 ? 'Schwärzung vorgemerkt' : `${count} Schwärzungen vorgemerkt`, text: say(count === 1 ? 'darauf eine Schwärzung vorgemerkt ist' : `darauf ${count} Schwärzungen vorgemerkt sind`), why }
+  const named = editsNamed(on), [name, , many] = NAMES[kinds[0]]
+  const text = say(`${named.text} darauf ${named.many ? 'liegen' : 'liegt'}`)
+  const tag = kinds.length > 1 ? `${count} Ergänzungen darauf` : count > 1 ? `${count} ${many} darauf` : `${kinds[0] === 'comment' ? on[0].name.short : name} darauf`
+  return { kinds, blockers: on, tag, text, why }
 }
 
 /** How many of a page's paragraphs (their boxes) are locked. */
@@ -148,4 +173,44 @@ export function paragraphBoxes(analysis: { blocks: readonly { id: string; slots:
   }))
   const fragments = analysis.runs.filter(run => run.selection && !run.selection.groupId).map(run => ({ id: run.id, fragment: true, box: runBox(run) }))
   return [...blocks, ...fragments]
+}
+
+/** Distance a moved pin keeps to the paragraph it frees. */
+const BESIDE_GAP = 6, BESIDE_STEP = 2
+
+/** Where a pin (top-left corner, source space) fits beside the paragraph: right of it, else left of it,
+ * as high as possible along the paragraph, inside the page and clear of every obstacle. */
+export function besideParagraph(box: Box, page: Box, obstacles: readonly Box[], size = COMMENT_PIN_SIZE): { left: number; top: number } | null {
+  for (const left of [box.right + BESIDE_GAP, box.left - BESIDE_GAP - size]) {
+    if (left < page.left || left + size > page.right) continue
+    for (let top = Math.min(box.top, page.top); top >= Math.max(box.bottom, page.bottom + size); top -= BESIDE_STEP) {
+      const pin: Box = { left, right: left + size, bottom: top - size, top }
+      if (!overlap(pin, box, TOUCH) && !obstacles.some(other => overlap(other, pin, TOUCH))) return { left, top }
+    }
+  }
+  return null
+}
+
+/** One command that moves the comments lying on a paragraph beside it, so the paragraph can change.
+ * Null when one of them is no comment or finds no free place (`obstacles`: text and graphics of the page). */
+export function freeByMoving(state: EditorState, pageId: string, blockers: readonly EditArea[], box: Box, obstacles: readonly Box[]): Command | null {
+  const page = state.pages?.find(value => value.id === pageId)
+  if (!page || !blockers.length || blockers.some(area => area.kind !== 'comment')) return null
+  const ids = new Set(blockers.map(area => area.id))
+  const taken = [...obstacles, ...editAreas(state, pageId).filter(area => !ids.has(area.id)).map(area => area.box)]
+  const bounds: Box = { left: page.box.x, right: page.box.x + page.box.width, bottom: page.box.y, top: page.box.y + page.box.height }
+  const places = new Map<string, { x: number; y: number }>()
+  for (const area of blockers) {
+    const at = besideParagraph(box, bounds, taken)
+    if (!at) return null
+    places.set(area.id, { x: at.left - page.box.x, y: at.top - page.box.y })
+    taken.push({ left: at.left, right: at.left + COMMENT_PIN_SIZE, bottom: at.top - COMMENT_PIN_SIZE, top: at.top })
+  }
+  const before = state.overlays
+  return replaceOverlays(before, before.map(overlay => places.has(overlay.id) ? { ...overlay, ...places.get(overlay.id)! } : overlay))
+}
+
+/** The edits that on their own keep something from working (`fails` with just that edit), e.g. the paragraphs below from moving down. */
+export function pushBlockers(areas: readonly EditArea[], fails: (subset: readonly EditArea[]) => boolean): EditArea[] {
+  return areas.filter(area => fails([area]))
 }

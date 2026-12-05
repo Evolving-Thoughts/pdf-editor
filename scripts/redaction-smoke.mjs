@@ -94,7 +94,7 @@ try{
   await p.waitForFunction(()=>document.querySelectorAll('.comment-pin').length===2);await returnToSelection(p)
   await chooseTool(p,'Schwärzen');await drag(0,30,160,390,310);await p.locator('.redaction-overlay.selected').waitFor()
   await btn('Schwärzung anwenden …').click();const confirm=p.getByRole('dialog',{name:'Endgültig schwärzen?'});await confirm.waitFor()
-  assert.deepEqual(await confirm.locator('.redaction-impact li').allInnerTexts(),['1 Textfeld wird Teil des Bildes.','1 Kommentar im geschwärzten Bereich entfällt.','1 Kommentar bleibt als Kommentar erhalten.'])
+  assert.deepEqual(await confirm.locator('.redaction-impact li').allInnerTexts(),['1 Textfeld wird Teil des Bildes.','Kommentar #1 „GEHEIM-NOTIZ“ liegt im geschwärzten Bereich und entfällt.','1 Kommentar bleibt als Kommentar erhalten.'])
   assert.match(await confirm.getAttribute('aria-describedby'),/redaction-impact/)
   await p.evaluate(()=>{window.__rebuild={pale:false,empty:false};const look=()=>{const pages=document.querySelector('.pages[data-rebuilding]');if(pages?.querySelector('.page canvas')&&getComputedStyle(pages.querySelector('.page')).opacity<1)window.__rebuild.pale=true;if(document.body.textContent.includes('Seitenansicht wird aktualisiert'))window.__rebuild.empty=true};window.__rebuildTimer=setInterval(look,25)})
   await confirmRedaction(p);await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages[data-rebuilding]'))
