@@ -8,6 +8,8 @@ export interface GlyphBox {
   left: number; top: number; right: number; bottom: number
   /** The word or number group the glyph belongs to on its page; without it the glyph stands alone. */
   word?: number
+  /** Font size in page units, where the PDF says it. */
+  size?: number
 }
 
 /** How much of a glyph, or of the text under an area, is covered. */
@@ -129,8 +131,9 @@ export function pageGlyphs(fragments: readonly SearchFragment[], size: PageText[
       if (char === '\0' || /\s/u.test(char)) space = true
       else {
         const quad = fragmentRange(fragment, i, i + char.length), xs = quad.map(p => p.x), ys = quad.map(p => p.y)
-        const box = { left: Math.max(0, Math.min(...xs)), top: Math.max(0, Math.min(...ys)), right: Math.min(size.width, Math.max(...xs)), bottom: Math.min(size.height, Math.max(...ys)) }
+        const box: GlyphBox = { left: Math.max(0, Math.min(...xs)), top: Math.max(0, Math.min(...ys)), right: Math.min(size.width, Math.max(...xs)), bottom: Math.min(size.height, Math.max(...ys)) }
         if ([box.left, box.top, box.right, box.bottom].every(Number.isFinite) && box.right > box.left && box.bottom > box.top) {
+          if (fragment.size) box.size = fragment.size
           drawn.push({ box, char, space, lineBreak })
           space = lineBreak = false
         } else space = true

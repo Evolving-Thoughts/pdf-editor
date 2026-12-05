@@ -128,6 +128,16 @@ try {
   const edited = page.getByRole('button', { name: 'Kommentar 1: Kaution prüfen sofort' })
   await expectFocus(edited, 'Escape keeps the text and returns to the pin')
   assert.equal(await edited.getAttribute('aria-expanded'), 'false', 'Escape closes the note')
+  // T25.5: closed by Escape, the note's fields are gone from the tab order: Tab goes on after the pin.
+  assert.equal(await page.locator('.comment-popover').count(), 0, 'Escape removes the note, nothing of it stays focusable')
+  await page.keyboard.press('Tab')
+  const afterEscape = await page.evaluate(() => {
+    const pinNow = document.querySelector('.comment-pin'), active = document.activeElement
+    return { inNote: !!active?.closest('.comment-popover'), follows: !!(pinNow.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING), open: pinNow.getAttribute('aria-expanded') }
+  })
+  assert.deepEqual(afterEscape, { inNote: false, follows: true, open: 'false' }, 'Tab after Escape skips the closed note')
+  await edited.focus()
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Enter')
   await expectFocus(note, 'Enter on the pin opens the note for typing')
   await page.keyboard.press('Escape')

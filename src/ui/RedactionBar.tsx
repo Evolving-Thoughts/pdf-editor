@@ -72,13 +72,12 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
       <details>
         <summary>Was passiert genau?<Icon name="chevron-down" size={16} /></summary>
         <ul>
-          <li>Die <strong>ganzen betroffenen Seiten</strong> werden zu einem Bild in Druckqualität (300 dpi), auch Textfelder, Bilder und Formularfelder darauf. Ihr Text ist dort danach nicht mehr markier- oder durchsuchbar, Ergänzungen und Felder sind nicht mehr einzeln bearbeitbar.</li>
-          <li>Kommentare bleiben echte Kommentare. Liegt ihr Pin oder ihre Notiz in einem geschwärzten Bereich, entfallen sie, damit nichts vom Geschwärzten durchsickert.</li>
-          <li>Alle anderen Seiten bleiben unverändert, ihr Text bleibt durchsuchbar.</li>
-          <li>Geschwärzt wird nur, was vorgemerkt ist. Prüfe, ob dieselben Angaben noch an anderen Stellen im Dokument stehen, zum Beispiel mit der Suche.</li>
-          <li>Auf weißen Bereichen entstehen anschließend leere Textfelder für Ersatztext. Sie bleiben echter Text; Schrift und Position sind nur eine Näherung und lassen sich anpassen.</li>
-          <li>Beim Export entfallen außerdem Dokumentangaben (Titel, Autor), Link-Aktionen und unsichtbare Formularwerte. PDF-Bestandteile, die sich nicht sicher prüfen lassen, werden abgelehnt statt still übernommen.</li>
-          <li>Rückgängig stellt den vorherigen Stand auf diesem Gerät wieder her.</li>
+          <li>Die <strong>ganzen betroffenen Seiten</strong> werden ein Bild in Druckqualität: ihr Text ist nicht mehr markier- oder durchsuchbar, Ergänzungen und Felder darauf sind nicht mehr einzeln bearbeitbar. Andere Seiten bleiben, wie sie sind.</li>
+          <li>Kommentare bleiben, außer ihr Pin oder ihre Notiz liegt in einem Bereich.</li>
+          <li>Geschwärzt wird nur, was vorgemerkt ist. Ob dieselbe Angabe noch woanders steht, zeigt die Suche.</li>
+          <li>Weiße Bereiche bekommen ein leeres Textfeld für Ersatztext.</li>
+          <li>Der Export lässt Titel, Autor, Links und unsichtbare Formularwerte weg; was sich nicht sicher prüfen lässt, lehnt er ab, statt es still zu übernehmen.</li>
+          <li>Rückgängig holt den Stand davor zurück, auf diesem Gerät.</li>
         </ul>
       </details>
       <div className="redaction-actions"><button ref={cancel} type="button" onClick={() => setConfirm(false)}>Abbrechen</button><button type="button" className="redaction-final" onClick={() => { setConfirm(false); onApply() }}>Jetzt endgültig schwärzen</button></div>

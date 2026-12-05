@@ -108,14 +108,14 @@ export function redactionImpactLines(impact: RedactionImpact): string[] {
   return lines
 }
 
-/** For the export summary: „1 Seite geschwärzt · 2 Ergänzungen sind Teil des Seitenbilds“; empty without redacted pages. */
+/** For the export summary: „1 Seite geschwärzt · 2 Ergänzungen fest in die Seite übernommen“ (no longer editable apart from the page); empty without redacted pages. */
 export function redactedPagesSummary(pages: readonly DocumentPage[]): string {
   const redacted = pages.filter(page => page.redacted)
   if (!redacted.length) return ''
   const burned = redacted.reduce((sum, page) => sum + (page.burned ?? 0), 0)
   return [
     redacted.length === 1 ? '1 Seite geschwärzt' : `${redacted.length} Seiten geschwärzt`,
-    ...(burned ? [burned === 1 ? '1 Ergänzung ist Teil des Seitenbilds' : `${burned} Ergänzungen sind Teil des Seitenbilds`] : []),
+    ...(burned ? [burned === 1 ? '1 Ergänzung fest in die Seite übernommen' : `${burned} Ergänzungen fest in die Seite übernommen`] : []),
   ].join(' · ')
 }
 

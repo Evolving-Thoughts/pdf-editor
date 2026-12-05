@@ -198,7 +198,7 @@ function touchedBy(model: EditModel, after: SourceAnalysis, moved: readonly Edit
   return [before, now, ...moved.map(m => { const box = unionBox(m.slots)!; return { ...box, bottom: box.bottom - shift } })]
 }
 
-export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHistory, initialPage = 0, onPage, confirm, onDrafts, onControls, onTextbox, onTextTool, onShowEdit }: {
+export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHistory, initialPage = 0, onPage, confirm, onDrafts, onControls, onTextbox, onTextTool, onShowEdit, focusFirst = false }: {
   store: EditorStore; original: ArrayBuffer; onClose: () => void; onHistory?: (history: SourceHistory | null) => void
   /** The editor's zoom from the bar: the page is shown at the same size as in the document view. */
   zoom: number
@@ -216,7 +216,11 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
   onTextTool?: (pageIndex: number) => void
   /** Text ändern has ended to show the edit that locks a paragraph: select it in the document. */
   onShowEdit?: (id: string) => void
+  /** Opened by its key (E): the focus goes to the first paragraph of the page, not through the bar first. */
+  focusFirst?: boolean
 }) {
+  const [focusPending, setFocusPending] = useState(focusFirst)
+  const focused = useCallback(() => setFocusPending(false), [])
   const version = useSyncExternalStore(store.subscribe, store.getVersion)
   const [docs] = useState(() => pdfDocuments()), [stages] = useState(() => stageCache())
   const [previewError, setPreviewError] = useState<{ pageId: string; text: string } | null>(null)
@@ -989,7 +993,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
       {source && page && <PdfPreview docs={docs} stages={stages} view={pageId} prefetch={neighbours} bytes={source} pageNumber={page.sourceIndex + 1} scale={zoom} onError={onPreviewError} onShown={onShown} label="PDF-Seite mit bearbeitbaren Absätzen">
         {stage => { const margin = pageMargin(stage.width, gutter, CHIP_COLUMN_MAX); return current && !refusal && <>
           {areas.length > 0 && <div className="source-edit-ghosts" aria-hidden="true">{areas.map(area => <span key={area.id} className="source-edit-ghost" data-kind={area.kind} style={stageBox(stage, area.box)} />)}</div>}
-          <SourceTextSelection runs={current.runs} size={stage.size} fragments={stage.fragments} selection={selection} onSelect={select} onReject={setAnalysisError} blocks={blockIds} fresh={!stale} editing={model?.id} drafted={new Set(passive.map(m => m.id))} locked={lockTags} tagless={flagged ? new Set([flagged.id]) : undefined} lockTagsInMargin={margin.kind === 'column'} column={margin.kind === 'column' ? margin.left : undefined} onBlock={openBlock} />
+          <SourceTextSelection runs={current.runs} size={stage.size} fragments={stage.fragments} selection={selection} onSelect={select} onReject={setAnalysisError} blocks={blockIds} fresh={!stale} editing={model?.id} drafted={new Set(passive.map(m => m.id))} locked={lockTags} tagless={flagged ? new Set([flagged.id]) : undefined} lockTagsInMargin={margin.kind === 'column'} column={margin.kind === 'column' ? margin.left : undefined} onBlock={openBlock} focusFirst={focusPending} onFocused={focused} />
           {shownLock && <RefuseCard text={shownLock.lock.text} why={shownLock.lock.why} style={placeBeside(stage, shownLock.box, 400)} onTextbox={textboxInstead} onClose={closeLock}
             move={shownLock.move ? { label: shownLock.move, onClick: () => moveAside(shownLock.id) } : undefined}
             show={shownLock.show && shownLock.first ? { label: shownLock.show, onClick: () => showEdit(shownLock.first!) } : undefined} />}

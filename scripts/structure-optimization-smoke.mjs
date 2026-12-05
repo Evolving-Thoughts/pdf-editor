@@ -1,4 +1,4 @@
-// T18: "Verlustfrei verkleinern" (formerly "Struktur optimieren") in the real dialog: savings, the unchanged case, and
+// T18: "Ohne Qualitätsverlust verkleinern" (formerly "Verlustfrei verkleinern", "Struktur optimieren") in the real dialog: savings, the unchanged case, and
 // that protection and the plain export still work next to it.
 import { clickExport, collectErrors, DOWNLOAD, exportSizeOption, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
 import { finishExport } from './export-smoke-helper.mjs'
@@ -56,13 +56,13 @@ const save = async name => {
 await open(await wasteful())
 await clickExport(page)
 assert.equal(await exportSizeOption(page, 'none').isChecked(), true, 'optimizing stays opt-in')
-assert.match(await page.locator('.export-size').textContent(), /Keine Einsparung garantiert/)
+assert.match(await page.locator('.export-size').textContent(), /hängt vom PDF ab, manchmal nichts/)
 await exportSizeOption(page, 'lossless').check()
 assert.equal(await page.locator('#export-quality').count(), 0, 'lossless mode shows no quality choice')
 await page.getByRole('button', { name: 'Abbrechen', exact: true }).click()
 
 await startExport()
-assert.match(await page.locator('.export-dialog').innerText(), /% kleiner · Verlustfrei/)
+assert.match(await page.locator('.export-dialog').innerText(), /% kleiner · ohne Qualitätsverlust/)
 const smaller = await save(DOWNLOAD)
 assert.match(await textOf(smaller), /Bleibt lesbar/)
 

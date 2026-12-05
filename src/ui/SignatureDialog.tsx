@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { initialPad, PAD_LINES, padReducer, padStatus, type PadTab } from '../core/signaturePad'
 import { drawnSignature, SIGNATURE_INKS, signaturePath, SignatureProblem, type Signature } from '../core/signature'
 import { typedSignatureInCaveat } from '../core/signatureFont'
@@ -83,10 +84,11 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
   }
   const onPointerEnd = (event: PointerEvent<SVGSVGElement>) => dispatch({ type: 'end', pointerId: event.pointerId })
 
-  /** Arrow keys stay in the tab list (tabs pattern); a click, Enter or Space on „Tippen“ goes on to the name. */
+  /** Arrow keys stay in the tab list (tabs pattern); a click, Enter or Space on „Tippen“ goes on to the name
+   * in the same event, so letters typed right after it all land in the field. */
   const chooseTab = (tab: PadTab, via: 'arrow' | 'press') => {
-    dispatch({ type: 'tab', tab })
-    if (via === 'press' && tab === 'type') requestAnimationFrame(() => nameRef.current?.focus())
+    flushSync(() => dispatch({ type: 'tab', tab }))
+    if (via === 'press' && tab === 'type') nameRef.current?.focus()
     else tabRefs.current[tab]?.focus()
   }
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {

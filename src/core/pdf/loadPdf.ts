@@ -155,7 +155,8 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
         }
         const corners = [[x+c*ascent,y+d*ascent],[x+a/advance*item.width+c*ascent,y+b/advance*item.width+d*ascent],
           [x+a/advance*item.width+c*descent,y+b/advance*item.width+d*descent],[x+c*descent,y+d*descent]]
-        return {text:item.str,breakAfter:item.hasEOL,advances,quad:corners.map(([px,py])=>{const [x,y]=viewport.convertToViewportPoint(px,py);return {x,y}})}
+        const size = Math.hypot(c, d) * viewport.scale
+        return {text:item.str,breakAfter:item.hasEOL,advances,...(size > 0 ? { size } : {}),quad:corners.map(([px,py])=>{const [x,y]=viewport.convertToViewportPoint(px,py);return {x,y}})}
       })
     },
 

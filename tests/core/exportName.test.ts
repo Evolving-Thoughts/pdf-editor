@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'vitest'
 import type { EditorState } from '../../src/core/model'
 import type { DocumentPage } from '../../src/core/pages'
-import { exportChange, exportFileName, MAX_NAME_LENGTH, suggestExportName } from '../../src/core/exportName'
+import { checkExportName, exportChange, MAX_NAME_LENGTH, suggestExportName } from '../../src/core/exportName'
 
 const page = (index: number, extra: Partial<DocumentPage> = {}): DocumentPage =>
   ({ id: `p${index}`, name: `p${index}`, sourceId: 'original', sourceIndex: index, box: { x: 0, y: 0, width: 600, height: 800 }, unit: 1, rotation: 0, ...extra })
 const opened = (extra: Partial<EditorState> = {}): EditorState => ({ overlays: [], pages: [page(0), page(1)], ...extra })
 
 describe('suggestExportName', () => {
-  test('a redacted export says so', () => {
-    expect(suggestExportName('Mietvertrag.pdf', 'redacted')).toBe('Mietvertrag-geschwaerzt.pdf')
+  test('a redacted export says so, spelled as the dialog says it', () => {
+    expect(suggestExportName('Mietvertrag.pdf', 'redacted')).toBe('Mietvertrag-geschwärzt.pdf')
+    expect(suggestExportName('Mietvertrag Weiß.pdf', 'redacted')).toBe('Mietvertrag Weiß-geschwärzt.pdf')
   })
   test('an edited export says so', () => {
     expect(suggestExportName('Mietvertrag.pdf', 'edited')).toBe('Mietvertrag-bearbeitet.pdf')
@@ -27,10 +28,11 @@ describe('suggestExportName', () => {
     expect(suggestExportName('Vertrag_Bearbeitet.pdf', 'edited')).toBe('Vertrag_Bearbeitet.pdf')
   })
   test('redacting an edited export names the redaction instead of piling up suffixes', () => {
-    expect(suggestExportName('Vertrag-bearbeitet.pdf', 'redacted')).toBe('Vertrag-geschwaerzt.pdf')
+    expect(suggestExportName('Vertrag-bearbeitet.pdf', 'redacted')).toBe('Vertrag-geschwärzt.pdf')
   })
   test('editing a redacted export adds what happened now', () => {
     expect(suggestExportName('Vertrag-geschwaerzt.pdf', 'edited')).toBe('Vertrag-geschwaerzt-bearbeitet.pdf')
+    expect(suggestExportName('Vertrag-geschwärzt.pdf', 'edited')).toBe('Vertrag-geschwärzt-bearbeitet.pdf')
   })
   test('an empty or unusable original still gives a name', () => {
     expect(suggestExportName('', 'edited')).toBe('Dokument-bearbeitet.pdf')
@@ -38,8 +40,9 @@ describe('suggestExportName', () => {
   })
 })
 
-describe('exportFileName', () => {
-  const suggestion = 'Mietvertrag-geschwaerzt.pdf'
+describe('checkExportName: the name', () => {
+  const exportFileName = (input: string, suggestion: string) => checkExportName(input, suggestion).name
+  const suggestion = 'Mietvertrag-geschwärzt.pdf'
   test('takes the typed name and adds .pdf', () => {
     expect(exportFileName('Mietvertrag Müller', suggestion)).toBe('Mietvertrag Müller.pdf')
     expect(exportFileName('Akte.PDF', suggestion)).toBe('Akte.PDF')
@@ -68,6 +71,38 @@ describe('exportFileName', () => {
     expect(long.endsWith('.pdf')).toBe(true)
     const emoji = exportFileName('😀'.repeat(200), suggestion)
     expect(Array.from(emoji.slice(0, -4)).every(character => character === '😀')).toBe(true)
+  })
+})
+
+describe('checkExportName', () => {
+  const suggestion = 'Mietvertrag-bearbeitet.pdf'
+  test('a clean name needs no word: spaces at the ends and the added extension are expected', () => {
+    expect(checkExportName('  Akte  ', suggestion)).toEqual({ name: 'Akte.pdf', replaced: [], controls: false, suggested: null, shortened: false })
+  })
+  test('names each refused character once, in the order typed', () => {
+    const checked = checkExportName('Mietvertrag: Weber/Hoffmann <final>?', suggestion)
+    expect(checked.name).toBe('Mietvertrag- Weber-Hoffmann -final--.pdf')
+    expect(checked.replaced).toEqual([':', '/', '<', '>', '?'])
+    expect(checked.controls).toBe(false)
+  })
+  test('control characters are said as one kind, not as invisible characters', () => {
+    const checked = checkExportName('Zeile\neins\t:', suggestion)
+    expect(checked.replaced).toEqual([':'])
+    expect(checked.controls).toBe(true)
+  })
+  test('an empty field and a name with nothing usable fall back to the suggestion, and say which', () => {
+    expect(checkExportName('', suggestion)).toMatchObject({ name: suggestion, suggested: 'empty', replaced: [] })
+    expect(checkExportName('   ', suggestion)).toMatchObject({ suggested: 'empty' })
+    expect(checkExportName('.pdf', suggestion)).toMatchObject({ suggested: 'unusable' })
+    expect(checkExportName('?*', suggestion)).toMatchObject({ name: suggestion, suggested: 'unusable', replaced: [] })
+  })
+  test('a name longer than the limit says it was shortened', () => {
+    expect(checkExportName('a'.repeat(MAX_NAME_LENGTH), suggestion).shortened).toBe(true)
+    expect(checkExportName('a'.repeat(MAX_NAME_LENGTH - 4), suggestion).shortened).toBe(false)
+  })
+  test('checking the checked name again finds nothing to say', () => {
+    const once = checkExportName('Vertrag: final ', suggestion)
+    expect(checkExportName(once.name, suggestion)).toEqual({ name: once.name, replaced: [], controls: false, suggested: null, shortened: false })
   })
 })
 

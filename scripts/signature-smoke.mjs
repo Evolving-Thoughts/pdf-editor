@@ -181,6 +181,9 @@ try {
   await topBar(page).getByRole('button', SIGN_BUTTON).click()
   const drawnBox = await dialog.boundingBox()
   await dialog.getByRole('tab', { name: 'Tippen' }).click()
+  // T25.5: letters typed at machine speed right after the click all reach the name (no focus a frame later).
+  await page.keyboard.type('Lena', { delay: 0 })
+  assert.equal(await dialog.getByRole('textbox', { name: 'Name' }).inputValue(), 'Lena', 'No first letters lost after „Tippen“')
   // T24.7: a click on „Tippen“ goes on to the name, and the dialog keeps its height and place.
   await expectFocus(page, dialog.getByRole('textbox', { name: 'Name' }), 'A click on „Tippen“ goes to the name')
   const typedBox = await dialog.boundingBox()

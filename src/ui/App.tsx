@@ -37,7 +37,7 @@ import { EditorStore } from '../core/editorStore'
 import { DocumentSession } from '../core/documentSession'
 import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type StrokePoint, type Textbox } from '../core/model'
 import { documentComments } from '../core/comments'
-import { DEFAULT_TEXT_STYLE, pastedTextbox, type TextStyle } from '../core/textboxes'
+import { DEFAULT_TEXT_STYLE, pastedTextbox, type TextSizeSource, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel, TypedFoilPanel } from './FoilPanel'
 import { editHeights, foilItems, foilSummary, openDraftsNote, type FoilItem } from '../core/foil'
 import { FoilLift, isLifted } from '../core/foilLift'
@@ -203,6 +203,14 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // The next textbox takes over the settings last chosen in this document.
   const [textStyle, setTextStyle] = useState<TextStyle>(DEFAULT_TEXT_STYLE)
+  // Its size follows the text around it until a size is chosen by hand (T25.5).
+  const [textSizeSource, setTextSizeSource] = useState<TextSizeSource>('surrounding')
+  const takeTextStyle = useCallback((style: TextStyle, sizeChosen: boolean) => {
+    setTextStyle(style)
+    if (sizeChosen) setTextSizeSource('chosen')
+  }, [])
+  // Text ändern opened by its key starts on the page's first paragraph (T25.5).
+  const [sourceByKey, setSourceByKey] = useState(false)
   const phoneLayout = useSyncExternalStore(subscribePhoneLayout, isPhoneLayout)
   const [foilChoice, setFoilChoice] = useState<FoilPanelChoice>(() =>
     ({ open: initialFoilPanel(browserStorage(), window.innerWidth), phone: isPhoneLayout() }))
@@ -327,6 +335,7 @@ export default function App() {
     setSelectedId(null)
     setTool('select')
     setTextStyle(DEFAULT_TEXT_STYLE)
+    setTextSizeSource('surrounding')
     textboxClipboard.current = null
     setRedactionFill('black')
     setPendingPageChange(null)
@@ -597,7 +606,7 @@ export default function App() {
     }
     const page = visiblePageIndex()
     const otherView = sourceTextOpen || tableOpen
-    if (command === 'sourceText') { views.toggleSourceText(page); setSelectedId(null); setTool('select'); setPicker(null); return }
+    if (command === 'sourceText') { setSourceByKey(via === 'key'); views.toggleSourceText(page); setSelectedId(null); setTool('select'); setPicker(null); return }
     if (command === 'table') {
       if (tableOpen) views.closeMain()
       else { views.openTable(page); setSelectedId(null); setTool('select') }
@@ -1284,7 +1293,7 @@ export default function App() {
           marks={redactions} redactLock={textRedactLock} onRedact={addTextRedactions}/>}
         {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={setPendingPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
         {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} onZoom={setZoom} initialPage={views.viewedPage} onPage={onSourcePage} onClose={() => views.closeMain()} onHistory={setSourceHistory}
-          confirm={askConfirm} onDrafts={setSourceDrafts} onControls={onSourceControls} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} />}
+          confirm={askConfirm} onDrafts={setSourceDrafts} onControls={onSourceControls} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
         {pdf && tableOpen && documentPages && <TablePanel key={activeDraftId} pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
         {pageBusy && <p role="status" className="hint">Seitenansicht wird aktualisiert …</p>}
@@ -1355,7 +1364,8 @@ export default function App() {
               readySignature={tool === 'signature' ? readySignature : null}
               restingGhost={restingGhost?.index === index ? restingGhost.point : undefined}
               textStyle={textStyle}
-              onTextStyle={setTextStyle}
+              textSizeSource={textSizeSource}
+              onTextStyle={takeTextStyle}
               commentNumbers={commentNumbers}
               noteMargin={documentPages ? pageMargin(pageSize(documentPages[index]).width * zoom, centeredGutter(pagesWidth, pageSize(documentPages[index]).width * zoom)) : undefined}
               placeHint={placeHint}

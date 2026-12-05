@@ -13,7 +13,7 @@ export const clickExport = page => page.getByRole('button', { name: 'Exportieren
 export const EXPORT_TITLE = 'Änderungen ins PDF schreiben'
 export const exportDialog = page => page.getByRole('dialog', { name: EXPORT_TITLE, exact: true })
 export const DOWNLOAD = /herunterladen$/
-/** The suggested or typed export name (T24.2): „Mietvertrag-geschwaerzt.pdf“, „…-bearbeitet.pdf“. */
+/** The suggested or typed export name (T24.2): „Mietvertrag-geschwärzt.pdf“, „…-bearbeitet.pdf“. */
 export const exportName = page => exportDialog(page).getByRole('textbox', { name: 'Dateiname', exact: true })
 /** T22.6/T24.2: after the download the same dialog says „Fertig – gespeichert als ‹Datei›“, then how it differs from the original and where it went. */
 export const EXPORT_DONE = 'Fertig – gespeichert als '
@@ -175,7 +175,7 @@ export const pendingRedactions = async page => {
   const text = await state.count() ? await state.textContent() : ''
   return Number(/^(\d+) Bereich/.exec(text ?? '')?.[1] ?? 0)
 }
-const EXPORT_SIZE = { none: 'Nicht optimieren', lossless: 'Verlustfrei verkleinern', images: 'Bilder verkleinern' }
+const EXPORT_SIZE = { none: 'Nicht optimieren', lossless: 'Ohne Qualitätsverlust verkleinern', images: 'Bilder verkleinern' }
 /** A file size choice in the export dialog: 'none', 'lossless' or 'images'. */
 export const exportSizeOption = (page, kind) => page.getByRole('radio', { name: new RegExp(`^${EXPORT_SIZE[kind]}`) })
 

@@ -10,7 +10,7 @@ import { eraseStrokes, strokeToSvgPath } from '../core/drawing'
 import type { EditorStore } from '../core/editorStore'
 import { createId, isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type StrokePoint } from '../core/model'
 import { createComment } from '../core/comments'
-import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, type TextStyle } from '../core/textboxes'
+import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, newTextStyle, surroundingFontSize, type TextSizeSource, type TextStyle } from '../core/textboxes'
 import { CommentView } from './CommentView'
 import { CommentMargin } from './CommentMargin'
 import type { PageMargin } from '../core/pageMargin'
@@ -59,7 +59,9 @@ interface PageViewProps {
   eraserRadius?: number
   /** Settings for the next new textbox. */
   textStyle?: TextStyle
-  onTextStyle?: (style: TextStyle) => void
+  /** `surrounding`: a new textbox takes the size of the text it is set on or beside (T25.5). */
+  textSizeSource?: TextSizeSource
+  onTextStyle?: (style: TextStyle, sizeChosen: boolean) => void
   /** Reading-order numbers of the document's comments. */
   commentNumbers?: ReadonlyMap<string, number>
   /** The column right of the page for the notes of its comments (T25.3). */
@@ -106,7 +108,7 @@ export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selectedId, onSelect,
   shapeStyle, markerStyle, onImageDrop, onPlaceStamp, onPlaceSignature, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
-  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers, noteMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
+  textStyle = DEFAULT_TEXT_STYLE, textSizeSource = 'surrounding', onTextStyle, commentNumbers, noteMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -130,7 +132,8 @@ export function PageView({
   const glyphs = snapText?.pdf === pdf && snapText.pageIndex === pageIndex ? snapText.glyphs : null
   // A selected textbox keeps its handles off the text around it (T25.4).
   const textboxSelected = !!selectedId && overlays.some(overlay => overlay.id === selectedId && overlay.pageId === pageId && isTextbox(overlay))
-  const needsText = tool === 'redact' || textboxSelected
+  // The text tool reads it too: a new textbox takes the size of the text around it.
+  const needsText = tool === 'redact' || tool === 'text' || textboxSelected
   useEffect(() => {
     if (!needsText || !loadText) return
     let cancelled = false
@@ -287,7 +290,8 @@ export function PageView({
       onSelect(comment.id)
       return
     }
-    const box = tool === 'symbol' ? createSymbolBox(pageId, point, symbol) : createTextbox(pageId, point, textStyle)
+    const box = tool === 'symbol' ? createSymbolBox(pageId, point, symbol)
+      : createTextbox(pageId, point, newTextStyle(textStyle, textSizeSource, glyphs && surroundingFontSize(glyphs, { x: point.x, y: cssY / zoom })))
     store.dispatch(addOverlay(box))
     onSelect(box.id)
   }

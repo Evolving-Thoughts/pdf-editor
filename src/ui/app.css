@@ -2259,6 +2259,9 @@
 .export-name label { color: var(--ink2); font-size: var(--text-sm); font-weight: 600; }
 .export-dialog .export-name input { margin-top: 6px; min-height: 44px; }
 .export-name small { display: block; margin-top: 4px; color: var(--mut); font-size: var(--text-xs); line-height: 1.5; }
+/* What the clean-up changed: said once, in ink, under the note; empty it takes no room but stays a live region. */
+.export-name .export-name-fix { color: var(--ink2); text-wrap: pretty; }
+.export-name .export-name-fix:empty { margin: 0; }
 /* Desktop: the actions stay in one row, the main one last; phones stack them (main on top). */
 @media (min-width: 641px) { .export-dialog .password-actions { flex-wrap: nowrap; } }
 @media (pointer: coarse), (max-width: 640px) {

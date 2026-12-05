@@ -101,7 +101,7 @@ try{
   const rebuild=await p.evaluate(()=>{clearInterval(window.__rebuildTimer);return window.__rebuild});assert.deepEqual(rebuild,{pale:true,empty:false},'The old page stays pale while it is rebuilt, never an empty area')
   await p.waitForFunction(()=>document.querySelectorAll('.comment-pin').length===1);assert.match(await p.locator('.comment-pin').getAttribute('aria-label'),/BLEIBT-NOTIZ/)
   const event=p.waitForEvent('download');await btn('Exportieren').click();const summary=p.locator('.export-summary');await summary.waitFor()
-  assert.equal(await summary.innerText(),'Im Export: 1 Seite geschwärzt · 1 Ergänzung ist Teil des Seitenbilds · 1 Kommentar')
+  assert.equal(await summary.innerText(),'Im Export: 1 Seite geschwärzt · 1 Ergänzung fest in die Seite übernommen · 1 Kommentar')
   await confirmDefaultExport(p);await (await event).saveAs(join(out,'notes.pdf'))
   const exportedNotes=await PDFDocument.load(readFileSync(join(out,'notes.pdf'))),annots=exportedNotes.getPage(0).node.Annots()?.asArray().map(ref=>exportedNotes.context.lookup(ref))??[]
   const texts=annots.filter(a=>a.get(PDFName.of('Subtype'))?.toString()==='/Text').map(a=>a.lookup(PDFName.of('Contents')).decodeText())
@@ -133,8 +133,8 @@ try{
   const ibanEvent=p.waitForEvent('download');await btn('Exportieren').click();const check=p.locator('.export-check');await check.locator('.export-redaction-checked').waitFor()
   const checkText=await check.innerText();assert.ok(!checkText.includes('keine Probleme'),'After redacting the check never says „keine Probleme gefunden“');assert.match(checkText,/Kein Schwärzungsbereich hat erkannten Text angeschnitten oder endet mitten in einem Wort\. Nicht prüfen lässt sich Text in Bildern/)
   // T24.2: the export says it is redacted, and the finished state names the difference to the original.
-  assert.equal(await exportName(p).inputValue(),'iban-geschwaerzt.pdf');await confirmExportRisks(p);await exportDialog(p).getByRole('button',{name:DOWNLOAD}).click()
-  const ibanDownload=await ibanEvent;assert.equal(ibanDownload.suggestedFilename(),'iban-geschwaerzt.pdf');const ibanDone=exportDone(p,'iban-geschwaerzt.pdf');await ibanDone.waitFor()
+  assert.equal(await exportName(p).inputValue(),'iban-geschwärzt.pdf');await confirmExportRisks(p);await exportDialog(p).getByRole('button',{name:DOWNLOAD}).click()
+  const ibanDownload=await ibanEvent;assert.equal(ibanDownload.suggestedFilename(),'iban-geschwärzt.pdf');const ibanDone=exportDone(p,'iban-geschwärzt.pdf');await ibanDone.waitFor()
   assert.match(await ibanDone.innerText(),/Das Original „iban\.pdf“ bleibt unverändert und enthält die geschwärzten Inhalte noch\./);await finishExport(p);await ibanDownload.saveAs(join(out,'iban.pdf'))
   const ibanText=(await parsed(new Uint8Array(readFileSync(join(out,'iban.pdf')))))[0].text;assert.ok(!ibanText.includes('5001')&&!ibanText.includes('IBAN'),'The line is gone from the export');assert.equal(ibanText,'','The rebuilt page carries no text')
   // Applied while still cut: the export check names it and asks before exporting.

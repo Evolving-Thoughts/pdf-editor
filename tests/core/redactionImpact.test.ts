@@ -105,8 +105,8 @@ test('three kinds read as a list', () => {
 test('the export names redacted pages and what was burned into them', () => {
   expect(redactedPagesSummary([sheet('p0')])).toBe('')
   expect(redactedPagesSummary([sheet('p0', { redacted: true })])).toBe('1 Seite geschwärzt')
-  expect(redactedPagesSummary([sheet('p0', { redacted: true, burned: 1 }), sheet('p1')])).toBe('1 Seite geschwärzt · 1 Ergänzung ist Teil des Seitenbilds')
-  expect(redactedPagesSummary([sheet('p0', { redacted: true, burned: 2 }), sheet('p1', { redacted: true, burned: 1 })])).toBe('2 Seiten geschwärzt · 3 Ergänzungen sind Teil des Seitenbilds')
+  expect(redactedPagesSummary([sheet('p0', { redacted: true, burned: 1 }), sheet('p1')])).toBe('1 Seite geschwärzt · 1 Ergänzung fest in die Seite übernommen')
+  expect(redactedPagesSummary([sheet('p0', { redacted: true, burned: 2 }), sheet('p1', { redacted: true, burned: 1 })])).toBe('2 Seiten geschwärzt · 3 Ergänzungen fest in die Seite übernommen')
 })
 
 test('dropped comments are named by the number their pin shows and the start of their note', () => {

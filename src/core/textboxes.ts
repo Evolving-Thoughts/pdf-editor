@@ -1,11 +1,41 @@
 // Textbox rules shared by the views: creation style, rotation and copy/paste. Framework-free.
 import type { Bounds } from './images/geometry'
 import { createId, type OverlayFont, type StrokePoint, type Textbox } from './model'
+import type { GlyphBox } from './textCover'
 
 /** The settings a new textbox takes over from the last one edited in the same document. */
 export type TextStyle = Pick<Textbox, 'font' | 'fontSize' | 'bold' | 'italic' | 'underline'>
 
 export const DEFAULT_TEXT_STYLE: TextStyle = { font: 'helvetica', fontSize: 14, bold: false, italic: false, underline: false }
+
+/** Where a new textbox's size comes from: the text around it, until a size is chosen by hand in this document. */
+export type TextSizeSource = 'surrounding' | 'chosen'
+
+/** Fine print is raised to a readable size; above `max` the text is a headline, not what one fills in. Reach in line heights. */
+export const SURROUNDING_SIZE = { min: 6, max: 36, above: 1.5, beside: 20 } as const
+
+/**
+ * The font size of the text a click lands on or beside, in half points (origin at the top): a line at the click's
+ * height first, however far to the side, e.g. the label before a blank; else the nearest line just above or below.
+ * Null far from text, for glyphs without a known size, and for headline sizes.
+ */
+export function surroundingFontSize(glyphs: readonly GlyphBox[], point: { x: number; y: number }): number | null {
+  let best: { dy: number; dx: number; size: number } | null = null
+  for (const glyph of glyphs) {
+    if (!glyph.size) continue
+    const height = glyph.bottom - glyph.top
+    const dx = Math.max(glyph.left - point.x, 0, point.x - glyph.right), dy = Math.max(glyph.top - point.y, 0, point.y - glyph.bottom)
+    if (dy > height * SURROUNDING_SIZE.above || dx > height * SURROUNDING_SIZE.beside) continue
+    if (!best || dy < best.dy || (dy === best.dy && dx < best.dx)) best = { dy, dx, size: glyph.size }
+  }
+  if (!best || best.size > SURROUNDING_SIZE.max) return null
+  return Math.max(SURROUNDING_SIZE.min, Math.round(best.size * 2) / 2)
+}
+
+/** The style a new textbox starts with: the last one's, with the surrounding size unless a size was chosen by hand. */
+export function newTextStyle(style: TextStyle, source: TextSizeSource, surrounding: number | null): TextStyle {
+  return source === 'surrounding' && surrounding !== null ? { ...style, fontSize: surrounding } : style
+}
 
 /** Symbol boxes use their own font and do not change the text style. */
 export function textStyleOf(box: Textbox): TextStyle | null {

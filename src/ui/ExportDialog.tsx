@@ -2,7 +2,7 @@ import { Fragment, useEffect, useReducer, useRef, useState } from 'react'
 import { COMPRESSION_PRESETS, type CompressionPreset } from '../core/pdf/compressPdf'
 import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
 import { exportStep, START, working, type PreparedExport } from '../core/exportFlow'
-import { exportFileName, suggestExportName, type ExportChange } from '../core/exportName'
+import { checkExportName, MAX_NAME_LENGTH, suggestExportName, type CheckedName, type ExportChange } from '../core/exportName'
 import { Icon } from './Icon'
 import { redactionCheckLines, type RedactionCheck } from '../core/redactionImpact'
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport, type TextIssue } from '../core/pdf/preflight'
@@ -18,6 +18,22 @@ const NAME_NOTE: Record<ExportChange, string> = {
   edited: 'Der Name unterscheidet die Fassung vom Original.',
   unchanged: 'Ohne Bearbeitungen behält die Datei den Namen des Originals.',
 }
+/** What became of the typed name, in whole sentences; empty when nothing worth saying changed. */
+function nameNotice(checked: CheckedName | null): string {
+  if (!checked) return ''
+  if (checked.suggested === 'empty') return 'Das Feld war leer, deshalb steht wieder der Vorschlag darin.'
+  if (checked.suggested === 'unusable') return 'Vom Namen blieb nichts Brauchbares übrig, deshalb steht wieder der Vorschlag darin.'
+  const quoted = checked.replaced.map(character => `„${character}“`)
+  const listed = quoted.length > 1 ? `${quoted.slice(0, -1).join(', ')} und ${quoted[quoted.length - 1]}` : quoted[0]
+  return [
+    quoted.length === 1 ? `${listed} ist in Dateinamen nicht erlaubt und wurde durch „-“ ersetzt.`
+      : quoted.length ? `${listed} sind in Dateinamen nicht erlaubt und wurden durch „-“ ersetzt.` : '',
+    checked.controls ? 'Zeilenumbrüche und Tabulatoren wurden durch „-“ ersetzt.' : '',
+    checked.shortened ? `Der Name war zu lang und wurde auf ${MAX_NAME_LENGTH} Zeichen gekürzt.` : '',
+  ].filter(Boolean).join(' ')
+}
+/** Phones keep the keyboard closed until a field is chosen; with a keyboard the dialog starts at its first field. */
+const TOUCH_LAYOUT = '(pointer: coarse), (max-width: 640px)'
 /** What the finished export is, next to the original that stays as it was. */
 function difference(change: ExportChange, original: string) {
   if (change === 'redacted') return `Das Original „${original}“ bleibt unverändert und enthält die geschwärzten Inhalte noch. Gib nur die neue Datei weiter.`
@@ -80,6 +96,15 @@ export function ExportDialog({
   // Plain text: the suggestion cannot change while the modal dialog is open.
   const suggestion = suggestExportName(originalName, change)
   const [nameInput, setNameInput] = useState(suggestion)
+  // What the last clean-up changed, said under the field until the name is typed again.
+  const [nameChecked, setNameChecked] = useState<CheckedName | null>(null)
+  const settleName = (input: string) => {
+    const checked = checkExportName(input, suggestion)
+    setNameInput(checked.name)
+    setNameChecked(checked)
+    return checked.name
+  }
+  const notice = nameNotice(nameChecked)
   const [password, setPassword] = useState(''),
     [confirmation, setConfirmation] = useState('')
   // One explicit state for the work (exportFlow.ts); the check below runs beside it.
@@ -105,10 +130,14 @@ export function ExportDialog({
   useEffect(() => {
     const element = dialog.current
     element?.showModal()
-    // The first choice, as before the name field came first: no keyboard pops up on phones.
-    element?.querySelector<HTMLElement>('input[name="export-size"]')?.focus()
-    // A narrow field shows the end of the name: what changed („-geschwaerzt.pdf“), not the known start.
-    if (nameRef.current) nameRef.current.scrollLeft = nameRef.current.scrollWidth
+    // With a keyboard the name and the check come first, in reading order; on phones the first size choice, so no keyboard pops up.
+    const name = nameRef.current
+    if (name && !window.matchMedia(TOUCH_LAYOUT).matches) {
+      name.focus()
+      name.setSelectionRange(name.value.length, name.value.length)
+    } else element?.querySelector<HTMLElement>('input[name="export-size"]')?.focus()
+    // A narrow field shows the end of the name: what changed („-geschwärzt.pdf“), not the known start.
+    if (name) name.scrollLeft = name.scrollWidth
     return () => {
       operation.current?.abort()
       element?.close()
@@ -152,8 +181,7 @@ export function ExportDialog({
     if (refused) { send({ type: 'refuse', problem: refused }); return }
     if (operation.current) return
     send({ type: 'prepare' })
-    const name = exportFileName(nameInput, suggestion)
-    setNameInput(name)
+    const name = settleName(nameInput)
     void run(async (signal) => {
       const result: PreparedExport = { name, ...await onPrepare(
         withoutCompression || sizeMode === 'none' ? { mode: 'none' } : sizeMode === 'structure' ? { mode: 'structure' } : { mode: 'images', preset },
@@ -164,7 +192,7 @@ export function ExportDialog({
             type: 'progress',
             share: stage.stage === 'images' && stage.total ? stage.done / stage.total : null,
             progress: stage.stage === 'images' ? `Bilder verkleinern: ${stage.done} / ${stage.total}`
-              : stage.stage === 'structure' ? 'Datei wird verlustfrei verkleinert …' : 'PDF wird vorbereitet …',
+              : stage.stage === 'structure' ? 'Datei wird aufgeräumt …' : 'PDF wird vorbereitet …',
           })
         },
       ) }
@@ -196,7 +224,7 @@ export function ExportDialog({
   const stats = prepared?.compression
   const saved = prepared && output ? prepared.original.length - output.length : 0
   const outcomeNote = saved > 0
-    ? `${Math.round((saved / prepared!.original.length) * 100)} % kleiner · ${prepared?.optimization ? 'Verlustfrei' : COMPRESSION_PRESETS[preset].label}`
+    ? `${Math.round((saved / prepared!.original.length) * 100)} % kleiner · ${prepared?.optimization ? 'ohne Qualitätsverlust' : COMPRESSION_PRESETS[preset].label}`
     : prepared?.optimization?.outcome === 'not-verified'
       ? 'Die Optimierung ließ sich nicht sicher bestätigen. Die unveränderte Ausgabe wird verwendet.'
       : 'Keine Ersparnis. Die unveränderte Ausgabe wird verwendet.'
@@ -251,11 +279,12 @@ export function ExportDialog({
               disabled={busy}
               autoComplete="off"
               spellCheck={false}
-              aria-describedby="export-name-note"
-              onChange={event => setNameInput(event.target.value)}
-              onBlur={() => setNameInput(current => exportFileName(current, suggestion))}
+              aria-describedby="export-name-note export-name-fix"
+              onChange={event => { setNameInput(event.target.value); setNameChecked(null) }}
+              onBlur={() => settleName(nameInput)}
             />
             <small id="export-name-note">{NAME_NOTE[change]}</small>
+            <small id="export-name-fix" className="export-name-fix" aria-live="polite">{notice}</small>
           </div>
         )}
         {!prepared && (
@@ -290,10 +319,10 @@ export function ExportDialog({
               </label>
             </div>}
             {report && redactionLines?.cut && <div className="export-cut">
-              <p><strong>{redactionLines.cut}</strong> Reste von Wörtern oder Zeilen können im Export lesbar sein.</p>
+              <p><strong>{redactionLines.cut}</strong> Reste davon können lesbar bleiben.</p>
               {onRepairRedaction
                 ? <button type="button" className="export-repair" disabled={busy} onClick={onRepairRedaction}>Schwärzen rückgängig machen und Text ganz abdecken</button>
-                : <p>Mit Rückgängig kommst du zurück zum Stand vor dem Schwärzen, dort „Wort ganz abdecken“.</p>}
+                : <p>Rückgängig führt zurück vor das Schwärzen, dort „Wort ganz abdecken“.</p>}
               <label className="export-confirm">
                 <input type="checkbox" disabled={busy} checked={cutConfirmed} onChange={event => setCutConfirmed(event.target.checked)} />
                 <span>Trotzdem so exportieren</span>
@@ -321,7 +350,7 @@ export function ExportDialog({
               <p id="export-size-label">Dateigröße</p>
               {([
                 ['none', 'Nicht optimieren', 'Die Datei wird so geschrieben, wie sie ist.'],
-                ['structure', 'Verlustfrei verkleinern', 'Räumt den inneren Aufbau der Datei auf. Text, Bilder und Grafiken bleiben genau gleich. Keine Einsparung garantiert, das hängt vom PDF ab.'],
+                ['structure', 'Ohne Qualitätsverlust verkleinern', 'Räumt die Datei innen auf. Text, Bilder und Grafiken bleiben genau gleich. Wie viel das spart, hängt vom PDF ab, manchmal nichts.'],
                 ['images', 'Bilder verkleinern', 'Kleinere Datei, Bilder können unschärfer werden. Betrifft vor allem eingescannte und geschwärzte Seiten, die als Bild gespeichert sind.'],
               ] as const).map(([value, title, detail]) => (
                 <label key={value} className="export-toggle export-option">

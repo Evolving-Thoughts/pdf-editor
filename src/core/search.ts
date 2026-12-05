@@ -9,6 +9,8 @@ export interface SearchFragment {
   breakAfter?: boolean
   clips?: SearchPoint[][]
   advances?: number[]
+  /** Font size in page points, where the PDF says it. */
+  size?: number
 }
 export interface SearchGroup {
   pageIndex: number

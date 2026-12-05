@@ -1,4 +1,4 @@
-import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { SourceRun } from '../core/sourceText/sourceTypes'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
@@ -35,11 +35,21 @@ interface Props {
   tagless?: ReadonlySet<string>
   /** Left edge of that column in pixels from the page's left edge: the labels on hover stand there instead of over the text. */
   column?: number
+  /** Opened by its key: the first paragraph of the page takes the focus once it is there (`onFocused` says so). */
+  focusFirst?: boolean
+  onFocused?: () => void
 }
 
-export function SourceTextSelection({ runs, size, fragments, selection, onSelect, onReject, blocks, fresh = true, editing, drafted, locked, onBlock, lockTagsInMargin = false, tagless, column }: Props) {
+export function SourceTextSelection({ runs, size, fragments, selection, onSelect, onReject, blocks, fresh = true, editing, drafted, locked, onBlock, lockTagsInMargin = false, tagless, column, focusFirst = false, onFocused }: Props) {
   const lastUp = useRef<{ x: number; y: number } | undefined>(undefined)
   const mask = useId().replace(/:/g, ''), dragged = useRef(false), layer = useRef<HTMLDivElement>(null), downAt = useRef<{ x: number; y: number } | undefined>(undefined)
+  useEffect(() => {
+    if (!focusFirst || !fresh) return
+    const first = layer.current?.querySelector<HTMLElement>('.source-run-hit[tabindex="0"]')
+    if (!first) return
+    first.focus()
+    onFocused?.()
+  }, [focusFirst, fresh, runs, onFocused])
   const transform = size.sourceTransform
   const horizontal = Math.abs(transform[0] - 1) < 1e-8 && Math.abs(transform[1]) < 1e-8 && Math.abs(transform[2]) < 1e-8 && Math.abs(transform[3] + 1) < 1e-8
   const position = (run: SourceRun) => ({ x: run.x + transform[4], y: -run.baseline + transform[5] })
