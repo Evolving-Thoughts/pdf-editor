@@ -68,12 +68,63 @@ Wie T22: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 
 ### T23.8 Abschluss
 - Erneute `/impeccable critique`, Vergleich mit 30/40; `DESIGN.md` nachziehen; offene Punkte hier nachtragen.
+- Umgesetzt (T23.8): Critique `.impeccable/critique/2026-12-05T02-14-32Z__src-ui-app-tsx.md` (29/40, zwei P1) mit zwei isolierten Prüfungen (A: Design-Review live, 1440/1280/768/390 hell und dunkel; B: Detektor `impeccable detect` – 55 Funde, alle bewusst oder Fehlalarm – plus Overlay in 8 Browser-Kontexten und Messungen). `DESIGN.md` nachgezogen: Icons `chevron-left`/`chevron-right`, veralteter Satz „feste Strichbreite“ entfernt, Schriften im Seiteninhalt und Inhaltsfarben benannt (erklärt die verbliebenen Detektor-Funde), Obergrenze des Absatz-Zooms auf dem Handy. Kein Code geändert.
 
 ## Nicht in T23
 
 - Mehrfachauswahl auf der Seite (eigene Funktion, nicht als Vorschlag in der Critique ausgeführt).
 - Allgemeine Hilfe über Kürzel-Übersicht und „Mehr dazu“ hinaus.
 
+## Ergebnis
+
+Critique nach T23.1–T23.7 (Stand 67218d4): **29/40** (vorher 30/40), Good am unteren Rand, P0 0, P1 2.
+
+| # | Heuristik | Alt | Neu | Wichtigstes Problem neu |
+|---|---|---|---|---|
+| 1 | Systemstatus | 3 | 3 | Panel sagt beim Tippen „Textfeld ohne Text“, obwohl Text sichtbar ist |
+| 2 | Reale Welt | 3 | 3 | „Zuschnittgrenze“, „keine OCR“, „ins Seitenbild eingebrannt“ |
+| 3 | Kontrolle/Freiheit | 3 | 3 | Ablehnungskarte bietet nur „Textfeld darüberlegen“, nicht den Weg zur Ursache |
+| 4 | Konsistenz | 3 | 3 | Zwei gefüllte Türkis-Knöpfe im Zustand „Folie abheben“ |
+| 5 | Fehlervermeidung | 3 | **2** | Angeschnittene Schwärzung bleibt lesbar, Prüfung meldet „keine Probleme“; Export heißt wie das Original |
+| 6 | Wiedererkennen | 3 | 3 | Seitenleiste zeigt Zahl und Schloss, nicht die Stelle |
+| 7 | Effizienz | 3 | 3 | Keine Sammelaktionen, kein Einrasten beim Schwärzen |
+| 8 | Minimalismus | 3 | 3 | Gedockte Formleiste 233–333 px |
+| 9 | Fehlerbehebung | 3 | 3 | Fehler beim Öffnen fasst drei Ursachen zusammen |
+| 10 | Hilfe | 3 | 3 | Keine allgemeine Hilfe |
+
+**Kurzfazit:** T23 hat alle fünf Findings der Runde 30/40 erledigt oder weitgehend erledigt (Schwärzen erhält Kommentare und sagt vorher, was passiert; „Text ändern“ sperrt nur Absätze und zeigt die Grenze vorher; „Text ändern“ auf dem Handy bedienbar; Kommentar-Vorschau verdeckt nichts mehr; Touch-Ziele, Fokus-Reihenfolge und Leisten), dazu fast alle Minor Observations; der Detektor sinkt von 79 auf 55 Funde, alle bewusst oder Fehlalarm, kein UI-Text unter 12 px, kein Überlauf. Der Score sinkt trotzdem um einen Punkt, weil diese Runde zwei ältere, von T23 unberührte Lücken in der Fehlervermeidung gefunden hat – beide beim Weitergeben eines geschwärzten Dokuments. Das ist ehrlich bewertet, kein Rückschritt durch T23; keine Heuristik erreicht 4.
+
 ## Offene Punkte
 
-(werden in T23.8 nachgetragen)
+### Entscheidungen beim Nutzer (aus der Critique)
+1. **[P1] Angeschnittene Schwärzung:** Ein Rahmen, der eine Zeile nur halb trifft, lässt den Rest nach dem Schwärzen lesbar; der Export-Dialog sagt danach „Geprüft: keine Probleme gefunden“. Einrasten an Textzeilen (Freihand mit Alt) und eine Warnung im Bestätigungsdialog wären eine neue Funktion; mindestens die Prüfmeldung nach dem Schwärzen ehrlicher formulieren. (`/impeccable harden`)
+2. **[P1] Export-Dateiname = Name des Originals**, auch nach dem Schwärzen (`useExportFlow.ts`, `draft.name`). Vorschlag „…-geschwaerzt.pdf“ / „…-bearbeitet.pdf“, im Dialog editierbar. (`/impeccable clarify`)
+3. **[P2] Gesperrter Absatz:** Weg zur Ursache („Kommentar #2 zeigen/verschieben“) als erster Ausweg vor „Textfeld darüberlegen“; Schwärzen-Dialog nennt, welcher Kommentar entfällt. (`/impeccable clarify`)
+4. **[P2] Formleiste auf eine Zeile verdichten** (Swatch-Popover) und schon beim Wählen des Werkzeugs andocken: heute gedockt 333 px bei 768 mit Panel und 390, 233 px bei 1280; die Seite springt nach dem Zeichnen um 225–325 px. (`/impeccable distill`, `layout`)
+5. **„Signieren“ als Handy-Kurzname** kann an digitale Signatur denken lassen (die App sagt an anderer Stelle „Dieses PDF ist digital signiert“). Auf Wunsch des Nutzers so umgesetzt, nicht geändert.
+
+### Neue Findings (Critique 2026-12-05)
+- **[P2] „Text ändern“ auf dem Handy:** kurze Absätze (Überschrift) werden bis über 200 % gezoomt (Obergrenze 300 %) und laufen beim Tippen rechts aus dem Bild; nach dem Verlassen bleibt ein horizontaler Versatz; das Fähnchen „Offen · …“ verdeckt bei 62 % den nächsten Absatz; „Zuschnittgrenze“ im Sheet. (`/impeccable adapt`)
+- **[P3] Panel-Eintrag beim Tippen** „Textfeld ohne Text“ / „Kommentar ohne Text“, bis das Feld übernommen ist.
+- **[P3] Zwei gefüllte Türkis-Knöpfe** im Zustand „Folie abheben“ („Exportieren“ und „Folie wieder auflegen“, One Foil Rule).
+- **[P3] Fehler beim Öffnen** fasst drei Ursachen zusammen und sagt auf der Startseite „Der bisherige Stand bleibt geöffnet“, obwohl nichts offen ist (`App.tsx:341`).
+- **[P3] Touch-Ziele unter 44 px:** Startseite „Mehr dazu“ (28 px), Export „Was wurde geprüft?“ (min. 32 px).
+- **[P3] Kleinkram:** „Automatisch gespeichert“ direkt nach dem Öffnen; leere Suche nur „0 / 0“; Unterschrift Tab „Tippen“ fokussiert das Namensfeld nicht, Dialoghöhe springt; im dunklen Schema wenig Kontrast bei Tinte „Dunkelblau“ und den Strichproben auf dunklem Grund; Bei 768 mit Panel (77 %) erscheinen Kommentar-Vorschauen nie (Schwelle 80 %); Kommentartexte im Panel abgeschnitten; Statuszeile auf dem Handy zweizeilig (≈ 60 px); „Tastenkürzel …“ im Handy-Datei-Sheet; straggler „Bildes.“ in der Schwärzen-Folgenliste (390); Fähnchen und Sperr-Etikett verdecken am Desktop Text des Nachbarabsatzes; Zuletzt-Werkzeug-Platz in „Text ändern“ sichtbar; Export-Dialog am Desktop „Abbrechen“ über dem Download-Knopf.
+- **Zu prüfen:** Tab-Stopp der Seitenleiste blieb im Messlauf auf „Seite 3“, obwohl Seite 1 im Bild war (auch „Text ändern“ startete dort auf 3/3); Kopf „Passt nicht · 3 → 7 Zeilen“ neben „Der Text ist 3 Zeilen zu lang“ wirkt widersprüchlich.
+
+### Reste aus T23.1–T23.7 (geprüft, weiter offen)
+- **Formleiste bei 768 mit Panel ≈ 330 px** (gemessen 333 px, Arbeitsbereich nur eine Spalte) – siehe Entscheidung 4.
+- **Überlauf in „Text ändern“:** der Teil des nächsten Absatzes außerhalb der Absatzbreite liegt außerhalb der Abdeckung und bleibt voll sichtbar (innen jetzt blass, 60 %).
+- **Strichwahl der Unterschrift** („Fein“/„Kräftig“) wird nicht gemerkt, jede Fläche startet mit „Fein“ (bewusst: keine neue Speicherung).
+- **Zoom beim Öffnen eines Absatzes auf dem Handy** ist ein Sprung ohne Animation (neue Seite rendert, dann Position).
+- **Handy-Seitenwechsel ‹ 2/3 ›** zeigt nicht, auf welchen Seiten offene Änderungen liegen (Seitenleiste am Desktop hat die Marke „offen“, das Folien-Sheet listet sie).
+- **Fokusverlust beim Überschreiten von 640 px:** Wer genau dann auf einem Handy-Tab oder dem Handy-„Exportieren“ steht, verliert den Fokus (Neuaufbau an anderer Stelle im DOM).
+- **Sehr lange Dateinamen bei 1280:** in der Mitte gekürzt, aber nur 3–6 Anfangszeichen sichtbar („Mie…endgueltig.pdf“); bei langem letztem Wort bleibt nur ein Bruchstück („…hrieben.pdf“). Voller Name in Tooltip und Accessible Name.
+- **Kommentar-Notizfläche beim Schwärzen (Annahme T23.1):** Ein Kommentar entfällt, wenn sein Pin oder die Notiz in größter Ausdehnung bei 100 % (200 × 24 pt neben dem Pin) einen Bereich berührt – konservativ, auch ein kurzer Text zählt mit voller Breite. Bestätigung durch den Nutzer steht aus. („Text ändern“ sperrt dagegen nur über den Pin, T23.2.)
+- **Canvas-Flackern nach dem Schwärzen:** in den Ticket-Notizen genannt; in dieser Runde nicht gezielt geprüft (der Neuaufbau zeigte blasse Seiten, keine leere Fläche).
+- **„Text ändern“, Kleinigkeiten aus T23.2:** Die Meldung bei einer geänderten Zeile, die zu nah an eine Ergänzung rückt, nennt weiter allgemein „benachbarten Text, Bild, Link oder Grafik“ (selten); die Breite eines Textfelds für die Absatz-Sperre ist geschätzt (großzügig).
+- **Lint:** eine alte Warnung in `useMovableBar` (seit T21).
+
+### Nicht in T23 (unverändert)
+- Mehrfachauswahl auf der Seite.
+- Allgemeine Hilfe über Kürzel-Übersicht, „Mehr dazu“, „Warum?“ und „Was passiert genau?“ hinaus.
