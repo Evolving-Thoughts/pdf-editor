@@ -1,0 +1,75 @@
+# T24 – Findings der Critique 29/40 umsetzen
+
+Grundlage: `.impeccable/critique/2026-12-05T02-14-32Z__src-ui-app-tsx.md` (29/40, zwei P1, drei P2, Persona Red Flags, Minor Observations), Direction-Contract `.impeccable/surfaces/src-ui-app-tsx.md`, `DESIGN.md`, `docs/t23-critique-fixes.md` (offene Punkte). Auftrag des Nutzers (2026-12-05): „Ja alles was vorgeschlagen ist umsetzen“ – alle Vorschläge der Critique, ausdrücklich auch das Einrasten der Schwärzung an Textzeilen.
+
+## Entscheidungen (2026-12-05)
+
+- **Schwärzen rastet an Textzeilen ein.** Ein Rahmen, der Text berührt, wächst beim Ziehen auf die ganzen Zeilen, die er trifft: senkrecht auf die volle Zeilenhöhe (Ober- bis Unterkante der Glyphen), waagerecht so weit, dass keine Glyphe angeschnitten ist. Mit gedrückter Alt-Taste zieht man frei. Beim Vormerken ist klar zu sehen, was bedeckt ist.
+- **Angeschnittener Text wird gemeldet.** Bleibt ein Bereich, der Glyphen nur teilweise bedeckt (Alt, verschobene oder ältere Vormerkung), warnt der Bestätigungsdialog („1 Bereich schneidet Text an“) und bietet „Zeile ganz abdecken“. Die Export-Prüfung meldet angeschnittene Glyphen und sagt nach einem Schwärzen nie „keine Probleme gefunden“.
+- **Export-Dateiname:** Vorschlag „<Name>-geschwaerzt.pdf“ nach einem Schwärzen, sonst „<Name>-bearbeitet.pdf“ bei Änderungen; im Dialog änderbar. Der Fertig-Zustand nennt den Unterschied zum Original.
+- **Formleiste:** einzeilig wie die Zeichenleiste (Füllung, Kontur, Stärke als Swatch-Popover, Winkel unter „Mehr“) und schon beim Wählen des Werkzeugs gedockt.
+- **Gesperrter Absatz:** erster Ausweg führt zur Ursache („Kommentar #2 zeigen“ bzw. „Kommentar neben den Absatz schieben“), „Textfeld darüberlegen“ wird der zweite. Der Schwärzen-Dialog nennt Nummer und Anfang des entfallenden Kommentars.
+- **Mehrfachauswahl und allgemeine Hilfe** bleiben außerhalb (nicht als Vorschlag in der Critique).
+
+## Grenzen
+
+Wie T23: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (ADR-002) und rückgängig zu machen (das endgültige Schwärzen bleibt bewusst endgültig); keine neue Speicherung außer Bedienkomfort pro Gerät; Accessible Names nur zusammen mit den Smoke-Tests ändern; Tastatur, Screenreader und Handy bis 390 px bleiben Pflicht; neue asynchrone oder gespeicherte Zustände bekommen vorher einen ausdrücklichen Typ (Skill `implicit-state-machines`); Kernlogik testgetrieben. Pro Ticket: `npm test`, `npm run lint`, `npm run build`, `npm run qa:ci` grün, Screenshots 1440/1280/768/390 hell und dunkel unter `qa-artifacts/t24/`, ein Commit.
+
+## Tickets
+
+### T24.1 [P1] Schwärzung rastet an Textzeilen ein, angeschnittener Text wird gemeldet (`/impeccable harden`)
+- Kern, Tests zuerst: Aus den Textzeilen einer Seite (Glyphen-Boxen) zu einem Rechteck berechnen, welche Glyphen es ganz, teilweise oder gar nicht bedeckt, und das eingerastete Rechteck (ganze getroffene Zeilen, keine angeschnittene Glyphe). Ein Test belegt, dass eine halb getroffene Zeile erkannt wird (Muster der Critique: untere Hälfte einer IBAN).
+- Ziehen eines Schwärzungsrahmens rastet ein, Alt zieht frei; Vorschau beim Ziehen zeigt die eingerastete Fläche. Auch „Alle Treffer schwärzen“ und Suchtreffer erzeugen nur ganze Glyphen.
+- Vorgemerkte Bereiche zeigen klar, was bedeckt ist (deckendere Fläche bzw. bedeckte Zeilen hervorgehoben); für Screenreader beschreibt jeder Bereich, ob er Text ganz oder angeschnitten bedeckt.
+- Bestätigungsdialog: „1 Bereich schneidet Text an“ mit „Zeile ganz abdecken“ (ein Befehl, rückgängig zu machen).
+- Export-Prüfung meldet angeschnittene Glyphen; nach einem Schwärzen nie „Geprüft: keine Probleme gefunden“ (`src/ui/ExportDialog.tsx:242`), sondern was geprüft wurde und was nicht.
+- Straggler „Bildes.“ in der Folgenliste (390).
+
+### T24.2 [P1] Export-Dateiname und Fertig-Zustand (`/impeccable clarify`)
+- Vorschlag „…-geschwaerzt.pdf“ / „…-bearbeitet.pdf“ (`src/ui/useExportFlow.ts:43`, heute `draft.name`), im Dialog als Feld änderbar; leere oder ungültige Eingaben sinnvoll behandeln (Endung `.pdf` ergänzen, verbotene Zeichen). Namenslogik im Kern, Tests zuerst.
+- Fertig-Zustand nennt den Unterschied zum Original („Gespeichert als …-geschwaerzt.pdf. Das Original bleibt unverändert und enthält die geschwärzten Inhalte noch.“) und darf die Folie sichtbar „einrasten“ lassen (Spezifität, Critique-Verdikt).
+- Export-Dialog am Desktop: „Abbrechen“ nicht über dem breiten Download-Knopf; „Was wurde geprüft?“ auf Touch 44 px.
+
+### T24.3 [P2] Formleiste einzeilig und gleich gedockt (`/impeccable distill`, `layout`)
+- Formleiste wie die Zeichenleiste: eine Zeile, Füllung/Kontur/Stärke als Swatch-Popover, Winkel unter „Mehr“; Ziel ≈ Höhe der Zeichenleiste (106 px gedockt).
+- Dockt schon beim Wählen des Werkzeugs (nicht erst nach dem Zeichnen); die Seite springt nicht unter der gerade gezogenen Form weg.
+- Accessible Names nur zusammen mit den Smokes ändern.
+
+### T24.4 [P2] Sperre nennt den blockierenden Kommentar (`/impeccable clarify`)
+- Ablehnungskarte nennt, welche Ergänzung sperrt („weil Kommentar #2 „Bitte prüfen…“ darauf liegt“), erster Ausweg „Kommentar #2 zeigen“ (auswählen, Notiz öffnen) bzw. „Kommentar neben den Absatz schieben“ (ein Befehl, rückgängig zu machen), zweiter „Stattdessen Textfeld darüberlegen“. Für andere Ergänzungen sinngemäß (zeigen).
+- Auswege-Popover bei „Nachrücken gesperrt“ nennt die blockierende Ergänzung.
+- Schwärzen-Dialog nennt Nummer und Anfang des entfallenden Kommentars.
+- Fähnchen und Etikett „Gesperrt · Kommentar darauf“ verdecken am Desktop keinen Text des Nachbarabsatzes.
+
+### T24.5 [P2] Reste in „Text ändern“ auf dem Handy (`/impeccable adapt`)
+- Absatz-Zoom für kurze Absätze deckeln (Lesegröße statt Absatzbreite), Caret beim Tippen horizontal im Bild halten, beim Verlassen `scrollLeft` zurück.
+- Fähnchen „Offen · …“ einzeilig an den Seitenrand, verdeckt keinen Nachbarabsatz.
+- Alltagswort statt „Zuschnittgrenze“; „Passt nicht · 3 → 7 Zeilen“ neben „Der Text ist 3 Zeilen zu lang“ prüfen und widerspruchsfrei machen.
+- Zuletzt-Werkzeug-Platz in „Text ändern“ ausblenden; Überlauf-Abdeckung auch außerhalb der Absatzbreite (Rest T23.7).
+
+### T24.6 Systemstatus und Alltagssprache (`/impeccable clarify`)
+- Panel-Eintrag zeigt beim Tippen den getippten Text statt „Textfeld ohne Text“ / „Kommentar ohne Text“.
+- „Automatisch gespeichert“ nicht direkt nach dem Öffnen ohne Änderung.
+- Fehler beim Öffnen nennt die zutreffende Ursache; auf der Startseite kein „bisheriger Stand bleibt geöffnet“ (`src/ui/App.tsx:341`).
+- Leere Suche mit Satz statt nur „0 / 0“ (Hinweis auf gescannte Seiten ohne Text, ohne „OCR“).
+- Fachwörter ersetzen: „keine OCR“, „ins Seitenbild eingebrannt“ (Smokes mitziehen).
+- Zustand „Folie abheben“: nur ein gefüllter Türkis-Knopf (One Foil Rule).
+- Handy: „Tastenkürzel …“ nicht im Datei-Sheet; Statuszeile einzeilig statt ≈ 60 px.
+
+### T24.7 Tastatur, Touch und Feinschliff (`/impeccable polish`, `adapt`)
+- Tab-Stopp der Seitenleiste folgt der sichtbaren Seite (hängt heute an der zuletzt gesehenen); „Text ändern“ startet auf der sichtbaren Seite.
+- Touch-Ziele: Startseite „Mehr dazu“ 44 px.
+- Unterschrift: Tab „Tippen“ setzt den Fokus ins Namensfeld, Dialoghöhe springt beim Tab-Wechsel nicht.
+- Dunkles Schema: Kontrast der Tinte „Dunkelblau“ und der Strichproben Fein/Kräftig auf dunklem Grund.
+- 768 mit Panel (77 %): Kommentar-Vorschau sichtbar machen (Schwelle prüfen); Kommentartexte im Panel nicht abgeschnitten (ganz bei Fokus/Auswahl oder zweizeilig).
+- Lange Dateinamen bei 1280: mehr vom Anfang lesbar, kein Bruchstück des letzten Worts.
+- Rohe px-Schriftgrößen in `app.css` (51, 101, 142, 1969, 2009, 2072) als Token.
+- Sam: prüfen, ob jede Seite als ein großer Tab-Stopp sinnvoll bleibt; Ergebnis hier notieren.
+
+### T24.8 Abschluss
+- Erneute `/impeccable critique`, Vergleich mit 29/40; `DESIGN.md` nachziehen; offene Punkte hier nachtragen.
+
+## Nicht in T24
+
+- Mehrfachauswahl auf der Seite.
+- Allgemeine Hilfe über Kürzel-Übersicht und „Mehr dazu“ hinaus.
