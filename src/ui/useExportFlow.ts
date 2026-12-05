@@ -1,11 +1,10 @@
 import { useCallback, useRef } from 'react'
 import { checkExportAbort } from '../core/pdf/compressPdf'
 import { encryptInWorker, exportInWorker, preflightInWorker } from '../core/pdf/exportJob'
-import type { ExportProgress, ExportSize } from '../core/pdf/exportPipeline'
+import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
 import { downloadPdf } from '../core/pdf/downloadPdf'
 import type { DocumentSession } from '../core/documentSession'
 import type { EditorStore } from '../core/editorStore'
-import type { PreparedExport } from '../core/exportFlow'
 
 /** The export dialog's three steps. Each runs in a worker and refuses an outdated state. */
 export function useExportFlow(store: EditorStore, session: DocumentSession, pageBusy: boolean) {
@@ -24,9 +23,8 @@ export function useExportFlow(store: EditorStore, session: DocumentSession, page
     }
   }, [store, session])
   const prepareExport = useCallback(
-    async (size: ExportSize, signal: AbortSignal, onProgress: (progress: ExportProgress) => void): Promise<PreparedExport> => {
-      const draft = session.draft
-      if (!draft || !store.state.pages?.length || pageBusy || session.running('exporting'))
+    async (size: ExportSize, signal: AbortSignal, onProgress: (progress: ExportProgress) => void): Promise<ExportResult> => {
+      if (!session.draft || !store.state.pages?.length || pageBusy || session.running('exporting'))
         throw new Error('Der Export ist gerade nicht verfügbar.')
       const task = session.begin('exporting')
       try {
@@ -40,7 +38,7 @@ export function useExportFlow(store: EditorStore, session: DocumentSession, page
         // An outdated result is thrown away, whatever changed in the meantime.
         if (!task.sameState())
           throw new Error('Das Dokument hat sich während des Exports geändert. Bitte erneut exportieren.')
-        return { name: draft.name, ...result }
+        return result
       } finally {
         task.finish()
       }

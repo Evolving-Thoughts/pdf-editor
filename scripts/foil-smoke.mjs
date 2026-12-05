@@ -3,10 +3,11 @@
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/foil-smoke.mjs
 import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
-import { chooseTool, clickExport, collectErrors, exportDialog, foilGrip, launchBrowser, liftSwitch, openFoil, pageReady, pdfInput, returnToSelection, topBar } from './browser-helper.mjs'
+import { confirmExportRisks } from './export-smoke-helper.mjs'
+import { chooseTool, clickExport, collectErrors, DOWNLOAD, exportDialog, exportDone, exportName, foilGrip, launchBrowser, liftSwitch, openFoil, pageReady, pdfInput, returnToSelection, topBar } from './browser-helper.mjs'
 
 const browser = await launchBrowser()
-const p = await browser.newPage({ viewport: { width: 1440, height: 900 } }), errors = []
+const p = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }), errors = []
 collectErrors(p, errors)
 const page = index => p.locator('.pages .page').nth(index)
 try {
@@ -100,9 +101,23 @@ try {
   await clickExport(p)
   const dialog = exportDialog(p)
   assert.equal(await dialog.locator('.export-summary').innerText(), 'Im Export: 1 Textfeld · 1 Kommentar')
-  await dialog.getByRole('button', { name: /^folie\.pdf herunterladen$/ }).waitFor()
+  // T24.2: the export never takes the original's name; a typed name is cleaned up and used.
+  const name = exportName(p)
+  assert.equal(await name.inputValue(), 'folie-bearbeitet.pdf')
+  assert.equal(await name.getAttribute('aria-describedby'), 'export-name-note')
+  await name.fill('')
+  await name.press('Tab')
+  assert.equal(await name.inputValue(), 'folie-bearbeitet.pdf', 'An empty field returns to the suggestion')
+  await name.fill('Vertrag: final ')
+  const typed = p.waitForEvent('download')
+  await confirmExportRisks(p)
+  await dialog.getByRole('button', { name: DOWNLOAD }).click()
+  assert.equal((await typed).suggestedFilename(), 'Vertrag- final.pdf')
+  const done = exportDone(p, 'Vertrag- final.pdf')
+  await done.waitFor()
+  assert.match(await done.innerText(), /Das Original „folie\.pdf“ bleibt unverändert, deine Änderungen stehen nur in der neuen Datei\./)
   await p.keyboard.press('Escape')
-  await dialog.waitFor({ state: 'detached' })
+  await done.waitFor({ state: 'detached' })
 
   // At 768 px the opened panel fits the page into the room left and keeps the reading place.
   await p.getByRole('button', { name: 'Auf der Folie einklappen' }).click()

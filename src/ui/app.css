@@ -2123,16 +2123,40 @@
 .export-dialog .export-lock:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .export-lock-icon { flex: none; color: var(--ink2); }
 .export-dialog .export-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.export-name { margin-top: 14px; }
+.export-name label { color: var(--ink2); font-size: var(--text-sm); font-weight: 600; }
+.export-dialog .export-name input { margin-top: 6px; min-height: 44px; }
+.export-name small { display: block; margin-top: 4px; color: var(--mut); font-size: var(--text-xs); line-height: 1.5; }
+/* Desktop: the actions stay in one row, the main one last; phones stack them (main on top). */
+@media (min-width: 641px) { .export-dialog .password-actions { flex-wrap: nowrap; } }
+@media (pointer: coarse), (max-width: 640px) {
+  .export-dialog .export-name input { font-size: 16px; }
+  .export-checked summary { min-height: 44px; }
+}
 /* The end of the journey: where the file went, and that it never left the device. */
 .export-done { display: grid; justify-items: start; }
-.export-done-mark { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 16px; border-radius: 50%; background: var(--wash); box-shadow: inset 0 0 0 1px var(--edge); color: var(--acc-ink); animation: export-done-in var(--dur-long) var(--ease); }
 .export-done h2 { margin: 0; text-wrap: balance; }
-.export-done-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin: 16px 0 0; color: var(--mut); overflow-wrap: anywhere; }
-.export-done-file .icon { flex: none; }
+.export-done-name { overflow-wrap: anywhere; }
+.export-done .export-core { margin-top: 8px; text-wrap: pretty; }
+.export-done-file { display: flex; align-items: flex-start; gap: 6px; max-width: 100%; margin: 12px 0 0; color: var(--mut); }
+.export-done-file .icon { flex: none; margin-top: 1px; }
 .export-dialog .export-done .password-actions { position: static; width: 100%; margin: 20px 0 0; padding: 0; }
-@keyframes export-done-in { from { opacity: 0; transform: scale(.8); } }
-@media (prefers-reduced-motion: reduce) { .export-done-mark { animation-name: export-done-fade; } }
-@keyframes export-done-fade { from { opacity: 0; } }
+/* The signature moment of the export: the foil settles onto the page (as on the start page) and is written into it.
+   The sheets are paper and stay white in the dark scheme. */
+.export-seal { --paper-sheet: #fff; --paper-edge: #9fb0b3; --paper-text: #cfd8da; --paper-ink: #3d5157; --paper-signature: #1f3c8a; display: block; margin-bottom: 14px; overflow: visible; }
+.export-seal .seal-sheet { fill: var(--paper-sheet); stroke: var(--paper-edge); }
+.export-seal .seal-text { stroke: var(--paper-text); stroke-width: 3; }
+.export-seal .seal-written { stroke: var(--paper-signature); stroke-width: 2; }
+.export-seal .seal-redaction { stroke: #000; stroke-width: 6; stroke-linecap: butt; }
+.export-seal .seal-foil-sheet { fill: color-mix(in srgb, var(--on-page-wash) 50%, transparent); stroke: var(--on-page-acc); stroke-dasharray: 4 3; }
+.export-seal .seal-foil { animation: foil-settle var(--dur-long) var(--ease) both; }
+.export-seal .seal-foil-sheet { animation: seal-written var(--dur) var(--ease) var(--dur-long) both; }
+.export-seal .seal-sheet { animation: seal-sheet-ink var(--dur) var(--ease) var(--dur-long) both; }
+@keyframes seal-written { to { opacity: 0; transform: scale(.94); } }
+@keyframes seal-sheet-ink { to { stroke: var(--paper-ink); } }
+.export-seal .seal-foil-sheet { transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .export-seal .seal-foil { animation-name: foil-fade; } .export-seal .seal-foil-sheet { animation-name: seal-written-fade; } }
+@keyframes seal-written-fade { to { opacity: 0; } }
 
 /* T21.7: Text ändern – Platz, Auswege, Vorschau, gesperrte Seite. */
 .source-flag { position:absolute; z-index:4; display:flex; align-items:center; gap:7px; min-height:30px; max-width:300px; margin:0; padding:5px 10px; background:var(--paper); border-radius:var(--radius); font-size:13px; font-weight:500; line-height:1.35; color:var(--ink2); box-shadow:0 0 0 1px var(--line), var(--shadow-1); pointer-events:none; }

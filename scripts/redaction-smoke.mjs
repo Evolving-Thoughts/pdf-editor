@@ -1,5 +1,6 @@
 import { chooseTool, collectErrors, confirmRedaction, launchBrowser, openDrafts, pdfInput, pendingRedactions, redactAllHitsButton, redactHitButton, redactionFill, redactSelectionButton, returnToSelection, saveDraft } from './browser-helper.mjs'
-import { confirmDefaultExport } from './export-smoke-helper.mjs'
+import { confirmDefaultExport, confirmExportRisks, finishExport } from './export-smoke-helper.mjs'
+import { DOWNLOAD, exportDialog, exportDone, exportName } from './browser-helper.mjs'
 import { PDFDocument,PDFName,StandardFonts } from 'pdf-lib'
 import { mkdirSync,readFileSync,mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
@@ -131,7 +132,10 @@ try{
   await confirmRedaction(p);await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages[data-rebuilding]'))
   const ibanEvent=p.waitForEvent('download');await btn('Exportieren').click();const check=p.locator('.export-check');await check.locator('.export-redaction-checked').waitFor()
   const checkText=await check.innerText();assert.ok(!checkText.includes('keine Probleme'),'After redacting the check never says „keine Probleme gefunden“');assert.match(checkText,/Kein Schwärzungsbereich hat erkannten Text angeschnitten\. Nicht prüfen lässt sich Text in Bildern/)
-  await confirmDefaultExport(p);await (await ibanEvent).saveAs(join(out,'iban.pdf'))
+  // T24.2: the export says it is redacted, and the finished state names the difference to the original.
+  assert.equal(await exportName(p).inputValue(),'iban-geschwaerzt.pdf');await confirmExportRisks(p);await exportDialog(p).getByRole('button',{name:DOWNLOAD}).click()
+  const ibanDownload=await ibanEvent;assert.equal(ibanDownload.suggestedFilename(),'iban-geschwaerzt.pdf');const ibanDone=exportDone(p,'iban-geschwaerzt.pdf');await ibanDone.waitFor()
+  assert.match(await ibanDone.innerText(),/Das Original „iban\.pdf“ bleibt unverändert und enthält die geschwärzten Inhalte noch\./);await finishExport(p);await ibanDownload.saveAs(join(out,'iban.pdf'))
   const ibanText=(await parsed(new Uint8Array(readFileSync(join(out,'iban.pdf')))))[0].text;assert.ok(!ibanText.includes('5001')&&!ibanText.includes('IBAN'),'The line is gone from the export');assert.equal(ibanText,'','The rebuilt page carries no text')
   // Applied while still cut: the export check names it and asks before exporting.
   await btn('Rückgängig').click();await p.locator('.redaction-overlay[data-cover="full"]').waitFor();await btn('Rückgängig').click();await p.locator('.redaction-overlay[data-cover="partial"]').waitFor()

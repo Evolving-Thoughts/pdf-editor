@@ -9,13 +9,15 @@ export const collectErrors = (page, errors) => page.on('pageerror', error => err
 export const pdfInput = page => page.locator('input[accept="application/pdf"]')
 export const pageReady = page => page.locator('.page canvas[data-render-state="ready"]').first().waitFor()
 export const clickExport = page => page.getByRole('button', { name: 'Exportieren', exact: true }).click()
-/* T21.6 export dialog: „Änderungen ins PDF schreiben“, main button „‹Datei› herunterladen“ (direct, protected or prepared). */
+/* T21.6 export dialog: „Änderungen ins PDF schreiben“, main button „PDF herunterladen“ (direct, protected or prepared; T24.2: the name is the field „Dateiname“). */
 export const EXPORT_TITLE = 'Änderungen ins PDF schreiben'
 export const exportDialog = page => page.getByRole('dialog', { name: EXPORT_TITLE, exact: true })
 export const DOWNLOAD = /herunterladen$/
-/** T22.6/T23.7: after the download the same dialog says „Fertig – gespeichert, wo dein Browser Downloads ablegt.“ (also true when the browser asks where to save) */
-export const EXPORT_DONE = 'Fertig – gespeichert, wo dein Browser Downloads ablegt.'
-export const exportDone = page => page.getByRole('dialog', { name: EXPORT_DONE, exact: true })
+/** The suggested or typed export name (T24.2): „Mietvertrag-geschwaerzt.pdf“, „…-bearbeitet.pdf“. */
+export const exportName = page => exportDialog(page).getByRole('textbox', { name: 'Dateiname', exact: true })
+/** T22.6/T24.2: after the download the same dialog says „Fertig – gespeichert als ‹Datei›“, then how it differs from the original and where it went. */
+export const EXPORT_DONE = 'Fertig – gespeichert als '
+export const exportDone = (page, file) => page.getByRole('dialog', file ? { name: EXPORT_DONE + file, exact: true } : { name: new RegExp(`^${EXPORT_DONE}`) })
 /** „Auf der Folie“ (T21.6): opens the panel or sheet if it is closed and returns it. */
 export async function openFoil(page) {
   if (!(await page.locator('#foil-panel').count())) await page.getByRole('button', { name: /^Auf der Folie:/ }).first().click()

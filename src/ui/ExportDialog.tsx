@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useReducer, useRef, useState } from 'react'
 import { COMPRESSION_PRESETS, type CompressionPreset } from '../core/pdf/compressPdf'
-import type { ExportProgress, ExportSize } from '../core/pdf/exportPipeline'
+import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
 import { exportStep, START, working, type PreparedExport } from '../core/exportFlow'
+import { exportFileName, suggestExportName, type ExportChange } from '../core/exportName'
 import { Icon } from './Icon'
 import { redactionCheckLines, type RedactionCheck } from '../core/redactionImpact'
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport, type TextIssue } from '../core/pdf/preflight'
@@ -12,9 +13,21 @@ function formatSize(bytes: number) {
   return `${new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(bytes / (unit === 'MiB' ? 1024 * 1024 : 1024))} ${unit}`
 }
 const VISIBLE_TEXT_ISSUES = 5
+const NAME_NOTE: Record<ExportChange, string> = {
+  redacted: 'Der Name zeigt, dass diese Fassung geschwärzt ist.',
+  edited: 'Der Name unterscheidet die Fassung vom Original.',
+  unchanged: 'Ohne Bearbeitungen behält die Datei den Namen des Originals.',
+}
+/** What the finished export is, next to the original that stays as it was. */
+function difference(change: ExportChange, original: string) {
+  if (change === 'redacted') return `Das Original „${original}“ bleibt unverändert und enthält die geschwärzten Inhalte noch. Gib nur die neue Datei weiter.`
+  if (change === 'edited') return `Das Original „${original}“ bleibt unverändert, deine Änderungen stehen nur in der neuen Datei.`
+  return `Das Original „${original}“ bleibt unverändert.`
+}
 
 export function ExportDialog({
-  fileName,
+  originalName,
+  change,
   summary,
   notExported = '',
   confidential = false,
@@ -25,8 +38,10 @@ export function ExportDialog({
   onPrepare,
   onDownload,
 }: {
-  /** The name the downloaded file gets. */
-  fileName: string
+  /** The opened file's name; the export is named after it. */
+  originalName: string
+  /** What the export holds compared to the opened file: decides the suggested name. */
+  change: ExportChange
   /** What the foil writes into the file, e.g. „1 Feld ausgefüllt · 1 Kommentar“; empty when nothing. */
   summary: string
   /** Open changes of „Text ändern“ that are not in the file, in one sentence; empty when none. */
@@ -42,7 +57,7 @@ export function ExportDialog({
     size: ExportSize,
     signal: AbortSignal,
     onProgress: (progress: ExportProgress) => void,
-  ) => Promise<PreparedExport>
+  ) => Promise<ExportResult>
   onDownload: (
     bytes: Uint8Array,
     name: string,
@@ -54,10 +69,14 @@ export function ExportDialog({
   const operation = useRef<AbortController | null>(null)
   const actionRef = useRef<HTMLButtonElement>(null)
   const doneRef = useRef<HTMLButtonElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
   // Fresh component on every open: neither preference nor password enters drafts.
   const [sizeMode, setSizeMode] = useState<SizeMode>('none'),
     [protect, setProtect] = useState(false)
   const [preset, setPreset] = useState<CompressionPreset>('balanced')
+  // Plain text: the suggestion cannot change while the modal dialog is open.
+  const suggestion = suggestExportName(originalName, change)
+  const [nameInput, setNameInput] = useState(suggestion)
   const [password, setPassword] = useState(''),
     [confirmation, setConfirmation] = useState('')
   // One explicit state for the work (exportFlow.ts); the check below runs beside it.
@@ -83,6 +102,10 @@ export function ExportDialog({
   useEffect(() => {
     const element = dialog.current
     element?.showModal()
+    // The first choice, as before the name field came first: no keyboard pops up on phones.
+    element?.querySelector<HTMLElement>('input[name="export-size"]')?.focus()
+    // A narrow field shows the end of the name: what changed („-geschwaerzt.pdf“), not the known start.
+    if (nameRef.current) nameRef.current.scrollLeft = nameRef.current.scrollWidth
     return () => {
       operation.current?.abort()
       element?.close()
@@ -126,8 +149,10 @@ export function ExportDialog({
     if (refused) { send({ type: 'refuse', problem: refused }); return }
     if (operation.current) return
     send({ type: 'prepare' })
+    const name = exportFileName(nameInput, suggestion)
+    setNameInput(name)
     void run(async (signal) => {
-      const result = await onPrepare(
+      const result: PreparedExport = { name, ...await onPrepare(
         withoutCompression || sizeMode === 'none' ? { mode: 'none' } : sizeMode === 'structure' ? { mode: 'structure' } : { mode: 'images', preset },
         signal,
         (stage) => {
@@ -139,7 +164,7 @@ export function ExportDialog({
               : stage.stage === 'structure' ? 'Datei wird verlustfrei verkleinert …' : 'PDF wird vorbereitet …',
           })
         },
-      )
+      ) }
       if (signal.aborted) return
       if (sizeMode !== 'none' && !withoutCompression) { send({ type: 'ready', result }); return }
       send({ type: 'save', progress: saving })
@@ -172,7 +197,7 @@ export function ExportDialog({
     : prepared?.optimization?.outcome === 'not-verified'
       ? 'Die Optimierung ließ sich nicht sicher bestätigen. Die unveränderte Ausgabe wird verwendet.'
       : 'Keine Ersparnis. Die unveränderte Ausgabe wird verwendet.'
-  const download = `${prepared?.name ?? fileName} herunterladen`
+  const download = 'PDF herunterladen'
   const fallback = prepared ? saved > 0 : step.kind === 'settings' && step.fallback && sizeMode !== 'none'
   return (
     <dialog
@@ -185,13 +210,13 @@ export function ExportDialog({
       }}
     >
       {step.kind === 'done' ? (
-        <div className="export-done">
-          <span className="export-done-mark" aria-hidden="true"><Icon name="check" size={28} /></span>
+        <div className="export-done" data-change={change}>
+          <ExportSeal change={change} />
           <div role="status">
-            <h2 id="export-title">Fertig – gespeichert, wo dein Browser Downloads ablegt.</h2>
-            <p className="export-core">Nichts wurde hochgeladen.</p>
+            <h2 id="export-title">Fertig – gespeichert als <span className="export-done-name">{step.name}</span></h2>
+            <p className="export-core">{difference(change, originalName)}</p>
           </div>
-          <p className="export-detail export-done-file"><Icon name="file" size={16} />{step.name}{protect ? ' · mit Passwort geschützt' : ''}</p>
+          <p className="export-detail export-done-file"><Icon name="file" size={16} /><span>Dort, wo dein Browser Downloads ablegt{protect ? ', mit Passwort geschützt' : ''}. Nichts wurde hochgeladen.</span></p>
           <div className="password-actions">
             <button ref={doneRef} type="button" className="export-primary" onClick={close}>Schließen</button>
           </div>
@@ -212,6 +237,24 @@ export function ExportDialog({
         )}
         {!prepared && notExported && <p className="export-open"><Icon name="info" size={18} /><span>{notExported}</span></p>}
         {confidential && <p className="export-confidential"><Icon name="warning" size={18} /><span><strong>Originaldatei und lokale Entwürfe enthalten weiter die geschwärzten Inhalte.</strong> Gib nur dieses geprüfte Export-PDF weiter.</span></p>}
+        {!prepared && (
+          <div className="export-name">
+            <label htmlFor="export-name">Dateiname</label>
+            <input
+              ref={nameRef}
+              id="export-name"
+              type="text"
+              value={nameInput}
+              disabled={busy}
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby="export-name-note"
+              onChange={event => setNameInput(event.target.value)}
+              onBlur={() => setNameInput(current => exportFileName(current, suggestion))}
+            />
+            <small id="export-name-note">{NAME_NOTE[change]}</small>
+          </div>
+        )}
         {!prepared && (
           <section className="export-check" aria-label="Prüfung vor dem Export">
             {!report && <p role="status">Dokument wird geprüft …</p>}
@@ -271,10 +314,9 @@ export function ExportDialog({
                 ['none', 'Nicht optimieren', 'Die Datei wird so geschrieben, wie sie ist.'],
                 ['structure', 'Verlustfrei verkleinern', 'Räumt den inneren Aufbau der Datei auf. Text, Bilder und Grafiken bleiben genau gleich. Keine Einsparung garantiert, das hängt vom PDF ab.'],
                 ['images', 'Bilder verkleinern', 'Kleinere Datei, Bilder können unschärfer werden. Betrifft vor allem eingescannte und geschwärzte Seiten, die als Bild gespeichert sind.'],
-              ] as const).map(([value, title, detail], index) => (
+              ] as const).map(([value, title, detail]) => (
                 <label key={value} className="export-toggle export-option">
                   <input
-                    autoFocus={index === 0}
                     type="radio"
                     name="export-size"
                     checked={sizeMode === value}
@@ -441,5 +483,26 @@ export function ExportDialog({
         )}
       </form>}
     </dialog>
+  )
+}
+
+/** The foil settles onto the page and is written into it: the edits stay, the foil's edge is gone. */
+function ExportSeal({ change }: { change: ExportChange }) {
+  const lines = [[14, 30], [22, 22], [30, 28], [38, 18], [50, 30], [58, 24]] as const
+  return (
+    <svg className="export-seal" viewBox="0 0 64 80" width="64" height="80" aria-hidden="true" focusable="false">
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <rect className="seal-sheet" x="8" y="6" width="48" height="68" rx="2" />
+        <path className="seal-text" d={lines.map(([y, w]) => `M16 ${y}h${w}`).join('')} />
+        <g className="seal-foil">
+          <rect className="seal-foil-sheet" x="4" y="2" width="56" height="76" rx="3" />
+          {change === 'redacted' ? (
+            <path className="seal-redaction" d="M15 22h24M15 38h20" />
+          ) : change === 'edited' ? (
+            <path className="seal-written" d="M16 30h28M18 66c2-4 3-7 4-7s-1 7 1 7 2-4 4-4 0 3 2 3 2-2 3-2" />
+          ) : null}
+        </g>
+      </g>
+    </svg>
   )
 }
