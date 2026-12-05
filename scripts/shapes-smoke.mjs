@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { chooseTool, clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, pdfInput, returnToSelection } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, openShapeMore, pdfInput, pickShapeStyle, returnToSelection, shapePicker } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Real UI/command/export boundaries; isolated browser data, no fixture store injection.
 import assert from 'node:assert/strict'
@@ -25,7 +25,8 @@ async function draw(p, label, a, b) {
   // A fresh choice starts without a selected shape, as a click on the tool always did.
   await p.keyboard.press('Escape')
   await chooseTool(p, label)
-  assert.equal(await p.locator('.shape-toolbar').count(), 0)
+  // T24.3: the bar is there before the first shape and sets the style of the next one.
+  assert.equal(await p.locator('.shape-toolbar').getAttribute('data-subject'), 'next')
   const r = await p.locator('.page').first().boundingBox()
   await p.mouse.move(r.x + a[0], r.y + a[1])
   await p.mouse.down()
@@ -122,16 +123,18 @@ try {
     await undo(page)
     assert.deepEqual(await geometry(page), before)
   }
-  const angle = page.getByRole('textbox', { name: 'Formwinkel in Grad', exact: true })
+  const angle = (await openShapeMore(page)).getByRole('textbox', { name: 'Formwinkel in Grad', exact: true })
   await angle.fill('30')
   await angle.press('Enter')
+  assert.equal(await page.getByRole('button', { name: 'Mehr Formoptionen', exact: true }).evaluate(el => el === document.activeElement && el.getAttribute('aria-expanded') === 'false'), true,
+    'Enter in the angle closes „Mehr“ and gives the focus back to it')
   assert.equal((await geometry(page)).angle, 30)
   await rotateArc(page, 17, { shift: true })
   assert.equal((await geometry(page)).angle, 45)
   await undo(page)
   await rotateArc(page, 17, { cancel: true })
   assert.equal((await geometry(page)).angle, 30)
-  await page.getByRole('button', { name: 'Form 90° im Uhrzeigersinn drehen', exact: true }).click()
+  await (await openShapeMore(page)).getByRole('button', { name: 'Form 90° im Uhrzeigersinn drehen', exact: true }).click()
   assert.equal((await geometry(page)).angle, 120)
   await undo(page)
   // Cancellation and one-step grouped keyboard corner edits.
@@ -155,7 +158,7 @@ try {
   await page.keyboard.press('Escape')
   assert.equal(await page.locator('.shape-toolbar').count(), 0)
   await chooseTool(page, 'Ellipse')
-  assert.equal(await page.locator('.shape-toolbar').count(), 0)
+  assert.equal(await page.locator('.shape-toolbar').getAttribute('data-subject'), 'next')
   // Escape hides and cancels an unfinished creation, without adding history/state.
   const previewArea = await page.locator('.page').first().boundingBox()
   await page.mouse.move(previewArea.x + 100, previewArea.y + 420)
@@ -168,8 +171,8 @@ try {
   assert.equal(await page.locator('.shape-overlay').count(), 1)
   await draw(page, 'Ellipse', [100, 420], [270, 490])
   assert.equal(await page.locator('.shape-overlay').count(), 2)
-  await page.getByRole('button', { name: 'Füllung: Weiß', exact: true }).click()
-  await page.getByRole('button', { name: 'Kontur: Keine Kontur', exact: true }).click()
+  await pickShapeStyle(page, 'Füllung: Weiß')
+  await pickShapeStyle(page, 'Kontur: Keine Kontur')
   assert.equal(
     await page.locator('.shape-overlay.selected .shape-vector path').first().getAttribute('fill'),
     '#ffffff',
@@ -178,7 +181,7 @@ try {
     await page.locator('.shape-overlay.selected .shape-vector path').first().getAttribute('stroke'),
     'none',
   )
-  await page.getByRole('button', { name: 'Kontur: Schwarz', exact: true }).click()
+  await pickShapeStyle(page, 'Kontur: Schwarz')
   await draw(page, 'Linie', [350, 430], [500, 430])
   assert.equal(await page.locator('.shape-overlay.selected [data-endpoint]').count(), 2)
   // Horizontal lines must remain visible and selectable even with a zero-height logical box.
@@ -194,11 +197,11 @@ try {
   await draw(page, 'Markieren', [120, 560], [310, 560])
   assert.equal(await page.locator('.shape-overlay').count(), 5)
   assert.equal(
-    await page.locator('.shape-toolbar').getByRole('group', { name: 'Füllung', exact: true }).count(),
+    await shapePicker(page, 'Füllung').count(),
     0,
   )
-  await page.getByRole('button', { name: 'Farbe: Grün', exact: true }).click()
-  await page.getByRole('button', { name: '36 pt Textmarkerbreite', exact: true }).click()
+  await pickShapeStyle(page, 'Farbe: Grün')
+  await pickShapeStyle(page, '36 pt Textmarkerbreite')
   await page.screenshot({ path: join(artifacts, 'desktop-marker.png') })
   const markerBefore = await geometry(page),
     markerId = await page.locator('.shape-overlay.selected').getAttribute('data-shape-id')
@@ -231,7 +234,7 @@ try {
   await page.waitForSelector('.shape-toolbar')
   await page.screenshot({ path: join(artifacts, 'desktop-shape.png') })
   await page.setViewportSize({ width: 390, height: 900 })
-  await page.getByRole('button', { name: 'Formleiste zurücksetzen', exact: true }).click()
+  await (await openShapeMore(page)).getByRole('button', { name: 'Formleiste zurücksetzen', exact: true }).click()
   await page.screenshot({ path: join(artifacts, 'mobile-light.png') })
   const bounds = await page.locator('.shape-toolbar').boundingBox()
   assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 390)
@@ -256,9 +259,9 @@ try {
     })
     await exported.waitForFunction(() => document.querySelector('.page canvas')?.width > 0)
     await draw(exported, 'Rechteck', [210, 220], [390, 310])
-    await exported.getByRole('button', { name: 'Füllung: Blau', exact: true }).click()
-    await exported.getByRole('button', { name: 'Kontur: Keine Kontur', exact: true }).click()
-    const input = exported.getByRole('textbox', { name: 'Formwinkel in Grad', exact: true })
+    await pickShapeStyle(exported, 'Füllung: Blau')
+    await pickShapeStyle(exported, 'Kontur: Keine Kontur')
+    const input = (await openShapeMore(exported)).getByRole('textbox', { name: 'Formwinkel in Grad', exact: true })
     await input.fill('37.5')
     await input.press('Enter')
     const placed = await geometry(exported)
@@ -314,8 +317,8 @@ try {
   })
   await exported.getByText('correction.pdf · 1 Seite', { exact: true }).waitFor()
   await draw(exported, 'Rechteck', [100, 220], [320, 300])
-  await exported.getByRole('button', { name: 'Füllung: Weiß', exact: true }).click()
-  await exported.getByRole('button', { name: 'Kontur: Keine Kontur', exact: true }).click()
+  await pickShapeStyle(exported, 'Füllung: Weiß')
+  await pickShapeStyle(exported, 'Kontur: Keine Kontur')
   const coverId = await exported.locator('.shape-overlay').getAttribute('data-shape-id')
   await chooseTool(exported, 'Ausfüllen')
   const area = await exported.locator('.page').boundingBox()
@@ -397,13 +400,15 @@ try {
   await mobile.waitForTimeout(200)
   const paletteBounds = await mobile.locator('.shape-toolbar').boundingBox()
   const workspaceBounds = await mobile.locator('.workspace').boundingBox()
-  assert.ok(paletteBounds.height <= workspaceBounds.height * .6 + 1,
-    'mobile form options must leave paper exposed, regardless of OS font metrics')
-  // Options remain reachable via the existing palette scroll, not removed/hidden.
-  await mobile.locator('.shape-toolbar').evaluate(el => { el.scrollTop = el.scrollHeight })
-  const lastOption = await mobile.getByRole('button', { name: 'Formleiste zurücksetzen', exact: true }).boundingBox()
-  assert.ok(lastOption.y >= paletteBounds.y && lastOption.y + lastOption.height <= paletteBounds.y + paletteBounds.height + 1)
-  await mobile.locator('.shape-toolbar').evaluate(el => { el.scrollTop = 0 })
+  // T24.3: one row of pickers, as low as the drawing bar; the rarer options wait in „Mehr“.
+  assert.ok(paletteBounds.height <= 130 && paletteBounds.height < workspaceBounds.height * .25,
+    `mobile form options must leave paper exposed (${paletteBounds.height} px)`)
+  assert.equal(await mobile.locator('.shape-toolbar').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, 'the row fits 390 px')
+  const more = await openShapeMore(mobile)
+  const lastOption = await more.getByRole('button', { name: 'Formleiste zurücksetzen', exact: true }).boundingBox()
+  assert.ok(lastOption.y >= 0 && lastOption.y + lastOption.height <= 900 && lastOption.height >= 44)
+  await mobile.keyboard.press('Escape')
+  assert.equal(await mobile.locator('.shape-popover').count(), 0)
   await rotateArc(mobile, 30, { touch: true })
   assert.ok(Math.abs((await geometry(mobile)).angle - 30) < 1)
   const touchBefore = await geometry(mobile)

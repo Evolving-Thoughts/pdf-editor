@@ -219,3 +219,21 @@ export function chromiumPath() {
     'Chromium missing. Run npx playwright install chromium or set CHROMIUM_PATH.',
   )
 }
+
+/* T24.3: the shape bar is one row of pickers; each choice keeps its name („Füllung: Weiß“, „36 pt Textmarkerbreite“) inside a popover. */
+const SHAPE_PICKER = { Füllung: 'Füllung', Kontur: 'Kontur', Farbe: 'Farbe', Konturstärke: 'Konturstärke', Textmarkerbreite: 'Textmarkerbreite' }
+export const shapeBar = page => page.getByRole('group', { name: 'Formoptionen', exact: true })
+/** The picker that opens a popover, by its name without the current value. */
+export const shapePicker = (page, name) => shapeBar(page).getByRole('button', { name: new RegExp(`^${name} \\(`) })
+/** Opens the matching popover of the shape bar and picks the choice. */
+export async function pickShapeStyle(page, choice) {
+  const picker = choice.includes(':') ? choice.split(':')[0] : Object.keys(SHAPE_PICKER).find(name => choice.endsWith(` ${name}`))
+  await shapePicker(page, picker).click()
+  await shapeBar(page).getByRole('menuitemradio', { name: choice, exact: true }).click()
+}
+/** Opens „Mehr Formoptionen“ (angle, 90° turns, reset) unless open. */
+export async function openShapeMore(page) {
+  const more = shapeBar(page).getByRole('button', { name: 'Mehr Formoptionen', exact: true })
+  if (await more.getAttribute('aria-expanded') !== 'true') await more.click()
+  return shapeBar(page).getByRole('group', { name: 'Mehr Formoptionen', exact: true })
+}

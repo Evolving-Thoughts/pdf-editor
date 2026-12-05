@@ -70,9 +70,9 @@ try {
     await page.waitForFunction(() => document.querySelector('.page canvas')?.width > 0)
     for (const label of tools) {
       console.log('Checking', touch ? 'touch' : 'mouse', label)
-      // No toolbar during an empty creation selection. A completed selection does expose options.
+      // T24.3: with the tool chosen the bar is already there (docked where needed) and sets the next shape's style.
       await chooseTool(page, label)
-      assert.equal(await page.locator('.shape-toolbar').count(), 0)
+      assert.equal(await page.locator('.shape-toolbar').getAttribute('data-subject'), 'next')
       const count = await page.locator('.shape-overlay').count()
       await draw(page, [100, 60], [260, 130], touch)
       assert.equal(

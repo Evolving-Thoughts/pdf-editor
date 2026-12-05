@@ -1,4 +1,4 @@
-import { chooseTool, clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, pdfInput, returnToSelection, zoomButton, fontSizeButton } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, pdfInput, returnToSelection, zoomButton, fontSizeButton, pickShapeStyle } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Compare actual editor glyph pixels against exported PDF.js pixels after arrow nudges.
 import assert from 'node:assert/strict'
@@ -116,10 +116,12 @@ async function runCase(page, test) {
   await page.mouse.move(area.x + 380, area.y + 440)
   await page.mouse.up()
   await page.waitForSelector('.shape-toolbar')
-  await page.getByRole('button', { name: 'Füllung: Weiß', exact: true }).click()
-  await page.getByRole('button', { name: 'Kontur: Keine Kontur', exact: true }).click()
+  await pickShapeStyle(page, 'Füllung: Weiß')
+  await pickShapeStyle(page, 'Kontur: Keine Kontur')
   await chooseTool(page, 'Ausfüllen')
-  await page.mouse.click(area.x + 200, area.y + 400)
+  // T24.3: the shape bar docks while a shape tool is on and leaves with it, so the page moves back up here.
+  const fillArea = await page.locator('.page').boundingBox()
+  await page.mouse.click(fillArea.x + 200, fillArea.y + 400)
   await page.locator('.textbox textarea').fill(test.text ?? 'HgE Korrektur')
   await page.locator('.textbox textarea').press('Escape')
   if (test.size) {

@@ -3,7 +3,7 @@
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/bars-layout-smoke.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { chooseTool, collectErrors, launchBrowser, openFoil, pageReady, pdfInput, SIGN_BUTTON, tabBar } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection, shapePicker, SIGN_BUTTON, tabBar } from './browser-helper.mjs'
 
 const baseUrl = process.env.SMOKE_URL ?? 'http://localhost:5199'
 const pdf = readFileSync(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url))
@@ -27,6 +27,48 @@ async function zoomBecomes(page, test, message) {
     await page.waitForTimeout(50)
   }
   assert.fail(`${message} (zoom ${await zoomValue(page)} %)`)
+}
+/** Highest docked shape bar: one row of pickers under the grip, like the drawing bar (≈ 106 px; before T24.3 183–333 px). */
+const SHAPE_BAR_MAX = 120
+/**
+ * T24.3: choosing a shape tool docks the bar right away, one row high and without overflow; drawing the shape then
+ * moves neither the page nor the shape just drawn.
+ */
+async function shapeBarSteady(page, where, touch = false) {
+  await chooseTool(page, 'Rechteck', touch ? 'tap' : 'click')
+  const bar = page.locator('.shape-toolbar')
+  await bar.waitFor()
+  assert.equal(await bar.getAttribute('data-subject'), 'next', `${where}: the bar is there before the first shape`)
+  await page.waitForTimeout(300)
+  const chosen = await box(bar)
+  assert.equal(await bar.getAttribute('data-dock'), 'top', `${where}: the shape bar docks when the tool is chosen`)
+  assert.ok(chosen.height <= SHAPE_BAR_MAX, `${where}: the docked shape bar is one row high (${chosen.height} px)`)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth
+    && [...document.querySelectorAll('.shape-toolbar, .shape-options')].every(el => el.scrollWidth <= el.clientWidth + 1)), true, `${where}: no overflow`)
+  const sheet = page.locator('.pages .page').first()
+  const before = await box(sheet)
+  const start = { x: before.left + 80, y: before.top + 60 }, end = { x: before.left + 200, y: before.top + 130 }
+  if (touch) {
+    const client = await page.context().newCDPSession(page)
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] })
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await client.detach()
+  } else {
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(end.x, end.y, { steps: 6 })
+    await page.mouse.up()
+  }
+  const selected = page.locator('.shape-overlay.selected')
+  await selected.waitFor({ state: 'attached' })
+  await page.waitForTimeout(300)
+  const [after, shape, drawn] = [await box(sheet), await box(selected), await box(bar)]
+  assert.equal(await bar.getAttribute('data-subject'), 'shape')
+  assert.ok(Math.abs(after.top - before.top) <= 1 && Math.abs(shape.top - start.y) <= 2,
+    `${where}: the page stays put under the shape just drawn (${JSON.stringify({ before: before.top, after: after.top, shape: shape.top, start: start.y })})`)
+  assert.ok(Math.abs(drawn.height - chosen.height) <= 1, `${where}: the bar keeps its height (${chosen.height} → ${drawn.height} px)`)
+  return chosen.height
 }
 
 try {
@@ -52,6 +94,34 @@ try {
   assert.ok(barBox.bottom <= sheet.top, `the docked drawing bar ends above the page (${JSON.stringify({ barBox, sheet })})`)
   await page.keyboard.press('Escape')
   console.log('PASS 1280: long file name shortened in the middle; drawing bar docked above the page with the panel open')
+
+  const wideShapeBar = await shapeBarSteady(page, '1280 with the panel')
+  // A picker's popover: arrows walk the swatches, Enter picks and gives the focus back, Esc closes; one undo step reverts.
+  const shapeId = await page.locator('.shape-overlay.selected').getAttribute('data-shape-id')
+  const fillOf = () => page.locator(`[data-shape-id="${shapeId}"] .shape-vector path`).first().getAttribute('fill')
+  const fill = shapePicker(page, 'Füllung')
+  assert.equal(await fillOf(), 'none')
+  await fill.focus()
+  await page.keyboard.press('ArrowDown')
+  const fillMenu = page.getByRole('menu', { name: 'Füllung', exact: true })
+  await fillMenu.waitFor()
+  const focusedName = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+  assert.equal(await focusedName(), 'Füllung: Keine Füllung', 'the popover starts at the chosen swatch')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  assert.equal(await fillOf(), '#ffffff', 'the picked fill applies to the shape')
+  assert.equal(await fillMenu.count(), 0)
+  assert.equal(await focusedName(), 'Füllung (Weiß)', 'the focus is back on the picker, which names the fill')
+  await page.keyboard.press('Enter')
+  await fillMenu.waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(await fillMenu.count(), 0, 'Esc closes the popover')
+  assert.equal(await focusedName(), 'Füllung (Weiß)', 'and gives the focus back')
+  assert.equal(await page.locator('.shape-overlay.selected').count(), 1, 'Esc in the popover keeps the shape selected')
+  await page.getByRole('button', { name: 'Rückgängig', exact: true }).click()
+  assert.equal(await fillOf(), 'none', 'one undo step takes the fill back')
+  await returnToSelection(page)
+  console.log(`PASS 1280: shape bar docked on choosing the tool (${wideShapeBar} px), page steady while drawing, fill popover by keyboard and undo`)
 
   // Resize: a fitted page is fitted again, a zoom set by hand stays.
   await page.locator('.foil-panel .foil-collapse').click()
@@ -79,6 +149,9 @@ try {
   await openFoil(tablet)
   await zoomBecomes(tablet, value => value >= 70, 'the page stays large at 768 px with the panel open')
   assert.equal(await tablet.locator('.page-rail').isVisible(), false, 'the rail gives its room to the open panel')
+  const tabletShapeBar = await shapeBarSteady(tablet, '768 with the panel')
+  await returnToSelection(tablet)
+  console.log(`PASS 768: shape bar ${tabletShapeBar} px with the panel open, page steady while drawing`)
   await tablet.locator('.foil-panel .foil-collapse').click()
   await zoomBecomes(tablet, value => value === before, 'closing the panel gives the zoom back')
   assert.equal(await tablet.locator('.page-rail').isVisible(), true, 'and the rail comes back')
@@ -101,6 +174,9 @@ try {
   await small.keyboard.press('Escape')
   assert.equal(await small.locator('header .bar-file').evaluate(el => el === document.activeElement), true, 'Esc returns the focus to the file button')
 
+  const phoneShapeBar = await shapeBarSteady(small, '390', true)
+  await small.locator('.shape-toolbar').getByRole('button', { name: 'Element löschen' }).tap()
+  console.log(`PASS 390: shape bar ${phoneShapeBar} px, page steady while drawing`)
   // The shape bar docks at the top like the drawing bar; the page starts below it.
   await chooseTool(small, 'Rechteck', 'tap')
   await small.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur())

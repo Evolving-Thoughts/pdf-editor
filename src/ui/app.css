@@ -501,17 +501,47 @@
 .drawing-toolbar[data-dock] .drawing-grip { flex: 1 1 0; min-width: 0; border-radius: calc(var(--radius) - 1px) 0 0 0; }
 .drawing-toolbar[data-dock] .drawing-clear { order: 1; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--border); border-radius: 0 calc(var(--radius) - 1px) 0 0; background: color-mix(in srgb, var(--text-h) 4%, var(--bg)); }
 .drawing-toolbar[data-dock] :is(.drawing-options, .shape-options) { order: 2; flex: 1 0 100%; width: auto; }
-.drawing-toolbar.shape-toolbar[data-dock] .drawing-grip { border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; }
-.shape-toolbar[data-dock] { max-height: min(calc(100% - 16px), 60%); }
-.shape-toolbar[data-dock] .shape-options { box-sizing: border-box; padding: 8px 12px; gap: 6px; }
-.shape-toolbar[data-dock] .shape-heading { margin: 0; }
-.shape-toolbar[data-dock] .shape-actions { margin-top: 0; }
-/* Docked over a crowded desktop workspace the rows sit side by side, so the page moves down as little as on the phone (T23.7). */
-@media (min-width: 641px) {
-  .shape-toolbar[data-dock] .shape-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); align-items: center; gap: 6px 24px; }
-  .shape-toolbar[data-dock] .shape-heading { grid-column: 1 / -1; }
-  .shape-toolbar[data-dock] .shape-actions { justify-content: flex-start; }
+.drawing-toolbar.shape-toolbar[data-dock]:not(:has(> .shape-delete)) .drawing-grip { border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; }
+/* T24.3: the shape bar takes the drawing bar's form – grip, one row of swatch pickers (Füllung, Kontur, Stärke, „Mehr“),
+   „Element löschen“ – so docked it is as low as the drawing bar. Captions only where the strip has room. */
+.shape-toolbar { width: 254px; container-type: inline-size; }
+.shape-toolbar[data-dock] { width: calc(100% - 16px); }
+.shape-toolbar .shape-options { width: 100%; }
+.shape-toolbar:not([data-dock]) .drawing-label { flex: 1 0 100%; }
+.shape-toolbar[data-dock] .shape-options { flex-wrap: nowrap; }
+.shape-toolbar[data-dock] .drawing-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shape-picker { position: relative; display: flex; flex: none; }
+.drawing-toolbar .shape-trigger { gap: 6px; padding: 0 8px; }
+.shape-trigger-caption { display: none; }
+@container (min-width: 520px) { .shape-trigger-caption { display: inline; } }
+.shape-trigger-chevron { color: var(--ink2); flex: none; }
+.shape-swatch { flex: none; width: 20px; height: 20px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: var(--radius-xs); }
+.shape-swatch.round { border-radius: 50%; }
+.shape-swatch.ring { border: 4px solid var(--text-h); border-radius: 50%; background: transparent; }
+.shape-swatch.ring.no-color { border-width: 1px; border-color: var(--line-strong); background: linear-gradient(135deg,transparent 46%,var(--text) 47%,var(--text) 53%,transparent 54%); }
+.shape-width-swatch { flex: none; }
+.shape-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 41;
+  display: grid;
+  min-width: 180px;
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
 }
+.shape-popover[data-side="top"] { top: auto; bottom: calc(100% + 6px); }
+.drawing-toolbar .shape-popover > button { justify-content: flex-start; gap: 10px; width: 100%; padding: 0 10px; border: 0; background: transparent; color: var(--ink); white-space: nowrap; }
+.drawing-toolbar .shape-popover > button:hover { background: var(--wash); }
+.drawing-toolbar .shape-popover > button[aria-checked="true"] { color: var(--acc-ink); font-weight: 600; }
+.shape-popover-label { flex: 1; text-align: left; }
+.shape-more .shape-popover { left: auto; right: 0; }
+.shape-more-popover { min-width: 260px; gap: 6px; padding: var(--space-2); }
+.shape-more-popover .shape-row > span:first-child { width: auto; margin-right: 4px; }
 
 .drawing-footer {
   display: flex;
@@ -1204,24 +1234,15 @@
 .shape-overlay { min-width:0; min-height:0; }
 .shape-endpoint { cursor:crosshair; }
 /* A movable palette must leave paper exposed even with taller OS font metrics. */
-.shape-toolbar { width:360px; max-height:min(calc(100% - 16px), 60%); overflow:auto; }
-.shape-options { padding:12px; display:flex; flex-direction:column; gap:8px; color:var(--text); font-size:14px; }
-.shape-heading { display:flex; justify-content:space-between; gap:8px; margin-bottom:2px; }
-.shape-heading b { color:var(--text-h); }
 .shape-row { display:flex; align-items:center; gap:4px; }
-.shape-row > span:first-child { width:68px; flex-shrink:0; }
-.shape-color { width:22px; height:22px; border-radius:50%; border:1px solid var(--line-strong); display:grid; place-items:center; color:#fff; text-shadow:0 1px 2px #000; }
-.shape-color.light-color { color:#111; text-shadow:none; }
 .no-color { background:linear-gradient(135deg,transparent 47%,var(--text) 48%,var(--text) 52%,transparent 53%); }
 .shape-angle-input { position:relative; min-width:0; flex:1; }
 .shape-angle-input input { width:100%; box-sizing:border-box; min-height:44px; font:inherit; padding:8px 20px 8px 8px; color:var(--text-h); background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm); }
 .shape-angle-input span { position:absolute; right:8px; top:12px; }
-.shape-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:4px; }
-.shape-actions button:first-child { padding:0 12px; }
 .shape-hit { pointer-events:stroke; }
 .page.drawing-tool .shape-hit, .page.text-tool .shape-hit, .page.symbol-tool .shape-hit { pointer-events:none; }
 
-.shape-angle button svg, .shape-actions button svg { width:20px; height:20px; }
+.shape-angle button svg { width:20px; height:20px; }
 
 /* Explicit grips remain editable; dragging any ordinary source/page area creates again. */
 .page.drawing-tool .shape-overlay .image-handle,

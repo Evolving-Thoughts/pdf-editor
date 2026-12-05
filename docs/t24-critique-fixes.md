@@ -36,6 +36,7 @@ Wie T23: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 - Formleiste wie die Zeichenleiste: eine Zeile, Füllung/Kontur/Stärke als Swatch-Popover, Winkel unter „Mehr“; Ziel ≈ Höhe der Zeichenleiste (106 px gedockt).
 - Dockt schon beim Wählen des Werkzeugs (nicht erst nach dem Zeichnen); die Seite springt nicht unter der gerade gezogenen Form weg.
 - Accessible Names nur zusammen mit den Smokes ändern.
+- Umgesetzt (T24.3): Formleiste in der Form der Zeichenleiste (Griff, eine Zeile Swatch-Picker Füllung/Kontur/Stärke mit Popover im Menü-Muster, „Mehr“ mit Winkel, 90°-Drehen und „Leiste an ihren Platz“, „Element löschen“ oben rechts), gedockt 106 px bei 1280, 768 mit Panel und 390 (vorher 183–333); sie erscheint schon beim Wählen eines Form-Werkzeugs (`ShapeBarSubject`: gewählte Form | Stil der nächsten Form) und dockt dabei, die Seite bleibt beim Zeichnen stehen; Namen der Wahlmöglichkeiten unverändert (jetzt `menuitemradio`), Smokes über `pickShapeStyle`/`openShapeMore`, `bars-layout-smoke` prüft Höhe, Stillstand, Popover per Tastatur und Rückgängig.
 
 ### T24.4 [P2] Sperre nennt den blockierenden Kommentar (`/impeccable clarify`)
 - Ablehnungskarte nennt, welche Ergänzung sperrt („weil Kommentar #2 „Bitte prüfen…“ darauf liegt“), erster Ausweg „Kommentar #2 zeigen“ (auswählen, Notiz öffnen) bzw. „Kommentar neben den Absatz schieben“ (ein Befehl, rückgängig zu machen), zweiter „Stattdessen Textfeld darüberlegen“. Für andere Ergänzungen sinngemäß (zeigen).

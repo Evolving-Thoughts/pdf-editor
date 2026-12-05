@@ -1,6 +1,6 @@
 import type { KeyboardEvent } from 'react'
 
-export const MENU_ITEM = '[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)'
+export const MENU_ITEM = '[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled), [role="menuitemradio"]:not(:disabled)'
 
 /** Keys of the menu pattern: arrows/Home/End walk the items, Esc closes back to the trigger, Tab leaves. */
 export function menuKeys(menu: HTMLElement | null, onClose: (restoreFocus: boolean) => void) {

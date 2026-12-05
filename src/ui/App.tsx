@@ -63,7 +63,7 @@ import { loadPdf } from '../core/pdf/loadPdf'
 import { importImage } from '../core/images/importImage'
 import { initialImageGeometry } from '../core/images/geometry'
 import type { ShapeStyle } from '../core/shapes'
-import { ShapeToolbar } from './ShapeToolbar'
+import { ShapeToolbar, type ShapeBarSubject } from './ShapeToolbar'
 import { barItem, COMMAND_TOOL, commandForTool, isMoreItem, isShapeTool, SIGNATURE_INK, type BarCommand } from './tools'
 import { fitWidthZoom, zoomIn, zoomOut } from '../core/viewerState'
 import { FREE, OPENED, WIDTH, openedZoom, zoomAfterResize, type ZoomFit } from '../core/zoomFit'
@@ -288,6 +288,11 @@ export default function App() {
     return notes
   }, [foil, documentPages, textLocks, sourceTextOpen, sourceDrafts])
   const shapePage = selectedShape ? documentPages?.find(page => page.id === selectedShape.pageId) : undefined
+  // The shape bar is there as soon as a shape tool is chosen (T24.3), so it docks before the first shape is drawn.
+  const shapeBarSubject: ShapeBarSubject | null =
+    (tool === 'select' || isShapeTool(tool)) && selectedShape && isShape(selectedShape) && !isSignature(selectedShape) && shapePage
+      ? { kind: 'shape', shape: selectedShape, pageSize: pageSize(shapePage) }
+      : isShapeTool(tool) ? { kind: 'next', tool, style: tool === 'marker' ? markerStyle : shapeStyle } : null
 
   const resetView = useCallback(() => {
     views.reset()
@@ -1210,9 +1215,9 @@ export default function App() {
             canClear={overlays.some(o => isStroke(o) || isMarker(o))}
             onClear={() => { if (store.state.overlays.some(o => isStroke(o) || isMarker(o))) store.dispatch(clearDrawing(store.state.overlays)) }} />
         )}
-        {pdf && !pageBusy && (tool==='select' || isShapeTool(tool)) && selectedShape && isShape(selectedShape) && !isSignature(selectedShape) && shapePage && <ShapeToolbar
-          key={activeDraftId} workspaceRef={workspaceRef} shape={selectedShape} pageSize={pageSize(shapePage)} store={store} onSelect={setSelectedId}
-          onStyle={shape=>{const next={fill:shape.fill,strokeColor:shape.strokeColor,strokeWidth:shape.strokeWidth};if(shape.shape==='marker')setMarkerStyle(next);else setShapeStyle(next)}} />}
+        {pdf && !pageBusy && shapeBarSubject && <ShapeToolbar
+          key={activeDraftId} workspaceRef={workspaceRef} subject={shapeBarSubject} store={store} onSelect={setSelectedId}
+          onStyle={(kind, next) => { if (kind === 'marker') setMarkerStyle(next); else setShapeStyle(next) }} />}
         {formInfo?.pages === documentPages && !!formInfo?.unsupported.length && <p className="hint" role="status">Nicht unterstützte Formularfelder bleiben unverändert: {formInfo.unsupported.join(', ')}. Signaturen, XFA und PDF-JavaScript werden nicht ausgeführt oder neu erstellt.</p>}
         {tool === 'signature' && readySignature && !lifted && <div className="lift-banner signature-ready">
           <SignaturePreview signature={readySignature} height={24} />
