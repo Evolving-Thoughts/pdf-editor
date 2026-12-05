@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { DraftsPopover } from './DraftsMenu'
 import { pageCountText } from './draftLabels'
+import { fileNameParts } from './fileNameParts'
 import type { DraftSummary } from '../core/persistence/drafts'
 import { Icon } from './Icon'
 import { LockableButton } from './Lockable'
@@ -51,6 +52,7 @@ export function FileMenu({ fileName, pageCount, items, drafts }: {
     if (restoreFocus) buttonRef.current?.focus()
   }
   const { onMenuOpen, ...draftList } = drafts
+  const name = fileNameParts(fileName)
 
   return (
     <div className="file-menu" ref={wrapRef}>
@@ -59,7 +61,11 @@ export function FileMenu({ fileName, pageCount, items, drafts }: {
         onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); setOpen('menu') } }}>
         <Icon name="file" className="bar-file-icon" />
         <Icon name="menu" className="bar-menu-icon" />
-        <span className="file-info"><span className="file-name">{fileName}</span><span className="visually-hidden"> · {pageCountText(pageCount)}</span></span>
+        <span className="file-info">
+          {/* Shortened in the middle: the end of the name and „.pdf“ stay; the full name is the accessible name and the title. */}
+          <span className="file-name" aria-hidden="true"><span className="file-name-head">{name.head}</span><span className="file-name-tail">{name.tail}</span></span>
+          <span className="visually-hidden">{fileName} · {pageCountText(pageCount)}</span>
+        </span>
         <Icon name="chevron-down" size={16} className="bar-chevron" />
       </button>
       {open === 'menu' && (

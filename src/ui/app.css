@@ -2,6 +2,10 @@
   height: 100svh;
   display: flex;
   flex-direction: column;
+  /* viewport-fit=cover (T23.6): the safe-area insets are real numbers, so the tab bar clears the home indicator; sideways the notch stays free. */
+  box-sizing: border-box;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 /* Shell bar (T21.2): file left, tasks in the middle, find, zoom, history and export right. */
@@ -64,7 +68,12 @@
 .toolbar kbd { font: 600 var(--text-xs) var(--font-ui); color: var(--on2); margin-left: 1px; }
 .toolbar .bar-task[aria-pressed="true"] kbd { color: var(--acc-ink); }
 .toolbar .bar-file { min-width: 0; max-width: 280px; padding: 0 10px; font-weight: 600; }
-.bar-file .file-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bar-file .file-info { display: flex; min-width: 0; overflow: hidden; }
+/* Shortened in the middle (T23.6): the head gives way with „…“, the last word and „.pdf“ stay. */
+.bar-file .file-name { display: flex; min-width: 0; }
+.bar-file .file-name-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.bar-file .file-name-tail { flex: none; white-space: pre; }
+.bar-file .file-name-head:empty + .file-name-tail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* At least about 16 characters of the file name stay readable; longer names end in „…“ with the full name as title. */
 @media (min-width: 641px) { .toolbar .bar-file { min-width: 172px; } }
 /* The last tool from „Mehr“ has a fixed place (T22.2): it never shifts the tasks or squeezes the file name. */
@@ -112,6 +121,9 @@
 :is(.toolbar, .app-footer) .export-button:hover:not(:disabled, [aria-disabled="true"]) { background: var(--acc-btn-hover); }
 .toolbar button:is(:disabled, [aria-disabled="true"]), .app-footer .export-button[aria-disabled="true"] { opacity: .42; cursor: default; }
 .app-footer .export-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Locked, Export gives up its fill (T23.6): the action that lifts the lock (e.g. „Schwärzung anwenden …“) is the one heavy button. */
+.toolbar .export-button[aria-disabled="true"] { background: transparent; color: var(--on); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on2) 55%, transparent); }
+.app-footer .export-button[aria-disabled="true"] { background: var(--paper); color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line-strong); }
 
 /* Hint at a control that cannot act right now (T21.3): pressed anyway, it says why. */
 .lock-hint {
@@ -479,6 +491,18 @@
 .drawing-toolbar .drawing-clear:hover:not(:disabled) { background: var(--red-wash); color: var(--red); }
 .drawing-toolbar .drawing-clear:disabled { opacity: .45; cursor: default; }
 .drawing-toolbar[data-compact] .drawing-clear { justify-content: center; margin: 0 6px 6px; }
+/* Docked (T23.6): without room beside the page – phones, or beside an open panel – the bar is a strip across the top
+   of the workspace and the page starts below it, never under it. The hook measures the strip's height. */
+.workspace:has(> .drawing-toolbar[data-dock]:not([hidden])) .pages { padding-top: calc(var(--bar-dock-h, 160px) + var(--space-4)); }
+.drawing-toolbar[data-dock] { flex-direction: row; flex-wrap: wrap; width: calc(100% - 16px); }
+.drawing-toolbar[data-dock] .drawing-grip { flex: 1 1 0; min-width: 0; border-radius: 7px 0 0 0; }
+.drawing-toolbar[data-dock] .drawing-clear { order: 1; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--border); border-radius: 0 7px 0 0; background: color-mix(in srgb, var(--text-h) 4%, var(--bg)); }
+.drawing-toolbar[data-dock] :is(.drawing-options, .shape-options) { order: 2; flex: 1 0 100%; width: auto; }
+.drawing-toolbar.shape-toolbar[data-dock] .drawing-grip { border-radius: 7px 7px 0 0; }
+.shape-toolbar[data-dock] { max-height: min(calc(100% - 16px), 60%); }
+.shape-toolbar[data-dock] .shape-options { box-sizing: border-box; padding: 8px 12px; gap: 6px; }
+.shape-toolbar[data-dock] .shape-heading { margin: 0; }
+.shape-toolbar[data-dock] .shape-actions { margin-top: 0; }
 
 .drawing-footer {
   display: flex;
@@ -575,7 +599,7 @@
   .toolbar .bar-sub :focus-visible, .toolbar .bar-tasks :focus-visible { outline-color: var(--focus); }
 
   .bar-tasks {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    position: fixed; left: env(safe-area-inset-left); right: env(safe-area-inset-right); bottom: 0; z-index: 30;
     display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch; gap: 0;
     width: auto; height: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); margin: 0;
     padding: 4px 4px calc(8px + env(safe-area-inset-bottom)); box-sizing: border-box;
@@ -612,28 +636,21 @@
   .toolbar .bar-tasks:not([role="group"]) .bar-task { flex: 0 1 auto; flex-direction: row; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line-strong); color: var(--ink); font-size: 14px; letter-spacing: 0; }
   .bar-tasks:not([role="group"]) .bar-task > .icon { width: 20px; height: 20px; padding: 0; }
 
-  /* Menus as sheets: file menu across the width under the bar, „Mehr“ and pickers above the tab bar. */
+  /* Menus as sheets above the tab bar: „Mehr“, pickers and (T23.6) the file menu with its drafts list, like the foil and search sheets. */
   .menu-popover { position: fixed; top: auto; left: 8px; right: 8px; min-width: 0; margin-top: 6px; }
-  .file-menu-popover { top: 60px; margin-top: 0; }
-  .more-menu-popover, .bar-tasks .symbol-popover {
+  .more-menu-popover, .bar-tasks .symbol-popover, .file-menu-popover, .toolbar .file-menu .drafts-menu {
     position: fixed; top: auto; left: 0; right: 0; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
     max-height: calc(100svh - var(--tabbar-h) - 64px); overflow-y: auto; overscroll-behavior: contain;
     margin: 0; padding: var(--space-2) var(--space-2) var(--space-3); border-width: 1px 0 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     box-shadow: var(--shadow-dialog);
   }
-  .toolbar .more-menu-popover button { min-height: 44px; }
+  .toolbar :is(.more-menu-popover, .file-menu-popover) button { min-height: 44px; }
   .bar-tasks .symbol-popover:not(.stamp-popover) { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; }
   .toolbar .bar-tasks .symbol-popover:not(.stamp-popover) button { width: auto; height: 44px; font-size: 18px; }
   .bar-tasks .symbol-popover.stamp-popover { width: auto; }
   .page-rail { display: none; }
-  .drafts-menu {
-    position: fixed;
-    top: 58px;
-    left: 8px;
-    right: 8px;
-    min-width: 0;
-    max-width: none;
-  }
+  .drafts-menu { position: fixed; top: 58px; left: 8px; right: 8px; min-width: 0; max-width: none; }
+  .toolbar .file-menu .drafts-menu { top: auto; width: auto; }
   .app-footer { flex-wrap: wrap; padding: 0 4px 0 12px; gap: 0 4px; }
   .app .draft-save-status { padding: 5px 0; font-size: var(--text-xs); line-height: 1.35; }
   .save-details summary { min-width: 44px; justify-content: center; }
@@ -645,13 +662,6 @@
   .drawing-footer { padding: 4px 0; gap: 8px; }
   .drawing-footer button { font-size: 12px; padding: 6px 8px; }
   .pages { align-items: flex-start; padding: 24px 8px 12px; }
-  /* The drawing bar docks at the top (the lower third is where one signs): the page starts below it. */
-  .workspace:has(> .drawing-toolbar:not([hidden], [data-compact])) .pages { padding-top: 172px; }
-  .drawing-toolbar:not([data-compact]) { flex-direction: row; flex-wrap: wrap; width: calc(100% - 16px); }
-  .drawing-toolbar:not([data-compact]) .drawing-grip { flex: 1 1 0; min-width: 0; border-radius: 7px 0 0 0; }
-  .drawing-toolbar:not([data-compact]) .drawing-clear { order: 1; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--border); border-radius: 0 7px 0 0; background: color-mix(in srgb, var(--text-h) 4%, var(--bg)); }
-  .drawing-toolbar:not([data-compact]) .drawing-options { order: 2; flex: 1 0 100%; width: auto; }
-  .workspace:has(> .shape-toolbar) .pages { padding-bottom: 60svh; }
   .page { align-self: flex-start; }
 }
 
@@ -1355,10 +1365,22 @@
 .selection-redact:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
 /* The wrapped mobile toolbar must not squeeze the document down to a few pixels. */
+/* Phones (T23.6): two rows instead of five – the state in one flowing sentence, then fill, remove, discard, apply.
+   The buttons show short words; their names stay whole. */
+.redaction-short { display: none; }
 @media (max-width: 640px) {
-  .app:has(.redaction-bar) { height: auto; min-height: 100svh; }
-  .app:has(.redaction-bar) .toolbar { position: static; }
-  .app:has(.redaction-bar) .workspace { flex: none; height: 60svh; min-height: 320px; }
+  .redaction-bar { gap: 6px; padding: 8px; }
+  .redaction-state { flex: 1 0 100%; align-items: flex-start; gap: 8px; }
+  .redaction-state .redaction-swatch { margin-top: 3px; }
+  .redaction-state p { font-size: 13px; line-height: 1.35; }
+  .redaction-state strong { margin-right: 4px; }
+  .redaction-bar .redaction-state small { display: inline; font-size: var(--text-xs); }
+  .redaction-bar label { flex: none; }
+  .redaction-bar select { width: 96px; padding-inline: 8px; }
+  .redaction-bar button { flex: 1 1 auto; padding-inline: 10px; }
+  .redaction-bar .redaction-remove { flex: none; width: 44px; padding: 0; }
+  .redaction-bar :is(.redaction-fill-label, .redaction-long) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .redaction-short { display: inline; }
 }
 
 /* T11: approved compact floating search. Navigation and close never wrap. */
@@ -2024,6 +2046,11 @@
 @media (max-width: 1180px) {
   .editor-body { --foil-panel-w: 272px; }
 }
+/* Narrow desktops (T23.6): the open panel takes the page rail's room, so the page stays large (768: 52 % → about 80 %).
+   Closing the panel brings the rail back; App.RAIL_YIELDS names the same range. */
+@media (min-width: 641px) and (max-width: 1023px) {
+  .editor-body:has(> .foil-panel:not([data-collapsed])) > .page-rail { display: none; }
+}
 @media (max-width: 640px) {
   .editor-body > .foil-panel[data-collapsed] { display: none; }
   .toolbar .bar-sub .bar-foil { display: inline-flex; align-items: center; gap: 6px; height: 44px; margin-right: auto; padding: 0 14px; border: 0; border-radius: 22px; background: var(--wash); box-shadow: inset 0 0 0 1px var(--edge); color: var(--acc-ink); font: inherit; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
@@ -2222,6 +2249,15 @@
   .signature-tabs [role="tab"] { flex: 1; min-height: 44px; }
   .signature-dialog .confirm-actions { flex-direction: column-reverse; }
   .signature-dialog .confirm-actions button { width: 100%; min-height: 44px; }
+}
+/* Phones upright (T23.6): the field takes the sheet's free height instead of a 120 px strip, at most as tall as wide. */
+@media (max-width: 640px) and (orientation: portrait) {
+  .signature-dialog[open] { display: flex; flex-direction: column; }
+  .signature-dialog > * { flex: none; }
+  .signature-dialog .signature-panel:has(.signature-pad) { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .signature-pad { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .signature-surface { flex: 1 1 auto; width: 100%; min-height: 120px; max-height: calc(100vw - 32px); aspect-ratio: auto; }
+  .signature-placeholder { top: 45%; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .signature-dialog { width: 100vw; max-width: 100vw; height: 100svh; max-height: 100svh; margin: 0; padding: 12px 20px; border-radius: 0; }

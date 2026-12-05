@@ -25,20 +25,20 @@ const COLORS = [
   { value: '#c72b32', label: 'Rot' },
 ]
 
-/** Width of the column form beside a page with a narrow free strip (see app.css). */
-const COMPACT_WIDTH = 112
+/** Widths of the two-row form and the column form beside a page with a narrow free strip (see app.css). */
+const FORMS = { wide: 254, compact: 112, dockWhenCrowded: true }
 
 /** Context options stay outside the scrolling PDF surface; only the grip moves them. */
 export function DrawingToolbar({
   workspaceRef, tool, color, width, eraserRadius, onColor, onWidth, onEraserRadius, canClear, onClear,
 }: DrawingToolbarProps) {
-  // On phones the bar docks at the top: the lower third of a page is where one signs.
-  const { barRef, position, compact, grip, reset } = useMovableBar(workspaceRef, COMPACT_WIDTH, 'top')
+  // Without room beside the page the bar docks at the top, never over the page start: the lower third of a page is where one signs.
+  const { barRef, position, docked, compact, grip, reset } = useMovableBar(workspaceRef, FORMS)
   const active = tool === 'pen' || tool === 'eraser'
 
   return (
     <div ref={barRef} className="drawing-toolbar" role="group" aria-label="Zeichenoptionen"
-      hidden={!active} data-compact={compact || undefined} style={{ left: position.x, top: position.y }}>
+      hidden={!active} data-compact={compact || undefined} data-dock={docked ? 'top' : undefined} style={{ left: position.x, top: position.y }}>
       <BarGrip label="Kontextleiste verschieben" handlers={grip} />
       <div className="drawing-options">
         <span className="drawing-label">{tool === 'pen' ? 'Stift:' : 'Radierer'}</span>

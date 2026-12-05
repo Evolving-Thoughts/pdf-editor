@@ -14,32 +14,40 @@ export function boundBar(next: BarPosition, space: Size, bar: Size): BarPosition
 }
 
 const GUTTER = 16
-/** Up to this workspace width the bar docks at an edge of the workspace (phones). */
+/** Up to this workspace width the bar docks at the top of the workspace (phones, or beside an open panel). */
 export const NARROW_WORKSPACE = 640
 
-/**
- * Where a bar starts before anyone moves it: in the free strip beside the page when it fits there,
- * docked at the bottom (or `top`) on narrow screens, otherwise the top corner. `page` is relative to the space.
- */
-export type NarrowDock = 'top' | 'bottom'
-export function homeBar(space: Size, bar: Size, page: { left: number; right: number } | null, dock: NarrowDock = 'bottom'): BarPosition {
-  const need = bar.width + GUTTER + MARGIN
-  let next = BAR_HOME
-  if (page && page.left >= need) next = { x: page.left - GUTTER - bar.width, y: GUTTER }
-  else if (page && space.width - page.right >= need) next = { x: page.right + GUTTER, y: GUTTER }
-  else if (space.width <= NARROW_WORKSPACE) next = { x: MARGIN, y: dock === 'top' ? MARGIN : space.height - bar.height - MARGIN }
-  return boundBar(next, space, bar)
+/** Where a bar sits until someone moves it. */
+export type BarHome =
+  /** In the free strip beside the page, as the narrow column when only that fits. */
+  | { kind: 'beside'; position: BarPosition; compact: boolean }
+  /** A strip across the top of the workspace; the page starts below it instead of under the bar. */
+  | { kind: 'docked' }
+  | { kind: 'corner'; position: BarPosition }
+
+/** A bar's widths and whether it must keep off the page start when nothing fits beside the page. */
+export interface BarForms { wide: number; compact: number | null; dockWhenCrowded: boolean }
+
+/** `page` is relative to the space. */
+export function homeLayout(space: Size, forms: BarForms, page: { left: number; right: number } | null): BarHome {
+  const beside = (width: number): BarPosition | null => {
+    if (!page) return null
+    const need = width + GUTTER + MARGIN
+    if (page.left >= need) return { x: page.left - GUTTER - width, y: GUTTER }
+    if (space.width - page.right >= need) return { x: page.right + GUTTER, y: GUTTER }
+    return null
+  }
+  const wide = beside(forms.wide)
+  if (wide) return { kind: 'beside', position: wide, compact: false }
+  if (space.width <= NARROW_WORKSPACE) return { kind: 'docked' }
+  const column = forms.compact === null ? null : beside(forms.compact)
+  if (column) return { kind: 'beside', position: column, compact: true }
+  if (forms.dockWhenCrowded && page) return { kind: 'docked' }
+  return { kind: 'corner', position: BAR_HOME }
 }
 
-/**
- * Like `homeBar`, for a bar that also has a narrow column form: when the wide bar does not fit beside
- * the page but the column does, the column sits there instead of covering the page.
- */
-export function homeLayout(space: Size, wide: Size, compactWidth: number | null, page: { left: number; right: number } | null, dock: NarrowDock = 'bottom'): { position: BarPosition; compact: boolean } {
-  const fits = (width: number) => !!page && Math.max(page.left, space.width - page.right) >= width + GUTTER + MARGIN
-  if (compactWidth !== null && space.width > NARROW_WORKSPACE && !fits(wide.width) && fits(compactWidth))
-    return { position: homeBar(space, { ...wide, width: compactWidth }, page, dock), compact: true }
-  return { position: homeBar(space, wide, page, dock), compact: false }
+export function homePosition(home: BarHome): BarPosition {
+  return home.kind === 'docked' ? { x: MARGIN, y: MARGIN } : home.position
 }
 
 /** The grip's keys. Null for any other key. */

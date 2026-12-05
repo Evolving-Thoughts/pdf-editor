@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { BAR_HOME, barKeyTarget, boundBar, homeBar, homeLayout } from '../../src/core/barPosition'
+import { BAR_HOME, barKeyTarget, boundBar, homeLayout, homePosition } from '../../src/core/barPosition'
 
 const space = { width: 500, height: 400 }, bar = { width: 100, height: 50 }
 
@@ -21,23 +21,41 @@ test('the grip keys move, jump home, and ignore everything else', () => {
   expect(barKeyTarget({ key: 'a', shiftKey: false }, from)).toBeNull()
 })
 
-test('until moved the bar starts beside the page, docks at the bottom on phones, else in the corner', () => {
+const forms = (wide: number, compact: number | null = null, dockWhenCrowded = false) => ({ wide, compact, dockWhenCrowded })
+
+test('until moved the bar starts beside the page, docks at the top on narrow workspaces, else in the corner', () => {
   const wide = { width: 1288, height: 800 }
-  expect(homeBar(wide, { width: 260, height: 160 }, { left: 346, right: 941 })).toEqual({ x: 70, y: 16 })
-  expect(homeBar(wide, { width: 260, height: 160 }, { left: 20, right: 600 })).toEqual({ x: 616, y: 16 })
-  expect(homeBar({ width: 616, height: 700 }, { width: 260, height: 160 }, { left: 16, right: 600 })).toEqual({ x: 8, y: 532 })
-  // The drawing bar docks at the top instead: the lower third of a page is where one signs.
-  expect(homeBar({ width: 616, height: 700 }, { width: 260, height: 160 }, { left: 16, right: 600 }, 'top')).toEqual({ x: 8, y: 8 })
-  expect(homeLayout({ width: 390, height: 600 }, { width: 254, height: 160 }, 112, { left: 8, right: 382 }, 'top')).toEqual({ position: { x: 8, y: 8 }, compact: false })
-  expect(homeBar({ width: 900, height: 700 }, { width: 400, height: 160 }, { left: 150, right: 750 })).toEqual(BAR_HOME)
-  expect(homeBar({ width: 900, height: 700 }, { width: 400, height: 160 }, null)).toEqual(BAR_HOME)
+  expect(homeLayout(wide, forms(260), { left: 346, right: 941 })).toEqual({ kind: 'beside', position: { x: 70, y: 16 }, compact: false })
+  expect(homeLayout(wide, forms(260), { left: 20, right: 600 })).toEqual({ kind: 'beside', position: { x: 616, y: 16 }, compact: false })
+  // Phones (and a narrow workspace beside an open panel): a strip at the top, the page starts below it.
+  expect(homeLayout({ width: 616, height: 700 }, forms(260), { left: 16, right: 600 })).toEqual({ kind: 'docked' })
+  expect(homeLayout({ width: 390, height: 600 }, forms(254, 112), { left: 8, right: 382 })).toEqual({ kind: 'docked' })
+  expect(homeLayout({ width: 900, height: 700 }, forms(400), { left: 150, right: 750 })).toEqual({ kind: 'corner', position: BAR_HOME })
+  expect(homeLayout({ width: 900, height: 700 }, forms(400), null)).toEqual({ kind: 'corner', position: BAR_HOME })
 })
 
 test('too wide for the strip beside the page: a narrow column there instead of over the page', () => {
   const space = { width: 992, height: 800 }, page = { left: 190, right: 802 }
-  expect(homeLayout(space, { width: 254, height: 160 }, 120, page)).toEqual({ position: { x: 54, y: 16 }, compact: true })
-  expect(homeLayout(space, { width: 150, height: 160 }, 120, page)).toEqual({ position: { x: 24, y: 16 }, compact: false })
-  expect(homeLayout(space, { width: 254, height: 160 }, null, page)).toEqual({ position: BAR_HOME, compact: false })
-  expect(homeLayout(space, { width: 254, height: 160 }, 120, { left: 60, right: 932 })).toEqual({ position: BAR_HOME, compact: false })
-  expect(homeLayout({ width: 600, height: 700 }, { width: 254, height: 160 }, 120, { left: 150, right: 450 }).compact).toBe(false)
+  expect(homeLayout(space, forms(254, 120), page)).toEqual({ kind: 'beside', position: { x: 54, y: 16 }, compact: true })
+  expect(homeLayout(space, forms(150, 120), page)).toEqual({ kind: 'beside', position: { x: 24, y: 16 }, compact: false })
+  expect(homeLayout(space, forms(254), page)).toEqual({ kind: 'corner', position: BAR_HOME })
+  expect(homeLayout(space, forms(254, 120), { left: 60, right: 932 })).toEqual({ kind: 'corner', position: BAR_HOME })
+  expect(homeLayout({ width: 600, height: 700 }, forms(254, 120), { left: 150, right: 450 })).toEqual({ kind: 'docked' })
+})
+
+test('a bar that must keep off the page start docks at the top when not even its column fits beside the page', () => {
+  // 1280 px with the panel open: 118 px beside the page, the column needs 136.
+  const crowded = { width: 830, height: 760 }, page = { left: 118, right: 713 }
+  expect(homeLayout(crowded, forms(254, 112, true), page)).toEqual({ kind: 'docked' })
+  expect(homeLayout(crowded, forms(254, 112, false), page)).toEqual({ kind: 'corner', position: BAR_HOME })
+  // Room for the column: it stays beside the page.
+  expect(homeLayout({ width: 992, height: 760 }, forms(254, 112, true), { left: 198, right: 793 }).kind).toBe('beside')
+  // No page laid out yet: nothing to keep off.
+  expect(homeLayout(crowded, forms(254, 112, true), null)).toEqual({ kind: 'corner', position: BAR_HOME })
+})
+
+test('every home has a place to start from', () => {
+  expect(homePosition({ kind: 'docked' })).toEqual({ x: 8, y: 8 })
+  expect(homePosition({ kind: 'corner', position: BAR_HOME })).toBe(BAR_HOME)
+  expect(homePosition({ kind: 'beside', position: { x: 54, y: 16 }, compact: true })).toEqual({ x: 54, y: 16 })
 })

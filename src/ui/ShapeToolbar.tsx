@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { removeOverlay, updateOverlay } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
 import type { ShapeOverlay } from '../core/model'
@@ -9,6 +9,8 @@ import { BarGrip } from './BarGrip'
 import { Icon } from './Icon'
 import { useMovableBar } from './useMovableBar'
 import { SHAPE_TOOLS } from './tools'
+/** Width of the bar (see app.css); on narrow workspaces it docks at the top like the drawing bar. */
+const SHAPE_FORMS = { wide: 360, compact: null, dockWhenCrowded: false }
 const FILL = [
   { value: null, label: 'Keine Füllung' },
   { value: '#ffffff', label: 'Weiß' },
@@ -50,7 +52,13 @@ export function ShapeToolbar({
   }
   const marker = shape.shape === 'marker',
     closed = shape.shape === 'rect' || shape.shape === 'ellipse'
-  const { barRef, position, grip, reset } = useMovableBar(workspaceRef)
+  const { barRef, position, docked, grip, reset } = useMovableBar(workspaceRef, SHAPE_FORMS)
+  // Docked at the top, the bar pushes the page down: keep the shape being edited in view.
+  useEffect(() => {
+    if (!docked) return
+    const frame = requestAnimationFrame(() => document.querySelector(`[data-shape-id="${shape.id}"]`)?.scrollIntoView({ block: 'nearest' }))
+    return () => cancelAnimationFrame(frame)
+  }, [docked, shape.id])
 
   return (
     <div
@@ -58,6 +66,7 @@ export function ShapeToolbar({
       className="drawing-toolbar shape-toolbar"
       role="group"
       aria-label="Formoptionen"
+      data-dock={docked ? 'top' : undefined}
       style={{ left: position.x, top: position.y }}
     >
       <BarGrip label="Formleiste verschieben" handlers={grip} />

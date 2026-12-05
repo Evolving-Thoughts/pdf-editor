@@ -82,8 +82,10 @@ try {
       )
       await page.waitForSelector('.shape-toolbar')
       // Keep the options away from the drawing surface; its position must survive consecutive selections.
+      // T23.6: on phones the palette docks at the top and the page starts below it, so it stays up there.
+      const dockedTop = await page.locator('.shape-toolbar').getAttribute('data-dock') === 'top'
       await page.getByRole('button', { name: 'Formleiste verschieben', exact: true }).focus()
-      for (let i = 0; i < 18; i++) await page.keyboard.press('ArrowDown')
+      for (let i = 0; i < 18; i++) await page.keyboard.press(dockedTop ? 'ArrowUp' : 'ArrowDown')
       const first = await snapshot(page),
         bar = await page.locator('.shape-toolbar').boundingBox()
       const work = await page.locator('.workspace').boundingBox()
@@ -108,8 +110,10 @@ try {
       assert.equal(await page.locator('.shape-overlay').count(), count + 2)
       // Undo temporarily removed the selected overlay, so the palette remounted.
       // Park it clear again rather than sending a pointer event into its controls.
+      // T23.6: on phones the palette docks at the top and the page starts below it, so it stays up there.
+      const parkedTop = await page.locator('.shape-toolbar').getAttribute('data-dock') === 'top'
       await page.getByRole('button', { name: 'Formleiste verschieben', exact: true }).focus()
-      for (let i = 0; i < 18; i++) await page.keyboard.press('ArrowDown')
+      for (let i = 0; i < 18; i++) await page.keyboard.press(parkedTop ? 'ArrowUp' : 'ArrowDown')
       const beforeCancel = await snapshot(page)
       // The taller T12 toolbar clamps the palette above y=140 on mobile.
       // Keep this cancellation gesture on exposed paper, without changing its size.

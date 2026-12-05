@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useReducer, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { initialPad, padReducer, padStatus, type PadTab } from '../core/signaturePad'
 import { drawnSignature, SIGNATURE_INKS, signaturePath, SignatureProblem, type Signature } from '../core/signature'
 import { typedSignatureInCaveat } from '../core/signatureFont'
@@ -6,7 +6,7 @@ import { strokeToSvgPath } from '../core/drawing'
 import { LockableButton } from './Lockable'
 import type { StrokePoint } from '../core/model'
 
-/** Pad units: a 3:1 field; the line is 4 units wide. */
+/** Pad units: 600 wide, a 3:1 field on wide screens (on phones as tall as the sheet allows); the line is 4 units wide. */
 const PAD = { width: 600, height: 200, line: 4 }
 const TABS: { id: PadTab; label: string }[] = [{ id: 'draw', label: 'Zeichnen' }, { id: 'type', label: 'Tippen' }]
 
@@ -37,6 +37,18 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
   const tabRefs = useRef<Record<PadTab, HTMLButtonElement | null>>({ draw: null, type: null })
   const nameRef = useRef<HTMLInputElement>(null)
   const surface = useRef<SVGSVGElement>(null)
+  // The units follow the drawn box, so a taller field on phones keeps round strokes.
+  const [height, setHeight] = useState(PAD.height)
+  useEffect(() => {
+    const element = surface.current
+    if (!element) return
+    const observer = new ResizeObserver(() => {
+      const box = element.getBoundingClientRect()
+      if (box.width > 0 && box.height > 0) setHeight(Math.round(PAD.width * box.height / box.width))
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [pad.tab])
 
   useEffect(() => {
     const element = dialog.current
@@ -55,7 +67,7 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
     const box = surface.current!.getBoundingClientRect()
     return {
       x: Math.max(0, Math.min(PAD.width, (clientX - box.left) * PAD.width / box.width)),
-      y: Math.max(0, Math.min(PAD.height, (clientY - box.top) * PAD.height / box.height)),
+      y: Math.max(0, Math.min(height, (clientY - box.top) * height / box.height)),
     }
   }
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
@@ -114,14 +126,14 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
       <div className="signature-panel" role="tabpanel" id={`signature-panel-${pad.tab}`} aria-labelledby={`signature-tab-${pad.tab}`}>
         {pad.tab === 'draw' ? (
           <div className="signature-pad">
-            <svg ref={surface} className="signature-surface" viewBox={`0 0 ${PAD.width} ${PAD.height}`} role="img"
+            <svg ref={surface} className="signature-surface" viewBox={`0 0 ${PAD.width} ${height}`} role="img"
               aria-label={pad.strokes.length ? 'Unterschriftsfläche mit deiner Unterschrift' : 'Unterschriftsfläche, leer. Ohne Maus oder Stift: Tab „Tippen“.'}
               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd}
               onPointerCancel={event => dispatch({ type: 'cancel', pointerId: event.pointerId })}
               onLostPointerCapture={onPointerEnd}>
-              <line className="signature-baseline" x1="40" x2={PAD.width - 40} y1={PAD.height * 0.74} y2={PAD.height * 0.74} />
+              <line className="signature-baseline" x1="40" x2={PAD.width - 40} y1={height * 0.74} y2={height * 0.74} />
               {[...pad.strokes, ...(drawing ? [drawing] : [])].map((stroke, index) => (
-                <path key={index} d={strokeToSvgPath(stroke.map(p => ({ x: p.x, y: PAD.height - p.y })), PAD.height)} fill="none" stroke={pad.color}
+                <path key={index} d={strokeToSvgPath(stroke.map(p => ({ x: p.x, y: height - p.y })), height)} fill="none" stroke={pad.color}
                   strokeWidth={PAD.line} strokeLinecap="round" strokeLinejoin="round" />
               ))}
             </svg>

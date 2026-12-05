@@ -22,10 +22,11 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
         ? <p><strong>{marks.length} {marks.length === 1 ? 'Bereich' : 'Bereiche'} vorgemerkt</strong><small>Noch nicht entfernt. Zum Exportieren zuerst anwenden oder verwerfen.</small></p>
         : <p><strong>Schwärzen</strong><small>Zieh einen Rahmen über alles, was verschwinden soll. Markierten Text oder Suchtreffer kannst du auch direkt vormerken.</small></p>}
     </div>
-    <label>Füllung <select value={fill} disabled={busy} onChange={e => onFill(e.target.value as Redaction['fill'])}><option value="black">Schwarz</option><option value="white">Weiß · für Ersatztext</option></select></label>
-    <button disabled={busy || !marks.some(m => m.id === selected)} onClick={onRemove}>Bereich entfernen</button>
-    <button {...solves} disabled={busy || !marks.length} onClick={onClear}>Vormerkungen verwerfen</button>
-    <button {...solves} className="redaction-primary" disabled={busy || !marks.length} onClick={() => setConfirm(true)}>Schwärzung anwenden …</button>
+    <label><span className="redaction-fill-label">Füllung</span> <select value={fill} disabled={busy} onChange={e => onFill(e.target.value as Redaction['fill'])}><option value="black">Schwarz</option><option value="white">Weiß · für Ersatztext</option></select></label>
+    {/* Phones show an icon or a short word; the full words stay the buttons' names. */}
+    <button className="redaction-remove" disabled={busy || !marks.some(m => m.id === selected)} onClick={onRemove}><Icon name="trash" size={18} className="redaction-short" /><span className="redaction-long">Bereich entfernen</span></button>
+    <button {...solves} disabled={busy || !marks.length} onClick={onClear}><span className="redaction-short" aria-hidden="true">Verwerfen</span><span className="redaction-long">Vormerkungen verwerfen</span></button>
+    <button {...solves} className="redaction-primary" disabled={busy || !marks.length} onClick={() => setConfirm(true)}><span className="redaction-short" aria-hidden="true">Anwenden …</span><span className="redaction-long">Schwärzung anwenden …</span></button>
     {/* Short for frequent use: the core sentence, the warning and the red button at once; the rest on request. Focus starts on „Abbrechen“. */}
     <dialog ref={dialog} className="redaction-confirm" aria-labelledby="redaction-title" aria-describedby={impact.length ? 'redaction-core redaction-impact' : 'redaction-core'} onCancel={() => setConfirm(false)} onClose={() => setConfirm(false)}>
       <h2 id="redaction-title">Endgültig schwärzen?</h2>

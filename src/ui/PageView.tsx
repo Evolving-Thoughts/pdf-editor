@@ -70,6 +70,8 @@ interface PageViewProps {
   placeHint?: string
   /** Marks the selected text for redaction; absent while that is not possible. */
   onRedactSelection?: () => void
+  /** Touch: where the ready signature rests until a tap sets it (page points), since no pointer moves over the page. */
+  restingGhost?: StrokePoint
 }
 
 interface DrawingGesture {
@@ -89,7 +91,7 @@ export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selectedId, onSelect,
   shapeStyle, markerStyle, onImageDrop, onPlaceStamp, onPlaceSignature, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
-  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection,
+  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -106,7 +108,8 @@ export function PageView({
   const previewPoints = preview && preview.pdf === pdf && preview.tool === tool && preview.zoom === zoom && preview.version === store.getVersion()
     ? preview.points : []
   const [ghostAt, setGhostAt] = useState<StrokePoint | null>(null)
-  const ghost = tool === 'signature' && readySignature && ghostAt && pageSize ? placeSignature(readySignature, pageId, ghostAt, pageSize, 'ghost') : null
+  const ghostPoint = ghostAt ?? restingGhost
+  const ghost = tool === 'signature' && readySignature && ghostPoint && pageSize ? placeSignature(readySignature, pageId, ghostPoint, pageSize, 'ghost') : null
   const drawing = tool === 'redact' || tool === 'pen' || tool === 'eraser' || isShapeTool(tool)
 
   useEffect(() => {

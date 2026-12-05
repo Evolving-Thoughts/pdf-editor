@@ -1,38 +1,44 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { BAR_HOME, barKeyTarget, boundBar, homeLayout, type BarPosition, type NarrowDock } from '../core/barPosition'
+import { BAR_HOME, barKeyTarget, boundBar, homeLayout, homePosition, type BarForms, type BarHome, type BarPosition } from '../core/barPosition'
 
 const fit = (next: BarPosition, workspace: HTMLElement, bar: HTMLElement) => boundBar(next,
   { width: workspace.clientWidth, height: workspace.clientHeight }, { width: bar.offsetWidth, height: bar.offsetHeight })
 
-interface Home { position: BarPosition; compact: boolean }
-
-function measureHome(workspace: HTMLElement, bar: HTMLElement, wideWidth: number, compactWidth: number | null, dock: NarrowDock): Home {
+function measureHome(workspace: HTMLElement, forms: BarForms): BarHome {
   const sheet = workspace.querySelector<HTMLElement>('.pages .page, .pages .page-slot')
   const origin = workspace.getBoundingClientRect()
   const box = sheet?.getBoundingClientRect()
-  return homeLayout({ width: workspace.clientWidth, height: workspace.clientHeight }, { width: wideWidth, height: bar.offsetHeight }, compactWidth,
-    box ? { left: box.left - origin.left, right: box.right - origin.left } : null, dock)
+  return homeLayout({ width: workspace.clientWidth, height: workspace.clientHeight }, forms,
+    box ? { left: box.left - origin.left, right: box.right - origin.left } : null)
 }
 
 const same = (a: BarPosition, b: BarPosition) => a.x === b.x && a.y === b.y
-const sameHome = (a: Home, b: Home) => same(a.position, b.position) && a.compact === b.compact
+const sameHome = (a: BarHome, b: BarHome) => a.kind === b.kind && same(homePosition(a), homePosition(b)) && (a.kind !== 'beside' || b.kind !== 'beside' || a.compact === b.compact)
+/** Room the page leaves for a bar docked at the top (see app.css). */
+const DOCK_HEIGHT = '--bar-dock-h'
 
 /**
- * A toolbar that stays outside the scrolling PDF surface; only its grip moves it. Until moved it keeps off the page where it can,
- * as a narrow column (`compactWidth`) when only that fits beside the page.
+ * A toolbar that stays outside the scrolling PDF surface; only its grip moves it. Until moved it keeps off the page where it can:
+ * beside it, as a narrow column when only that fits, docked at the top of a narrow (or, with `dockWhenCrowded`, crowded) workspace.
  */
-export function useMovableBar(workspaceRef: RefObject<HTMLDivElement | null>, compactWidth: number | null = null, dock: NarrowDock = 'bottom') {
+export function useMovableBar(workspaceRef: RefObject<HTMLDivElement | null>, forms: BarForms) {
   const barRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<{ pointerId: number; x: number; y: number; from: BarPosition; moved: BarPosition | null } | null>(null)
-  const [home, setHomeState] = useState<Home>({ position: BAR_HOME, compact: false })
+  const [home, setHomeState] = useState<BarHome>({ kind: 'corner', position: BAR_HOME })
   const [moved, setMoved] = useState<BarPosition | null>(null)
-  const position = moved ?? home.position
-  /** Width of the wide form, measured while it is shown. */
-  const wideWidth = useRef(0)
+  const position = moved ?? homePosition(home)
+  const { wide, compact: compactWidth, dockWhenCrowded } = forms
+  /** The tallest the docked strip has been since it docked: switching pen and eraser must not move the page. */
+  const dockedHeight = useRef(0)
+  const reserve = (workspace: HTMLElement, bar: HTMLElement) => {
+    dockedHeight.current = Math.max(dockedHeight.current, bar.offsetHeight)
+    workspace.style.setProperty(DOCK_HEIGHT, `${dockedHeight.current}px`)
+  }
   const measure = (workspace: HTMLElement, bar: HTMLElement) => {
-    if (!home.compact || !wideWidth.current) wideWidth.current = bar.offsetWidth
-    const next = measureHome(workspace, bar, wideWidth.current, compactWidth, dock)
+    const next = measureHome(workspace, { wide, compact: compactWidth, dockWhenCrowded })
     setHomeState(current => sameHome(current, next) ? current : next)
+    if (next.kind === 'docked') reserve(workspace, bar)
+    else dockedHeight.current = 0
   }
 
   const measureRef = useRef(measure), movedRef = useRef(moved)
@@ -47,8 +53,10 @@ export function useMovableBar(workspaceRef: RefObject<HTMLDivElement | null>, co
   // eslint-disable-next-line react-hooks/exhaustive-deps -- every render on purpose; only a changed home is set
   useLayoutEffect(() => {
     const workspace = workspaceRef.current, bar = barRef.current
-    if (moved || !workspace || !bar || bar.hidden) return
-    measure(workspace, bar)
+    if (!workspace || !bar) return
+    if (bar.hidden) { dockedHeight.current = 0; return }
+    if (!moved) measure(workspace, bar)
+    else if (home.kind === 'docked') reserve(workspace, bar)
   })
 
   // A smaller viewport or differently sized options must not strand the grip.
@@ -101,5 +109,5 @@ export function useMovableBar(workspaceRef: RefObject<HTMLDivElement | null>, co
       setMoved(event.key === 'Home' ? null : bounded(target))
     },
   }
-  return { barRef, position, compact: home.compact, grip, reset: () => setMoved(null) }
+  return { barRef, position, docked: home.kind === 'docked', compact: home.kind === 'beside' && home.compact, grip, reset: () => setMoved(null) }
 }

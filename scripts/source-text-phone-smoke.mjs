@@ -108,6 +108,8 @@ try {
   await page.locator('.source-flag[data-tone="bad"]').filter({ hasText: /^Offen · .*zu lang/ }).waitFor()
   const foil = await openFoil(page)
   assert.doesNotMatch(await foil.locator('.foil-item[data-kind="draft"]').innerText(), /zu lang/, 'the foil names the paragraph, not the reason again')
+  // The sheet takes the focus a frame after opening; Esc belongs to it from then on.
+  await page.waitForFunction(() => document.querySelector('#foil-panel')?.contains(document.activeElement))
   await page.keyboard.press('Escape')
   await page.locator('#foil-panel').waitFor({ state: 'detached' }).catch(() => {})
   assert.equal(await discardOpenDialog(page).count(), 0, 'Esc only closes the foil sheet')

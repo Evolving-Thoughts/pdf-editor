@@ -378,10 +378,8 @@ try {
   await chooseTool(mobile, 'Rechteck')
   const mobilePage = await mobile.locator('.page').first().boundingBox(),
     session = await mobile.context().newCDPSession(mobile)
-  // At 390×900 the wrapped toolbar + save status leave only a narrow strip
-  // above the bottom-clamped palette. Put this rotation fixture higher up,
-  // keeping both the initial grip and the 30° grip center in that visible strip.
-  // Keep the real touch gestures and the hit-test assertion in rotateArc: do
+  // T23.6: on phones the palette docks at the top and the page starts below it, so a shape near the top of the
+  // page keeps its rotation grip free. Keep the real touch gestures and the hit-test assertion in rotateArc: do
   // not bypass an occluded grip by dispatching synthetic pointer events to it.
   await session.send('Input.dispatchTouchEvent', {
     type: 'touchStart',
@@ -392,8 +390,10 @@ try {
     touchPoints: [{ x: mobilePage.x + 280, y: mobilePage.y + 140 }],
   })
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await mobile.waitForSelector('.shape-toolbar')
-  await drag(mobile, mobile.getByRole('button', { name: 'Formleiste verschieben', exact: true }), 0, 320)
+  await mobile.waitForSelector('.shape-toolbar[data-dock="top"]')
+  // Dragged upwards it stays docked within the workspace.
+  await drag(mobile, mobile.getByRole('button', { name: 'Formleiste verschieben', exact: true }), 0, -320)
+  await mobile.waitForTimeout(200)
   const paletteBounds = await mobile.locator('.shape-toolbar').boundingBox()
   const workspaceBounds = await mobile.locator('.workspace').boundingBox()
   assert.ok(paletteBounds.height <= workspaceBounds.height * .6 + 1,

@@ -34,7 +34,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { addOverlay, clearDrawing, removeOverlay, replaceOverlays } from '../core/commands'
 import { EditorStore } from '../core/editorStore'
 import { DocumentSession } from '../core/documentSession'
-import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type Textbox } from '../core/model'
+import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type StrokePoint, type Textbox } from '../core/model'
 import { documentComments } from '../core/comments'
 import { DEFAULT_TEXT_STYLE, pastedTextbox, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel } from './FoilPanel'
@@ -46,6 +46,10 @@ import { foilPanelOpen, initialFoilPanel, PHONE_WIDTH, saveFoilPanel, type FoilP
 
 const phoneQuery = () => window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`)
 const isPhoneLayout = () => phoneQuery().matches
+/** Where the page rail gives its room to the open foil panel (app.css). */
+const RAIL_YIELDS = '(min-width: 641px) and (max-width: 1023px)'
+/** Touch screens: nothing hovers, so nothing follows a pointer. */
+const NO_HOVER = '(hover: none)'
 const subscribePhoneLayout = (change: () => void) => {
   const query = phoneQuery()
   query.addEventListener('change', change)
@@ -59,6 +63,7 @@ import type { ShapeStyle } from '../core/shapes'
 import { ShapeToolbar } from './ShapeToolbar'
 import { barItem, COMMAND_TOOL, commandForTool, isMoreItem, isShapeTool, SIGNATURE_INK, type BarCommand } from './tools'
 import { fitWidthZoom, zoomIn, zoomOut } from '../core/viewerState'
+import { FREE, OPENED, WIDTH, openedZoom, zoomAfterResize, type ZoomFit } from '../core/zoomFit'
 import { DocumentInfoDialog } from './DocumentInfoDialog'
 import { PageLabelsDialog } from './PageLabelsDialog'
 import { OcrDialog } from './OcrDialog'
@@ -150,6 +155,10 @@ export default function App() {
   const [pendingPageChange, setPendingPageChange] = useState<PendingPageChange | null>(null)
   const cropActive = pendingPageChange !== null
   const [zoom, setZoom] = useState(1)
+  /** Whether the zoom follows the room (fitted) or was set by hand; read only in handlers and effects. */
+  const zoomFit = useRef<ZoomFit>(OPENED)
+  const zoomRef = useRef(zoom)
+  useLayoutEffect(() => { zoomRef.current = zoom })
   const [tool, setTool] = useState<Tool>('select')
   const [symbol, setSymbol] = useState('✓')
   const [stamp, setStamp] = useState<ChosenStamp | null>(null)
@@ -720,11 +729,29 @@ export default function App() {
     setCurrentPage(index)
   }, [pageElement, scrollerBox])
 
+  /** Touch has no pointer to follow: the ready signature rests faint where Enter would set it, a tap sets it where tapped (T23.6). */
+  const [restingGhost, setRestingGhost] = useState<{ index: number; point: StrokePoint } | null>(null)
+  const restGhost = useCallback(() => {
+    const index = visiblePageIndex(), page = store.state.pages?.[index]
+    const rect = pageElement(index)?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
+    if (!page || !rect || !view || visibleArea(rect, view) <= 0) { setRestingGhost(null); return }
+    setRestingGhost({ index, point: visibleCenter(rect, view, zoom, pageSize(page).height) })
+  }, [pageElement, scrollerBox, store, visiblePageIndex, zoom])
+  const ghostResting = tool === 'signature' && !!readySignature && !lifted
+  useEffect(() => {
+    if (!ghostResting || !window.matchMedia(NO_HOVER).matches) return
+    const frame = requestAnimationFrame(restGhost)
+    return () => { cancelAnimationFrame(frame); setRestingGhost(null) }
+  }, [ghostResting, restGhost])
+
   const scrollFrame = useRef(0)
   const onPagesScroll = useCallback(() => {
     cancelAnimationFrame(scrollFrame.current)
-    scrollFrame.current = requestAnimationFrame(() => setCurrentPage(visiblePageIndex()))
-  }, [visiblePageIndex])
+    scrollFrame.current = requestAnimationFrame(() => {
+      setCurrentPage(visiblePageIndex())
+      if (ghostResting && window.matchMedia(NO_HOVER).matches) restGhost()
+    })
+  }, [ghostResting, restGhost, visiblePageIndex])
   useEffect(() => () => cancelAnimationFrame(scrollFrame.current), [])
 
   /** `narrower`: room the scroller is about to lose (an opening panel). */
@@ -763,13 +790,17 @@ export default function App() {
     }
     const panel = document.querySelector<HTMLElement>('.editor-body > .foil-panel'), fits = widthZoom()
     if (!panel?.parentElement || fits === null || (fits < zoom && zoom > 1)) return
-    const next = widthZoom(parseFloat(getComputedStyle(panel.parentElement).getPropertyValue('--foil-panel-w')) - panel.offsetWidth)
+    // Below 1024 px the page rail gives its room to the open panel (app.css).
+    const rail = panel.parentElement.querySelector<HTMLElement>(':scope > .page-rail')
+    const railRoom = rail && window.matchMedia(RAIL_YIELDS).matches ? rail.offsetWidth : 0
+    const next = widthZoom(parseFloat(getComputedStyle(panel.parentElement).getPropertyValue('--foil-panel-w')) - panel.offsetWidth - railRoom)
     if (next === null || next >= zoom) return
     panelFit.current = { from: zoom, to: next }
     zoomKeepingPlace(next)
   }, [widthZoom, zoom, zoomKeepingPlace])
   const fitWidth = useCallback(() => {
     const next = widthZoom()
+    zoomFit.current = WIDTH
     if (next) setZoom(next)
   }, [widthZoom])
   // A newly opened document that is wider than the screen (phones) starts fitted to its width.
@@ -779,9 +810,10 @@ export default function App() {
     const next = widthZoom()
     if (next === null) return
     fittedPdf.current = pdf
+    const opened = openedZoom(zoomRef.current, next)
+    zoomFit.current = opened.fit
     // Measured from the laid-out scroller, before the first page paints at the wrong size.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (next < 1) setZoom(next)
+    setZoom(opened.zoom)
   }, [documentPages, pdf, widthZoom])
 
   // Crossing the phone width fits the page again: narrower only shrinks, wider undoes a phone fit.
@@ -792,12 +824,36 @@ export default function App() {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         const next = widthZoom()
-        if (next !== null) setZoom(current => phone.matches ? Math.min(current, next) : current < 1 ? Math.min(1, next) : current)
+        if (next !== null && zoomFit.current.kind === 'free') setZoom(current => phone.matches ? Math.min(current, next) : current < 1 ? Math.min(1, next) : current)
       })
     }
     phone.addEventListener('change', change)
     return () => { phone.removeEventListener('change', change); cancelAnimationFrame(frame) }
   }, [widthZoom])
+
+  // A fitted page is fitted again when its room changes (window, panel, rail); a zoom set by hand stays (T23.6).
+  const refit = useRef(() => {})
+  useLayoutEffect(() => {
+    refit.current = () => {
+      if (sourceTextOpen || pageManagerOpen || tableOpen) return
+      const next = zoomAfterResize(zoomFit.current, zoom, widthZoom())
+      if (next !== zoom) zoomKeepingPlace(next)
+    }
+  })
+  useEffect(() => {
+    const workspace = workspaceRef.current
+    if (!workspace || !pdf) return
+    let timer = 0, width = workspace.clientWidth
+    // Settles first: the panel glides in width, and every zoom step renders the pages again.
+    const observer = new ResizeObserver(() => {
+      if (workspace.clientWidth === width) return
+      width = workspace.clientWidth
+      clearTimeout(timer)
+      timer = window.setTimeout(() => refit.current(), 160)
+    })
+    observer.observe(workspace)
+    return () => { observer.disconnect(); clearTimeout(timer) }
+  }, [pdf])
 
 
   const onSearchJump = useCallback(
@@ -992,7 +1048,7 @@ export default function App() {
         views.toggleSearch(visiblePageIndex()); setSelectedId(null)
       },
     },
-    zoom: { value: zoom, visible: documentView || sourceTextOpen, onOut: () => setZoom(z => zoomOut(z)), onIn: () => setZoom(z => zoomIn(z)), onFit: fitWidth },
+    zoom: { value: zoom, visible: documentView || sourceTextOpen, onOut: () => { zoomFit.current = FREE; setZoom(z => zoomOut(z)) }, onIn: () => { zoomFit.current = FREE; setZoom(z => zoomIn(z)) }, onFit: fitWidth },
     history: {
       undoDisabled: !undoStep,
       redoDisabled: !redoStep,
@@ -1191,6 +1247,7 @@ export default function App() {
               onPlaceStamp={placeStamp}
               onPlaceSignature={placeReadySignature}
               readySignature={tool === 'signature' ? readySignature : null}
+              restingGhost={restingGhost?.index === index ? restingGhost.point : undefined}
               textStyle={textStyle}
               onTextStyle={setTextStyle}
               commentNumbers={commentNumbers}

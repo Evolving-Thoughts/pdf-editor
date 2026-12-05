@@ -147,7 +147,10 @@ try {
       assert.ok(box.height >= 44, 'Main toolbar controls retain 44px touch targets')
     }
     assert.ok((await page.locator('.workspace').boundingBox()).height >= 200, `Document remains usable at ${width}px`)
-    assert.equal(await rail.isVisible(), width > 640, `Page rail ${width > 640 ? 'shown' : 'hidden'} at ${width}px`)
+    // T23.6: below 1024 px the open foil panel takes the rail's room.
+    const panelOpen = await page.locator('.editor-body > .foil-panel:not([data-collapsed])').count() > 0
+    const railShown = width > 640 && !(width < 1024 && panelOpen)
+    assert.equal(await rail.isVisible(), railShown, `Page rail ${railShown ? 'shown' : 'hidden'} at ${width}px${panelOpen ? ' with the panel open' : ''}`)
     if (width <= 640) {
       // One tool logic, phone arrangement: file, search and export on top, tasks at the bottom.
       const tabs = tabBar(page)

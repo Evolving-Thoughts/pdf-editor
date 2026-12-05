@@ -94,6 +94,7 @@ try {
     'focus-smoke',
     'keyboard-place-smoke',
     'comments-touch-smoke',
+    'bars-layout-smoke',
     'signature-smoke',
     'images-smoke',
     'image-rotation-smoke',
