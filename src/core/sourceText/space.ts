@@ -36,7 +36,7 @@ export const slotBox = (band: Pick<BlockSpace, 'bandBottom' | 'bandTop'>, left: 
  * a new line) is not allowed; undefined when it is. */
 export function blockedBy(space: BlockSpace, rect: Box, old: Box | undefined, ink = rect): string | undefined {
   const { limits, clip, whole } = space
-  if (limits.some((l) => !contains(l, ink))) return 'Der Absatz würde die Seiten- oder Zuschnittgrenze überschreiten.'
+  if (limits.some((l) => !contains(l, ink))) return 'Der Absatz würde über den Seitenrand hinausragen.'
   if (clip && !contains(clip, ink)) return 'Der Absatz würde außerhalb der ursprünglichen Clipfläche liegen.'
   for (const other of space.others) {
     // Backgrounds contain the whole original block (page fills, boxes).

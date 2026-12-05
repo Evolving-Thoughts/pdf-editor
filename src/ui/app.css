@@ -2185,6 +2185,8 @@
 .source-flag { position:absolute; z-index:4; display:flex; align-items:center; gap:7px; min-height:30px; max-width:300px; margin:0; padding:5px 10px; background:var(--paper); border-radius:var(--radius); font-size:13px; font-weight:500; line-height:1.35; color:var(--ink2); box-shadow:0 0 0 1px var(--line), var(--shadow-1); pointer-events:none; }
 .source-flag-checked { color:var(--acc-ink); white-space:nowrap; }
 .source-flag[data-tone="bad"] { color:var(--warn); box-shadow:0 0 0 1px var(--warn), var(--shadow-1); background:var(--warn-wash); }
+/* A changed paragraph left as it is: one line beside or on its own first line, never over the next paragraph (T24.5). */
+.source-flag[data-place] { display:block; min-height:0; padding:2px 8px; border-radius:var(--radius-sm); font-size:var(--text-xs); line-height:1.5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .source-room { display:inline-flex; gap:2px; flex-shrink:0; }
 .source-room i { width:6px; height:10px; border-radius:2px; background:var(--line-strong); }
 .source-room i[data-free] { background:var(--acc); }

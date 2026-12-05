@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { closeParagraph, NOT_ZOOMED, openParagraph, paragraphWidthZoom } from '../../src/core/paragraphZoom'
+import { caretScroll, closeParagraph, holdSide, NOT_ZOOMED, openParagraph, paragraphWidthZoom, paragraphZoomFor, READING_SIZE, readingZoom, releaseSide, SIDE_FREE } from '../../src/core/paragraphZoom'
 import { MAX_ZOOM } from '../../src/core/viewerState'
 
 test('the paragraph fills the available width, with a small margin on both sides', () => {
@@ -37,4 +37,33 @@ test('a zoom chosen by hand while a paragraph is open stays', () => {
   const opened = openParagraph(NOT_ZOOMED, .62, 1.0)
   expect(closeParagraph(opened.state, 1.25)).toEqual({ state: NOT_ZOOMED, zoom: 1.25 })
   expect(openParagraph(opened.state, 1.25, 1.6)).toEqual({ state: NOT_ZOOMED, zoom: 1.25 })
+})
+
+test('a short paragraph (a heading) opens at reading size, not at its width', () => {
+  // A heading of 170 pt at 18 pt would fill the screen at 205 %; its text stays at 16 px instead.
+  expect(paragraphZoomFor(374, 170, 18)).toBe(.88)
+  expect(paragraphZoomFor(374, 170, 18)! * 18).toBeLessThanOrEqual(READING_SIZE)
+  // Body text wider than the screen at reading size: the width decides.
+  expect(paragraphZoomFor(374, 360, 11)).toBe(1.0)
+  // Small print may be zoomed further, up to its reading size.
+  expect(paragraphZoomFor(374, 120, 8)).toBe(2)
+  expect(paragraphZoomFor(0, 170, 18)).toBeNull()
+  expect(readingZoom(18)).toBe(.88)
+})
+
+test('the caret is kept in view with some room around it; the view only moves when it has to', () => {
+  // A view 390 px wide at scrollLeft 0, room 40 px.
+  expect(caretScroll(0, 390, 200, 40)).toBe(0)
+  expect(caretScroll(0, 390, 380, 40)).toBe(30)
+  expect(caretScroll(300, 390, 320, 40)).toBe(280)
+  expect(caretScroll(300, 390, 10, 40)).toBe(0)
+})
+
+test('opening a paragraph remembers where the view stood sideways; leaving gives it back once', () => {
+  const held = holdSide(SIDE_FREE, 0)
+  expect(held).toEqual({ kind: 'held', left: 0 })
+  // The next paragraph keeps the place from before the first one.
+  expect(holdSide(held, 120)).toBe(held)
+  expect(releaseSide(held)).toEqual({ state: SIDE_FREE, left: 0 })
+  expect(releaseSide(SIDE_FREE)).toEqual({ state: SIDE_FREE, left: null })
 })

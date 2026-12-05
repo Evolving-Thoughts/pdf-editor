@@ -1,6 +1,8 @@
 // T23.3: „Text ändern“ on a phone. One head row (page switch, „Mehr dazu“, „Beenden“), an opened
 // paragraph is zoomed to its width and closing gives the zoom back, the ways out never cover it,
 // and „zu lang“ is said once at a time.
+// T24.5: a heading opens at reading size, the view follows the caret sideways and returns when the paragraph is
+// left, the flag at an open paragraph is one line and covers no neighbour, everyday words in the sheet.
 import { chooseTool, collectErrors, confirmDiscardOpen, discardOpenDialog, finishSourceButton, launchBrowser, openFoil, pageReady, pdfInput, sourceWays, tabBar } from './browser-helper.mjs'
 import { fit, inlineInput, openInline, setInlineText } from './source-inline-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
@@ -26,6 +28,9 @@ const zoomLabel = () => page.locator('.zoom-label').first().innerText()
 const pageSwitch = page.getByRole('navigation', { name: 'Seite wechseln', exact: true })
 const frame = () => page.locator('.source-inline:not(.source-inline-passive) .source-inline-frame').boundingBox()
 const stageSettled = () => page.locator('.source-page-stage:not(.source-page-loading)').waitFor()
+const scroller = page.locator('.source-scroller')
+const scrollLeft = () => scroller.evaluate(el => el.scrollLeft)
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
 try {
   await page.goto(base)
@@ -78,6 +83,31 @@ try {
   for (const n of [2, 1]) await pageSwitch.getByRole('button', { name: 'Vorherige Seite', exact: true }).click()
   await page.locator('.source-run-hit').filter({ hasText: 'Heading of part 1' }).waitFor()
 
+  // A heading opens at reading size (16 px for its 18 pt), not at its width (it used to reach over 200 %).
+  const leftBefore = await scrollLeft()
+  await openInline(page, 'Heading of part 1')
+  await page.waitForFunction(before => document.querySelector('.zoom-label')?.textContent !== before, fitted)
+  await stageSettled()
+  const headingZoom = parseInt(await zoomLabel())
+  assert.ok(headingZoom > parseInt(fitted) && headingZoom <= Math.floor(1600 / 18), `a heading of 18 pt zooms in up to reading size: ${fitted} → ${headingZoom} %`)
+  // Typing a longer heading: it grows to the right, the view follows the caret.
+  await inlineInput(page).focus()
+  await page.keyboard.press('End')
+  for (const word of ' with a much longer title than it had'.split(/(?= )/)) await page.keyboard.insertText(word)
+  await page.waitForTimeout(150)
+  const caretBox = await page.locator('.source-inline-caret').boundingBox(), viewBox = await scroller.boundingBox()
+  assert.ok(caretBox && caretBox.x >= viewBox.x + 8 && caretBox.x <= viewBox.x + viewBox.width - 8, `the caret stays in view while typing: ${JSON.stringify(caretBox)}`)
+  assert.ok(await scrollLeft() > leftBefore, 'the view followed the caret sideways')
+  await page.screenshot({ path: artifacts + '/phone-heading.png' })
+  // Back to the old text (nothing to check), then leave: zoom and sideways scroll are as before.
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.insertText('Heading of part 1')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(before => document.querySelector('.zoom-label')?.textContent === before, fitted)
+  await stageSettled()
+  await page.waitForTimeout(100)
+  assert.equal(await scrollLeft(), leftBefore, 'no sideways offset after leaving the paragraph')
+
   // Opening a paragraph zooms to its width and keeps it on screen.
   await openInline(page, 'monthly rent')
   await page.waitForFunction(before => document.querySelector('.zoom-label')?.textContent !== before, fitted)
@@ -95,6 +125,10 @@ try {
   await sourceWays(page).waitFor()
   await page.waitForFunction(() => /^Passt nicht · \d/.test(document.querySelector('#source-fit')?.textContent ?? ''))
   assert.doesNotMatch(await fit(page), /zu lang/, 'the head does not repeat the reason of the sheet')
+  // The head counts the same lines as the sheet: needed minus room is what is too long.
+  const [, needed, room] = /(\d+) Zeilen, Platz für (\d+)/.exec(await fit(page)).map(Number)
+  const over = needed - room
+  await sourceWays(page).getByText(`Der Text ist ${over === 1 ? 'eine Zeile' : `${over} Zeilen`} zu lang`).first().waitFor()
   await page.waitForTimeout(200)
   box = await frame()
   const sheet = await sourceWays(page).boundingBox()
@@ -105,7 +139,18 @@ try {
   // Leaving gives the zoom back; the reason stands once, beside the paragraph.
   await inlineInput(page).focus(); await page.keyboard.press('Escape')
   await page.waitForFunction(before => document.querySelector('.zoom-label')?.textContent === before, fitted)
-  await page.locator('.source-flag[data-tone="bad"]').filter({ hasText: /^Offen · .*zu lang/ }).waitFor()
+  const flag = page.locator('.source-flag[data-tone="bad"]').filter({ hasText: /^Offen · .*zu lang/ })
+  await flag.waitFor()
+  await stageSettled()
+  await page.waitForTimeout(100)
+  assert.equal(await scrollLeft(), leftBefore, 'no sideways offset after leaving the paragraph')
+  // One line, inside the page, and clear of the next paragraph (at 62 % it used to cover it).
+  const flagBox = await flag.boundingBox(), stageBox = await page.locator('.source-page-stage').boundingBox()
+  assert.ok(flagBox.height <= 24, 'the flag is one line: ' + flagBox.height)
+  assert.ok(flagBox.x >= stageBox.x && flagBox.x + flagBox.width <= stageBox.x + stageBox.width + 1, 'the flag stays on the page')
+  const next = await page.locator('.source-block').filter({ has: page.locator('.source-run-hit', { hasText: 'Following paragraph' }) }).locator('.source-block-outline').boundingBox()
+  assert.ok(!overlaps(flagBox, next), `the flag covers no neighbouring paragraph: ${JSON.stringify(flagBox)} / ${JSON.stringify(next)}`)
+  assert.ok(!(await page.locator('body').innerText()).includes('Zuschnittgrenze'), 'everyday words, no „Zuschnittgrenze“')
   const foil = await openFoil(page)
   assert.doesNotMatch(await foil.locator('.foil-item[data-kind="draft"]').innerText(), /zu lang/, 'the foil names the paragraph, not the reason again')
   // The sheet takes the focus a frame after opening; Esc belongs to it from then on.

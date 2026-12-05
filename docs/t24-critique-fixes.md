@@ -50,6 +50,7 @@ Wie T23: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 - Fähnchen „Offen · …“ einzeilig an den Seitenrand, verdeckt keinen Nachbarabsatz.
 - Alltagswort statt „Zuschnittgrenze“; „Passt nicht · 3 → 7 Zeilen“ neben „Der Text ist 3 Zeilen zu lang“ prüfen und widerspruchsfrei machen.
 - Zuletzt-Werkzeug-Platz in „Text ändern“ ausblenden; Überlauf-Abdeckung auch außerhalb der Absatzbreite (Rest T23.7).
+- Umgesetzt (T24.5): Kern `paragraphZoom.ts` deckelt den Absatz-Zoom auf Lesegröße 16 px (`READING_SIZE`, `paragraphZoomFor`: Überschrift 18 pt → 88 % statt 205 %), `SideScroll` (`holdSide`/`releaseSide`) merkt die waagerechte Lage beim Öffnen und gibt sie beim Verlassen zurück, `caretScroll` hält den Caret beim Tippen im Bild (bis zum Seitenrand); Fähnchen an offenen Absätzen einzeilig („Offen · 3 Zeilen zu lang“, `overflowShort`) rechts neben der ersten Zeile oder auf ihr am Seitenrand; „Seiten- oder Zuschnittgrenze“ → „über den Seitenrand hinausragen“; Kopf zählt wie das Sheet („Passt nicht · 7 Zeilen, Platz für 4“ neben „3 Zeilen zu lang“); Zuletzt-Platz in „Text ändern“ leer; Überlauf-Abdeckung reicht über die Absatzbreite bis zum Text darunter (`overflowCover`). Tests zuerst; `source-text-phone-smoke` prüft Zoom der Überschrift, Caret im Bild, `scrollLeft` danach, Fähnchen und Zeilenzahl.
 
 ### T24.6 Systemstatus und Alltagssprache (`/impeccable clarify`)
 - Panel-Eintrag zeigt beim Tippen den getippten Text statt „Textfeld ohne Text“ / „Kommentar ohne Text“.

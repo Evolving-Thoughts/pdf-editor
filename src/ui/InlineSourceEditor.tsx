@@ -6,6 +6,8 @@ import { cssFill } from '../core/sourceText/editModel'
 import { caretStops, hitOffset, nearestOffset, paintedGlyphs, selectionRects } from '../core/sourceText/inlineLayout'
 import type { InlineView } from '../core/sourceText/inlineLayout'
 import { pageBackground } from './pageBackground'
+import { caretScroll } from '../core/paragraphZoom'
+import { overflowCover } from '../core/sourceText/overflowCover'
 import type { Box } from '../core/sourceText/space'
 
 export interface TextRange { start: number; end: number; backward?: boolean }
@@ -29,6 +31,8 @@ interface Props {
   /** Tooltip of a passive paragraph: why it is still open. */
   note?: string
   onActivate?: (at?: { x: number; y: number }) => void
+  /** Other text on the page: lines that overflow into it cover it as far as it reaches. */
+  beneath?: readonly Box[]
 }
 const weight = (name: string) => (/bold|black|heavy|semibold|demi/i.test(name) ? 'bold' : 'normal')
 const slant = (name: string) => (/italic|oblique/i.test(name) ? 'italic' : 'normal')
@@ -37,7 +41,7 @@ const slant = (name: string) => (/italic|oblique/i.test(name) ? 'italic' : 'norm
  * page background and the live layout is drawn with the font's own outlines
  * (or a CSS fallback with the same advances). A hidden textarea carries
  * input, IME and clipboard; caret and selection are drawn here. */
-export function InlineSourceEditor({ model, view, text, range, size, canvas, disabled, onChange, onRange, onSubmit, onCancel, onUndo, onRedo, passive, note, onActivate }: Props) {
+export function InlineSourceEditor({ model, view, text, range, size, canvas, disabled, onChange, onRange, onSubmit, onCancel, onUndo, onRedo, passive, note, onActivate, beneath = [] }: Props) {
   const area = useRef<HTMLTextAreaElement>(null), svg = useRef<SVGSVGElement>(null)
   const hatch = `source-hatch-${useId().replace(/:/g, '')}`
   const goal = useRef<number | null>(null), drag = useRef<number | null>(null)
@@ -110,6 +114,20 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
     onRange(target < anchor ? { start: target, end: anchor, backward: true } : { start: anchor, end: target })
   }
   const caret = stops?.[focus], caretLine = caret && lines[caret.line]
+  // While typing, the view follows the caret sideways (a short paragraph grows past the screen edge); not on opening.
+  const typed = useRef({ text, focus })
+  useLayoutEffect(() => {
+    if (typed.current.text === text && typed.current.focus === focus) return
+    typed.current = { text, focus }
+    const view = svg.current?.closest<HTMLElement>('.source-scroller')
+    if (passive || !caret || !view || !svg.current) return
+    // The page edge is as far as the view goes: text past it is out of bounds anyway (the fit says so).
+    const r = svg.current.getBoundingClientRect(), at = Math.min(r.right, Math.max(r.left, r.left + (X(caret.x) / size.width) * r.width))
+    const x = at - view.getBoundingClientRect().left + view.scrollLeft
+    const next = caretScroll(view.scrollLeft, view.clientWidth, x, Math.min(48, view.clientWidth / 4))
+    if (Math.abs(next - view.scrollLeft) >= 1) view.scrollLeft = next
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, focus])
   const textareaAt = caretLine ? { left: X(caret.x), top: Y(caretLine.baseline + model.size) } : { left: X(frame.left), top: Y(frame.top) }
   const pct = (v: number, axis: 'x' | 'y') => `${(v / (axis === 'x' ? size.width : size.height)) * 100}%`
   const box = (b: Box) => ({ left: pct(X(b.left), 'x'), top: pct(Y(b.top), 'y'), width: pct(b.right - b.left, 'x'), height: pct(b.top - b.bottom, 'y') })
@@ -117,7 +135,8 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
     <svg ref={svg} className="source-inline-svg" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true">
       {model.slots.map((s, i) => <rect key={i} x={X(s.left) - 0.6} y={Y(s.top) - 0.6} width={s.right - s.left + 1.2} height={s.top - s.bottom + 1.2} fill={fill} />)}
       {over.length > 0 && <defs><pattern id={hatch} className="source-inline-hatch" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" /></pattern></defs>}
-      {over.map(i => <rect key={`c${i}`} className="source-inline-overflow-cover" x={X(frame.left)} y={Y(lines[i].baseline + 0.9 * model.size)} width={frame.right - frame.left} height={1.15 * model.size} fill={fill} />)}
+      {over.map(i => { const top = lines[i].baseline + 0.9 * model.size, reach = overflowCover(frame, { bottom: top - 1.15 * model.size, top }, beneath)
+        return <rect key={`c${i}`} className="source-inline-overflow-cover" x={X(reach.left)} y={Y(top)} width={reach.right - reach.left} height={1.15 * model.size} fill={fill} /> })}
       {over.map(i => <rect key={`o${i}`} className="source-inline-overflow" x={X(frame.left)} y={Y(lines[i].baseline + 0.9 * model.size)} width={frame.right - frame.left} height={1.15 * model.size} />)}
       {view && stops && !passive && selectionRects(view, stops, range.start, range.end, model.size).map((r, i) => <rect key={`s${i}`} className="source-inline-selection" x={X(r.left)} y={Y(r.top)} width={r.right - r.left} height={r.top - r.bottom} />)}
       {view && paintedGlyphs(view).map(p => {

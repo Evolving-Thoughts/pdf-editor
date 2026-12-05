@@ -1,10 +1,15 @@
 import type { FitStatus } from '../core/sourceText/inlineLayout'
 
+const overCount = (status: { before: number; after: number; room: number }) => Math.max(1, status.after - status.before - status.room)
+const linesOver = (status: { before: number; after: number; room: number }) => { const over = overCount(status); return over === 1 ? 'eine Zeile' : `${over} Zeilen` }
 /** „Der Text ist eine Zeile zu lang für den Platz darunter.“ */
 export function overflowTitle(status: FitStatus) {
   if (status.kind !== 'overflow') return status.kind === 'limit' ? status.reason : 'Der Text passt so nicht.'
-  const over = Math.max(1, status.after - status.before - status.room)
-  return `Der Text ist ${over === 1 ? 'eine Zeile' : `${over} Zeilen`} zu lang für den Platz darunter.`
+  return `Der Text ist ${linesOver(status)} zu lang für den Platz darunter.`
+}
+/** The same in a few words, for the flag at a paragraph left open: „2 Zeilen zu lang“. */
+export function overflowShort(status: FitStatus) {
+  return status.kind === 'overflow' ? `${linesOver(status)} zu lang` : overflowTitle(status)
 }
 
 /** Fit message for the inline editor (live layout; the PDF check decides). */
@@ -12,7 +17,9 @@ export function overflowTitle(status: FitStatus) {
  * `waysShown`: the ways out beside the paragraph say why it does not fit; here only the lines are named. */
 export function fitMessage(status: FitStatus | undefined, searched = false, waysShown = false) {
   if (!status) return { tone: 'bad', text: 'Ein Wort ist breiter als der Absatz. Es wird nicht verkleinert, gestaucht oder neu getrennt.' }
-  const lines = status.before === status.after ? `${status.after} ${status.after === 1 ? 'Zeile' : 'Zeilen'}` : `${status.before} → ${status.after} Zeilen`
+  // Too long: lines needed against the room, so their difference is what the ways out call too long.
+  const lines = status.kind === 'overflow' ? `${status.after} Zeilen, Platz für ${status.after - overCount(status)}`
+    : status.before === status.after ? `${status.after} ${status.after === 1 ? 'Zeile' : 'Zeilen'}` : `${status.before} → ${status.after} Zeilen`
   if (waysShown && (status.kind === 'overflow' || status.kind === 'limit')) return { tone: 'bad', text: `Passt nicht · ${lines}` }
   switch (status.kind) {
     case 'same': return { tone: 'neutral', text: `Unverändert · ${lines}. Direkt im Absatz tippen.` }

@@ -177,8 +177,8 @@ ${note}` : hint} reason={commandLock(id)} onClick={() => onCommand(id)}>
       <span className="bar-sep" aria-hidden="true" />
       {taskButton('sourceText', true)}
       <MoreMenu active={activeMore} lock={commandLock} singleKeys={singleKeys} onChoose={id => onCommand(id)} />
-      {/* A fixed place, also while empty: the last tool from „Mehr“ never shifts or squeezes the bar. */}
-      <span className="bar-recent-slot">{recentButton()}</span>
+      {/* A fixed place, also while empty: the last tool from „Mehr“ never shifts or squeezes the bar. Empty in Text ändern, whose tools are its own. */}
+      <span className="bar-recent-slot">{active === 'sourceText' ? null : recentButton()}</span>
     </div>
   )
 }

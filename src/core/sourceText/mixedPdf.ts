@@ -1280,7 +1280,7 @@ export async function previewPageSource(
         bounds,
       )
     )
-      fail('Die Korrektur überschreitet die Seiten- oder Zuschnittgrenze.')
+      fail('Die Korrektur würde über den Seitenrand hinausragen.')
   if (run.clip && !contains(run.clip, bounds))
     fail('Die Korrektur würde außerhalb der ursprünglichen Clipfläche liegen.')
   // Preserve existing tight typography; new ink may not enter another object's

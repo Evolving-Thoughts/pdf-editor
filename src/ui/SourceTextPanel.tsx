@@ -21,15 +21,15 @@ import type { DraftHistory, DraftState } from '../core/sourceText/draftHistory'
 import { checkOf, identityParts, isCurrent, nextQueued, NO_CHECKS, paragraphIdentity, paragraphStep } from '../core/sourceText/paragraphFlow'
 import type { CheckEvent, Checks, Way } from '../core/sourceText/paragraphFlow'
 import { pushPlan, pushShift } from '../core/sourceText/pushDown'
-import { closeParagraph, NOT_ZOOMED, openParagraph, paragraphWidthZoom } from '../core/paragraphZoom'
-import type { ParagraphZoom } from '../core/paragraphZoom'
+import { closeParagraph, holdSide, NOT_ZOOMED, openParagraph, paragraphZoomFor, releaseSide, SIDE_FREE } from '../core/paragraphZoom'
+import type { ParagraphZoom, SideScroll } from '../core/paragraphZoom'
 import { PHONE_WIDTH } from './foilPanelPreference'
 import { roomLeft, roomMessage } from '../core/sourceText/textRoom'
 import { TIGHTEN_MAX, tightenBlock, tighteningFor } from '../core/sourceText/tighten'
 import { coverOverlays, hexColor } from '../core/sourceText/coverBox'
 import { union } from '../core/sourceText/space'
 import type { Box } from '../core/sourceText/space'
-import { fitMessage, overflowTitle } from './sourceFit'
+import { fitMessage, overflowShort, overflowTitle } from './sourceFit'
 import { sourceRevisions, sourceTextBlocker, sourceTextRefusal } from '../core/sourceText/revision'
 import { editAreas, editsNamed, freeByMoving, limitsWithEdits, paragraphBoxes, paragraphLock, pushBlockers, runBox } from '../core/sourceText/paragraphLocks'
 import type { EditArea, ParagraphLock } from '../core/sourceText/paragraphLocks'
@@ -482,7 +482,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     // Still looking for a missing character: the worker searches the same way and decides.
     const own = sourceOf(p), scoped = own && glyphsRef.current.scope === bufferId(own) ? glyphsRef.current : NO_SEARCH
     const looking = !!m && missingOf(v).length > 0 && searchPhase(scoped, m.id, missingOf(v)) !== 'absent'
-    step({ type: 'leave', key, text: value, problem: m && !fitOk(v) && !looking ? (v && (v.status.kind === 'overflow' || v.status.kind === 'limit') ? overflowTitle(v.status) : message.text.replace(/^Passt nicht · /, '')) : undefined })
+    step({ type: 'leave', key, text: value, problem: m && !fitOk(v) && !looking ? (v && (v.status.kind === 'overflow' || v.status.kind === 'limit') ? overflowShort(v.status) : message.text.replace(/^Passt nicht · /, '')) : undefined })
   }
   const leaveActive = () => {
     const a = draftRef.current.active
@@ -744,13 +744,15 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Phones: an opened paragraph is zoomed to its width and keeps its place on screen; closing it gives the zoom back.
+  // Phones: an opened paragraph is zoomed to its width (its text at most at reading size) and keeps its place on screen;
+  // closing it gives the zoom back. Sideways the view follows the caret while typing and returns to where it stood.
   const scroller = useRef<HTMLDivElement>(null)
-  const zoomed = useRef<ParagraphZoom>(NOT_ZOOMED), zoomNow = useRef(zoom), zoomTo = useRef(onZoom)
+  const zoomed = useRef<ParagraphZoom>(NOT_ZOOMED), side = useRef<SideScroll>(SIDE_FREE), zoomNow = useRef(zoom), zoomTo = useRef(onZoom)
   useLayoutEffect(() => { zoomNow.current = zoom; zoomTo.current = onZoom })
   const lastStage = useRef<{ stage: Stage; element: HTMLElement } | null>(null)
-  /** The paragraph held in place while the page renders at the new zoom: its box and its distance from the top of the view. */
-  const holdPlace = useRef<{ box: Box; top: number; zoom: number } | null>(null)
+  /** The paragraph held in place while the page renders at the new zoom: its box and its distance from the top of the view;
+   * `left`: the horizontal scroll to go back to (closing), else the paragraph goes to the left edge. */
+  const holdPlace = useRef<{ box: Box; top: number; zoom: number; left: number | null } | null>(null)
   const zoomedBox = useRef<Box | null>(null)
   const openKey = active && model ? active.key : null
   useEffect(() => {
@@ -760,13 +762,16 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     if (!isPhone()) next = { state: NOT_ZOOMED, zoom: zoomNow.current }
     else if (box && view) {
       const style = getComputedStyle(view)
-      next = openParagraph(zoomed.current, zoomNow.current, paragraphWidthZoom(view.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), box.right - box.left))
+      next = openParagraph(zoomed.current, zoomNow.current, paragraphZoomFor(view.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), box.right - box.left, model!.size))
     } else next = closeParagraph(zoomed.current, zoomNow.current)
+    let back: number | null = null
+    if (box && view) side.current = holdSide(side.current, view.scrollLeft)
+    else if (!box) ({ state: side.current, left: back } = releaseSide(side.current))
     const held = box ?? zoomedBox.current
     zoomed.current = next.state; zoomedBox.current = box
-    if (next.zoom === zoomNow.current || !held || !view) return
+    if (next.zoom === zoomNow.current || !held || !view) { if (back !== null && view) view.scrollLeft = back; return }
     const on = lastStage.current
-    holdPlace.current = { box: held, zoom: next.zoom, top: on ? on.element.getBoundingClientRect().top + stageBox(on.stage, held).top - view.getBoundingClientRect().top : 8 }
+    holdPlace.current = { box: held, zoom: next.zoom, left: back, top: on ? on.element.getBoundingClientRect().top + stageBox(on.stage, held).top - view.getBoundingClientRect().top : 8 }
     zoomTo.current?.(next.zoom)
     // Only opening and closing a paragraph moves the zoom, not typing in it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -779,7 +784,8 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     holdPlace.current = null
     const place = stageBox(stage, hold.box), frame = view.getBoundingClientRect(), at = element.getBoundingClientRect()
     const top = Math.max(8, Math.min(hold.top, view.clientHeight - place.height - 8))
-    view.scrollLeft += at.left + place.left - 6 * hold.zoom - frame.left - parseFloat(getComputedStyle(view).paddingLeft)
+    if (hold.left !== null) view.scrollLeft = hold.left
+    else view.scrollLeft += at.left + place.left - 6 * hold.zoom - frame.left - parseFloat(getComputedStyle(view).paddingLeft)
     view.scrollTop += at.top + place.top - frame.top - top
   }, [])
 
@@ -806,6 +812,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
   }, [pages, pageId, sourceOf])
   const onPreviewError = useCallback((text: string) => setPreviewError({ pageId: pageRef.current, text }), [])
   const passive = draftModels.filter(m => m.id !== model?.id)
+  const textBoxes = useMemo(() => (current?.runs ?? []).map(runBox), [current])
   const flagged = passed?.pageId === pageId && !model ? byIdent.get(passed.ident) : undefined
 
   const shownLock = lockShown && locks.has(lockShown) && placesOf.has(lockShown) ? (() => {
@@ -826,6 +833,15 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     const right = (box.right + t[4]) * k, left = (box.left + t[4]) * k, top = (t[5] - box.top) * k, bottom = (t[5] - box.bottom) * k
     if (stage.width - right >= width + 20) return { left: right + 12, top }
     return { left: Math.max(4, Math.min(left, stage.width - width - 4)), top: bottom + 8 }
+  }
+  /** The flag at a changed paragraph that is not being edited: one line, right of its first line when the page has
+   * room there, else on its own first line against the page edge – never over a neighbouring paragraph. */
+  function draftFlagPlace(stage: Stage, m: EditModel, v: InlineView | null, text: string): { style: CSSProperties; place: 'right' | 'own' } {
+    const t = stage.size.sourceTransform, k = stage.width / stage.size.width, slot = m.slots[0]
+    const right = (Math.max(slot.right, v?.lines[0]?.extent ?? 0) + t[4]) * k, left = (Math.min(...m.slots.map(s => s.left)) + t[4]) * k
+    const top = (t[5] - slot.top) * k - 2, beside = right + 8
+    if (stage.width - beside - 4 >= text.length * 6.6 + 24) return { style: { left: beside, top, maxWidth: stage.width - beside - 4 }, place: 'right' }
+    return { style: { right: 4, top, maxWidth: Math.max(80, stage.width - left - 8) }, place: 'own' }
   }
   function paragraphBox(m: EditModel, v: InlineView | null): Box {
     const slots = unionBox(m.slots)!
@@ -913,12 +929,12 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
           {shownLock && <RefuseCard text={shownLock.lock.text} why={shownLock.lock.why} style={placeBeside(stage, shownLock.box, 400)} onTextbox={textboxInstead} onClose={closeLock}
             move={shownLock.move ? { label: shownLock.move, onClick: () => moveAside(shownLock.id) } : undefined}
             show={shownLock.show && shownLock.first ? { label: shownLock.show, onClick: () => showEdit(shownLock.first!) } : undefined} />}
-          {passive.map(m => { const k = keyOf(pageId, identOf(m)), label = draftLabel(k); return <InlineSourceEditor key={k} model={m} view={views.get(m.id) ?? null} text={textOf(m)} range={{ start: 0, end: 0 }} size={stage.size} canvas={stage.canvas} passive
+          {passive.map(m => { const k = keyOf(pageId, identOf(m)), label = draftLabel(k); return <InlineSourceEditor key={k} model={m} view={views.get(m.id) ?? null} text={textOf(m)} range={{ start: 0, end: 0 }} size={stage.size} canvas={stage.canvas} passive beneath={textBoxes}
             note={label.text}
             onChange={() => undefined} onRange={() => undefined} onSubmit={() => undefined} onCancel={() => undefined} onActivate={at => openBlock(m.id, at)} /> })}
-          {passive.map(m => { const k = keyOf(pageId, identOf(m)), label = draftLabel(k); return <ParagraphFlag key={`flag-${k}`} style={placeBeside(stage, paragraphBox(m, views.get(m.id) ?? null), 220)} tone={label.tone}>{label.text}</ParagraphFlag> })}
+          {passive.map(m => { const k = keyOf(pageId, identOf(m)), label = draftLabel(k), at = draftFlagPlace(stage, m, views.get(m.id) ?? null, label.text); return <ParagraphFlag key={`flag-${k}`} style={at.style} place={at.place} tone={label.tone}>{label.text}</ParagraphFlag> })}
           {moving && previewing?.kind === 'push' && <PushPreview canvas={stage.canvas} size={stage.size} area={moving} shift={previewing.shift} fill={pageBackground(stage.canvas, [moving], stage.size)} note={movedNote(previewing.moved, previewing.shift)} />}
-          {active && model && <InlineSourceEditor key={active.key} model={model} view={view} text={activeText} range={active.range} size={stage.size} canvas={stage.canvas}
+          {active && model && <InlineSourceEditor key={active.key} model={model} view={view} text={activeText} range={active.range} size={stage.size} canvas={stage.canvas} beneath={textBoxes}
             onChange={(value, range) => edit(model, value, range)}
             onRange={range => setDrafts({ ...draftRef.current, active: { id: active.key, range } })}
             onUndo={() => stepHistory(false)} onRedo={() => stepHistory(true)}

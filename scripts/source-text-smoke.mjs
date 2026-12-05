@@ -121,7 +121,7 @@ try {
   assert.match(await fit(page), /^Passt nicht/)
   await sourceWays(page).waitFor()
   // The ways out say why; the head then only names the lines (T23.3: „zu lang“ once at a time).
-  await sourceWays(page).getByRole('heading', { name: /^Der Absatz würde die Seiten- oder Zuschnittgrenze überschreiten/ }).waitFor()
+  await sourceWays(page).getByRole('heading', { name: /^Der Absatz würde über den Seitenrand hinausragen/ }).waitFor()
   await page.waitForFunction(() => /^Passt nicht · \d+( → \d+)? Zeilen?$/.test(document.querySelector('#source-fit')?.textContent ?? ''))
   assert.equal(await sourceWay(page, 'Etwas enger setzen').getAttribute('aria-disabled'), 'true', 'tightening cannot make this fit')
   assert.equal(await sourceWay(page, 'Absätze darunter nachrücken').count(), 0, 'no push at the page edge')
