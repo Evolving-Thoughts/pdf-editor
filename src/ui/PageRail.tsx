@@ -9,6 +9,9 @@ export interface RailNote {
   /** „Text ändern: 1 Absatz gesperrt“; empty when nothing is locked. */
   lock?: string
   open?: boolean
+  /** How far down the page its edits and open changes lie (0 top, 1 bottom): marks beside the thumbnail (T25.3). */
+  places?: readonly number[]
+  openPlaces?: readonly number[]
 }
 /** The page's notes in one sentence for screen readers and the tooltip. */
 const railNoteText = (note: RailNote | undefined) =>
@@ -68,11 +71,20 @@ export function PageRail({ pdf, sizes, pageCount, current, onJump, notes }: {
               <button type="button" className="rail-page" aria-label={`Seite ${index + 1}`} aria-description={said || undefined} title={said || undefined}
                 aria-current={index === current ? 'page' : undefined} tabIndex={index === tabIndexPage ? 0 : -1}
                 onFocus={() => setFocused({ index, seen: current })} onClick={() => { setFocused(null); onJump(index) }}>
-                <RailSheet pdf={pdf} index={index} width={size.width * scale} height={size.height * scale} scale={scale} />
-                <span aria-hidden="true">{index + 1}</span>
-                {note?.open && <span className="rail-mark" aria-hidden="true">offen</span>}
-                {note?.lock && <span className="rail-lock" aria-hidden="true"><Icon name="lock" size={14} /></span>}
-                {!!note?.edits && <span className="rail-edits" aria-hidden="true">{note.edits}</span>}
+                <span className="rail-frame">
+                  <RailSheet pdf={pdf} index={index} width={size.width * scale} height={size.height * scale} scale={scale} />
+                  {/* Where on the page the edits lie, beside the thumbnail instead of on it. */}
+                  {(!!note?.places?.length || !!note?.openPlaces?.length) && <span className="rail-places" aria-hidden="true">
+                    {note.places?.map(at => <i key={`e${at}`} style={{ top: `${at * 100}%` }} />)}
+                    {note.openPlaces?.map(at => <i key={`o${at}`} data-open style={{ top: `${at * 100}%` }} />)}
+                  </span>}
+                </span>
+                <span className="rail-label" aria-hidden="true">
+                  {note?.lock && <span className="rail-lock"><Icon name="lock" size={12} /></span>}
+                  <span className="rail-number">{index + 1}</span>
+                  {note?.open && <span className="rail-mark">offen</span>}
+                  {!!note?.edits && <span className="rail-edits">{note.edits}</span>}
+                </span>
               </button>
             </li>
           )

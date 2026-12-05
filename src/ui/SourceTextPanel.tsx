@@ -42,6 +42,7 @@ import type { TextRange } from './InlineSourceEditor'
 import { pdfDocuments } from './sourcePdfCache'
 import type { PdfDocuments } from './sourcePdfCache'
 import { Icon } from './Icon'
+import { pageMargin, placeChips, type Chip, type PageMargin, type Rect } from '../core/pageMargin'
 import type { ConfirmQuestion } from './ConfirmDialog'
 import { ParagraphFlag, PreviewBar, PushPreview, RefuseCard, SubstitutePopover, WaysPopover } from './SourceWays'
 import type { WayOffer } from './SourceWays'
@@ -165,6 +166,11 @@ function stageBox(stage: Stage, box: Box) {
   const t = stage.size.sourceTransform, k = stage.width / stage.size.width
   return { left: (box.left + t[4]) * k, top: (t[5] - box.top) * k, width: (box.right - box.left) * k, height: (box.top - box.bottom) * k }
 }
+/** One line of a state at a paragraph (`.source-flag[data-place]`). */
+const CHIP_HEIGHT = 22
+const CHIP_HEIGHT_TWO = 40
+/** States may say a little more than a note line. */
+const CHIP_COLUMN_MAX = 280
 const isPhone = () => window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`).matches
 
 /** Where a paragraph's new lines can go: below its last line, as wide as it may set. */
@@ -750,6 +756,23 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
   // Phones: an opened paragraph is zoomed to its width (its text at most at reading size) and keeps its place on screen;
   // closing it gives the zoom back. Sideways the view follows the caret while typing and returns to where it stood.
   const scroller = useRef<HTMLDivElement>(null)
+  // The free width right of the page: there the states stand instead of on the text (T25.3).
+  const [gutter, setGutter] = useState(0)
+  const stageShown = !!source && !!page
+  useLayoutEffect(() => {
+    const view = scroller.current
+    if (!view || !stageShown) return
+    const measure = () => {
+      const stage = view.querySelector<HTMLElement>(':scope > .source-page-stage')
+      setGutter(stage ? view.clientWidth - stage.offsetLeft - stage.offsetWidth : 0)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(view)
+    const stage = view.querySelector<HTMLElement>(':scope > .source-page-stage')
+    if (stage) observer.observe(stage)
+    return () => observer.disconnect()
+  }, [stageShown, pageId, zoom])
   const zoomed = useRef<ParagraphZoom>(NOT_ZOOMED), side = useRef<SideScroll>(SIDE_FREE), zoomNow = useRef(zoom), zoomTo = useRef(onZoom)
   useLayoutEffect(() => { zoomNow.current = zoom; zoomTo.current = onZoom })
   const lastStage = useRef<{ stage: Stage; element: HTMLElement } | null>(null)
@@ -837,28 +860,52 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     if (stage.width - right >= width + 20) return { left: right + 12, top }
     return { left: Math.max(4, Math.min(left, stage.width - width - 4)), top: bottom + 8 }
   }
-  /** The flag at a changed paragraph that is not being edited: one line, right of its first line when the page has
-   * room there, else on its own first line against the page edge – never over a neighbouring paragraph. */
-  function draftFlagPlace(stage: Stage, m: EditModel, v: InlineView | null, text: string): { style: CSSProperties; place: 'right' | 'own' } {
-    const t = stage.size.sourceTransform, k = stage.width / stage.size.width, slot = m.slots[0]
-    const right = (Math.max(slot.right, v?.lines[0]?.extent ?? 0) + t[4]) * k, left = (Math.min(...m.slots.map(s => s.left)) + t[4]) * k
-    const top = (t[5] - slot.top) * k - 2, beside = right + 8
-    if (stage.width - beside - 4 >= text.length * 6.6 + 24) return { style: { left: beside, top, maxWidth: stage.width - beside - 4 }, place: 'right' }
-    return { style: { right: 4, top, maxWidth: Math.max(80, stage.width - left - 8) }, place: 'own' }
-  }
-  /** The room flag at the paragraph being edited: one line like the flag at a changed paragraph, right of its first line
-   * when the page has room there, else above the paragraph or below it where no other text is, ending where its first line
-   * ends – near the caret the view follows; never over the line being typed (T24.7). */
-  function roomFlagPlace(stage: Stage, m: EditModel, v: InlineView, text: string): { style: CSSProperties; place: 'right' | 'above' | 'below' } {
-    const t = stage.size.sourceTransform, k = stage.width / stage.size.width, slot = m.slots[0], whole = paragraphBox(m, v)
-    const end = (Math.max(slot.right, v.lines[0]?.extent ?? 0) + t[4]) * k, top = (t[5] - slot.top) * k, bottom = (t[5] - whole.bottom) * k
-    const wide = text.length * 6.6 + 48, high = 22
-    if (stage.width - end - 12 >= wide) return { style: { left: end + 8, top: top - 2, maxWidth: stage.width - end - 12 }, place: 'right' }
-    const left = Math.max(4, Math.min(end - wide, stage.width - wide - 4)), own = new Set(m.space.own)
-    const others = current ? current.rects.filter((_, index) => !own.has(index)).map(r => ({ left: (r.left + t[4]) * k, right: (r.right + t[4]) * k, top: (t[5] - r.top) * k, bottom: (t[5] - r.bottom) * k })) : []
-    const free = (y: number) => y >= 0 && !others.some(r => r.left < left + wide && left < r.right && r.top < y + high && y < r.bottom)
-    const below = bottom + 4, place = free(top - high - 2) || !free(below) ? 'above' : 'below'
-    return { style: { left, top: place === 'above' ? top - high - 2 : below, maxWidth: stage.width - left - 4 }, place }
+  /** States at paragraphs (T25.3): in the column right of the page when there is one, else on free paper near the paragraph,
+   * else only a mark at the page edge beside it – never on a glyph. The open paragraph's room comes first. */
+  function stateChips(stage: Stage, margin: PageMargin): ReactNode {
+    const screen = (box: Box): Rect => { const r = stageBox(stage, box); return { left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height } }
+    const wide = (text: string, extra = 0) => text.length * 6.6 + 24 + extra
+    const firstLine = (m: EditModel, v: InlineView | null): Box => ({ ...m.slots[0], right: Math.max(m.slots[0].right, v?.lines[0]?.extent ?? 0) })
+    const chips: (Chip & { text: string; tone?: string; room?: number; checked?: boolean })[] = []
+    if (active && model && view && !previewing && fitOk(baseView)) {
+      const room = roomText(model, view)
+      chips.push({ id: 'room', text: room.text, room: room.lines, block: screen(paragraphBox(model, view)), line: screen(firstLine(model, view)), width: wide(room.text, 24), height: CHIP_HEIGHT, mark: false })
+    }
+    for (const m of passive) {
+      const key = keyOf(pageId, identOf(m)), label = draftLabel(key), v = views.get(m.id) ?? null
+      chips.push({ id: `draft-${key}`, text: label.text, tone: label.tone, block: screen(paragraphBox(m, v)), line: screen(firstLine(m, v)), width: wide(label.text), height: CHIP_HEIGHT })
+    }
+    if (flagged) chips.push({ id: 'checked', text: 'Geprüft · passt', checked: true, block: screen(unionBox(flagged.slots)!), line: screen(flagged.slots[0]), width: wide('Geprüft · passt', 20), height: CHIP_HEIGHT })
+    // A lock explains itself in the column; without one, its label shows on hover/focus where the paper has room.
+    if (margin.kind === 'column') for (const [id, tag] of lockTags) {
+      const place = placesOf.get(id)
+      if (place) chips.push({ id: `lock-${id}`, text: `Gesperrt · ${tag}`, tone: 'lock', block: screen(place.box), line: screen(place.box), width: wide(`Gesperrt · ${tag}`), height: CHIP_HEIGHT })
+    }
+    if (!chips.length) return null
+    // In the column a long state takes a second line instead of being cut off.
+    if (margin.kind === 'column') for (const chip of chips) if (chip.width > margin.width) chip.height = CHIP_HEIGHT_TWO
+    const places = placeChips(chips, (current?.rects ?? []).map(screen), { width: stage.width, height: stage.height }, margin)
+    const edge = stage.width + 4
+    const marks: ReactNode[] = []
+    const flags = chips.map(chip => {
+      const place = places.get(chip.id)!
+      const flag = (style: CSSProperties) => <ParagraphFlag key={chip.id} style={style} place={place.kind} lines={place.kind === 'margin' && chip.height === CHIP_HEIGHT_TWO ? 2 : undefined} tone={chip.tone} room={chip.room} checked={chip.checked}>{chip.text}</ParagraphFlag>
+      if (place.kind === 'margin' && margin.kind === 'column') {
+        const middle = place.top + Math.min(chip.height, CHIP_HEIGHT) / 2, near = Math.max(chip.block.top + 2, Math.min(chip.block.bottom - 2, middle))
+        marks.push(<g key={chip.id} data-tone={chip.tone ?? (chip.checked ? 'checked' : chip.room !== undefined ? 'room' : undefined)}>
+          <line className="source-mark-bar" x1={edge} x2={edge} y1={chip.block.top} y2={chip.block.bottom} />
+          <path className="source-mark-lead" d={`M${edge} ${near}L${margin.left - 2} ${middle}`} />
+        </g>)
+        return flag({ left: margin.left, top: place.top, maxWidth: margin.width })
+      }
+      if (place.kind === 'paper') return flag({ left: place.box.left, top: place.box.top, maxWidth: place.box.right - place.box.left })
+      if (place.kind === 'mark') marks.push(<g key={chip.id} data-tone={chip.tone}><line className="source-mark-bar" x1={(place.box.left + place.box.right) / 2} x2={(place.box.left + place.box.right) / 2} y1={place.box.top} y2={place.box.bottom} /></g>)
+      return flag({})
+    })
+    return <>
+      {marks.length > 0 && <svg className="source-marks" aria-hidden="true" width={margin.kind === 'column' ? margin.left : stage.width} height={stage.height}>{marks}</svg>}
+      {flags}
+    </>
   }
   function paragraphBox(m: EditModel, v: InlineView | null): Box {
     const slots = unionBox(m.slots)!
@@ -940,31 +987,29 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
       {refusal && page && <RefuseCard text={refusal.text} why={refusal.why} onTextbox={textboxInstead} />}
       {!current && !refusal && <p role="status" className="source-waiting">Absätze werden erkannt …</p>}
       {source && page && <PdfPreview docs={docs} stages={stages} view={pageId} prefetch={neighbours} bytes={source} pageNumber={page.sourceIndex + 1} scale={zoom} onError={onPreviewError} onShown={onShown} label="PDF-Seite mit bearbeitbaren Absätzen">
-        {stage => current && !refusal && <>
+        {stage => { const margin = pageMargin(stage.width, gutter, CHIP_COLUMN_MAX); return current && !refusal && <>
           {areas.length > 0 && <div className="source-edit-ghosts" aria-hidden="true">{areas.map(area => <span key={area.id} className="source-edit-ghost" data-kind={area.kind} style={stageBox(stage, area.box)} />)}</div>}
-          <SourceTextSelection runs={current.runs} size={stage.size} fragments={stage.fragments} selection={selection} onSelect={select} onReject={setAnalysisError} blocks={blockIds} fresh={!stale} editing={model?.id} drafted={new Set(passive.map(m => m.id))} locked={lockTags} onBlock={openBlock} />
+          <SourceTextSelection runs={current.runs} size={stage.size} fragments={stage.fragments} selection={selection} onSelect={select} onReject={setAnalysisError} blocks={blockIds} fresh={!stale} editing={model?.id} drafted={new Set(passive.map(m => m.id))} locked={lockTags} tagless={flagged ? new Set([flagged.id]) : undefined} lockTagsInMargin={margin.kind === 'column'} column={margin.kind === 'column' ? margin.left : undefined} onBlock={openBlock} />
           {shownLock && <RefuseCard text={shownLock.lock.text} why={shownLock.lock.why} style={placeBeside(stage, shownLock.box, 400)} onTextbox={textboxInstead} onClose={closeLock}
             move={shownLock.move ? { label: shownLock.move, onClick: () => moveAside(shownLock.id) } : undefined}
             show={shownLock.show && shownLock.first ? { label: shownLock.show, onClick: () => showEdit(shownLock.first!) } : undefined} />}
           {passive.map(m => { const k = keyOf(pageId, identOf(m)), label = draftLabel(k); return <InlineSourceEditor key={k} model={m} view={views.get(m.id) ?? null} text={textOf(m)} range={{ start: 0, end: 0 }} size={stage.size} canvas={stage.canvas} passive beneath={textBoxes}
             note={label.text}
             onChange={() => undefined} onRange={() => undefined} onSubmit={() => undefined} onCancel={() => undefined} onActivate={at => openBlock(m.id, at)} /> })}
-          {passive.map(m => { const k = keyOf(pageId, identOf(m)), label = draftLabel(k), at = draftFlagPlace(stage, m, views.get(m.id) ?? null, label.text); return <ParagraphFlag key={`flag-${k}`} style={at.style} place={at.place} tone={label.tone}>{label.text}</ParagraphFlag> })}
           {moving && previewing?.kind === 'push' && <PushPreview canvas={stage.canvas} size={stage.size} area={moving} shift={previewing.shift} fill={pageBackground(stage.canvas, [moving], stage.size)} note={movedNote(previewing.moved, previewing.shift)} />}
           {active && model && <InlineSourceEditor key={active.key} model={model} view={view} text={activeText} range={active.range} size={stage.size} canvas={stage.canvas} beneath={textBoxes}
             onChange={(value, range) => edit(model, value, range)}
             onRange={range => setDrafts({ ...draftRef.current, active: { id: active.key, range } })}
             onUndo={() => stepHistory(false)} onRedo={() => stepHistory(true)}
             onSubmit={leaveActive} onCancel={() => { if (previewing) backToText(); else leaveActive() }} />}
-          {active && model && view && !previewing && fitOk(baseView) && (() => { const room = roomText(model, view), at = roomFlagPlace(stage, model, view, room.text); return <ParagraphFlag style={at.style} place={at.place} room={room.lines}>{room.text}</ParagraphFlag> })()}
           {active && model && ways && !previewing && <WaysPopover style={placeBeside(stage, paragraphBox(model, view), 320)} title={ways.title} tighten={ways.tighten} push={ways.push}
             onTighten={() => { if (ways.percent) setWay({ kind: 'tighten', key: active.key, text: activeText, percent: ways.percent }) }}
             onPush={() => { if (ways.push?.available && ways.push.shift && ways.push.moved) setWay({ kind: 'push', key: active.key, text: activeText, shift: ways.push.shift, moved: ways.push.moved }) }}
             onTextbox={() => laidOver(stage)} onShorter={backToText} />}
           {active && model && substitute && !previewing && <SubstitutePopover style={placeBeside(stage, paragraphBox(model, view), 320)} chars={substitute.chars} suggestion={substitute.suggestion}
             onApply={() => { if (substitute.suggestion) takeSubstitute(model, substitute.suggestion.text) }} onBack={backToText} />}
-          {flagged && <ParagraphFlag style={placeBeside(stage, unionBox(flagged.slots)!, 160)} checked>Geprüft · passt</ParagraphFlag>}
-        </>}
+          {stateChips(stage, margin)}
+        </> }}
       </PdfPreview>}
     </div>
     {previewing?.kind === 'tighten' && <PreviewBar title={`Vorschau · Zeichenabstand ${previewing.percent} % enger`} scope="nur dieser Absatz" back="Verwerfen" confirm="Enger setzen übernehmen" onBack={backToText} onConfirm={confirmWay} />}

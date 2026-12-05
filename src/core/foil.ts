@@ -194,3 +194,21 @@ export function foilSummary(items: readonly FoilItem[]): string {
 
 /** „1 Bearbeitung“, „4 Bearbeitungen“. */
 export const editCount = (count: number) => (count === 1 ? '1 Bearbeitung' : `${count} Bearbeitungen`)
+
+/** Marks closer than this share one mark in the rail (part of the page's height). */
+const RAIL_APART = 0.03
+/** How far down its page each edit lies (0 top, 1 bottom), by page index: the rail marks the places (T25.3). */
+export function editHeights(items: readonly Pick<FoilItem, 'pageIndex' | 'at'>[], pageHeights: readonly number[]): Map<number, number[]> {
+  const heights = new Map<number, number[]>()
+  for (const item of items) {
+    const height = pageHeights[item.pageIndex]
+    if (!height) continue
+    heights.set(item.pageIndex, [...heights.get(item.pageIndex) ?? [], Math.min(1, Math.max(0, 1 - item.at.y / height))])
+  }
+  for (const [index, list] of heights) {
+    const marks: number[] = []
+    for (const value of list.sort((a, b) => a - b)) if (!marks.length || value - marks.at(-1)! >= RAIL_APART) marks.push(value)
+    heights.set(index, marks.map(value => Math.round(value * 1000) / 1000))
+  }
+  return heights
+}

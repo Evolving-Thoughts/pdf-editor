@@ -1,5 +1,6 @@
-// T23.5: the comment note beside the pin only from 75 % zoom (T24.7, was 80 %) (and not on touch), the open note right after its pin in the
-// focus order, skip links to the foil panel and the status line, 44 px touch targets at 390 px, no empty quotes on the foil.
+// T23.5: the open note right after its pin in the focus order, skip links to the foil panel and the status line, 44 px touch targets
+// at 390 px, no empty quotes on the foil. T25.3: the note stands in the column beside the page (on the page only the pin); where the
+// column has no room, only the pin, the note on hover (never on touch).
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/comments-touch-smoke.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -55,25 +56,38 @@ try {
   assert.equal(await pin.getAttribute('aria-expanded'), 'false', 'the note is closed')
   await page.keyboard.press('Escape')
 
-  // The note beside the pin: at 100 % it shows; under 75 % only the pin, the note on hover. Screen readers read the pin's name.
-  const preview = page.locator('.comment-preview')
-  assert.equal(await preview.getAttribute('aria-hidden'), 'true', 'the preview stays hidden from screen readers')
-  assert.ok(await preview.isVisible(), 'the note shows beside the pin at 100 %')
-  // T24.7: 768 px with the panel opens at 77 %; at 75 % the note still shows, never wider than 200 pt of the page.
+  // T25.3: the note stands in the column right of the page, at its pin's height; on the page only the pin. Screen readers read the pin's name.
+  const preview = page.locator('.comment-preview'), marginNote = page.locator('.margin-note')
+  assert.equal(await page.locator('.comment-margin').getAttribute('aria-hidden'), 'true', 'the column stays hidden from screen readers')
+  assert.ok(await marginNote.isVisible(), 'the note shows in the column at 100 %')
+  assert.equal(await preview.count(), 0, 'no note on the page beside the pin')
+  const besidePage = async () => {
+    const note = await marginNote.boundingBox(), sheet = await page.locator('.pages .page').first().boundingBox(), pinBox = await pin.boundingBox()
+    return note.x >= sheet.x + sheet.width && Math.abs(note.y + 12 - (pinBox.y + pinBox.height / 2)) < 30
+  }
+  assert.ok(await besidePage(), 'the note stands beside the page at the height of its pin')
+  // Smaller zoom leaves more room beside the page: the column stays.
   await page.getByRole('button', { name: 'Verkleinern', exact: true }).click()
   assert.equal(await zoomValue(page), 75)
-  assert.ok(await preview.isVisible(), 'the note shows beside the pin at 75 %')
-  const previewWidth = await preview.evaluate(el => el.getBoundingClientRect().width)
-  assert.ok(previewWidth <= 150.5, `the note covers no more of the page than at 100 % (${previewWidth} px at 75 %)`)
-  for (let step = 0; step < 10 && await zoomValue(page) >= 75; step++) await page.getByRole('button', { name: 'Verkleinern', exact: true }).click()
+  assert.ok(await marginNote.isVisible() && await besidePage(), 'the note is in the column at 75 %')
+  // A click on the note in the column opens it at its pin.
+  await marginNote.click()
+  assert.equal(await pin.getAttribute('aria-expanded'), 'true', 'clicking the note in the column opens it')
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  // Zoomed in until the page leaves no column: only the pin, the note on hover.
+  for (let step = 0; step < 10 && await marginNote.count(); step++) await page.getByRole('button', { name: 'Vergrößern', exact: true }).click()
   await page.waitForFunction(() => document.querySelector('.comment-pin')?.hasAttribute('data-compact'))
-  assert.equal(await preview.isVisible(), false, `only the pin under 75 % (${await zoomValue(page)} %)`)
+  assert.equal(await marginNote.count(), 0, `no column at ${await zoomValue(page)} %`)
+  await pin.scrollIntoViewIfNeeded()
+  assert.equal(await preview.isVisible(), false, `only the pin without a column (${await zoomValue(page)} %)`)
+  assert.equal(await preview.getAttribute('aria-hidden'), 'true', 'the note on hover stays hidden from screen readers')
   await pin.hover()
   assert.ok(await preview.isVisible(), 'hovering the pin shows the note')
   await page.mouse.move(5, 450)
   assert.equal(await preview.isVisible(), false, 'leaving the pin hides it again')
-  for (let step = 0; step < 10 && await zoomValue(page) < 75; step++) await page.getByRole('button', { name: 'Vergrößern', exact: true }).click()
-  assert.ok(await preview.isVisible(), `the note is back from 75 % (${await zoomValue(page)} %)`)
+  for (let step = 0; step < 10 && await zoomValue(page) > 100; step++) await page.getByRole('button', { name: 'Verkleinern', exact: true }).click()
+  await marginNote.waitFor()
+  assert.ok(await marginNote.isVisible(), `the column is back at ${await zoomValue(page)} %`)
   // Desktop density may stay, but no target is under 24 px (WCAG 2.5.8).
   const pinTarget = await pin.evaluate(el => { const style = getComputedStyle(el, '::before'); return Math.min(parseFloat(style.width), parseFloat(style.height)) })
   assert.ok(pinTarget >= 24, `the pin's target is at least 24 px (${pinTarget})`)
@@ -139,7 +153,7 @@ try {
   await page.keyboard.press('Enter')
   await expectFocus(page.locator('#draft-save-status'), 'the other link lands on the status line')
   await page.close()
-  console.log('PASS desktop: note from 75 %, hover below; note after its pin; skip links; 24 px floor; empty textbox named')
+  console.log('PASS desktop: note in the column beside the page, hover without one; note after its pin; skip links; 24 px floor; empty textbox named')
 
   // Phone 390, touch: 44 px targets, no note beside the pin, the note before „Exportieren“, the skip link to the foil counter.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
@@ -157,6 +171,7 @@ try {
   const pinHit = await phonePin.evaluate(el => { const style = getComputedStyle(el, '::before'); return Math.min(parseFloat(style.width), parseFloat(style.height)) })
   assert.ok(pinBox.width > 12 && pinBox.height > 12 && pinHit >= 44, `the pin is seen larger than 12 px, its target 44 px (${pinBox.width}, ${pinHit})`)
   assert.equal(await small.locator('.comment-preview').isVisible(), false, 'on touch only the pin, the note when tapped')
+  assert.equal(await small.locator('.margin-note').count(), 0, 'a phone has no column beside the page')
   for (const name of ['Verkleinern', 'Vergrößern', 'An Breite anpassen', 'Rückgängig', 'Wiederholen'])
     await touchTarget(small.locator('header').getByRole('button', { name, exact: true }), `„${name}“`)
   await touchTarget(small.locator('.save-details summary'), '„Details“')

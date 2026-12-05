@@ -119,6 +119,8 @@ try {
       const beforeCancel = await snapshot(page)
       // The taller T12 toolbar clamps the palette above y=140 on mobile.
       // Keep this cancellation gesture on exposed paper, without changing its size.
+      // T25.2: re-docking after Undo/Redo keeps the reading point, so the page start can lie under the strip; back to the start first.
+      await page.locator('.pages').evaluate(el => { el.scrollTop = 0 })
       await draw(page, [300, 40], [350, 60], touch, true)
       assert.deepEqual(await snapshot(page), beforeCancel)
       assert.equal(await page.locator('.shape-overlay').count(), count + 2)

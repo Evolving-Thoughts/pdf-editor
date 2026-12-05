@@ -25,9 +25,15 @@ interface Props {
   /** Paragraphs (by block id) and fragments (by run id) an edit lies on, with a few words why. A click asks for the reason instead of opening them. */
   locked?: ReadonlyMap<string, string>
   onBlock: (id: string, from?: { x: number; y: number }, to?: { x: number; y: number }) => void
+  /** The panel shows the locks' labels in the column beside the page (T25.3). */
+  lockTagsInMargin?: boolean
+  /** Blocks whose state already stands beside them: no hint on hover over it. */
+  tagless?: ReadonlySet<string>
+  /** Left edge of that column in pixels from the page's left edge: the labels on hover stand there instead of over the text. */
+  column?: number
 }
 
-export function SourceTextSelection({ runs, size, fragments, selection, onSelect, onReject, blocks, fresh = true, editing, drafted, locked, onBlock }: Props) {
+export function SourceTextSelection({ runs, size, fragments, selection, onSelect, onReject, blocks, fresh = true, editing, drafted, locked, onBlock, lockTagsInMargin = false, tagless, column }: Props) {
   const lastUp = useRef<{ x: number; y: number } | undefined>(undefined)
   const mask = useId().replace(/:/g, ''), dragged = useRef(false), layer = useRef<HTMLDivElement>(null), downAt = useRef<{ x: number; y: number } | undefined>(undefined)
   const transform = size.sourceTransform
@@ -45,12 +51,12 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     observer.observe(element)
     return () => observer.disconnect()
   }, [size.width])
-  /** A lock label never covers a neighbour: right of the paragraph's first line when the margin has room, else on its own first line. */
-  const lockTagPlace = (x: number, y: number, right: number, text: string): { style: CSSProperties; place: string } => {
-    const needed = text.length * 6.6 + 32
-    return (size.width - right) * scale >= needed
-      ? { style: { left: percent(right), top: percent(y, 'y') }, place: 'right' }
-      : { style: { left: percent(x), top: percent(y, 'y') }, place: 'own' }
+  /** A label at a paragraph never lies on text: in the column beside the page when there is one; else a lock label right of
+   * the paragraph's first line when the paper has room there (or not at all: the lock and a click explain it), a hint above. */
+  const tagPlace = (x: number, y: number, right: number, text: string, lock: boolean): { style: CSSProperties; place: string } | null => {
+    if (column !== undefined) return { style: { left: column, top: percent(y, 'y') }, place: 'margin' }
+    if (!lock) return { style: { left: percent(x), top: percent(y, 'y') }, place: 'above' }
+    return (size.width - right) * scale >= text.length * 6.6 + 32 ? { style: { left: percent(right), top: percent(y, 'y') }, place: 'right' } : null
   }
   // Bound DOM work separately from the worker's PDF limits. Unshown runs do not
   // become editable through extraction or through a cross-line native selection.
@@ -120,7 +126,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     if (value) onSelect(value)
     else onReject('Diese Auswahl überschreitet unabhängig positionierte oder nicht unterstützte Textbereiche. Bitte eine einzelne unterstützte Stelle markieren.')
   }
-  return <div ref={layer} className="source-selection-layer" data-analysis-state={fresh ? 'ready' : 'stale'} onPointerDown={event => { downAt.current = pagePoint(event) }} onPointerUp={event => { lastUp.current = pagePoint(event); finish() }}>
+  return <div ref={layer} className="source-selection-layer" data-analysis-state={fresh ? 'ready' : 'stale'} data-column={column !== undefined || undefined} onPointerDown={event => { downAt.current = pagePoint(event) }} onPointerUp={event => { lastUp.current = pagePoint(event); finish() }}>
     <svg className="source-support-mask" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true">
       <defs><mask id={mask}><rect width={size.width} height={size.height} fill="black" />
         {fragments.map((f, i) => <polygon key={i} points={f.quad.map(p => `${p.x},${p.y}`).join(' ')} fill="white" />)}
@@ -136,21 +142,22 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     {order.map(first => {
       const id = first.run.selection?.groupId
       if (!id) {
-        const lock = locked?.get(first.run.id)
-        const place = lock ? lockTagPlace(first.x, first.y, first.x + first.width, `Gesperrt · ${lock}`) : null
-        return <Fragment key={first.run.id}>{hit(first, true)}<span className={`source-tag${lock ? ' source-tag-locked' : ''}`} data-place={place?.place} aria-hidden="true" style={place?.style ?? { left: percent(first.x), top: percent(first.y, 'y') }}>{lock ? `Gesperrt · ${lock}` : 'Nur diese Textstelle änderbar'}</span>{lock && lockBadge(first.x, first.y)}</Fragment>
+        const lock = locked?.get(first.run.id), text = lock ? `Gesperrt · ${lock}` : 'Nur diese Textstelle änderbar'
+        const place = lock && lockTagsInMargin ? null : tagPlace(first.x, first.y, first.x + first.width, text, !!lock)
+        return <Fragment key={first.run.id}>{hit(first, true)}{place && <span className={`source-tag${lock ? ' source-tag-locked' : ''}`} data-place={place.place} aria-hidden="true" style={place.style}>{text}</span>}{lock && lockBadge(first.x, first.y)}</Fragment>
       }
       if (id === editing || drafted.has(id)) return null
       const members = groups.get(id)!
       const x = Math.min(...members.map(b => b.x)), y = Math.min(...members.map(b => b.y))
       const width = Math.max(...members.map(b => b.x + b.width)) - x, height = Math.max(...members.map(b => b.y + b.height)) - y
       const lock = locked?.get(id), many = members[0].run.paragraph!.lineCount > 1
-      const firstLine = members.filter(b => Math.abs(b.y - y) < 1), place = lock ? lockTagPlace(x, y, Math.max(...firstLine.map(b => b.x + b.width)), `Gesperrt · ${lock}`) : null
+      const text = lock ? `Gesperrt · ${lock}` : many ? 'Absatz · anklicken und tippen' : 'Zeile · anklicken und tippen'
+      const firstLine = members.filter(b => Math.abs(b.y - y) < 1), place = (lock && lockTagsInMargin) || tagless?.has(id) ? null : tagPlace(x, y, Math.max(...firstLine.map(b => b.x + b.width)), text, !!lock)
       return <div key={id} className={`source-block${lock ? ' source-block-locked' : ''}`} data-block-id={id}>
         <div className="source-block-outline" aria-hidden="true" style={{ left: percent(x), top: percent(y, 'y'), width: percent(width), height: percent(height, 'y') }} />
         {members.map((b, i) => hit(b, i === 0))}
         {lock && lockBadge(x, y)}
-        <span className={`source-tag${lock ? ' source-tag-locked' : ''}`} data-place={place?.place} aria-hidden="true" style={place?.style ?? { left: percent(x), top: percent(y, 'y') }}>{lock ? `Gesperrt · ${lock}` : many ? 'Absatz · anklicken und tippen' : 'Zeile · anklicken und tippen'}</span>
+        {place && <span className={`source-tag${lock ? ' source-tag-locked' : ''}`} data-place={place.place} aria-hidden="true" style={place.style}>{text}</span>}
       </div>
     })}
   </div>

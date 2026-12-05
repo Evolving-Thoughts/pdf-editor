@@ -9,8 +9,8 @@ export type WayOffer = { available: true; text: string } | { available: false; t
 
 /** Small label beside a paragraph: room left, its state („Offen · …“), or „Geprüft · passt“. */
 /** `place`: a one-line flag at a changed paragraph (right of its first line or on it) or at the open one (right, above or below; see the panel). */
-export function ParagraphFlag({ style, room, checked, tone, place, children }: { style: CSSProperties; room?: number; checked?: boolean; tone?: string; place?: 'right' | 'own' | 'above' | 'below'; children: ReactNode }) {
-  return <p className={`source-flag${checked ? ' source-flag-checked' : ''}`} data-tone={tone} data-place={place} style={style}>
+export function ParagraphFlag({ style, room, checked, tone, place, lines, children }: { style: CSSProperties; room?: number; checked?: boolean; tone?: string; place?: 'margin' | 'paper' | 'mark' | 'none'; lines?: 2; children: ReactNode }) {
+  return <p className={`source-flag${checked ? ' source-flag-checked' : ''}`} data-tone={tone} data-place={place} data-lines={lines} style={style}>
     {checked && <Icon name="check" size={16} />}
     {room !== undefined && <span className="source-room" aria-hidden="true">{[0, 1, 2].map(i => <i key={i} data-free={i < room || undefined} />)}</span>}
     {children}

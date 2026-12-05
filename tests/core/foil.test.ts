@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { draftFoilItem, foilItems, foilSummary, openDraftsNote, shapeName, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
+import { draftFoilItem, foilItems, foilSummary, editHeights, openDraftsNote, shapeName, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
 import type { EditorState, ImageOverlay, Overlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { DocumentPage } from '../../src/core/pages'
 
@@ -181,4 +181,17 @@ test('text being typed names the entry before it reaches the document', () => {
   const typed = new Map([['t1', 'Max'], ['c1', 'Bitte prüfen']])
   expect(foilItems(state, [], typed).map(item => item.title)).toEqual(['Textfeld „Max“', 'Kommentar „Bitte prüfen“'])
   expect(foilItems(state).map(item => item.title)).toEqual(['Textfeld ohne Text', 'Kommentar ohne Text'])
+})
+
+test('the rail marks how far down a page its edits lie, close ones as one mark (T25.3)', () => {
+  const item = (pageIndex: number, y: number) => ({ pageIndex, at: { x: 0, y } })
+  // A4 pages: an edit near the top, one in the middle, two a few points apart near the bottom; one on page 2.
+  const heights = editHeights([item(0, 800), item(0, 421), item(0, 100), item(0, 96), item(1, 842)], [842, 842])
+  expect(heights.get(0)).toEqual([0.05, 0.5, 0.881])
+  expect(heights.get(1)).toEqual([0])
+  expect(heights.has(2)).toBe(false)
+})
+
+test('an edit off the page (dragged past the edge) is marked at the edge', () => {
+  expect(editHeights([{ pageIndex: 0, at: { x: 0, y: 900 } }, { pageIndex: 0, at: { x: 0, y: -20 } }], [842]).get(0)).toEqual([0, 1])
 })

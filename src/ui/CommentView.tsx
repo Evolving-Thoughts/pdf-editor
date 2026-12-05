@@ -22,18 +22,17 @@ interface Props {
   tool: Tool
   store: EditorStore
   onSelect: Dispatch<SetStateAction<string | null>>
+  /** The note stands in the column beside the page (T25.3); without one only the pin shows, the note on hover or when opened. */
+  inMargin: boolean
 }
 
 interface Point { x: number; y: number }
 
-/** Below this zoom the note beside the pin would cover the page text: only the pin shows, the note on hover or when opened.
- * Above it the note is never wider than 200 pt of the page (its width shrinks with the zoom), so 768 px with the panel (77 %) shows it. */
-export const COMMENT_PREVIEW_MIN_ZOOM = 0.75
-/** The widest note beside the pin, in page points – the same box that decides whether a redaction drops the comment. */
+/** The widest note shown on hover beside the pin, in page points – the same box that decides whether a redaction drops the comment. */
 const PREVIEW_MAX_WIDTH = 200
 
 /** A pin on the page; selecting it opens the note for editing. */
-export function CommentView({ comment, number, zoom, pageSize, selected, tool, store, onSelect }: Props) {
+export function CommentView({ comment, number, zoom, pageSize, selected, tool, store, onSelect, inMargin }: Props) {
   const pinRef = useRef<HTMLButtonElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -118,7 +117,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
   }
 
   const size = COMMENT_PIN_SIZE * zoom
-  // The note's first line beside the pin, so a comment reads as a note and not only as a number.
+  // Without the column: the note's first line beside the pin on hover, so a comment reads as a note and not only as a number.
   const preview = comment.note.trim().split('\n')[0]?.trim() ?? ''
   return (
     <>
@@ -130,7 +129,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
         aria-label={`Kommentar ${number}${comment.note ? `: ${comment.note.split('\n')[0]}` : ''}`}
         aria-expanded={selected}
         title={comment.note || 'Kommentar'}
-        data-compact={zoom < COMMENT_PREVIEW_MIN_ZOOM || undefined}
+        data-compact={!inMargin || undefined}
         style={{ left: position.x * zoom, top: (pageSize.height - position.y) * zoom, width: size, height: size, '--pin-font': `${11 * zoom}px` } as CSSProperties}
         onPointerDown={(event) => {
           event.stopPropagation()
@@ -159,7 +158,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
         }}
       >
         {number}
-        {!selected && preview && <span className="comment-preview" aria-hidden="true" data-side={commentNoteSide(position.x, pageSize.width) === 'left' ? 'left' : undefined} style={{ fontSize: Math.max(12, 11 * zoom), maxWidth: `min(${Math.round(PREVIEW_MAX_WIDTH * Math.min(1, zoom))}px, 45vw)` }}>{preview}</span>}
+        {!selected && !inMargin && preview && <span className="comment-preview" aria-hidden="true" data-side={commentNoteSide(position.x, pageSize.width) === 'left' ? 'left' : undefined} style={{ fontSize: Math.max(12, 11 * zoom), maxWidth: `min(${Math.round(PREVIEW_MAX_WIDTH * Math.min(1, zoom))}px, 45vw)` }}>{preview}</span>}
       </button>
       {selected && (
         <FloatingBar anchor={pinRef} barRef={barRef} className="comment-popover" label={`Kommentar ${number}`} onKeyDown={(event) => {

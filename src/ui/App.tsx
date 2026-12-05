@@ -39,7 +39,7 @@ import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isSignat
 import { documentComments } from '../core/comments'
 import { DEFAULT_TEXT_STYLE, pastedTextbox, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel, TypedFoilPanel } from './FoilPanel'
-import { foilItems, foilSummary, openDraftsNote, type FoilItem } from '../core/foil'
+import { editHeights, foilItems, foilSummary, openDraftsNote, type FoilItem } from '../core/foil'
 import { FoilLift, isLifted } from '../core/foilLift'
 import { composePages } from '../core/pdf/pageOperations'
 import { isSecure } from '../core/pdf/documentOutput'
@@ -96,6 +96,8 @@ import { SignatureMemory } from '../core/signatureMemory'
 import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/persistence/signatureStore'
 import { placeSignature, type Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
+import { useClientWidth } from './useClientWidth'
+import { centeredGutter, pageMargin } from '../core/pageMargin'
 import './app.css'
 
 const SAVE_TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
@@ -214,6 +216,11 @@ export default function App() {
   const imageImportRef = useRef(0)
   const workspaceRef = useRef<HTMLDivElement>(null)
   const steadyPages = useSteadyContent()
+  const [measurePages, pagesWidth] = useClientWidth()
+  const pagesRef = useCallback((element: HTMLDivElement | null) => {
+    const steady = steadyPages(element), measured = measurePages(element)
+    return () => { steady?.(); measured?.() }
+  }, [steadyPages, measurePages])
   // Editor state lives in the framework-free store (ADR-002/ADR-004);
   // React re-renders on store notifications.
   const [store] = useState(() => new EditorStore())
@@ -302,6 +309,10 @@ export default function App() {
       if (lock && (sourceTextOpen || lock.kind === 'paragraphs')) note(index).lock = textLockLabel(lock)
     })
     if (sourceTextOpen) for (const item of sourceDrafts) note(item.pageIndex).open = true
+    const heights = documentPages?.map(page => pageSize(page).height) ?? []
+    // A changed original text belongs to the whole page: it has no place to mark.
+    for (const [index, places] of editHeights(foil.filter(item => item.kind !== 'retext'), heights)) note(index).places = places
+    if (sourceTextOpen) for (const [index, places] of editHeights(sourceDrafts, heights)) note(index).openPlaces = places
     return notes
   }, [foil, documentPages, textLocks, sourceTextOpen, sourceDrafts])
   const shapePage = selectedShape ? documentPages?.find(page => page.id === selectedShape.pageId) : undefined
@@ -1282,7 +1293,7 @@ export default function App() {
             {lift.state.kind === 'lifted' && lift.state.problem && <small>{lift.state.problem}</small>}</span>
           <button type="button" onClick={() => lift.land()}>Folie wieder auflegen</button>
         </div>}
-        <div className="pages" ref={steadyPages} onScroll={onPagesScroll} data-rebuilding={redactionBusy || undefined} aria-busy={redactionBusy || undefined}>
+        <div className="pages" ref={pagesRef} onScroll={onPagesScroll} data-rebuilding={redactionBusy || undefined} aria-busy={redactionBusy || undefined}>
         {pdf && !pageBusy &&
           (documentPages ?? Array.from({length:pdf.pageCount},(_,index)=>({id:String(index)}))).map((page,index) => (
             <VirtualPage
@@ -1329,6 +1340,7 @@ export default function App() {
               textStyle={textStyle}
               onTextStyle={setTextStyle}
               commentNumbers={commentNumbers}
+              noteMargin={documentPages ? pageMargin(pageSize(documentPages[index]).width * zoom, centeredGutter(pagesWidth, pageSize(documentPages[index]).width * zoom)) : undefined}
               placeHint={placeHint}
               onRedactSelection={textRedactLock ? undefined : redactSelection}
               loadText={loadText}

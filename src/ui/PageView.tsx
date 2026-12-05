@@ -12,6 +12,8 @@ import { createId, isComment, isImage, isShape, isStroke, type Overlay, type Str
 import { createComment } from '../core/comments'
 import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, type TextStyle } from '../core/textboxes'
 import { CommentView } from './CommentView'
+import { CommentMargin } from './CommentMargin'
+import type { PageMargin } from '../core/pageMargin'
 import type { PageSize, PdfHandle } from '../core/pdf/loadPdf'
 import { ImageView } from './ImageView'
 import { createShape, MARKER_OPACITY, shapeToSvgPath, type ShapeStyle } from '../core/shapes'
@@ -60,6 +62,8 @@ interface PageViewProps {
   onTextStyle?: (style: TextStyle) => void
   /** Reading-order numbers of the document's comments. */
   commentNumbers?: ReadonlyMap<string, number>
+  /** The column right of the page for the notes of its comments (T25.3). */
+  noteMargin?: PageMargin
   /** „Folie abheben“: edits fade away and the page is only looked at. */
   lifted?: boolean
   /** While lifted: the page's text before it was changed, drawn over the current page. */
@@ -102,7 +106,7 @@ export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selectedId, onSelect,
   shapeStyle, markerStyle, onImageDrop, onPlaceStamp, onPlaceSignature, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
-  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
+  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers, noteMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -344,7 +348,14 @@ export function PageView({
 
   const redactionPreview = tool === 'redact' && previewPoints.length ? drawnRedaction(previewPoints, preview!.free) : null
   const shapePreview = isShapeTool(tool) && previewPoints.length > 0 ? createShape(tool, previewPoints, pageId, preview!.style) : null
+  const comments = noteMargin?.kind === 'column' && pageSize ? overlays.filter(overlay => overlay.pageId === pageId).filter(isComment) : []
   return (
+    <>
+    {/* Its own anchor of no height before the page, so the page keeps its offsetParent (scroll code measures from it). */}
+    {noteMargin?.kind === 'column' && pageSize && comments.length > 0 && <div className="comment-margin-anchor">
+      <CommentMargin comments={comments} numbers={commentNumbers} zoom={zoom} pageSize={pageSize}
+        margin={noteMargin} selectedId={selectedId} interactive={!readOnly && (tool === 'select' || tool === 'comment')} lifted={lifted} onSelect={onSelect} />
+    </div>}
     <div
       className={`page${lifted ? ' lifted' : ''}${tool==='redact'?' redact-tool':''}${tool === 'text' ? ' text-tool' : ''}${tool === 'comment' ? ' comment-tool' : ''}${tool === 'symbol' || tool === 'stamp' || tool === 'signature' ? ' symbol-tool' : ''}${drawing ? ' drawing-tool' : ''}`}
       ref={wrapperRef}
@@ -419,7 +430,7 @@ export function PageView({
               selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} />
           ) : isComment(overlay) ? (
             <CommentView key={overlay.id} comment={overlay} number={commentNumbers?.get(overlay.id) ?? 0} zoom={zoom} pageSize={pageSize}
-              selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} />
+              selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} inMargin={noteMargin?.kind === 'column'} />
           ) : (
             <TextboxView key={overlay.id} box={overlay} zoom={zoom} pageSize={pageSize}
               selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} onStyle={onTextStyle} />
@@ -455,6 +466,7 @@ export function PageView({
         </g>
       </svg>}
     </div>
+    </>
   )
 }
 
