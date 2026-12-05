@@ -1,0 +1,67 @@
+# T25 – Findings der Critique 28/40 umsetzen
+
+Grundlage: `.impeccable/critique/2026-12-05T12-55-18Z__src-ui-app-tsx.md` (28/40, ein P1, vier P2, Persona Red Flags, Minor Observations), Direction-Contract `.impeccable/surfaces/src-ui-app-tsx.md`, `DESIGN.md`, `docs/t24-critique-fixes.md` (offene Punkte). Auftrag des Nutzers (2026-12-05): „Setze alle findings aus der critique wieder um und öffne dann einen PR“.
+
+## Entscheidungen (2026-12-05)
+
+- **Schwärzen denkt in Wörtern.** Ein Rahmen rastet waagerecht auf ganze Wörter und Zahlengruppen ein (Alt zieht frei). Die Prüfung arbeitet auf Wortebene: Ein Bereich, der mitten in einem Wort oder einer Zahlengruppe endet, wird im Bestätigungsdialog und im Export gemeldet und bietet „Wort ganz abdecken“. Die Suche bekommt „Nur ganze Wörter“; „Alle Treffer schwärzen“ schwärzt nie Wortteile.
+- **Leisten einheitlich und ohne Seitensprung.** Die Formleiste steht wie die Stift-Leiste als Spalte neben der Seite, wo Platz ist. Angedockt sind beide gleich gebaut (Griff in derselben Zeile, ≈ 56–62 px), und beim Andocken wandert der Scroll um die Dockhöhe mit, damit der Lesepunkt bleibt. Die Schwärzen-Leiste hat eine konstante Höhe.
+- **Nichts liegt auf den Glyphen.** Notiz-Vorschauen stehen in einem Folienrand neben der Seite mit feiner Führungslinie, auf der Seite nur der Pin; wo kein Rand Platz hat, zeigt sich die Notiz erst bei Hover/Fokus. Zustands-Chips in „Text ändern“ stehen im Seitenrand, nie auf Text.
+- **Touch-Ziele ≥ 44 px** auch am gewählten Textfeld (Griff, Drehgriff, B/I/U – Spezifitätskonflikt beheben) und für Absatz-Treffer in „Text ändern“.
+- **Handy „Folie abheben“:** das Sheet schließt beim Abheben, das Banner ist sichtbar; das Sheet schließt auch beim Tab-Wechsel.
+- **Mehrfachauswahl und allgemeine Hilfe** bleiben außerhalb.
+- **Abschluss mit PR** gegen `main` (pushen, PR öffnen, nicht mergen, kein Auto-Merge).
+
+## Grenzen
+
+Wie T24: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (ADR-002) und rückgängig zu machen (das endgültige Schwärzen bleibt bewusst endgültig); keine neue Speicherung außer Bedienkomfort pro Gerät; Accessible Names nur zusammen mit den Smoke-Tests ändern; Tastatur, Screenreader und Handy bis 390 px bleiben Pflicht; neue asynchrone oder gespeicherte Zustände bekommen vorher einen ausdrücklichen Typ (Skill `implicit-state-machines`); Kernlogik testgetrieben. Pro Ticket: `npm test`, `npm run lint`, `npm run build`, `npm run qa:ci` grün, Screenshots 1440/1280/768/390 hell und dunkel unter `qa-artifacts/t25/`, ein Commit.
+
+## Tickets
+
+### T25.1 [P1] Schwärzen rastet auf ganze Wörter ein, Suche „Nur ganze Wörter“ (`/impeccable harden`)
+- Kern, Tests zuerst: Wort- und Zahlengruppen-Grenzen aus dem Seitentext (aufbauend auf `src/core/textCover.ts`); Einrasten waagerecht auf ganze Wörter; Prüfung „endet mitten in einem Wort“. Test mit der IBAN-Situation der Critique (Rahmen endet mitten in „0532“, Rest „2 0130 00,“ wird erkannt bzw. eingerastet). Was eine Zahlengruppe ist (Ziffern mit Leerzeichen-Gruppen einer IBAN/Telefonnummer?), mit Begründung festlegen.
+- Ziehen rastet auf Wörter ein (Alt frei); Dialog meldet „1 Bereich endet mitten in einem Wort“ mit „Wort ganz abdecken“ (ein Befehl, rückgängig zu machen); Export-Prüfung auf Wortebene, nie „nichts angeschnitten“, wenn ein Wortrest stehen bleibt.
+- Nach dem Anwenden angeschnittene Bereiche nicht nur über eine Merkkette reparierbar: Der Export-Hinweis bietet einen direkten Weg (z. B. „Schwärzen rückgängig machen und Wort ganz abdecken“).
+- Suche: Schalter „Nur ganze Wörter“ (Bedienkomfort darf pro Gerät gemerkt werden); „Alle Treffer schwärzen“ erweitert Treffer auf ganze Wörter bzw. greift nur mit ganzen Wörtern – nie Wortteile. „Diesen/Alle Treffer schwärzen“ nicht gleich schwer; Such-Popover verdeckt bei 1440 nicht die rechte Seitenhälfte.
+
+### T25.2 [P2] Leisten einheitlich und ohne Seitensprung (`/impeccable layout`)
+- Formleiste wie die Stift-Leiste als Spalte neben der Seite, wo Platz ist (1440); angedockt beide gleich gebaut mit dem Griff in derselben Zeile (≈ 56–62 px statt 106; Handy-Stift heute 158 px).
+- Beim Andocken und Lösen Scroll um die Dockhöhe mitnehmen, damit der Lesepunkt bleibt (kein Sprung beim Wählen des Werkzeugs).
+- Schwärzen-Leiste mit konstanter Höhe (kein zweiter Sprung nach dem ersten Bereich); bei 768 im Schwärzen-Modus deutlich weniger als 239 px Leisten über der Seite.
+- Erfolgsmeldung im Kopf von „Text ändern“ verschwindet beim nächsten Absatz, der Kopf bleibt in seiner Höhe.
+
+### T25.3 [P2] Vorschauen und Chips nie auf dem Text (`/impeccable layout`)
+- Notiz-Vorschauen in einem Folienrand neben der Seite mit Führungslinie zum Pin; auf der Seite nur der Pin; wo kein Rand Platz hat (Handy, enge Breiten), Notiz bei Hover/Fokus bzw. Antippen.
+- Zustands-Chips in „Text ändern“ („Gesperrt · …“, „Offen · …“, „Geprüft · passt“, Platz-Fähnchen) in den Seitenrand mit Bezug zum Absatz, nie auf Glyphen – auch auf dem Handy bei 62 %.
+- Seitenleisten-Marke „offen“ überdeckt nicht die Überschrift im Thumbnail; Seitenleiste zeigt, wo auf der Seite Bearbeitungen liegen (offen seit T23).
+
+### T25.4 [P2] Touch-Ziele und Handy „Folie abheben“ (`/impeccable adapt`)
+- „Textfeld verschieben“/„drehen“ mit unsichtbarer 44-px-Trefferfläche auf Touch (wie Pins), Griff verdeckt kein Formular-Label; B/I/U 44 px auf Touch (Spezifitätskonflikt `app.css` `.minibar .style-toggle` gegen die Touch-Regel beheben, Regel so bauen, dass es nicht wieder passiert, z. B. Stylelint-/Smoke-Prüfung aller Minibar-Knöpfe).
+- Absatz-Treffer in „Text ändern“ auf Touch mindestens 44 px hoch (Zeilenhöhe + Puffer, ohne Nachbarabsätze zu überlappen).
+- Handy: Abheben schließt das Folien-Sheet und zeigt das Banner „Folie wieder auflegen“; das Sheet schließt beim Tab-Wechsel; Tabs unter dem Scrim nicht bedienbar.
+
+### T25.5 Schwärzen, Export, Sprache, Tastatur (Persona/Minor, `/impeccable clarify`, `harden`)
+- Export-Dateiname: Rückmeldung, wenn Zeichen ersetzt oder ein leeres Feld auf den Vorschlag gesetzt wird; „-geschwaerzt“ mit Umlaut, wenn der Name schon Umlaute/ß enthält (oder immer „-geschwärzt“ – begründen).
+- Export nach dem Schwärzen: Checkbox-Text kürzer, Reparatur als Knopf (aus T25.1).
+- Bestätigungsdialog mit aufgeklapptem „Was passiert genau?“ kürzer.
+- Halbtechnisch: „ist Teil des Seitenbilds“, „Verlustfrei verkleinern“ in Alltagssprache.
+- Sam: Export-Dialog am Desktop startet im Dateinamen bzw. Prüfergebnis nicht übersprungen (Handy bleibt wegen Tastatur); nach Taste E weniger Tabs bis zu den Absätzen; Signatur „Tippen“ verliert keine ersten Zeichen (Fokus nicht per rAF verzögern, `SignatureDialog.tsx`); Kommentar-Popover nach Esc nicht mehr im Tab-Ablauf (prüfen, ggf. beheben).
+- Neues Textfeld: Schriftgröße/-art an den umgebenden Text anlehnen, wenn sauber möglich (sonst begründet offen).
+
+### T25.6 Leiste, Dateiname, dunkles Schema, Doku (Persona/Minor, `/impeccable polish`)
+- „Mehr“ bei 1280/768 nicht nur „···“ (Wort oder sichtbare Beschriftung); Kürzel nicht erst ab 1600 px erkennbar (z. B. im Tooltip).
+- Dateiknopf: keine Lücke vor „.pdf“, leerer Zuletzt-Platz frisst keinen Platz, letztes Wort auch bei 1280–1599, wo es passt.
+- Folien-Panel bei 1280: zu als reines Icon mit Zahl – erkennbarer machen.
+- Panel-Einträge nach Art gruppiert oder sortierbar (prüfen, was zum Folienmodell passt).
+- Zoom-Untergrenze unter 50 % (z. B. 25 %) für den Überblick.
+- Dunkles Schema: Unterschrift-Radios sichtbar, Leiste hebt sich von der Arbeitsfläche ab, `#shortcuts-toggle-note` und gewählter Folien-Eintrag ≥ 4,5:1 mit Luft.
+- Doku-Lücken laut B in `DESIGN.md`: Alias-Tokens, `--font-ui`/`--font-mono`, `--on-page-*`, `--redact-pending(-line)`, Siegel-Tokens (doppelte Hex-Werte in `app.css` zusammenführen), Layout-Tokens `--tabbar-h`, `--foil-panel-w`, `--bar-dock-h`.
+
+### T25.7 Abschluss
+- Erneute `/impeccable critique`, Vergleich mit 28/40; `DESIGN.md` nachziehen; offene Punkte hier nachtragen.
+- Branch pushen, PR gegen `main` mit Zusammenfassung T21–T25 (Ziel, Entscheidungen, Critique-Verlauf, offene Punkte, Testplan). Nicht mergen, kein Auto-Merge.
+
+## Nicht in T25
+
+- Mehrfachauswahl auf der Seite.
+- Allgemeine Hilfe über Kürzel-Übersicht und „Mehr dazu“ hinaus.
