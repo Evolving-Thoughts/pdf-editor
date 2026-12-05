@@ -96,6 +96,9 @@ try {
   await zoom.getByRole('button', { name: 'Vergrößern', exact: true }).click()
   assert.equal(await zoom.locator('output').textContent(), '125 %')
   await zoom.getByRole('button', { name: 'Verkleinern', exact: true }).click()
+  // T25.6: down to a quarter for the overview, and no further.
+  for (let step = 0; step < 4; step++) await zoom.getByRole('button', { name: 'Verkleinern', exact: true }).click()
+  assert.equal(await zoom.locator('output').textContent(), '25 %', 'Zooming out stops at 25 %')
   await zoom.getByRole('button', { name: 'An Breite anpassen', exact: true }).click()
   const fitted = await page.evaluate(() => {
     const pages = document.querySelector('.pages'), sheet = pages.querySelector('.page')
@@ -206,6 +209,8 @@ try {
       await page.keyboard.press('Escape')
       assert.equal(await bar.locator('.bar-file').evaluate(el => el === document.activeElement), true, 'Escape returns focus to the file menu on phones')
     } else assert.equal(await tabBar(page).evaluate(el => getComputedStyle(el).position), 'static', `Tasks stay in the bar at ${width}px`)
+    // T25.6: „Mehr“ is a word, not only „···“, wherever the tasks show their names.
+    if (width > 760) assert.equal(await bar.locator('.more-menu .bar-label').evaluate(el => el.getBoundingClientRect().width > 20 && getComputedStyle(el).clipPath === 'none'), true, `„Mehr“ shows its word at ${width}px`)
     await openDrafts(page)
     const menuBox = await page.locator('.drafts-menu').boundingBox()
     assert.ok(menuBox.x >= 0 && menuBox.x + menuBox.width <= width + 1, `Draft menu stays on screen at ${width}px`)

@@ -46,6 +46,7 @@ export function MoreMenu({ active, lock, singleKeys, onChoose }: {
         entry?.click()
       }}>
       <button ref={buttonRef} type="button" className="bar-task" aria-haspopup="menu" aria-expanded={open}
+        title={singleKeys ? 'Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle und mehr, jedes mit eigener Taste' : 'Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle und mehr'}
         onClick={() => setOpen(value => !value)}
         onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); setOpen(true) } }}>
         <Icon name="more" /><span className="bar-label">Mehr</span>

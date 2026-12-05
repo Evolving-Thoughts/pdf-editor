@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { DraftsPopover } from './DraftsMenu'
 import { pageCountText } from './draftLabels'
-import { fileNameParts, nameFit, type NameFit } from './fileNameParts'
+import { fileNameParts, nameFit, shortenStart, type NameFit } from './fileNameParts'
 import type { DraftSummary } from '../core/persistence/drafts'
 import { Icon } from './Icon'
 import { LockableButton } from './Lockable'
@@ -53,7 +53,7 @@ export function FileMenu({ fileName, pageCount, items, drafts }: {
   }
   const { onMenuOpen, ...draftList } = drafts
   const name = fileNameParts(fileName)
-  const { nameRef, measureRef, fit } = useNameFit(fileName)
+  const { nameRef, measureRef, shown } = useNameFit(fileName)
 
   return (
     <div className="file-menu" ref={wrapRef}>
@@ -64,13 +64,15 @@ export function FileMenu({ fileName, pageCount, items, drafts }: {
         <Icon name="menu" className="bar-menu-icon" />
         <span className="file-info">
           {/* Shortened in the middle: the start, the last word if there is room for it whole, and „.pdf“; the full name is the accessible name and the title. */}
-          <span ref={nameRef} className="file-name" data-fit={fit} aria-hidden="true">
-            {fit === 'word'
-              ? <><span className="file-name-head">{name.head}</span><span className="file-name-word">{name.word}</span></>
-              : <span className="file-name-head">{name.head + name.word}</span>}
-            <span className="file-name-ext">{name.extension}</span>
+          <span ref={nameRef} className="file-name" data-fit={shown.fit} aria-hidden="true">
+            <span className="file-name-size">{fileName}</span>
+            <span className="file-name-shown">
+              <span className="file-name-head">{shown.head}</span>
+              {shown.fit === 'word' && <span className="file-name-word">{name.word}</span>}
+              <span className="file-name-ext">{name.extension}</span>
+            </span>
             <span ref={measureRef} className="file-name-measure">
-              <span>{name.head + name.word}</span><span>{name.word}</span><span>{name.extension}</span><span className="file-name-min" />
+              <span>{name.head + name.word}</span><span>{name.word}</span><span>{name.extension}</span><span className="file-name-min" /><span className="file-name-probe" />
             </span>
           </span>
           <span className="visually-hidden">{fileName} · {pageCountText(pageCount)}</span>
@@ -100,22 +102,39 @@ export function FileMenu({ fileName, pageCount, items, drafts }: {
   )
 }
 
-/** Measures the name against its room, so the last word only shows whole and beside a readable start (T24.7). */
+/** Measures the name against its room, so the last word only shows whole and beside a readable start (T24.7), and
+ * cuts the start by measure, so „…“ sits right before the next part (T25.6). */
 function useNameFit(fileName: string) {
   const nameRef = useRef<HTMLSpanElement>(null)
   const measureRef = useRef<HTMLSpanElement>(null)
-  const [fit, setFit] = useState<NameFit>('start')
+  const [shown, setShown] = useState<{ fit: NameFit; head: string }>(() => {
+    const { head, word } = fileNameParts(fileName)
+    return { fit: 'start', head: head + word }
+  })
   useLayoutEffect(() => {
     const element = nameRef.current, measure = measureRef.current
     if (!element || !measure) return
     const update = () => {
-      const [stem, word, extension, minHead] = Array.from(measure.children, child => child.getBoundingClientRect().width)
-      setFit(nameFit(element.getBoundingClientRect().width, { stem, word, extension, minHead }))
+      const { head, word } = fileNameParts(fileName)
+      const [stem, wordWidth, extension, minHead] = Array.from(measure.children, child => child.getBoundingClientRect().width)
+      const probe = measure.lastElementChild as HTMLElement
+      const room = element.getBoundingClientRect().width
+      const fit = nameFit(room, { stem, word: wordWidth, extension, minHead })
+      const start = fit === 'word' ? head : head + word
+      if (fit === 'whole') { setShown({ fit, head: start }); return }
+      // Measured in the same font as shown (a canvas may not have the web font yet); half a pixel for rounding.
+      const width = (text: string) => { probe.textContent = text; return probe.getBoundingClientRect().width }
+      // „Mietvertrag … unterschrieben“: a space the name had before the last word stays after „…“.
+      const space = fit === 'word' && /\s$/.test(start) ? ' ' : ''
+      const headRoom = room - extension - (fit === 'word' ? wordWidth : 0) - (space ? width(space) : 0) - 0.5
+      setShown({ fit, head: shortenStart(start, headRoom, width) + space })
     }
     update()
     const observer = new ResizeObserver(update)
     observer.observe(element)
-    return () => observer.disconnect()
+    let live = true
+    void document.fonts?.ready.then(() => { if (live) update() })
+    return () => { live = false; observer.disconnect() }
   }, [fileName])
-  return { nameRef, measureRef, fit }
+  return { nameRef, measureRef, shown }
 }

@@ -70,7 +70,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
     <aside className="foil-panel" data-collapsed="" aria-label="Auf der Folie">
       <button ref={toggleRef} type="button" className="foil-expand" aria-expanded="false" aria-controls="foil-panel"
         aria-label={`Auf der Folie: ${editCount(items.length)}`} title="Auf der Folie anzeigen" onClick={() => toggle(true)}>
-        <Icon name="layers" /><span className="foil-count">{items.length}</span>
+        <Icon name="layers" /><span className="foil-expand-word">Folie</span><span className="foil-count">{items.length}</span>
       </button>
     </aside>
   )

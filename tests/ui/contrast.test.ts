@@ -45,11 +45,17 @@ const pairs: [fg: string, bg: string, min: number][] = [
   ['focus', 'paper', 3], ['focus', 'surf', 3], ['focus', 'canvas', 3], ['focus-on-shell', 'shell', 3], ['focus-on-shell', 'shell2', 3],
   ['acc', 'paper', 3],
   ['foil-sheet-edge', 'canvas', 3], ['foil-sheet-edge', 'ground', 3],
+  // Own radio rings in the signature dialog (T25.6).
+  ['mut', 'paper', 3],
 ]
+
+// Small quiet text on --wash (selected foil entry, switched-on shortcut card) with room above the line: the critique
+// measured 4.64:1 in the dark scheme (T25.6).
+const WITH_ROOM: [fg: string, bg: string, min: number][] = [['mut', 'wash', 5], ['ink2', 'wash', 5]]
 
 for (const [scheme, tokens] of [['light', light], ['dark', dark]] as const) {
   test(`${scheme}: token text and UI pairs meet WCAG AA`, () => {
-    const failing = pairs.flatMap(([fg, bg, min]) => {
+    const failing = [...pairs, ...WITH_ROOM].flatMap(([fg, bg, min]) => {
       const ratio = contrast(tokens, fg, bg)
       return ratio + 1e-9 < min ? [`--${fg} on --${bg}: ${ratio.toFixed(2)} < ${min}`] : []
     })
@@ -66,4 +72,9 @@ test('marks on the white page keep their contrast in both schemes', () => {
   for (const tokens of [light, dark]) expect(contrast(new Map([...tokens, ['white', '#fff']]), 'on-page-ink', 'on-page-wash', 'white')).toBeGreaterThanOrEqual(4.5)
   // Quiet text on the white signature pad and the start page demo (T23.7): the pad is paper in both schemes.
   for (const tokens of [light, dark]) expect(contrast(new Map([...tokens, ['white', '#fff']]), 'on-page-mut', 'white', 'white')).toBeGreaterThanOrEqual(4.5)
+})
+
+test('the bar stands off the workspace in both schemes (T25.6)', () => {
+  // Surfaces, not text: a clear step in lightness, so the full bar stays the identity in the dark scheme too.
+  for (const tokens of [light, dark]) expect(contrast(tokens, 'shell', 'canvas', 'canvas')).toBeGreaterThanOrEqual(1.5)
 })

@@ -30,3 +30,18 @@ export function nameFit(room: number, sizes: { stem: number; word: number; exten
   if (sizes.stem + sizes.extension <= room) return 'whole'
   return sizes.word > 0 && sizes.minHead + sizes.word + sizes.extension <= room ? 'word' : 'start'
 }
+
+/**
+ * The start cut to the longest piece that fits `room` together with „…“ (T25.6). CSS `text-overflow` cuts at the
+ * last whole glyph and leaves its rest as a gap before the following part; a measured cut ends right at the ellipsis.
+ */
+export function shortenStart(text: string, room: number, width: (text: string) => number): string {
+  if (width(text) <= room) return text
+  let low = 0, high = text.length
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2)
+    if (width(text.slice(0, middle).trimEnd() + '…') <= room) low = middle
+    else high = middle - 1
+  }
+  return text.slice(0, low).trimEnd() + '…'
+}

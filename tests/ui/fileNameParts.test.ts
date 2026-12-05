@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { fileNameParts, nameFit } from '../../src/ui/fileNameParts'
+import { fileNameParts, nameFit, shortenStart } from '../../src/ui/fileNameParts'
 
 const joined = (name: string) => { const { head, word, extension } = fileNameParts(name); return head + word + extension }
 
@@ -40,4 +40,15 @@ test('the last word shows only beside at least ten characters of the start; othe
   expect(nameFit(170, sizes)).toBe('word')
   expect(nameFit(169, sizes)).toBe('start')
   expect(nameFit(100, { ...sizes, word: 0 })).toBe('start')
+})
+
+test('the shortened start ends right at „…“, so no gap opens before the last word or „.pdf“ (T25.6)', () => {
+  const width = (text: string) => text.length * 7
+  expect(shortenStart('Mietvertrag Wohnung', 200, width)).toBe('Mietvertrag Wohnung')
+  // 70 px: nine characters and the ellipsis.
+  expect(shortenStart('Mietvertrag Wohnung', 70, width)).toBe('Mietvertr…')
+  // A break before the cut is not kept as a space in front of „…“.
+  expect(shortenStart('Mietvertrag Wohnung', 91, width)).toBe('Mietvertrag…')
+  expect(width(shortenStart('Mietvertrag Wohnung Gartenstraße', 120, width))).toBeLessThanOrEqual(120)
+  expect(shortenStart('Mietvertrag', 5, width)).toBe('…')
 })

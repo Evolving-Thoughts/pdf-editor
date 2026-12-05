@@ -82,6 +82,14 @@
     repeating-linear-gradient(45deg, var(--on-page-redact-line) 0 1px, transparent 1px 4px),
     repeating-linear-gradient(-45deg, var(--on-page-redact-line) 0 1px, transparent 1px 4px);
 
+  /* Drawn sheets of paper (start page steps, the seal in the done dialog): paper stays paper in both schemes */
+  --paper-sheet: #fff;
+  --paper-edge: #9fb0b3;
+  --paper-text: #cfd8da;
+  --paper-ink: #3d5157;
+  --paper-signature: #1f3c8a;
+  --paper-redaction: #000;
+
   /* Depth */
   --shadow-1: 0 1px 2px rgba(19, 37, 43, .08), 0 2px 6px -2px rgba(19, 37, 43, .12);
   --shadow-pop: 0 4px 10px -4px rgba(19, 37, 43, .18), 0 18px 40px -20px rgba(19, 37, 43, .35);
@@ -152,10 +160,12 @@
     --line-strong: #456169;
     --ink: #e4eff0;
     --ink2: #b8cacd;
-    --mut: #8fa6aa;
-    --shell: #0b2227;
-    --shell2: #163c44;
-    --shell3: #061619;
+    /* Quiet text keeps 5:1 even on --wash (selected panel entry, switched-on cards), T25.6 */
+    --mut: #9fb4b8;
+    /* The bar stands off the workspace (≥ 1.5:1 to --canvas), T25.6 */
+    --shell: #17414a;
+    --shell2: #1f4d56;
+    --shell3: #0d2a30;
     --acc: #2bb3b5;
     --acc-ink: #79d4d5;
     --acc-btn: #0b6f71;

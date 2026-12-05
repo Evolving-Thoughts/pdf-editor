@@ -132,7 +132,8 @@ export function ToolTabs({ doc }: { doc: BarDocument | null }) {
   const activeMore = active && isMoreItem(active) ? active : null
   const taskButton = (id: BarCommand, outlined = false, popup?: { kind: 'menu' | 'dialog'; open: boolean }) => {
     const item = barItem(id), note = id === 'sourceText' ? doc.sourceTextNote : ''
-    const hint = singleKeys ? `${item.hint} (${item.key})` : item.hint
+    // Below 1600 px the bar has no room for the key; the tooltip always names it (T25.6).
+    const hint = singleKeys ? `${item.hint} · Taste ${item.key}` : item.hint
     const short = doc.phone ? item.short : undefined
     return (
       <LockableButton key={id} data-command={id} className={`bar-task${outlined ? ' outlined' : ''}`} aria-label={short ? phoneTabName(item) : undefined} aria-pressed={active === id}
@@ -156,7 +157,7 @@ ${note}` : hint} reason={commandLock(id)} onClick={() => onCommand(id)}>
     return (
       <LockableButton data-command={recent} className="bar-task bar-recent" aria-pressed={toggles ? active === recent : undefined}
         aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={item.place}
-        title={singleKeys ? `${item.label} (${item.key}) · zuletzt aus „Mehr“` : `${item.label} · zuletzt aus „Mehr“`} reason={commandLock(recent)}
+        title={singleKeys ? `${item.label} · Taste ${item.key} · zuletzt aus „Mehr“` : `${item.label} · zuletzt aus „Mehr“`} reason={commandLock(recent)}
         onClick={() => onCommand(recent)}>
         <Icon name={item.icon} /><span className="bar-label">{item.label}</span>
       </LockableButton>
@@ -179,8 +180,8 @@ ${note}` : hint} reason={commandLock(id)} onClick={() => onCommand(id)}>
       <span className="bar-sep" aria-hidden="true" />
       {taskButton('sourceText', true)}
       <MoreMenu active={activeMore} lock={commandLock} singleKeys={singleKeys} onChoose={id => onCommand(id)} />
-      {/* A fixed place, also while empty: the last tool from „Mehr“ never shifts or squeezes the bar. Empty in Text ändern, whose tools are its own. */}
-      <span className="bar-recent-slot">{active === 'sourceText' ? null : recentButton()}</span>
+      {/* A fixed place once there is a last tool: it never shifts or squeezes the bar. Kept but empty in Text ändern, whose tools are its own. */}
+      <span className="bar-recent-slot" data-empty={recent ? undefined : ''}>{active === 'sourceText' ? null : recentButton()}</span>
     </div>
   )
 }

@@ -153,15 +153,41 @@ try {
   assert.equal(await file.getAttribute('title'), LONG)
   assert.match(await file.evaluate(el => el.textContent), new RegExp(`${LONG.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · 2 Seiten$`))
   // T24.7: at least ten characters of the start and „.pdf“, never a piece of the last word.
-  const shown = await page.locator('header .file-name').evaluate(el => {
-    const head = el.querySelector('.file-name-head')
+  // T25.6: the start is cut by measure, so „…“ ends right where the next part begins (no gap before „.pdf“).
+  const fileShown = () => page.locator('header .file-name').evaluate(el => {
+    const head = el.querySelector('.file-name-head'), range = document.createRange()
+    range.selectNodeContents(head)
+    const text = range.getBoundingClientRect(), next = head.nextElementSibling.getBoundingClientRect()
     return {
-      fit: el.dataset.fit, head: head.getBoundingClientRect().width, ten: el.querySelector('.file-name-min').getBoundingClientRect().width,
-      word: el.querySelector('.file-name-word')?.textContent ?? null, ext: el.querySelector('.file-name-ext').textContent, gives: head.scrollWidth > head.clientWidth,
+      fit: el.dataset.fit, head: head.textContent, gap: Math.round((next.left - text.right) * 10) / 10, width: el.closest('.bar-file').getBoundingClientRect().width,
+      word: el.querySelector('.file-name-word')?.textContent ?? null, ext: el.querySelector('.file-name-ext').textContent,
     }
   })
-  assert.ok(shown.head >= shown.ten && shown.ext === '.pdf' && shown.gives, `a readable start and „.pdf“ at 1280 px (${JSON.stringify(shown)})`)
+  const shown = await fileShown()
+  assert.ok(/…s?$/.test(shown.head) && shown.head.replace(/…s?$/, '').trim().length >= 10 && shown.ext === '.pdf' && Math.abs(shown.gap) <= 1,
+    `a readable start, „…“ right before „.pdf“ at 1280 px (${JSON.stringify(shown)})`)
   assert.ok(shown.word === null || shown.word === 'endgültig', `the last word is whole or not shown (${JSON.stringify(shown)})`)
+
+  // T25.6: „Mehr“ shows its word; the keys are named in the tooltips; the empty place of the last tool takes no room,
+  // and filling it moves neither the tasks nor the file name.
+  const shellBox = () => page.evaluate(() => {
+    const r = s => document.querySelector(s).getBoundingClientRect()
+    return { tasks: r('header .bar-tasks').left, more: r('header .more-menu').left, file: r('header .bar-file').width, slot: r('header .bar-recent-slot').width,
+      end: r('header .bar-end').right, height: r('header.toolbar').height }
+  })
+  const moreWord = page.locator('header .more-menu .bar-label')
+  assert.ok(await moreWord.evaluate(el => el.textContent === 'Mehr' && el.getBoundingClientRect().width > 20 && getComputedStyle(el).clipPath === 'none'), '1280: „Mehr“ shows its word')
+  assert.match(await page.locator('header .more-menu > button').getAttribute('title'), /^Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle/)
+  assert.match(await page.locator('header [data-command="text"]').getAttribute('title'), / · Taste T$/)
+  const empty = await shellBox()
+  assert.equal(empty.slot, 0, `1280: the empty place of the last tool takes no room (${JSON.stringify(empty)})`)
+  await chooseTool(page, 'Rechteck')
+  await page.waitForTimeout(150)
+  const filled = await shellBox()
+  assert.ok(filled.slot >= 44 && Math.abs(filled.tasks - empty.tasks) <= 0.5 && Math.abs(filled.more - empty.more) <= 0.5 && Math.abs(filled.file - empty.file) <= 1.5
+    && filled.end <= 1280 && filled.height <= 60, `1280: the first fill moves nothing and the bar stays one row (${JSON.stringify({ empty, filled })})`)
+  assert.deepEqual(await fileShown(), shown, '1280: the file name keeps its cut when the place fills')
+  await returnToSelection(page)
 
   await openFoil(page)
   await page.waitForTimeout(500)

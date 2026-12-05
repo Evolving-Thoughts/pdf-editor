@@ -60,7 +60,7 @@ export function StampPicker({ active, open, onOpenChange, onPick, singleKeys = t
 
   return (
     <span className="symbol-picker stamp-picker" ref={wrapRef} onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false); focusBack() } }}>
-      <button ref={buttonRef} type="button" className="bar-task" aria-label="Stempel auswählen" aria-expanded={open} aria-pressed={active} aria-keyshortcuts={singleKeys ? 'A' : undefined} aria-description={barItem('stamp').place} title={singleKeys ? 'Stempel auswählen und per Klick platzieren (A)' : 'Stempel auswählen und per Klick platzieren'} onClick={() => setOpen(!open)}>
+      <button ref={buttonRef} type="button" className="bar-task" aria-label="Stempel auswählen" aria-expanded={open} aria-pressed={active} aria-keyshortcuts={singleKeys ? 'A' : undefined} aria-description={barItem('stamp').place} title={singleKeys ? 'Stempel auswählen und per Klick platzieren · Taste A' : 'Stempel auswählen und per Klick platzieren'} onClick={() => setOpen(!open)}>
         <Icon name="stamp" /><span className="bar-label">Stempel</span>
         <Icon name="chevron-down" size={16} className="bar-chevron" />
       </button>
