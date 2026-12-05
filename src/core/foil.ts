@@ -34,6 +34,8 @@ export interface FoilItem {
   bounds?: Box
   /** Comments only: the number its pin shows. */
   number?: number
+  /** Comments only, when the title shortens the note: the whole note, its lines joined. */
+  whole?: string
 }
 
 const excerpt = (text: string, length = 40) => {
@@ -93,9 +95,11 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
     if (pageIndex === undefined) continue
     const target: FoilTarget = { type: 'overlay', ids: [overlay.id] }
     if (isComment(overlay)) {
-      const text = excerpt(typed.get(overlay.id) ?? overlay.note), number = commentNumber.get(overlay.id)
+      const note = typed.get(overlay.id) ?? overlay.note, text = excerpt(note), number = commentNumber.get(overlay.id)
+      const joined = note.trim().split(/\s+/).join(' ')
       items.push({ key: overlay.id, kind: 'comment', pageIndex, at: { x: overlay.x, y: overlay.y }, target, number,
-        title: text ? `Kommentar ${quoted(text)}` : 'Kommentar ohne Text', detail: `#${number} · ${onPage(pageIndex)}` })
+        title: text ? `Kommentar ${quoted(text)}` : 'Kommentar ohne Text', detail: `#${number} · ${onPage(pageIndex)}`,
+        ...(text && joined !== text ? { whole: `Kommentar „${joined}“` } : {}) })
     } else if (isStroke(overlay)) {
       strokes.set(pageIndex, [...strokes.get(pageIndex) ?? [], overlay])
     } else if (isTextbox(overlay) && overlay.labelGroup) {

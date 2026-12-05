@@ -1,4 +1,4 @@
-// T23.5: the comment note beside the pin only from 80 % zoom (and not on touch), the open note right after its pin in the
+// T23.5: the comment note beside the pin only from 75 % zoom (T24.7, was 80 %) (and not on touch), the open note right after its pin in the
 // focus order, skip links to the foil panel and the status line, 44 px touch targets at 390 px, no empty quotes on the foil.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/comments-touch-smoke.mjs
 import assert from 'node:assert/strict'
@@ -41,7 +41,7 @@ try {
   // An empty textbox while typing has a name on the foil, never „Textfeld „““.
   await page.keyboard.press('t')
   await page.keyboard.press('Enter')
-  await expectFocus(page.getByRole('textbox', { name: 'Textbox-Inhalt' }), 'Enter sets a textbox')
+  await expectFocus(page.getByRole('textbox', { name: 'Textfeld-Inhalt' }), 'Enter sets a textbox')
   const titles = await page.locator('#foil-panel .foil-title').allInnerTexts()
   assert.deepEqual(titles, ['Textfeld ohne Text'], 'an empty textbox is named on the foil')
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
@@ -55,19 +55,25 @@ try {
   assert.equal(await pin.getAttribute('aria-expanded'), 'false', 'the note is closed')
   await page.keyboard.press('Escape')
 
-  // The note beside the pin: at 100 % it shows; under 80 % only the pin, the note on hover. Screen readers read the pin's name.
+  // The note beside the pin: at 100 % it shows; under 75 % only the pin, the note on hover. Screen readers read the pin's name.
   const preview = page.locator('.comment-preview')
   assert.equal(await preview.getAttribute('aria-hidden'), 'true', 'the preview stays hidden from screen readers')
   assert.ok(await preview.isVisible(), 'the note shows beside the pin at 100 %')
-  for (let step = 0; step < 10 && await zoomValue(page) >= 80; step++) await page.getByRole('button', { name: 'Verkleinern', exact: true }).click()
+  // T24.7: 768 px with the panel opens at 77 %; at 75 % the note still shows, never wider than 200 pt of the page.
+  await page.getByRole('button', { name: 'Verkleinern', exact: true }).click()
+  assert.equal(await zoomValue(page), 75)
+  assert.ok(await preview.isVisible(), 'the note shows beside the pin at 75 %')
+  const previewWidth = await preview.evaluate(el => el.getBoundingClientRect().width)
+  assert.ok(previewWidth <= 150.5, `the note covers no more of the page than at 100 % (${previewWidth} px at 75 %)`)
+  for (let step = 0; step < 10 && await zoomValue(page) >= 75; step++) await page.getByRole('button', { name: 'Verkleinern', exact: true }).click()
   await page.waitForFunction(() => document.querySelector('.comment-pin')?.hasAttribute('data-compact'))
-  assert.equal(await preview.isVisible(), false, `only the pin under 80 % (${await zoomValue(page)} %)`)
+  assert.equal(await preview.isVisible(), false, `only the pin under 75 % (${await zoomValue(page)} %)`)
   await pin.hover()
   assert.ok(await preview.isVisible(), 'hovering the pin shows the note')
   await page.mouse.move(5, 450)
   assert.equal(await preview.isVisible(), false, 'leaving the pin hides it again')
-  for (let step = 0; step < 10 && await zoomValue(page) < 80; step++) await page.getByRole('button', { name: 'Vergrößern', exact: true }).click()
-  assert.ok(await preview.isVisible(), `the note is back from 80 % (${await zoomValue(page)} %)`)
+  for (let step = 0; step < 10 && await zoomValue(page) < 75; step++) await page.getByRole('button', { name: 'Vergrößern', exact: true }).click()
+  assert.ok(await preview.isVisible(), `the note is back from 75 % (${await zoomValue(page)} %)`)
   // Desktop density may stay, but no target is under 24 px (WCAG 2.5.8).
   const pinTarget = await pin.evaluate(el => { const style = getComputedStyle(el, '::before'); return Math.min(parseFloat(style.width), parseFloat(style.height)) })
   assert.ok(pinTarget >= 24, `the pin's target is at least 24 px (${pinTarget})`)
@@ -133,7 +139,7 @@ try {
   await page.keyboard.press('Enter')
   await expectFocus(page.locator('#draft-save-status'), 'the other link lands on the status line')
   await page.close()
-  console.log('PASS desktop: note from 80 %, hover below; note after its pin; skip links; 24 px floor; empty textbox named')
+  console.log('PASS desktop: note from 75 %, hover below; note after its pin; skip links; 24 px floor; empty textbox named')
 
   // Phone 390, touch: 44 px targets, no note beside the pin, the note before „Exportieren“, the skip link to the foil counter.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })

@@ -1056,17 +1056,18 @@ export default function App() {
 
   const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
   const pageCount = documentPages?.length ?? pdf?.pageCount ?? 0
+  // On a touch phone there are no keys to learn; the overview stays reachable with „?“ from a keyboard.
+  const showsKeys = !phoneLayout || window.matchMedia(FINE_POINTER).matches
   const fileItems: FileMenuItem[] = [
     { label: 'PDF öffnen …', onSelect: () => fileInputRef.current?.click() },
     { label: 'Entwürfe …', onSelect: () => {}, drafts: true },
     { label: visibleSave?.status === 'saving' ? 'Entwurf wird gespeichert …' : 'Entwurf jetzt speichern', onSelect: () => void onManualSave(), disabled: visibleSave?.status === 'saving',
-      detail: 'Geschieht auch automatisch und bleibt auf diesem Gerät. Die PDF-Datei entsteht erst beim Exportieren.', keys: { shown: 'Strg+S', aria: 'Control+S' } },
+      detail: 'Geschieht auch automatisch und bleibt auf diesem Gerät. Die PDF-Datei entsteht erst beim Exportieren.', ...(showsKeys ? { keys: { shown: 'Strg+S', aria: 'Control+S' } } : {}) },
     { label: 'Seiten verwalten', checked: pageManagerOpen, lock: lock('managePages'),
       onSelect: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setPendingPageChange(null); setPicker(null) } },
     { label: 'Dokumentinfo …', lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },
     { label: 'Seitenzahlen, Kopf- und Fußzeile …', lock: lock('documentDialog'), onSelect: () => views.openDialog('labels', visiblePageIndex()) },
-    // On a touch phone there are no keys to learn; the overview stays reachable with „?“ from a keyboard.
-    ...(!phoneLayout || window.matchMedia(FINE_POINTER).matches ? [{ label: 'Tastenkürzel …', onSelect: () => setShortcutsOpen(true) }] : []),
+    ...(showsKeys ? [{ label: 'Tastenkürzel …', onSelect: () => setShortcutsOpen(true) }] : []),
   ]
   const barDocument: BarDocument | null = pdf ? {
     fileName: pdf.fileName,

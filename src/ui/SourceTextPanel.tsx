@@ -843,6 +843,20 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     if (stage.width - beside - 4 >= text.length * 6.6 + 24) return { style: { left: beside, top, maxWidth: stage.width - beside - 4 }, place: 'right' }
     return { style: { right: 4, top, maxWidth: Math.max(80, stage.width - left - 8) }, place: 'own' }
   }
+  /** The room flag at the paragraph being edited: one line like the flag at a changed paragraph, right of its first line
+   * when the page has room there, else above the paragraph or below it where no other text is, ending where its first line
+   * ends – near the caret the view follows; never over the line being typed (T24.7). */
+  function roomFlagPlace(stage: Stage, m: EditModel, v: InlineView, text: string): { style: CSSProperties; place: 'right' | 'above' | 'below' } {
+    const t = stage.size.sourceTransform, k = stage.width / stage.size.width, slot = m.slots[0], whole = paragraphBox(m, v)
+    const end = (Math.max(slot.right, v.lines[0]?.extent ?? 0) + t[4]) * k, top = (t[5] - slot.top) * k, bottom = (t[5] - whole.bottom) * k
+    const wide = text.length * 6.6 + 48, high = 22
+    if (stage.width - end - 12 >= wide) return { style: { left: end + 8, top: top - 2, maxWidth: stage.width - end - 12 }, place: 'right' }
+    const left = Math.max(4, Math.min(end - wide, stage.width - wide - 4)), own = new Set(m.space.own)
+    const others = current ? current.rects.filter((_, index) => !own.has(index)).map(r => ({ left: (r.left + t[4]) * k, right: (r.right + t[4]) * k, top: (t[5] - r.top) * k, bottom: (t[5] - r.bottom) * k })) : []
+    const free = (y: number) => y >= 0 && !others.some(r => r.left < left + wide && left < r.right && r.top < y + high && y < r.bottom)
+    const below = bottom + 4, place = free(top - high - 2) || !free(below) ? 'above' : 'below'
+    return { style: { left, top: place === 'above' ? top - high - 2 : below, maxWidth: stage.width - left - 4 }, place }
+  }
   function paragraphBox(m: EditModel, v: InlineView | null): Box {
     const slots = unionBox(m.slots)!
     const last = v?.lines.at(-1)
@@ -939,7 +953,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
             onRange={range => setDrafts({ ...draftRef.current, active: { id: active.key, range } })}
             onUndo={() => stepHistory(false)} onRedo={() => stepHistory(true)}
             onSubmit={leaveActive} onCancel={() => { if (previewing) backToText(); else leaveActive() }} />}
-          {active && model && view && !previewing && fitOk(baseView) && <ParagraphFlag style={placeBeside(stage, paragraphBox(model, view), 260)} room={roomText(model, view).lines}>{roomText(model, view).text}</ParagraphFlag>}
+          {active && model && view && !previewing && fitOk(baseView) && (() => { const room = roomText(model, view), at = roomFlagPlace(stage, model, view, room.text); return <ParagraphFlag style={at.style} place={at.place} room={room.lines}>{room.text}</ParagraphFlag> })()}
           {active && model && ways && !previewing && <WaysPopover style={placeBeside(stage, paragraphBox(model, view), 320)} title={ways.title} tighten={ways.tighten} push={ways.push}
             onTighten={() => { if (ways.percent) setWay({ kind: 'tighten', key: active.key, text: activeText, percent: ways.percent }) }}
             onPush={() => { if (ways.push?.available && ways.push.shift && ways.push.moved) setWay({ kind: 'push', key: active.key, text: activeText, shift: ways.push.shift, moved: ways.push.moved }) }}

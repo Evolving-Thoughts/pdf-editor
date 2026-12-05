@@ -52,7 +52,7 @@ export const MORE_ITEMS: BarItem<MoreItemId>[] = [
   { id: 'eraser', label: 'Radierer', key: 'D', icon: 'eraser', hint: 'Freihandstriche wegradieren' },
   { id: 'redact', label: 'Schwärzen', key: 'S', icon: 'redact', hint: 'Bereiche zum Schwärzen vormerken', place: 'Ist das Werkzeug an, setzt Enter einen Schwärzungsbereich in die Mitte der sichtbaren Seite.' },
   { id: 'table', label: 'Tabelle exportieren', key: 'X', icon: 'table', hint: 'Tabelle von einer Seite als XLSX oder ODS speichern' },
-  { id: 'ocr', label: 'Text erkennen (OCR)', key: 'C', icon: 'ocr', hint: 'Text in gescannten Seiten erkennen' },
+  { id: 'ocr', label: 'Text erkennen', key: 'C', icon: 'ocr', hint: 'Text in gescannten Seiten erkennen (OCR)' },
 ]
 
 /** The name of a phone tab with a short word: the full name, then the word that is seen, so voice control finds it (WCAG 2.5.3). */

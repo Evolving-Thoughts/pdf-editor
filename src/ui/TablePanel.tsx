@@ -147,7 +147,7 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
         </div>
         {problem && <p role="alert" className="export-error">{problem}</p>}
         {replaced && <p role="status" className="password-warning">Die Tabelle wurde neu aufgebaut, frühere Korrekturen sind darin nicht enthalten. <button type="button" onClick={() => setReview(restoreCorrections)}>Korrekturen wiederherstellen</button></p>}
-        {!rows.length && !problem && <p className="table-hint">{pageWords && !pageWords.length ? 'Diese Seite hat keine Textebene. Bei einem Scan zuerst über „Dokument“ den Text erkennen lassen, dann lässt sich die Tabelle hier übernehmen.' : 'Noch kein Bereich gewählt.'}</p>}
+        {!rows.length && !problem && <p className="table-hint">{pageWords && !pageWords.length ? 'Diese Seite hat keine Textebene. Bei einem Scan zuerst „Text erkennen“ unter „Mehr“ nutzen, dann lässt sich die Tabelle hier übernehmen.' : 'Noch kein Bereich gewählt.'}</p>}
         {!!rows.length && <>
           {recognized && <p className="password-warning">Diese Seite ist ein Scan. Der Text stammt aus der Texterkennung, Ziffern und Trennzeichen können falsch sein. Bitte Werte besonders mit dem Scan vergleichen.</p>}
           <p className="table-hint">{rows.length} Zeilen, {columns} Spalten. Die Zuordnung ist aus den Textpositionen geschätzt und muss geprüft werden.{uncertain ? ` ${uncertain} Zellen sind markiert.` : ''}</p>

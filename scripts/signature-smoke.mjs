@@ -179,7 +179,12 @@ try {
   // Unknown characters are refused with a reason.
   await page.keyboard.press('Escape')
   await topBar(page).getByRole('button', SIGN_BUTTON).click()
+  const drawnBox = await dialog.boundingBox()
   await dialog.getByRole('tab', { name: 'Tippen' }).click()
+  // T24.7: a click on „Tippen“ goes on to the name, and the dialog keeps its height and place.
+  await expectFocus(page, dialog.getByRole('textbox', { name: 'Name' }), 'A click on „Tippen“ goes to the name')
+  const typedBox = await dialog.boundingBox()
+  assert.ok(Math.abs(typedBox.height - drawnBox.height) <= 1 && Math.abs(typedBox.y - drawnBox.y) <= 1, `The dialog keeps its height: ${drawnBox.height} → ${typedBox.height}`)
   await dialog.getByRole('textbox', { name: 'Name' }).fill('Łukasz')
   await setSignature(page).click()
   await dialog.getByRole('alert').filter({ hasText: 'Diese Zeichen gibt es in der Schreibschrift nicht: Ł' }).waitFor()

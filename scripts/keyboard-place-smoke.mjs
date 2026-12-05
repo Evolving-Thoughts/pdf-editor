@@ -37,7 +37,7 @@ try {
   assert.equal(await toolPressed(p, 'Ausfüllen'), 'true')
   assert.ok(await topBar(p).getByRole('button', { name: 'Ausfüllen', exact: true }).getAttribute('aria-description'), 'the tool says what Enter does')
   await p.keyboard.press('Enter')
-  const field = p.getByRole('textbox', { name: 'Textbox-Inhalt' })
+  const field = p.getByRole('textbox', { name: 'Textfeld-Inhalt' })
   await expectFocus(field, 'Enter sets a textbox and puts the cursor in it')
   await p.keyboard.type('Hallo Tastatur')
   const middle = await visibleMiddle(), box = await p.locator('.textbox').boundingBox()

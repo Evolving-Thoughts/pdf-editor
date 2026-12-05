@@ -51,7 +51,7 @@ export function useMovableBar(workspaceRef: RefObject<HTMLDivElement | null>, fo
   }
 
   // Page size and place change with zoom and layout: follow them while the bar sits at home.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- every render on purpose; only a changed home is set
+  // Runs after every render on purpose; only a changed home is set.
   useLayoutEffect(() => {
     const workspace = workspaceRef.current, bar = barRef.current
     if (!workspace || !bar) return

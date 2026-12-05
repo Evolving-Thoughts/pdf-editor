@@ -109,7 +109,10 @@
   /* Type */
   --font-ui: 'Figtree Variable', system-ui, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, Consolas, monospace;
+  --text-headline: 28px;
+  --text-title: 20px;
   --text-base: 15px;
+  --text-label: 14px;
   --text-sm: 13px;
   --text-xs: 12px;
   --leading: 1.5;

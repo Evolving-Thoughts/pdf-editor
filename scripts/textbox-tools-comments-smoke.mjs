@@ -28,7 +28,7 @@ try {
   await chooseTool(p, 'Ausfüllen')
   await page0().click({ position: { x: 100, y: 120 } })
   await p.keyboard.type('Erste')
-  const grip = selectedBox().getByRole('button', { name: 'Textbox verschieben' })
+  const grip = selectedBox().getByRole('button', { name: 'Textfeld verschieben' })
   const start = await grip.boundingBox()
   await p.mouse.move(start.x + 11, start.y + 11); await p.mouse.down()
   await p.mouse.move(start.x + 91, start.y + 61, { steps: 5 }); await p.mouse.up()
@@ -65,7 +65,7 @@ try {
 
   await boxes().nth(2).locator('textarea').click()
   // 3. Rotate with the handle (Shift snaps) and with the keyboard; one undo step each.
-  const rotate = selectedBox().getByRole('button', { name: 'Textbox drehen' })
+  const rotate = selectedBox().getByRole('button', { name: 'Textfeld drehen' })
   const handle = await rotate.boundingBox(), anchor = await selectedBox().boundingBox()
   await p.keyboard.down('Shift')
   await p.mouse.move(handle.x + 11, handle.y + 11); await p.mouse.down()

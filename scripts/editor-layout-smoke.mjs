@@ -45,7 +45,7 @@ try {
   await more.click()
   const menu = page.getByRole('menu', { name: 'Weitere Werkzeuge' })
   const items = menu.getByRole('menuitem')
-  const expectedItems = ['Rechteck', 'Ellipse', 'Linie', 'Pfeil', 'Bild einfügen', 'Symbol', 'Stempel', 'Markieren', 'Stift', 'Radierer', 'Schwärzen', 'Tabelle exportieren', 'Text erkennen (OCR)']
+  const expectedItems = ['Rechteck', 'Ellipse', 'Linie', 'Pfeil', 'Bild einfügen', 'Symbol', 'Stempel', 'Markieren', 'Stift', 'Radierer', 'Schwärzen', 'Tabelle exportieren', 'Text erkennen']
   assert.deepEqual(await items.evaluateAll(list => list.map(item => item.querySelector('.menu-label').textContent)), expectedItems)
   const keys = await items.evaluateAll(list => list.map(item => [item.getAttribute('aria-keyshortcuts'), item.querySelector('kbd')?.textContent]))
   for (const [aria, shown] of keys) assert.ok(aria && aria === shown, 'Every entry shows its key')
@@ -57,7 +57,7 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'EllipseO')
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowUp')
-  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Text erkennen (OCR)C', 'Arrows wrap around')
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Text erkennenC', 'Arrows wrap around')
   await page.keyboard.press('Escape')
   assert.equal(await menu.count(), 0)
   assert.equal(await more.evaluate(el => el === document.activeElement), true, 'Escape returns focus to „Mehr“')

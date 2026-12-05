@@ -13,6 +13,10 @@ async function expectFocus(locator, message) {
   for (let tries = 0; tries < 20 && !(await focused(locator).catch(() => false)); tries++) await p.waitForTimeout(50)
   assert.ok(await focused(locator).catch(() => false), message)
 }
+async function expectFocusOn(page, locator, message) {
+  for (let tries = 0; tries < 20 && !(await focused(locator).catch(() => false)); tries++) await page.waitForTimeout(50)
+  assert.ok(await focused(locator).catch(() => false), message)
+}
 try {
   const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica)
   doc.addPage([595, 842]).drawText('Ein Absatz zum Ändern.', { x: 50, y: 760, size: 12, font })
@@ -84,8 +88,44 @@ try {
   assert.ok(await p.locator('.sheet-scrim').isVisible(), 'the page behind the sheet is dimmed')
   await p.keyboard.press('Escape'); await expectFocus(counter, 'Esc closes the sheet back to its counter')
   assert.equal(await p.locator('.sheet-scrim').isVisible(), false)
+
+  // T24.7: the page rail's tab stop is the page in view, also after a click left the focus on another page;
+  // „Text ändern“ starts on the page in view.
+  const r = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  collectErrors(r, errors)
+  const three = await PDFDocument.create(), helvetica = await three.embedFont(StandardFonts.Helvetica)
+  for (let n = 1; n <= 3; n++) three.addPage([595, 842]).drawText(`Absatz auf Seite ${n}.`, { x: 50, y: 760, size: 12, font: helvetica })
+  await r.goto(process.env.SMOKE_URL ?? 'http://localhost:5199')
+  await pdfInput(r).setInputFiles({ name: 'drei.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await three.save()) })
+  await pageReady(r)
+  const railStop = () => r.evaluate(() => document.querySelector('.page-rail .rail-page[tabindex="0"]')?.getAttribute('aria-label'))
+  const scrollPages = async top => {
+    await r.locator('.pages').evaluate((el, to) => { el.scrollTop = to === 'end' ? el.scrollHeight : 0 }, top)
+    await r.waitForFunction(to => document.querySelector('.rail-page[aria-current="page"]')?.getAttribute('aria-label') === to, top === 'end' ? 'Seite 3' : 'Seite 1')
+  }
+  assert.equal(await railStop(), 'Seite 1')
+  await r.getByRole('navigation', { name: 'Seiten', exact: true }).getByRole('button', { name: 'Seite 3', exact: true }).click()
+  await r.waitForFunction(() => document.querySelector('.rail-page[aria-current="page"]')?.getAttribute('aria-label') === 'Seite 3')
+  assert.equal(await railStop(), 'Seite 3', 'after the jump the tab stop is the page jumped to')
+  await scrollPages('top')
+  assert.equal(await railStop(), 'Seite 1', 'scrolled back, the tab stop follows the page in view although the focus stayed on „Seite 3“')
+  await r.getByRole('button', { name: 'Exportieren', exact: true }).focus()
+  await r.keyboard.press('Tab')
+  await expectFocusOn(r, r.getByRole('button', { name: 'Seite 1', exact: true }), 'Tab reaches the rail on the page in view')
+  await chooseTool(r, 'Text ändern')
+  await r.locator('.source-page-count').filter({ hasText: 'Seite 1 von 3' }).waitFor({ state: 'attached' })
+  await r.getByRole('button', { name: 'Text ändern beenden', exact: true }).click()
+  await r.locator('.source-correction').waitFor({ state: 'detached' })
+  await pageReady(r)
+  // The document view first returns to the page it showed; then the reader scrolls on.
+  await r.waitForFunction(() => document.querySelector('.rail-page[aria-current="page"]')?.getAttribute('aria-label') === 'Seite 1')
+  await r.waitForTimeout(300)
+  await scrollPages('end')
+  await chooseTool(r, 'Text ändern')
+  await r.locator('.source-page-count').filter({ hasText: 'Seite 3 von 3' }).waitFor({ state: 'attached' })
+  await r.close()
   assert.deepEqual(errors, [])
-  console.log('PASS focus: file menu, drafts menu, „Mehr“, export dialog, foil panel and lift, locked key hint, ways out in Text ändern, phone foil sheet with scrim')
+  console.log('PASS focus: file menu, drafts menu, „Mehr“, export dialog, foil panel and lift, locked key hint, ways out in Text ändern, phone foil sheet with scrim, rail tab stop and „Text ändern“ on the page in view')
 } catch (error) {
   console.error('Browser errors:', errors)
   await p.screenshot({ path: (process.env.SMOKE_ARTIFACT_DIR ?? '.') + '/focus-failure.png', fullPage: true }).catch(() => undefined)

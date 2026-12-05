@@ -399,7 +399,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
           )}
           <button
             type="button"
-            aria-label="Textbox löschen"
+            aria-label="Textfeld löschen"
             onClick={() => {
               store.dispatch(removeOverlay(box))
               onSelect(null)
@@ -415,7 +415,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
         value={displayText}
         rows={1}
         placeholder={isSymbol ? undefined : 'Text …'}
-        aria-label={isSymbol ? 'Symbol' : 'Textbox-Inhalt'}
+        aria-label={isSymbol ? 'Symbol' : 'Textfeld-Inhalt'}
         readOnly={isSymbol}
         tabIndex={isSymbol ? -1 : undefined}
         onFocus={(event) => {
@@ -460,7 +460,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
           <button
             type="button"
             className="textbox-grip"
-            aria-label="Textbox verschieben"
+            aria-label="Textfeld verschieben"
             title="Ziehen zum Verschieben · Pfeiltasten: 1 pt, Shift: 10 pt"
             style={{ left: -28, top: 0 }}
             onPointerDown={(event) => beginGesture(event, false)}
@@ -471,7 +471,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
           <button
             type="button"
             className="textbox-rotate"
-            aria-label="Textbox drehen"
+            aria-label="Textfeld drehen"
             title={`Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1° · jetzt ${Math.round(rotation)}°`}
             style={{ right: -28, top: 0 }}
             onPointerDown={(event) => beginGesture(event, true)}

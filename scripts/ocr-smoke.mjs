@@ -54,7 +54,7 @@ const open = async (bytes, name) => {
 }
 const dialog = () => page.getByRole('dialog', { name: 'Text erkennen', exact: true })
 const openDialog = async () => {
-  await chooseTool(page, 'Text erkennen (OCR)')
+  await chooseTool(page, 'Text erkennen')
   await dialog().getByRole('button', { name: 'Erkennung starten', exact: true }).waitFor()
 }
 const run = async (range, language) => {

@@ -98,6 +98,13 @@ try {
   const caretBox = await page.locator('.source-inline-caret').boundingBox(), viewBox = await scroller.boundingBox()
   assert.ok(caretBox && caretBox.x >= viewBox.x + 8 && caretBox.x <= viewBox.x + viewBox.width - 8, `the caret stays in view while typing: ${JSON.stringify(caretBox)}`)
   assert.ok(await scrollLeft() > leftBefore, 'the view followed the caret sideways')
+  // T24.7: the room flag of the open heading is one line, in view and over no other text (it stood two lines below, over the next paragraph).
+  const roomFlag = await page.locator('.source-flag').filter({ hasText: /Zeile|Platz/ }).first().evaluate(el => {
+    const box = el.getBoundingClientRect(), view = el.closest('.source-scroller').getBoundingClientRect()
+    const over = [...document.querySelectorAll('.source-run-hit')].filter(run => { const r = run.getBoundingClientRect(); return r.left < box.right && box.left < r.right && r.top < box.bottom && box.top < r.bottom }).map(run => run.textContent)
+    return { text: el.textContent, height: box.height, place: el.dataset.place, inView: box.left >= view.left - 1 && box.right <= view.right + 1, over }
+  })
+  assert.ok(roomFlag.height <= 24 && roomFlag.place && roomFlag.inView && !roomFlag.over.length, `the room flag is one line in view over no text: ${JSON.stringify(roomFlag)}`)
   await page.screenshot({ path: artifacts + '/phone-heading.png' })
   // Back to the old text (nothing to check), then leave: zoom and sideways scroll are as before.
   await page.keyboard.press('ControlOrMeta+a')

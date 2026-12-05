@@ -194,7 +194,7 @@ await symbolBox.locator('textarea').click({ force: true })
 await page.keyboard.type('123')
 check('Symbol lässt sich nicht mit Text mischen', (await symbolBox.locator('textarea').inputValue()) === '✓')
 check('Symbolbox zeigt keine B/I/U-Buttons', (await symbolBox.locator('button[aria-label="Fett"]').count()) === 0)
-await page.locator('.minibar button[aria-label="Textbox löschen"]').click()
+await page.locator('.minibar button[aria-label="Textfeld löschen"]').click()
 check('Symbolbox wieder gelöscht', (await page.locator('.textbox').count()) === 1)
 await page.waitForTimeout(900)
 

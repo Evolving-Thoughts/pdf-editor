@@ -56,7 +56,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
             <button type="button" className="foil-jump" aria-current={item.key === selectedKey ? 'true' : undefined}
               title="Zur Stelle springen" onClick={() => onJump(item)}>
               <span className="foil-icon"><Icon name={KIND_ICON[item.kind]} size={18} /></span>
-              <span className="foil-text"><span className="foil-title">{item.title}</span><small>{item.detail}</small></span>
+              <span className="foil-text"><span className="foil-title" data-whole={item.whole ? '' : undefined}>{item.whole ?? item.title}</span><small>{item.detail}</small></span>
             </button>
             {remove && <button type="button" className="foil-remove" aria-label={remove} title={`${remove} (rückgängig mit Strg+Z)`}
               disabled={lifted} onClick={() => onRemove(item)}><Icon name="trash" size={18} /></button>}

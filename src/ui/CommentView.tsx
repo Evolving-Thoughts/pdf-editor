@@ -26,8 +26,11 @@ interface Props {
 
 interface Point { x: number; y: number }
 
-/** Below this zoom the note beside the pin would cover the page text: only the pin shows, the note on hover or when opened. */
-export const COMMENT_PREVIEW_MIN_ZOOM = 0.8
+/** Below this zoom the note beside the pin would cover the page text: only the pin shows, the note on hover or when opened.
+ * Above it the note is never wider than 200 pt of the page (its width shrinks with the zoom), so 768 px with the panel (77 %) shows it. */
+export const COMMENT_PREVIEW_MIN_ZOOM = 0.75
+/** The widest note beside the pin, in page points – the same box that decides whether a redaction drops the comment. */
+const PREVIEW_MAX_WIDTH = 200
 
 /** A pin on the page; selecting it opens the note for editing. */
 export function CommentView({ comment, number, zoom, pageSize, selected, tool, store, onSelect }: Props) {
@@ -156,7 +159,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
         }}
       >
         {number}
-        {!selected && preview && <span className="comment-preview" aria-hidden="true" data-side={commentNoteSide(position.x, pageSize.width) === 'left' ? 'left' : undefined} style={{ fontSize: Math.max(12, 11 * zoom) }}>{preview}</span>}
+        {!selected && preview && <span className="comment-preview" aria-hidden="true" data-side={commentNoteSide(position.x, pageSize.width) === 'left' ? 'left' : undefined} style={{ fontSize: Math.max(12, 11 * zoom), maxWidth: `min(${Math.round(PREVIEW_MAX_WIDTH * Math.min(1, zoom))}px, 45vw)` }}>{preview}</span>}
       </button>
       {selected && (
         <FloatingBar anchor={pinRef} barRef={barRef} className="comment-popover" label={`Kommentar ${number}`} onKeyDown={(event) => {

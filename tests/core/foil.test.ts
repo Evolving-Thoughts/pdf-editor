@@ -31,6 +31,19 @@ test('items follow the reading order, and comments keep their number', () => {
   ])
 })
 
+test('a comment the title shortens keeps its whole note for the panel, lines joined', () => {
+  const long = 'Bitte die Kaution prüfen, es sollten drei Monatsmieten sein'
+  const state: EditorState = {
+    pages: [sheet('p0')],
+    overlays: [note('c1', 'p0', 600, long), note('c2', 'p0', 500, 'Bitte Zahl prüfen\n  mehr dazu'), note('c3', 'p0', 400, 'Kurz')],
+  }
+  expect(foilItems(state).map(item => [item.title, item.whole])).toEqual([
+    ['Kommentar „Bitte die Kaution prüfen, es sollten dr…“', `Kommentar „${long}“`],
+    ['Kommentar „Bitte Zahl prüfen“', 'Kommentar „Bitte Zahl prüfen mehr dazu“'],
+    ['Kommentar „Kurz“', undefined],
+  ])
+})
+
 const shape = (id: string, kind: ShapeOverlay['shape'], y: number): ShapeOverlay =>
   ({ kind: 'shape', shape: kind, id, pageId: 'p0', x: 10, y, width: 50, height: 20, rotation: 0, fill: null, strokeColor: '#000', strokeWidth: 1,
     ...(kind === 'marker' ? { markerPoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }] } : {}) })

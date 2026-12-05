@@ -28,7 +28,7 @@ export function roomLeft(input: RoomInput): Room {
 const about = (chars: number) => (chars < 20 ? chars : chars - (chars % 5))
 
 export function roomMessage({ lines, chars }: Room) {
-  if (!lines && !chars) return 'Kein Platz für weitere Zeilen oder Zeichen'
-  if (!lines) return `Kein Platz für weitere Zeilen · ca. ${about(chars)} Zeichen in dieser Zeile`
+  if (!lines && !chars) return 'Kein Platz mehr frei'
+  if (!lines) return `Keine Zeile mehr frei · ca. ${about(chars)} Zeichen`
   return `Noch etwa ${lines} ${lines === 1 ? 'Zeile' : 'Zeilen'} Platz · ca. ${about(chars)} Zeichen`
 }

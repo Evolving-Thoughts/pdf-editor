@@ -26,6 +26,6 @@ test('a single line only grows to the right', () => {
 test('the message says lines and characters honestly as an estimate', () => {
   expect(roomMessage({ lines: 1, chars: 43 })).toBe('Noch etwa 1 Zeile Platz · ca. 40 Zeichen')
   expect(roomMessage({ lines: 3, chars: 247 })).toBe('Noch etwa 3 Zeilen Platz · ca. 245 Zeichen')
-  expect(roomMessage({ lines: 0, chars: 12 })).toBe('Kein Platz für weitere Zeilen · ca. 12 Zeichen in dieser Zeile')
-  expect(roomMessage({ lines: 0, chars: 0 })).toBe('Kein Platz für weitere Zeilen oder Zeichen')
+  expect(roomMessage({ lines: 0, chars: 12 })).toBe('Keine Zeile mehr frei · ca. 12 Zeichen')
+  expect(roomMessage({ lines: 0, chars: 0 })).toBe('Kein Platz mehr frei')
 })

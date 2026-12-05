@@ -75,15 +75,20 @@ try {
   // 1280 with the panel open: no room beside the page for the drawing bar, so it docks above the page.
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   await open(page, LONG)
-  // The long name keeps its end and „.pdf“; the full name stays the accessible name and the title.
+  // The long name is shortened in the middle; the full name stays the accessible name and the title.
   const file = page.locator('header .bar-file')
   assert.equal(await file.getAttribute('title'), LONG)
   assert.match(await file.evaluate(el => el.textContent), new RegExp(`${LONG.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · 2 Seiten$`))
-  const tail = page.locator('header .file-name-tail')
-  assert.equal(await tail.textContent(), 'endgültig.pdf')
-  const [tailBox, fileBox] = [await box(tail), await box(file)]
-  assert.ok(tailBox.right <= fileBox.right && tailBox.width > 60, `„endgültig.pdf“ stays readable at 1280 px (${JSON.stringify({ tailBox, fileBox })})`)
-  assert.ok(await page.locator('header .file-name-head').evaluate(el => el.scrollWidth > el.clientWidth), 'the start of the name gives way')
+  // T24.7: at least ten characters of the start and „.pdf“, never a piece of the last word.
+  const shown = await page.locator('header .file-name').evaluate(el => {
+    const head = el.querySelector('.file-name-head')
+    return {
+      fit: el.dataset.fit, head: head.getBoundingClientRect().width, ten: el.querySelector('.file-name-min').getBoundingClientRect().width,
+      word: el.querySelector('.file-name-word')?.textContent ?? null, ext: el.querySelector('.file-name-ext').textContent, gives: head.scrollWidth > head.clientWidth,
+    }
+  })
+  assert.ok(shown.head >= shown.ten && shown.ext === '.pdf' && shown.gives, `a readable start and „.pdf“ at 1280 px (${JSON.stringify(shown)})`)
+  assert.ok(shown.word === null || shown.word === 'endgültig', `the last word is whole or not shown (${JSON.stringify(shown)})`)
 
   await openFoil(page)
   await chooseTool(page, 'Stift')

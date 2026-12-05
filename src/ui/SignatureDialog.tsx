@@ -83,16 +83,18 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
   }
   const onPointerEnd = (event: PointerEvent<SVGSVGElement>) => dispatch({ type: 'end', pointerId: event.pointerId })
 
-  const chooseTab = (tab: PadTab) => {
+  /** Arrow keys stay in the tab list (tabs pattern); a click, Enter or Space on „Tippen“ goes on to the name. */
+  const chooseTab = (tab: PadTab, via: 'arrow' | 'press') => {
     dispatch({ type: 'tab', tab })
-    tabRefs.current[tab]?.focus()
+    if (via === 'press' && tab === 'type') requestAnimationFrame(() => nameRef.current?.focus())
+    else tabRefs.current[tab]?.focus()
   }
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     const index = TABS.findIndex(tab => tab.id === pad.tab)
     const next = event.key === 'ArrowRight' ? index + 1 : event.key === 'ArrowLeft' ? index - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : null
     if (next === null) return
     event.preventDefault()
-    chooseTab(TABS[(next + TABS.length) % TABS.length].id)
+    chooseTab(TABS[(next + TABS.length) % TABS.length].id, 'arrow')
   }
 
   const canSet = status === 'drawn' || status === 'typed' || (status === 'failed' && (pad.tab === 'draw' ? pad.strokes.length > 0 : pad.name.trim().length > 0))
@@ -121,7 +123,7 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
         {TABS.map(tab => (
           <button key={tab.id} ref={element => { tabRefs.current[tab.id] = element }} type="button" role="tab" id={`signature-tab-${tab.id}`}
             aria-selected={pad.tab === tab.id} aria-controls={`signature-panel-${tab.id}`} tabIndex={pad.tab === tab.id ? 0 : -1}
-            onClick={() => chooseTab(tab.id)} onKeyDown={onTabKey}>{tab.label}</button>
+            onClick={() => chooseTab(tab.id, 'press')} onKeyDown={onTabKey}>{tab.label}</button>
         ))}
       </div>
       <div className="signature-panel" role="tabpanel" id={`signature-panel-${pad.tab}`} aria-labelledby={`signature-tab-${pad.tab}`}>
@@ -162,17 +164,16 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
           </label>
         ))}
       </fieldset>
-      {pad.tab === 'draw' && (
-        <fieldset className="signature-inks signature-lines">
-          <legend>Strich</legend>
-          {PAD_LINES.map(line => (
-            <label key={line.id}>
-              <input type="radio" name="signature-line" value={line.id} checked={pad.line === line.id} onChange={() => dispatch({ type: 'line', line: line.id })} />
-              <span className="signature-line-sample" data-line={line.id} style={{ background: pad.color }} aria-hidden="true" />{line.label}
-            </label>
-          ))}
-        </fieldset>
-      )}
+      {/* Typed names have no stroke; the choice keeps its place, so the dialog does not change height. */}
+      <fieldset className="signature-inks signature-lines" inert={pad.tab !== 'draw'}>
+        <legend>Strich</legend>
+        {PAD_LINES.map(line => (
+          <label key={line.id}>
+            <input type="radio" name="signature-line" value={line.id} checked={pad.line === line.id} onChange={() => dispatch({ type: 'line', line: line.id })} />
+            <span className="signature-line-sample" data-line={line.id} style={{ background: pad.color }} aria-hidden="true" />{line.label}
+          </label>
+        ))}
+      </fieldset>
       </div>
       <label className="signature-remember">
         <input type="checkbox" checked={pad.remember} onChange={event => dispatch({ type: 'remember', remember: event.target.checked })} />

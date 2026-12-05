@@ -1,28 +1,43 @@
 import { expect, test } from 'vitest'
-import { fileNameParts } from '../../src/ui/fileNameParts'
+import { fileNameParts, nameFit } from '../../src/ui/fileNameParts'
 
-const joined = (name: string) => { const { head, tail } = fileNameParts(name); return head + tail }
+const joined = (name: string) => { const { head, word, extension } = fileNameParts(name); return head + word + extension }
 
-test('a long name keeps its end and the extension; the start is what gets shortened', () => {
+test('a long name keeps its last word and the extension; the start is what gets shortened', () => {
   expect(fileNameParts('Mietvertrag Wohnung Gartenstraße 12 – Nachtrag 2026 endgültig.pdf'))
-    .toEqual({ head: 'Mietvertrag Wohnung Gartenstraße 12 – Nachtrag 2026 ', tail: 'endgültig.pdf' })
+    .toEqual({ head: 'Mietvertrag Wohnung Gartenstraße 12 – Nachtrag 2026 ', word: 'endgültig', extension: '.pdf' })
   expect(fileNameParts('Steuerbescheid_2025_Einkommensteuer_final_v3.pdf'))
-    .toEqual({ head: 'Steuerbescheid_2025_Einkommensteuer_', tail: 'final_v3.pdf' })
+    .toEqual({ head: 'Steuerbescheid_2025_Einkommensteuer_', word: 'final_v3', extension: '.pdf' })
 })
 
-test('without a word break near the end the last characters stay', () => {
+test('a long last word stays whole, never a piece of it (T24.7: „…hrieben.pdf“)', () => {
+  expect(fileNameParts('Mietvertrag Wohnung Gartenstraße 12 – Nachtrag 2026 endgültig unterschrieben.pdf'))
+    .toEqual({ head: 'Mietvertrag Wohnung Gartenstraße 12 – Nachtrag 2026 endgültig ', word: 'unterschrieben', extension: '.pdf' })
+})
+
+test('without any word break only the extension stays at the end', () => {
   expect(fileNameParts('Rechnungsnummerzweitausendsechsundzwanzig.pdf'))
-    .toEqual({ head: 'Rechnungsnummerzweitausendsechsund', tail: 'zwanzig.pdf' })
+    .toEqual({ head: 'Rechnungsnummerzweitausendsechsundzwanzig', word: '', extension: '.pdf' })
 })
 
 test('short names stay in one piece', () => {
-  expect(fileNameParts('zweiseitig.pdf')).toEqual({ head: '', tail: 'zweiseitig.pdf' })
-  expect(fileNameParts('a.pdf')).toEqual({ head: '', tail: 'a.pdf' })
+  expect(fileNameParts('zweiseitig.pdf')).toEqual({ head: '', word: 'zweiseitig', extension: '.pdf' })
+  expect(fileNameParts('a.pdf')).toEqual({ head: '', word: 'a', extension: '.pdf' })
 })
 
 test('other or missing extensions, and the parts always give the whole name back', () => {
-  expect(fileNameParts('Scan vom Arbeitsamt Bescheid Januar.PDF').tail).toBe('Januar.PDF')
-  expect(fileNameParts('Ohne Endung aber mit sehr langem Namen').tail).toBe(' langem Namen'.trimStart())
-  for (const name of ['Mietvertrag Wohnung Gartenstraße 12 – Nachtrag 2026 endgültig.pdf', 'x', '', '.pdf', 'Ohne Endung aber mit sehr langem Namen'])
+  expect(fileNameParts('Scan vom Arbeitsamt Bescheid Januar.PDF')).toMatchObject({ word: 'Januar', extension: '.PDF' })
+  expect(fileNameParts('Ohne Endung aber mit sehr langem Namen')).toMatchObject({ word: 'langem Namen', extension: '' })
+  for (const name of ['Mietvertrag Wohnung Gartenstraße 12 – Nachtrag 2026 endgültig unterschrieben.pdf', 'x', '', '.pdf', 'Ohne Endung aber mit sehr langem Namen', 'Datei_.pdf'])
     expect(joined(name)).toBe(name)
+})
+
+test('the last word shows only beside at least ten characters of the start; otherwise the start runs into „…“ before „.pdf“', () => {
+  const sizes = { stem: 400, word: 60, extension: 25, minHead: 85 }
+  expect(nameFit(500, sizes)).toBe('whole')
+  expect(nameFit(425, sizes)).toBe('whole')
+  expect(nameFit(424, sizes)).toBe('word')
+  expect(nameFit(170, sizes)).toBe('word')
+  expect(nameFit(169, sizes)).toBe('start')
+  expect(nameFit(100, { ...sizes, word: 0 })).toBe('start')
 })

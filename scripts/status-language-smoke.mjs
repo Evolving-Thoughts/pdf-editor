@@ -100,6 +100,7 @@ try {
   const items = await phone.getByRole('menu', { name: 'Datei' }).getByRole('menuitem').allTextContents()
   assert.ok(items.some(item => item.startsWith('PDF öffnen')), 'the sheet is open')
   assert.ok(!items.includes(SHORTCUTS_ENTRY), 'no key overview on a touch phone')
+  assert.equal(await phone.getByRole('menu', { name: 'Datei' }).locator('kbd').count(), 0, 'T24.7: no „Strg+S“ on a touch phone')
   await phone.close()
 
   // A narrow window with a mouse keeps the overview.
@@ -109,6 +110,7 @@ try {
   await pageReady(narrow)
   await narrow.locator('header .bar-file').first().click()
   assert.ok((await narrow.getByRole('menu', { name: 'Datei' }).getByRole('menuitem').allTextContents()).includes(SHORTCUTS_ENTRY))
+  assert.equal(await narrow.getByRole('menu', { name: 'Datei' }).locator('kbd').first().textContent(), 'Strg+S')
   await narrow.close()
 
   assert.deepEqual(errors, [])
