@@ -4,7 +4,7 @@ import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/expor
 import { exportStep, START, working, type PreparedExport } from '../core/exportFlow'
 import { checkExportName, MAX_NAME_LENGTH, suggestExportName, type CheckedName, type ExportChange } from '../core/exportName'
 import { Icon } from './Icon'
-import { redactionCheckLines, type RedactionCheck } from '../core/redactionImpact'
+import { appliedCheckLines, redactionCheckLines, type RedactionCheck } from '../core/redactionImpact'
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport, type TextIssue } from '../core/pdf/preflight'
 export type { PreparedExport }
 type SizeMode = ExportSize['mode']
@@ -119,6 +119,7 @@ export function ExportDialog({
   const [confirmed, setConfirmed] = useState<ReadonlySet<Assessment['kind']>>(new Set())
   const [textConfirmed, setTextConfirmed] = useState(false)
   const [cutConfirmed, setCutConfirmed] = useState(false)
+  const [residueConfirmed, setResidueConfirmed] = useState(false)
   const redactionLines = redaction ? redactionCheckLines(redaction) : null
   useEffect(() => {
     const controller = new AbortController()
@@ -220,7 +221,9 @@ export function ExportDialog({
   const open = report?.assessments.filter(item => item.decision === 'confirm' && !confirmed.has(item.kind)) ?? []
   const textOpen = !!report?.textIssues.length && !textConfirmed
   const cutOpen = !!redactionLines?.cut && !cutConfirmed
-  const checkPending = !report || !!rejected || open.length > 0 || textOpen || cutOpen
+  const applied = appliedCheckLines(report?.redaction)
+  const residueOpen = !!applied.residue && !residueConfirmed
+  const checkPending = !report || !!rejected || open.length > 0 || textOpen || cutOpen || residueOpen
   const stats = prepared?.compression
   const saved = prepared && output ? prepared.original.length - output.length : 0
   const outcomeNote = saved > 0
@@ -328,7 +331,14 @@ export function ExportDialog({
                 <span>Trotzdem so exportieren</span>
               </label>
             </div>}
-            {report && redactionLines && <p className="export-redaction-checked"><Icon name="info" size={18} /><span>{redactionLines.checked}</span></p>}
+            {report && applied.residue && <div className="export-cut">
+              <p><strong>{applied.residue}</strong> Das kann eine spätere Änderung sein, etwa ein geänderter Text.</p>
+              <label className="export-confirm">
+                <input type="checkbox" disabled={busy} checked={residueConfirmed} onChange={event => setResidueConfirmed(event.target.checked)} />
+                <span>Trotzdem so exportieren</span>
+              </label>
+            </div>}
+            {report && redactionLines && <p className="export-redaction-checked"><Icon name="info" size={18} /><span>{[applied.raster, applied.checked, redactionLines.checked].filter(Boolean).join(' ')}</span></p>}
             {report?.xmpDropped && <p className="password-warning">Zusätzliche Dateiangaben (XMP) lassen sich bei dieser Datei nicht einzeln ändern. Sie entfallen beim Export komplett, auch solche, die nichts mit den gewählten Feldern zu tun haben.</p>}
             {report && <details className="export-detail export-checked">
               <summary>
@@ -339,6 +349,7 @@ export function ExportDialog({
                 {report.assessments.filter(item => item.decision === 'ok').map(item => <li key={item.kind}>{item.message}</li>)}
                 <li>Eingetragener Text: ob jedes Zeichen in der gewählten Schrift darstellbar ist.</li>
                 {redaction && <li>Schwärzung: ob ein Bereich beim Anwenden erkannten Text nur teilweise bedeckte oder mitten in einem Wort endete. Text in Bildern und Scans erkennt diese Prüfung nicht.</li>}
+                {report.redaction && <li>Schwärzung: Gegenprüfung der fertigen Seiten, ob unter den geschwärzten Bereichen noch Text, Bilder, Formen oder Anmerkungen liegen.</li>}
               </ul>
               <p>Diese Prüfung ist keine Sicherheits- oder Konformitätsbestätigung.</p>
             </details>}

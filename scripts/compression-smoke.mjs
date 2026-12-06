@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
+import { whiteShading } from './fixtures/fallback-shading.mjs'
 const out =
   process.env.SMOKE_ARTIFACT_DIR ??
   mkdtempSync(join(tmpdir(), 'pdf-compression-'))
@@ -148,12 +149,13 @@ try {
   )
   a.node.set(
     PDFName.of('Resources'),
-    doc.context.obj({ XObject: { Photo: image } }),
+    // T26.4: the shading under the photo keeps this page on the image path, whose pixels get optimized.
+    doc.context.obj({ XObject: { Photo: image }, Shading: { ShFallback: whiteShading(doc, 600, 800) } }),
   )
   a.node.set(
     PDFName.of('Contents'),
     doc.context.register(
-      doc.context.flateStream('q 600 0 0 800 0 0 cm /Photo Do Q'),
+      doc.context.flateStream('q /ShFallback sh Q q 600 0 0 800 0 0 cm /Photo Do Q'),
     ),
   )
   a.drawText('SECRET-PRIVATE', { x: 40, y: 600, size: 20 })

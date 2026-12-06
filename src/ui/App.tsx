@@ -22,8 +22,9 @@ import { PasswordDialog, type PasswordRequest } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
 import type { SearchHit } from '../core/search'
 import { APPLY_REDACTION,applyRedactionResult,replaceRedactions,type Redaction } from '../core/redactions'
-import { prepareRedaction } from '../core/pdf/redactDocument'
-import { redactedPagesSummary, redactionCheck, redactionImpact, redactionImpactLines } from '../core/redactionImpact'
+import { publishable } from '../core/redactionRun'
+import { useRedactionRun } from './useRedactionRun'
+import { redactedPageItems, redactedPagesSummary, redactionCheck, redactionImpact, redactionImpactLines, redactionPlanLines } from '../core/redactionImpact'
 import { coverLines } from '../core/textCover'
 import { measureMarks, useAreaText, usePageText, type PageText } from './usePageText'
 import { redactionMarks, selectionPolygons, type RedactionTarget } from '../core/textRedaction'
@@ -303,9 +304,14 @@ export default function App() {
   const fields = formInfo?.pages === documentPages ? formInfo?.widgets : undefined
   const foil = useMemo(() => foilItems({ overlays, pages: documentPages, redactions: marks, formValues }, fields),
     [overlays, documentPages, marks, formValues, fields])
+  const redactedItems = useMemo(() => redactedPageItems(documentPages ?? []), [documentPages])
   const foilPages = useMemo(() => new Set(foil.map(item => item.pageIndex)), [foil])
-  const redactionLines = useMemo(() => marks?.length ? redactionImpactLines(redactionImpact({ overlays, pages: documentPages, redactions: marks, formValues }, fields)) : [],
-    [overlays, documentPages, marks, formValues, fields])
+  const draftBytes = useCallback(() => session.draft ? new Uint8Array(session.draft.bytes) : null, [session])
+  const { confirming: redactionConfirming, setConfirming: setRedactionConfirming, run: redactionRunState } = useRedactionRun(store, storeVersion, draftBytes)
+  const dryRun = redactionRunState.phase === 'ready' ? redactionRunState.result : null
+  const redactionLines = useMemo(() => marks?.length && dryRun ? redactionImpactLines(redactionImpact({ overlays, pages: documentPages, redactions: marks }, new Set(dryRun.burned))) : [],
+    [overlays, documentPages, marks, dryRun])
+  const redactionPlan = useMemo(() => dryRun ? redactionPlanLines(dryRun.plans, (documentPages ?? []).map(page => page.id)) : [], [dryRun, documentPages])
   const textLocks = useTextLocks(store.state, originalBytes, storeVersion)
   // The rail notes edits and locked paragraphs everywhere; pages Text ändern cannot touch at all only in Text ändern (a form PDF would carry the lock on every page).
   const railNotes = useMemo(() => {
@@ -1096,22 +1102,20 @@ export default function App() {
   }, [repair, pageBusy, pdf, coverCutLines, store])
   const repairNotice = repair.step === 'covered' && repair.marks === redactions ? repairSentence(repair.grown) : undefined
   const onApplyRedactions = async () => {
-    const draft=session.draft
-    if(!draft||redactionBusy||pageBusy||!store.state.redactions?.length)return
+    const draft=session.draft, result=publishable(redactionRunState, store.getVersion())
+    if(!draft||!result||redactionBusy||pageBusy)return
+    setRedactionConfirming(false)
     setError(null)
     const task=session.begin('redacting')
     try {
       // Measured before the text is gone: the export check later names the areas that cut text.
-      const marks=store.state.redactions,measured=await measureMarks(marks,store.state.pages??[],loadText),cutByPage=new Map<string,number>()
+      const marks=store.state.redactions??[],measured=await measureMarks(marks,store.state.pages??[],loadText),cutByPage=new Map<string,number>()
       for(const mark of marks){const text=measured.get(mark.id);if(text?.kind==='measured')cutByPage.set(mark.pageId,(cutByPage.get(mark.pageId)??0)+(text.cover==='partial'?1:0))}
       for(const mark of marks)if(measured.get(mark.id)?.kind!=='measured')cutByPage.delete(mark.pageId)
       if(!task.sameState())throw new Error('Der Stand hat sich geändert. Schwärzung bitte erneut prüfen und anwenden.')
-      const prepared=await prepareRedaction(new Uint8Array(draft.bytes),store.state)
-      if(!task.sameState())throw new Error('Der Stand hat sich geändert. Schwärzung bitte erneut prüfen und anwenden.')
       // The old pages stay on screen, pale, until the rebuilt ones are ready; state and view change in one step.
-      const { burnedByPage } = redactionImpact(store.state, fields)
-      await session.applyWithView(applyRedactionResult(store.state,prepared.source,prepared.replacements,prepared.newText,burnedByPage,cutByPage),task.sameState)
-      setSelectedId(prepared.newText[0]?.id??null);setTool(prepared.newText.length?'text':'select')
+      await session.applyWithView(applyRedactionResult(store.state,result,cutByPage),task.sameState)
+      setSelectedId(result.newText[0]?.id??null);setTool(result.newText.length?'text':'select')
     } catch(problem) {if(session.draft===draft)setError(problem instanceof Error?problem.message:'Die Schwärzung konnte nicht angewendet werden. Der Stand bleibt unverändert.')}
     finally {task.finish()}
   }
@@ -1258,8 +1262,8 @@ export default function App() {
           />
         </>}
       />
-      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));setSelectedId(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));setSelectedId(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} impact={redactionLines} cut={cutAreas} cutKind={cutKind} onCoverLines={() => void coverCutLines()} notice={repairNotice}/>}
-      {redactionBusy&&<p role="status" className="redaction-notice">Seiten werden sicher als Bild neu aufgebaut …</p>}
+      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));setSelectedId(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));setSelectedId(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redactionConfirming} onConfirming={setRedactionConfirming} run={redactionRunState} plan={redactionPlan} impact={redactionLines} cut={cutAreas} cutKind={cutKind} onCoverLines={() => void coverCutLines()} notice={repairNotice}/>}
+      {redactionBusy&&<p role="status" className="redaction-notice">Schwärzung wird angewendet …</p>}
       {pdf && error && (
         <p role="alert" className="error">
           {error}
@@ -1380,7 +1384,7 @@ export default function App() {
       </div>
       {documentView && !pageBusy && <TypedFoilPanel store={store} fields={fields} items={foil} open={foilOpen} onOpenChange={toggleFoil}
         selectedKey={selectedId && foil.find(item => item.target.type === 'redaction' ? item.target.id === selectedId : item.target.type === 'overlay' && item.target.ids.includes(selectedId))?.key || null}
-        lifted={lifted} onLift={toggleLift} onJump={jumpToItem} removeLabel={removeLabel} onRemove={removeItem} />}
+        lifted={lifted} onLift={toggleLift} onJump={jumpToItem} removeLabel={removeLabel} onRemove={removeItem} redacted={redactedItems} />}
       {pdf && sourceTextOpen && <FoilPanel items={[...sourceDrafts, ...foil]} open={foilOpen} onOpenChange={toggleFoil} selectedKey={null}
         lifted={false} onJump={jumpToItem} removeLabel={item => (item.target.type === 'draft' ? `Änderung verwerfen: ${item.detail}` : null)}
         onRemove={item => { if (item.target.type === 'draft') sourceControls.current?.discard(item.target.key) }} />}

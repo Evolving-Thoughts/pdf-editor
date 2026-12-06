@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Redaction } from '../core/redactions'
+import type { RedactionRun, RedactionStep } from '../core/redactionRun'
 import type { Cut } from '../core/textCover'
 import { Icon } from './Icon'
 import { KEEP_CLEAR } from './useLockHint'
 interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: string | null; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean
+  /** The confirmation is open; opening it starts the dry run (RedactionRun). */
+  confirming: boolean
+  onConfirming: (open: boolean) => void
+  /** The dry run: „Jetzt endgültig schwärzen“ only works once it is `ready`. */
+  run: RedactionRun
+  /** The dry run's result, one sentence for the precise pages and one per fallback reason (redactionPlanLines). */
+  plan?: string[]
   /** What happens to the edits on the affected pages, one whole sentence each (redactionImpactLines). */
   impact?: string[]
   /** How many areas cut text; „Zeile/Wort ganz abdecken“ grows them over their lines and words as one command. */
@@ -13,6 +21,11 @@ interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Re
   onCoverLines?: () => void
   /** Said in place of the hint once, e.g. after the export undid the redaction and covered the words. */
   notice?: string }
+const STEPS: Record<RedactionStep, string> = {
+  reading: 'Inhalte unter den Bereichen werden entfernt.',
+  images: 'Seiten werden als Bild aufgebaut.',
+  checking: 'Die Gegenprüfung liest die fertige Datei.',
+}
 const EMPTY_HINT = 'Zieh einen Rahmen über alles, was verschwinden soll, oder markiere Text oder Suchtreffer.'
 /** The buttons that resolve a pending redaction; a lock hint elsewhere never covers them. */
 const solves = { [KEEP_CLEAR]: '' }
@@ -31,19 +44,20 @@ const CUT_TEXT: Record<Cut, { one: string; many: (count: number) => string; why:
   },
 }
 
-export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear, onApply, busy, impact = [], cut = 0, cutKind = 'line', onCoverLines, notice }: Props) {
+export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear, onApply, busy, confirming, onConfirming, run, plan = [], impact = [], cut = 0, cutKind = 'line', onCoverLines, notice }: Props) {
   // Said once after „Zeile/Wort ganz abdecken“ while the dialog stays open; cleared when it opens again.
   const [covered, setCovered] = useState<{ count: number; kind: Cut } | null>(null)
   const words = CUT_TEXT[cutKind]
-  const [confirm, setConfirm] = useState(false), dialog = useRef<HTMLDialogElement>(null), cancel = useRef<HTMLButtonElement>(null), count = new Set(marks.map(m => m.pageId)).size
+  const dialog = useRef<HTMLDialogElement>(null), cancel = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const element = dialog.current
-    if (confirm && !element?.open) { element?.showModal(); cancel.current?.focus() }
-    if (!confirm && element?.open) element.close()
-  }, [confirm])
+    if (confirming && !element?.open) { element?.showModal(); cancel.current?.focus() }
+    if (!confirming && element?.open) element.close()
+  }, [confirming])
   const title = `${marks.length} ${marks.length === 1 ? 'Bereich' : 'Bereiche'} vorgemerkt`
   const hint = notice ?? 'Noch nicht entfernt. Zum Exportieren zuerst anwenden oder verwerfen.'
-  const pages = count === 1 ? 'Die betroffene Seite wird' : `Die ${count} betroffenen Seiten werden`
+  const ready = run.phase === 'ready'
+  const described = ['redaction-core', ready && plan.length && 'redaction-plan', ready && impact.length && 'redaction-impact', run.phase === 'failed' && 'redaction-failed', cut && 'redaction-cut'].filter(Boolean).join(' ')
   return <section className="redaction-bar" aria-label="Schwärzung vormerken und anwenden">
     <div className="redaction-state">
       <span className="redaction-swatch" aria-hidden="true" />
@@ -56,12 +70,15 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
     {/* Phones show an icon or a short word; the full words stay the buttons' names. */}
     <button className="redaction-remove" disabled={busy || !marks.some(m => m.id === selected)} onClick={onRemove}><Icon name="trash" size={18} className="redaction-short" /><span className="redaction-long">Bereich entfernen</span></button>
     <button {...solves} disabled={busy || !marks.length} onClick={onClear}><span className="redaction-short" aria-hidden="true">Verwerfen</span><span className="redaction-long">Vormerkungen verwerfen</span></button>
-    <button {...solves} className="redaction-primary" disabled={busy || !marks.length} onClick={() => { setCovered(null); setConfirm(true) }}><span className="redaction-short" aria-hidden="true">Anwenden …</span><span className="redaction-long">Schwärzung anwenden …</span></button>
-    {/* Short for frequent use: the core sentence, the warning and the red button at once; the rest on request. Focus starts on „Abbrechen“. */}
-    <dialog ref={dialog} className="redaction-confirm" aria-labelledby="redaction-title" aria-describedby={['redaction-core', impact.length && 'redaction-impact', cut && 'redaction-cut'].filter(Boolean).join(' ')} onCancel={() => setConfirm(false)} onClose={() => setConfirm(false)}>
+    <button {...solves} className="redaction-primary" disabled={busy || !marks.length} onClick={() => { setCovered(null); onConfirming(true) }}><span className="redaction-short" aria-hidden="true">Anwenden …</span><span className="redaction-long">Schwärzung anwenden …</span></button>
+    {/* The dry run starts when it opens; the red button waits for its result. Focus starts on „Abbrechen“. */}
+    <dialog ref={dialog} className="redaction-confirm" aria-labelledby="redaction-title" aria-describedby={described} onCancel={() => onConfirming(false)} onClose={() => onConfirming(false)}>
       <h2 id="redaction-title">Endgültig schwärzen?</h2>
-      <p id="redaction-core" className="redaction-core">{pages} als Bild neu aufgebaut. Was unter den Bereichen steht, ist danach im Export-PDF endgültig weg.</p>
-      {impact.length > 0 && <ul id="redaction-impact" className="redaction-impact">{impact.map(line => <li key={line}>{line}</li>)}</ul>}
+      <p id="redaction-core" className="redaction-core">Was unter den Bereichen steht, ist danach im Export-PDF endgültig weg.</p>
+      <p aria-live="polite" className="redaction-progress">{run.phase === 'planning' ? `Wird geprüft … ${STEPS[run.step]}` : ''}</p>
+      {ready && plan.length > 0 && <ul id="redaction-plan" className="redaction-plan">{plan.map(line => <li key={line}>{line}</li>)}</ul>}
+      {ready && impact.length > 0 && <ul id="redaction-impact" className="redaction-impact">{impact.map(line => <li key={line}>{line}</li>)}</ul>}
+      {run.phase === 'failed' && <p id="redaction-failed" role="alert" className="redaction-failed"><Icon name="warning" size={18} /><span>{run.message}</span></p>}
       {cut > 0 && <div id="redaction-cut" className="redaction-cut">
         <Icon name="warning" size={18} />
         <p><strong>{cut === 1 ? words.one : words.many(cut)}</strong> {words.why}</p>
@@ -72,15 +89,12 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
       <details>
         <summary>Was passiert genau?<Icon name="chevron-down" size={16} /></summary>
         <ul>
-          <li>Die <strong>ganzen betroffenen Seiten</strong> werden ein Bild in Druckqualität: ihr Text ist nicht mehr markier- oder durchsuchbar, Ergänzungen und Felder darauf sind nicht mehr einzeln bearbeitbar. Andere Seiten bleiben, wie sie sind.</li>
-          <li>Kommentare bleiben, außer ihr Pin oder ihre Notiz liegt in einem Bereich.</li>
-          <li>Geschwärzt wird nur, was vorgemerkt ist. Ob dieselbe Angabe noch woanders steht, zeigt die Suche.</li>
-          <li>Weiße Bereiche bekommen ein leeres Textfeld für Ersatztext.</li>
-          <li>Der Export lässt Titel, Autor, Links und unsichtbare Formularwerte weg; was sich nicht sicher prüfen lässt, lehnt er ab, statt es still zu übernehmen.</li>
-          <li>Rückgängig holt den Stand davor zurück, auf diesem Gerät.</li>
+          <li><strong>Entfernt wird alles unter den Bereichen:</strong> Text, Bilder, Formen, Formularfelder und Anmerkungen, auch Unsichtbares wie weißer oder verdeckter Text. Schriften verlieren die Zeichen, die danach nirgends mehr vorkommen.</li>
+          <li><strong>Die Balken bleiben sichtbar.</strong> Wer das PDF ansieht, erkennt, wo etwas geschwärzt wurde und wie groß der Bereich ist. Weiße Bereiche bekommen ein leeres Textfeld für Ersatztext.</li>
+          <li><strong>Vor dem Anwenden läuft eine Gegenprüfung:</strong> Sie liest die fertige Datei noch einmal und sucht unter den Bereichen nach Resten. Findet sie etwas, wird die Seite zum Bild; hilft auch das nicht, wird nichts angewendet.</li>
         </ul>
       </details>
-      <div className="redaction-actions"><button ref={cancel} type="button" onClick={() => setConfirm(false)}>Abbrechen</button><button type="button" className="redaction-final" onClick={() => { setConfirm(false); onApply() }}>Jetzt endgültig schwärzen</button></div>
+      <div className="redaction-actions"><button ref={cancel} type="button" onClick={() => onConfirming(false)}>Abbrechen</button><button type="button" className="redaction-final" disabled={!ready} onClick={onApply}>Jetzt endgültig schwärzen</button></div>
     </dialog>
   </section>
 }

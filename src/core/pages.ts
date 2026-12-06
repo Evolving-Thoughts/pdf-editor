@@ -1,3 +1,4 @@
+import type { FallbackReason } from './redaction/removePlan'
 import type { Command } from './commands'
 import { assignEditorState, cloneOverlay, copyEditorState, isComment, isStroke, isTextbox, type Overlay, type EditorState } from './model'
 import { assertPageBudget, assertSourceBudget } from './pdf/documentBudget'
@@ -22,9 +23,11 @@ export interface DocumentPage {
   cropped?: boolean
   /** Pre-crop source box keeps the management preview at a stable physical scale. */
   previewBox?: DocumentPage['box']
-  /** Rebuilt solely from masked pixels; the original source remains only in local drafts/history. */
+  /** Redacted: what lay under the areas is removed from the page (precisely, or as an image of the masked page); the original source remains only in local drafts/history. */
   redacted?: boolean
-  /** Redacted pages only: how many edits became part of the page image. */
+  /** Redacted pages only: how they were redacted and where; absent on pages redacted before T26.4 (as images). */
+  redaction?: PageRedaction
+  /** Redacted pages only: how many edits became part of the page content. */
   burned?: number
   /** Redacted pages only: how many areas cut glyphs of the page text or ended inside a word or number group when they were applied; absent when that is not known (older drafts). */
   cut?: number
@@ -39,6 +42,14 @@ export interface DocumentPage {
 }
 /** One recognized word in source coordinates: baseline start, direction and height. */
 export interface OcrSourceWord { text: string; x: number; y: number; dx: number; dy: number; height: number }
+/** The areas in display coordinates of the page as it stood after the redaction (box, unit, rotation as in `frame`). */
+export interface PageRedaction {
+  as: 'precise' | 'raster'
+  /** Why the page became an image; on precise pages absent. */
+  reason?: FallbackReason
+  areas: { x: number; y: number; width: number; height: number; fill: 'black' | 'white' }[]
+  frame: { box: DocumentPage['box']; unit: number; rotation: number }
+}
 export interface PageSource {
   id: string
   bytes: ArrayBuffer

@@ -33,21 +33,27 @@ export function validateRedactions(marks: Redaction[], pages: DocumentPage[]) {
     if (![mark.x, mark.y, mark.width, mark.height].every(Number.isFinite) || mark.x < 0 || mark.y < 0 || mark.width < 2 || mark.height < 2 || mark.x + mark.width > size.width + 1e-6 || mark.y + mark.height > size.height + 1e-6 || !['black', 'white'].includes(mark.fill)) throw new Error('Ungültiger Schwärzungsbereich.')
   }
 }
-/** Comments outside the areas stay real comments on the rebuilt pages; everything else there is part of the image now. `burned` counts those edits per page,
- * `cut` the areas that cut page text (pages missing from it were not measured). */
 /** The label of the step that applies the pending areas: Rückgängig right after it brings them back. */
 export const APPLY_REDACTION = 'Apply true redaction'
 
-export function applyRedactionResult(state: EditorState, source: PageSource, replacements: DocumentPage[], newText: Overlay[], burned: ReadonlyMap<string, number> = new Map(), cut: ReadonlyMap<string, number> = new Map()): Command {
-  const affected = new Set(replacements.map(p => p.id)), marks = state.redactions ?? [], sizes = new Map((state.pages ?? []).map(p => [p.id, pageSize(p)]))
-  const stays = (o: Overlay) => !affected.has(o.pageId) || (isComment(o) && !commentInRedaction(o, marks, sizes.get(o.pageId)!))
+/** What a prepared redaction hands over to the editor (PreparedRedaction). */
+export interface RedactionResult { source: PageSource; replacements: DocumentPage[]; newText: Overlay[]; burned?: readonly string[] }
+
+/** Additions drawn into the pages (`burned`, they reached into an area) go, all others stay additions; comments
+ * touching an area go, the others stay. `cut` counts the areas that cut page text per page (pages missing from it were not measured). */
+export function applyRedactionResult(state: EditorState, result: RedactionResult, cut: ReadonlyMap<string, number> = new Map()): Command {
+  const { source, replacements, newText } = result, burned = new Set(result.burned ?? [])
+  const marks = state.redactions ?? [], affected = new Set(marks.map(m => m.pageId)), sizes = new Map((state.pages ?? []).map(p => [p.id, pageSize(p)]))
+  const stays = (o: Overlay) => !burned.has(o.id) && !(isComment(o) && affected.has(o.pageId) && commentInRedaction(o, marks, sizes.get(o.pageId)!))
+  const burnedOn = new Map<string, number>()
+  for (const o of state.overlays) if (burned.has(o.id)) burnedOn.set(o.pageId, (burnedOn.get(o.pageId) ?? 0) + 1)
   const earlier = new Map((state.pages ?? []).map(p => [p.id, p]))
   const cutSoFar = (id: string) => {
     const page = earlier.get(id), measured = cut.get(id)
     if (measured === undefined || (page?.redacted && page.cut === undefined)) return undefined
     return (page?.cut ?? 0) + measured
   }
-  const rebuilt = replacements.map(p => ({ ...p, burned: (p.burned ?? 0) + (burned.get(p.id) ?? 0) || undefined, cut: cutSoFar(p.id) }))
+  const rebuilt = replacements.map(p => affected.has(p.id) ? { ...p, burned: (earlier.get(p.id)?.burned ?? 0) + (burnedOn.get(p.id) ?? 0) || undefined, cut: cutSoFar(p.id) } : p)
   const before = { applied: state.redactionApplied, pages: structuredClone(state.pages), sources: [...(state.pageSources ?? [])], overlays: state.overlays.map(cloneOverlay), marks: structuredClone(marks) }
   const after = { applied: true, pages: state.pages!.map(p => rebuilt.find(r => r.id === p.id) ?? p), sources: [...before.sources, source], overlays: [...state.overlays.filter(stays).map(cloneOverlay), ...newText.map(cloneOverlay)], marks: [] }
   const assign = (s: EditorState, v: typeof before) => { s.redactionApplied = v.applied; s.pages = structuredClone(v.pages); s.pageSources = [...v.sources]; s.overlays = v.overlays.map(cloneOverlay); s.redactions = structuredClone(v.marks) }

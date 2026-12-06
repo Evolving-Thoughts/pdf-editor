@@ -3,12 +3,12 @@
 // (core/UI boundary, ADR-004).
 import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import type { OverlayFont } from '../model'
 import type { Redaction } from '../redactions'
 import { MAX_RENDER_PIXELS, renderPlan, validatePageSize } from './renderBudget'
 import { RenderQueue } from './renderQueue'
 import type { SearchFragment } from '../search'
 import { maskPixels } from './rasterMask'
+import { replacementsFor, searchFragments, type Replacement } from './pageText'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 const OCR_DPI = 300
@@ -22,7 +22,7 @@ export interface SourcePageGeometry extends PageSize {
   sourceTransform: number[]
 }
 
-export interface RasterizedPage { png: Uint8Array; replacements: {markId:string;x:number;y:number;fontSize:number;font:OverlayFont;rotation:number}[] }
+export interface RasterizedPage { png: Uint8Array; replacements: Replacement[] }
 export interface PdfHandle {
   readonly fileName: string
   readonly pageCount: number
@@ -40,6 +40,8 @@ export interface PdfHandle {
   renderForOcr(pageNumber: number): Promise<{ image: Blob; scale: number }>
   /** Lossless 300-dpi pixels with outward-rounded opaque masks; never returns source content. */
   rasterizePage(pageNumber:number, marks:Redaction[]):Promise<RasterizedPage>
+  /** Starting values for an empty replacement textbox per white area, from the page text under it. */
+  suggestReplacements(pageNumber: number, marks: Redaction[]): Promise<Replacement[]>
   /** Releases worker resources; call when switching or closing documents. */
   destroy(): Promise<void>
 }
@@ -141,24 +143,13 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
       const page = await pdfDocument.getPage(pageNumber)
       const viewport = page.getViewport({scale:1})
       const content = await page.getTextContent()
-      const measure=document.createElement('canvas').getContext('2d')
-      return content.items.filter(item => 'str' in item && item.str.length > 0).map(item => {
-        if (!('str' in item)) throw new Error('Ungültiges Textelement')
-        const [a,b,c,d,x,y] = item.transform
-        const advance = Math.hypot(a,b) || 1
-        const style = content.styles[item.fontName]
-        const ascent = style?.ascent ?? .8, descent = style?.descent ?? -.2
-        let advances:number[]|undefined
-        if(measure && item.str.length){
-          measure.font=`${Math.hypot(c,d)||item.height||12}px ${style?.fontFamily??'sans-serif'}`
-          const width=measure.measureText(item.str).width
-          if(width>0)advances=Array.from({length:item.str.length+1},(_,i)=>measure.measureText(item.str.slice(0,i)).width/width)
-        }
-        const corners = [[x+c*ascent,y+d*ascent],[x+a/advance*item.width+c*ascent,y+b/advance*item.width+d*ascent],
-          [x+a/advance*item.width+c*descent,y+b/advance*item.width+d*descent],[x+c*descent,y+d*descent]]
-        const size = Math.hypot(c, d) * viewport.scale
-        return {text:item.str,breakAfter:item.hasEOL,advances,...(size > 0 ? { size } : {}),quad:corners.map(([px,py])=>{const [x,y]=viewport.convertToViewportPoint(px,py);return {x,y}})}
-      })
+      const context = document.createElement('canvas').getContext('2d')
+      return searchFragments(content, viewport, context ? (font, text) => { context.font = font; return context.measureText(text).width } : undefined)
+    },
+
+    async suggestReplacements(pageNumber, marks) {
+      const page = await pdfDocument.getPage(pageNumber)
+      return replacementsFor(await page.getTextContent(), page.getViewport({ scale: 1 }), page.userUnit, marks)
     },
 
     async rasterizePage(pageNumber, marks) {
@@ -177,24 +168,7 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
           const px=maskPixels(mark,view,{width,height})
           context.fillStyle=mark.fill==='white'?'#ffffff':'#000000';context.fillRect(px.left,px.top,px.width,px.height)
         }
-        const replacements:RasterizedPage['replacements']=[]
-        if(marks.some(mark=>mark.fill==='white')) {
-          const content=await page.getTextContent()
-          for(const mark of marks.filter(mark=>mark.fill==='white')) {
-            let suggestion={markId:mark.id,x:mark.x,y:mark.y+Math.max(2,mark.height*.2),fontSize:Math.min(14,mark.height*.75),font:'helvetica' as OverlayFont,rotation:0}
-            for(const item of content.items) {
-              if(!('str' in item)||!item.str.trim())continue
-              const [a,b,c,d,x,y]=item.transform,size=Math.hypot(a,b)||1,height=Math.hypot(c,d)||item.height
-              const corners=[[x,y],[x+a/size*item.width,y+b/size*item.width],[x+c,y+d],[x+a/size*item.width+c,y+b/size*item.width+d]].map(([px,py])=>view.convertToViewportPoint(px,py))
-              const left=Math.min(...corners.map(p=>p[0])),right=Math.max(...corners.map(p=>p[0])),bottom=view.height-Math.max(...corners.map(p=>p[1])),top=view.height-Math.min(...corners.map(p=>p[1]))
-              if(right<=mark.x||left>=mark.x+mark.width||top<=mark.y||bottom>=mark.y+mark.height)continue
-              const baseline=view.convertToViewportPoint(x,y),end=view.convertToViewportPoint(x+a,y+b),rotation=Math.atan2(end[1]-baseline[1],end[0]-baseline[0])*180/Math.PI,family=content.styles[item.fontName]?.fontFamily??''
-              suggestion={markId:mark.id,x:Math.max(mark.x,Math.min(mark.x+mark.width-2,baseline[0])),y:Math.max(mark.y,Math.min(mark.y+mark.height-2,view.height-baseline[1])),fontSize:Math.max(4,Math.min(200,height*page.userUnit)),rotation,font:/mono/i.test(family)?'courier':/serif/i.test(family)&&!/sans/i.test(family)?'times':'helvetica'}
-              break
-            }
-            replacements.push(suggestion)
-          }
-        }
+        const replacements=marks.some(mark=>mark.fill==='white')?replacementsFor(await page.getTextContent(),view,page.userUnit,marks):[]
         const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Die Rasterseite konnte nicht gespeichert werden.')),'image/png'))
         return {png:new Uint8Array(await blob.arrayBuffer()),replacements}
       } finally {canvas.width=1;canvas.height=1;page.cleanup()}

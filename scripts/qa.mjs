@@ -116,6 +116,7 @@ try {
     'acroform-smoke',
     'redaction-smoke',
     'redaction-geometry-smoke',
+    'precise-redaction-smoke',
     'search-import-smoke',
     'large-document-smoke',
     'text-selection-smoke',

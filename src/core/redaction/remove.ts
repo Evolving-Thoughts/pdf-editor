@@ -6,7 +6,8 @@
  * changed; copies replace shared forms and images, unreachable objects are dropped.
  */
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRef, PDFStream, type PDFObject, type PDFPage } from 'pdf-lib'
-import { contentOf, StreamResources, walk, pdfNumber, type PageScope } from './removeContent'
+import { contentOf, StreamResources, walk, type PageScope } from './removeContent'
+import { barContent } from './removeBars'
 import { RemovalFonts } from './removeFonts'
 import { IDENTITY, type Box, type RemovalArea, userBox } from './removeGeometry'
 import type { AreaBox } from './removeImages'
@@ -41,7 +42,7 @@ function planPage(page: PDFPage, areas: readonly AreaBox[], fonts: RemovalFonts,
   return {
     counts,
     apply(): PDFRef[] {
-      const bars = paintBars ? areas.map(a => `q ${a.fill === 'white' ? '1' : '0'} g ${pdfNumber(a.box.x0)} ${pdfNumber(a.box.y0)} ${pdfNumber(a.box.x1 - a.box.x0)} ${pdfNumber(a.box.y1 - a.box.y0)} re f Q`).join('\n') : ''
+      const bars = paintBars ? barContent(areas) : ''
       const after = [annotations.draws, bars].filter(Boolean).join('\n')
       if (walked.changed || after) {
         const text = after ? `q\n${walked.text}\n${'Q\n'.repeat(walked.depth + 1)}${after}\n` : walked.text

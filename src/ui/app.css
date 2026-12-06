@@ -2521,3 +2521,12 @@
   .signature-dialog .confirm-actions { flex-direction: row; margin-top: var(--space-3); }
   .signature-dialog .confirm-actions button { width: auto; }
 }
+/* T26.4: the dry run says what it does; the result reads as sentences, the red button waits for it. */
+.redaction-confirm .redaction-progress{margin-top:10px;font-size:var(--text-sm);color:var(--acc-ink)}
+.redaction-confirm .redaction-progress:empty{display:none}
+.redaction-confirm .redaction-plan{margin:10px 0 0;gap:4px;font-size:var(--text-label);color:var(--ink)}
+.redaction-confirm .redaction-plan + .redaction-impact{margin-top:6px}
+.redaction-confirm .redaction-failed{display:flex;gap:8px;margin-top:12px;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink)}
+.redaction-failed .icon{flex:none;margin-top:1px;color:var(--warn)}
+.redaction-confirm .redaction-final:disabled{opacity:.45;cursor:not-allowed;filter:none}
+.foil-group[data-group="redacted"]{margin-top:16px}

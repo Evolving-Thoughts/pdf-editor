@@ -21,6 +21,8 @@ interface Props {
   /** Removing is offered where the page offers it too; null when this item cannot be removed here. */
   removeLabel: (item: FoilItem) => string | null
   onRemove: (item: FoilItem) => void
+  /** Redacted pages (redactedPageItems): part of the page now, not of the foil; listed so their kind can be seen. */
+  redacted?: FoilItem[]
 }
 
 /** The panel names textboxes and comments with what is being typed; only the panel follows each key. */
@@ -32,7 +34,7 @@ export function TypedFoilPanel({ store, fields, items, ...props }: Props & { sto
 }
 
 /** „Auf der Folie“: every edit of the document, the way to it, and the original underneath. */
-export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, lifted, onLift, onJump, removeLabel, onRemove }: Props) {
+export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, lifted, onLift, onJump, removeLabel, onRemove, redacted = [] }: Props) {
   const toggleRef = useRef<HTMLButtonElement>(null)
   const changed = useRef(false)
   // The open and the closed panel have their own toggle; focus follows a toggle the user pressed.
@@ -47,10 +49,10 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
 
   // Open changes of „Text ändern“ are their own group: on the foil, but not in the PDF yet.
   const pending = items.filter(item => item.kind === 'draft'), done = items.filter(item => item.kind !== 'draft')
-  const list = (shown: FoilItem[]) => (
+  const list = (shown: FoilItem[], removable = true) => (
     <ol className="foil-list">
       {shown.map(item => {
-        const remove = removeLabel(item)
+        const remove = removable ? removeLabel(item) : null
         return (
           <li key={item.key} className="foil-item" data-kind={item.kind}>
             <button type="button" className="foil-jump" aria-current={item.key === selectedKey ? 'true' : undefined}
@@ -96,7 +98,13 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
         <span>Folie abheben<small id="foil-lift-note">Original ansehen, ohne deine Änderungen</small></span>
         <i className="foil-switch" aria-hidden="true" />
       </button>}
-      {items.length === 0
+      {redacted.length > 0
+        ? <div className="foil-groups">
+          {items.length > 0 && <><h3 className="foil-group">Im Export</h3>{list(items)}</>}
+          <h3 className="foil-group" data-group="redacted">Geschwärzt · fest in der Seite</h3>
+          {list(redacted, false)}
+        </div>
+        : items.length === 0
         ? <p className="foil-empty">Noch nichts auf der Folie. Was du ausfüllst, unterschreibst oder kommentierst, erscheint hier und wird erst beim Export fest in eine neue PDF geschrieben.</p>
         : pending.length > 0
           ? <div className="foil-groups">

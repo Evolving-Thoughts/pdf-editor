@@ -164,3 +164,45 @@ function walkPage(w: Walk, node: PDFPageLeaf, index: number) {
     }
   }
 }
+
+const inherited = (field: PDFDict, key: string): PDFObject | undefined => {
+  for (let at: PDFDict | undefined = field, depth = 0; at && depth < 32; depth++) {
+    const value = at.lookup(name(key))
+    if (value !== undefined) return value
+    const parent: PDFObject | undefined = at.lookup(name('Parent'))
+    at = parent instanceof PDFDict ? parent : undefined
+  }
+  return undefined
+}
+const embedded = (font: PDFDict): boolean => {
+  if (nameOf(font.lookup(name('Subtype'))) === 'Type3') return true
+  const descendants = font.lookup(name('DescendantFonts')), parts = descendants instanceof PDFArray ? descendants.asArray().map(v => font.context.lookup(v)).filter((v): v is PDFDict => v instanceof PDFDict) : [font]
+  return parts.some(part => { const d = part.lookup(name('FontDescriptor')); return d instanceof PDFDict && ['FontFile', 'FontFile2', 'FontFile3'].some(k => d.has(name(k))) })
+}
+
+/**
+ * Text fields a viewer draws anew from their value (NeedAppearances) with an embedded
+ * form font. Which glyphs that look needs depends on the viewer's layout: emptying them
+ * could blank the field, keeping all of them would keep orphaned outlines. Neither is
+ * proven safe, so these fonts fail the run (fail closed).
+ */
+export function rebuiltFieldFonts(doc: PDFDocument): { font: PDFDict; pageIndex: number }[] {
+  const form = doc.catalog.lookup(name('AcroForm'))
+  if (!(form instanceof PDFDict) || form.lookup(name('NeedAppearances'))?.toString() !== 'true') return []
+  const out: { font: PDFDict; pageIndex: number }[] = []
+  doc.getPages().forEach((page, pageIndex) => {
+    const annots = page.node.lookup(name('Annots'))
+    if (!(annots instanceof PDFArray)) return
+    for (const ref of annots.asArray()) {
+      const widget = doc.context.lookup(ref)
+      if (!(widget instanceof PDFDict) || nameOf(widget.lookup(name('Subtype'))) !== 'Widget') continue
+      if (!['Tx', 'Ch'].includes(nameOf(inherited(widget, 'FT')) ?? '')) continue
+      const da = inherited(widget, 'DA') ?? form.lookup(name('DA')), text = da && 'decodeText' in da ? (da as { decodeText(): string }).decodeText() : ''
+      const tf = [...text.matchAll(/\/([^\s/[\]()<>{}%]+)\s+[-+\d.]+\s+Tf/g)].at(-1)
+      const resources = inherited(widget, 'DR') ?? form.lookup(name('DR')), fonts = resources instanceof PDFDict ? resources.lookup(name('Font')) : undefined
+      const font = tf && fonts instanceof PDFDict ? fonts.lookup(PDFName.of(tf[1])) : undefined
+      if (font instanceof PDFDict && embedded(font)) out.push({ font, pageIndex })
+    }
+  })
+  return out
+}

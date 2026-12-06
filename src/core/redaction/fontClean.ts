@@ -14,7 +14,7 @@ import { cffBuiltinGlyph, cffGlyphOf, cleanCffProgram, readCff, type Cff } from 
 import { cleanSfntProgram, glyphCount, postNames, readCmap, readSfnt, simpleGlyphIds } from './fontCleanSfnt'
 import { cleanType1Program, readType1, type1Encoding, type Type1, type Type1Lengths } from './fontCleanType1'
 import { broken, FontProgramError, unsupported, type FontCleanReason } from './fontCleanTypes'
-import { collectUsage, encodingNames, streamData, type FontUse } from './fontCleanUsage'
+import { collectUsage, encodingNames, rebuiltFieldFonts, streamData, type FontUse } from './fontCleanUsage'
 import { dropUnreachable } from './remove'
 import { bytesOf, latin1 } from './removeStreams'
 
@@ -226,6 +226,33 @@ function writePlan(doc: PDFDocument, plan: Plan) {
   }
 }
 
+/** Pages whose resources (forms included) list the font: named when the font no longer draws anything. */
+function listedOn(doc: PDFDocument): Map<PDFDict, Set<number>> {
+  const out = new Map<PDFDict, Set<number>>()
+  const visit = (resources: PDFObject | undefined, pageIndex: number, seen: Set<PDFDict>) => {
+    const dict = resources instanceof PDFDict ? resources : undefined
+    if (!dict || seen.has(dict)) return
+    seen.add(dict)
+    const fonts = dict.lookup(name('Font'))
+    if (fonts instanceof PDFDict) for (const [, ref] of fonts.entries()) {
+      const font = doc.context.lookup(ref)
+      if (!(font instanceof PDFDict)) continue
+      add(out, font, [pageIndex])
+      const descendants = font.lookup(name('DescendantFonts'))
+      if (descendants instanceof PDFArray) for (const d of descendants.asArray()) { const child = doc.context.lookup(d); if (child instanceof PDFDict) add(out, child, [pageIndex]) }
+      const own = font.lookup(name('Resources'))
+      visit(own, pageIndex, seen)
+    }
+    const xobjects = dict.lookup(name('XObject'))
+    if (xobjects instanceof PDFDict) for (const [, ref] of xobjects.entries()) {
+      const form = doc.context.lookup(ref)
+      if (form instanceof PDFRawStream) visit(form.dict.lookup(name('Resources')), pageIndex, seen)
+    }
+  }
+  doc.getPages().forEach((page, index) => visit(page.node.Resources(), index, new Set()))
+  return out
+}
+
 export async function cleanFonts(bytes: Uint8Array): Promise<FontCleanResult> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false })
   if (doc.isEncrypted) throw new Error('Verschlüsselte Dateien werden vor dem Schwärzen entsperrt.')
@@ -235,10 +262,15 @@ export async function cleanFonts(bytes: Uint8Array): Promise<FontCleanResult> {
     if (error instanceof FontProgramError) throw new FontCleanError([{ font: 'Inhalt', reason: 'usage', pageIndices: error.pageIndex === undefined ? [] : [error.pageIndex], detail: error.message }])
     throw error
   }
+  const rebuilt = new Map<PDFDict, Set<number>>()
+  for (const { font, pageIndex } of rebuiltFieldFonts(doc)) add(rebuilt, font, [pageIndex])
+  if (rebuilt.size) throw new FontCleanError([...rebuilt].map(([font, pages]) => ({ font: fontLabel(font), reason: 'usage' as const, pageIndices: [...pages].sort((a, b) => a - b), detail: 'Ein Formularfeld wird beim Anzeigen aus seinem Wert neu gezeichnet.' })))
   const fonts = new Set(uses.keys())
   for (const [, object] of doc.context.enumerateIndirectObjects()) if (object instanceof PDFDict && FONT_SUBTYPES.has(nameOf(object.lookup(name('Subtype'))) ?? '') && (nameOf(object.lookup(name('Type'))) === 'Font' || object.has(name('BaseFont')) || object.has(name('CharProcs')))) fonts.add(object)
   const plan = new Plan(), failures: FontCleanFailure[] = [], empty: FontUse = { codes: new Set(), pages: new Set() }
-  const fail = (font: PDFDict, error: unknown) => failures.push({ font: fontLabel(font), reason: error instanceof FontProgramError ? error.reason : 'unreadable', pageIndices: [...(uses.get(font) ?? empty).pages].sort((a, b) => a - b), detail: error instanceof Error ? error.message : String(error) })
+  const listed = listedOn(doc)
+  const pagesOf = (font: PDFDict) => [...((uses.get(font)?.pages.size ? uses.get(font)!.pages : listed.get(font)) ?? empty.pages)].sort((a, b) => a - b)
+  const fail = (font: PDFDict, error: unknown) => failures.push({ font: fontLabel(font), reason: error instanceof FontProgramError ? error.reason : 'unreadable', pageIndices: pagesOf(font), detail: error instanceof Error ? error.message : String(error) })
   for (const font of fonts) {
     try { planFont(plan, font, uses.get(font) ?? empty) } catch (error) { fail(font, error) }
   }

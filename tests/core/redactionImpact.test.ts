@@ -2,7 +2,8 @@ import { expect, test } from 'vitest'
 import type { CommentOverlay, EditorState, ShapeOverlay, Textbox } from '../../src/core/model'
 import type { DocumentPage } from '../../src/core/pages'
 import type { Redaction } from '../../src/core/redactions'
-import { commentInRedaction, commentNoteSide, redactedPagesSummary, redactionImpact, redactionImpactLines } from '../../src/core/redactionImpact'
+import { commentInRedaction, commentNoteSide, redactedPagesSummary, redactionImpact, redactionImpactLines, redactionPlanLines, appliedCheckLines, redactedPageItems } from '../../src/core/redactionImpact'
+import type { PagePlan } from '../../src/core/redaction/removePlan'
 
 const sheet = (id: string, extra: Partial<DocumentPage> = {}): DocumentPage =>
   ({ id, name: id, sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 600, height: 800 }, unit: 1, rotation: 0, ...extra })
@@ -50,7 +51,7 @@ test('only areas of the comment’s own page count', () => {
   expect(commentInRedaction(comment({ x: 290, y: 500 }), [area({ pageId: 'p1' })], size)).toBe(false)
 })
 
-test('the impact names what becomes part of the image, which comments fall away and which stay', () => {
+test('before the dry run only comments are named; additions wait for it', () => {
   const state: EditorState = {
     pages: [sheet('p0'), sheet('p1')],
     redactions: [area()],
@@ -62,36 +63,39 @@ test('the impact names what becomes part of the image, which comments fall away 
   }
   const impact = redactionImpact(state)
   expect(impact.pageIds).toEqual(['p0'])
-  expect(impact.burned.map(item => item.kind)).toEqual(['textbox', 'signature'])
+  expect(impact.burned).toEqual([])
+  expect(impact.editable).toEqual([])
   expect(impact.dropped.map(item => item.id)).toEqual(['inside'])
   expect(impact.kept.map(item => item.id)).toEqual(['outside'])
-  expect(impact.burnedByPage).toEqual(new Map([['p0', 2]]))
 })
 
-test('filled native fields on an affected page become part of the image too', () => {
-  const state: EditorState = { pages: [sheet('p0')], redactions: [area()], overlays: [], formValues: { name: 'Erika' } }
-  const fields = [{ key: 'name', label: 'Name', kind: 'text' as const, value: '', pageIndex: 0, x: 10, y: 10 }]
-  expect(redactionImpact(state, fields).burned.map(item => item.kind)).toEqual(['field'])
+test('R25: after the dry run, additions in an area are taken into the page, the others on that page stay editable', () => {
+  const state: EditorState = { pages: [sheet('p0'), sheet('p1')], redactions: [area()], overlays: [textbox(), signature(), textbox({ id: 'elsewhere', pageId: 'p1' })] }
+  const impact = redactionImpact(state, new Set(['t1']))
+  expect(impact.burned.map(item => item.key)).toEqual(['t1'])
+  expect(impact.editable.map(item => item.key)).toEqual(['s1'])
+  expect(redactionImpactLines(impact)).toEqual(['1 Textfeld reicht in einen Bereich und wird fest in die Seite übernommen.', '1 Ergänzung außerhalb der Bereiche bleibt bearbeitbar.'])
 })
 
 test('the dialog lines say it in whole sentences with clean plurals', () => {
   const one: EditorState = { pages: [sheet('p0')], redactions: [area()], overlays: [textbox(), comment({ id: 'in', x: 150, y: 480 })] }
-  expect(redactionImpactLines(redactionImpact(one))).toEqual([
-    '1 Textfeld wird Teil des Bildes.',
+  expect(redactionImpactLines(redactionImpact(one, new Set(['t1'])))).toEqual([
+    '1 Textfeld reicht in einen Bereich und wird fest in die Seite übernommen.',
     'Kommentar #1 „Bitte prüfen“ liegt im geschwärzten Bereich und entfällt.',
   ])
   const many: EditorState = {
     pages: [sheet('p0')], redactions: [area(), area({ id: 'r2', y: 100, height: 50 })],
-    overlays: [textbox(), textbox({ id: 't2' }), signature({ y: 300 }), comment({ id: 'a', x: 150, y: 480 }), comment({ id: 'b', x: 150, y: 140 }), comment({ id: 'c' }), comment({ id: 'd', y: 760 })],
+    overlays: [textbox(), textbox({ id: 't2' }), signature({ y: 300 }), textbox({ id: 't3' }), textbox({ id: 't4' }), comment({ id: 'a', x: 150, y: 480 }), comment({ id: 'b', x: 150, y: 140 }), comment({ id: 'c' }), comment({ id: 'd', y: 760 })],
   }
-  expect(redactionImpactLines(redactionImpact(many))).toEqual([
-    '2 Textfelder und 1 Unterschrift werden Teil des Bildes.',
+  expect(redactionImpactLines(redactionImpact(many, new Set(['t1', 't2', 's1'])))).toEqual([
+    '2 Textfelder und 1 Unterschrift reichen in die Bereiche und werden fest in die Seite übernommen.',
+    '2 Ergänzungen außerhalb der Bereiche bleiben bearbeitbar.',
     'Kommentar #3 „Bitte prüfen“ und Kommentar #4 „Bitte prüfen“ liegen in geschwärzten Bereichen und entfallen.',
     '2 Kommentare bleiben als Kommentar erhalten.',
   ])
   const kept: EditorState = { pages: [sheet('p0')], redactions: [area()], overlays: [comment()] }
-  expect(redactionImpactLines(redactionImpact(kept))).toEqual(['1 Kommentar bleibt als Kommentar erhalten.'])
-  expect(redactionImpactLines(redactionImpact({ pages: [sheet('p0')], redactions: [area()], overlays: [] }))).toEqual([])
+  expect(redactionImpactLines(redactionImpact(kept, new Set()))).toEqual(['1 Kommentar bleibt als Kommentar erhalten.'])
+  expect(redactionImpactLines(redactionImpact({ pages: [sheet('p0')], redactions: [area()], overlays: [] }, new Set()))).toEqual([])
 })
 
 test('three kinds read as a list', () => {
@@ -99,7 +103,18 @@ test('three kinds read as a list', () => {
     pages: [sheet('p0')], redactions: [area()],
     overlays: [textbox(), signature({ y: 300 }), { kind: 'image', id: 'i', pageId: 'p0', x: 10, y: 10, width: 20, height: 20, lockAspectRatio: true, name: 'Logo', pixelWidth: 2, pixelHeight: 2, dataUrl: 'data:' }],
   }
-  expect(redactionImpactLines(redactionImpact(state))[0]).toBe('1 Textfeld, 1 Unterschrift und 1 Bild werden Teil des Bildes.')
+  expect(redactionImpactLines(redactionImpact(state, new Set(['t1', 's1', 'i'])))[0]).toBe('1 Textfeld, 1 Unterschrift und 1 Bild reichen in die Bereiche und werden fest in die Seite übernommen.')
+})
+
+test('the dry run result reads as one sentence for the precise pages and one per fallback reason', () => {
+  const ids = ['p0', 'p1', 'p2', 'p3', 'p4']
+  const precise = (pageId: string): PagePlan => ({ kind: 'precise', pageId, removed: { glyphs: 1, images: 0, paths: 0, annotations: 0 } })
+  expect(redactionPlanLines([precise('p0')], ids)).toEqual(['1 Seite wird genau geschwärzt. Text und Bilder daneben bleiben erhalten.'])
+  expect(redactionPlanLines([precise('p0'), precise('p1'), { kind: 'raster', pageId: 'p3', reason: 'type3-geometry' }, { kind: 'raster', pageId: 'p2', reason: 'inline-image' }, { kind: 'raster', pageId: 'p4', reason: 'inline-image' }], ids)).toEqual([
+    '2 Seiten werden genau geschwärzt. Text und Bilder daneben bleiben erhalten.',
+    'Seiten 3 und 5 werden zum Bild: Sie enthalten eingebettete Bilder, die die App nicht einzeln bearbeiten kann. Text auf diesen Seiten ist danach nicht mehr markier- oder durchsuchbar.',
+    'Seite 4 wird zum Bild: Sie enthält eine Schrift, deren Zeichen die App nicht sicher vermessen kann. Text auf dieser Seite ist danach nicht mehr markier- oder durchsuchbar.',
+  ])
 })
 
 test('the export names redacted pages and what was burned into them', () => {
@@ -118,4 +133,32 @@ test('dropped comments are named by the number their pin shows and the start of 
   expect(redactionImpactLines(redactionImpact(blank))).toEqual(['Kommentar #1 liegt im geschwärzten Bereich und entfällt.'])
   const four: EditorState = { pages: [sheet('p0')], redactions: [area()], overlays: [at('a', 490), at('b', 480), at('c', 470), at('d', 460)] }
   expect(redactionImpactLines(redactionImpact(four))).toEqual(['4 Kommentare im geschwärzten Bereich entfallen: #1, #2, #3 und #4.'])
+})
+
+test('the export check says which pages became an image, only those, and what the verification found', () => {
+  expect(appliedCheckLines(null)).toEqual({ raster: null, residue: null, checked: null })
+  expect(appliedCheckLines({ checked: [0], skipped: [], residue: [], raster: [] })).toEqual({ raster: null, residue: null, checked: 'Gegenprüfung: Unter den geschwärzten Bereichen auf Seite 1 steht nichts mehr.' })
+  expect(appliedCheckLines({ checked: [0, 1, 3], skipped: [2], residue: [], raster: [1, 3] })).toEqual({
+    raster: 'Seiten 2 und 4 wurden zum Bild.', residue: null,
+    checked: 'Gegenprüfung: Unter den geschwärzten Bereichen auf Seiten 1, 2 und 4 steht nichts mehr. Seite 3 wurde nach dem Schwärzen gedreht oder zugeschnitten, dort ließ sich die Gegenprüfung nicht wiederholen.',
+  })
+  expect(appliedCheckLines({ checked: [0, 1], skipped: [], residue: [1], raster: [1] })).toEqual({
+    raster: 'Seite 2 wurde zum Bild.', residue: 'Die Gegenprüfung findet auf Seite 2 wieder Inhalte unter einem geschwärzten Bereich.',
+    checked: 'Gegenprüfung: Unter den geschwärzten Bereichen auf Seite 1 steht nichts mehr.',
+  })
+})
+
+test('the panel names each redacted page as „genau geschwärzt“ or „als Bild geschwärzt“', () => {
+  const frame = { box: { x: 0, y: 0, width: 600, height: 800 }, unit: 1, rotation: 0 }
+  expect(redactedPageItems([
+    sheet('p0', { redacted: true, redaction: { as: 'precise', areas: [], frame } }),
+    sheet('p1'),
+    sheet('p2', { redacted: true, redaction: { as: 'raster', reason: 'inline-image', areas: [], frame } }),
+    sheet('p3', { redacted: true }),
+  ]).map(item => [item.title, item.detail, item.target])).toEqual([
+    ['Seite 1', 'Genau geschwärzt', { type: 'page', id: 'p0' }],
+    ['Seite 3', 'Als Bild geschwärzt', { type: 'page', id: 'p2' }],
+    // Redacted before T26.4: the page was always rebuilt as an image.
+    ['Seite 4', 'Als Bild geschwärzt', { type: 'page', id: 'p3' }],
+  ])
 })

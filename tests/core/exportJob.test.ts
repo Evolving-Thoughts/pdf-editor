@@ -189,3 +189,20 @@ test('a selection of a redacted document stays secure', () => {
   expect(isSecure(chosen.state)).toBe(true)
   expect(chosen.state.pages?.map(item => item.id)).toEqual(['a'])
 })
+
+test('the redaction steps run as worker jobs; their bytes are handed over and a failure says that nothing was applied', async () => {
+  const original = await source(), pages = await inspectPages(original, 'a.pdf'), transfers: (ArrayBuffer[] | undefined)[] = [], messages: ExportJobMessage[] = []
+  const state = { pages, overlays: [], redactions: [{ id: 'r', pageId: pages[0].id, x: 40, y: 40, width: 200, height: 40, fill: 'black' as const }] }
+  await executeJob({ jobId: 'c', kind: 'redact-compose', snapshot: { original, state } }, (message, transfer) => { messages.push(message); transfers.push(transfer) })
+  const composed = messages.at(-1)
+  if (composed?.type !== 'done' || !('composite' in composed.result)) throw new Error('Kein Ergebnis')
+  expect(transfers.at(-1)).toHaveLength(2)
+  await executeJob({ jobId: 'f', kind: 'redact-finish', input: { removed: composed.result.removed, pages, rasters: [], areas: composed.result.areas, canaries: [] } }, (message, transfer) => { messages.push(message); transfers.push(transfer) })
+  const finished = messages.at(-1)
+  expect(finished?.type === 'done' && 'kind' in finished.result && finished.result.kind).toBe('done')
+  expect(transfers.at(-1)).toHaveLength(1)
+  await executeJob({ jobId: 'x', kind: 'redact-compose', snapshot: { original: new TextEncoder().encode('geheimer Inhalt'), state } }, message => messages.push(message))
+  const failed = messages.at(-1)!
+  expect(failed.type).toBe('error')
+  expect(JSON.stringify(failed)).not.toContain('geheimer Inhalt')
+})

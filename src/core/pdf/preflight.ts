@@ -7,6 +7,7 @@ import { embedOverlayFont, unsupportedCharacters } from './exportPdf'
 import { keepsPageTree, tagsSurvive } from './pageOperations'
 import { applyMetadata, hasMetadataEdit } from './metadata'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
+import { checkAppliedRedactions, type AppliedCheck } from './redactionPipeline'
 
 export type StructureKind = 'signature' | 'activeContent' | 'attachments' | 'xfa' | 'forms' | 'outline' | 'tags'
 export type StructureState = 'none' | 'present' | 'unknown'
@@ -20,6 +21,8 @@ export interface PreflightReport {
   textIssues: TextIssue[]
   /** A decision about document info removes the whole XMP packet, not only the chosen fields. */
   xmpDropped: boolean
+  /** The verifier of the redaction on the pages as they are now; absent without redacted pages. */
+  redaction?: AppliedCheck | null
 }
 
 const key = PDFName.of
@@ -220,7 +223,7 @@ export async function preflightExport({ original, state }: DocumentSnapshot): Pr
   const kept = { outline: !secure, tags: await tagsSurvive(original, sources, pages, secure) }
   // A rebuilt document has no packet that could go.
   const xmpDropped = !rebuilt && hasMetadataEdit(metadata) && (await applyMetadata(original, metadata!)).xmpRemoved
-  return { rebuilt, assessments: findings.map(finding => assessExport(finding, rebuilt, kept)), textIssues: await findTextIssues(overlays, pages), xmpDropped }
+  return { rebuilt, assessments: findings.map(finding => assessExport(finding, rebuilt, kept)), textIssues: await findTextIssues(overlays, pages), xmpDropped, redaction: await checkAppliedRedactions({ original, state }) }
 }
 
 export const CHECK_INCOMPLETE = 'Die Prüfung konnte nicht abgeschlossen werden. Bitte das Ergebnis selbst kontrollieren.'

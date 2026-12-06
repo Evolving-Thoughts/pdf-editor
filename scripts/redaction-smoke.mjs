@@ -6,6 +6,8 @@ import { mkdirSync,readFileSync,mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+// T26.4: this smoke keeps the image path; a white shading under each marked page sends it there (precise-redaction-smoke covers the precise path).
+import { whiteShadingFirst } from './fixtures/fallback-shading.mjs'
 const out=process.env.SMOKE_ARTIFACT_DIR??mkdtempSync(join(tmpdir(),'pdf-redaction-'));mkdirSync(out,{recursive:true})
 const browser=await launchBrowser()
 const p=await browser.newPage({viewport:{width:1280,height:1100},acceptDownloads:true}),errors=[]
@@ -15,7 +17,7 @@ async function drag(pageIndex,x1,y1,x2,y2){const el=p.locator('.pages .page').nt
 async function exported(file){const event=p.waitForEvent('download');await btn('Exportieren').click(); await confirmDefaultExport(p);await (await event).saveAs(join(out,file));return new Uint8Array(readFileSync(join(out,file)))}
 async function parsed(bytes){return p.evaluate(async data=>{const {getDocument,GlobalWorkerOptions,OPS}=await import('/node_modules/pdfjs-dist/build/pdf.mjs');GlobalWorkerOptions.workerSrc='/node_modules/pdfjs-dist/build/pdf.worker.min.mjs';const task=getDocument({data:new Uint8Array(data)}),doc=await task.promise,result=[];try{for(let i=1;i<=doc.numPages;i++){const page=await doc.getPage(i),text=(await page.getTextContent()).items.map(t=>t.str??'').join(' '),ops=await page.getOperatorList(),annotations=await page.getAnnotations();const canvas=document.createElement('canvas'),v=page.getViewport({scale:1});canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);await page.render({canvas,viewport:v}).promise;const ctx=canvas.getContext('2d');result.push({text,fields:annotations.filter(a=>a.subtype==='Widget').map(a=>a.fieldName),vector:ops.fnArray.includes(OPS.showText),pixel:Array.from(ctx.getImageData(100,200,1,1).data)});canvas.width=1;canvas.height=1}return result}finally{await task.destroy()}},Array.from(bytes))}
 try{
- const doc=await PDFDocument.create(),a=doc.addPage([600,800]),b=doc.addPage([600,800]),font=await doc.embedFont(StandardFonts.Helvetica)
+ const doc=await PDFDocument.create(),a=doc.addPage([600,800]),b=doc.addPage([600,800]),font=await doc.embedFont(StandardFonts.Helvetica);whiteShadingFirst(doc,a)
  a.drawText('SECRET-FIRST-ABCD',{x:40,y:600,size:20,font});b.drawText('PUBLIC-VECTOR-PAGE',{x:40,y:600,size:20,font})
  const field=doc.getForm().createTextField('Private');field.setText('SECRET-FIELD');field.addToPage(a,{x:40,y:520,width:250,height:26})
  const publicField=doc.getForm().createTextField('Public');publicField.setText('Keep editable');publicField.addToPage(b,{x:40,y:520,width:250,height:26})
@@ -62,7 +64,7 @@ try{
  // T22.2: text from a selection and from search becomes pending areas, one undoable step per action; textbox hits are left out honestly.
  await p.setViewportSize({width:1280,height:1100});await p.getByRole('navigation',{name:'Seiten',exact:true}).waitFor()
  const words=await PDFDocument.create(),helv=await words.embedFont(StandardFonts.Helvetica),secret='GEHEIMNAME',prefix='Kunde: '
- const w1=words.addPage([600,800]),w2=words.addPage([600,800]),w3=words.addPage([600,800])
+ const w1=words.addPage([600,800]),w2=words.addPage([600,800]),w3=words.addPage([600,800]);whiteShadingFirst(words,w1);whiteShadingFirst(words,w2)
  w1.drawText(prefix+secret,{x:40,y:600,size:20,font:helv});w2.drawText('Erneut '+secret+' hier',{x:40,y:600,size:20,font:helv});w3.drawText('NUR-OEFFENTLICH',{x:40,y:600,size:20,font:helv})
  await pdfInput(p).setInputFiles({name:'search.pdf',mimeType:'application/pdf',buffer:Buffer.from(await words.save())});await p.locator('.bar-file').filter({hasText:'search.pdf'}).waitFor();await p.locator('.pages .page canvas[data-render-state="ready"]').first().waitFor()
  assert.equal(await p.locator('.redaction-notice').count(),0,'No warning strip over the page')
@@ -85,16 +87,17 @@ try{
  const hitPixel=await p.evaluate(async({data,x,y})=>{const {getDocument,GlobalWorkerOptions}=await import('/node_modules/pdfjs-dist/build/pdf.mjs');GlobalWorkerOptions.workerSrc='/node_modules/pdfjs-dist/build/pdf.worker.min.mjs';const task=getDocument({data:new Uint8Array(data)}),doc=await task.promise;try{const page=await doc.getPage(1),v=page.getViewport({scale:1}),canvas=document.createElement('canvas');canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);await page.render({canvas,viewport:v}).promise;const c=canvas.getContext('2d');return [Array.from(c.getImageData(x,y,1,1).data),Array.from(c.getImageData(20,40,1,1).data)]}finally{await task.destroy()}},{data:Array.from(readFileSync(join(out,'search.pdf'))),x:Math.round(40+helv.widthOfTextAtSize(prefix,20)+helv.widthOfTextAtSize(secret,20)/2),y:800-600-7})
  assert.deepEqual(hitPixel[0],[0,0,0,255],'The word lies under an opaque mask');assert.deepEqual(hitPixel[1],[255,255,255,255],'Only the word is masked, not the page')
  // T23.1: comments outside the areas stay real comments in the export, a comment touching an area falls away; the dialog says both, the export names what was burned in, and the old page stays (pale) while it is rebuilt.
- {const notes=await PDFDocument.create(),nf=await notes.embedFont(StandardFonts.Helvetica),np=notes.addPage([600,800]);np.drawText('KOMMENTAR-SEITE',{x:40,y:600,size:20,font:nf})
+ {const notes=await PDFDocument.create(),nf=await notes.embedFont(StandardFonts.Helvetica),np=notes.addPage([600,800]);whiteShadingFirst(notes,np);np.drawText('KOMMENTAR-SEITE',{x:40,y:600,size:20,font:nf})
   await pdfInput(p).setInputFiles({name:'notes.pdf',mimeType:'application/pdf',buffer:Buffer.from(await notes.save())});await p.locator('.bar-file').filter({hasText:'notes.pdf'}).waitFor();await p.locator('.pages .page canvas[data-render-state="ready"]').first().waitFor()
   const first=p.locator('.pages .page').first();await first.scrollIntoViewIfNeeded()
-  await chooseTool(p,'Ausfüllen');await drag(0,60,420,60,420);await p.locator('.textbox textarea').fill('ERGAENZUNG');await p.locator('.textbox textarea').press('Escape')
+  await chooseTool(p,'Ausfüllen');await drag(0,60,250,60,250);await p.locator('.textbox textarea').fill('ERGAENZUNG');await p.locator('.textbox textarea').press('Escape')
   await chooseTool(p,'Kommentieren');await first.click({position:{x:200,y:220}});await p.getByRole('textbox',{name:'Kommentartext'}).fill('GEHEIM-NOTIZ');await p.getByRole('button',{name:'Fertig',exact:true}).click()
   await first.click({position:{x:40,y:560}});await p.getByRole('textbox',{name:'Kommentartext'}).fill('BLEIBT-NOTIZ');await p.getByRole('button',{name:'Fertig',exact:true}).click()
   await p.waitForFunction(()=>document.querySelectorAll('.comment-pin').length===2);await returnToSelection(p)
   await chooseTool(p,'Schwärzen');await drag(0,30,160,390,310);await p.locator('.redaction-overlay.selected').waitFor()
-  await btn('Schwärzung anwenden …').click();const confirm=p.getByRole('dialog',{name:'Endgültig schwärzen?'});await confirm.waitFor()
-  assert.deepEqual(await confirm.locator('.redaction-impact li').allInnerTexts(),['1 Textfeld wird Teil des Bildes.','Kommentar #1 „GEHEIM-NOTIZ“ liegt im geschwärzten Bereich und entfällt.','1 Kommentar bleibt als Kommentar erhalten.'])
+  await btn('Schwärzung anwenden …').click();const confirm=p.getByRole('dialog',{name:'Endgültig schwärzen?'});await confirm.waitFor();await confirm.locator('.redaction-plan').waitFor()
+  assert.deepEqual(await confirm.locator('.redaction-plan li').allInnerTexts(),['Seite 1 wird zum Bild: Unter einem Bereich liegt ein Muster oder Farbverlauf, den die App nicht zuschneiden kann. Text auf dieser Seite ist danach nicht mehr markier- oder durchsuchbar.'])
+  assert.deepEqual(await confirm.locator('.redaction-impact li').allInnerTexts(),['1 Textfeld reicht in einen Bereich und wird fest in die Seite übernommen.','Kommentar #1 „GEHEIM-NOTIZ“ liegt im geschwärzten Bereich und entfällt.','1 Kommentar bleibt als Kommentar erhalten.'])
   assert.match(await confirm.getAttribute('aria-describedby'),/redaction-impact/)
   await p.evaluate(()=>{window.__rebuild={pale:false,empty:false};const look=()=>{const pages=document.querySelector('.pages[data-rebuilding]');if(pages?.querySelector('.page canvas')&&getComputedStyle(pages.querySelector('.page')).opacity<1)window.__rebuild.pale=true;if(document.body.textContent.includes('Seitenansicht wird aktualisiert'))window.__rebuild.empty=true};window.__rebuildTimer=setInterval(look,25)})
   await confirmRedaction(p);await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages[data-rebuilding]'))
@@ -106,9 +109,9 @@ try{
   const exportedNotes=await PDFDocument.load(readFileSync(join(out,'notes.pdf'))),annots=exportedNotes.getPage(0).node.Annots()?.asArray().map(ref=>exportedNotes.context.lookup(ref))??[]
   const texts=annots.filter(a=>a.get(PDFName.of('Subtype'))?.toString()==='/Text').map(a=>a.lookup(PDFName.of('Contents')).decodeText())
   assert.deepEqual(texts,['BLEIBT-NOTIZ'],'Only the comment outside the area is exported, as a text annotation')
-  assert.ok(!(await parsed(new Uint8Array(readFileSync(join(out,'notes.pdf')))))[0].text.includes('GEHEIM'),'Nothing of the dropped note is in the page')}
+  {const notesText=(await parsed(new Uint8Array(readFileSync(join(out,'notes.pdf')))))[0].text;assert.ok(!notesText.includes('GEHEIM'),'Nothing of the dropped note is in the page');assert.ok(!notesText.includes('ERGAENZUNG'),'The burned addition is no text')}}
  // T24.1: a frame over half a line snaps to the whole line; Alt draws freely, the dialog warns and „Zeile ganz abdecken“ fixes it as one undoable step; the export check never says „keine Probleme“ after redacting and names cut text.
- {const ibanDoc=await PDFDocument.create(),hf=await ibanDoc.embedFont(StandardFonts.Helvetica),ip=ibanDoc.addPage([600,800]),iban='DE12 5001 0517 0648 4898 90'
+ {const ibanDoc=await PDFDocument.create(),hf=await ibanDoc.embedFont(StandardFonts.Helvetica),ip=ibanDoc.addPage([600,800]),iban='DE12 5001 0517 0648 4898 90';whiteShadingFirst(ibanDoc,ip)
   ip.drawText('IBAN '+iban,{x:40,y:600,size:20,font:hf});ip.drawText('OFFEN-BLEIBT',{x:40,y:400,size:20,font:hf})
   await pdfInput(p).setInputFiles({name:'iban.pdf',mimeType:'application/pdf',buffer:Buffer.from(await ibanDoc.save())});await p.locator('.bar-file').filter({hasText:'iban.pdf'}).waitFor();await p.locator('.pages .page canvas[data-render-state="ready"]').first().waitFor()
   const sheet=p.locator('.pages .page').first();await sheet.scrollIntoViewIfNeeded();const zoom=(await sheet.boundingBox()).width/600
@@ -144,7 +147,7 @@ try{
   assert.ok(!(await p.locator('.export-check').innerText()).includes('keine Probleme'));assert.equal(await p.getByRole('button',{name:/herunterladen$/}).isDisabled(),true,'Export waits for a decision')
   await p.screenshot({path:join(out,'cut-export.png')});await p.locator('.export-dialog').getByRole('button',{name:'Abbrechen',exact:true}).click()}
  // T25.1: „Alle Treffer schwärzen“ covers whole words only; a frame snaps to whole words and number groups; an area that ends inside the IBAN is named, „Wort ganz abdecken“ fixes it in one undoable step, and the export never says „nichts angeschnitten“ and leads straight back.
- {const wordDoc=await PDFDocument.create(),wf=await wordDoc.embedFont(StandardFonts.Helvetica),wp=wordDoc.addPage([600,800])
+ {const wordDoc=await PDFDocument.create(),wf=await wordDoc.embedFont(StandardFonts.Helvetica),wp=wordDoc.addPage([600,800]);whiteShadingFirst(wordDoc,wp)
   wp.drawText('IBAN DE89 3704 0044 0532 0130 00, Sparkasse',{x:40,y:600,size:20,font:wf});wp.drawText('Vermietet an die Mieterin, Miete',{x:40,y:400,size:20,font:wf})
   await pdfInput(p).setInputFiles({name:'wort.pdf',mimeType:'application/pdf',buffer:Buffer.from(await wordDoc.save())});await p.locator('.bar-file').filter({hasText:'wort.pdf'}).waitFor();await p.locator('.pages .page canvas[data-render-state="ready"]').first().waitFor()
   const sheet=p.locator('.pages .page').first();await sheet.scrollIntoViewIfNeeded();const zoom=(await sheet.boundingBox()).width/600
