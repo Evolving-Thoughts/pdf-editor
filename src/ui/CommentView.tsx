@@ -30,6 +30,8 @@ interface Point { x: number; y: number }
 
 /** The widest note shown on hover beside the pin, in page points – the same box that decides whether a redaction drops the comment. */
 const PREVIEW_MAX_WIDTH = 200
+/** How far a press may wander, in screen pixels, and still be a click rather than a drag of the pin. */
+const CLICK_SLOP = 4
 
 /** A pin on the page; selecting it opens the note for editing. */
 export function CommentView({ comment, number, zoom, pageSize, selected, tool, store, onSelect, inMargin }: Props) {
@@ -93,6 +95,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
 
   // Closing the note puts the focus back on its pin; that focus must not open the note again.
   const returning = useRef(false)
+  const pressedAt = useRef<Point | null>(null)
   const backToPin = () => {
     returning.current = true
     pinRef.current?.focus({ preventScroll: true })
@@ -133,6 +136,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
         style={{ left: position.x * zoom, top: (pageSize.height - position.y) * zoom, width: size, height: size, '--pin-font': `${11 * zoom}px` } as CSSProperties}
         onPointerDown={(event) => {
           event.stopPropagation()
+          pressedAt.current = { x: event.clientX, y: event.clientY }
           if (movable && drag.begin(event, { x: comment.x, y: comment.y })) onSelect(comment.id)
           else onSelect(comment.id)
         }}
@@ -145,10 +149,14 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
           if (backwards) requestAnimationFrame(() => [...barRef.current?.querySelectorAll<HTMLElement>('button') ?? []].at(-1)?.focus())
         }}
         onClick={(event) => {
-          // Enter or Space on the pin (a click without a pointer) opens the note for typing.
-          if (event.detail !== 0) return
           onSelect(comment.id)
-          requestAnimationFrame(typeInNote)
+          // The drag gesture keeps a press from focusing the pin: a click puts the focus in the note, a drag on the pin,
+          // so what is typed next never reaches the tool shortcuts.
+          const pressed = pressedAt.current
+          pressedAt.current = null
+          const dragged = event.detail !== 0 && pressed !== null && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > CLICK_SLOP
+          if (dragged) pinRef.current?.focus({ preventScroll: true })
+          else requestAnimationFrame(typeInNote)
         }}
         onKeyDown={(event) => {
           if (event.key === 'Tab' && !event.shiftKey && selected && textareaRef.current) {

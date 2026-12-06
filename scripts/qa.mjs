@@ -95,6 +95,7 @@ try {
     'keyboard-place-smoke',
     'comments-touch-smoke',
     'margin-notes-smoke',
+    'comment-pin-focus-smoke',
     'touch-targets-smoke',
     'bars-layout-smoke',
     'signature-smoke',

@@ -96,6 +96,7 @@ Wie T24: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 
 ### Neue Findings (Critique T25.7)
 - [P1] Klick auf den Rand eines Pins im Kommentar-Modus öffnet nichts, der Fokus bleibt am Leistenknopf; danach getippter Text löst Einzeltasten aus (Rechteck, Unterschrift-Dialog), der Text ist weg (`qa-artifacts/t25/t257/a/pinclick.mjs`). → harden
+  - Behoben (Nachtrag im PR): Ursache war nicht der Rand – jeder Klick auf einen Pin mit Notiz öffnete zwar das Popover, aber die Zieh-Geste verhindert mit `preventDefault` den Fokus auf dem Pin, und das Textfeld bekam ihn nur bei leerer Notiz; der Fokus blieb an der Leiste. Jetzt setzt ein Klick (Mitte, Rand, Trefferfläche drumherum) den Fokus ans Ende des Kommentartexts, ein Ziehen auf den Pin. Smoke `comment-pin-focus-smoke` (1440 und 768; scheitert mit dem alten Stand). Die Absicherung der Einzeltasten selbst (Frage 1) bleibt offen.
 - [P2] Etikett „Endet mitten im Wort“/„Schneidet Text an“ an der vorgemerkten Schwärzung liegt auf der Zeile darüber; Suchfenster deckt bei 768/390 Zeilen und bei 1280 die Notiz in der Spalte ab; Hover-Vorschau bei 768 mit Panel auf dem Text. → layout
 - [P2] „Text ändern“ verschiebt die Seite beim Öffnen (+89 px Desktop, +36 Handy), nach dem Beenden steht sie 12 px höher. → layout
 - [P2] Handy-Textleiste zweizeilig (374×102) über dem Inhalt, Tipp auf B/I/U nimmt dem Feld den Fokus; `.foil-remove` im Folien-Sheet 36×36. → adapt
