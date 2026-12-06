@@ -6,7 +6,7 @@ import { contentTokens, type ContentToken } from '../../src/core/sourceText/cont
 import { decodeStream, latin1 } from '../../src/core/redaction/streams'
 import { verifyRedaction, type VerifyArea } from '../../src/core/redaction/verify'
 import { cleanFonts } from '../../src/core/redaction/fontClean'
-import { FALLBACK_REASONS, removeUnderAreas, type FallbackReason, type PagePlan } from '../../src/core/redaction/remove'
+import { FALLBACK_REASONS, removeUnderAreas, type PagePlan } from '../../src/core/redaction/remove'
 import { fixture } from './redactionVerifyFixture'
 import { compareKept, glyphsOf, pdfjsText } from './redactionRemoveGlyphs'
 
@@ -99,14 +99,6 @@ test('R7: Type3 glyphs whose position cannot be read safely send the page to the
 test('R24: a content stream over 512 KB and an unknown operator fall back per page', async () => {
   const f = await fixture('R24'), { plans } = await removeUnderAreas(f.bytes, f.areas)
   expect(plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'content-too-large' }, { kind: 'raster', pageId: '1', reason: 'unknown-operator' }])
-})
-
-describe('content that T26.3 removes falls back with a typed reason when it touches an area', () => {
-  const cases: [string, FallbackReason][] = [['R12', 'inline-image'], ['R13', 'image-filter'], ['R14', 'image-filter'], ['R15', 'filled-path-crossing'], ['R16', 'filled-path-crossing'], ['R17', 'pattern-or-shading'], ['R18', 'annotation-appearance']]
-  for (const [id, reason] of cases) test(`${id}: ${reason}`, async () => {
-    const f = await fixture(id), { plans } = await removeUnderAreas(f.bytes, f.areas)
-    expect(plans).toEqual([{ kind: 'raster', pageId: '0', reason }])
-  })
 })
 
 test('R11: the shared form and image are copied for page 1, page 2 keeps the very same objects', async () => {

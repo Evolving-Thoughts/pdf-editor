@@ -9,40 +9,45 @@ import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, type PDFContext, type
 import { contentTokens, type ContentToken } from '../sourceText/contentTokens'
 import { redactImage, unitSquare, type AreaBox } from './removeImages'
 import { RemovalFonts, type RemovalFont } from './removeFonts'
-import { boundsOf, flatten, grow, IDENTITY, map, meet, overlaps, quad, stretch, compose, translate, type Box, type Matrix, type Point } from './removeGeometry'
+import { boundsOf, grow, IDENTITY, map, meet, overlaps, pdfNumber, quad, stretch, compose, translate, type Box, type Matrix, type Point } from './removeGeometry'
+import { cutClip, cutPath, CUT_MARGIN, pointsOf, type Subpath } from './removePaths'
 import { fallback, type RemovedCounts } from './removePlan'
 import { bytesOf, CONTENT_LIMIT, decode, latin1 } from './removeStreams'
 
 /** A marked-content sequence with an MCID whose content was changed; `stream` is the form it lives in (absent: the page). */
 export interface MarkedTouch { stream?: PDFRef; mcid: number }
-export interface PageScope { areas: readonly AreaBox[]; fonts: RemovalFonts; counts: RemovedCounts; marked: MarkedTouch[] }
-export interface Walked { text: string; changed: boolean; depth: number }
+export interface PageScope {
+  areas: readonly AreaBox[]; fonts: RemovalFonts; counts: RemovedCounts; marked: MarkedTouch[]
+  /** True when an object is referenced from more than one place (a copy would leave the original reachable). */
+  shared(ref: PDFObject | undefined): boolean
+}
+/** `uses`: the XObject and Properties names the stream draws unchanged (kept in an inheriting caller's resources); `replaced`: the names it drew and replaced (dropped there unless kept). */
+export interface Walked { text: string; changed: boolean; depth: number; uses: ReadonlySet<string>; replaced: ReadonlySet<string> }
+/** The graphics state a form inherits from where it is drawn (ISO 32000, 8.10.1). */
+export type InheritedState = Omit<GState, 'ctm'>
 
 const MAX_DEPTH = 12
+const PATH_OPERATORS = new Set(['m', 'l', 'c', 'v', 'y', 'h', 're', 'W', 'W*', 'S', 's', 'f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'n'])
 const ATTRIBUTES = new Set(['ActualText', 'Alt', 'E', 'Lang'])
 const STREAM_KEYS = new Set(['Length', 'Filter', 'DecodeParms', 'DL'])
 const decodeName = (raw: string) => raw.slice(1).replace(/#([\da-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
 const nameOf = (value: PDFObject | undefined) => value instanceof PDFName ? value.decodeText() : undefined
 
-/** PDF number without exponent, rounded to a millionth. */
-export function pdfNumber(value: number): string {
-  if (!Number.isFinite(value) || Math.abs(value) > 1e9) fallback('unknown-operator', 'Eine Ausgleichszahl liegt außerhalb der Grenzen.')
-  const text = value.toFixed(6).replace(/\.?0+$/, '')
-  return text === '-0' ? '0' : text
-}
+export { pdfNumber } from './removeGeometry'
 const hex = (bytes: readonly number[]) => `<${bytes.map(b => b.toString(16).padStart(2, '0')).join('')}>`
 
 /** Resources of one stream, copied on the first change (the source is never modified). */
 export class StreamResources {
   private copy?: PDFDict
+  private readonly added = new Set<string>()
   private readonly original: PDFDict | undefined
   private readonly context: PDFContext
   constructor(original: PDFDict | undefined, context: PDFContext) { this.original = original; this.context = context }
   get source() { return this.original }
   get changed() { return !!this.copy }
-  lookup(category: string, key: string | undefined) { const group = this.original?.lookup(PDFName.of(category)); return key !== undefined && group instanceof PDFDict ? group.lookup(PDFName.of(key)) : undefined }
+  lookup(category: string, key: string | undefined) { const group = (this.copy ?? this.original)?.lookup(PDFName.of(category)); return key !== undefined && group instanceof PDFDict ? group.lookup(PDFName.of(key)) : undefined }
   /** The entry itself (a reference stays a reference). */
-  entry(category: string, key: string | undefined) { const group = this.original?.lookup(PDFName.of(category)); return key !== undefined && group instanceof PDFDict ? group.get(PDFName.of(key)) : undefined }
+  entry(category: string, key: string | undefined) { const group = (this.copy ?? this.original)?.lookup(PDFName.of(category)); return key !== undefined && group instanceof PDFDict ? group.get(PDFName.of(key)) : undefined }
   /** Adds a value under a fresh name and returns the name. */
   add(category: string, value: PDFObject): string {
     if (!this.copy) {
@@ -61,14 +66,27 @@ export class StreamResources {
     let n = 1
     while (dict.has(PDFName.of(`Rd${n}`))) n++
     dict.set(PDFName.of(`Rd${n}`), value)
+    this.added.add(`${category}/Rd${n}`)
     return `Rd${n}`
   }
   /** Drops a name from the copy (a replaced object nobody draws any more must not stay reachable). */
   drop(category: string, key: string) { const group = this.copy?.lookup(PDFName.of(category)); if (group instanceof PDFDict && group !== this.original?.lookup(PDFName.of(category))) group.delete(PDFName.of(key)) }
   result() { return this.copy ?? this.original }
+  /** A fresh dictionary whose XObject and Properties keep only the names in `uses` and those added here (no other original object stays reachable). */
+  pruned(uses: ReadonlySet<string>): PDFDict {
+    const out = this.context.obj({}), source = this.result()
+    for (const [key, value] of source?.entries() ?? []) {
+      const category = key.decodeText(), group = this.context.lookup(value)
+      if ((category !== 'XObject' && category !== 'Properties') || !(group instanceof PDFDict)) { out.set(key, value); continue }
+      const kept = this.context.obj({})
+      for (const [name, entry] of group.entries()) if (uses.has(`${category}/${name.decodeText()}`) || this.added.has(`${category}/${name.decodeText()}`)) kept.set(name, entry)
+      out.set(key, kept)
+    }
+    return out
+  }
 }
 
-interface GState { ctm: Matrix; font?: RemovalFont; size: number; Tc: number; Tw: number; Th: number; TL: number; Ts: number; Tr: number; lineWidth: number; clip?: Box; fillPattern: boolean; strokePattern: boolean }
+export interface GState { ctm: Matrix; font?: RemovalFont; size: number; Tc: number; Tw: number; Th: number; TL: number; Ts: number; Tr: number; lineWidth: number; dashed: boolean; clip?: Box; fillPattern: boolean; strokePattern: boolean }
 interface Span { touched: boolean; props?: ContentToken; mcid?: number }
 type Piece = { kind: 'bytes'; bytes: number[] } | { kind: 'number'; value: number; raw?: string }
 
@@ -91,7 +109,7 @@ function streamEntries(dict: PDFDict): Record<string, PDFObject> {
   return entries
 }
 
-export function walk(scope: PageScope, text: string, resources: StreamResources, start: Matrix, depth: number, stream?: PDFRef): Walked {
+export function walk(scope: PageScope, text: string, resources: StreamResources, start: Matrix, depth: number, stream?: PDFRef, inherited?: InheritedState): Walked {
   if (depth > MAX_DEPTH) fallback('unknown-operator', 'Formulare sind zu tief verschachtelt.')
   if (text.length > CONTENT_LIMIT) fallback('content-too-large', 'Ein Inhaltsstrom ist zu groß.')
   let tokens: ContentToken[]
@@ -99,9 +117,9 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   const { areas, counts } = scope
   const edits: { start: number; end: number; text: string }[] = []
   const stack: GState[] = [], spans: Span[] = []
-  let gs: GState = { ctm: start, size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0, Tr: 0, lineWidth: 1, fillPattern: false, strokePattern: false }
-  let tm: Matrix = IDENTITY, tlm: Matrix = IDENTITY, path: Point[][] = [], clipPending = false, compat = 0
-  let operands: ContentToken[] = [], inheritors = false
+  let gs: GState = { size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0, Tr: 0, lineWidth: 1, dashed: false, fillPattern: false, strokePattern: false, ...inherited, ctm: start }
+  let tm: Matrix = IDENTITY, tlm: Matrix = IDENTITY, subs: Subpath[] = [], pathDirty = false, clip: ContentToken | undefined, compat = 0
+  let operands: ContentToken[] = []
   const kept = new Set<string>(), replaced = new Set<string>()
   const touch = () => { for (const span of spans) span.touched = true }
   const hitsArea = (shape: readonly Point[], by = 0) => areas.some(a => overlaps(shape, by ? grow(a.box, by) : a.box))
@@ -182,25 +200,43 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   }
   const replace = (from: number, to: number, value: string) => edits.push({ start: from, end: to, text: value })
 
-  const paint = (op: string) => {
+  const paint = (op: string, token: ContentToken) => {
     const fill = ['f', 'F', 'f*', 'B', 'B*', 'b', 'b*'].includes(op), stroke = ['S', 's', 'B', 'B*', 'b', 'b*'].includes(op)
-    const points = path.flat()
+    const points = pointsOf(subs)
     if (op !== 'n' && points.length) {
       const reach = stroke ? gs.lineWidth / 2 * stretch(gs.ctm) + 0.02 : 0.02
-      for (const sub of path) {
-        const closed = fill || op === 's' || op === 'b' || op === 'b*'
-        const pts = closed && sub.length > 1 ? [...sub, sub[0]] : sub
-        if (pts.length === 1 ? hitsArea(pts, reach) : pts.some((p, k) => k > 0 && hitsArea([pts[k - 1], p], reach)))
-          fallback('filled-path-crossing', 'Eine Zeichnung berührt einen Bereich.')
-      }
       if (((fill && gs.fillPattern) || (stroke && gs.strokePattern)) && hitsArea(quad(IDENTITY, boundsOf(points)), reach))
         fallback('pattern-or-shading', 'Ein Muster liegt unter einem Bereich.')
     }
-    if (clipPending && points.length) gs.clip = meet(gs.clip, boundsOf(points))
-    clipPending = false
-    path = []
+    if (points.length) {
+      const painted = { subs, source: text, fill, stroke, closing: ['s', 'b', 'b*'].includes(op), evenOdd: op.endsWith('*'), ctm: gs.ctm, dashed: gs.dashed }, boxes = areas.map(a => grow(a.box, CUT_MARGIN))
+      const cut = op === 'n' ? undefined : cutPath(painted, boxes)
+      const clipCut = clip ? cutClip({ ...painted, evenOdd: clip.raw === 'W*' }, boxes) : undefined
+      if (cut || clipCut) {
+        const last = subs[subs.length - 1], original = text.slice(subs[0].from, last.to)
+        if (pathDirty || (clip && clip.start < last.to)) fallback('filled-path-crossing', 'Eine Zeichnung ist nicht sicher lesbar.')
+        const paintText = op === 'n' ? '' : cut ? cut.text : `${original} ${op}`
+        const clipText = clip ? `${clipCut ? clipCut.text : original} ${clipCut ? 'W' : clip.raw} n` : ''
+        replace(subs[0].from, token.end, [paintText, clipText].filter(Boolean).join('\n') || ' ')
+        counts.paths += Math.max(cut?.count ?? 0, clipCut?.count ?? 0)
+        touch()
+      }
+    }
+    if (clip && points.length) gs.clip = meet(gs.clip, boundsOf(points))
+    clip = undefined
+    subs = []
+    pathDirty = false
   }
-  const subpath = () => path[path.length - 1] ?? fallback('unknown-operator', 'Ein Pfad hat keinen Startpunkt.')
+  const current = () => subs[subs.length - 1] ?? fallback('unknown-operator', 'Ein Pfad hat keinen Startpunkt.')
+  /** The subpath a segment continues; after h a new one starts at the same point. */
+  const open = (from: number) => {
+    const sub = current()
+    if (!sub.closed) return sub
+    const next: Subpath = { start: sub.start, segs: [], closed: false, rect: false, implicit: true, from, to: from }
+    subs.push(next)
+    return next
+  }
+  const opStart = (token: ContentToken) => operands[0]?.start ?? token.start
   const at = (x: number, y: number) => map(gs.ctm, x, y)
 
   const drawForm = (key: string, object: PDFRawStream, token: ContentToken) => {
@@ -210,12 +246,16 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     const own = object.dict.lookup(PDFName.of('Resources'))
     const inner = new StreamResources(own instanceof PDFDict ? own : resources.source, object.dict.context)
     const ref = resources.entry('XObject', key)
-    const result = walk(scope, latin1(decode(object, CONTENT_LIMIT, 'content-too-large', 'unknown-operator')), inner, compose(values as unknown as Matrix, gs.ctm), depth + 1, ref instanceof PDFRef ? ref : undefined)
-    if (!own) inheritors = true
+    const { ctm, ...state } = gs
+    const result = walk(scope, latin1(decode(object, CONTENT_LIMIT, 'content-too-large', 'unknown-operator')), inner, compose(values as unknown as Matrix, ctm), depth + 1, ref instanceof PDFRef ? ref : undefined, state)
+    // A form without resources of its own uses the caller's names: those it draws unchanged stay there.
+    if (!own) { for (const use of result.uses) kept.add(use); for (const name of result.replaced) replaced.add(name) }
     if (!result.changed) { kept.add(`XObject/${key}`); return }
+    if (inner.changed && own && scope.shared(object.dict.get(PDFName.of('Resources')))) fallback('shared-object', 'Ein Formular teilt seine Ressourcen mit anderen Objekten.')
     replaced.add(`XObject/${key}`)
     const entries = streamEntries(object.dict)
-    const innerResources = inner.result()
+    // The copy always names its resources, so the caller can drop the original form.
+    const innerResources = own ? inner.result() : inner.pruned(result.uses)
     if (innerResources) entries.Resources = innerResources
     const copy = object.dict.context.register(object.dict.context.flateStream(bytesOf(result.text), entries))
     replace(token.start, token.end, `/${resources.add('XObject', copy)}`)
@@ -257,12 +297,14 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   for (const token of tokens) {
     if (token.kind !== 'operator' || token.raw === 'true' || token.raw === 'false' || token.raw === 'null') { operands.push(token); continue }
     const op = token.raw
+    if (subs.length && !PATH_OPERATORS.has(op)) pathDirty = true
     switch (op) {
       case 'q': stack.push({ ...gs }); break
       case 'Q': gs = stack.pop() ?? fallback('unknown-operator', 'Q ohne passendes q.'); break
       case 'cm': gs.ctm = compose(need(op, 6) as unknown as Matrix, gs.ctm); break
       case 'w': gs.lineWidth = Math.abs(need(op, 1)[0]); break
-      case 'J': case 'j': case 'M': case 'd': case 'ri': case 'i': case 'MP': case 'DP': case 'd0': case 'd1': break
+      case 'J': case 'j': case 'M': case 'ri': case 'i': case 'MP': case 'DP': case 'd0': case 'd1': break
+      case 'd': { const dash = operands[0]; if (dash?.kind !== 'array') fallback('unknown-operator', 'Operator d hat ungültige Werte.'); gs.dashed = (dash.items ?? []).length > 0; break }
       case 'BX': compat++; break
       case 'EX': compat = Math.max(0, compat - 1); break
       case 'gs': {
@@ -276,6 +318,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         }
         const width = Number(state.lookup(PDFName.of('LW'))?.toString())
         if (Number.isFinite(width)) gs.lineWidth = Math.abs(width)
+        const dash = state.lookup(PDFName.of('D'))
+        if (dash instanceof PDFArray) { const pattern = dash.lookup(0); gs.dashed = !(pattern instanceof PDFArray) || pattern.size() > 0 }
         const mask = state.lookup(PDFName.of('SMask')), group = mask instanceof PDFDict ? mask.lookup(PDFName.of('G')) : undefined
         if (group instanceof PDFRawStream) {
           const own = group.dict.lookup(PDFName.of('Resources'))
@@ -292,18 +336,22 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       case 'SC': case 'SCN': case 'sc': case 'scn': break
       case 'g': case 'rg': case 'k': gs.fillPattern = false; break
       case 'G': case 'RG': case 'K': gs.strokePattern = false; break
-      case 'm': { const [x, y] = need(op, 2); path.push([at(x, y)]); break }
-      case 'l': { const [x, y] = need(op, 2); subpath().push(at(x, y)); break }
+      case 'm': { const [x, y] = need(op, 2); subs.push({ start: at(x, y), segs: [], closed: false, rect: false, implicit: false, from: opStart(token), to: token.end }); break }
+      case 'l': { const [x, y] = need(op, 2), sub = open(opStart(token)); sub.segs.push({ kind: 'l', p: at(x, y) }); sub.to = token.end; break }
       case 'c': case 'v': case 'y': {
-        const sub = subpath(), v = need(op, op === 'c' ? 6 : 4), p0 = sub[sub.length - 1]
+        const v = need(op, op === 'c' ? 6 : 4), sub = open(opStart(token)), last = sub.segs[sub.segs.length - 1], p0 = last ? (last.kind === 'l' ? last.p : last.p3) : sub.start
         const [p1, p2, p3] = op === 'c' ? [at(v[0], v[1]), at(v[2], v[3]), at(v[4], v[5])] : op === 'v' ? [p0, at(v[0], v[1]), at(v[2], v[3])] : [at(v[0], v[1]), at(v[2], v[3]), at(v[2], v[3])]
-        sub.push(...flatten(p0, p1, p2, p3, 0.01).slice(1))
+        sub.segs.push({ kind: 'c', p1, p2, p3 }); sub.to = token.end
         break
       }
-      case 'h': { const sub = path[path.length - 1]; if (sub?.length) sub.push(sub[0]); break }
-      case 're': { const [x, y, w, h] = need(op, 4); path.push([at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h), at(x, y)]); break }
-      case 'W': case 'W*': clipPending = true; break
-      case 'S': case 's': case 'f': case 'F': case 'f*': case 'B': case 'B*': case 'b': case 'b*': case 'n': paint(op); break
+      case 'h': { const sub = subs[subs.length - 1]; if (sub) { sub.closed = true; sub.to = token.end } break }
+      case 're': {
+        const [x, y, w, h] = need(op, 4)
+        subs.push({ start: at(x, y), segs: [{ kind: 'l', p: at(x + w, y) }, { kind: 'l', p: at(x + w, y + h) }, { kind: 'l', p: at(x, y + h) }], closed: true, rect: true, implicit: false, from: opStart(token), to: token.end })
+        break
+      }
+      case 'W': case 'W*': clip = token; break
+      case 'S': case 's': case 'f': case 'F': case 'f*': case 'B': case 'B*': case 'b': case 'b*': case 'n': paint(op, token); break
       case 'sh': {
         const shading = resources.lookup('Shading', nameOperand())
         const dict = shading instanceof PDFRawStream ? shading.dict : shading instanceof PDFDict ? shading : fallback('unknown-operator', 'Eine Schattierung fehlt.')
@@ -387,7 +435,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     operands = []
   }
   while (spans.length) closeSpan(spans.pop()!)
-  if (!inheritors) for (const entry of replaced) if (!kept.has(entry)) { const at = entry.indexOf('/'); resources.drop(entry.slice(0, at), entry.slice(at + 1)) }
+  for (const entry of replaced) if (!kept.has(entry)) { const at = entry.indexOf('/'); resources.drop(entry.slice(0, at), entry.slice(at + 1)) }
   edits.sort((a, b) => a.start - b.start)
   let out = '', cursor = 0
   for (const edit of edits) {
@@ -396,5 +444,5 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     cursor = edit.end
   }
   out += text.slice(cursor)
-  return { text: out, changed: edits.length > 0, depth: stack.length }
+  return { text: out, changed: edits.length > 0, depth: stack.length, uses: kept, replaced }
 }

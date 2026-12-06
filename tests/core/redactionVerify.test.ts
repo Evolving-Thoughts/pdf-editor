@@ -77,6 +77,23 @@ describe('a residue deliberately left in the raster output is reported', () => {
     expect(outside.ok).toBe(true)
     expect(outside.inspected.glyphs).toBe(1)
   })
+  test('a clipping path in the area is a path finding; one around the area is none (T26.3 fix)', async () => {
+    const { f, out } = await r1(), a = f.areas[0], p = inArea(a)
+    const inside = await verifyRedaction(await withContent(out, 0, `q ${p.x - 1} ${p.y - 1} m ${p.x + 1} ${p.y + 1} l ${p.x + 1} ${p.y - 1} l h W n Q`), f.areas, f.canaries)
+    expect(inside.findings.map(x => x.kind)).toEqual(['path'])
+    const around = await verifyRedaction(await withContent(out, 0, `q ${a.x - 5} ${a.y - 5} ${a.width + 10} ${a.height + 10} re W n Q`), f.areas, f.canaries)
+    expect(around.ok).toBe(true)
+  })
+  test('a form inherits the text state where it is drawn: Tc set outside moves its glyph into the area (T26.3 fix)', async () => {
+    const { f, out } = await r1(), a = f.areas[0]
+    // Without the inherited 40 Tc the second "x" stands left of the area; with it, inside.
+    const x = a.x - 52
+    const report = await verifyRedaction(await withContent(out, 0, `BT 40 Tc ET q /Fx Do Q`, async (doc, resources) => {
+      await addHelvetica(doc, resources)
+      xobjects(doc, resources).set(PDFName.of('Fx'), doc.context.register(doc.context.flateStream(`BT /Hv 12 Tf ${x} ${a.y + 3} Td (xx) Tj ET`, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 595, 842], Resources: resources.clone() })))
+    }), f.areas, f.canaries)
+    expect(report.findings.map(x => x.kind)).toEqual(['glyph'])
+  })
   test('a glyph inside a nested form XObject and in an annotation appearance drawn outside its box', async () => {
     const { f, out } = await r1(), p = inArea(f.areas[0])
     const nested = await withContent(out, 0, 'q /Outer Do Q', async (doc, resources) => {
@@ -119,7 +136,8 @@ describe('a residue deliberately left in the raster output is reported', () => {
     const shaded = await withContent(out, 0, `q ${a.x} ${a.y} 10 10 re W n /S sh Q`, (doc, resources) => {
       resources.set(PDFName.of('Shading'), doc.context.obj({ S: { ShadingType: 2, ColorSpace: 'DeviceGray', Coords: [0, 0, 1, 0], Function: { FunctionType: 2, Domain: [0, 1], C0: [0], C1: [1], N: 1 } } }))
     })
-    expect(kinds(await verifyRedaction(shaded, f.areas, f.canaries))).toEqual(new Set(['shading']))
+    // The clip rectangle reaches into the area too: since T26.3 a clipping path is geometry the verifier reports.
+    expect(kinds(await verifyRedaction(shaded, f.areas, f.canaries))).toEqual(new Set(['shading', 'path']))
     const clippedAway = await withContent(out, 0, `q 0 0 10 10 re W n /S sh Q`, (doc, resources) => {
       resources.set(PDFName.of('Shading'), doc.context.obj({ S: { ShadingType: 2, ColorSpace: 'DeviceGray', Coords: [0, 0, 1, 0], Function: { FunctionType: 2, Domain: [0, 1], C0: [0], C1: [1], N: 1 } } }))
     })

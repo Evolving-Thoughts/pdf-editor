@@ -66,14 +66,15 @@ export function streamBytes(value: PDFObject | undefined, context: PDFDict['cont
 }
 
 /** Interprets one content stream; returns how many findings it added. */
-export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, resources: PDFDict | undefined, ctm: Matrix, where: string, depth = 0): number {
+export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, resources: PDFDict | undefined, ctm: Matrix, where: string, depth = 0, inherited?: State): number {
   const before = ctx.findings.length
   const unreadable = (message: string) => { ctx.findings.push({ kind: 'unreadable', where, message }) }
   if (depth > MAX_DEPTH) { unreadable('Formulare sind zu tief verschachtelt.'); return ctx.findings.length - before }
   let tokens: ContentToken[]
   try { tokens = contentTokens(latin1(bytes), 0, LIMITS) } catch (error) { unreadable(error instanceof Error ? error.message : 'Inhalt nicht lesbar.'); return ctx.findings.length - before }
   const areas = scope.areas, stack: State[] = []
-  let gs: State = { ctm, fillPattern: false, strokePattern: false, fillSpace: 'DeviceGray', fill: [0, 0, 0], size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0 }
+  // A form XObject is painted with the graphics state in effect where it is drawn, text state included.
+  let gs: State = { fillPattern: false, strokePattern: false, fillSpace: 'DeviceGray', fill: [0, 0, 0], size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0, ...inherited, ctm }
   let tm: Matrix = IDENTITY, tlm: Matrix = IDENTITY, path: Point[][] = [], clipPending = false, compat = 0
   const shown: string[] = [], text: string[] = [], strings: string[] = []
   stringsOf(tokens, strings)
@@ -126,12 +127,13 @@ export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Ar
     const fill = ['f', 'F', 'f*', 'B', 'B*', 'b', 'b*'].includes(op), stroke = ['S', 's', 'B', 'B*', 'b', 'b*'].includes(op)
     if (op === 's' || op === 'b' || op === 'b*') { const last = path[path.length - 1]; if (last) last.push(last[0]) }
     const points = path.flat()
-    if (points.length && op !== 'n') {
+    // A clipping path is geometry in the file even when nothing is painted with it.
+    if (points.length && (op !== 'n' || clipPending)) {
       ctx.inspected.paths++
       if (areas.length) {
         let hit = false
         for (const sub of path) {
-          const pts = fill && sub.length > 1 && (sub[0][0] !== sub[sub.length - 1][0] || sub[0][1] !== sub[sub.length - 1][1]) ? [...sub, sub[0]] : sub
+          const pts = (fill || clipPending) && sub.length > 1 && (sub[0][0] !== sub[sub.length - 1][0] || sub[0][1] !== sub[sub.length - 1][1]) ? [...sub, sub[0]] : sub
           if (pts.length === 1) { if (stroke && anyHit(pts)) hit = true; continue }
           for (let k = 0; k + 1 < pts.length && !hit; k++) if (anyHit([pts[k], pts[k + 1]])) hit = true
           if (hit) break
@@ -218,7 +220,7 @@ export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Ar
           } else if (subtype === 'Form') {
             const matrix = (numbers(object.dict, 'Matrix') ?? IDENTITY) as unknown as Matrix
             const own = object.dict.lookup(name('Resources'))
-            paintStream(ctx, scope, decodeStream(object).bytes, own instanceof PDFDict ? own : resources, multiply(matrix, gs.ctm), `${where} › /${key}`, depth + 1)
+            paintStream(ctx, scope, decodeStream(object).bytes, own instanceof PDFDict ? own : resources, multiply(matrix, gs.ctm), `${where} › /${key}`, depth + 1, gs)
           } else throw new VerifyError(`Nicht unterstütztes Objekt ${subtype ?? '?'}.`)
           break
         }

@@ -55,28 +55,73 @@ export function filtersOf(stream: PDFRawStream): string[] {
   return listOf(stream.dict.lookup(PDFName.of('Filter')), stream.dict).map(f => f instanceof PDFName ? f.decodeText() : '?')
 }
 
-/** Decodes Flate (without predictor), ASCIIHex and ASCII85; everything else falls back with `unsupported`. */
+/** Undoes a PNG (10–15) or TIFF (2, 8 bit) predictor; anything else falls back. */
+function unpredict(data: Uint8Array, param: PDFDict, unsupported: FallbackReason): Uint8Array {
+  const value = (key: string, otherwise: number) => { const v = param.lookup(PDFName.of(key)); return v instanceof PDFNumber ? v.asNumber() : otherwise }
+  const predictor = value('Predictor', 1), colors = value('Colors', 1), bpc = value('BitsPerComponent', 8), columns = value('Columns', 1)
+  if (predictor === 1) return data
+  if (![1, 2, 4, 8, 16].includes(bpc) || !Number.isInteger(colors) || colors < 1 || colors > 32 || !Number.isInteger(columns) || columns < 1) return fallback(unsupported, 'Vorhersagefilter mit ungültigen Werten')
+  const pixel = Math.max(1, Math.ceil(colors * bpc / 8)), row = Math.ceil(colors * bpc * columns / 8)
+  if (predictor === 2) {
+    if (bpc !== 8) return fallback(unsupported, 'TIFF-Vorhersage mit dieser Bittiefe')
+    const out = data.slice()
+    for (let start = 0; start + row <= out.length; start += row) for (let i = colors; i < row; i++) out[start + i] = (out[start + i] + out[start + i - colors]) & 255
+    return out
+  }
+  if (predictor < 10 || predictor > 15) return fallback(unsupported, 'Vorhersagefilter')
+  const rows = Math.floor(data.length / (row + 1)), out = new Uint8Array(rows * row)
+  for (let r = 0; r < rows; r++) {
+    const type = data[r * (row + 1)], src = r * (row + 1) + 1, at = r * row
+    for (let i = 0; i < row; i++) {
+      const raw = data[src + i], left = i >= pixel ? out[at + i - pixel] : 0, up = r ? out[at - row + i] : 0, corner = r && i >= pixel ? out[at - row + i - pixel] : 0
+      let v: number
+      if (type === 0) v = raw
+      else if (type === 1) v = raw + left
+      else if (type === 2) v = raw + up
+      else if (type === 3) v = raw + ((left + up) >> 1)
+      else if (type === 4) { const p = left + up - corner, pa = Math.abs(p - left), pb = Math.abs(p - up), pc = Math.abs(p - corner); v = raw + (pa <= pb && pa <= pc ? left : pb <= pc ? up : corner) }
+      else return fallback(unsupported, 'Unbekannte PNG-Vorhersage')
+      out[at + i] = v & 255
+    }
+  }
+  return out
+}
+
+/** The filters of a stream with their parameters, outermost first. */
+export function filterChain(stream: PDFRawStream): { name: string; param?: PDFDict }[] {
+  const params = listOf(stream.dict.lookup(PDFName.of('DecodeParms')), stream.dict)
+  return filtersOf(stream).map((name, i) => ({ name, param: params[i] instanceof PDFDict ? params[i] as PDFDict : undefined }))
+}
+
+/** Applies one general (non-image) filter: Flate with predictor, ASCIIHex, ASCII85; anything else falls back. */
+export function applyFilter(bytes: Uint8Array, name: string, param: PDFDict | undefined, limit: number, unsupported: FallbackReason): Uint8Array {
+  if (name === 'FlateDecode' || name === 'Fl') { const raw = inflate(bytes, limit); return param ? unpredict(raw, param, unsupported) : raw }
+  if (name === 'ASCIIHexDecode' || name === 'AHx') return asciiHex(bytes)
+  if (name === 'ASCII85Decode' || name === 'A85') return ascii85(bytes)
+  return fallback(unsupported, `Filter ${name}`)
+}
+
+/** Runs `step` and maps size and damage errors onto the fallback reasons. */
+export function bounded<T>(step: () => T, tooLarge: FallbackReason, unsupported: FallbackReason): T {
+  try { return step() } catch (error) {
+    if (error instanceof TooLarge) fallback(tooLarge, 'Ein Datenstrom ist zu groß.')
+    if (error instanceof Fallback) throw error
+    return fallback(unsupported, 'Ein Datenstrom ist beschädigt.')
+  }
+}
+
+/** Decodes Flate (with PNG/TIFF predictors), ASCIIHex and ASCII85; everything else falls back with `unsupported`. */
 export function decode(stream: PDFRawStream, limit: number, tooLarge: FallbackReason, unsupported: FallbackReason): Uint8Array {
   const dict = stream.dict
   if (dict.has(PDFName.of('F'))) fallback(unsupported, 'Ein Datenstrom verweist auf eine externe Datei.')
-  const params = listOf(dict.lookup(PDFName.of('DecodeParms')), dict)
-  let bytes: Uint8Array = stream.contents
-  try {
-    filtersOf(stream).forEach((name, i) => {
-      const param = params[i]
-      if (param instanceof PDFDict) { const p = param.lookup(PDFName.of('Predictor')); if (p !== undefined && !(p instanceof PDFNumber && p.asNumber() === 1)) fallback(unsupported, 'Vorhersagefilter') }
-      if (name === 'FlateDecode' || name === 'Fl') bytes = inflate(bytes, limit)
-      else if (name === 'ASCIIHexDecode' || name === 'AHx') bytes = asciiHex(bytes)
-      else if (name === 'ASCII85Decode' || name === 'A85') bytes = ascii85(bytes)
-      else fallback(unsupported, `Filter ${name}`)
-      if (bytes.length > limit) throw new TooLarge()
-    })
-  } catch (error) {
-    if (error instanceof TooLarge) fallback(tooLarge, 'Ein Datenstrom ist zu groß.')
-    if (error instanceof Fallback) throw error
-    fallback(unsupported, 'Ein Datenstrom ist beschädigt.')
-  }
-  if (bytes.length > limit) fallback(tooLarge, 'Ein Datenstrom ist zu groß.')
+  const bytes = bounded(() => {
+    let out: Uint8Array = stream.contents
+    for (const { name, param } of filterChain(stream)) {
+      out = applyFilter(out, name, param, limit, unsupported)
+      if (out.length > limit) throw new TooLarge()
+    }
+    return out
+  }, tooLarge, unsupported)
   return bytes
 }
 
