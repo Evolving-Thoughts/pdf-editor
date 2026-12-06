@@ -15,6 +15,7 @@ import { Fallback, fallback, type PagePlan, type RemovedCounts } from './removeP
 import { bytesOf } from './removeStreams'
 import { stripObjects, stripStructure } from './removeStructure'
 import { planAnnotations, scrubReferences } from './removeAnnotations'
+import { CopyBook, vanishing } from './removeShared'
 
 export { FALLBACK_REASONS, type FallbackReason, type PagePlan, type RemovedCounts } from './removePlan'
 export type { RemovalArea } from './removeGeometry'
@@ -25,14 +26,19 @@ export interface RemovalOptions {
   /** Paint each area as a filled bar on precise pages (default true). */
   paintBars?: boolean
 }
-export interface RemovalResult { bytes: Uint8Array; plans: PagePlan[] }
+export interface RemovalResult {
+  bytes: Uint8Array
+  plans: PagePlan[]
+  /** Stream data (raw, as in the file) of originals that got a redacted copy: they must not be in the finished file. */
+  vanish: Uint8Array[]
+}
 
 const toBox = (rect: { x: number; y: number; width: number; height: number }): Box => ({ x0: rect.x, y0: rect.y, x1: rect.x + rect.width, y1: rect.y + rect.height })
 
 /** Reads and rewrites one page; changes reach the page only through `apply`, after everything was understood. */
-function planPage(page: PDFPage, areas: readonly AreaBox[], fonts: RemovalFonts, paintBars: boolean, shared: PageScope['shared']) {
+function planPage(page: PDFPage, areas: readonly AreaBox[], fonts: RemovalFonts, paintBars: boolean, shared: PageScope['shared'], copies: CopyBook) {
   const counts: RemovedCounts = { glyphs: 0, images: 0, paths: 0, annotations: 0 }
-  const scope: PageScope = { areas, fonts, counts, marked: [], shared }
+  const scope: PageScope = { areas, fonts, counts, marked: [], shared, copies }
   const context = page.doc.context
   const resources = new StreamResources(page.node.Resources(), context)
   const walked = walk(scope, contentOf(page.node.lookup(PDFName.of('Contents')), context), resources, IDENTITY, 0)
@@ -102,24 +108,28 @@ export async function removeUnderAreas(bytes: Uint8Array, areas: readonly Remova
     if (!Number.isInteger(area.pageIndex) || area.pageIndex < 0 || area.pageIndex >= pages.length || ![area.x, area.y, area.width, area.height].every(Number.isFinite) || area.width <= 0 || area.height <= 0)
       throw new Error('Ein Schwärzungsbereich passt zu keiner Seite.')
   }
-  const fonts = new RemovalFonts(), plans: PagePlan[] = [], removed = new Set<PDFRef>(), shared = sharedTest(doc)
+  const fonts = new RemovalFonts(), plans: PagePlan[] = [], removed = new Set<PDFRef>(), shared = sharedTest(doc), copies = new CopyBook()
   let precise = 0
   for (const index of [...new Set(areas.map(a => a.pageIndex))].sort((a, b) => a - b)) {
     const page = pages[index], pageId = options.pageIds?.[index] ?? String(index)
     const boxes = areas.filter(a => a.pageIndex === index).map(a => ({ box: userBox(a, page.node, toBox(page.getMediaBox()), toBox(page.getCropBox()), page.getRotation().angle), fill: a.fill }))
     try {
-      const plan = planPage(page, boxes, fonts, options.paintBars ?? true, shared)
+      const plan = planPage(page, boxes, fonts, options.paintBars ?? true, shared, copies)
       for (const ref of plan.apply()) removed.add(ref)
+      copies.commit()
       plans.push({ kind: 'precise', pageId, removed: plan.counts })
       precise++
     } catch (error) {
+      copies.discard()
       plans.push({ kind: 'raster', pageId, reason: error instanceof Fallback ? error.reason : 'unknown-operator' })
     }
   }
-  if (!precise) return { bytes, plans }
+  const vanish = vanishing(doc, copies)
+  if (!precise) return { bytes, plans, vanish }
+  copies.redirect(doc)
   scrubReferences(doc, removed, stripObjects)
   // An embedded page thumbnail shows the page as it was.
   for (const page of pages) page.node.delete(PDFName.of('Thumb'))
   dropUnreachable(doc)
-  return { bytes: new Uint8Array(await doc.save({ useObjectStreams: false, updateFieldAppearances: false })), plans }
+  return { bytes: new Uint8Array(await doc.save({ useObjectStreams: false, updateFieldAppearances: false })), plans, vanish }
 }

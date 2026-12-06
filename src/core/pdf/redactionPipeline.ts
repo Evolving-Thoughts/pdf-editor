@@ -7,6 +7,7 @@ import type { DocumentPage } from '../pages'
 import { validateRedactions } from '../redactions'
 import { FontCleanError, cleanFonts, type FontCleanFailure } from '../redaction/fontClean'
 import { removeUnderAreas, type PagePlan, type RemovalArea } from '../redaction/remove'
+import { isGeneratedName } from '../redaction/canary'
 import { verifyRedaction, type VerifyFinding } from '../redaction/verify'
 import { composePages, exportPageDocument } from './pageOperations'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
@@ -25,6 +26,8 @@ export interface ComposedRedaction {
   /** Additions drawn into the pages (they reach into an area); all others stay additions. */
   burned: string[]
   areas: RemovalArea[]
+  /** Stream data that must not be in the finished file (see `RemovalResult.vanish`). */
+  vanish: Uint8Array[]
 }
 
 const PAINTED = new Set<VerifyFinding['kind']>(['glyph', 'image', 'path', 'shading', 'pattern', 'inline-image', 'annotation', 'unreadable'])
@@ -69,7 +72,7 @@ export async function composeRedaction({ original, state }: DocumentSnapshot): P
   }
   const composite = await exportPageDocument(original, state.pageSources ?? [], pages, burned, { formValues: state.formValues, secure: isSecure(state) })
   const removed = await removeUnderAreas(composite, areas, { pageIds })
-  return { composite, removed: removed.bytes, plans: removed.plans, burned: burned.map(o => o.id), areas }
+  return { composite, removed: removed.bytes, plans: removed.plans, burned: burned.map(o => o.id), areas, vanish: removed.vanish }
 }
 
 export interface RasterRow { pageIndex: number; png: Uint8Array }
@@ -79,6 +82,7 @@ export interface FinishInput {
   rasters: RasterRow[]
   areas: RemovalArea[]
   canaries: string[]
+  vanish: Uint8Array[]
 }
 export type FinishOutput =
   | { kind: 'done'; bytes: Uint8Array; findings: VerifyFinding[] }
@@ -90,7 +94,7 @@ export const compositePages = (pages: readonly DocumentPage[]): DocumentPage[] =
   pages.map((page, index) => ({ ...page, sourceId: 'original', sourceIndex: index, ocr: undefined }))
 
 /** Steps 4–6: fallback pages as images, secure composition, fonts cleaned across the file, then the verifier. */
-export async function finishRedaction({ removed, pages, rasters, areas, canaries }: FinishInput): Promise<FinishOutput> {
+export async function finishRedaction({ removed, pages, rasters, areas, canaries, vanish }: FinishInput): Promise<FinishOutput> {
   const base = compositePages(pages)
   let composed: DocumentPage[] = base, sources: { id: string; bytes: ArrayBuffer }[] = []
   if (rasters.length) {
@@ -105,30 +109,44 @@ export async function finishRedaction({ removed, pages, rasters, areas, canaries
     if (error instanceof FontCleanError) return { kind: 'fonts', failures: error.failures }
     throw error
   }
+  await refuseKept(bytes, vanish)
   const structural = await structuralText(bytes)
-  const report = await verifyRedaction(bytes, areas, { texts: canaries.filter(text => !structural.includes(text.replace(/\s+/g, '').toLocaleLowerCase('de'))) })
+  const report = await verifyRedaction(bytes, areas, { texts: canaries.filter(text => !structural.has(squeeze(text))) })
   return { kind: 'done', bytes, findings: report.findings }
 }
 
+export const KEPT_ORIGINAL = 'Ein Bild oder Formular unter einem Schwärzungsbereich wird auch an einer anderen Stelle des Dokuments gezeigt, und seine Seite lässt sich nur als Bild schwärzen. Es wurde nichts angewendet.'
+/** An original under an area must not survive through another drawing of it (a clip there may hide the redacted part). */
+async function refuseKept(bytes: Uint8Array, vanish: readonly Uint8Array[]) {
+  if (!vanish.length) return
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false })
+  const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i])
+  for (const [, object] of doc.context.enumerateIndirectObjects()) if (object instanceof PDFRawStream && vanish.some(v => same(v, object.contents))) throw new Error(KEPT_ORIGINAL)
+}
+
+const squeeze = (text: string) => text.replace(/\s+/g, '').toLocaleLowerCase('de')
 /**
  * Names and field names of the finished file, squeezed and lower case. A canary that is
- * part of one („Name“ in /Name, a field called „Name“) would only find that structure,
- * never content: content is shown text, values, metadata, and those are searched.
+ * one of them („Name“ is /Name, a field called „Name“) would only find that structure,
+ * never content: content is shown text, values, metadata, and those are searched. Only
+ * whole names count, and resource names pdf-lib makes up (`Helvetica-7098480789`) not at
+ * all: the canary check skips them, they say nothing about the document.
  */
-async function structuralText(bytes: Uint8Array): Promise<string> {
+async function structuralText(bytes: Uint8Array): Promise<Set<string>> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false }), out = new Set<string>()
+  const add = (text: string) => { if (!isGeneratedName(text)) out.add(squeeze(text)) }
   const visit = (value: PDFObject | undefined, depth = 0) => {
     if (value === undefined || depth > 32) return
-    if (value instanceof PDFName) out.add(value.decodeText())
+    if (value instanceof PDFName) add(value.decodeText())
     else if (value instanceof PDFArray) value.asArray().forEach(v => visit(v, depth + 1))
     else if (value instanceof PDFDict) for (const [key, v] of value.entries()) {
-      out.add(key.decodeText())
-      if (key.decodeText() === 'T' && (v instanceof PDFString || v instanceof PDFHexString)) out.add(v.decodeText())
+      add(key.decodeText())
+      if (key.decodeText() === 'T' && (v instanceof PDFString || v instanceof PDFHexString)) add(v.decodeText())
       visit(v, depth + 1)
     }
   }
   for (const [, object] of doc.context.enumerateIndirectObjects()) visit(object instanceof PDFRawStream ? object.dict : object)
-  return [...out].map(t => t.replace(/\s+/g, '').toLocaleLowerCase('de')).join('\n')
+  return out
 }
 
 export interface AppliedCheck {

@@ -71,7 +71,7 @@ describe('precise redaction end to end', () => {
     let raster: Uint8Array
     try {
       const image = await view.rasterize(0, state.redactions!)
-      const input: FinishInput = { removed: composed.composite, pages: state.pages!, rasters: [{ pageIndex: 0, png: image.png }], areas: composed.areas, canaries: [] }
+      const input: FinishInput = { removed: composed.composite, pages: state.pages!, rasters: [{ pageIndex: 0, png: image.png }], areas: composed.areas, canaries: [], vanish: [] }
       const out = await finishRedaction(input)
       if (out.kind !== 'done') throw new Error(out.kind)
       raster = out.bytes

@@ -16,6 +16,11 @@ export function deriveCanaries(texts: readonly string[]): string[] {
   }
   return out
 }
+/** A resource name pdf-lib makes up: a tag, a dash and up to ten random digits (`Helvetica-7098480789`, `Image-42`). */
+const GENERATED = /^[A-Za-z][\w.+]*(?:-[A-Za-z][\w.+]*)*-\d{1,10}$/
+export const isGeneratedName = (name: string) => GENERATED.test(name)
+/** Such names in content: they carry nothing of the file's text, but short canaries match their digits by chance. */
+const withoutGeneratedNames = (text: string) => text.replace(/\/([^\s\0/[\]<>(){}%]+)/g, (all, name: string) => isGeneratedName(name.replace(/#([\da-f]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))) ? '/' : all)
 const bytesToString = (bytes: Iterable<number>) => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return s }
 const utf16 = (text: string) => bytesToString([...text].flatMap(c => { const units: number[] = []; for (let i = 0; i < c.length; i++) units.push(c.charCodeAt(i) >> 8, c.charCodeAt(i) & 255); return units }))
 const utf8 = (text: string) => bytesToString(new TextEncoder().encode(text))
@@ -27,9 +32,9 @@ function binary(stream: PDFRawStream, fontFiles: Set<PDFRawStream>) {
 function walk(value: PDFObject | undefined, context: PDFDocument['context'], raw: string[], text: string[], depth = 0) {
   if (depth > 32 || value === undefined) return
   if (value instanceof PDFString || value instanceof PDFHexString) { raw.push(bytesToString(value.asBytes())); try { text.push(value.decodeText()) } catch { /* raw bytes are searched */ } }
-  else if (value instanceof PDFName) text.push(value.decodeText())
+  else if (value instanceof PDFName) { if (!isGeneratedName(value.decodeText())) text.push(value.decodeText()) }
   else if (value instanceof PDFArray) for (const item of value.asArray()) walk(item, context, raw, text, depth + 1)
-  else if (value instanceof PDFDict) for (const [key, item] of value.entries()) { text.push(key.decodeText()); walk(item, context, raw, text, depth + 1) }
+  else if (value instanceof PDFDict) for (const [key, item] of value.entries()) { if (!isGeneratedName(key.decodeText())) text.push(key.decodeText()); walk(item, context, raw, text, depth + 1) }
 }
 
 export function checkCanaries(doc: PDFDocument, file: Uint8Array, canaries: VerifyCanaries, texts: readonly StreamText[]): VerifyFinding[] {
@@ -54,7 +59,7 @@ export function checkCanaries(doc: PDFDocument, file: Uint8Array, canaries: Veri
     if (object instanceof PDFRawStream && !binary(object, fontFiles)) {
       try {
         const decoded = decodeStream(object)
-        raw.push(latin1(decoded.bytes))
+        raw.push(withoutGeneratedNames(latin1(decoded.bytes)))
       } catch (error) {
         findings.push({ kind: 'unreadable', where, message: error instanceof VerifyError ? error.message : 'Ein Datenstrom ist nicht lesbar.' })
       }
@@ -68,6 +73,6 @@ export function checkCanaries(doc: PDFDocument, file: Uint8Array, canaries: Veri
   search('Trailer', trailerRaw, trailerText)
   for (const stream of texts) search(stream.where, [stream.shown, stream.strings], [stream.text, stream.strings])
   // Leftovers outside the parsed objects (old revisions, garbage): only long patterns, short ones match compressed bytes by chance.
-  search('Datei', [latin1(file)], [], 6)
+  search('Datei', [withoutGeneratedNames(latin1(file))], [], 6)
   return findings
 }

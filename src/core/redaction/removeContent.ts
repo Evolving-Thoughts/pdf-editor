@@ -13,11 +13,14 @@ import { boundsOf, grow, IDENTITY, map, meet, overlaps, pdfNumber, quad, stretch
 import { cutClip, cutPath, CUT_MARGIN, pointsOf, type Subpath } from './removePaths'
 import { fallback, type RemovedCounts } from './removePlan'
 import { bytesOf, CONTENT_LIMIT, decode, latin1 } from './removeStreams'
+import type { CopyBook } from './removeShared'
 
 /** A marked-content sequence with an MCID whose content was changed; `stream` is the form it lives in (absent: the page). */
 export interface MarkedTouch { stream?: PDFRef; mcid: number }
 export interface PageScope {
   areas: readonly AreaBox[]; fonts: RemovalFonts; counts: RemovedCounts; marked: MarkedTouch[]
+  /** Redacted copies of drawn objects, across pages: a drawing of an original uses its latest copy. */
+  copies: CopyBook
   /** True when an object is referenced from more than one place (a copy would leave the original reachable). */
   shared(ref: PDFObject | undefined): boolean
 }
@@ -89,6 +92,14 @@ export class StreamResources {
 export interface GState { ctm: Matrix; font?: RemovalFont; size: number; Tc: number; Tw: number; Th: number; TL: number; Ts: number; Tr: number; lineWidth: number; dashed: boolean; clip?: Box; fillPattern: boolean; strokePattern: boolean }
 interface Span { touched: boolean; props?: ContentToken; mcid?: number }
 type Piece = { kind: 'bytes'; bytes: number[] } | { kind: 'number'; value: number; raw?: string }
+interface Edit { start: number; end: number; text: string }
+/**
+ * Removed glyphs at the end of a text operation: their compensation number is written
+ * only if later text of the same text object depends on the position (Teil A step 4);
+ * otherwise it would keep the width of the removed text for nothing. `dx` is the
+ * text-space shift still owed; `scale` (size × Tz) turns it into a number at `edit`.
+ */
+interface Owed { edit: Edit; prefix: string; head: Piece[]; Tc: number; scale: number; dx: number }
 
 /** The decoded content of a page or form, bounded; too much falls back. */
 export function contentOf(value: PDFObject | undefined, context: PDFContext): string {
@@ -115,7 +126,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   let tokens: ContentToken[]
   try { tokens = contentTokens(text, 0, { length: CONTENT_LIMIT, tokens: 4_000_000 }) } catch { return fallback('unknown-operator', 'Der Inhalt ist nicht lesbar.') }
   const { areas, counts } = scope
-  const edits: { start: number; end: number; text: string }[] = []
+  const edits: Edit[] = []
   const stack: GState[] = [], spans: Span[] = []
   let gs: GState = { size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0, Tr: 0, lineWidth: 1, dashed: false, fillPattern: false, strokePattern: false, ...inherited, ctm: start }
   let tm: Matrix = IDENTITY, tlm: Matrix = IDENTITY, subs: Subpath[] = [], pathDirty = false, clip: ContentToken | undefined, compat = 0
@@ -178,7 +189,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     return removedAny ? pieces : undefined
   }
   /** Writes pieces as one TJ: adjacent numbers become one; original kerning stays as written when nothing was removed next to it. */
-  const writeTJ = (pieces: Piece[]) => {
+  const writeTJ = (pieces: Piece[], Tc = gs.Tc) => {
     const parts: string[] = []
     for (let i = 0; i < pieces.length;) {
       const piece = pieces[i]
@@ -195,10 +206,30 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     }
     if (!parts.length) return ''
     // pdf.js text extraction adds Tc to a number with no text before it in the TJ; with Tc 0 every reader agrees.
-    if (!parts[0].startsWith('<') && gs.Tc !== 0) return `0 Tc [${parts[0]}] TJ ${pdfNumber(gs.Tc)} Tc${parts.length > 1 ? ` [${parts.slice(1).join(' ')}] TJ` : ''}`
+    if (!parts[0].startsWith('<') && Tc !== 0) return `0 Tc [${parts[0]}] TJ ${pdfNumber(Tc)} Tc${parts.length > 1 ? ` [${parts.slice(1).join(' ')}] TJ` : ''}`
     return `[${parts.join(' ')}] TJ`
   }
-  const replace = (from: number, to: number, value: string) => edits.push({ start: from, end: to, text: value })
+  const replace = (from: number, to: number, value: string) => { const edit = { start: from, end: to, text: value }; edits.push(edit); return edit }
+  let owed: Owed | undefined
+  /** Later text depends on the position (`needed`) or a new line, matrix or text object starts. */
+  const settle = (needed: boolean) => {
+    if (owed && needed && Math.abs(owed.dx) > 1e-9) {
+      if (owed.scale === 0) fallback('unknown-operator', 'Ein Abstand lässt sich bei Schriftgröße 0 nicht ausgleichen.')
+      owed.edit.text = (owed.prefix + writeTJ([...owed.head, { kind: 'number', value: -owed.dx * 1000 / owed.scale }], owed.Tc)).trim() || ' '
+    }
+    owed = undefined
+  }
+  /** Writes a text operation that lost glyphs; numbers after its last kept glyph wait until later text needs them. */
+  const rewrite = (from: number, to: number, prefix: string, pieces: Piece[]) => {
+    const lastKept = pieces.map(p => p.kind === 'bytes' && p.bytes.length > 0).lastIndexOf(true)
+    const head = pieces.slice(0, lastKept + 1), tail = pieces.slice(lastKept + 1) as { value: number; raw?: string }[]
+    if (lastKept >= 0) settle(true)
+    if (!tail.some(p => p.raw === undefined)) { replace(from, to, (prefix + writeTJ(pieces)).trim() || ' '); return }
+    const edit = replace(from, to, (prefix + writeTJ(head)).trim() || ' ')
+    const dx = -tail.reduce((sum, p) => sum + p.value, 0) / 1000 * gs.size * gs.Th
+    if (owed && lastKept < 0) owed.dx += dx
+    else owed = { edit, prefix, head, Tc: gs.Tc, scale: gs.size * gs.Th, dx }
+  }
 
   const paint = (op: string, token: ContentToken) => {
     const fill = ['f', 'F', 'f*', 'B', 'B*', 'b', 'b*'].includes(op), stroke = ['S', 's', 'B', 'B*', 'b', 'b*'].includes(op)
@@ -239,7 +270,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   const opStart = (token: ContentToken) => operands[0]?.start ?? token.start
   const at = (x: number, y: number) => map(gs.ctm, x, y)
 
-  const drawForm = (key: string, object: PDFRawStream, token: ContentToken) => {
+  const drawForm = (key: string, object: PDFRawStream, token: ContentToken, source: PDFRef | undefined) => {
     const matrix = object.dict.lookup(PDFName.of('Matrix'))
     const values = matrix instanceof PDFArray ? matrix.asArray().map(v => Number(object.dict.context.lookup(v)?.toString())) : [1, 0, 0, 1, 0, 0]
     if (values.length !== 6 || !values.every(Number.isFinite)) fallback('unknown-operator', 'Ein Formular hat eine ungültige Matrix.')
@@ -258,6 +289,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     const innerResources = own ? inner.result() : inner.pruned(result.uses)
     if (innerResources) entries.Resources = innerResources
     const copy = object.dict.context.register(object.dict.context.flateStream(bytesOf(result.text), entries))
+    if (source) scope.copies.record(source, copy)
     replace(token.start, token.end, `/${resources.add('XObject', copy)}`)
     touch()
   }
@@ -365,19 +397,23 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         break
       }
       case 'Do': {
-        const key = nameOperand(), object = resources.lookup('XObject', key)
+        const key = nameOperand(), entry = resources.entry('XObject', key)
+        // An object an earlier drawing redacted is drawn as that copy (the original goes from the file).
+        const source = entry instanceof PDFRef ? scope.copies.latest(entry) ?? entry : undefined
+        const found = resources.lookup('XObject', key), object = source && found instanceof PDFRawStream ? found.dict.context.lookup(source) : found
         if (!(object instanceof PDFRawStream) || key === undefined) return fallback('unknown-operator', 'Ein gezeichnetes Objekt fehlt.')
         const subtype = nameOf(object.dict.lookup(PDFName.of('Subtype')))
         if (subtype === 'Image') {
           const copy = redactImage(object, gs.ctm, areas)
+          if (copy && source) scope.copies.record(source, copy)
           if (copy) { replace(operands[0].start, operands[0].end, `/${resources.add('XObject', copy)}`); counts.images++; touch(); replaced.add(`XObject/${key}`) } else kept.add(`XObject/${key}`)
-        } else if (subtype === 'Form') drawForm(key, object, operands[0])
+        } else if (subtype === 'Form') drawForm(key, object, operands[0], source)
         else fallback('unknown-operator', `Nicht unterstütztes Objekt ${subtype ?? '?'}.`)
         break
       }
       case 'BI': if (hitsArea(unitSquare(gs.ctm))) fallback('inline-image', 'Ein eingebettetes Bild liegt unter einem Bereich.'); break
-      case 'BT': tm = tlm = IDENTITY; break
-      case 'ET': break
+      case 'BT': settle(false); tm = tlm = IDENTITY; break
+      case 'ET': settle(false); break
       case 'Tc': gs.Tc = need(op, 1)[0]; break
       case 'Tw': gs.Tw = need(op, 1)[0]; break
       case 'Tz': gs.Th = need(op, 1)[0] / 100; break
@@ -390,9 +426,9 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         gs.size = need(op, 1)[0]; gs.font = scope.fonts.get(dict)
         break
       }
-      case 'Td': case 'TD': { const [x, y] = need(op, 2); if (op === 'TD') gs.TL = -y; tm = tlm = compose(translate(x, y), tlm); break }
-      case 'Tm': tm = tlm = need(op, 6) as unknown as Matrix; break
-      case 'T*': tm = tlm = compose(translate(0, -gs.TL), tlm); break
+      case 'Td': case 'TD': { settle(false); const [x, y] = need(op, 2); if (op === 'TD') gs.TL = -y; tm = tlm = compose(translate(x, y), tlm); break }
+      case 'Tm': settle(false); tm = tlm = need(op, 6) as unknown as Matrix; break
+      case 'T*': settle(false); tm = tlm = compose(translate(0, -gs.TL), tlm); break
       case 'Tj': case "'": case '"': {
         let prefix = ''
         if (op === '"') {
@@ -400,11 +436,12 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
           if (operands.length < 3 || !Number.isFinite(aw) || !Number.isFinite(ac)) fallback('unknown-operator', 'Operator " hat ungültige Werte.')
           gs.Tw = aw; gs.Tc = ac; prefix = `${operands[operands.length - 3].raw} Tw ${operands[operands.length - 2].raw} Tc T* ` }
         else if (op === "'") prefix = 'T* '
-        if (op !== 'Tj') tm = tlm = compose(translate(0, -gs.TL), tlm)
+        if (op !== 'Tj') { settle(false); tm = tlm = compose(translate(0, -gs.TL), tlm) }
         const str = operands[operands.length - 1]
         if (str?.kind !== 'string' || !str.bytes) return fallback('unknown-operator', `Operator ${op} ohne Text.`)
         const pieces = show(str.bytes)
-        if (pieces) { replace(operands[operands.length - (op === '"' ? 3 : 1)].start, token.end, (prefix + writeTJ(pieces)).trim() || ' '); touch() }
+        if (pieces) { rewrite(operands[operands.length - (op === '"' ? 3 : 1)].start, token.end, prefix, pieces); touch() }
+        else if (str.bytes.length) settle(true)
         break
       }
       case 'TJ': {
@@ -421,10 +458,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
             tm = compose(translate(-Number(item.raw) / 1000 * gs.size * gs.Th, 0), tm)
           } else return fallback('unknown-operator', 'TJ enthält einen ungültigen Eintrag.')
         }
-        if (removed) {
-          replace(array.start, token.end, writeTJ(pieces) || ' ')
-          touch()
-        }
+        if (removed) { rewrite(array.start, token.end, '', pieces); touch() }
+        else if (pieces.some(p => p.kind === 'bytes' && p.bytes.length)) settle(true)
         break
       }
       case 'BMC': spans.push({ touched: false }); break
@@ -434,6 +469,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     }
     operands = []
   }
+  settle(false)
   while (spans.length) closeSpan(spans.pop()!)
   for (const entry of replaced) if (!kept.has(entry)) { const at = entry.indexOf('/'); resources.drop(entry.slice(0, at), entry.slice(at + 1)) }
   edits.sort((a, b) => a.start - b.start)

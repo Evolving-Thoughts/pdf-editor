@@ -1,7 +1,7 @@
 // T26.2: precise removal of text under redaction areas, checked by the independent verifier (T26.1).
 // After removal the fonts are cleaned (T26.2b); then the verifier must find nothing at all.
 import { describe, expect, test } from 'vitest'
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, StandardFonts } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib'
 import { contentTokens, type ContentToken } from '../../src/core/sourceText/contentTokens'
 import { decodeStream, latin1 } from '../../src/core/redaction/streams'
 import { verifyRedaction, type VerifyArea } from '../../src/core/redaction/verify'
@@ -30,6 +30,8 @@ const KEPT: Record<string, Record<number, string[]>> = {
   R22: { 0: ['Kennung', 'Code'] },
   R23: { 0: [] }, R29: { 0: [] }, R30: { 0: [] },
 }
+/** Pages without an area that draw the same redacted form as another page (T26.4b): they lose the same glyphs. */
+const MIRRORS: Record<string, Record<number, string>> = { R11: { 1: '0' } }
 /** R1–R6, R9–R11, R19 are this ticket; R22, R23, R29, R30 show the same removal for TrueType, CFF, Type1 and Type3 text. */
 const PRECISE = Object.keys(KEPT)
 
@@ -48,7 +50,7 @@ describe('kept glyphs stay on their place (0.01 pt), removed ones are counted', 
     const f = await fixture(id), { bytes, plans } = await removeUnderAreas(f.bytes, f.areas)
     for (let page = 0; page < await pageCount(f.bytes); page++) {
       const removed = compareKept(await glyphsOf(f.bytes, page), await glyphsOf(bytes, page))
-      const plan = plans.find(p => p.pageId === String(page))
+      const plan = plans.find(p => p.pageId === String(page)) ?? plans.find(p => p.pageId === MIRRORS[id]?.[page])
       expect(removed.length, `Seite ${page + 1}`).toBe(plan?.kind === 'precise' ? plan.removed.glyphs : 0)
       if (plan) expect(removed.length).toBeGreaterThan(0)
     }
@@ -101,21 +103,20 @@ test('R24: a content stream over 512 KB and an unknown operator fall back per pa
   expect(plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'content-too-large' }, { kind: 'raster', pageId: '1', reason: 'unknown-operator' }])
 })
 
-test('R11: the shared form and image are copied for page 1, page 2 keeps the very same objects', async () => {
-  const f = await fixture('R11'), { bytes, plans } = await removeUnderAreas(f.bytes, f.areas)
+// T26.4b: page 2 draws the very copy of page 1 (a clip there could hide the redacted part, the original would stay in the file).
+test('R11: the shared form and image are redacted once; page 2 draws the same copies, the originals are gone', async () => {
+  const f = await fixture('R11'), { bytes, plans, vanish } = await removeUnderAreas(f.bytes, f.areas)
   expect(plans[0]).toMatchObject({ kind: 'precise', removed: { images: 1 } })
   const [a, b] = await Promise.all([f.bytes, bytes].map(x => PDFDocument.load(x, { updateMetadata: false })))
-  const head = (doc: PDFDocument, page: number) => doc.getPage(page).node.Resources()!.lookup(PDFName.of('XObject'), PDFDict).get(PDFName.of('Head')) as PDFRef
-  const raw = (doc: PDFDocument, ref: PDFRef) => (doc.context.lookup(ref) as PDFRawStream).contents
-  const content = (doc: PDFDocument, page: number) => (doc.context.lookup(doc.getPage(page).node.get(PDFName.of('Contents'))) as PDFRawStream).contents
-  expect(head(b, 1)).toEqual(head(a, 1))
-  expect(raw(b, head(b, 1))).toEqual(raw(a, head(a, 1)))
-  expect(content(b, 1)).toEqual(content(a, 1))
-  const logo = (doc: PDFDocument) => ((doc.context.lookup(head(doc, 1)) as PDFRawStream).dict.lookup(PDFName.of('Resources'), PDFDict).lookup(PDFName.of('XObject'), PDFDict).lookup(PDFName.of('Logo')) as PDFRawStream).contents
-  expect(logo(b)).toEqual(logo(a))
-  // Page 1 draws a copy: the original form is still there for page 2 only.
-  const used = (await operators(bytes, 0)).filter(o => o.op === 'Do').map(o => o.operands[0].raw)
-  expect(used).not.toContain('/Head')
+  const xobject = (doc: PDFDocument, page: number) => doc.getPage(page).node.Resources()!.lookup(PDFName.of('XObject'), PDFDict)
+  const head = a.context.lookup(xobject(a, 1).get(PDFName.of('Head'))) as PDFRawStream
+  const logo = (head.dict.lookup(PDFName.of('Resources'), PDFDict).lookup(PDFName.of('XObject'), PDFDict).lookup(PDFName.of('Logo')) as PDFRawStream).contents
+  expect(vanish).toEqual(expect.arrayContaining([head.contents, logo]))
+  const streams = b.context.enumerateIndirectObjects().flatMap(([, o]) => o instanceof PDFRawStream ? [o.contents] : [])
+  expect(streams).not.toContainEqual(head.contents)
+  expect(streams).not.toContainEqual(logo)
+  const first = (await operators(bytes, 0)).filter(o => o.op === 'Do').map(o => o.operands[0].raw.slice(1))
+  expect(xobject(b, 1).get(PDFName.of('Head'))).toEqual(xobject(b, 0).get(PDFName.of(first[0])))
 })
 
 test('R19: ActualText and Alt of removed content are deleted in the content and the structure tree, tags stay', async () => {
@@ -159,7 +160,7 @@ test("' and \" are rewritten without the removed text; spacing and lines stay ex
   expect(words(await pdfjsText(out, 0))).toMatch(/Erste Zeile.*Zweite.*Zeile.*Dritte.*Ende.*Vierte/)
 })
 
-test('a form drawn twice on one page: only the drawing in the area gets a copy', async () => {
+test('a form drawn twice on one page: both drawings show the copy', async () => {
   let areas: VerifyArea[] = []
   const bytes = await helvetica(w => {
     areas = [box(72 + w('Stempel '), 710, w('Geheim'))]
@@ -171,10 +172,12 @@ test('a form drawn twice on one page: only the drawing in the area gets a copy',
   const { bytes: out } = await removeUnderAreas(bytes, areas)
   expect((await verifyRedaction(await cleaned(out), areas, { texts: [] })).findings).toEqual([])
   const removed = compareKept(await glyphsOf(bytes, 0), await glyphsOf(out, 0))
-  expect(removed.map(g => g.y)).toEqual(Array(7).fill(710)) // " Geheim" of the first drawing only
-  const drawn = (await operators(out, 0)).filter(o => o.op === 'Do').map(o => o.operands[0].raw)
-  expect(drawn[0]).not.toBe('/Fm')
-  expect(drawn[1]).toBe('/Fm')
+  // T26.4b: the second drawing shows the same copy, so the original form does not stay in the file.
+  expect(removed.map(g => g.y)).toEqual([...Array(7).fill(710), ...Array(7).fill(510)])
+  const drawn = (await operators(out, 0)).filter(o => o.op === 'Do').map(o => o.operands[0].raw.slice(1))
+  const doc = await PDFDocument.load(out), xobjects = doc.getPage(0).node.Resources()!.lookup(PDFName.of('XObject'), PDFDict)
+  expect(drawn[0]).not.toBe('Fm')
+  expect(xobjects.get(PDFName.of(drawn[1]))).toEqual(xobjects.get(PDFName.of(drawn[0])))
 })
 
 test('removing glyphs of clipping text (Tr 7) would change the clip outside the area: fallback', async () => {

@@ -83,6 +83,17 @@ export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Ar
   const finding = (kind: 'path' | 'shading' | 'pattern' | 'inline-image') => ctx.findings.push({ kind, pageIndex: scope.pageIndex, where })
   const anyHit = (shape: readonly Point[]) => areas.some(a => hits(shape, a.box))
   const operands: ContentToken[] = []
+  // TJ numbers over an area wait here until a later glyph of the same text object shows they place something.
+  let owed = 0
+  const settle = (placed: boolean) => { if (!placed) for (let k = 0; k < owed; k++) ctx.findings.push({ kind: 'width-residue', pageIndex: scope.pageIndex, where }); owed = 0 }
+  const shift = (value: number) => {
+    const dx = -value / 1000 * gs.size * gs.Th, font = gs.font
+    if (areas.length && font && Math.abs(dx) > 1e-9) {
+      const yd = Math.min(font.descent, font.ascent) * gs.size + gs.Ts, ya = Math.max(font.descent, font.ascent) * gs.size + gs.Ts, m = multiply(tm, gs.ctm)
+      if (anyHit([apply(m, Math.min(0, dx), yd), apply(m, Math.max(0, dx), yd), apply(m, Math.max(0, dx), ya), apply(m, Math.min(0, dx), ya)])) owed++
+    }
+    tm = multiply([1, 0, 0, 1, dx, 0], tm)
+  }
 
   const show = (bytes: Uint8Array): boolean => {
     const font = gs.font
@@ -93,6 +104,7 @@ export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Ar
     let used = ctx.usage.get(font.dict)
     if (!used) ctx.usage.set(font.dict, used = new Set())
     shown.push(latin1(bytes))
+    if (codes.length) settle(true)
     for (const { code, length } of codes) {
       used.add(code)
       const advance = font.width(code) * gs.size, tx = (advance + gs.Tc + (length === 1 && code === 32 ? gs.Tw : 0)) * gs.Th
@@ -158,7 +170,8 @@ export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Ar
         case 'q': stack.push({ ...gs }); break
         case 'Q': gs = stack.pop() ?? gs; break
         case 'cm': gs.ctm = multiply(need(6) as unknown as Matrix, gs.ctm); break
-        case 'w': case 'J': case 'j': case 'M': case 'd': case 'ri': case 'i': case 'Tr': case 'd0': case 'd1': case 'BMC': case 'BDC': case 'EMC': case 'MP': case 'DP': case 'ET': break
+        case 'w': case 'J': case 'j': case 'M': case 'd': case 'ri': case 'i': case 'Tr': case 'd0': case 'd1': case 'BMC': case 'BDC': case 'EMC': case 'MP': case 'DP': break
+        case 'ET': settle(false); break
         case 'BX': compat++; break
         case 'EX': compat = Math.max(0, compat - 1); break
         case 'gs': {
@@ -229,7 +242,7 @@ export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Ar
           if (areas.length && imageHits(gs.ctm, areas).length) finding('inline-image')
           break
         }
-        case 'BT': tm = tlm = IDENTITY; break
+        case 'BT': settle(false); tm = tlm = IDENTITY; break
         case 'Tc': gs.Tc = need(1)[0]; break
         case 'Tw': gs.Tw = need(1)[0]; break
         case 'Tz': gs.Th = need(1)[0] / 100; break
@@ -241,9 +254,9 @@ export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Ar
           gs.font = ctx.fonts.get(dict); gs.size = need(1)[0]
           break
         }
-        case 'Td': case 'TD': { const [x, y] = need(2); if (op === 'TD') gs.TL = -y; tm = tlm = multiply([1, 0, 0, 1, x, y], tlm); break }
-        case 'Tm': tm = tlm = need(6) as unknown as Matrix; break
-        case 'T*': tm = tlm = multiply([1, 0, 0, 1, 0, -gs.TL], tlm); break
+        case 'Td': case 'TD': { settle(false); const [x, y] = need(2); if (op === 'TD') gs.TL = -y; tm = tlm = multiply([1, 0, 0, 1, x, y], tlm); break }
+        case 'Tm': settle(false); tm = tlm = need(6) as unknown as Matrix; break
+        case 'T*': settle(false); tm = tlm = multiply([1, 0, 0, 1, 0, -gs.TL], tlm); break
         case 'Tj': case "'": case '"': {
           if (op === '"') {
             // aw ac string ": the two numbers come before the string operand.
@@ -251,7 +264,7 @@ export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Ar
             if (n.length < 3 || !Number.isFinite(aw) || !Number.isFinite(ac)) throw new VerifyError('Operator " hat ungültige Werte.')
             gs.Tw = aw; gs.Tc = ac
           }
-          if (op !== 'Tj') tm = tlm = multiply([1, 0, 0, 1, 0, -gs.TL], tlm)
+          if (op !== 'Tj') { settle(false); tm = tlm = multiply([1, 0, 0, 1, 0, -gs.TL], tlm) }
           const str = operands[operands.length - 1]
           if (str?.kind !== 'string' || !str.bytes) throw new VerifyError(`Operator ${op} ohne Text.`)
           if (!show(str.bytes)) return ctx.findings.length - before
@@ -262,7 +275,7 @@ export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Ar
           if (array?.kind !== 'array' || !array.items) throw new VerifyError('TJ ohne Feld.')
           for (const item of array.items) {
             if (item.kind === 'string' && item.bytes) { if (!show(item.bytes)) return ctx.findings.length - before }
-            else if (item.kind === 'number') tm = multiply([1, 0, 0, 1, -Number(item.raw) / 1000 * gs.size * gs.Th, 0], tm)
+            else if (item.kind === 'number') shift(Number(item.raw))
             else throw new VerifyError('TJ enthält einen ungültigen Eintrag.')
           }
           break
@@ -276,6 +289,7 @@ export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Ar
     }
     operands.length = 0
   }
+  settle(false)
   ctx.texts.push({ where, shown: shown.join(''), text: text.join(''), strings: strings.join('\u0001') })
   return ctx.findings.length - before
 }

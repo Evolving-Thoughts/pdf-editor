@@ -1,4 +1,5 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, type PDFObject, PDFRawStream, PDFString, decodePDFRawStream } from 'pdf-lib'
+import { inlineImage, type ContentToken } from '../sourceText/contentTokens'
 
 const name = PDFName.of
 const unsafe = () => new Error('Dieses PDF enthält Bestandteile, die für einen sicheren Schwärzungs-Export nicht unterstützt werden. Es wurde nichts angewendet.')
@@ -8,8 +9,14 @@ const categories: Record<string, [string, number]> = {
 }
 const operators = new Set('b B b* B* BDC BMC BT BX c cm CS cs d d0 d1 Do DP EMC ET EX f F f* G g gs h i j J K k l m M MP n q Q re RG rg ri s S SC SCN sc scn sh T* Tc Td TD Tf Tj TJ TL Tm Tr Ts Tw Tz v w W W* y \' "'.split(' '))
 type Uses = Map<string, Set<string>>
-/** Tokenize operators, never names inside strings, comments or composite operands. Inline images fail closed. */
-function resourceUses(text: string): Uses {
+/** Names an inline image's colour space may use without a resource. */
+const INLINE_SPACES = new Set(['G', 'RGB', 'CMYK', 'I', 'DeviceGray', 'DeviceRGB', 'DeviceCMYK', 'Indexed'])
+/**
+ * Tokenize operators, never names inside strings, comments or composite operands. Inline
+ * images are skipped with the content lexer's end detection (both read the same data);
+ * a colour space they name counts as used.
+ */
+export function resourceUses(text: string): Uses {
   if (text.length > 64_000_000) throw unsafe()
   const uses: Uses = new Map(), operands: (string | null)[] = []
   let i = 0
@@ -55,6 +62,15 @@ function resourceUses(text: string): Uses {
     if (i === start) throw unsafe()
     const token = text.slice(start, i)
     if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(token) || ['true', 'false', 'null'].includes(token)) { operands.push(null); continue }
+    if (token === 'BI') {
+      let image: ReturnType<typeof inlineImage>
+      try { image = inlineImage(text, i) } catch { throw unsafe() }
+      const dict = image.dict, names: string[] = []
+      const collect = (t: ContentToken | undefined) => { if (t?.kind === 'name') names.push(t.raw.slice(1)); else t?.items?.forEach(collect) }
+      for (let k = 0; k + 1 < dict.length; k += 2) if (dict[k].raw === '/CS' || dict[k].raw === '/ColorSpace') collect(dict[k + 1])
+      for (const key of names.filter(n => !INLINE_SPACES.has(n))) { const set = uses.get('ColorSpace') ?? new Set<string>(); set.add(key); uses.set('ColorSpace', set) }
+      i = image.end; operands.length = 0; continue
+    }
     if (!operators.has(token)) throw unsafe()
     const reference = categories[token]
     if (reference) {

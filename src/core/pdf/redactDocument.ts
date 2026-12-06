@@ -90,7 +90,7 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
         replacements.push(...image.replacements.map(at => ({ index, at })))
       }
       onStep?.('checking')
-      const finished = await env.finish({ removed: composed.removed, pages, rasters, areas: composed.areas, canaries })
+      const finished = await env.finish({ removed: composed.removed, pages, rasters, areas: composed.areas, canaries, vanish: composed.vanish })
       if (finished.kind === 'fonts') throw new Error(fontFailureMessage(finished.failures))
       const failing = new Set<number>()
       let anywhere = false

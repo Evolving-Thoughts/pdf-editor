@@ -12,6 +12,8 @@ export type VerifyFinding =
   | { kind: 'glyph'; pageIndex: number; where: string; font: string; code: number }
   | { kind: 'image'; pageIndex: number; where: string; reason: 'pixels' | 'mask' | 'undecodable'; pixels?: number; detail?: string }
   | { kind: 'path'; pageIndex: number; where: string }
+  /** A TJ number over an area that places nothing after it: it would keep the width of removed text. */
+  | { kind: 'width-residue'; pageIndex: number; where: string }
   | { kind: 'shading'; pageIndex: number; where: string }
   | { kind: 'pattern'; pageIndex: number; where: string }
   | { kind: 'inline-image'; pageIndex: number; where: string }

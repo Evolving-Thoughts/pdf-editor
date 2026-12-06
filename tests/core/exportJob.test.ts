@@ -197,7 +197,7 @@ test('the redaction steps run as worker jobs; their bytes are handed over and a 
   const composed = messages.at(-1)
   if (composed?.type !== 'done' || !('composite' in composed.result)) throw new Error('Kein Ergebnis')
   expect(transfers.at(-1)).toHaveLength(2)
-  await executeJob({ jobId: 'f', kind: 'redact-finish', input: { removed: composed.result.removed, pages, rasters: [], areas: composed.result.areas, canaries: [] } }, (message, transfer) => { messages.push(message); transfers.push(transfer) })
+  await executeJob({ jobId: 'f', kind: 'redact-finish', input: { removed: composed.result.removed, pages, rasters: [], areas: composed.result.areas, canaries: [], vanish: composed.result.vanish } }, (message, transfer) => { messages.push(message); transfers.push(transfer) })
   const finished = messages.at(-1)
   expect(finished?.type === 'done' && 'kind' in finished.result && finished.result.kind).toBe('done')
   expect(transfers.at(-1)).toHaveLength(1)

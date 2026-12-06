@@ -59,9 +59,12 @@ test('used nested forms stay vector-based but their unused resources are removed
  const out=await secureOutput(doc),streams=decodedStreams(out)
  expect(streams).not.toContain('SECRET-NESTED');expect(streams).toContain('/Used Do');expect(streams).toContain('0 0 10 10 re f')
 })
-test('inline image resource syntax fails closed rather than publishing an unverified export',async()=>{
+// T26.4b: inline images are read like the content lexer reads them; a colour space they name must exist.
+test('an inline image is kept by the secure composition, one naming a missing colour space fails closed',async()=>{
  const {PDFName}=await import('pdf-lib'),doc=await PDFDocument.create();doc.addPage([400,600]);const b=doc.addPage([400,600])
  b.node.set(PDFName.of('Contents'),doc.context.register(doc.context.flateStream('BI /W 1 /H 1 /BPC 8 /CS /RGB ID abc EI')))
+ expect(decodedStreams(await secureOutput(doc))).toContain('ID abc EI')
+ b.node.set(PDFName.of('Contents'),doc.context.register(doc.context.flateStream('BI /W 1 /H 1 /BPC 8 /CS /Missing ID abc EI')))
  await expect(secureOutput(doc)).rejects.toThrow('nicht unterstützt')
 })
 
