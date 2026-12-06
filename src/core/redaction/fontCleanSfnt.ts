@@ -190,7 +190,27 @@ export function simpleGlyphIds(cmaps: readonly CmapTable[], names: readonly (str
 }
 export function glyphCount(sfnt: Sfnt) { const maxp = sfnt.tables.get('maxp'); if (!maxp || maxp.length < 6) return broken('Schrift ohne maxp.'); return view(maxp).getUint16(4) }
 
-/** Empties every glyph that `used` does not reach (glyph 0 stays), drops its cmap entries and post name, and keeps only `SFNT_TABLES`. */
+/** Advance and side bearing of every emptied glyph become 0 (hmtx is rewritten, hhea follows). */
+function zeroAdvances(sfnt: Sfnt, tables: Map<string, Uint8Array>, kept: ReadonlySet<number>) {
+  const hhea = sfnt.tables.get('hhea'), hmtx = sfnt.tables.get('hmtx')!, count = glyphCount(sfnt)
+  if (!hhea || hhea.length < 36) return broken('Schrift ohne gültige hhea-Tabelle.')
+  const long = view(hhea).getUint16(34), h = view(hmtx)
+  if (!long || hmtx.length < 4 * long + 2 * Math.max(0, count - long)) broken('Die hmtx-Tabelle der Schrift ist zu kurz.')
+  const advance: number[] = [], bearing: number[] = []
+  for (let g = 0; g < count; g++) {
+    const keep = kept.has(g)
+    advance.push(keep ? h.getUint16(4 * Math.min(g, long - 1)) : 0)
+    bearing.push(keep ? (g < long ? h.getUint16(4 * g + 2) : h.getUint16(4 * long + 2 * (g - long))) : 0)
+  }
+  let n = count
+  while (n > 1 && advance[n - 1] === advance[n - 2]) n--
+  tables.set('hmtx', Uint8Array.from([...advance.slice(0, n).flatMap((a, g) => [...u16(a), ...u16(bearing[g])]), ...bearing.slice(n).flatMap(u16)]))
+  const head = Uint8Array.from(hhea)
+  view(head).setUint16(10, advance.reduce((a, b) => Math.max(a, b), 0)); view(head).setUint16(34, n)
+  tables.set('hhea', head)
+}
+
+/** Empties every glyph that `used` does not reach (glyph 0 stays), drops its cmap entries, post name and advance, and keeps only `SFNT_TABLES`. */
 export function cleanSfntProgram(bytes: Uint8Array, used: ReadonlySet<number>, shown?: ReadonlySet<number>): CleanedProgram {
   const sfnt = readSfnt(bytes), tables = new Map<string, Uint8Array>()
   if (sfnt.tables.has('CFF2')) unsupported('OpenType-Schriften mit CFF2 werden nicht unterstützt.')
@@ -227,5 +247,6 @@ export function cleanSfntProgram(bytes: Uint8Array, used: ReadonlySet<number>, s
   if (sfnt.tables.has('cmap')) tables.set('cmap', writeCmap(cmaps.map(t => ({ ...t, map: new Map([...t.map].filter(([, g]) => kept.has(g))) }))))
   const post = readPost(sfnt)
   if (post) tables.set('post', writePost(sfnt.tables.get('post')!, post, kept))
+  if (sfnt.tables.has('hmtx')) zeroAdvances(sfnt, tables, kept)
   return { bytes: writeSfnt(sfnt.version, tables), kept, emptied }
 }

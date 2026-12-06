@@ -62,13 +62,16 @@ const globalSubr = () => Uint8Array.from([...t2num(-400), ...t2num(0), 5, 11])
 
 /**
  * A CFF font program. `cid` makes it CID-keyed (ROS, FDArray, FDSelect;
- * CID = glyph index), as FontFile3/CIDFontType0C expects.
+ * CID = glyph index + `cidBase`), as FontFile3/CIDFontType0C expects. `names`
+ * gives glyphs their own names (custom strings), `orphans` adds strings nothing uses.
  */
-export function minimalCff({ cid = false, name = 'MinimalCFF', seac = false, encoding = false } = {}) {
+export function minimalCff({ cid = false, name = 'MinimalCFF', seac = false, encoding = false, cidBase = 0, names = {}, orphans = [] } = {}) {
   const glyphs = glyphsOf(seac)
-  const strings = cid ? [ascii('Adobe'), ascii('Identity'), ascii(name)] : []
+  const custom = cid ? [] : glyphs.map(g => names[g.name]).filter(Boolean)
+  const strings = [...(cid ? [ascii('Adobe'), ascii('Identity'), ascii(name)] : custom.map(ascii)), ...orphans.map(ascii)]
+  const sidOf = g => names[g.name] ? 391 + custom.indexOf(names[g.name]) : g.sid
   const charstrings = cffIndex(glyphs.map(charstring))
-  const charset = Uint8Array.from([0, ...glyphs.slice(1).flatMap((g, i) => cid ? [0, i + 1] : [g.sid >> 8, g.sid & 255])])
+  const charset = Uint8Array.from([0, ...glyphs.slice(1).flatMap((g, i) => { const v = cid ? cidBase + i + 1 : sidOf(g); return [v >> 8, v & 255] })])
   const subrs = cffIndex([localSubr()])
   const header = Uint8Array.of(1, 0, 4, 4)
   const nameIndex = cffIndex([ascii(name)])

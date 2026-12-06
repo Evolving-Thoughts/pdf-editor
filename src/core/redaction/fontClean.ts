@@ -4,11 +4,12 @@
  * it needs no areas. Rule: a font keeps only characters the file shows. Every
  * other glyph loses its outline (TrueType glyf/loca, CFF charstring, Type1
  * CharStrings entry, Type3 CharProc), its name and code inside the program, and
- * its entries in ToUnicode, CharSet, CIDSet and Differences. Widths stay.
+ * its entries in ToUnicode, CharSet, CIDSet, Differences and CIDToGIDMap, and its
+ * width (/Widths → MissingWidth or 0, /W and /W2 entries, hmtx advance → 0).
  * A font that cannot be cleaned fails the whole run (`FontCleanError`, no partial
  * result). Framework- and DOM-free, runs in the export worker.
  */
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFString, type PDFObject } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRawStream, PDFString, type PDFContext, type PDFObject } from 'pdf-lib'
 import { readCMap, writeToUnicode, type CleanerCMap } from './fontCleanCMap'
 import { cffBuiltinGlyph, cffGlyphOf, cleanCffProgram, readCff, type Cff } from './fontCleanCff'
 import { cleanSfntProgram, glyphCount, postNames, readCmap, readSfnt, simpleGlyphIds } from './fontCleanSfnt'
@@ -49,6 +50,9 @@ class Plan {
   encodings = new Map<PDFDict, Set<number>>()
   charSets = new Map<PDFDict, Set<string>>()
   cidSets = new Map<PDFDict, Set<number>>()
+  /** Simple fonts with /Widths → shown codes; CID fonts → shown CIDs (for /W, /W2 and a CIDToGIDMap stream). */
+  widths = new Map<PDFDict, Set<number>>()
+  cidMetrics = new Map<PDFDict, Set<number>>()
   charProcs = new Map<PDFDict, Set<string>>()
   descriptors = new Set<PDFDict>()
   formats = new Map<PDFDict, CleanedFontFormat>()
@@ -103,6 +107,7 @@ function planFont(plan: Plan, font: PDFDict, use: FontUse) {
     if (!(kid instanceof PDFDict)) return broken('Type0-Schrift ohne Nachfolge-Schrift.')
     const cid = cidMapper(font), cids = codes.map(cid), descriptor = descriptorOf(kid)
     plan.formats.set(font, 'none')
+    add(plan.cidMetrics, kid, cids)
     if (!descriptor) return
     plan.descriptors.add(descriptor)
     if (descriptor.lookup(name('CIDSet')) instanceof PDFRawStream) add(plan.cidSets, descriptor, cids)
@@ -112,17 +117,19 @@ function planFont(plan: Plan, font: PDFDict, use: FontUse) {
       const p = plan.program(font, descriptor, descriptor.has(name('FontFile2')) ? 'FontFile2' : 'FontFile3', 'sfnt'), sfnt = plan.parse(p, readSfnt)
       if (sfnt.tables.has('CFF2')) unsupported('OpenType-Schriften mit CFF2 werden nicht unterstützt.')
       const cff = sfnt.tables.get('CFF ')
+      cids.forEach(c => p.shown.add(c))
       if (cff) { const inner = readCff(cff); cids.forEach(c => { const g = inner.cid ? cffGlyphOf(inner, c) : c; if (g !== undefined) p.gids.add(g) }) }
       else { const gid = cidToGid(kid); cids.forEach(c => p.gids.add(gid(c))) }
       plan.formats.set(font, descriptor.has(name('FontFile2')) ? 'TrueType' : 'OpenType')
     } else if (kind3 === 'CIDFontType0C') {
       const p = plan.program(font, descriptor, 'FontFile3', 'cff'), cff = plan.parse(p, readCff)
-      cids.forEach(c => { const g = cff.cid ? cffGlyphOf(cff, c) : c; if (g !== undefined) p.gids.add(g) })
+      cids.forEach(c => { const g = cff.cid ? cffGlyphOf(cff, c) : c; if (g !== undefined) p.gids.add(g); p.shown.add(c) })
       plan.formats.set(font, 'CIDFontType0C')
     } else if (file3 !== undefined) unsupported('Unbekanntes Schriftprogramm.')
     return
   }
 
+  if (font.lookup(name('Widths')) !== undefined) add(plan.widths, font, codes)
   const { names } = encodingNames(font), usedNames = new Set(codes.map(c => names[c]).filter((n): n is string => !!n))
   const encoding = font.lookup(name('Encoding'))
   if (encoding instanceof PDFDict && encoding.lookup(name('Differences')) instanceof PDFArray) add(plan.encodings, encoding, codes)
@@ -177,6 +184,57 @@ function replaceStream(doc: PDFDocument, old: PDFRawStream, holder: PDFDict, key
   if (ref) doc.context.assign(ref, fresh); else holder.set(name(key), fresh)
 }
 
+const numberOf = (context: PDFContext, v: PDFObject | undefined) => { const o = v && context.lookup(v); return o instanceof PDFNumber ? o.asNumber() : undefined }
+/** /Widths: codes nobody shows get MissingWidth (0 without it). */
+function writeWidths(font: PDFDict, codes: ReadonlySet<number>) {
+  const widths = font.lookup(name('Widths'))
+  if (!(widths instanceof PDFArray)) return broken('/Widths ist kein Array.')
+  const first = numberOf(font.context, font.get(name('FirstChar'))) ?? 0, missing = numberOf(font.context, descriptorOf(font)?.get(name('MissingWidth'))) ?? 0
+  font.set(name('Widths'), font.context.obj(widths.asArray().map((w, i) => codes.has(first + i) ? font.context.lookup(w) ?? w : missing)))
+}
+/** Metrics per CID of /W (one number) or /W2 (three): `c [m…]` and `cfirst clast m`. */
+function readCidMetrics(context: PDFContext, array: PDFArray, stride: number): Map<number, number[]> {
+  const items = array.asArray().map(v => context.lookup(v) ?? v), out = new Map<number, number[]>()
+  const num = (v: PDFObject | undefined) => { const n = numberOf(context, v); return n === undefined ? broken('Ungültige Breiten einer CID-Schrift.') : n }
+  for (let i = 0; i < items.length;) {
+    const first = num(items[i]), next = items[i + 1]
+    if (next instanceof PDFArray) {
+      const values = next.asArray().map(num)
+      if (values.length % stride) broken('Ungültige Breiten einer CID-Schrift.')
+      for (let k = 0; k < values.length / stride; k++) out.set(first + k, values.slice(k * stride, k * stride + stride))
+      i += 2
+    } else {
+      const last = num(next), values = items.slice(i + 2, i + 2 + stride).map(num)
+      if (last - first > 0xffff || values.length !== stride) broken('Ungültige Breiten einer CID-Schrift.')
+      for (let c = first; c <= last; c++) out.set(c, values)
+      i += 2 + stride
+    }
+  }
+  return out
+}
+/** /W and /W2 list only shown CIDs and CID 0 (.notdef); a CIDToGIDMap stream maps every other CID to glyph 0. */
+function writeCidMetrics(kid: PDFDict, shown: ReadonlySet<number>) {
+  const cids = new Set([0, ...shown])
+  for (const [key, stride] of [['W', 1], ['W2', 3]] as const) {
+    const array = kid.lookup(name(key))
+    if (array === undefined) continue
+    if (!(array instanceof PDFArray)) return broken(`/${key} ist kein Array.`)
+    const all = readCidMetrics(kid.context, array, stride), kept = [...cids].filter(c => all.has(c)).sort((a, b) => a - b), out: (number | number[])[] = []
+    for (const c of kept) {
+      const last = out.length ? out[out.length - 2] as number + (out[out.length - 1] as number[]).length / stride : undefined
+      if (c === last) (out[out.length - 1] as number[]).push(...all.get(c)!)
+      else out.push(c, [...all.get(c)!])
+    }
+    if (out.length) kid.set(name(key), kid.context.obj(out)); else kid.delete(name(key))
+  }
+  const map = kid.lookup(name('CIDToGIDMap'))
+  if (map instanceof PDFRawStream) {
+    const table = Uint8Array.from(streamData(map, 1 << 20))
+    for (let cid = 0; 2 * cid + 1 < table.length; cid++) if (!cids.has(cid)) table[2 * cid] = table[2 * cid + 1] = 0
+    kid.set(name('CIDToGIDMap'), kid.context.register(kid.context.flateStream(table)))
+  }
+}
+
 function writePlan(doc: PDFDocument, plan: Plan) {
   for (const p of plan.programs.values()) {
     if (p.kind === 'type1') {
@@ -215,6 +273,8 @@ function writePlan(doc: PDFDocument, plan: Plan) {
     for (const cid of [0, ...cids]) bits[cid >> 3] |= 0x80 >> (cid & 7)
     replaceStream(doc, old, descriptor, 'CIDSet', bits)
   }
+  for (const [font, codes] of plan.widths) writeWidths(font, codes)
+  for (const [kid, cids] of plan.cidMetrics) writeCidMetrics(kid, cids)
   for (const [procs, names] of plan.charProcs) {
     let removed = 0
     for (const key of procs.keys()) if (!names.has(key.decodeText())) { procs.delete(key); removed++ }

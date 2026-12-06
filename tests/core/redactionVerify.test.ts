@@ -212,7 +212,7 @@ describe('font check', () => {
   test('CharSet, CIDSet and Differences entries of unused characters are reported (R32)', async () => {
     const f = await fixture('R32'), report = await verifyRedaction(await rasterOutput(f.bytes, f.areas), f.areas, f.canaries)
     const problems = new Set(report.findings.flatMap(x => x.kind === 'font' ? [x.problem] : []))
-    expect(problems).toEqual(new Set(['outline', 'glyph-name', 'subr', 'to-unicode', 'charset', 'cidset', 'differences']))
+    expect(problems).toEqual(new Set(['outline', 'glyph-name', 'subr', 'to-unicode', 'charset', 'cidset', 'differences', 'width']))
   })
   test('CFF, CIDFontType0C, Type1, simple TrueType and OpenType outlines are checked (R23, R29, R35)', async () => {
     for (const id of ['R23', 'R29', 'R35']) {
@@ -223,7 +223,8 @@ describe('font check', () => {
   })
   test('a damaged TrueType program and a CFF2 font fail closed (R34)', async () => {
     const f = await fixture('R34'), report = await verifyRedaction(f.bytes, [], f.canaries)
-    expect(report.findings.map(x => x.kind === 'font' && x.problem).sort()).toEqual(['unreadable', 'unsupported'])
+    // The /Widths of codes the file never shows are findings of their own (T26.4b); the programs must fail closed.
+    expect(report.findings.map(x => x.kind === 'font' && x.problem).filter(p => p !== 'width').sort()).toEqual(['unreadable', 'unsupported'])
   })
   test('fonts that show only used characters pass, also when a form field appearance uses them (R33 untouched)', async () => {
     const f = await fixture('R33'), report = await verifyRedaction(f.bytes, [], { texts: [] })

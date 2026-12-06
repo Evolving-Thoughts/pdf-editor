@@ -6,7 +6,7 @@ export interface VerifyArea { pageIndex: number; x: number; y: number; width: nu
 /** Text read under the areas before anything was removed (Unicode) and the raw codes of the shown strings. */
 export interface VerifyCanaries { texts: readonly string[]; codes?: readonly Uint8Array[] }
 /** What a font keeps of a character the file does not show (T26.2b), or why it could not be checked. */
-export type FontProblem = 'outline' | 'subr' | 'glyph-name' | 'cmap' | 'encoding' | 'table' | 'to-unicode' | 'charset' | 'cidset' | 'differences' | 'unreadable' | 'unsupported'
+export type FontProblem = 'outline' | 'subr' | 'glyph-name' | 'cmap' | 'encoding' | 'table' | 'to-unicode' | 'charset' | 'cidset' | 'differences' | 'width' | 'cid' | 'string' | 'unreadable' | 'unsupported'
 
 export type VerifyFinding =
   | { kind: 'glyph'; pageIndex: number; where: string; font: string; code: number }

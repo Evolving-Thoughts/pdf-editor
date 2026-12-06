@@ -281,12 +281,30 @@ export function cffBuiltinGlyph(cff: Cff, code: number): number | undefined {
   return sup ? cff.charset.indexOf(sup[1]) : undefined
 }
 
+/** Top and font DICT operators whose operands are SIDs (ROS: the first two; BaseFontBlend: deltas). */
+const SID_OPS = new Set([0, 1, 2, 3, 4, 1200, 1221, 1222, 1238])
+/** Every SID the font still uses: font information, ROS, font names, glyph names (non-CID) and encoding supplements. */
+export function stringRefs(cff: Cff): Set<number> {
+  const out = new Set<number>()
+  for (const dict of [cff.top, ...(cff.fds ?? [])]) for (const e of dict) {
+    if (SID_OPS.has(e.op)) e.operands.forEach(v => out.add(v))
+    else if (e.op === OP.ros) e.operands.slice(0, 2).forEach(v => out.add(v))
+    else if (e.op === 1223) e.operands.reduce((sum, v) => { out.add(sum + v); return sum + v }, 0)
+  }
+  if (!cff.cid) cff.charset.forEach(sid => out.add(sid))
+  if (typeof cff.encoding === 'object') cff.encoding.supplements.forEach(([, sid]) => out.add(sid))
+  return out
+}
+
 /**
  * Keeps the glyphs in `used` and what they draw with (seac base and accent);
  * every other charstring becomes `endchar`, its name .notdef and its code 0.
- * Subroutines that no kept glyph calls become `return`. `shown` are the codes the
- * file shows with this program (code 0 must not be one of them when the font
- * has its own encoding, since emptied glyphs are moved there).
+ * In a CID-keyed font an emptied glyph gets a neutral CID instead: counting on
+ * from the highest kept or shown CID, in glyph order. Subroutines that no kept
+ * glyph calls become `return`, strings nothing names any more become empty (SIDs
+ * stay). `shown` are the codes (CIDs for CID-keyed fonts) the file shows with this
+ * program (code 0 must not be one of them when the font has its own encoding,
+ * since emptied glyphs are moved there).
  */
 export function cleanCffProgram(bytes: Uint8Array, used: ReadonlySet<number>, shown: ReadonlySet<number> = new Set()): CleanedProgram {
   const cff = readCff(bytes), count = cff.charstrings.length
@@ -310,12 +328,14 @@ export function cleanCffProgram(bytes: Uint8Array, used: ReadonlySet<number>, sh
   }
   const emptied: number[] = []
   const originalSids = cff.charset.slice()
+  let neutral = [...kept].map(g => cff.charset[g]).concat(cff.cid ? [...shown] : []).reduce((a, b) => Math.max(a, b), 0) + 1
   for (let g = 1; g < count; g++) {
     if (kept.has(g)) continue
     emptied.push(g)
     cff.charstrings[g] = Uint8Array.of(14)
-    if (!cff.cid) cff.charset[g] = 0
+    cff.charset[g] = cff.cid ? neutral++ : 0
   }
+  if (neutral > 0x10000) unsupported('Ein CID-CFF hat zu viele CIDs, um geleerte Glyphen neutral zu nummerieren.')
   cff.privates.forEach((p, i) => { p.subrs = p.subrs.map((s, k) => subrs[i].has(k) ? s : Uint8Array.of(11)) })
   cff.gsubrs = cff.gsubrs.map((s, k) => gsubrs.has(k) ? s : Uint8Array.of(11))
   if (typeof cff.encoding === 'object') {
@@ -325,5 +345,7 @@ export function cleanCffProgram(bytes: Uint8Array, used: ReadonlySet<number>, sh
     const emptiedSids = new Set(emptied.map(g => originalSids[g]))
     enc.supplements = enc.supplements.filter(([code, sid]) => !emptiedSids.has(sid) && code !== 0)
   }
+  const named = stringRefs(cff)
+  cff.strings = cff.strings.map((s, i) => named.has(CFF_STANDARD_STRINGS.length + i) ? s : new Uint8Array(0))
   return { bytes: writeCff(cff), kept, emptied }
 }

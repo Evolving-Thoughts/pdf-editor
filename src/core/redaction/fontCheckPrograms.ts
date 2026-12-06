@@ -102,7 +102,21 @@ export interface CffFont {
   fdOf(gid: number): number
   ownEncoding?: { codes: Map<number, number>; supplements: [number, number][] }
   standardEncoding: boolean
+  /** SIDs the Top and font DICTs name (font information, ROS, font names). */
+  dictSids: Set<number>
 }
+const SID_OPS = new Set([0, 1, 2, 3, 4, 1200, 1221, 1222, 1238])
+function dictSids(dicts: Map<number, number[]>[]) {
+  const out = new Set<number>()
+  for (const d of dicts) for (const [op, values] of d) {
+    if (SID_OPS.has(op)) values.forEach(v => out.add(v))
+    else if (op === 1230) values.slice(0, 2).forEach(v => out.add(v))
+    else if (op === 1223) { let sum = 0; for (const v of values) out.add(sum += v) }
+  }
+  return out
+}
+/** The strings of a CFF's String INDEX (SID 391 onwards). */
+export const cffStrings = (font: CffFont) => (font as unknown as { strings: Uint8Array[] }).strings
 function index(data: Uint8Array, at: number) {
   const count = (data[at] << 8) | data[at + 1]
   if (!count) return { items: [] as Uint8Array[], end: at + 2 }
@@ -144,9 +158,10 @@ export function readCffFont(data: Uint8Array): CffFont {
     }
     charset.length = count
     const privateSubrs = (entry: number[] | undefined) => { if (!entry) return []; const priv = dict(data.subarray(entry[1], entry[1] + entry[0])), s = priv.get(19); return s ? index(data, entry[1] + s[0]).items : [] }
-    let subrs: Uint8Array[][], fdOf: (gid: number) => number = () => 0
+    let subrs: Uint8Array[][], fdOf: (gid: number) => number = () => 0, fds: Map<number, number[]>[] = []
     if (cid) {
-      const fds = index(data, (top.get(1236) ?? fail('CID-CFF ohne FDArray.'))[0]).items.map(dict), sel = (top.get(1237) ?? fail('CID-CFF ohne FDSelect.'))[0]
+      fds = index(data, (top.get(1236) ?? fail('CID-CFF ohne FDArray.'))[0]).items.map(dict)
+      const sel = (top.get(1237) ?? fail('CID-CFF ohne FDSelect.'))[0]
       subrs = fds.map(fd => privateSubrs(fd.get(18)))
       if (data[sel] === 0) fdOf = gid => data[sel + 1 + gid]
       else if (data[sel] === 3) fdOf = gid => { const n = (data[sel + 1] << 8) | data[sel + 2]; let fd = 0; for (let r = 0; r < n; r++) { const p = sel + 3 + 3 * r; if (((data[p] << 8) | data[p + 1]) <= gid) fd = data[p + 2] } return fd }
@@ -163,7 +178,7 @@ export function readCffFont(data: Uint8Array): CffFont {
       if (data[encAt] & 0x80) for (let n = data[p++], s = 0; s < n; s++, p += 3) supplements.push([data[p], (data[p + 1] << 8) | data[p + 2]])
       ownEncoding = { codes, supplements }
     }
-    const font: CffFont = { cid, charstrings, charset, gsubrs: g.items, subrs, fdOf, ownEncoding, standardEncoding: !cid && encAt === 0 }
+    const font: CffFont = { cid, charstrings, charset, gsubrs: g.items, subrs, fdOf, ownEncoding, standardEncoding: !cid && encAt === 0, dictSids: dictSids([top, ...fds]) }
     Object.defineProperty(font, 'strings', { value: strings.items })
     return font
   } catch (error) { if (error instanceof RangeError || error instanceof TypeError) fail('Ein CFF-Programm ist beschädigt.'); throw error }
