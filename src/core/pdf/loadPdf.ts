@@ -8,6 +8,7 @@ import type { Redaction } from '../redactions'
 import { MAX_RENDER_PIXELS, renderPlan, validatePageSize } from './renderBudget'
 import { RenderQueue } from './renderQueue'
 import type { SearchFragment } from '../search'
+import { maskPixels } from './rasterMask'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 const OCR_DPI = 300
@@ -173,9 +174,8 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
         // Masks must be opaque regardless of the renderer's last graphics state.
         context.setTransform(1,0,0,1,0,0);context.globalAlpha=1;context.globalCompositeOperation='source-over';context.filter='none';context.shadowBlur=0;context.shadowColor='transparent'
         for(const mark of marks) {
-          const left=Math.max(0,Math.floor(mark.x/view.width*width)),top=Math.max(0,Math.floor((view.height-mark.y-mark.height)/view.height*height))
-          const right=Math.min(width,Math.ceil((mark.x+mark.width)/view.width*width)),bottom=Math.min(height,Math.ceil((view.height-mark.y)/view.height*height))
-          context.fillStyle=mark.fill==='white'?'#ffffff':'#000000';context.fillRect(left,top,right-left,bottom-top)
+          const px=maskPixels(mark,view,{width,height})
+          context.fillStyle=mark.fill==='white'?'#ffffff':'#000000';context.fillRect(px.left,px.top,px.width,px.height)
         }
         const replacements:RasterizedPage['replacements']=[]
         if(marks.some(mark=>mark.fill==='white')) {

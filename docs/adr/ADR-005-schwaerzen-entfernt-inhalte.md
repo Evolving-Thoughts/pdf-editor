@@ -1,0 +1,35 @@
+# ADR-005: Schwärzen entfernt Inhalte, Bild nur als Rückfall
+
+Status: angenommen (2026-12-06, T26.1). Ersetzt den Ansatz aus `docs/t10-redaction.md` als Regelfall; das Seitenbild bleibt als Rückfall bestehen.
+
+Hinweis zur Ablage: ADR-001, ADR-002 und ADR-004 werden in Code und Specs zitiert, liegen aber nicht als Datei im Repo. Dies ist das erste ADR unter `docs/adr/`; die Nummer 005 vermeidet eine Kollision mit den zitierten.
+
+## Kontext
+
+Bisher wird jede Seite mit einem Schwärzungsbereich zu einem 300-dpi-Bild (T10). Das ist sicher, aber der Text der ganzen Seite ist danach weder markier- noch durchsuchbar, die Datei wird groß und beim Zoomen unscharf. Dazu verrät eine gemeinsam genutzte Schrift auf den anderen Seiten weiter, welche Zeichen es gab (die einzige „7“ einer IBAN bleibt als Umriss in der Schrift).
+
+## Entscheidung
+
+1. **Entfernen ist der Regelfall.** Wo die App jede Zeichenanweisung einer Seite versteht, entfernt sie alles, dessen Box einen Bereich berührt (Glyphen, Bildpixel, Pfadabschnitte, Anmerkungen, Strukturattribute), und lässt den Rest als Text und Vektor stehen. Abdecken, Clipping oder eine weiße Fläche gelten nie als Entfernen.
+2. **Bild nur als Rückfall, pro Seite.** Versteht die App etwas nicht sicher (unbekannter Operator, Inline-Bild, nicht dekodierbarer Bildfilter, Muster/Schattierung im Bereich, Type3-Geometrie, gefüllter Freiformpfad über die Grenze …), wird nur diese Seite wie bisher ein Bild. Der Bestätigungsdialog sagt das vorher.
+3. **Schriften werden dokumentweit gesäubert**, auch wenn eine Seite aufs Bild zurückfällt: Ein Zeichen, das nirgends mehr gezeigt wird, verliert Umriss und Unicode-Zuordnung. Geht das für eine Schrift nicht, wird nichts angewendet (kein Rückfall).
+4. **Eine unabhängige Gegenprüfung entscheidet** (`src/core/redaction/verify.ts`). Sie arbeitet nur auf der fertigen Ausgabedatei und den Bereichen, teilt keine Logik mit dem Entferner (nur den Inhalts-Lexer) und prüft: Mal-Zähler über alle Zeichenanweisungen (auch Formulare, Anmerkungs-Erscheinungen, Type3-Prozeduren, Masken-Gruppen), Bildpixel (im Bereich nur Füllfarbe, Masken gleichförmig), Kanarien (vorher gelesene Zeichenfolgen in keinem dekomprimierten Objekt), Schriften (nur gezeigte Zeichen haben Umriss, ToUnicode, CharSet, CIDSet, Differences). Was sie nicht lesen kann, ist ein Befund (fail closed). Schlägt sie für eine Seite fehl, wird diese gerastert und erneut geprüft; schlägt auch das fehl, wird nichts angewendet.
+
+## Begründung
+
+- Nutzer erwarten nach dem Schwärzen eine normale PDF: Text daneben bleibt markier- und durchsuchbar, scharf und klein.
+- Die bekannte Angriffsklasse (Glyphenpositionen, Reste in Struktur und Metadaten, Schrift-Umrisse) wird durch Ausgleichszahlen ohne Einzelabstände, Kanarien- und Schriftprüfung adressiert, nicht durch das Bild allein (das die Schrift-Lücke auf anderen Seiten offen ließ).
+- Eine zweite, unabhängige Prüfung fängt Fehler des Entferners ab, statt seinem Ergebnis zu vertrauen. Der Rückfall aufs Bild hält die Sicherheit dort, wo das Verständnis fehlt.
+
+## Grenzen
+
+- Lage und Größe des Balkens bleiben sichtbar und damit die ungefähre Länge des entfernten Worts (beim Bild ebenso).
+- Gefüllte Flächen werden an ihrem Umriss gemessen: Eine Fläche, die den Bereich ganz umschließt (Seiten- oder Zellenhintergrund), gilt nicht als Inhalt unter dem Bereich. Ein Strich, dessen Mittellinie außerhalb liegt, ebenso nicht, auch wenn seine Breite in den Bereich reicht; der Balken liegt darüber.
+- Kanarien gelten der ganzen Datei. Text, der auch außerhalb der Bereiche sichtbar bleibt (z. B. ein Briefkopf auf mehreren Seiten), darf der Aufrufer nicht als Kanarie übergeben.
+- Originaldatei, Entwürfe und Verlauf auf dem Gerät enthalten weiter alles (wie T10).
+- Tests und Review, kein unabhängiges Sicherheitsaudit.
+
+## Folgen
+
+- T26.2–T26.4 bauen den Entferner gegen diese Gegenprüfung (Test zuerst, Fixtures R1–R34 aus `scripts/make-redaction-fixtures.mjs`).
+- Die Gegenprüfung meldet Schriftformate, deren Umrissprüfung erst T26.2b bringt (einfache TrueType, Type1, CFF/Type1C, CIDFontType0C, OpenType), als `font-unchecked`: Bis dahin besteht keine Datei mit solchen Schriften die Prüfung.
