@@ -17,6 +17,8 @@ export interface StreamText { where: string; shown: string; text: string; string
 export interface PaintContext {
   fonts: FontRegistry
   usage: Map<PDFDict, Set<number>>
+  /** Type3 procedures already walked once for the fonts they use. */
+  procs: Set<PDFRawStream>
   texts: StreamText[]
   findings: VerifyFinding[]
   inspected: VerifyReport['inspected']
@@ -97,6 +99,12 @@ export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Ar
       const yd = Math.min(font.descent * gs.size, font.ascent * gs.size) + gs.Ts, ya = Math.max(font.descent * gs.size, font.ascent * gs.size) + gs.Ts
       const m = multiply(tm, gs.ctm), shape = [apply(m, x0, yd), apply(m, x1, yd), apply(m, x1, ya), apply(m, x0, ya)]
       ctx.inspected.glyphs++
+      const usedProc = font.type3?.procs.get(code)
+      if (usedProc && font.type3 && !ctx.procs.has(usedProc)) {
+        ctx.procs.add(usedProc)
+        const glyph = multiply(font.type3.matrix, multiply([gs.size * gs.Th, 0, 0, gs.size, 0, gs.Ts], m))
+        try { paintStream(ctx, { pageIndex: scope.pageIndex, areas: [] }, decodeStream(usedProc).bytes, font.type3.resources ?? resources, glyph, `${where} › Type3 ${code}`, depth + 1) } catch { unreadable('Type3-Glyphe nicht lesbar.') }
+      }
       if (areas.length) {
         let hit = anyHit(shape)
         const proc = font.type3?.procs.get(code)

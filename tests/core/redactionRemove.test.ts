@@ -1,17 +1,16 @@
 // T26.2: precise removal of text under redaction areas, checked by the independent verifier (T26.1).
-// Font findings (`font`, `font-unchecked`) are allowed here on purpose: cleaning fonts is T26.2b.
+// After removal the fonts are cleaned (T26.2b); then the verifier must find nothing at all.
 import { describe, expect, test } from 'vitest'
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, StandardFonts } from 'pdf-lib'
 import { contentTokens, type ContentToken } from '../../src/core/sourceText/contentTokens'
 import { decodeStream, latin1 } from '../../src/core/redaction/streams'
-import { verifyRedaction, type VerifyArea, type VerifyFinding } from '../../src/core/redaction/verify'
+import { verifyRedaction, type VerifyArea } from '../../src/core/redaction/verify'
+import { cleanFonts } from '../../src/core/redaction/fontClean'
 import { FALLBACK_REASONS, removeUnderAreas, type FallbackReason, type PagePlan } from '../../src/core/redaction/remove'
 import { fixture } from './redactionVerifyFixture'
 import { compareKept, glyphsOf, pdfjsText } from './redactionRemoveGlyphs'
 
-/** Cleaning fonts is T26.2b: until then these are the only findings a precise page may leave. */
-const FONT_KINDS = new Set<VerifyFinding['kind']>(['font', 'font-unchecked'])
-const notFont = (findings: readonly VerifyFinding[]) => findings.filter(f => !FONT_KINDS.has(f.kind))
+const cleaned = async (bytes: Uint8Array) => (await cleanFonts(bytes)).bytes
 const pagesWith = (areas: readonly VerifyArea[]) => [...new Set(areas.map(a => a.pageIndex))].sort()
 const words = (items: { str: string }[]) => items.map(i => i.str).join(' ').replace(/\s+/g, ' ')
 const pageCount = async (bytes: Uint8Array) => (await PDFDocument.load(bytes, { updateMetadata: false })).getPageCount()
@@ -34,12 +33,12 @@ const KEPT: Record<string, Record<number, string[]>> = {
 /** R1–R6, R9–R11, R19 are this ticket; R22, R23, R29, R30 show the same removal for TrueType, CFF, Type1 and Type3 text. */
 const PRECISE = Object.keys(KEPT)
 
-describe('precise pages pass the verifier except for font findings (T26.2b)', () => {
+describe('precise pages pass the verifier once their fonts are cleaned', () => {
   for (const id of PRECISE) test(id, async () => {
     const f = await fixture(id), { bytes, plans } = await removeUnderAreas(f.bytes, f.areas)
     expect(plans.map(p => p.kind)).toEqual(pagesWith(f.areas).map(() => 'precise'))
-    const report = await verifyRedaction(bytes, f.areas, f.canaries)
-    expect(notFont(report.findings)).toEqual([])
+    const report = await verifyRedaction(await cleaned(bytes), f.areas, f.canaries)
+    expect(report.findings).toEqual([])
     expect(report.inspected.glyphs).toBeGreaterThan(0)
   })
 })
@@ -178,7 +177,7 @@ test('a form drawn twice on one page: only the drawing in the area gets a copy',
     resources.set(PDFName.of('XObject'), doc.context.obj({ Fm: form }))
   })
   const { bytes: out } = await removeUnderAreas(bytes, areas)
-  expect(notFont((await verifyRedaction(out, areas, { texts: [] })).findings)).toEqual([])
+  expect((await verifyRedaction(await cleaned(out), areas, { texts: [] })).findings).toEqual([])
   const removed = compareKept(await glyphsOf(bytes, 0), await glyphsOf(out, 0))
   expect(removed.map(g => g.y)).toEqual(Array(7).fill(710)) // " Geheim" of the first drawing only
   const drawn = (await operators(out, 0)).filter(o => o.op === 'Do').map(o => o.operands[0].raw)

@@ -1,71 +1,128 @@
 /**
- * Font check: every character with a non-empty outline in an output font must be
- * shown somewhere in the file; ToUnicode, CharSet, CIDSet and Differences may
- * only name shown characters. Checked here: TrueType outlines of CID fonts
- * (CIDFontType2), Type3 procedures and all the side tables. Outlines of simple
- * TrueType, Type1 and CFF programs are reported as `font-unchecked` (T26.2b).
+ * Font check: a font may keep only the characters the file shows. A glyph no shown
+ * code reaches must draw nothing (`outline`), carry no name (`glyph-name`), no code
+ * of the program's own cmap or encoding (`cmap`, `encoding`), and no subroutine
+ * only it used may keep content (`subr`); sfnt programs keep no other tables
+ * (`table`). ToUnicode, CharSet, CIDSet and Differences may only name shown
+ * characters. Covers TrueType (simple and CID), CFF (simple and CID), OpenType,
+ * Type1 and Type3; anything else is a finding, never a silent pass.
  */
-import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFString, type PDFDocument } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFHexString, PDFName, PDFRawStream, PDFString, type PDFDocument } from 'pdf-lib'
 import { contentTokens } from '../sourceText/contentTokens'
-import { readCMapStream, descriptorOf, fontLabel, nameOf, simpleEncoding, type FontRegistry } from './fonts'
+import { glyphNameUnicode, STANDARD_ENCODING } from '../sourceText/fontTables'
+import { cffEncodedGlyph, cffGidOfName, cffGlyph, cffGlyphName, cmapPairs, emptySubr, postGlyphNames, readCffFont, readSfntTables, readType1Font, trueTypeGlyphs, type1Glyph, type CffFont, type SfntFont, type Type1Font } from './fontCheckPrograms'
+import { descriptorOf, fontLabel, nameOf, readCMapStream, simpleEncoding, type FontRegistry } from './fonts'
 import { decodeStream, latin1, VerifyError } from './streams'
-import type { FontProblem, UncheckedFontFormat, VerifyFinding } from './types'
+import type { FontProblem, VerifyFinding } from './types'
 
 const name = (key: string) => PDFName.of(key)
 const FONT_SUBTYPES = new Set(['Type0', 'Type1', 'MMType1', 'TrueType', 'Type3'])
+/** sfnt tables that hold nothing per glyph beyond what this check reads. */
+const PLAIN_TABLES = new Set(['head', 'hhea', 'hmtx', 'maxp', 'loca', 'glyf', 'cmap', 'post', 'OS/2', 'name', 'cvt ', 'fpgm', 'prep', 'gasp', 'CFF '])
 
-interface Sfnt { tables: Map<string, Uint8Array> }
-function sfnt(bytes: Uint8Array): Sfnt {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  if (bytes.length < 12) throw new VerifyError('Schriftprogramm ist zu kurz.')
-  const version = view.getUint32(0)
-  if (![0x00010000, 0x74727565, 0x4f54544f].includes(version)) throw new VerifyError('Schriftprogramm ist kein TrueType/OpenType.')
-  const count = view.getUint16(4), tables = new Map<string, Uint8Array>()
-  if (12 + count * 16 > bytes.length) throw new VerifyError('Schriftprogramm ist beschädigt.')
-  for (let i = 0; i < count; i++) {
-    const at = 12 + i * 16, tag = String.fromCharCode(...bytes.subarray(at, at + 4)), offset = view.getUint32(at + 8), length = view.getUint32(at + 12)
-    if (offset + length > bytes.length) throw new VerifyError(`Tabelle ${tag} reicht über das Schriftprogramm hinaus.`)
-    tables.set(tag, bytes.subarray(offset, offset + length))
+type Program =
+  | { kind: 'sfnt'; sfnt: SfntFont; cff?: CffFont; gids: Set<number>; label: string }
+  | { kind: 'cff'; cff: CffFont; gids: Set<number>; label: string }
+  | { kind: 'type1'; font: Type1Font; names: Set<string>; label: string }
+class Unsupported extends Error {}
+type Problem = (kind: FontProblem, missing: (string | number)[], detail?: string) => void
+
+function cffKept(cff: CffFont, gids: Iterable<number>) {
+  const kept = new Set<number>(), queue = [0, ...gids]
+  const subrs = cff.subrs.map(() => new Set<number>()), gsubrs = new Set<number>()
+  while (queue.length) {
+    const gid = queue.pop()!
+    if (kept.has(gid) || gid < 0 || gid >= cff.charstrings.length) continue
+    kept.add(gid)
+    const glyph = cffGlyph(cff, gid)
+    glyph.subrs.forEach(s => subrs[cff.fdOf(gid)]?.add(s)); glyph.gsubrs.forEach(s => gsubrs.add(s))
+    if (glyph.seac) for (const code of glyph.seac) { const part = cffGidOfName(cff, STANDARD_ENCODING[code] ?? ''); if (part !== undefined) queue.push(part) }
   }
-  return { tables }
+  return { kept, subrs, gsubrs }
 }
-const dv = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength)
-/** TrueType glyphs: which have an outline, and which glyphs each composite uses. */
-function trueTypeGlyphs(font: Sfnt) {
-  const head = font.tables.get('head'), maxp = font.tables.get('maxp'), loca = font.tables.get('loca'), glyf = font.tables.get('glyf')
-  if (!head || !maxp || !loca || !glyf || head.length < 54 || maxp.length < 6) throw new VerifyError('TrueType-Schrift ohne glyf/loca.')
-  const long = dv(head).getInt16(50) === 1, count = dv(maxp).getUint16(4), l = dv(loca)
-  if (loca.length < (count + 1) * (long ? 4 : 2)) throw new VerifyError('TrueType-Schrift: loca ist zu kurz.')
-  const offset = (g: number) => long ? l.getUint32(g * 4) : l.getUint16(g * 2) * 2
-  const outline = new Set<number>(), parts = new Map<number, number[]>(), g = dv(glyf)
-  for (let gid = 0; gid < count; gid++) {
-    const start = offset(gid), end = offset(gid + 1)
-    if (end < start || end > glyf.length) throw new VerifyError('TrueType-Schrift: loca zeigt aus glyf hinaus.')
-    if (end - start < 10) continue
-    const contours = g.getInt16(start)
-    if (contours === 0) continue
-    outline.add(gid)
-    if (contours > 0) continue
-    const used: number[] = []
-    let at = start + 10, flags: number
-    do {
-      if (at + 4 > end) throw new VerifyError('TrueType-Schrift: zusammengesetzte Glyphe ist beschädigt.')
-      flags = g.getUint16(at); used.push(g.getUint16(at + 2)); at += 4 + (flags & 1 ? 4 : 2) + (flags & 8 ? 2 : flags & 0x40 ? 4 : flags & 0x80 ? 8 : 0)
-    } while (flags & 0x20)
-    parts.set(gid, used)
+function checkCff(cff: CffFont, gids: Iterable<number>, problem: Problem) {
+  const { kept, subrs, gsubrs } = cffKept(cff, gids)
+  const lost = cff.charstrings.map((_, gid) => gid).filter(gid => !kept.has(gid))
+  problem('outline', lost.filter(gid => cffGlyph(cff, gid).draws))
+  problem('subr', [...cff.subrs.flatMap((list, fd) => list.map((s, i) => !subrs[fd].has(i) && !emptySubr(s) ? `Subr ${i}` : '')), ...cff.gsubrs.map((s, i) => !gsubrs.has(i) && !emptySubr(s) ? `GSubr ${i}` : '')].filter(Boolean))
+  if (cff.cid) return kept
+  problem('glyph-name', lost.map(gid => cffGlyphName(cff, gid)).filter((n): n is string => !!n && n !== '.notdef'))
+  const own = cff.ownEncoding
+  if (own) problem('encoding', [...[...own.codes].filter(([gid, code]) => code !== 0 && !kept.has(gid)).map(([, code]) => code), ...own.supplements.filter(([, sid]) => !kept.has(cff.charset.indexOf(sid))).map(([code]) => code)])
+  return kept
+}
+function checkSfnt(sfnt: SfntFont, cff: CffFont | undefined, gids: Iterable<number>, problem: Problem) {
+  problem('table', [...sfnt.tables.keys()].filter(tag => !PLAIN_TABLES.has(tag)))
+  let kept: Set<number>
+  if (cff) kept = checkCff(cff, gids, problem)
+  else {
+    const glyphs = trueTypeGlyphs(sfnt)
+    kept = new Set<number>()
+    const queue = [0, ...gids]
+    while (queue.length) { const g = queue.pop()!; if (kept.has(g)) continue; kept.add(g); queue.push(...(glyphs.parts.get(g) ?? [])) }
+    problem('outline', [...glyphs.outline].filter(g => !kept.has(g)))
   }
-  return { count, outline, parts }
+  problem('cmap', cmapPairs(sfnt).flat().filter(([, gid]) => !kept.has(gid)).map(([code]) => code))
+  const post = sfnt.tables.get('post')
+  if (post && post.length >= 4 && new DataView(post.buffer, post.byteOffset, 4).getUint32(0) === 0x00020000)
+    problem('glyph-name', postGlyphNames(sfnt).flatMap((n, gid) => n && n !== '.notdef' && !kept.has(gid) ? [n] : []))
 }
-const hasTable = (bytes: Uint8Array, tag: string) => { try { return sfnt(bytes).tables.has(tag) } catch { return false } }
+function checkType1(font: Type1Font, names: Iterable<string>, problem: Problem) {
+  const kept = new Set<string>(), subrs = new Set<number>(), queue = ['.notdef', ...names]
+  while (queue.length) {
+    const glyph = queue.pop()!
+    if (kept.has(glyph) || !font.charStrings.has(glyph)) continue
+    kept.add(glyph)
+    const info = type1Glyph(font, glyph)
+    info.subrs.forEach(s => subrs.add(s))
+    if (info.seac) queue.push(...info.seac.filter(Boolean))
+  }
+  const lost = [...font.charStrings.keys()].filter(n => !kept.has(n))
+  problem('outline', lost.filter(n => type1Glyph(font, n).draws))
+  problem('glyph-name', lost.filter(n => n !== '.notdef'))
+  problem('subr', font.subrs.flatMap((s, i) => !subrs.has(i) && !emptySubr(s) ? [`Subr ${i}`] : []))
+  if (!font.standardEncoding) problem('encoding', [...font.encoding].filter(([, n]) => n !== '.notdef' && !kept.has(n)).map(([code]) => code))
+  return kept
+}
+/** Glyphs a simple sfnt font may draw for a code: every cmap subtable (also the symbol ranges), the glyph name's Unicode, the post name, and the code itself without a cmap. */
+function simpleSfntGlyphs(sfnt: SfntFont, cff: CffFont | undefined, code: number, glyph: string | undefined) {
+  const maps = cmapPairs(sfnt).map(pairs => new Map(pairs)), out = new Set<number>()
+  for (const map of maps) for (const c of [code, 0xf000 + code, 0xf100 + code, 0xf200 + code]) { const g = map.get(c); if (g) out.add(g) }
+  const unicode = glyph ? glyphNameUnicode(glyph) : undefined
+  if (unicode) for (const map of maps) { const g = map.get(unicode.codePointAt(0)!); if (g) out.add(g) }
+  if (glyph) postGlyphNames(sfnt).forEach((n, gid) => { if (n === glyph && gid) out.add(gid) })
+  if (cff) cffSimpleGlyphs(cff, code, glyph).forEach(g => out.add(g))
+  else if (!maps.length) out.add(code)
+  return out
+}
+function cffSimpleGlyphs(cff: CffFont, code: number, glyph: string | undefined) {
+  if (cff.cid) throw new VerifyError('Eine einfache Schrift nutzt ein CID-CFF.')
+  return [glyph ? cffGidOfName(cff, glyph) : undefined, cffEncodedGlyph(cff, code)].filter((g): g is number => g !== undefined && g > 0)
+}
 
 export function checkFonts(doc: PDFDocument, registry: FontRegistry, usage: ReadonlyMap<PDFDict, ReadonlySet<number>>): VerifyFinding[] {
   const findings: VerifyFinding[] = []
-  const fonts = new Set<PDFDict>(usage.keys()), claimed = new Set<PDFDict>()
+  const fonts = new Set<PDFDict>(usage.keys()), claimed = new Set<PDFDict>(), programs = new Map<PDFRawStream, Program>()
+  const problemFor = (label: string): Problem => (kind, missing, detail) => { if (missing.length) findings.push({ kind: 'font', font: label, problem: kind, glyph: missing[0], count: missing.length, ...(detail ? { detail } : {}) }) }
+  const unreadable = (label: string, error: unknown) => findings.push({ kind: 'font', font: label, problem: 'unreadable', detail: error instanceof Error ? error.message : String(error) })
+  const program = <K extends Program['kind']>(stream: PDFRawStream, kind: K, label: string, read: (bytes: Uint8Array) => Program): Extract<Program, { kind: K }> => {
+    let known = programs.get(stream)
+    if (!known) programs.set(stream, known = read(decodeStream(stream).bytes))
+    if (known.kind !== kind) throw new VerifyError(`Schriftprogramm von ${label} wird unterschiedlich genutzt.`)
+    return known as Extract<Program, { kind: K }>
+  }
+  const sfntProgram = (stream: PDFRawStream, label: string) => program(stream, 'sfnt', label, bytes => {
+    const sfnt = readSfntTables(bytes), cff = sfnt.tables.get('CFF ')
+    if (sfnt.tables.has('CFF2')) throw new Unsupported('CFF2')
+    return { kind: 'sfnt', sfnt, cff: cff ? readCffFont(cff) : undefined, gids: new Set(), label }
+  })
+  const cffProgram = (stream: PDFRawStream, label: string) => program(stream, 'cff', label, bytes => ({ kind: 'cff', cff: readCffFont(bytes), gids: new Set(), label }))
+  const type1Program = (stream: PDFRawStream, label: string) => program(stream, 'type1', label, bytes => ({ kind: 'type1', font: readType1Font(bytes), names: new Set(), label }))
+
   for (const [, object] of doc.context.enumerateIndirectObjects()) if (object instanceof PDFDict && FONT_SUBTYPES.has(nameOf(object.lookup(name('Subtype'))) ?? '') && (nameOf(object.lookup(name('Type'))) === 'Font' || object.has(name('BaseFont')) || object.has(name('CharProcs')))) fonts.add(object)
+  const charSets: { label: string; descriptor: PDFDict; names: Set<string>; program?: Program }[] = []
   for (const dict of fonts) {
-    const label = fontLabel(dict), used = usage.get(dict) ?? new Set<number>()
-    const problem = (kind: FontProblem, missing: (string | number)[], detail?: string) => { if (missing.length) findings.push({ kind: 'font', font: label, problem: kind, glyph: missing[0], count: missing.length, ...(detail ? { detail } : {}) }) }
-    const unchecked = (format: UncheckedFontFormat) => findings.push({ kind: 'font-unchecked', font: label, format, ticket: 'T26.2b' })
+    const label = fontLabel(dict), used = usage.get(dict) ?? new Set<number>(), problem = problemFor(label)
     try {
       const subtype = nameOf(dict.lookup(name('Subtype')))
       const toUnicode = readCMapStream(dict.lookup(name('ToUnicode')))
@@ -86,19 +143,23 @@ export function checkFonts(doc: PDFDocument, registry: FontRegistry, usage: Read
           problem('cidset', extra)
         }
         const file2 = descriptor?.lookup(name('FontFile2')), file3 = descriptor?.lookup(name('FontFile3'))
-        if (file2 instanceof PDFRawStream) {
-          const glyphs = trueTypeGlyphs(sfnt(decodeStream(file2).bytes)), map = kid.lookup(name('CIDToGIDMap'))
-          let gid = (cid: number) => cid
-          if (map instanceof PDFRawStream) { const table = decodeStream(map, 1 << 20).bytes; gid = cid => 2 * cid + 1 < table.length ? (table[2 * cid] << 8) | table[2 * cid + 1] : 0 }
-          else if (map !== undefined && nameOf(map) !== 'Identity') throw new VerifyError('Ungültige CIDToGIDMap.')
-          const reached = new Set<number>(), queue = [...cids].map(gid)
-          while (queue.length) { const g = queue.pop()!; if (reached.has(g)) continue; reached.add(g); queue.push(...(glyphs.parts.get(g) ?? [])) }
-          problem('outline', [...glyphs.outline].filter(g => g > 0 && !reached.has(g)))
-        } else if (file3 instanceof PDFRawStream) {
-          const kind = nameOf(file3.dict.lookup(name('Subtype')))
-          if (kind === 'OpenType' && hasTable(decodeStream(file3).bytes, 'CFF2')) problem('unsupported', ['CFF2'])
-          else unchecked(kind === 'OpenType' ? 'OpenType' : 'CIDFontType0C')
-        } else if (descriptor?.has(name('FontFile'))) throw new VerifyError('CID-Schrift mit Type1-Programm.')
+        const kind3 = file3 instanceof PDFRawStream ? nameOf(file3.dict.lookup(name('Subtype'))) : undefined
+        const cffGids = (cff: CffFont) => [...cids].map(cid => cff.cid ? cff.charset.indexOf(cid) : cid).filter(g => g >= 0)
+        if (file2 instanceof PDFRawStream || (file3 instanceof PDFRawStream && kind3 === 'OpenType')) {
+          const p = sfntProgram((file2 ?? file3) as PDFRawStream, label)
+          if (p.cff) cffGids(p.cff).forEach(g => p.gids.add(g))
+          else {
+            const map = kid.lookup(name('CIDToGIDMap'))
+            let gid = (cid: number) => cid
+            if (map instanceof PDFRawStream) { const table = decodeStream(map, 1 << 20).bytes; gid = cid => 2 * cid + 1 < table.length ? (table[2 * cid] << 8) | table[2 * cid + 1] : 0 }
+            else if (map !== undefined && nameOf(map) !== 'Identity') throw new VerifyError('Ungültige CIDToGIDMap.')
+            cids.forEach(cid => p.gids.add(gid(cid)))
+          }
+        } else if (file3 instanceof PDFRawStream && kind3 === 'CIDFontType0C') {
+          const p = cffProgram(file3, label)
+          cffGids(p.cff).forEach(g => p.gids.add(g))
+        } else if (file3 !== undefined) throw new VerifyError('Unbekanntes Schriftprogramm.')
+        else if (descriptor?.has(name('FontFile'))) throw new VerifyError('CID-Schrift mit Type1-Programm.')
         continue
       }
       const encoding = simpleEncoding(dict)
@@ -108,32 +169,46 @@ export function checkFonts(doc: PDFDocument, registry: FontRegistry, usage: Read
         const procs = dict.lookup(name('CharProcs'))
         if (!(procs instanceof PDFDict)) throw new VerifyError('Type3-Schrift ohne CharProcs.')
         const empty = (stream: PDFRawStream) => { try { return contentTokens(latin1(decodeStream(stream).bytes)).every(t => t.kind !== 'operator' || t.raw === 'd0' || t.raw === 'd1') } catch { return false } }
-        problem('outline', procs.entries().filter(([key, value]) => { const stream = dict.context.lookup(value); return !(stream instanceof PDFRawStream && empty(stream)) && !usedNames.has(key.decodeText()) }).map(([key]) => key.decodeText()))
+        const lost = procs.entries().map(([key, value]) => [key.decodeText(), dict.context.lookup(value)] as const).filter(([key]) => key !== '.notdef' && !usedNames.has(key))
+        problem('outline', lost.filter(([, stream]) => !(stream instanceof PDFRawStream && empty(stream))).map(([key]) => key))
+        problem('glyph-name', lost.map(([key]) => key))
         continue
       }
       const descriptor = descriptorOf(dict)
       if (descriptor) claimed.add(descriptor)
-      const charSet = descriptor?.lookup(name('CharSet'))
-      if (charSet instanceof PDFString || (charSet && 'asBytes' in charSet)) {
-        const names = latin1((charSet as PDFString).asBytes()).split('/').map(s => s.trim()).filter(Boolean)
-        if ([...used].some(code => !encoding.names[code])) unchecked('CharSet')
-        else problem('charset', names.filter(n => n !== '.notdef' && !usedNames.has(n)))
-      }
       const file = descriptor?.lookup(name('FontFile')), file2 = descriptor?.lookup(name('FontFile2')), file3 = descriptor?.lookup(name('FontFile3'))
-      if (file2 instanceof PDFRawStream) { trueTypeGlyphs(sfnt(decodeStream(file2).bytes)); unchecked('TrueType') }
-      else if (file instanceof PDFRawStream) {
-        const head = latin1(decodeStream(file).bytes.subarray(0, 32))
-        if (!/^%!(PS-AdobeFont|FontType1)/.test(head)) throw new VerifyError('Type1-Programm ist beschädigt.')
-        unchecked('Type1')
-      } else if (file3 instanceof PDFRawStream) {
-        const kind = nameOf(file3.dict.lookup(name('Subtype'))), bytes = decodeStream(file3).bytes
-        if (kind === 'OpenType') { if (hasTable(bytes, 'CFF2')) problem('unsupported', ['CFF2']); else { sfnt(bytes); unchecked('OpenType') } }
-        else if (kind === 'Type1C' && bytes[0] === 1) unchecked('CFF')
-        else throw new VerifyError('CFF-Programm ist beschädigt oder unbekannt.')
-      }
+      const kind3 = file3 instanceof PDFRawStream ? nameOf(file3.dict.lookup(name('Subtype'))) : undefined
+      let p: Program | undefined
+      if (file instanceof PDFRawStream) {
+        const t1 = p = type1Program(file, label)
+        for (const code of used) for (const n of [encoding.names[code], t1.font.encoding.get(code)]) if (n) t1.names.add(n)
+      } else if (file2 instanceof PDFRawStream || (file3 instanceof PDFRawStream && kind3 === 'OpenType')) {
+        const s = p = sfntProgram((file2 ?? file3) as PDFRawStream, label)
+        for (const code of used) simpleSfntGlyphs(s.sfnt, s.cff, code, encoding.names[code]).forEach(g => s.gids.add(g))
+      } else if (file3 instanceof PDFRawStream && kind3 === 'Type1C') {
+        const c = p = cffProgram(file3, label)
+        for (const code of used) cffSimpleGlyphs(c.cff, code, encoding.names[code]).forEach(g => c.gids.add(g))
+      } else if (file3 !== undefined) throw new VerifyError('Unbekanntes Schriftprogramm.')
+      const charSet = descriptor?.lookup(name('CharSet'))
+      if (descriptor && (charSet instanceof PDFString || charSet instanceof PDFHexString)) charSets.push({ label, descriptor, names: usedNames, program: p })
     } catch (error) {
-      findings.push({ kind: 'font', font: label, problem: 'unreadable', detail: error instanceof Error ? error.message : String(error) })
+      if (error instanceof Unsupported) problem('unsupported', [error.message])
+      else unreadable(label, error)
     }
+  }
+  const keptNames = new Map<Program, Set<string>>()
+  for (const p of new Set(programs.values())) {
+    const problem = problemFor(p.label)
+    try {
+      if (p.kind === 'type1') keptNames.set(p, checkType1(p.font, p.names, problem))
+      else if (p.kind === 'cff') { const kept = checkCff(p.cff, p.gids, problem); keptNames.set(p, new Set([...kept].map(g => cffGlyphName(p.cff, g)).filter((n): n is string => !!n))) }
+      else checkSfnt(p.sfnt, p.cff, p.gids, problem)
+    } catch (error) { unreadable(p.label, error) }
+  }
+  for (const { label, descriptor, names, program: p } of charSets) {
+    const charSet = descriptor.lookup(name('CharSet')) as PDFString | PDFHexString
+    const allowed = new Set([...names, ...(p ? keptNames.get(p) ?? [] : [])])
+    problemFor(label)('charset', latin1(charSet.asBytes()).split('/').map(s => s.trim()).filter(n => n && n !== '.notdef' && !allowed.has(n)))
   }
   // A font program no font of the file claims would keep every outline unused.
   for (const [, object] of doc.context.enumerateIndirectObjects()) {

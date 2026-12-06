@@ -37,7 +37,7 @@ export async function verifyRedaction(bytes: Uint8Array, areas: readonly VerifyA
     if (!Number.isInteger(area.pageIndex) || area.pageIndex < 0 || area.pageIndex >= pages.length || ![area.x, area.y, area.width, area.height].every(Number.isFinite) || area.width <= 0 || area.height <= 0)
       findings.push({ kind: 'unreadable', where: `Bereich auf Seite ${area.pageIndex + 1}`, message: 'Der Bereich passt zu keiner Seite der Datei.' })
   }
-  const ctx: PaintContext = { fonts: new FontRegistry(), usage: new Map(), texts: [], findings, inspected, ops: 0 }
+  const ctx: PaintContext = { fonts: new FontRegistry(), usage: new Map(), procs: new Set(), texts: [], findings, inspected, ops: 0 }
   pages.forEach((page, pageIndex) => {
     const frame = frameOf(page), scoped = areas.filter(a => a.pageIndex === pageIndex).map(a => ({ box: areaInUserSpace(a, frame), fill: a.fill }))
     if (page.node.has(PDFName.of('Thumb'))) findings.push({ kind: 'thumbnail', pageIndex })

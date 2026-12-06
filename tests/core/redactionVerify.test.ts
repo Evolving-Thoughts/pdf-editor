@@ -6,15 +6,13 @@ import { STATE_CASES } from '../../scripts/fixtures/redaction-fixtures.mjs'
 import { addHelvetica, coverOnly, edited, fixture, fixtures, rasterOutput, withContent, xobjects } from './redactionVerifyFixture'
 
 const kinds = (report: VerifyReport) => new Set(report.findings.map(f => f.kind))
-const IDS = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12', 'R13', 'R14', 'R15', 'R16', 'R17', 'R18', 'R19', 'R20', 'R21', 'R22', 'R23', 'R24', 'R25', 'R26', 'R27', 'R29', 'R30', 'R31', 'R32', 'R33', 'R34']
+const IDS = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12', 'R13', 'R14', 'R15', 'R16', 'R17', 'R18', 'R19', 'R20', 'R21', 'R22', 'R23', 'R24', 'R25', 'R26', 'R27', 'R29', 'R30', 'R31', 'R32', 'R33', 'R34', 'R35']
 /**
- * What today's raster output still leaves, per case. Only font findings: the
- * shared font keeps the outline of a character that now appears nowhere
- * (the leak T26.2b closes), or a font format whose check comes in T26.2b.
+ * What today's raster output leaves before fonts are cleaned (T26.2b): only font
+ * findings, the shared font keeps a character that now appears nowhere.
  */
 const RASTER_LEFTOVERS: Record<string, string[]> = {
-  R22: ['font'], R30: ['font'], R31: ['font'], R33: ['font'],
-  R23: ['font-unchecked'], R29: ['font-unchecked'], R32: ['font', 'font-unchecked'],
+  R22: ['font'], R23: ['font'], R29: ['font'], R30: ['font'], R31: ['font'], R32: ['font'], R33: ['font'], R35: ['font'],
 }
 
 test('every case of Teil A has a PDF fixture or is named as a state case of a later ticket', async () => {
@@ -31,9 +29,7 @@ describe('unprotected (only covered) files are reported', () => {
   for (const id of IDS) test(id, async () => {
     const f = await fixture(id), report = await verifyRedaction(await coverOnly(f.bytes, f.areas), f.areas, f.canaries)
     expect(report.ok).toBe(false)
-    const found = kinds(report)
-    found.delete('font-unchecked')
-    expect(found).toEqual(new Set(f.unprotected))
+    expect(kinds(report)).toEqual(new Set(f.unprotected))
   })
 })
 
@@ -198,14 +194,13 @@ describe('font check', () => {
   test('CharSet, CIDSet and Differences entries of unused characters are reported (R32)', async () => {
     const f = await fixture('R32'), report = await verifyRedaction(await rasterOutput(f.bytes, f.areas), f.areas, f.canaries)
     const problems = new Set(report.findings.flatMap(x => x.kind === 'font' ? [x.problem] : []))
-    expect(problems).toEqual(new Set(['outline', 'to-unicode', 'charset', 'cidset', 'differences']))
-    expect(report.findings.filter(x => x.kind === 'font-unchecked').map(x => x.kind === 'font-unchecked' && x.ticket)).toEqual(['T26.2b'])
+    expect(problems).toEqual(new Set(['outline', 'glyph-name', 'subr', 'to-unicode', 'charset', 'cidset', 'differences']))
   })
-  test('formats checked later are marked, never silently passed: CFF, CIDFontType0C, Type1 (R23, R29)', async () => {
-    for (const id of ['R23', 'R29']) {
+  test('CFF, CIDFontType0C, Type1, simple TrueType and OpenType outlines are checked (R23, R29, R35)', async () => {
+    for (const id of ['R23', 'R29', 'R35']) {
       const f = await fixture(id), report = await verifyRedaction(await rasterOutput(f.bytes, f.areas), f.areas, f.canaries)
-      expect(report.ok).toBe(false)
-      expect(report.findings.every(x => x.kind === 'font-unchecked' && x.ticket === 'T26.2b'), id).toBe(true)
+      expect(report.findings.every(x => x.kind === 'font'), id).toBe(true)
+      expect(report.findings.some(x => x.kind === 'font' && x.problem === 'outline'), id).toBe(true)
     }
   })
   test('a damaged TrueType program and a CFF2 font fail closed (R34)', async () => {

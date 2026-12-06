@@ -1,4 +1,4 @@
-// T26.1: writes the redaction test cases R1–R34 (docs/t26-precise-redaction-and-fixes.md,
+// T26.1: writes the redaction test cases R1–R35 (docs/t26-precise-redaction-and-fixes.md,
 // Teil A) to tests/fixtures/redaction/ (not checked in), with a manifest of
 // areas, canaries and expectations. Usage: node scripts/make-redaction-fixtures.mjs
 import { mkdirSync, writeFileSync } from 'node:fs'

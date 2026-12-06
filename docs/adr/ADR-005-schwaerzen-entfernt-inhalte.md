@@ -31,5 +31,5 @@ Bisher wird jede Seite mit einem Schwärzungsbereich zu einem 300-dpi-Bild (T10)
 
 ## Folgen
 
-- T26.2–T26.4 bauen den Entferner gegen diese Gegenprüfung (Test zuerst, Fixtures R1–R34 aus `scripts/make-redaction-fixtures.mjs`).
-- Die Gegenprüfung meldet Schriftformate, deren Umrissprüfung erst T26.2b bringt (einfache TrueType, Type1, CFF/Type1C, CIDFontType0C, OpenType), als `font-unchecked`: Bis dahin besteht keine Datei mit solchen Schriften die Prüfung.
+- T26.2–T26.4 bauen den Entferner gegen diese Gegenprüfung (Test zuerst, Fixtures R1–R35 aus `scripts/make-redaction-fixtures.mjs`).
+- Seit T26.2b prüft die Gegenprüfung alle Schriftformate (TrueType einfach und CID, CFF/Type1C, CIDFontType0C, OpenType, Type1, Type3) auf Umrisse, Subroutinen, Namen, cmap und Kodierung; `font-unchecked` gibt es nicht mehr. Das Säubern (`cleanFonts`) ist eine eigene Stufe auf der fertigen Ausgabe nach dem Einsetzen der Bildseiten; was es nicht lesen kann, bricht den ganzen Lauf ab.

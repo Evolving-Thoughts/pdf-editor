@@ -93,7 +93,7 @@ function planPage(page: PDFPage, areas: readonly AreaBox[], fonts: RemovalFonts,
 }
 
 /** Drops every object no longer reachable from the trailer, so nothing removed stays behind in the file. */
-function dropUnreachable(doc: PDFDocument) {
+export function dropUnreachable(doc: PDFDocument) {
   const reached = new Set<PDFRef>(), stack: PDFObject[] = Object.values(doc.context.trailerInfo).filter((v): v is PDFObject => !!v)
   while (stack.length) {
     const value = stack.pop()!

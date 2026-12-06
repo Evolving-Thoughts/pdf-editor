@@ -1,4 +1,4 @@
-// T26.1: test cases R1–R34 of docs/t26-precise-redaction-and-fixes.md (Teil A)
+// T26.1: test cases R1–R35 (R35 from T26.2b) of docs/t26-precise-redaction-and-fixes.md (Teil A)
 // as PDFs, built with pdf-lib and minimal fonts made in code. Nothing is
 // downloaded. Each case carries its areas (page points as in `Redaction`:
 // display coordinates, origin bottom left), the canary texts/codes a remover
@@ -7,7 +7,7 @@
 import { PDFDocument, PDFName, PDFString, PDFHexString, PDFNumber, PDFDict, StandardFonts, decodePDFRawStream } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { readFileSync } from 'node:fs'
-import { minimalCff, minimalType1, cff2OpenType, MINIMAL_GLYPHS } from './minimal-fonts.mjs'
+import { minimalCff, minimalType1, minimalTrueType, minimalOpenTypeCff, cff2OpenType, MINIMAL_GLYPHS } from './minimal-fonts.mjs'
 
 const SANS = 'node_modules/@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff'
 const JPEG = Uint8Array.from(Buffer.from(readFileSync('tests/imageFixtures.js', 'utf8').match(/JPEG_DATA_URL = 'data:image\/jpeg;base64,([^']+)'/)[1], 'base64'))
@@ -54,6 +54,13 @@ function type1Font(doc) {
   const file = stream(doc, program.bytes, { Length1: program.length1, Length2: program.length2, Length3: program.length3 })
   const descriptor = doc.context.register(doc.context.obj({ Type: 'FontDescriptor', FontName: 'MinimalType1', Flags: 32, FontBBox: [0, 0, 600, 700], ItalicAngle: 0, Ascent: 700, Descent: 0, CapHeight: 700, StemV: 80, FontFile: file }))
   return doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'MinimalType1', FirstChar: 32, LastChar: 67, Widths: minimalWidths(), Encoding: 'WinAnsiEncoding', FontDescriptor: descriptor }))
+}
+/** Simple fonts with an sfnt program: TrueType (FontFile2) or the CFF in an OpenType wrapper (FontFile3 /OpenType). */
+function sfntSimpleFont(doc, kind) {
+  const trueType = kind === 'TrueType', name = trueType ? 'MinimalTT' : 'MinimalOTF'
+  const file = trueType ? stream(doc, minimalTrueType()) : stream(doc, minimalOpenTypeCff(), { Subtype: 'OpenType' })
+  const descriptor = doc.context.register(doc.context.obj({ Type: 'FontDescriptor', FontName: name, Flags: 32, FontBBox: [0, 0, 600, 700], ItalicAngle: 0, Ascent: 700, Descent: 0, CapHeight: 700, StemV: 80, [trueType ? 'FontFile2' : 'FontFile3']: file }))
+  return doc.context.register(doc.context.obj({ Type: 'Font', Subtype: trueType ? 'TrueType' : 'Type1', BaseFont: name, FirstChar: 32, LastChar: 67, Widths: minimalWidths(), Encoding: 'WinAnsiEncoding', FontDescriptor: descriptor }))
 }
 /** Type3 font with rectangle glyphs; `bad` makes the glyph geometry unreadable (zero FontBBox, paint beyond the advance). */
 function type3Font(doc, { bad = false } = {}) {
@@ -355,6 +362,11 @@ add('R34', 'Beschädigte Schrift bzw. CFF2', async () => {
   const cff2Font = doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Variabel', FirstChar: 32, LastChar: 126, Widths: new Array(95).fill(500), Encoding: 'WinAnsiEncoding', FontDescriptor: cff2 }))
   rawPage(doc, 'BT /K 12 Tf 72 700 Td (Kaputte Schrift) Tj ET BT /V 12 Tf 72 650 Td (Variable Schrift) Tj ET', { Font: { K: brokenFont, V: cff2Font } })
   return { doc, areas: [rect(0, 70, 640, 200, 80)], canaries: { texts: [] }, unprotected: ['glyph', 'font'] }
+})
+
+add('R35', 'Einfache TrueType-Schrift (cmap, post, zusammengesetzte Glyphen) und OpenType-CFF: „7“ nur im Bereich', async () => {
+  const doc = await create(), areas = await minimalFontPages(doc, [{ key: 'TT', ref: sfntSimpleFont(doc, 'TrueType') }, { key: 'OT', ref: sfntSimpleFont(doc, 'OpenType') }])
+  return { doc, areas, canaries: { texts: [] }, unprotected: ['glyph'], cleaned: ['seven', 'sevenpart'] }
 })
 
 /** Cases that are not a PDF of their own; they are state-level tests of a later ticket. */
