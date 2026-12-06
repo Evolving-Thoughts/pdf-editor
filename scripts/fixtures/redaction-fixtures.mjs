@@ -134,7 +134,8 @@ add('R8', 'Gescannte Seite mit unsichtbarer OCR-Schicht (Tr 3)', async () => {
 })
 add('R9', 'Weiß auf weiß, außerhalb eines Clips, unter einem Bild, ausgeblendete Ebene', async () => {
   const doc = await create(), f = await doc.embedFont(StandardFonts.Helvetica), w = await helveticaWidth()
-  const ocg = doc.context.register(doc.context.obj({ Type: 'OCG', Name: PDFString.of('Ausgeblendet') }))
+  // The layer name stays visible in a viewer's layer list, so it must not equal a canary.
+  const ocg = doc.context.register(doc.context.obj({ Type: 'OCG', Name: PDFString.of('Ebene eins') }))
   doc.catalog.set(PDFName.of('OCProperties'), doc.context.obj({ OCGs: [ocg], D: { OFF: [ocg], ON: [], Order: [ocg] } }))
   const cover = grayImage(doc, 4, 4, () => 200)
   const content = [

@@ -72,6 +72,15 @@ describe('a residue deliberately left in the raster output is reported', () => {
     expect(report.ok).toBe(true)
     expect(report.inspected.glyphs).toBe(1)
   })
+  test('" (spacing and next line) is read: a glyph it shows in the area is a glyph finding, one outside is none (T26.2 fix)', async () => {
+    const { f, out } = await r1(), a = f.areas[0]
+    const at = (x: number, y: number) => `BT /Hv 12 Tf 14 TL ${x} ${y + 14} Td 1 0.5 (x) " ET`
+    const inside = await verifyRedaction(await withContent(out, 0, at(a.x + a.width / 2, a.y + 3), addHelvetica), f.areas, f.canaries)
+    expect(inside.findings.map(x => x.kind)).toEqual(['glyph'])
+    const outside = await verifyRedaction(await withContent(out, 0, at(a.x + a.width + 0.5, a.y + 3), addHelvetica), f.areas, f.canaries)
+    expect(outside.ok).toBe(true)
+    expect(outside.inspected.glyphs).toBe(1)
+  })
   test('a glyph inside a nested form XObject and in an annotation appearance drawn outside its box', async () => {
     const { f, out } = await r1(), p = inArea(f.areas[0])
     const nested = await withContent(out, 0, 'q /Outer Do Q', async (doc, resources) => {

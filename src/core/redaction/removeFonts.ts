@@ -1,0 +1,226 @@
+/**
+ * Font metrics of the remover: how shown bytes split into codes, the exact
+ * displacement renderers use (for the compensation number) and a glyph box at
+ * least as large as the verifier's (advance × Ascent/Descent, Type3 FontBBox).
+ */
+import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream, StandardFontEmbedder, StandardFonts, type PDFObject } from 'pdf-lib'
+import { contentTokens } from '../sourceText/contentTokens'
+import { MAC_ROMAN_ENCODING, STANDARD_ENCODING, WIN_ANSI_ENCODING } from '../sourceText/fontTables'
+import { boundsOf, type Box, type Matrix, type Point } from './removeGeometry'
+import { Fallback, fallback } from './removePlan'
+import { CONTENT_LIMIT, decode, latin1 } from './removeStreams'
+
+export interface ShownCode { code: number; length: number }
+export interface RemovalFont {
+  split(bytes: Uint8Array): ShownCode[]
+  /** Horizontal displacement per unit font size as renderers apply it; undefined when the file does not prove it. */
+  advance(code: number): number | undefined
+  /** Width per unit font size for the glyph box. */
+  boxWidth(code: number): number
+  ascent: number
+  descent: number
+  /** Type3 only: FontMatrix and FontBBox (glyph space); `check` proves a glyph procedure paints inside the box. */
+  type3?: { matrix: Matrix; bbox: Box; check(code: number): void }
+}
+
+const name = (key: string) => PDFName.of(key)
+const nameOf = (value: PDFObject | undefined) => value instanceof PDFName ? value.decodeText() : undefined
+const numberOf = (value: PDFObject | undefined) => value instanceof PDFNumber && Number.isFinite(value.asNumber()) ? value.asNumber() : undefined
+function numbers(dict: PDFDict, key: string): number[] | undefined {
+  const value = dict.lookup(name(key))
+  return value instanceof PDFArray ? value.asArray().map(v => numberOf(dict.context.lookup(v)) ?? NaN) : undefined
+}
+const STANDARD: Record<string, StandardFonts> = Object.fromEntries(Object.values(StandardFonts).map(v => [v, v]))
+Object.assign(STANDARD, {
+  Arial: StandardFonts.Helvetica, 'Arial,Bold': StandardFonts.HelveticaBold, 'Arial,Italic': StandardFonts.HelveticaOblique, 'Arial,BoldItalic': StandardFonts.HelveticaBoldOblique,
+  TimesNewRoman: StandardFonts.TimesRoman, 'TimesNewRoman,Bold': StandardFonts.TimesRomanBold, 'TimesNewRoman,Italic': StandardFonts.TimesRomanItalic, 'TimesNewRoman,BoldItalic': StandardFonts.TimesRomanBoldItalic,
+  CourierNew: StandardFonts.Courier, 'CourierNew,Bold': StandardFonts.CourierBold, 'CourierNew,Italic': StandardFonts.CourierOblique, 'CourierNew,BoldItalic': StandardFonts.CourierBoldOblique,
+})
+type StandardName = Parameters<typeof StandardFontEmbedder.for>[0]
+const afm = (standard: StandardFonts) => StandardFontEmbedder.for(standard as unknown as StandardName).font
+const descriptorOf = (dict: PDFDict) => { const d = dict.lookup(name('FontDescriptor')); return d instanceof PDFDict ? d : undefined }
+const embedded = (descriptor: PDFDict | undefined) => ['FontFile', 'FontFile2', 'FontFile3'].some(key => descriptor?.has(name(key)))
+
+/** Ascent and descent per unit size: FontDescriptor, else FontBBox, else the AFM, else 1 / −0.25. */
+function heights(dict: PDFDict, standard: StandardFonts | undefined) {
+  const descriptor = descriptorOf(dict)
+  const ascent = descriptor && numberOf(descriptor.lookup(name('Ascent'))), descent = descriptor && numberOf(descriptor.lookup(name('Descent')))
+  if (ascent !== undefined && descent !== undefined && (ascent > 0 || descent < 0)) return { ascent: Math.max(ascent, descent) / 1000, descent: Math.min(ascent, descent, 0) / 1000 }
+  const bbox = (descriptor && numbers(descriptor, 'FontBBox')) ?? numbers(dict, 'FontBBox')
+  if (bbox && bbox.length === 4 && bbox.every(Number.isFinite) && (bbox[1] || bbox[3])) return { ascent: Math.max(bbox[1], bbox[3], 0) / 1000, descent: Math.min(bbox[1], bbox[3], 0) / 1000 }
+  if (standard) { const font = afm(standard); return { ascent: Number(font.Ascender) / 1000, descent: Math.min(0, Number(font.Descender)) / 1000 } }
+  return { ascent: 1, descent: -0.25 }
+}
+
+/** Code → glyph name from the PDF (base encoding and Differences). */
+function glyphNames(dict: PDFDict, fallbackBase: readonly string[] | undefined): (string | undefined)[] {
+  const encoding = dict.lookup(name('Encoding'))
+  const baseName = encoding instanceof PDFDict ? nameOf(encoding.lookup(name('BaseEncoding'))) : nameOf(encoding)
+  const base = baseName === 'WinAnsiEncoding' ? WIN_ANSI_ENCODING : baseName === 'MacRomanEncoding' ? MAC_ROMAN_ENCODING : baseName === 'StandardEncoding' ? STANDARD_ENCODING : fallbackBase
+  const names: (string | undefined)[] = Array.from({ length: 256 }, (_, code) => base?.[code])
+  const differences = encoding instanceof PDFDict ? encoding.lookup(name('Differences')) : undefined
+  if (differences instanceof PDFArray) {
+    let code = 0
+    for (const item of differences.asArray().map(v => dict.context.lookup(v))) {
+      if (item instanceof PDFNumber) code = item.asNumber()
+      else if (item instanceof PDFName && code >= 0 && code < 256) names[code++] = item.decodeText()
+    }
+  }
+  return names
+}
+const singleBytes = (bytes: Uint8Array) => Array.from(bytes, code => ({ code, length: 1 }))
+
+function simpleFont(dict: PDFDict): RemovalFont {
+  const descriptor = descriptorOf(dict), base = nameOf(dict.lookup(name('BaseFont')))?.replace(/^[A-Z]{6}\+/, '')
+  const standard = base && !embedded(descriptor) ? STANDARD[base] : undefined
+  const symbolic = standard === StandardFonts.Symbol || standard === StandardFonts.ZapfDingbats
+  const names = glyphNames(dict, standard && !symbolic ? STANDARD_ENCODING : undefined)
+  const widths = numbers(dict, 'Widths'), first = numberOf(dict.lookup(name('FirstChar'))) ?? 0
+  const missing = descriptor ? numberOf(descriptor.lookup(name('MissingWidth'))) : undefined
+  const metrics = standard ? afm(standard) : undefined
+  const bbox = (descriptor && numbers(descriptor, 'FontBBox')) ?? (metrics ? [...metrics.FontBBox] : undefined)
+  const widest = bbox && bbox.length === 4 && bbox[2] - bbox[0] > 0 ? bbox[2] - bbox[0] : 1000
+  const fromAfm = (code: number) => { const glyph = names[code]; const w = metrics && glyph && !symbolic ? Number(metrics.getWidthOfGlyph(glyph)) : NaN; return Number.isFinite(w) ? w : undefined }
+  const listed = (code: number) => { const w = widths && code >= first && code < first + widths.length ? widths[code - first] : undefined; return w !== undefined && Number.isFinite(w) ? w : undefined }
+  return {
+    ...heights(dict, standard),
+    split: singleBytes,
+    advance(code) {
+      if (widths) { const w = listed(code) ?? missing; return w === undefined ? undefined : w / 1000 }
+      const w = fromAfm(code)
+      return w === undefined ? undefined : w / 1000
+    },
+    boxWidth(code) {
+      const w = listed(code) ?? (widths ? missing : undefined)
+      if (w !== undefined) return w / 1000
+      const candidates = [missing, fromAfm(code)].filter((v): v is number => v !== undefined)
+      return (candidates.length ? Math.max(...candidates) : widest) / 1000
+    },
+  }
+}
+
+function type0Font(dict: PDFDict): RemovalFont {
+  const encoding = nameOf(dict.lookup(name('Encoding')))
+  if (encoding !== 'Identity-H') fallback('unknown-operator', 'Eine Schrift nutzt eine CMap, die der Leser nicht sicher versteht.')
+  const kids = dict.lookup(name('DescendantFonts')), kid = kids instanceof PDFArray && kids.size() === 1 ? dict.context.lookup(kids.get(0)) : undefined
+  if (!(kid instanceof PDFDict)) return fallback('unknown-operator', 'Eine CID-Schrift hat keine Nachfolge-Schrift.')
+  const widths = new Map<number, number>(), ranges: { low: number; high: number; w: number }[] = []
+  const w = kid.lookup(name('W'))
+  if (w instanceof PDFArray) {
+    const items = w.asArray().map(x => kid.context.lookup(x))
+    for (let i = 0; i < items.length;) {
+      const start = numberOf(items[i]), next = items[i + 1]
+      if (start === undefined) fallback('unknown-operator', 'Ungültige CID-Breiten.')
+      if (next instanceof PDFArray) { next.asArray().forEach((v, k) => { const value = numberOf(kid.context.lookup(v)); if (value === undefined) fallback('unknown-operator', 'Ungültige CID-Breiten.'); widths.set(start! + k, value!) }); i += 2 }
+      else {
+        const end = numberOf(next), value = numberOf(items[i + 2])
+        if (end === undefined || value === undefined) fallback('unknown-operator', 'Ungültige CID-Breiten.')
+        ranges.push({ low: start!, high: end!, w: value! }); i += 3
+      }
+    }
+  } else if (w !== undefined) fallback('unknown-operator', 'Ungültige CID-Breiten.')
+  const dw = numberOf(kid.lookup(name('DW'))) ?? 1000
+  const width = (cid: number) => (widths.get(cid) ?? ranges.find(r => cid >= r.low && cid <= r.high)?.w ?? dw) / 1000
+  return {
+    ...heights(kid, undefined),
+    split(bytes) {
+      if (bytes.length % 2) fallback('unknown-operator', 'Ein Text endet mitten in einem Zweibyte-Code.')
+      const out: ShownCode[] = []
+      for (let i = 0; i < bytes.length; i += 2) out.push({ code: bytes[i] * 256 + bytes[i + 1], length: 2 })
+      return out
+    },
+    advance: width,
+    boxWidth: width,
+  }
+}
+
+/** Painted bounds of a Type3 glyph procedure in glyph space; anything but paths and colours is not safely readable. */
+function procedureBounds(proc: PDFRawStream): { paint?: Box; declared?: Box } {
+  const tokens = contentTokens(latin1(decode(proc, CONTENT_LIMIT, 'type3-geometry', 'type3-geometry')))
+  const points: Point[] = [], stack: { m: Matrix; w: number }[] = []
+  let m: Matrix = [1, 0, 0, 1, 0, 0], lineWidth = 1, path: Point[] = [], declared: Box | undefined
+  const operands: number[] = []
+  const at = (x: number, y: number): Point => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
+  for (const t of tokens) {
+    if (t.kind === 'number') { operands.push(Number(t.raw)); continue }
+    if (t.kind !== 'operator') { operands.push(NaN); continue }
+    const v = operands.splice(0)
+    const need = (count: number) => { const last = v.slice(-count); if (last.length < count || !last.every(Number.isFinite)) fallback('type3-geometry', `Type3-Operator ${t.raw} ungültig.`); return last }
+    switch (t.raw) {
+      case 'd0': need(2); break
+      case 'd1': { const [, , x0, y0, x1, y1] = need(6); declared = { x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) }; break }
+      case 'q': stack.push({ m, w: lineWidth }); break
+      case 'Q': { const s = stack.pop(); if (!s) fallback('type3-geometry', 'Type3: Q ohne q.'); m = s!.m; lineWidth = s!.w; break }
+      case 'cm': { const [a, b, c, d, e, f] = need(6); m = [a * m[0] + b * m[2], a * m[1] + b * m[3], c * m[0] + d * m[2], c * m[1] + d * m[3], e * m[0] + f * m[2] + m[4], e * m[1] + f * m[3] + m[5]]; break }
+      case 'w': lineWidth = Math.abs(need(1)[0]); break
+      case 'm': case 'l': { const [x, y] = need(2); path.push(at(x, y)); break }
+      case 'c': { const p = need(6); path.push(at(p[0], p[1]), at(p[2], p[3]), at(p[4], p[5])); break }
+      case 'v': case 'y': { const p = need(4); path.push(at(p[0], p[1]), at(p[2], p[3])); break }
+      case 're': { const [x, y, w, h] = need(4); path.push(at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h)); break }
+      case 'h': case 'W': case 'W*': break
+      case 'S': case 's': case 'B': case 'B*': case 'b': case 'b*': {
+        const grow = lineWidth / 2 * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]))
+        for (const [x, y] of path) points.push([x - grow, y - grow], [x + grow, y + grow])
+        path = []; break
+      }
+      case 'f': case 'F': case 'f*': points.push(...path); path = []; break
+      case 'n': path = []; break
+      case 'J': case 'j': case 'M': case 'd': case 'ri': case 'i':
+      case 'g': case 'G': case 'rg': case 'RG': case 'k': case 'K': case 'cs': case 'CS': case 'sc': case 'SC': case 'scn': case 'SCN': break
+      default: fallback('type3-geometry', `Type3-Glyphe nutzt ${t.raw}.`)
+    }
+  }
+  return { paint: points.length ? boundsOf(points) : undefined, declared }
+}
+const inside = (inner: Box, outer: Box, tolerance = 0.5) => inner.x0 >= outer.x0 - tolerance && inner.y0 >= outer.y0 - tolerance && inner.x1 <= outer.x1 + tolerance && inner.y1 <= outer.y1 + tolerance
+
+function type3Font(dict: PDFDict): RemovalFont {
+  const matrix = numbers(dict, 'FontMatrix')
+  if (!matrix || matrix.length !== 6 || !matrix.every(Number.isFinite) || matrix[1] !== 0 || !matrix[0] || !(matrix[0] * matrix[3] - matrix[1] * matrix[2])) fallback('type3-geometry', 'Die FontMatrix der Type3-Schrift wird nicht unterstützt.')
+  const b = numbers(dict, 'FontBBox')
+  if (!b || b.length !== 4 || !b.every(Number.isFinite) || Math.min(b[0], b[2]) === Math.max(b[0], b[2]) || Math.min(b[1], b[3]) === Math.max(b[1], b[3])) return fallback('type3-geometry', 'Die Type3-Schrift nennt keine Glyphenbox.')
+  const bbox: Box = { x0: Math.min(b[0], b[2]), y0: Math.min(b[1], b[3]), x1: Math.max(b[0], b[2]), y1: Math.max(b[1], b[3]) }
+  const names = glyphNames(dict, undefined), widths = numbers(dict, 'Widths'), first = numberOf(dict.lookup(name('FirstChar'))) ?? 0
+  const procs = dict.lookup(name('CharProcs'))
+  const ys = [bbox.y0, bbox.y1].flatMap(y => [bbox.x0 * matrix![1] + y * matrix![3], bbox.x1 * matrix![1] + y * matrix![3]])
+  const checked = new Set<number>()
+  const width = (code: number) => { const w = widths && code >= first && code < first + widths.length ? widths[code - first] : undefined; return w !== undefined && Number.isFinite(w) ? w * matrix![0] : undefined }
+  return {
+    ascent: Math.max(0, ...ys), descent: Math.min(0, ...ys),
+    split: singleBytes,
+    advance: width,
+    boxWidth: code => width(code) ?? 0,
+    type3: {
+      matrix: matrix as unknown as Matrix, bbox,
+      check(code) {
+        if (checked.has(code)) return
+        const glyph = names[code], proc = glyph && procs instanceof PDFDict ? procs.lookup(name(glyph)) : undefined
+        if (proc !== undefined && !(proc instanceof PDFRawStream)) fallback('type3-geometry', 'Eine Type3-Glyphe ist kein Datenstrom.')
+        if (proc instanceof PDFRawStream) {
+          let bounds: ReturnType<typeof procedureBounds>
+          try { bounds = procedureBounds(proc) } catch (error) { if (error instanceof Fallback) throw error; fallback('type3-geometry', 'Eine Type3-Glyphe ist nicht lesbar.') }
+          const { paint, declared } = bounds
+          if (paint && (!inside(paint, bbox) || (declared && !inside(paint, declared)))) fallback('type3-geometry', 'Eine Type3-Glyphe malt außerhalb ihrer Box.')
+        }
+        checked.add(code)
+      },
+    },
+  }
+}
+
+/** Reads fonts once per dictionary; a font the remover cannot measure sends the page to the fallback when it is used. */
+export class RemovalFonts {
+  private cache = new Map<PDFDict, RemovalFont | Error>()
+  get(dict: PDFDict): RemovalFont {
+    let font = this.cache.get(dict)
+    if (!font) {
+      const subtype = nameOf(dict.lookup(name('Subtype')))
+      try {
+        font = subtype === 'Type0' ? type0Font(dict) : subtype === 'Type3' ? type3Font(dict) : subtype === 'Type1' || subtype === 'MMType1' || subtype === 'TrueType' ? simpleFont(dict) : fallback('unknown-operator', 'Unbekannter Schrifttyp.')
+      } catch (error) { font = error instanceof Error ? error : new Error(String(error)) }
+      this.cache.set(dict, font)
+    }
+    if (font instanceof Error) throw font
+    return font
+  }
+}

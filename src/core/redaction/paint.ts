@@ -235,7 +235,12 @@ export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Ar
         case 'Tm': tm = tlm = need(6) as unknown as Matrix; break
         case 'T*': tm = tlm = multiply([1, 0, 0, 1, 0, -gs.TL], tlm); break
         case 'Tj': case "'": case '"': {
-          if (op === '"') { const [aw, ac] = need(3); gs.Tw = aw; gs.Tc = ac }
+          if (op === '"') {
+            // aw ac string ": the two numbers come before the string operand.
+            const [aw, ac] = n.slice(-3, -1)
+            if (n.length < 3 || !Number.isFinite(aw) || !Number.isFinite(ac)) throw new VerifyError('Operator " hat ungültige Werte.')
+            gs.Tw = aw; gs.Tc = ac
+          }
           if (op !== 'Tj') tm = tlm = multiply([1, 0, 0, 1, 0, -gs.TL], tlm)
           const str = operands[operands.length - 1]
           if (str?.kind !== 'string' || !str.bytes) throw new VerifyError(`Operator ${op} ohne Text.`)
