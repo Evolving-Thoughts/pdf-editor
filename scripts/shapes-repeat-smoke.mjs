@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { collectErrors, launchBrowser } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, leaveToolByKey, returnToSelection, toolPressed } from './browser-helper.mjs'
 // Continuous creation uses real pointer input and disposable storage, not mocked store state.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync } from 'node:fs'
@@ -52,7 +52,7 @@ async function snapshot(page) {
     })),
   )
 }
-const tools = ['Rechteck', 'Ellipse', 'Linie', 'Pfeil', 'Textmarker']
+const tools = ['Rechteck', 'Ellipse', 'Linie', 'Pfeil', 'Markieren']
 try {
   for (const [touch, viewport] of [
     [false, { width: 1280, height: 1000 }],
@@ -70,20 +70,24 @@ try {
     await page.waitForFunction(() => document.querySelector('.page canvas')?.width > 0)
     for (const label of tools) {
       console.log('Checking', touch ? 'touch' : 'mouse', label)
-      // No toolbar during an empty creation selection. A completed selection does expose options.
-      await page.getByRole('button', { name: label, exact: true }).click()
-      assert.equal(await page.locator('.shape-toolbar').count(), 0)
+      // T24.3: with the tool chosen the bar is already there (docked where needed) and sets the next shape's style.
+      await chooseTool(page, label)
+      assert.equal(await page.locator('.shape-toolbar').getAttribute('data-subject'), 'next')
+      // T25.2: docking keeps the text being read in place; scrolled to the start, the page begins below the bar.
+      await page.locator('.pages').evaluate(el => { el.scrollTop = 0 })
       const count = await page.locator('.shape-overlay').count()
       await draw(page, [100, 60], [260, 130], touch)
       assert.equal(
-        await page.getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed'),
+        await toolPressed(page, label),
         'true',
         `${label} stays active`,
       )
       await page.waitForSelector('.shape-toolbar')
       // Keep the options away from the drawing surface; its position must survive consecutive selections.
+      // T23.6: on phones the palette docks at the top and the page starts below it, so it stays up there.
+      const dockedTop = await page.locator('.shape-toolbar').getAttribute('data-dock') === 'top'
       await page.getByRole('button', { name: 'Formleiste verschieben', exact: true }).focus()
-      for (let i = 0; i < 18; i++) await page.keyboard.press('ArrowDown')
+      for (let i = 0; i < 18; i++) await page.keyboard.press(dockedTop ? 'ArrowUp' : 'ArrowDown')
       const first = await snapshot(page),
         bar = await page.locator('.shape-toolbar').boundingBox()
       const work = await page.locator('.workspace').boundingBox()
@@ -96,7 +100,7 @@ try {
       )
       assert.deepEqual((await snapshot(page)).slice(0, -1), first, 'previous source is not moved or replaced')
       assert.equal(
-        await page.getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed'),
+        await toolPressed(page, label),
         'true',
       )
       await page.waitForSelector('.shape-toolbar')
@@ -108,11 +112,15 @@ try {
       assert.equal(await page.locator('.shape-overlay').count(), count + 2)
       // Undo temporarily removed the selected overlay, so the palette remounted.
       // Park it clear again rather than sending a pointer event into its controls.
+      // T23.6: on phones the palette docks at the top and the page starts below it, so it stays up there.
+      const parkedTop = await page.locator('.shape-toolbar').getAttribute('data-dock') === 'top'
       await page.getByRole('button', { name: 'Formleiste verschieben', exact: true }).focus()
-      for (let i = 0; i < 18; i++) await page.keyboard.press('ArrowDown')
+      for (let i = 0; i < 18; i++) await page.keyboard.press(parkedTop ? 'ArrowUp' : 'ArrowDown')
       const beforeCancel = await snapshot(page)
       // The taller T12 toolbar clamps the palette above y=140 on mobile.
       // Keep this cancellation gesture on exposed paper, without changing its size.
+      // T25.2: re-docking after Undo/Redo keeps the reading point, so the page start can lie under the strip; back to the start first.
+      await page.locator('.pages').evaluate(el => { el.scrollTop = 0 })
       await draw(page, [300, 40], [350, 60], touch, true)
       assert.deepEqual(await snapshot(page), beforeCancel)
       assert.equal(await page.locator('.shape-overlay').count(), count + 2)
@@ -126,7 +134,7 @@ try {
       await page.getByRole('button', { name: 'Form frei drehen', exact: true }).focus()
       await page.keyboard.press('ArrowRight')
       assert.equal(
-        await page.getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed'),
+        await toolPressed(page, label),
         'true',
       )
       assert.equal(await page.locator('.shape-overlay').count(), count + 3)
@@ -136,12 +144,12 @@ try {
       const grip = await page.getByRole('button', { name: 'Form frei drehen', exact: true }).boundingBox()
       await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
       await page.mouse.down()
-      await page.getByRole('button', { name: '⬚ Auswahl', exact: true }).press('Enter')
+      await leaveToolByKey(page, label)
       await page.mouse.move(grip.x + grip.width / 2 + 30, grip.y + grip.height / 2 + 20)
       await page.mouse.up()
       assert.deepEqual(await snapshot(page), beforeSwitch)
       // Explicit selection can still move/edit instead of painting another object.
-      await page.getByRole('button', { name: '⬚ Auswahl', exact: true }).click()
+      await returnToSelection(page)
       await page.locator('.shape-overlay').last().focus()
       const original = await snapshot(page)
       await page.keyboard.press('ArrowRight')

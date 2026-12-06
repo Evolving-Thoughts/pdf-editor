@@ -1,7 +1,7 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, type PDFObject, PDFRawStream, PDFString, decodePDFRawStream } from 'pdf-lib'
 
 const name = PDFName.of
-const unsafe = () => new Error('Dieses PDF enthält Ressourcen, die für einen sicheren Schwärzungs-Export nicht unterstützt werden. Es wurde nichts angewendet.')
+const unsafe = () => new Error('Dieses PDF enthält Bestandteile, die für einen sicheren Schwärzungs-Export nicht unterstützt werden. Es wurde nichts angewendet.')
 const categories: Record<string, [string, number]> = {
   Tf: ['Font', -2], Do: ['XObject', -1], gs: ['ExtGState', -1], CS: ['ColorSpace', -1], cs: ['ColorSpace', -1],
   SCN: ['Pattern', -1], scn: ['Pattern', -1], sh: ['Shading', -1], BDC: ['Properties', -1], DP: ['Properties', -1],

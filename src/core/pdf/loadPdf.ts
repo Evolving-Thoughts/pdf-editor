@@ -8,6 +8,7 @@ import type { Redaction } from '../redactions'
 import { MAX_RENDER_PIXELS, renderPlan, validatePageSize } from './renderBudget'
 import { RenderQueue } from './renderQueue'
 import type { SearchFragment } from '../search'
+import { maskPixels } from './rasterMask'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 const OCR_DPI = 300
@@ -31,7 +32,7 @@ export interface PdfHandle {
   getPageSize(pageNumber: number): Promise<PageSize>
   /** Opt-in source mapping; keep the existing size-only contract unchanged. */
   getPageGeometry(pageNumber: number): Promise<SourcePageGeometry>
-  /** Fills the container with transparent, selectable spans over the page. Says whether the page has text. */
+  /** Fills the container with transparent, selectable spans over the page (`data-fragment`: index into `getSearchText`). Says whether the page has text. */
   renderTextLayer(pageNumber: number, container: HTMLElement, zoom: number, signal: AbortSignal): Promise<boolean>
   /** Text and geometry from PDF.js; raster/image pages return no text. */
   getSearchText(pageNumber: number): Promise<SearchFragment[]>
@@ -70,10 +71,10 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
         const base = page.getViewport({ scale: 1 })
         const plan = renderPlan(base.width, base.height, zoom, window.devicePixelRatio ?? 1)
         const viewport = page.getViewport({ scale: plan.scale })
-        canvas.width = Math.max(1, Math.floor(viewport.width))
-        canvas.height = Math.max(1, Math.floor(viewport.height))
-        canvas.style.width = `${Math.floor(plan.cssWidth)}px`
-        canvas.style.height = `${Math.floor(plan.cssHeight)}px`
+        canvas.width = Math.max(1, Math.floor(viewport.width + 1e-6))
+        canvas.height = Math.max(1, Math.floor(viewport.height + 1e-6))
+        canvas.style.width = `${Math.floor(plan.cssWidth + 1e-6)}px`
+        canvas.style.height = `${Math.floor(plan.cssHeight + 1e-6)}px`
         const task = page.render({ canvas, viewport })
         const cancel = () => task.cancel()
         if (active.aborted) cancel()
@@ -112,6 +113,9 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
       const cancel = () => layer.cancel()
       signal.addEventListener('abort', cancel, { once: true })
       try { await layer.render() } finally { signal.removeEventListener('abort', cancel) }
+      // Each span names its search fragment (the same non-empty text items), so a selection maps to text geometry.
+      let fragment = 0
+      layer.textDivs.forEach((div, index) => { if (layer.textContentItemsStr[index]) div.dataset.fragment = String(fragment++) })
       return content.items.some(item => 'str' in item && item.str.trim().length > 0)
     },
 
@@ -152,26 +156,26 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
         }
         const corners = [[x+c*ascent,y+d*ascent],[x+a/advance*item.width+c*ascent,y+b/advance*item.width+d*ascent],
           [x+a/advance*item.width+c*descent,y+b/advance*item.width+d*descent],[x+c*descent,y+d*descent]]
-        return {text:item.str,breakAfter:item.hasEOL,advances,quad:corners.map(([px,py])=>{const [x,y]=viewport.convertToViewportPoint(px,py);return {x,y}})}
+        const size = Math.hypot(c, d) * viewport.scale
+        return {text:item.str,breakAfter:item.hasEOL,advances,...(size > 0 ? { size } : {}),quad:corners.map(([px,py])=>{const [x,y]=viewport.convertToViewportPoint(px,py);return {x,y}})}
       })
     },
 
     async rasterizePage(pageNumber, marks) {
       const page=await pdfDocument.getPage(pageNumber),view=page.getViewport({scale:1}),scale=300/72
       const viewport=page.getViewport({scale}),width=Math.ceil(viewport.width),height=Math.ceil(viewport.height)
-      if(!Number.isFinite(width*height)||width*height>32_000_000)throw new Error('Die Seite ist für eine sichere Rasterung mit 300 dpi zu groß. Der Stand bleibt unverändert.')
+      if(!Number.isFinite(width*height)||width*height>32_000_000)throw new Error('Die Seite ist zu groß, um sie sicher als Bild (300 dpi) neu aufzubauen. Der Stand bleibt unverändert.')
       if(!marks.length||marks.some(mark=>![mark.x,mark.y,mark.width,mark.height].every(Number.isFinite)||mark.x<0||mark.y<0||mark.width<2||mark.height<2||mark.x+mark.width>view.width+1e-6||mark.y+mark.height>view.height+1e-6||!['black','white'].includes(mark.fill)))throw new Error('Ungültiger Schwärzungsbereich.')
       const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height
       const context=canvas.getContext('2d',{alpha:false})
-      if(!context)throw new Error('Die Seite konnte nicht gerastert werden.')
+      if(!context)throw new Error('Die Seite konnte nicht als Bild aufgebaut werden.')
       try {
         await page.render({canvas,viewport,background:'rgb(255,255,255)'}).promise
         // Masks must be opaque regardless of the renderer's last graphics state.
         context.setTransform(1,0,0,1,0,0);context.globalAlpha=1;context.globalCompositeOperation='source-over';context.filter='none';context.shadowBlur=0;context.shadowColor='transparent'
         for(const mark of marks) {
-          const left=Math.max(0,Math.floor(mark.x/view.width*width)),top=Math.max(0,Math.floor((view.height-mark.y-mark.height)/view.height*height))
-          const right=Math.min(width,Math.ceil((mark.x+mark.width)/view.width*width)),bottom=Math.min(height,Math.ceil((view.height-mark.y)/view.height*height))
-          context.fillStyle=mark.fill==='white'?'#ffffff':'#000000';context.fillRect(left,top,right-left,bottom-top)
+          const px=maskPixels(mark,view,{width,height})
+          context.fillStyle=mark.fill==='white'?'#ffffff':'#000000';context.fillRect(px.left,px.top,px.width,px.height)
         }
         const replacements:RasterizedPage['replacements']=[]
         if(marks.some(mark=>mark.fill==='white')) {

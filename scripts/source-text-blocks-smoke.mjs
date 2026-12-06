@@ -1,14 +1,14 @@
 // Word-like source: every fragment is its own clipped BT/ET with absolute Tm,
 // one marked-content sequence per paragraph. The paragraph must behave as one
 // automatic block: one click selects it, shortening pulls the period along.
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { applyButton, checkInPdf, fit, inlineInput } from './source-inline-helper.mjs'
+import { checked, finishSource, fit, inlineInput, openInline } from './source-inline-helper.mjs'
 const artifacts = process.env.SMOKE_ARTIFACT_DIR ?? '/tmp/pdf-editor-source-blocks'
 mkdirSync(artifacts, { recursive: true })
 const d = await PDFDocument.create(), p = d.addPage([595, 842]), n = PDFName.of
@@ -42,7 +42,7 @@ try {
   await page.goto(process.env.SMOKE_URL ?? 'http://127.0.0.1:5237')
   await pdfInput(page).setInputFiles({ name: 'word-like.pdf', mimeType: 'application/pdf', buffer: bytes })
   await pageReady(page)
-  await page.getByRole('button', { name: 'Originaltext korrigieren', exact: true }).click()
+  await chooseTool(page, 'Text ändern')
   await page.locator('.source-run-hit').first().waitFor()
   assert.equal(await page.locator('.source-block-outline').count(), 2, 'one outline per paragraph, not per fragment')
   assert.equal(await page.locator('.source-run-hit[tabindex="0"]').count(), 2, 'one keyboard stop per block')
@@ -59,10 +59,26 @@ try {
   assert.equal(await inlineInput(page).inputValue(), paragraph.replace('handelt.', 'hande.'))
   assert.match(await fit(page), /^Passt · 3 Zeilen/)
   await page.screenshot({ path: artifacts + '/blocks-inline.png', fullPage: true })
-  await checkInPdf(page)
-  await page.screenshot({ path: artifacts + '/blocks-preview.png', fullPage: true })
-  await applyButton(page).click()
-  await pageReady(page)
+  // Typing in another paragraph while the left one is checked and the page re-analyzed loses no key.
+  await page.keyboard.press('Escape')
+  await openInline(page, 'Der folgende')
+  const following = await inlineInput(page).inputValue(), typed = 'abcdefghijklmnopqrstuvwxyz'.repeat(2)
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type(typed, { delay: 30 })
+  await checked(page)
+  assert.equal(await inlineInput(page).inputValue(), following + typed, 'every key typed during the check arrived')
+  await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.insertText(following)
+  await page.keyboard.press('Escape')
+  // Dragging inside the paragraph just taken over opens it with that range.
+  const run = page.locator('.source-run-hit').filter({ hasText: 'Dieses' }).first()
+  const from = await run.locator('span').nth(2).boundingBox(), to = await run.locator('span').nth(9).boundingBox()
+  await page.mouse.move(from.x + .05, from.y + from.height * .55); await page.mouse.down()
+  await page.mouse.move(to.x + to.width - .05, to.y + to.height * .55, { steps: 12 }); await page.mouse.up()
+  await page.locator('.source-inline:not(.source-inline-passive)').waitFor()
+  assert.deepEqual(await inlineInput(page).evaluate((a) => [a.selectionStart, a.selectionEnd]), [2, 10], 'drag range in a taken-over paragraph')
+  await page.keyboard.press('Escape')
+  await page.screenshot({ path: artifacts + '/blocks-checked.png', fullPage: true })
+  await finishSource(page)
   const pending = page.waitForEvent('download')
   await clickExport(page); await confirmDefaultExport(page)
   const output = readFileSync(await (await pending).path())

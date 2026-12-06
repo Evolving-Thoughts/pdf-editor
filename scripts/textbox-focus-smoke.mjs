@@ -1,6 +1,6 @@
 import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
 const browser = await launchBrowser()
 const p = await browser.newPage({ viewport: { width: 1440, height: 1100 }, hasTouch: true }), errors = []
 collectErrors(p, errors)
@@ -20,7 +20,7 @@ try {
   await p.goto(process.env.SMOKE_URL ?? 'http://localhost:5208')
   await pdfInput(p).setInputFiles({ name: 'focus.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) })
   await p.waitForFunction(() => document.querySelector('.page canvas')?.dataset.renderState === 'ready')
-  await button('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   await place(0, 120, 200); await activeBox()
   // No typing and no Escape: blur cleanup must not clear the *next* box selection.
   for (const [x, y] of [[300, 320], [120, 420], [300, 520]]) {
@@ -53,8 +53,9 @@ try {
   assert.equal(await p.locator('.textbox').count(), 3, 'Cross-page empty cleanup preserves nonempty textboxes')
   await p.keyboard.press('Escape')
   assert.equal(await p.locator('.textbox').count(), 2, 'Escape still cleans up the selected empty box')
+  // On phones the page fits the width (T21.9), so it is about 500 px tall here.
   await p.setViewportSize({ width: 390, height: 844 })
-  await button('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   await p.locator('.pages .page').first().tap({ position: { x: 80, y: 320 } })
   box = await activeBox()
   await p.locator('.minibar').getByRole('combobox', { name: 'Schriftart', exact: true }).selectOption('eb-garamond')
@@ -62,7 +63,7 @@ try {
   assert.equal(await box.locator('textarea').inputValue(), 'Mobil')
   await p.locator('.pages .page').first().tap({ position: { x: 80, y: 420 } })
   await activeBox()
-  await p.locator('.pages .page').first().tap({ position: { x: 80, y: 620 } })
+  await p.locator('.pages .page').first().tap({ position: { x: 80, y: 460 } })
   await activeBox()
   assert.deepEqual(errors, [])
   console.log('PASS repeated text creation, empty cleanup and cross-page focus keep the minibar; font selection returns typing focus/caret for empty and existing text; keyboard selection, Caveat and Escape work.')

@@ -1,4 +1,5 @@
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, confirmRedaction, DOWNLOAD, exportSizeOption, launchBrowser, pdfInput, saveDraft } from './browser-helper.mjs'
+import { finishExport } from './export-smoke-helper.mjs'
 // T12 approved A: real image optimization, preservation and combined encryption.
 import { PDFDocument, PDFRawStream, PDFName, PDFNumber } from 'pdf-lib'
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync } from 'node:fs'
@@ -17,7 +18,7 @@ const p = await browser.newPage({
   errors = []
 collectErrors(p, errors)
 const btn = (name) => p.getByRole('button', { name, exact: true })
-const comp = () => p.getByRole('radio', { name: /Bilddaten komprimieren/ })
+const comp = () => exportSizeOption(p, 'images')
 const protect = () => p.getByRole('checkbox', { name: /Mit Passwort schützen/ })
 const dialog = () => p.getByRole('dialog')
 async function open(bytes, name = 'compression.pdf') {
@@ -32,6 +33,7 @@ async function save(action, file) {
   const event = p.waitForEvent('download')
   await btn(action).click()
   await (await event).saveAs(join(out, file))
+  await finishExport(p)
   return new Uint8Array(readFileSync(join(out, file)))
 }
 async function initial() {
@@ -48,7 +50,7 @@ async function prepare() {
     .waitFor({ timeout: 60000 })
 }
 async function draft() {
-  await btn('Speichern').click()
+  await saveDraft(p)
   await p.waitForFunction(() =>
     document
       .querySelector('.draft-save-status')
@@ -169,11 +171,11 @@ try {
   const originalDraft = await draft()
   await initial()
   await p.screenshot({ path: join(out, 'export-default-desktop.png') })
-  const plain = await save('Ohne Optimierung exportieren', 'plain.pdf')
+  const plain = await save(DOWNLOAD, 'plain.pdf')
   await initial()
   await prepare()
   await p.screenshot({ path: join(out, 'prepared-desktop.png') })
-  const optimized = await save('Kleinere Datei speichern', 'compressed.pdf')
+  const optimized = await save(DOWNLOAD, 'compressed.pdf')
   assert.ok(optimized.length < plain.length)
   const parsedPlain = await inspect(plain),
     parsedOptimized = await inspect(optimized)
@@ -209,10 +211,7 @@ try {
   await p.getByLabel('Passwort wiederholen', { exact: true }).fill('t12-demo')
   await btn('Export vorbereiten').click()
   await p.getByRole('dialog', { name: 'Export vorbereitet' }).waitFor()
-  const encrypted = await save(
-    'Kleinere Datei speichern',
-    'encrypted-compressed.pdf',
-  )
+  const encrypted = await save(DOWNLOAD, 'encrypted-compressed.pdf')
   await assert.rejects(() => PDFDocument.load(encrypted))
   assert.deepEqual(
     (await inspect(encrypted, 't12-demo')).map(({ text, fields, size }) => ({
@@ -279,7 +278,7 @@ try {
   await initial()
   await p.keyboard.press('Escape')
   // Redaction + replacement: optimize only sanitized export pixels, never source.
-  await btn('Schwärzen').click()
+  await chooseTool(p, 'Schwärzen')
   const page = p.locator('.pages .page').first()
   await page.scrollIntoViewIfNeeded()
   const r = await page.boundingBox()
@@ -289,21 +288,18 @@ try {
   await p.mouse.up()
   assert.equal(await btn('Exportieren').isDisabled(), true)
   await btn('Schwärzung anwenden …').click()
-  await btn('Jetzt wirklich schwärzen').click()
+  await confirmRedaction(p)
   await p.waitForFunction(() => !document.querySelector('.redaction-overlay'))
   await p
     .getByRole('textbox', { name: 'Public', exact: true })
     .waitFor({ timeout: 60000 })
-  await btn('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   const rr = await p.locator('.pages .page').first().boundingBox()
   await p.mouse.click(rr.x + 45, rr.y + 400)
   await p.locator('.textbox textarea').fill('REPLACEMENT-VISIBLE')
   await p.locator('.textbox textarea').press('Escape')
   await initial()
-  const redactedPlain = await save(
-    'Ohne Optimierung exportieren',
-    'redacted-plain.pdf',
-  )
+  const redactedPlain = await save(DOWNLOAD, 'redacted-plain.pdf')
   await initial()
   await comp().check()
   await protect().check()
@@ -313,12 +309,10 @@ try {
   await p
     .getByRole('dialog', { name: 'Export vorbereitet' })
     .waitFor({ timeout: 60000 })
-  assert.equal(await btn('Kleinere Datei speichern').count(), 1)
+  // A smaller file offers the plain one as the alternative.
+  assert.equal(await btn('Stattdessen ohne Optimierung exportieren').count(), 1)
   await p.screenshot({ path: join(out, 'redacted-result.png') })
-  const protectedRedacted = await save(
-    'Kleinere Datei speichern',
-    'redacted-encrypted.pdf',
-  )
+  const protectedRedacted = await save(DOWNLOAD, 'redacted-encrypted.pdf')
   const readback = await inspect(protectedRedacted, 't12-safe')
   assert.ok(readback[0].text.includes('REPLACEMENT-VISIBLE'))
   assert.ok(!readback[0].text.includes('SECRET'))
@@ -355,7 +349,8 @@ try {
   await initial()
   await prepare()
   assert.match(await dialog().innerText(), /Keine Ersparnis/)
-  await save('Datei speichern', 'vector.pdf')
+  assert.equal(await btn('Stattdessen ohne Optimierung exportieren').count(), 0)
+  await save(DOWNLOAD, 'vector.pdf')
   // Narrow and dark dialogs: no horizontal overflow, long form scrolls within dialog.
   for (const colorScheme of ['light', 'dark']) {
     await p.setViewportSize({ width: 390, height: 900 })

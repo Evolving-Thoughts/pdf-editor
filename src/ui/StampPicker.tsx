@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useDismiss, useFocusBack } from './useDismiss'
 import { customStamp, loadCustomStamps, saveCustomStamps, STAMP_COLORS, STAMP_TEMPLATES, stampLines, todayValue, type StampDesign } from '../core/stamps'
+import { Icon } from './Icon'
+import { barItem } from './tools'
 
 export interface ChosenStamp { design: StampDesign; lines: string[] }
 
@@ -12,8 +15,8 @@ function StampChip({ design }: { design: StampDesign }) {
 }
 
 /** Same pattern as the symbol picker: choosing arms the tool, a click on the page places. */
-export function StampPicker({ active, onPick }: { active: boolean; onPick: (stamp: ChosenStamp) => void }) {
-  const [open, setOpen] = useState(false)
+export function StampPicker({ active, open, onOpenChange, onPick, singleKeys = true }: { active: boolean; open: boolean; onOpenChange: (open: boolean) => void; onPick: (stamp: ChosenStamp) => void; singleKeys?: boolean }) {
+  const setOpen = onOpenChange
   const [date, setDate] = useState(() => todayValue())
   const [custom, setCustom] = useState(() => loadCustomStamps(browserStorage()))
   const [creating, setCreating] = useState(false)
@@ -22,20 +25,18 @@ export function StampPicker({ active, onPick }: { active: boolean; onPick: (stam
   const [dated, setDated] = useState(false)
   const [problem, setProblem] = useState('')
   const wrapRef = useRef<HTMLSpanElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false)
-    }
-    window.addEventListener('pointerdown', onPointerDown)
-    return () => window.removeEventListener('pointerdown', onPointerDown)
-  }, [open])
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const popoverRef = useRef<HTMLSpanElement>(null)
+  const close = useCallback(() => onOpenChange(false), [onOpenChange])
+  useDismiss(open, wrapRef, close)
+  const focusBack = useFocusBack(open, buttonRef)
+  useEffect(() => { if (open) popoverRef.current?.querySelector<HTMLElement>('button')?.focus() }, [open])
 
   const choose = (design: StampDesign) => {
     try {
       onPick({ design, lines: stampLines(design, date) })
       setOpen(false)
+      focusBack()
       setProblem('')
     } catch (error) {
       setProblem(error instanceof Error ? error.message : 'Dieser Stempel ist nicht verfügbar.')
@@ -58,17 +59,17 @@ export function StampPicker({ active, onPick }: { active: boolean; onPick: (stam
   }
 
   return (
-    <span className="symbol-picker stamp-picker" ref={wrapRef} onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false) } }}>
-      <button type="button" className="tool" aria-label="Stempel auswählen" aria-expanded={open} aria-pressed={active} title="Stempel auswählen und per Klick platzieren" onClick={() => setOpen(value => !value)}>
-        Stempel
-        <span className="toolbar-chevron" aria-hidden="true" />
+    <span className="symbol-picker stamp-picker" ref={wrapRef} onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false); focusBack() } }}>
+      <button ref={buttonRef} type="button" className="bar-task" aria-label="Stempel auswählen" aria-expanded={open} aria-pressed={active} aria-keyshortcuts={singleKeys ? 'A' : undefined} aria-description={barItem('stamp').place} title={singleKeys ? 'Stempel auswählen und per Klick platzieren · Taste A' : 'Stempel auswählen und per Klick platzieren'} onClick={() => setOpen(!open)}>
+        <Icon name="stamp" /><span className="bar-label">Stempel</span>
+        <Icon name="chevron-down" size={16} className="bar-chevron" />
       </button>
       {open && (
-        <span className="symbol-popover stamp-popover">
+        <span className="symbol-popover stamp-popover" ref={popoverRef}>
           {[...STAMP_TEMPLATES, ...custom].map(design => (
             <span key={design.id} className="stamp-row">
               <button type="button" aria-label={`Stempel ${design.text}`} onClick={() => choose(design)}><StampChip design={design} /></button>
-              {custom.includes(design) && <button type="button" aria-label={`Stempel ${design.text} löschen`} onClick={() => store(custom.filter(item => item !== design))}>×</button>}
+              {custom.includes(design) && <button type="button" aria-label={`Stempel ${design.text} löschen`} onClick={() => store(custom.filter(item => item !== design))}><Icon name="close" size={16} /></button>}
             </span>
           ))}
           <label className="stamp-date">Datum für Datumsstempel

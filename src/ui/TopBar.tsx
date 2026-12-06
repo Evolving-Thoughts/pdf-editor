@@ -1,0 +1,222 @@
+import { useCallback, useRef, type ReactNode, type RefObject } from 'react'
+import { FileMenu, type DraftsMenuData, type FileMenuItem } from './FileMenu'
+import { Icon } from './Icon'
+import { LockableButton } from './Lockable'
+import type { LockReason } from './locks'
+import { MoreMenu } from './MoreMenu'
+import { editCount } from '../core/foil'
+import { StampPicker, type ChosenStamp } from './StampPicker'
+import { SymbolPicker } from './SymbolPicker'
+import { barItem, isMoreItem, phoneTabName, TASKS, type BarCommand } from './tools'
+import type { RecentToolId } from './recentTool'
+import { MenuPopover } from './Menu'
+import { useDismiss } from './useDismiss'
+import { SignaturePreview } from './SignatureDialog'
+import type { Signature } from '../core/signature'
+
+/** „Unterschreiben“ with a remembered signature opens a small menu; without one, the pad. */
+export interface SignControls {
+  saved: Signature | null
+  menuOpen: boolean
+  onMenuClose: (restoreFocus: boolean) => void
+  onSetSaved: () => void
+  onNew: () => void
+  onDelete: () => void
+}
+
+export interface BarDocument {
+  fileName: string
+  pageCount: number
+  /** Page management replaces the tools; the bar then offers the way back. */
+  pagesOpen: boolean
+  fileItems: FileMenuItem[]
+  active: BarCommand | null
+  recent: RecentToolId | null
+  /** Why a tool cannot start right now; null when it can. */
+  commandLock: (command: BarCommand) => LockReason
+  /** Said at „Text ändern“ before the mode is entered, when nothing on the shown page can be changed; empty otherwise. */
+  sourceTextNote: string
+  onCommand: (command: BarCommand) => void
+  onBackToDocument: () => void
+  backLock: LockReason
+  picker: 'symbol' | 'stamp' | null
+  onPicker: (picker: 'symbol' | 'stamp' | null) => void
+  symbol: string
+  onSymbol: (symbol: string) => void
+  onStamp: (stamp: ChosenStamp) => void
+  search: { open: boolean; lock: LockReason; onToggle: () => void }
+  zoom: { value: number; visible: boolean; onOut: () => void; onIn: () => void; onFit: () => void }
+  /** Nothing to undo/redo stays plainly disabled; a lock explains a temporary block. */
+  history: { undoDisabled: boolean; redoDisabled: boolean; lock: LockReason; onUndo: () => void; onRedo: () => void }
+  exportLock: LockReason
+  /** Another action is the one heavy button on screen (One Foil Rule): Export stays available, without its fill. */
+  exportQuiet?: boolean
+  onExport: () => void
+  /** Phone arrangement: „Exportieren“ in the save line and the tasks as a tab bar below it, both placed there in the DOM
+   * (after the page and the footer, see App), so focus follows what is seen; the tabs show their short names. */
+  phone: boolean
+  /** Single-letter tool keys are on (per device); off, the bar stops showing them. */
+  singleKeys: boolean
+  /** Phones reach „Auf der Folie“ through a counter in the row under the bar. */
+  foil: { count: number; open: boolean; onToggle: () => void }
+  sign: SignControls
+}
+
+/** The shell bar: file on the left, the tasks in the middle, finding, zoom, history and export on the right. */
+export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef, foilButtonRef }: {
+  inert: boolean
+  searchButtonRef: RefObject<HTMLButtonElement | null>
+  foilButtonRef: RefObject<HTMLButtonElement | null>
+  inputs: ReactNode
+  document: BarDocument | null
+  drafts: DraftsMenuData
+}) {
+  return (
+    <header className="toolbar" inert={inert}>
+      {inputs}
+      {/* Without a document the start page offers opening and the drafts. */}
+      {doc ? <DocumentBar doc={doc} drafts={drafts} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef} /> : (
+        <div className="bar-start">
+          <p className="bar-brand"><Icon name="layers" />PDF-Editor</p>
+        </div>
+      )}
+    </header>
+  )
+}
+
+function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: BarDocument; drafts: DraftsMenuData; searchButtonRef: RefObject<HTMLButtonElement | null>; foilButtonRef: RefObject<HTMLButtonElement | null> }) {
+  return (
+    <>
+      <div className="bar-start">
+        <FileMenu fileName={doc.fileName} pageCount={doc.pageCount} items={doc.fileItems} drafts={drafts} />
+      </div>
+      {!doc.phone && <ToolTabs doc={doc} />}
+      <div className="bar-end">
+        <LockableButton ref={searchButtonRef} className="bar-icon bar-search" aria-label="Suchen" aria-expanded={doc.search.open}
+          aria-keyshortcuts="Control+F" title="Im Dokument suchen (Strg/⌘+F)" reason={doc.search.lock} onClick={doc.search.onToggle}>
+          <Icon name="search" />
+        </LockableButton>
+        {/* On phones zoom and history share a slim row below the bar. */}
+        <div className="bar-sub">
+          {doc.zoom.visible && <button ref={foilButtonRef} type="button" className="bar-foil" aria-expanded={doc.foil.open} aria-controls="foil-panel"
+            aria-label={`Auf der Folie: ${editCount(doc.foil.count)}`} onClick={doc.foil.onToggle}>
+            <Icon name="layers" size={18} /><span className="bar-foil-word">Folie · </span>{doc.foil.count}
+          </button>}
+          {doc.zoom.visible && <>
+            <span className="bar-sep" aria-hidden="true" />
+            <div className="bar-zoom" role="group" aria-label="Zoom">
+              <button type="button" className="bar-icon narrow" aria-label="Verkleinern" title="Verkleinern" onClick={doc.zoom.onOut}><Icon name="minus" /></button>
+              <output className="zoom-label" aria-live="polite">{Math.round(doc.zoom.value * 100)} %</output>
+              <button type="button" className="bar-icon narrow" aria-label="Vergrößern" title="Vergrößern" onClick={doc.zoom.onIn}><Icon name="plus" /></button>
+              <button type="button" className="bar-fit" aria-label="An Breite anpassen" title="An Breite anpassen" onClick={doc.zoom.onFit}><Icon name="fit-width" size={18} className="bar-fit-icon" /><span className="bar-fit-label">Breite</span></button>
+            </div>
+          </>}
+          <span className="bar-sep" aria-hidden="true" />
+          <div className="bar-history" role="group" aria-label="Verlauf">
+            <LockableButton className="bar-icon" aria-label="Rückgängig" title="Rückgängig (Strg+Z)" aria-keyshortcuts="Control+Z"
+              disabled={doc.history.undoDisabled} reason={doc.history.undoDisabled ? null : doc.history.lock} onClick={doc.history.onUndo}><Icon name="undo" /></LockableButton>
+            <LockableButton className="bar-icon" aria-label="Wiederholen" title="Wiederholen (Strg+Y)" aria-keyshortcuts="Control+Y"
+              disabled={doc.history.redoDisabled} reason={doc.history.redoDisabled ? null : doc.history.lock} onClick={doc.history.onRedo}><Icon name="redo" /></LockableButton>
+          </div>
+        </div>
+        {!doc.phone && <ExportButton lock={doc.exportLock} quiet={doc.exportQuiet} onExport={doc.onExport} />}
+      </div>
+    </>
+  )
+}
+
+/** The tasks: in the bar on wider screens, on phones the tab bar at the bottom (rendered by App after the footer). */
+export function ToolTabs({ doc }: { doc: BarDocument | null }) {
+  if (!doc) return null
+  const { active, recent, commandLock, onCommand, singleKeys } = doc
+  const activeMore = active && isMoreItem(active) ? active : null
+  const taskButton = (id: BarCommand, outlined = false, popup?: { kind: 'menu' | 'dialog'; open: boolean }) => {
+    const item = barItem(id), note = id === 'sourceText' ? doc.sourceTextNote : ''
+    // Below 1600 px the bar has no room for the key; the tooltip always names it (T25.6).
+    const hint = singleKeys ? `${item.hint} · Taste ${item.key}` : item.hint
+    const short = doc.phone ? item.short : undefined
+    return (
+      <LockableButton key={id} data-command={id} className={`bar-task${outlined ? ' outlined' : ''}`} aria-label={short ? phoneTabName(item) : undefined} aria-pressed={active === id}
+        aria-haspopup={popup?.kind} aria-expanded={popup?.kind === 'menu' ? popup.open : undefined}
+        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={note || item.place}
+        data-limit={note ? '' : undefined}
+        title={note ? `${hint}
+${note}` : hint} reason={commandLock(id)} onClick={() => onCommand(id)}>
+        <Icon name={item.icon} /><span className="bar-label">{short ?? item.label}</span>{note && <span className="bar-limit" aria-hidden="true"><Icon name="lock" size={12} /></span>}{singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
+      </LockableButton>
+    )
+  }
+  const recentButton = () => {
+    if (!recent) return null
+    if (recent === 'symbol') return <SymbolPicker value={doc.symbol} active={active === 'symbol'} open={doc.picker === 'symbol'} singleKeys={singleKeys}
+      onOpenChange={open => doc.onPicker(open ? 'symbol' : null)} onPick={doc.onSymbol} />
+    if (recent === 'stamp') return <StampPicker active={active === 'stamp'} open={doc.picker === 'stamp'} singleKeys={singleKeys}
+      onOpenChange={open => doc.onPicker(open ? 'stamp' : null)} onPick={doc.onStamp} />
+    const item = barItem(recent)
+    const toggles = recent !== 'image' && recent !== 'ocr'
+    return (
+      <LockableButton data-command={recent} className="bar-task bar-recent" aria-pressed={toggles ? active === recent : undefined}
+        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={item.place}
+        title={singleKeys ? `${item.label} · Taste ${item.key} · zuletzt aus „Mehr“` : `${item.label} · zuletzt aus „Mehr“`} reason={commandLock(recent)}
+        onClick={() => onCommand(recent)}>
+        <Icon name={item.icon} /><span className="bar-label">{item.label}</span>
+      </LockableButton>
+    )
+  }
+
+  return doc.pagesOpen ? (
+    <div className="bar-tasks">
+      <LockableButton className="bar-task outlined" reason={doc.backLock} onClick={doc.onBackToDocument}>
+        <Icon name="back" /><span>Seitenverwaltung schließen</span>
+      </LockableButton>
+    </div>
+  ) : (
+    <div className="bar-tasks" role="group" aria-label="Werkzeuge">
+      <div className="bar-seg" role="group" aria-label="Aufgabe">
+        {TASKS.filter(task => task.id !== 'sourceText').map(task => task.id === 'sign'
+          ? <SignTask key="sign" sign={doc.sign} button={taskButton('sign', false, { kind: doc.sign.saved ? 'menu' : 'dialog', open: doc.sign.menuOpen })} />
+          : taskButton(task.id))}
+      </div>
+      <span className="bar-sep" aria-hidden="true" />
+      {taskButton('sourceText', true)}
+      <MoreMenu active={activeMore} lock={commandLock} singleKeys={singleKeys} onChoose={id => onCommand(id)} />
+      {/* A fixed place once there is a last tool: it never shifts or squeezes the bar. Kept but empty in Text ändern, whose tools are its own. */}
+      <span className="bar-recent-slot" data-empty={recent ? undefined : ''}>{active === 'sourceText' ? null : recentButton()}</span>
+    </div>
+  )
+}
+
+export function ExportButton({ lock, onExport, inert, quiet }: { lock: LockReason; onExport: () => void; inert?: boolean; quiet?: boolean }) {
+  return (
+    <LockableButton className="export-button" inert={inert} reason={lock} data-quiet={quiet || undefined} onClick={onExport}>
+      <Icon name="download" /><span>Exportieren</span>
+    </LockableButton>
+  )
+}
+
+function SignTask({ sign, button }: { sign: SignControls; button: ReactNode }) {
+  const wrapRef = useRef<HTMLSpanElement>(null)
+  const { onMenuClose } = sign
+  const dismiss = useCallback(() => onMenuClose(false), [onMenuClose])
+  useDismiss(sign.menuOpen, wrapRef, dismiss)
+  return (
+    <span className="sign-menu" ref={wrapRef}>
+      {button}
+      {sign.menuOpen && sign.saved && (
+        <MenuPopover label="Unterschreiben" className="more-menu-popover sign-menu-popover" onClose={onMenuClose}>
+          <button type="button" role="menuitem" className="sign-saved" onClick={sign.onSetSaved}>
+            <span className="menu-label">Gespeicherte Unterschrift setzen</span>
+            <SignaturePreview signature={sign.saved} />
+          </button>
+          <button type="button" role="menuitem" onClick={sign.onNew}>
+            <Icon name="sign" /><span className="menu-label">Neue Unterschrift</span>
+          </button>
+          <span role="separator" className="menu-separator" />
+          <button type="button" role="menuitem" onClick={sign.onDelete}>
+            <Icon name="trash" /><span className="menu-label">Gespeicherte Unterschrift löschen …</span>
+          </button>
+        </MenuPopover>
+      )}
+    </span>
+  )
+}

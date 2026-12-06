@@ -1,6 +1,7 @@
-import { collectErrors, launchBrowser, pdfInput, revealInPages } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, confirmRedaction, DOWNLOAD, launchBrowser, openDrafts, pdfInput, returnToSelection, revealInPages, saveDraft, togglePages } from './browser-helper.mjs'
 import {
   confirmDefaultExport,
+  finishExport,
   openProtectedExport,
 } from './export-smoke-helper.mjs'
 import { PNG_DATA_URL } from '../tests/imageFixtures.js'
@@ -42,9 +43,10 @@ async function open(bytes, name = 'search.pdf') {
 async function query(text, count) {
   await input().fill(text)
   await p.waitForFunction(
+    // T24.6: no hit reads as a sentence instead of „0 / 0“.
     (count) =>
       document.querySelector('.search-controls [role=status]')?.textContent ===
-      `${count ? 1 : 0} / ${count}`,
+      (count ? `1 / ${count}` : 'Nichts gefunden.'),
     count,
   )
 }
@@ -86,6 +88,30 @@ try {
   rotated.drawText('Antrag rotated page', { x: 50, y: 700, size: 20, font })
   const bytes = await doc.save()
   await p.goto(process.env.SMOKE_URL ?? 'http://localhost:5221')
+  // T25.1: „Nur ganze Wörter“ – „Miete“ then no longer finds „Vermietet“ or „Mieterin“; remembered on this device.
+  {
+    const lease = await PDFDocument.create(), lf = await lease.embedFont(StandardFonts.Helvetica), sheet = lease.addPage([600, 800])
+    sheet.drawText('Vermietet wird die Wohnung.', { x: 50, y: 700, size: 14, font: lf })
+    sheet.drawText('Die Miete betraegt 850 Euro.', { x: 50, y: 670, size: 14, font: lf })
+    sheet.drawText('Die Mieterin zahlt die Miete monatlich.', { x: 50, y: 640, size: 14, font: lf })
+    await open(await lease.save(), 'lease.pdf')
+    await p.keyboard.press('Control+f')
+    const whole = p.getByRole('checkbox', { name: 'Nur ganze Wörter', exact: true })
+    assert.equal(await whole.isChecked(), false, '„Nur ganze Wörter“ starts off')
+    await query('Miete', 4)
+    assert.match(await p.locator('.search-in-words').innerText(), /^2 Treffer sind Teil längerer Wörter\. Geschwärzt wird dann jeweils das ganze Wort/)
+    await whole.check()
+    await query('Miete', 2)
+    assert.equal(await p.locator('.search-in-words').count(), 0)
+    await query('miet', 0)
+    await input().press('Escape')
+    await p.keyboard.press('Control+f')
+    assert.equal(await p.getByRole('checkbox', { name: 'Nur ganze Wörter', exact: true }).isChecked(), true, 'The choice is remembered on this device')
+    await query('Miete', 2)
+    await p.getByRole('checkbox', { name: 'Nur ganze Wörter', exact: true }).uncheck()
+    await query('Miete', 4)
+    await input().press('Escape')
+  }
   await open(bytes)
   await p.keyboard.press('Control+f')
   await input().waitFor()
@@ -122,14 +148,14 @@ try {
   await query('<script>alert(1)</script>', 0)
   assert.equal(await btn('Nächster Treffer').isDisabled(), true)
   await query('Antrag', 2)
-  await btn('Rechteck').click()
+  await chooseTool(p, 'Rechteck')
   const box = await p.locator('.page').first().boundingBox()
   await p.mouse.move(box.x + 60, box.y + 200)
   await p.mouse.down()
   await p.mouse.move(box.x + 160, box.y + 280, { steps: 4 })
   await p.mouse.up()
   await p.locator('.shape-overlay').first().waitFor({ state: 'attached' })
-  await btn('⬚ Auswahl').click()
+  await returnToSelection(p)
   await p.setViewportSize({ width: 1280, height: 500 })
   await btn('Nächster Treffer').click()
   await p.waitForFunction(
@@ -193,8 +219,8 @@ try {
   assert.equal(await p.locator('.search-window').count(), 0)
   assert.equal(await p.locator('.search-highlights').count(), 0)
   // Real text-page insertion through the existing page-management UI.
-  await btn('Seiten verwalten').click()
-  await btn('＋ Seiten einfügen').click()
+  await togglePages(p)
+  await btn('Seiten einfügen').click()
   await p.getByLabel('Quelle', { exact: true }).selectOption('text')
   await p.locator('.page-insert-dialog textarea').fill('InsertedOnly Antrag')
   await p
@@ -202,7 +228,7 @@ try {
     .getByRole('button', { name: 'Einfügen', exact: true })
     .click()
   await p.locator('.page-insert-dialog').waitFor({ state: 'detached' })
-  await btn('Zur Dokumentbearbeitung').click()
+  await closePages(p)
   await p.locator('.pages .page').nth(2).waitFor()
   await btn('Suchen').click()
   await query('InsertedOnly', 1)
@@ -213,7 +239,7 @@ try {
     '2',
   )
   await btn('Suche schließen').click()
-  await btn('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   const page = p.locator('.pages .page').nth(2)
   await page.scrollIntoViewIfNeeded()
   const r = await page.boundingBox()
@@ -241,7 +267,7 @@ try {
       document.querySelector('.pages .page[data-page-index="2"] canvas')?.width >
       0,
   )
-  await btn('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   const live = await p
     .locator('.pages .page[data-page-index="2"]')
     .boundingBox()
@@ -255,14 +281,14 @@ try {
   }
   await hitCount(4)
   await btn('Suche schließen').click()
-  await btn('Speichern').click()
+  await saveDraft(p)
   await p.waitForFunction(() =>
     document
       .querySelector('.draft-save-status')
       ?.textContent.includes('Entwurf gespeichert'),
   )
   await p.reload()
-  await p.getByRole('button', { name: /Entwürfe/ }).click()
+  await openDrafts(p)
   await p.locator('.draft-open').first().click()
   await revealInPages(p, '.textbox textarea')
   await btn('Suchen').click()
@@ -368,7 +394,7 @@ try {
   await openProtectedExport(p)
   await p.getByLabel('Export-Passwort', { exact: true }).fill('export-demo')
   await p.getByLabel('Passwort wiederholen', { exact: true }).fill('mismatch')
-  await btn('Geschützt exportieren').click()
+  await btn(DOWNLOAD).click()
   assert.ok(
     (await p.getByRole('dialog').getByRole('alert').textContent()).includes(
       'nicht überein',
@@ -377,13 +403,10 @@ try {
   await p
     .getByLabel('Passwort wiederholen', { exact: true })
     .fill('export-demo')
-  const protectedBytes = await download(
-    'Geschützt exportieren',
-    'protected.pdf',
-  )
+  const protectedBytes = await download(DOWNLOAD, 'protected.pdf')
   await assert.rejects(() => PDFDocument.load(protectedBytes))
-  // The dialog closes just after the download has started.
-  await p.locator('.password-dialog').waitFor({ state: 'detached' })
+  // After the download the dialog says where the file went (T22.6), then closes.
+  await finishExport(p)
   // Verify browser PDF.js can open the AES output using the provided password.
   const result = await p.evaluate(async (data) => {
     const { getDocument, GlobalWorkerOptions } =
@@ -410,7 +433,7 @@ try {
   }, Array.from(protectedBytes))
   assert.ok(result.text.includes('Searchable secret fixture'))
   assert.ok(result.fields.includes('Grace'))
-  await btn('Speichern').click()
+  await saveDraft(p)
   await p.waitForFunction(() =>
     document
       .querySelector('.draft-save-status')
@@ -444,7 +467,7 @@ try {
     JSON.stringify(stored.records, null, 2),
   )
   await p.reload()
-  await p.getByRole('button', { name: /Entwürfe/ }).click()
+  await openDrafts(p)
   await p.locator('.draft-open').first().click()
   await p.getByRole('textbox', { name: 'Name', exact: true }).waitFor()
   assert.equal(
@@ -473,7 +496,7 @@ try {
   await p.waitForFunction(
     () =>
       document.querySelector(
-        '.toolbar-navigation button[title="Im Dokument suchen (Strg/⌘+F)"]',
+        'header.toolbar .bar-search',
       ) === document.activeElement,
     null,
     { timeout: 5000 },
@@ -488,7 +511,7 @@ try {
   await btn('Suchen').click()
   await query('REDACTION-SECRET', 1)
   await btn('Suche schließen').click()
-  await btn('Schwärzen').click()
+  await chooseTool(p, 'Schwärzen')
   const page1 = p.locator('.pages .page').first()
   await page1.scrollIntoViewIfNeeded()
   const rr = await page1.boundingBox()
@@ -498,19 +521,17 @@ try {
   await p.mouse.up()
   assert.equal(await btn('Exportieren').isDisabled(), true)
   await btn('Schwärzung anwenden …').click()
-  await btn('Jetzt wirklich schwärzen').click()
+  await confirmRedaction(p)
   await p.waitForFunction(() => !document.querySelector('.redaction-overlay'))
   await p.waitForFunction(
     () =>
-      !document.querySelector(
-        '.toolbar button[title="Im Dokument suchen (Strg/⌘+F)"]',
-      )?.disabled,
+      document.querySelector('header.toolbar .bar-search')?.getAttribute('aria-disabled') !== 'true',
   )
   await btn('Suchen').click()
   await query('REDACTION-SECRET', 0)
   await query('PUBLIC-REMAINS', 1)
   await btn('Suche schließen').click()
-  await btn('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   await page1.scrollIntoViewIfNeeded()
   const rt = await page1.boundingBox()
   await p.mouse.click(rt.x + 60, rt.y + 200)
@@ -525,10 +546,10 @@ try {
   await p
     .getByLabel('Passwort wiederholen', { exact: true })
     .fill('safe-export')
-  await download('Geschützt exportieren', 'protected-redacted.pdf')
+  await download(DOWNLOAD, 'protected-redacted.pdf')
   assert.deepEqual(errors, [])
   console.log(
-    'PASS: real PDF and rotated-page search, inserted text page, live overlays, shortcuts, literal/no-result cases, draft restoration, same-row arrows+close at desktop/mobile; real PDF drop, existing image-on-page drop, invalid/multiple preservation; wrong/cancel/correct encrypted open; editable forms; plaintext and AES-256 export, confirmation mismatch; independent PDF.js readback; no stored password; draft reopen; dark mobile dialog; modal Escape/focus; rasterized original exclusion and searchable replacement; protected redacted export; no page errors.',
+    'PASS: „Nur ganze Wörter“ (Miete without Vermietet/Mieterin, note on hits inside words, remembered per device), real PDF and rotated-page search, inserted text page, live overlays, shortcuts, literal/no-result cases, draft restoration, same-row arrows+close at desktop/mobile; real PDF drop, existing image-on-page drop, invalid/multiple preservation; wrong/cancel/correct encrypted open; editable forms; plaintext and AES-256 export, confirmation mismatch; independent PDF.js readback; no stored password; draft reopen; dark mobile dialog; modal Escape/focus; rasterized original exclusion and searchable replacement; protected redacted export; no page errors.',
   )
 } finally {
   await browser.close()

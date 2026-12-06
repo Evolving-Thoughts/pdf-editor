@@ -1,6 +1,7 @@
 // T17: the export dialog reports risks, locks export until they are confirmed,
 // and leaves document and draft untouched when cancelled.
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, exportDialog, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
+import { finishExport } from './export-smoke-helper.mjs'
 import { PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -33,7 +34,7 @@ const open = async bytes => {
   await page.waitForFunction(value => document.querySelector('.file-info')?.textContent.includes(value), name)
   await pageReady(page)
 }
-const dialog = () => page.getByRole('dialog', { name: 'PDF exportieren', exact: true })
+const dialog = () => exportDialog(page)
 const exportButton = () => dialog().locator('.export-primary')
 const openExport = async () => {
   await clickExport(page)
@@ -43,7 +44,7 @@ const openExport = async () => {
 // A plain document exports without extra questions.
 await open(await (await plain()).save())
 await openExport()
-assert.match(await dialog().locator('.export-check').textContent(), /Keine Risiken gefunden/)
+assert.match(await dialog().locator('.export-check').textContent(), /Geprüft: keine Probleme gefunden/)
 assert.match(await dialog().locator('.export-check').textContent(), /keine Sicherheits- oder Konformitätsbestätigung/)
 assert.equal(await exportButton().isEnabled(), true)
 await dialog().getByRole('button', { name: 'Abbrechen', exact: true }).click()
@@ -59,7 +60,7 @@ await dialog().getByRole('button', { name: 'Abbrechen', exact: true }).click()
 
 // An unsupported character is shown with text and font; nothing is replaced unasked.
 await open(await (await plain()).save())
-await page.getByRole('button', { name: 'T Text', exact: true }).click()
+await chooseTool(page, 'Ausfüllen')
 await page.locator('.page').click({ position: { x: 100, y: 200 } })
 await page.keyboard.type('Widerstand 5 Ω gemessen')
 await page.keyboard.press('Escape')
@@ -93,6 +94,7 @@ await page.keyboard.press('Escape')
 await openExport()
 await dialog().getByRole('checkbox', { name: /durch „\?“ ersetzen/ }).check()
 const [download] = await Promise.all([page.waitForEvent('download'), exportButton().click()])
+await finishExport(page)
 const task = getDocument({ data: new Uint8Array(readFileSync(await download.path())) })
 const pdf = await task.promise
 const text = (await (await pdf.getPage(1)).getTextContent()).items.map(item => item.str).join(' ')
@@ -116,12 +118,13 @@ await page.evaluate(() => {
 await clickExport(page)
 await dialog().getByRole('checkbox', { name: /Prüfung konnte nicht abgeschlossen/ }).check()
 const [fallback] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }), exportButton().click()])
+await finishExport(page)
 assert.ok(readFileSync(await fallback.path()).length > 0)
 
 // Extracting asks about the same risks, and a cancel leaves everything as it was.
 await page.reload()
 await open(await signed())
-await page.getByRole('button', { name: 'Seiten verwalten', exact: true }).click()
+await togglePages(page)
 await page.getByRole('button', { name: 'Alle auswählen', exact: true }).click()
 const check = page.getByRole('group', { name: 'Extrahieren bestätigen', exact: true })
 await page.getByRole('button', { name: 'Extrahieren', exact: true }).click()

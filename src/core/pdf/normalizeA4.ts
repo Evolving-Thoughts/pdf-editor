@@ -74,7 +74,7 @@ export async function normalizeA4({ original, state }: DocumentSnapshot) {
     if (text) field.acroField.setDefaultAppearance(text.replace(/([\d.+-]+)\s+Tf\b/g, (_, value) => `${scales.every(s => Math.abs(s - scales[0]) < 1e-8) ? Number(value) * scales[0] : 0} Tf`))
   }
   const prepared = await preparePages(await doc.save({ updateFieldAppearances: false }), 'A4')
-  return { ...prepared, pages: prepared.pages.map((p, i) => ({ ...p, id: pages[i].id, name: pages[i].name, redacted: pages[i].redacted })), overlays: mapped }
+  return { ...prepared, pages: prepared.pages.map((p, i) => ({ ...p, id: pages[i].id, name: pages[i].name, redacted: pages[i].redacted, burned: pages[i].burned, cut: pages[i].cut })), overlays: mapped }
 }
 function transformArray(value: unknown, factor: number, x: number, y: number) {
   if (!(value instanceof PDFArray)) return

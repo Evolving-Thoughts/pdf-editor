@@ -419,7 +419,11 @@ async function readSimple(font: PDFDict, subtype: string, name: string): Promise
 export async function readPageFont(page: PDFPage, key: string): Promise<SourceFont> {
   const font = page.node.Resources()?.lookupMaybe(n('Font'), PDFDict)?.lookup(n(key))
   if (!(font instanceof PDFDict)) unmeasurable('Die Schriftressource fehlt.')
-  const dict = font as PDFDict
+  return readFontDict(font as PDFDict, key)
+}
+/** The name a font dictionary declares (BaseFont), without reading the font. */
+export const declaredFontName = (dict: PDFDict) => nameOf(dict.lookup(n('BaseFont'))) ?? nameOf(dict.lookup(n('Name')))
+export async function readFontDict(dict: PDFDict, key: string): Promise<SourceFont> {
   const name = nameOf(dict.lookup(n('BaseFont'))) ?? nameOf(dict.lookup(n('Name'))) ?? key
   const subtype = nameOf(dict.lookup(n('Subtype')))
   if (subtype === 'Type0') return readType0(dict, name)

@@ -1,6 +1,6 @@
 // T26: from a PDF table to reviewed XLSX and ODS files. The saved files stay in
 // SMOKE_ARTIFACT_DIR for scripts/verify-table-export.py.
-import { collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, closeTable, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -35,8 +35,7 @@ const original = await source()
 await pdfInput(page).setInputFiles({ name: 'rechnung.pdf', mimeType: 'application/pdf', buffer: Buffer.from(original) })
 await pageReady(page)
 
-await page.getByRole('button', { name: 'Dokument', exact: true }).click()
-await page.getByRole('menuitem', { name: 'Tabelle exportieren …' }).click()
+await chooseTool(page, 'Tabelle exportieren')
 await page.getByRole('heading', { name: 'Tabelle prüfen' }).waitFor()
 const stage = page.locator('.table-stage')
 await page.waitForSelector('.table-stage canvas[data-render-state="ready"]')
@@ -125,7 +124,7 @@ writeFileSync(join(out, 'expected.json'), JSON.stringify({
 }))
 
 // The document itself is untouched: leaving the panel shows the same editor.
-await page.getByRole('button', { name: 'Zur Dokumentbearbeitung', exact: true }).click()
+await closeTable(page)
 await page.waitForSelector('.pages .page canvas')
 assert.equal(await page.locator('.textbox').count(), 0)
 assert.deepEqual(errors, [])

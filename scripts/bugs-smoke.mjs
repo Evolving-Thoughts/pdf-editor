@@ -1,6 +1,6 @@
 // Regression coverage for the Notion Bugs ticket: normal row selection and crop fit/scale.
 import { PDFDocument } from 'pdf-lib'
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { collectErrors, launchBrowser, openDrafts, pdfInput, saveDraft, togglePages } from './browser-helper.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -53,7 +53,7 @@ try {
   await p.goto(process.env.SMOKE_URL ?? 'http://localhost:5207')
   await pdfInput(p).setInputFiles({ name: 'a4.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) })
   await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
-  await button('Seiten verwalten').click(); await ready()
+  await togglePages(p); await ready()
   await p.locator('.page-manager-select').nth(1).click()
   assert.equal(await p.getByRole('checkbox', { name: 'Seite 2 auswählen', exact: true }).isChecked(), true)
   assert.equal(await p.getByRole('checkbox', { name: 'Seite 1 auswählen', exact: true }).isChecked(), false)
@@ -76,6 +76,14 @@ try {
     assert.ok(apply.y >= 0 && apply.y + apply.height <= viewport.height,
       `Crop confirmation is inside viewport at ${viewport.width}×${viewport.height}`)
     assert.equal(await p.locator('.page-manager-controls').evaluate(el => el.scrollTop), 0)
+    if (viewport.width <= 640) {
+      // T21.4: the phone bar at the bottom holds the way back and never covers the confirmation or widens the page.
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `No horizontal scrolling at ${viewport.width}px`)
+      const back = await p.locator('.toolbar .bar-tasks').getByRole('button', { name: 'Seitenverwaltung schließen', exact: true }).boundingBox()
+      assert.ok(back && back.height >= 44 && back.y + back.height <= viewport.height, `Way back sits in the bottom bar at ${viewport.width}px`)
+      assert.equal(await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.textContent, [apply.x + apply.width / 2, apply.y + apply.height / 2]), 'Zuschnitt anwenden',
+        `Crop confirmation is not covered at ${viewport.width}px`)
+    }
     await p.screenshot({ path: join(out, `crop-${viewport.width}.png`) })
     await button('Abbrechen').click()
   }
@@ -95,12 +103,12 @@ try {
   await button('Rückgängig').click(); await ready()
   assert.ok(Math.abs((await p.locator('.page-preview-paper').boundingBox()).height - before.height) < 1)
   await button('Wiederholen').click(); await ready()
-  await button('Speichern').click()
+  await saveDraft(p)
   await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
-  await p.reload(); await p.getByRole('button', { name: /Entwürfe/ }).click()
+  await p.reload(); await openDrafts(p)
   await p.locator('.draft-open').first().click()
   await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
-  await button('Seiten verwalten').click(); await ready()
+  await togglePages(p); await ready()
   assert.ok(Math.abs((await p.locator('.page-preview-paper').boundingBox()).width - before.width) < 1, 'Draft reload preserves preview scale')
   assert.deepEqual(errors, [])
   console.log('PASS normal click selects the focused page; crop confirmation fits desktop/mobile without scrolling; top-third crop keeps preview scale and exported 210mm width; undo restores height.')

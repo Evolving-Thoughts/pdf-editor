@@ -37,10 +37,14 @@ export function scrollToPoint(
   client: { width: number; height: number }, panel?: Box,
 ) {
   const centeredX = view.left + client.width / 2
-  const coveredTop = panel && centeredX >= panel.left && centeredX <= panel.right
-    ? Math.max(0, Math.min(client.height, panel.bottom - view.top + 8)) : 0
+  const covers = !!panel && centeredX >= panel.left && centeredX <= panel.right
+  // A panel in the lower half is a sheet at the bottom (phones); otherwise it hangs from the top.
+  const atBottom = covers && (panel.top + panel.bottom) / 2 > view.top + client.height / 2
+  const clamp = (value: number) => Math.max(0, Math.min(client.height, value))
+  const coveredTop = covers && !atBottom ? clamp(panel.bottom - view.top + 8) : 0
+  const coveredBottom = atBottom ? clamp(view.top + client.height - panel.top + 8) : 0
   return {
     left: page.left - view.left + point.x * zoom - client.width / 2,
-    top: page.top - view.top + point.y * zoom - (coveredTop + (client.height - coveredTop) / 2),
+    top: page.top - view.top + point.y * zoom - (coveredTop + (client.height - coveredTop - coveredBottom) / 2),
   }
 }

@@ -2,9 +2,12 @@
 // stack (ADR-002). Framework-free; the UI subscribes and re-renders.
 import { CommandStack, type Command } from './commands'
 import { assignEditorState, type EditorState } from './model'
+import { TypedText } from './typedText'
 
 export class EditorStore {
   readonly state: EditorState = { overlays: [] }
+  /** Typed but not yet committed; changes here are no edits and do not notify the store's listeners. */
+  readonly typed = new TypedText()
   private stack = new CommandStack(this.state)
   private listeners = new Set<() => void>()
   private version = 0
@@ -24,6 +27,10 @@ export class EditorStore {
 
   get canRedo(): boolean {
     return this.stack.canRedo
+  }
+
+  get undoLabel(): string | null {
+    return this.stack.undoLabel
   }
 
   dispatch(command: Command): void {

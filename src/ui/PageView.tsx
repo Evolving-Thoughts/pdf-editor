@@ -8,10 +8,12 @@ import { resolvedOverlayClips } from '../core/overlayClipping'
 import { addOverlay, replaceOverlays } from '../core/commands'
 import { eraseStrokes, strokeToSvgPath } from '../core/drawing'
 import type { EditorStore } from '../core/editorStore'
-import { createId, isComment, isImage, isShape, isStroke, type Overlay, type StrokePoint } from '../core/model'
+import { createId, isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type StrokePoint } from '../core/model'
 import { createComment } from '../core/comments'
-import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, type TextStyle } from '../core/textboxes'
+import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, newTextStyle, surroundingFontSize, type TextSizeSource, type TextStyle } from '../core/textboxes'
 import { CommentView } from './CommentView'
+import { CommentMargin } from './CommentMargin'
+import type { PageMargin } from '../core/pageMargin'
 import type { PageSize, PdfHandle } from '../core/pdf/loadPdf'
 import { ImageView } from './ImageView'
 import { createShape, MARKER_OPACITY, shapeToSvgPath, type ShapeStyle } from '../core/shapes'
@@ -19,6 +21,11 @@ import { ShapeView } from './ShapeView'
 import { isShapeTool } from './tools'
 import { TextboxView } from './TextboxView'
 import type { Tool } from './tools'
+import type { Box } from '../core/foil'
+import { Icon } from './Icon'
+import { placeSignature, type Signature } from '../core/signature'
+import { snapMark, type GlyphBox } from '../core/textCover'
+import type { AreaText, LoadPageText } from './usePageText'
 
 interface PageViewProps {
   searchHits?: SearchHit[]
@@ -43,15 +50,44 @@ interface PageViewProps {
   strokeWidth?: number
   onImageDrop: (file: File, pageIndex: number, point: StrokePoint) => void
   onPlaceStamp?: (pageId: string, point: StrokePoint, page: PageSize) => void
+  /** A ready signature lands where the page is clicked. */
+  onPlaceSignature?: (pageId: string, point: StrokePoint, page: PageSize) => void
+  /** The ready signature: it follows the pointer over the page, faint, where a click would set it. */
+  readySignature?: Signature | null
   shapeStyle: ShapeStyle
   markerStyle: ShapeStyle
   eraserRadius?: number
   /** Settings for the next new textbox. */
   textStyle?: TextStyle
-  onTextStyle?: (style: TextStyle) => void
+  /** `surrounding`: a new textbox takes the size of the text it is set on or beside (T25.5). */
+  textSizeSource?: TextSizeSource
+  onTextStyle?: (style: TextStyle, sizeChosen: boolean) => void
   /** Reading-order numbers of the document's comments. */
   commentNumbers?: ReadonlyMap<string, number>
+  /** The column right of the page for the notes of its comments (T25.3). */
+  noteMargin?: PageMargin
+  /** „Folie abheben“: edits fade away and the page is only looked at. */
+  lifted?: boolean
+  /** While lifted: the page's text before it was changed, drawn over the current page. */
+  original?: { pdf: PdfHandle; pageNumber: number }
+  /** Edits lie on this page: it gets the foil's edge. */
+  onFoil?: boolean
+  /** Areas of signatures and drawings, for their foil edge (page points, y upwards). */
+  inkBounds?: Box[]
+  /** The active tool can set its object by Enter: the page takes the focus and says so. */
+  placeHint?: string
+  /** Marks the selected text for redaction; absent while that is not possible. */
+  onRedactSelection?: () => void
+  /** Touch: where the ready signature rests until a tap sets it (page points), since no pointer moves over the page. */
+  restingGhost?: StrokePoint
+  /** The page's glyphs: a drawn redaction area snaps to the lines it touches. */
+  loadText?: LoadPageText
+  /** What lies under each pending area. */
+  areaText?: (id: string) => AreaText
 }
+
+/** The text a drawn redaction area snaps to; `glyphs` null: the text could not be read, so areas stay as drawn. */
+interface SnapText { pdf: PdfHandle; pageIndex: number; glyphs: readonly GlyphBox[] | null }
 
 interface DrawingGesture {
   pointerId: number
@@ -64,13 +100,15 @@ interface DrawingGesture {
   width: number
   radius: number
   points: StrokePoint[]
+  /** Redaction only: Alt is held, the area stays exactly as drawn instead of snapping to the text. */
+  free: boolean
 }
 
 export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selectedId, onSelect,
-  shapeStyle, markerStyle, onImageDrop, onPlaceStamp, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
-  textStyle = DEFAULT_TEXT_STYLE, onTextStyle, commentNumbers,
+  shapeStyle, markerStyle, onImageDrop, onPlaceStamp, onPlaceSignature, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
+  textStyle = DEFAULT_TEXT_STYLE, textSizeSource = 'surrounding', onTextStyle, commentNumbers, noteMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -86,7 +124,43 @@ export function PageView({
   const [preview, setPreview] = useState<DrawingGesture | null>(null)
   const previewPoints = preview && preview.pdf === pdf && preview.tool === tool && preview.zoom === zoom && preview.version === store.getVersion()
     ? preview.points : []
+  const [ghostAt, setGhostAt] = useState<StrokePoint | null>(null)
+  const ghostPoint = ghostAt ?? restingGhost
+  const ghost = tool === 'signature' && readySignature && ghostPoint && pageSize ? placeSignature(readySignature, pageId, ghostPoint, pageSize, 'ghost') : null
   const drawing = tool === 'redact' || tool === 'pen' || tool === 'eraser' || isShapeTool(tool)
+  const [snapText, setSnapText] = useState<SnapText | null>(null)
+  const glyphs = snapText?.pdf === pdf && snapText.pageIndex === pageIndex ? snapText.glyphs : null
+  // A selected textbox keeps its handles off the text around it (T25.4).
+  const textboxSelected = !!selectedId && overlays.some(overlay => overlay.id === selectedId && overlay.pageId === pageId && isTextbox(overlay))
+  // The text tool reads it too: a new textbox takes the size of the text around it.
+  const needsText = tool === 'redact' || tool === 'text' || textboxSelected
+  useEffect(() => {
+    if (!needsText || !loadText) return
+    let cancelled = false
+    loadText(pageIndex).then(text => { if (!cancelled) setSnapText({ pdf, pageIndex, glyphs: text.glyphs }) },
+      () => { if (!cancelled) setSnapText({ pdf, pageIndex, glyphs: null }) })
+    return () => { cancelled = true }
+  }, [needsText, loadText, pdf, pageIndex])
+  const redacting = preview?.tool === 'redact'
+  useEffect(() => {
+    if (!redacting) return
+    // Alt pressed or let go while the pointer rests still switches between snapping and free at once.
+    const toggle = (event: KeyboardEvent) => {
+      const gesture = gestureRef.current
+      if (event.key !== 'Alt' || !gesture || gesture.tool !== 'redact') return
+      event.preventDefault()
+      gesture.free = event.type === 'keydown'
+      setPreview({ ...gesture, points: [...gesture.points] })
+    }
+    window.addEventListener('keydown', toggle)
+    window.addEventListener('keyup', toggle)
+    return () => { window.removeEventListener('keydown', toggle); window.removeEventListener('keyup', toggle) }
+  }, [redacting])
+  /** The area as drawn and, unless Alt is held, grown over every line and word it cuts. */
+  const drawnRedaction = (points: StrokePoint[], free: boolean) => {
+    const drawn = createRedaction(pageId, points[0], points.at(-1)!, pageSize!, redactionFill)
+    return { drawn, mark: drawn && glyphs && !free ? snapMark(drawn, glyphs, pageSize!) : drawn }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -136,6 +210,26 @@ export function PageView({
     }
   }, [pdf, pageIndex, zoom, selectableText])
 
+  // „Auswahl schwärzen“ sits at the end of a text selection that ends on this page, right after the text in tab order.
+  const [selectionEnd, setSelectionEnd] = useState<{ left: number; top: number } | null>(null)
+  const canRedactSelection = selectableText && !!onRedactSelection
+  useEffect(() => {
+    if (!canRedactSelection) return
+    const update = () => {
+      const layer = textLayerRef.current, wrapper = wrapperRef.current, selection = window.getSelection()
+      const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null
+      if (!layer || !wrapper || !range || !layer.contains(range.endContainer)) { setSelectionEnd(null); return }
+      const page = wrapper.getBoundingClientRect()
+      const rects = [...range.getClientRects()].filter(rect => rect.width > 0 && rect.bottom > page.top && rect.top < page.bottom)
+      const last = rects.at(-1)
+      if (!last) { setSelectionEnd(null); return }
+      const below = last.bottom - page.top + 6, room = page.height - 52
+      setSelectionEnd({ left: Math.min(page.width - 4, Math.max(180, last.right - page.left)), top: below < room ? below : Math.max(0, last.top - page.top - 50) })
+    }
+    document.addEventListener('selectionchange', update)
+    return () => { document.removeEventListener('selectionchange', update); setSelectionEnd(null) }
+  }, [canRedactSelection, zoom])
+
   useEffect(() => {
     if (!noTextHint) return
     const timer = setTimeout(() => setNoTextHint(false), 5000)
@@ -153,8 +247,10 @@ export function PageView({
 
   const onPagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (readOnly) return
+    // Popovers (e.g. a comment's „Fertig“) are portals: their presses reach this handler through React, not through the page.
+    if (!event.currentTarget.contains(event.target as Node)) return
     if (!event.isPrimary || event.button !== 0 || gestureRef.current) return
-    if ((event.target as HTMLElement).closest('.textbox, .image-overlay, .shape-overlay, .native-widget, .redaction-overlay, .comment-pin')) return
+    if ((event.target as HTMLElement).closest('.textbox, .image-overlay, .shape-overlay, .native-widget, .redaction-overlay, .comment-pin, .selection-redact')) return
     if (tool === 'select') {
       onSelect(null)
       return
@@ -172,7 +268,7 @@ export function PageView({
       if (!isShapeTool(tool)) onSelect(null)
       gestureRef.current = {
         pointerId: event.pointerId, pdf, tool, zoom, version: store.getVersion(), style: { ...(tool === 'marker' ? markerStyle : shapeStyle) }, color: strokeColor,
-        width: strokeWidth, radius: eraserRadius,
+        width: strokeWidth, radius: eraserRadius, free: event.altKey,
         points: [pointFrom(event.clientX, event.clientY)],
       }
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -183,6 +279,10 @@ export function PageView({
       onPlaceStamp?.(pageId, pointFrom(event.clientX, event.clientY), pageSize)
       return
     }
+    if (tool === 'signature') {
+      onPlaceSignature?.(pageId, pointFrom(event.clientX, event.clientY), pageSize)
+      return
+    }
     const point = { x: cssX / zoom, y: pageSize.height - cssY / zoom }
     if (tool === 'comment') {
       const comment = createComment(pageId, point, pageSize)
@@ -190,7 +290,8 @@ export function PageView({
       onSelect(comment.id)
       return
     }
-    const box = tool === 'symbol' ? createSymbolBox(pageId, point, symbol) : createTextbox(pageId, point, textStyle)
+    const box = tool === 'symbol' ? createSymbolBox(pageId, point, symbol)
+      : createTextbox(pageId, point, newTextStyle(textStyle, textSizeSource, glyphs && surroundingFontSize(glyphs, { x: point.x, y: cssY / zoom })))
     store.dispatch(addOverlay(box))
     onSelect(box.id)
   }
@@ -207,6 +308,7 @@ export function PageView({
     const gesture = gestureRef.current
     if (!gesture || gesture.pointerId !== event.pointerId || !pageSize) return
     if (gesture.pdf !== pdf || gesture.zoom !== zoom || gesture.tool !== tool || gesture.version !== store.getVersion()) return
+    gesture.free = event.altKey
     const coalesced = event.nativeEvent.getCoalescedEvents?.() ?? []
     const samples = coalesced.length ? coalesced : [event]
     for (const sample of samples) {
@@ -239,7 +341,7 @@ export function PageView({
         id: createId(), pageId, points: gesture.points, color: gesture.color, width: gesture.width,
       }))
     } else if (gesture.tool === 'redact') {
-      const mark = createRedaction(pageId,gesture.points[0],gesture.points.at(-1)!,pageSize!,redactionFill)
+      const { mark } = drawnRedaction(gesture.points, gesture.free)
       if(mark){store.dispatch(replaceRedactions(store.state,[...(store.state.redactions??[]),mark]));onSelect(mark.id)}
     } else if (isShapeTool(gesture.tool)) {
       const shape = createShape(gesture.tool, gesture.points, pageId, gesture.style)
@@ -251,14 +353,23 @@ export function PageView({
     }
   }
 
-  const redactionPreview = tool==='redact'&&previewPoints.length?createRedaction(pageId,previewPoints[0],previewPoints.at(-1)!,pageSize!,redactionFill):null
+  const redactionPreview = tool === 'redact' && previewPoints.length ? drawnRedaction(previewPoints, preview!.free) : null
   const shapePreview = isShapeTool(tool) && previewPoints.length > 0 ? createShape(tool, previewPoints, pageId, preview!.style) : null
+  const comments = noteMargin?.kind === 'column' && pageSize ? overlays.filter(overlay => overlay.pageId === pageId).filter(isComment) : []
   return (
+    <>
+    {/* Its own anchor of no height before the page, so the page keeps its offsetParent (scroll code measures from it). */}
+    {noteMargin?.kind === 'column' && pageSize && comments.length > 0 && <div className="comment-margin-anchor">
+      <CommentMargin comments={comments} numbers={commentNumbers} zoom={zoom} pageSize={pageSize}
+        margin={noteMargin} selectedId={selectedId} interactive={!readOnly && (tool === 'select' || tool === 'comment')} lifted={lifted} onSelect={onSelect} />
+    </div>}
     <div
-      className={`page${tool==='redact'?' redact-tool':''}${tool === 'text' ? ' text-tool' : ''}${tool === 'comment' ? ' comment-tool' : ''}${tool === 'symbol' || tool === 'stamp' ? ' symbol-tool' : ''}${drawing ? ' drawing-tool' : ''}`}
+      className={`page${lifted ? ' lifted' : ''}${tool==='redact'?' redact-tool':''}${tool === 'text' ? ' text-tool' : ''}${tool === 'comment' ? ' comment-tool' : ''}${tool === 'symbol' || tool === 'stamp' || tool === 'signature' ? ' symbol-tool' : ''}${drawing ? ' drawing-tool' : ''}`}
       ref={wrapperRef}
       data-page-index={pageIndex}
+      data-foil={onFoil || undefined}
       inert={readOnly}
+      {...(placeHint && !readOnly ? { tabIndex: 0, role: 'group', 'aria-label': `Seite ${pageIndex + 1}`, 'aria-description': placeHint } : {})}
       style={{pointerEvents: readOnly ? 'none' : undefined, overflow: store.state.pages?.[pageIndex]?.cropped ? 'hidden' : undefined}}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}
       onDrop={event => {
@@ -268,12 +379,17 @@ export function PageView({
         if (!readOnly && file && pageSize) onImageDrop(file, pageIndex, pointFrom(event.clientX, event.clientY))
       }}
       onPointerDown={onPagePointerDown}
-      onPointerMove={appendPoints}
+      onPointerMove={event => {
+        if (tool === 'signature' && readySignature && pageSize && event.pointerType !== 'touch') setGhostAt(pointFrom(event.clientX, event.clientY))
+        appendPoints(event)
+      }}
+      onPointerLeave={() => setGhostAt(null)}
       onPointerUp={finishDrawing}
       onPointerCancel={cancelDrawing}
       onLostPointerCapture={cancelDrawing}
     >
       <canvas ref={canvasRef} />
+      {original && <OriginalCanvas pdf={original.pdf} pageNumber={original.pageNumber} zoom={zoom} />}
       {selectableText && <div
         ref={textLayerRef}
         className="textLayer"
@@ -294,6 +410,10 @@ export function PageView({
         }}
         onPointerCancel={event => event.currentTarget.classList.remove('selecting')}
       />}
+      {canRedactSelection && selectionEnd && <button type="button" className="selection-redact" style={{ left: selectionEnd.left, top: selectionEnd.top }}
+        onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()} onClick={onRedactSelection}>
+        <Icon name="redact" size={18} />Auswahl schwärzen
+      </button>}
       {selectableText && pageHasNoText && noTextHint && <p role="status" className="page-no-text">Diese Seite hat keine Textebene. Text lässt sich hier nicht markieren.</p>}
       {renderError?.pdf === pdf && renderError.pageIndex === pageIndex && renderError.zoom === zoom && <p role="alert">{renderError.message}</p>}
       {pageSize && !!searchHits.length && <svg className="search-highlights" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
@@ -317,15 +437,18 @@ export function PageView({
               selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} />
           ) : isComment(overlay) ? (
             <CommentView key={overlay.id} comment={overlay} number={commentNumbers?.get(overlay.id) ?? 0} zoom={zoom} pageSize={pageSize}
-              selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} />
+              selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} inMargin={noteMargin?.kind === 'column'} />
           ) : (
             <TextboxView key={overlay.id} box={overlay} zoom={zoom} pageSize={pageSize}
-              selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} onStyle={onTextStyle} />
+              selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} onStyle={onTextStyle} text={overlay.id === selectedId ? glyphs : null} />
           )
             return resolvedOverlayClips(overlay).reduceRight<ReactNode>((child, polygon, clipIndex) => (
               <div key={`${overlay.id}-clip-${clipIndex}`} className="overlay-clip" style={{ clipPath: `polygon(${polygon.map(p => `${p.x * zoom}px ${(pageSize.height - p.y) * zoom}px`).join(',')})` }}>{child}</div>
             ), element)
           })}
+      {pageSize && inkBounds.length > 0 && <svg className="foil-edges" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
+        {inkBounds.map((box, index) => <rect key={index} className="foil-edge" x={box.x - 3} y={pageSize.height - box.y - box.height - 3} width={box.width + 6} height={box.height + 6} rx="2" />)}
+      </svg>}
       {pageSize && previewPoints.length > 0 && tool!=='redact' && !isShapeTool(tool) && (
         <svg className="stroke-layer" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
           <path className="stroke-preview" d={strokeToSvgPath(previewPoints, pageSize.height)} fill="none"
@@ -334,8 +457,14 @@ export function PageView({
             opacity={tool === 'eraser' ? 0.25 : 1} strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       )}
-      {pageSize && (store.state.redactions??[]).filter(mark=>mark.pageId===pageId).map(mark=><RedactionView key={mark.id} mark={mark} zoom={zoom} pageSize={pageSize} selected={selectedId===mark.id} tool={tool} store={store} onSelect={onSelect} readOnly={readOnly}/>)}
-      {pageSize && redactionPreview && <div className={`redaction-overlay preview ${redactionPreview.fill}`} style={{left:redactionPreview.x*zoom,top:(pageSize.height-redactionPreview.y-redactionPreview.height)*zoom,width:redactionPreview.width*zoom,height:redactionPreview.height*zoom,pointerEvents:'none'}}/>}
+      {pageSize && (store.state.redactions??[]).filter(mark=>mark.pageId===pageId).map(mark=><RedactionView key={mark.id} mark={mark} zoom={zoom} pageSize={pageSize} selected={selectedId===mark.id} tool={tool} store={store} onSelect={onSelect} readOnly={readOnly} text={areaText?.(mark.id)}/>)}
+      {ghost && pageSize && <svg className="signature-ghost" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
+        <g transform={`translate(${ghost.x},${pageSize.height - ghost.y - ghost.height})`}>
+          <rect width={ghost.width} height={ghost.height} rx="2" />
+          <path d={shapeToSvgPath(ghost)} fill={ghost.fill ?? 'none'} stroke={ghost.strokeColor ?? 'none'} strokeWidth={ghost.strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      </svg>}
+      {pageSize && redactionPreview?.mark && <RedactionPreview {...redactionPreview} mark={redactionPreview.mark} free={preview!.free} zoom={zoom} pageHeight={pageSize.height} />}
       {pageSize && shapePreview && <svg className="stroke-layer" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true"
         style={tool === 'marker' ? {mixBlendMode:'multiply'} : undefined}>
         <g transform={`translate(${shapePreview.x},${pageSize.height-shapePreview.y-shapePreview.height})`}>
@@ -344,5 +473,34 @@ export function PageView({
         </g>
       </svg>}
     </div>
+    </>
   )
+}
+
+/** Its own canvas, so the current page's canvas keeps its picture and two documents never draw on one canvas. */
+const placed = (mark: Redaction, zoom: number, pageHeight: number) =>
+  ({ left: mark.x * zoom, top: (pageHeight - mark.y - mark.height) * zoom, width: mark.width * zoom, height: mark.height * zoom })
+
+/** While drawing: the area that will be marked, the frame as drawn where snapping grew it, and a word on what happened. */
+function RedactionPreview({ drawn, mark, free, zoom, pageHeight }: { drawn: Redaction | null; mark: Redaction; free: boolean; zoom: number; pageHeight: number }) {
+  const snapped = !!drawn && drawn !== mark, area = placed(mark, zoom, pageHeight)
+  const note = free ? 'Frei gezogen' : snapped ? 'An ganze Wörter angepasst · Alt zieht frei' : null
+  return <>
+    <div className={`redaction-overlay preview ${mark.fill}${snapped ? ' snapped' : ''}`} style={{ ...area, pointerEvents: 'none' }} />
+    {snapped && <div className="redaction-drawn" style={{ ...placed(drawn, zoom, pageHeight), pointerEvents: 'none' }} />}
+    {note && <span className="redaction-snap-note" aria-hidden="true" style={{ left: area.left, top: area.top }}>{note}</span>}
+  </>
+}
+
+function OriginalCanvas({ pdf, pageNumber, zoom }: { pdf: PdfHandle; pageNumber: number; zoom: number }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    if (canvasRef.current) void pdf.renderPage(pageNumber, canvasRef.current, zoom, controller.signal).then(() => setFailed(false)).catch(() => {
+      if (!controller.signal.aborted) setFailed(true)
+    })
+    return () => controller.abort()
+  }, [pdf, pageNumber, zoom])
+  return <canvas ref={canvasRef} className="original-canvas" hidden={failed} aria-hidden="true" />
 }

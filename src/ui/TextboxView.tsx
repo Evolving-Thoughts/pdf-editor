@@ -1,13 +1,16 @@
 import './fonts.css'
 import { fontSupportsItalic } from '../core/fonts'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { nudgeOverlay, updateOverlay, removeOverlay } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import type { OverlayFont, Textbox } from '../core/model'
 import { arrowTurn, moveTextbox, pointerAngle } from '../core/overlayGesture'
 import { rotateTextbox, textStyleOf, type TextStyle } from '../core/textboxes'
+import type { GlyphBox } from '../core/textCover'
+import { handlePlaces, type HandleSide } from '../core/touchTargets'
 import { FloatingBar } from './FloatingBar'
+import { Icon } from './Icon'
 import { RotationIcon } from './ImageView'
 import { useOverlayGesture } from './useOverlayGesture'
 import { TEXT_LINE_HEIGHT as LINE_HEIGHT } from '../core/textLayout'
@@ -100,7 +103,7 @@ function FontSizePicker({ value, onCommit }: FontSizePickerProps) {
     <span className="font-size-picker" ref={wrapRef}>
       <button
         type="button"
-        aria-label="Schriftgröße"
+        aria-label={`Schriftgröße ${value} pt`}
         aria-expanded={open}
         onClick={() => {
           if (open) close(true)
@@ -110,7 +113,7 @@ function FontSizePicker({ value, onCommit }: FontSizePickerProps) {
           }
         }}
       >
-        {value}&nbsp;▾
+        {value}<Icon name="chevron-down" size={14} />
       </button>
       {open && (
         <span className="font-size-popover">
@@ -160,14 +163,21 @@ interface TextboxViewProps {
   tool: Tool
   store: EditorStore
   onSelect: Dispatch<SetStateAction<string | null>>
-  /** Called with the box's settings after the user changes them: the next textbox takes them over. */
-  onStyle?: (style: TextStyle) => void
+  /** Called with the box's settings after the user changes them: the next textbox takes them over; `sizeChosen` when the size was changed. */
+  onStyle?: (style: TextStyle, sizeChosen: boolean) => void
+  /** The page's glyphs (page units, origin top-left) while selected: the handles keep off them. */
+  text?: readonly GlyphBox[] | null
 }
+
+type HandleSides = { grip: HandleSide; rotate: HandleSide }
+const BESIDE: HandleSides = { grip: 'beside', rotate: 'beside' }
+/** Visible handle and its gap to the box, in screen pixels (app.css .textbox-grip). */
+const HANDLE = { size: 22, gap: 6 }
 
 interface Placement { x: number; y: number; rotation: number }
 interface Gesture { before: Placement; rotating: boolean; center: { x: number; y: number }; startAngle: number }
 
-export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSelect, onStyle }: TextboxViewProps) {
+export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSelect, onStyle, text }: TextboxViewProps) {
   const [draft, setDraft] = useState(box.text)
   const [focused, setFocused] = useState(false)
   const beforeEdit = useRef(box.text)
@@ -177,6 +187,10 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
   const anchorRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const placement: Placement = { x: box.x, y: box.y, rotation: box.rotation ?? 0 }
+  // The foil panel names the box with what is being typed, before it is committed as one command.
+  const typing = focused && box.font !== 'zapfdingbats' && draft !== box.text
+  useEffect(() => { if (typing) store.typed.set(box.id, draft) }, [typing, draft, box.id, store])
+  useEffect(() => { if (typing) return () => store.typed.clear(box.id) }, [typing, box.id, store])
   const drag = useOverlayGesture<Gesture, Placement>(
     () => ({ zoom, version: store.getVersion(), tool, active: true }),
     ({ data, dx, dy, sample }) => data.rotating
@@ -202,7 +216,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
   const changeStyle = (before: Partial<Textbox>, after: Partial<Textbox>) => {
     store.dispatch(updateOverlay(box.id, before, after))
     const style = textStyleOf({ ...box, ...after })
-    if (style) onStyle?.(style)
+    if (style) onStyle?.(style, 'fontSize' in after)
   }
 
   const displayText = focused ? draft : box.text
@@ -288,6 +302,17 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
   }
 
   const rotation = position.rotation
+  const glyphs = useMemo(() => text?.map(g => ({ left: g.left * zoom, top: g.top * zoom, right: g.right * zoom, bottom: g.bottom * zoom })) ?? null, [text, zoom])
+  const [sides, setSides] = useState<HandleSides>(BESIDE)
+  // After every layout (the box grows while typing); while dragged the handles stay where the finger holds them.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- every render on purpose; setSides only stores a changed side
+  useLayoutEffect(() => {
+    if (drag.shown) return
+    const el = anchorRef.current
+    const next = !selected || !glyphs || rotation !== 0 || !el ? BESIDE
+      : handlePlaces({ left: el.offsetLeft, top: el.offsetTop, right: el.offsetLeft + el.offsetWidth, bottom: el.offsetTop + el.offsetHeight }, glyphs, HANDLE)
+    setSides(current => (current.grip === next.grip && current.rotate === next.rotate ? current : next))
+  })
   const turnBy = (degrees: number) => {
     const next = rotateTextbox((box.rotation ?? 0) + degrees)
     if (next !== (box.rotation ?? 0)) store.dispatch(nudgeOverlay(box.id, { rotation: box.rotation }, { rotation: next }, 'rotate'))
@@ -394,14 +419,12 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
           )}
           <button
             type="button"
-            aria-label="Textbox löschen"
+            aria-label="Textfeld löschen"
             onClick={() => {
               store.dispatch(removeOverlay(box))
               onSelect(null)
             }}
-          >
-            🗑
-          </button>
+          ><Icon name="trash" size={18} /></button>
         </FloatingBar>
       )}
       <textarea
@@ -412,7 +435,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
         value={displayText}
         rows={1}
         placeholder={isSymbol ? undefined : 'Text …'}
-        aria-label={isSymbol ? 'Symbol' : 'Textbox-Inhalt'}
+        aria-label={isSymbol ? 'Symbol' : 'Textfeld-Inhalt'}
         readOnly={isSymbol}
         tabIndex={isSymbol ? -1 : undefined}
         onFocus={(event) => {
@@ -457,20 +480,20 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
           <button
             type="button"
             className="textbox-grip"
-            aria-label="Textbox verschieben"
+            data-side={sides.grip}
+            aria-label="Textfeld verschieben"
             title="Ziehen zum Verschieben · Pfeiltasten: 1 pt, Shift: 10 pt"
-            style={{ left: -28, top: 0 }}
             onPointerDown={(event) => beginGesture(event, false)}
             {...drag.pointer}
           >
-            ✥
+            <Icon name="move" size={16} />
           </button>
           <button
             type="button"
             className="textbox-rotate"
-            aria-label="Textbox drehen"
+            aria-label="Textfeld drehen"
+            data-side={sides.rotate}
             title={`Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1° · jetzt ${Math.round(rotation)}°`}
-            style={{ right: -28, top: 0 }}
             onPointerDown={(event) => beginGesture(event, true)}
             {...drag.pointer}
             onKeyDown={(event) => {

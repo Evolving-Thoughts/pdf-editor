@@ -1,4 +1,4 @@
-import { clickExport, collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, pdfInput, returnToSelection, zoomButton, fontSizeButton, pickShapeStyle } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Compare actual editor glyph pixels against exported PDF.js pixels after arrow nudges.
 import assert from 'node:assert/strict'
@@ -95,7 +95,7 @@ const cases = [
 ]
 // The machine's spell checker paints squiggles a moment later, and the glyph comparison would see them.
 const hideEditorChrome = (page) => page.addStyleTag({
-  content: '.minibar, .textbox-grip, .textbox-rotate { visibility: hidden; } .textbox textarea::spelling-error, .textbox textarea::grammar-error { text-decoration: none; }',
+  content: '.minibar, .textbox-grip, .textbox-rotate { visibility: hidden; } .textbox textarea::spelling-error, .textbox textarea::grammar-error { text-decoration: none; } .textbox textarea { border-color: transparent !important; }',
 })
 async function runCase(page, test) {
   const pdf = await PDFDocument.create()
@@ -109,21 +109,23 @@ async function runCase(page, test) {
     buffer: Buffer.from(await pdf.save()),
   })
   await page.waitForFunction(() => document.querySelector('.page canvas')?.width > 0)
-  await page.getByRole('button', { name: 'Rechteck', exact: true }).click()
+  await chooseTool(page, 'Rechteck')
   const area = await page.locator('.page').boundingBox()
   await page.mouse.move(area.x + 180, area.y + 360)
   await page.mouse.down()
   await page.mouse.move(area.x + 380, area.y + 440)
   await page.mouse.up()
   await page.waitForSelector('.shape-toolbar')
-  await page.getByRole('button', { name: 'Füllung: Weiß', exact: true }).click()
-  await page.getByRole('button', { name: 'Kontur: Keine Kontur', exact: true }).click()
-  await page.getByRole('button', { name: 'T Text', exact: true }).click()
-  await page.mouse.click(area.x + 200, area.y + 400)
+  await pickShapeStyle(page, 'Füllung: Weiß')
+  await pickShapeStyle(page, 'Kontur: Keine Kontur')
+  await chooseTool(page, 'Ausfüllen')
+  // T24.3: the shape bar docks while a shape tool is on and leaves with it, so the page moves back up here.
+  const fillArea = await page.locator('.page').boundingBox()
+  await page.mouse.click(fillArea.x + 200, fillArea.y + 400)
   await page.locator('.textbox textarea').fill(test.text ?? 'HgE Korrektur')
   await page.locator('.textbox textarea').press('Escape')
   if (test.size) {
-    await page.getByRole('button', { name: 'Schriftgröße', exact: true }).click()
+    await fontSizeButton(page).click()
     const picker = page.getByRole('textbox', { name: 'Schriftgröße eingeben', exact: true })
     await picker.fill(String(test.size))
     await picker.press('Enter')
@@ -133,20 +135,20 @@ async function runCase(page, test) {
   if (test.italic) await page.getByRole('button', { name: 'Kursiv', exact: true }).click()
   if (test.underline) await page.getByRole('button', { name: 'Unterstrichen', exact: true }).click()
   for (let i = 0; i < Math.abs(test.zoom - 1) / 0.25; i++)
-    await page.getByRole('button', { name: test.zoom < 1 ? '−' : '+', exact: true }).click()
+    await zoomButton(page, test.zoom < 1 ? 'out' : 'in').click()
   await page.waitForFunction(
     (zoom) => document.querySelector('.page canvas')?.width === 600 * zoom,
     test.zoom,
   )
-  await page.getByRole('button', { name: '⬚ Auswahl', exact: true }).click()
+  await returnToSelection(page)
   await page.locator('.textbox .drag-surface').click()
   if (test.second) {
-    await page.getByRole('button', { name: 'T Text', exact: true }).click()
+    await chooseTool(page, 'Ausfüllen')
     const currentArea = await page.locator('.page').boundingBox()
     await page.mouse.click(currentArea.x + 200 * test.zoom, currentArea.y + 250 * test.zoom)
     await page.locator('.textbox textarea').last().fill('test')
     await page.locator('.textbox textarea').last().press('Escape')
-    await page.getByRole('button', { name: '⬚ Auswahl', exact: true }).click()
+    await returnToSelection(page)
     await page.locator('.textbox .drag-surface').first().click()
   }
   await page.evaluate(() => document.fonts.ready)
@@ -246,15 +248,12 @@ async function runCase(page, test) {
   }
   await page.waitForTimeout(800)
   await page.reload()
-  await page.getByRole('button', { name: /Entwürfe/ }).click()
-  await page
-    .getByRole('button', { name: /^position\.pdf/ })
-    .first()
-    .click()
+  await openDrafts(page)
+  await draftEntry(page, /^position\.pdf/).first().click()
   await page.waitForSelector('.textbox')
   await hideEditorChrome(page)
   for (let i = 0; i < Math.abs(test.zoom - 1) / 0.25; i++)
-    await page.getByRole('button', { name: test.zoom < 1 ? '−' : '+', exact: true }).click()
+    await zoomButton(page, test.zoom < 1 ? 'out' : 'in').click()
   await page.waitForFunction(
     (zoom) => document.querySelector('.page canvas')?.width === 600 * zoom,
     test.zoom,

@@ -1,5 +1,5 @@
 // T25: real recognition of synthetic German and English scans in the browser.
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, closeTable, collectErrors, draftEntry, launchBrowser, openDrafts, pageReady, pdfInput, saveDraft } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, StandardFonts, degrees } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
@@ -54,8 +54,7 @@ const open = async (bytes, name) => {
 }
 const dialog = () => page.getByRole('dialog', { name: 'Text erkennen', exact: true })
 const openDialog = async () => {
-  await page.getByRole('button', { name: 'Dokument', exact: true }).click()
-  await page.getByRole('menuitem', { name: /Text erkennen/ }).click()
+  await chooseTool(page, 'Text erkennen')
   await dialog().getByRole('button', { name: 'Erkennung starten', exact: true }).waitFor()
 }
 const run = async (range, language) => {
@@ -140,11 +139,11 @@ await page.waitForFunction(() => !document.querySelector('.ocr-dialog'))
 
 // The drafted text survives a reload.
 await page.waitForTimeout(800)
-await page.getByRole('button', { name: 'Speichern', exact: true }).click()
+await saveDraft(page)
 await page.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
 await page.reload()
-await page.locator('button:has-text("Entwürfe")').first().click()
-await page.getByRole('button', { name: /scan\.pdf/ }).first().click()
+await openDrafts(page)
+await draftEntry(page, /scan\.pdf/).first().click()
 await page.waitForFunction(() => [...document.querySelectorAll('.page[data-page-index="0"] .textLayer span')].some(span => span.textContent.includes('Größe')), null, { timeout: 30000 })
 
 // Independent reading of the export: real text on the scanned pages, none on the skipped one.
@@ -178,24 +177,22 @@ const tableDoc = await PDFDocument.create()
 const tableImage = await tableDoc.embedPng(tableScan)
 tableDoc.addPage([595, 842]).drawImage(tableImage, { x: 0, y: 0, width: 595, height: 842 })
 await open(await tableDoc.save(), 'tabellenscan.pdf')
-await page.getByRole('button', { name: 'Dokument', exact: true }).click()
-await page.getByRole('menuitem', { name: 'Tabelle exportieren …' }).click()
+await chooseTool(page, 'Tabelle exportieren')
 await page.getByText('Diese Seite hat keine Textebene').waitFor()
-await page.getByRole('button', { name: 'Zur Dokumentbearbeitung', exact: true }).click()
+await closeTable(page)
 await openDialog()
 await run('1', 'Deutsch')
 await dialog().getByRole('textbox', { name: 'Erkannter Text von Seite 1' }).waitFor({ timeout: 120000 })
 await dialog().getByRole('button', { name: 'Übernehmen', exact: true }).click()
 await page.waitForFunction(() => document.querySelector('.page[data-page-index="0"] .textLayer span'), null, { timeout: 30000 })
-await page.getByRole('button', { name: 'Dokument', exact: true }).click()
-await page.getByRole('menuitem', { name: 'Tabelle exportieren …' }).click()
+await chooseTool(page, 'Tabelle exportieren')
 await page.getByRole('button', { name: 'Ganze Seite', exact: true }).click()
 await page.getByLabel('Zeile 1, Spalte 1').waitFor()
 assert.match(await page.locator('.table-review').textContent(), /Texterkennung/)
 const scanned = []
 for (let row = 1; row <= 3; row++) for (let column = 1; column <= 3; column++) scanned.push(await page.getByLabel(`Zeile ${row}, Spalte ${column}`, { exact: true }).inputValue())
 assert.deepEqual(scanned, ['Artikel', 'Menge', 'Preis', 'Papier', '12,5', '89,90', 'Toner', '3', '45,00'])
-await page.getByRole('button', { name: 'Zur Dokumentbearbeitung', exact: true }).click()
+await closeTable(page)
 
 // Nothing left this machine: every request stayed on the app's own address.
 const origin = new URL(base).origin

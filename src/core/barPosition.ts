@@ -13,6 +13,43 @@ export function boundBar(next: BarPosition, space: Size, bar: Size): BarPosition
   }
 }
 
+const GUTTER = 16
+/** Up to this workspace width the bar docks at the top of the workspace (phones, or beside an open panel). */
+export const NARROW_WORKSPACE = 640
+
+/** Where a bar sits until someone moves it. */
+export type BarHome =
+  /** In the free strip beside the page, as the narrow column when only that fits. */
+  | { kind: 'beside'; position: BarPosition; compact: boolean }
+  /** A strip across the top of the workspace; the page starts below it instead of under the bar. */
+  | { kind: 'docked' }
+  | { kind: 'corner'; position: BarPosition }
+
+/** A bar's widths and whether it must keep off the page start when nothing fits beside the page. */
+export interface BarForms { wide: number; compact: number | null; dockWhenCrowded: boolean }
+
+/** `page` is relative to the space. */
+export function homeLayout(space: Size, forms: BarForms, page: { left: number; right: number } | null): BarHome {
+  const beside = (width: number): BarPosition | null => {
+    if (!page) return null
+    const need = width + GUTTER + MARGIN
+    if (page.left >= need) return { x: page.left - GUTTER - width, y: GUTTER }
+    if (space.width - page.right >= need) return { x: page.right + GUTTER, y: GUTTER }
+    return null
+  }
+  const wide = beside(forms.wide)
+  if (wide) return { kind: 'beside', position: wide, compact: false }
+  if (space.width <= NARROW_WORKSPACE) return { kind: 'docked' }
+  const column = forms.compact === null ? null : beside(forms.compact)
+  if (column) return { kind: 'beside', position: column, compact: true }
+  if (forms.dockWhenCrowded && page) return { kind: 'docked' }
+  return { kind: 'corner', position: BAR_HOME }
+}
+
+export function homePosition(home: BarHome): BarPosition {
+  return home.kind === 'docked' ? { x: MARGIN, y: MARGIN } : home.position
+}
+
 /** The grip's keys. Null for any other key. */
 export function barKeyTarget({ key, shiftKey }: { key: string; shiftKey: boolean }, from: BarPosition): BarPosition | null {
   const step = shiftKey ? 40 : 10
@@ -26,6 +63,8 @@ export function barKeyTarget({ key, shiftKey }: { key: string; shiftKey: boolean
 
 export interface Rect { left: number; top: number; right: number; bottom: number }
 const GAP = 6
+/** Never flush with the edge: on phones the page reaches the screen edge. */
+const EDGE_INSET = 8
 
 /**
  * Where an element's own toolbar goes: above the element, below when there is
@@ -38,6 +77,6 @@ export function floatingBarPosition(element: Rect, bar: Size, area: Rect): { lef
   if (top < area.top) top = element.bottom + GAP
   if (top + bar.height > area.bottom) top = area.bottom - bar.height
   top = Math.max(area.top, top)
-  const left = Math.max(area.left, Math.min(element.left, area.right - bar.width))
+  const left = Math.max(area.left + EDGE_INSET, Math.min(element.left, area.right - bar.width - EDGE_INSET))
   return { left, top, hidden }
 }

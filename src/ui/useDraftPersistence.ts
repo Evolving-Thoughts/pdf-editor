@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DocumentSession } from '../core/documentSession'
 import type { EditorStore } from '../core/editorStore'
 import { DraftSaver } from '../core/persistence/draftSaver'
+import { autoSaveStep, NO_AUTO_SAVE, type AutoSave, type AutoSaveEvent } from '../core/persistence/autoSave'
 import {
   draftSizeBytes,
   listDrafts,
@@ -20,9 +21,11 @@ function draftSummary(record: DraftRecord): DraftSummary {
   return {
     id: record.id,
     name: record.name,
+    createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     sizeBytes: draftSizeBytes(record),
     overlayCount: record.overlays.length,
+    pageCount: record.pages?.length,
   }
 }
 
@@ -30,10 +33,18 @@ function draftSummary(record: DraftRecord): DraftSummary {
 export function useDraftPersistence(store: EditorStore, session: DocumentSession) {
   const [drafts, setDrafts] = useState<DraftSummary[]>([])
   const [draftsError, setDraftsError] = useState<string | null>(null)
+  /** The first list from the database has arrived (or failed), so an empty list really is empty. */
+  const [draftsLoaded, setDraftsLoaded] = useState(false)
   const [manualSave, setManualSave] = useState<ManualSave | null>(null)
+  const [autoSave, setAutoSave] = useState<AutoSave>(NO_AUTO_SAVE)
+  const autoSaveRef = useRef(autoSave)
+  const autoSaveDispatch = useCallback((event: AutoSaveEvent) => {
+    autoSaveRef.current = autoSaveStep(autoSaveRef.current, event)
+    setAutoSave(autoSaveRef.current)
+  }, [])
   const manualSaveRequestRef = useRef<object | null>(null)
   const inputEpochRef = useRef(0)
-  const [saver] = useState(() => new DraftSaver(openDraftDb, () => store.state, () => session.draft))
+  const [saver] = useState(() => new DraftSaver(openDraftDb, () => store.state, () => session.draft, store.getVersion))
 
   const rememberDraft = useCallback((record: DraftRecord) => {
     const summary = draftSummary(record)
@@ -50,9 +61,10 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
   /** Saves still waiting for the current draft will not happen anymore. */
   const pauseSaving = useCallback(() => {
     saver.pause()
+    autoSaveDispatch({ type: 'reset' })
     setManualSave(null)
     manualSaveRequestRef.current = null
-  }, [saver])
+  }, [autoSaveDispatch, saver])
 
   const forgetDraft = useCallback((id: string) => {
     setDrafts((current) => current.filter((item) => item.id !== id))
@@ -66,13 +78,23 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
   }, [])
 
   const persistActiveDraft = useCallback(async () => {
-    const record = await saver.save()
+    const draftId = session.draft?.id
+    // Opening starts with an empty history: anything in it is a change the person made since.
+    const changed = store.canUndo || store.canRedo
+    let record: DraftRecord | null
+    try {
+      record = await saver.save()
+    } catch (problem) {
+      if (draftId) autoSaveDispatch({ type: 'failed', draftId })
+      throw problem
+    }
     if (record) {
       rememberDraft(record)
       setDraftsError(null)
+      autoSaveDispatch({ type: 'saved', draftId: record.id, changed })
     }
     return record
-  }, [rememberDraft, saver])
+  }, [autoSaveDispatch, rememberDraft, saver, session, store])
 
   const onManualSave = useCallback(async () => {
     const draft = session.draft
@@ -114,6 +136,7 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
       .catch((problem) => {
         if (!cancelled) reportDraftProblem(problem, 'Gespeicherte Entwürfe sind auf diesem Gerät nicht verfügbar.')
       })
+      .finally(() => { if (!cancelled) setDraftsLoaded(true) })
     return () => {
       cancelled = true
     }
@@ -142,7 +165,7 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
   }, [persistActiveDraft, reportDraftProblem, saver, session, store])
 
   return {
-    drafts, draftsError, manualSave, saver, forgetDraft, noteInput,
+    drafts, draftsError, draftsLoaded, manualSave, autoSave, saver, forgetDraft, noteInput,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave, onDraftsMenuOpen,
   }
 }

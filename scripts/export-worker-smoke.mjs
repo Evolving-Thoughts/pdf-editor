@@ -1,5 +1,5 @@
 // T21: export runs in its own worker, stops on cancel, and the page stays alive.
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { clickExport, closePages, collectErrors, exportDialog, exportSizeOption, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -28,11 +28,11 @@ await pdfInput(page).setInputFiles({ name: 'lang.pdf', mimeType: 'application/pd
 await pageReady(page)
 
 // A heavy rebuild: every page is copied into a new document.
-await page.getByRole('button', { name: 'Seiten verwalten', exact: true }).click()
+await togglePages(page)
 await page.locator('.page-manager-row').nth(1).locator('button').first().waitFor()
-await page.getByRole('button', { name: 'Zur Dokumentbearbeitung', exact: true }).click()
+await closePages(page)
 
-const dialog = () => page.getByRole('dialog', { name: 'PDF exportieren', exact: true })
+const dialog = () => exportDialog(page)
 const openExport = async () => {
   await clickExport(page)
   await dialog().locator('.export-check .export-detail').first().waitFor()
@@ -48,7 +48,7 @@ await openExport()
 await beat()
 let downloads = 0
 page.on('download', () => { downloads += 1 })
-await page.getByRole('radio', { name: /Struktur optimieren/ }).check()
+await exportSizeOption(page, 'lossless').check()
 await page.getByRole('button', { name: 'Export vorbereiten', exact: true }).click()
 await page.getByRole('progressbar', { name: 'Exportfortschritt' }).waitFor()
 await page.waitForFunction(() => document.querySelector('[role="status"][aria-live="polite"]')?.textContent.includes('vorbereitet'))
@@ -62,7 +62,7 @@ assert.equal(await page.evaluate(() => document.querySelector('.toolbar').inert)
 
 // The next export works, and the page stayed responsive while it ran.
 await openExport()
-await page.getByRole('radio', { name: /Struktur optimieren/ }).check()
+await exportSizeOption(page, 'lossless').check()
 await page.evaluate(() => {
   window.__gap = 0
   window.__long = []

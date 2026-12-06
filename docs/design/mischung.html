@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mischung · Folie + Kuvert + Bordkarte · PDF-Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e3e9ea;--surf:#f5f8f8;--paper:#fff;--line:#d3dddf;--line2:#e6eded;--ink:#13252b;--ink2:#3d5157;--mut:#55686d;
+--shell:#12343b;--shell2:#1d4952;--shell3:#0d282e;--on:#eaf5f5;--on2:#a9c6c8;--acc:#0f8b8d;--acc-ink:#0a6567;--acc-btn:#0b6f71;--wash:#e1f2f2;
+--edge:rgba(15,139,141,.5);--red:#b42318;--ease:cubic-bezier(.16,1,.3,1);--dur:.22s;--f:"Figtree",system-ui,sans-serif;--serif:"Source Serif 4",Georgia,serif;
+--sec:repeating-linear-gradient(45deg,rgba(11,111,113,.55) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(11,111,113,.55) 0 1px,transparent 1px 4px)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--f);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;scrollbar-color:#9fb3b6 var(--bg)}
+body{padding:56px 40px 120px;max-width:1520px;margin:0 auto}
+::selection{background:#bfe5e5;color:var(--ink)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.bar :focus-visible{outline-color:#7fd3d4}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input{font:inherit;accent-color:var(--acc-btn);caret-color:var(--acc)}
+ul{list-style:none}
+kbd{font:600 11px var(--f);color:var(--on2);margin-left:2px}
+.intro h1{font-size:28px;font-weight:650;letter-spacing:-.02em;line-height:1.2;text-wrap:balance}
+.intro p{color:var(--ink2);max-width:72ch;margin-top:8px}
+.screen{margin-top:64px}
+.screen-name{font-size:15px;font-weight:600;color:var(--ink2);margin-bottom:12px}
+.sub-name{font-size:14px;font-weight:500;color:var(--mut);margin:28px 0 10px}
+.frame-box{position:relative;width:100%}
+.frame{position:absolute;top:0;left:0;overflow:hidden;background:var(--surf);border-radius:10px;box-shadow:0 1px 2px rgba(19,37,43,.08),0 14px 40px -18px rgba(19,37,43,.38)}
+.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.i.s{width:16px;height:16px}
+/* Obere Leiste (Kuvert-Anordnung, Folie-Palette) */
+.app{position:absolute;inset:0;display:grid;grid-template-columns:152px 1fr 300px;grid-template-rows:56px 1fr 32px}
+.bar{grid-column:1/-1;background:var(--shell);color:var(--on);display:flex;align-items:center;gap:6px;padding:0 12px;position:relative;z-index:4}
+.file{display:flex;align-items:center;gap:7px;height:40px;padding:0 10px;border-radius:8px;font-weight:600;font-size:14.5px;white-space:nowrap}
+.file .s{color:var(--on2)}
+.file:hover,.ibar:hover{background:var(--shell2)}
+.tasks{display:flex;align-items:center;gap:8px;margin:0 auto}
+.seg{display:flex;background:var(--shell3);border-radius:10px;padding:3px;gap:2px}
+.task{display:flex;align-items:center;gap:7px;height:38px;padding:0 11px;border-radius:8px;font-size:14px;font-weight:500;color:var(--on);white-space:nowrap;transition:background var(--dur),color var(--dur)}
+.task:hover{background:var(--shell2)}
+.task[aria-pressed=true]{background:var(--wash);color:var(--shell);box-shadow:inset 0 0 0 1px rgba(15,139,141,.6)}
+.task[aria-pressed=true] kbd{color:var(--acc-ink)}
+.task.out{border:1px solid rgba(169,198,200,.4);height:40px}
+.vsep{width:1px;height:24px;background:rgba(169,198,200,.3);margin:0 2px}
+.right{display:flex;align-items:center;gap:2px}
+.ibar{width:38px;height:38px;display:grid;place-items:center;border-radius:8px;color:var(--on)}
+.ibar[aria-expanded=true]{background:var(--wash);color:var(--shell)}
+.zoom{display:flex;align-items:center;font-size:13.5px;color:var(--on)}
+.zoom .ibar{width:32px}
+.zoom output{min-width:44px;text-align:center;font-weight:500}
+.zoom .fit{height:30px;padding:0 9px;border-radius:7px;border:1px solid rgba(169,198,200,.4);font-size:13px;font-weight:500;margin-left:4px}
+.export{margin-left:8px;height:40px;padding:0 15px;border-radius:8px;display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;background:var(--acc-btn);color:#fff;box-shadow:inset 0 0 0 1px rgba(127,211,212,.45);white-space:nowrap}
+.export:hover{background:#0d7c7e}
+.dim{opacity:.42}
+/* Seitenleiste */
+.thumbs{border-right:1px solid var(--line);background:var(--paper);display:flex;flex-direction:column;align-items:center;gap:14px;padding:14px 0}
+.thumbs h2{font-size:13px;font-weight:500;color:var(--mut);align-self:flex-start;padding-left:22px}
+.th{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:13px;color:var(--mut);position:relative}
+.th i{display:block;width:96px;height:136px;background:#fff;border:1px solid var(--line);border-radius:2px;box-shadow:0 1px 2px rgba(19,37,43,.08);padding:12px 10px;background-image:linear-gradient(#cfd8da 0 0),repeating-linear-gradient(#fff 0 6px,#e6eded 6px 8px);background-size:60% 4px,100% 70%;background-repeat:no-repeat;background-position:10px 12px,10px 24px;background-origin:content-box}
+.th.on i{outline:2px solid var(--acc);outline-offset:3px}
+.th.on{color:var(--ink);font-weight:600}
+.th em{position:absolute;top:-6px;right:-8px;font-style:normal;font-size:11.5px;font-weight:600;color:var(--acc-ink);background:var(--wash);box-shadow:inset 0 0 0 1px var(--edge);border-radius:10px;padding:0 6px;line-height:18px}
+/* Leinwand */
+.canvas{position:relative;overflow:hidden;background:#ecf1f1}
+.ctx{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;height:40px;padding:0 6px 0 12px;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 6px -2px rgba(19,37,43,.12);font-size:13px;white-space:nowrap;z-index:3}
+.ctx b{font-weight:600}.ctx .m{color:var(--mut)}
+.sep{width:1px;height:22px;background:var(--line)}
+.chip{height:30px;padding:0 10px;border-radius:7px;border:1px solid var(--line);font-size:13px;font-weight:500}
+.btn{height:36px;padding:0 14px;border-radius:8px;font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);white-space:nowrap}
+.btn:hover{border-color:#b9c8ca}
+.btn.pri{background:var(--acc-btn);border-color:var(--acc-btn);color:#fff}
+.btn.pri:hover{background:#095e60}
+.btn.dark{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.ib{min-width:36px;height:36px;display:inline-grid;place-items:center;border-radius:8px;color:var(--ink2)}
+.ib:hover{background:var(--line2)}
+/* Panel "Auf der Folie" */
+.side{border-left:1px solid var(--line);background:var(--paper);display:flex;flex-direction:column;min-height:0}
+.side h2{font-size:15px;font-weight:650;display:flex;align-items:center;gap:8px;padding:12px 8px 8px 18px}
+.side h2 .ib{margin-left:auto}
+.count{font-size:12px;font-weight:600;color:var(--acc-ink);background:var(--wash);border-radius:20px;padding:1px 8px}
+.lift{margin:0 12px 6px;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;text-align:left;width:calc(100% - 24px)}
+.lift:hover{border-color:var(--edge)}
+.lift span{flex:1;line-height:1.3;font-size:13.5px;font-weight:600}
+.lift small{display:block;font-weight:400;color:var(--mut);font-size:12.5px}
+.sw{width:36px;height:22px;border-radius:11px;background:#c5d2d4;position:relative;flex:none;transition:background .3s var(--ease)}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .3s var(--ease)}
+[aria-checked=true] .sw{background:var(--acc-btn)}
+[aria-checked=true] .sw::after{transform:translateX(14px)}
+.list{padding:6px 8px;display:flex;flex-direction:column;gap:2px}
+.item{display:grid;grid-template-columns:32px 1fr 36px;align-items:center;gap:10px;padding:8px 6px 8px 10px;border-radius:8px}
+.item:hover{background:var(--surf)}
+.item .ic{width:32px;height:32px;border-radius:6px;display:grid;place-items:center;color:var(--acc-ink);background:rgba(15,139,141,.06);box-shadow:inset 0 0 0 1px var(--edge)}
+.item p{font-size:13.5px;font-weight:500;line-height:1.3}
+.item small{display:block;font-size:12.5px;color:var(--mut);font-weight:400}
+.item.txt .ic{background:var(--wash);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.item .tag{font-size:11px;font-weight:600;color:var(--acc-ink);margin-left:4px}
+.foot{margin-top:auto;border-top:1px solid var(--line2);padding:12px 18px 14px;font-size:13px;color:var(--ink2);display:flex;gap:8px}
+.foot .i{color:var(--acc-ink);margin-top:1px}
+/* Statuszeile */
+.status{grid-column:1/-1;border-top:1px solid var(--line);background:var(--paper);display:flex;align-items:center;gap:8px;padding:0 16px;font-size:13px;color:var(--ink2)}
+.status .i{color:var(--acc-ink)}
+.status .det{display:flex;align-items:center;gap:4px;color:var(--mut);padding:2px 6px;border-radius:4px}
+.status .pg-n{margin-left:auto}
+details summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:4px;color:var(--mut);font-size:12.5px;margin-top:4px}
+details summary::-webkit-details-marker{display:none}
+details summary .i{width:16px;height:16px;transition:transform .2s}
+details[open] summary .i{transform:rotate(180deg)}
+details p{font-size:12.5px;color:var(--ink2);margin-top:4px;max-width:60ch}
+/* Seite + Folie */
+.page{position:absolute;width:560px;height:792px;background:#fff;box-shadow:0 1px 2px rgba(19,37,43,.1),0 10px 28px -14px rgba(19,37,43,.28);font-family:var(--serif);color:#26343a}
+.canvas .page{left:150px;top:62px}
+.ph{position:absolute;top:54px;left:60px;font-size:19px;font-weight:600;letter-spacing:-.01em}
+.pm{position:absolute;top:84px;left:60px;font-size:10.5px;color:#5a676c}
+.par{position:absolute;left:60px;right:60px}
+.par b{display:block;font-size:10.5px;font-weight:600;line-height:15px}
+.par p{font-size:10px;line-height:14px}
+.par i{display:block;height:5px;margin-top:5px;background:#dfe5e6;border-radius:2px}
+mark{background:none;color:inherit}
+.found mark{background:#bfe5e5;box-shadow:0 0 0 2px #bfe5e5}
+.found mark.cur{background:#7fd3d4;box-shadow:0 0 0 2px #7fd3d4}
+.iban{position:absolute;top:398px;left:60px;font-size:10px;letter-spacing:.02em}
+.fl{position:absolute;left:60px;right:60px;display:flex;align-items:flex-end;gap:8px;font-size:10.5px}
+.fl span{flex:1;border-bottom:1px solid #8b979b;height:14px}
+.pf{position:absolute;bottom:30px;width:100%;text-align:center;font-size:9px;color:#6b777b}
+.folie{position:absolute;inset:0;transition:transform .55s var(--ease),opacity .45s var(--ease)}
+.folie::before{content:"";position:absolute;inset:-8px;border:1px solid rgba(15,139,141,.32);border-radius:4px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.7),0 1px 0 rgba(15,139,141,.12);background:rgba(225,242,242,.08);pointer-events:none}
+.folie::after{content:"";position:absolute;top:-8px;right:-8px;width:18px;height:18px;border-left:1px solid rgba(15,139,141,.32);border-bottom:1px solid rgba(15,139,141,.32);background:#ecf1f1;border-bottom-left-radius:4px}
+.lifted .folie{transform:translate(14px,-18px) rotate(.9deg);opacity:.07}
+.ed{position:absolute;border-radius:3px;box-shadow:0 0 0 1px var(--edge);background:rgba(15,139,141,.05)}
+.ed.sel{box-shadow:0 0 0 1.5px var(--acc)}
+.val{position:absolute;left:8px;bottom:3px;font:500 13px var(--f);color:#1b2f6b}
+.caret{display:inline-block;width:1.5px;height:14px;background:var(--acc);vertical-align:-2px;margin-left:1px}
+.sig svg{position:absolute;inset:2px 6px;width:calc(100% - 12px);height:calc(100% - 4px);fill:none;stroke:#1f3c8a;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tx{position:absolute;left:56px;top:283px;padding:0 4px;background:#fff;font-size:10px;line-height:14px;border-radius:2px;box-shadow:0 0 0 1px var(--edge)}
+.tx u{text-decoration:none;background:var(--wash);box-shadow:0 1px 0 var(--acc)}
+.hov{position:absolute;left:56px;top:138px;width:448px;height:17px;border:1px dashed var(--acc);border-radius:2px;background:rgba(225,242,242,.35)}
+.tip{position:absolute;left:300px;top:160px;font:500 12px var(--f);background:var(--ink);color:#fff;padding:5px 9px;border-radius:6px;white-space:nowrap;display:flex;gap:6px;align-items:center;box-shadow:0 6px 16px -8px rgba(0,0,0,.4)}
+.tip kbd{color:#a9c6c8}
+.pin{position:absolute;width:24px;height:24px;border-radius:6px 6px 6px 2px;display:grid;place-items:center;background:var(--acc-btn);color:#fff}
+.pin .i{width:15px;height:15px}
+.lead{position:absolute;height:1px;background:var(--edge)}
+.note{position:absolute;left:578px;width:200px;padding:10px 12px;background:#fff;border-radius:8px;box-shadow:0 0 0 1px var(--edge),0 6px 16px -8px rgba(19,37,43,.3);font-family:var(--f)}
+.note p{font-size:13.5px;font-weight:600;color:var(--ink)}
+.note small{font-size:12px;color:var(--mut)}
+.hatch{position:absolute;border:1.5px dashed var(--acc-btn);border-radius:2px;background-color:rgba(255,255,255,.55);background-image:var(--sec)}
+.blk{position:absolute;background:#111}
+/* Suche geöffnet */
+.find{position:absolute;top:62px;right:415px;z-index:5;width:340px;display:flex;align-items:center;gap:4px;padding:6px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 10px -4px rgba(19,37,43,.18),0 18px 40px -20px rgba(19,37,43,.35)}
+.find label{flex:1;display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border:1.5px solid var(--acc);border-radius:7px;color:var(--mut)}
+.find input{border:0;outline:0;width:100%;font-size:14px;color:var(--ink);background:none}
+.find small{font-size:12.5px;color:var(--mut);white-space:nowrap}
+.find::before{content:"";position:absolute;top:-6px;right:14px;width:10px;height:10px;background:#fff;border-left:1px solid var(--line);border-top:1px solid var(--line);transform:rotate(45deg)}
+/* Start */
+.start{position:absolute;inset:0;display:grid;grid-template-columns:1fr 480px;grid-template-rows:56px 1fr}
+.brand{font-weight:650;font-size:15.5px;padding:0 10px;display:flex;align-items:center;gap:8px}
+.s-main{padding:84px 64px 0 80px}
+.s-main h1{font-size:44px;font-weight:650;letter-spacing:-.03em;line-height:1.1;max-width:17ch;text-wrap:balance}
+.lede{margin-top:16px;font-size:17px;color:var(--ink2);max-width:52ch}
+.steps{margin-top:34px;width:640px}
+.steps svg{display:block;width:640px;height:auto}
+.caps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:6px;font-size:13.5px;color:var(--ink2);text-align:center}
+.caps b{display:block;color:var(--ink);font-weight:600}
+.usp{margin-top:38px;padding-top:24px;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 270px;gap:28px;max-width:760px;align-items:center}
+.usp h2{font-size:20px;font-weight:650;letter-spacing:-.015em;line-height:1.25;text-wrap:balance}
+.usp p{margin-top:6px;color:var(--ink2);font-size:14.5px;max-width:52ch}
+.demo{font:400 15px/1.5 var(--serif);white-space:nowrap;background:#fff;padding:12px 14px;border-radius:6px;box-shadow:0 1px 2px rgba(19,37,43,.08),0 0 0 1px var(--line)}
+.demo s{color:#7a878b}
+.demo ins{text-decoration:none;background:var(--wash);box-shadow:0 0 0 1px var(--edge);border-radius:2px;padding:0 2px}
+.s-aside{border-left:1px solid var(--line);background:var(--paper);padding:48px 44px 0}
+.drop{height:280px;border:1.5px dashed rgba(15,139,141,.7);border-radius:10px;background:rgba(225,242,242,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;transition:background var(--dur),border-color var(--dur)}
+.drop:hover{background:var(--wash);border-color:var(--acc)}
+.drop .big{font-size:20px;font-weight:650}
+.drop .m{font-size:13.5px;color:var(--ink2)}
+.drop .up{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;background:#fff;color:var(--acc-ink);box-shadow:0 0 0 1px var(--edge)}
+.s-aside h2{font-size:15px;font-weight:650;margin:40px 0 10px}
+.recent{border-top:1px solid var(--line2)}
+.recent li{display:flex;align-items:center;gap:12px;padding:14px 4px;border-bottom:1px solid var(--line2)}
+.recent .ic{width:40px;height:48px;border-radius:4px;background:#fff;box-shadow:0 0 0 1px var(--line),3px 3px 0 -1px var(--edge);display:grid;place-items:center;color:var(--mut)}
+.recent p{font-size:14.5px;font-weight:600}
+.recent small{display:block;color:var(--mut);font-size:13px}
+.recent .btn{margin-left:auto;height:34px}
+.s-note{margin-top:20px;font-size:13px;color:var(--ink2);display:flex;gap:8px}
+.s-note .i{color:var(--acc-ink);width:18px;height:18px;margin-top:2px}
+/* Handy */
+.phone{position:absolute;inset:0;display:flex;flex-direction:column;background:#ecf1f1}
+.p-top{height:56px;flex:none;display:flex;align-items:center;gap:2px;padding:0 4px;background:var(--shell);color:var(--on)}
+.p-top .file{flex:1;font-size:15.5px;padding:0 6px;height:44px}
+.p-top .ibar{width:44px;height:44px}
+.p-exp{height:40px;padding:0 12px;border-radius:8px;background:var(--acc-btn);color:#fff;font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px;box-shadow:inset 0 0 0 1px rgba(127,211,212,.45);margin-right:4px}
+.p-sub{height:52px;flex:none;display:flex;align-items:center;gap:2px;padding:0 6px 0 10px;background:var(--paper);border-bottom:1px solid var(--line)}
+.cnt{height:44px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:22px;font-size:13.5px;font-weight:600;color:var(--acc-ink);background:var(--wash);box-shadow:inset 0 0 0 1px var(--edge);margin-right:auto}
+.p-sub .ib{width:44px;height:44px}
+.pwrap{position:relative;width:362px;height:512px;margin:14px auto 0}
+.pwrap .page{transform:scale(.6464);transform-origin:0 0}
+.phone .note,.phone .lead{display:none}
+.p-hint{margin:auto auto 10px;display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:20px;background:var(--paper);border:1px solid var(--line);font-size:13px}
+.p-st{flex:none;height:28px;display:flex;align-items:center;gap:6px;padding:0 12px;font-size:12.5px;color:var(--ink2);background:var(--paper);border-top:1px solid var(--line)}
+.p-st .i{width:15px;height:15px;color:var(--acc-ink)}
+.tabs{flex:none;height:68px;background:var(--paper);border-top:1px solid var(--line2);display:grid;grid-template-columns:repeat(5,1fr);padding:4px 4px 8px}
+.tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;font-weight:500;color:var(--ink2);border-radius:10px;min-height:52px;letter-spacing:-.02em}
+.tabs .ic{width:44px;height:28px;border-radius:14px;display:grid;place-items:center}
+.tabs [aria-pressed=true]{color:var(--acc-ink);font-weight:600}
+.tabs [aria-pressed=true] .ic{background:var(--wash);box-shadow:inset 0 0 0 1px var(--edge)}
+/* Dialoge */
+.scrim{position:absolute;inset:0;background:rgba(18,52,59,.42);z-index:6}
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:560px;background:#fff;border-radius:14px;box-shadow:0 2px 6px rgba(19,37,43,.12),0 30px 70px -24px rgba(18,52,59,.6);padding:26px 28px 22px;z-index:7}
+.dlg .mini{display:block;width:220px;height:auto}
+.dlg h2{font-size:21px;font-weight:650;letter-spacing:-.015em;margin-top:14px}
+.core{font-size:15px;color:var(--ink2);margin-top:4px;max-width:56ch}
+.sum{margin-top:16px;padding:12px 14px;border-radius:10px;background:var(--surf);box-shadow:inset 0 0 0 1px var(--line2);font-size:14px}
+.sum b{font-weight:600}
+.sum .row{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;color:var(--ink2);font-size:13.5px}
+.sum .row span{display:flex;align-items:center;gap:6px}
+.sum .row .i{width:16px;height:16px;color:var(--acc-ink)}
+.chk{margin-top:12px}
+.chk summary{font-size:14px;color:var(--ink);font-weight:500;margin:0}
+.chk summary .ok{color:var(--acc-ink);width:18px;height:18px}
+.chk summary em{font-style:normal;color:var(--mut);font-weight:400;margin-left:6px;font-size:13px}
+.opt{margin-top:14px;border:0}
+.opt legend{font-size:13px;font-weight:600;color:var(--ink2);margin-bottom:2px}
+.opt label{display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;margin-top:6px}
+.opt label:has(:checked){border-color:var(--acc);background:rgba(15,139,141,.04)}
+.opt label small{color:var(--mut);font-size:13px;margin-left:auto}
+.pw{margin-top:12px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:8px}
+.pw span{flex:1;font-size:14px;font-weight:500}
+.pw small{color:var(--mut);font-weight:400;margin-left:6px}
+.acts{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.acts .btn{height:42px;padding:0 18px;font-size:14px}
+.hint{position:absolute;right:10px;top:62px;z-index:5;background:var(--ink);color:#fff;font-size:12.5px;padding:7px 10px;border-radius:7px;box-shadow:0 6px 16px -8px rgba(0,0,0,.4)}
+.hint::before{content:"";position:absolute;top:-5px;right:56px;width:10px;height:10px;background:var(--ink);transform:rotate(45deg)}
+.fillseg{display:inline-flex;border:1px solid var(--line);border-radius:7px;padding:2px}
+.fillseg button{height:28px;padding:0 10px;border-radius:5px;font-size:12.5px;font-weight:500}
+.fillseg [aria-pressed=true]{background:var(--ink);color:#fff}
+.redact .side h2{padding-top:50px}
+.redact .thumbs,.redact .page .folie .ed,.redact .page .folie .pin,.redact .page .folie .note,.redact .page .folie .lead,.redact .page .folie .tx,.redact .item.off{opacity:.45}
+.conf{position:absolute;inset:0;background:#4b6166;display:grid;place-items:center}
+.conf .card{width:640px;display:grid;grid-template-columns:200px 1fr;gap:26px;background:#fff;border-radius:14px;padding:26px;box-shadow:0 30px 70px -24px rgba(0,0,0,.5)}
+.thumb{position:relative;width:200px;height:283px}
+.thumb .page{transform:scale(.357);transform-origin:0 0}
+.conf h2{font-size:20px;font-weight:650;letter-spacing:-.015em}
+.conf .core{font-size:14.5px;margin-top:6px}
+.conf .undo{margin-top:14px;font-size:13px;color:var(--ink2);display:flex;gap:8px}
+.conf .acts{margin-top:26px}
+/* Text ändern */
+.te .canvas .page{left:76px}
+.te .note,.te .lead.cm,.push .note,.push .lead{display:none}
+.edit{position:absolute;left:52px;top:282px;width:456px;padding:1px 4px 3px;background:#fff;font-size:10px;line-height:14px;white-space:nowrap;border-radius:2px;box-shadow:0 0 0 1.5px var(--acc),0 0 0 3px rgba(15,139,141,.12)}
+.edit .bad{color:var(--red);background:rgba(180,35,24,.08);box-shadow:0 1px 0 var(--red)}
+.edit .gap{color:var(--red);background:rgba(180,35,24,.12);outline:1px solid var(--red);padding:0 1px}
+.flag{position:absolute;left:572px;display:flex;align-items:center;gap:7px;height:30px;padding:0 10px;background:#fff;border-radius:8px;font:500 12.5px var(--f);color:var(--ink2);white-space:nowrap;box-shadow:0 0 0 1px var(--line),0 4px 12px -8px rgba(19,37,43,.3)}
+.flag .i{width:16px;height:16px;color:var(--acc-ink)}
+.room{display:inline-flex;gap:2px}.room i{width:6px;height:10px;border-radius:2px;background:var(--acc)}.room i+i{background:#cfdcde}
+.pop{position:absolute;left:572px;width:320px;padding:14px 14px 12px;background:#fff;border-radius:12px;font-family:var(--f);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 4px 10px -4px rgba(19,37,43,.18),0 18px 40px -20px rgba(19,37,43,.35);z-index:3}
+.pop h3{font-size:14.5px;font-weight:600;line-height:1.35;display:flex;gap:8px}
+.pop h3 .i{color:var(--red);margin-top:1px}
+.pop .way{display:block;width:100%;text-align:left;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:9px}
+.pop .way:hover{border-color:var(--edge);background:var(--surf)}
+.pop .way b{display:block;font-size:13.5px;font-weight:600}
+.pop .way small{display:block;font-size:12.5px;color:var(--mut);line-height:1.4;margin-top:1px}
+.pop .way em{display:block;font-style:normal;font-size:12px;color:var(--ink2);margin-top:5px;padding-top:5px;border-top:1px dashed var(--line)}
+.pop .row{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+.lk{color:var(--acc-ink);font-weight:600;font-size:13.5px;text-decoration:underline;text-underline-offset:3px}
+.crop{position:absolute;inset:0;background:#ecf1f1;overflow:hidden}
+.crop .page{left:28px}
+.push .page>.par~.par~.par~.par,.push .page>.iban,.push .folie .pin{transform:translateY(14px)}
+.push .page>.par~.par~.par~.par,.push .page>.iban{background:rgba(225,242,242,.5);box-shadow:0 0 0 3px rgba(225,242,242,.5)}
+.shift{position:absolute;left:30px;top:352px;height:178px;border-left:1.5px dashed var(--acc)}
+.shift::after{content:"";position:absolute;bottom:-2px;left:-5px;width:7px;height:7px;border-right:1.5px solid var(--acc);border-bottom:1.5px solid var(--acc);transform:rotate(45deg)}
+.side-note{position:absolute;left:612px;top:24px;width:92px;font-size:12.5px;color:var(--ink2);line-height:1.4}
+.side-note b{display:block;color:var(--ink);font-weight:600;margin-bottom:4px}
+.pbar{position:absolute;left:0;right:0;bottom:0;height:56px;background:#fff;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 16px;font-size:13.5px}
+.pbar b{font-weight:600}.pbar .m{color:var(--mut);margin-right:auto}
+.zoomed{position:absolute;left:40px;top:40px;width:640px;padding:22px 26px;background:#fff;font:400 17px/1.6 var(--serif);color:#26343a;box-shadow:0 1px 2px rgba(19,37,43,.1),0 10px 28px -14px rgba(19,37,43,.28)}
+.zoomed b{display:block;font-size:17.5px;font-weight:600;margin-bottom:2px}
+.zoomed .edit-z{box-shadow:0 0 0 1.5px var(--acc),0 0 0 5px rgba(15,139,141,.12);border-radius:2px;padding:0 4px}
+.zoomed .gap{display:inline-block;width:.6em;height:.9em;vertical-align:-1px;border:1.5px solid var(--red);background:rgba(180,35,24,.1);border-radius:1px}
+.small-pop{position:absolute;left:70px;top:146px;width:440px}
+.form-pg{position:absolute;left:40px;top:28px;width:640px;height:420px;padding:26px 30px;background:#fff;font-family:var(--serif);color:#26343a;box-shadow:0 1px 2px rgba(19,37,43,.1),0 10px 28px -14px rgba(19,37,43,.28)}
+.form-pg h4{font-size:18px;font-weight:600}
+.form-pg p{font-size:12px;color:#5a676c;margin-top:2px}
+.ff{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:12px}
+.ff span{width:120px}.ff i{flex:1;height:26px;border:1px solid #9fb0b3;border-radius:3px;background:#f3f7fb}
+.blocked{outline:1px dashed #8b979b;outline-offset:4px;cursor:not-allowed}
+.refuse{position:absolute;left:70px;top:300px;width:440px;padding:16px 18px 14px;background:#fff;border-radius:12px;font-family:var(--f);box-shadow:0 0 0 1px var(--line),0 18px 40px -20px rgba(19,37,43,.45)}
+.refuse p{font-size:14.5px;font-weight:500;line-height:1.4;display:flex;gap:10px}
+.refuse p .i{color:var(--acc-ink);margin-top:1px}
+.refuse .row{display:flex;align-items:center;gap:14px;margin-top:14px;padding-left:30px}
+.refuse details summary{font-size:13.5px;color:var(--acc-ink);font-weight:600;margin:0}
+@media (prefers-reduced-motion:reduce){.folie,.sw,.sw::after,.task{transition-duration:.01s}.lifted .folie{transform:none;opacity:.15}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<!-- aus bordkarte.html übernommen -->
+<symbol id="i-type" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></symbol>
+<symbol id="i-sign" viewBox="0 0 24 24"><path d="M3 16c2.5-3 4.5-8 6.5-8s-.5 8 2 8 3-4 4.5-4 1 2.5 2.5 2.5H21M3 20h18"/></symbol>
+<symbol id="i-comment" viewBox="0 0 24 24"><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-7.5L7 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5z"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>
+<symbol id="i-redact" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10.5h10M7 13.5h10" stroke-width="3"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+<!-- ergänzt im selben Stil -->
+<symbol id="i-retext" viewBox="0 0 24 24"><path d="M4 6h9M4 10h7M4 14h4"/><path d="M11 20v-2.5l7-7 2.5 2.5-7 7z"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-jump" viewBox="0 0 24 24"><path d="M8 16L16 8M9.5 8H16v6.5"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><rect x="3.5" y="7" width="12" height="13.5" rx="2"/><path d="M8 3.5h10.5a2 2 0 0 1 2 2V16"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+<symbol id="i-device" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></symbol>
+<symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+<symbol id="sig" viewBox="0 0 200 44"><path d="M6 34c6-1 9-24 14-24 4 0-5 26-1 26 4 0 8-20 12-20 3 0-1 17 3 17 3 0 5-11 8-11 3 0 1 10 5 10 3 0 5-8 8-8s2 8 5 7c4-1 5-8 8-8s1 7 4 7 5-6 8-6 2 5 5 5 7-5 11-5 3 4 6 4 6-3 9-3M18 41c34-3 92-6 150-9"/></symbol>
+</svg>
+
+<template id="pg">
+<h3 class="ph">Mietvertrag für Wohnraum</h3>
+<p class="pm">zwischen Vermieter und Mieter, geschlossen am 1. Dezember 2026</p>
+<div class="par" style="top:124px"><b>§ 1 Mietsache</b><p>Der Mieter verpflichtet sich, die Mietsache pfleglich zu behandeln …</p><i style="width:96%"></i><i style="width:90%"></i><i style="width:58%"></i></div>
+<div class="par" style="top:200px"><b>§ 2 Mietzeit</b><i style="width:94%"></i><i style="width:97%"></i><i style="width:71%"></i></div>
+<div class="par" style="top:268px"><b>§ 3 Miete und Nebenkosten</b><p>Die Miete beträgt 850 Euro monatlich zuzüglich Nebenkosten.</p><i style="width:96%"></i><i style="width:88%"></i><i style="width:44%"></i></div>
+<div class="par" style="top:348px"><b>§ 4 <mark class="cur">Kaution</mark></b><p>Der Mieter leistet eine <mark>Kaution</mark> in Höhe von drei Monatsmieten auf folgendes Konto:</p><i style="width:80%"></i></div>
+<p class="iban">IBAN DE12 3456 7890 1234 5678 90</p>
+<div class="par" style="top:432px"><b>§ 5 Schönheitsreparaturen</b><i style="width:95%"></i><i style="width:91%"></i><i style="width:63%"></i></div>
+<div class="par" style="top:500px"><b>§ 6 Hausordnung</b><i style="width:97%"></i><i style="width:52%"></i></div>
+<div class="fl" style="top:610px">Name des Mieters:<span></span></div>
+<div class="fl" style="top:674px">Unterschrift:<span></span></div>
+<p class="pf">Seite 1 von 3</p>
+</template>
+
+<template id="folie">
+<div class="tx">Die Miete beträgt <u>870 Euro</u> monatlich zuzüglich Nebenkosten.</div>
+<div class="ed" style="left:158px;top:600px;width:220px;height:26px"><span class="val">Max Mustermann</span></div>
+<div class="ed sig" style="left:128px;top:640px;width:210px;height:48px"><svg><use href="#sig"/></svg></div>
+<div class="pin" style="left:476px;top:343px"><svg class="i"><use href="#i-comment"/></svg></div>
+<div class="lead cm" style="left:500px;top:355px;width:78px"></div>
+<div class="note" style="top:336px"><p>Kaution prüfen</p><small>Du · heute 10:38 · § 4</small></div>
+</template>
+
+<!-- Drei Schritte: Original, Folie, fertiges PDF -->
+<template id="steps">
+<svg viewBox="0 0 640 190" role="img" aria-label="Original, darüber die Folie mit deinen Änderungen, daraus ein fertiges PDF mit eingeschriebenen Änderungen">
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<rect x="40" y="20" width="120" height="160" rx="2" fill="#fff" stroke="#9fb0b3"/>
+<path d="M54 40h60M54 60h92M54 72h84M54 84h74M54 104h92M54 116h60M54 158h56" stroke="#cfd8da" stroke-width="4"/>
+<path d="M186 100h44M222 92l8 8-8 8" stroke="#3d5157" stroke-width="1.75"/>
+<rect x="260" y="20" width="120" height="160" rx="2" fill="#fff" stroke="#9fb0b3"/>
+<path d="M274 40h60M274 60h92M274 72h84M274 84h74M274 104h92M274 116h60M274 158h56" stroke="#cfd8da" stroke-width="4"/>
+<rect x="250" y="8" width="140" height="176" rx="4" fill="rgba(225,242,242,.5)" stroke="#0f8b8d" stroke-dasharray="4 3"/>
+<rect x="270" y="78" width="80" height="12" rx="2" fill="rgba(15,139,141,.14)" stroke="#0f8b8d"/>
+<path d="M278 152c4-8 6-14 9-14s-2 14 2 14 5-9 8-9 1 7 4 7 4-4 7-4" stroke="#1f3c8a" stroke-width="1.6"/>
+<rect x="356" y="100" width="14" height="14" rx="3" fill="#0b6f71"/>
+<path d="M406 100h44M442 92l8 8-8 8" stroke="#3d5157" stroke-width="1.75"/>
+<rect x="480" y="20" width="120" height="160" rx="2" fill="#fff" stroke="#3d5157" stroke-width="1.5"/>
+<path d="M494 40h60M494 60h92M494 72h84M494 104h92M494 116h60M494 158h56" stroke="#cfd8da" stroke-width="4"/>
+<path d="M494 84h74" stroke="#3d5157" stroke-width="4"/>
+<path d="M498 152c4-8 6-14 9-14s-2 14 2 14 5-9 8-9 1 7 4 7 4-4 7-4" stroke="#1f3c8a" stroke-width="1.6"/>
+<rect x="576" y="100" width="14" height="14" rx="3" fill="none" stroke="#3d5157" stroke-width="1.5"/>
+</g></svg>
+</template>
+
+<template id="bar">
+<button class="file" aria-haspopup="menu"><svg class="i"><use href="#i-file"/></svg>Mietvertrag.pdf<svg class="i s"><use href="#i-chev"/></svg></button>
+<div class="tasks">
+<div class="seg" role="group" aria-label="Aufgabe">
+<button class="task" data-t="fill" aria-pressed="false"><svg class="i"><use href="#i-type"/></svg>Ausfüllen<kbd>T</kbd></button>
+<button class="task" data-t="sign" aria-pressed="false"><svg class="i"><use href="#i-sign"/></svg>Unterschreiben<kbd>U</kbd></button>
+<button class="task" data-t="cmt" aria-pressed="false"><svg class="i"><use href="#i-comment"/></svg>Kommentieren<kbd>K</kbd></button>
+</div>
+<span class="vsep"></span>
+<button class="task out" data-t="text" aria-pressed="false"><svg class="i"><use href="#i-retext"/></svg>Text ändern<kbd>X</kbd></button>
+<button class="task" data-t="more" aria-haspopup="menu"><svg class="i"><use href="#i-more"/></svg><span data-more>Mehr</span><svg class="i s"><use href="#i-chev"/></svg></button>
+</div>
+<div class="right">
+<button class="ibar" data-find aria-label="Suchen (Strg F)" aria-expanded="false"><svg class="i"><use href="#i-search"/></svg></button>
+<span class="vsep"></span>
+<div class="zoom"><button class="ibar" aria-label="Verkleinern"><svg class="i"><use href="#i-minus"/></svg></button><output>82 %</output><button class="ibar" aria-label="Vergrößern"><svg class="i"><use href="#i-plus"/></svg></button><button class="fit">Breite</button></div>
+<span class="vsep"></span>
+<button class="ibar" aria-label="Rückgängig"><svg class="i"><use href="#i-undo"/></svg></button><button class="ibar" aria-label="Wiederholen"><svg class="i"><use href="#i-redo"/></svg></button>
+<button class="export"><svg class="i"><use href="#i-down"/></svg>Exportieren</button>
+</div>
+</template>
+
+<template id="thumbs">
+<h2>3 Seiten</h2>
+<span class="th on"><i></i>1<em>4</em></span><span class="th"><i></i>2</span><span class="th"><i></i>3</span>
+</template>
+
+<template id="items">
+<li class="item txt"><span class="ic"><svg class="i"><use href="#i-retext"/></svg></span><div><p>Originaltext geändert · § 3</p><small>850 → 870 Euro</small></div><button class="ib" aria-label="Zur Stelle springen"><svg class="i"><use href="#i-jump"/></svg></button></li>
+<li class="item"><span class="ic"><svg class="i"><use href="#i-type"/></svg></span><div><p>„Name des Mieters“ ausgefüllt</p><small>Seite 1 · Max Mustermann</small></div><button class="ib" aria-label="Zur Stelle springen"><svg class="i"><use href="#i-jump"/></svg></button></li>
+<li class="item"><span class="ic"><svg class="i"><use href="#i-sign"/></svg></span><div><p>Unterschrift</p><small>Seite 1</small></div><button class="ib" aria-label="Zur Stelle springen"><svg class="i"><use href="#i-jump"/></svg></button></li>
+<li class="item"><span class="ic"><svg class="i"><use href="#i-comment"/></svg></span><div><p>Kommentar „Kaution prüfen“</p><small>Seite 1 · § 4</small></div><button class="ib" aria-label="Zur Stelle springen"><svg class="i"><use href="#i-jump"/></svg></button></li>
+</template>
+
+<template id="status">
+<svg class="i s"><use href="#i-device"/></svg>Automatisch gespeichert · 10:42 · nur auf diesem Gerät
+<button class="det" title="Entwürfe liegen unverschlüsselt im Browser dieses Geräts.">Details<svg class="i s"><use href="#i-chev"/></svg></button>
+<span class="pg-n">Seite 1 von 3</span>
+</template>
+
+<header class="intro">
+<h1>Mischung: Folie-Konzept in der Kuvert-Anordnung</h1>
+<p>Bearbeitungen liegen erst als Folie über dem Original und werden beim Export fest ins PDF geschrieben. Oben eine volle Leiste mit den drei Aufgaben, „Text ändern“ als eigenem Eintrag, Suche und Zoom; links alle Seiten, rechts was auf der Folie liegt. Im Editor „Folie abheben“ antippen, dann siehst du das Original (auch die alte Miete in § 3).</p>
+</header>
+
+<!-- 1 START -->
+<section class="screen">
+<h2 class="screen-name">Start · Desktop 1440 × 900</h2>
+<div class="frame-box"><div class="frame" data-w="1440" data-h="900">
+<div class="start">
+<header class="bar"><p class="brand"><svg class="i"><use href="#i-layers"/></svg>PDF-Editor</p></header>
+<main class="s-main">
+<h1>Deine PDF verlässt dieses Gerät nicht.</h1>
+<p class="lede">Du bearbeitest auf einer Folie über dem Original – beim Export entsteht daraus ein echtes PDF mit deinen Änderungen.</p>
+<div class="steps"><div data-steps></div>
+<div class="caps"><p><b>Original</b>bleibt unverändert</p><p><b>Folie mit deinen Änderungen</b>jederzeit abhebbar</p><p><b>Fertiges PDF</b>Änderungen fest eingeschrieben</p></div></div>
+<div class="usp">
+<div><h2>Vorhandenen Text wirklich ändern – nicht nur überdecken.</h2>
+<p>Wo das nicht sicher geht (z. B. Formular-PDFs, gedrehte Seiten), sagen wir dir warum.</p></div>
+<p class="demo" aria-label="Beispiel: 850 Euro wird zu 870 Euro">Die Miete beträgt <s>850</s> <ins>870</ins> Euro.</p>
+</div>
+</main>
+<aside class="s-aside">
+<div class="drop">
+<div class="up"><svg class="i" style="width:24px;height:24px"><use href="#i-upload"/></svg></div>
+<p class="big">PDF hierher ziehen</p><p class="m">oder</p>
+<button class="btn pri" style="height:44px;padding:0 20px;font-size:14.5px"><svg class="i"><use href="#i-file"/></svg>PDF öffnen</button>
+</div>
+<h2>Zuletzt bearbeitet</h2>
+<ul class="recent">
+<li><span class="ic"><svg class="i"><use href="#i-file"/></svg></span><div><p>Mietvertrag.pdf</p><small>heute 10:42 · 3 Seiten</small></div><button class="btn">Weiter</button></li>
+<li><span class="ic"><svg class="i"><use href="#i-file"/></svg></span><div><p>Antrag Elterngeld.pdf</p><small>gestern · 12 Seiten</small></div><button class="btn">Weiter</button></li>
+</ul>
+<div class="s-note"><svg class="i"><use href="#i-device"/></svg><div>Entwürfe liegen nur in diesem Browser.<details><summary>Mehr dazu<svg class="i"><use href="#i-chev"/></svg></summary><p>Entwürfe liegen unverschlüsselt im Browser dieses Geräts.</p></details></div></div>
+</aside>
+</div>
+</div></div>
+</section>
+
+<!-- 2 EDITOR -->
+<section class="screen">
+<h2 class="screen-name">Editor · Desktop 1440 × 900 · Ausfüllen aktiv, Suche geöffnet, Hover über Originaltext</h2>
+<div class="frame-box"><div class="frame found" data-w="1440" data-h="900">
+<div class="app">
+<header class="bar" data-bar="fill" data-open-find></header>
+<nav class="thumbs" aria-label="Seiten" data-thumbs></nav>
+<div class="canvas">
+<div class="ctx" style="left:16px;transform:none"><b>Ausfüllen</b><span class="m">Klick auf eine Linie oder ein Feld und schreib los</span><span class="sep"></span><button class="chip">Figtree · 11 pt</button></div>
+<div class="page" data-pg data-folie>
+<div class="hov"></div><p class="tip"><svg class="i s"><use href="#i-retext"/></svg>Klicken, um Originaltext zu ändern<kbd>X</kbd></p>
+</div>
+</div>
+<aside class="side">
+<h2>Auf der Folie <span class="count">4</span><button class="ib" aria-label="Panel einklappen" aria-expanded="true"><svg class="i"><use href="#i-panel"/></svg></button></h2>
+<button class="lift" role="switch" aria-checked="false" data-lift><svg class="i"><use href="#i-eye"/></svg><span>Folie abheben<small>Original ansehen</small></span><i class="sw"></i></button>
+<ul class="list" data-items></ul>
+<p class="foot"><svg class="i"><use href="#i-info"/></svg>Beim Export werden diese Änderungen fest in eine neue PDF geschrieben.</p>
+</aside>
+<footer class="status" data-status></footer>
+</div>
+<div class="find" role="search">
+<label><svg class="i s"><use href="#i-search"/></svg><input value="Kaution" aria-label="Im Dokument suchen"></label>
+<small>1 von 2</small>
+<button class="ib" aria-label="Vorheriger Treffer"><svg class="i"><use href="#i-up"/></svg></button><button class="ib" aria-label="Nächster Treffer"><svg class="i"><use href="#i-chev"/></svg></button><button class="ib" aria-label="Suche schließen"><svg class="i"><use href="#i-x"/></svg></button>
+</div>
+</div></div>
+</section>
+
+<!-- 3 HANDY -->
+<section class="screen">
+<h2 class="screen-name">Editor Handy · 390 × 844</h2>
+<div class="frame-box"><div class="frame" data-w="390" data-h="844" style="border-radius:28px">
+<div class="phone">
+<header class="p-top">
+<button class="ibar" aria-label="Dateimenü"><svg class="i"><use href="#i-menu"/></svg></button>
+<button class="file">Mietvertrag.pdf</button>
+<button class="ibar" aria-label="Suchen"><svg class="i"><use href="#i-search"/></svg></button>
+<button class="p-exp"><svg class="i s"><use href="#i-down"/></svg>Export</button>
+</header>
+<div class="p-sub">
+<button class="cnt" aria-label="Auf der Folie: 4 Bearbeitungen"><svg class="i s"><use href="#i-layers"/></svg>Folie · 4</button>
+<button class="ib" aria-label="Rückgängig"><svg class="i"><use href="#i-undo"/></svg></button><button class="ib" aria-label="Wiederholen"><svg class="i"><use href="#i-redo"/></svg></button>
+</div>
+<div class="pwrap"><div class="page" data-pg data-folie></div></div>
+<p class="p-hint"><b style="font-weight:600">Ausfüllen</b>Tipp auf eine Linie und schreib los</p>
+<p class="p-st"><svg class="i"><use href="#i-device"/></svg>Gespeichert 10:42 · nur auf diesem Gerät</p>
+<nav class="tabs" aria-label="Werkzeuge">
+<button aria-pressed="true"><span class="ic"><svg class="i"><use href="#i-type"/></svg></span>Ausfüllen</button>
+<button><span class="ic"><svg class="i"><use href="#i-sign"/></svg></span>Unterschreiben</button>
+<button><span class="ic"><svg class="i"><use href="#i-comment"/></svg></span>Kommentieren</button>
+<button><span class="ic"><svg class="i"><use href="#i-retext"/></svg></span>Text ändern</button>
+<button><span class="ic"><svg class="i"><use href="#i-more"/></svg></span>Mehr</button>
+</nav>
+</div>
+</div></div>
+</section>
+
+<!-- 4 EXPORT -->
+<section class="screen">
+<h2 class="screen-name">Export · Desktop 1440 × 900 · Dialog über dem Editor</h2>
+<div class="frame-box"><div class="frame" data-w="1440" data-h="900">
+<div class="app" aria-hidden="true">
+<header class="bar" data-bar="fill"></header>
+<nav class="thumbs" data-thumbs></nav>
+<div class="canvas"><div class="page" data-pg data-folie></div></div>
+<aside class="side"><h2>Auf der Folie <span class="count">4</span></h2><ul class="list" data-items></ul></aside>
+<footer class="status" data-status></footer>
+</div>
+<div class="scrim"></div>
+<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ex-t">
+<div data-steps class="mini-wrap"></div>
+<h2 id="ex-t">Änderungen ins PDF schreiben</h2>
+<p class="core">Deine Änderungen werden fest in die neue PDF geschrieben. Dein Original und der Entwurf bleiben unverändert.</p>
+<div class="sum"><b>Im Export:</b> 1 Feld ausgefüllt · 1 Unterschrift · 1 Kommentar · 1 Textänderung
+<div class="row"><span><svg class="i"><use href="#i-type"/></svg>Name des Mieters</span><span><svg class="i"><use href="#i-sign"/></svg>Seite 1</span><span><svg class="i"><use href="#i-comment"/></svg>Kaution prüfen</span><span><svg class="i"><use href="#i-retext"/></svg>§ 3: 870 Euro</span></div></div>
+<details class="chk"><summary><svg class="i ok"><use href="#i-check"/></svg>Geprüft: keine Probleme gefunden<em>Was wurde geprüft?</em><svg class="i"><use href="#i-chev"/></svg></summary><p>Ob alle eingetragenen Zeichen in der Schrift darstellbar sind und welche Metadaten (Titel, Autor) mitgehen.</p></details>
+<fieldset class="opt"><legend>Dateigröße</legend>
+<label><input type="radio" name="sz" checked>Wie Original<small>Empfohlen</small></label>
+<label><input type="radio" name="sz">Kleiner<small>Bilder komprimieren</small></label></fieldset>
+<button class="pw" role="switch" aria-checked="false"><svg class="i" style="color:var(--ink2)"><use href="#i-lock"/></svg><span>Mit Passwort schützen<small>AES-256</small></span><i class="sw"></i></button>
+<div class="acts"><button class="btn">Abbrechen</button><button class="btn pri"><svg class="i"><use href="#i-down"/></svg>Mietvertrag.pdf herunterladen</button></div>
+</div>
+</div></div>
+</section>
+
+<!-- 5 SCHWÄRZEN -->
+<section class="screen">
+<h2 class="screen-name">Schwärzen · Desktop 1440 × 900 · zwei Bereiche vorgemerkt</h2>
+<div class="frame-box"><div class="frame redact" data-w="1440" data-h="900">
+<div class="app">
+<header class="bar" data-bar="more" data-redact></header>
+<nav class="thumbs" aria-label="Seiten" data-thumbs></nav>
+<p class="hint" id="rx-h">Zum Exportieren zuerst anwenden oder verwerfen.</p>
+<div class="canvas">
+<div class="ctx" style="top:auto;bottom:16px"><span class="hatch" style="position:static;display:inline-block;width:20px;height:13px"></span><b>2 Bereiche vorgemerkt</b><span class="m">· noch nicht entfernt</span><span class="sep"></span><span class="m">Füllung</span><span class="fillseg"><button aria-pressed="true">Schwarz</button><button aria-pressed="false">Weiß</button></span><span class="sep"></span><button class="btn" style="height:30px">Vormerkungen verwerfen</button><button class="btn dark" style="height:30px">Schwärzung anwenden …</button></div>
+<div class="page" data-pg data-folie style="top:22px">
+<div class="hatch" style="left:154px;top:600px;width:228px;height:27px"></div>
+<div class="hatch" style="left:54px;top:394px;width:186px;height:20px"></div>
+</div>
+</div>
+<aside class="side">
+<h2>Auf der Folie <span class="count">6</span><button class="ib" aria-label="Panel einklappen" aria-expanded="true"><svg class="i"><use href="#i-panel"/></svg></button></h2>
+<button class="lift" role="switch" aria-checked="false" data-lift><svg class="i"><use href="#i-eye"/></svg><span>Folie abheben<small>Original ansehen, Vormerkungen bleiben</small></span><i class="sw"></i></button>
+<ul class="list">
+<li class="item"><span class="ic"><svg class="i"><use href="#i-redact"/></svg></span><div><p>Schwärzung vorgemerkt</p><small>Seite 1 · Name des Mieters</small></div><button class="ib" aria-label="Zur Stelle springen"><svg class="i"><use href="#i-jump"/></svg></button></li>
+<li class="item"><span class="ic"><svg class="i"><use href="#i-redact"/></svg></span><div><p>Schwärzung vorgemerkt</p><small>Seite 1 · IBAN-Zeile</small></div><button class="ib" aria-label="Zur Stelle springen"><svg class="i"><use href="#i-jump"/></svg></button></li>
+</ul>
+<ul class="list" data-items data-off></ul>
+</aside>
+<footer class="status" data-status></footer>
+</div>
+</div></div>
+<h3 class="sub-name">Bestätigung nach „Schwärzung anwenden …“ · 720 × 480</h3>
+<div class="frame-box"><div class="frame" data-w="720" data-h="480">
+<div class="conf">
+<div class="card" role="alertdialog" aria-labelledby="cf-t">
+<div class="thumb"><div class="page" data-pg>
+<div class="blk" style="left:154px;top:600px;width:228px;height:27px"></div>
+<div class="blk" style="left:54px;top:394px;width:186px;height:20px"></div>
+<div class="ed sig" style="left:128px;top:640px;width:210px;height:48px;box-shadow:none;background:none"><svg><use href="#sig"/></svg></div>
+</div></div>
+<div>
+<h2 id="cf-t">Endgültig schwärzen?</h2>
+<p class="core">Die betroffenen Seiten werden als Bild neu aufgebaut; der Text darunter ist danach endgültig weg.</p>
+<details><summary>Was passiert genau?<svg class="i"><use href="#i-chev"/></svg></summary><p>Seite 1 wird als Bild gespeichert, ihr Text ist danach nicht mehr markier- oder durchsuchbar. Seiten 2 und 3 bleiben unverändert.</p></details>
+<p class="undo"><svg class="i" style="width:18px;height:18px;color:var(--acc-ink)"><use href="#i-undo"/></svg>Rückgängig bleibt möglich, solange der Entwurf auf diesem Gerät liegt.</p>
+<div class="acts"><button class="btn">Abbrechen</button><button class="btn red">Jetzt endgültig schwärzen</button></div>
+</div>
+</div>
+</div>
+</div></div>
+</section>
+
+<!-- 6 TEXT ÄNDERN -->
+<section class="screen">
+<h2 class="screen-name">Text ändern · Platz vorher zeigen · § 3 geöffnet</h2>
+<div class="frame-box"><div class="frame te" data-w="1440" data-h="900">
+<div class="app">
+<header class="bar" data-bar="text"></header>
+<nav class="thumbs" aria-label="Seiten" data-thumbs></nav>
+<div class="canvas">
+<div class="ctx" style="left:16px;transform:none"><b>Text ändern</b><span class="m">Klick in einen Absatz und schreib im Schriftbild des Originals</span><span class="sep"></span><span class="chip" style="display:inline-flex;align-items:center">Schrift wie im Original</span></div>
+<div class="page" data-pg data-folie>
+<div class="edit" role="textbox" aria-multiline="true" aria-label="§ 3 bearbeiten">Die Miete beträgt 870 Euro monatlich zuzüglich Nebenkosten. Sie ist im Voraus, spätestens<br>am dritten Werktag eines Monats, auf das in § 4 genannte Konto zu zahlen. Über die Neben-<br>kosten wird jährlich abgerechnet.<span class="caret"></span></div>
+<div class="lead" style="left:510px;top:302px;width:62px"></div>
+<p class="flag" style="top:287px"><span class="room" aria-hidden="true"><i></i><i></i><i></i></span>Noch etwa 1 Zeile Platz · ca. 40 Zeichen</p>
+</div>
+</div>
+<aside class="side">
+<h2>Auf der Folie <span class="count">4</span><button class="ib" aria-label="Panel einklappen" aria-expanded="true"><svg class="i"><use href="#i-panel"/></svg></button></h2>
+<button class="lift" role="switch" aria-checked="false" data-lift><svg class="i"><use href="#i-eye"/></svg><span>Folie abheben<small>Original ansehen</small></span><i class="sw"></i></button>
+<ul class="list" data-items data-state="wird bearbeitet"></ul>
+<p class="foot"><svg class="i"><use href="#i-info"/></svg>Beim Export werden diese Änderungen fest in eine neue PDF geschrieben.</p>
+</aside>
+<footer class="status" data-status></footer>
+</div>
+</div></div>
+<h3 class="sub-name">Passt nicht – Auswege · eine Zeile zu lang</h3>
+<div class="frame-box"><div class="frame te" data-w="1440" data-h="900">
+<div class="app">
+<header class="bar" data-bar="text"></header>
+<nav class="thumbs" aria-label="Seiten" data-thumbs></nav>
+<div class="canvas">
+<div class="ctx" style="left:16px;transform:none"><b>Text ändern</b><span class="m">Rot markierte Zeilen passen nicht auf die Seite</span><span class="sep"></span><span class="chip" style="display:inline-flex;align-items:center">Schrift wie im Original</span></div>
+<div class="page" data-pg data-folie>
+<div class="edit" style="box-shadow:0 0 0 1.5px var(--red),0 0 0 3px rgba(180,35,24,.1)">Die Miete beträgt 870 Euro monatlich zuzüglich Nebenkosten. Sie ist im Voraus, spätestens<br>am dritten Werktag eines Monats, auf das in § 4 genannte Konto zu zahlen. Über die Neben-<br>kosten wird jährlich abgerechnet; Nachzahlungen sind innerhalb von 30 Tagen nach Zugang der<br>Abrechnung fällig. Guthaben werden mit der nächsten fälligen Miete verrechnet, sofern der<br><span class="bad">Mieter nichts anderes bestimmt.</span><span class="caret"></span></div>
+<div class="lead" style="left:510px;top:296px;width:62px"></div>
+<div class="pop" style="top:280px" role="dialog" aria-labelledby="pn-t">
+<h3 id="pn-t"><svg class="i"><use href="#i-info"/></svg>Der Text ist eine Zeile zu lang für den Platz darunter.</h3>
+<button class="way"><b>Etwas enger setzen</b><small>Schrift 3 % kleiner, Vorschau erst nach Klick.</small></button>
+<button class="way"><b>Absätze darunter nachrücken</b><small>Unten auf der Seite sind 2 Zeilen frei. Die folgenden Absätze rutschen gemeinsam nach unten, nur auf dieser Seite.</small></button>
+<button class="way"><b>Als Textfeld darüberlegen</b><small>Dein Text liegt als eigenes Feld über dem Absatz.</small><em>Der alte Text bleibt im PDF darunter erhalten – zum Entfernen Schwärzen nutzen.</em></button>
+<div class="row"><button class="lk">Kürzer formulieren</button><button class="btn" style="height:32px">Abbrechen</button></div>
+</div>
+</div>
+</div>
+<aside class="side">
+<h2>Auf der Folie <span class="count">4</span><button class="ib" aria-label="Panel einklappen" aria-expanded="true"><svg class="i"><use href="#i-panel"/></svg></button></h2>
+<button class="lift" role="switch" aria-checked="false" data-lift><svg class="i"><use href="#i-eye"/></svg><span>Folie abheben<small>Original ansehen</small></span><i class="sw"></i></button>
+<ul class="list" data-items data-state="passt noch nicht"></ul>
+<p class="foot"><svg class="i"><use href="#i-info"/></svg>Beim Export werden diese Änderungen fest in eine neue PDF geschrieben.</p>
+</aside>
+<footer class="status" data-status></footer>
+</div>
+</div></div>
+<h3 class="sub-name">Vorschau „Absätze darunter nachrücken“ · 720 × 480</h3>
+<div class="frame-box"><div class="frame push" data-w="720" data-h="480">
+<div class="crop">
+<div class="page" data-pg data-folie style="top:-250px">
+<div class="edit" style="box-shadow:0 0 0 1.5px var(--acc)">Die Miete beträgt 870 Euro monatlich zuzüglich Nebenkosten. Sie ist im Voraus, spätestens<br>am dritten Werktag eines Monats, auf das in § 4 genannte Konto zu zahlen. Über die Neben-<br>kosten wird jährlich abgerechnet; Nachzahlungen sind innerhalb von 30 Tagen nach Zugang der<br>Abrechnung fällig. Guthaben werden mit der nächsten fälligen Miete verrechnet, sofern der<br>Mieter nichts anderes bestimmt.</div>
+<div class="shift" aria-hidden="true"></div>
+</div>
+<p class="side-note"><b>§ 4 bis § 6</b>rücken 1 Zeile nach unten. Felder und Unterschrift bleiben, wo sie sind.</p>
+<div class="pbar"><b>Vorschau · Nachrücken</b><span class="m">nur Seite 1</span><button class="btn">Zurück</button><button class="btn pri">Nachrücken übernehmen</button></div>
+</div>
+</div></div>
+<h3 class="sub-name">Zeichen fehlt im ganzen Dokument · 720 × 480 · erscheint nur dann; Zeichen aus derselben Schrift auf anderen Seiten werden still übernommen</h3>
+<div class="frame-box"><div class="frame" data-w="720" data-h="480">
+<div class="crop">
+<div class="zoomed"><b>§ 1 Mietsache</b><span class="edit-z">Die Wohnung liegt in der Muster<span class="gap" aria-label="fehlendes Zeichen ß"></span>e 12, 2. Obergeschoss links.<span class="caret" style="height:18px"></span></span></div>
+<div class="pop small-pop" role="dialog" aria-labelledby="zf-t">
+<h3 id="zf-t"><svg class="i"><use href="#i-info"/></svg>Das ß gibt es in dieser Schrift nirgends im Dokument.</h3>
+<button class="way"><b>Durch ss ersetzen</b><small>Vorschau: „Musterstrasse 12“</small></button>
+</div>
+</div>
+</div></div>
+<h3 class="sub-name">Seite nicht änderbar · Formular-PDF · 720 × 480</h3>
+<div class="frame-box"><div class="frame" data-w="720" data-h="480">
+<div class="crop">
+<div class="form-pg"><h4 class="blocked">Antrag auf Elterngeld</h4><p class="blocked">Bitte füllen Sie alle Felder in Druckbuchstaben aus.</p>
+<div class="ff"><span>Name, Vorname</span><i></i></div><div class="ff"><span>Geburtsdatum Kind</span><i></i></div><div class="ff"><span>Anschrift</span><i></i></div><div class="ff"><span>Steuer-ID</span><i></i></div></div>
+<div class="refuse" role="status">
+<p><svg class="i"><use href="#i-info"/></svg>Auf dieser Seite kannst du den Originaltext nicht ändern, weil sie ein ausfüllbares Formular ist.</p>
+<div class="row"><button class="btn pri">Stattdessen Textfeld darüberlegen</button>
+<details><summary>Warum?<svg class="i"><use href="#i-chev"/></svg></summary><p>Formularfelder und Text sind hier fest miteinander verbunden. Änderst du den Text, können Felder verrutschen oder ihren Inhalt verlieren.</p></details></div>
+</div>
+</div>
+</div></div>
+<h3 class="sub-name">Automatisch geprüft · Absatz verlassen</h3>
+<div class="frame-box"><div class="frame te" data-w="1440" data-h="900">
+<div class="app">
+<header class="bar" data-bar="text"></header>
+<nav class="thumbs" aria-label="Seiten" data-thumbs></nav>
+<div class="canvas">
+<div class="ctx" style="left:16px;transform:none"><b>Text ändern</b><span class="m">Klick in einen Absatz und schreib im Schriftbild des Originals</span><span class="sep"></span><span class="chip" style="display:inline-flex;align-items:center">Schrift wie im Original</span></div>
+<div class="page" data-pg data-folie>
+<div class="lead" style="left:510px;top:290px;width:62px"></div>
+<p class="flag" style="top:275px"><svg class="i"><use href="#i-check"/></svg>Geprüft · passt</p>
+</div>
+</div>
+<aside class="side">
+<h2>Auf der Folie <span class="count">4</span><button class="ib" aria-label="Panel einklappen" aria-expanded="true"><svg class="i"><use href="#i-panel"/></svg></button></h2>
+<button class="lift" role="switch" aria-checked="false" data-lift><svg class="i"><use href="#i-eye"/></svg><span>Folie abheben<small>Original ansehen</small></span><i class="sw"></i></button>
+<ul class="list" data-items data-state="850 → 870 Euro" data-checked></ul>
+<p class="foot"><svg class="i"><use href="#i-info"/></svg>Beim Export werden diese Änderungen fest in eine neue PDF geschrieben.</p>
+</aside>
+<footer class="status" data-status></footer>
+</div>
+</div></div>
+</section>
+
+<script>
+{const tpl=id=>document.getElementById(id).content;
+for(const p of document.querySelectorAll('[data-pg]')){if(p.hasAttribute('data-folie')){const f=document.createElement('div');f.className='folie';f.append(tpl('folie').cloneNode(true));f.append(...p.querySelectorAll('.hatch'));p.prepend(f)}p.prepend(tpl('pg').cloneNode(true))}
+for(const b of document.querySelectorAll('[data-bar]')){b.append(tpl('bar').cloneNode(true));const t=b.dataset.bar;
+ b.querySelector(`[data-t="${t}"]`).setAttribute('aria-pressed','true');
+ if(b.hasAttribute('data-open-find'))b.querySelector('[data-find]').setAttribute('aria-expanded','true');
+ if(b.hasAttribute('data-redact')){b.querySelector('[data-more]').textContent='Schwärzen';for(const x of b.querySelectorAll('.seg,[data-t=text],.file,.zoom,.export,[data-find]'))x.classList.add('dim');b.querySelector('.export').setAttribute('aria-describedby','rx-h')}}
+for(const n of document.querySelectorAll('[data-thumbs]'))n.append(tpl('thumbs').cloneNode(true));
+for(const n of document.querySelectorAll('[data-status]'))n.append(tpl('status').cloneNode(true));
+for(const n of document.querySelectorAll('[data-items]')){n.append(tpl('items').cloneNode(true));if(n.hasAttribute('data-off'))for(const li of n.children)li.classList.add('off');
+ if(n.dataset.state){const li=n.firstElementChild;li.querySelector('small').textContent=n.dataset.state;if(n.hasAttribute('data-checked'))li.querySelector('p').textContent='Originaltext geändert · § 3 · geprüft'}}
+for(const n of document.querySelectorAll('[data-steps]')){n.append(tpl('steps').cloneNode(true));if(n.closest('.dlg'))n.querySelector('svg').classList.add('mini')}
+for(const b of document.querySelectorAll('[data-lift]'))b.addEventListener('click',()=>{const on=b.closest('.frame').classList.toggle('lifted');b.setAttribute('aria-checked',on)});
+for(const b of document.querySelectorAll('.pw'))b.addEventListener('click',()=>b.setAttribute('aria-checked',b.getAttribute('aria-checked')!=='true'))}
+</script>
+<script>{const fit=()=>{for(const f of document.querySelectorAll('.frame')){const w=+f.dataset.w,h=+f.dataset.h,box=f.parentElement,max=Math.min(box.clientWidth,w),s=max/w;f.style.width=w+'px';f.style.height=h+'px';f.style.transform='scale('+s+')';f.style.transformOrigin='top left';box.querySelector('.frame-wrap')||0;f.parentElement.style.height=(h*s)+'px'}};addEventListener('resize',fit);addEventListener('load',fit);fit()}</script>
+</body>
+</html>

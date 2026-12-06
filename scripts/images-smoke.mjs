@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { clickExport, collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, openDrafts, pdfInput } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Real-browser integration checks for T6. Isolated contexts: no user data.
 import assert from 'node:assert/strict'
@@ -107,7 +107,7 @@ try {
   assert.match(text, /\/Image-\S+ Do/)
   await page.waitForTimeout(800)
   await page.reload()
-  await page.getByRole('button', { name: /Entwürfe/ }).click()
+  await openDrafts(page)
   await page.locator('.draft-open').first().click(); await page.waitForSelector('.image-overlay')
   assert.deepEqual(await imageRect(page), beforeCancel)
   assert.equal(await page.locator('.image-overlay img').evaluate(el => el.naturalWidth), 120)
@@ -138,7 +138,7 @@ try {
   }, PNG_DATA_URL.split(',')[1])
   await page.waitForFunction(() => document.querySelectorAll('.image-overlay').length === 3)
   assert.equal(await page.locator('.page').nth(1).locator('.image-overlay').count(), 1)
-  await page.getByRole('button', { name: 'Stift', exact: true }).click()
+  await chooseTool(page, 'Stift')
   assert.equal(await page.locator('.image-options').count(), 0)
   const sheet = await page.locator('.page').nth(1).boundingBox()
   await page.mouse.move(sheet.x + 100, Math.max(350, sheet.y + 300)); await page.mouse.down()

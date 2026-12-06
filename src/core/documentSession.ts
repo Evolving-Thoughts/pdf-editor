@@ -1,14 +1,26 @@
 // The open document's lifecycle (framework-free, ADR-004): which file is open, which
 // long activity holds it, and whether a running activity still belongs to it.
 import type { EditorStore } from './editorStore'
-import { createId, type EditorState } from './model'
+import type { Command } from './commands'
+import { copyEditorState, createId, type EditorState } from './model'
 import type { DocumentPage } from './pages'
-import { assertFileBudget } from './pdf/documentBudget'
+import { assertFileBudget, DocumentProblem } from './pdf/documentBudget'
 import { previewDocument, snapshotDocument, type DocumentSnapshot } from './pdf/documentOutput'
 import type { PdfHandle } from './pdf/loadPdf'
 import { inspectPages } from './pdf/pageOperations'
 import { IncorrectPasswordError, PasswordRequiredError, preparePdf, unlockPdf } from './pdf/unlockPdf'
 import type { DraftRecord } from './persistence/drafts'
+import { unreadableReason } from './pdf/openFailure'
+
+/** Reading the file: a failure without a known reason gets the one cause that fits these bytes. */
+async function readable<T>(input: Uint8Array, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read()
+  } catch (problem) {
+    if (problem instanceof DocumentProblem || problem instanceof IncorrectPasswordError) throw problem
+    throw new DocumentProblem(unreadableReason(input), { cause: problem })
+  }
+}
 
 export interface ActiveDraft {
   id: string
@@ -122,11 +134,14 @@ export class DocumentSession {
       assertFileBudget(file.size)
       const input = new Uint8Array(await file.arrayBuffer())
       if (!task.sameDocument()) return false
-      const bytes = await this.unlocked(input, file.name, task, ports)
-      if (!bytes || !task.sameDocument()) return false
+      const opened = await readable(input, async () => {
+        const bytes = await this.unlocked(input, file.name, task, ports)
+        if (!bytes || !task.sameDocument()) return null
+        return { bytes, pages: await inspectPages(bytes, file.name), next: await this.load(file.name, bytes) }
+      })
+      if (!opened) return false
+      const { bytes, pages, next } = opened
       const buffer = bytes.slice().buffer as ArrayBuffer
-      const pages = await inspectPages(bytes, file.name)
-      const next = await this.load(file.name, bytes)
       if (!task.sameDocument()) {
         void next.destroy()
         return false
@@ -234,6 +249,26 @@ export class DocumentSession {
     return () => {
       cancelled = true
     }
+  }
+
+  /** Applies a page change together with the view that shows it: the old pages stay on screen until the new
+   * ones are ready, and the document never shows a state without its pages. `still` re-checks the moment. */
+  async applyWithView(command: Command, still: () => boolean): Promise<void> {
+    const draft = this.draft
+    if (!draft || !this.original) throw new Error('Es ist kein Dokument geöffnet.')
+    const next = copyEditorState(this.store.state)
+    command.apply(next)
+    const view = await this.load(draft.name, await previewDocument(snapshotDocument(new Uint8Array(this.original), next)))
+    if (!still() || this.draft !== draft) {
+      void view.destroy()
+      throw new Error('Der Stand hat sich geändert. Bitte erneut versuchen.')
+    }
+    const old = this.pdf
+    this.store.dispatch(command)
+    this.pdf = view
+    this.renderedPages = this.store.state.pages
+    void old?.destroy()
+    this.changed()
   }
 
   /** Saving is off while the open draft is deleted, and the view stays. If that fails,

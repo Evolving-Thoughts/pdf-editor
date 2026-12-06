@@ -93,7 +93,7 @@ test('shorter and longer words move the remaining words naturally without squeez
 
 test('rejects overflow and missing glyph atomically', async () => {
   const bytes = await fixture(), snapshot = bytes.slice(), selected = await selection(bytes)
-  await expect(previewEdit(bytes, selected, 'W'.repeat(150))).rejects.toThrow(/überschreitet/)
+  await expect(previewEdit(bytes, selected, 'W'.repeat(150))).rejects.toThrow(/Seitenrand/)
   await expect(previewEdit(bytes, selected, 'Ein großes ẞ')).rejects.toThrow(/Zeichen fehlt/)
   expect(bytes).toEqual(snapshot)
   expect((await extract(bytes))[0].str).toBe(selected.expectedText)

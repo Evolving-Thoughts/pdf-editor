@@ -1,0 +1,122 @@
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import type { EditorStore } from '../core/editorStore'
+import { editCount, foilItems, type FoilField, type FoilItem, type FoilKind } from '../core/foil'
+import { Icon, type IconName } from './Icon'
+
+const KIND_ICON: Record<FoilKind, IconName> = {
+  textbox: 'type', symbol: 'symbol', label: 'file', field: 'type', ink: 'pen', signature: 'sign', comment: 'comment',
+  shape: 'rect', marker: 'marker', image: 'image', stamp: 'stamp', redaction: 'redact', retext: 'retext', draft: 'retext',
+}
+
+interface Props {
+  items: FoilItem[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Key of the item whose element is selected on the page. */
+  selectedKey: string | null
+  lifted: boolean
+  /** Absent while the original text is being changed: the foil cannot be lifted then. */
+  onLift?: () => void
+  onJump: (item: FoilItem) => void
+  /** Removing is offered where the page offers it too; null when this item cannot be removed here. */
+  removeLabel: (item: FoilItem) => string | null
+  onRemove: (item: FoilItem) => void
+}
+
+/** The panel names textboxes and comments with what is being typed; only the panel follows each key. */
+export function TypedFoilPanel({ store, fields, items, ...props }: Props & { store: EditorStore; fields?: readonly FoilField[] }) {
+  useSyncExternalStore(store.typed.subscribe, store.typed.getVersion)
+  const typed = store.typed.current
+  const shown = useMemo(() => (typed.size ? foilItems(store.state, fields, typed) : items), [typed, items, store, fields])
+  return <FoilPanel items={shown} {...props} />
+}
+
+/** „Auf der Folie“: every edit of the document, the way to it, and the original underneath. */
+export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, lifted, onLift, onJump, removeLabel, onRemove }: Props) {
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const changed = useRef(false)
+  // The open and the closed panel have their own toggle; focus follows a toggle the user pressed.
+  useEffect(() => {
+    if (changed.current && toggleRef.current?.offsetParent) toggleRef.current.focus()
+    changed.current = false
+  }, [panelOpen])
+  const toggle = (next: boolean) => {
+    changed.current = true
+    onOpenChange(next)
+  }
+
+  // Open changes of „Text ändern“ are their own group: on the foil, but not in the PDF yet.
+  const pending = items.filter(item => item.kind === 'draft'), done = items.filter(item => item.kind !== 'draft')
+  const list = (shown: FoilItem[]) => (
+    <ol className="foil-list">
+      {shown.map(item => {
+        const remove = removeLabel(item)
+        return (
+          <li key={item.key} className="foil-item" data-kind={item.kind}>
+            <button type="button" className="foil-jump" aria-current={item.key === selectedKey ? 'true' : undefined}
+              title="Zur Stelle springen" onClick={() => onJump(item)}>
+              <span className="foil-icon"><Icon name={KIND_ICON[item.kind]} size={18} /></span>
+              <span className="foil-text"><span className="foil-title" data-whole={item.whole ? '' : undefined}>{item.whole ?? item.title}</span><small>{item.detail}</small></span>
+            </button>
+            {remove && <button type="button" className="foil-remove" aria-label={remove} title={`${remove} (rückgängig mit Strg+Z)`}
+              disabled={lifted} onClick={() => onRemove(item)}><Icon name="trash" size={18} /></button>}
+          </li>
+        )
+      })}
+    </ol>
+  )
+
+  if (!panelOpen) return (
+    <aside className="foil-panel" data-collapsed="" aria-label="Auf der Folie">
+      <button ref={toggleRef} type="button" className="foil-expand" aria-expanded="false" aria-controls="foil-panel"
+        aria-label={`Auf der Folie: ${editCount(items.length)}`} title="Auf der Folie anzeigen" onClick={() => toggle(true)}>
+        <Icon name="layers" /><span className="foil-expand-word">Folie</span><span className="foil-count">{items.length}</span>
+      </button>
+    </aside>
+  )
+
+  return (
+    <aside id="foil-panel" className="foil-panel" aria-label="Auf der Folie"
+      onKeyDown={event => {
+        // On phones the panel is a sheet; Escape closes it unless the foil is lifted (Escape lays it back first).
+        if (event.key === 'Escape' && !lifted && window.matchMedia('(max-width: 640px)').matches) {
+          event.stopPropagation()
+          toggle(false)
+        }
+      }}>
+      <div className="foil-head">
+        <h2 id="foil-title" tabIndex={-1}>Auf der Folie <span className="foil-count">{items.length}</span></h2>
+        <button ref={toggleRef} type="button" className="foil-collapse" aria-expanded="true" aria-controls="foil-panel"
+          aria-label="Auf der Folie einklappen" title="Einklappen" onClick={() => toggle(false)}>
+          <Icon name="panel" className="foil-collapse-panel" /><Icon name="close" className="foil-collapse-close" />
+        </button>
+      </div>
+      {onLift && <button type="button" className="foil-lift" role="switch" aria-checked={lifted} aria-describedby="foil-lift-note" onClick={onLift}>
+        <Icon name="eye" />
+        <span>Folie abheben<small id="foil-lift-note">Original ansehen, ohne deine Änderungen</small></span>
+        <i className="foil-switch" aria-hidden="true" />
+      </button>}
+      {items.length === 0
+        ? <p className="foil-empty">Noch nichts auf der Folie. Was du ausfüllst, unterschreibst oder kommentierst, erscheint hier und wird erst beim Export fest in eine neue PDF geschrieben.</p>
+        : pending.length > 0
+          ? <div className="foil-groups">
+            <h3 className="foil-group" data-group="open">Offen · nicht im Export</h3>
+            {list(pending)}
+            {done.length > 0 && <><h3 className="foil-group">Im Export</h3>{list(done)}</>}
+          </div>
+          : list(items)}
+    </aside>
+  )
+}
+
+/** The folded corner of the foil over a page with edits: lifts the whole foil, or lays it back (the same state as the switch). */
+export function FoilGrip({ lifted, onLift }: { lifted: boolean; onLift: () => void }) {
+  return (
+    <div className="foil-grip-anchor">
+      <button type="button" className="foil-grip" data-lifted={lifted || undefined} onClick={onLift}>
+        <svg className="foil-grip-ear" viewBox="0 0 16 16" aria-hidden="true"><path d="M.5 .5 15.5 15.5H.5Z" /></svg>
+        <span className="foil-grip-label">{lifted ? 'Folie wieder auflegen' : 'Folie abheben'}</span>
+      </button>
+    </div>
+  )
+}

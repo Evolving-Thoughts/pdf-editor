@@ -1,4 +1,4 @@
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { closePages, collectErrors, launchBrowser, openDrafts, pdfInput, returnToSelection, saveDraft, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Real local files and UI: matching sheet sizes, editable image overlay, native PDF widgets.
 import { PDFDocument, PDFArray, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
@@ -27,13 +27,13 @@ try {
   await p.goto(process.env.SMOKE_URL ?? 'http://localhost:5207')
   await pdfInput(p).setInputFiles({ name: 'letter.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) })
   await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
-  await btn('Seiten verwalten').click(); await settled()
-  await btn('＋ Seiten einfügen').click()
+  await togglePages(p); await settled()
+  await btn('Seiten einfügen').click()
   await p.getByLabel('Quelle', { exact: true }).selectOption('text')
   await p.getByLabel('Text', { exact: true }).fill('An inserted note')
   await p.getByLabel('Einfügeposition').selectOption('2')
   await p.locator('.page-insert-dialog').getByRole('button', { name: 'Einfügen', exact: true }).click(); await settled()
-  await btn('＋ Seiten einfügen').click()
+  await btn('Seiten einfügen').click()
   await p.getByLabel('Quelle', { exact: true }).selectOption('file')
   await p.locator('.page-insert-dialog input[type=file]').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from(PNG_DATA_URL.split(',')[1], 'base64') })
   await p.getByLabel('Einfügeposition').selectOption('3')
@@ -41,8 +41,8 @@ try {
   let exported = await download('Exportieren', 'inserted.pdf')
   assert.deepEqual(exported.getPages().map(page => page.getSize()), Array(4).fill({ width: 612, height: 792 }))
   assert.equal(exported.getForm().getTextField('person.name').getText(), 'Ada Lovelace')
-  await btn('Zur Dokumentbearbeitung').click()
-  await p.getByRole('button', { name: /Auswahl/ }).click()
+  await closePages(p)
+  await returnToSelection(p)
   await p.locator('.image-overlay').click()
   await p.waitForFunction(() => document.querySelector('.image-options')?.style.visibility === 'visible')
   assert.equal(await p.locator('.image-handle').count(), 4)
@@ -63,13 +63,13 @@ try {
   const drawing = refs.map(ref => Buffer.from(decodePDFRawStream(exported.context.lookup(ref, PDFRawStream)).decode()).toString()).join('\n')
   assert.match(drawing, /144 0 0 72 0 0 cm/)
   assert.match(drawing, /0\.866025/)
-  await btn('Speichern').click()
+  await saveDraft(p)
   await p.waitForFunction(() => document.querySelector('.draft-save-status').textContent.includes('Entwurf gespeichert'))
-  await p.reload(); await p.getByRole('button', { name: /Entwürfe/ }).click(); await p.locator('.draft-open').first().click()
+  await p.reload(); await openDrafts(p); await p.locator('.draft-open').first().click()
   // The image sits on page 4, which only mounts near the view (T20).
   await p.locator('.page[data-page-index="3"]').scrollIntoViewIfNeeded()
   await p.waitForSelector('.image-overlay'); assert.deepEqual(await geometry(), edited)
-  await btn('Seiten verwalten').click(); await settled()
+  await togglePages(p); await settled()
   await p.locator('.page-manager-row').first().getByRole('button').first().click(); await settled()
   await btn('1 Seite im Uhrzeigersinn drehen').click(); await settled()
   await btn('Zuschneiden').click(); await p.getByLabel('Links · mm').fill('5'); await btn('Zuschnitt anwenden').click(); await settled()

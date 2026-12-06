@@ -192,3 +192,19 @@ test.each(['rect', 'ellipse', 'line', 'arrow', 'marker'] as const)(
     expect(JSON.stringify(shape)).toBe(original)
   },
 )
+
+test('a placed signature is written as vector lines in its ink, drawn strokes stroked and a typed name filled', async () => {
+  const { drawnSignature, placeSignature } = await import('../../src/core/signature')
+  const drawn = placeSignature(drawnSignature([[{ x: 0, y: 0 }, { x: 100, y: 40 }], [{ x: 20, y: 30 }, { x: 80, y: 5 }]], 4, '#1f3c8a')!, 'p0', { x: 300, y: 400 }, { width: 600, height: 800 })
+  const typed: ShapeOverlay = { ...drawn, id: 'typed', fill: '#111111', strokeColor: null, strokeWidth: 0,
+    signature: { kind: 'outline', commands: [{ op: 'M', points: [{ x: 0, y: 0 }] }, { op: 'Q', points: [{ x: 0.5, y: 1 }, { x: 1, y: 0 }] }, { op: 'Z', points: [] }] } }
+  const doc = await PDFDocument.create()
+  doc.addPage([600, 800])
+  const stream = contents(await PDFDocument.load(await exportPdf(await doc.save(), [drawn, typed])))
+  // Dark blue #1f3c8a as stroke colour, two subpaths, round caps; black fill for the typed outline.
+  expect(stream).toMatch(/0\.12\d* 0\.23\d* 0\.54\d* RG/)
+  expect(stream.match(/ m\n/g)?.length).toBeGreaterThanOrEqual(3)
+  expect(stream).toContain('1 J')
+  expect(stream).toMatch(/0\.06\d* 0\.06\d* 0\.06\d* rg/)
+  expect(stream).toMatch(/\bv\n|\bc\n/)
+})

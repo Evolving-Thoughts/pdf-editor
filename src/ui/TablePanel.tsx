@@ -6,6 +6,7 @@ import { buildOds, buildXlsx } from '../core/tables/workbook'
 import { downloadFile } from '../core/pdf/downloadPdf'
 import { pageSize, type DocumentPage } from '../core/pages'
 import type { PdfHandle } from '../core/pdf/loadPdf'
+import { Icon } from './Icon'
 
 const STAGE_WIDTH = 460
 const MIN_DRAG = 6
@@ -142,11 +143,11 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
               <option value="en">Englisch (1,234.50)</option>
             </select>
           </label>
-          <button type="button" onClick={onClose}>Zur Dokumentbearbeitung</button>
+          <button type="button" onClick={onClose}>Tabellenansicht schließen</button>
         </div>
         {problem && <p role="alert" className="export-error">{problem}</p>}
         {replaced && <p role="status" className="password-warning">Die Tabelle wurde neu aufgebaut, frühere Korrekturen sind darin nicht enthalten. <button type="button" onClick={() => setReview(restoreCorrections)}>Korrekturen wiederherstellen</button></p>}
-        {!rows.length && !problem && <p className="table-hint">{pageWords && !pageWords.length ? 'Diese Seite hat keine Textebene. Bei einem Scan zuerst über „Dokument“ den Text erkennen lassen, dann lässt sich die Tabelle hier übernehmen.' : 'Noch kein Bereich gewählt.'}</p>}
+        {!rows.length && !problem && <p className="table-hint">{pageWords && !pageWords.length ? 'Diese Seite hat keine Textebene. Bei einem Scan zuerst „Text erkennen“ unter „Mehr“ nutzen, dann lässt sich die Tabelle hier übernehmen.' : 'Noch kein Bereich gewählt.'}</p>}
         {!!rows.length && <>
           {recognized && <p className="password-warning">Diese Seite ist ein Scan. Der Text stammt aus der Texterkennung, Ziffern und Trennzeichen können falsch sein. Bitte Werte besonders mit dem Scan vergleichen.</p>}
           <p className="table-hint">{rows.length} Zeilen, {columns} Spalten. Die Zuordnung ist aus den Textpositionen geschätzt und muss geprüft werden.{uncertain ? ` ${uncertain} Zellen sind markiert.` : ''}</p>
@@ -170,7 +171,7 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
                 {rows.map((row, rowIndex) => (
                   <tr key={rowIndex}>
                     <td className="table-row-actions">
-                      <button type="button" aria-label={`Zeile ${rowIndex + 1} löschen`} onClick={() => setReview(state => deleteRow(state, rowIndex))}>×</button>
+                      <button type="button" aria-label={`Zeile ${rowIndex + 1} löschen`} onClick={() => setReview(state => deleteRow(state, rowIndex))}><Icon name="close" size={16} /></button>
                       <button type="button" aria-label={`Zeile ${rowIndex + 1} mit nächster verbinden`} disabled={rowIndex === rows.length - 1} onClick={() => setReview(state => mergeWithNext(state, rowIndex))}>↓</button>
                     </td>
                     {row.map((cell, columnIndex) => (

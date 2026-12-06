@@ -1,0 +1,69 @@
+import { expect, test } from 'vitest'
+import { caretScroll, closeParagraph, holdSide, NOT_ZOOMED, openParagraph, paragraphWidthZoom, paragraphZoomFor, READING_SIZE, readingZoom, releaseSide, SIDE_FREE } from '../../src/core/paragraphZoom'
+import { MAX_ZOOM } from '../../src/core/viewerState'
+
+test('the paragraph fills the available width, with a small margin on both sides', () => {
+  // 374 px for a paragraph of 360 pt plus 2 × 6 pt margin.
+  expect(paragraphWidthZoom(374, 360)).toBe(1.0)
+  expect(paragraphWidthZoom(374, 170)).toBe(2.05)
+  expect(paragraphWidthZoom(374, 20)).toBe(MAX_ZOOM)
+  expect(paragraphWidthZoom(0, 360)).toBeNull()
+  expect(paragraphWidthZoom(374, 0)).toBeNull()
+})
+
+test('opening a paragraph zooms in and remembers the zoom before; closing gives it back', () => {
+  const opened = openParagraph(NOT_ZOOMED, .62, 1.0)
+  expect(opened).toEqual({ state: { kind: 'zoomed', before: .62, zoom: 1.0 }, zoom: 1.0 })
+  expect(closeParagraph(opened.state, 1.0)).toEqual({ state: NOT_ZOOMED, zoom: .62 })
+})
+
+test('a paragraph that already fits does not change the zoom', () => {
+  expect(openParagraph(NOT_ZOOMED, 1.5, 1.0)).toEqual({ state: NOT_ZOOMED, zoom: 1.5 })
+  expect(openParagraph(NOT_ZOOMED, 1.0, 1.004)).toEqual({ state: NOT_ZOOMED, zoom: 1.0 })
+  expect(openParagraph(NOT_ZOOMED, .62, null)).toEqual({ state: NOT_ZOOMED, zoom: .62 })
+  expect(closeParagraph(NOT_ZOOMED, 1.5)).toEqual({ state: NOT_ZOOMED, zoom: 1.5 })
+})
+
+test('moving to the next paragraph keeps the zoom from before the first one', () => {
+  const first = openParagraph(NOT_ZOOMED, .62, 1.4)
+  const wider = openParagraph(first.state, first.zoom, 1.0)
+  expect(wider).toEqual({ state: { kind: 'zoomed', before: .62, zoom: 1.0 }, zoom: 1.0 })
+  expect(closeParagraph(wider.state, 1.0).zoom).toBe(.62)
+  // A paragraph wider than the screen at the zoom before: back to that zoom, nothing remembered.
+  expect(openParagraph(wider.state, 1.0, .5)).toEqual({ state: NOT_ZOOMED, zoom: .62 })
+})
+
+test('a zoom chosen by hand while a paragraph is open stays', () => {
+  const opened = openParagraph(NOT_ZOOMED, .62, 1.0)
+  expect(closeParagraph(opened.state, 1.25)).toEqual({ state: NOT_ZOOMED, zoom: 1.25 })
+  expect(openParagraph(opened.state, 1.25, 1.6)).toEqual({ state: NOT_ZOOMED, zoom: 1.25 })
+})
+
+test('a short paragraph (a heading) opens at reading size, not at its width', () => {
+  // A heading of 170 pt at 18 pt would fill the screen at 205 %; its text stays at 16 px instead.
+  expect(paragraphZoomFor(374, 170, 18)).toBe(.88)
+  expect(paragraphZoomFor(374, 170, 18)! * 18).toBeLessThanOrEqual(READING_SIZE)
+  // Body text wider than the screen at reading size: the width decides.
+  expect(paragraphZoomFor(374, 360, 11)).toBe(1.0)
+  // Small print may be zoomed further, up to its reading size.
+  expect(paragraphZoomFor(374, 120, 8)).toBe(2)
+  expect(paragraphZoomFor(0, 170, 18)).toBeNull()
+  expect(readingZoom(18)).toBe(.88)
+})
+
+test('the caret is kept in view with some room around it; the view only moves when it has to', () => {
+  // A view 390 px wide at scrollLeft 0, room 40 px.
+  expect(caretScroll(0, 390, 200, 40)).toBe(0)
+  expect(caretScroll(0, 390, 380, 40)).toBe(30)
+  expect(caretScroll(300, 390, 320, 40)).toBe(280)
+  expect(caretScroll(300, 390, 10, 40)).toBe(0)
+})
+
+test('opening a paragraph remembers where the view stood sideways; leaving gives it back once', () => {
+  const held = holdSide(SIDE_FREE, 0)
+  expect(held).toEqual({ kind: 'held', left: 0 })
+  // The next paragraph keeps the place from before the first one.
+  expect(holdSide(held, 120)).toBe(held)
+  expect(releaseSide(held)).toEqual({ state: SIDE_FREE, left: 0 })
+  expect(releaseSide(SIDE_FREE)).toEqual({ state: SIDE_FREE, left: null })
+})

@@ -1,13 +1,13 @@
 // Optional local real fixture: SOURCE_TEXT_PDF, SOURCE_TEXT_FIND and
 // SOURCE_TEXT_REPLACE. No supplied document or extracted fonts enter the repo.
-import { clickExport, collectErrors, launchBrowser } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, sourcePageButton } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { applyButton, caret, checkInPdf, fit, inlineInput } from './source-inline-helper.mjs'
+import { caret, checkInPdf, finishSource, fit, inlineInput } from './source-inline-helper.mjs'
 const real = process.env.SOURCE_TEXT_PDF,
   find = process.env.SOURCE_TEXT_FIND ?? 'small typo',
   replacement = process.env.SOURCE_TEXT_REPLACE ?? 'fixed typo'
@@ -62,10 +62,8 @@ try {
     .locator('.page canvas[data-render-state="ready"]')
     .first()
     .waitFor()
-  await page
-    .getByRole('button', { name: 'Originaltext korrigieren', exact: true })
-    .click()
-  if (index) await page.getByRole('button', { name: `Seite ${index + 1} anzeigen`, exact: true }).click()
+  await chooseTool(page, 'Text ändern')
+  if (index) await sourcePageButton(page, index + 1).click()
   await page.locator('.source-run-hit').first().waitFor()
   const target = page.locator('.source-run-hit').filter({ hasText: find }).first()
   assert.equal(await target.count(), 1, 'source typo can be selected directly')
@@ -84,12 +82,8 @@ try {
   assert.equal(await inlineInput(page).inputValue(), text.slice(0, s0) + replacement + text.slice(s1))
   assert.match(await fit(page), /^Passt/)
   await checkInPdf(page)
-  await page.screenshot({ path: artifacts + '/mixed-preview.png', fullPage: true })
-  await applyButton(page).click()
-  await page
-    .locator('.page canvas[data-render-state="ready"]')
-    .first()
-    .waitFor()
+  await page.screenshot({ path: artifacts + '/mixed-checked.png', fullPage: true })
+  await finishSource(page)
   const pending = page.waitForEvent('download')
   await clickExport(page)
   await confirmDefaultExport(page)
@@ -114,7 +108,7 @@ try {
   }
   assert.deepEqual(errors, [])
   console.log(
-    'PASS mixed original text: selected page, tagged/TJ source, inline editor, real worker check, apply and independently read export' +
+    'PASS mixed original text: selected page, tagged/TJ source, inline editor, automatic check on leaving, then independently read export' +
       (real ? ' (local supplied PDF)' : ''),
   )
 } catch (error) {

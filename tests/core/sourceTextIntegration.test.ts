@@ -139,13 +139,16 @@ test('worker request terminates on abort and deadline; original bytes stay avail
   expect(timeoutWorker.terminate).toHaveBeenCalledOnce()
 })
 
-test('source revision refuses overlays and leaves duplicate page copies and original bytes untouched', async () => {
+test('source revision refuses a change under an overlay and leaves duplicate page copies and original bytes untouched', async () => {
   const bytes = await paragraphFixture(), pages = await inspectPages(bytes, 'original.pdf'), store = new EditorStore()
   store.restore({ overlays: [], pages: [...pages, { ...pages[0], id: 'another-copy' }], pageSources: [] })
   store.state.overlays.push({ id: 'overlay', pageId: pages[0].id, x: 50, y: 700, text: 'overlay', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false })
-  const before = store.state.pages
-  expect(() => sourceRevision(store.state, pages[0].id, Uint8Array.from(bytes).buffer)).toThrow(/Overlays/)
+  const before = store.state.pages, paragraph = { left: 50, right: 270, bottom: 640, top: 712 }, following = { left: 50, right: 230, bottom: 536, top: 552 }
+  expect(() => sourceRevision(store.state, pages[0].id, Uint8Array.from(bytes).buffer)).toThrow(/welche Stelle/)
+  expect(() => sourceRevision(store.state, pages[0].id, Uint8Array.from(bytes).buffer, [paragraph])).toThrow(/weil das Textfeld „overlay“ darauf liegt/)
   expect(store.state.pages).toBe(before); expect(store.canUndo).toBe(false)
+  store.dispatch(sourceRevision(store.state, pages[0].id, Uint8Array.from(bytes).buffer, [following]))
+  store.undo()
   store.state.overlays = []
   store.dispatch(sourceRevision(store.state, pages[0].id, Uint8Array.from(bytes).buffer))
   expect(store.state.pages![1].sourceId).toBe('original')

@@ -91,19 +91,26 @@ export function editModels(items: { block: SourceBlock; runId: string; expectedT
       return { c: g.char, code: g.code, f, fr: g.fontRaw, fill: g.fill, tf: g.tf, tc: g.tc, tw: g.tw, s: g.scale, size: g.size, w: g.width, k: g.kern, sk: g.startKern, o: g.orig, ls: g.lineStart, a: g.actual || undefined, v: g.virtual || undefined }
     }),
   }))
-  for (const [font, id] of ids) {
-    const out = fonts[id], codes = new Set([...(used.get(id) ?? []), ...out.insertable.map(v => v[1])])
-    let budget = 4096
-    for (const code of codes) {
-      const advance = font.advances?.get(code)
-      if (advance !== undefined) out.advances.push([code, advance])
-      const box = font.boxes?.get(code)
-      if (box) out.boxes.push([code, box])
-      const path = budget-- > 0 ? font.outline?.(code) : undefined
-      if (path) out.outlines.push([code, path])
-    }
-  }
+  for (const [font, id] of ids) fillFont(fonts[id], font, new Set([...(used.get(id) ?? []), ...fonts[id].insertable.map(v => v[1])]))
   return { blocks, fonts }
+}
+function fillFont(out: EditFont, font: SourceFont, codes: ReadonlySet<number>) {
+  let budget = 4096
+  for (const code of codes) {
+    const advance = font.advances?.get(code)
+    if (advance !== undefined) out.advances.push([code, advance])
+    const box = font.boxes?.get(code)
+    if (box) out.boxes.push([code, box])
+    const path = budget-- > 0 ? font.outline?.(code) : undefined
+    if (path) out.outlines.push([code, path])
+  }
+}
+/** A donor subset (T21.8) for the inline editor: only the characters it lends. */
+export function donorFont(font: SourceFont, chars: readonly string[]): EditFont {
+  const insertable = (font.insertable ?? []).filter(([c]) => chars.includes(c))
+  const out: EditFont = { name: font.name, codeBytes: font.codeBytes, bbox: font.bbox, family: font.family, defaultWidth: font.defaultWidth, advances: [], boxes: [], insertable, outlines: [] }
+  fillFont(out, font, new Set(insertable.map(v => v[1])))
+  return out
 }
 
 export interface LiveFont extends SourceFont { paths: Map<number, string> }
@@ -118,9 +125,11 @@ export function liveFont(f: EditFont): LiveFont {
     advances: new Map(f.advances), boxes: new Map(f.boxes), paths: new Map(f.outlines),
   }
 }
-export function liveBlock(model: EditModel, fonts: readonly LiveFont[]): SourceBlock {
+/** `donors`: other subsets of the paragraph's typeface that lend missing characters (T21.8). */
+export function liveBlock(model: EditModel, fonts: readonly LiveFont[], donors: readonly LiveFont[] = []): SourceBlock {
   return {
     id: model.id, members: [], right: model.right, leading: model.leading, text: model.text, size: model.size, justified: model.justified,
+    donors: donors.length ? donors.map((font, i) => ({ font, fontRaw: `/Donor${i}` })) : undefined,
     lines: model.lines.map(l => ({ ...l, runs: [] })),
     glyphs: model.glyphs.map(g => ({
       char: g.c, code: g.code, font: fonts[g.f], fontRaw: g.fr, fill: g.fill, tf: g.tf, tc: g.tc, tw: g.tw, scale: g.s, size: g.size,

@@ -1,4 +1,4 @@
-import { collectErrors, launchBrowser } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, launchBrowser, openDrafts, saveDraft, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PNG_DATA_URL } from '../tests/imageFixtures.js'
 import { PDFDocument } from 'pdf-lib'
@@ -57,7 +57,7 @@ async function parsed(bytes) {
   }, Array.from(bytes))
 }
 async function insertFile(name, mimeType, buffer, position) {
-  await button('＋ Seiten einfügen').click()
+  await button('Seiten einfügen').click()
   await p.locator('.page-insert-dialog input[type=file]').setInputFiles({ name, mimeType, buffer })
   if (position !== undefined) await p.getByLabel('Einfügeposition').selectOption(String(position))
   await p.locator('.page-insert-dialog').getByRole('button', { name: 'Einfügen', exact: true }).click()
@@ -77,22 +77,22 @@ try {
     .locator('input[accept="application/pdf"]')
     .setInputFiles({ name: 'zweiseitig.pdf', mimeType: 'application/pdf', buffer: fixture })
   await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
-  await button('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   const r = await p.locator('.pages .page').first().boundingBox()
   await p.mouse.click(r.x + 100, r.y + 240)
   await p.locator('.textbox textarea').fill('Drehbarer Korrekturtext')
   await p.locator('.textbox textarea').press('Escape')
-  await button('Seiten verwalten').click()
+  await togglePages(p)
   await settled()
   assert.equal(await p.locator('.page-manager-row').count(), 2)
   // A selected page must not override append-at-end as the fresh dialog default.
-  await button('＋ Seiten einfügen').click()
+  await button('Seiten einfügen').click()
   assert.equal(await p.getByLabel('Einfügeposition').inputValue(), '2')
   assert.deepEqual(await p.getByLabel('Einfügeposition').locator('option').allTextContents(),
     ['Am Ende anhängen', 'Am Anfang einfügen', 'Zwischen Seite 1 und 2'])
   await p.getByLabel('Einfügeposition').selectOption('0')
   await p.keyboard.press('Escape')
-  await button('＋ Seiten einfügen').click()
+  await button('Seiten einfügen').click()
   assert.equal(await p.getByLabel('Einfügeposition').inputValue(), '2')
   await p.keyboard.press('Escape')
   await button('1 Seite im Uhrzeigersinn drehen').click()
@@ -149,7 +149,7 @@ try {
   const png = Buffer.from(PNG_DATA_URL.split(',')[1], 'base64')
   await insertFile('foto.png', 'image/png', png, 4)
   assert.equal(await p.locator('.page-manager-row').count(), 5)
-  await button('＋ Seiten einfügen').click()
+  await button('Seiten einfügen').click()
   await p.getByLabel('Quelle', { exact: true }).selectOption('text')
   await p.locator('.page-insert-dialog').getByRole('button', { name: 'Einfügen', exact: true }).click()
   assert.match(await p.locator('.page-insert-dialog [role=alert]').textContent(), /Text eingeben/)
@@ -161,15 +161,15 @@ try {
   const all = await download('Exportieren', 'all-pages.pdf')
   assert.equal((await PDFDocument.load(all)).getPageCount(), 6)
   assert((await parsed(all))[0].text.some((x) => x.str === 'Notizen zum Antrag'))
-  await button('Speichern').click()
+  await saveDraft(p)
   await p.waitForFunction(() =>
     document.querySelector('.draft-save-status').textContent.includes('Entwurf gespeichert'),
   )
   await p.reload()
-  await p.getByRole('button', { name: /Entwürfe/ }).click()
+  await openDrafts(p)
   await p.locator('.draft-open').first().click()
   await p.waitForFunction(() => document.querySelector('.file-info')?.textContent.includes('6 Seiten'))
-  await button('Seiten verwalten').click()
+  await togglePages(p)
   await settled()
   assert.equal(await p.locator('.page-manager-row').count(), 6)
   await button('Seite löschen').click(); await button('1 Seite löschen').click()
@@ -185,7 +185,7 @@ try {
   await p.keyboard.press('Escape')
   assert.equal(await p.locator('.page-crop-controls').count(), 0)
   await p.setViewportSize({ width: 1280, height: 1000 })
-  await button('Zur Dokumentbearbeitung').click()
+  await closePages(p)
   await p.waitForFunction(() => document.querySelectorAll('.pages .page').length === 6)
   await p.screenshot({ path: `${out}/editor-pages.png` })
   assert.deepEqual(errors, [])

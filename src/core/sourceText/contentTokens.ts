@@ -5,14 +5,18 @@ const white = (c: string) => whitespace.has(c)
 const delimiter = (c: string) => white(c) || '()<>[]{}/%'.includes(c)
 const bad = (): never => { throw new Error('Nicht unterstützte oder beschädigte PDF-Textstruktur.') }
 
-export function contentTokens(content: string, level = 0): ContentToken[] {
-  if (level > 16 || content.length > 512 * 1024) bad()
+/** Size limits; the redaction verifier reads whole pages and passes larger ones. */
+export interface TokenLimits { length: number; tokens: number }
+const TEXT_LIMITS: TokenLimits = { length: 512 * 1024, tokens: 50000 }
+
+export function contentTokens(content: string, level = 0, limits: TokenLimits = TEXT_LIMITS): ContentToken[] {
+  if (level > 16 || content.length > limits.length) bad()
   const tokens: ContentToken[] = []
   let i = 0
   while (i < content.length) {
     if (white(content[i])) { i++; continue }
     if (content[i] === '%') { while (i < content.length && !/[\r\n]/.test(content[i])) i++; continue }
-    if (tokens.length >= 50000) bad()
+    if (tokens.length >= limits.tokens) bad()
     const start = i
     const first = content[i++]
     let kind: ContentToken['kind'], bytes: Uint8Array | undefined
@@ -32,7 +36,7 @@ export function contentTokens(content: string, level = 0): ContentToken[] {
         cursor++
       }
       if (nesting) bad()
-      const items = contentTokens(content.slice(bodyStart, cursor), level + 1)
+      const items = contentTokens(content.slice(bodyStart, cursor), level + 1, limits)
       const shift = (values: ContentToken[]) => { for (const value of values) { value.start += bodyStart; value.end += bodyStart; if (value.items) shift(value.items) } }; shift(items)
       i = cursor + endMark.length; tokens.push({ kind: dict ? 'dict' : 'array', raw: content.slice(start,i), start, end:i, items }); continue
     }

@@ -4,15 +4,16 @@ import type { EditorState } from '../../../src/core/model'
 import { DraftSaver, saveBeforeLeaving, UnsavedDraftError } from '../../../src/core/persistence/draftSaver'
 import { deleteDraft, listDrafts, loadDraft, openDraftDb } from '../../../src/core/persistence/drafts'
 
-let state: EditorState, draft: { id: string; name: string; createdAt: number; bytes: ArrayBuffer } | null, saver: DraftSaver, db: IDBDatabase | undefined
+let state: EditorState, version: number, draft: { id: string; name: string; createdAt: number; bytes: ArrayBuffer } | null, saver: DraftSaver, db: IDBDatabase | undefined
 
 beforeEach(async () => {
   state = { overlays: [] }
+  version = 0
   draft = { id: 'd', name: 'd.pdf', createdAt: 1, bytes: new Uint8Array([1, 2, 3]).buffer }
-  saver = new DraftSaver(async () => (db = await openDraftDb()), () => state, () => draft)
+  saver = new DraftSaver(async () => (db = await openDraftDb()), () => state, () => draft, () => version)
   await saver.queue(async open => { for (const { id } of await listDrafts(open)) await deleteDraft(open, id) })
 })
-afterEach(() => { vi.useRealTimers(); db?.close() })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); db?.close() })
 
 test('work runs in turn, and a failure stays with its caller', async () => {
   const order: string[] = []
@@ -76,6 +77,61 @@ test('rapid changes end up as one save, and a pause or stop cancels it', () => {
   saver.stop()
   vi.advanceTimersByTime(1000)
   expect(save).toHaveBeenCalledOnce()
+})
+
+async function writes() {
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put')
+  return () => put.mock.calls.filter(([record]) => (record as { id?: string }).id === 'd').length
+}
+
+test('asking again for the same moment while it is being written waits for that write', async () => {
+  const count = await writes()
+  const auto = saver.save()
+  const manual = saver.save()
+  expect(await manual).toEqual(await auto)
+  expect(count()).toBe(1)
+})
+
+test('asking again for the same moment after it was written writes nothing new', async () => {
+  const count = await writes()
+  const auto = await saver.save()
+  expect(await saver.save()).toEqual(auto)
+  expect(count()).toBe(1)
+})
+
+test('a change, another draft or a pause in between is a new moment', async () => {
+  const count = await writes()
+  await saver.save()
+  version += 1
+  await saver.save()
+  draft = { ...draft!, name: 'neu.pdf' }
+  await saver.save()
+  saver.pause()
+  await saver.save()
+  expect(count()).toBe(4)
+})
+
+test('other database work in between makes the next save write again', async () => {
+  const count = await writes()
+  await saver.save()
+  await saver.queue(open => deleteDraft(open, 'd'))
+  await saver.save()
+  expect(count()).toBe(2)
+  expect(await saver.queue(listDrafts)).toHaveLength(1)
+})
+
+test('when the write it waited for fails, asking again tries once more by itself', async () => {
+  const put = IDBObjectStore.prototype.put
+  let fail = true
+  vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+    if (fail) { fail = false; throw new DOMException('voll', 'QuotaExceededError') }
+    return put.apply(this, args)
+  })
+  const auto = saver.save()
+  const manual = saver.save()
+  await expect(auto).rejects.toThrow('voll')
+  expect(await manual).not.toBeNull()
+  expect(await saver.queue(open => loadDraft(open, 'd'))).not.toBeUndefined()
 })
 
 test('leaving saves first and asks nothing when that works', async () => {

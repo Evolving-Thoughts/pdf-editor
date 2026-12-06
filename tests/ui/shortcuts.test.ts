@@ -1,0 +1,124 @@
+import { describe, expect, test } from 'vitest'
+import { resolveShortcut, SHORTCUT_GROUPS, type KeyInput, type ShortcutContext } from '../../src/ui/shortcuts'
+import { MORE_ITEMS, TASKS } from '../../src/ui/tools'
+
+const press = (key: string, modifiers: Partial<KeyInput> = {}): KeyInput =>
+  ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...modifiers })
+const editing: ShortcutContext = { documentOpen: true, toolsAvailable: true, typing: false, blocked: false, textBoxSelected: false, singleKeys: true, placing: false }
+
+describe('single-key tool shortcuts', () => {
+  test('the spec keys pick their tools', () => {
+    const expected = { t: 'text', u: 'sign', f: 'pen', k: 'comment', e: 'sourceText', s: 'redact', r: 'rect', m: 'marker' }
+    for (const [key, command] of Object.entries(expected))
+      expect(resolveShortcut(press(key), editing)).toEqual({ type: 'command', command })
+  })
+
+  test('every bar item has its own key', () => {
+    const keys = [...TASKS, ...MORE_ITEMS].map(item => item.key.toLowerCase())
+    expect(new Set(keys).size).toBe(keys.length)
+    for (const item of [...TASKS, ...MORE_ITEMS])
+      expect(resolveShortcut(press(item.key.toLowerCase()), editing)).toEqual({ type: 'command', command: item.id })
+  })
+
+  test('caps lock still counts, other keys do nothing', () => {
+    expect(resolveShortcut(press('R'), editing)).toEqual({ type: 'command', command: 'rect' })
+    expect(resolveShortcut(press('q'), editing)).toBeNull()
+    expect(resolveShortcut(press('Escape'), editing)).toBeNull()
+    expect(resolveShortcut(press('1'), editing)).toBeNull()
+  })
+
+  test('typing, dialogs and menus keep their letters', () => {
+    expect(resolveShortcut(press('t'), { ...editing, typing: true })).toBeNull()
+    expect(resolveShortcut(press('t'), { ...editing, blocked: true })).toBeNull()
+    expect(resolveShortcut(press('t'), { ...editing, toolsAvailable: false })).toBeNull()
+  })
+
+  test('a selected text or symbol box keeps letters from switching tools, Strg+S still saves', () => {
+    expect(resolveShortcut(press('a'), { ...editing, textBoxSelected: true })).toBeNull()
+    expect(resolveShortcut(press('b'), { ...editing, textBoxSelected: true })).toBeNull()
+    expect(resolveShortcut(press('s', { ctrlKey: true }), { ...editing, textBoxSelected: true })).toEqual({ type: 'save' })
+  })
+
+  test('modifier combinations are not tool keys', () => {
+    expect(resolveShortcut(press('t', { shiftKey: true }), editing)).toBeNull()
+    expect(resolveShortcut(press('t', { altKey: true }), editing)).toBeNull()
+    expect(resolveShortcut(press('c', { ctrlKey: true }), editing)).toBeNull()
+    expect(resolveShortcut(press('z', { metaKey: true }), editing)).toBeNull()
+  })
+})
+
+describe('Strg+S', () => {
+  test('saves the draft, also while typing', () => {
+    expect(resolveShortcut(press('s', { ctrlKey: true }), editing)).toEqual({ type: 'save' })
+    expect(resolveShortcut(press('S', { metaKey: true }), { ...editing, typing: true })).toEqual({ type: 'save' })
+  })
+
+  test('leaves the browser alone without a document, in dialogs and with other modifiers', () => {
+    expect(resolveShortcut(press('s', { ctrlKey: true }), { ...editing, documentOpen: false, toolsAvailable: false })).toBeNull()
+    expect(resolveShortcut(press('s', { ctrlKey: true }), { ...editing, toolsAvailable: false })).toEqual({ type: 'save' })
+    expect(resolveShortcut(press('s', { ctrlKey: true }), { ...editing, blocked: true })).toBeNull()
+    expect(resolveShortcut(press('s', { ctrlKey: true, shiftKey: true }), editing)).toBeNull()
+    expect(resolveShortcut(press('s', { ctrlKey: true, altKey: true }), editing)).toBeNull()
+  })
+})
+
+describe('single keys can be turned off (WCAG 2.1.4)', () => {
+  const off = { ...editing, singleKeys: false }
+  test('letters then switch no tool', () => {
+    for (const item of [...TASKS, ...MORE_ITEMS]) expect(resolveShortcut(press(item.key.toLowerCase()), off)).toBeNull()
+  })
+  test('Strg+S stays on', () => {
+    expect(resolveShortcut(press('s', { ctrlKey: true }), off)).toEqual({ type: 'save' })
+  })
+  test('„?“ opens the overview only while single keys are on', () => {
+    expect(resolveShortcut(press('?', { shiftKey: true }), editing)).toEqual({ type: 'help' })
+    expect(resolveShortcut(press('?'), editing)).toEqual({ type: 'help' })
+    expect(resolveShortcut(press('?', { shiftKey: true }), off)).toBeNull()
+  })
+  test('„?“ is text while typing and stays out of dialogs', () => {
+    expect(resolveShortcut(press('?', { shiftKey: true }), { ...editing, typing: true })).toBeNull()
+    expect(resolveShortcut(press('?', { shiftKey: true }), { ...editing, blocked: true })).toBeNull()
+    expect(resolveShortcut(press('?', { ctrlKey: true }), editing)).toBeNull()
+  })
+  test('„?“ also works without a document', () => {
+    expect(resolveShortcut(press('?'), { ...editing, documentOpen: false, toolsAvailable: false })).toEqual({ type: 'help' })
+  })
+})
+
+describe('Enter places the object of the active tool', () => {
+  const placing = { ...editing, placing: true }
+  test('only where placing applies', () => {
+    expect(resolveShortcut(press('Enter'), placing)).toEqual({ type: 'place' })
+    expect(resolveShortcut(press('Enter'), editing)).toBeNull()
+  })
+  test('is no single-letter key: works with single keys off', () => {
+    expect(resolveShortcut(press('Enter'), { ...placing, singleKeys: false })).toEqual({ type: 'place' })
+  })
+  test('not while typing, in dialogs, with modifiers or without tools', () => {
+    expect(resolveShortcut(press('Enter'), { ...placing, typing: true })).toBeNull()
+    expect(resolveShortcut(press('Enter'), { ...placing, blocked: true })).toBeNull()
+    expect(resolveShortcut(press('Enter'), { ...placing, toolsAvailable: false })).toBeNull()
+    expect(resolveShortcut(press('Enter', { shiftKey: true }), placing)).toBeNull()
+    expect(resolveShortcut(press('Enter', { ctrlKey: true }), placing)).toBeNull()
+  })
+})
+
+describe('the overview lists the keys from the same source', () => {
+  const rows = SHORTCUT_GROUPS.flatMap(group => group.rows)
+  test('every tool key once, marked as a single key', () => {
+    for (const item of [...TASKS, ...MORE_ITEMS]) {
+      const found = rows.filter(row => row.keys.length === 1 && row.keys[0] === item.key)
+      expect(found).toHaveLength(1)
+      expect(found[0]).toMatchObject({ label: item.label, singleKey: true })
+    }
+  })
+  test('Strg shortcuts, Esc, Enter and the arrows are there and not single keys', () => {
+    const joined = rows.map(row => row.keys.join('+'))
+    for (const keys of ['Strg+Z', 'Strg+Y', 'Strg+S', 'Strg+F', 'Strg+C', 'Strg+V', 'Esc', 'Enter', 'Pfeiltasten'])
+      expect(joined).toContain(keys)
+    for (const row of rows.filter(row => row.keys[0] === 'Strg' || row.keys[0] === 'Enter')) expect(row.singleKey).toBeFalsy()
+  })
+  test('„?“ is listed as a single key', () => {
+    expect(rows.find(row => row.keys[0] === '?')).toMatchObject({ singleKey: true })
+  })
+})
