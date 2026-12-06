@@ -4,13 +4,18 @@ Grundlage: `.impeccable/critique/2026-12-05T18-34-55Z__src-ui-app-tsx.md` (29/40
 
 Der P1 der Critique (Klick auf einen Pin verschluckt die Eingabe) ist schon in PR #27 behoben (T25.8, `comment-pin-focus-smoke`).
 
+Nachtrag des Nutzers (2026-12-06), zum Leeren verwaister Zeichen in eingebetteten Schriften: „Also wäre mir es schon lieber wenn es geleert wird in allen fällen (wenn das zeichen nur in den geschwärzten stellen vorkommt), weil es meiner meinung nach die cleanste lösung wäre. Mehrfachauswahl und allgemeine hilfe auch einplanen und mit einbauen. Das ganze kann ins redesign mit rein.“
+
 ## Entscheidungen (2026-12-06)
 
 1. **Schwärzen entfernt, statt ein Bild zu machen.** Wo die App jede Zeichenanweisung einer Seite versteht, entfernt sie alles unter einem Bereich aus der Seite und lässt den Rest als Vektor und Text stehen: scharf beim Zoomen, durchsuchbar, klein. Wo sie etwas nicht sicher versteht, wird diese eine Seite wie bisher ein Bild, und der Bestätigungsdialog sagt das vorher. Eine unabhängige Gegenprüfung entscheidet vor dem Anwenden. Was die App nicht versteht, bricht ab (fail closed), wie in T10 und T16.
 2. **Einzeltasten-Kürzel ab Werk aus.** Kürzel mit Strg/⌘ bleiben an. Wer die Einzeltasten im Kürzel-Dialog einschaltet, sieht nach jedem Werkzeugwechsel per Taste kurz „Rechteck gewählt · Rückgängig“. Tooltips nennen die Taste nur, wenn sie auch wirkt.
 3. **Klick auf einen Pin öffnet immer** (umgesetzt in T25.8). Im Popover steht zusätzlich „Neuer Kommentar daneben“: setzt einen Pin mit Abstand, ohne einen anderen zu überdecken.
 4. **Folie auf schmalen Breiten (≤ 1279 px ohne Spalte, Handy): Notiz-Streifen unter der Seite** in Pin-Reihenfolge. Tipp auf eine Notiz springt zum Pin und öffnet ihn, Tipp auf einen Pin hebt seine Notiz hervor. Die Karte „Folie abheben“ erscheint erst ab dem ersten Eintrag; vorher ein kleiner leerer Zustand wie auf der Startseite.
-5. **Alle übrigen Findings werden behoben**, auch die kleinen und die Reste aus T24/T25. Wo eine frühere Runde etwas „bewusst“ gelassen hat, macht dieses Paket einen konkreten Vorschlag; nur Mehrfachauswahl und eine allgemeine Hilfe bleiben draußen (wie T25).
+5. **Alle übrigen Findings werden behoben**, auch die kleinen und die Reste aus T24/T25. Wo eine frühere Runde etwas „bewusst“ gelassen hat, macht dieses Paket einen konkreten Vorschlag.
+6. **Verwaiste Zeichen werden in jeder Schrift geleert**, dokumentweit und in allen Fällen – auch wenn eine Seite aufs Bild zurückfällt. Kommt ein Zeichen nach dem Schwärzen nirgends mehr im Dokument vor, ist sein Umriss leer und seine Zuordnung zu Unicode weg. Das gilt für TrueType, CFF, Type1 und Type3. Gibt es dafür keinen Rückfall aufs Bild: Kann eine Schrift nicht gesäubert werden, wird nichts angewendet (fail closed).
+7. **Mehrfachauswahl und eine allgemeine Hilfe kommen dazu** (T26.16, T26.17); sie waren in T25 ausgeklammert.
+8. **Alles landet im Redesign-Branch** `claude/t21-redesign-620588` und damit in PR #27.
 
 ## Grenzen
 
@@ -37,7 +42,7 @@ Bekannte Angriffsklasse, gegen die das gebaut wird: Wiederherstellen geschwärzt
 
 ```ts
 type FallbackReason =
-  | 'unknown-operator' | 'content-too-large' | 'type3-font' | 'font-not-cleanable'
+  | 'unknown-operator' | 'content-too-large' | 'type3-geometry'
   | 'inline-image' | 'image-filter' | 'pattern-or-shading' | 'filled-path-crossing'
   | 'shared-object' | 'annotation-appearance' | 'verification-failed'
 
@@ -67,10 +72,16 @@ Der Trockenlauf erzeugt das fertige Ergebnis schon vollständig (inklusive Gegen
    - **Anmerkungen**, deren `Rect` einen Bereich berührt, fallen ganz weg (Links, Notizen, Stempel, Widgets nach dem Flachmachen). Anmerkungen außerhalb bleiben; ihr `Contents` wird nicht verändert.
    - **Markierter Inhalt:** `ActualText`, `Alt`, `E` und `Lang` in `BDC`-Eigenschaften und im Strukturbaum, die zu entferntem Inhalt gehören, werden gelöscht (der Tag selbst bleibt, damit die Lesereihenfolge stimmt).
 4. **Schreiben.** Entfernte Glyphen werden im `TJ`/`Tj` durch eine Zahl ersetzt, die genau ihren Vorschub einschließlich `Tc`/`Tw`/Kerning ausgleicht, damit die übrigen Zeichen auf ihrer Stelle bleiben. Mehrere entfernte Glyphen werden zu **einer** Zahl zusammengefasst (keine Einzelabstände pro Zeichen übrig). `'` und `"` werden in gleichwertige Anweisungen ohne den Text umgeschrieben (Vorbild: `mixedPdf.ts` „Operators that a replaced ' or " show still has to perform“). Geteilte Objekte (Form-XObject oder Bild, das auch eine andere Seite nutzt) werden für diese Seite kopiert (copy-on-write), nie an der Quelle geändert. Die Seite wird in eine frische Quelle geschrieben (wie `writeRasterSource`, neu `writeVectorSource`), dann gilt die bestehende sichere Zusammensetzung (`sanitizeRedactedSource`: ungenutzte Ressourcen, Metadaten, Aktionen, Navigation weg).
-5. **Schriften säubern.** Eingebettete Schriften enthalten die Umrisse aller Zeichen, die die Seite verwendet. Bleibt ein Zeichencode nach dem Entfernen **nirgends mehr** in Gebrauch, verrät seine Umrisslinie, dass dieses Zeichen im geschwärzten Text vorkam (z. B. die einzige „7“ einer Seite). Daher: für jede betroffene Schrift die nicht mehr benutzten Codes bestimmen; bei TrueType (`glyf`/`loca`) ihre Umrisse leeren und den `ToUnicode`-Eintrag entfernen; die Schrift wird für diese Seite kopiert, wenn andere Seiten sie mitbenutzen. CFF/Type1-Schriften mit verwaisten Codes → Rückfall `font-not-cleanable` (bis eine spätere Runde CFF schreiben kann). Type3-Schriften → Rückfall `type3-font`.
+5. **Schriften säubern (dokumentweit, alle Schriftformate).** Eingebettete Schriften enthalten die Umrisse aller Zeichen, die das Dokument verwendet, und werden oft von allen Seiten geteilt. Bleibt ein Zeichen nach dem Entfernen **nirgends mehr im ganzen Dokument** in Gebrauch, verrät sein Umriss, dass es im geschwärzten Text vorkam (z. B. die einzige „7“ in der IBAN). Das gilt genauso, wenn die geschwärzte Seite zum Bild wird: die anderen Seiten teilen die Schrift weiter. Daher nach dem Entfernen (und nach jedem Rückfall aufs Bild):
+   - **Verwaiste Zeichen bestimmen:** für jede Schrift im Ausgabedokument (Seiteninhalte, Form-XObjects, Anmerkungs-Erscheinungen, Formular-Standardschriften `DR`) die Menge der noch benutzten Codes bzw. Glyph-IDs; alles, was die Schrift sonst enthält und vorher unter einem Bereich benutzt wurde, ist verwaist. Zeichen, die schon vorher nirgends benutzt waren, werden ebenfalls geleert (sie verraten nichts über die Schwärzung, aber eine kleinere, sauberere Schrift schadet nicht und macht die Regel einfach: **eine Schrift enthält nur noch Zeichen, die das Dokument zeigt**).
+   - **Leeren je Format:** TrueType – Länge des Zeichens in `loca` auf null, `glyf` neu schreiben (zusammengesetzte Zeichen, die ein geleertes nutzen, bleiben gültig, weil das Teil leer ist), `hmtx` bleibt. CFF (FontFile3/Type1C und CIDFontType0C) – Charstring durch `endchar` ersetzen, INDEX und Offsets neu schreiben, `Private`/`Subrs` bleiben; lokale/globale Subroutinen, die nur noch von geleerten Zeichen benutzt werden, werden ebenfalls geleert. Type1 (FontFile, eexec) – entschlüsseln, CharString durch `endchar` ersetzen, neu verschlüsseln, `Length1/2/3` anpassen. Type3 – `CharProcs`-Strom des Zeichens durch einen leeren Strom ersetzen.
+   - **Begleitdaten:** `ToUnicode`-Einträge verwaister Codes entfernen; `CharSet` (Liste der Zeichennamen im FontDescriptor) und `CIDSet` (Bitfeld) anpassen; `Differences`-Namen verwaister Codes durch `/.notdef` ersetzen. `Widths` bleiben (sie gelten auch für fremde Codes und verraten nichts über den Gebrauch).
+   - **Geteilte Schriften** werden für das Ausgabedokument einmal gesäubert (die Ausgabe ist ohnehin eine frische Datei); die Originaldatei wird nie verändert.
+   - **Kein Rückfall:** Kann eine Schrift nicht gelesen oder geschrieben werden (beschädigt, unbekanntes Format, OpenType-Varianten mit `CFF2`), wird **nichts angewendet** und der Dialog sagt, welche Schrift auf welchen Seiten (Fehlerfall, kein Teilerfolg). Type3-Schriften werden immer gesäubert; nur das Lesen ihrer Glyphenlage für das Entfernen kann scheitern (`type3-geometry`, dann wird die Seite zum Bild, die Schrift trotzdem gesäubert).
 6. **Gegenprüfung** (unabhängig vom Entferner, eigener Code-Pfad), alles auf der fertig zusammengesetzten Datei:
    - pdf.js liest die Seite neu: kein Textelement (auch unsichtbares) mit einer Zeichenbox im Bereich.
    - Ein eigener, einfacher Mal-Zähler geht alle Anweisungen durch und meldet jede Glyphe, jedes Bild und jeden Pfadabschnitt mit Box im Bereich; erlaubt ist nur die Füllung selbst und Bildpixel in Füllfarbe (werden dekodiert und geprüft).
+   - **Schriftprüfung:** Jede Schrift der Ausgabe wird neu eingelesen; jedes Zeichen mit nicht leerem Umriss muss im Dokument benutzt werden, jeder `ToUnicode`-/`CharSet`-/`CIDSet`-Eintrag ebenso.
    - **Kanarienprüfung:** Jede vor dem Entfernen ausgelesene Zeichenfolge unter den Bereichen (Unicode und Rohcodes, ab 3 Zeichen; Zahlengruppen auch ohne Leerzeichen) darf in keinem dekomprimierten Objekt der Ausgabedatei vorkommen (Inhalte, Strukturbaum, Lesezeichen-Titel, Metadaten, Anmerkungen, Formularwerte, eingebettete Vorschaubilder `/Thumb` müssen ohnehin fehlen).
    - Schlägt etwas fehl, wird diese Seite mit Grund `verification-failed` gerastert und das Ganze erneut geprüft. Schlägt auch das fehl, wird nichts angewendet.
 7. **Größe:** Ergebnis wird mitgeführt (Bytes vorher/nachher pro Seite) und im Dialog nicht gezeigt, nur im Test geprüft.
@@ -86,7 +97,7 @@ Der Trockenlauf erzeugt das fertige Ergebnis schon vollständig (inklusive Gegen
 
 ### Testfälle (Test zuerst, im Repo erzeugt)
 
-Jeder Fall wird mit pdf-lib als Fixture erzeugt und in drei Ebenen geprüft: Unit (Entferner), Gegenprüfung (muss den Fehler des **ungeschützten** Stands finden – jeder Fall braucht einen negativen Test, bei dem die Gegenprüfung ein absichtlich übrig gelassenes Zeichen/Pixel meldet) und Smoke im Browser.
+Jeder Fall wird mit pdf-lib als Fixture erzeugt (Schriften: die im Repo vorhandenen Schriftdateien bzw. per Code erzeugte Minimal-Schriften für CFF, Type1 und Type3; nichts herunterladen) und in drei Ebenen geprüft: Unit (Entferner), Gegenprüfung (muss den Fehler des **ungeschützten** Stands finden – jeder Fall braucht einen negativen Test, bei dem die Gegenprüfung ein absichtlich übrig gelassenes Zeichen/Pixel meldet) und Smoke im Browser.
 
 | # | Fixture | Erwartung |
 |---|---|---|
@@ -96,7 +107,7 @@ Jeder Fall wird mit pdf-lib als Fixture erzeugt und in drei Ebenen geprüft: Uni
 | R4 | gedrehte Textmatrix 30°; Seite mit `/Rotate 90` | Glyphenboxen gedreht richtig, Wort weg |
 | R5 | Type0/Identity-H, Teilschrift mit `ToUnicode` | Zweibyte-Codes korrekt entfernt |
 | R6 | Schrift ohne `ToUnicode` | Entfernen nach Lage funktioniert; Kanarienprüfung über Rohcodes |
-| R7 | Type3-Schrift | Rückfall `type3-font`, Seite Bild, Dialog sagt es |
+| R7 | Type3-Schrift, deren Glyphenlage nicht sicher lesbar ist | Rückfall `type3-geometry`, Seite Bild, Dialog sagt es; Schrift trotzdem gesäubert (R30) |
 | R8 | gescannte Seite (Bild) mit unsichtbarer OCR-Schicht (Tr 3) | Pixel im Bereich in Füllfarbe, OCR-Text im Bereich weg, OCR-Text daneben durchsuchbar |
 | R9 | weißer Text auf weiß; Text außerhalb eines Clips; Text unter einem deckenden Bild; Text in ausgeblendeter optionaler Ebene | alles im Bereich entfernt |
 | R10 | Form-XObject mit Text, nur auf dieser Seite | rekursiv bereinigt |
@@ -111,8 +122,14 @@ Jeder Fall wird mit pdf-lib als Fixture erzeugt und in drei Ebenen geprüft: Uni
 | R19 | getaggtes PDF mit `ActualText` und Figur-`Alt` im Bereich | Attribute weg, Tags und Reihenfolge bleiben |
 | R20 | Lesezeichen-Titel und Dokument-Info enthalten den geschwärzten Text | Kanarienprüfung schlägt an → Titel/Metadaten werden geleert (sichere Zusammensetzung) |
 | R21 | Seite mit eingebettetem Vorschaubild `/Thumb` | Vorschaubild fehlt in der Ausgabe |
-| R22 | einzige „7“ der Seite im Bereich (TrueType) | Umriss von „7“ leer, `ToUnicode` ohne „7“; dieselbe Schrift auf einer anderen Seite unverändert |
-| R23 | dasselbe mit CFF-Schrift | Rückfall `font-not-cleanable` |
+| R22 | einzige „7“ des Dokuments im Bereich (TrueType) | Umriss von „7“ leer, `ToUnicode` ohne „7“; alle anderen Zeichen und Seiten sehen pixelgleich aus |
+| R23 | dasselbe mit CFF (Type1C) und CIDFontType0C, mit lokalen und globalen Subroutinen | Charstring `endchar`, nur noch von geleerten Zeichen benutzte Subroutinen leer, übrige Zeichen pixelgleich |
+| R29 | dasselbe mit Type1 (eexec) | entschlüsselt, geleert, neu verschlüsselt; `Length1/2/3` stimmen; pixelgleich |
+| R30 | Type3-Schrift: „7“ nur im Bereich | `CharProcs` der „7“ leer; Seite wegen `type3-geometry` gegebenenfalls Bild, Schrift trotzdem gesäubert |
+| R31 | Schrift von 4 Seiten geteilt, Seite 3 fällt aufs Bild zurück, „7“ nur auf Seite 3 | Umriss der „7“ in der geteilten Schrift leer; Seiten 1, 2, 4 pixelgleich |
+| R32 | FontDescriptor mit `CharSet` und `CIDSet`; `Differences`-Kodierung | Einträge verwaister Zeichen entfernt bzw. `/.notdef` |
+| R33 | Formular-Standardschrift im `DR` und Anmerkungs-Erscheinung mit derselben Schrift | Zeichen, die nur noch dort benutzt werden, bleiben; verwaiste geleert |
+| R34 | beschädigte Schrift bzw. `CFF2` | nichts angewendet, Dialog nennt Schrift und Seiten |
 | R24 | Inhaltsstrom > 512 KB; unbekannter Operator | Rückfall `content-too-large` / `unknown-operator` |
 | R25 | Ergänzungen: Textfeld im Bereich, Unterschrift außerhalb | Textfeld eingebrannt und entfernt, Unterschrift bleibt bearbeitbare Ergänzung |
 | R26 | Größe: Textseite mit drei Bereichen | Ausgabe < 10 % der heutigen Rasterseite; Zoom 400 % scharf (Screenshot-Vergleich) |
@@ -138,8 +155,13 @@ Smokes: `redaction-smoke` und `redaction-geometry-smoke` laufen weiter (Rückfal
 
 ### T26.2 [Schwärzen] Seitenplan, Text und Schriften (`/impeccable harden`)
 - Typen aus Teil A; Leser mit Grafik- und Textzustand (Wiederverwendung `contentTokens`, `mixedPdf`, `fontReader`); Glyphen entfernen mit Ausgleichszahl; `'`/`"`; Form-XObjects rekursiv; copy-on-write.
-- Schriften säubern (TrueType), Rückfälle `type3-font`, `font-not-cleanable`, `unknown-operator`, `content-too-large`.
-- Tests R1–R7, R9–R11, R19, R22–R24.
+- Rückfälle `type3-geometry`, `unknown-operator`, `content-too-large`.
+- Tests R1–R7, R9–R11, R19, R24.
+
+### T26.2b [Schwärzen] Schriften säubern, dokumentweit (`/impeccable harden`)
+- Kern `src/core/redaction/fontClean.ts` (Test zuerst): benutzte Codes/Glyph-IDs über das ganze Ausgabedokument; Leeren für TrueType (`glyf`/`loca`), CFF und CIDFontType0C (INDEX, Subroutinen), Type1 (eexec), Type3 (`CharProcs`); `ToUnicode`, `CharSet`, `CIDSet`, `Differences`. Läuft nach dem Entfernen und nach jedem Rückfall aufs Bild.
+- Schriftprüfung in der Gegenprüfung; Fehlerfall ohne Teilerfolg.
+- Tests R22, R23, R29–R34 (pixelgleich gerendert vor/nach für alle nicht geleerten Zeichen).
 
 ### T26.3 [Schwärzen] Bilder, Pfade, Anmerkungen, Struktur (`/impeccable harden`)
 - Bildpixel (Flate/DCT, Farbräume, Masken), Pfade schneiden, `re` zerlegen, Anmerkungen, `ActualText`/`Alt`, `/Thumb`, Lesezeichen/Metadaten über Kanarienprüfung.
@@ -218,9 +240,23 @@ Smokes: `redaction-smoke` und `redaction-geometry-smoke` laufen weiter (Rückfal
 - Tiefe technische Fehlertexte der Preflight-Prüfung in Alltagssprache mit „Mehr dazu“.
 - Wiederhergestellter Entwurf mit nur Drehen/Löschen gilt als bearbeitet.
 
+### T26.16 Mehrfachauswahl (`/impeccable shape`, dann `/impeccable harden`)
+- Zustand als Typ vor dem Code: `Selection = { kind: 'none' } | { kind: 'one'; id } | { kind: 'many'; ids; anchor }` (ersetzt das heutige `selectedId`), Auswahl nur auf einer Seite.
+- Auswählen: Umschalt-Klick fügt hinzu/entfernt; Rahmen ziehen auf freiem Papier im Auswahl-Werkzeug; Strg/⌘+A wählt alle Ergänzungen der Seite; Esc hebt auf. Touch: langer Druck startet „Auswählen“ (Leiste zeigt „3 gewählt · Fertig“), dann fügt Tippen hinzu.
+- Aktionen auf alle: verschieben (Ziehen, Pfeiltasten, Umschalt+Pfeil 10 pt), löschen, duplizieren, gemeinsame Formatierung, wo alle Gewählten sie haben (Schrift/Größe/Farbe bei Textfeldern, Farbe/Strich bei Formen), ausrichten (links, mittig, rechts, oben, unten) und gleichmäßig verteilen ab drei. Jede Aktion ist **ein** Befehl (ADR-002), ein Rückgängig.
+- Kommentare und Unterschriften können mitgewählt werden; Schwärzungsbereiche haben eine eigene Auswahl (nicht gemischt), dort gilt dasselbe für Verschieben und Löschen.
+- Screenreader: „3 Ergänzungen gewählt“ (`aria-live`), jede Gewählte `aria-selected`; Tastatur erreicht die Gruppenleiste mit Tab.
+- Smoke `multi-select-smoke` (Maus, Tastatur, Touch, Rückgängig als ein Schritt).
+
+### T26.17 Allgemeine Hilfe (`/impeccable onboard`, dann `/impeccable clarify`)
+- Eintrag „Hilfe“ im Mehr-Menü und auf der Startseite, Taste F1 (und `?` nur mit Einzeltasten an); öffnet ein Panel neben der Seite (Handy: Sheet), die Arbeit bleibt sichtbar.
+- Kurze Anleitungen in Alltagssprache, je ein Absatz mit kleiner Grafik aus den App-Komponenten: Ausfüllen, Unterschreiben, Kommentieren, Text ändern, sicher Schwärzen (was entfernt wird, wann eine Seite zum Bild wird, was auf dem Gerät bleibt), Exportieren, Entwürfe und Datenschutz (alles bleibt auf dem Gerät), Tastenkürzel.
+- Suche über die Anleitungen; „Mehr dazu“-Links überall in der App springen in den passenden Abschnitt; funktioniert offline, keine externen Links nötig.
+- Inhalte als Daten im Repo (eine Datei pro Abschnitt), damit Texte ohne Code-Änderung gepflegt werden; Smoke prüft, dass jeder „Mehr dazu“-Anker existiert.
+
 ### T26.15 Abschluss
 - Critique (Impeccable, Agenten A und B) gegen den neuen Stand; DESIGN.md (Tokens, Tooltip-Komponente, Streifen); Ergebnis und offene Punkte hier.
 
 ## Reihenfolge und Abhängigkeiten
 
-T26.1 → T26.2 → T26.3 → T26.4 nacheinander (gleiche Dateien, Sicherheit). T26.5–T26.14 sind voneinander weitgehend unabhängig und berühren das Schwärzen nicht, mit zwei Ausnahmen: T26.8 (Etikett) und T26.13 (Einrasten, Wortwahl) nach T26.4. Alles auf einem neuen Branch nach dem Merge von PR #27.
+T26.1 → T26.2 → T26.2b → T26.3 → T26.4 nacheinander (gleiche Dateien, Sicherheit). T26.5–T26.14 sind voneinander weitgehend unabhängig und berühren das Schwärzen nicht, mit zwei Ausnahmen: T26.8 (Etikett) und T26.13 (Einrasten, Wortwahl) nach T26.4. T26.16 und T26.17 nach T26.12 (Tooltips, Mehr-Menü). Alles auf `claude/t21-redesign-620588`, also in PR #27.
