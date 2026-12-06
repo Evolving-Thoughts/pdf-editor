@@ -4,7 +4,7 @@
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/comments-touch-smoke.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { collectErrors, launchBrowser, pageReady, pdfInput, SIGN_BUTTON, tabBar } from './browser-helper.mjs'
+import { collectErrors, launchBrowser, pageReady, pdfInput, SIGN_BUTTON, tabBar, withSingleKeys } from './browser-helper.mjs'
 
 const baseUrl = process.env.SMOKE_URL ?? 'http://localhost:5199'
 const pdf = readFileSync(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url))
@@ -37,6 +37,7 @@ async function comment(page, text) {
 
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  await withSingleKeys(page)
   await open(page)
 
   // An empty textbox while typing has a name on the foil, never „Textfeld „““.
@@ -167,6 +168,7 @@ try {
 
   // Phone 390, touch: 44 px targets, no note beside the pin, the note before „Exportieren“, the skip link to the foil counter.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  await withSingleKeys(phone)
   const small = await phone.newPage()
   await open(small)
   await small.waitForFunction(() => getComputedStyle(document.querySelector('.bar-tasks')).position === 'fixed')

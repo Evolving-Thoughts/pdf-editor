@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, pageReady, pdfInput, PHONE_TABS, tabBar, topBar,
-  SIGN_BUTTON, signatureDialog, signatureSurface, SIGNATURE_DB, signatureMenu, signatureObjects, rememberSignature, setSignature, deleteSignatureDialog,
+  SIGN_BUTTON, signatureDialog, signatureSurface, SIGNATURE_DB, signatureMenu, signatureObjects, rememberSignature, setSignature, deleteSignatureDialog, withSingleKeys,
 } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 
@@ -48,6 +48,7 @@ try {
   const pdf = Buffer.from(await doc.save())
 
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })
+  await withSingleKeys(context)
   const page = await context.newPage()
   collectErrors(page, errors)
   await page.goto(baseUrl)

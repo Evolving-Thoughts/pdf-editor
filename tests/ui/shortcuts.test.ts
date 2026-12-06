@@ -8,9 +8,16 @@ const editing: ShortcutContext = { documentOpen: true, toolsAvailable: true, typ
 
 describe('single-key tool shortcuts', () => {
   test('the spec keys pick their tools', () => {
-    const expected = { t: 'text', u: 'sign', f: 'pen', k: 'comment', e: 'sourceText', s: 'redact', r: 'rect', m: 'marker' }
+    const expected = { t: 'text', u: 'sign', z: 'pen', k: 'comment', e: 'sourceText', s: 'redact', r: 'rect', m: 'marker' }
     for (const [key, command] of Object.entries(expected))
       expect(resolveShortcut(press(key), editing)).toEqual({ type: 'command', command })
+  })
+
+  test('keys a German speaker can remember (T26.5)', () => {
+    const expected = { h: 'symbol', g: 'stamp', z: 'pen', w: 'eraser', d: 'ocr', x: 'table', b: 'image', o: 'ellipse', l: 'line', p: 'arrow' }
+    for (const [key, command] of Object.entries(expected))
+      expect(resolveShortcut(press(key), editing)).toEqual({ type: 'command', command })
+    for (const key of ['a', 'y', 'f', 'c']) expect(resolveShortcut(press(key), editing)).toBeNull()
   })
 
   test('every bar item has its own key', () => {

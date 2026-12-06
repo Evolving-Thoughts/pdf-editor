@@ -118,6 +118,8 @@ export const SHORTCUTS_ENTRY = 'Tastenkürzel …'
 export const shortcutsDialog = page => page.getByRole('dialog', { name: 'Tastenkürzel', exact: true })
 export const singleKeysSwitch = page => shortcutsDialog(page).getByRole('switch', { name: 'Einzeltasten-Kürzel', exact: true })
 export const SINGLE_KEYS_STORAGE = 'pdf-editor.singleKeyShortcuts'
+/** T26.5: single keys start off. A test that presses tool letters turns them on for its page or context before the app loads. */
+export const withSingleKeys = target => target.addInitScript(key => localStorage.setItem(key, 'on'), SINGLE_KEYS_STORAGE)
 
 /* T22.5 Unterschreiben: the signature pad, the menu of a remembered signature, and placed signatures. */
 export const SIGN_BUTTON = task('Unterschreiben')

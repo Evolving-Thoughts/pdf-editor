@@ -33,7 +33,7 @@ interface SymbolPickerProps {
 }
 
 /** Bar picker: choosing a symbol arms the symbol placement tool. */
-export function SymbolPicker({ value, active, open, onOpenChange, onPick, singleKeys = true }: SymbolPickerProps) {
+export function SymbolPicker({ value, active, open, onOpenChange, onPick, singleKeys = false }: SymbolPickerProps) {
   const wrapRef = useRef<HTMLSpanElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const popoverRef = useRef<HTMLSpanElement>(null)
@@ -57,9 +57,9 @@ export function SymbolPicker({ value, active, open, onOpenChange, onPick, single
         aria-label="Symbol auswählen"
         aria-expanded={open}
         aria-pressed={active}
-        aria-keyshortcuts={singleKeys ? 'Y' : undefined}
+        aria-keyshortcuts={singleKeys ? barItem('symbol').key : undefined}
         aria-description={barItem('symbol').place}
-        title={singleKeys ? 'Symbol auswählen und per Klick platzieren · Taste Y' : 'Symbol auswählen und per Klick platzieren'}
+        title={singleKeys ? `Symbol auswählen und per Klick platzieren · Taste ${barItem('symbol').key}` : 'Symbol auswählen und per Klick platzieren'}
         onClick={() => onOpenChange(!open)}
       >
         <Icon name="symbol" /><span className="bar-label"><span aria-hidden="true">{value}</span> Symbol</span>

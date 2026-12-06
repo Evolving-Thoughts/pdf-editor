@@ -24,7 +24,8 @@ export interface BarItem<Id extends BarCommand> {
   label: string
   /** Shorter word for the phone tab bar, where five names share 320–390 px; the accessible name keeps `label`. */
   short?: string
-  /** Single key, shown as `<kbd>` and in `aria-keyshortcuts`. */
+  /** Single key, shown as `<kbd>` and in `aria-keyshortcuts`; German words to remember it by (T26.5): H Häkchen, G Gummistempel,
+   *  Z zeichnen, W wegradieren, D durchsuchbar machen. */
   key: string
   icon: IconName
   hint: string
@@ -45,14 +46,14 @@ export const MORE_ITEMS: BarItem<MoreItemId>[] = [
   { id: 'line', label: 'Linie', key: 'L', icon: 'line', hint: 'Linie ziehen', place: 'Ist das Werkzeug an, setzt Enter eine Linie in die Mitte der sichtbaren Seite.' },
   { id: 'arrow', label: 'Pfeil', key: 'P', icon: 'arrow', hint: 'Pfeil ziehen', place: 'Ist das Werkzeug an, setzt Enter einen Pfeil in die Mitte der sichtbaren Seite.' },
   { id: 'image', label: 'Bild einfügen', key: 'B', icon: 'image', hint: 'PNG- oder JPG-Bild einfügen · auch per Drag & Drop' },
-  { id: 'symbol', label: 'Symbol', key: 'Y', icon: 'symbol', hint: 'Häkchen oder anderes Symbol per Klick setzen', place: 'Ist das Werkzeug an, setzt Enter das Symbol in die Mitte der sichtbaren Seite.' },
-  { id: 'stamp', label: 'Stempel', key: 'A', icon: 'stamp', hint: 'Stempel auswählen und per Klick setzen', place: 'Ist das Werkzeug an, setzt Enter den Stempel in die Mitte der sichtbaren Seite.' },
+  { id: 'symbol', label: 'Symbol', key: 'H', icon: 'symbol', hint: 'Häkchen oder anderes Symbol per Klick setzen', place: 'Ist das Werkzeug an, setzt Enter das Symbol in die Mitte der sichtbaren Seite.' },
+  { id: 'stamp', label: 'Stempel', key: 'G', icon: 'stamp', hint: 'Stempel auswählen und per Klick setzen', place: 'Ist das Werkzeug an, setzt Enter den Stempel in die Mitte der sichtbaren Seite.' },
   { id: 'marker', label: 'Markieren', key: 'M', icon: 'marker', hint: 'Textmarker über Text ziehen', place: 'Ist das Werkzeug an, setzt Enter eine Markierung in die Mitte der sichtbaren Seite.' },
-  { id: 'pen', label: 'Stift', key: 'F', icon: 'pen', hint: 'Frei zeichnen, mit dem Finger oder der Maus' },
-  { id: 'eraser', label: 'Radierer', key: 'D', icon: 'eraser', hint: 'Freihandstriche wegradieren' },
+  { id: 'pen', label: 'Stift', key: 'Z', icon: 'pen', hint: 'Frei zeichnen, mit dem Finger oder der Maus' },
+  { id: 'eraser', label: 'Radierer', key: 'W', icon: 'eraser', hint: 'Freihandstriche wegradieren' },
   { id: 'redact', label: 'Schwärzen', key: 'S', icon: 'redact', hint: 'Bereiche zum Schwärzen vormerken', place: 'Ist das Werkzeug an, setzt Enter einen Schwärzungsbereich in die Mitte der sichtbaren Seite.' },
   { id: 'table', label: 'Tabelle exportieren', key: 'X', icon: 'table', hint: 'Tabelle von einer Seite als XLSX oder ODS speichern' },
-  { id: 'ocr', label: 'Text erkennen', key: 'C', icon: 'ocr', hint: 'Text in gescannten Seiten erkennen (OCR)' },
+  { id: 'ocr', label: 'Text erkennen', key: 'D', icon: 'ocr', hint: 'Text in gescannten Seiten erkennen (OCR)' },
 ]
 
 /** The name of a phone tab with a short word: the full name, then the word that is seen, so voice control finds it (WCAG 2.5.3). */

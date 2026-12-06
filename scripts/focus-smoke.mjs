@@ -2,11 +2,12 @@
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/focus-smoke.mjs
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
-import { chooseTool, collectErrors, exportDialog, launchBrowser, pageReady, pdfInput, returnToSelection } from './browser-helper.mjs'
+import { chooseTool, collectErrors, exportDialog, launchBrowser, pageReady, pdfInput, returnToSelection, topBar, withSingleKeys } from './browser-helper.mjs'
 import { inlineInput } from './source-inline-helper.mjs'
 
 const browser = await launchBrowser()
 const p = await browser.newPage({ viewport: { width: 1440, height: 900 } }), errors = []
+await withSingleKeys(p)
 collectErrors(p, errors)
 const focused = locator => locator.evaluate(el => el === document.activeElement, undefined, { timeout: 2000 })
 async function expectFocus(locator, message) {
@@ -45,6 +46,21 @@ try {
   await exportButton.focus(); await p.keyboard.press('Enter'); await exportDialog(p).waitFor()
   await p.keyboard.press('Escape'); await exportDialog(p).waitFor({ state: 'detached' })
   await expectFocus(exportButton, 'closing the export dialog returns to „Exportieren“')
+
+  // T26.5: a click with Kommentieren opens the note; letters typed right away are text for it, never tool keys.
+  await chooseTool(p, 'Kommentieren')
+  const sheet = await p.locator('.pages .page').first().boundingBox()
+  await p.mouse.click(sheet.x + sheet.width * .5, sheet.y + sheet.height * .5)
+  await p.keyboard.type('rkus', { delay: 20 })
+  const note = p.getByRole('textbox', { name: 'Kommentartext' })
+  await expectFocus(note, 'the click opens the note with the focus in it')
+  assert.equal(await topBar(p).getByRole('button', { name: 'Kommentieren', exact: true }).getAttribute('aria-pressed'), 'true', 'typing right after the click switches no tool')
+  assert.equal(await p.getByRole('dialog').count(), 0, 'and opens no signature pad')
+  assert.match(await note.inputValue(), /s$/, 'the letters land in the note')
+  await p.keyboard.press('ControlOrMeta+a'); await p.keyboard.press('Backspace')
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape')
+  assert.equal(await p.locator('.comment-pin').count(), 0, 'the emptied note leaves no comment')
+  await returnToSelection(p)
 
   // Foil panel: the toggle the user pressed keeps the focus; lifting and laying back keeps it on the switch.
   await p.getByRole('button', { name: 'Auf der Folie einklappen' }).focus(); await p.keyboard.press('Enter')
@@ -103,6 +119,7 @@ try {
   // T24.7: the page rail's tab stop is the page in view, also after a click left the focus on another page;
   // „Text ändern“ starts on the page in view.
   const r = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await withSingleKeys(r)
   collectErrors(r, errors)
   const three = await PDFDocument.create(), helvetica = await three.embedFont(StandardFonts.Helvetica)
   for (let n = 1; n <= 3; n++) three.addPage([595, 842]).drawText(`Absatz auf Seite ${n}.`, { x: 50, y: 760, size: 12, font: helvetica })
@@ -145,7 +162,7 @@ try {
   assert.ok(await r.evaluate(() => !document.activeElement?.classList.contains('source-run-hit')), 'Shift+Tab leaves the paragraphs for the panel and bar before them')
   await r.close()
   assert.deepEqual(errors, [])
-  console.log('PASS focus: file menu, drafts menu, „Mehr“, export dialog, foil panel and lift, locked key hint, ways out in Text ändern, phone foil sheet with scrim, rail tab stop, „Text ändern“ on the page in view and E on its first paragraph')
+  console.log('PASS focus: file menu, drafts menu, „Mehr“, export dialog, letters after a comment click stay in the note, foil panel and lift, locked key hint, ways out in Text ändern, phone foil sheet with scrim, rail tab stop, „Text ändern“ on the page in view and E on its first paragraph')
 } catch (error) {
   console.error('Browser errors:', errors)
   await p.screenshot({ path: (process.env.SMOKE_ARTIFACT_DIR ?? '.') + '/focus-failure.png', fullPage: true }).catch(() => undefined)

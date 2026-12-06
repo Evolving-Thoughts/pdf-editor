@@ -5,7 +5,7 @@
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/bars-layout-smoke.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { chooseTool, collectErrors, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection, shapePicker, SIGN_BUTTON, tabBar } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection, shapePicker, SIGN_BUTTON, tabBar, withSingleKeys } from './browser-helper.mjs'
 
 const baseUrl = process.env.SMOKE_URL ?? 'http://localhost:5199'
 const pdf = readFileSync(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url))
@@ -128,6 +128,7 @@ async function shapeBarSteady(page, where, touch = false) {
 try {
   // T25.2, 1440 with the panel open: both bars stand beside the page as a column; the redaction bar is one row.
   const desk = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  await withSingleKeys(desk)
   await open(desk)
   if (!(await desk.locator('.foil-panel:not([data-collapsed])').count())) await openFoil(desk)
   await desk.waitForTimeout(500)
@@ -139,6 +140,7 @@ try {
 
   // 1280 without the panel: the column beside the page, steady as well.
   const narrowDesk = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await withSingleKeys(narrowDesk)
   await open(narrowDesk)
   const at1280 = await readingPointSteady(narrowDesk, '1280')
   assert.ok(at1280.Stift.beside && at1280.Rechteck.beside, `1280: both bars beside the page (${JSON.stringify(at1280)})`)
@@ -147,6 +149,7 @@ try {
 
   // 1280 with the panel open: no room beside the page for the drawing bar, so it docks above the page.
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await withSingleKeys(page)
   await open(page, LONG)
   // The long name is shortened in the middle; the full name stays the accessible name and the title.
   const file = page.locator('header .bar-file')
@@ -255,6 +258,7 @@ try {
 
   // 768 with the panel open: the rail gives its room, the page stays large.
   const tablet = await browser.newPage({ viewport: { width: 768, height: 1000 } })
+  await withSingleKeys(tablet)
   await open(tablet)
   const before = await zoomValue(tablet)
   await openFoil(tablet)
@@ -277,6 +281,7 @@ try {
 
   // Phone 390 with touch.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  await withSingleKeys(phone)
   const small = await phone.newPage()
   await open(small)
   const tabsTop = (await box(tabBar(small))).top

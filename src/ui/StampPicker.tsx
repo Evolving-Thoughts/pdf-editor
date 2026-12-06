@@ -15,7 +15,7 @@ function StampChip({ design }: { design: StampDesign }) {
 }
 
 /** Same pattern as the symbol picker: choosing arms the tool, a click on the page places. */
-export function StampPicker({ active, open, onOpenChange, onPick, singleKeys = true }: { active: boolean; open: boolean; onOpenChange: (open: boolean) => void; onPick: (stamp: ChosenStamp) => void; singleKeys?: boolean }) {
+export function StampPicker({ active, open, onOpenChange, onPick, singleKeys = false }: { active: boolean; open: boolean; onOpenChange: (open: boolean) => void; onPick: (stamp: ChosenStamp) => void; singleKeys?: boolean }) {
   const setOpen = onOpenChange
   const [date, setDate] = useState(() => todayValue())
   const [custom, setCustom] = useState(() => loadCustomStamps(browserStorage()))
@@ -60,7 +60,7 @@ export function StampPicker({ active, open, onOpenChange, onPick, singleKeys = t
 
   return (
     <span className="symbol-picker stamp-picker" ref={wrapRef} onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false); focusBack() } }}>
-      <button ref={buttonRef} type="button" className="bar-task" aria-label="Stempel auswählen" aria-expanded={open} aria-pressed={active} aria-keyshortcuts={singleKeys ? 'A' : undefined} aria-description={barItem('stamp').place} title={singleKeys ? 'Stempel auswählen und per Klick platzieren · Taste A' : 'Stempel auswählen und per Klick platzieren'} onClick={() => setOpen(!open)}>
+      <button ref={buttonRef} type="button" className="bar-task" aria-label="Stempel auswählen" aria-expanded={open} aria-pressed={active} aria-keyshortcuts={singleKeys ? barItem('stamp').key : undefined} aria-description={barItem('stamp').place} title={singleKeys ? `Stempel auswählen und per Klick platzieren · Taste ${barItem('stamp').key}` : 'Stempel auswählen und per Klick platzieren'} onClick={() => setOpen(!open)}>
         <Icon name="stamp" /><span className="bar-label">Stempel</span>
         <Icon name="chevron-down" size={16} className="bar-chevron" />
       </button>

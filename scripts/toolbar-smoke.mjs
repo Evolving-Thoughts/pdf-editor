@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { chooseTool, collectErrors, launchBrowser, openDrafts, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, openDrafts, pdfInput, SINGLE_KEYS_STORAGE, topBar } from './browser-helper.mjs'
 // Focused regression checks for the labelled top grip, width buttons and
 // document-wide, undoable drawing deletion. Uses a disposable browser context.
 import assert from 'node:assert/strict'
@@ -16,6 +16,17 @@ try {
   await page.goto(process.env.SMOKE_URL ?? 'http://localhost:5201')
   await pdfInput(page).setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await page.waitForSelector('.page canvas')
+  // T26.5: single keys start off, so no tooltip, no „Mehr“ row and no aria-keyshortcuts names a letter.
+  const moreKeys = async () => {
+    await topBar(page).getByRole('button', { name: 'Mehr', exact: true }).click()
+    const menu = page.getByRole('menu', { name: 'Weitere Werkzeuge' })
+    const rows = await menu.getByRole('menuitem').evaluateAll(items => items.map(item => [item.querySelector('.menu-label').textContent, item.getAttribute('aria-keyshortcuts'), item.querySelector('kbd')?.textContent ?? null]))
+    await page.keyboard.press('Escape')
+    return rows
+  }
+  for (const title of await topBar(page).locator('[data-command]').evaluateAll(buttons => buttons.map(button => button.getAttribute('title'))))
+    assert.doesNotMatch(title ?? '', /Taste/, `keys off: the tooltip names no key (${title})`)
+  for (const [name, shortcut, key] of await moreKeys()) assert.ok(shortcut === null && key === null, `keys off: „${name}“ in „Mehr“ shows no key`)
   await chooseTool(page, 'Stift')
   const bar = page.getByRole('group', { name: 'Zeichenoptionen', exact: true })
   const grip = page.getByRole('button', { name: 'Kontextleiste verschieben', exact: true })
@@ -178,8 +189,21 @@ try {
   if (artifacts) await page.screenshot({ path: join(artifacts, 'toolbar-dark.png') })
   await chooseTool(page, 'Radierer')
   if (artifacts) await bar.screenshot({ path: join(artifacts, 'eraser-dark-detail.png') })
-  assert.deepEqual(errors, [], 'Keine Laufzeitfehler')
   console.log('PASS Mobil: kein Overflow, Touchflächen und Radierer')
+
+  // Turned on (kept per device), tooltips and „Mehr“ name the German keys: H Häkchen, G Gummistempel, Z zeichnen, W wegradieren, D durchsuchbar.
+  await page.evaluate(key => localStorage.setItem(key, 'on'), SINGLE_KEYS_STORAGE)
+  await page.reload()
+  await openDrafts(page)
+  await page.locator('.draft-open').first().click()
+  await page.waitForSelector('.page canvas')
+  assert.match(await topBar(page).locator('[data-command="text"]').getAttribute('title'), / · Taste T$/, 'keys on: the tooltip names the key')
+  const listed = new Map((await moreKeys()).map(([name, shortcut, key]) => [name, [shortcut, key]]))
+  for (const [name, key] of [['Symbol', 'H'], ['Stempel', 'G'], ['Stift', 'Z'], ['Radierer', 'W'], ['Text erkennen', 'D'], ['Rechteck', 'R'], ['Schwärzen', 'S']])
+    assert.deepEqual(listed.get(name), [key, key], `keys on: „${name}“ has the key ${key}`)
+  assert.match(await topBar(page).locator('[data-command="eraser"]').getAttribute('title'), / · Taste W · zuletzt aus „Mehr“$/, 'the last tool from „Mehr“ names its key too')
+  assert.deepEqual(errors, [], 'Keine Laufzeitfehler')
+  console.log('PASS Kürzel: ab Werk ohne Tasten in Tooltips und „Mehr“, eingeschaltet mit deutscher Belegung')
 } finally {
   await browser.close()
 }

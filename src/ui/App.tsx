@@ -13,6 +13,8 @@ import { ShortcutsDialog } from './ShortcutsDialog'
 import { isPlaceableTool, placeAt } from '../core/keyboardPlacement'
 import { lockReason, type LockedAction, type PendingPageChange } from './locks'
 import { useLockHint } from './useLockHint'
+import { ToolSwitchNote } from './ToolSwitchNote'
+import { KEYS_FREE, holdAfterPagePress, keyWhileHeld, NO_HINT, switchedHint, TOOL_HINT_MS, undoSwitch, type KeyHold, type ToolKeyHint } from './toolKeyHint'
 import { browserStorage, loadRecentTool, saveRecentTool, takesRecentSlot, type RecentToolId } from './recentTool'
 import { inspectStructures, type TextIssue } from '../core/pdf/preflight'
 import { setMetadataCommand } from '../core/pdf/metadata'
@@ -188,6 +190,9 @@ export default function App() {
   const [recentTool, setRecentTool] = useState<RecentToolId | null>(() => loadRecentTool(browserStorage()))
   const [singleKeys, setSingleKeys] = useState<SingleKeySetting>(() => loadSingleKeys(browserStorage()))
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [toolHint, setToolHint] = useState<ToolKeyHint>(NO_HINT)
+  /** Letters wait right after a press on the page (T26.5); read only in handlers. */
+  const keyHold = useRef<KeyHold>(KEYS_FREE)
   const [picker, setPicker] = useState<'symbol' | 'stamp' | null>(null)
   // The remembered signature of this browser, and the way to a signature: its menu, its pad, or one ready to be set (tool 'signature').
   const [signatureMemory] = useState(() => new SignatureMemory(indexedDbSignatureStorage(), broadcastSignatureSignal()))
@@ -592,9 +597,9 @@ export default function App() {
   const commandDisabled = useCallback((command: BarCommand) =>
     (command === 'sourceText' || command === 'table' || command === 'ocr') && viewLock !== null, [viewLock])
 
-  /** One path for bar clicks, „Mehr“ and single keys, so all three behave alike. */
-  const runCommand = useCallback((command: BarCommand, via: 'pointer' | 'key', sourceLeft = false) => {
-    if (!pdf || busy || pageBusy || cropActive || pageManagerOpen || lifted || commandDisabled(command)) return
+  /** One path for bar clicks, „Mehr“ and single keys, so all three behave alike. Returns the tool switch it made, if any. */
+  const runCommand = useCallback((command: BarCommand, via: 'pointer' | 'key', sourceLeft = false): { from: Tool; to: Tool } | null => {
+    if (!pdf || busy || pageBusy || cropActive || pageManagerOpen || lifted || commandDisabled(command)) return null
     // Another tab or tool puts the phone's foil sheet away (T25.4); a focus inside the sheet goes to the chosen tab.
     if (phoneLayout && foilOpen) {
       setFoilChoice({ open: false, phone: true })
@@ -604,7 +609,7 @@ export default function App() {
     // Leaving Text ändern by a tool or its own button ends it like „Text ändern beenden“: nothing open is dropped unasked.
     if (sourceTextOpen && !sourceLeft) {
       void leaveSource().then(left => { if (left && command !== 'sourceText') afterSource.current?.command(command, via) })
-      return
+      return null
     }
     if (isMoreItem(command) && takesRecentSlot(command)) {
       setRecentTool(command)
@@ -612,32 +617,33 @@ export default function App() {
     }
     const page = visiblePageIndex()
     const otherView = sourceTextOpen || tableOpen
-    if (command === 'sourceText') { setSourceByKey(via === 'key'); views.toggleSourceText(page); setSelectedId(null); setTool('select'); setPicker(null); return }
+    if (command === 'sourceText') { setSourceByKey(via === 'key'); views.toggleSourceText(page); setSelectedId(null); setTool('select'); setPicker(null); return null }
     if (command === 'table') {
       if (tableOpen) views.closeMain()
       else { views.openTable(page); setSelectedId(null); setTool('select') }
       setPicker(null)
-      return
+      return null
     }
-    if (command === 'ocr') { views.openDialog('ocr', page); return }
+    if (command === 'ocr') { views.openDialog('ocr', page); return null }
     if (otherView) views.closeMain()
-    if (command === 'image') { imageInputRef.current?.click(); return }
+    if (command === 'image') { imageInputRef.current?.click(); return null }
     if (command === 'sign') {
       setPicker(null)
       setSelectedId(null)
       // Pressed again: a ready signature or the open menu is put away.
-      if (tool === 'signature' || signFlow === 'menu') { setTool('select'); setSignFlow('idle'); return }
+      if (tool === 'signature' || signFlow === 'menu') { setTool('select'); setSignFlow('idle'); return null }
       setTool('select')
       setSignFlow(signatureMemory.saved ? 'menu' : 'pad')
-      return
+      return null
     }
     const next = COMMAND_TOOL[command]!
     const picks = command === 'symbol' || command === 'stamp'
-    if (!otherView && tool === next && !(picks && via === 'pointer')) { setTool('select'); setPicker(null); return }
+    if (!otherView && tool === next && !(picks && via === 'pointer')) { setTool('select'); setPicker(null); return { from: tool, to: 'select' } }
     if (command !== 'text') setSelectedId(null)
-    if (command === 'stamp' && !stamp) { setPicker('stamp'); return }
+    if (command === 'stamp' && !stamp) { setPicker('stamp'); return null }
     setTool(next)
     setPicker(picks && via === 'pointer' ? command : null)
+    return { from: tool, to: next }
   }, [busy, commandDisabled, cropActive, foilOpen, leaveSource, lifted, pageBusy, pageManagerOpen, pdf, phoneLayout, signFlow, signatureMemory, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
 
   const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
@@ -752,6 +758,15 @@ export default function App() {
         placing: placingTool && onPlace,
       })
       if (!action) return
+      if (action.type === 'command' || action.type === 'help') {
+        const held = keyWhileHeld(keyHold.current, performance.now())
+        keyHold.current = held.hold
+        if (held.suppress) {
+          event.preventDefault()
+          setToolHint({ kind: 'held' })
+          return
+        }
+      }
       event.preventDefault()
       if (event.repeat) return
       if (action.type === 'save') {
@@ -765,12 +780,59 @@ export default function App() {
       else {
         const reason = commandLock(action.command)
         if (reason) explainLockedKey(action.command, reason)
-        else runCommand(action.command, 'key')
+        else {
+          const change = runCommand(action.command, 'key')
+          if (change) setToolHint(switchedHint(change.from, change.to))
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [busy, commandLock, cropActive, explainLockedKey, onManualSave, pageBusy, pageManagerOpen, pdf, placeByKey, placingTool, runCommand, selectedId, singleKeys.on, store])
+  // A press on the page may be meant to open a field or a note: letters typed next are not tool keys. Esc, Tab or a press elsewhere free them.
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('.tool-switch-note')) return
+      keyHold.current = target?.closest('.pages') ? holdAfterPagePress(performance.now()) : KEYS_FREE
+      setToolHint(NO_HINT)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      // Typing on keeps the hold, so a word typed after the click never turns into tools; a pause ends it.
+      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) keyHold.current = keyWhileHeld(keyHold.current, performance.now()).hold
+      if (event.key !== 'Escape' && event.key !== 'Tab') return
+      keyHold.current = KEYS_FREE
+      if (event.key === 'Escape') setToolHint(NO_HINT)
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [])
+  // The hint goes after a few seconds, but not while the pointer rests on it or its button has the focus.
+  useEffect(() => {
+    if (toolHint.kind === 'none') return
+    let timer = 0
+    const later = () => {
+      timer = window.setTimeout(() => {
+        if (document.querySelector('.tool-switch-note:is(:hover, :focus-within)')) later()
+        else setToolHint(NO_HINT)
+      }, TOOL_HINT_MS)
+    }
+    later()
+    return () => window.clearTimeout(timer)
+  }, [toolHint])
+  const undoToolKey = useCallback(() => {
+    const back = undoSwitch(toolHint, tool)
+    setToolHint(NO_HINT)
+    if (!back || !pdf || busy || pageBusy || cropActive || pageManagerOpen || lifted || sourceTextOpen || tableOpen) return
+    if ((back === 'signature' && !readySignature) || (back === 'stamp' && !stamp)) return
+    setTool(back)
+    setPicker(null)
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.toolbar .bar-tasks [aria-pressed="true"]')?.focus({ preventScroll: true }))
+  }, [busy, cropActive, lifted, pageBusy, pageManagerOpen, pdf, readySignature, stamp, sourceTextOpen, tableOpen, tool, toolHint])
   // Another tab of this browser changed the setting: follow it.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => { if (event.key === SINGLE_KEYS_KEY) setSingleKeys(loadSingleKeys(browserStorage())) }
@@ -1284,6 +1346,7 @@ export default function App() {
       {pdf && openingFile && <p role="status" className="hint">PDF wird geöffnet …</p>}
       <p className="visually-hidden" role="status">{notice}</p>
       {keyHint.region}
+      {pdf && <ToolSwitchNote hint={toolHint} onUndo={undoToolKey} />}
       {!pdf && <StartPage drafts={drafts} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
         openingFile={openingFile} problem={error} notice={notice} focusRecent={focusRecent} onOpenPdf={() => fileInputRef.current?.click()}
         onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft} />}

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
-import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput, signatureDialog, task, topBar } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput, signatureDialog, task, topBar, withSingleKeys } from './browser-helper.mjs'
 
 const base = process.env.SMOKE_URL ?? 'http://localhost:5199'
 const artifacts = process.env.SMOKE_ARTIFACT_DIR ?? 'qa-artifacts/comment-pin-focus-smoke'
@@ -28,6 +28,8 @@ const note = page => page.getByRole('textbox', { name: 'Kommentartext', exact: t
 try {
   for (const view of [{ name: '1440', width: 1440, height: 900 }, { name: '768', width: 768, height: 1000 }]) {
     const context = await browser.newContext({ viewport: { width: view.width, height: view.height } })
+    // Single keys on (T26.5: they start off), so a typed letter that missed the note would show as a tool switch.
+    await withSingleKeys(context)
     const page = await context.newPage()
     page.setDefaultTimeout(15000)
     collectErrors(page, errors)

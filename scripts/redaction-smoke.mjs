@@ -1,4 +1,4 @@
-import { chooseTool, collectErrors, confirmRedaction, launchBrowser, openDrafts, pdfInput, pendingRedactions, redactAllHitsButton, redactHitButton, redactionFill, redactSelectionButton, returnToSelection, saveDraft } from './browser-helper.mjs'
+import { chooseTool, collectErrors, confirmRedaction, launchBrowser, openDrafts, pdfInput, pendingRedactions, redactAllHitsButton, redactHitButton, redactionFill, redactSelectionButton, returnToSelection, saveDraft, withSingleKeys } from './browser-helper.mjs'
 import { confirmDefaultExport, confirmExportRisks, finishExport } from './export-smoke-helper.mjs'
 import { DOWNLOAD, exportDialog, exportDone, exportName } from './browser-helper.mjs'
 import { PDFDocument,PDFName,StandardFonts } from 'pdf-lib'
@@ -11,6 +11,7 @@ import { whiteShadingFirst } from './fixtures/fallback-shading.mjs'
 const out=process.env.SMOKE_ARTIFACT_DIR??mkdtempSync(join(tmpdir(),'pdf-redaction-'));mkdirSync(out,{recursive:true})
 const browser=await launchBrowser()
 const p=await browser.newPage({viewport:{width:1280,height:1100},acceptDownloads:true}),errors=[]
+await withSingleKeys(p)
 collectErrors(p, errors)
 const btn=name=>p.getByRole('button',{name,exact:true})
 async function drag(pageIndex,x1,y1,x2,y2){const el=p.locator('.pages .page').nth(pageIndex);await el.scrollIntoViewIfNeeded();const r=await el.boundingBox();await p.mouse.move(r.x+x1,r.y+y1);await p.mouse.down();await p.mouse.move(r.x+x2,r.y+y2,{steps:4});await p.mouse.up()}

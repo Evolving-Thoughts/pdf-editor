@@ -5,13 +5,14 @@ import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { chooseTool, closePages, collectErrors, exportSizeOption, fileMenu, launchBrowser, openDrafts, openPicker, PHONE_TABS, returnToSelection, SAVE_DRAFT, tabBar, task, togglePages, topBar } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, exportSizeOption, fileMenu, launchBrowser, openDrafts, openPicker, PHONE_TABS, returnToSelection, SAVE_DRAFT, tabBar, task, togglePages, topBar, withSingleKeys } from './browser-helper.mjs'
 
 const out = process.env.SMOKE_ARTIFACT_DIR
 if (out) mkdirSync(out, { recursive: true })
 const browser = await launchBrowser()
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 } })
+  await withSingleKeys(page)
   const errors = []
   collectErrors(page, errors)
   await page.goto(process.env.SMOKE_URL ?? 'http://127.0.0.1:5240')
@@ -57,7 +58,7 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'EllipseO')
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowUp')
-  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Text erkennenC', 'Arrows wrap around')
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Text erkennenD', 'Arrows wrap around')
   await page.keyboard.press('Escape')
   assert.equal(await menu.count(), 0)
   assert.equal(await more.evaluate(el => el === document.activeElement), true, 'Escape returns focus to „Mehr“')

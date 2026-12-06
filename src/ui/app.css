@@ -189,6 +189,55 @@
 .lock-hint[data-side="left"]::before { left: calc(var(--hint-arrow) - 5px); }
 .lock-hint[data-side="right"]::before { right: calc(var(--hint-arrow) - 5px); }
 
+/* After a tool key (T26.5): „Rechteck gewählt · Rückgängig“ above the footer, in the bar's shell colours (it speaks for the bar),
+   so it stands off the white page and the canvas in both schemes. */
+.tool-switch-note {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  bottom: 52px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: min(480px, calc(100vw - 16px));
+  text-wrap: balance;
+  padding: 4px 6px 4px 12px;
+  border-radius: var(--radius);
+  background: var(--shell);
+  color: var(--on);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 4px);
+  transition: opacity var(--dur-short) var(--ease), transform var(--dur) var(--ease);
+}
+.tool-switch-note:not([data-visible]) { width: 1px; height: 1px; padding: 0; overflow: hidden; }
+.tool-switch-note[data-visible] { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.tool-switch-note > span:only-child { padding: 6px 6px 6px 0; }
+.tool-switch-dot { opacity: .6; }
+.tool-switch-note button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.tool-switch-note button:hover { background: var(--shell2); }
+.tool-switch-note button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+@media (pointer: coarse), (max-width: 640px) { .tool-switch-note button { min-height: 44px; } }
+@media (max-width: 640px) { .tool-switch-note { bottom: calc(env(safe-area-inset-bottom, 0px) + 128px); } }
+
 /* Popovers in the bar stay light surfaces. */
 .toolbar :where(.drafts-menu, .symbol-popover, .menu-popover) button {
   font: inherit;

@@ -1,4 +1,5 @@
 // Keyboard only (T22.1): Enter sets the active tool's object in the middle of the visible page; single keys can be turned off.
+// T26.5: single keys start off; turned on, a key switch says „… gewählt · Rückgängig“, and letters right after a page click switch nothing.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/keyboard-place-smoke.mjs
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
@@ -30,6 +31,67 @@ try {
   await p.evaluate(key => localStorage.removeItem(key), SINGLE_KEYS_STORAGE)
   await pdfInput(p).setInputFiles({ name: 'tastatur-setzen.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) })
   await pageReady(p)
+
+  // T26.5: out of the box letters are text, not tools: no key in the bar, in its tooltips or in „Mehr“.
+  await blur()
+  for (const key of ['t', 'r', 'k', 'z']) await p.keyboard.press(key)
+  assert.equal(await topBar(p).locator('.bar-tasks [aria-pressed="true"]').count(), 0, 'single keys are off out of the box')
+  assert.equal(await topBar(p).locator('[aria-keyshortcuts]:not([aria-keyshortcuts^="Control"])').count(), 0, 'no tool announces a single key')
+  assert.doesNotMatch(await topBar(p).getByRole('button', { name: 'Ausfüllen', exact: true }).getAttribute('title'), /Taste/, 'the tooltip names no key while keys are off')
+  await p.keyboard.press('?')
+  assert.equal(await shortcutsDialog(p).count(), 0, '„?“ is off out of the box')
+  // Turned on in the overview, the choice stays on this device.
+  const fileButton = topBar(p).locator('.bar-file')
+  await fileButton.click()
+  await p.getByRole('menu', { name: 'Datei' }).getByRole('menuitem', { name: SHORTCUTS_ENTRY, exact: true }).click()
+  await shortcutsDialog(p).waitFor()
+  assert.equal(await singleKeysSwitch(p).getAttribute('aria-checked'), 'false')
+  const listed = await shortcutsDialog(p).locator('tbody tr').evaluateAll(rows => rows.map(row => `${row.querySelector('th').textContent}=${row.querySelector('td').textContent}`))
+  for (const [key, label] of [['H', 'Symbol'], ['G', 'Stempel'], ['Z', 'Stift'], ['W', 'Radierer'], ['D', 'Text erkennen']])
+    assert.ok(listed.includes(`${key}=${label} · aus`), `the overview lists ${key} for ${label} (${listed.join(', ')})`)
+  await p.keyboard.press(' ')
+  assert.equal(await singleKeysSwitch(p).getAttribute('aria-checked'), 'true')
+  assert.equal(await p.evaluate(key => localStorage.getItem(key), SINGLE_KEYS_STORAGE), 'on', 'turning them on is kept on this device')
+  await p.keyboard.press('Escape'); await shortcutsDialog(p).waitFor({ state: 'detached' })
+  assert.match(await topBar(p).getByRole('button', { name: 'Ausfüllen', exact: true }).getAttribute('title'), / · Taste T$/, 'with keys on the tooltip names the key')
+
+  // A switch by key says so for a few seconds, politely; „Rückgängig“ brings back the tool before.
+  await blur()
+  await p.keyboard.press('r')
+  const switched = p.locator('.tool-switch-note[data-visible]')
+  await switched.filter({ hasText: 'Rechteck gewählt' }).waitFor()
+  assert.equal(await p.locator('.tool-switch-note').getAttribute('role'), 'status', 'the hint is a polite status')
+  await p.waitForTimeout(150)
+  assert.equal(await p.evaluate(() => document.activeElement === document.body), true, 'the hint does not take the focus')
+  await switched.getByRole('button', { name: 'Rückgängig: zurück zum Auswählen', exact: true }).click()
+  assert.equal(await topBar(p).locator('.bar-tasks [aria-pressed="true"]').count(), 0, 'Rückgängig brings back selecting')
+  await switched.waitFor({ state: 'detached' })
+  await blur()
+  await p.keyboard.press('k'); await p.keyboard.press('r')
+  await switched.getByRole('button', { name: 'Rückgängig: zurück zu Kommentieren', exact: true }).click()
+  assert.equal(await toolPressed(p, 'Kommentieren'), 'true', 'Rückgängig brings back the tool before, not just selecting')
+  await p.keyboard.press('Escape')
+  await blur()
+  // The pointer rests elsewhere: on the hint it would keep it.
+  await p.mouse.move(5, 5)
+  await p.keyboard.press('k')
+  await switched.filter({ hasText: 'Kommentieren gewählt' }).waitFor()
+  await switched.waitFor({ state: 'detached', timeout: 6000 })
+  assert.equal(await toolPressed(p, 'Kommentieren'), 'true', 'the hint goes by itself after about 4 s, the tool stays')
+  await p.keyboard.press('Escape')
+
+  // Typing after a click on the page switches no tool: the letters were meant for a field (T26.5).
+  const firstPage = p.locator('.pages .page').first()
+  const pageBox = await firstPage.boundingBox()
+  await p.mouse.click(pageBox.x + pageBox.width * .5, pageBox.y + pageBox.height * .6)
+  await p.keyboard.type('Grundmiete 820', { delay: 40 })
+  assert.equal(await topBar(p).locator('.bar-tasks [aria-pressed="true"]').count(), 0, 'typing after a page click switches no tool')
+  assert.equal(await p.getByRole('dialog').count(), 0, 'and opens no dialog (U would open the signature pad)')
+  await p.locator('.tool-switch-note[data-visible]').filter({ hasText: 'Kein Feld offen' }).waitFor()
+  await p.keyboard.press('Escape')
+  await p.keyboard.press('r')
+  assert.equal(await toolPressed(p, 'Rechteck'), 'true', 'Esc frees the letters again')
+  await p.keyboard.press('r')
 
   // T, Enter: a textbox in the middle of the visible page, the cursor in it.
   await blur()
@@ -142,7 +204,7 @@ try {
   assert.equal(await mark.count(), 0)
   await p.keyboard.press('Escape')
   assert.deepEqual(errors, [])
-  console.log('PASS keyboard placing: textbox, comment, tool button, rectangle with arrows and undo, redaction area from the focused page; overview by „?“ and file menu, single keys off and on')
+  console.log('PASS keyboard placing: single keys off out of the box, on with hint and Rückgängig, held after a page click; textbox, comment, tool button, rectangle with arrows and undo, redaction area from the focused page; overview by „?“ and file menu, single keys off and on')
 } catch (error) {
   console.error('Browser errors:', errors)
   await p.screenshot({ path: (process.env.SMOKE_ARTIFACT_DIR ?? '.') + '/keyboard-place-failure.png', fullPage: true }).catch(() => undefined)

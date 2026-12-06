@@ -32,7 +32,7 @@ export function ShortcutsDialog({ setting, onSingleKeys, onClose }: {
         onClick={() => onSingleKeys(!setting.on)}>
         <span>Einzeltasten-Kürzel
           <small id="shortcuts-toggle-note">
-            {setting.on ? 'Buchstaben wie T oder R wechseln das Werkzeug.' : 'Aus: Buchstaben wechseln kein Werkzeug.'} Strg-Kürzel, Enter und Pfeiltasten bleiben immer an.
+            {setting.on ? 'Buchstaben wie T oder R wechseln das Werkzeug, aber nicht direkt nach einem Klick auf die Seite.' : 'Aus: Buchstaben wechseln kein Werkzeug.'} Strg-Kürzel, Enter und Pfeiltasten bleiben immer an.
           </small>
         </span>
         <i className="switch-track" aria-hidden="true" />

@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
-import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput, withSingleKeys } from './browser-helper.mjs'
 
 const base = process.env.SMOKE_URL ?? 'http://localhost:5199'
 const artifacts = process.env.SMOKE_ARTIFACT_DIR ?? 'qa-artifacts/touch-targets-smoke'
@@ -35,6 +35,7 @@ const input = Buffer.from(await doc.save())
 const errors = []
 const browser = await launchBrowser()
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+await withSingleKeys(context)
 const page = await context.newPage()
 page.setDefaultTimeout(15000)
 collectErrors(page, errors)
