@@ -272,6 +272,8 @@ async function runCase(page, test) {
     (zoom) => document.querySelector('.page canvas')?.width === 600 * zoom,
     test.zoom,
   )
+  // Compare in the same state as `editor`: a selected box paints a translucent background, and text antialiasing follows it.
+  await page.locator('.textbox .drag-surface').first().click()
   await textboxesInOwnFont(page)
   assert.deepEqual(
     await glyphBounds(page, await capture(page, test.name + '-restored.png', test.zoom)),
