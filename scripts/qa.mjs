@@ -104,6 +104,7 @@ try {
     'source-text-blocks-smoke',
     'source-text-locks-smoke',
     'source-text-phone-smoke',
+    'source-text-steady-smoke',
     'drawing-smoke',
     'toolbar-smoke',
     'editor-layout-smoke',

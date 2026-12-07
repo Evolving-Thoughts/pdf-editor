@@ -17,6 +17,13 @@ export function largestVisiblePage(pages: readonly { index: number; box: Box }[]
   return best
 }
 
+/** The page another view takes over (T27.3): the one the reader sees most of, and where its top edge stands on screen;
+ * without a visible page the fallback, shown from its start. */
+export function handedPage(pages: readonly { index: number; box: Box }[], view: Box, fallback: number): { index: number; top: number | undefined } {
+  const index = largestVisiblePage(pages, view, -1)
+  return index < 0 ? { index: fallback, top: undefined } : { index, top: pages.find(page => page.index === index)!.box.top }
+}
+
 /** The middle of what is visible of a page, in page points with y upwards. */
 export function visibleCenter(page: Box, view: Box, zoom: number, pageHeight: number) {
   return {

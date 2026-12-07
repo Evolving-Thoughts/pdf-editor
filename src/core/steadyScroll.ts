@@ -24,13 +24,24 @@ export function changesOutsideContent<T>(targets: Iterable<T>, insideContent: (t
 
 /**
  * A view that takes over from another puts the page where the other showed it (T26.9): the scroll that moves the page's
- * top edge from `now` to `wanted` on screen, and the room `tail` the content needs below it so the scroller can go that far
- * (`max`: how far it can scroll now, negative when the content ends before the end of the view).
- * Above the start of the content the page cannot go: there it stays at the start.
+ * top edge from `now` to `wanted` on screen, and the room the content needs so the page can stand there: `tail` below it
+ * so the scroller can go that far (`max`: how far it can scroll now, negative when the content ends before the end of the
+ * view), `lead` above it where the page stood lower than the content starts (T27.3: in the document a page further up
+ * filled that place). `scroll.lead`: the room above the page now, part of `now` and `max`.
  */
-export function placePageTop(wanted: number, now: number, scroll: { top: number; max: number }): { top: number; tail: number } {
-  const top = Math.max(0, scroll.top + now - wanted)
-  return { top, tail: steadyTail(top, scroll.max) }
+export function placePageTop(wanted: number, now: number, scroll: { top: number; max: number; lead?: number }): { top: number; lead: number; tail: number } {
+  const had = scroll.lead ?? 0, start = now + scroll.top - had, lead = Math.max(0, wanted - start)
+  const top = Math.max(0, start - wanted)
+  return { top, lead, tail: steadyTail(top, scroll.max - had + lead) }
+}
+
+/**
+ * Following asks for a scroll above the start of the content (`top` < 0: the head above the view shrank). Where the page
+ * stands lower than the content starts (room above it, `lead`), the room grows instead, so the page stays (T27.3);
+ * without that room the page stands at the start and moves with it.
+ */
+export function followAboveStart(top: number, lead: number): { top: number; lead: number } {
+  return top < 0 && lead > 0 ? { top: 0, lead: lead - top } : { top: Math.max(0, top), lead }
 }
 
 /**

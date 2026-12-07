@@ -123,8 +123,9 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
     if (passive || !caret || !view || !svg.current) return
     // The page edge is as far as the view goes: text past it is out of bounds anyway (the fit says so).
     const r = svg.current.getBoundingClientRect(), at = Math.min(r.right, Math.max(r.left, r.left + (X(caret.x) / size.width) * r.width))
-    const x = at - view.getBoundingClientRect().left + view.scrollLeft
-    const next = caretScroll(view.scrollLeft, view.clientWidth, x, Math.min(48, view.clientWidth / 4))
+    const origin = view.getBoundingClientRect().left - view.scrollLeft, content = (pageX: number) => r.left + (X(pageX) / size.width) * r.width - origin
+    const x = at - origin, edge = Math.min(8, view.clientWidth / 16)
+    const next = caretScroll(view.scrollLeft, view.clientWidth, x, Math.min(48, view.clientWidth / 4), { left: content(frame.left) - edge, right: content(frame.right) + edge })
     if (Math.abs(next - view.scrollLeft) >= 1) view.scrollLeft = next
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, focus])

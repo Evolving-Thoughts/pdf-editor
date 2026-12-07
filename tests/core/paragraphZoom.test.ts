@@ -59,6 +59,25 @@ test('the caret is kept in view with some room around it; the view only moves wh
   expect(caretScroll(300, 390, 10, 40)).toBe(0)
 })
 
+test('a paragraph that fits the view stays whole in it while the caret moves (T27.3)', () => {
+  // The critique at 390 px: the paragraph from 69 to 433 px of the content (364 px), the view at scrollLeft 57.
+  const paragraph = { left: 69, right: 433 }
+  // The caret wraps to the start of the next line at 75 px: without the paragraph the view would go to 27 and cut 16 px of line ends.
+  expect(caretScroll(57, 390, 75, 48)).toBe(27)
+  expect(caretScroll(57, 390, 75, 48, paragraph)).toBe(43)
+  // At the end of a line the view goes no further than to the paragraph's left edge.
+  expect(caretScroll(0, 390, 420, 48, paragraph)).toBe(69)
+  // Where it stands already whole, nothing moves.
+  expect(caretScroll(50, 390, 300, 48, paragraph)).toBe(50)
+})
+
+test('a paragraph wider than the view is followed with the caret, but never past its edges', () => {
+  const heading = { left: 40, right: 900 }
+  expect(caretScroll(300, 390, 880, 48, heading)).toBe(510)
+  expect(caretScroll(300, 390, 60, 48, heading)).toBe(40)
+  expect(caretScroll(300, 390, 500, 48, heading)).toBe(300)
+})
+
 test('opening a paragraph remembers where the view stood sideways; leaving gives it back once', () => {
   const held = holdSide(SIDE_FREE, 0)
   expect(held).toEqual({ kind: 'held', left: 0 })

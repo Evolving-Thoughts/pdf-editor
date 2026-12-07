@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { largestVisiblePage, polygonCenter, scrollToPoint, visibleArea, visibleCenter, type Box } from '../../src/core/pageViewport'
+import { handedPage, largestVisiblePage, polygonCenter, scrollToPoint, visibleArea, visibleCenter, type Box } from '../../src/core/pageViewport'
 
 const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, right: left + width, bottom: top + height })
 const view = box(0, 0, 100, 100)
@@ -13,6 +13,21 @@ test('the largest visible page wins, and without one the fallback stands', () =>
   const pages = [{ index: 0, box: box(0, -90, 100, 100) }, { index: 1, box: box(0, 10, 100, 100) }]
   expect(largestVisiblePage(pages, view, 7)).toBe(1)
   expect(largestVisiblePage([{ index: 0, box: box(0, 500, 10, 10) }], view, 7)).toBe(7)
+})
+
+test('Text ändern takes over the page the reader sees most of, with the place of its top edge (T27.3)', () => {
+  // The critique at 390 px, scrolled 250 px: the end of page 1 and the start of page 2 in a view from 56 to 740 px.
+  const scroller = box(0, 56, 390, 684)
+  const middle = [{ index: 0, box: box(12, -170, 366, 522) }, { index: 1, box: box(12, 368, 366, 522) }, { index: 2, box: box(12, 906, 366, 522) }]
+  expect(handedPage(middle, scroller, 0)).toEqual({ index: 1, top: 368 })
+  // More of page 1 in the view: page 1, its top above the view.
+  const higher = [{ index: 0, box: box(12, -20, 366, 522) }, { index: 1, box: box(12, 518, 366, 522) }]
+  expect(handedPage(higher, scroller, 1)).toEqual({ index: 0, top: -20 })
+})
+
+test('without a visible page the remembered page is taken over from its start', () => {
+  expect(handedPage([{ index: 0, box: box(0, 900, 100, 100) }], view, 3)).toEqual({ index: 3, top: undefined })
+  expect(handedPage([], view, 0)).toEqual({ index: 0, top: undefined })
 })
 
 test('the center of the visible part is given in page points, y upwards', () => {

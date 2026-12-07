@@ -2025,6 +2025,17 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
   .source-head[data-more] .source-intro > .source-lead { display:block; margin:2px 0 4px; }
   .source-font { display:none; }
 }
+/* A wide head (T27.3): one row, so the head covers no more of the page start than it must. The paragraph's state takes the
+   place of the instruction, in the same row. */
+@container source-mode (min-width:780px) {
+  .source-head { grid-template-columns:auto minmax(0,1fr) auto auto; grid-template-areas:"title now toggle actions" "more more more more" "fragment fragment fragment fragment"; align-items:center; padding:6px 16px 6px 20px; }
+  .source-intro { display:contents; }
+  .source-intro > h2 { grid-area:title; }
+  .source-intro > .source-lead { grid-area:now; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .source-head:has(.source-now p:not(:empty)) .source-intro > .source-lead { visibility:hidden; }
+  .source-more-toggle { margin-left:0; }
+  .source-actions { flex-wrap:nowrap; }
+}
 .source-fragment-edit { grid-area:fragment; max-width:640px; padding-top:6px; }
 .source-fragment-edit label { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline; font-size:var(--text-label); font-weight:600; }
 .source-fragment-edit label small { font-weight:400; color:var(--mut); font-size:var(--text-xs); }
@@ -2036,6 +2047,8 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
    scroller from getting smaller when a bar or the head above it grows. The negative margin takes back the gap before it. */
 .pages::after, .source-scroller::after { content:""; flex:none; height:var(--steady-tail, 0px); margin-top:-16px; }
 .source-scroller::after { margin-top:-12px; }
+/* Room above the page where the document showed it lower than this view starts its page (T27.3). */
+.source-scroller::before { content:""; flex:none; height:var(--steady-lead, 0px); margin-bottom:-12px; }
 .source-scroller > .source-page-stage { align-self:safe center; }
 .source-alerts { align-self:stretch; display:flex; flex-direction:column; gap:8px; max-width:720px; margin:0 auto; }
 .source-alert { margin:0; padding:10px 12px; border:1px solid var(--warn); border-radius:var(--radius-sm); background:var(--warn-wash); color:var(--ink); font-size:var(--text-sm); line-height:1.45; }

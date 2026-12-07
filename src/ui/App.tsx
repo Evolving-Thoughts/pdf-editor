@@ -89,7 +89,7 @@ import { VirtualPage } from './VirtualPage'
 import { EditorViews } from '../core/editorViews'
 import { placePageTop } from '../core/steadyScroll'
 import { saveBeforeLeaving, UnsavedDraftError } from '../core/persistence/draftSaver'
-import { largestVisiblePage, polygonCenter, scrollToPoint, visibleArea, visibleCenter } from '../core/pageViewport'
+import { handedPage, polygonCenter, scrollToPoint, visibleArea, visibleCenter } from '../core/pageViewport'
 import { arrowStep, nudgeCommand } from '../core/overlayGesture'
 import { PagesManager } from './PagesManager'
 import { pageSize, type DocumentPage } from '../core/pages'
@@ -304,13 +304,15 @@ export default function App() {
   // „Text ändern“ shows its page in its own scroller with the same padding, so „Breite“ fits it alike.
   const scrollerBox = useCallback(() => workspaceRef.current?.querySelector<HTMLElement>('.pages, .source-scroller') ?? null, [])
   const pageElement = useCallback((index: number) => scrollerBox()?.querySelector<HTMLElement>(`.page[data-page-index="${index}"]`) ?? null, [scrollerBox])
-  const visiblePageIndex = useCallback(() => {
+  /** The page the reader sees most of and where its top edge stands on screen (T27.3). */
+  const pageInView = useCallback(() => {
     const scroller = scrollerBox()
-    if (!scroller) return views.viewedPage
+    if (!scroller) return { index: views.viewedPage, top: undefined }
     const pages = Array.from(scroller.querySelectorAll<HTMLElement>('.page[data-page-index]'), page =>
       ({ index: Number(page.dataset.pageIndex), box: page.getBoundingClientRect() }))
-    return largestVisiblePage(pages, scroller.getBoundingClientRect(), views.viewedPage)
+    return handedPage(pages, scroller.getBoundingClientRect(), views.viewedPage)
   }, [scrollerBox, views])
+  const visiblePageIndex = useCallback(() => pageInView().index, [pageInView])
   const takeSnapshot = useCallback(() => session.snapshot(), [session])
   const onViewedPage = useCallback((index: number) => { views.rememberPage(index) }, [views])
   const onSourcePage = useCallback((index: number) => { views.rememberPage(index); setSourcePage(index) }, [views])
@@ -715,9 +717,9 @@ export default function App() {
       setRecentTool(command)
       saveRecentTool(browserStorage(), command)
     }
-    const page = visiblePageIndex()
+    const seen = pageInView(), page = seen.index
     const otherView = sourceTextOpen || tableOpen
-    if (command === 'sourceText') { setSourceByKey(via === 'key'); views.toggleSourceText(page, pageElement(page)?.getBoundingClientRect().top); selectSingle(null); setTool('select'); setPicker(null); return null }
+    if (command === 'sourceText') { setSourceByKey(via === 'key'); views.toggleSourceText(page, seen.top); selectSingle(null); setTool('select'); setPicker(null); return null }
     if (command === 'table') {
       if (tableOpen) views.closeMain()
       else { views.openTable(page); selectSingle(null); setTool('select') }
@@ -744,7 +746,7 @@ export default function App() {
     setTool(next)
     setPicker(picks && via === 'pointer' ? command : null)
     return { from: tool, to: next }
-  }, [selectSingle, busy, commandDisabled, cropActive, foilOpen, leaveSource, lifted, pageBusy, pageElement, pageManagerOpen, pdf, phoneLayout, signFlow, signatureMemory, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
+  }, [selectSingle, busy, commandDisabled, cropActive, foilOpen, leaveSource, lifted, pageBusy, pageInView, pageManagerOpen, pdf, phoneLayout, signFlow, signatureMemory, sourceTextOpen, stamp, tableOpen, tool, views])
 
   const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
     if (!stamp) return null

@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { changesOutsideContent, followContent, scrollBefore, steadyTail, UNMEASURED, type ContentOrigin } from '../core/steadyScroll'
+import { changesOutsideContent, followAboveStart, followContent, scrollBefore, steadyTail, UNMEASURED, type ContentOrigin } from '../core/steadyScroll'
 
 const originOf = (scroller: HTMLElement) => scroller.getBoundingClientRect().top + parseFloat(getComputedStyle(scroller).paddingTop)
 
@@ -10,6 +10,14 @@ export function setSteadyTail(scroller: HTMLElement, tail: number) {
   if (Math.abs(tail - tailOf(scroller)) < 0.5) return
   if (tail > 0) scroller.style.setProperty(TAIL, `${tail}px`)
   else scroller.style.removeProperty(TAIL)
+}
+/** Room above the content (the scroller's `::before`), where a page handed over stood lower than the content starts (T27.3). */
+const LEAD = '--steady-lead'
+export const leadOf = (scroller: HTMLElement) => parseFloat(scroller.style.getPropertyValue(LEAD)) || 0
+export function setSteadyLead(scroller: HTMLElement, lead: number) {
+  if (Math.abs(lead - leadOf(scroller)) < 0.5) return
+  if (lead > 0) scroller.style.setProperty(LEAD, `${lead}px`)
+  else scroller.style.removeProperty(LEAD)
 }
 /** Per steady scroller: where its content started when last followed, and the scroll it last had on purpose (by the reader,
  * by following, or set through `scrollSteadily`). */
@@ -48,7 +56,9 @@ export function useSteadyContent() {
       const was = now(), next = followContent(was.origin, originOf(scroller))
       let top = scroller.scrollTop
       if (next.scrollBy) {
-        top = Math.max(0, scrollBefore(top, was.known, scroller.scrollHeight - scroller.clientHeight) + next.scrollBy)
+        const above = followAboveStart(scrollBefore(top, was.known, scroller.scrollHeight - scroller.clientHeight) + next.scrollBy, leadOf(scroller))
+        setSteadyLead(scroller, above.lead)
+        top = above.top
         if (top > scroller.scrollHeight - scroller.clientHeight) setSteadyTail(scroller, steadyTail(top, contentMax(scroller)))
         scroller.scrollTop = top
       }

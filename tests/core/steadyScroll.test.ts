@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { changesOutsideContent, followContent, placePageTop, scrollBefore, steadyTail, UNMEASURED } from '../../src/core/steadyScroll'
+import { changesOutsideContent, followContent, followAboveStart, placePageTop, scrollBefore, steadyTail, UNMEASURED } from '../../src/core/steadyScroll'
 
 test('the first measurement only remembers where the content starts', () => {
   expect(followContent(UNMEASURED, 130)).toEqual({ origin: { kind: 'measured', top: 130 }, scrollBy: 0 })
@@ -31,24 +31,44 @@ test('only changes outside the scrolled content can move where it starts', () =>
 
 test('a view that takes over puts the page where it stood: the scroll moves it from its own place to the one handed over', () => {
   // Text ändern: its head pushes the page to 171 px, in the document it stood at 80 px.
-  expect(placePageTop(80, 171, { top: 0, max: 600 })).toEqual({ top: 91, tail: 0 })
+  expect(placePageTop(80, 171, { top: 0, max: 600 })).toEqual({ top: 91, lead: 0, tail: 0 })
   // Back in the document, which is scrolled already.
-  expect(placePageTop(-80, 40, { top: 200, max: 3000 })).toEqual({ top: 320, tail: 0 })
+  expect(placePageTop(-80, 40, { top: 200, max: 3000 })).toEqual({ top: 320, lead: 0, tail: 0 })
 })
 
 test('without room to scroll that far, the content gets the missing room below it', () => {
   // A small page on a phone: the scroller can go 30 px, the page needs 197 px.
-  expect(placePageTop(-32, 165, { top: 0, max: 30 })).toEqual({ top: 197, tail: 167 })
+  expect(placePageTop(-32, 165, { top: 0, max: 30 })).toEqual({ top: 197, lead: 0, tail: 167 })
 })
 
-test('above the start of the content the page cannot go: it stays at the start, no room is added', () => {
-  expect(placePageTop(171, 80, { top: 0, max: 900 })).toEqual({ top: 0, tail: 0 })
-  expect(placePageTop(171, 80, { top: 40, max: 900 })).toEqual({ top: 0, tail: 0 })
+test('a page handed over lower than the start of the content gets the missing room above it, so it does not jump up (T27.3)', () => {
+  // The critique at 390 px: in the document the second page began at 368 px, Text ändern starts its page at 117 px.
+  expect(placePageTop(368, 117, { top: 0, max: 160 })).toEqual({ top: 0, lead: 251, tail: 0 })
+  // Measured while the view was scrolled: the start of the content is where the page stands at scroll 0.
+  expect(placePageTop(171, 80, { top: 40, max: 900 })).toEqual({ top: 0, lead: 51, tail: 0 })
+  // Exactly at the start: no room.
+  expect(placePageTop(117, 117, { top: 0, max: 900 })).toEqual({ top: 0, lead: 0, tail: 0 })
+})
+
+test('room above that is there already counts as part of the start: placing again keeps what is needed', () => {
+  // 251 px above the page already, the page at 368 px: placed at 300 px, 68 px less room above.
+  expect(placePageTop(300, 368, { top: 0, max: 411, lead: 251 })).toEqual({ top: 0, lead: 183, tail: 0 })
+  // Placed higher than the start: the room above goes, the scroll does the rest.
+  expect(placePageTop(-100, 368, { top: 0, max: 411, lead: 251 })).toEqual({ top: 217, lead: 0, tail: 57 })
+})
+
+test('following a head that shrinks above a page with room above it: the room grows by what the scroll cannot do (T27.3)', () => {
+  // „Absätze werden erkannt …“ leaves the phone's head: 25 px less head, the view stands at 0 with 251 px above the page.
+  expect(followAboveStart(-25, 251)).toEqual({ top: 0, lead: 276 })
+  // Without room above, the page stands at the start of the content and moves with it, as before.
+  expect(followAboveStart(-25, 0)).toEqual({ top: 0, lead: 0 })
+  // The scroll can do it: nothing changes above.
+  expect(followAboveStart(40, 251)).toEqual({ top: 40, lead: 251 })
 })
 
 test('a page shorter than the view needs the room up to the end of the view as well', () => {
   // The content ends 30 px above the end of the view.
-  expect(placePageTop(128, 165, { top: 0, max: -30 })).toEqual({ top: 37, tail: 67 })
+  expect(placePageTop(128, 165, { top: 0, max: -30 })).toEqual({ top: 37, lead: 0, tail: 67 })
 })
 
 test('a view that grows past the end of the content has had its scroll cut back: following starts from where the reader had it', () => {

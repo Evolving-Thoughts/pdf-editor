@@ -52,11 +52,13 @@ export const holdSide = (state: SideScroll, left: number): SideScroll => (state.
 /** The paragraph closed: the place to go back to (null when nothing was held). */
 export const releaseSide = (state: SideScroll): { state: SideScroll; left: number | null } => ({ state: SIDE_FREE, left: state.kind === 'held' ? state.left : null })
 
-/** The scrollLeft of a view `width` pixels wide that keeps a caret at `x` (content pixels) in sight with `room` around it. */
-export function caretScroll(left: number, width: number, x: number, room: number): number {
-  if (x < left + room) return Math.max(0, x - room)
-  if (x > left + width - room) return x - width + room
-  return left
+/** The scrollLeft of a view `width` pixels wide that keeps a caret at `x` (content pixels) in sight with `room` around it.
+ * `paragraph` (content pixels): a paragraph that fits the view stays whole in it, a wider one is not scrolled past its edges (T27.3). */
+export function caretScroll(left: number, width: number, x: number, room: number, paragraph?: { left: number; right: number }): number {
+  const next = x < left + room ? Math.max(0, x - room) : x > left + width - room ? x - width + room : left
+  if (!paragraph) return next
+  const low = Math.min(paragraph.left, paragraph.right - width), high = Math.max(paragraph.left, paragraph.right - width)
+  return Math.max(0, Math.min(high, Math.max(low, next)))
 }
 
 /**

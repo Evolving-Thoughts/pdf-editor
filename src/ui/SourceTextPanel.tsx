@@ -3,7 +3,7 @@ import type { CSSProperties, MutableRefObject, ReactNode } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { replaceOverlays } from '../core/commands'
 import { placePageTop } from '../core/steadyScroll'
-import { contentMax, scrollSteadily, setSteadyTail, useSteadyContent } from './useSteadyContent'
+import { contentMax, leadOf, scrollSteadily, setSteadyLead, setSteadyTail, useSteadyContent } from './useSteadyContent'
 import { NO_NOTICE, noticeOnOpen, noticeText, said, type HeadNotice } from './headNotice'
 import { draftFoilItem } from '../core/foil'
 import type { FoilItem } from '../core/foil'
@@ -872,11 +872,13 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
     entryTop.current = undefined
     if (pageTurned.current && view) {
       pageTurned.current = false
+      setSteadyLead(view, 0)
       setSteadyTail(view, 0)
       scrollSteadily(view, 0)
     }
     if (entry !== undefined && view) {
-      const place = placePageTop(entry, element.getBoundingClientRect().top, { top: view.scrollTop, max: contentMax(view) })
+      const place = placePageTop(entry, element.getBoundingClientRect().top, { top: view.scrollTop, max: contentMax(view), lead: leadOf(view) })
+      setSteadyLead(view, place.lead)
       setSteadyTail(view, place.tail)
       scrollSteadily(view, place.top)
     }
@@ -1018,7 +1020,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
     <header className="source-head" data-more={moreOpen || undefined} data-waiting={waiting || undefined} data-fit={fit && fit.tone === 'bad' && !besideShown ? 'bad' : undefined}>
       <div className="source-intro">
         <h2 id="source-title">Text ändern</h2>
-        <p className="source-lead">Einen umrahmten Absatz anklicken und auf der Seite tippen. Beim Verlassen prüft die App, ob er in die PDF passt.</p>
+        <p className="source-lead">Einen umrahmten Absatz anklicken und auf der Seite tippen.</p>
       </div>
       {/* Phones have no page rail: the same page switch sits in the head. */}
       {pages.length > 1 && <nav className="source-page-switch" aria-label="Seite wechseln">
@@ -1035,7 +1037,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
       </div>
       {moreOpen && <ul id="source-more" className="source-more">
         <li>Umrahmte Absätze lassen sich direkt ändern. Gestrichelt umrandete Stellen nur einzeln: Dafür erscheint hier oben ein Eingabefeld. Blasse Stellen kann die App nicht sicher ändern, ein Klick nennt den Grund.</li>
-        <li>Passt ein Text nicht, bieten sich Auswege an: etwas enger setzen, die Absätze darunter nachrücken oder ein Textfeld darüberlegen. Was nicht passt, bleibt offen und kommt nicht in den Export.</li>
+        <li>Beim Verlassen eines Absatzes prüft die App, ob er in die PDF passt. Passt ein Text nicht, bieten sich Auswege an: etwas enger setzen, die Absätze darunter nachrücken oder ein Textfeld darüberlegen. Was nicht passt, bleibt offen und kommt nicht in den Export.</li>
         <li>Kürzerer Text lässt unter dem Absatz Platz frei. Die Platzanzeige schätzt mit den Schriften der PDF; verbindlich ist die Prüfung in einer Kopie der PDF.</li>
         <li>Tastatur: Tab und Enter öffnen einen Absatz, Pfeile und Pos1/Ende bewegen den Cursor. Esc verlässt den Absatz und prüft ihn, ein zweites Esc beendet „Text ändern“. Strg+Z nimmt Eingaben zurück.</li>
         <li className="source-more-help"><HelpLink topic="text-aendern" /></li>
