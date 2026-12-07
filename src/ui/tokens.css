@@ -13,6 +13,8 @@
   --line-strong: #b9c8ca;
   /* Track of a switch that is off: 3.2:1 or more on paper, surface and canvas (WCAG 1.4.11). */
   --switch-off: #76898e;
+  /* Edge of inputs, text areas and selects: 3:1 or more on paper, surface and canvas (WCAG 1.4.11, T27.5). */
+  --field-edge: #798c91;
 
   /* Ink */
   --ink: #13252b;
@@ -161,6 +163,7 @@
     --line2: #22373d;
     --line-strong: #456169;
     --switch-off: #668289;
+    --field-edge: #627e85;
     --ink: #e4eff0;
     --ink2: #b8cacd;
     /* Quiet text keeps 5:1 even on --wash (selected panel entry, switched-on cards), T25.6 */

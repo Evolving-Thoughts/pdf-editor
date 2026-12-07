@@ -103,7 +103,7 @@ code {
 :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), select, textarea) {
   color: var(--ink);
   background: var(--paper);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--field-edge);
   border-radius: var(--radius-sm);
 }
 

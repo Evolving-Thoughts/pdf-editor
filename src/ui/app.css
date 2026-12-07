@@ -1243,6 +1243,7 @@
   color: var(--text-h);
   cursor: pointer;
 }
+.minibar :is(select, input) { border-color: var(--field-edge); }
 
 .minibar .style-toggle {
   min-width: 26px;
@@ -1448,7 +1449,7 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
   font: inherit;
   color: var(--text-h);
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-edge);
   border-radius: var(--radius-sm);
 }
 .image-options button {
@@ -1521,7 +1522,7 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .shape-row { display:flex; align-items:center; gap:4px; }
 .no-color { background:linear-gradient(135deg,transparent 47%,var(--text) 48%,var(--text) 52%,transparent 53%); }
 .shape-angle-input { position:relative; min-width:0; flex:1; }
-.shape-angle-input input { width:100%; box-sizing:border-box; min-height:44px; font:inherit; padding:8px 20px 8px 8px; color:var(--text-h); background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm); }
+.shape-angle-input input { width:100%; box-sizing:border-box; min-height:44px; font:inherit; padding:8px 20px 8px 8px; color:var(--text-h); background:var(--bg); border:1px solid var(--field-edge); border-radius:var(--radius-sm); }
 .shape-angle-input span { position:absolute; right:8px; top:12px; }
 .shape-hit { pointer-events:stroke; }
 .page.drawing-tool .shape-hit, .page.text-tool .shape-hit, .page.symbol-tool .shape-hit { pointer-events:none; }
@@ -1574,7 +1575,7 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .page-crop-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .page-crop-controls p,.page-crop-controls small,.page-manager-message { font-size: var(--text-sm); }
 .page-manager label,.page-insert-dialog label { display: block; font-size: var(--text-label); }
-.page-manager input,.page-insert-dialog input,.page-insert-dialog select,.page-insert-dialog textarea { display: block; width: 100%; font: inherit; min-height: 44px; color: var(--text-h); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px; box-sizing: border-box; }
+.page-manager input,.page-insert-dialog input,.page-insert-dialog select,.page-insert-dialog textarea { display: block; width: 100%; font: inherit; min-height: 44px; color: var(--text-h); background: var(--bg); border: 1px solid var(--field-edge); border-radius: var(--radius-sm); padding: 8px; box-sizing: border-box; }
 .page-insert-dialog { width: min(500px,calc(100vw - 32px)); max-height: 90svh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-xl); padding: 18px; background: var(--bg); color: var(--text); }
 .page-insert-dialog::backdrop { background: var(--scrim); }
 .page-insert-dialog label { margin-top: 12px; }
@@ -1644,6 +1645,7 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .redaction-swatch{flex:none;width:22px;height:14px;border:1.5px dashed var(--acc-btn);border-radius:2px;background-color:var(--paper);background-image:var(--redact-pending)}
 .redaction-bar label{display:flex;align-items:center;gap:6px;font-size:var(--text-sm);color:var(--ink2)}
 .redaction-bar button,.redaction-bar select,.redaction-confirm button{font:inherit;font-size:var(--text-label);min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);color:var(--ink)}
+.redaction-bar select { border-color: var(--field-edge); }
 .redaction-bar button:disabled{opacity:.5}.redaction-primary{background:var(--ink)!important;color:var(--paper)!important;border-color:var(--ink)!important;font-weight:600!important}
 .redaction-confirm{box-sizing:border-box;width:min(540px,calc(100vw - 24px));max-height:85svh;overflow:auto;padding:24px 26px 20px;background:var(--paper);color:var(--ink2);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow-dialog);text-align:left}
 .redaction-confirm::backdrop{background:var(--scrim)}
@@ -1863,7 +1865,7 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .table-grid-wrap { overflow: auto; max-height: 56svh; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .table-grid { border-collapse: collapse; font-size: var(--text-sm); }
 .table-grid th { position: sticky; top: 0; background: var(--code-bg); z-index: 1; padding: 4px; border-bottom: 1px solid var(--border); }
-.table-grid td { padding: 0; border: 1px solid var(--border); }
+.table-grid td { padding: 0; border: 1px solid var(--field-edge); }
 .table-grid input { width: 110px; box-sizing: border-box; border: 0; padding: 4px 6px; font: inherit; background: var(--bg); color: var(--text-h); }
 .table-cell-number input { text-align: right; }
 .table-cell-note input { background: var(--warn-wash); color: var(--ink); }
@@ -1922,7 +1924,7 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .password-actions { display: flex; gap: 8px; margin-top: 16px; }
 .password-actions button { flex: 1; min-height: 44px; font: inherit; }
 .search-window input, .password-dialog input {
-  color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  color: var(--text); background: var(--bg); border: 1px solid var(--field-edge); border-radius: var(--radius-sm);
 }
 .search-controls button, .search-more-toggle, .password-actions button {
   color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;
@@ -1937,7 +1939,7 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .export-dialog .export-toggle input { flex: 0 0 18px; width: 18px; height: 18px; padding: 0; margin: 2px 0 0; accent-color: var(--accent); }
 .export-toggle strong, .export-toggle small { display: block; }
 .export-toggle small { font-size: var(--text-xs); margin-top: 4px; }
-.export-dialog .export-quality select { display: block; width: 100%; min-height: 44px; padding: 8px; margin: 6px 0; font: inherit; color: var(--text-h); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.export-dialog .export-quality select { display: block; width: 100%; min-height: 44px; padding: 8px; margin: 6px 0; font: inherit; color: var(--text-h); background: var(--bg); border: 1px solid var(--field-edge); border-radius: var(--radius-sm); }
 .export-quality small, .export-dialog .export-detail { font-size: var(--text-xs); line-height: 1.5; }
 .export-protection { border-top: 1px solid var(--border); margin-top: 16px; }
 .export-protection label:not(.export-toggle) { margin-top: 10px; }
@@ -2049,7 +2051,7 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .source-fragment-edit { grid-area:fragment; max-width:640px; padding-top:6px; }
 .source-fragment-edit label { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline; font-size:var(--text-label); font-weight:600; }
 .source-fragment-edit label small { font-weight:400; color:var(--mut); font-size:var(--text-xs); }
-.source-fragment-edit textarea { display:block; width:100%; min-height:64px; margin-top:6px; padding:8px 10px; border:1px solid var(--line-strong); border-radius:var(--radius-sm); font:inherit; font-size:var(--text-label); background:var(--paper); color:var(--ink); resize:vertical; }
+.source-fragment-edit textarea { display:block; width:100%; min-height:64px; margin-top:6px; padding:8px 10px; border:1px solid var(--field-edge); border-radius:var(--radius-sm); font:inherit; font-size:var(--text-label); background:var(--paper); color:var(--ink); resize:vertical; }
 .source-hint { margin:4px 0 0; font-size:var(--text-xs); color:var(--mut); }
 /* Same padding as .pages, so „Breite“ fits the page exactly as in the editor. */
 .source-scroller { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; gap:12px; padding:16px; overflow:auto; color:var(--ink); }
@@ -2838,7 +2840,7 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .help-close:hover { background: var(--line2); }
 .help-search { position: relative; margin: 4px 18px 0; }
 .help-search .icon { position: absolute; left: 12px; top: 50%; translate: 0 -50%; color: var(--mut); pointer-events: none; }
-.help-search input { display: block; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px 0 38px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--text-base); }
+.help-search input { display: block; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px 0 38px; border: 1px solid var(--field-edge); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--text-base); }
 .help-search input::placeholder { color: var(--mut); }
 .help-search input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--acc); }
 .help-found { margin: 0; padding: 0 18px; color: var(--ink2); font-size: var(--text-sm); }

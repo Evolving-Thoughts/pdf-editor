@@ -49,6 +49,8 @@ const pairs: [fg: string, bg: string, min: number][] = [
   ['mut', 'paper', 3],
   // The track of a switch that is off, wherever switches stand, and the white knob on it (T26.13).
   ['switch-off', 'paper', 3], ['switch-off', 'surf', 3], ['switch-off', 'canvas', 3], ['switch-off', 'paper-sheet', 3],
+  // The edge of every input, text area and select, on its own paper and on the surfaces around it (T27.5).
+  ['field-edge', 'paper', 3], ['field-edge', 'surf', 3], ['field-edge', 'canvas', 3],
 ]
 
 // Small quiet text on --wash (selected foil entry, switched-on shortcut card) with room above the line: the critique

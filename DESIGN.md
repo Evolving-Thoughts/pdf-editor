@@ -10,6 +10,7 @@ colors:
   line-soft: "#e6eded"
   line-strong: "#b9c8ca"
   switch-off: "#76898e"
+  field-edge: "#798c91"
   ink: "#13252b"
   ink-soft: "#3d5157"
   muted: "#55686d"
@@ -185,7 +186,7 @@ Kühle, leicht grünstichige Neutraltöne mit einem einzigen Akzent (Folien-Tür
 - **Arbeitsfläche** (`--canvas` #ecf1f1): Hintergrund der App und hinter den Seiten.
 - **Fläche** (`--surf` #f5f8f8): Code, leise Kästen (Export-Zusammenfassung), Hover in Listen.
 - **Papier** (`--paper` #fff): Panels, Menüs, Dialoge, Tab-Leiste. Die PDF-Seite selbst ist immer #fff.
-- **Linien** (`--line` #d3dddf, leise `--line2` #e6eded, kräftig `--line-strong` #b9c8ca für Feldränder und Hover).
+- **Linien** (`--line` #d3dddf, leise `--line2` #e6eded, kräftig `--line-strong` #b9c8ca für Hover; Feldränder haben ihr eigenes Token `--field-edge`, siehe „Felder und Auswahl“).
 - **Tinte** (`--ink` #13252b Text und Überschriften, `--ink2` #3d5157 Fließtext und Icons, `--mut` #55686d Nebeninfo). Leiser Text steht auch auf `--wash` (gewählter Folien-Eintrag, eingeschaltete Karte im Kürzel-Dialog `#shortcuts-toggle-note`); dort hält `--mut` mit Luft mindestens 5:1 (Kontrast-Test, dunkel `--mut` #9fb4b8 statt #8fa6aa, vorher 4,64:1, T25.6).
 
 ### Auf der Seite
@@ -206,7 +207,7 @@ Die Blätter der Startseiten-Schritte (`.steps-drawing`) und das Siegel im Ferti
 Ältere Namen bleiben als Aliase, damit bestehende Regeln der Palette folgen, und sind keine eigenen Farben: `--text` = `--ink2`, `--text-h` = `--ink`, `--bg` = `--paper`, `--border` = `--line`, `--code-bg` = `--surf`, `--accent` = `--acc`, `--accent-bg` = `--wash`, `--accent-border` = `--edge`, `--shadow` = `--shadow-pop`, `--sans` / `--heading` = `--font-ui`, `--mono` = `--font-mono`. Neue Regeln nehmen die Hauptnamen.
 
 ### Dunkles Schema
-Folgt `prefers-color-scheme: dark` und überschreibt nur Tokens: `--ground` #0b171a, `--canvas` #0e1c20, `--surf` #15262b, `--paper` #1a2c31, `--line` #2c434a, `--line2` #22373d, `--line-strong` #456169, `--ink` #e4eff0, `--ink2` #b8cacd, `--mut` #9fb4b8, `--shell` #17414a (`--shell2` #1f4d56, `--shell3` #0d2a30), `--acc` #2bb3b5, `--acc-ink` #79d4d5, `--acc-btn` #0b6f71 (Hover `--acc-btn-hover` #0d7c7e), `--wash` #133d40, `--select` #1c5859, `--select-strong` #2b8486, `--red` #fb7c73, `--warn` #f0b44c, `--warn-wash` #3a2c0c, dazu dunklere Schatten und `--scrim`. Maßgeblich ist `src/ui/tokens.css`. Alle Text-/Flächenpaare sind in `tests/ui/contrast.test.ts` für beide Schemata geprüft (4,5:1 Text, 3:1 UI).
+Folgt `prefers-color-scheme: dark` und überschreibt nur Tokens: `--ground` #0b171a, `--canvas` #0e1c20, `--surf` #15262b, `--paper` #1a2c31, `--line` #2c434a, `--line2` #22373d, `--line-strong` #456169, `--field-edge` #627e85, `--ink` #e4eff0, `--ink2` #b8cacd, `--mut` #9fb4b8, `--shell` #17414a (`--shell2` #1f4d56, `--shell3` #0d2a30), `--acc` #2bb3b5, `--acc-ink` #79d4d5, `--acc-btn` #0b6f71 (Hover `--acc-btn-hover` #0d7c7e), `--wash` #133d40, `--select` #1c5859, `--select-strong` #2b8486, `--red` #fb7c73, `--warn` #f0b44c, `--warn-wash` #3a2c0c, dazu dunklere Schatten und `--scrim`. Maßgeblich ist `src/ui/tokens.css`. Alle Text-/Flächenpaare sind in `tests/ui/contrast.test.ts` für beide Schemata geprüft (4,5:1 Text, 3:1 UI).
 
 ### Named Rules
 **The One Foil Rule.** Türkis heißt „liegt auf der Folie oder ist gerade aktiv“. Pro Bildschirm gibt es genau eine gefüllte Türkis-Fläche als Hauptaktion; alles andere Türkis ist Kante, Hauch oder Text.
@@ -295,7 +296,7 @@ Weich, aber nicht verspielt: `--radius-xs` 4 px (kbd, kleine Marken), `--radius-
 - **Fokus:** 2-px-Ring `--focus` mit 2 px Abstand (auf der Leiste `--focus-on-shell`).
 
 ### Felder und Auswahl
-- `--paper`, 1-px-`--line-strong`, Radius 6 px, `accent-color: --acc-btn` für Radio/Checkbox, Caret `--acc`. Ausnahme Unterschrift (Tinte, Linie): eigene Radios, 18 px, Ring 2 px `--mut` (≥ 3:1 auf `--paper` in beiden Schemata), gewählt Ring und 8-px-Punkt `--acc` – der native Ring verschwand im dunklen Dialog fast (T25.6); bei `forced-colors` wieder nativ.
+- `--paper`, 1-px-`--field-edge` (hell #798c91, dunkel #627e85: mindestens 3:1 zu `--paper`, `--surf` und `--canvas` in beiden Schemata, WCAG 1.4.11; vorher `--line` mit 1,38:1 bzw. `--line-strong` mit 1,72:1, T27.5) für jede Eingabe, jedes Textfeld und jede Auswahl der App – auch Auswahlfelder in Leisten (`.minibar`, `.redaction-bar`), Hilfe-Suche, Kommentar, Dateiname und die Zellen der Tabellenprüfung. Text auf der Seite (Textfelder der Folie, Formularfelder der PDF) gehört zum Dokument und hat eigene Kanten. Geprüft in `tests/ui/contrast.test.ts` und gemessen in `field-edge-smoke`. Radius 6 px, `accent-color: --acc-btn` für Radio/Checkbox, Caret `--acc`. Ausnahme Unterschrift (Tinte, Linie): eigene Radios, 18 px, Ring 2 px `--mut` (≥ 3:1 auf `--paper` in beiden Schemata), gewählt Ring und 8-px-Punkt `--acc` – der native Ring verschwand im dunklen Dialog fast (T25.6); bei `forced-colors` wieder nativ.
 - **Export-Optionen:** Karten mit 1-px-Linie, gewählt mit `--wash`-Fläche und Türkis-Kante. Der Export-Dialog zeigt höchstens drei Entscheidungen offen; Dateigröße, Bildqualität und Passwort stehen unter „Weitere Einstellungen“ (zugeklappt, darunter die jetzige Wahl in einer Zeile, z. B. „Nicht optimiert · ohne Passwort“, T26.13).
 - **Schalter:** 36×22-Pille, aus `--switch-off` (hell #76898e, dunkel #668289: mindestens 3:1 zu Papier, Fläche und Grund in beiden Schemata, WCAG 1.4.11; vorher `--line-strong` mit 1,6:1, T26.13), an `--acc-btn`.
 

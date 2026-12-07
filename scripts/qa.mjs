@@ -120,6 +120,7 @@ try {
     'phone-chrome-smoke',
     'tooltip-smoke',
     'help-smoke',
+    'field-edge-smoke',
     'bars-layout-smoke',
     'signature-smoke',
     'images-smoke',
