@@ -984,9 +984,12 @@ export default function App() {
 
   // A fitted page is fitted again when its room changes (window, panel, rail), in „Text ändern“ too; a zoom set by hand stays (T23.6).
   const refit = useRef(() => {})
+  const sourceRefit = useRef<((pageFit: (before: number) => number) => boolean) | null>(null)
   useLayoutEffect(() => {
     refit.current = () => {
       if (pageManagerOpen || tableOpen) return
+      // A paragraph zoomed in „Text ändern“ stays zoomed, fitted to the new width (T26.14).
+      if (sourceTextOpen && sourceRefit.current?.(before => zoomAfterResize(zoomFit.current, before, widthZoom()))) return
       const next = zoomAfterResize(zoomFit.current, zoom, widthZoom())
       if (next !== zoom) zoomKeepingPlace(next)
     }
@@ -1228,7 +1231,7 @@ export default function App() {
   useLayoutEffect(() => {
     setSourceScroller(sourceTextOpen ? workspaceRef.current?.querySelector<HTMLElement>('.source-scroller') ?? null : null)
   }, [sourceTextOpen, activeDraftId])
-  const pageShift = usePageShift(workspaceRef, documentView ? pagesElement : sourceScroller, widestPage, (documentView || sourceTextOpen) && !pageBusy && !phoneLayout)
+  const pageShift = usePageShift(workspaceRef, documentView ? pagesElement : sourceScroller, widestPage, (sourceTextOpen || (documentView && !pageBusy)) && !phoneLayout)
   const touchNotes = window.matchMedia('(pointer: coarse), (max-width: 640px)').matches
   const notesOf = (page: { width: number; height: number }, id: string) => notePlace({ width: page.width * zoom, height: page.height * zoom },
     centeredGutter(pagesWidth, page.width * zoom) - pageShift, notesPerPage.get(id) ?? 0, touchNotes)
@@ -1422,7 +1425,7 @@ export default function App() {
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}
           marks={redactions} redactLock={textRedactLock} onRedact={addTextRedactions}/>}
         {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={setPendingPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
-        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} onZoom={setZoom} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={top => views.closeMain(top)} onHistory={setSourceHistory}
+        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} onZoom={setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={top => views.closeMain(top)} onHistory={setSourceHistory}
           confirm={askConfirm} onDrafts={setSourceDrafts} onControls={onSourceControls} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
         {pdf && tableOpen && documentPages && <TablePanel key={activeDraftId} pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>

@@ -6,11 +6,12 @@
 // states of „Text ändern“ keep their column there, left of the page, which stands where the document has it (T26.13b).
 // T26.8: the label of a pending area that ends inside a word („Schneidet ein Wort an“), the note on hover at a pin without the
 // column, the hints on hover in „Text ändern“ and the search docked under the pages touch no text either.
+// T26.14: leaving a changed paragraph re-renders the pages; the page of „Text ändern“ keeps its shifted place meanwhile.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/margin-notes-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
-import { chooseTool, collectErrors, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection, zoomButton } from './browser-helper.mjs'
 import { inlineInput, openInline, setInlineText } from './source-inline-helper.mjs'
 
 const base = process.env.SMOKE_URL ?? 'http://localhost:5199'
@@ -223,15 +224,39 @@ try {
       })
       assert.ok(side.every(flag => flag.right <= flag.page - 8 && flag.left >= 0), `${view.name}: the lock labels stand left of the page, whole in the view (${JSON.stringify(side)})`)
     }
+    // T26.14: zoomed in at 1280 the page stands shifted; leaving the changed paragraph re-renders the pages, the page stays put.
+    const stage = () => page.locator('.source-page-stage:not(.source-page-loading)').waitFor()
+    if (view.states === 'left') {
+      await zoomButton(page, 'in').click()
+      await stage()
+      await page.waitForTimeout(600)
+      const shift = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.workspace')).getPropertyValue('--source-shift')))
+      assert.ok(shift > 0, `${view.name}: zoomed in, the page of „Text ändern“ stands shifted (${shift})`)
+    }
     await openInline(page, 'Vermietet')
     await setInlineText(page, 'Vermietet wird die Wohnung im zweiten Obergeschoss rechts, bestehend aus drei Zimmern, Küche, Bad und Balkon.')
     await page.waitForTimeout(300)
     found = await states()
     assert.deepEqual(found.over, [], `${view.name}: the room flag lies on no text`)
+    // On the phone the paragraph's zoom closes here, so the page moves on purpose.
+    const xs = view.phone ? Promise.resolve([0]) : page.evaluate(() => new Promise(resolve => {
+      const seen = new Set(), start = performance.now()
+      const look = () => {
+        seen.add(Math.round(document.querySelector('.source-page-stage').getBoundingClientRect().x))
+        if (performance.now() - start < 2500) requestAnimationFrame(look); else resolve([...seen])
+      }
+      look()
+    }))
     await inlineInput(page).focus()
     await page.keyboard.press('Escape')
     await page.locator('.source-flag-checked').waitFor({ state: 'attached' })
     await page.locator('.source-selection-layer[data-analysis-state="ready"]').waitFor()
+    const moved = await xs
+    assert.equal(moved.length, 1, `${view.name}: the page stays put while the change is checked (${moved})`)
+    if (view.states === 'left') {
+      await zoomButton(page, 'out').click()
+      await stage()
+    }
     await page.waitForTimeout(300)
     found = await states()
     assert.deepEqual(found.over, [], `${view.name}: „Geprüft · passt“ lies on no text`)

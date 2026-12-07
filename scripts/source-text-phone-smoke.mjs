@@ -3,6 +3,8 @@
 // and „zu lang“ is said once at a time.
 // T24.5: a heading opens at reading size, the view follows the caret sideways and returns when the paragraph is
 // left, the flag at an open paragraph is one line and covers no neighbour, everyday words in the sheet.
+// T26.14: the page rides from the old zoom into the new one (with reduced motion it only fades in); turning the phone while a
+// paragraph is zoomed keeps it zoomed, fitted to the new width, and closing still gives back the page's fit.
 import { chooseTool, collectErrors, confirmDiscardOpen, discardOpenDialog, finishSourceButton, launchBrowser, openFoil, pageReady, pdfInput, sourceWays, tabBar } from './browser-helper.mjs'
 import { fit, inlineInput, openInline, setInlineText } from './source-inline-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
@@ -27,7 +29,15 @@ const errors = []; collectErrors(page, errors)
 const zoomLabel = () => page.locator('.zoom-label').first().innerText()
 const pageSwitch = page.getByRole('navigation', { name: 'Seite wechseln', exact: true })
 const frame = () => page.locator('.source-inline:not(.source-inline-passive) .source-inline-frame').boundingBox()
-const stageSettled = () => page.locator('.source-page-stage:not(.source-page-loading)').waitFor()
+const stageSettled = () => page.locator('.source-page-stage:not(.source-page-loading):not([data-zoom-motion])').waitFor()
+/** The zoom moves (`data-zoom-motion`) seen on the stage from now on. */
+const watchMotion = () => page.evaluate(() => {
+  window.zoomMotions = []
+  window.zoomWatch?.disconnect()
+  window.zoomWatch = new MutationObserver(changes => changes.forEach(change => { const motion = change.target.getAttribute('data-zoom-motion'); if (motion) window.zoomMotions.push(motion) }))
+  window.zoomWatch.observe(document.querySelector('.source-scroller'), { subtree: true, attributes: true, attributeFilter: ['data-zoom-motion'] })
+})
+const motions = () => page.evaluate(() => window.zoomMotions)
 const scroller = page.locator('.source-scroller')
 const scrollLeft = () => scroller.evaluate(el => el.scrollLeft)
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
@@ -115,10 +125,12 @@ try {
   await page.waitForTimeout(100)
   assert.equal(await scrollLeft(), leftBefore, 'no sideways offset after leaving the paragraph')
 
-  // Opening a paragraph zooms to its width and keeps it on screen.
+  // Opening a paragraph zooms to its width and keeps it on screen; the page rides into the new zoom.
+  await watchMotion()
   await openInline(page, 'monthly rent')
   await page.waitForFunction(before => document.querySelector('.zoom-label')?.textContent !== before, fitted)
   await stageSettled()
+  assert.deepEqual(await motions(), ['ride'], 'the page rides from the old zoom into the new one')
   const zoomedIn = await zoomLabel()
   assert.ok(parseInt(zoomedIn) > parseInt(fitted), `the paragraph zooms in: ${fitted} → ${zoomedIn}`)
   await page.waitForTimeout(100)
@@ -126,6 +138,32 @@ try {
   assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.width > 300, 'the paragraph fills the width and stays inside it: ' + JSON.stringify(box))
   assert.ok(box.y >= head.y + head.height, 'the paragraph is below the head: ' + box.y)
   assert.ok(box.y + box.height <= (await tabBar(page).boundingBox()).y, 'the paragraph is above the tab bar')
+
+  // Turning the phone: the paragraph stays zoomed, fitted to the new width, and in view; turning back gives its phone zoom again.
+  const inView = async () => {
+    const frameBox = await frame(), viewBox = await scroller.boundingBox()
+    return frameBox.x >= viewBox.x - 1 && frameBox.x + frameBox.width <= viewBox.x + viewBox.width + 1 && frameBox.y >= viewBox.y - 1 && frameBox.y + 20 <= viewBox.y + viewBox.height
+  }
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.waitForFunction(before => document.querySelector('.zoom-label')?.textContent !== before, zoomedIn)
+  await stageSettled()
+  await page.waitForTimeout(300)
+  const turned = parseInt(await zoomLabel())
+  // The page alone would fit the new width, at most 100 %; the paragraph stays zoomed past that.
+  const pageFit = await scroller.evaluate(el => { const style = getComputedStyle(el); return Math.min(100, Math.floor((el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) / 595 * 100)) })
+  assert.ok(turned > pageFit, `turned, the paragraph stays zoomed: ${turned} % (page fit ${pageFit} %)`)
+  assert.ok(await inView(), 'turned, the paragraph is in view: ' + JSON.stringify(await frame()))
+  await page.screenshot({ path: artifacts + '/phone-turned.png' })
+  // With reduced motion the zoom only fades in.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await watchMotion()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForFunction(before => document.querySelector('.zoom-label')?.textContent === before, zoomedIn)
+  await stageSettled()
+  await page.waitForTimeout(300)
+  assert.deepEqual(await motions(), ['fade'], 'with reduced motion the zoom fades in instead of riding')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  assert.ok(await inView(), 'turned back, the paragraph is in view at its phone zoom')
 
   // Too long: the sheet with the ways out says why, the paragraph stays above it, the head only names the lines.
   await setInlineText(page, 'The monthly rent is due on the third working day of each month and is paid to the landlord account. ' + 'More words that do not fit any more. '.repeat(5))

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { caretScroll, closeParagraph, holdSide, NOT_ZOOMED, openParagraph, paragraphWidthZoom, paragraphZoomFor, READING_SIZE, readingZoom, releaseSide, SIDE_FREE } from '../../src/core/paragraphZoom'
+import { caretScroll, closeParagraph, cssTime, holdSide, NOT_ZOOMED, openParagraph, paragraphWidthZoom, paragraphZoomFor, READING_SIZE, readingZoom, refitParagraph, releaseSide, SIDE_FREE, zoomFlight } from '../../src/core/paragraphZoom'
 import { MAX_ZOOM } from '../../src/core/viewerState'
 
 test('the paragraph fills the available width, with a small margin on both sides', () => {
@@ -66,4 +66,41 @@ test('opening a paragraph remembers where the view stood sideways; leaving gives
   expect(holdSide(held, 120)).toBe(held)
   expect(releaseSide(held)).toEqual({ state: SIDE_FREE, left: 0 })
   expect(releaseSide(SIDE_FREE)).toEqual({ state: SIDE_FREE, left: null })
+})
+
+test('the room changed while a paragraph is zoomed (phone turned): it stays zoomed, fitted to the new width (T26.14)', () => {
+  const zoomed = openParagraph(NOT_ZOOMED, .62, 1.4)
+  // The page fits the new width at 1.0 instead of .62; the paragraph now fills it at 2.1.
+  expect(refitParagraph(zoomed.state, 1.4, 1, 2.1)).toEqual({ state: { kind: 'zoomed', before: 1, zoom: 2.1 }, zoom: 2.1 })
+  // Closing then gives back the new fit, not the old one.
+  const turned = refitParagraph(zoomed.state, 1.4, 1, 2.1)!
+  expect(closeParagraph(turned.state, 2.1)).toEqual({ state: NOT_ZOOMED, zoom: 1 })
+})
+
+test('a refit that would not zoom in any more gives the new fit, without a zoom to take back', () => {
+  const zoomed = openParagraph(NOT_ZOOMED, .62, 1.4).state
+  expect(refitParagraph(zoomed, 1.4, 1, .9)).toEqual({ state: NOT_ZOOMED, zoom: 1 })
+  expect(refitParagraph(zoomed, 1.4, 1, null)).toEqual({ state: NOT_ZOOMED, zoom: 1 })
+})
+
+test('a zoom that is not the paragraph’s is left to the page: none held, or changed by hand', () => {
+  expect(refitParagraph(NOT_ZOOMED, 1, 1.2, 2)).toBeNull()
+  expect(refitParagraph(openParagraph(NOT_ZOOMED, .62, 1.4).state, 1.75, 1, 2.1)).toBeNull()
+})
+
+test('the zoom ride starts with the stage at the new zoom drawn where the paragraph stood before (T26.14)', () => {
+  // Before: the paragraph 200 px wide at (20, 300) in the view. After: the stage at (-150, -400), the paragraph 400 px wide at (160, 700) on it.
+  const flight = zoomFlight({ left: 20, top: 300, width: 200 }, { left: -150, top: -400 }, { left: 160, top: 700, width: 400 })
+  expect(flight).toEqual({ x: 90, y: 350, scale: .5 })
+  // Check: the paragraph's corner lands where it stood.
+  expect(-150 + flight.x + flight.scale * 160).toBe(20)
+  expect(-400 + flight.y + flight.scale * 700).toBe(300)
+})
+
+test('motion tokens are read from CSS times', () => {
+  expect(cssTime('.22s')).toBe(220)
+  expect(cssTime(' 0.12s ')).toBe(120)
+  expect(cssTime('160ms')).toBe(160)
+  expect(cssTime('')).toBe(0)
+  expect(cssTime('fast')).toBe(0)
 })

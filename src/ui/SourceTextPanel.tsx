@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, MutableRefObject, ReactNode } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { replaceOverlays } from '../core/commands'
 import { placePageTop } from '../core/steadyScroll'
@@ -24,7 +24,7 @@ import type { DraftHistory, DraftState } from '../core/sourceText/draftHistory'
 import { checkOf, identityParts, isCurrent, nextQueued, NO_CHECKS, paragraphIdentity, paragraphStep } from '../core/sourceText/paragraphFlow'
 import type { CheckEvent, Checks, Way } from '../core/sourceText/paragraphFlow'
 import { pushPlan, pushShift } from '../core/sourceText/pushDown'
-import { closeParagraph, holdSide, NOT_ZOOMED, openParagraph, paragraphZoomFor, releaseSide, SIDE_FREE } from '../core/paragraphZoom'
+import { closeParagraph, cssTime, holdSide, NOT_ZOOMED, openParagraph, paragraphZoomFor, refitParagraph, releaseSide, SIDE_FREE, zoomFlight, type Spot, type ZoomMotion } from '../core/paragraphZoom'
 import type { ParagraphZoom, SideScroll } from '../core/paragraphZoom'
 import { PHONE_WIDTH } from './foilPanelPreference'
 import { roomLeft, roomMessage } from '../core/sourceText/textRoom'
@@ -169,12 +169,33 @@ function stageBox(stage: Stage, box: Box) {
   const t = stage.size.sourceTransform, k = stage.width / stage.size.width
   return { left: (box.left + t[4]) * k, top: (t[5] - box.top) * k, width: (box.right - box.left) * k, height: (box.top - box.bottom) * k }
 }
+/**
+ * The page at its new zoom grows out of the old one (T26.14): drawn first so that the paragraph stands where it stood (`from`),
+ * then settling into place in `--dur` with `--ease`. With reduced motion it only fades in. `data-zoom-motion` marks the move.
+ */
+function rideZoom(element: HTMLElement, from: Spot, to: Spot) {
+  element.getAnimations().forEach(animation => animation.cancel())
+  const style = getComputedStyle(element), motion: ZoomMotion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'fade' : 'ride'
+  const duration = cssTime(style.getPropertyValue('--dur')), easing = style.getPropertyValue('--ease').trim() || 'ease-out'
+  if (!duration || !to.width || typeof element.animate !== 'function') return
+  const at = element.getBoundingClientRect(), flight = zoomFlight(from, { left: at.left, top: at.top }, to)
+  const frames = motion === 'ride'
+    ? [{ transformOrigin: '0 0', transform: `translate(${flight.x}px, ${flight.y}px) scale(${flight.scale})` }, { transformOrigin: '0 0', transform: 'none' }]
+    : [{ opacity: .6 }, { opacity: 1 }]
+  element.dataset.zoomMotion = motion
+  const animation = element.animate(frames, { duration, easing })
+  const done = () => { if (!element.getAnimations().some(other => other !== animation && other.playState === 'running')) delete element.dataset.zoomMotion }
+  animation.onfinish = done
+  animation.oncancel = done
+}
 /** One line of a state at a paragraph (`.source-flag[data-place]`). */
 const CHIP_HEIGHT = 22
 const CHIP_HEIGHT_TWO = 40
 /** States may say a little more than a note line. */
 const CHIP_COLUMN_MAX = 280
 const isPhone = () => window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`).matches
+/** The width the view gives a paragraph: inside its padding. */
+const roomIn = (view: HTMLElement) => { const style = getComputedStyle(view); return view.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) }
 
 /** Where a paragraph's new lines can go: below its last line, as wide as it may set. */
 const reach = (m: EditModel) => ({ lastBaseline: m.lines.at(-1)!.baseline, leading: m.leading, left: Math.min(...m.slots.map(s => s.left)), right: Math.max(m.right, ...m.slots.map(s => s.right)) })
@@ -201,7 +222,7 @@ function touchedBy(model: EditModel, after: SourceAnalysis, moved: readonly Edit
   return [before, now, ...moved.map(m => { const box = unionBox(m.slots)!; return { ...box, bottom: box.bottom - shift } })]
 }
 
-export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHistory, initialPage = 0, initialTop, onPage, confirm, onDrafts, onControls, onTextbox, onTextTool, onShowEdit, focusFirst = false }: {
+export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose, onHistory, initialPage = 0, initialTop, onPage, confirm, onDrafts, onControls, onTextbox, onTextTool, onShowEdit, focusFirst = false }: {
   store: EditorStore; original: ArrayBuffer; onHistory?: (history: SourceHistory | null) => void
   /** `top`: where the page's top edge stands on screen, so the document shows it there again (T26.9). */
   onClose: (top?: number) => void
@@ -209,6 +230,11 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
   zoom: number
   /** On phones an opened paragraph is zoomed to its width, and closing it gives the zoom back. */
   onZoom?: (zoom: number) => void
+  /**
+   * Filled with the panel's answer to a changed room (the phone turned, T26.14): a zoomed paragraph stays zoomed, fitted to the
+   * new width, and true says the zoom is taken care of. `pageFit`: the page's zoom in the new room for a zoom from before.
+   */
+  refit?: MutableRefObject<((pageFit: (before: number) => number) => boolean) | null>
   /** Page index shown first (the page viewed before opening). */
   initialPage?: number; onPage?: (index: number) => void
   /** Where the document showed that page's top edge on screen: it opens there, the head does not push it down (T26.9). */
@@ -798,31 +824,47 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
   const lastStage = useRef<{ stage: Stage; element: HTMLElement } | null>(null)
   /** The paragraph held in place while the page renders at the new zoom: its box and its distance from the top of the view;
    * `left`: the horizontal scroll to go back to (closing), else the paragraph goes to the left edge. */
-  const holdPlace = useRef<{ box: Box; top: number; zoom: number; left: number | null } | null>(null)
+  const holdPlace = useRef<{ box: Box; top: number; zoom: number; left: number | null; from: Spot | null } | null>(null)
   const zoomedBox = useRef<Box | null>(null)
+  /** Holds the paragraph `box` where it stands while the page renders at `zoom`. */
+  const holdParagraph = (view: HTMLElement, box: Box, zoom: number, left: number | null) => {
+    const on = lastStage.current, was = on && on.element.getBoundingClientRect(), place = on && stageBox(on.stage, box)
+    const from = was && place ? { left: was.left + place.left, top: was.top + place.top, width: place.width } : null
+    holdPlace.current = { box, zoom, left, from, top: was && place ? was.top + place.top - view.getBoundingClientRect().top : 8 }
+  }
   const openKey = active && model ? active.key : null
   useEffect(() => {
     const box = model ? unionBox(model.slots)! : null, view = scroller.current
     let next: { state: ParagraphZoom; zoom: number }
-    // Grown past the phone width meanwhile: the zoom stays as it is, the desktop has its own.
-    if (!isPhone()) next = { state: NOT_ZOOMED, zoom: zoomNow.current }
-    else if (box && view) {
-      const style = getComputedStyle(view)
-      next = openParagraph(zoomed.current, zoomNow.current, paragraphZoomFor(view.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), box.right - box.left, model!.size))
-    } else next = closeParagraph(zoomed.current, zoomNow.current)
+    // Wider than a phone the zoom stays as it is on opening; a zoom held from the phone (turned meanwhile) is given back on closing.
+    if (box && !isPhone()) next = { state: zoomed.current, zoom: zoomNow.current }
+    else if (box && view) next = openParagraph(zoomed.current, zoomNow.current, paragraphZoomFor(roomIn(view), box.right - box.left, model!.size))
+    else next = closeParagraph(zoomed.current, zoomNow.current)
     let back: number | null = null
     if (box && view) side.current = holdSide(side.current, view.scrollLeft)
     else if (!box) ({ state: side.current, left: back } = releaseSide(side.current))
     const held = box ?? zoomedBox.current
     zoomed.current = next.state; zoomedBox.current = box
     if (next.zoom === zoomNow.current || !held || !view) { if (back !== null && view) view.scrollLeft = back; return }
-    const on = lastStage.current
-    holdPlace.current = { box: held, zoom: next.zoom, left: back, top: on ? on.element.getBoundingClientRect().top + stageBox(on.stage, held).top - view.getBoundingClientRect().top : 8 }
+    holdParagraph(view, held, next.zoom, back)
     zoomTo.current?.(next.zoom)
     // Only opening and closing a paragraph moves the zoom, not typing in it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openKey])
-  useEffect(() => () => { const back = closeParagraph(zoomed.current, zoomNow.current); if (isPhone() && back.zoom !== zoomNow.current) zoomTo.current?.(back.zoom) }, [])
+  useEffect(() => () => { const back = closeParagraph(zoomed.current, zoomNow.current); if (back.zoom !== zoomNow.current) zoomTo.current?.(back.zoom) }, [])
+  useLayoutEffect(() => {
+    if (!refit) return
+    refit.current = pageFit => {
+      const view = scroller.current, box = zoomedBox.current, state = zoomed.current
+      if (state.kind !== 'zoomed' || !view || !box || !model) return false
+      const next = refitParagraph(state, zoomNow.current, pageFit(state.before), paragraphZoomFor(roomIn(view), box.right - box.left, model.size))
+      if (!next) return false
+      zoomed.current = next.state
+      if (next.zoom !== zoomNow.current) { holdParagraph(view, box, next.zoom, null); zoomTo.current?.(next.zoom) }
+      return true
+    }
+    return () => { refit.current = null }
+  })
   const onShown = useCallback((stage: Stage, element: HTMLElement) => {
     lastStage.current = { stage, element }
     const hold = holdPlace.current, view = scroller.current, entry = entryTop.current
@@ -844,6 +886,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     if (hold.left !== null) view.scrollLeft = hold.left
     else view.scrollLeft += at.left + place.left - 6 * hold.zoom - frame.left - parseFloat(getComputedStyle(view).paddingLeft)
     view.scrollTop += at.top + place.top - frame.top - top
+    if (hold.from) rideZoom(element, hold.from, place)
   }, [])
 
   // Open changes for the list and the foil, in document order.

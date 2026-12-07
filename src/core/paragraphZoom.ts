@@ -58,3 +58,36 @@ export function caretScroll(left: number, width: number, x: number, room: number
   if (x > left + width - room) return x - width + room
   return left
 }
+
+/**
+ * The room changed while a paragraph is zoomed (the phone turned, T26.14): `before` is the zoom the page gets in the new room,
+ * `target` the paragraph's zoom there. The paragraph stays zoomed, and closing gives back the new fit. Null when the zoom
+ * is not the paragraph's (none held, or changed by hand): then the page follows the room as usual.
+ */
+export function refitParagraph(state: ParagraphZoom, current: number, before: number, target: number | null): { state: ParagraphZoom; zoom: number } | null {
+  if (state.kind !== 'zoomed' || !same(current, state.zoom)) return null
+  if (target === null || target <= before || same(target, before)) return { state: NOT_ZOOMED, zoom: before }
+  return { state: { kind: 'zoomed', before, zoom: target }, zoom: target }
+}
+
+/** A box's left, top and width on screen or on the stage, in pixels. */
+export interface Spot { left: number; top: number; width: number }
+
+/** How the zoom moves (T26.14): the page rides from the old zoom to the new one, or with reduced motion only fades in. */
+export type ZoomMotion = 'ride' | 'fade'
+
+/**
+ * The start of the zoom ride: a transform (origin at the stage's top left) that draws the stage, already laid out at the new
+ * zoom, so that the paragraph stands where it stood before (`before`, in the view). `stage`: the stage's corner in the view
+ * now; `inStage`: the paragraph on the stage now. Animated to no transform, the paragraph grows into its new place.
+ */
+export function zoomFlight(before: Spot, stage: { left: number; top: number }, inStage: Spot): { x: number; y: number; scale: number } {
+  const scale = before.width / inStage.width
+  return { scale, x: before.left - stage.left - scale * inStage.left, y: before.top - stage.top - scale * inStage.top }
+}
+
+/** A CSS time („.22s“, „160ms“) in milliseconds; 0 for anything else. */
+export function cssTime(value: string): number {
+  const match = /^\s*(\d*\.?\d+)(ms|s)\s*$/.exec(value)
+  return match ? Number(match[1]) * (match[2] === 's' ? 1000 : 1) : 0
+}
