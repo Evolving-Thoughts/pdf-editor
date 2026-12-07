@@ -412,8 +412,11 @@ try {
   assert.ok(redaction.height <= 130, `the redaction bar is low on phones (${redaction.height} px)`)
   for (const name of ['Bereich entfernen', 'Vormerkungen verwerfen', 'Schwärzung anwenden …'])
     assert.equal(await small.getByRole('button', { name, exact: true }).count(), 1, `„${name}“ keeps its full name`)
+  // Filled = a fill other than the bar it stands in (T26.10: „Exportieren“ stands in the footer row now, in the flow; its lock
+  // fades the fill out, so the colour transitions settle first).
+  await small.evaluate(() => Promise.all(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => {}))))
   const fills = await small.evaluate(() => [...document.querySelectorAll('.redaction-bar button, .export-button')]
-    .filter(el => el.offsetParent && getComputedStyle(el).backgroundColor !== getComputedStyle(document.querySelector('.redaction-bar')).backgroundColor && !/rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(el).backgroundColor))
+    .filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).backgroundColor !== getComputedStyle(el.closest('.redaction-bar, .app-footer, header') ?? document.body).backgroundColor && !/rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(el).backgroundColor))
     .map(el => el.getAttribute('aria-label') ?? el.textContent))
   assert.deepEqual(fills, ['Anwenden …Schwärzung anwenden …'], `one filled button while a redaction is pending (${JSON.stringify(fills)})`)
   await small.getByRole('button', { name: 'Vormerkungen verwerfen', exact: true }).tap()

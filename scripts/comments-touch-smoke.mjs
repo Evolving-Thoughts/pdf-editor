@@ -188,7 +188,7 @@ try {
   assert.equal(await small.locator('.comment-preview').isVisible(), false, 'on touch only the pin, the note when tapped')
   assert.equal(await small.locator('.margin-note').count(), 0, 'a phone has no column beside the page')
   for (const name of ['Verkleinern', 'Vergrößern', 'An Breite anpassen', 'Rückgängig', 'Wiederholen'])
-    await touchTarget(small.locator('header').getByRole('button', { name, exact: true }), `„${name}“`)
+    await touchTarget(small.locator('header, .view-dock').getByRole('button', { name, exact: true }), `„${name}“`)
   await touchTarget(small.locator('.save-details summary'), '„Details“')
   // The note comes before „Exportieren“ in the focus order.
   await phonePin.focus()
@@ -202,11 +202,11 @@ try {
   await small.locator('header .bar-file').focus()
   await small.keyboard.press('Shift+Tab'); await small.keyboard.press('Shift+Tab')
   await small.keyboard.press('Enter')
-  await expectFocus(small.locator('header .bar-foil'), 'on the phone the skip link goes to the foil counter')
-  // At 320 px the zoom row still fits with 44 px steps.
+  await expectFocus(small.locator('.view-dock .bar-foil'), 'on the phone the skip link goes to the foil counter')
+  // At 320 px the zoom row still fits with 44 px steps (T26.10: „Breite“ is the zoom display there).
   await small.setViewportSize({ width: 320, height: 700 })
   await small.waitForFunction(() => innerWidth === 320)
-  const row = await small.locator('.bar-sub').evaluate(sub => [...sub.querySelectorAll('button')].filter(b => b.offsetParent).map(b => { const r = b.getBoundingClientRect(); return { right: r.right, width: r.width } }))
+  const row = await small.locator('.view-dock .bar-sub').evaluate(sub => [...sub.querySelectorAll('button')].filter(b => b.offsetParent).map(b => { const r = b.getBoundingClientRect(); return { right: r.right, width: r.width } }))
   for (const box of row) assert.ok(box.right <= 320 && box.width >= 44, `the zoom row fits at 320 px (${JSON.stringify(row)})`)
   await small.setViewportSize({ width: 390, height: 844 })
   await small.waitForFunction(() => innerWidth === 390)

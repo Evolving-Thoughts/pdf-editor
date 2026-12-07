@@ -195,8 +195,10 @@ try {
       // T22.7: it also sits there in the DOM (in the footer, after the save line), so the focus order follows what is seen.
       assert.equal(await bar.getByRole('button', { name: 'Exportieren', exact: true }).count(), 0, `Exportieren is not in the top bar at ${width}px`)
       const footerExport = page.locator('.app-footer').getByRole('button', { name: 'Exportieren', exact: true })
-      assert.equal(await footerExport.evaluate(button => !!(button.closest('.app-footer').querySelector('.save-details').compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING)), true,
-        `Exportieren follows the save line in the focus order at ${width}px`)
+      // T26.10: the row above the tabs is foil, zoom, then „Exportieren“; the save line moved under the file name.
+      assert.equal(await footerExport.evaluate(button => !!(button.closest('.app-footer').querySelector('.view-dock').compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING)), true,
+        `Exportieren follows the zoom row in the focus order at ${width}px`)
+      assert.equal(await page.locator('header #draft-save-status').count(), 1, `The save line stands in the head at ${width}px`)
       const exportBox = await footerExport.boundingBox()
       assert.ok(exportBox.y + exportBox.height <= tabsBox.y && exportBox.y >= tabsBox.y - 56 && exportBox.x + exportBox.width <= width,
         `Exportieren just above the tab bar at ${width}px (${JSON.stringify(exportBox)})`)

@@ -43,8 +43,9 @@ export const foilGrip = (page, index = 0, lifted = false) =>
   page.locator('.pages .page-slot').nth(index).getByRole('button', { name: lifted ? 'Folie wieder auflegen' : 'Folie abheben', exact: true })
 
 /* T21.2 bar: tools, menus and zoom by their current names, so a rename lands here once.
-   T23.4: on phones the tab bar follows the page and the footer in the DOM (`.tab-dock`), so the bar is both. */
-export const topBar = page => page.locator('header.toolbar, .tab-dock')
+   T23.4: on phones the tab bar follows the page and the footer in the DOM (`.tab-dock`), so the bar is both.
+   T26.10: on phones foil and zoom stand in the row above the tabs (`.view-dock`), part of the bar too. */
+export const topBar = page => page.locator('header.toolbar, .view-dock, .tab-dock')
 /** T23.4: phone tabs with a short word keep the full name and add the word that is seen: „Unterschreiben (Signieren)“. */
 export const PHONE_SHORT = { Unterschreiben: 'Signieren', Kommentieren: 'Notiz' }
 /** getByRole options for a task by its full name, on every width. */

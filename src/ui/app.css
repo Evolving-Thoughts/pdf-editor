@@ -292,7 +292,7 @@
 .tool-switch-note button:hover { background: var(--shell2); }
 .tool-switch-note button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 @media (pointer: coarse), (max-width: 640px) { .tool-switch-note button { min-height: 44px; } }
-@media (max-width: 640px) { .tool-switch-note { bottom: calc(env(safe-area-inset-bottom, 0px) + 128px); } }
+@media (max-width: 640px) { .tool-switch-note { bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tabbar-h) + 59px); } }
 
 /* Popovers in the bar stay light surfaces. */
 .toolbar :where(.drafts-menu, .symbol-popover, .menu-popover) button {
@@ -773,36 +773,67 @@
   .bar-end .bar-sep { display: none; }
 }
 
-/* Phone (T21.4): file, search and export on top; zoom and history in a slim light row; the tasks as a tab bar at the bottom.
+/* Phone (T21.4, T26.10 Variante A): one head row – file with the save line under it, history, search; the row above the tabs –
+   foil, zoom, „Exportieren“ in thumb reach; the tasks as a 56 px tab bar. Fixed in all: 56 + 48 + 56 = 160 of 844 px.
    Same buttons and handlers as the desktop bar, only arranged differently. */
-.app { --tabbar-h: 68px; }
-/* Phones render the tab bar after the footer (focus order); the wrapper only carries the bar's inherited look. */
-.tab-dock { display: contents; }
+.app { --tabbar-h: 56px; }
+/* Phones render the view row and the tab bar after the page (focus order); the wrappers only carry the bar's inherited look. */
+.tab-dock, .view-dock { display: contents; }
 .bar-sub { display: contents; }
+.bar-fit-zoom { display: none; }
 .bar-menu-icon { display: none; }
 @media (max-width: 640px) {
   .app:has(.bar-tasks) { box-sizing: border-box; padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
-  .toolbar { flex-wrap: wrap; gap: 2px; row-gap: 0; min-height: 0; padding: 0 4px; }
-  .bar-start { flex: 1 1 0; min-height: 56px; }
+  header.toolbar { flex-wrap: nowrap; gap: 2px; box-sizing: border-box; min-height: 0; height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 4px 0; }
+  .bar-start { position: relative; flex: 1 1 0; height: 56px; gap: 0; }
   .toolbar .bar-file { flex: 1; max-width: none; justify-content: flex-start; gap: 10px; padding: 0 8px 0 10px; font-size: var(--text-base); }
   .toolbar .bar-file :is(.bar-file-icon, .bar-chevron) { display: none; }
   .bar-menu-icon { display: block; flex-shrink: 0; }
-  .bar-end { display: contents; }
-  .bar-search { order: 1; }
-  .bar-sub { order: 3; display: flex; align-items: center; gap: 2px; flex: 0 0 calc(100% + 8px); box-sizing: border-box; height: 48px; margin: 0 -4px; padding: 0 6px; background: var(--paper); border-bottom: 1px solid var(--line); color: var(--ink2); }
+  .bar-end { gap: 0; }
+  /* The save line under the file name: part of the file block to look at, a tap there opens the file menu. */
+  .toolbar .bar-file .file-info { padding-bottom: 16px; }
+  .toolbar .draft-save-status { position: absolute; left: 44px; right: 52px; top: 31px; display: flex; align-items: center; gap: 0 6px; margin: 0; padding: 0; border: 0; color: var(--on2); line-height: 16px; pointer-events: none; }
+  .toolbar .draft-save-status:not([data-problem]) .status-icon { display: none; }
+  .bar-start:has(.bar-file[aria-expanded="true"]) .draft-save-status { color: var(--ink2); }
+  /* A problem needs room and its button: a band under the head until saving works again. */
+  .toolbar .draft-save-status[data-problem] {
+    position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 29; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px;
+    padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--paper); color: var(--red); line-height: 1.35; pointer-events: auto;
+  }
+  .toolbar .draft-save-status[data-problem] .status-icon { color: var(--red); }
+  .toolbar .draft-save-status[data-problem] [role="alert"] { flex: 1 1 0; min-width: 0; }
+  .toolbar .save-retry { min-height: 44px; }
+  .toolbar .save-details summary { color: var(--on2); }
+  .toolbar .save-details summary:hover { color: var(--on); }
+  .toolbar .save-details[open] summary { color: var(--on); }
+  .toolbar .save-details p { position: fixed; top: calc(56px + env(safe-area-inset-top) + 6px); bottom: auto; left: 8px; right: 8px; z-index: 40; text-align: left; white-space: normal; user-select: text; }
+
+  /* The row above the tabs: [Folie · N] [− Zoom +] [Breite] … [Exportieren]. */
+  .app-footer .bar-sub { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; height: 47px; color: var(--ink2); }
   .bar-sub .bar-sep { display: none; }
-  .bar-history { margin-left: auto; }
-  .toolbar .bar-sub :is(.bar-icon, .bar-fit) { color: var(--ink2); }
-  .toolbar .bar-sub :is(.bar-icon, .bar-fit):hover:not(:disabled, [aria-disabled="true"]) { background: var(--surf); }
+  .toolbar .bar-sub :is(.bar-icon, .bar-fit, .bar-fit-zoom) { color: var(--ink2); }
+  .toolbar .bar-sub :is(.bar-icon, .bar-fit, .bar-fit-zoom):hover:not(:disabled, [aria-disabled="true"]) { background: var(--surf); }
   .toolbar .bar-sub .bar-fit { margin-left: var(--space-1); }
   .toolbar .bar-sub .bar-fit::before { border-color: var(--line-strong); }
-  /* With 44 px zoom steps (T23.5) the row fits down to 320 px only if „Breite“ shows as its icon below 400 px (the name stays). */
+  /* With 44 px zoom steps (T23.5) the row fits only if „Breite“ shows as its icon below 400 px (the name stays). */
   @media (max-width: 400px) {
-    .bar-sub { padding: 0 4px; }
     .toolbar .bar-sub .bar-fit { width: 44px; margin-left: 0; padding: 0; }
     .toolbar .bar-sub .bar-fit .bar-fit-icon { display: block; }
     .toolbar .bar-sub .bar-fit .bar-fit-label { display: none; }
     .bar-sub .zoom-label { min-width: 36px; }
+  }
+  /* Below 360 px „Breite“ moves into the zoom display: one framed button with its icon and the zoom, between the steps.
+     The output stays for screen readers (it reads the zoom out), the button is named „An Breite anpassen“. */
+  @media (max-width: 359px) {
+    .toolbar .bar-sub .bar-fit { display: none; }
+    .bar-sub .zoom-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .toolbar .bar-sub .bar-fit-zoom {
+      position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 60px; min-height: 44px; padding: 0 6px;
+      border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-label); font-weight: 500;
+      font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; touch-action: manipulation;
+    }
+    .toolbar .bar-sub .bar-fit-zoom .icon { color: var(--ink2); }
+    .toolbar .bar-sub .bar-fit-zoom::before { content: ''; position: absolute; inset: 7px 0; border: 1px solid var(--line-strong); border-radius: var(--radius); pointer-events: none; }
   }
   .bar-sub .zoom-label { color: var(--ink); }
   .toolbar .bar-sub :focus-visible, .toolbar .bar-tasks :focus-visible { outline-color: var(--focus); }
@@ -811,7 +842,7 @@
     position: fixed; left: env(safe-area-inset-left); right: env(safe-area-inset-right); bottom: 0; z-index: 30;
     display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch; gap: 0;
     width: auto; height: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); margin: 0;
-    padding: 4px 4px calc(8px + env(safe-area-inset-bottom)); box-sizing: border-box;
+    padding: 2px 4px calc(2px + env(safe-area-inset-bottom)); box-sizing: border-box;
     background: var(--paper); border-top: 1px solid var(--line2);
   }
   .bar-tasks .bar-seg { display: contents; }
@@ -860,8 +891,9 @@
   .page-rail { display: none; }
   .drafts-menu { position: fixed; top: 58px; left: 8px; right: 8px; min-width: 0; max-width: none; }
   .toolbar .file-menu .drafts-menu { top: auto; width: auto; }
-  .app-footer { flex-wrap: wrap; padding: 0 4px 0 12px; gap: 0 4px; }
-  .app .draft-save-status { padding: 5px 0; font-size: var(--text-xs); line-height: 1.35; }
+  .app-footer { flex-wrap: wrap; box-sizing: border-box; min-height: 48px; padding: 0 4px; gap: 0 4px; }
+  .app-footer .drawing-footer { order: 3; flex-basis: 100%; }
+  .app .draft-save-status { font-size: var(--text-xs); }
   /* One line above the tabs (T24.6): „nur auf diesem Gerät“ is only read out, a long line ends in „…“. A problem may wrap. */
   .app .draft-save-status:not([data-problem]) { flex-wrap: nowrap; }
   .app .draft-save-status:not([data-problem]) [role="status"] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1215,12 +1247,12 @@
   .minibar { flex-wrap: wrap; max-width: calc(100vw - 16px); box-sizing: border-box; gap: 4px; padding: 4px; }
   .minibar.minibar :is(select, input, button), .font-size-popover.font-size-popover :is(input, button) { min-height: 44px; min-width: 44px; }
 }
-/* T26.10 phones: one row as a sheet over the tab bar, exactly where the save line is (49 px), so it covers no line of the page;
+/* T26.10 phones: one row as a sheet over the tab bar, exactly where the view row is (48 px), so it covers no line of the page;
    with the keyboard open it sits on the keyboard. The font is a short choice (the system picker), the bin ends the row. */
 .minibar[data-docked] {
   position: fixed; left: env(safe-area-inset-left); right: env(safe-area-inset-right); top: auto;
-  bottom: max(calc(var(--tabbar-h, 68px) + env(safe-area-inset-bottom)), var(--keyboard-inset, 0px));
-  flex-wrap: nowrap; max-width: none; height: 49px; box-sizing: border-box; gap: 4px; padding: 2px 8px;
+  bottom: max(calc(var(--tabbar-h, 56px) + env(safe-area-inset-bottom)), var(--keyboard-inset, 0px));
+  flex-wrap: nowrap; max-width: none; height: 48px; box-sizing: border-box; gap: 4px; padding: 2px 8px;
   border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: var(--shadow-sheet);
   animation: text-sheet-in var(--dur) var(--ease);
 }
@@ -1230,7 +1262,7 @@
 .minibar[data-docked] > button[aria-label="Textfeld löschen"] { margin-left: auto; }
 @keyframes text-sheet-in { from { translate: 0 12px; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .minibar[data-docked] { animation-name: foil-panel-in; } }
-body:has(.minibar[data-docked]) .app-footer .export-button { visibility: hidden; }
+body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { visibility: hidden; }
 
 .font-size-picker {
   position: relative;
@@ -2438,9 +2470,9 @@ body:has(.minibar[data-docked]) .app-footer .export-button { visibility: hidden;
 }
 @media (max-width: 640px) {
   .editor-body > .foil-panel[data-collapsed] { display: none; }
-  .toolbar .bar-sub .bar-foil { display: inline-flex; align-items: center; gap: 6px; height: 44px; margin-right: auto; padding: 0 14px; border: 0; border-radius: 22px; background: var(--wash); box-shadow: inset 0 0 0 1px var(--edge); color: var(--acc-ink); font: inherit; font-size: var(--text-label); font-weight: 600; white-space: nowrap; }
-  .bar-sub:has(.bar-foil) .bar-history { margin-left: 0; }
-  @media (max-width: 360px) { .bar-foil-word { display: none; } .toolbar .bar-sub .bar-foil { gap: 2px; min-width: 44px; padding: 0 8px; } }
+  .toolbar .bar-sub .bar-foil { display: inline-flex; align-items: center; gap: 6px; height: 44px; margin-right: 2px; padding: 0 12px; border: 0; border-radius: 22px; background: var(--wash); box-shadow: inset 0 0 0 1px var(--edge); color: var(--acc-ink); font: inherit; font-size: var(--text-label); font-weight: 600; white-space: nowrap; }
+  /* Below 384 px the counter keeps its icon and number (the name still says „Auf der Folie“). */
+  @media (max-width: 383px) { .bar-foil-word { display: none; } .toolbar .bar-sub .bar-foil { gap: 2px; min-width: 44px; padding: 0 8px; } }
   .editor-body > .foil-panel:not([data-collapsed]) {
     position: fixed; left: 0; right: 0; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); z-index: 29;
     width: auto; max-height: min(60svh, 520px); border: 1px solid var(--line); border-width: 1px 0 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0;
@@ -2600,8 +2632,7 @@ body:has(.minibar[data-docked]) .app-footer .export-button { visibility: hidden;
    the search is a compact sheet there too, so the start of the page stays visible. */
 @media (max-width: 640px) {
   /* T24.6: the footer is one row of 48 px, the button sits in it instead of standing above it. */
-  .app-footer .export-button { position: fixed; right: 8px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 2px); margin: 0; padding: 0 12px; }
-  .app-footer:has(.export-button) { min-height: 48px; padding-right: 114px; }
+  .app-footer .export-button { margin: 0 0 0 auto; padding: 0 12px; }
   .app:has(.toolbar :is(.more-menu-popover, .symbol-popover, .file-menu-popover, .drafts-menu), .editor-body > .foil-panel:not([data-collapsed])) .app-footer .export-button { visibility: hidden; }
 
   .search-redact button { font-size: var(--text-sm); line-height: 1.25; }

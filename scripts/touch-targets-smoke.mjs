@@ -155,7 +155,7 @@ try {
   console.log(`PASS touch: paragraph targets at ${zoomText} (alone ≥ 44 px, dense halfway, never overlapping)`)
 
   // The foil sheet: tabs rest under the scrim, lifting closes the sheet, the banner is tappable.
-  const counter = page.locator('header .bar-foil')
+  const counter = page.locator('.view-dock .bar-foil')
   const sheetOpen = () => page.locator('#foil-panel:not([data-collapsed])').isVisible()
   await counter.tap()
   await page.locator('#foil-panel').waitFor()
@@ -187,7 +187,7 @@ try {
   await page.screenshot({ path: `${artifacts}/foil-lifted-390.png` })
   await back.tap()
   await page.locator('.lift-banner').waitFor({ state: 'detached' })
-  await expectFocus('header .bar-foil', 'laid back, the focus returns to the foil counter')
+  await expectFocus('.view-dock .bar-foil', 'laid back, the focus returns to the foil counter')
 
   // Another tab (here by its key, from inside the sheet) closes the sheet; the focus goes to that tab.
   await counter.tap()

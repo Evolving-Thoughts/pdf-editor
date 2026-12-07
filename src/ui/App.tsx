@@ -3,7 +3,7 @@ import type { SourceControls, SourceHistory } from './SourceTextPanel'
 import { ExportDialog } from './ExportDialog'
 import { useDraftPersistence } from './useDraftPersistence'
 import { useExportFlow } from './useExportFlow'
-import { ExportButton, ToolTabs, TopBar, type BarDocument } from './TopBar'
+import { ExportButton, ToolTabs, TopBar, ViewControls, type BarDocument } from './TopBar'
 import type { FileMenuItem } from './FileMenu'
 import { PageRail, type RailNote } from './PageRail'
 import { textLockNote, useTextLocks } from './useTextLocks'
@@ -1305,6 +1305,21 @@ export default function App() {
     target?.scrollIntoView({ block: 'nearest' })
   }
 
+  /** The save line and its „Details“: in the footer, on phones under the file name in the head (T26.10). */
+  const saveStatusLine = pdf && <>
+    <p id="draft-save-status" className="draft-save-status" tabIndex={-1} data-problem={saveLine.problem ? '' : undefined}>
+      <Icon name={saveLine.problem ? 'warning' : saveLine.icon} size={16} className="status-icon" />
+      {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
+      <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off"><SaveText text={saveLine.text} /></span> : <SaveText text={saveLine.text} />)}</span>
+      <span role="alert">{saveLine.problem}</span>
+      {saveLine.problem && <button type="button" className="save-retry" onClick={() => void onManualSave()}>Erneut versuchen</button>}
+    </p>
+    <details className="save-details">
+      <summary><span className="save-details-label">Details</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
+      <p>Entwürfe liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.</p>
+    </details>
+  </>
+
   return (
     <div className="app" onDragOverCapture={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy'}}}
       onDropCapture={event=>{
@@ -1323,10 +1338,11 @@ export default function App() {
     }}>
       {pdf && <div className="skip-links" inert={exportDialogOpen || busy}>
         {/* On phones the panel is a sheet: the link goes to its counter. */}
-        {foilShown && <a href="#foil-panel" onClick={skipTo(['#foil-title', '.foil-panel .foil-expand', '.toolbar .bar-foil'])}>Zum Folien-Panel springen</a>}
+        {foilShown && <a href="#foil-panel" onClick={skipTo(['#foil-title', '.foil-panel .foil-expand', '.view-dock .bar-foil'])}>Zum Folien-Panel springen</a>}
         <a href="#draft-save-status" onClick={skipTo(['#draft-save-status'])}>Zur Statuszeile springen</a>
       </div>}
       <TopBar inert={exportDialogOpen || busy} document={barDocument} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef}
+        saveStatus={phoneLayout ? saveStatusLine : undefined}
         drafts={{
           drafts, activeDraftId, loadingDraftId, error: draftsError, onMenuOpen: onDraftsMenuOpen,
           onOpenDraft: id => void onOpenDraft(id), onDeleteDraft, onNewPdf: () => fileInputRef.current?.click(),
@@ -1495,17 +1511,8 @@ export default function App() {
       </div>}
       {pdf && (
         <footer className="app-footer">
-          <p id="draft-save-status" className="draft-save-status" tabIndex={-1} data-problem={saveLine.problem ? '' : undefined}>
-            <Icon name={saveLine.problem ? 'warning' : saveLine.icon} size={16} className="status-icon" />
-            {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
-            <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off"><SaveText text={saveLine.text} /></span> : <SaveText text={saveLine.text} />)}</span>
-            <span role="alert">{saveLine.problem}</span>
-            {saveLine.problem && <button type="button" className="save-retry" onClick={() => void onManualSave()}>Erneut versuchen</button>}
-          </p>
-          <details className="save-details">
-            <summary><span className="save-details-label">Details</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
-            <p>Entwürfe liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.</p>
-          </details>
+          {!phoneLayout && saveStatusLine}
+          {phoneLayout && <ViewControls doc={barDocument} foilButtonRef={foilButtonRef} inert={exportDialogOpen || busy} />}
           {documentView && !pageBusy && nativeWidgets.length > 0 && (
             <div className="drawing-footer" inert={exportDialogOpen || busy || lifted}>
               <label className="native-highlight-toggle">

@@ -52,8 +52,9 @@ export interface BarDocument {
   /** Another action is the one heavy button on screen (One Foil Rule): Export stays available, without its fill. */
   exportQuiet?: boolean
   onExport: () => void
-  /** Phone arrangement: „Exportieren“ in the save line and the tasks as a tab bar below it, both placed there in the DOM
-   * (after the page and the footer, see App), so focus follows what is seen; the tabs show their short names. */
+  /** Phone arrangement (T26.10): the head holds file, save line, history and search; foil, zoom and „Exportieren“ form the row
+   * above the tab bar. Row and tabs are placed there in the DOM (after the page, see App), so focus follows what is seen;
+   * the tabs show their short names. */
   phone: boolean
   /** Single-letter tool keys are on (per device); off, the bar stops showing them. */
   singleKeys: boolean
@@ -63,19 +64,21 @@ export interface BarDocument {
 }
 
 /** The shell bar: file on the left, the tasks in the middle, finding, zoom, history and export on the right. */
-export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef, foilButtonRef }: {
+export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef, foilButtonRef, saveStatus }: {
   inert: boolean
   searchButtonRef: RefObject<HTMLButtonElement | null>
   foilButtonRef: RefObject<HTMLButtonElement | null>
   inputs: ReactNode
   document: BarDocument | null
   drafts: DraftsMenuData
+  /** Phones (T26.10): the save line with its „Details“ stands under the file name. */
+  saveStatus?: ReactNode
 }) {
   return (
     <header className="toolbar" inert={inert}>
       {inputs}
       {/* Without a document the start page offers opening and the drafts. */}
-      {doc ? <DocumentBar doc={doc} drafts={drafts} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef} /> : (
+      {doc ? <DocumentBar doc={doc} drafts={drafts} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef} saveStatus={saveStatus} /> : (
         <div className="bar-start">
           <p className="bar-brand"><Icon name="layers" />PDF-Editor</p>
         </div>
@@ -84,44 +87,94 @@ export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef, 
   )
 }
 
-function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: BarDocument; drafts: DraftsMenuData; searchButtonRef: RefObject<HTMLButtonElement | null>; foilButtonRef: RefObject<HTMLButtonElement | null> }) {
+function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef, saveStatus }: { doc: BarDocument; drafts: DraftsMenuData; searchButtonRef: RefObject<HTMLButtonElement | null>; foilButtonRef: RefObject<HTMLButtonElement | null>; saveStatus?: ReactNode }) {
+  const search = (
+    <LockableButton ref={searchButtonRef} className="bar-icon bar-search" aria-label="Suchen" aria-expanded={doc.search.open}
+      aria-keyshortcuts="Control+F" data-tip="Im Dokument suchen (Strg/⌘+F)" reason={doc.search.lock} onClick={doc.search.onToggle}>
+      <Icon name="search" />
+    </LockableButton>
+  )
+  const history = (
+    <div className="bar-history" role="group" aria-label="Verlauf">
+      <LockableButton className="bar-icon" aria-label="Rückgängig" data-tip="Rückgängig (Strg+Z)" aria-keyshortcuts="Control+Z"
+        disabled={doc.history.undoDisabled} reason={doc.history.undoDisabled ? null : doc.history.lock} onClick={doc.history.onUndo}><Icon name="undo" /></LockableButton>
+      <LockableButton className="bar-icon" aria-label="Wiederholen" data-tip="Wiederholen (Strg+Y)" aria-keyshortcuts="Control+Y"
+        disabled={doc.history.redoDisabled} reason={doc.history.redoDisabled ? null : doc.history.lock} onClick={doc.history.onRedo}><Icon name="redo" /></LockableButton>
+    </div>
+  )
+  // Phones (T26.10, Variante A): one head row – file with the save line under it, history, search; foil and zoom go to the
+  // row above the tabs (`ViewControls`, rendered by App in the footer).
+  if (doc.phone) return (
+    <>
+      <div className="bar-start">
+        <FileMenu fileName={doc.fileName} pageCount={doc.pageCount} items={doc.fileItems} drafts={drafts} />
+        {saveStatus}
+      </div>
+      <div className="bar-end">
+        {history}
+        {search}
+      </div>
+    </>
+  )
   return (
     <>
       <div className="bar-start">
         <FileMenu fileName={doc.fileName} pageCount={doc.pageCount} items={doc.fileItems} drafts={drafts} />
       </div>
-      {!doc.phone && <ToolTabs doc={doc} />}
+      <ToolTabs doc={doc} />
       <div className="bar-end">
-        <LockableButton ref={searchButtonRef} className="bar-icon bar-search" aria-label="Suchen" aria-expanded={doc.search.open}
-          aria-keyshortcuts="Control+F" data-tip="Im Dokument suchen (Strg/⌘+F)" reason={doc.search.lock} onClick={doc.search.onToggle}>
-          <Icon name="search" />
-        </LockableButton>
-        {/* On phones zoom and history share a slim row below the bar. */}
+        {search}
         <div className="bar-sub">
-          {doc.zoom.visible && <button ref={foilButtonRef} type="button" className="bar-foil" aria-expanded={doc.foil.open} aria-controls="foil-panel"
-            aria-label={`Auf der Folie: ${editCount(doc.foil.count)}`} onClick={doc.foil.onToggle}>
-            <Icon name="layers" size={18} /><span className="bar-foil-word">Folie · </span>{doc.foil.count}
-          </button>}
+          {doc.zoom.visible && <FoilCounter doc={doc} buttonRef={foilButtonRef} />}
           {doc.zoom.visible && <>
             <span className="bar-sep" aria-hidden="true" />
-            <div className="bar-zoom" role="group" aria-label="Zoom">
-              <button type="button" className="bar-icon narrow" aria-label="Verkleinern" data-tip="Verkleinern" onClick={doc.zoom.onOut}><Icon name="minus" /></button>
-              <output className="zoom-label" aria-live="polite">{Math.round(doc.zoom.value * 100)} %</output>
-              <button type="button" className="bar-icon narrow" aria-label="Vergrößern" data-tip="Vergrößern" onClick={doc.zoom.onIn}><Icon name="plus" /></button>
-              <button type="button" className="bar-fit" aria-label="An Breite anpassen" data-tip="An Breite anpassen" onClick={doc.zoom.onFit}><Icon name="fit-width" size={18} className="bar-fit-icon" /><span className="bar-fit-label">Breite</span></button>
-            </div>
+            <ZoomGroup zoom={doc.zoom} />
           </>}
           <span className="bar-sep" aria-hidden="true" />
-          <div className="bar-history" role="group" aria-label="Verlauf">
-            <LockableButton className="bar-icon" aria-label="Rückgängig" data-tip="Rückgängig (Strg+Z)" aria-keyshortcuts="Control+Z"
-              disabled={doc.history.undoDisabled} reason={doc.history.undoDisabled ? null : doc.history.lock} onClick={doc.history.onUndo}><Icon name="undo" /></LockableButton>
-            <LockableButton className="bar-icon" aria-label="Wiederholen" data-tip="Wiederholen (Strg+Y)" aria-keyshortcuts="Control+Y"
-              disabled={doc.history.redoDisabled} reason={doc.history.redoDisabled ? null : doc.history.lock} onClick={doc.history.onRedo}><Icon name="redo" /></LockableButton>
-          </div>
+          {history}
         </div>
-        {!doc.phone && <ExportButton lock={doc.exportLock} quiet={doc.exportQuiet} onExport={doc.onExport} />}
+        <ExportButton lock={doc.exportLock} quiet={doc.exportQuiet} onExport={doc.onExport} />
       </div>
     </>
+  )
+}
+
+function FoilCounter({ doc, buttonRef }: { doc: BarDocument; buttonRef: RefObject<HTMLButtonElement | null> }) {
+  return (
+    <button ref={buttonRef} type="button" className="bar-foil" aria-expanded={doc.foil.open} aria-controls="foil-panel"
+      aria-label={`Auf der Folie: ${editCount(doc.foil.count)}`} onClick={doc.foil.onToggle}>
+      <Icon name="layers" size={18} /><span className="bar-foil-word">Folie · </span>{doc.foil.count}
+    </button>
+  )
+}
+
+/** Zoom steps, the shown zoom and „Breite“. On narrow phones „Breite“ moves into the zoom display (`.bar-fit-zoom`), so the row
+ * keeps 44 px steps and „Exportieren“; the display then shows the zoom on the button and the output only reads it out. */
+function ZoomGroup({ zoom, phone = false }: { zoom: BarDocument['zoom']; phone?: boolean }) {
+  const percent = `${Math.round(zoom.value * 100)} %`
+  return (
+    <div className="bar-zoom" role="group" aria-label="Zoom">
+      <button type="button" className="bar-icon narrow" aria-label="Verkleinern" data-tip="Verkleinern" onClick={zoom.onOut}><Icon name="minus" /></button>
+      <output className="zoom-label" aria-live="polite">{percent}</output>
+      {phone && <button type="button" className="bar-fit-zoom" aria-label="An Breite anpassen" data-tip="An Breite anpassen" onClick={zoom.onFit}>
+        <Icon name="fit-width" size={16} /><span aria-hidden="true">{percent}</span>
+      </button>}
+      <button type="button" className="bar-icon narrow" aria-label="Vergrößern" data-tip="Vergrößern" onClick={zoom.onIn}><Icon name="plus" /></button>
+      <button type="button" className="bar-fit" aria-label="An Breite anpassen" data-tip="An Breite anpassen" onClick={zoom.onFit}><Icon name="fit-width" size={18} className="bar-fit-icon" /><span className="bar-fit-label">Breite</span></button>
+    </div>
+  )
+}
+
+/** Phones (T26.10): the row above the tabs, in thumb reach – the foil counter and zoom; App adds „Exportieren“ at its end. */
+export function ViewControls({ doc, foilButtonRef, inert }: { doc: BarDocument | null; foilButtonRef: RefObject<HTMLButtonElement | null>; inert: boolean }) {
+  if (!doc?.zoom.visible) return null
+  return (
+    <div className="toolbar view-dock" inert={inert}>
+      <div className="bar-sub">
+        <FoilCounter doc={doc} buttonRef={foilButtonRef} />
+        <ZoomGroup zoom={doc.zoom} phone />
+      </div>
+    </div>
   )
 }
 

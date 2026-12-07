@@ -100,6 +100,7 @@ try {
     'comment-pins-smoke',
     'touch-targets-smoke',
     'phone-textbar-smoke',
+    'phone-chrome-smoke',
     'tooltip-smoke',
     'bars-layout-smoke',
     'signature-smoke',
