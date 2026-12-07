@@ -6,6 +6,7 @@ import type { Bounds, Corner } from '../core/images/geometry'
 import { arrowStep, type GestureStep } from '../core/overlayGesture'
 import { useOverlayGesture } from './useOverlayGesture'
 import type { AreaText } from './usePageText'
+import { CUT_WARNING } from '../core/redactionImpact'
 const names: Record<Corner, string> = { nw: 'oben links', ne: 'oben rechts', sw: 'unten links', se: 'unten rechts' }
 interface Props { mark: Redaction; zoom: number; pageSize: Bounds; selected: boolean; tool: Tool; store: EditorStore; onSelect: (id: string | null) => void; readOnly?: boolean
   /** What lies under the area: covered text, cut text, none. */
@@ -16,7 +17,7 @@ interface Props { mark: Redaction; zoom: number; pageSize: Bounds; selected: boo
 const described = (text: AreaText | undefined) => !text || text.kind === 'checking' ? 'Text darunter wird geprüft.'
   : text.kind === 'unreadable' ? 'Der Text der Seite ließ sich nicht prüfen.'
   : text.cover === 'full' ? 'Text ganz bedeckt.' : text.cover === 'none' ? 'Kein erkannter Text darunter.'
-  : text.cut === 'word' ? 'Endet mitten in einem Wort: der Rest des Worts bleibt lesbar.' : 'Schneidet Text an: Teile der Zeile bleiben lesbar.'
+  : `${CUT_WARNING}: ${text.cut === 'word' ? 'der Rest des Worts bleibt lesbar.' : 'Teile der Zeile bleiben lesbar.'}`
 export function RedactionView({ mark, zoom, pageSize, selected, tool, store, onSelect, readOnly, text, onMoving }: Props) {
   const active = !readOnly && (tool === 'redact' || tool === 'select')
   const commit = (next: Redaction) => { if (JSON.stringify(next) !== JSON.stringify(mark)) store.dispatch(replaceRedactions(store.state, (store.state.redactions ?? []).map(m => m.id === mark.id ? next : m))) }

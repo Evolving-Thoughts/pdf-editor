@@ -1,4 +1,4 @@
-import { chooseTool, collectErrors, confirmRedaction, DOWNLOAD, exportSizeOption, launchBrowser, pdfInput, saveDraft } from './browser-helper.mjs'
+import { chooseTool, collectErrors, confirmRedaction, DOWNLOAD, exportProtect, exportSizeOption, launchBrowser, pdfInput, saveDraft } from './browser-helper.mjs'
 import { finishExport } from './export-smoke-helper.mjs'
 // T12 approved A: real image optimization, preservation and combined encryption.
 import { PDFDocument, PDFRawStream, PDFName, PDFNumber } from 'pdf-lib'
@@ -20,7 +20,7 @@ const p = await browser.newPage({
 collectErrors(p, errors)
 const btn = (name) => p.getByRole('button', { name, exact: true })
 const comp = () => exportSizeOption(p, 'images')
-const protect = () => p.getByRole('checkbox', { name: /Mit Passwort schützen/ })
+const protect = () => exportProtect(p)
 const dialog = () => p.getByRole('dialog')
 async function open(bytes, name = 'compression.pdf') {
   await pdfInput(p).setInputFiles({

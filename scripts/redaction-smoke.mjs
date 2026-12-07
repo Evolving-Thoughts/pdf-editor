@@ -125,9 +125,9 @@ try{
   assert.ok(snapped.top<=188&&snapped.bottom>=203,`The frame grew to the whole line: ${JSON.stringify(snapped)}`);assert.equal(await described(),'Text ganz bedeckt.')
   await btn('Rückgängig').click();await p.waitForFunction(()=>!document.querySelector('.redaction-overlay'))
   await half(true);await p.locator('.redaction-overlay[data-cover="partial"]').waitFor();const free=await areaBox()
-  assert.ok(Math.abs(free.top-201)<1.5&&Math.abs(free.bottom-214)<1.5,`Alt draws freely: ${JSON.stringify(free)}`);assert.match(await described(),/^Schneidet Text an/);await p.locator('.redaction-cut-badge').filter({hasText:'Schneidet Text an'}).waitFor()
+  assert.ok(Math.abs(free.top-201)<1.5&&Math.abs(free.bottom-214)<1.5,`Alt draws freely: ${JSON.stringify(free)}`);assert.match(await described(),/^Schneidet ein Wort an: Teile der Zeile/);await p.locator(".redaction-cut-badge").filter({hasText:"Schneidet ein Wort an"}).waitFor();assert.equal(await p.locator(".redaction-bar-cut").innerText(),"1 Bereich schneidet ein Wort an.")
   await btn('Schwärzung anwenden …').click();const dialog=p.getByRole('dialog',{name:'Endgültig schwärzen?'});await dialog.waitFor()
-  assert.match(await dialog.locator('.redaction-cut').innerText(),/1 Bereich schneidet Text an\./);assert.match(await dialog.getAttribute('aria-describedby'),/redaction-cut/)
+  assert.match(await dialog.locator('.redaction-cut').innerText(),/1 Bereich schneidet ein Wort an\./);assert.match(await dialog.getAttribute('aria-describedby'),/redaction-cut/)
   await p.screenshot({path:join(out,'cut-confirm.png')})
   await btn('Zeile ganz abdecken').click();await dialog.locator('.redaction-cut').waitFor({state:'detached'});await p.locator('.redaction-overlay[data-cover="full"]').waitFor()
   assert.equal(await dialog.getByRole('status').innerText(),'Der Bereich deckt jetzt die ganze Zeile ab.');assert.ok((await areaBox()).top<=188)
@@ -135,7 +135,7 @@ try{
   await btn('Schwärzung anwenden …').click();await dialog.waitFor();assert.equal(await dialog.locator('.redaction-cut').count(),0,'No warning once the line is covered')
   await confirmRedaction(p);await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages[data-rebuilding]'))
   const ibanEvent=p.waitForEvent('download');await btn('Exportieren').click();const check=p.locator('.export-check');await check.locator('.export-redaction-checked').waitFor()
-  const checkText=await check.innerText();assert.ok(!checkText.includes('keine Probleme'),'After redacting the check never says „keine Probleme gefunden“');assert.match(checkText,/Kein Schwärzungsbereich hat erkannten Text angeschnitten oder endet mitten in einem Wort\. Nicht prüfen lässt sich Text in Bildern/)
+  const checkText=await check.innerText();assert.ok(!checkText.includes('keine Probleme'),'After redacting the check never says „keine Probleme gefunden“');assert.match(checkText,/Kein Schwärzungsbereich schneidet ein erkanntes Wort an. Nicht prüfen lässt sich Text in Bildern/)
   // T24.2: the export says it is redacted, and the finished state names the difference to the original.
   assert.equal(await exportName(p).inputValue(),'iban-geschwärzt.pdf');await confirmExportRisks(p);await exportDialog(p).getByRole('button',{name:DOWNLOAD}).click()
   const ibanDownload=await ibanEvent;assert.equal(ibanDownload.suggestedFilename(),'iban-geschwärzt.pdf');const ibanDone=exportDone(p,'iban-geschwärzt.pdf');await ibanDone.waitFor()
@@ -144,7 +144,7 @@ try{
   // Applied while still cut: the export check names it and asks before exporting.
   await btn('Rückgängig').click();await p.locator('.redaction-overlay[data-cover="full"]').waitFor();await btn('Rückgängig').click();await p.locator('.redaction-overlay[data-cover="partial"]').waitFor()
   await btn('Schwärzung anwenden …').click();await dialog.locator('.redaction-cut').waitFor();await confirmRedaction(p);await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages[data-rebuilding]'))
-  await btn('Exportieren').click();const cut=p.locator('.export-cut');await cut.waitFor();assert.match(await cut.innerText(),/1 Bereich auf Seite 1 hat beim Schwärzen Text angeschnitten\./)
+  await btn('Exportieren').click();const cut=p.locator('.export-cut');await cut.waitFor();assert.match(await cut.innerText(),/1 Bereich auf Seite 1 schneidet ein Wort an\./)
   assert.ok(!(await p.locator('.export-check').innerText()).includes('keine Probleme'));assert.equal(await p.getByRole('button',{name:/herunterladen$/}).isDisabled(),true,'Export waits for a decision')
   await p.screenshot({path:join(out,'cut-export.png')});await p.locator('.export-dialog').getByRole('button',{name:'Abbrechen',exact:true}).click()}
  // T25.1: „Alle Treffer schwärzen“ covers whole words only; a frame snaps to whole words and number groups; an area that ends inside the IBAN is named, „Wort ganz abdecken“ fixes it in one undoable step, and the export never says „nichts angeschnitten“ and leads straight back.
@@ -167,16 +167,16 @@ try{
   const snappedRight=await right();assert.ok(snappedRight>=groupEnd-1&&snappedRight<nextWord,`The frame grew to the end of the number group, not into the next word: ${snappedRight} (${groupEnd}–${nextWord})`)
   await btn('Rückgängig').click();await p.waitForFunction(()=>!document.querySelector('.redaction-overlay'))
   await frame(true);await p.locator('.redaction-overlay[data-cover="partial"]').waitFor();assert.ok(await right()<groupEnd-20,'Alt draws freely')
-  assert.match(await described(),/^Endet mitten in einem Wort/);await p.locator('.redaction-cut-badge').filter({hasText:'Endet mitten im Wort'}).waitFor()
+  assert.match(await described(),/^Schneidet ein Wort an: der Rest des Worts/);await p.locator(".redaction-cut-badge").filter({hasText:"Schneidet ein Wort an"}).waitFor();assert.equal(await p.locator(".redaction-bar-cut").innerText(),"1 Bereich schneidet ein Wort an.")
   await btn('Schwärzung anwenden …').click();const dialog=p.getByRole('dialog',{name:'Endgültig schwärzen?'});await dialog.waitFor()
-  assert.match(await dialog.locator('.redaction-cut').innerText(),/1 Bereich endet mitten in einem Wort\./)
+  assert.match(await dialog.locator('.redaction-cut').innerText(),/1 Bereich schneidet ein Wort an\./)
   await p.screenshot({path:join(out,'word-confirm.png')})
   await btn('Wort ganz abdecken').click();await dialog.locator('.redaction-cut').waitFor({state:'detached'});await p.locator('.redaction-overlay[data-cover="full"]').waitFor()
   assert.equal(await dialog.getByRole('status').innerText(),'Der Bereich deckt jetzt das ganze Wort ab.');assert.ok(await right()>=groupEnd-1)
   await btn('Abbrechen').click();await btn('Rückgängig').click();await p.locator('.redaction-overlay[data-cover="partial"]').waitFor()
   // Applied while it still ends inside the IBAN: the export names it and leads straight back.
   await btn('Schwärzung anwenden …').click();await dialog.locator('.redaction-cut').waitFor();await confirmRedaction(p);await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages[data-rebuilding]'))
-  await btn('Exportieren').click();const cut=p.locator('.export-cut');await cut.waitFor();assert.match(await cut.innerText(),/1 Bereich auf Seite 1 hat beim Schwärzen Text angeschnitten\./)
+  await btn('Exportieren').click();const cut=p.locator('.export-cut');await cut.waitFor();assert.match(await cut.innerText(),/1 Bereich auf Seite 1 schneidet ein Wort an\./)
   assert.ok(!(await p.locator('.export-check').innerText()).includes('Kein Schwärzungsbereich'),'Never „nichts angeschnitten“ while a word rest stays')
   await p.screenshot({path:join(out,'word-export.png')})
   await btn('Schwärzen rückgängig machen und Text ganz abdecken').click();await p.locator('.export-dialog').waitFor({state:'detached'})
@@ -185,7 +185,7 @@ try{
   await btn('Schwärzung anwenden …').click();await dialog.waitFor();assert.equal(await dialog.locator('.redaction-cut').count(),0,'Nothing cut after the repair')
   await confirmRedaction(p);await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages[data-rebuilding]'))
   const wordEvent=p.waitForEvent('download');await btn('Exportieren').click();await p.locator('.export-check .export-redaction-checked').waitFor()
-  assert.match(await p.locator('.export-check').innerText(),/Kein Schwärzungsbereich hat erkannten Text angeschnitten oder endet mitten in einem Wort\./);assert.equal(await p.locator('.export-cut').count(),0)
+  assert.match(await p.locator('.export-check').innerText(),/Kein Schwärzungsbereich schneidet ein erkanntes Wort an./);assert.equal(await p.locator('.export-cut').count(),0)
   await confirmExportRisks(p);await exportDialog(p).getByRole('button',{name:DOWNLOAD}).click();const wordDownload=await wordEvent;await finishExport(p);await wordDownload.saveAs(join(out,'wort.pdf'))
   const restPixel=await p.evaluate(async({data,x,y})=>{const {getDocument,GlobalWorkerOptions}=await import('/node_modules/pdfjs-dist/build/pdf.mjs');GlobalWorkerOptions.workerSrc='/node_modules/pdfjs-dist/build/pdf.worker.min.mjs';const task=getDocument({data:new Uint8Array(data)}),doc=await task.promise;try{const page=await doc.getPage(1),v=page.getViewport({scale:1}),canvas=document.createElement('canvas');canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);await page.render({canvas,viewport:v}).promise;return Array.from(canvas.getContext('2d').getImageData(x,y,1,1).data)}finally{await task.destroy()}},{data:Array.from(readFileSync(join(out,'wort.pdf'))),x:Math.round(x('IBAN DE89 3704 0044 0532 ')+wf.widthOfTextAtSize('0130',20)/2),y:800-600-7})
   assert.deepEqual(restPixel,[0,0,0,255],'The rest of the IBAN („0130“) lies under the mask too')}

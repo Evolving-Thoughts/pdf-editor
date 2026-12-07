@@ -157,16 +157,20 @@ export function redactionCheck(pages: readonly DocumentPage[]): RedactionCheck |
   }
 }
 
-const NOT_CHECKED = 'Nicht prüfen lässt sich Text in Bildern und eingescannten Seiten. Sieh dir die geschwärzten Seiten im Export an.'
+/** One wording for an area that cuts text, glyphs in height or a word at its end: label, dialog, bar and export (T26.13). */
+export const CUT_WARNING = 'Schneidet ein Wort an'
+export const cutAreasSentence = (areas: number) => areas === 1 ? '1 Bereich schneidet ein Wort an.' : `${areas} Bereiche schneiden ein Wort an.`
+
+const NOT_CHECKED ='Nicht prüfen lässt sich Text in Bildern und eingescannten Seiten. Sieh dir die geschwärzten Seiten im Export an.'
 
 /** For the export check: the cut areas, if any, and what was checked and what not; never „keine Probleme“. */
 export function redactionCheckLines(check: RedactionCheck): { cut: string | null; checked: string } {
   const pageList = (indexes: number[]) => listed(indexes.map(index => String(index + 1)))
   const areas = check.cut.reduce((sum, page) => sum + page.areas, 0)
   const cut = !areas ? null
-    : `${areas === 1 ? '1 Bereich' : `${areas} Bereiche`} auf Seite ${pageList(check.cut.map(page => page.pageIndex))} ${areas === 1 ? 'hat' : 'haben'} beim Schwärzen Text angeschnitten.`
-  const known = check.unknown.length ? `Für Seite ${pageList(check.unknown)} ist nicht bekannt, ob ein Bereich Text angeschnitten hat.`
-    : areas ? '' : 'Geprüft: Kein Schwärzungsbereich hat erkannten Text angeschnitten oder endet mitten in einem Wort.'
+    : `${areas === 1 ? '1 Bereich' : `${areas} Bereiche`} auf Seite ${pageList(check.cut.map(page => page.pageIndex))} ${areas === 1 ? 'schneidet' : 'schneiden'} ein Wort an.`
+  const known = check.unknown.length ? `Für Seite ${pageList(check.unknown)} ist nicht bekannt, ob ein Bereich ein Wort anschneidet.`
+    : areas ? '' : 'Geprüft: Kein Schwärzungsbereich schneidet ein erkanntes Wort an.'
   return { cut, checked: [known, NOT_CHECKED].filter(Boolean).join(' ') }
 }
 

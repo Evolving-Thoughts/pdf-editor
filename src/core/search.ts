@@ -11,6 +11,8 @@ export interface SearchFragment {
   advances?: number[]
   /** Font size in page points, where the PDF says it. */
   size?: number
+  /** Where the baseline lies, as a share of the quad's height from its top (the font's ascent over ascent and descent). */
+  baseline?: number
 }
 export interface SearchGroup {
   pageIndex: number
@@ -41,10 +43,17 @@ function gapBefore(previous: SearchFragment, next: SearchFragment): boolean {
   return Math.hypot(tl.x - tr.x, tl.y - tr.y) > height * WORD_GAP
 }
 
+/** Hyphen, soft hyphen, Unicode hyphen and non-breaking hyphen. */
+export const HYPHEN = /^[-­‐‑]$/u
+/** A word divided at the end of a line, like „Miet-“ ⏎ „vertrag“: a letter, a hyphen, the line break, a small letter. */
+const dividedAt = (text: string, i: number) =>
+  HYPHEN.test(text[i]) && text[i + 1] === '\n' && /\p{L}/u.test(text[i - 1] ?? '') && /\p{Ll}/u.test(text[i + 2] ?? '')
+
 function normalize(text: string) {
   let value = ''
   const offsets: number[] = []
   for (let i = 0; i < text.length;) {
+    if (dividedAt(text, i)) { i += 2; continue }
     const char = String.fromCodePoint(text.codePointAt(i)!)
     const folded = /\s/u.test(char) ? ' ' : char.toLocaleLowerCase('de')
     if (!(folded === ' ' && value.endsWith(' '))) {
@@ -220,6 +229,7 @@ export function visibleFragments(
         clips: allClips,
         breakAfter:
           i + char.length === fragment.text.length && fragment.breakAfter,
+        ...(fragment.baseline !== undefined ? { baseline: fragment.baseline } : {}),
       })
       i += char.length
     }

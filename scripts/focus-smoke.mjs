@@ -62,8 +62,8 @@ try {
   assert.equal(await p.locator('.comment-pin').count(), 0, 'the emptied note leaves no comment')
   await returnToSelection(p)
 
-  // Foil panel: the toggle the user pressed keeps the focus; lifting and laying back keeps it on the switch
-  // (T26.7: the switch comes with the first entry on the foil).
+  // Foil panel: the toggle the user pressed keeps the focus; lifting moves it to the banner, laying back returns it to the switch
+  // (T26.7: the switch comes with the first entry on the foil; T26.13: the banner).
   await chooseTool(p, 'Kommentieren')
   await p.mouse.click(sheet.x + sheet.width * .3, sheet.y + sheet.height * .3)
   await p.keyboard.type('Kaution', { delay: 20 })
@@ -74,16 +74,18 @@ try {
   await expectFocus(p.getByRole('button', { name: /^Auf der Folie:/ }), 'collapsing focuses the expand button')
   await p.keyboard.press('Enter'); await expectFocus(p.getByRole('button', { name: 'Auf der Folie einklappen' }), 'expanding focuses the collapse button')
   const lift = p.getByRole('switch', { name: 'Folie abheben' })
+  const back = p.locator('.lift-banner').getByRole('button', { name: 'Folie wieder auflegen', exact: true })
   await lift.focus(); await p.keyboard.press(' '); await p.locator('.lift-banner').waitFor()
+  await expectFocus(back, 'T26.13: lifting moves the focus to the way back')
   await p.keyboard.press('Escape'); await p.locator('.lift-banner').waitFor({ state: 'detached' })
-  await expectFocus(lift, 'Esc lays the foil back, the switch keeps the focus')
+  await expectFocus(lift, 'Esc lays the foil back, the focus returns to the switch')
   assert.equal(await lift.getAttribute('aria-checked'), 'false')
 
   // A key for a locked tool says why at its button (here: lifted foil locks the tools).
   await p.keyboard.press(' '); await p.locator('.lift-banner').waitFor()
   await p.keyboard.press('t')
   await p.locator('.lock-hint[data-visible]').filter({ hasText: 'Die Folie ist abgehoben.' }).waitFor()
-  await expectFocus(lift, 'the hint does not take the focus')
+  await expectFocus(back, 'the hint does not take the focus')
   await p.keyboard.press('Escape'); await p.locator('.lift-banner').waitFor({ state: 'detached' })
 
   // Text ändern: Tab reaches the ways out, Esc there goes back into the text.

@@ -83,7 +83,7 @@ check('Minibar sichtbar nach Auswahl', await page.locator('.minibar').isVisible(
 
 // 3. Font select offers ten text families; symbols are not formatting
 check('10 Einträge im Schriftart-Select', (await page.locator('.minibar').locator('select[aria-label="Schriftart"] option').count()) === 10)
-check('Kein Symbol-Picker in der Textbox-Leiste', (await page.locator('.minibar').locator('button[aria-label="Symbol auswählen"]').count()) === 0)
+check('Kein Symbol-Picker in der Textbox-Leiste', (await page.locator('.minibar').locator('button[aria-label="Zuletzt: Symbol auswählen"]').count()) === 0)
 
 // 4. B/I/U toggle buttons switch styles on AND off again
 const boldBtn = page.locator('.minibar').locator('button[aria-label="Fett"]')

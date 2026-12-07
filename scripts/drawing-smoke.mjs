@@ -22,7 +22,7 @@ try {
   // T22.5: the freehand pen is „Stift“ in „Mehr“; „Unterschreiben“ opens the signature pad.
   const pen = { click: () => chooseTool(page, 'Stift') }
   await pen.click()
-  assert.equal(await page.locator('header.toolbar').getByRole('button', { name: 'Stift', exact: true }).getAttribute('aria-pressed'), 'true', 'Freihand-Werkzeug ist erreichbar')
+  assert.equal(await page.locator('header.toolbar').getByRole('button', { name: 'Zuletzt: Stift', exact: true }).getAttribute('aria-pressed'), 'true', 'Freihand-Werkzeug ist erreichbar')
   const sheet = await page.locator('.page').first().boundingBox()
   await page.mouse.move(sheet.x + 100, sheet.y + 300)
   await page.mouse.down()

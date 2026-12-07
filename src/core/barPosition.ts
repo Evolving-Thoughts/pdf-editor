@@ -25,8 +25,9 @@ export type BarHome =
   | { kind: 'docked' }
   | { kind: 'corner'; position: BarPosition }
 
-/** A bar's widths and whether it must keep off the page start when nothing fits beside the page. */
-export interface BarForms { wide: number; compact: number | null; dockWhenCrowded: boolean }
+/** A bar's widths and whether it must keep off the page start when nothing fits beside the page. `prefer: 'compact'`: the
+ * column beside the page wherever it fits, so the bar keeps one form with and without the panel (T26.13). */
+export interface BarForms { wide: number; compact: number | null; dockWhenCrowded: boolean; prefer?: 'compact' }
 
 /** `page` is relative to the space. */
 export function homeLayout(space: Size, forms: BarForms, page: { left: number; right: number } | null): BarHome {
@@ -37,6 +38,8 @@ export function homeLayout(space: Size, forms: BarForms, page: { left: number; r
     if (space.width - page.right >= need) return { x: page.right + GUTTER, y: GUTTER }
     return null
   }
+  const first = forms.prefer === 'compact' && forms.compact !== null ? beside(forms.compact) : null
+  if (first) return { kind: 'beside', position: first, compact: true }
   const wide = beside(forms.wide)
   if (wide) return { kind: 'beside', position: wide, compact: false }
   if (space.width <= NARROW_WORKSPACE) return { kind: 'docked' }

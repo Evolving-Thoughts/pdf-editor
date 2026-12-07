@@ -154,7 +154,7 @@ ${note}` : item.hint} data-tip-key={singleKeys ? item.key : undefined} reason={c
     const item = barItem(recent)
     const toggles = recent !== 'image' && recent !== 'ocr'
     return (
-      <LockableButton data-command={recent} className="bar-task bar-recent" aria-pressed={toggles ? active === recent : undefined}
+      <LockableButton data-command={recent} className="bar-task bar-recent" aria-label={`Zuletzt: ${item.label}`} aria-pressed={toggles ? active === recent : undefined}
         aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={item.place}
         data-tip={`${item.hint} · zuletzt aus „Mehr“`} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(recent)}
         onClick={() => onCommand(recent)}>
@@ -181,7 +181,7 @@ ${note}` : item.hint} data-tip-key={singleKeys ? item.key : undefined} reason={c
       <MoreMenu active={activeMore} lock={commandLock} singleKeys={singleKeys} onChoose={id => onCommand(id)} />
       {/* A fixed place once there is a last tool: it never shifts or squeezes the bar. Kept but empty in Text ändern, whose tools are its own. */}
       {/* „Zuletzt“ says what the place is (T26.12): beside the tool's name from 1800 px, under its icon below. Only a caption: the
-          button keeps the tool's name, and a click on the word reaches the button. */}
+          button is named „Zuletzt: Rechteck“, so the visible word is in its name (WCAG 2.5.3, T26.13); a click on the word reaches the button. */}
       <span className="bar-recent-slot" data-empty={recent ? undefined : ''}>
         {active === 'sourceText' || !recent ? null : <>{recentButton()}<span className="bar-recent-word" aria-hidden="true">Zuletzt</span></>}
       </span>

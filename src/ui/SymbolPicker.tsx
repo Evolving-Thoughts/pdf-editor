@@ -54,7 +54,7 @@ export function SymbolPicker({ value, active, open, onOpenChange, onPick, single
         ref={buttonRef}
         type="button"
         className="bar-task"
-        aria-label="Symbol auswählen"
+        aria-label="Zuletzt: Symbol auswählen"
         aria-expanded={open}
         aria-pressed={active}
         aria-keyshortcuts={singleKeys ? barItem('symbol').key : undefined}

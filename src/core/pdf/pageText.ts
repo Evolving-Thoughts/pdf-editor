@@ -28,7 +28,8 @@ export function searchFragments(content: TextContent, viewport: PageViewport, me
     const corners = [[x + c * ascent, y + d * ascent], [x + a / advance * item.width + c * ascent, y + b / advance * item.width + d * ascent],
       [x + a / advance * item.width + c * descent, y + b / advance * item.width + d * descent], [x + c * descent, y + d * descent]]
     const size = Math.hypot(c, d) * viewport.scale
-    return { text: item.str, breakAfter: item.hasEOL, advances, ...(size > 0 ? { size } : {}), quad: corners.map(([px, py]) => { const [qx, qy] = viewport.convertToViewportPoint(px, py); return { x: qx, y: qy } }) }
+    const baseline = ascent - descent > 0 ? ascent / (ascent - descent) : undefined
+    return { text: item.str, breakAfter: item.hasEOL, advances, ...(size > 0 ? { size } : {}), ...(baseline !== undefined ? { baseline } : {}), quad: corners.map(([px, py]) => { const [qx, qy] = viewport.convertToViewportPoint(px, py); return { x: qx, y: qy } }) }
   })
 }
 

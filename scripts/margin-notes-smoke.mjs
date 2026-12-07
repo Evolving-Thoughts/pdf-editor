@@ -4,7 +4,7 @@
 // on a phone. The rail shows where on a page the edits lie, its notes stand under the thumbnail, not on it.
 // T26.7: at 1280 with the panel the page keeps its place and the notes go to the strip under it (note-strip-smoke); the
 // states of „Text ändern“ keep their column there.
-// T26.8: the label of a pending area that ends inside a word („Endet mitten im Wort“), the note on hover at a pin without the
+// T26.8: the label of a pending area that ends inside a word („Schneidet ein Wort an“), the note on hover at a pin without the
 // column, the hints on hover in „Text ändern“ and the search docked under the pages touch no text either.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/margin-notes-smoke.mjs
 import assert from 'node:assert/strict'
@@ -173,8 +173,8 @@ try {
     assert.deepEqual(label.over, [], `${view.name}: the label of the area lies on no text`)
     const placed = await page.locator('.redaction-cut-badge, .redaction-cut-mark').first().evaluate(el => el.dataset.place ?? 'mark')
     if (view.column) assert.equal(placed, 'margin', `${view.name}: with the column the label stands in it`)
-    if (placed !== 'mark') assert.match(await page.locator('.redaction-cut-badge').first().textContent(), /^(Endet mitten im Wort|Schneidet Text an)$/)
-    assert.match(await page.locator('.redaction-overlay').first().evaluate(el => document.getElementById(el.getAttribute('aria-describedby'))?.textContent), /^(Endet mitten in einem Wort|Schneidet Text an)/,
+    if (placed !== 'mark') assert.match(await page.locator('.redaction-cut-badge').first().textContent(), /^Schneidet ein Wort an$/)
+    assert.match(await page.locator('.redaction-overlay').first().evaluate(el => document.getElementById(el.getAttribute('aria-describedby'))?.textContent), /^Schneidet ein Wort an/,
       `${view.name}: screen readers hear it at the area`)
     await page.screenshot({ path: `${artifacts}/${view.name}-label.png` })
     await page.getByRole('button', { name: 'Rückgängig', exact: true }).first()[act]()

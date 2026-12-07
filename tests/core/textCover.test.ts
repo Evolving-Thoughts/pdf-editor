@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { coverLines, glyphCover, markCover, pageGlyphs, snapMark, snapToText, textCoverage, type GlyphBox } from '../../src/core/textCover'
+import { coverLines, glyphCover, markCover, markCoverage, pageGlyphs, snapAreas, snapMark, snapMarks, snapToText, textCoverage, type GlyphBox } from '../../src/core/textCover'
 import { redactionMarks } from '../../src/core/textRedaction'
-import { redactionCheck, redactionCheckLines } from '../../src/core/redactionImpact'
+import { CUT_WARNING, cutAreasSentence, redactionCheck, redactionCheckLines } from '../../src/core/redactionImpact'
 import type { Redaction } from '../../src/core/redactions'
 import type { DocumentPage } from '../../src/core/pages'
 import type { SearchFragment } from '../../src/core/search'
@@ -140,16 +140,25 @@ describe('the export check after redacting', () => {
   it('says what was checked and what not, and never that there are no problems', () => {
     const none = redactionCheckLines({ pages: 1, cut: [], unknown: [] })
     expect(none.cut).toBeNull()
-    expect(none.checked).toBe('Geprüft: Kein Schwärzungsbereich hat erkannten Text angeschnitten oder endet mitten in einem Wort. Nicht prüfen lässt sich Text in Bildern und eingescannten Seiten. Sieh dir die geschwärzten Seiten im Export an.')
-    expect(redactionCheckLines({ pages: 1, cut: [{ pageIndex: 0, areas: 1 }], unknown: [] }).cut).toBe('1 Bereich auf Seite 1 hat beim Schwärzen Text angeschnitten.')
-    expect(redactionCheckLines({ pages: 1, cut: [{ pageIndex: 1, areas: 2 }], unknown: [] }).cut).toBe('2 Bereiche auf Seite 2 haben beim Schwärzen Text angeschnitten.')
+    expect(none.checked).toBe('Geprüft: Kein Schwärzungsbereich schneidet ein erkanntes Wort an. Nicht prüfen lässt sich Text in Bildern und eingescannten Seiten. Sieh dir die geschwärzten Seiten im Export an.')
+    expect(redactionCheckLines({ pages: 1, cut: [{ pageIndex: 0, areas: 1 }], unknown: [] }).cut).toBe('1 Bereich auf Seite 1 schneidet ein Wort an.')
+    expect(redactionCheckLines({ pages: 1, cut: [{ pageIndex: 1, areas: 2 }], unknown: [] }).cut).toBe('2 Bereiche auf Seite 2 schneiden ein Wort an.')
     const many = redactionCheckLines({ pages: 3, cut: [{ pageIndex: 0, areas: 1 }, { pageIndex: 2, areas: 1 }], unknown: [4] })
-    expect(many.cut).toBe('2 Bereiche auf Seite 1 und 3 haben beim Schwärzen Text angeschnitten.')
-    expect(many.checked).toBe('Für Seite 5 ist nicht bekannt, ob ein Bereich Text angeschnitten hat. Nicht prüfen lässt sich Text in Bildern und eingescannten Seiten. Sieh dir die geschwärzten Seiten im Export an.')
+    expect(many.cut).toBe('2 Bereiche auf Seite 1 und 3 schneiden ein Wort an.')
+    expect(many.checked).toBe('Für Seite 5 ist nicht bekannt, ob ein Bereich ein Wort anschneidet. Nicht prüfen lässt sich Text in Bildern und eingescannten Seiten. Sieh dir die geschwärzten Seiten im Export an.')
     expect(redactionCheckLines({ pages: 2, cut: [], unknown: [0, 1] }).checked).toMatch(/^Für Seite 1 und 2 ist nicht bekannt/)
     for (const lines of [none, many]) expect(JSON.stringify(lines)).not.toMatch(/keine Probleme/)
     // Pages measured as cut also count areas that only ended inside a word: never „nichts angeschnitten“ then.
     expect(redactionCheckLines({ pages: 1, cut: [{ pageIndex: 0, areas: 1 }], unknown: [] }).checked).not.toMatch(/Kein Schwärzungsbereich/)
+  })
+
+  it('uses one wording for a cut word everywhere: at the area, in the dialog, in the bar and in the export (T26.13)', () => {
+    expect(CUT_WARNING).toBe('Schneidet ein Wort an')
+    expect(cutAreasSentence(1)).toBe('1 Bereich schneidet ein Wort an.')
+    expect(cutAreasSentence(3)).toBe('3 Bereiche schneiden ein Wort an.')
+    const export1 = redactionCheckLines({ pages: 1, cut: [{ pageIndex: 0, areas: 1 }], unknown: [] }).cut!
+    expect(export1.toLowerCase()).toContain(CUT_WARNING.toLowerCase().replace('schneidet', ''))
+    for (const text of [export1, cutAreasSentence(2)]) expect(text).not.toMatch(/mitten|Text an|angeschnitten/)
   })
 })
 
@@ -253,5 +262,117 @@ describe('text from search never redacts part of a word', () => {
     expect(mark.x + mark.width).toBeGreaterThanOrEqual(190)
     expect(mark.x + mark.width).toBeLessThan(200)
     expect(markCover(mark, glyphs, size.height)).toBe('full')
+  })
+})
+
+describe('the start of a frame (T26.13)', () => {
+  // The critique’s line: the frame starts in the colon of „Vermieterin:“ and ends inside the IBAN.
+  const text = 'Konto der Vermieterin: IBAN DE89 3704 0044 0532 0130 00, Sparkasse'
+  const glyphs = pageGlyphs([item(text, 0, 200)], { width: 1000, height: 800 })
+  const at = (index: number) => index * 10
+  const iban = text.indexOf('IBAN'), word = text.indexOf('Vermieterin:'), groupEnd = text.indexOf(', Sparkasse') + 1
+
+  it('does not take the word before the frame along when the frame touches less than half of it', () => {
+    const snapped = snapToText(area(at(iban) - 13, 198, at(text.indexOf('0044')) + 5, 222), glyphs)
+    expect(snapped.left).toBeGreaterThanOrEqual(at(iban) - 10)
+    expect(snapped.left).toBeLessThanOrEqual(at(iban))
+    expect(snapped.right).toBe(at(groupEnd))
+    expect(textCoverage(snapped, glyphs).cut).toBeNull()
+  })
+
+  it('takes the word along when the frame touches half of it or more', () => {
+    const snapped = snapToText(area(at(word + 6), 198, at(iban + 4), 222), glyphs)
+    expect(snapped.left).toBe(at(word))
+  })
+
+  it('still covers a word the frame touches only a little when nothing else lies in the frame', () => {
+    const snapped = snapToText(area(at(word + 10), 198, at(word + 12) - 1, 222), glyphs)
+    expect(snapped.left).toBe(at(word))
+    expect(snapped.right).toBe(at(word + 12))
+  })
+
+  it('keeps growing at the end of the frame: a number group cut there is covered whole', () => {
+    expect(snapToText(area(at(iban), 198, at(iban + 7), 222), glyphs).right).toBe(at(groupEnd))
+  })
+
+  it('also moves the start on a frame over several lines', () => {
+    const lines = pageGlyphs([item('Vermieterin: Lena Weber', 0, 200, { breakAfter: true }), item('Mieter: Tom Lang', 0, 224)], size)
+    const snapped = snapToText(area(115, 198, 230, 246), lines)
+    expect(snapped.left).toBeGreaterThanOrEqual(120)
+    expect(snapped.left).toBeLessThanOrEqual(130)
+    expect(textCoverage(snapped, lines).cut).toBeNull()
+  })
+})
+
+describe('a number group ends at its last group, not at the next number on the line', () => {
+  it('stops after a group that ends in punctuation', () => {
+    const text = 'IBAN DE89 3704 0044 0532 0130 00, 79098 Freiburg'
+    const glyphs = pageGlyphs([item(text, 0, 200)], { width: 1000, height: 800 })
+    const group = wordOf(chars(glyphs, text, 5, 33))
+    expect(group.size).toBe(1)
+    expect(group.has(chars(glyphs, text, 34, 35)[0].word)).toBe(false)
+    expect(snapToText(area(60, 198, 75, 222), glyphs).right).toBe(330)
+  })
+})
+
+describe('a word divided at the end of a line („Miet-/vertrag“) counts as one word', () => {
+  const first = 'Der Miet-', second = 'vertrag gilt ab Mai.'
+  const page = { width: 600, height: 800 }
+  const glyphs = pageGlyphs([item(first, 100, 200, { breakAfter: true }), item(second, 100, 224)], page)
+  const miet = area(140, 198, 190, 222), vertrag = area(98, 222, 172, 246)
+
+  it('cuts the word when only one half is covered', () => {
+    expect(textCoverage(miet, glyphs)).toMatchObject({ cover: 'partial', cut: 'word' })
+    expect(textCoverage(vertrag, glyphs)).toMatchObject({ cover: 'partial', cut: 'word' })
+  })
+
+  it('does not cut it when the other half lies under another area of the page', () => {
+    expect(textCoverage(miet, glyphs, [vertrag]).cut).toBeNull()
+    expect(textCoverage(vertrag, glyphs, [miet]).cut).toBeNull()
+  })
+
+  it('snapping covers the other half with its own area, not the lines in between', () => {
+    const [main, ...rest] = snapAreas(miet, glyphs)
+    expect(main).toEqual(snapToText(miet, glyphs))
+    expect(rest).toHaveLength(1)
+    expect(rest[0].left).toBeLessThanOrEqual(100)
+    expect(rest[0].right).toBeGreaterThanOrEqual(170)
+    expect(rest[0].right).toBeLessThan(180)
+    expect(rest[0].top).toBeGreaterThanOrEqual(220)
+    expect(textCoverage(main, glyphs, rest).cut).toBeNull()
+    expect(textCoverage(rest[0], glyphs, [main]).cut).toBeNull()
+  })
+
+  it('needs no second area when the frame covers both halves', () => {
+    expect(snapAreas(area(98, 198, 192, 246), glyphs)).toHaveLength(1)
+  })
+
+  it('marks: snapping and „Wort ganz abdecken“ add the other half as a new mark', () => {
+    const mark: Redaction = { id: 'm', pageId: 'p', x: 140, y: 800 - 222, width: 50, height: 24, fill: 'black' }
+    const marks = snapMarks(mark, glyphs, page)
+    expect(marks).toHaveLength(2)
+    expect(marks[0].id).toBe('m')
+    expect(marks[1]).toMatchObject({ pageId: 'p', fill: 'black' })
+    expect(marks[1].id).not.toBe('m')
+    const covered = coverLines([mark], new Map([['p', { glyphs, size: page }]]))
+    expect(covered).toHaveLength(2)
+    expect(markCoverage(covered[0], glyphs, 800, covered).cut).toBeNull()
+  })
+
+  it('leaves a hyphen inside a line, before a capital or before a space alone', () => {
+    const kept = pageGlyphs([item('Miet- und Max-', 100, 200, { breakAfter: true }), item('Planck', 100, 224)], page)
+    expect(textCoverage(area(98, 198, 152, 222), kept).cut).toBeNull()
+    expect(textCoverage(area(198, 198, 242, 222), kept).cut).toBeNull()
+  })
+})
+
+describe('search hits in a word divided at the end of a line', () => {
+  it('cover both halves, each with its own area', () => {
+    const page = { width: 600, height: 800 }
+    const glyphs = pageGlyphs([item('Der Miet-', 100, 200, { breakAfter: true }), item('vertrag gilt', 100, 224)], page)
+    // „Miet“ only, as „Alle Treffer schwärzen“ finds it without „Nur ganze Wörter“.
+    const marks = redactionMarks([], [{ pageId: 'p', size: page, polygons: [[{ x: 140, y: 200 }, { x: 180, y: 200 }, { x: 180, y: 220 }, { x: 140, y: 220 }]], glyphs }], 'black')
+    expect(marks).toHaveLength(2)
+    for (const mark of marks) expect(markCoverage(mark, glyphs, 800, marks).cut).toBeNull()
   })
 })

@@ -32,6 +32,25 @@ export function surroundingFontSize(glyphs: readonly GlyphBox[], point: { x: num
   return Math.max(SURROUNDING_SIZE.min, Math.round(best.size * 2) / 2)
 }
 
+/** PDF.js's default ascent over ascent and descent (.8 and −.2): where the baseline lies when the PDF does not say. */
+const DEFAULT_BASELINE = 0.8
+
+/**
+ * The baseline (origin at the top) of the line a click lands on or beside at the same height, e.g. the label before a
+ * blank: a new textbox sits on it instead of on the click (T26.13). Null above or below every line and far to the side.
+ */
+export function lineBaseline(glyphs: readonly GlyphBox[], point: { x: number; y: number }): number | null {
+  let best: { dx: number; baseline: number } | null = null
+  for (const glyph of glyphs) {
+    const height = glyph.bottom - glyph.top
+    if (point.y < glyph.top || point.y > glyph.bottom) continue
+    const dx = Math.max(glyph.left - point.x, 0, point.x - glyph.right)
+    if (dx > height * SURROUNDING_SIZE.beside || (best && dx >= best.dx)) continue
+    best = { dx, baseline: glyph.baseline ?? glyph.top + height * DEFAULT_BASELINE }
+  }
+  return best?.baseline ?? null
+}
+
 /** The style a new textbox starts with: the last one's, with the surrounding size unless a size was chosen by hand. */
 export function newTextStyle(style: TextStyle, source: TextSizeSource, surrounding: number | null): TextStyle {
   return source === 'surrounding' && surrounding !== null ? { ...style, fontSize: surrounding } : style

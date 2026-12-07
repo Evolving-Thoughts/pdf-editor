@@ -11,6 +11,8 @@
   --line: #d3dddf;
   --line2: #e6eded;
   --line-strong: #b9c8ca;
+  /* Track of a switch that is off: 3.2:1 or more on paper, surface and canvas (WCAG 1.4.11). */
+  --switch-off: #76898e;
 
   /* Ink */
   --ink: #13252b;
@@ -69,7 +71,7 @@
   --on-page-found-current: rgba(15, 139, 141, .42);
   --on-page-warn: rgba(138, 90, 0, .7);
   --on-page-warn-wash: rgba(253, 240, 200, .6);
-  /* Label „Schneidet Text an“ over a pending area: opaque chip, ink 8.6:1 */
+  /* Label „Schneidet ein Wort an“ beside a pending area: opaque chip, ink 8.6:1 */
   --on-page-warn-chip: #fdf0c8;
   --on-page-warn-ink: #8a5a00;
   /* Note while drawing a redaction area („An ganze Wörter angepasst“): white on ink */
@@ -158,6 +160,7 @@
     --line: #2c434a;
     --line2: #22373d;
     --line-strong: #456169;
+    --switch-off: #668289;
     --ink: #e4eff0;
     --ink2: #b8cacd;
     /* Quiet text keeps 5:1 even on --wash (selected panel entry, switched-on cards), T25.6 */

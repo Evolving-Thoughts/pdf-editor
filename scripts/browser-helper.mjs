@@ -51,9 +51,18 @@ export const PHONE_SHORT = { Unterschreiben: 'Signieren', Kommentieren: 'Notiz' 
 export const task = name => PHONE_SHORT[name] ? { name: new RegExp(`^${name}( \\(${PHONE_SHORT[name]}\\))?$`) } : { name, exact: true }
 
 /** Makes the named tool active: directly in the bar, else through „Mehr“. Never toggles an active tool off. */
+/** A tool's button in the bar: its task, or the place of the last tool from „Mehr“ („Zuletzt: Rechteck“, T26.13); null if neither shows. */
+export async function barButton(page, name) {
+  for (const options of [task(name), { name: `Zuletzt: ${name}`, exact: true }]) {
+    const button = topBar(page).getByRole('button', options)
+    if (await button.count() && await button.isVisible()) return button
+  }
+  return null
+}
+
 export async function chooseTool(page, name, action = 'click') {
-  const direct = topBar(page).getByRole('button', task(name))
-  if (await direct.count() && await direct.isVisible()) {
+  const direct = await barButton(page, name)
+  if (direct) {
     if (await direct.getAttribute('aria-pressed') !== 'true') await direct[action]()
     return
   }
@@ -69,8 +78,8 @@ export const PHONE_TABS = ['Ausfüllen', 'Signieren', 'Notiz', 'Text ändern', '
 export const toolPressed = (page, name) => topBar(page).locator('.bar-tasks button').filter({ hasText: new RegExp(`^${name}$`) }).first().getAttribute('aria-pressed')
 /** Leaves a tool by keyboard: Space on its button (Enter there sets the tool's object, T22.1), or Esc where the button is not shown. */
 export async function leaveToolByKey(page, name) {
-  const button = topBar(page).getByRole('button', task(name))
-  if (await button.count() && await button.isVisible()) await button.press(' ')
+  const button = await barButton(page, name)
+  if (button) await button.press(' ')
   else await page.keyboard.press('Escape')
 }
 
@@ -192,8 +201,21 @@ export const pendingRedactions = async page => {
   return Number(/^(\d+) Bereich/.exec(text ?? '')?.[1] ?? 0)
 }
 const EXPORT_SIZE = { none: 'Nicht optimieren', lossless: 'Ohne Qualitätsverlust verkleinern', images: 'Bilder verkleinern' }
+/** Opens „Weitere Einstellungen“ in the export dialog (file size and password, T26.13) unless it is open. */
+export async function exportSettings(page) {
+  const toggle = page.getByRole('button', { name: /^Weitere Einstellungen/ })
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
+}
+/** A control under „Weitere Einstellungen“: reading or setting it opens them first. */
+const exportSetting = (page, locator) => ({
+  check: async options => { await exportSettings(page); return locator.check(options) },
+  isChecked: async () => { await exportSettings(page); return locator.isChecked() },
+  locator,
+})
 /** A file size choice in the export dialog: 'none', 'lossless' or 'images'. */
-export const exportSizeOption = (page, kind) => page.getByRole('radio', { name: new RegExp(`^${EXPORT_SIZE[kind]}`) })
+export const exportSizeOption = (page, kind) => exportSetting(page, page.getByRole('radio', { name: new RegExp(`^${EXPORT_SIZE[kind]}`) }))
+/** „Mit Passwort schützen“ in the export dialog. */
+export const exportProtect = page => exportSetting(page, page.getByRole('checkbox', { name: /Mit Passwort schützen/ }))
 
 /** Pages mount near the view only (T20): scroll until an overlay on a later page exists. */
 export async function revealInPages(page, selector) {

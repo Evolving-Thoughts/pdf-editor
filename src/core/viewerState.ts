@@ -8,12 +8,16 @@ export function clampZoom(zoom: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
 }
 
+/** Within this of a step a zoom counts as on it. */
+const ON_STEP = 1e-6
+
+/** The next step above: a fitted zoom off the steps (86 %) goes to the next quarter (100 %), not 25 % further. */
 export function zoomIn(zoom: number): number {
-  return clampZoom(zoom + ZOOM_STEP)
+  return clampZoom((Math.floor(zoom / ZOOM_STEP + ON_STEP) + 1) * ZOOM_STEP)
 }
 
 export function zoomOut(zoom: number): number {
-  return clampZoom(zoom - ZOOM_STEP)
+  return clampZoom((Math.ceil(zoom / ZOOM_STEP - ON_STEP) - 1) * ZOOM_STEP)
 }
 
 /** Zoom at which the widest page fills the available width; null without pages or room. */

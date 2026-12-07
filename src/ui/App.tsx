@@ -122,6 +122,11 @@ type RedactionRepair =
 const repairSentence = (grown: number) => grown === 0 ? 'Schwärzen rückgängig gemacht. Prüfe die Bereiche und wende sie erneut an.'
   : `Schwärzen rückgängig gemacht, ${grown === 1 ? 'der Bereich deckt' : `${grown} Bereiche decken`} jetzt ganze Wörter ab. Wende die Schwärzung erneut an.`
 
+/** After laying the foil back: the focus goes to the foil's switch, else the phone's counter, else the collapsed panel's tab. */
+const focusLiftAgain = (counter: HTMLElement | null) => requestAnimationFrame(() =>
+  [document.querySelector<HTMLElement>('.foil-panel .foil-lift'), counter, document.querySelector<HTMLElement>('.foil-panel .foil-expand')]
+    .find(element => element?.offsetParent)?.focus())
+
 function SaveText({ text }: { text: string }) {
   return text.endsWith(ON_DEVICE) ? <>{text.slice(0, -ON_DEVICE.length)}<span className="save-where">{ON_DEVICE}</span></> : text
 }
@@ -237,6 +242,7 @@ export default function App() {
   const steadyPages = useSteadyContent()
   const [measurePages, pagesWidth] = useClientWidth()
   const [pagesElement, setPagesElement] = useState<HTMLDivElement | null>(null)
+  const [sourceScroller, setSourceScroller] = useState<HTMLElement | null>(null)
   const pagesRef = useCallback((element: HTMLDivElement | null) => {
     const steady = steadyPages(element), measured = measurePages(element)
     setPagesElement(element)
@@ -525,7 +531,12 @@ export default function App() {
       }
       // A lifted foil is only looked at: Escape lays it back, nothing else edits.
       if (lifted) {
-        if (event.key === 'Escape' && !target.closest('input, textarea, select')) { event.preventDefault(); lift.land() }
+        if (event.key === 'Escape' && !target.closest('input, textarea, select')) {
+          event.preventDefault()
+          lift.land()
+          // The banner goes with its button: the focus goes back to the way the foil was lifted.
+          if (target.closest('.lift-banner') || target === document.body) focusLiftAgain(foilButtonRef.current)
+        }
         return
       }
       const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey ? event.key.toLowerCase() : null
@@ -1109,17 +1120,14 @@ export default function App() {
     setPicker(null)
     window.getSelection()?.removeAllRanges()
     lift.lift(store.state.pages, session.original)
-    // A phone sheet would hide the original and the way back (T25.4): it closes, the banner takes the focus.
-    if (phoneLayout && foilOpen) {
-      setFoilChoice({ open: false, phone: true })
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('.lift-banner:not(.signature-ready) button')?.focus())
-    }
+    // A phone sheet would hide the original and the way back (T25.4): it closes. On every width the banner takes the focus (T26.13).
+    if (phoneLayout && foilOpen) setFoilChoice({ open: false, phone: true })
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.lift-banner:not(.signature-ready) button')?.focus())
   }, [foilOpen, lift, phoneLayout, session, store])
   /** „Folie wieder auflegen“ in the banner: the banner goes, the focus goes back to the foil's switch or counter. */
   const landFromBanner = useCallback(() => {
     lift.land()
-    requestAnimationFrame(() => [document.querySelector<HTMLElement>('.foil-panel .foil-lift'), foilButtonRef.current, document.querySelector<HTMLElement>('.foil-panel .foil-expand')]
-      .find(element => element?.offsetParent)?.focus())
+    focusLiftAgain(foilButtonRef.current)
   }, [lift])
   useEffect(() => { if (!pdf) lift.reset() }, [lift, pdf])
   useEffect(() => () => lift.reset(), [lift])
@@ -1156,7 +1164,7 @@ export default function App() {
     const pageIds = [...new Set(marks.map(mark => mark.pageId))]
     return Promise.all(pageIds.map(async id => [id, await loadText(pages.findIndex(page => page.id === id))] as const)).then(texts => {
       if (store.state.redactions !== marks) return 0
-      const next = coverLines(marks, new Map<string, PageText>(texts)), grown = next.filter((mark, index) => mark !== marks[index]).length
+      const next = coverLines(marks, new Map<string, PageText>(texts)), grown = marks.filter(mark => !next.includes(mark)).length
       if (grown) store.dispatch(replaceRedactions(store.state, next))
       return grown
     }).catch(() => { setError('Der Text der Seite ließ sich nicht lesen. Bitte den Bereich von Hand über die ganzen Wörter ziehen.'); return 0 })
@@ -1207,7 +1215,10 @@ export default function App() {
 
   const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
   const widestPage = documentPages?.length ? Math.max(...documentPages.map(page => pageSize(page).width)) * zoom : 0
-  const pageShift = usePageShift(pagesElement, widestPage, documentView && !pageBusy && !phoneLayout)
+  useLayoutEffect(() => {
+    setSourceScroller(sourceTextOpen ? workspaceRef.current?.querySelector<HTMLElement>('.source-scroller') ?? null : null)
+  }, [sourceTextOpen, activeDraftId])
+  const pageShift = usePageShift(workspaceRef, documentView ? pagesElement : sourceScroller, widestPage, (documentView || sourceTextOpen) && !pageBusy && !phoneLayout)
   const touchNotes = window.matchMedia('(pointer: coarse), (max-width: 640px)').matches
   const notesOf = (page: { width: number; height: number }, id: string) => notePlace({ width: page.width * zoom, height: page.height * zoom },
     centeredGutter(pagesWidth, page.width * zoom) - pageShift, notesPerPage.get(id) ?? 0, touchNotes)

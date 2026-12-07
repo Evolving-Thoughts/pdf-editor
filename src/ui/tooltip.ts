@@ -133,8 +133,10 @@ export function placeTip(anchor: Box, size: { width: number; height: number }, v
   const left = clamp(centre - size.width / 2, EDGE, view.width - EDGE - size.width)
   const arrow = clamp(centre - left, 12, size.width - 12)
   const below = room.bottom + GAP, above = room.top - GAP - size.height
-  // A menu without room beside it is a sheet at the bottom (phones): over it, never over the tab bar under it.
-  if (options.beside && above >= EDGE) return { left, top: above, side: 'below', above: true, arrow }
+  // A menu without room beside it is a sheet at the bottom (phones): over the entry itself, above the finger, never over the
+  // tab bar under it nor away at the sheet's top (T26.13).
+  const aboveEntry = anchor.top - GAP - size.height
+  if (options.beside && aboveEntry >= EDGE) return { left, top: aboveEntry, side: 'below', above: true, arrow }
   if (below + size.height <= view.height - EDGE) return { left, top: below, side: 'below', above: false, arrow }
   if (above >= EDGE) return { left, top: above, side: 'below', above: true, arrow }
   return { left, top: clamp(below, EDGE, view.height - EDGE - size.height), side: 'below', above: false, arrow }

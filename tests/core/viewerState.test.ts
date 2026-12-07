@@ -21,6 +21,16 @@ test('zooming out reaches a quarter for the overview, and back in the same steps
   expect(zoomOut(0.37)).toBe(MIN_ZOOM)
 })
 
+test('from a fitted zoom off the steps, the next step lands on the steps again: „Breite“ and back reaches 100 % (T26.13)', () => {
+  expect(zoomOut(1.61)).toBe(1.5)
+  expect(zoomOut(zoomOut(zoomOut(1.61)))).toBe(1)
+  expect(zoomIn(0.86)).toBe(1)
+  expect(zoomIn(0.37)).toBe(0.5)
+  // Rounding noise from a fit right on a step does not skip a step.
+  expect(zoomOut(1.0000000001)).toBe(0.75)
+  expect(zoomIn(0.9999999999)).toBe(1.25)
+})
+
 test('fit to width uses the widest page and stays within the bounds', () => {
   expect(fitWidthZoom(900, [600, 450])).toBe(1.5)
   expect(fitWidthZoom(1000, [612])).toBe(1.63)

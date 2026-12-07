@@ -36,7 +36,7 @@ await page.keyboard.press('Escape')
 
 // Choosing arms the tool; each click places another stamp.
 await pick('Stempel ERLEDIGT')
-assert.equal(await page.getByRole('button', { name: 'Stempel auswählen', exact: true }).getAttribute('aria-pressed'), 'true')
+assert.equal(await page.getByRole('button', { name: 'Zuletzt: Stempel auswählen', exact: true }).getAttribute('aria-pressed'), 'true')
 await pageAt(0).click({ position: { x: 150, y: 200 } })
 await pageAt(0).click({ position: { x: 200, y: 400 } })
 await pageAt(1).click({ position: { x: 300, y: 150 } })

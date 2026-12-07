@@ -5,6 +5,7 @@ import type { Redaction } from '../core/redactions'
 import type { GlyphBox } from '../core/textCover'
 import type { AreaText } from './usePageText'
 import { textWidth } from './labelSize'
+import { CUT_WARNING } from '../core/redactionImpact'
 
 /** Badge: 12 px text at weight 600, icon 14, gap 4, padding 6 each side, 1 px ring. */
 const BADGE_HEIGHT = 22
@@ -16,7 +17,7 @@ const screenBox = (area: Pick<Redaction, 'x' | 'y' | 'width' | 'height'>, zoom: 
 }
 
 /**
- * „Endet mitten im Wort“ / „Schneidet Text an“ at pending areas that cut text (T26.8): never on a line. In the column beside
+ * „Schneidet ein Wort an“ (CUT_WARNING) at pending areas that cut text (T26.8): never on a line. In the column beside
  * the page when it is wide enough (clear of the notes there), else on free paper near the area, else a bar at the page edge.
  * For screen readers the area itself says it (`aria-describedby` in RedactionView).
  */
@@ -38,7 +39,7 @@ export function RedactionLabels({ marks, text, zoom, pageSize, margin, words, ta
   const labels = marks.flatMap(mark => {
     const under = text(mark.id)
     if (under.kind !== 'measured' || under.cover !== 'partial' || mark.id === moving) return []
-    const label = under.cut === 'word' ? 'Endet mitten im Wort' : 'Schneidet Text an'
+    const label = CUT_WARNING
     return [{ id: mark.id, label, reach: screenBox(under.snapped, zoom, pageSize.height, 1.5), width: badgeWidth(label) }]
   })
   if (!labels.length) return null

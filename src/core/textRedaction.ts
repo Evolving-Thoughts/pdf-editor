@@ -3,7 +3,7 @@
 import { createId } from './model'
 import type { Redaction } from './redactions'
 import { fragmentRange, type SearchFragment, type SearchPoint } from './search'
-import { snapToText, type GlyphBox } from './textCover'
+import { snapAreas, type GlyphBox } from './textCover'
 
 /** Text on one page: polygons in displayed page points with the origin at the top left, as search delivers them. */
 export interface RedactionTarget {
@@ -94,12 +94,15 @@ export function redactionMarks(existing: readonly Redaction[], targets: readonly
     for (const raw of boxes) {
       const placed = onPage(raw, target.size)
       if (!placed) continue
-      const box = target.glyphs ? onPage(snapToText(placed, target.glyphs), target.size)! : placed
-      const place = { pageId: target.pageId, x: box.left, y: target.size.height - box.bottom, width: box.right - box.left, height: box.bottom - box.top }
-      if (known.some(mark => covers(mark, place))) continue
-      const mark: Redaction = { id: createId(), ...place, fill }
-      known.push(mark)
-      added.push(mark)
+      // A hit in one half of a word divided at a line end also covers the other half, with its own area.
+      const areas = target.glyphs ? snapAreas(placed, target.glyphs).map(area => onPage(area, target.size)!) : [placed]
+      for (const box of areas) {
+        const place = { pageId: target.pageId, x: box.left, y: target.size.height - box.bottom, width: box.right - box.left, height: box.bottom - box.top }
+        if (known.some(mark => covers(mark, place))) continue
+        const mark: Redaction = { id: createId(), ...place, fill }
+        known.push(mark)
+        added.push(mark)
+      }
     }
   }
   return added

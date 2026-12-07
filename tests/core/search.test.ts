@@ -157,3 +157,30 @@ describe('whole words', () => {
     expect(searchDocument(lease, '§ 2', { wholeWords: true })).toHaveLength(1)
   })
 })
+
+describe('words divided at the end of a line („Miet-/vertrag“)', () => {
+  const at = (text: string, y: number, breakAfter = false): SearchFragment => ({
+    text, breakAfter, quad: [{ x: 0, y }, { x: text.length * 10, y }, { x: text.length * 10, y: y + 10 }, { x: 0, y: y + 10 }],
+  })
+  const divided = [{ pageIndex: 0, fragments: [at('Der Miet-', 0, true), at('vertrag gilt ab Mai.', 20)] }]
+
+  it('finds the whole word across the line, with one polygon on each line', () => {
+    const [hit] = searchDocument(divided, 'Mietvertrag')
+    expect(hit.polygons).toHaveLength(2)
+    expect(hit.inWord).toBeUndefined()
+    expect(searchDocument(divided, 'Mietvertrag', { wholeWords: true })).toHaveLength(1)
+  })
+
+  it('„Nur ganze Wörter“ treats both halves as parts of one word', () => {
+    expect(searchDocument(divided, 'Miet', { wholeWords: true })).toHaveLength(0)
+    expect(searchDocument(divided, 'vertrag', { wholeWords: true })).toHaveLength(0)
+    expect(searchDocument(divided, 'vertrag')[0].inWord).toBe(true)
+  })
+
+  it('keeps a hyphen inside a line, before a capital or before a space as it is', () => {
+    const kept = [{ pageIndex: 0, fragments: [at('Miet- und Nebenkosten, Max-', 0, true), at('Planck', 20)] }]
+    expect(searchDocument(kept, 'Miet', { wholeWords: true })).toHaveLength(1)
+    expect(searchDocument(kept, 'Planck', { wholeWords: true })).toHaveLength(1)
+    expect(searchDocument(kept, 'MaxPlanck')).toHaveLength(0)
+  })
+})

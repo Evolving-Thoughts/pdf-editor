@@ -96,17 +96,21 @@ async function sourceSteady(page, where, touch = false) {
   const action = touch ? 'tap' : 'click'
   const docTop = () => page.locator('.pages .page canvas').first().evaluate(el => el.getBoundingClientRect().top)
   const sourceTop = () => page.locator('.source-page-stage canvas').evaluate(el => el.getBoundingClientRect().top)
+  const docLeft = () => page.locator('.pages .page canvas').first().evaluate(el => el.getBoundingClientRect().left)
+  const sourceLeft = () => page.locator('.source-page-stage canvas').evaluate(el => el.getBoundingClientRect().left)
   const moves = {}
   for (const scroll of [0, 160]) {
     await returnToSelection(page)
     await page.locator('.pages').evaluate((el, top) => { el.scrollTop = top }, scroll)
     await page.waitForTimeout(150)
-    const before = await docTop()
+    const before = await docTop(), beforeLeft = await docLeft()
     await chooseTool(page, 'Text ändern', action)
     await page.locator('.source-run-hit').first().waitFor()
     await page.waitForTimeout(300)
     const opened = await sourceTop()
     assert.ok(Math.abs(opened - before) <= SOURCE_STEADY, `${where}, scrolled ${scroll}: „Text ändern“ opens with the page where it was (${before} → ${opened})`)
+    const openedLeft = await sourceLeft()
+    assert.ok(Math.abs(openedLeft - beforeLeft) <= 1, `${where}, scrolled ${scroll}: „Text ändern“ does not shift the page sideways (${beforeLeft} → ${openedLeft}, T26.13)`)
     const more = page.locator('.source-more-toggle')
     const head = async () => (await box(page.locator('.source-head'))).height
     const low = await head()

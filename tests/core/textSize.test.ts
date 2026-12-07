@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { GlyphBox } from '../../src/core/textCover'
-import { DEFAULT_TEXT_STYLE, newTextStyle, surroundingFontSize } from '../../src/core/textboxes'
+import { DEFAULT_TEXT_STYLE, lineBaseline, newTextStyle, surroundingFontSize } from '../../src/core/textboxes'
 import { pageGlyphs } from '../../src/core/textCover'
 
 /** A line of glyphs from `left` to `right` with its top at `top`, as tall as the font size (origin at the top). */
@@ -55,5 +55,32 @@ describe('pageGlyphs', () => {
   test('carries the font size of its fragment', () => {
     const glyphs = pageGlyphs([{ text: 'Ab', size: 11, quad: [{ x: 10, y: 10 }, { x: 22, y: 10 }, { x: 22, y: 21 }, { x: 10, y: 21 }] }], { width: 100, height: 100 })
     expect(glyphs.map(glyph => glyph.size)).toEqual([11, 11])
+  })
+  test('carries the baseline of its fragment, from the top of the page', () => {
+    const glyphs = pageGlyphs([{ text: 'Ab', baseline: .75, quad: [{ x: 10, y: 10 }, { x: 22, y: 10 }, { x: 22, y: 30 }, { x: 10, y: 30 }] }], { width: 100, height: 100 })
+    expect(glyphs.map(glyph => glyph.baseline)).toEqual([25, 25])
+  })
+})
+
+describe('lineBaseline (T26.13)', () => {
+  /** „Name:“ in 10.5 pt from y = 300 to 310.5, its baseline at 308. */
+  const label = line(70, 110, 300, 10.5).map(glyph => ({ ...glyph, baseline: 308 }))
+  test('a click on the blank beside a label sits on the label’s baseline', () => {
+    expect(lineBaseline(label, { x: 180, y: 304 })).toBe(308)
+    expect(lineBaseline(label, { x: 90, y: 301 })).toBe(308)
+  })
+  test('above or below the line, and far from text, the click stays where it is', () => {
+    expect(lineBaseline(label, { x: 180, y: 320 })).toBeNull()
+    expect(lineBaseline(label, { x: 180, y: 290 })).toBeNull()
+    expect(lineBaseline(label, { x: 600, y: 304 })).toBeNull()
+    expect(lineBaseline([], { x: 0, y: 0 })).toBeNull()
+  })
+  test('without a known baseline it lies at four fifths of the line, as PDF.js assumes', () => {
+    expect(lineBaseline(line(70, 110, 300, 10), { x: 150, y: 305 })).toBe(308)
+  })
+  test('the nearest line on the click’s height wins', () => {
+    const two = [...label, ...line(300, 400, 302, 14).map(glyph => ({ ...glyph, baseline: 313 }))]
+    expect(lineBaseline(two, { x: 280, y: 305 })).toBe(313)
+    expect(lineBaseline(two, { x: 130, y: 305 })).toBe(308)
   })
 })

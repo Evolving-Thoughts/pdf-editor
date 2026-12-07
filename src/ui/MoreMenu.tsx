@@ -19,6 +19,10 @@ export function MoreMenu({ active, lock, singleKeys, onChoose }: {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const dismiss = useCallback(() => setOpen(false), [])
   useDismiss(open, wrapRef, dismiss)
+  // One reason for every entry (the foil is lifted, the pages are rebuilt): „Mehr“ itself says it and does not open (T26.13).
+  const reasons = MORE_ITEMS.map(item => lock(item.id))
+  const menuLock = reasons.every(reason => reason !== null && reason === reasons[0]) ? reasons[0] : null
+  const shown = open && !menuLock
   const choose = (id: MoreItemId) => {
     setOpen(false)
     buttonRef.current?.focus()
@@ -43,13 +47,13 @@ export function MoreMenu({ active, lock, singleKeys, onChoose }: {
         entry?.focus()
         entry?.click()
       }}>
-      <button ref={buttonRef} type="button" className="bar-task" aria-haspopup="menu" aria-expanded={open}
+      <LockableButton ref={buttonRef} className="bar-task" aria-haspopup="menu" aria-expanded={shown} reason={menuLock}
         data-tip={singleKeys ? 'Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle und mehr, jedes mit eigener Taste' : 'Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle und mehr'}
         onClick={() => setOpen(value => !value)}
-        onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); setOpen(true) } }}>
+        onKeyDown={event => { if (event.key === 'ArrowDown' && !open && !menuLock) { event.preventDefault(); setOpen(true) } }}>
         <Icon name="more" /><span className="bar-label">Mehr</span>
-      </button>
-      {open && (
+      </LockableButton>
+      {shown && (
         <MenuPopover label="Weitere Werkzeuge" className="more-menu-popover" onClose={restore => { setOpen(false); if (restore) buttonRef.current?.focus() }}>
           {moreGroups().map((group, index) => [
             index > 0 && <span key={`${group.id}-separator`} role="separator" className="menu-separator" />,

@@ -1,6 +1,6 @@
 // T18: "Ohne Qualitätsverlust verkleinern" (formerly "Verlustfrei verkleinern", "Struktur optimieren") in the real dialog: savings, the unchanged case, and
 // that protection and the plain export still work next to it.
-import { clickExport, collectErrors, DOWNLOAD, exportSizeOption, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { clickExport, collectErrors, DOWNLOAD, exportProtect, exportSizeOption, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
 import { finishExport } from './export-smoke-helper.mjs'
 import { PDFDocument, PDFRawStream, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
@@ -69,7 +69,7 @@ assert.match(await textOf(smaller), /Bleibt lesbar/)
 // The passphrase step still sits behind the optimized output.
 await startExport()
 await page.getByRole('button', { name: 'Einstellungen', exact: true }).click()
-await page.getByRole('checkbox', { name: /Mit Passwort schützen/ }).check()
+await exportProtect(page).check()
 await page.getByLabel('Export-Passwort').fill('geheim')
 await page.getByLabel('Passwort wiederholen').fill('geheim')
 await exportSizeOption(page, 'lossless').check()

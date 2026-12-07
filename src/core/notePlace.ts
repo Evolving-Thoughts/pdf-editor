@@ -49,3 +49,10 @@ export function pageShift(view: number, page: number, taken: number, open = take
   if (pageMargin(page, centeredGutter(opened, page), MARGIN_MAX, NOTE_COLUMN_MIN).kind === 'column') return 0
   return Math.max(0, Math.min(taken / 2, (view - 2 * PAGES_PADDING - page) / 2))
 }
+
+/** „Text ändern“ (T26.13): its page moves like the document's, so it opens where the document showed it; a centred page with
+ * room for the column of its states (locks, open paragraphs) stays centred, as the document's does for a note column. */
+export function sourceShift(view: number, page: number, taken: number, open = taken): number {
+  if (pageMargin(page, centeredGutter(view, page)).kind === 'column') return 0
+  return pageShift(view, page, taken, open)
+}

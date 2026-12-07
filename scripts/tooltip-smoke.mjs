@@ -131,7 +131,7 @@ try {
     assert.ok(wordBox.width > 20 && wordBox.x >= slot.x - 0.5 && wordBox.x + wordBox.width <= slot.x + slot.width + 0.5 && wordBox.y >= slot.y && wordBox.y + wordBox.height <= slot.y + slot.height,
       `${width}: the word stands inside the place (${JSON.stringify({ slot, wordBox })})`)
     assert.ok(await word.evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 12), 'the word is at least 12 px')
-    const recent = page.locator('header .bar-recent-slot').getByRole('button', { name: 'Rechteck', exact: true })
+    const recent = page.locator('header .bar-recent-slot').getByRole('button', { name: 'Zuletzt: Rechteck', exact: true })
     assert.equal(await recent.count(), 1, 'the button keeps the tool\'s name')
     assert.equal(await recent.getAttribute('data-tip-key'), 'R')
     await page.screenshot({ path: join(artifacts, `recent-${width}.png`), clip: { x: 0, y: 0, width, height: 120 } })
@@ -162,6 +162,17 @@ try {
     assert.equal(await fill.getAttribute('aria-pressed'), 'true', 'a short tap still chooses the tool')
     assert.equal(await tipShown(page).count(), 0, 'a tap shows no tip')
     await fill.tap()
+    // T26.13: in the „Mehr“ sheet a long press shows the tip at the entry, not up at the sheet's top over the file name.
+    await topBar(page).getByRole('button', { name: 'Mehr', exact: true }).tap()
+    const entry = page.getByRole('menu', { name: 'Weitere Werkzeuge' }).getByRole('menuitem', { name: 'Stift', exact: true })
+    const entryBox = await entry.boundingBox(), at = { x: entryBox.x + entryBox.width / 2, y: entryBox.y + entryBox.height / 2 }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+    await tipShown(page).waitFor({ timeout: 1500 })
+    const sheetTip = await tip(page).boundingBox()
+    await page.screenshot({ path: join(artifacts, 'press-sheet-390.png') })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    assert.ok(sheetTip.y + sheetTip.height <= entryBox.y + 1 && entryBox.y - (sheetTip.y + sheetTip.height) <= 12,
+      `the tip stands right above the pressed entry (${JSON.stringify({ sheetTip, entryBox })})`)
     await context.close()
   }
 

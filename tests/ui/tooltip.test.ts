@@ -129,7 +129,9 @@ describe('where a tooltip stands', () => {
     const wide = { left: 1000, top: 60, right: 1270, bottom: 600 }
     expect(placeTip({ left: 1004, top: 200, right: 1266, bottom: 240 }, size, view, { clear: wide, beside: true })).toMatchObject({ left: 792, top: 200, side: 'left' })
     const sheet = { left: 0, top: 300, right: 390, bottom: 776 }
-    expect(placeTip({ left: 8, top: 400, right: 382, bottom: 444 }, size, { width: 390, height: 844 }, { clear: sheet, beside: true })).toMatchObject({ top: 252, above: true, side: 'below' })
+    // A sheet at the bottom (phones): at the entry, over the one above it, not over the sheet's top and the file name (T26.13).
+    expect(placeTip({ left: 8, top: 400, right: 382, bottom: 444 }, size, { width: 390, height: 844 }, { clear: sheet, beside: true })).toMatchObject({ top: 352, above: true, side: 'below' })
+    expect(placeTip({ left: 8, top: 304, right: 382, bottom: 348 }, size, { width: 390, height: 844 }, { clear: sheet, beside: true })).toMatchObject({ top: 256, above: true })
   })
 })
 

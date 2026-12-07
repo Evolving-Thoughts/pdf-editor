@@ -1,4 +1,4 @@
-import { DOWNLOAD, EXPORT_DONE, exportDialog, exportDone } from './browser-helper.mjs'
+import { DOWNLOAD, EXPORT_DONE, exportDialog, exportDone, exportProtect } from './browser-helper.mjs'
 // The approved T12 dialog adds one explicit confirmation to normal exports.
 export async function confirmDefaultExport(page) {
   const dialog = exportDialog(page)
@@ -21,5 +21,5 @@ export async function confirmExportRisks(page) {
 }
 export async function openProtectedExport(page) {
   await page.getByRole('button', { name: 'Exportieren', exact: true }).click()
-  await page.getByRole('checkbox', { name: /Mit Passwort schützen/ }).check()
+  await exportProtect(page).check()
 }

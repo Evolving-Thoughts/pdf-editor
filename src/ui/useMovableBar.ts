@@ -27,7 +27,7 @@ export function useMovableBar(workspaceRef: RefObject<HTMLDivElement | null>, fo
   const [home, setHomeState] = useState<BarHome>({ kind: 'corner', position: BAR_HOME })
   const [moved, setMoved] = useState<BarPosition | null>(null)
   const position = moved ?? homePosition(home)
-  const { wide, compact: compactWidth, dockWhenCrowded } = forms
+  const { wide, compact: compactWidth, dockWhenCrowded, prefer } = forms
   /** The tallest the docked strip has been since it docked: switching pen and eraser must not move the page. */
   const dockedHeight = useRef(0)
   const reserve = (workspace: HTMLElement, bar: HTMLElement) => {
@@ -35,7 +35,7 @@ export function useMovableBar(workspaceRef: RefObject<HTMLDivElement | null>, fo
     workspace.style.setProperty(DOCK_HEIGHT, `${dockedHeight.current}px`)
   }
   const measure = (workspace: HTMLElement, bar: HTMLElement) => {
-    const next = measureHome(workspace, { wide, compact: compactWidth, dockWhenCrowded })
+    const next = measureHome(workspace, { wide, compact: compactWidth, dockWhenCrowded, prefer })
     setHomeState(current => sameHome(current, next) ? current : next)
     // Only the strip's own height counts, not the bar's height from before it took the docked layout.
     if (next.kind === 'docked') { if (bar.dataset.dock) reserve(workspace, bar) }

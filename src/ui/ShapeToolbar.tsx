@@ -28,8 +28,8 @@ export type ShapeBarSubject =
 /** At most one popover of the bar is open. */
 type ShapePopover = 'fill' | 'stroke' | 'width' | 'more'
 
-/** The drawing bar's forms (see app.css): beside the page, as the narrow column where only that fits, else docked at the top. */
-const SHAPE_FORMS = { wide: 254, compact: 112, dockWhenCrowded: true }
+/** The drawing bar's forms (see app.css): beside the page always as the narrow column, the same with and without the panel (T26.13), else docked at the top. */
+const SHAPE_FORMS = { wide: 254, compact: 112, dockWhenCrowded: true, prefer: 'compact' } as const
 const FILL: Choice<string | null>[] = [
   { value: null, label: 'Keine Füllung' },
   { value: '#ffffff', label: 'Weiß' },

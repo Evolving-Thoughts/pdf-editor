@@ -547,6 +547,7 @@
 }
 /* T26.7: while the panel opens, the pages keep their place as far as the room allows (App, pageShift). */
 .pages > .page-slot { margin-left: calc(2 * var(--page-shift, 0px)); }
+.source-scroller > .source-page-stage { margin-left: calc(2 * var(--source-shift, 0px)); }
 .page-placeholder { background: #fff; }
 
 .drawing-toolbar {
@@ -1592,6 +1593,7 @@ body:has(.minibar[data-docked]) .app-footer .export-button { visibility: hidden;
 .redaction-state{flex:1 1 280px;display:flex;align-items:center;gap:10px;min-width:0}
 .redaction-state p{margin:0;font-size:var(--text-label);color:var(--ink)}.redaction-state strong{font-weight:600}
 .redaction-bar small{display:block;font-size:var(--text-xs);color:var(--ink2)}
+.redaction-bar small.redaction-bar-cut{color:var(--warn);font-weight:600}.redaction-bar-cut .icon{display:inline-block;vertical-align:-2px;margin-right:4px}
 .redaction-swatch{flex:none;width:22px;height:14px;border:1.5px dashed var(--acc-btn);border-radius:2px;background-color:var(--paper);background-image:var(--redact-pending)}
 .redaction-bar label{display:flex;align-items:center;gap:6px;font-size:var(--text-sm);color:var(--ink2)}
 .redaction-bar button,.redaction-bar select,.redaction-confirm button{font:inherit;font-size:var(--text-label);min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);color:var(--ink)}
@@ -1829,6 +1831,14 @@ body:has(.minibar[data-docked]) .app-footer .export-button { visibility: hidden;
 .export-progress progress { width: 100%; accent-color: var(--accent); }
 .export-size { display: grid; gap: 8px; margin-bottom: 12px; }
 .export-size p { margin: 0; font-size: var(--text-label); }
+.export-more-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin: 4px 0 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.export-more-toggle strong { display: block; font-size: var(--text-label); font-weight: 600; }
+.export-more-toggle small { display: block; margin-top: 2px; font-size: var(--text-xs); color: var(--ink2); }
+.export-more-toggle:hover { border-color: var(--line-strong); }
+.export-more-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.export-more-toggle .icon { flex: none; color: var(--ink2); transition: transform var(--dur) var(--ease); }
+.export-more-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.export-more { padding-top: 12px; }
 .export-check { display: grid; gap: 8px; margin-block: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); font-size: var(--text-label); }
 .export-check p { margin: 0; }
 .export-checked summary { display: flex; align-items: center; gap: 6px; min-height: 32px; color: var(--ink); font-size: var(--text-label); font-weight: 500; cursor: pointer; list-style: none; }
@@ -2008,7 +2018,6 @@ body:has(.minibar[data-docked]) .app-footer .export-button { visibility: hidden;
   .source-more { margin-left:8px; }
   .source-intro > .source-lead, .source-fragment-edit { margin-left:8px; }
   .source-scroller { align-items:flex-start; padding:12px 8px; }
-  .source-scroller > .source-page-stage { align-self:flex-start; }
 }
 
 /* PDF-backed direct selection: source geometry authorizes hits, extraction only dims. */
@@ -2321,7 +2330,7 @@ body:has(.minibar[data-docked]) .app-footer .export-button { visibility: hidden;
 .foil-lift small { display: block; color: var(--mut); font-size: var(--text-xs); font-weight: 400; }
 .foil-lift[aria-checked="true"] { border-color: var(--acc); background: var(--wash); }
 .foil-lift[aria-checked="true"] > .icon { color: var(--acc-ink); }
-.foil-switch, .switch-track { position: relative; flex: none; width: 36px; height: 22px; border-radius: 11px; background: var(--line-strong); transition: background-color var(--dur) var(--ease); }
+.foil-switch, .switch-track { position: relative; flex: none; width: 36px; height: 22px; border-radius: 11px; background: var(--switch-off); transition: background-color var(--dur) var(--ease); }
 .foil-switch::after, .switch-track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: var(--shadow-knob); transition: transform var(--dur) var(--ease); }
 [aria-checked="true"] > .foil-switch, :checked ~ .switch-track { background: var(--acc-btn); }
 [aria-checked="true"] > .foil-switch::after, :checked ~ .switch-track::after { transform: translateX(14px); }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Redaction } from '../core/redactions'
 import type { RedactionRun, RedactionStep } from '../core/redactionRun'
 import type { Cut } from '../core/textCover'
+import { cutAreasSentence } from '../core/redactionImpact'
 import { Icon } from './Icon'
 import { KEEP_CLEAR } from './useLockHint'
 interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: string | null; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean
@@ -29,15 +30,13 @@ const STEPS: Record<RedactionStep, string> = {
 const EMPTY_HINT = 'Zieh einen Rahmen über alles, was verschwinden soll, oder markiere Text oder Suchtreffer.'
 /** The buttons that resolve a pending redaction; a lock hint elsewhere never covers them. */
 const solves = { [KEEP_CLEAR]: '' }
-const CUT_TEXT: Record<Cut, { one: string; many: (count: number) => string; why: string; fix: [string, string]; done: [string, string] }> = {
+const CUT_TEXT: Record<Cut, { why: string; fix: [string, string]; done: [string, string] }> = {
   line: {
-    one: '1 Bereich schneidet Text an.', many: count => `${count} Bereiche schneiden Text an.`,
     why: 'Was nur halb bedeckt ist, kann danach lesbar bleiben.',
     fix: ['Zeile ganz abdecken', 'Zeilen ganz abdecken'],
     done: ['Der Bereich deckt jetzt die ganze Zeile ab.', 'Die Bereiche decken jetzt die ganzen Zeilen ab.'],
   },
   word: {
-    one: '1 Bereich endet mitten in einem Wort.', many: count => `${count} Bereiche enden mitten in einem Wort.`,
     why: 'Der Rest des Worts oder der Zahlengruppe bleibt danach lesbar.',
     fix: ['Wort ganz abdecken', 'Wörter ganz abdecken'],
     done: ['Der Bereich deckt jetzt das ganze Wort ab.', 'Die Bereiche decken jetzt die ganzen Wörter ab.'],
@@ -55,7 +54,9 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
     if (!confirming && element?.open) element.close()
   }, [confirming])
   const title = `${marks.length} ${marks.length === 1 ? 'Bereich' : 'Bereiche'} vorgemerkt`
-  const hint = notice ?? 'Noch nicht entfernt. Zum Exportieren zuerst anwenden oder verwerfen.'
+  // A cut word is said in the bar too: on narrow widths the label beside the page may only be a mark at its edge.
+  const warns = !notice && cut > 0
+  const hint = notice ?? (warns ? cutAreasSentence(cut) : 'Noch nicht entfernt. Zum Exportieren zuerst anwenden oder verwerfen.')
   const ready = run.phase === 'ready'
   const described = ['redaction-core', ready && plan.length && 'redaction-plan', ready && impact.length && 'redaction-impact', run.phase === 'failed' && 'redaction-failed', cut && 'redaction-cut'].filter(Boolean).join(' ')
   return <section className="redaction-bar" aria-label="Schwärzung vormerken und anwenden">
@@ -63,7 +64,7 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
       <span className="redaction-swatch" aria-hidden="true" />
       {/* At most two lines (app.css); the tooltip keeps the whole sentence where it is cut short. */}
       {marks.length
-        ? <p title={`${title} ${hint}`}><strong>{title}</strong><small role="status">{hint}</small></p>
+        ? <p title={`${title} ${hint}`}><strong>{title}</strong><small role="status" className={warns ? 'redaction-bar-cut' : undefined}>{warns && <Icon name="warning" size={14} />}{hint}</small></p>
         : <p title={`Schwärzen. ${EMPTY_HINT}`}><strong>Schwärzen</strong><small>{EMPTY_HINT}</small></p>}
     </div>
     <label><span className="redaction-fill-label">Füllung</span> <select value={fill} disabled={busy} onChange={e => onFill(e.target.value as Redaction['fill'])}><option value="black">Schwarz</option><option value="white">Weiß · für Ersatztext</option></select></label>
@@ -81,7 +82,7 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
       {run.phase === 'failed' && <p id="redaction-failed" role="alert" className="redaction-failed"><Icon name="warning" size={18} /><span>{run.message}</span></p>}
       {cut > 0 && <div id="redaction-cut" className="redaction-cut">
         <Icon name="warning" size={18} />
-        <p><strong>{cut === 1 ? words.one : words.many(cut)}</strong> {words.why}</p>
+        <p><strong>{cutAreasSentence(cut)}</strong> {words.why}</p>
         <button type="button" onClick={() => { onCoverLines?.(); setCovered({ count: cut, kind: cutKind }); cancel.current?.focus() }}>{words.fix[cut === 1 ? 0 : 1]}</button>
       </div>}
       <p role="status" className="redaction-covered">{covered && !cut ? CUT_TEXT[covered.kind].done[covered.count === 1 ? 0 : 1] : ''}</p>

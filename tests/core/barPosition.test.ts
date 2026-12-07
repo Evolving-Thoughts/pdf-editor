@@ -34,6 +34,15 @@ test('until moved the bar starts beside the page, docks at the top on narrow wor
   expect(homeLayout({ width: 900, height: 700 }, forms(400), null)).toEqual({ kind: 'corner', position: BAR_HOME })
 })
 
+test('a bar that prefers its column takes it beside the page whenever it fits, with or without a panel (T26.13)', () => {
+  const column = { ...forms(254, 112, true), prefer: 'compact' as const }
+  // 1440 without panel: room for the wide form, still the column, as at 1440 with the panel.
+  expect(homeLayout({ width: 1288, height: 800 }, column, { left: 346, right: 941 })).toEqual({ kind: 'beside', position: { x: 218, y: 16 }, compact: true })
+  expect(homeLayout({ width: 992, height: 800 }, column, { left: 190, right: 802 })).toEqual({ kind: 'beside', position: { x: 62, y: 16 }, compact: true })
+  // Without room for the column it docks, as before.
+  expect(homeLayout({ width: 992, height: 800 }, column, { left: 60, right: 932 })).toEqual({ kind: 'docked' })
+})
+
 test('too wide for the strip beside the page: a narrow column there instead of over the page', () => {
   const space = { width: 992, height: 800 }, page = { left: 190, right: 802 }
   expect(homeLayout(space, forms(254, 120), page)).toEqual({ kind: 'beside', position: { x: 54, y: 16 }, compact: true })

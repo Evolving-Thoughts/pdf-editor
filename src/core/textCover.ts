@@ -1,15 +1,20 @@
 // Which text a redaction area covers, glyph by glyph and word by word, and the area that covers every
 // line and word it touches in full. Framework-free (ADR-004); the caller dispatches changed marks as one command.
 import type { Redaction } from './redactions'
-import { fragmentRange, visibleFragments, WORD_GAP, type SearchFragment } from './search'
+import { createId } from './model'
+import { fragmentRange, HYPHEN, visibleFragments, WORD_GAP, type SearchFragment } from './search'
 
 /** A drawn character's box, or an area, in displayed page points with the origin at the top left (like search geometry). */
 export interface GlyphBox {
   left: number; top: number; right: number; bottom: number
   /** The word or number group the glyph belongs to on its page; without it the glyph stands alone. */
   word?: number
+  /** A word divided at the end of a line („Miet-“ ⏎ „vertrag“): every piece shares this id, each keeps its own `word`. */
+  joins?: number
   /** Font size in page units, where the PDF says it. */
   size?: number
+  /** The baseline from the top of the page, where the PDF says it. */
+  baseline?: number
 }
 
 /** How much of a glyph, or of the text under an area, is covered. */
@@ -59,7 +64,20 @@ export function wordBoxes(glyphs: readonly GlyphBox[]): GlyphBox[] {
 
 const cutInHeight = (area: GlyphBox, glyph: GlyphBox) => area.top > glyph.top + TOLERANCE || area.bottom < glyph.bottom - TOLERANCE
 
-export function textCoverage(area: GlyphBox, glyphs: readonly GlyphBox[]): TextCoverage {
+/** The pieces of each word divided at a line end, one box per piece. */
+function dividedWords(glyphs: readonly GlyphBox[]): GlyphBox[][] {
+  const pieces = new Map<number, Map<number, GlyphBox>>()
+  for (const glyph of glyphs) {
+    if (glyph.joins === undefined || glyph.word === undefined) continue
+    const word = pieces.get(glyph.joins) ?? new Map<number, GlyphBox>()
+    word.set(glyph.word, word.has(glyph.word) ? union(word.get(glyph.word)!, glyph) : glyph)
+    pieces.set(glyph.joins, word)
+  }
+  return [...pieces.values()].map(word => [...word.values()])
+}
+
+/** `others`: the page's other areas; a piece of a divided word under one of them counts as covered. */
+export function textCoverage(area: GlyphBox, glyphs: readonly GlyphBox[], others: readonly GlyphBox[] = []): TextCoverage {
   let full = 0, partial = 0, line = false
   for (const glyph of glyphs) {
     const cover = glyphCover(area, glyph)
@@ -69,15 +87,33 @@ export function textCoverage(area: GlyphBox, glyphs: readonly GlyphBox[]): TextC
       if (cutInHeight(area, glyph)) line = true
     }
   }
-  const word = wordBoxes(glyphs).some(unit => glyphCover(area, unit) === 'partial')
+  const covered = (piece: GlyphBox) => glyphCover(area, piece) === 'full' || others.some(other => glyphCover(other, piece) === 'full')
+  const word = wordBoxes(glyphs).some(unit => glyphCover(area, unit) === 'partial') ||
+    dividedWords(glyphs).some(pieces => pieces.some(piece => glyphCover(area, piece) !== 'none') && !pieces.every(covered))
   const cut: Cut | null = line ? 'line' : partial || word ? 'word' : null
   return { cover: cut ? 'partial' : full ? 'full' : 'none', full, partial, cut }
 }
 
-/** Grows the area over every word it cuts until it cuts none: touched lines in full height, no word cut at either end. */
+/** A word that reaches out over the start of the frame and lies in it by less than half stays outside: the start moves in
+ * past it, unless nothing would be left in the frame then. */
+function startInside(area: GlyphBox, units: readonly GlyphBox[]): GlyphBox {
+  let left = area.left
+  for (const unit of units) {
+    if (unit.left >= area.left - TOLERANCE || glyphCover(area, unit) !== 'partial') continue
+    const inside = (Math.min(area.right, unit.right) - area.left) / (unit.right - unit.left)
+    if (inside < 0.5) left = Math.max(left, unit.right)
+  }
+  if (left === area.left || left >= area.right) return area
+  const moved = { left, top: area.top, right: area.right, bottom: area.bottom }
+  return units.some(unit => glyphCover(moved, unit) !== 'none') ? moved : area
+}
+
+/** Grows the area over every word it cuts until it cuts none: touched lines in full height, no word cut at either end.
+ * Only a word barely touched at the start is left out instead (`startInside`). */
 export function snapToText(area: GlyphBox, glyphs: readonly GlyphBox[]): GlyphBox {
   const whole = wordBoxes(glyphs)
-  let snapped = { left: area.left, top: area.top, right: area.right, bottom: area.bottom }
+  const start = startInside(area, whole)
+  let snapped = { left: start.left, top: start.top, right: start.right, bottom: start.bottom }
   for (let grown = true; grown;) {
     grown = false
     for (const unit of whole) {
@@ -89,13 +125,32 @@ export function snapToText(area: GlyphBox, glyphs: readonly GlyphBox[]): GlyphBo
   return snapped
 }
 
+/** Half a point around a piece of a divided word, so its glyphs lie inside, not on the edge. */
+const PIECE_PAD = 0.5
+
+/** The snapped area first, then one area for every piece of a divided word it covers only in part: the other half on
+ * the next line gets its own area instead of everything in between. */
+export function snapAreas(area: GlyphBox, glyphs: readonly GlyphBox[]): GlyphBox[] {
+  const areas = [snapToText(area, glyphs)]
+  for (const pieces of dividedWords(glyphs)) {
+    if (!pieces.some(piece => glyphCover(areas[0], piece) !== 'none')) continue
+    for (const piece of pieces) {
+      if (areas.some(placed => glyphCover(placed, piece) === 'full')) continue
+      areas.push(snapToText({ left: piece.left - PIECE_PAD, top: piece.top - PIECE_PAD, right: piece.right + PIECE_PAD, bottom: piece.bottom + PIECE_PAD }, glyphs))
+    }
+  }
+  return areas
+}
+
 interface Drawn { box: GlyphBox; char: string; space: boolean; lineBreak: boolean }
 
 const sameLine = (a: GlyphBox, b: GlyphBox) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.bottom - a.top, b.bottom - b.top) / 2
 const gap = (a: GlyphBox, b: GlyphBox) => b.left - a.right
 /** Digit groups of an IBAN or a phone number stand a single space apart; a table column much further. */
 const GROUP_GAP = 0.6
-const DIGIT = /\p{N}/u
+const DIGIT = /\p{N}/u, LETTER = /\p{L}/u, SMALL_LETTER = /\p{Ll}/u
+/** A group that ends in punctuation („… 0130 00,“) is complete: the next number on the line is something else. */
+const GROUP_END = /[,;:.)\]]/u
 
 /** Words: glyphs on one line without whitespace or a visible gap between them. Number groups: neighbouring
  * words with a digit each, one space apart on the same line, like „DE89 3704 0044 0532 0130 00,“. */
@@ -114,10 +169,17 @@ function assignWords(drawn: readonly Drawn[]): void {
   words.forEach((word, index) => {
     const before = words[index - 1], first = word.glyphs[0]
     const last = before?.glyphs[before.glyphs.length - 1], height = first.box.bottom - first.box.top
-    const group = before && last && word.digit && before.digit && !first.lineBreak && sameLine(last.box, first.box) &&
+    const group = before && last && word.digit && before.digit && !first.lineBreak && !GROUP_END.test(last.char) && sameLine(last.box, first.box) &&
       gap(last.box, first.box) >= 0 && gap(last.box, first.box) <= height * GROUP_GAP
     if (!group) id++
     for (const glyph of word.glyphs) glyph.box.word = id
+  })
+  words.forEach((word, index) => {
+    const next = words[index + 1], tail = word.glyphs.slice(-2)
+    if (!next || tail.length < 2 || !HYPHEN.test(tail[1].char) || !LETTER.test(tail[0].char) || !SMALL_LETTER.test(next.glyphs[0].char)) return
+    if (!next.glyphs[0].lineBreak && sameLine(tail[1].box, next.glyphs[0].box)) return
+    const joins = word.glyphs[0].box.joins ?? word.glyphs[0].box.word
+    for (const glyph of [...word.glyphs, ...next.glyphs]) glyph.box.joins = joins
   })
 }
 
@@ -134,6 +196,7 @@ export function pageGlyphs(fragments: readonly SearchFragment[], size: PageText[
         const box: GlyphBox = { left: Math.max(0, Math.min(...xs)), top: Math.max(0, Math.min(...ys)), right: Math.min(size.width, Math.max(...xs)), bottom: Math.min(size.height, Math.max(...ys)) }
         if ([box.left, box.top, box.right, box.bottom].every(Number.isFinite) && box.right > box.left && box.bottom > box.top) {
           if (fragment.size) box.size = fragment.size
+          if (fragment.baseline !== undefined) box.baseline = box.top + (box.bottom - box.top) * fragment.baseline
           drawn.push({ box, char, space, lineBreak })
           space = lineBreak = false
         } else space = true
@@ -150,21 +213,32 @@ export function pageGlyphs(fragments: readonly SearchFragment[], size: PageText[
 export const markArea = (mark: Pick<Redaction, 'x' | 'y' | 'width' | 'height'>, pageHeight: number): GlyphBox =>
   ({ left: mark.x, right: mark.x + mark.width, top: pageHeight - mark.y - mark.height, bottom: pageHeight - mark.y })
 
-export const markCoverage = (mark: Redaction, glyphs: readonly GlyphBox[], pageHeight: number): TextCoverage => textCoverage(markArea(mark, pageHeight), glyphs)
-export const markCover = (mark: Redaction, glyphs: readonly GlyphBox[], pageHeight: number): Cover => markCoverage(mark, glyphs, pageHeight).cover
+/** `others`: the other marks of the same page, which may cover the rest of a word divided at a line end. */
+export const markCoverage = (mark: Redaction, glyphs: readonly GlyphBox[], pageHeight: number, others: readonly Redaction[] = []): TextCoverage =>
+  textCoverage(markArea(mark, pageHeight), glyphs, others.filter(other => other.pageId === mark.pageId && other !== mark).map(other => markArea(other, pageHeight)))
+export const markCover = (mark: Redaction, glyphs: readonly GlyphBox[], pageHeight: number, others: readonly Redaction[] = []): Cover => markCoverage(mark, glyphs, pageHeight, others).cover
 
-/** The mark grown over the lines and words it cuts, on the page; a mark without text stays as it is. */
-export function snapMark<T extends Pick<Redaction, 'x' | 'y' | 'width' | 'height'>>(mark: T, glyphs: readonly GlyphBox[], size: PageText['size']): T {
-  const area = snapToText(markArea(mark, size.height), glyphs)
+function placeMark<T extends Pick<Redaction, 'x' | 'y' | 'width' | 'height'>>(mark: T, area: GlyphBox, size: PageText['size']): T {
   const left = Math.max(0, area.left), right = Math.min(size.width, area.right), top = Math.max(0, area.top), bottom = Math.min(size.height, area.bottom)
   if (left === mark.x && right === mark.x + mark.width && top === size.height - mark.y - mark.height && bottom === size.height - mark.y) return mark
   return { ...mark, x: left, y: size.height - bottom, width: right - left, height: bottom - top }
 }
 
+/** The mark grown over the lines and words it cuts, on the page; a mark without text stays as it is. */
+export function snapMark<T extends Pick<Redaction, 'x' | 'y' | 'width' | 'height'>>(mark: T, glyphs: readonly GlyphBox[], size: PageText['size']): T {
+  return placeMark(mark, snapToText(markArea(mark, size.height), glyphs), size)
+}
+
+/** The snapped mark first, then a new mark for each other half of a divided word it covers (`snapAreas`). */
+export function snapMarks<T extends Redaction>(mark: T, glyphs: readonly GlyphBox[], size: PageText['size']): T[] {
+  const [main, ...rest] = snapAreas(markArea(mark, size.height), glyphs)
+  return [placeMark(mark, main, size), ...rest.map(area => placeMark({ ...mark, id: createId() }, area, size))]
+}
+
 /** „Zeile/Wort ganz abdecken“: every mark that cuts text covers its lines and words in full; the others stay. */
 export function coverLines(marks: readonly Redaction[], text: ReadonlyMap<string, PageText>): Redaction[] {
-  return marks.map(mark => {
+  return marks.flatMap(mark => {
     const page = text.get(mark.pageId)
-    return page && markCover(mark, page.glyphs, page.size.height) === 'partial' ? snapMark(mark, page.glyphs, page.size) : mark
+    return page && markCover(mark, page.glyphs, page.size.height, marks) === 'partial' ? snapMarks(mark, page.glyphs, page.size) : [mark]
   })
 }

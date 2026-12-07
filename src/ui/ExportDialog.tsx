@@ -9,6 +9,8 @@ import { appliedCheckLines, redactionCheckLines, type RedactionCheck } from '../
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport, type TextIssue } from '../core/pdf/preflight'
 export type { PreparedExport }
 type SizeMode = ExportSize['mode']
+/** The file size chosen, in the line under „Weitere Einstellungen“. */
+const SIZE_SUMMARY: Record<SizeMode, string> = { none: 'Nicht optimiert', structure: 'Ohne Qualitätsverlust verkleinert', images: 'Bilder verkleinert' }
 function formatSize(bytes: number) {
   const unit = bytes >= 1024 * 1024 ? 'MiB' : 'KiB'
   return `${new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(bytes / (unit === 'MiB' ? 1024 * 1024 : 1024))} ${unit}`
@@ -78,7 +80,8 @@ export function ExportDialog({
   const nameRef = useRef<HTMLInputElement>(null)
   // Fresh component on every open: neither preference nor password enters drafts.
   const [sizeMode, setSizeMode] = useState<SizeMode>('none'),
-    [protect, setProtect] = useState(false)
+    [protect, setProtect] = useState(false),
+    [moreOpen, setMoreOpen] = useState(false)
   const [preset, setPreset] = useState<CompressionPreset>('balanced')
   // Plain text: the suggestion cannot change while the modal dialog is open.
   const suggestion = suggestExportName(originalName, change)
@@ -335,7 +338,7 @@ export function ExportDialog({
               <ul>
                 {report.assessments.filter(item => item.decision === 'ok').map(item => <li key={item.kind}>{item.message}</li>)}
                 <li>Eingetragener Text: ob jedes Zeichen in der gewählten Schrift darstellbar ist.</li>
-                {redaction && <li>Schwärzung: ob ein Bereich beim Anwenden erkannten Text nur teilweise bedeckte oder mitten in einem Wort endete. Text in Bildern und Scans erkennt diese Prüfung nicht.</li>}
+                {redaction && <li>Schwärzung: ob ein Bereich beim Anwenden ein erkanntes Wort anschnitt, also Text nur teilweise bedeckte oder in einem Wort endete. Text in Bildern und Scans erkennt diese Prüfung nicht.</li>}
                 {report.redaction && <li>Schwärzung: Gegenprüfung der fertigen Seiten, ob unter den geschwärzten Bereichen noch Text, Bilder, Formen oder Anmerkungen liegen.</li>}
               </ul>
               <p>Diese Prüfung ist keine Sicherheits- oder Konformitätsbestätigung.</p>
@@ -344,6 +347,12 @@ export function ExportDialog({
         )}
         {!prepared ? (
           <fieldset disabled={busy}>
+            {/* At most three decisions at once (T26.13): the name and the download; size and password wait here. */}
+            <button type="button" className="export-more-toggle" aria-expanded={moreOpen} aria-controls="export-more" onClick={() => setMoreOpen(value => !value)}>
+              <span><strong>Weitere Einstellungen</strong><small>{SIZE_SUMMARY[sizeMode]} · {protect ? 'mit Passwort' : 'ohne Passwort'}</small></span>
+              <Icon name="chevron-down" size={16} />
+            </button>
+            <div id="export-more" className="export-more" hidden={!moreOpen}>
             <div role="radiogroup" aria-labelledby="export-size-label" className="export-size">
               <p id="export-size-label">Dateigröße</p>
               {([
@@ -442,6 +451,7 @@ export function ExportDialog({
                   </label>
                 </>
               )}
+            </div>
             </div>
           </fieldset>
         ) : (

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { chooseTool, closePages, collectErrors, exportSizeOption, fileMenu, launchBrowser, openDrafts, openPicker, PHONE_TABS, returnToSelection, SAVE_DRAFT, tabBar, task, togglePages, topBar, withSingleKeys } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, exportProtect, exportSizeOption, fileMenu, launchBrowser, openDrafts, openPicker, PHONE_TABS, returnToSelection, SAVE_DRAFT, tabBar, task, togglePages, topBar, withSingleKeys } from './browser-helper.mjs'
 
 const out = process.env.SMOKE_ARTIFACT_DIR
 if (out) mkdirSync(out, { recursive: true })
@@ -68,7 +68,7 @@ try {
   const emptySlot = await tasksLeft()
   await chooseTool(page, 'Rechteck')
   assert.ok(Math.abs(await tasksLeft() - emptySlot) < 1, 'The fifth button appears in its own place without shifting the tasks')
-  const recent = bar.getByRole('button', { name: 'Rechteck', exact: true })
+  const recent = bar.getByRole('button', { name: 'Zuletzt: Rechteck', exact: true })
   assert.equal(await recent.getAttribute('aria-pressed'), 'true')
   await recent.click()
   assert.equal(await recent.getAttribute('aria-pressed'), 'false', 'Clicking the active tool returns to selection')
@@ -81,8 +81,8 @@ try {
   await page.keyboard.press('s')
   // T22.2: Schwärzen brings its own bar, so it does not take the fifth button; the slot keeps Rechteck.
   await page.locator('.redaction-bar').waitFor()
-  assert.equal(await bar.getByRole('button', { name: 'Schwärzen', exact: true }).count(), 0, 'Redaction takes no fifth button')
-  assert.equal(await bar.getByRole('button', { name: 'Rechteck', exact: true }).count(), 1, 'The fifth button keeps the previous tool')
+  assert.equal(await bar.getByRole('button', { name: 'Zuletzt: Schwärzen', exact: true }).count(), 0, 'Redaction takes no fifth button')
+  assert.equal(await bar.getByRole('button', { name: 'Zuletzt: Rechteck', exact: true }).count(), 1, 'The fifth button keeps the previous tool')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+f')
   await page.getByRole('textbox', { name: 'Suchtext', exact: true }).fill('tuk')
@@ -106,6 +106,14 @@ try {
     return { free: pages.clientWidth - sheet.getBoundingClientRect().width, zoom: document.querySelector('.zoom-label').textContent }
   })
   assert.ok(fitted.free >= 24 && fitted.free <= 60, `Fit to width fills the document area (${JSON.stringify(fitted)})`)
+  // T26.13: from the fitted zoom the steps land on the quarter steps again, so 100 % is reachable.
+  const passed = []
+  for (let step = 0; step < 8 && !passed.includes('100 %'); step++) {
+    await zoom.getByRole('button', { name: 'Verkleinern', exact: true }).click()
+    passed.push(await zoom.locator('output').textContent())
+  }
+  assert.ok(passed.includes('100 %'), `Zooming out after „Breite“ reaches 100 % (${passed.join(', ')}; fitted ${fitted.zoom})`)
+  await zoom.getByRole('button', { name: 'An Breite anpassen', exact: true }).click()
 
   // Page rail: every page, the current one marked, a click jumps.
   const rail = page.getByRole('navigation', { name: 'Seiten', exact: true })
@@ -125,7 +133,7 @@ try {
     .locator('input[type=file][accept="application/pdf"]')
     .setInputFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await page.waitForSelector('.page canvas')
-  assert.equal(await bar.getByRole('button', { name: 'Rechteck', exact: true }).count(), 1, 'The fifth button survives a reload')
+  assert.equal(await bar.getByRole('button', { name: 'Zuletzt: Rechteck', exact: true }).count(), 1, 'The fifth button survives a reload')
 
   // One row at desktop widths.
   for (const width of [1440, 1280]) {
@@ -229,7 +237,7 @@ try {
     await symbols.getByRole('button', { name: 'Symbol ✓', exact: true }).click()
     if (width <= 640) assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Mehr', 'Without its own button the picker hands focus back to „Mehr“')
     // On phones the fifth button is not shown (tab bar keeps five entries), so read its state directly.
-    const symbolButton = bar.locator('[aria-label="Symbol auswählen"]')
+    const symbolButton = bar.locator('[aria-label="Zuletzt: Symbol auswählen"]')
     assert.equal(await symbolButton.getAttribute('aria-pressed'), 'true')
     await returnToSelection(page)
     assert.equal(await symbolButton.getAttribute('aria-pressed'), 'false')
@@ -255,8 +263,13 @@ try {
   assert.equal(await bar.getByRole('button', { name: 'Mit Passwort exportieren', exact: false }).count(), 0)
   await bar.getByRole('button', { name: 'Exportieren', exact: true }).click()
   await page.locator('.export-dialog').waitFor({ state: 'visible' })
+  // T26.13: at most three decisions at once – the name, „Weitere Einstellungen“ and the download; size and password wait inside.
+  const choices = await page.locator('.export-dialog form').evaluate(form => [...form.querySelectorAll('input, select, button')].filter(el => el.checkVisibility()).map(el => el.getAttribute('aria-label') || el.textContent.trim() || el.id))
+  assert.equal(await page.locator('.export-size').isVisible(), false, `File size waits under „Weitere Einstellungen“: ${choices}`)
+  assert.ok(choices.filter(name => name !== 'Abbrechen').length <= 3, `At most three decisions: ${JSON.stringify(choices)}`)
+  assert.match(await page.getByRole('button', { name: /^Weitere Einstellungen/ }).innerText(), /Nicht optimiert · ohne Passwort/)
   assert.equal(await exportSizeOption(page, 'images').isChecked(), false)
-  assert.equal(await page.getByRole('checkbox', { name: /Mit Passwort schützen/ }).isChecked(), false)
+  assert.equal(await exportProtect(page).isChecked(), false)
   assert.equal(await page.locator('header').getAttribute('inert'), '', 'Toolbar stays inert during export')
   await page.getByRole('button', { name: 'Abbrechen', exact: true }).click()
   if (out) {

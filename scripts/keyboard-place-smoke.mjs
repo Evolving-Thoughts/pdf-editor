@@ -90,7 +90,7 @@ try {
   await p.locator('.tool-switch-note[data-visible]').filter({ hasText: 'Kein Feld offen' }).waitFor()
   await p.keyboard.press('Escape')
   await p.keyboard.press('r')
-  assert.equal(await toolPressed(p, 'Rechteck'), 'true', 'Esc frees the letters again')
+  assert.equal(await toolPressed(p, 'Zuletzt: Rechteck'), 'true', 'Esc frees the letters again')
   await p.keyboard.press('r')
 
   // T, Enter: a textbox in the middle of the visible page, the cursor in it.
@@ -149,7 +149,7 @@ try {
   await more.focus(); await p.keyboard.press('Enter')
   await p.getByRole('menu', { name: 'Weitere Werkzeuge' }).waitFor()
   await p.keyboard.press('o')
-  const ellipseButton = topBar(p).locator('.bar-recent-slot').getByRole('button', { name: 'Ellipse', exact: true })
+  const ellipseButton = topBar(p).locator('.bar-recent-slot').getByRole('button', { name: 'Zuletzt: Ellipse', exact: true })
   await expectFocus(ellipseButton, 'after choosing from „Mehr“ the focus is on the chosen tool')
   assert.equal(await ellipseButton.getAttribute('aria-pressed'), 'true')
   await p.keyboard.press('Enter')

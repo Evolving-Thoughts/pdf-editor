@@ -39,7 +39,7 @@ export async function measureMarks(marks: readonly Redaction[], pages: readonly 
       if (index < 0) throw new Error('Seite fehlt')
       const { glyphs, size } = await load(index)
       for (const mark of own) {
-        const { cover, cut } = markCoverage(mark, glyphs, size.height)
+        const { cover, cut } = markCoverage(mark, glyphs, size.height, own)
         result.set(mark.id, { kind: 'measured', cover, cut, snapped: snapMark(mark, glyphs, size) })
       }
     } catch {

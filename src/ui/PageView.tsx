@@ -11,7 +11,7 @@ import type { EditorStore } from '../core/editorStore'
 import { createId, isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type StrokePoint } from '../core/model'
 import { createComment } from '../core/comments'
 import { clearOfPins, pinPixels, pinSpacing, pinSpots, type PinSpot } from '../core/commentPins'
-import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, newTextStyle, surroundingFontSize, type TextSizeSource, type TextStyle } from '../core/textboxes'
+import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, lineBaseline, newTextStyle, surroundingFontSize, type TextSizeSource, type TextStyle } from '../core/textboxes'
 import { CommentView } from './CommentView'
 import { CommentMargin, NoteStrip } from './CommentMargin'
 import { columnNotes } from './columnNotes'
@@ -30,7 +30,7 @@ import type { Tool } from './tools'
 import type { Box } from '../core/foil'
 import { Icon } from './Icon'
 import { placeSignature, type Signature } from '../core/signature'
-import { snapMark, wordBoxes, type GlyphBox } from '../core/textCover'
+import { snapMarks, wordBoxes, type GlyphBox } from '../core/textCover'
 import type { AreaText, LoadPageText } from './usePageText'
 
 interface PageViewProps {
@@ -184,10 +184,11 @@ export function PageView({
     window.addEventListener('keyup', toggle)
     return () => { window.removeEventListener('keydown', toggle); window.removeEventListener('keyup', toggle) }
   }, [redacting])
-  /** The area as drawn and, unless Alt is held, grown over every line and word it cuts. */
+  /** The area as drawn and, unless Alt is held, grown over every line and word it cuts; `more`: the other half of a word divided at a line end. */
   const drawnRedaction = (points: StrokePoint[], free: boolean) => {
     const drawn = createRedaction(pageId, points[0], points.at(-1)!, pageSize!, redactionFill)
-    return { drawn, mark: drawn && glyphs && !free ? snapMark(drawn, glyphs, pageSize!) : drawn }
+    const [mark = drawn, ...more] = drawn && glyphs && !free ? snapMarks(drawn, glyphs, pageSize!) : []
+    return { drawn, mark, more }
   }
 
   useEffect(() => {
@@ -318,8 +319,9 @@ export function PageView({
       onSelect(comment.id)
       return
     }
+    const onLine = glyphs && tool !== 'symbol' ? lineBaseline(glyphs, { x: point.x, y: cssY / zoom }) : null
     const box = tool === 'symbol' ? createSymbolBox(pageId, point, symbol)
-      : createTextbox(pageId, point, newTextStyle(textStyle, textSizeSource, glyphs && surroundingFontSize(glyphs, { x: point.x, y: cssY / zoom })))
+      : createTextbox(pageId, onLine === null ? point : { x: point.x, y: pageSize.height - onLine }, newTextStyle(textStyle, textSizeSource, glyphs && surroundingFontSize(glyphs, { x: point.x, y: cssY / zoom })))
     store.dispatch(addOverlay(box))
     onSelect(box.id)
   }
@@ -369,8 +371,8 @@ export function PageView({
         id: createId(), pageId, points: gesture.points, color: gesture.color, width: gesture.width,
       }))
     } else if (gesture.tool === 'redact') {
-      const { mark } = drawnRedaction(gesture.points, gesture.free)
-      if(mark){store.dispatch(replaceRedactions(store.state,[...(store.state.redactions??[]),mark]));onSelect(mark.id)}
+      const { mark, more } = drawnRedaction(gesture.points, gesture.free)
+      if(mark){store.dispatch(replaceRedactions(store.state,[...(store.state.redactions??[]),mark,...more]));onSelect(mark.id)}
     } else if (isShapeTool(gesture.tool)) {
       const shape = createShape(gesture.tool, gesture.points, pageId, gesture.style)
       if (shape) { store.dispatch(addOverlay(shape)); onSelect(shape.id) }
@@ -527,12 +529,13 @@ const placed = (mark: Redaction, zoom: number, pageHeight: number) =>
   ({ left: mark.x * zoom, top: (pageHeight - mark.y - mark.height) * zoom, width: mark.width * zoom, height: mark.height * zoom })
 
 /** While drawing: the area that will be marked, the frame as drawn where snapping grew it, and a word on what happened. */
-function RedactionPreview({ drawn, mark, free, zoom, pageHeight }: { drawn: Redaction | null; mark: Redaction; free: boolean; zoom: number; pageHeight: number }) {
-  const snapped = !!drawn && drawn !== mark, area = placed(mark, zoom, pageHeight)
+function RedactionPreview({ drawn, mark, more, free, zoom, pageHeight }: { drawn: Redaction | null; mark: Redaction; more: Redaction[]; free: boolean; zoom: number; pageHeight: number }) {
+  const snapped = !!drawn && (drawn !== mark || more.length > 0), area = placed(mark, zoom, pageHeight)
   const note = free ? 'Frei gezogen' : snapped ? 'An ganze Wörter angepasst · Alt zieht frei' : null
   return <>
     <div className={`redaction-overlay preview ${mark.fill}${snapped ? ' snapped' : ''}`} style={{ ...area, pointerEvents: 'none' }} />
-    {snapped && <div className="redaction-drawn" style={{ ...placed(drawn, zoom, pageHeight), pointerEvents: 'none' }} />}
+    {more.map(piece => <div key={piece.id} className={`redaction-overlay preview ${piece.fill} snapped`} style={{ ...placed(piece, zoom, pageHeight), pointerEvents: 'none' }} />)}
+    {snapped && <div className="redaction-drawn"style={{ ...placed(drawn, zoom, pageHeight), pointerEvents: 'none' }} />}
     {note && <span className="redaction-snap-note" aria-hidden="true" style={{ left: area.left, top: area.top }}>{note}</span>}
   </>
 }

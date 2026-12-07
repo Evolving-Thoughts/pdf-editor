@@ -6,7 +6,7 @@ import { readFile, stat, mkdir } from 'node:fs/promises'
 import { resolve, extname, sep, join } from 'node:path'
 import { PDFDocument, PDFName, PDFNumber, StandardFonts } from 'pdf-lib'
 import { PDFDocument as SecureDocument, PDFName as SecureName } from '@cantoo/pdf-lib'
-import { chooseTool, collectErrors, DOWNLOAD, exportSizeOption, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, DOWNLOAD, exportProtect, exportSizeOption, launchBrowser, pdfInput } from './browser-helper.mjs'
 import { confirmDefaultExport, finishExport, openProtectedExport } from './export-smoke-helper.mjs'
 
 const prefix = '/pdf-editor/'
@@ -91,7 +91,7 @@ try {
   await page.evaluate(() => document.fonts.ready)
   await button('Exportieren').click()
   assert.equal(await exportSizeOption(page, 'images').isChecked(), false)
-  assert.equal(await page.getByRole('checkbox', { name: /Mit Passwort schützen/ }).isChecked(), false)
+  assert.equal(await exportProtect(page).isChecked(), false)
   const plain = await download(() => confirmDefaultExport(page))
   assert.equal((await PDFDocument.load(plain)).getForm().getTextField('Name').getText(), 'Grace')
   await upload(plain, 'roundtrip.pdf')
