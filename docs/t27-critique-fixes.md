@@ -1,0 +1,69 @@
+# T27 – Funde der Abschluss-Critique (29/40) und Reste der Mehrfachauswahl
+
+Grundlage: `.impeccable/critique/2026-12-07T19-29-47Z__src-ui-app-tsx.md` (29/40, ein P1, fünf P2), die offenen Punkte unter T26.15 in `docs/t26-precise-redaction-and-fixes.md` und die Notizen zu T26.16. Auftrag des Nutzers (2026-12-07), auf die Frage, ob P1 und P2 noch behoben werden sollen: „Ja, alle und die punkte die von der mehrfachauswahl noch offen sind.“
+
+Alles landet auf `claude/t21-redesign-620588` und damit in PR #27.
+
+## Grenzen
+
+Wie T26: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (ADR-002) und rückgängig zu machen. Accessible Names nur zusammen mit den Smokes ändern. Tastatur, Screenreader und Handy bis 320 px bleiben Pflicht. Neue Zustände bekommen vorher einen ausdrücklichen Typ (Skill `implicit-state-machines`). Kernlogik testgetrieben. Geprüft wird gezielt (siehe `t26-brief.md`, „Gezielt prüfen“), der volle `qa:ci` läuft in der GitHub-CI nach dem Push. Ein Commit pro Ticket.
+
+## Entscheidungen (2026-12-07, von der Leitsession getroffen)
+
+1. **Kommentare:** Mit aktivem Kommentar-Werkzeug zählt auf Touch nur der sichtbare Pin als Treffer. Ein Tipp daneben setzt einen neuen Pin. Öffnet doch ein vorhandener Pin, steht der Cursor nicht am Textende, und der Kopf sagt „Kommentar N bearbeiten“. Getippter Text wird nie still an einen fremden Kommentar gehängt.
+2. **Wortschatz:** Die Handy-Tabs behalten kurze Wörter, wenn die vollen Namen bei 320 px nicht in 12 px passen. Dann nennen alle Texte (Hilfe, Dialoge, Hinweise) die Aufgabe so, wie sie auf dem jeweiligen Gerät zu sehen ist, aus einer einzigen Quelle (`tools.ts`). Kein Text darf auf einen Namen verweisen, der auf dem Gerät nirgends steht.
+3. **„gesperrt“:** Das Wort erscheint nur in „Text ändern“. Außerhalb davon zeigt das Thumbnail höchstens ein wortloses Zeichen mit Tooltip („Text ändern: 1 Absatz gesperrt, weil …“). „geschwärzt“ bleibt immer sichtbar.
+
+## Tickets
+
+### T27.1 [P1] Nahe Kommentare am Handy verschmelzen nicht (`/impeccable harden`)
+- Stellen: `src/ui/app.css` (Touch-Fläche `max(100%, 44px)` an `.comment-pin`), `src/ui/PageView.tsx` (Tipp auf `.comment-pin` legt nichts an), `clearOfPins`.
+- Mit „Kommentieren“ aktiv: Ein Tipp außerhalb des sichtbaren Pins setzt einen neuen Pin mit Abstand (`clearOfPins`), auch wenn er in der 44-px-Fläche liegt. Ohne aktives Werkzeug bleibt die 44-px-Fläche, damit Pins gut zu treffen sind.
+- Öffnet ein vorhandener Pin: Der Cursor steht am Anfang oder der Text ist markiert, nicht am Ende. Der Kopf zeigt „Kommentar N bearbeiten“.
+- Smoke `comments-touch` (oder ein neuer) prüft bei 390 px und 62 % Zoom: Zwei Tipps im Abstand von zwei Zeilen ergeben zwei Kommentare mit getrenntem Text.
+
+### T27.2 [P2] Pins verdecken keine Wörter (`/impeccable layout`)
+- Stelle: `pinSpots` in `src/core/commentPins.ts`. Bei 16-pt-Zeilen und langen Zeilen findet der Pin heute keinen Platz am Wortrand.
+- Lösung: zwischen die Zeilen ausweichen oder den Pin mit seiner Spitze an den Anker setzen, so dass der Pinkörper über dem Zeilenzwischenraum oder am Rand liegt. Erst Unit-Tests mit 12-, 16- und 24-pt-Zeilen, dann Code.
+- Belegen bei 1440, 768 und 390 px: Kein Pin deckt ein Wort (Overlay-Prüfung wie in `comment-pins-smoke`).
+
+### T27.3 [P2] „Text ändern“ am Handy ohne Sprung (`/impeccable layout`)
+- Mitten im Dokument öffnet heute die untere Seite (−258 px), nach „Beenden“ steht das Dokument 162 px tiefer.
+- Öffnen: die überwiegend sichtbare Seite wählen und ihre Lage übergeben. Beenden: zurück an dieselbe Stelle. Stellen: `handedTop`/`placePageTop` in `src/ui/App.tsx` und `src/core/steadyScroll.ts`.
+- Ab 1280 px ist der Kopf von `SourceTextPanel` einzeilig, und der Seitenanfang ist nicht angeschnitten.
+- Am Handy zoomt der Absatz-Zoom höchstens auf die Bildschirmbreite, Zeilenenden werden nicht abgeschnitten.
+- Smoke misst Öffnen und Beenden mitten im Dokument bei 390 und 768 px: höchstens 2 px Versatz.
+
+### T27.4 [P2] Ein Wortschatz, Status vollständig (`/impeccable clarify`)
+- Entscheidung 2 umsetzen: Texte nennen die Aufgabe so, wie sie auf dem Gerät steht, aus einer Quelle (`short` in `src/ui/tools.ts`, `phoneTabName`). Betroffen sind mindestens die Hilfe (`src/help/*.md`), der Unterschrift-Dialog („Löschen geht jederzeit über …“) und Hinweise.
+- Die Hilfe sagt am Handy „tippe“ statt „klicke“ und nennt keine Tasten, die es dort nicht gibt.
+- Speicherstatus am Handy: kurz und vollständig „Gespeichert · nur auf diesem Gerät“, die Uhrzeit hinter ⓘ. Bei 320 px darf es kürzer werden, „nur auf diesem Gerät“ bleibt sichtbar.
+- Smokes `phone-chrome` und `help` prüfen, dass kein Text am Handy einen Namen nennt, der dort nicht sichtbar ist.
+
+### T27.5 [P2] Feldkanten mindestens 3:1 (`/impeccable polish`)
+- Ein Token `--field-edge` mit mindestens 3:1 zu Papier und Fläche, hell und dunkel, für alle Eingaben und Auswahlfelder: `#export-name`, `select` in `.redaction-bar` und `.minibar`, Hilfe-Suche, Kommentar-`textarea` und alle übrigen.
+- Der Kontrast-Test (wie bei `--switch-off`) prüft das Token in beiden Schemata.
+- DESIGN.md nennt das Token für Felder.
+
+### T27.6 [P2] „gesperrt“ nur in „Text ändern“ (`/impeccable distill`)
+- Entscheidung 3 umsetzen. Stellen: `pageMark` in `src/ui/pageMarks.ts`, `RailNote.mark` in `App`.
+- Das Etikett ragt nicht mehr aus `.rail-page` heraus.
+- Unit-Test für `pageMark` je Modus, Smoke prüft das Thumbnail nach einer Unterschrift auf Text.
+
+### T27.7 Reste der Mehrfachauswahl (`/impeccable harden`)
+- **Freie Stiftlinien** (`kind: 'ink'` in `src/core/foil.ts`) sind wählbar: einzeln, mit Umschalt-Klick, im Rahmen, mit Strg/⌘+A und mit Touch-„Auswählen“. Sie bewegen sich mit einer Gruppe mit, lassen sich löschen und duplizieren und werden beim Ausrichten mit ihrer Umrissbox behandelt. Jede Aktion ist ein Befehl.
+- **Randnotizen folgen der Ziehvorschau** schon während des Ziehens, nicht erst nach dem Loslassen.
+- **Handy:** Die angedockte Gruppenleiste bleibt einzeilig. Seltenes kommt in ein Menü „Mehr“ der Leiste, und die Seite wird nicht stärker überdeckt als von der Textleiste.
+- **ARIA:** kein `aria-selected` mehr auf `role=group` oder dem Pin-Knopf. Die Auswahl wird mit einem gültigen Muster angezeigt, etwa `aria-pressed` am Pin-Knopf oder „gewählt“ in der Beschreibung (`aria-describedby`). Die Ansage „N Ergänzungen gewählt“ bleibt. Die Smokes werden mit angepasst.
+- **Folien-Panel:** Alle Gewählten einer Mehrfachauswahl sind im Panel markiert, wie bei der Einzelauswahl.
+- **„Ausrichten und verteilen“:** Die sieben Knöpfe tragen sichtbare Namen oder stehen in einem Menü mit Text. Icons allein reichen nicht.
+- Smoke `multi-select-smoke` erweitern: Stiftlinie in der Gruppe, Panel-Markierung, Handy-Leiste einzeilig, keine ungültigen ARIA-Attribute.
+
+### T27.8 Abschluss
+- Voller `npm run qa:ci` lokal und in der GitHub-CI grün.
+- DESIGN.md nachgezogen (Feld-Token, Pin-Lage, „gesperrt“, Gruppenleiste am Handy).
+- PR #27: Titel und Beschreibung um T27 ergänzen, offene Punkte aktualisieren.
+
+## Reihenfolge
+
+T27.1 → T27.2 (beide Kommentare), dann T27.3, T27.4, T27.5, T27.6, T27.7 nacheinander (gemeinsame Dateien `App.tsx`, `app.css`), zuletzt T27.8.
