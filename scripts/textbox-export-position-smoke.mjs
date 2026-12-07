@@ -162,9 +162,9 @@ async function runCase(page, test) {
   assert.ok(Math.abs(editor.left - before.left - 10 * test.zoom) <= 1, `nudge right: ${JSON.stringify({ before, editor })}`)
   assert.ok(Math.abs(editor.top - before.top + 5 * test.zoom) <= 1, `nudge up: ${JSON.stringify({ before, editor })}`)
   await page.getByRole('button', { name: 'Rückgängig', exact: true }).click()
-  assert.deepEqual(await glyphBounds(page, await capture(page, test.name + '-undo.png', test.zoom)), before)
+  assert.deepEqual(await glyphBounds(page, await capture(page, test.name + '-undo.png', test.zoom)), before, 'undo must restore the editor position')
   await page.getByRole('button', { name: 'Wiederholen', exact: true }).click()
-  assert.deepEqual(await glyphBounds(page, await capture(page, test.name + '-redo.png', test.zoom)), editor)
+  assert.deepEqual(await glyphBounds(page, await capture(page, test.name + '-redo.png', test.zoom)), editor, 'redo must restore the nudged position')
   // Check the native CSS baseline, independently of the implementation's probe.
   const delta = await page
     .locator('.textbox textarea')
@@ -261,6 +261,7 @@ async function runCase(page, test) {
   assert.deepEqual(
     await glyphBounds(page, await capture(page, test.name + '-restored.png', test.zoom)),
     editor,
+    'restored draft must keep the nudged position',
   )
 }
 const failures = []
