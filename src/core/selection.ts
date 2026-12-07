@@ -15,6 +15,10 @@ export interface Selectable { id: string; pageId: string; layer: SelectionLayer 
 
 export const NO_SELECTION: Selection = { kind: 'none' }
 
+/** „Auswählen“ on touch: after a long press on an object, taps add and take away until „Fertig“. It belongs to one page. */
+export type Picking = { kind: 'off' } | { kind: 'on'; pageId: string }
+export const NOT_PICKING: Picking = { kind: 'off' }
+
 export const selectOne = (id: string | null): Selection => id === null ? NO_SELECTION : { kind: 'one', id }
 
 export function selectedIds(selection: Selection): readonly string[] {

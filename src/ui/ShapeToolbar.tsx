@@ -12,6 +12,7 @@ import { usePopoverPlace } from './usePopoverPlace'
 import { useDismiss } from './useDismiss'
 import { useMovableBar } from './useMovableBar'
 import { SHAPE_TOOLS } from './tools'
+import { STROKE, widths } from './shapeChoices'
 
 export type DrawnShapeKind = Exclude<ShapeKind, 'signature'>
 
@@ -36,20 +37,11 @@ const FILL: Choice<string | null>[] = [
   { value: '#ffe34d', label: 'Gelb' },
   { value: '#2455c7', label: 'Blau' },
 ]
-const STROKE: Choice<string | null>[] = [
-  { value: null, label: 'Keine Kontur' },
-  { value: '#111111', label: 'Schwarz' },
-  { value: '#2455c7', label: 'Blau' },
-  { value: '#c72b32', label: 'Rot' },
-]
 const MARKER: Choice<string | null>[] = [
   { value: '#ffe34d', label: 'Gelb' },
   { value: '#70d99a', label: 'Grün' },
   { value: '#ff88bd', label: 'Rosa' },
 ]
-const WEIGHTS = ['Dünn', 'Mittel', 'Dick']
-const widths = (marker: boolean): Choice<number>[] =>
-  (marker ? [12, 24, 36] : [1, 3, 6]).map((value, index) => ({ value, label: `${WEIGHTS[index]} · ${value} pt` }))
 
 export function ShapeToolbar({
   workspaceRef,

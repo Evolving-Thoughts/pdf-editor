@@ -1,17 +1,20 @@
-import { useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import { groupStep, moveGroup, moveRedactionGroup, redactionGroupStep, type Step } from '../core/groupEdit'
 import {
-  bandHits, isSelected, selectableItems, selectedIds, selectIds, toggleSelected, type Selection, type SelectionLayer,
+  bandHits, isSelected, selectableItems, selectedIds, selectIds, toggleSelected, type Picking, type Selection, type SelectionLayer,
 } from '../core/selection'
 import type { Tool } from './tools'
+import { LONG_PRESS_MS } from './tooltip'
 
 /** Everything on a page that can be selected carries its id in one of these. */
 const ITEM = '[data-textbox-id], [data-image-id], [data-shape-id], .comment-pin[data-comment-id], [data-redaction-id]'
 const ID_ATTRIBUTES = ['data-textbox-id', 'data-image-id', 'data-shape-id', 'data-comment-id', 'data-redaction-id']
-const itemId = (element: Element) => ID_ATTRIBUTES.map(name => element.getAttribute(name)).find(id => id !== null) ?? null
+export const itemId = (element: Element) => ID_ATTRIBUTES.map(name => element.getAttribute(name)).find(id => id !== null) ?? null
 const DRAG_START_PX = 3
+/** A finger that moves further than this is scrolling or dragging, not holding. */
+const HOLD_SLOP_PX = 10
 
 /** What a group is called, for the screen reader and the frame (one string each, for a later translation layer). */
 export function groupName(count: number, layer: SelectionLayer): string {
@@ -30,7 +33,8 @@ export const members = (page: HTMLElement, ids: readonly string[]) =>
 /** A running press on a page: a group being dragged, or a frame being drawn over free paper. */
 type PagePress =
   | { kind: 'idle' }
-  | { kind: 'group'; pointerId: number; x: number; y: number; member: string; ids: readonly string[]; layer: SelectionLayer; version: number; zoom: number; moved: boolean; step: Step }
+  /** `pick`: while picking, a press without moving adds or takes away its object instead of choosing it alone. */
+  | { kind: 'group'; pointerId: number; x: number; y: number; member: string; ids: readonly string[]; layer: SelectionLayer; version: number; zoom: number; moved: boolean; step: Step; pick: boolean }
   | { kind: 'band'; pointerId: number; x: number; y: number; version: number }
 
 interface Options {
@@ -44,17 +48,44 @@ interface Options {
   selection: Selection
   onSelection: (selection: Selection) => void
   onSelect: (id: string | null) => void
+  /** „Auswählen“ (touch) runs on this page: taps add and take away. */
+  picking: boolean
+  onPicking: (picking: Picking) => void
 }
+
+/** A finger resting on an object; after LONG_PRESS_MS „Auswählen“ starts with it. */
+interface Hold { pointerId: number; x: number; y: number; id: string; timer: number }
 
 /**
  * Shift-click adds or takes away, a drag on a member of a group moves the whole group as one step, and a frame drawn on free
  * paper (mouse and pen) selects what it touches (T26.16). Runs in the capture phase, before the views pick one thing.
  */
-export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly, store, selection, onSelection, onSelect }: Options) {
+export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly, store, selection, onSelection, onSelect, picking, onPicking }: Options) {
   const press = useRef<PagePress>({ kind: 'idle' })
   const [band, setBand] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
   const selecting = !readOnly && (tool === 'select' || tool === 'redact')
   const lookup = (id: string) => selectableItems(store.state.overlays, store.state.redactions).find(item => item.id === id)
+  // The long press ends after the render it started in: it reads the selection of its moment.
+  const latest = useRef(selection)
+  useEffect(() => { latest.current = selection })
+  const hold = useRef<Hold | null>(null)
+  const letGo = () => { if (hold.current) window.clearTimeout(hold.current.timer); hold.current = null }
+  useEffect(() => letGo, [])
+  const startHold = (event: PointerEvent<HTMLDivElement>, id: string) => {
+    letGo()
+    const timer = window.setTimeout(() => {
+      hold.current = null
+      const current = latest.current
+      onSelection(isSelected(current, id) ? current : toggleSelected(current, id, lookup))
+      onPicking({ kind: 'on', pageId })
+      // The finger lifts after the hold: that click and the system's menu belong to the long press, not to the object.
+      const swallow = (next: Event) => { next.preventDefault(); next.stopPropagation() }
+      window.addEventListener('click', swallow, { capture: true, once: true })
+      window.addEventListener('contextmenu', swallow, { capture: true, once: true })
+      window.setTimeout(() => { window.removeEventListener('click', swallow, true); window.removeEventListener('contextmenu', swallow, true) }, 800)
+    }, LONG_PRESS_MS)
+    hold.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, id, timer }
+  }
 
   const shift = (step: Step) => {
     const element = page.current
@@ -85,16 +116,18 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
       onSelection(toggleSelected(selection, id, lookup))
       return
     }
-    if (selection.kind !== 'many' || !isSelected(selection, id)) return
+    if (!picking && tool === 'select' && event.pointerType === 'touch') startHold(event, id)
+    if (!picking && (selection.kind !== 'many' || !isSelected(selection, id))) return
     event.preventDefault(); event.stopPropagation()
     event.currentTarget.setPointerCapture(event.pointerId)
     press.current = {
-      kind: 'group', pointerId: event.pointerId, x: event.clientX, y: event.clientY, member: id, ids: selection.ids,
-      layer: lookup(id)!.layer, version: store.getVersion(), zoom, moved: false, step: { dx: 0, dy: 0 },
+      kind: 'group', pointerId: event.pointerId, x: event.clientX, y: event.clientY, member: id, ids: isSelected(selection, id) ? selectedIds(selection) : [],
+      layer: lookup(id)!.layer, version: store.getVersion(), zoom, moved: false, step: { dx: 0, dy: 0 }, pick: picking,
     }
   }
 
   const onPointerMoveCapture = (event: PointerEvent<HTMLDivElement>) => {
+    if (hold.current?.pointerId === event.pointerId && Math.hypot(event.clientX - hold.current.x, event.clientY - hold.current.y) > HOLD_SLOP_PX) letGo()
     const current = press.current
     if (current.kind === 'idle' || current.pointerId !== event.pointerId || !pageSize) return
     event.stopPropagation()
@@ -114,6 +147,7 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
   }
 
   const onPointerUpCapture = (event: PointerEvent<HTMLDivElement>) => {
+    if (hold.current?.pointerId === event.pointerId) letGo()
     const current = press.current
     if (current.kind === 'idle' || current.pointerId !== event.pointerId) return
     event.stopPropagation()
@@ -122,8 +156,13 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     end(event)
     if (!valid || !pageSize) return
     if (current.kind === 'group') {
-      // A press without moving picks that one out of the group.
-      if (!current.moved) { onSelect(current.member); return }
+      // A press without moving picks that one out of the group; while picking it adds or takes away.
+      if (!current.moved) {
+        if (current.pick) onSelection(toggleSelected(latest.current, current.member, lookup))
+        else onSelect(current.member)
+        return
+      }
+      if (!current.ids.length) return
       const command = current.layer === 'redaction' ? moveRedactionGroup(store.state, current.ids, current.step, pageSize)
         : moveGroup(store.state.overlays, current.ids, current.step, pageSize)
       if (command) store.dispatch(command)
@@ -143,6 +182,7 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
   }
 
   const onPointerCancelCapture = (event: PointerEvent<HTMLDivElement>) => {
+    if (hold.current?.pointerId === event.pointerId) letGo()
     if (press.current.kind !== 'idle' && press.current.pointerId === event.pointerId) end(event)
   }
 
@@ -157,6 +197,12 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     return true
   }
 
-  return { band, startBand, capture: { onPointerDownCapture, onPointerMoveCapture, onPointerUpCapture, onPointerCancelCapture } }
+  /** While picking, a tap only adds or takes away: the object's own click (a pin opening its note) does not run. */
+  const onClickCapture = (event: MouseEvent<HTMLDivElement>) => {
+    if (!picking || !(event.target instanceof Element) || !event.target.closest(ITEM)) return
+    event.preventDefault(); event.stopPropagation()
+  }
+
+  return { band, startBand, capture: { onPointerDownCapture, onPointerMoveCapture, onPointerUpCapture, onPointerCancelCapture, onClickCapture } }
 }
 

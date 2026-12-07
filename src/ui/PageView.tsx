@@ -31,10 +31,12 @@ import type { Box } from '../core/foil'
 import { Icon } from './Icon'
 import { GroupFrame } from './GroupSelection'
 import { usePageSelection } from './usePageSelection'
-import { isSelected, soleId, type Selection } from '../core/selection'
+import { isSelected, NO_SELECTION, NOT_PICKING, soleId, type Picking, type Selection } from '../core/selection'
 import { placeSignature, type Signature } from '../core/signature'
 import { snapMarks, wordBoxes, type GlyphBox } from '../core/textCover'
 import type { AreaText, LoadPageText } from './usePageText'
+
+const noPicking = () => {}
 
 interface PageViewProps {
   searchHits?: SearchHit[]
@@ -57,6 +59,9 @@ interface PageViewProps {
   selection: Selection
   onSelection: (selection: Selection) => void
   onSelect: Dispatch<SetStateAction<string | null>>
+  /** „Auswählen“ (touch) runs on this page: every chosen object is marked alike, taps add and take away (T26.16). */
+  picking?: boolean
+  onPicking?: (picking: Picking) => void
   strokeColor?: string
   strokeWidth?: number
   onImageDrop: (file: File, pageIndex: number, point: StrokePoint) => void
@@ -119,7 +124,7 @@ interface DrawingGesture {
 
 export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
-  pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selection, onSelection, onSelect,
+  pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selection, onSelection, onSelect, picking = false, onPicking = noPicking,
   shapeStyle, markerStyle, onImageDrop, onPlaceStamp, onPlaceSignature, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
   textStyle = DEFAULT_TEXT_STYLE, textSource = SURROUNDING, onTextStyle, commentNumbers, notes, labelMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
 }: PageViewProps) {
@@ -127,14 +132,14 @@ export function PageView({
   const wrapperRef = useRef<HTMLDivElement>(null)
   const textLayerRef = useRef<HTMLDivElement>(null)
   const textPointerRef = useRef<{ x: number; y: number } | null>(null)
-  const selectedId = soleId(selection)
-  const grouped = (id: string) => selection.kind === 'many' && isSelected(selection, id)
+  const selectedId = picking ? null : soleId(selection)
+  const grouped = (id: string) => (picking || selection.kind === 'many') && isSelected(selection, id)
   const [hasText, setHasText] = useState<{ pdf: PdfHandle; pageIndex: number; value: boolean } | null>(null)
   const [noTextHint, setNoTextHint] = useState(false)
   const selectableText = !readOnly && tool === 'select'
   const pageHasNoText = hasText?.pdf === pdf && hasText.pageIndex === pageIndex && !hasText.value
   const [pageSize, setPageSize] = useState<PageSize | null>(null)
-  const pageSelection = usePageSelection({ page: wrapperRef, pageId, pageSize, zoom, tool, readOnly, store, selection, onSelection, onSelect })
+  const pageSelection = usePageSelection({ page: wrapperRef, pageId, pageSize, zoom, tool, readOnly, store, selection, onSelection, onSelect, picking, onPicking })
   const [renderError, setRenderError] = useState<{ pdf: PdfHandle; pageIndex: number; zoom: number; message: string } | null>(null)
   const gestureRef = useRef<DrawingGesture | null>(null)
   const [preview, setPreview] = useState<DrawingGesture | null>(null)
@@ -289,7 +294,7 @@ export function PageView({
     if (!event.isPrimary || event.button !== 0 || gestureRef.current) return
     if ((event.target as HTMLElement).closest('.textbox, .image-overlay, .shape-overlay, .native-widget, .redaction-overlay, .comment-pin, .selection-redact')) return
     if (tool === 'select') {
-      if (!pageSelection.startBand(event)) onSelect(null)
+      if (!pageSelection.startBand(event) && !picking) onSelect(null)
       return
     }
     // Text and symbol tools create their respective box at the click position.
@@ -512,7 +517,8 @@ export function PageView({
         </svg>
       )}
       {pageSize && pageMarks.map(mark=><RedactionView key={mark.id} mark={mark} zoom={zoom} pageSize={pageSize} selected={selectedId===mark.id} grouped={grouped(mark.id)} tool={tool} store={store} onSelect={onSelect} readOnly={readOnly} text={areaText?.(mark.id)} onMoving={onMarkMoving}/>)}
-      {pageSize && selection.kind === 'many' && <GroupFrame page={wrapperRef} pageId={pageId} pageSize={pageSize} selection={selection} store={store} onSelection={onSelection} />}
+      {pageSize && (selection.kind === 'many' || picking) && <GroupFrame page={wrapperRef} pageId={pageId} pageSize={pageSize} zoom={zoom} selection={selection}
+        store={store} onSelection={onSelection} picking={picking} onDone={() => { onPicking(NOT_PICKING); onSelection(NO_SELECTION) }} />}
       {pageSelection.band && <div className="selection-band" aria-hidden="true" style={pageSelection.band} />}
       {ghost && pageSize && <svg className="signature-ghost" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
         <g transform={`translate(${ghost.x},${pageSize.height - ghost.y - ghost.height})`}>

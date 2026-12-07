@@ -104,7 +104,7 @@ import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/per
 import { placeSignature, type Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useClientWidth } from './useClientWidth'
-import { isSelected, NO_SELECTION, pruneSelection, selectableItems, selectAll, selectionCount, selectOne, soleId, type Selection } from '../core/selection'
+import { isSelected, NO_SELECTION, NOT_PICKING, type Picking, pruneSelection, selectableItems, selectAll, selectionCount, selectOne, soleId, type Selection } from '../core/selection'
 import { moveGroup, moveRedactionGroup, removeGroup, removeRedactionGroup } from '../core/groupEdit'
 import { groupName, selectionLayer } from './usePageSelection'
 import { centeredGutter, pageMargin } from '../core/pageMargin'
@@ -221,12 +221,17 @@ export default function App() {
   const [eraserRadius, setEraserRadius] = useState(8)
   const [error, setError] = useState<string | null>(null)
   /** What is selected on the page (T26.16); ids that are gone (deleted, undone) leave it when it is read below. */
+  const [picking, setPicking] = useState<Picking>(NOT_PICKING)
   const [chosen, setSelection] = useState<Selection>(NO_SELECTION)
   /** The views select one thing at a time; a group stays when a view only clears (by update) a selection it does not hold. */
-  const selectSingle = useCallback((next: SetStateAction<string | null>) => setSelection(current => {
-    const sole = soleId(current), value = typeof next === 'function' ? next(sole) : next
-    return value === sole && (typeof next === 'function' || current.kind !== 'many') ? current : selectOne(value)
-  }), [])
+  const selectSingle = useCallback((next: SetStateAction<string | null>) => {
+    // Choosing one thing outright (a click, a tool, a jump) ends „Auswählen“ too.
+    if (typeof next !== 'function') setPicking(NOT_PICKING)
+    setSelection(current => {
+      const sole = soleId(current), value = typeof next === 'function' ? next(sole) : next
+      return value === sole && (typeof next === 'function' || current.kind !== 'many') ? current : selectOne(value)
+    })
+  }, [])
   // The next textbox takes over the settings last chosen in this document.
   const [textStyle, setTextStyle] = useState<TextStyle>(DEFAULT_TEXT_STYLE)
   // Its size (T25.5) and font (T26.14) follow the text around it until chosen by hand.
@@ -303,6 +308,8 @@ export default function App() {
     return pruneSelection(chosen, id => live.has(id))
   }, [chosen, overlays, redactions])
   const selectedId = soleId(selection)
+  /** „Auswählen“ holds only with the select tool on an editable page. */
+  const pickingPage = picking.kind === 'on' && tool === 'select' && !lifted && !pageBusy ? picking.pageId : null
   const documentPages = store.state.pages
   const documentSources = store.state.pageSources
   const nativeWidgets = formInfo?.pages === documentPages ? formInfo?.widgets ?? [] : []
@@ -596,6 +603,7 @@ export default function App() {
       if (target.closest('textarea, input, select, [contenteditable]')) return
       if (event.key === 'Escape') {
         selectSingle(null)
+        setPicking(NOT_PICKING)
         setTool('select')
         window.getSelection()?.removeAllRanges()
         return
@@ -1543,6 +1551,8 @@ export default function App() {
               store={store}
               selection={selection}
               onSelection={setSelection}
+              picking={pickingPage === page.id}
+              onPicking={setPicking}
               onSelect={selectSingle}
               onImageDrop={(file, pageIndex, point) => void onImportImage(file, pageIndex, point)}
               onPlaceStamp={placeStamp}

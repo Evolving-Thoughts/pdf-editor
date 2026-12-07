@@ -15,7 +15,7 @@ import { Icon } from './Icon'
 import { RotationIcon } from './ImageView'
 import { useOverlayGesture } from './useOverlayGesture'
 import { TEXT_LINE_HEIGHT as LINE_HEIGHT } from '../core/textLayout'
-import { FONT_CSS } from './fontStacks'
+import { FONT_CSS, FONT_OPTIONS } from './fontStacks'
 import type { Tool } from './tools'
 
 interface FontCss {
@@ -24,18 +24,6 @@ interface FontCss {
   fontStyle?: 'italic'
 }
 
-const FONT_OPTIONS: Array<{ value: OverlayFont; label: string }> = [
-  { value: 'helvetica', label: 'Helvetica' },
-  { value: 'times', label: 'Times' },
-  { value: 'courier', label: 'Courier' },
-  { value: 'noto-sans', label: 'Noto Sans' },
-  { value: 'noto-serif', label: 'Noto Serif' },
-  { value: 'carlito', label: 'Carlito' },
-  { value: 'lato', label: 'Lato' },
-  { value: 'eb-garamond', label: 'EB Garamond' },
-  { value: 'roboto-mono', label: 'Roboto Mono' },
-  { value: 'caveat', label: 'Caveat' },
-]
 
 const SIZE_PRESETS = [8, 10, 12, 14, 18, 24, 36]
 const MIN_FONT_SIZE = 4

@@ -15,3 +15,17 @@ export const FONT_CSS: Record<OverlayFont, string> = {
   // so the editor renders them with system fonts. Export maps to the font.
   zapfdingbats: 'system-ui, sans-serif',
 }
+
+/** The fonts a textbox can be set in, in the order of the font menus. */
+export const FONT_OPTIONS: Array<{ value: OverlayFont; label: string }> = [
+  { value: 'helvetica', label: 'Helvetica' },
+  { value: 'times', label: 'Times' },
+  { value: 'courier', label: 'Courier' },
+  { value: 'noto-sans', label: 'Noto Sans' },
+  { value: 'noto-serif', label: 'Noto Serif' },
+  { value: 'carlito', label: 'Carlito' },
+  { value: 'lato', label: 'Lato' },
+  { value: 'eb-garamond', label: 'EB Garamond' },
+  { value: 'roboto-mono', label: 'Roboto Mono' },
+  { value: 'caveat', label: 'Caveat' },
+]

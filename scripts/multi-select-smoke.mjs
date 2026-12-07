@@ -28,13 +28,15 @@ async function open(page) {
   await page.waitForFunction(() => document.querySelector('.page canvas')?.width > 0)
 }
 
+/** Spots as fractions of the page, so the same layout works at every width. */
 async function drawRectangles(page, spots) {
   await chooseTool(page, 'Rechteck')
   const box = await page.locator('.pages .page').first().boundingBox()
-  for (const [x, y] of spots) {
-    await page.mouse.move(box.x + x, box.y + y)
+  for (const [fx, fy] of spots) {
+    const x = box.x + fx * box.width, y = box.y + fy * box.height
+    await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.mouse.move(box.x + x + 60, box.y + y + 30, { steps: 5 })
+    await page.mouse.move(x + box.width / 10, y + box.width / 20, { steps: 5 })
     await page.mouse.up()
   }
   await returnToSelection(page)
@@ -53,7 +55,7 @@ try {
   const page = await context.newPage()
   collectErrors(page, errors)
   await open(page)
-  await drawRectangles(page, [[80, 420], [220, 470], [360, 520]])
+  await drawRectangles(page, [[0.13, 0.5], [0.36, 0.56], [0.6, 0.62]])
   const start = await places(page)
 
   console.log('Umschalt-Klick baut eine Gruppe')
@@ -109,6 +111,20 @@ try {
   await page.keyboard.press('Control+a')
   assert.equal(await selectedCount(page), 3, 'Strg+A selects all additions of the page')
 
+  console.log('Ausrichten und gemeinsame Kontur sind je ein Schritt')
+  await groupBar(page).getByRole('button', { name: 'Ausrichten und verteilen', exact: true }).click()
+  await groupBar(page).getByRole('button', { name: 'Links ausrichten', exact: true }).click()
+  const lefts = (await places(page)).map(([x]) => Math.round(x))
+  assert.ok(lefts.every(x => x === lefts[0]), `aligned left: ${lefts}`)
+  await groupBar(page).getByRole('button', { name: 'Waagerecht gleichmäßig verteilen', exact: true }).waitFor()
+  await undo(page)
+  assert.deepEqual(moved(start, await places(page)), [[0, 0], [0, 0], [0, 0]])
+  const widthsNow = () => shapes(page).evaluateAll(nodes => nodes.map(node => node.querySelector('path')?.getAttribute('stroke-width')))
+  await groupBar(page).getByRole('combobox', { name: 'Strichstärke für alle', exact: true }).selectOption('6')
+  assert.deepEqual(await widthsNow(), ['6', '6', '6'])
+  await undo(page)
+  assert.deepEqual(await widthsNow(), ['3', '3', '3'])
+
   console.log('Duplizieren und Löschen sind je ein Schritt')
   await groupBar(page).getByRole('button', { name: 'Auswahl duplizieren', exact: true }).click()
   assert.equal(await shapes(page).count(), 6)
@@ -123,6 +139,45 @@ try {
   assert.deepEqual(moved(start, await places(page)), [[0, 0], [0, 0], [0, 0]])
   await page.screenshot({ path: join(artifacts, 'multi-select-mouse.png') })
   await context.close()
+
+  console.log('Touch: langer Druck startet „Auswählen“, Tippen fügt hinzu, Ziehen bewegt alle, Fertig beendet')
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const touch = await phone.newPage()
+  collectErrors(touch, errors)
+  await open(touch)
+  await drawRectangles(touch, [[0.15, 0.3], [0.45, 0.4], [0.7, 0.5]])
+  const session = await phone.newCDPSession(touch)
+  const finger = async (locator, { hold = 0, to = null } = {}) => {
+    const at = await center(locator)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+    if (hold) await touch.waitForTimeout(hold)
+    if (to) for (let step = 1; step <= 6; step++)
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x + to.x * step / 6, y: at.y + to.y * step / 6 }] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await touch.waitForTimeout(80)
+  }
+  const touchStart = await places(touch)
+  await finger(shapes(touch).nth(0), { hold: 800 })
+  await groupBar(touch).getByRole('button', { name: 'Fertig', exact: true }).waitFor()
+  await groupBar(touch).getByText('1 gewählt', { exact: true }).waitFor()
+  await finger(shapes(touch).nth(1))
+  await finger(shapes(touch).nth(2))
+  await groupBar(touch).getByText('3 gewählt', { exact: true }).waitFor()
+  assert.equal(await selectedCount(touch), 3)
+  assert.equal(await announcement(touch), '3 Ergänzungen gewählt')
+  await finger(shapes(touch).nth(2))
+  assert.equal(await selectedCount(touch), 2, 'a tap takes one away again')
+  await finger(shapes(touch).nth(2))
+  await touch.screenshot({ path: join(artifacts, 'multi-select-touch.png') })
+  await finger(shapes(touch).nth(1), { to: { x: 30, y: 40 } })
+  const touchMoved = moved(touchStart, await places(touch))
+  assert.ok(touchMoved.every(([dx, dy]) => dx === touchMoved[0][0] && dy === touchMoved[0][1] && dx > 20 && dy > 30), `all moved by touch: ${JSON.stringify(touchMoved)}`)
+  await undo(touch)
+  assert.deepEqual(moved(touchStart, await places(touch)), [[0, 0], [0, 0], [0, 0]])
+  await groupBar(touch).getByRole('button', { name: 'Fertig', exact: true }).click()
+  assert.equal(await selectedCount(touch), 0)
+  assert.equal(await groupBar(touch).count(), 0)
+  await phone.close()
 
   assert.deepEqual(errors, [])
   console.log('multi-select smoke passed')

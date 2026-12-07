@@ -2788,3 +2788,12 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.group-bar { flex-wrap: wrap; max-width: min(560px, calc(100vw - 16px)); }
+.group-bar .group-done { padding: 0 14px; background: var(--acc-btn); color: var(--on-acc); border-color: transparent; font-weight: 600; }
+.group-bar .group-done:hover { background: var(--acc-btn-hover); }
+.group-bar .group-arrange { flex-basis: 100%; display: flex; gap: 4px; padding-top: 3px; border-top: 1px solid var(--border); }
+.group-bar button[aria-expanded="true"] { background: var(--wash); border-color: var(--edge); }
+/* On phones the group bar is the docked sheet; it takes a second row when it needs one (formatting, „Ausrichten“). */
+.group-bar[data-docked] { flex-wrap: wrap; height: auto; min-height: 48px; padding-block: 2px; }
+.group-bar[data-docked] > select { max-width: 132px; }
+.group-bar .group-done { margin-left: auto; }
