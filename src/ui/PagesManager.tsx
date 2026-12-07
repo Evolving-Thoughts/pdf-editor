@@ -1,3 +1,4 @@
+import { NO_SELECTION } from '../core/selection'
 import type { NativeWidget } from '../core/forms'
 import { selectPages, type PageSelectionGesture } from '../core/pageSelection'
 import { downloadPdf } from '../core/pdf/downloadPdf'
@@ -168,7 +169,8 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
     overlays: store.state.overlays,
     tool: 'select' as const,
     symbol: '✓',
-    selectedId: null,
+    selection: NO_SELECTION,
+    onSelection: noSelect,
     onSelect: noSelect,
     onImageDrop: noSelect,
     shapeStyle: defaultStyle,

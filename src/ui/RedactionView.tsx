@@ -8,7 +8,7 @@ import { useOverlayGesture } from './useOverlayGesture'
 import type { AreaText } from './usePageText'
 import { CUT_WARNING } from '../core/redactionImpact'
 const names: Record<Corner, string> = { nw: 'oben links', ne: 'oben rechts', sw: 'unten links', se: 'unten rechts' }
-interface Props { mark: Redaction; zoom: number; pageSize: Bounds; selected: boolean; tool: Tool; store: EditorStore; onSelect: (id: string | null) => void; readOnly?: boolean
+interface Props { mark: Redaction; zoom: number; pageSize: Bounds; selected: boolean; grouped?: boolean; tool: Tool; store: EditorStore; onSelect: (id: string | null) => void; readOnly?: boolean
   /** What lies under the area: covered text, cut text, none. */
   text?: AreaText
   /** While it is moved or resized its label (RedactionLabels) waits. */
@@ -18,7 +18,7 @@ const described = (text: AreaText | undefined) => !text || text.kind === 'checki
   : text.kind === 'unreadable' ? 'Der Text der Seite ließ sich nicht prüfen.'
   : text.cover === 'full' ? 'Text ganz bedeckt.' : text.cover === 'none' ? 'Kein erkannter Text darunter.'
   : `${CUT_WARNING}: ${text.cut === 'word' ? 'der Rest des Worts bleibt lesbar.' : 'Teile der Zeile bleiben lesbar.'}`
-export function RedactionView({ mark, zoom, pageSize, selected, tool, store, onSelect, readOnly, text, onMoving }: Props) {
+export function RedactionView({ mark, zoom, pageSize, selected, grouped = false, tool, store, onSelect, readOnly, text, onMoving }: Props) {
   const active = !readOnly && (tool === 'redact' || tool === 'select')
   const commit = (next: Redaction) => { if (JSON.stringify(next) !== JSON.stringify(mark)) store.dispatch(replaceRedactions(store.state, (store.state.redactions ?? []).map(m => m.id === mark.id ? next : m))) }
   const next = ({ data, dx, dy }: GestureStep<{ corner?: Corner; before: Redaction }>) => data.corner ? resizeRedaction(data.before, data.corner, dx, dy, pageSize) : moveRedaction(data.before, dx, dy, pageSize)
@@ -44,7 +44,7 @@ export function RedactionView({ mark, zoom, pageSize, selected, tool, store, onS
   const cover = text?.kind === 'measured' ? text.cover : text?.kind ?? 'checking'
   // Where „Zeile/Wort ganz abdecken“ would reach, relative to the area; not while it is moved.
   const reach = !gesture.shown && text?.kind === 'measured' && text.cover === 'partial' ? text.snapped : null
-  return <div className={`redaction-overlay${selected && active ? ' selected' : ''} ${mark.fill}`} data-redaction-id={mark.id} data-cover={cover} role="group" aria-label="Vorgemerkter Schwärzungsbereich" aria-describedby={`redaction-text-${mark.id}`} tabIndex={active ? 0 : -1}
+  return <div className={`redaction-overlay${selected && active ? ' selected' : ''} ${mark.fill}`} data-redaction-id={mark.id} aria-selected={grouped || undefined} data-grouped={grouped || undefined} data-cover={cover} role="group" aria-label="Vorgemerkter Schwärzungsbereich" aria-describedby={`redaction-text-${mark.id}`} tabIndex={active ? 0 : -1}
     style={{ left: shown.x * zoom, top: (pageSize.height - shown.y - shown.height) * zoom, width: shown.width * zoom, height: shown.height * zoom, pointerEvents: active ? 'auto' : 'none' }}
     onFocus={() => { if (active) onSelect(mark.id) }} onPointerDown={start} {...gesture.pointer} onKeyDown={key}>
     <span id={`redaction-text-${mark.id}`} className="visually-hidden">{described(text)}</span>

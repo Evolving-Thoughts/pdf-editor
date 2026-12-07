@@ -24,6 +24,8 @@ interface Props {
   zoom: number
   pageSize: Bounds
   selected: boolean
+  /** Part of a selected group (T26.16): marked, but without its own handles and bar. */
+  grouped?: boolean
   tool: Tool
   store: EditorStore
   onSelect: Dispatch<SetStateAction<string | null>>
@@ -49,7 +51,7 @@ const PREVIEW_MAX_WIDTH = 200
 const CLICK_SLOP = 4
 
 /** A pin on the page; selecting it opens the note for editing. */
-export function CommentView({ comment, number, zoom, pageSize, selected, tool, store, onSelect, inMargin, spot, pins, seen, link, onLink, words = [] }: Props) {
+export function CommentView({ comment, number, zoom, pageSize, selected, grouped = false, tool, store, onSelect, inMargin, spot, pins, seen, link, onLink, words = [] }: Props) {
   const pinRef = useRef<HTMLButtonElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -165,6 +167,8 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
         type="button"
         className={`comment-pin${selected ? ' selected' : ''}`}
         data-comment-id={comment.id}
+        aria-selected={grouped || undefined}
+        data-grouped={grouped || undefined}
         data-linked={isLinked(link, comment.id) || undefined}
         data-beside={beside || undefined}
         aria-label={`Kommentar ${number}${comment.note ? `: ${comment.note.split('\n')[0]}` : ''}`}

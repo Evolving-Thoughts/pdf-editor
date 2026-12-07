@@ -173,6 +173,8 @@ interface TextboxViewProps {
   zoom: number
   pageSize: Bounds
   selected: boolean
+  /** Part of a selected group (T26.16): marked, but without its own handles and bar. */
+  grouped?: boolean
   tool: Tool
   store: EditorStore
   onSelect: Dispatch<SetStateAction<string | null>>
@@ -190,7 +192,7 @@ const HANDLE = { size: 22, gap: 6 }
 interface Placement { x: number; y: number; rotation: number }
 interface Gesture { before: Placement; rotating: boolean; center: { x: number; y: number }; startAngle: number }
 
-export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSelect, onStyle, text }: TextboxViewProps) {
+export function TextboxView({ box, zoom, pageSize, selected, grouped = false, tool, store, onSelect, onStyle, text }: TextboxViewProps) {
   const [draft, setDraft] = useState(box.text)
   const [focused, setFocused] = useState(false)
   const beforeEdit = useRef(box.text)
@@ -350,6 +352,8 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
       ref={anchorRef}
       className={`textbox${selected ? ' selected' : ''}`}
       data-textbox-id={box.id}
+      aria-selected={grouped || undefined}
+      data-grouped={grouped || undefined}
       data-font-state={fontState}
       style={{ left, top, ...fontCss, fontSize: box.fontSize * zoom }}
       onPointerDown={(event) => {

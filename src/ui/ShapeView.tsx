@@ -26,6 +26,8 @@ interface Props {
   zoom: number
   pageSize: Bounds
   selected: boolean
+  /** Part of a selected group (T26.16): marked, but without its own handles and bar. */
+  grouped?: boolean
   tool: Tool
   store: EditorStore
   onSelect: (id: string | null) => void
@@ -45,7 +47,7 @@ const cornerNames: Record<Corner, string> = {
   se: 'unten rechts',
 }
 
-export function ShapeView({ shape, zoom, pageSize, selected, tool, store, onSelect }: Props) {
+export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, tool, store, onSelect }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
   const active = selected && (tool === 'select' || tool === shape.shape)
   // A signature keeps its proportions; it is named for what it is.
@@ -123,6 +125,8 @@ export function ShapeView({ shape, zoom, pageSize, selected, tool, store, onSele
         role="group"
         aria-label={shapeName(shape.shape)}
         data-shape-id={shape.id}
+        aria-selected={grouped || undefined}
+        data-grouped={grouped || undefined}
         style={{
           left: geometry.x * zoom,
           top: (pageSize.height - geometry.y - geometry.height) * zoom,

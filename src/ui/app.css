@@ -2762,3 +2762,29 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .redaction-failed .icon{flex:none;margin-top:1px;color:var(--warn)}
 .redaction-confirm .redaction-final:disabled{opacity:.45;cursor:not-allowed;filter:none}
 .foil-group[data-group="redacted"]{margin-top:16px}
+
+/* Mehrfachauswahl (T26.16): each member carries the accent outline, the group a dashed frame around all of them. */
+:is(.textbox, .image-overlay, .shape-overlay, .comment-pin, .redaction-overlay)[data-grouped] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.group-frame {
+  position: absolute;
+  z-index: 3;
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.group-frame:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.selection-band {
+  position: absolute;
+  z-index: 4;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--acc) 12%, transparent);
+  pointer-events: none;
+}
+.group-bar .group-count {
+  padding: 0 8px;
+  color: var(--text-h);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

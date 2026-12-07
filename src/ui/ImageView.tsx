@@ -13,6 +13,8 @@ interface Props {
   zoom: number
   pageSize: Bounds
   selected: boolean
+  /** Part of a selected group (T26.16): marked, but without its own handles and bar. */
+  grouped?: boolean
   tool: Tool
   store: EditorStore
   onSelect: (id: string | null) => void
@@ -26,7 +28,7 @@ interface Gesture {
 }
 const cornerNames: Record<Corner, string> = { nw: 'oben links', ne: 'oben rechts', sw: 'unten links', se: 'unten rechts' }
 
-export function ImageView({ image, zoom, pageSize, selected, tool, store, onSelect }: Props) {
+export function ImageView({ image, zoom, pageSize, selected, grouped = false, tool, store, onSelect }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
   const active = selected && tool === 'select'
   const commit = (next: ImageChanges, keyboardAction?: ImageKeyboardAction) => {
@@ -51,7 +53,7 @@ export function ImageView({ image, zoom, pageSize, selected, tool, store, onSele
   }
   return (
     <div ref={anchor} className={`image-overlay${active ? ' selected' : ''}`} tabIndex={tool === 'select' ? 0 : -1}
-      role="group" aria-label={`Bild: ${image.name}`} data-image-id={image.id}
+      role="group" aria-label={`Bild: ${image.name}`} data-image-id={image.id} aria-selected={grouped || undefined} data-grouped={grouped || undefined}
       style={{ left: geometry.x * zoom, top: (pageSize.height - geometry.y - geometry.height) * zoom,
         width: geometry.width * zoom, height: geometry.height * zoom, transform: `rotate(${geometry.rotation ?? 0}deg)` }}
       onFocus={() => { if (tool === 'select') onSelect(image.id) }}

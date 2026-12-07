@@ -124,6 +124,7 @@ try {
     'image-rotation-smoke',
     'shapes-smoke',
     'shapes-repeat-smoke',
+    'multi-select-smoke',
     ...Object.keys(textboxSuites),
     'manual-save-smoke',
     'status-language-smoke',

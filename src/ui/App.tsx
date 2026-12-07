@@ -36,7 +36,7 @@ import { selectedTextParts } from './textSelection'
 import { RedactionBar } from './RedactionBar'
 import type { NativeWidget } from '../core/forms'
 import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroForm'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type SetStateAction } from 'react'
 import { addOverlay, clearDrawing, removeOverlay, replaceOverlays } from '../core/commands'
 import { EditorStore } from '../core/editorStore'
 import { DocumentSession } from '../core/documentSession'
@@ -104,6 +104,9 @@ import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/per
 import { placeSignature, type Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useClientWidth } from './useClientWidth'
+import { isSelected, NO_SELECTION, pruneSelection, selectableItems, selectAll, selectionCount, selectOne, soleId, type Selection } from '../core/selection'
+import { moveGroup, moveRedactionGroup, removeGroup, removeRedactionGroup } from '../core/groupEdit'
+import { groupName, selectionLayer } from './usePageSelection'
 import { centeredGutter, pageMargin } from '../core/pageMargin'
 import { noteLine, notePlace } from '../core/notePlace'
 import { usePageShift } from './usePageShift'
@@ -217,7 +220,13 @@ export default function App() {
   const [markerStyle,setMarkerStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#ffe34d',strokeWidth:24})
   const [eraserRadius, setEraserRadius] = useState(8)
   const [error, setError] = useState<string | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  /** What is selected on the page (T26.16); ids that are gone (deleted, undone) leave it when it is read below. */
+  const [chosen, setSelection] = useState<Selection>(NO_SELECTION)
+  /** The views select one thing at a time; a group stays when a view only clears (by update) a selection it does not hold. */
+  const selectSingle = useCallback((next: SetStateAction<string | null>) => setSelection(current => {
+    const sole = soleId(current), value = typeof next === 'function' ? next(sole) : next
+    return value === sole && (typeof next === 'function' || current.kind !== 'many') ? current : selectOne(value)
+  }), [])
   // The next textbox takes over the settings last chosen in this document.
   const [textStyle, setTextStyle] = useState<TextStyle>(DEFAULT_TEXT_STYLE)
   // Its size (T25.5) and font (T26.14) follow the text around it until chosen by hand.
@@ -289,6 +298,11 @@ export default function App() {
   } = useDraftPersistence(store, session)
   const redactions = useMemo(() => store.state.redactions ?? [], [store.state.redactions])
   const overlays = store.state.overlays
+  const selection = useMemo(() => {
+    const live = new Set([...overlays.map(overlay => overlay.id), ...redactions.map(mark => mark.id)])
+    return pruneSelection(chosen, id => live.has(id))
+  }, [chosen, overlays, redactions])
+  const selectedId = soleId(selection)
   const documentPages = store.state.pages
   const documentSources = store.state.pageSources
   const nativeWidgets = formInfo?.pages === documentPages ? formInfo?.widgets ?? [] : []
@@ -362,7 +376,7 @@ export default function App() {
 
   const resetView = useCallback(() => {
     views.reset()
-    setSelectedId(null)
+    selectSingle(null)
     setTool('select')
     setTextStyle(DEFAULT_TEXT_STYLE)
     setTextSource(SURROUNDING)
@@ -374,7 +388,7 @@ export default function App() {
     setReadySignature(null)
     setCurrentPage(0)
     lift.reset()
-  }, [lift, views])
+  }, [selectSingle, lift, views])
 
   const askPassword = useCallback((fileName: string, problem: string | null) => new Promise<string | null>((resolve) => {
     const finish = (value: string | null) => {
@@ -466,7 +480,7 @@ export default function App() {
               reportDraftProblem(saveProblem, 'Der Entwurf konnte nicht gespeichert werden.'),
             ),
           })
-          setSelectedId(null)
+          selectSingle(null)
         } else await remove()
         forgetDraft(id)
         setNotice(`Entwurf „${name}“ gelöscht.`)
@@ -478,7 +492,7 @@ export default function App() {
         return false
       }
     },
-    [askConfirm, drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session],
+    [selectSingle, askConfirm, drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session],
   )
 
   useEffect(() => { document.title = pdf ? `${pdf.fileName} – PDF-Editor` : 'PDF-Editor' }, [pdf])
@@ -508,11 +522,11 @@ export default function App() {
         kind: 'image' as const, id: createId(), pageId }
       store.dispatch(addOverlay(image))
       setTool('select')
-      setSelectedId(image.id)
+      selectSingle(image.id)
     } catch (problem) {
       if (stillCurrent()) setError(problem instanceof Error ? problem.message : 'Das Bild konnte nicht geladen werden.')
     }
-  }, [pageElement, scrollerBox, session, store, visiblePageIndex, zoom])
+  }, [selectSingle, pageElement, scrollerBox, session, store, visiblePageIndex, zoom])
 
   // Global shortcuts. While a textarea is focused, it keeps its own editing
   // keys (Escape blurs there, see TextboxView).
@@ -528,7 +542,7 @@ export default function App() {
       }
       if (sourceTextOpen || busy || pageBusy || (pageManagerOpen && cropActive)) return
       if (pdf && (event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='f') {
-        event.preventDefault();views.openSearch(visiblePageIndex());setSelectedId(null);return
+        event.preventDefault();views.openSearch(visiblePageIndex());selectSingle(null);return
       }
       // A lifted foil is only looked at: Escape lays it back, nothing else edits.
       if (lifted) {
@@ -541,6 +555,19 @@ export default function App() {
         return
       }
       const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey ? event.key.toLowerCase() : null
+      // Strg+A selects everything on the page (T26.16); in the page's text it still selects the text.
+      if (shortcut === 'a' && !target.closest('textarea, input, select, [contenteditable], .textLayer, [role="toolbar"]')) {
+        const own = target.closest<HTMLElement>('.pages .page[data-page-index]')
+        const page = store.state.pages?.[own ? Number(own.dataset.pageIndex) : visiblePageIndex()]
+        if (!page) return
+        event.preventDefault()
+        const items = selectableItems(store.state.overlays, store.state.redactions)
+        const marksOnly = !items.some(item => item.pageId === page.id && item.layer === 'overlay')
+        const layer = marksOnly || (selectionLayer(store, selection) === 'redaction' && selection.kind !== 'none') ? 'redaction' : 'overlay'
+        if (layer === 'overlay' || tool !== 'redact') setTool('select')
+        setSelection(selectAll(items, page.id, layer))
+        return
+      }
       if (shortcut === 'c' && selectedId) {
         const box = store.state.overlays.find(o => o.id === selectedId)
         // Inside the box's own text field, a text selection keeps the normal text copy.
@@ -562,25 +589,45 @@ export default function App() {
           // The next paste lands one step further, not on top of this copy.
           textboxClipboard.current = pasted
           setTool(current => current === 'text' ? current : 'select')
-          setSelectedId(pasted.id)
+          selectSingle(pasted.id)
         }
         return
       }
       if (target.closest('textarea, input, select, [contenteditable]')) return
       if (event.key === 'Escape') {
-        setSelectedId(null)
+        selectSingle(null)
         setTool('select')
         window.getSelection()?.removeAllRanges()
         return
       }
+      if (selection.kind === 'many') {
+        const marks = selectionLayer(store, selection) === 'redaction'
+        const remove = event.key === 'Delete' || event.key === 'Backspace'
+        const groupStep = arrowStep(event)
+        if (remove) {
+          event.preventDefault()
+          store.dispatch(marks ? removeRedactionGroup(store.state, selection.ids) : removeGroup(store.state.overlays, selection.ids))
+          setSelection(NO_SELECTION)
+          return
+        }
+        const anchor = [...store.state.overlays, ...store.state.redactions ?? []].find(item => item.id === selection.anchor)
+        const page = anchor && store.state.pages?.find(candidate => candidate.id === anchor.pageId)
+        if (groupStep && page) {
+          event.preventDefault()
+          const command = marks ? moveRedactionGroup(store.state, selection.ids, groupStep, pageSize(page))
+            : moveGroup(store.state.overlays, selection.ids, groupStep, pageSize(page), true)
+          if (command) store.dispatch(command)
+          return
+        }
+      }
       if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
         const mark=store.state.redactions?.find(m=>m.id===selectedId)
-        if(mark){event.preventDefault();store.dispatch(replaceRedactions(store.state,store.state.redactions!.filter(m=>m.id!==mark.id)));setSelectedId(null);return}
+        if(mark){event.preventDefault();store.dispatch(replaceRedactions(store.state,store.state.redactions!.filter(m=>m.id!==mark.id)));selectSingle(null);return}
         const box = store.state.overlays.find((o) => o.id === selectedId)
         if (box && (isTextbox(box) || isImage(box) || isShape(box) || isComment(box))) {
           event.preventDefault()
           store.dispatch(removeOverlay(box))
-          setSelectedId(null)
+          selectSingle(null)
         }
         return
       }
@@ -609,7 +656,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [sourceTextOpen, store, selectedId, pageBusy, pageManagerOpen, cropActive, busy, pdf, views, visiblePageIndex, lifted, lift, leaveSource])
+  }, [selectSingle, sourceTextOpen, store, selectedId, selection, tool, pageBusy, pageManagerOpen, cropActive, busy, pdf, views, visiblePageIndex, lifted, lift, leaveSource])
 
   const lock = (action: LockedAction) => lockReason({
     pageBusy, pendingPageChange, redactionsPending: redactions.length > 0, pagesOpen: pageManagerOpen, hasPages: !!documentPages?.length, lifted,
@@ -641,10 +688,10 @@ export default function App() {
     }
     const page = visiblePageIndex()
     const otherView = sourceTextOpen || tableOpen
-    if (command === 'sourceText') { setSourceByKey(via === 'key'); views.toggleSourceText(page, pageElement(page)?.getBoundingClientRect().top); setSelectedId(null); setTool('select'); setPicker(null); return null }
+    if (command === 'sourceText') { setSourceByKey(via === 'key'); views.toggleSourceText(page, pageElement(page)?.getBoundingClientRect().top); selectSingle(null); setTool('select'); setPicker(null); return null }
     if (command === 'table') {
       if (tableOpen) views.closeMain()
-      else { views.openTable(page); setSelectedId(null); setTool('select') }
+      else { views.openTable(page); selectSingle(null); setTool('select') }
       setPicker(null)
       return null
     }
@@ -653,7 +700,7 @@ export default function App() {
     if (command === 'image') { imageInputRef.current?.click(); return null }
     if (command === 'sign') {
       setPicker(null)
-      setSelectedId(null)
+      selectSingle(null)
       // Pressed again: a ready signature or the open menu is put away.
       if (tool === 'signature' || signFlow === 'menu') { setTool('select'); setSignFlow('idle'); return null }
       setTool('select')
@@ -663,12 +710,12 @@ export default function App() {
     const next = COMMAND_TOOL[command]!
     const picks = command === 'symbol' || command === 'stamp'
     if (!otherView && tool === next && !(picks && via === 'pointer')) { setTool('select'); setPicker(null); return { from: tool, to: 'select' } }
-    if (command !== 'text') setSelectedId(null)
+    if (command !== 'text') selectSingle(null)
     if (command === 'stamp' && !stamp) { setPicker('stamp'); return null }
     setTool(next)
     setPicker(picks && via === 'pointer' ? command : null)
     return { from: tool, to: next }
-  }, [busy, commandDisabled, cropActive, foilOpen, leaveSource, lifted, pageBusy, pageElement, pageManagerOpen, pdf, phoneLayout, signFlow, signatureMemory, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
+  }, [selectSingle, busy, commandDisabled, cropActive, foilOpen, leaveSource, lifted, pageBusy, pageElement, pageManagerOpen, pdf, phoneLayout, signFlow, signatureMemory, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
 
   const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
     if (!stamp) return null
@@ -685,22 +732,22 @@ export default function App() {
   /** A signature from the pad or the memory waits for a click on a page or Enter. */
   const armSignature = useCallback((signature: Signature) => {
     setSignFlow('idle')
-    setSelectedId(null)
+    selectSingle(null)
     setPicker(null)
     setReadySignature(signature)
     setTool('signature')
     setNotice('Unterschrift bereit. Klicke auf die Seite, wo sie stehen soll, oder drücke Enter für die Mitte der sichtbaren Seite.')
-  }, [])
+  }, [selectSingle, ])
   const placeReadySignature = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
     if (!readySignature) return null
     const shape = placeSignature(readySignature, pageId, point, page)
     store.dispatch(addOverlay(shape))
     setTool('select')
-    setSelectedId(shape.id)
+    selectSingle(shape.id)
     setNotice('Unterschrift gesetzt. Pfeiltasten verschieben sie, die Eck-Griffe ändern die Größe.')
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-shape-id="${shape.id}"]`)?.focus({ preventScroll: true }))
     return shape.id
-  }, [readySignature, store])
+  }, [selectSingle, readySignature, store])
   const deleteSavedSignature = useCallback(async () => {
     setSignFlow('idle')
     if (!await askConfirm({
@@ -753,12 +800,12 @@ export default function App() {
       }
     }
     if (!id) return
-    setSelectedId(id)
+    selectSingle(id)
     if (focus) {
       const selector = focus
       requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }))
     }
-  }, [loadText, markerStyle, pageElement, placeReadySignature, placeStamp, redactionFill, scrollerBox, shapeStyle, store, symbol, textSource, textStyle, tool, visiblePageIndex, zoom])
+  }, [selectSingle, loadText, markerStyle, pageElement, placeReadySignature, placeStamp, redactionFill, scrollerBox, shapeStyle, store, symbol, textSource, textStyle, tool, visiblePageIndex, zoom])
 
   const keyHint = useLockHint()
   const { show: showKeyHint } = keyHint
@@ -1052,9 +1099,9 @@ export default function App() {
     setExportDialogOpen(false)
     views.showDocument()
     setTool('select')
-    setSelectedId(issue.overlayId)
+    selectSingle(issue.overlayId)
     requestAnimationFrame(() => pageElement(issue.pageIndex)?.scrollIntoView({ block: 'center' }))
-  }, [pageElement, views])
+  }, [selectSingle, pageElement, views])
   /** From the foil list to the edit: selects what the page can select and brings its place into view. */
   const jumpToItem = useCallback((item: FoilItem, sourceLeft = false) => {
     if (item.target.type === 'draft') { sourceControls.current?.openDraft(item.target.key); return }
@@ -1066,7 +1113,7 @@ export default function App() {
       : item.target.type === 'overlay' && item.target.ids.length === 1 ? item.target.ids[0] : null
     setTool(current => current === 'comment' && item.kind === 'comment' ? current : 'select')
     setPicker(null)
-    setSelectedId(selectable)
+    selectSingle(selectable)
     const point = { x: item.at.x, y: pageSize(page).height - item.at.y }
     const scroll = (tries: number) => {
       const scroller = scrollerBox(), element = pageElement(item.pageIndex)
@@ -1079,10 +1126,10 @@ export default function App() {
       scroller.scrollTo({ left: scroller.scrollLeft + distance.left, top: scroller.scrollTop + distance.top })
     }
     requestAnimationFrame(() => scroll(0))
-  }, [documentPages, leaveSource, lift, pageElement, scrollerBox, sourceTextOpen, zoom])
+  }, [selectSingle, documentPages, leaveSource, lift, pageElement, scrollerBox, sourceTextOpen, zoom])
   useLayoutEffect(() => { afterSource.current = { command: (command, via) => runCommand(command, via, true), jump: item => jumpToItem(item, true) } })
   /** „Als Textfeld darüberlegen“ from Text ändern: the new textbox, selected in the document. */
-  const laidOver = useCallback((id: string) => { views.closeMain(); setPicker(null); setTool('select'); setSelectedId(id) }, [views])
+  const laidOver = useCallback((id: string) => { views.closeMain(); setPicker(null); setTool('select'); selectSingle(id) }, [selectSingle, views])
   /** „Kommentar #2 zeigen“ from Text ändern (which has ended): the edit selected in the document, a comment with its note open and its pin focused. */
   const showEdit = useCallback((id: string) => {
     const item = foil.find(entry => entry.target.type === 'redaction' ? entry.target.id === id : entry.target.type === 'overlay' && entry.target.ids.includes(id))
@@ -1099,9 +1146,9 @@ export default function App() {
   }, [foil])
   /** A page Text ändern cannot change: continue with the text tool on it. */
   const textToolOn = useCallback((pageIndex: number) => {
-    views.closeMain(); setPicker(null); setSelectedId(null); setTool('text')
+    views.closeMain(); setPicker(null); selectSingle(null); setTool('text')
     requestAnimationFrame(() => pageElement(pageIndex)?.scrollIntoView({ block: 'start' }))
-  }, [pageElement, views])
+  }, [selectSingle, pageElement, views])
   const removeLabel = useCallback((item: FoilItem): string | null => {
     if (item.kind === 'comment') return `Kommentar ${item.number} löschen`
     if (item.target.type === 'overlay' || item.target.type === 'redaction') return `${item.title} löschen`
@@ -1117,8 +1164,8 @@ export default function App() {
       const single = ids.size === 1 ? before.find(overlay => ids.has(overlay.id)) : undefined
       store.dispatch(single ? removeOverlay(single) : replaceOverlays(before, before.filter(overlay => !ids.has(overlay.id))))
     } else return
-    setSelectedId(current => current && (item.target.type === 'redaction' ? item.target.id === current : item.target.type === 'overlay' && item.target.ids.includes(current)) ? null : current)
-  }, [lift, store])
+    selectSingle(current => current && (item.target.type === 'redaction' ? item.target.id === current : item.target.type === 'overlay' && item.target.ids.includes(current)) ? null : current)
+  }, [selectSingle, lift, store])
   const toggleFoil = useCallback((open: boolean) => {
     setFoilChoice({ open, phone: isPhoneLayout() })
     if (!isPhoneLayout()) fitForPanel(open)
@@ -1128,7 +1175,7 @@ export default function App() {
   }, [fitForPanel])
   const toggleLift = useCallback(() => {
     if (lift.state.kind !== 'laid') { lift.land(); return }
-    setSelectedId(null)
+    selectSingle(null)
     setTool('select')
     setPicker(null)
     window.getSelection()?.removeAllRanges()
@@ -1136,7 +1183,7 @@ export default function App() {
     // A phone sheet would hide the original and the way back (T25.4): it closes. On every width the banner takes the focus (T26.13).
     if (phoneLayout && foilOpen) setFoilChoice({ open: false, phone: true })
     requestAnimationFrame(() => document.querySelector<HTMLElement>('.lift-banner:not(.signature-ready) button')?.focus())
-  }, [foilOpen, lift, phoneLayout, session, store])
+  }, [selectSingle, foilOpen, lift, phoneLayout, session, store])
   /** „Folie wieder auflegen“ in the banner: the banner goes, the focus goes back to the foil's switch or counter. */
   const landFromBanner = useCallback(() => {
     lift.land()
@@ -1215,7 +1262,7 @@ export default function App() {
       if(!task.sameState())throw new Error('Der Stand hat sich geändert. Schwärzung bitte erneut prüfen und anwenden.')
       // The old pages stay on screen, pale, until the rebuilt ones are ready; state and view change in one step.
       await session.applyWithView(applyRedactionResult(store.state,result,cutByPage),task.sameState)
-      setSelectedId(result.newText[0]?.id??null);setTool(result.newText.length?'text':'select')
+      selectSingle(result.newText[0]?.id??null);setTool(result.newText.length?'text':'select')
     } catch(problem) {if(session.draft===draft)setError(problem instanceof Error?plainProblem(problem.message,'Es wurde nichts geschwärzt.').text:'Die Schwärzung konnte nicht angewendet werden. Der Stand bleibt unverändert.')}
     finally {task.finish()}
   }
@@ -1245,7 +1292,7 @@ export default function App() {
     { label: visibleSave?.status === 'saving' ? 'Entwurf wird gespeichert …' : 'Entwurf jetzt speichern', onSelect: () => void onManualSave(), disabled: visibleSave?.status === 'saving',
       detail: 'Geschieht auch automatisch und bleibt auf diesem Gerät. Die PDF-Datei entsteht erst beim Exportieren.', ...(showsKeys ? { keys: { shown: 'Strg+S', aria: 'Control+S' } } : {}) },
     { label: 'Seiten verwalten', checked: pageManagerOpen, lock: lock('managePages'),
-      onSelect: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setPendingPageChange(null); setPicker(null) } },
+      onSelect: () => { views.togglePages(visiblePageIndex()); selectSingle(null); setPendingPageChange(null); setPicker(null) } },
     { label: 'Dokumentinfo …', lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },
     { label: 'Seitenzahlen, Kopf- und Fußzeile …', lock: lock('documentDialog'), onSelect: () => views.openDialog('labels', visiblePageIndex()) },
     ...(showsKeys ? [{ label: 'Tastenkürzel …', onSelect: () => setShortcutsOpen(true) }] : []),
@@ -1262,18 +1309,18 @@ export default function App() {
       ? pageMark(documentPages[currentPage], undefined, currentPage + 1)!.text
       : textLockNote(textLocks.get(documentPages?.[currentPage]?.id ?? ''), currentPage + 1),
     onCommand: command => runCommand(command, 'pointer'),
-    onBackToDocument: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setPendingPageChange(null) },
+    onBackToDocument: () => { views.togglePages(visiblePageIndex()); selectSingle(null); setPendingPageChange(null) },
     backLock: lock('leavePages'),
     picker,
     onPicker: setPicker,
     symbol,
-    onSymbol: next => { setSymbol(next); setSelectedId(null); setTool('symbol') },
-    onStamp: chosen => { setSelectedId(null); setStamp(chosen); setTool('stamp') },
+    onSymbol: next => { setSymbol(next); selectSingle(null); setTool('symbol') },
+    onStamp: chosen => { selectSingle(null); setStamp(chosen); setTool('stamp') },
     search: {
       open: searchOpen, lock: lock('search'),
       onToggle: () => {
         if (sourceTextOpen) { void leaveSource().then(left => { if (left) views.openSearch(views.viewedPage) }); return }
-        views.toggleSearch(visiblePageIndex()); setSelectedId(null)
+        views.toggleSearch(visiblePageIndex()); selectSingle(null)
       },
     },
     zoom: { value: zoom, visible: documentView || sourceTextOpen, onOut: () => { zoomFit.current = FREE; setZoom(z => zoomOut(z)) }, onIn: () => { zoomFit.current = FREE; setZoom(z => zoomIn(z)) }, onFit: fitWidth },
@@ -1389,7 +1436,7 @@ export default function App() {
           />
         </>}
       />
-      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));setSelectedId(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));setSelectedId(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redactionConfirming} onConfirming={setRedactionConfirming} run={redactionRunState} plan={redactionPlan} impact={redactionLines} cut={cutAreas} cutKind={cutKind} onCoverLines={() => void coverCutLines()} notice={repairNotice}/>}
+      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));selectSingle(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));selectSingle(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redactionConfirming} onConfirming={setRedactionConfirming} run={redactionRunState} plan={redactionPlan} impact={redactionLines} cut={cutAreas} cutKind={cutKind} onCoverLines={() => void coverCutLines()} notice={repairNotice}/>}
       {redactionBusy&&<p role="status" className="redaction-notice">Schwärzung wird angewendet …</p>}
       {pdf && error && (
         <p role="alert" className="error">
@@ -1410,6 +1457,7 @@ export default function App() {
       )}
       {pdf && openingFile && <p role="status" className="hint">PDF wird geöffnet …</p>}
       <p className="visually-hidden" role="status">{notice}</p>
+      <p className="visually-hidden selection-announcement" aria-live="polite">{selectionCount(selection) > 1 ? groupName(selectionCount(selection), selectionLayer(store, selection)) : ''}</p>
       {keyHint.region}
       {pdf && <ToolSwitchNote hint={toolHint} onUndo={undoToolKey} />}
       <TooltipLayer />
@@ -1437,7 +1485,7 @@ export default function App() {
             onClear={() => { if (store.state.overlays.some(o => isStroke(o) || isMarker(o))) store.dispatch(clearDrawing(store.state.overlays)) }} />
         )}
         {pdf && !pageBusy && shapeBarSubject && <ShapeToolbar
-          key={activeDraftId} workspaceRef={workspaceRef} subject={shapeBarSubject} store={store} onSelect={setSelectedId}
+          key={activeDraftId} workspaceRef={workspaceRef} subject={shapeBarSubject} store={store} onSelect={selectSingle}
           onStyle={(kind, next) => { if (kind === 'marker') setMarkerStyle(next); else setShapeStyle(next) }} />}
         {formInfo?.pages === documentPages && !!formInfo?.unsupported.length && <p className="hint" role="status">Nicht unterstützte Formularfelder bleiben unverändert: {formInfo.unsupported.join(', ')}. Signaturen, XFA und PDF-JavaScript werden nicht ausgeführt oder neu erstellt.</p>}
         {tool === 'signature' && readySignature && !lifted && <div className="lift-banner signature-ready">
@@ -1463,7 +1511,7 @@ export default function App() {
               size={documentPages ? pageSize(documentPages[index]) : undefined}
               zoom={zoom}
               below={notes?.kind === 'strip' ? notes.height : 0}
-              keepMounted={overlays.some(overlay => overlay.id === selectedId && overlay.pageId === page.id) || redactions.some(mark => mark.id === selectedId && mark.pageId === page.id)}
+              keepMounted={overlays.some(overlay => isSelected(selection, overlay.id) && overlay.pageId === page.id) || redactions.some(mark => isSelected(selection, mark.id) && mark.pageId === page.id)}
             >
             {foilPages.has(index) && <FoilGrip lifted={lifted} onLift={toggleLift} />}
             <PageView
@@ -1493,8 +1541,9 @@ export default function App() {
               markerStyle={markerStyle}
               overlays={overlays}
               store={store}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
+              selection={selection}
+              onSelection={setSelection}
+              onSelect={selectSingle}
               onImageDrop={(file, pageIndex, point) => void onImportImage(file, pageIndex, point)}
               onPlaceStamp={placeStamp}
               onPlaceSignature={placeReadySignature}

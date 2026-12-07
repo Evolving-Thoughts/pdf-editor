@@ -268,6 +268,7 @@ Smokes: `redaction-smoke` und `redaction-geometry-smoke` laufen weiter (Rückfal
 - Kommentare und Unterschriften können mitgewählt werden; Schwärzungsbereiche haben eine eigene Auswahl (nicht gemischt), dort gilt dasselbe für Verschieben und Löschen.
 - Screenreader: „3 Ergänzungen gewählt“ (`aria-live`), jede Gewählte `aria-selected`; Tastatur erreicht die Gruppenleiste mit Tab.
 - Smoke `multi-select-smoke` (Maus, Tastatur, Touch, Rückgängig als ein Schritt).
+- Umgesetzt (T26.16, 1/2): `Selection` (`src/core/selection.ts`) ersetzt `selectedId` in App; Gruppen-Befehle in `src/core/groupEdit.ts` (verschieben mit gemeinsamem Halt am Seitenrand, Pfeiltasten-Wiederholungen als ein Schritt, löschen, duplizieren, ausrichten, verteilen, gemeinsame Formatierung, Schwärzungsbereiche verschieben/löschen), je ein Befehl. UI: Umschalt-Klick, Rahmen auf freiem Papier (Maus/Stift, nur wo es etwas zu fangen gibt), Strg+A (in der Textebene bleibt es Text markieren), Esc; gestrichelter Gruppenrahmen (`.group-frame`, fokussierbar) mit Gruppenleiste „N gewählt“ (Duplizieren, Löschen), Tab vom Rahmen in die Leiste und weiter; Ansage „N Ergänzungen gewählt“ über `aria-live`, Gewählte tragen `aria-selected`. Smoke `multi-select-smoke` (Maus, Tastatur, Rückgängig).
 
 ### T26.17 Allgemeine Hilfe (`/impeccable onboard`, dann `/impeccable clarify`)
 - Eintrag „Hilfe“ im Mehr-Menü und auf der Startseite, Taste F1 (und `?` nur mit Einzeltasten an); öffnet ein Panel neben der Seite (Handy: Sheet), die Arbeit bleibt sichtbar.
