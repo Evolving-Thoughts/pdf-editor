@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
-import { removeOverlay, updateOverlay } from '../core/commands'
-import { COMMENT_PIN_SIZE, moveComment } from '../core/comments'
+import { addOverlay, removeOverlay, updateOverlay } from '../core/commands'
+import { COMMENT_PIN_SIZE, createComment, moveComment } from '../core/comments'
+import { besideComment, clearOfPins, type PinSpot, type SeenPin } from '../core/commentPins'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import type { CommentOverlay } from '../core/model'
@@ -10,6 +11,7 @@ import { FloatingBar } from './FloatingBar'
 import { nextInTabOrder } from './focusOrder'
 import { Icon } from './Icon'
 import type { Tool } from './tools'
+import { isLinked, linkTo, unlink, type NoteLink } from './noteLink'
 import { useOverlayGesture } from './useOverlayGesture'
 
 interface Props {
@@ -24,6 +26,14 @@ interface Props {
   onSelect: Dispatch<SetStateAction<string | null>>
   /** The note stands in the column beside the page (T25.3); without one only the pin shows, the note on hover or when opened. */
   inMargin: boolean
+  /** Where the pin is drawn (T26.6, page points from the top left): beside the words or another pin, while its point stays. */
+  spot?: PinSpot
+  /** The comments of the page: a pin set or dropped keeps off them. */
+  pins: readonly CommentOverlay[]
+  /** The pin as seen at this zoom, so „Neuer Kommentar daneben“ keeps the drawn pins apart. */
+  seen: SeenPin
+  link: NoteLink
+  onLink: Dispatch<SetStateAction<NoteLink>>
 }
 
 interface Point { x: number; y: number }
@@ -34,20 +44,28 @@ const PREVIEW_MAX_WIDTH = 200
 const CLICK_SLOP = 4
 
 /** A pin on the page; selecting it opens the note for editing. */
-export function CommentView({ comment, number, zoom, pageSize, selected, tool, store, onSelect, inMargin }: Props) {
+export function CommentView({ comment, number, zoom, pageSize, selected, tool, store, onSelect, inMargin, spot, pins, seen, link, onLink }: Props) {
   const pinRef = useRef<HTMLButtonElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [draft, setDraft] = useState<string | null>(null)
   const movable = tool === 'select' || tool === 'comment'
+  // The pin as drawn; a drag starts there, so it never jumps back to its point first.
+  const shownAt: Point = spot ? { x: spot.left, y: pageSize.height - spot.top } : comment
+  const dragStart = useRef<Point | null>(null)
   const drag = useOverlayGesture(
     () => ({ zoom, version: store.getVersion(), tool, active: movable }),
     ({ data, dx, dy }: GestureStep<Point>) => moveComment(data, dx, dy, pageSize),
     (next) => {
-      if (next.x !== comment.x || next.y !== comment.y) store.dispatch(updateOverlay(comment.id, { x: comment.x, y: comment.y }, next))
+      const start = dragStart.current
+      dragStart.current = null
+      if (start && next.x === start.x && next.y === start.y) return
+      const placed = clearOfPins(next, pins.filter(other => other.id !== comment.id), pageSize, seen)
+      if (placed.x !== comment.x || placed.y !== comment.y) store.dispatch(updateOverlay(comment.id, { x: comment.x, y: comment.y }, placed))
     },
   )
-  const position = drag.shown ?? comment
+  const position = drag.shown ?? shownAt
+  const beside = !drag.shown && spot?.kind === 'beside-text'
   const shownNote = draft ?? comment.note
   const typing = draft !== null && draft !== comment.note
   useEffect(() => { if (typing) store.typed.set(comment.id, draft ?? '') }, [typing, draft, comment.id, store])
@@ -129,6 +147,8 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
         type="button"
         className={`comment-pin${selected ? ' selected' : ''}`}
         data-comment-id={comment.id}
+        data-linked={isLinked(link, comment.id) || undefined}
+        data-beside={beside || undefined}
         aria-label={`Kommentar ${number}${comment.note ? `: ${comment.note.split('\n')[0]}` : ''}`}
         aria-expanded={selected}
         title={comment.note || 'Kommentar'}
@@ -137,11 +157,16 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
         onPointerDown={(event) => {
           event.stopPropagation()
           pressedAt.current = { x: event.clientX, y: event.clientY }
-          if (movable && drag.begin(event, { x: comment.x, y: comment.y })) onSelect(comment.id)
+          dragStart.current = { ...shownAt }
+          if (movable && drag.begin(event, shownAt)) onSelect(comment.id)
           else onSelect(comment.id)
         }}
         {...drag.pointer}
+        onPointerEnter={() => onLink(linkTo('hover', comment.id))}
+        onPointerLeave={() => onLink(unlink('hover', comment.id))}
+        onBlur={() => onLink(unlink('focus', comment.id))}
         onFocus={(event) => {
+          onLink(linkTo('focus', comment.id))
           if (returning.current) return
           // Shift+Tab from what follows the pin comes back through the note, the mirror of Tab.
           const backwards = event.relatedTarget instanceof HTMLElement && event.relatedTarget === nextInTabOrder(event.currentTarget, barRef.current)
@@ -168,6 +193,16 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
         {number}
         {!selected && !inMargin && preview && <span className="comment-preview" aria-hidden="true" data-side={commentNoteSide(position.x, pageSize.width) === 'left' ? 'left' : undefined} style={{ fontSize: Math.max(12, 11 * zoom), maxWidth: `min(${Math.round(PREVIEW_MAX_WIDTH * Math.min(1, zoom))}px, 45vw)` }}>{preview}</span>}
       </button>
+      {beside && (() => {
+        // The pin stands beside its point: a dot marks the point, a fine line leads to the pin.
+        const middle = Math.max(size, 16) / 2
+        const from = { x: comment.x * zoom, y: (pageSize.height - comment.y) * zoom }
+        const to = { x: position.x * zoom + middle, y: (pageSize.height - position.y) * zoom + middle }
+        return <svg className="comment-anchor" aria-hidden="true" data-linked={isLinked(link, comment.id) || selected || undefined}>
+          <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
+          <circle cx={from.x} cy={from.y} r={2} />
+        </svg>
+      })()}
       {selected && (
         <FloatingBar anchor={pinRef} barRef={barRef} className="comment-popover" label={`Kommentar ${number}`} onKeyDown={(event) => {
           if (event.key === 'Escape') {
@@ -192,6 +227,18 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
               commit(!staysInside)
             }}
           />
+          <button
+            type="button"
+            className="comment-beside"
+            onClick={() => {
+              // Right below the pin as drawn, touching no pin – this one's point included.
+              const next = createComment(comment.pageId, besideComment(shownAt, pins, pageSize, seen), pageSize)
+              store.dispatch(addOverlay(next))
+              onSelect(next.id)
+            }}
+          >
+            <Icon name="plus" size={16} className="tool-icon" />Neuer Kommentar daneben
+          </button>
           <div className="comment-actions">
             <button
               type="button"

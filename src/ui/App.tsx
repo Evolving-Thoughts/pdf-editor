@@ -710,7 +710,8 @@ export default function App() {
       id = placeStamp(page.id, center, size)
       focus = `[data-image-id="${id}"]`
     } else {
-      const placed = placeAt(tool, page.id, center, size, { textStyle, symbol, shapeStyle, markerStyle, redactionFill })
+      const pins = store.state.overlays.filter(isComment).filter(comment => comment.pageId === page.id)
+      const placed = placeAt(tool, page.id, center, size, { textStyle, symbol, shapeStyle, markerStyle, redactionFill, pins })
       if (placed?.kind === 'redaction') {
         store.dispatch(replaceRedactions(store.state, [...(store.state.redactions ?? []), placed.mark]))
         id = placed.mark.id

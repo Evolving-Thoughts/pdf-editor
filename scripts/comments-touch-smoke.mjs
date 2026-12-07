@@ -100,7 +100,7 @@ try {
   const note = popover.getByRole('textbox', { name: 'Kommentartext' })
   await page.keyboard.press('Tab')
   await expectFocus(note, 'Tab from the pin goes into its note')
-  for (const name of ['Kommentar löschen', 'Fertig']) {
+  for (const name of ['Neuer Kommentar daneben', 'Kommentar löschen', 'Fertig']) {
     const box = await popover.getByRole('button', { name, exact: true }).boundingBox()
     assert.ok(box.height >= 24, `„${name}“ is at least 24 px high on desktop (${box.height})`)
   }
@@ -108,6 +108,8 @@ try {
   await expectFocus(pin, 'Shift+Tab from the note goes back to the pin')
   await page.keyboard.press('Tab')
   await expectFocus(note, 'and Tab in again')
+  await page.keyboard.press('Tab')
+  await expectFocus(popover.getByRole('button', { name: 'Neuer Kommentar daneben', exact: true }), 'Tab goes from the text to „Neuer Kommentar daneben“ (T26.6)')
   await page.keyboard.press('Tab'); await page.keyboard.press('Tab')
   await expectFocus(popover.getByRole('button', { name: 'Fertig', exact: true }), 'Tab reaches „Fertig“')
   await page.keyboard.press('Tab')
@@ -119,7 +121,7 @@ try {
   // T23.7: and back: Shift+Tab from there opens the note again at its end, then on through it to the pin.
   await page.keyboard.press('Shift+Tab')
   await expectFocus(popover.getByRole('button', { name: 'Fertig', exact: true }), 'Shift+Tab from after the pin lands at the end of the open note')
-  for (let step = 0; step < 3; step++) await page.keyboard.press('Shift+Tab')
+  for (let step = 0; step < 4; step++) await page.keyboard.press('Shift+Tab')
   await expectFocus(pin, 'and Shift+Tab through the note reaches the pin')
   // Escape in the note returns to the pin; Enter on the pin opens the note for typing.
   await pin.focus()
@@ -174,6 +176,7 @@ try {
   await small.waitForFunction(() => getComputedStyle(document.querySelector('.bar-tasks')).position === 'fixed')
   await comment(small, 'Handy-Notiz')
   const sheetNote = small.getByRole('toolbar', { name: 'Kommentar 1' })
+  await touchTarget(sheetNote.getByRole('button', { name: 'Neuer Kommentar daneben' }), '„Neuer Kommentar daneben“')
   await touchTarget(sheetNote.getByRole('button', { name: 'Kommentar löschen' }), '„Kommentar löschen“')
   await touchTarget(sheetNote.getByRole('button', { name: 'Fertig', exact: true }), '„Fertig“')
   await sheetNote.getByRole('button', { name: 'Fertig', exact: true }).tap()
@@ -191,7 +194,7 @@ try {
   await phonePin.focus()
   await small.keyboard.press('Tab')
   await expectFocus(small.getByRole('textbox', { name: 'Kommentartext' }), 'on the phone too, Tab from the pin goes into the note')
-  await small.keyboard.press('Tab'); await small.keyboard.press('Tab'); await small.keyboard.press('Tab')
+  for (let step = 0; step < 4; step++) await small.keyboard.press('Tab')
   assert.equal(await small.evaluate(() => {
     const exportButton = document.querySelector('.app-footer .export-button'), active = document.activeElement
     return !active.closest('.comment-popover') && !!(active.compareDocumentPosition(exportButton) & Node.DOCUMENT_POSITION_FOLLOWING)

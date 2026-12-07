@@ -1056,6 +1056,13 @@
   box-shadow: var(--shadow-1);
 }
 .comment-pin.selected { outline: 2px solid var(--pin); outline-offset: 2px; }
+/* T26.6: pin and note light up together – the pointer or the focus on one shows the other. */
+.comment-pin[data-linked]:not(.selected) { outline: 2px solid var(--on-page-edge); outline-offset: 2px; }
+/* A pin moved off the words: a dot at its point, a fine line to the pin. */
+.comment-anchor { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; z-index: 6; pointer-events: none; }
+.comment-anchor line { stroke: var(--pin); stroke-width: 1px; stroke-opacity: .45; transition: stroke-opacity var(--dur-short) var(--ease); }
+.comment-anchor circle { fill: var(--pin); }
+.comment-anchor[data-linked] line { stroke-opacity: .9; }
 /* The note's first line beside its pin (T22.6); near the right edge it hangs to the left. */
 .comment-preview { position: absolute; top: 0; left: calc(100% + 4px); max-width: min(200px, 45vw); overflow: hidden; padding: 2px 8px; border: 1px solid var(--on-page-edge); border-radius: 2px var(--radius-sm) var(--radius-sm) var(--radius-sm); background: var(--on-page-wash); box-shadow: var(--shadow-1); color: var(--on-page-ink); font-weight: 500; line-height: 1.4; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .comment-preview[data-side="left"] { left: auto; right: calc(100% + 4px); border-radius: var(--radius-sm) 2px var(--radius-sm) var(--radius-sm); }
@@ -1079,7 +1086,8 @@
 .comment-leaders path[data-strong] { stroke-opacity: .9; stroke-dasharray: none; }
 .margin-note { position: absolute; display: flex; width: max-content; align-items: center; gap: 6px; box-sizing: border-box; min-width: 0; padding: 0 8px 0 3px; border: 1px solid var(--on-page-edge); border-radius: 2px var(--radius-sm) var(--radius-sm) var(--radius-sm); background: var(--on-page-wash); box-shadow: var(--shadow-1); color: var(--on-page-ink); font-size: var(--text-xs); font-weight: 500; line-height: 1.4; white-space: nowrap; }
 .margin-note[data-interactive] { pointer-events: auto; cursor: pointer; }
-.margin-note[data-interactive]:hover, .margin-note[data-selected] { border-color: var(--pin); }
+.margin-note[data-interactive]:hover, .margin-note[data-selected], .margin-note[data-linked] { border-color: var(--pin); }
+.margin-note[data-linked] { box-shadow: 0 0 0 1px var(--pin), var(--shadow-1); }
 .margin-note-number { flex-shrink: 0; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 3px; box-sizing: border-box; border-radius: var(--radius-xs) var(--radius-xs) var(--radius-xs) 2px; background: var(--pin); color: #fff; font-size: var(--text-xs); font-weight: 600; line-height: 1; }
 .margin-note-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; hyphens: auto; }
 /* A narrow column (1280 with the panel) gives a note two lines instead of a few letters. */
@@ -1099,11 +1107,13 @@
 }
 .comment-popover textarea { font: inherit; font-size: var(--text-sm); min-height: 72px; resize: vertical; }
 .comment-popover .comment-actions { display: flex; justify-content: space-between; gap: 6px; }
+.comment-popover .comment-beside { display: inline-flex; justify-self: start; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px 0 6px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.comment-popover .comment-beside:hover { background: var(--surf); }
 .comment-actions button { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .comment-actions button:hover { border-color: var(--line-strong); }
 .comment-actions .comment-delete { border-color: transparent; background: transparent; color: var(--ink2); }
 .comment-actions .comment-delete:hover { color: var(--red); background: var(--surf); }
-@media (pointer: coarse), (max-width: 640px) { .comment-actions button { min-height: 44px; padding: 0 14px; } }
+@media (pointer: coarse), (max-width: 640px) { .comment-actions button, .comment-popover .comment-beside { min-height: 44px; padding: 0 14px; } }
 
 .minibar select,
 .minibar input,
@@ -2256,10 +2266,10 @@
 .foil-edge { fill: none; stroke: var(--on-page-foil-edge); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 
 /* Lifted: the edits slide off with the foil and fade; the page underneath is only looked at. */
-.page > :is(.textbox, .image-overlay, .shape-overlay, .comment-pin, .stroke-layer, .overlay-clip, .redaction-overlay, .native-form-layer, .foil-edges) {
+.page > :is(.textbox, .image-overlay, .shape-overlay, .comment-pin, .comment-anchor, .stroke-layer, .overlay-clip, .redaction-overlay, .native-form-layer, .foil-edges) {
   transition: translate var(--dur-long) var(--ease), opacity var(--dur-long) var(--ease), visibility 0s linear 0s;
 }
-.page.lifted > :is(.textbox, .image-overlay, .shape-overlay, .comment-pin, .stroke-layer, .overlay-clip, .redaction-overlay, .native-form-layer, .foil-edges) {
+.page.lifted > :is(.textbox, .image-overlay, .shape-overlay, .comment-pin, .comment-anchor, .stroke-layer, .overlay-clip, .redaction-overlay, .native-form-layer, .foil-edges) {
   translate: var(--foil-lift); opacity: 0; visibility: hidden;
   transition: translate var(--dur-long) var(--ease), opacity var(--dur-long) var(--ease), visibility 0s linear var(--dur-long);
 }

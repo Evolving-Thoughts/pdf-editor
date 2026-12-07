@@ -3,6 +3,7 @@
 import type { Bounds } from './images/geometry'
 import type { Overlay, ShapeKind, StrokePoint } from './model'
 import { COMMENT_PIN_SIZE, createComment } from './comments'
+import { clearOfPins } from './commentPins'
 import { createRedaction, type Redaction } from './redactions'
 import { createShape, type ShapeStyle } from './shapes'
 import { createSymbolBox, createTextbox, type TextStyle } from './textboxes'
@@ -19,6 +20,8 @@ export interface PlacementSettings {
   shapeStyle: ShapeStyle
   markerStyle: ShapeStyle
   redactionFill: Redaction['fill']
+  /** The comment pins already on the page: a new one moves aside instead of lying on one (T26.6). */
+  pins?: readonly StrokePoint[]
 }
 
 export type Placement = { kind: 'overlay'; overlay: Overlay } | { kind: 'redaction'; mark: Redaction }
@@ -47,7 +50,7 @@ export function placeAt(tool: string, pageId: string, point: StrokePoint, page: 
   if (tool === 'symbol') return { kind: 'overlay', overlay: createSymbolBox(pageId, point, settings.symbol) }
   if (tool === 'comment') {
     const half = COMMENT_PIN_SIZE / 2
-    return { kind: 'overlay', overlay: createComment(pageId, { x: point.x - half, y: point.y + half }, page) }
+    return { kind: 'overlay', overlay: createComment(pageId, clearOfPins({ x: point.x - half, y: point.y + half }, settings.pins ?? [], page), page) }
   }
   const [start, end] = span(point, SIZE[tool], page)
   if (tool === 'redact') {

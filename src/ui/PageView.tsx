@@ -3,16 +3,18 @@ import { RedactionView } from './RedactionView'
 import { createRedaction,replaceRedactions,type Redaction } from '../core/redactions'
 import type { NativeWidget } from '../core/forms'
 import { NativeFormLayer } from './NativeFormLayer'
-import { useEffect, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
 import { resolvedOverlayClips } from '../core/overlayClipping'
 import { addOverlay, replaceOverlays } from '../core/commands'
 import { eraseStrokes, strokeToSvgPath } from '../core/drawing'
 import type { EditorStore } from '../core/editorStore'
 import { createId, isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type StrokePoint } from '../core/model'
 import { createComment } from '../core/comments'
+import { clearOfPins, pinPixels, pinSpacing, pinSpots, type PinSpot } from '../core/commentPins'
 import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, newTextStyle, surroundingFontSize, type TextSizeSource, type TextStyle } from '../core/textboxes'
 import { CommentView } from './CommentView'
 import { CommentMargin } from './CommentMargin'
+import { NO_LINK, type NoteLink } from './noteLink'
 import type { PageMargin } from '../core/pageMargin'
 import type { PageSize, PdfHandle } from '../core/pdf/loadPdf'
 import { ImageView } from './ImageView'
@@ -24,7 +26,7 @@ import type { Tool } from './tools'
 import type { Box } from '../core/foil'
 import { Icon } from './Icon'
 import { placeSignature, type Signature } from '../core/signature'
-import { snapMark, type GlyphBox } from '../core/textCover'
+import { snapMark, wordBoxes, type GlyphBox } from '../core/textCover'
 import type { AreaText, LoadPageText } from './usePageText'
 
 interface PageViewProps {
@@ -132,8 +134,9 @@ export function PageView({
   const glyphs = snapText?.pdf === pdf && snapText.pageIndex === pageIndex ? snapText.glyphs : null
   // A selected textbox keeps its handles off the text around it (T25.4).
   const textboxSelected = !!selectedId && overlays.some(overlay => overlay.id === selectedId && overlay.pageId === pageId && isTextbox(overlay))
-  // The text tool reads it too: a new textbox takes the size of the text around it.
-  const needsText = tool === 'redact' || tool === 'text' || textboxSelected
+  const pageComments = useMemo(() => overlays.filter(isComment).filter(comment => comment.pageId === pageId), [overlays, pageId])
+  // The text tool reads it too: a new textbox takes the size of the text around it; pins keep off the words (T26.6).
+  const needsText = tool === 'redact' || tool === 'text' || tool === 'comment' || textboxSelected || pageComments.length > 0
   useEffect(() => {
     if (!needsText || !loadText) return
     let cancelled = false
@@ -141,6 +144,16 @@ export function PageView({
       () => { if (!cancelled) setSnapText({ pdf, pageIndex, glyphs: null }) })
     return () => { cancelled = true }
   }, [needsText, loadText, pdf, pageIndex])
+  const words = useMemo(() => glyphs ? wordBoxes(glyphs) : [], [glyphs])
+  const touchPins = window.matchMedia('(pointer: coarse), (max-width: 640px)').matches
+  const pinSize = pinPixels(zoom, touchPins) / zoom, pinGap = pinSpacing(zoom, touchPins)
+  const pins = useMemo(() => {
+    if (!pageSize || !pageComments.length) return new Map<string, PinSpot>()
+    const ordered = [...pageComments].sort((a, b) => (commentNumbers?.get(a.id) ?? 0) - (commentNumbers?.get(b.id) ?? 0))
+    return pinSpots(ordered.map(comment => ({ id: comment.id, left: comment.x, top: pageSize.height - comment.y })), words, pageSize, pinSize, pinGap)
+  }, [pageComments, commentNumbers, words, pageSize, pinSize, pinGap])
+  const seen = useMemo(() => ({ size: pinSize, spacing: pinGap }), [pinSize, pinGap])
+  const [link, setLink] = useState<NoteLink>(NO_LINK)
   const redacting = preview?.tool === 'redact'
   useEffect(() => {
     if (!redacting) return
@@ -285,7 +298,7 @@ export function PageView({
     }
     const point = { x: cssX / zoom, y: pageSize.height - cssY / zoom }
     if (tool === 'comment') {
-      const comment = createComment(pageId, point, pageSize)
+      const comment = createComment(pageId, clearOfPins(point, pageComments, pageSize, seen), pageSize)
       store.dispatch(addOverlay(comment))
       onSelect(comment.id)
       return
@@ -355,13 +368,14 @@ export function PageView({
 
   const redactionPreview = tool === 'redact' && previewPoints.length ? drawnRedaction(previewPoints, preview!.free) : null
   const shapePreview = isShapeTool(tool) && previewPoints.length > 0 ? createShape(tool, previewPoints, pageId, preview!.style) : null
-  const comments = noteMargin?.kind === 'column' && pageSize ? overlays.filter(overlay => overlay.pageId === pageId).filter(isComment) : []
+  const comments = noteMargin?.kind === 'column' && pageSize ? pageComments : []
   return (
     <>
     {/* Its own anchor of no height before the page, so the page keeps its offsetParent (scroll code measures from it). */}
     {noteMargin?.kind === 'column' && pageSize && comments.length > 0 && <div className="comment-margin-anchor">
       <CommentMargin comments={comments} numbers={commentNumbers} zoom={zoom} pageSize={pageSize}
-        margin={noteMargin} selectedId={selectedId} interactive={!readOnly && (tool === 'select' || tool === 'comment')} lifted={lifted} onSelect={onSelect} />
+        margin={noteMargin} selectedId={selectedId} interactive={!readOnly && (tool === 'select' || tool === 'comment')} lifted={lifted} onSelect={onSelect}
+        pins={pins} pinPixels={pinSize * zoom} link={link} onLink={setLink} />
     </div>}
     <div
       className={`page${lifted ? ' lifted' : ''}${tool==='redact'?' redact-tool':''}${tool === 'text' ? ' text-tool' : ''}${tool === 'comment' ? ' comment-tool' : ''}${tool === 'symbol' || tool === 'stamp' || tool === 'signature' ? ' symbol-tool' : ''}${drawing ? ' drawing-tool' : ''}`}
@@ -437,7 +451,8 @@ export function PageView({
               selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} />
           ) : isComment(overlay) ? (
             <CommentView key={overlay.id} comment={overlay} number={commentNumbers?.get(overlay.id) ?? 0} zoom={zoom} pageSize={pageSize}
-              selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} inMargin={noteMargin?.kind === 'column'} />
+              selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} inMargin={noteMargin?.kind === 'column'}
+              spot={pins.get(overlay.id)} pins={pageComments} seen={seen} link={link} onLink={setLink} />
           ) : (
             <TextboxView key={overlay.id} box={overlay} zoom={zoom} pageSize={pageSize}
               selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} onStyle={onTextStyle} text={overlay.id === selectedId ? glyphs : null} />

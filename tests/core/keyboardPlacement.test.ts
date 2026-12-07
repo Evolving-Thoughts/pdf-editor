@@ -43,6 +43,13 @@ describe('placing by keyboard', () => {
     expect(corner?.kind === 'overlay' && corner.overlay).toMatchObject({ x: 0, y: COMMENT_PIN_SIZE })
   })
 
+  test('a second comment by Enter moves aside instead of lying on the first (T26.6)', () => {
+    const first = { x: center.x - COMMENT_PIN_SIZE / 2, y: center.y + COMMENT_PIN_SIZE / 2 }
+    const placed = placeAt('comment', 'p1', center, page, { ...settings, pins: [first] })
+    const pin = placed?.kind === 'overlay' && isComment(placed.overlay) ? placed.overlay : null
+    expect(pin && Math.abs(pin.x - first.x) >= COMMENT_PIN_SIZE || pin && Math.abs(pin.y - first.y) >= COMMENT_PIN_SIZE).toBe(true)
+  })
+
   test('shapes get a starting size around the point', () => {
     for (const tool of ['rect', 'ellipse', 'line', 'arrow', 'marker'] as const) {
       const placed = placeAt(tool, 'p1', center, page, settings)

@@ -45,7 +45,7 @@ const union = (a: GlyphBox, b: GlyphBox): GlyphBox =>
   ({ left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) })
 
 /** Each glyph's unit: the box of its whole word, or the glyph itself when it belongs to none. */
-function units(glyphs: readonly GlyphBox[]): GlyphBox[] {
+export function wordBoxes(glyphs: readonly GlyphBox[]): GlyphBox[] {
   const words = new Map<number, GlyphBox>()
   for (const glyph of glyphs) if (glyph.word !== undefined) words.set(glyph.word, words.has(glyph.word) ? union(words.get(glyph.word)!, glyph) : glyph)
   const seen = new Set<number>()
@@ -69,14 +69,14 @@ export function textCoverage(area: GlyphBox, glyphs: readonly GlyphBox[]): TextC
       if (cutInHeight(area, glyph)) line = true
     }
   }
-  const word = units(glyphs).some(unit => glyphCover(area, unit) === 'partial')
+  const word = wordBoxes(glyphs).some(unit => glyphCover(area, unit) === 'partial')
   const cut: Cut | null = line ? 'line' : partial || word ? 'word' : null
   return { cover: cut ? 'partial' : full ? 'full' : 'none', full, partial, cut }
 }
 
 /** Grows the area over every word it cuts until it cuts none: touched lines in full height, no word cut at either end. */
 export function snapToText(area: GlyphBox, glyphs: readonly GlyphBox[]): GlyphBox {
-  const whole = units(glyphs)
+  const whole = wordBoxes(glyphs)
   let snapped = { left: area.left, top: area.top, right: area.right, bottom: area.bottom }
   for (let grown = true; grown;) {
     grown = false
