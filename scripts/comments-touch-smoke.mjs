@@ -1,10 +1,12 @@
 // T23.5: the open note right after its pin in the focus order, skip links to the foil panel and the status line, 44 px touch targets
 // at 390 px, no empty quotes on the foil. T25.3: the note stands in the column beside the page (on the page only the pin); where the
-// column has no room, only the pin, the note on hover (never on touch).
+// column has no room, only the pin, the note on hover (never on touch). T27.1: on a phone, taps near a pin while commenting
+// set new comments; only the pin as seen opens one, then from the start of its text.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/comments-touch-smoke.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { collectErrors, launchBrowser, pageReady, pdfInput, SIGN_BUTTON, tabBar, withSingleKeys } from './browser-helper.mjs'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { collectErrors, launchBrowser, pageReady, pdfInput, SIGN_BUTTON, tabBar, task, withSingleKeys } from './browser-helper.mjs'
 
 const baseUrl = process.env.SMOKE_URL ?? 'http://localhost:5199'
 const pdf = readFileSync(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url))
@@ -183,7 +185,13 @@ try {
   const phonePin = small.getByRole('button', { name: 'Kommentar 1: Handy-Notiz' })
   await phonePin.waitFor()
   const pinBox = await phonePin.boundingBox()
-  const pinHit = await phonePin.evaluate(el => { const style = getComputedStyle(el, '::before'); return Math.min(parseFloat(style.width), parseFloat(style.height)) })
+  const hitSize = () => phonePin.evaluate(el => { const style = getComputedStyle(el, '::before'); return Math.min(parseFloat(style.width), parseFloat(style.height)) })
+  // T27.1: while commenting only the pin as seen counts; without the tool its target is 44 px.
+  const commenting = await hitSize()
+  assert.ok(Math.abs(commenting - Math.min(pinBox.width, pinBox.height)) <= 2, `while commenting the target is the pin as seen (${commenting}, ${pinBox.width})`)
+  await small.keyboard.press('Escape')
+  await small.waitForFunction(() => !document.querySelector('.page.comment-tool'))
+  const pinHit = await hitSize()
   assert.ok(pinBox.width > 12 && pinBox.height > 12 && pinHit >= 44, `the pin is seen larger than 12 px, its target 44 px (${pinBox.width}, ${pinHit})`)
   assert.equal(await small.locator('.comment-preview').isVisible(), false, 'on touch only the pin, the note when tapped')
   assert.equal(await small.locator('.margin-note').count(), 0, 'a phone has no column beside the page')
@@ -227,6 +235,53 @@ try {
   await touchTarget(pad.getByRole('button', { name: 'Löschen', exact: true }), 'Unterschrift „Löschen“')
   await phone.close()
   console.log('PASS phone: 44 px note buttons, zoom, Details, „Was passiert genau?“, signature „Löschen“; pin 20 px; note before „Exportieren“; skip link to the counter; zoom row at 320')
+
+  // T27.1: at 390 px (62 %) two taps two lines apart give two comments, each with its own text – also where the second tap
+  // lies in the first pin's 44 px target, and although the browser moves a tap near a button onto it. A tap on the pin as seen
+  // opens it with the caret at the start and says „Kommentar 1 bearbeiten“.
+  const lines = await PDFDocument.create(), helvetica = await lines.embedFont(StandardFonts.Helvetica)
+  const sheet = lines.addPage([595, 842])
+  for (let n = 0; n < 8; n++) sheet.drawText('Zwischen Anna Weber (Vermieterin) und Lena Hoffmann (Mieterin) wird ein Mietvertrag geschlossen.', { x: 50, y: 700 - n * 16, size: 11, font: helvetica })
+  const linesPdf = Buffer.from(await lines.save())
+  const twoLines = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const tapper = await twoLines.newPage()
+  tapper.setDefaultTimeout(10000)
+  collectErrors(tapper, errors)
+  await tapper.goto(baseUrl)
+  await pdfInput(tapper).setInputFiles({ name: 'Zeilen.pdf', mimeType: 'application/pdf', buffer: linesPdf })
+  await pageReady(tapper)
+  assert.equal(await zoomValue(tapper), 62, 'the phone shows the page at 62 %')
+  await tabBar(tapper).getByRole('button', task('Kommentieren')).tap()
+  const onSheet = async (x, y) => { const box = await tapper.locator('.pages .page').first().boundingBox(); return [box.x + x * box.width / 595, box.y + (842 - y) * box.width / 595] }
+  const noteField = tapper.getByRole('textbox', { name: 'Kommentartext' })
+  const done = () => tapper.getByRole('button', { name: 'Fertig', exact: true }).tap()
+  const first = await onSheet(300, 668)
+  await tapper.touchscreen.tap(...first)
+  await expectFocus(noteField, 'a tap with „Kommentieren“ opens a new note')
+  await tapper.keyboard.type('EINS')
+  await done()
+  const firstPin = await tapper.locator('.pages .comment-pin').first().boundingBox()
+  // Two lines (32 pt) lower and a little to the left: beside the pin as seen, inside its former 44 px target.
+  const second = await onSheet(290, 636)
+  assert.ok(second[0] < firstPin.x && second[0] > firstPin.x - 12 && second[1] < firstPin.y + firstPin.height + 12, `the second tap lies in the first pin's 44 px reach (${JSON.stringify({ second, firstPin })})`)
+  await tapper.touchscreen.tap(...second)
+  await expectFocus(noteField, 'the second tap opens a note')
+  assert.equal(await noteField.inputValue(), '', 'the second tap opens a new, empty note, not the first one')
+  await tapper.keyboard.type('ZWEI')
+  await done()
+  const names = await tapper.locator('.pages .comment-pin').evaluateAll(els => els.map(el => el.getAttribute('aria-label')))
+  assert.deepEqual(names, ['Kommentar 1: EINS', 'Kommentar 2: ZWEI'], 'two comments with their own text')
+  const [a, b] = await tapper.locator('.pages .comment-pin').evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()))
+  assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `the new pin keeps clear of the first (${JSON.stringify([a, b])})`)
+  // A tap on the pin as seen opens it: the caret at the start, the head names the comment being edited.
+  await tapper.touchscreen.tap(a.x + a.width / 2, a.y + a.height / 2)
+  await expectFocus(noteField, 'a tap on the pin opens its note')
+  assert.equal(await noteField.inputValue(), 'EINS', 'the tap on the pin opened comment 1')
+  assert.deepEqual(await noteField.evaluate(el => [el.selectionStart, el.selectionEnd]), [0, 0], 'the caret stands at the start, not at the end of the old text')
+  assert.equal(await tapper.locator('.comment-popover .comment-head').textContent(), 'Kommentar 1 bearbeiten', 'the head says which comment is being edited')
+  await done()
+  await twoLines.close()
+  console.log('PASS phone 62 %: two taps two lines apart give two comments; a tap on the pin edits it from the start')
 
   assert.deepEqual(errors, [], 'no runtime errors')
 } finally {

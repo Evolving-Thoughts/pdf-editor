@@ -13,6 +13,7 @@ import { Icon } from './Icon'
 import type { Tool } from './tools'
 import { isLinked, linkTo, unlink, type NoteLink } from './noteLink'
 import { useOverlayGesture } from './useOverlayGesture'
+import { besideSeenPin } from './pinTap'
 import { besideText } from '../core/pageMargin'
 import type { GlyphBox } from '../core/textCover'
 import { textWidth } from './labelSize'
@@ -121,6 +122,9 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
   // Closing the note puts the focus back on its pin; that focus must not open the note again.
   const returning = useRef(false)
   const pressedAt = useRef<Point | null>(null)
+  const pressedBy = useRef<string | null>(null)
+  /** The last press was beside the pin and set a new one: the click and focus that follow it belong to that one. */
+  const pressedBeside = useRef(false)
   const backToPin = () => {
     returning.current = true
     pinRef.current?.focus({ preventScroll: true })
@@ -142,6 +146,14 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
     if (!field) return
     field.focus()
     field.setSelectionRange(field.value.length, field.value.length)
+  }
+  /** A tap on a pin with a note (T27.1): the caret at the start, so a tap meant for a new comment never adds to this one. */
+  const editFromStart = () => {
+    const field = textareaRef.current
+    if (!field) return
+    field.focus()
+    field.setSelectionRange(0, 0)
+    field.scrollTop = 0
   }
 
   const size = COMMENT_PIN_SIZE * zoom
@@ -177,8 +189,11 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
         data-compact={!inMargin || undefined}
         style={{ left: position.x * zoom, top: (pageSize.height - position.y) * zoom, width: size, height: size, '--pin-font': `${11 * zoom}px` } as CSSProperties}
         onPointerDown={(event) => {
+          pressedBeside.current = besideSeenPin(event, event.currentTarget, tool)
+          if (pressedBeside.current) return
           event.stopPropagation()
           pressedAt.current = { x: event.clientX, y: event.clientY }
+          pressedBy.current = event.pointerType
           dragStart.current = { ...shownAt }
           if (movable && drag.begin(event, shownAt)) onSelect(comment.id)
           else onSelect(comment.id)
@@ -189,21 +204,24 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
         onBlur={() => onLink(unlink('focus', comment.id))}
         onFocus={(event) => {
           onLink(linkTo('focus', comment.id))
-          if (returning.current) return
+          if (returning.current || pressedBeside.current) return
           // Shift+Tab from what follows the pin comes back through the note, the mirror of Tab.
           const backwards = event.relatedTarget instanceof HTMLElement && event.relatedTarget === nextInTabOrder(event.currentTarget, barRef.current)
           onSelect(comment.id)
           if (backwards) requestAnimationFrame(() => [...barRef.current?.querySelectorAll<HTMLElement>('button') ?? []].at(-1)?.focus())
         }}
         onClick={(event) => {
+          if (pressedBeside.current) { pressedBeside.current = false; return }
           onSelect(comment.id)
           // The drag gesture keeps a press from focusing the pin: a click puts the focus in the note, a drag on the pin,
           // so what is typed next never reaches the tool shortcuts.
           const pressed = pressedAt.current
           pressedAt.current = null
           const dragged = event.detail !== 0 && pressed !== null && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > CLICK_SLOP
+          const tapped = pressedBy.current === 'touch' && comment.note.trim() !== ''
+          pressedBy.current = null
           if (dragged) pinRef.current?.focus({ preventScroll: true })
-          else requestAnimationFrame(typeInNote)
+          else requestAnimationFrame(tapped ? editFromStart : typeInNote)
         }}
         onKeyDown={(event) => {
           if (event.key === 'Tab' && !event.shiftKey && selected && textareaRef.current) {
@@ -235,6 +253,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
             backToPin()
           }
         }}>
+          <p className="comment-head">{comment.note.trim() ? `Kommentar ${number} bearbeiten` : `Kommentar ${number}`}</p>
           <textarea
             ref={textareaRef}
             aria-label="Kommentartext"

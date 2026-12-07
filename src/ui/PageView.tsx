@@ -13,6 +13,7 @@ import { createComment } from '../core/comments'
 import { clearOfPins, pinPixels, pinSpacing, pinSpots, type PinSpot } from '../core/commentPins'
 import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, lineBaseline, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { CommentView } from './CommentView'
+import { besideSeenPin, swallowNextClick } from './pinTap'
 import { CommentMargin, NoteStrip } from './CommentMargin'
 import { columnNotes } from './columnNotes'
 import { RedactionLabels } from './RedactionLabels'
@@ -292,7 +293,8 @@ export function PageView({
     // Popovers (e.g. a comment's „Fertig“) are portals: their presses reach this handler through React, not through the page.
     if (!event.currentTarget.contains(event.target as Node)) return
     if (!event.isPrimary || event.button !== 0 || gestureRef.current) return
-    if ((event.target as HTMLElement).closest('.textbox, .image-overlay, .shape-overlay, .native-widget, .redaction-overlay, .comment-pin, .selection-redact')) return
+    const onObject = (event.target as HTMLElement).closest('.textbox, .image-overlay, .shape-overlay, .native-widget, .redaction-overlay, .comment-pin, .selection-redact')
+    if (onObject && !(onObject.matches('.comment-pin') && besideSeenPin(event, onObject, tool))) return
     if (tool === 'select') {
       if (!pageSelection.startBand(event) && !picking) onSelect(null)
       return
@@ -330,6 +332,7 @@ export function PageView({
       const comment = createComment(pageId, clearOfPins(point, pageComments, pageSize, seen), pageSize)
       store.dispatch(addOverlay(comment))
       onSelect(comment.id)
+      if (event.pointerType === 'touch') swallowNextClick()
       return
     }
     const onLine = glyphs && tool !== 'symbol' ? lineBaseline(glyphs, { x: point.x, y: cssY / zoom }) : null
