@@ -72,7 +72,7 @@ import type { ShapeStyle } from '../core/shapes'
 import { ShapeToolbar, type ShapeBarSubject } from './ShapeToolbar'
 import { barItem, COMMAND_TOOL, commandForTool, isMoreItem, isShapeTool, SIGNATURE_INK, type BarCommand } from './tools'
 import { fitWidthZoom, zoomIn, zoomOut } from '../core/viewerState'
-import { FREE, OPENED, WIDTH, openedZoom, zoomAfterResize, type ZoomFit } from '../core/zoomFit'
+import { FREE, OPENED, WIDTH, zoomAfterResize, zoomForLoadedPdf, type ZoomFit } from '../core/zoomFit'
 import { DocumentInfoDialog } from './DocumentInfoDialog'
 import { PageLabelsDialog } from './PageLabelsDialog'
 import { OcrDialog } from './OcrDialog'
@@ -947,17 +947,20 @@ export default function App() {
     if (next) setZoom(next)
   }, [widthZoom])
   // A newly opened document that is wider than the screen (phones) starts fitted to its width.
-  const fittedPdf = useRef<unknown>(null)
+  // The same document loaded again (text taken over, pages edited) keeps its fit: it may land while a refit for a new width is pending.
+  const fittedPdf = useRef<{ pdf: unknown; draftId: string | null }>({ pdf: null, draftId: null })
   useLayoutEffect(() => {
-    if (!pdf || !documentPages?.length || fittedPdf.current === pdf) return
+    if (!pdf) fittedPdf.current = { pdf: null, draftId: null }
+    if (!pdf || !documentPages?.length || fittedPdf.current.pdf === pdf) return
     const next = widthZoom()
     if (next === null) return
-    fittedPdf.current = pdf
-    const opened = openedZoom(zoomRef.current, next)
+    const loaded = activeDraftId !== null && fittedPdf.current.draftId === activeDraftId ? 'same' : 'new'
+    fittedPdf.current = { pdf, draftId: activeDraftId }
+    const opened = zoomForLoadedPdf(loaded, zoomFit.current, zoomRef.current, next)
     zoomFit.current = opened.fit
     // Measured from the laid-out scroller, before the first page paints at the wrong size.
     setZoom(opened.zoom)
-  }, [documentPages, pdf, widthZoom])
+  }, [activeDraftId, documentPages, pdf, widthZoom])
 
   // Crossing the phone width fits the page again: narrower only shrinks, wider undoes a phone fit.
   useEffect(() => {
@@ -983,9 +986,11 @@ export default function App() {
       if (next !== zoom) zoomKeepingPlace(next)
     }
   })
+  // Keyed to whether a document is open, not to its PDF: a changed PDF arriving mid-resize must not drop the pending refit.
+  const documentShown = !!pdf
   useEffect(() => {
     const workspace = workspaceRef.current
-    if (!workspace || !pdf) return
+    if (!workspace || !documentShown) return
     let timer = 0, width = workspace.clientWidth
     // Settles first: the panel glides in width, and every zoom step renders the pages again.
     const observer = new ResizeObserver(() => {
@@ -996,7 +1001,7 @@ export default function App() {
     })
     observer.observe(workspace)
     return () => { observer.disconnect(); clearTimeout(timer) }
-  }, [pdf])
+  }, [documentShown])
 
 
   const onSearchJump = useCallback(

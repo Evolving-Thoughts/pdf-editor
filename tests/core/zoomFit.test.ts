@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { FREE, OPENED, WIDTH, openedZoom, zoomAfterResize } from '../../src/core/zoomFit'
+import { FREE, OPENED, WIDTH, openedZoom, zoomAfterResize, zoomForLoadedPdf } from '../../src/core/zoomFit'
 
 test('a fitted page follows the room it gets, a hand-set zoom stays', () => {
   // „Breite“: always as wide as the room.
@@ -23,4 +23,13 @@ test('opening a document fits it when it is wider than the room, else it keeps t
   // A zoom set by hand before stays and is not fitted later.
   expect(openedZoom(1.5, 1.3)).toEqual({ zoom: 1.5, fit: FREE })
   expect(openedZoom(1.5, 0.62)).toEqual({ zoom: 0.62, fit: OPENED })
+})
+
+test('the same document loaded again keeps how its zoom is chosen; only a new document is fitted as opened', () => {
+  // Fitted on the phone, the window is wide again before the refit, then the changed PDF arrives (T26 CI): back to 100 %, still fitted.
+  expect(zoomForLoadedPdf('same', OPENED, 0.62, 1.61)).toEqual({ zoom: 1, fit: OPENED })
+  expect(zoomForLoadedPdf('same', WIDTH, 0.9, 1.4)).toEqual({ zoom: 1.4, fit: WIDTH })
+  expect(zoomForLoadedPdf('same', FREE, 1.25, 0.6)).toEqual({ zoom: 1.25, fit: FREE })
+  expect(zoomForLoadedPdf('new', OPENED, 0.62, 1.61)).toEqual(openedZoom(0.62, 1.61))
+  expect(zoomForLoadedPdf('new', FREE, 1.5, 0.62)).toEqual({ zoom: 0.62, fit: OPENED })
 })

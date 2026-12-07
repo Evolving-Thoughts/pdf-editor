@@ -21,3 +21,11 @@ export function openedZoom(zoom: number, widthZoom: number): { zoom: number; fit
   if (widthZoom < 1) return { zoom: widthZoom, fit: OPENED }
   return { zoom, fit: zoom === 1 ? OPENED : FREE }
 }
+
+/** Whether a loaded PDF is a document just opened, or the open one again after a change (text taken over, pages edited). */
+export type LoadedPdf = 'new' | 'same'
+
+/** A document loaded again keeps its fit and only follows the room; a new one starts as opened. */
+export function zoomForLoadedPdf(loaded: LoadedPdf, fit: ZoomFit, zoom: number, widthZoom: number): { zoom: number; fit: ZoomFit } {
+  return loaded === 'same' ? { zoom: zoomAfterResize(fit, zoom, widthZoom), fit } : openedZoom(zoom, widthZoom)
+}

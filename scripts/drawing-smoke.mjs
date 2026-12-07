@@ -97,6 +97,8 @@ try {
   assert.ok(smallBar.x + smallBar.width <= smallWork.x + smallWork.width, 'Viewport-Schrumpfen hält den Griff erreichbar')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Kein horizontales Seiten-Overflow')
   await page.setViewportSize({ width: 1280, height: 900 })
+  // The fitted page follows the wider window once it has settled; a zoom step before that would count as set by hand.
+  await page.waitForFunction(() => document.querySelector('.zoom-label')?.textContent?.includes('100'))
   await page.getByRole('button', { name: 'Position zurücksetzen' }).click()
   await zoomButton(page, 'in').click()
   await zoomButton(page, 'in').click()

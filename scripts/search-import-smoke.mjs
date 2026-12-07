@@ -116,6 +116,8 @@ try {
   await p.keyboard.press('Control+f')
   await input().waitFor()
   await query('Antrag', 2)
+  // The status answers first; the page draws its hit marks once its overlay has the hits.
+  await p.locator('[data-search-active=true]').first().waitFor()
   assert.equal(await p.locator('[data-search-active=true]').count(), 1)
   await btn('Nächster Treffer').click()
   assert.equal(

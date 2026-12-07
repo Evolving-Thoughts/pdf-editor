@@ -21,6 +21,24 @@ export async function sourcePageStart(page) {
   await page.locator('.source-scroller').evaluate(el => { el.scrollTop = 0 })
   await frameDrawn(page)
 }
+/** Resolves once no CSS transition runs (panels glide in width): under load a pointer path measured mid-glide misses its target. */
+export async function transitionsDone(page) {
+  await page.waitForFunction(() => document.getAnimations().every(a => !(a instanceof CSSTransition) || a.playState !== 'running'))
+  await frameDrawn(page)
+}
+/** Resolves once the element stood still for `frames` frames in a row: a state flag beside a paragraph widens the scroll area a moment later and moves the centred page. */
+export async function steadyBox(locator, frames = 10) {
+  await locator.evaluate((el, need) => new Promise(resolve => {
+    let last = '', same = 0
+    const look = () => {
+      const r = el.getBoundingClientRect(), now = `${r.x},${r.y},${r.width},${r.height}`
+      same = now === last ? same + 1 : 0
+      last = now
+      if (same >= need) resolve(); else requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  }), frames)
+}
 export const pageReady = page => page.locator('.page canvas[data-render-state="ready"]').first().waitFor()
 export const clickExport = page => page.getByRole('button', { name: 'Exportieren', exact: true }).click()
 /* T21.6 export dialog: „Änderungen ins PDF schreiben“, main button „PDF herunterladen“ (direct, protected or prepared; T24.2: the name is the field „Dateiname“). */

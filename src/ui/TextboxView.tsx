@@ -50,6 +50,8 @@ function clampFontSize(raw: string): number | null {
 // Text measurement for the textarea autosize: field-sizing is not reliable
 // enough across browsers, so we size the box explicitly from the content.
 let measureCtx: CanvasRenderingContext2D | null = null
+/** Whether the box is laid out with its own font face or still with a fallback while the face loads. */
+type TextboxFontState = 'loading' | 'ready'
 
 function measureText(text: string, css: FontCss, px: number): { width: number; lines: number } {
   const lines = text.split('\n')
@@ -241,14 +243,16 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
     fontStyle: box.italic && fontSupportsItalic(box.font) ? 'italic' : undefined,
   }
 
-  const [fontRevision, setFontRevision] = useState(0)
+  // Width and baseline are measured again once the face is there; until then they come from a fallback font.
+  const fontKey = `${box.italic && fontSupportsItalic(box.font) ? 'italic' : 'normal'} ${box.bold ? 700 : 400} 16px ${FONT_CSS[box.font]}`
+  const [measuredFont, setMeasuredFont] = useState<string | null>(null)
+  const fontState: TextboxFontState = measuredFont === fontKey ? 'ready' : 'loading'
   useEffect(() => {
     let cancelled = false
-    void document.fonts.load(`${box.italic && fontSupportsItalic(box.font) ? 'italic' : 'normal'} ${box.bold ? 700 : 400} 16px ${FONT_CSS[box.font]}`).then(() => {
-      if (!cancelled) setFontRevision(value => value + 1)
-    }).catch(console.warn)
+    const settle = () => { if (!cancelled) setMeasuredFont(fontKey) }
+    void document.fonts.load(fontKey).then(settle, (error: unknown) => { console.warn(error); settle() })
     return () => { cancelled = true }
-  }, [box.font, box.bold, box.italic])
+  }, [fontKey])
 
   // Autosize the textarea to its content (also when the font size grows
   // beyond the current box): width fits the longest line, height the lines.
@@ -286,7 +290,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
       anchorRef.current.style.transformOrigin = `${insetX}px ${baseline + insetY}px`
       anchorRef.current.style.transform = `rotate(${position.rotation}deg)`
     }
-  }, [fontRevision, displayText, box.font, box.bold, box.italic, box.fontSize, position.x, position.y, position.rotation, pageSize.height, zoom])
+  }, [measuredFont, displayText, box.font, box.bold, box.italic, box.fontSize, position.x, position.y, position.rotation, pageSize.height, zoom])
 
   // Focus the textarea when a new (still empty) box gets selected.
   useEffect(() => {
@@ -346,6 +350,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
       ref={anchorRef}
       className={`textbox${selected ? ' selected' : ''}`}
       data-textbox-id={box.id}
+      data-font-state={fontState}
       style={{ left, top, ...fontCss, fontSize: box.fontSize * zoom }}
       onPointerDown={(event) => {
         event.stopPropagation()

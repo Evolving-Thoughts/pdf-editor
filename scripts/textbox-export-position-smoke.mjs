@@ -1,4 +1,4 @@
-import { chooseTool, clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, pdfInput, returnToSelection, zoomButton, fontSizeButton, pickShapeStyle } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, draftEntry, frameDrawn, launchBrowser, openDrafts, pdfInput, returnToSelection, zoomButton, fontSizeButton, pickShapeStyle } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Compare actual editor glyph pixels against exported PDF.js pixels after arrow nudges.
 import assert from 'node:assert/strict'
@@ -97,6 +97,15 @@ const cases = [
 const hideEditorChrome = (page) => page.addStyleTag({
   content: '.minibar, .textbox-grip, .textbox-rotate { visibility: hidden; } .textbox textarea::spelling-error, .textbox textarea::grammar-error { text-decoration: none; } .textbox textarea { border-color: transparent !important; }',
 })
+// A restored draft is laid out once with a fallback face; width and baseline follow when its own face has loaded.
+async function textboxesInOwnFont(page) {
+  await page.waitForFunction(() => {
+    const boxes = [...document.querySelectorAll('.textbox')]
+    return boxes.length > 0 && boxes.every(box => box.dataset.fontState === 'ready')
+  })
+  await page.evaluate(() => document.fonts.ready)
+  await frameDrawn(page)
+}
 async function runCase(page, test) {
   const pdf = await PDFDocument.create()
   const sheet = pdf.addPage([600, 800]),
@@ -151,8 +160,7 @@ async function runCase(page, test) {
     await returnToSelection(page)
     await page.locator('.textbox .drag-surface').first().click()
   }
-  await page.evaluate(() => document.fonts.ready)
-  await page.waitForTimeout(100) // Font completion remeasures the textarea baseline.
+  await textboxesInOwnFont(page)
   // Only glyph paint is compared; the edit minibar is outside document content.
   await hideEditorChrome(page)
   const before = await glyphBounds(page, await capture(page, test.name + '-editor-before.png', test.zoom))
@@ -258,6 +266,7 @@ async function runCase(page, test) {
     (zoom) => document.querySelector('.page canvas')?.width === 600 * zoom,
     test.zoom,
   )
+  await textboxesInOwnFont(page)
   assert.deepEqual(
     await glyphBounds(page, await capture(page, test.name + '-restored.png', test.zoom)),
     editor,

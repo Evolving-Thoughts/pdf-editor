@@ -1,5 +1,5 @@
 // Direct native mouse selection must bind to proved source characters, not search text.
-import { chooseTool, collectErrors, discardSourceDraft, launchBrowser, openFoil, pageRail, pageReady, pdfInput, sourceAlert, sourceDraftItems, sourcePageStart, tabBar, topBar, sourcePageButton, zoomButton } from './browser-helper.mjs'
+import { chooseTool, collectErrors, discardSourceDraft, launchBrowser, openFoil, pageRail, pageReady, pdfInput, sourceAlert, sourceDraftItems, sourcePageStart, tabBar, topBar, sourcePageButton, steadyBox, transitionsDone, zoomButton } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -27,6 +27,7 @@ const editor=()=>page.locator('.source-inline')
 const marked=async()=>{const [x,y]=await caret(page);return (await inlineInput(page).inputValue()).slice(x,y)}
 const ready=()=>page.locator('.source-page-stage:not(.source-page-loading) .source-selection-layer[data-analysis-state="ready"]').waitFor()
 async function drag(run,from,to){
+ await transitionsDone(page);await steadyBox(run)
  const a=await run.locator('span').nth(from).boundingBox(),b=await run.locator('span').nth(to-1).boundingBox()
  assert.ok(a&&b)
  await page.mouse.move(a.x+.05,a.y+a.height*.55);await page.mouse.down();await page.mouse.move(b.x+b.width-.05,b.y+b.height*.55,{steps:15});await page.mouse.up()
