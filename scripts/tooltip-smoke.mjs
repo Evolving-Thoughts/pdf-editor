@@ -173,6 +173,18 @@ try {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     assert.ok(sheetTip.y + sheetTip.height <= entryBox.y + 1 && entryBox.y - (sheetTip.y + sheetTip.height) <= 12,
       `the tip stands right above the pressed entry (${JSON.stringify({ sheetTip, entryBox })})`)
+    // T26.14: „Details“ (ⓘ) in the phone head explains itself like the other icon buttons; the long press does not open it.
+    await page.keyboard.press('Escape')
+    await tipShown(page).waitFor({ state: 'detached', timeout: 3000 })
+    const info = page.locator('header .save-details summary'), infoBox = await info.boundingBox()
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: infoBox.x + infoBox.width / 2, y: infoBox.y + infoBox.height / 2 }] })
+    await tipShown(page).waitFor({ timeout: 1500 })
+    assert.equal(await tip(page).innerText(), 'Wo deine Entwürfe liegen')
+    const infoTip = await tip(page).boundingBox()
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForTimeout(200)
+    assert.ok(infoTip.x >= 0 && infoTip.x + infoTip.width <= 390 && infoTip.y >= infoBox.y + infoBox.height - 1, `the ⓘ tip stands under the head, on screen (${JSON.stringify({ infoTip, infoBox })})`)
+    assert.equal(await page.locator('header .save-details').getAttribute('open'), null, 'the long press only asked; the note stays closed')
     await context.close()
   }
 

@@ -212,3 +212,36 @@ export function editHeights(items: readonly Pick<FoilItem, 'pageIndex' | 'at'>[]
   }
   return heights
 }
+
+/** What the panel can be narrowed to (T26.14): the kinds of edit people look for, not the fourteen kinds of the foil. */
+export type FoilCategory = 'text' | 'signature' | 'shape' | 'redaction' | 'comment'
+/** The panel's filter: everything, or one category. */
+export type FoilFilter = 'all' | FoilCategory
+
+const CATEGORY: Record<FoilKind, FoilCategory> = {
+  textbox: 'text', symbol: 'text', label: 'text', field: 'text', retext: 'text', draft: 'text',
+  ink: 'signature', signature: 'signature',
+  shape: 'shape', marker: 'shape', image: 'shape', stamp: 'shape',
+  redaction: 'redaction', comment: 'comment',
+}
+const CATEGORY_LABELS: [FoilCategory, string][] = [['text', 'Text'], ['signature', 'Unterschrift'], ['shape', 'Form'], ['redaction', 'Schwärzung'], ['comment', 'Kommentar']]
+
+export interface FoilFilterOption { category: FoilCategory; label: string; count: number }
+
+/** The categories on the foil, in a fixed order; none while one category holds everything (a filter would not narrow it).
+ * `redacted`: the redacted pages, listed as redactions. */
+export function foilFilters(items: readonly FoilItem[], redacted: readonly FoilItem[] = []): FoilFilterOption[] {
+  const all = [...items, ...redacted]
+  const options = CATEGORY_LABELS.flatMap(([category, label]) => {
+    const count = all.filter(item => CATEGORY[item.kind] === category).length
+    return count ? [{ category, label, count }] : []
+  })
+  return options.length > 1 ? options : []
+}
+
+/** The filter as shown: one whose last entry went, or that is no longer offered, shows everything again. */
+export const shownFilter = (filter: FoilFilter, options: readonly FoilFilterOption[]): FoilFilter =>
+  filter !== 'all' && options.some(option => option.category === filter) ? filter : 'all'
+
+export const filterFoil = <T extends Pick<FoilItem, 'kind'>>(items: readonly T[], filter: FoilFilter): readonly T[] =>
+  filter === 'all' ? items : items.filter(item => CATEGORY[item.kind] === filter)

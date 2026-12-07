@@ -11,7 +11,7 @@ import type { EditorStore } from '../core/editorStore'
 import { createId, isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type StrokePoint } from '../core/model'
 import { createComment } from '../core/comments'
 import { clearOfPins, pinPixels, pinSpacing, pinSpots, type PinSpot } from '../core/commentPins'
-import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, lineBaseline, newTextStyle, surroundingFontSize, type TextSizeSource, type TextStyle } from '../core/textboxes'
+import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, lineBaseline, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { CommentView } from './CommentView'
 import { CommentMargin, NoteStrip } from './CommentMargin'
 import { columnNotes } from './columnNotes'
@@ -66,8 +66,8 @@ interface PageViewProps {
   /** Settings for the next new textbox. */
   textStyle?: TextStyle
   /** `surrounding`: a new textbox takes the size of the text it is set on or beside (T25.5). */
-  textSizeSource?: TextSizeSource
-  onTextStyle?: (style: TextStyle, sizeChosen: boolean) => void
+  textSource?: TextSource
+  onTextStyle?: (style: TextStyle, chosen: { size: boolean; font: boolean }) => void
   /** Reading-order numbers of the document's comments. */
   commentNumbers?: ReadonlyMap<string, number>
   /** Where the notes of its comments stand: the column right of the page (T25.3) or the strip under it (T26.7). */
@@ -116,7 +116,7 @@ export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selectedId, onSelect,
   shapeStyle, markerStyle, onImageDrop, onPlaceStamp, onPlaceSignature, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
-  textStyle = DEFAULT_TEXT_STYLE, textSizeSource = 'surrounding', onTextStyle, commentNumbers, notes, labelMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
+  textStyle = DEFAULT_TEXT_STYLE, textSource = SURROUNDING, onTextStyle, commentNumbers, notes, labelMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -321,7 +321,7 @@ export function PageView({
     }
     const onLine = glyphs && tool !== 'symbol' ? lineBaseline(glyphs, { x: point.x, y: cssY / zoom }) : null
     const box = tool === 'symbol' ? createSymbolBox(pageId, point, symbol)
-      : createTextbox(pageId, onLine === null ? point : { x: point.x, y: pageSize.height - onLine }, newTextStyle(textStyle, textSizeSource, glyphs && surroundingFontSize(glyphs, { x: point.x, y: cssY / zoom })))
+      : createTextbox(pageId, onLine === null ? point : { x: point.x, y: pageSize.height - onLine }, newTextStyle(textStyle, textSource, surroundingStyle(glyphs ?? [], { x: point.x, y: cssY / zoom })))
     store.dispatch(addOverlay(box))
     onSelect(box.id)
   }

@@ -13,7 +13,8 @@ export type StructureKind = 'signature' | 'activeContent' | 'attachments' | 'xfa
 export type StructureState = 'none' | 'present' | 'unknown'
 export interface StructureFinding { kind: StructureKind; state: StructureState; count: number }
 export type Decision = 'ok' | 'confirm' | 'reject'
-export interface Assessment { kind: StructureKind; state: StructureState; decision: Decision; message: string }
+/** `message` in everyday words; `more`: what it is technically, for „Mehr dazu“ (T26.14). */
+export interface Assessment { kind: StructureKind; state: StructureState; decision: Decision; message: string; more?: string }
 export interface TextIssue { overlayId: string; pageIndex: number; characters: string[]; font: string; excerpt: string }
 export interface PreflightReport {
   rebuilt: boolean
@@ -145,42 +146,55 @@ export async function inspectStructures(bytes: Uint8Array): Promise<StructureFin
 
 const LABELS: Record<StructureKind, string> = {
   signature: 'Digitale Signatur',
-  activeContent: 'Aktive Inhalte',
-  attachments: 'Anhänge',
-  xfa: 'XFA-Formular',
+  activeContent: 'Eingebaute Abläufe',
+  attachments: 'Angehängte Dateien',
+  xfa: 'Besonderes Formular',
   forms: 'Formularfelder',
   outline: 'Lesezeichen',
-  tags: 'Vorlesestruktur (Tags)',
+  tags: 'Vorlesehilfe',
+}
+
+/** What each structure is, technically and in a few words: shown under „Mehr dazu“. */
+const ABOUT: Record<StructureKind, string> = {
+  signature: 'Eine digitale Signatur ist ein Echtheitssiegel in der Datei. Es bestätigt, dass seit dem Unterschreiben nichts geändert wurde, und wird durch jede Änderung ungültig. Sichtbare Unterschriften auf der Seite bleiben.',
+  activeContent: 'Eingebaute Abläufe sind kleine Programme in der PDF (JavaScript, Start- und Medienaktionen), etwa Knöpfe, die rechnen oder etwas abschicken. Der Editor führt sie nie aus.',
+  attachments: 'In einer PDF können andere Dateien stecken, etwa eine Tabelle oder ein Bild (eingebettete Dateien).',
+  xfa: 'Es ist ein XFA-Formular, eine ältere Formularart. Manche Programme zeigen statt der Seiten nur dieses Formular. Die App kann es nicht bearbeiten; ohne Änderungen an den Seiten (drehen, löschen, einfügen, zuschneiden, schwärzen) bleibt es erhalten.',
+  forms: 'Formularfelder sind die Felder zum Ausfüllen und Ankreuzen (AcroForm).',
+  outline: 'Lesezeichen sind das Inhaltsverzeichnis, das PDF-Programme am Rand zeigen.',
+  tags: 'Die Vorlesehilfe (Tags) sagt Screenreadern, in welcher Reihenfolge Überschriften, Absätze und Tabellen zu lesen sind.',
 }
 
 /** What exporting does to one structure. Rebuilt documents get a new page tree (T7),
  * so structures that hang off the old catalog do not arrive unless the code copies them. */
 export function assessExport(finding: StructureFinding, rebuilt: boolean, kept: { outline?: boolean; tags?: boolean } = {}): Assessment {
-  const label = LABELS[finding.kind], assessed = (decision: Decision, message: string): Assessment => ({ kind: finding.kind, state: finding.state, decision, message })
-  if (finding.state === 'unknown') return assessed('confirm', `${label}: konnte nicht zuverlässig geprüft werden. Bitte das Ergebnis selbst kontrollieren.`)
+  const label = LABELS[finding.kind]
+  const assessed = (decision: Decision, message: string): Assessment =>
+    ({ kind: finding.kind, state: finding.state, decision, message, ...(decision === 'ok' ? {} : { more: ABOUT[finding.kind] }) })
+  if (finding.state === 'unknown') return assessed('confirm', `${label}: Das ließ sich nicht sicher prüfen. Sieh dir die neue Datei an, bevor du sie weitergibst.`)
   if (finding.state === 'none') return assessed('ok', `${label}: keine gefunden.`)
   switch (finding.kind) {
     case 'signature':
       return assessed('confirm', 'Digitale Signatur: Der Export verändert die Datei, die Signatur wird dadurch ungültig.')
     case 'xfa':
       return rebuilt
-        ? assessed('reject', 'XFA-Formular: Seitenänderungen werden hier nicht unterstützt. Der Export ist nicht möglich.')
-        : assessed('confirm', 'XFA-Formular: Bleibt in der Datei, zeigt aber hinzugefügte Inhalte nicht. Manche Programme zeigen nur das XFA-Formular.')
+        ? assessed('reject', 'Diese PDF enthält ein besonderes Formular, das beim Ändern der Seiten verloren ginge. Der Export ist deshalb nicht möglich.')
+        : assessed('confirm', 'Diese PDF enthält ein besonderes Formular. Manche Programme zeigen nur dieses Formular und nicht, was du hinzugefügt hast.')
     case 'forms':
       return assessed('ok', 'Formularfelder: bleiben erhalten.')
     case 'activeContent':
       return rebuilt
-        ? assessed('confirm', 'Aktive Inhalte: gehen durch die Seitenänderungen verloren.')
-        : assessed('ok', 'Aktive Inhalte: bleiben in der Datei. Der Editor führt sie nicht aus.')
+        ? assessed('confirm', 'Eingebaute Abläufe, etwa Knöpfe, die rechnen oder etwas abschicken, fallen weg, weil sich Seiten geändert haben.')
+        : assessed('ok', 'Eingebaute Abläufe (JavaScript): bleiben in der Datei. Der Editor führt sie nicht aus.')
     case 'outline':
       if (rebuilt && kept.outline) return assessed('ok', 'Lesezeichen: bleiben erhalten, soweit ihre Zielseiten im Dokument bleiben.')
-      return rebuilt ? assessed('confirm', 'Lesezeichen: gehen verloren.') : assessed('ok', 'Lesezeichen: bleiben erhalten.')
+      return rebuilt ? assessed('confirm', 'Lesezeichen gehen verloren, weil sich Seiten geändert haben.') : assessed('ok', 'Lesezeichen: bleiben erhalten.')
     case 'tags':
-      if (rebuilt && !kept.tags) return assessed('confirm', 'Vorlesestruktur (Tags): geht verloren, weil sich Seiten geändert haben.')
-      return assessed('ok', 'Vorlesestruktur (Tags): bleibt erhalten.')
+      if (rebuilt && !kept.tags) return assessed('confirm', 'Die Vorlesehilfe für Screenreader geht verloren, weil sich Seiten geändert haben.')
+      return assessed('ok', 'Vorlesehilfe (Tags): bleibt erhalten.')
     default:
       return rebuilt
-        ? assessed('confirm', `${label}: gehen durch die Seitenänderungen verloren.`)
+        ? assessed('confirm', `${label} gehen verloren, weil sich Seiten geändert haben.`)
         : assessed('ok', `${label}: bleiben erhalten.`)
   }
 }

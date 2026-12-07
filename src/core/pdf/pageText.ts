@@ -7,6 +7,7 @@ import type { TextContent, TextItem } from 'pdfjs-dist/types/src/display/api'
 import type { OverlayFont } from '../model'
 import type { Redaction } from '../redactions'
 import type { SearchFragment } from '../search'
+import { standardFont } from '../textboxes'
 
 /** Width of `text` in CSS pixels when drawn with the CSS font `font`. */
 export type MeasureText = (font: string, text: string) => number
@@ -29,7 +30,7 @@ export function searchFragments(content: TextContent, viewport: PageViewport, me
       [x + a / advance * item.width + c * descent, y + b / advance * item.width + d * descent], [x + c * descent, y + d * descent]]
     const size = Math.hypot(c, d) * viewport.scale
     const baseline = ascent - descent > 0 ? ascent / (ascent - descent) : undefined
-    return { text: item.str, breakAfter: item.hasEOL, advances, ...(size > 0 ? { size } : {}), ...(baseline !== undefined ? { baseline } : {}), quad: corners.map(([px, py]) => { const [qx, qy] = viewport.convertToViewportPoint(px, py); return { x: qx, y: qy } }) }
+    return { text: item.str, breakAfter: item.hasEOL, advances, ...(size > 0 ? { size } : {}), ...(style?.fontFamily ? { font: standardFont(style.fontFamily) } : {}), ...(baseline !== undefined ? { baseline } : {}), quad: corners.map(([px, py]) => { const [qx, qy] = viewport.convertToViewportPoint(px, py); return { x: qx, y: qy } }) }
   })
 }
 
@@ -46,7 +47,7 @@ export function replacementsFor(content: TextContent, view: PageViewport, userUn
       const left = Math.min(...corners.map(p => p[0])), right = Math.max(...corners.map(p => p[0])), bottom = view.height - Math.max(...corners.map(p => p[1])), top = view.height - Math.min(...corners.map(p => p[1]))
       if (right <= mark.x || left >= mark.x + mark.width || top <= mark.y || bottom >= mark.y + mark.height) continue
       const baseline = view.convertToViewportPoint(x, y), end = view.convertToViewportPoint(x + a, y + b), rotation = Math.atan2(end[1] - baseline[1], end[0] - baseline[0]) * 180 / Math.PI, family = content.styles[item.fontName]?.fontFamily ?? ''
-      suggestion = { markId: mark.id, x: Math.max(mark.x, Math.min(mark.x + mark.width - 2, baseline[0])), y: Math.max(mark.y, Math.min(mark.y + mark.height - 2, view.height - baseline[1])), fontSize: Math.max(4, Math.min(200, height * userUnit)), rotation, font: /mono/i.test(family) ? 'courier' : /serif/i.test(family) && !/sans/i.test(family) ? 'times' : 'helvetica' }
+      suggestion = { markId: mark.id, x: Math.max(mark.x, Math.min(mark.x + mark.width - 2, baseline[0])), y: Math.max(mark.y, Math.min(mark.y + mark.height - 2, view.height - baseline[1])), fontSize: Math.max(4, Math.min(200, height * userUnit)), rotation, font: standardFont(family) }
       break
     }
     return suggestion

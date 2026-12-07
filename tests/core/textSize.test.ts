@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { GlyphBox } from '../../src/core/textCover'
-import { DEFAULT_TEXT_STYLE, lineBaseline, newTextStyle, surroundingFontSize } from '../../src/core/textboxes'
+import { DEFAULT_TEXT_STYLE, lineBaseline, newTextStyle, standardFont, SURROUNDING, surroundingFont, surroundingStyle, surroundingFontSize } from '../../src/core/textboxes'
 import { pageGlyphs } from '../../src/core/textCover'
 
 /** A line of glyphs from `left` to `right` with its top at `top`, as tall as the font size (origin at the top). */
@@ -43,11 +43,48 @@ describe('surroundingFontSize', () => {
 
 describe('newTextStyle', () => {
   test('takes the surrounding size until a size is chosen by hand', () => {
-    expect(newTextStyle({ ...DEFAULT_TEXT_STYLE, bold: true }, 'surrounding', 11)).toEqual({ ...DEFAULT_TEXT_STYLE, bold: true, fontSize: 11 })
-    expect(newTextStyle({ ...DEFAULT_TEXT_STYLE, fontSize: 18 }, 'chosen', 11)).toEqual({ ...DEFAULT_TEXT_STYLE, fontSize: 18 })
+    expect(newTextStyle({ ...DEFAULT_TEXT_STYLE, bold: true }, SURROUNDING, { fontSize: 11, font: null })).toEqual({ ...DEFAULT_TEXT_STYLE, bold: true, fontSize: 11 })
+    expect(newTextStyle({ ...DEFAULT_TEXT_STYLE, fontSize: 18 }, { ...SURROUNDING, size: 'chosen' }, { fontSize: 11, font: null })).toEqual({ ...DEFAULT_TEXT_STYLE, fontSize: 18 })
   })
   test('without surrounding text the style stays as it is', () => {
-    expect(newTextStyle(DEFAULT_TEXT_STYLE, 'surrounding', null)).toBe(DEFAULT_TEXT_STYLE)
+    expect(newTextStyle(DEFAULT_TEXT_STYLE, SURROUNDING, { fontSize: null, font: null })).toBe(DEFAULT_TEXT_STYLE)
+  })
+  test('takes the surrounding font until a font is chosen by hand (T26.14)', () => {
+    expect(newTextStyle(DEFAULT_TEXT_STYLE, SURROUNDING, { fontSize: 11, font: 'times' })).toEqual({ ...DEFAULT_TEXT_STYLE, fontSize: 11, font: 'times' })
+    expect(newTextStyle({ ...DEFAULT_TEXT_STYLE, font: 'lato' }, { ...SURROUNDING, font: 'chosen' }, { fontSize: 11, font: 'times' })).toEqual({ ...DEFAULT_TEXT_STYLE, fontSize: 11, font: 'lato' })
+  })
+  test('size and font are chosen independently', () => {
+    expect(newTextStyle({ ...DEFAULT_TEXT_STYLE, fontSize: 18 }, { size: 'chosen', font: 'surrounding' }, { fontSize: 11, font: 'courier' })).toEqual({ ...DEFAULT_TEXT_STYLE, fontSize: 18, font: 'courier' })
+  })
+})
+
+describe('standardFont (T26.14)', () => {
+  test('the nearest of the three fonts a new textbox can take: serif, mono, else sans', () => {
+    expect(standardFont('serif')).toBe('times')
+    expect(standardFont('Times-Roman')).toBe('times')
+    expect(standardFont('EBGaramond-Regular')).toBe('times')
+    expect(standardFont('monospace')).toBe('courier')
+    expect(standardFont('Courier-Bold')).toBe('courier')
+    expect(standardFont('sans-serif')).toBe('helvetica')
+    expect(standardFont('Arial')).toBe('helvetica')
+    expect(standardFont('')).toBe('helvetica')
+  })
+})
+
+describe('surroundingFont (T26.14)', () => {
+  const serif = (glyphs: GlyphBox[]) => glyphs.map(glyph => ({ ...glyph, font: 'times' as const }))
+  test('a click on or beside a line takes its font, like its size', () => {
+    const form = [...serif(line(70, 110, 300, 10.5)), ...line(70, 300, 500, 11).map(glyph => ({ ...glyph, font: 'courier' as const }))]
+    expect(surroundingFont(form, { x: 180, y: 305 })).toBe('times')
+    expect(surroundingFont(form, { x: 100, y: 505 })).toBe('courier')
+  })
+  test('far from text, or where the PDF does not say, there is none', () => {
+    expect(surroundingFont(serif(line(70, 110, 300, 10.5)), { x: 180, y: 600 })).toBeNull()
+    expect(surroundingFont(line(70, 110, 300, 10.5), { x: 80, y: 305 })).toBeNull()
+  })
+  test('surroundingStyle gives both at once', () => {
+    expect(surroundingStyle(serif(line(70, 300, 100, 10.96)), { x: 100, y: 105 })).toEqual({ fontSize: 11, font: 'times' })
+    expect(surroundingStyle([], { x: 0, y: 0 })).toEqual({ fontSize: null, font: null })
   })
 })
 
@@ -82,5 +119,9 @@ describe('lineBaseline (T26.13)', () => {
     const two = [...label, ...line(300, 400, 302, 14).map(glyph => ({ ...glyph, baseline: 313 }))]
     expect(lineBaseline(two, { x: 280, y: 305 })).toBe(313)
     expect(lineBaseline(two, { x: 130, y: 305 })).toBe(308)
+  })
+  test('carries the font of its fragment', () => {
+    const glyphs = pageGlyphs([{ text: 'Ab', font: 'times', quad: [{ x: 10, y: 10 }, { x: 22, y: 10 }, { x: 22, y: 21 }, { x: 10, y: 21 }] }], { width: 100, height: 100 })
+    expect(glyphs.map(glyph => glyph.font)).toEqual(['times', 'times'])
   })
 })

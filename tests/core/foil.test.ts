@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { draftFoilItem, foilItems, foilSummary, editHeights, openDraftsNote, shapeName, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
+import { draftFoilItem, filterFoil, foilFilters, foilItems, foilSummary, editHeights, shownFilter, openDraftsNote, shapeName, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
 import type { EditorState, ImageOverlay, Overlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { DocumentPage } from '../../src/core/pages'
 
@@ -194,4 +194,34 @@ test('the rail marks how far down a page its edits lie, close ones as one mark (
 
 test('an edit off the page (dragged past the edge) is marked at the edge', () => {
   expect(editHeights([{ pageIndex: 0, at: { x: 0, y: 900 } }, { pageIndex: 0, at: { x: 0, y: -20 } }], [842]).get(0)).toEqual([0, 1])
+})
+
+test('the panel filters by kind of edit: text, signature, shape, redaction, comment (T26.14)', () => {
+  const list = items('textbox', 'field', 'retext', 'draft', 'ink', 'signature', 'shape', 'image', 'stamp', 'marker', 'redaction', 'comment', 'symbol', 'label')
+  expect(foilFilters(list)).toEqual([
+    { category: 'text', label: 'Text', count: 6 },
+    { category: 'signature', label: 'Unterschrift', count: 2 },
+    { category: 'shape', label: 'Form', count: 4 },
+    { category: 'redaction', label: 'Schwärzung', count: 1 },
+    { category: 'comment', label: 'Kommentar', count: 1 },
+  ])
+  expect(filterFoil(list, 'signature').map(item => item.kind)).toEqual(['ink', 'signature'])
+  expect(filterFoil(list, 'all')).toBe(list)
+})
+
+test('a filter is offered only where it can narrow the list', () => {
+  expect(foilFilters(items('textbox', 'field'))).toEqual([])
+  expect(foilFilters([])).toEqual([])
+  expect(foilFilters(items('comment', 'textbox')).map(option => option.category)).toEqual(['text', 'comment'])
+})
+
+test('redacted pages count as redactions', () => {
+  const redacted = items('redaction')
+  expect(foilFilters(items('textbox'), redacted).map(option => [option.category, option.count])).toEqual([['text', 1], ['redaction', 1]])
+})
+
+test('a filter whose last entry went shows everything again', () => {
+  expect(shownFilter('comment', foilFilters(items('textbox', 'comment')))).toBe('comment')
+  expect(shownFilter('comment', foilFilters(items('textbox', 'redaction')))).toBe('all')
+  expect(shownFilter('text', foilFilters(items('textbox')))).toBe('all')
 })

@@ -5,6 +5,8 @@ import type { Cut } from '../core/textCover'
 import { cutAreasSentence } from '../core/redactionImpact'
 import { Icon } from './Icon'
 import { KEEP_CLEAR } from './useLockHint'
+import { MoreAbout } from './MoreAbout'
+import { plainProblem } from '../core/plainProblem'
 interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: string | null; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean
   /** The confirmation is open; opening it starts the dry run (RedactionRun). */
   confirming: boolean
@@ -58,6 +60,7 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
   const warns = !notice && cut > 0
   const hint = notice ?? (warns ? cutAreasSentence(cut) : 'Noch nicht entfernt. Zum Exportieren zuerst anwenden oder verwerfen.')
   const ready = run.phase === 'ready'
+  const failed = run.phase === 'failed' ? plainProblem(run.message, 'Es wurde nichts geschwärzt.') : null
   const described = ['redaction-core', ready && plan.length && 'redaction-plan', ready && impact.length && 'redaction-impact', run.phase === 'failed' && 'redaction-failed', cut && 'redaction-cut'].filter(Boolean).join(' ')
   return <section className="redaction-bar" aria-label="Schwärzung vormerken und anwenden">
     <div className="redaction-state">
@@ -79,7 +82,7 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
       <p aria-live="polite" className="redaction-progress">{run.phase === 'planning' ? `Wird geprüft … ${STEPS[run.step]}` : ''}</p>
       {ready && plan.length > 0 && <ul id="redaction-plan" className="redaction-plan">{plan.map(line => <li key={line}>{line}</li>)}</ul>}
       {ready && impact.length > 0 && <ul id="redaction-impact" className="redaction-impact">{impact.map(line => <li key={line}>{line}</li>)}</ul>}
-      {run.phase === 'failed' && <p id="redaction-failed" role="alert" className="redaction-failed"><Icon name="warning" size={18} /><span>{run.message}</span></p>}
+      {failed && <><p id="redaction-failed" role="alert" className="redaction-failed"><Icon name="warning" size={18} /><span>{failed.text}</span></p><MoreAbout>{failed.more}</MoreAbout></>}
       {cut > 0 && <div id="redaction-cut" className="redaction-cut">
         <Icon name="warning" size={18} />
         <p><strong>{cutAreasSentence(cut)}</strong> {words.why}</p>

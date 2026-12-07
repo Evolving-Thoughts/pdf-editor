@@ -5,6 +5,8 @@ import { exportStep, START, working, type PreparedExport } from '../core/exportF
 import { checkExportName, suggestExportName, type ExportChange } from '../core/exportName'
 import { nameNotice, type NameCheck } from './exportNameNotice'
 import { Icon } from './Icon'
+import { MoreAbout } from './MoreAbout'
+import { plainProblem } from '../core/plainProblem'
 import { appliedCheckLines, redactionCheckLines, type RedactionCheck } from '../core/redactionImpact'
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport, type TextIssue } from '../core/pdf/preflight'
 export type { PreparedExport }
@@ -102,6 +104,7 @@ export function ExportDialog({
   const busy = working(step)
   const prepared = step.kind === 'prepared' ? step.result : step.kind === 'saving' ? step.from : null
   const error = step.kind === 'settings' || step.kind === 'prepared' ? step.problem ?? '' : ''
+  const problem = error ? plainProblem(error, 'Es wurde keine Datei gespeichert.') : null
   const progress = step.kind === 'preparing' || step.kind === 'saving' ? step.progress : ''
   const progressShare = step.kind === 'preparing' ? step.share : null
   // Absent while the check runs; the export stays locked until it reports.
@@ -283,9 +286,9 @@ export function ExportDialog({
         {!prepared && (
           <section className="export-check" aria-label="Prüfung vor dem Export">
             {!report && <p role="status">Dokument wird geprüft …</p>}
-            {report?.assessments.filter(item => item.decision === 'reject').map(item => <p key={item.kind} role="alert" className="export-error">{item.message}</p>)}
-            {report?.assessments.filter(item => item.decision === 'confirm').map(item => (
-              <label key={item.kind} className="export-confirm">
+            {report?.assessments.filter(item => item.decision === 'reject').map(item => <Fragment key={item.kind}><p role="alert" className="export-error">{item.message}</p><MoreAbout>{item.more}</MoreAbout></Fragment>)}
+            {report?.assessments.filter(item => item.decision === 'confirm').map(item => (<Fragment key={item.kind}>
+              <label className="export-confirm">
                 <input type="checkbox" disabled={busy} checked={confirmed.has(item.kind)} onChange={event => setConfirmed(current => {
                   const next = new Set(current)
                   if (event.target.checked) next.add(item.kind)
@@ -294,7 +297,8 @@ export function ExportDialog({
                 })} />
                 <span>{item.message}</span>
               </label>
-            ))}
+              <MoreAbout>{item.more}</MoreAbout>
+            </Fragment>))}
             {!!report?.textIssues.length && <div className="export-text-issues">
               <p><strong>Nicht darstellbare Zeichen</strong></p>
               <ul>
@@ -329,7 +333,8 @@ export function ExportDialog({
               </label>
             </div>}
             {report && redactionLines && <p className="export-redaction-checked"><Icon name="info" size={18} /><span>{[applied.raster, applied.checked, redactionLines.checked].filter(Boolean).join(' ')}</span></p>}
-            {report?.xmpDropped && <p className="password-warning">Zusätzliche Dateiangaben (XMP) lassen sich bei dieser Datei nicht einzeln ändern. Sie entfallen beim Export komplett, auch solche, die nichts mit den gewählten Feldern zu tun haben.</p>}
+            {report?.xmpDropped && <><p className="password-warning">Weitere Angaben zur Datei, etwa Programm oder Stichwörter, fallen beim Export ganz weg, nicht nur die Felder, die du geändert hast.</p>
+              <MoreAbout>Diese Angaben stehen als XMP-Paket in der Datei. Bei dieser Datei lässt es sich nicht feldweise ändern, deshalb entfällt es komplett.</MoreAbout></>}
             {report && <details className="export-detail export-checked">
               <summary>
                 {clean && !redaction && <><Icon name="check" size={18} className="export-checked-ok" />Geprüft: keine Probleme gefunden</>}
@@ -487,11 +492,12 @@ export function ExportDialog({
             </p>
           </section>
         )}
-        {error && (
+        {problem && (<>
           <p role="alert" className="export-error">
-            {error}
+            {problem.text}
           </p>
-        )}
+          <MoreAbout>{problem.more}</MoreAbout>
+        </>)}
         {busy && (
           <div className="export-progress">
             <p role="status" aria-live="polite">{progress}</p>

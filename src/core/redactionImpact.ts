@@ -4,7 +4,7 @@ import { COMMENT_PIN_SIZE, commentLabel, documentComments } from './comments'
 import { foilItems, type Box, type FoilItem, type FoilKind } from './foil'
 import type { Bounds } from './images/geometry'
 import { isComment, type CommentOverlay, type EditorState } from './model'
-import { pageSize, type DocumentPage } from './pages'
+import { knownCut, pageSize, type DocumentPage } from './pages'
 import type { Redaction } from './redactions'
 import type { AppliedCheck } from './pdf/redactionPipeline'
 import { FALLBACK_SENTENCES, type FallbackReason, type PagePlan } from './redaction/removePlan'
@@ -152,8 +152,8 @@ export function redactionCheck(pages: readonly DocumentPage[]): RedactionCheck |
   if (!redacted.length) return null
   return {
     pages: redacted.length,
-    cut: redacted.flatMap(({ page, pageIndex }) => page.cut ? [{ pageIndex, areas: page.cut }] : []),
-    unknown: redacted.flatMap(({ page, pageIndex }) => page.cut === undefined ? [pageIndex] : []),
+    cut: redacted.flatMap(({ page, pageIndex }) => { const cut = knownCut(page.cut); return cut ? [{ pageIndex, areas: cut }] : [] }),
+    unknown: redacted.flatMap(({ page, pageIndex }) => knownCut(page.cut) === undefined ? [pageIndex] : []),
   }
 }
 

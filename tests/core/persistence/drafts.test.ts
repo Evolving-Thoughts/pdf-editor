@@ -9,6 +9,7 @@ import {
   saveDraft,
 } from '../../../src/core/persistence/drafts'
 import { copyEditorState, type EditorState, type Textbox } from '../../../src/core/model'
+import { redactionCheck } from '../../../src/core/redactionImpact'
 
 function sampleOverlays(): Textbox[] {
   return [
@@ -335,4 +336,22 @@ test('secure export mode survives saving even after all rasterized pages were de
  expect((await loadDraft(db,draft.id))?.redactionApplied).toBe(true)
  await saveDraft(db,{...draft,redactionApplied:undefined})
  expect((await loadDraft(db,draft.id))?.redactionApplied).toBeUndefined()
+})
+
+test('an older draft without the cut count loads, and its redacted pages count as „not known“ (T26.14)', async () => {
+  const db = await openDb()
+  const page = (id: string, extra: object) => ({ id, name: id, sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 10, height: 20 }, unit: 1, rotation: 0, ...extra })
+  // Shapes older versions or a damaged record may hold: no count, null, text, a fraction, a count on an unredacted page.
+  const pages = [page('none', { redacted: true }), page('null', { redacted: true, cut: null }), page('text', { redacted: true, cut: '2' }),
+    page('half', { redacted: true, cut: 1.5 }), page('below', { redacted: true, cut: -1 }), page('plain', { cut: 3 }), page('known', { redacted: true, cut: 2 })]
+  await saveDraft(db, { ...sampleDraft('old'), pages: pages as unknown as EditorState['pages'] })
+  const loaded = (await loadDraft(db, 'old'))!
+  expect(loaded.pages!.map(item => item.cut)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, 2])
+  expect(loaded.pages!.every(item => item.id !== 'plain' || !('cut' in item))).toBe(true)
+  expect(redactionCheck(loaded.pages!)).toEqual({ pages: 6, cut: [{ pageIndex: 6, areas: 2 }], unknown: [0, 1, 2, 3, 4] })
+})
+
+test('a cut count that is not a number never reads as „nothing cut“', () => {
+  const page = { id: 'p', name: 'p', sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 10, height: 20 }, unit: 1, rotation: 0, redacted: true }
+  expect(redactionCheck([{ ...page, cut: null as unknown as number }])).toEqual({ pages: 1, cut: [], unknown: [0] })
 })

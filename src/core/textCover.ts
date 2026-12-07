@@ -1,6 +1,7 @@
 // Which text a redaction area covers, glyph by glyph and word by word, and the area that covers every
 // line and word it touches in full. Framework-free (ADR-004); the caller dispatches changed marks as one command.
 import type { Redaction } from './redactions'
+import type { StandardFont } from './textboxes'
 import { createId } from './model'
 import { fragmentRange, HYPHEN, visibleFragments, WORD_GAP, type SearchFragment } from './search'
 
@@ -15,6 +16,8 @@ export interface GlyphBox {
   size?: number
   /** The baseline from the top of the page, where the PDF says it. */
   baseline?: number
+  /** The nearest of the three fonts a new textbox can take, where the PDF says its family. */
+  font?: StandardFont
 }
 
 /** How much of a glyph, or of the text under an area, is covered. */
@@ -196,6 +199,7 @@ export function pageGlyphs(fragments: readonly SearchFragment[], size: PageText[
         const box: GlyphBox = { left: Math.max(0, Math.min(...xs)), top: Math.max(0, Math.min(...ys)), right: Math.min(size.width, Math.max(...xs)), bottom: Math.min(size.height, Math.max(...ys)) }
         if ([box.left, box.top, box.right, box.bottom].every(Number.isFinite) && box.right > box.left && box.bottom > box.top) {
           if (fragment.size) box.size = fragment.size
+          if (fragment.font) box.font = fragment.font
           if (fragment.baseline !== undefined) box.baseline = box.top + (box.bottom - box.top) * fragment.baseline
           drawn.push({ box, char, space, lineBreak })
           space = lineBreak = false

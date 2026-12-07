@@ -54,6 +54,21 @@ export interface PageSource {
   id: string
   bytes: ArrayBuffer
 }
+/** A redacted page's cut count as stored: a whole number, else not known (older or damaged drafts, T26.14). */
+export const knownCut = (value: unknown): number | undefined => Number.isInteger(value) && (value as number) >= 0 ? value as number : undefined
+
+/** Pages read from a stored draft: a cut count that is not a whole number becomes „not known“, never „nothing cut“; only redacted pages keep one. */
+export function migratePages(pages: readonly DocumentPage[]): DocumentPage[] {
+  return pages.map(page => {
+    const cut = page.redacted ? knownCut(page.cut) : undefined
+    if (cut === page.cut && (cut !== undefined || !('cut' in page))) return page
+    const next = { ...page }
+    if (cut === undefined) delete next.cut
+    else next.cut = cut
+    return next
+  })
+}
+
 export function pageSize(page: DocumentPage) {
   const { width, height } = page.box
   return page.rotation % 180

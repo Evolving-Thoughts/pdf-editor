@@ -4,6 +4,7 @@ import type { EditorStore } from './editorStore'
 import type { Command } from './commands'
 import { copyEditorState, createId, type EditorState } from './model'
 import type { DocumentPage } from './pages'
+import type { OpenedPage } from './exportName'
 import { assertFileBudget, DocumentProblem } from './pdf/documentBudget'
 import { previewDocument, snapshotDocument, type DocumentSnapshot } from './pdf/documentOutput'
 import type { PdfHandle } from './pdf/loadPdf'
@@ -27,7 +28,11 @@ export interface ActiveDraft {
   name: string
   createdAt: number
   bytes: ArrayBuffer
+  /** The file's own pages as it was opened; absent when they could not be read. A restored draft compares its pages with them (T26.14). */
+  asOpened?: readonly OpenedPage[]
 }
+
+const openedPages = (pages: readonly DocumentPage[]): OpenedPage[] => pages.map(({ box, unit, rotation }) => ({ box, unit, rotation }))
 
 /** Long work on the document. While any of it runs, the editor is locked. */
 export type Activity = 'opening' | 'loadingDraft' | 'redacting' | 'exporting'
@@ -147,7 +152,7 @@ export class DocumentSession {
         return false
       }
       ports.beforeReplace()
-      this.replace(next, { id: createId(), name: file.name, createdAt: Date.now(), bytes: buffer }, { overlays: [], pages })
+      this.replace(next, { id: createId(), name: file.name, createdAt: Date.now(), bytes: buffer, asOpened: openedPages(pages) }, { overlays: [], pages })
       return true
     } catch (problem) {
       if (task.sameDocument()) throw problem
@@ -186,7 +191,9 @@ export class DocumentSession {
       if (!task.sameDocument()) return 'outdated'
       if (!record) return 'missing'
       const bytes = record.pdfBytes.slice(0)
-      const pages = record.pages ?? await inspectPages(new Uint8Array(bytes), record.name)
+      const inspected = record.pages ? null : await inspectPages(new Uint8Array(bytes), record.name)
+      const pages = record.pages ?? inspected!
+      const asOpened = inspected ?? await inspectPages(new Uint8Array(bytes), record.name).catch(() => undefined)
       const state = { ...record, pages, pageSources: record.pageSources ?? [] }
       const base = pages.length ? await previewDocument({ original: new Uint8Array(bytes), state }) : new Uint8Array(bytes)
       const next = await this.load(record.name, base)
@@ -195,7 +202,7 @@ export class DocumentSession {
         return 'outdated'
       }
       ports.beforeReplace()
-      this.replace(next, { id: record.id, name: record.name, createdAt: record.createdAt, bytes }, state)
+      this.replace(next, { id: record.id, name: record.name, createdAt: record.createdAt, bytes, ...(asOpened ? { asOpened: openedPages(asOpened) } : {}) }, state)
       return 'opened'
     } catch (problem) {
       if (task.sameDocument()) throw problem

@@ -1,4 +1,5 @@
 /** Search geometry is in displayed page points, with a top-left origin. */
+import type { StandardFont } from './textboxes'
 export interface SearchPoint {
   x: number
   y: number
@@ -13,6 +14,8 @@ export interface SearchFragment {
   size?: number
   /** Where the baseline lies, as a share of the quad's height from its top (the font's ascent over ascent and descent). */
   baseline?: number
+  /** The nearest of the three fonts a new textbox can take, where the PDF names a family. */
+  font?: StandardFont
 }
 export interface SearchGroup {
   pageIndex: number

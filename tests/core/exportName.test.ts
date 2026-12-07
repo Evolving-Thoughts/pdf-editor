@@ -142,6 +142,16 @@ describe('exportChange', () => {
     expect(exportChange(opened({ pages: [page(0, { cropped: true })] }), false)).toBe('edited')
     expect(exportChange(opened({ pages: [page(0, { ocr: [{ text: 'a', x: 0, y: 0, dx: 1, dy: 0, height: 1 }] })] }), false)).toBe('edited')
   })
+  test('a restored draft whose only change is turning or removing pages counts as edited (T26.14)', () => {
+    const asOpened = [page(0), page(1)]
+    expect(exportChange(opened(), false, asOpened)).toBe('unchanged')
+    expect(exportChange(opened({ pages: [page(0), page(1, { rotation: 90 })] }), false, asOpened)).toBe('edited')
+    expect(exportChange(opened({ pages: [page(0)] }), false, asOpened)).toBe('edited')
+    expect(exportChange(opened({ pages: [] }), false, asOpened)).toBe('edited')
+  })
+  test('a page that came turned stays unchanged as long as it is not turned again', () => {
+    expect(exportChange(opened({ pages: [page(0, { rotation: 90 })] }), false, [page(0, { rotation: 90 })])).toBe('unchanged')
+  })
   test('pending redactions are not in the export and change nothing by themselves', () => {
     expect(exportChange(opened({ redactions: [{ id: 'r', pageId: 'p0', x: 0, y: 0, width: 1, height: 1, fill: 'black' }] }), false)).toBe('unchanged')
   })

@@ -56,6 +56,11 @@ await openExport()
 assert.equal(await exportButton().isEnabled(), false, 'unconfirmed risk locks the export')
 await dialog().getByRole('checkbox', { name: /Signatur wird dadurch ungültig/ }).check()
 assert.equal(await exportButton().isEnabled(), true)
+// T26.14: what a signature is waits under „Mehr dazu“, folded; opening it does not confirm anything.
+const more = dialog().locator('.export-check .more-about').first()
+assert.equal(await more.getAttribute('open'), null, '„Mehr dazu“ starts folded')
+await more.locator('summary').click()
+assert.match(await more.locator('p').innerText(), /Echtheitssiegel/)
 await dialog().getByRole('button', { name: 'Abbrechen', exact: true }).click()
 
 // An unsupported character is shown with text and font; nothing is replaced unasked.

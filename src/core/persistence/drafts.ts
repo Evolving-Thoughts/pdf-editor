@@ -2,6 +2,7 @@
 // original PDF bytes plus the full overlay state, so closing the tab and
 // reopening restores everything. Multiple drafts live side by side.
 import { isImage, type EditorState, type ImageOverlay, type Overlay } from '../model'
+import { migratePages } from '../pages'
 
 export interface DraftRecord extends EditorState {
   id: string
@@ -168,7 +169,7 @@ export async function loadDraft(db: IDBDatabase, id: string): Promise<DraftRecor
         formValues: stored.formValues,
         redactionApplied: stored.redactionApplied,
         redactions: stored.redactions,
-        pages: stored.pages,
+        pages: stored.pages && migratePages(stored.pages),
         metadata: stored.metadata,
         pageSources: [...sourceRequests].map(([id,request])=>({id,bytes:request.result!})),
         pdfBytes: (bytesRequest.result as ArrayBuffer | undefined) ?? new ArrayBuffer(0),

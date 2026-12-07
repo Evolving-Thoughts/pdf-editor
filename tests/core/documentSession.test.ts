@@ -3,6 +3,7 @@ import { PDFDocument } from 'pdf-lib'
 import { addOverlay } from '../../src/core/commands'
 import { DocumentSession, type DraftPorts, type FilePorts } from '../../src/core/documentSession'
 import { EditorStore } from '../../src/core/editorStore'
+import { exportChange } from '../../src/core/exportName'
 import { movePage } from '../../src/core/pages'
 import type { PdfHandle } from '../../src/core/pdf/loadPdf'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
@@ -210,6 +211,17 @@ test('opening a draft reports a missing one and an outdated one', async () => {
   release(record)
   expect(await old).toBe('outdated')
   expect(session.draft?.name).toBe('a.pdf')
+})
+
+test('a restored draft knows the pages as the file had them, so turning or removing one counts as a change (T26.14)', async () => {
+  const bytes = await pdfBytes(3), pages = await inspectPages(bytes, 'd.pdf')
+  const record: DraftRecord = { id: 'd', name: 'd.pdf', createdAt: 1, updatedAt: 2, overlays: [], pages: [{ ...pages[0], rotation: 90 }, pages[1]], pageSources: [], pdfBytes: bytes.slice().buffer as ArrayBuffer }
+  expect(await session.openDraft('d', { save: async () => undefined, beforeReplace: () => undefined, read: async () => record })).toBe('opened')
+  expect(session.draft?.asOpened?.map(page => page.rotation)).toEqual([0, 0, 0])
+  expect(exportChange(store.state, store.canUndo)).toBe('unchanged')
+  expect(exportChange(store.state, store.canUndo, session.draft?.asOpened)).toBe('edited')
+  await session.openFile(await file('a.pdf'), ports())
+  expect(exportChange(store.state, store.canUndo, session.draft?.asOpened)).toBe('unchanged')
 })
 
 test('a draft stays closed when the current one cannot be saved', async () => {

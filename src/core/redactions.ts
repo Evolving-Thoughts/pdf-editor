@@ -1,7 +1,7 @@
 import type { Command } from './commands'
 import { cloneOverlay, createId, isComment, type EditorState, type Overlay, type StrokePoint } from './model'
 import { commentInRedaction } from './redactionImpact'
-import { pageSize, type DocumentPage, type PageSource } from './pages'
+import { knownCut, pageSize, type DocumentPage, type PageSource } from './pages'
 export interface Redaction { id: string; pageId: string; x: number; y: number; width: number; height: number; fill: 'black' | 'white' }
 export function createRedaction(pageId: string, start: StrokePoint, end: StrokePoint, size: { width: number; height: number }, fill: Redaction['fill']): Redaction | null {
   const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value))
@@ -50,8 +50,8 @@ export function applyRedactionResult(state: EditorState, result: RedactionResult
   const earlier = new Map((state.pages ?? []).map(p => [p.id, p]))
   const cutSoFar = (id: string) => {
     const page = earlier.get(id), measured = cut.get(id)
-    if (measured === undefined || (page?.redacted && page.cut === undefined)) return undefined
-    return (page?.cut ?? 0) + measured
+    if (measured === undefined || (page?.redacted && knownCut(page.cut) === undefined)) return undefined
+    return (knownCut(page?.cut) ?? 0) + measured
   }
   const rebuilt = replacements.map(p => affected.has(p.id) ? { ...p, burned: (earlier.get(p.id)?.burned ?? 0) + (burnedOn.get(p.id) ?? 0) || undefined, cut: cutSoFar(p.id) } : p)
   const before = { applied: state.redactionApplied, pages: structuredClone(state.pages), sources: [...(state.pageSources ?? [])], overlays: state.overlays.map(cloneOverlay), marks: structuredClone(marks) }

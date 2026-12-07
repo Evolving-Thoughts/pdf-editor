@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { EditorStore } from '../core/editorStore'
-import { editCount, foilItems, type FoilField, type FoilItem, type FoilKind } from '../core/foil'
+import { editCount, filterFoil, foilFilters, foilItems, shownFilter, type FoilField, type FoilFilter, type FoilItem, type FoilKind } from '../core/foil'
 import { Icon, type IconName } from './Icon'
 
 const KIND_ICON: Record<FoilKind, IconName> = {
@@ -47,9 +47,13 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
     onOpenChange(next)
   }
 
+  // Narrowed to one kind of edit (T26.14); a category whose last entry went shows everything again.
+  const [chosenFilter, setFilter] = useState<FoilFilter>('all')
+  const options = foilFilters(items, redacted), filter = shownFilter(chosenFilter, options)
+  const listed = filterFoil(items, filter), listedRedacted = filterFoil(redacted, filter)
   // Open changes of „Text ändern“ are their own group: on the foil, but not in the PDF yet.
-  const pending = items.filter(item => item.kind === 'draft'), done = items.filter(item => item.kind !== 'draft')
-  const list = (shown: FoilItem[], removable = true) => (
+  const pending = listed.filter(item => item.kind === 'draft'), done = listed.filter(item => item.kind !== 'draft')
+  const list = (shown: readonly FoilItem[], removable = true) => (
     <ol className="foil-list">
       {shown.map(item => {
         const remove = removable ? removeLabel(item) : null
@@ -99,11 +103,17 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
         <span>Folie abheben<small id="foil-lift-note">Original ansehen, ohne deine Änderungen</small></span>
         <i className="foil-switch" aria-hidden="true" />
       </button>}
+      {options.length > 0 && <div className="foil-filter" role="group" aria-label="Nach Art filtern">
+        {[{ category: 'all' as const, label: 'Alle', count: items.length + redacted.length }, ...options].map(option =>
+          <button key={option.category} type="button" aria-pressed={filter === option.category} onClick={() => setFilter(option.category)}>
+            {option.label}{' '}<span className="foil-filter-count">{option.count}</span>
+          </button>)}
+      </div>}
       {redacted.length > 0
         ? <div className="foil-groups">
-          {items.length > 0 && <><h3 className="foil-group">Im Export</h3>{list(items)}</>}
-          <h3 className="foil-group" data-group="redacted">Geschwärzt · fest in der Seite</h3>
-          {list(redacted, false)}
+          {listed.length > 0 && <><h3 className="foil-group">Im Export</h3>{list(listed)}</>}
+          {listedRedacted.length > 0 && <><h3 className="foil-group" data-group="redacted">Geschwärzt · fest in der Seite</h3>
+          {list(listedRedacted, false)}</>}
         </div>
         : items.length === 0
         ? <div className="foil-empty"><EmptyFoilDrawing /><p>Noch nichts auf der Folie. Was du ausfüllst, unterschreibst oder kommentierst, erscheint hier und wird erst beim Export fest in eine neue PDF geschrieben.</p></div>
@@ -113,7 +123,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
             {list(pending)}
             {done.length > 0 && <><h3 className="foil-group">Im Export</h3>{list(done)}</>}
           </div>
-          : list(items)}
+          : list(listed)}
     </aside>
   )
 }

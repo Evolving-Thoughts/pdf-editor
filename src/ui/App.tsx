@@ -42,13 +42,14 @@ import { EditorStore } from '../core/editorStore'
 import { DocumentSession } from '../core/documentSession'
 import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type StrokePoint, type Textbox } from '../core/model'
 import { documentComments } from '../core/comments'
-import { DEFAULT_TEXT_STYLE, pastedTextbox, type TextSizeSource, type TextStyle } from '../core/textboxes'
+import { DEFAULT_TEXT_STYLE, newTextStyle, pastedTextbox, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel, TypedFoilPanel } from './FoilPanel'
 import { editHeights, foilItems, foilSummary, openDraftsNote, type FoilItem } from '../core/foil'
 import { FoilLift, isLifted } from '../core/foilLift'
 import { composePages } from '../core/pdf/pageOperations'
 import { isSecure } from '../core/pdf/documentOutput'
 import { exportChange } from '../core/exportName'
+import { plainProblem } from '../core/plainProblem'
 import { foilPanelOpen, initialFoilPanel, PHONE_WIDTH, saveFoilPanel, type FoilPanelChoice } from './foilPanelPreference'
 
 const phoneQuery = () => window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`)
@@ -219,11 +220,11 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // The next textbox takes over the settings last chosen in this document.
   const [textStyle, setTextStyle] = useState<TextStyle>(DEFAULT_TEXT_STYLE)
-  // Its size follows the text around it until a size is chosen by hand (T25.5).
-  const [textSizeSource, setTextSizeSource] = useState<TextSizeSource>('surrounding')
-  const takeTextStyle = useCallback((style: TextStyle, sizeChosen: boolean) => {
+  // Its size (T25.5) and font (T26.14) follow the text around it until chosen by hand.
+  const [textSource, setTextSource] = useState<TextSource>(SURROUNDING)
+  const takeTextStyle = useCallback((style: TextStyle, chosen: { size: boolean; font: boolean }) => {
     setTextStyle(style)
-    if (sizeChosen) setTextSizeSource('chosen')
+    if (chosen.size || chosen.font) setTextSource(source => ({ size: chosen.size ? 'chosen' : source.size, font: chosen.font ? 'chosen' : source.font }))
   }, [])
   // Text ändern opened by its key starts on the page's first paragraph (T25.5).
   const [sourceByKey, setSourceByKey] = useState(false)
@@ -364,7 +365,7 @@ export default function App() {
     setSelectedId(null)
     setTool('select')
     setTextStyle(DEFAULT_TEXT_STYLE)
-    setTextSizeSource('surrounding')
+    setTextSource(SURROUNDING)
     textboxClipboard.current = null
     setRedactionFill('black')
     setPendingPageChange(null)
@@ -715,7 +716,7 @@ export default function App() {
   const placingTool = !pageManagerOpen && !sourceTextOpen && !tableOpen && !lifted && (isPlaceableTool(tool) || (tool === 'stamp' && !!stamp) || (tool === 'signature' && !!readySignature))
   const placeHint = placingTool ? barItem(commandForTool(tool)!).place : undefined
   /** Enter with a tool that sets something: the object lands in the middle of what is visible of the page, selected and focused. */
-  const placeByKey = useCallback((target: HTMLElement | null) => {
+  const placeByKey = useCallback(async (target: HTMLElement | null) => {
     const pages = store.state.pages
     const own = target?.closest<HTMLElement>('.pages .page[data-page-index]')
     const index = own ? Number(own.dataset.pageIndex) : visiblePageIndex()
@@ -734,7 +735,11 @@ export default function App() {
       focus = `[data-image-id="${id}"]`
     } else {
       const pins = store.state.overlays.filter(isComment).filter(comment => comment.pageId === page.id)
-      const placed = placeAt(tool, page.id, center, size, { textStyle, symbol, shapeStyle, markerStyle, redactionFill, pins })
+      // Like a click (T26.14): a new textbox takes the size and font of the text around the spot it lands on.
+      const glyphs = tool === 'text' ? await loadText(index).then(text => text.glyphs, () => []) : []
+      if (store.state.pages?.[index]?.id !== page.id) return
+      const style = newTextStyle(textStyle, textSource, surroundingStyle(glyphs, { x: center.x, y: size.height - center.y }))
+      const placed = placeAt(tool, page.id, center, size, { textStyle: style, symbol, shapeStyle, markerStyle, redactionFill, pins })
       if (placed?.kind === 'redaction') {
         store.dispatch(replaceRedactions(store.state, [...(store.state.redactions ?? []), placed.mark]))
         id = placed.mark.id
@@ -753,7 +758,7 @@ export default function App() {
       const selector = focus
       requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }))
     }
-  }, [markerStyle, pageElement, placeReadySignature, placeStamp, redactionFill, scrollerBox, shapeStyle, store, symbol, textStyle, tool, visiblePageIndex, zoom])
+  }, [loadText, markerStyle, pageElement, placeReadySignature, placeStamp, redactionFill, scrollerBox, shapeStyle, store, symbol, textSource, textStyle, tool, visiblePageIndex, zoom])
 
   const keyHint = useLockHint()
   const { show: showKeyHint } = keyHint
@@ -800,7 +805,7 @@ export default function App() {
         void onManualSave()
         if (editing instanceof HTMLElement) requestAnimationFrame(() => { if (editing.isConnected) editing.focus() })
       } else if (action.type === 'help') setShortcutsOpen(true)
-      else if (action.type === 'place') placeByKey(target)
+      else if (action.type === 'place') void placeByKey(target)
       else {
         const reason = commandLock(action.command)
         if (reason) explainLockedKey(action.command, reason)
@@ -1208,7 +1213,7 @@ export default function App() {
       // The old pages stay on screen, pale, until the rebuilt ones are ready; state and view change in one step.
       await session.applyWithView(applyRedactionResult(store.state,result,cutByPage),task.sameState)
       setSelectedId(result.newText[0]?.id??null);setTool(result.newText.length?'text':'select')
-    } catch(problem) {if(session.draft===draft)setError(problem instanceof Error?problem.message:'Die Schwärzung konnte nicht angewendet werden. Der Stand bleibt unverändert.')}
+    } catch(problem) {if(session.draft===draft)setError(problem instanceof Error?plainProblem(problem.message,'Es wurde nichts geschwärzt.').text:'Die Schwärzung konnte nicht angewendet werden. Der Stand bleibt unverändert.')}
     finally {task.finish()}
   }
 
@@ -1320,7 +1325,7 @@ export default function App() {
       {saveLine.problem && <button type="button" className="save-retry" onClick={() => void onManualSave()}>Erneut versuchen</button>}
     </p>
     <details className="save-details">
-      <summary><span className="save-details-label">Details</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
+      <summary data-tip="Wo deine Entwürfe liegen"><span className="save-details-label">Details</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
       <p>Entwürfe liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.</p>
     </details>
   </>
@@ -1493,7 +1498,7 @@ export default function App() {
               readySignature={tool === 'signature' ? readySignature : null}
               restingGhost={restingGhost?.index === index ? restingGhost.point : undefined}
               textStyle={textStyle}
-              textSizeSource={textSizeSource}
+              textSource={textSource}
               onTextStyle={takeTextStyle}
               commentNumbers={commentNumbers}
               notes={notes}
@@ -1541,7 +1546,7 @@ export default function App() {
         event.preventDefault()
         if (foilOpen && window.innerWidth <= PHONE_WIDTH) toggleFoil(false)
       }} />}
-      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} change={exportChange(store.state, store.canUndo)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={store.undoLabel === APPLY_REDACTION ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
+      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={store.undoLabel === APPLY_REDACTION ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}

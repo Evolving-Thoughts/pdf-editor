@@ -176,8 +176,8 @@ interface TextboxViewProps {
   tool: Tool
   store: EditorStore
   onSelect: Dispatch<SetStateAction<string | null>>
-  /** Called with the box's settings after the user changes them: the next textbox takes them over; `sizeChosen` when the size was changed. */
-  onStyle?: (style: TextStyle, sizeChosen: boolean) => void
+  /** Called with the box's settings after the user changes them: the next textbox takes them over; `chosen`: whether size or font were changed. */
+  onStyle?: (style: TextStyle, chosen: { size: boolean; font: boolean }) => void
   /** The page's glyphs (page units, origin top-left) while selected: the handles keep off them. */
   text?: readonly GlyphBox[] | null
 }
@@ -231,7 +231,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
   const changeStyle = (before: Partial<Textbox>, after: Partial<Textbox>) => {
     store.dispatch(updateOverlay(box.id, before, after))
     const style = textStyleOf({ ...box, ...after })
-    if (style) onStyle?.(style, 'fontSize' in after)
+    if (style) onStyle?.(style, { size: 'fontSize' in after, font: 'font' in after })
   }
 
   const displayText = focused ? draft : box.text

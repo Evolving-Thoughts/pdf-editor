@@ -44,6 +44,16 @@ try {
   assert.equal(await page(2).getAttribute('data-foil'), null, 'A page without edits has no foil sheet')
   assert.equal(await p.locator('.pages .foil-grip').count(), 2, 'Only pages with edits carry the grip')
 
+  // T26.14: a filter by kind narrows the list; the counter keeps counting everything.
+  const filter = panel.getByRole('group', { name: 'Nach Art filtern' })
+  assert.deepEqual(await filter.getByRole('button').evaluateAll(buttons => buttons.map(b => b.textContent)), ['Alle 2', 'Text 1', 'Kommentar 1'])
+  assert.equal(await filter.getByRole('button', { name: 'Alle 2' }).getAttribute('aria-pressed'), 'true', 'Everything shows at first')
+  await filter.getByRole('button', { name: 'Kommentar 1' }).click()
+  assert.deepEqual(await panel.locator('.foil-title').allInnerTexts(), ['Kommentar „Kaution prüfen“'], 'Only comments while filtered')
+  assert.equal(await panel.locator('.foil-head .foil-count').innerText(), '2', 'The counter still counts every edit')
+  await filter.getByRole('button', { name: 'Alle 2' }).click()
+  assert.equal(await panel.locator('.foil-title').count(), 2, '„Alle“ shows everything again')
+
   // The jump selects the textbox and brings it into view.
   await p.locator('.pages').evaluate(el => { el.scrollTop = el.scrollHeight })
   await panel.locator('.foil-jump').first().click()

@@ -25,8 +25,11 @@ const toolPressed = (page, name) => topBar(page).getByRole('button', { name, exa
 const near = (actual, expected, tolerance, message) => assert.ok(Math.abs(actual - expected) <= tolerance, `${message}: ${actual} vs ${expected}`)
 
 try {
-  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica)
-  doc.addPage([595, 842]).drawText('Seite zum Ausfüllen per Tastatur.', { x: 50, y: 760, size: 12, font })
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), serif = await doc.embedFont(StandardFonts.TimesRoman)
+  const blank = doc.addPage([595, 842])
+  blank.drawText('Seite zum Ausfüllen per Tastatur.', { x: 50, y: 760, size: 12, font })
+  // T26.14: a column of 10-pt serif labels down the left: wherever the middle of the visible page is, text is beside it.
+  for (let y = 80; y <= 720; y += 16) blank.drawText(`Position ${(y - 64) / 16}: Angaben zur Wohnung`, { x: 50, y, size: 10, font: serif })
   await p.goto(process.env.SMOKE_URL ?? 'http://localhost:5199')
   await p.evaluate(key => localStorage.removeItem(key), SINGLE_KEYS_STORAGE)
   await pdfInput(p).setInputFiles({ name: 'tastatur-setzen.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) })
@@ -105,6 +108,11 @@ try {
   const middle = await visibleMiddle(), box = await p.locator('.textbox').boundingBox()
   near(box.x, middle.x, 40, 'the textbox starts at the visible middle (x)')
   near(box.y, middle.y, 40, 'the textbox starts at the visible middle (y)')
+  // T26.14: like a click, Enter takes the size and font of the text beside the spot.
+  const typed = await p.locator('.textbox textarea').evaluate(el => ({ family: getComputedStyle(el).fontFamily, size: parseFloat(getComputedStyle(el).fontSize) }))
+  const scale = (await p.locator('.pages .page').first().boundingBox()).width / 595
+  assert.match(typed.family, /Times/, `Enter takes the serif font around it (${typed.family})`)
+  near(typed.size, 10 * scale, .6, 'Enter takes the 10-pt size around it')
   await p.keyboard.press('Escape'); await p.keyboard.press('Escape')
   assert.equal(await p.locator('.textbox').count(), 1)
   assert.equal(await p.locator('.textbox textarea').inputValue(), 'Hallo Tastatur')
