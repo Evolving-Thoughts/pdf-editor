@@ -106,6 +106,11 @@ async function textboxesInOwnFont(page) {
   await page.evaluate(() => document.fonts.ready)
   await frameDrawn(page)
 }
+// Exact sub-pixel layout of the first textbox, so a one-pixel glyph difference can be traced to its source.
+const boxLayout = (page) => page.locator('.textbox textarea').first().evaluate((el) => {
+  const box = el.getBoundingClientRect(), sheet = document.querySelector('.page').getBoundingClientRect(), css = getComputedStyle(el)
+  return { x: box.x - sheet.x, y: box.y - sheet.y, width: box.width, height: box.height, font: css.font, letterSpacing: css.letterSpacing, paddingLeft: css.paddingLeft, transform: getComputedStyle(el.closest('.textbox')).transform }
+})
 async function runCase(page, test) {
   const pdf = await PDFDocument.create()
   const sheet = pdf.addPage([600, 800]),
@@ -167,6 +172,7 @@ async function runCase(page, test) {
   for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight')
   for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp')
   const editor = await glyphBounds(page, await capture(page, test.name + '-editor-after.png', test.zoom))
+  const editorLayout = await boxLayout(page)
   assert.ok(Math.abs(editor.left - before.left - 10 * test.zoom) <= 1, `nudge right: ${JSON.stringify({ before, editor })}`)
   assert.ok(Math.abs(editor.top - before.top + 5 * test.zoom) <= 1, `nudge up: ${JSON.stringify({ before, editor })}`)
   await page.getByRole('button', { name: 'Rückgängig', exact: true }).click()
@@ -270,7 +276,7 @@ async function runCase(page, test) {
   assert.deepEqual(
     await glyphBounds(page, await capture(page, test.name + '-restored.png', test.zoom)),
     editor,
-    'restored draft must keep the nudged position',
+    `restored draft must keep the nudged position: ${JSON.stringify({ editorLayout, restoredLayout: await boxLayout(page) })}`,
   )
 }
 const failures = []
