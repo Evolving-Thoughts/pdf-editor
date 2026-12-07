@@ -7,7 +7,7 @@ import { directSelection } from '../core/sourceText/directSelection'
 import { touchReach } from '../core/touchTargets'
 import type { DirectSelection } from '../core/sourceText/directSelection'
 import { Icon } from './Icon'
-import { besideText, type Rect } from '../core/pageMargin'
+import { besideText, type Rect, type StateColumn } from '../core/pageMargin'
 import { textWidth } from './labelSize'
 
 /** Screen pixels a paragraph target on touch should be high at least. */
@@ -37,8 +37,8 @@ interface Props {
   lockTagsInMargin?: boolean
   /** Blocks whose state already stands beside them: no hint on hover over it. */
   tagless?: ReadonlySet<string>
-  /** Left edge of that column in pixels from the page's left edge: the labels on hover stand there instead of over the text. */
-  column?: number
+  /** That column, in pixels from the page's left edge: the labels on hover stand there instead of over the text. */
+  column?: Extract<StateColumn, { kind: 'column' }>
   /** Opened by its key: the first paragraph of the page takes the focus once it is there (`onFocused` says so). */
   focusFirst?: boolean
   onFocused?: () => void
@@ -73,7 +73,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
    * the paragraph's first line when the paper has room there (or not at all: the lock and a click explain it), a hint on
    * hover beside the lines near the paragraph's first line (T26.8), or none when no paper is free close by (the title says it). */
   const tagPlace = (line: Rect, text: string, lock: boolean): { style: CSSProperties; place: string } | null => {
-    if (column !== undefined) return { style: { left: column, top: percent(line.top, 'y') }, place: 'margin' }
+    if (column) return { style: { ...(column.side === 'right' ? { left: column.left } : { right: size.width * scale - column.left - column.width }), top: percent(line.top, 'y') }, place: 'margin' }
     if (!lock) {
       const px = (box: Rect): Rect => ({ left: box.left * scale, top: box.top * scale, right: box.right * scale, bottom: box.bottom * scale })
       const spot = besideText(px(line), { width: Math.ceil(textWidth(text, 12)) + 18, height: 22 }, words.map(px), { width: size.width * scale, height: size.height * scale }, HINT_REACH)
@@ -154,7 +154,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     if (value) onSelect(value)
     else onReject('Diese Auswahl überschreitet unabhängig positionierte oder nicht unterstützte Textbereiche. Bitte eine einzelne unterstützte Stelle markieren.')
   }
-  return <div ref={layer} className="source-selection-layer" data-analysis-state={fresh ? 'ready' : 'stale'} data-column={column !== undefined || undefined} onPointerDown={event => { downAt.current = pagePoint(event) }} onPointerUp={event => { lastUp.current = pagePoint(event); finish() }}>
+  return <div ref={layer} className="source-selection-layer" data-analysis-state={fresh ? 'ready' : 'stale'} data-column={column?.side} onPointerDown={event => { downAt.current = pagePoint(event) }} onPointerUp={event => { lastUp.current = pagePoint(event); finish() }}>
     <svg className="source-support-mask" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true">
       <defs><mask id={mask}><rect width={size.width} height={size.height} fill="black" />
         {fragments.map((f, i) => <polygon key={i} points={f.quad.map(p => `${p.x},${p.y}`).join(' ')} fill="white" />)}

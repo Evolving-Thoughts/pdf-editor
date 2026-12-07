@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { MARGIN_GAP, centeredGutter } from '../../src/core/pageMargin'
-import { NOTE_COLUMN_MIN, STRIP_GAP, STRIP_ROW, STRIP_ROW_TOUCH, noteLine, notePlace, pageShift, sourceShift, stripHeight } from '../../src/core/notePlace'
+import { MARGIN_GAP, centeredGutter, stateColumn } from '../../src/core/pageMargin'
+import { NOTE_COLUMN_MIN, STRIP_GAP, STRIP_ROW, STRIP_ROW_TOUCH, noteLine, notePlace, pageShift, stripHeight } from '../../src/core/notePlace'
 
 const a4 = { width: 595, height: 842 }
 
@@ -82,13 +82,12 @@ describe('opening the panel moves the page no further than it must', () => {
     expect(pageShift(1230 - 120, 595, 120, 240)).toBe(0)
   })
 
-  test('„Text ändern“ moves its page like the document, but keeps a centred page that has the column for its states (T26.13)', () => {
-    // 768 with the panel: 558 px, the page has 1.5 px to give, so it opens where the document showed it.
-    expect(sourceShift(558, 523, 216)).toBe(pageShift(558, 523, 216))
-    expect(sourceShift(558, 523, 216)).toBe(1.5)
-    // 1280 with the panel: centred, the page has a 110 px column for the lock labels; that is worth more than standing still.
-    expect(sourceShift(855, 595, 216)).toBe(0)
-    expect(sourceShift(1071, 595, 0)).toBe(0)
+  test('„Text ändern“ keeps its page where the document has it; at 1280 with the panel its states go left of the page (T26.13b)', () => {
+    // 1280 with the panel: the page moved 108 px right to keep its place, 22 px are left on its right, 238 on its left.
+    const shift = pageShift(855, 595, 216), centred = centeredGutter(855, 595)
+    expect(stateColumn(595, centred - shift, centred + shift)).toEqual({ kind: 'column', side: 'left', left: -MARGIN_GAP - 200, width: 200 })
+    // 1440 with the panel: the page stays centred and the states keep their column on the right.
+    expect(stateColumn(595, centeredGutter(990, 595), centeredGutter(990, 595))).toEqual({ kind: 'column', side: 'right', left: 595 + MARGIN_GAP, width: 177 })
   })
 
   test('with the panel closed nothing moves', () => {

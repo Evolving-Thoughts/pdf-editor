@@ -3,7 +3,7 @@
 // else only as a mark at the page edge. Checked against the boxes of the page's text at 1440, 1280 and 768 with the panel and
 // on a phone. The rail shows where on a page the edits lie, its notes stand under the thumbnail, not on it.
 // T26.7: at 1280 with the panel the page keeps its place and the notes go to the strip under it (note-strip-smoke); the
-// states of „Text ändern“ keep their column there.
+// states of „Text ändern“ keep their column there, left of the page, which stands where the document has it (T26.13b).
 // T26.8: the label of a pending area that ends inside a word („Schneidet ein Wort an“), the note on hover at a pin without the
 // column, the hints on hover in „Text ändern“ and the search docked under the pages touch no text either.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/margin-notes-smoke.mjs
@@ -61,7 +61,7 @@ async function underSearch(page) {
 
 const cases = [
   { name: '1440+panel', width: 1440, height: 900, panel: true, column: true },
-  { name: '1280+panel', width: 1280, height: 900, panel: true, column: false, states: true },
+  { name: '1280+panel', width: 1280, height: 900, panel: true, column: false, states: 'left' },
   { name: '768+panel', width: 768, height: 1000, panel: true, column: false },
   { name: '390', width: 390, height: 844, phone: true, column: false },
 ]
@@ -216,6 +216,13 @@ try {
       await page.mouse.move(1, 1)
     }
     if (view.column || view.states) assert.equal(await page.locator('.source-flag[data-tone="lock"][data-place="margin"]:visible').count(), 3, `${view.name}: each lock explains itself in the column`)
+    if (view.states === 'left') {
+      const side = await page.evaluate(() => {
+        const sheet = document.querySelector('.source-page-stage canvas').getBoundingClientRect(), view = document.querySelector('.source-scroller').getBoundingClientRect()
+        return [...document.querySelectorAll('.source-flag[data-tone="lock"][data-place="margin"]')].map(el => { const r = el.getBoundingClientRect(); return { left: r.left - view.left, right: r.right, page: sheet.left } })
+      })
+      assert.ok(side.every(flag => flag.right <= flag.page - 8 && flag.left >= 0), `${view.name}: the lock labels stand left of the page, whole in the view (${JSON.stringify(side)})`)
+    }
     await openInline(page, 'Vermietet')
     await setInlineText(page, 'Vermietet wird die Wohnung im zweiten Obergeschoss rechts, bestehend aus drei Zimmern, Küche, Bad und Balkon.')
     await page.waitForTimeout(300)

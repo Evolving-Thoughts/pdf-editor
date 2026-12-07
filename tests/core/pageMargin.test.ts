@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { besideText, centeredGutter, freeSpot, MARGIN_GAP, pageMargin, placeChips, stackMargin, type Chip, type Rect } from '../../src/core/pageMargin'
+import { besideText, centeredGutter, freeSpot, MARGIN_GAP, pageMargin, placeChips, stackMargin, stateColumn, type Chip, type Rect } from '../../src/core/pageMargin'
 
 const rect = (left: number, top: number, right: number, bottom: number): Rect => ({ left, top, right, bottom })
 const overlaps = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
@@ -25,6 +25,23 @@ describe('the column beside the page', () => {
     expect(pageMargin(458, 18)).toEqual({ kind: 'none' })
     expect(pageMargin(369, 11)).toEqual({ kind: 'none' })
     expect(pageMargin(595, 100)).toEqual({ kind: 'none' })
+  })
+})
+
+describe('the column of the states in „Text ändern“ (T26.13b)', () => {
+  test('right of the page wherever it fits there, as the notes', () => {
+    expect(stateColumn(595, 198, 198)).toEqual({ kind: 'column', side: 'right', left: 595 + MARGIN_GAP, width: 178 })
+    expect(stateColumn(595, 118, 400)).toEqual({ kind: 'column', side: 'right', left: 595 + MARGIN_GAP, width: 98 })
+  })
+
+  test('left of the page where the page moved right and left its room there; it ends a gap before the page', () => {
+    expect(stateColumn(595, 22, 238, 280)).toEqual({ kind: 'column', side: 'left', left: -MARGIN_GAP - 218, width: 218 })
+    expect(stateColumn(595, 22, 238)).toEqual({ kind: 'column', side: 'left', left: -MARGIN_GAP - 200, width: 200 })
+  })
+
+  test('none where neither side has room to read', () => {
+    expect(stateColumn(523, 18, 21)).toEqual({ kind: 'none' })
+    expect(stateColumn(369, 11, 11)).toEqual({ kind: 'none' })
   })
 })
 

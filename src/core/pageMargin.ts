@@ -27,6 +27,20 @@ export function pageMargin(page: number, gutter: number, max = MARGIN_MAX, min =
   return width >= min ? { kind: 'column', left: page + MARGIN_GAP, width } : { kind: 'none' }
 }
 
+/** The column of the states in „Text ändern“: right of the page, or left of it (`left` is then negative). */
+export type StateColumn =
+  | { kind: 'column'; side: 'right' | 'left'; left: number; width: number }
+  | { kind: 'none' }
+
+/** „Text ändern“ (T26.13b): its page stands where the document's does, also where the open panel moved it right; the states
+ * then take the room that move left on the page's left. `right`, `left`: the free width on either side of the page. */
+export function stateColumn(page: number, right: number, left: number, max = MARGIN_MAX): StateColumn {
+  const beside = pageMargin(page, right, max)
+  if (beside.kind === 'column') return { ...beside, side: 'right' }
+  const width = Math.floor(Math.min(max, left - MARGIN_GAP - MARGIN_EDGE))
+  return width >= MARGIN_MIN ? { kind: 'column', side: 'left', left: -MARGIN_GAP - width, width } : { kind: 'none' }
+}
+
 /** An entry in the column: where it wants its top (beside what it is about) and how high it is. */
 export interface MarginEntry { id: string; want: number; height: number }
 

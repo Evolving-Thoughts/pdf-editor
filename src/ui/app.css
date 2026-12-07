@@ -120,7 +120,9 @@
   .bar-recent-word { position: absolute; left: 0; right: 0; bottom: 3px; margin: 0; line-height: 14px; text-align: center; }
   /* Under the icon it stands on the button: on a pressed one in the button's text colour. */
   .bar-recent-slot:has([aria-pressed="true"]) .bar-recent-word { color: var(--shell); }
-  .toolbar .bar-recent-slot > .bar-recent, .toolbar .bar-recent-slot :is(.symbol-picker, .stamp-picker) > .bar-task { align-items: flex-start; padding-top: 5px; }
+  /* The button fills the place (its icon alone made it 40 px): the caption, centred on the place, then lies on it whole (T26.13b). */
+  .toolbar .bar-recent-slot > :not(.bar-recent-word) { flex: 1 0 auto; }
+  .toolbar .bar-recent-slot > .bar-recent, .toolbar .bar-recent-slot :is(.symbol-picker, .stamp-picker) > .bar-task { width: 100%; align-items: flex-start; padding-top: 5px; }
 }
 @media (max-width: 1799px) and (prefers-color-scheme: dark) { .bar-recent-slot:has([aria-pressed="true"]) .bar-recent-word { color: var(--ink); } }
 @media (max-width: 640px) { .bar-recent-word { display: none; } }
@@ -2065,6 +2067,7 @@ body:has(.minibar[data-docked]) .app-footer .export-button { visibility: hidden;
 .source-tag-locked[data-place="right"] { transform:translate(8px, -2px); }
 /* T25.3: with a column beside the page the labels stand there, at the paragraph's first line, never over the text. */
 .source-selection-layer[data-column] { overflow:visible; clip-path:inset(0 -100vw 0 0); }
+.source-selection-layer[data-column="left"] { clip-path:inset(0 0 0 -100vw); }
 .source-tag[data-place="margin"] { transform:translateY(-2px); }
 /* T26.8: without the column the hint stands beside the lines near the paragraph, not over the line above it. */
 .source-tag[data-place="beside"] { transform:none; }

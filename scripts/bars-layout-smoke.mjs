@@ -92,6 +92,31 @@ const SOURCE_STEADY = 1
  * T26.9: the page keeps its place on screen when „Text ändern“ opens (scrolled to the start and some way down), when its head
  * grows by „Mehr dazu“, and when it ends. Returns the moves in px.
  */
+/** T26.13b: the caption „Zuletzt“ under the icon of the last tool lies whole on its button, pressed or not, and pressing moves nothing. */
+async function recentCaptionFits(page, where) {
+  const read = () => page.evaluate(() => {
+    const slot = document.querySelector('header .bar-recent-slot'), word = slot.querySelector('.bar-recent-word')
+    const button = slot.querySelector(':scope > .bar-recent, :scope > * > .bar-task').getBoundingClientRect()
+    const range = document.createRange()
+    range.selectNodeContents(word)
+    const text = range.getBoundingClientRect()
+    return { scroll: word.scrollWidth, client: word.clientWidth, inside: text.left >= button.left + 1 && text.right <= button.right - 1,
+      text: [Math.round(text.left * 10) / 10, Math.round(text.right * 10) / 10], button: [button.left, button.right], tasks: document.querySelector('header .bar-tasks').getBoundingClientRect().right }
+  })
+  await chooseTool(page, 'Rechteck')
+  await page.waitForTimeout(150)
+  const pressed = await read()
+  await returnToSelection(page)
+  await page.waitForTimeout(150)
+  const idle = await read()
+  for (const [state, caption] of [['pressed', pressed], ['not pressed', idle]]) {
+    assert.ok(caption.scroll <= caption.client && caption.inside, `${where}: „Zuletzt“ fits its button, ${state} (${JSON.stringify(caption)})`)
+  }
+  assert.ok(Math.abs(pressed.button[0] - idle.button[0]) <= 0.5 && Math.abs(pressed.button[1] - idle.button[1]) <= 0.5 && Math.abs(pressed.tasks - idle.tasks) <= 0.5,
+    `${where}: pressing the last tool moves nothing (${JSON.stringify({ pressed, idle })})`)
+  return { pressed: pressed.text, idle: idle.text }
+}
+
 async function sourceSteady(page, where, touch = false) {
   const action = touch ? 'tap' : 'click'
   const docTop = () => page.locator('.pages .page canvas').first().evaluate(el => el.getBoundingClientRect().top)
@@ -190,8 +215,9 @@ try {
   assert.ok(at1440.Stift.beside && at1440.Rechteck.beside, `1440: Stift and Rechteck both beside the page (${JSON.stringify(at1440)})`)
   assert.ok(at1440.redaction.height <= 64, `1440: the redaction bar is one row (${at1440.redaction.height} px)`)
   const source1440 = await sourceSteady(desk, '1440')
+  const caption1440 = await recentCaptionFits(desk, '1440')
   await desk.close()
-  console.log(`PASS 1440: both bars beside the page, reading point steady for Stift, Rechteck, Schwärzen ${JSON.stringify(at1440)}, Text ändern ${JSON.stringify(source1440)}`)
+  console.log(`PASS 1440: both bars beside the page, reading point steady for Stift, Rechteck, Schwärzen ${JSON.stringify(at1440)}, Text ändern ${JSON.stringify(source1440)}, „Zuletzt“ whole ${JSON.stringify(caption1440)}`)
 
   // 1280 without the panel: the column beside the page, steady as well.
   const narrowDesk = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -255,7 +281,9 @@ try {
   const at1280p = await readingPointSteady(page, '1280 with the panel')
   // T26.7: the open panel no longer moves the page, so both bars find room left of it and dock nowhere.
   assert.ok(at1280p.Stift.beside && at1280p.Rechteck.beside, `1280 with the panel: both bars beside the page (${JSON.stringify(at1280p)})`)
-  console.log(`PASS 1280 with the panel: reading point steady ${JSON.stringify(at1280p)}`)
+  // T26.13b: „Text ändern“ keeps the page where the moved document has it; its lock labels go to the room left of the page.
+  const source1280p = await sourceSteady(page, '1280 with the panel')
+  console.log(`PASS 1280 with the panel: reading point steady ${JSON.stringify(at1280p)}, Text ändern ${JSON.stringify(source1280p)}`)
   console.log('PASS 1280: long file name shortened in the middle; the bars stand beside the page with the panel open')
 
   await page.locator('.pages').evaluate(el => { el.scrollTop = 0 })

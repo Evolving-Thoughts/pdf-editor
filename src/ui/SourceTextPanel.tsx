@@ -45,7 +45,7 @@ import type { TextRange } from './InlineSourceEditor'
 import { pdfDocuments } from './sourcePdfCache'
 import type { PdfDocuments } from './sourcePdfCache'
 import { Icon } from './Icon'
-import { pageMargin, placeChips, type Chip, type PageMargin, type Rect } from '../core/pageMargin'
+import { placeChips, stateColumn, type Chip, type Rect, type StateColumn } from '../core/pageMargin'
 import type { ConfirmQuestion } from './ConfirmDialog'
 import { ParagraphFlag, PreviewBar, PushPreview, RefuseCard, SubstitutePopover, WaysPopover } from './SourceWays'
 import type { WayOffer } from './SourceWays'
@@ -775,15 +775,16 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
   const entryTop = useRef(initialTop)
   /** Another page was chosen: it is shown from its start, like a page chosen in the document. */
   const pageTurned = useRef(false)
-  // The free width right of the page: there the states stand instead of on the text (T25.3).
-  const [gutter, setGutter] = useState(0)
+  // The free width beside the page: there the states stand instead of on the text (T25.3), on the left where the page moved right (T26.13b).
+  const [gutter, setGutter] = useState({ left: 0, right: 0 })
   const stageShown = !!source && !!page
   useLayoutEffect(() => {
     const view = scroller.current
     if (!view || !stageShown) return
     const measure = () => {
       const stage = view.querySelector<HTMLElement>(':scope > .source-page-stage')
-      setGutter(stage ? view.clientWidth - stage.offsetLeft - stage.offsetWidth : 0)
+      const next = stage ? { left: stage.offsetLeft, right: view.clientWidth - stage.offsetLeft - stage.offsetWidth } : { left: 0, right: 0 }
+      setGutter(last => last.left === next.left && last.right === next.right ? last : next)
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -892,7 +893,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
   }
   /** States at paragraphs (T25.3): in the column right of the page when there is one, else on free paper near the paragraph,
    * else only a mark at the page edge beside it – never on a glyph. The open paragraph's room comes first. */
-  function stateChips(stage: Stage, margin: PageMargin): ReactNode {
+  function stateChips(stage: Stage, margin: StateColumn): ReactNode {
     const screen = (box: Box): Rect => { const r = stageBox(stage, box); return { left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height } }
     const wide = (text: string, extra = 0) => text.length * 6.6 + 24 + extra
     const firstLine = (m: EditModel, v: InlineView | null): Box => ({ ...m.slots[0], right: Math.max(m.slots[0].right, v?.lines[0]?.extent ?? 0) })
@@ -915,7 +916,8 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     // In the column a long state takes a second line instead of being cut off.
     if (margin.kind === 'column') for (const chip of chips) if (chip.width > margin.width) chip.height = CHIP_HEIGHT_TWO
     const places = placeChips(chips, (current?.rects ?? []).map(screen), { width: stage.width, height: stage.height }, margin)
-    const edge = stage.width + 4
+    const right = margin.kind === 'column' && margin.side === 'right'
+    const edge = right ? stage.width + 4 : -4
     const marks: ReactNode[] = []
     const flags = chips.map(chip => {
       const place = places.get(chip.id)!
@@ -924,16 +926,16 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
         const middle = place.top + Math.min(chip.height, CHIP_HEIGHT) / 2, near = Math.max(chip.block.top + 2, Math.min(chip.block.bottom - 2, middle))
         marks.push(<g key={chip.id} data-tone={chip.tone ?? (chip.checked ? 'checked' : chip.room !== undefined ? 'room' : undefined)}>
           <line className="source-mark-bar" x1={edge} x2={edge} y1={chip.block.top} y2={chip.block.bottom} />
-          <path className="source-mark-lead" d={`M${edge} ${near}L${margin.left - 2} ${middle}`} />
+          <path className="source-mark-lead" d={`M${edge} ${near}L${right ? margin.left - 2 : margin.left + margin.width + 2} ${middle}`} />
         </g>)
-        return flag({ left: margin.left, top: place.top, maxWidth: margin.width })
+        return flag({ ...(right ? { left: margin.left } : { right: stage.width - margin.left - margin.width }), top: place.top, maxWidth: margin.width })
       }
       if (place.kind === 'paper') return flag({ left: place.box.left, top: place.box.top, maxWidth: place.box.right - place.box.left })
       if (place.kind === 'mark') marks.push(<g key={chip.id} data-tone={chip.tone}><line className="source-mark-bar" x1={(place.box.left + place.box.right) / 2} x2={(place.box.left + place.box.right) / 2} y1={place.box.top} y2={place.box.bottom} /></g>)
       return flag({})
     })
     return <>
-      {marks.length > 0 && <svg className="source-marks" aria-hidden="true" width={margin.kind === 'column' ? margin.left : stage.width} height={stage.height}>{marks}</svg>}
+      {marks.length > 0 && <svg className="source-marks" aria-hidden="true" width={right ? margin.left : stage.width} height={stage.height}>{marks}</svg>}
       {flags}
     </>
   }
@@ -1018,9 +1020,9 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
       </div>}
       {refusal && page && <RefuseCard text={refusal.text} why={refusal.why} onTextbox={textboxInstead} />}
       {source && page && <PdfPreview docs={docs} stages={stages} view={pageId} prefetch={neighbours} bytes={source} pageNumber={page.sourceIndex + 1} scale={zoom} onError={onPreviewError} onShown={onShown} label="PDF-Seite mit bearbeitbaren Absätzen">
-        {stage => { const margin = pageMargin(stage.width, gutter, CHIP_COLUMN_MAX); return current && !refusal && <>
+        {stage => { const margin = stateColumn(stage.width, gutter.right, gutter.left, CHIP_COLUMN_MAX); return current && !refusal && <>
           {areas.length > 0 && <div className="source-edit-ghosts" aria-hidden="true">{areas.map(area => <span key={area.id} className="source-edit-ghost" data-kind={area.kind} style={stageBox(stage, area.box)} />)}</div>}
-          <SourceTextSelection runs={current.runs} size={stage.size} fragments={stage.fragments} selection={selection} onSelect={select} onReject={setAnalysisError} blocks={blockIds} fresh={!stale} editing={model?.id} drafted={new Set(passive.map(m => m.id))} locked={lockTags} tagless={flagged ? new Set([flagged.id]) : undefined} lockTagsInMargin={margin.kind === 'column'} column={margin.kind === 'column' ? margin.left : undefined} onBlock={openBlock} focusFirst={focusPending} onFocused={focused} />
+          <SourceTextSelection runs={current.runs} size={stage.size} fragments={stage.fragments} selection={selection} onSelect={select} onReject={setAnalysisError} blocks={blockIds} fresh={!stale} editing={model?.id} drafted={new Set(passive.map(m => m.id))} locked={lockTags} tagless={flagged ? new Set([flagged.id]) : undefined} lockTagsInMargin={margin.kind === 'column'} column={margin.kind === 'column' ? margin : undefined} onBlock={openBlock} focusFirst={focusPending} onFocused={focused} />
           {shownLock && <RefuseCard text={shownLock.lock.text} why={shownLock.lock.why} style={placeBeside(stage, shownLock.box, 400)} onTextbox={textboxInstead} onClose={closeLock}
             move={shownLock.move ? { label: shownLock.move, onClick: () => moveAside(shownLock.id) } : undefined}
             show={shownLock.show && shownLock.first ? { label: shownLock.show, onClick: () => showEdit(shownLock.first!) } : undefined} />}
