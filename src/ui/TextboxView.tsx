@@ -1,6 +1,6 @@
 import './fonts.css'
 import { fontSupportsItalic } from '../core/fonts'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 import { nudgeOverlay, updateOverlay, removeOverlay } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
@@ -9,6 +9,7 @@ import { arrowTurn, moveTextbox, pointerAngle } from '../core/overlayGesture'
 import { rotateTextbox, textStyleOf, type TextStyle } from '../core/textboxes'
 import type { GlyphBox } from '../core/textCover'
 import { handlePlaces, type HandleSide } from '../core/touchTargets'
+import { pageInk } from './pageInk'
 import { FloatingBar } from './FloatingBar'
 import { Icon } from './Icon'
 import { RotationIcon } from './ImageView'
@@ -63,11 +64,20 @@ function measureText(text: string, css: FontCss, px: number): { width: number; l
 interface FontSizePickerProps {
   value: number
   onCommit: (size: number) => void
+  /** Opened while typing in the box (with text in it): the caret goes back there once the picker closes (T26.10). */
+  typing?: () => boolean
+  resume?: () => void
 }
 
 /** Button that opens a small popover: free input on top, preset list below. */
-function FontSizePicker({ value, onCommit }: FontSizePickerProps) {
+function FontSizePicker({ value, onCommit, typing, resume }: FontSizePickerProps) {
   const [open, setOpen] = useState(false)
+  const resumeAfter = useRef(false)
+  const shut = useCallback(() => {
+    setOpen(false)
+    if (resumeAfter.current) requestAnimationFrame(() => resume?.())
+    resumeAfter.current = false
+  }, [resume])
   const [draft, setDraft] = useState(String(value))
   const wrapRef = useRef<HTMLSpanElement>(null)
   const cancelled = useRef(false)
@@ -79,9 +89,9 @@ function FontSizePicker({ value, onCommit }: FontSizePickerProps) {
         if (size !== null && size !== value) onCommit(size)
       }
       cancelled.current = false
-      setOpen(false)
+      shut()
     },
-    [draft, value, onCommit],
+    [draft, value, onCommit, shut],
   )
 
   // Commit-and-close when clicking anywhere outside the picker.
@@ -95,7 +105,7 @@ function FontSizePicker({ value, onCommit }: FontSizePickerProps) {
   }, [open, close])
 
   const pickPreset = (size: number) => {
-    setOpen(false)
+    shut()
     if (size !== value) onCommit(size)
   }
 
@@ -108,6 +118,7 @@ function FontSizePicker({ value, onCommit }: FontSizePickerProps) {
         onClick={() => {
           if (open) close(true)
           else {
+            resumeAfter.current = typing?.() ?? false
             setDraft(String(value))
             setOpen(true)
           }
@@ -169,8 +180,8 @@ interface TextboxViewProps {
   text?: readonly GlyphBox[] | null
 }
 
-type HandleSides = { grip: HandleSide; rotate: HandleSide }
-const BESIDE: HandleSides = { grip: 'beside', rotate: 'beside' }
+type HandleSides = { grip: HandleSide; rotate: HandleSide; besideTop: number }
+const BESIDE: HandleSides = { grip: 'beside', rotate: 'beside', besideTop: 0 }
 /** Visible handle and its gap to the box, in screen pixels (app.css .textbox-grip). */
 const HANDLE = { size: 22, gap: 6 }
 
@@ -185,6 +196,8 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
   const baselineLineRef = useRef<HTMLSpanElement>(null)
   const baselineMarkerRef = useRef<HTMLSpanElement>(null)
   const anchorRef = useRef<HTMLDivElement>(null)
+  /** Where the box turns and where its baseline lies, relative to its top left corner (set with its layout). */
+  const frameRef = useRef({ x: 0, y: 0 })
   const barRef = useRef<HTMLDivElement>(null)
   const placement: Placement = { x: box.x, y: box.y, rotation: box.rotation ?? 0 }
   // The foil panel names the box with what is being typed, before it is committed as one command.
@@ -266,6 +279,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
     const chrome = getComputedStyle(el)
     const insetX = parseFloat(chrome.paddingLeft) + parseFloat(chrome.borderLeftWidth)
     const insetY = parseFloat(chrome.paddingTop) + parseFloat(chrome.borderTopWidth)
+    frameRef.current = { x: insetX, y: baseline + insetY }
     if (anchorRef.current) {
       anchorRef.current.style.left = `${position.x * zoom - insetX}px`
       anchorRef.current.style.top = `${(pageSize.height - position.y) * zoom - baseline - insetY}px`
@@ -304,14 +318,20 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
   const rotation = position.rotation
   const glyphs = useMemo(() => text?.map(g => ({ left: g.left * zoom, top: g.top * zoom, right: g.right * zoom, bottom: g.bottom * zoom })) ?? null, [text, zoom])
   const [sides, setSides] = useState<HandleSides>(BESIDE)
+  const ink = useRef<{ zoom: number; at: ReturnType<typeof pageInk> } | null>(null)
   // After every layout (the box grows while typing); while dragged the handles stay where the finger holds them.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- every render on purpose; setSides only stores a changed side
   useLayoutEffect(() => {
     if (drag.shown) return
     const el = anchorRef.current
-    const next = !selected || !glyphs || rotation !== 0 || !el ? BESIDE
-      : handlePlaces({ left: el.offsetLeft, top: el.offsetTop, right: el.offsetLeft + el.offsetWidth, bottom: el.offsetTop + el.offsetHeight }, glyphs, HANDLE)
-    setSides(current => (current.grip === next.grip && current.rotate === next.rotate ? current : next))
+    let next = BESIDE
+    if (selected && glyphs && el) {
+      const origin = { x: el.offsetLeft + frameRef.current.x, y: el.offsetTop + frameRef.current.y }
+      if (!ink.current || ink.current.zoom !== zoom) ink.current = { zoom, at: pageInk(el.closest('.page')?.querySelector('canvas') ?? null) }
+      next = handlePlaces({ left: el.offsetLeft, top: el.offsetTop, right: el.offsetLeft + el.offsetWidth, bottom: el.offsetTop + el.offsetHeight }, glyphs, HANDLE,
+        { baseline: origin.y, rotation, origin, ink: ink.current.at })
+    }
+    setSides(current => (current.grip === next.grip && current.rotate === next.rotate && current.besideTop === next.besideTop ? current : next))
   })
   const turnBy = (degrees: number) => {
     const next = rotateTextbox((box.rotation ?? 0) + degrees)
@@ -346,7 +366,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
         />
       </span>
       {selected && (
-        <FloatingBar anchor={anchorRef} barRef={barRef} className="minibar" label="Texteinstellungen">
+        <FloatingBar anchor={anchorRef} barRef={barRef} className="minibar" label="Texteinstellungen" dock keepsFocus>
           {!isSymbol && (
             <select
               aria-label="Schriftart"
@@ -403,6 +423,8 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
           )}
           <FontSizePicker
             value={box.fontSize}
+            typing={() => document.activeElement === textareaRef.current && draft !== ''}
+            resume={() => textareaRef.current?.focus({ preventScroll: true })}
             onCommit={(size) => {
               if (size !== box.fontSize) changeStyle({ fontSize: box.fontSize }, { fontSize: size })
             }}
@@ -480,7 +502,9 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
           <button
             type="button"
             className="textbox-grip"
+            data-bar-clear
             data-side={sides.grip}
+            style={{ '--beside-top': `${sides.besideTop}px` } as CSSProperties}
             aria-label="Textfeld verschieben"
             title="Ziehen zum Verschieben · Pfeiltasten: 1 pt, Shift: 10 pt"
             onPointerDown={(event) => beginGesture(event, false)}
@@ -491,8 +515,10 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
           <button
             type="button"
             className="textbox-rotate"
+            data-bar-clear
             aria-label="Textfeld drehen"
             data-side={sides.rotate}
+            style={{ '--beside-top': `${sides.besideTop}px` } as CSSProperties}
             title={`Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1° · jetzt ${Math.round(rotation)}°`}
             onPointerDown={(event) => beginGesture(event, true)}
             {...drag.pointer}

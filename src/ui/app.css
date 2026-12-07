@@ -1023,8 +1023,8 @@
 .textbox-rotate:focus-visible { outline: 2px solid var(--accent); }
 /* T25.4: beside the box, below or above its corner, wherever no text lies (handlePlaces); on touch an invisible 44 px target
    that grows away from the box, like the pins. */
-.textbox-grip[data-side="beside"] { left: -28px; top: 0; }
-.textbox-rotate[data-side="beside"] { right: -28px; top: 0; }
+.textbox-grip[data-side="beside"] { left: -28px; top: var(--beside-top, 0px); }
+.textbox-rotate[data-side="beside"] { right: -28px; top: var(--beside-top, 0px); }
 .textbox-grip:is([data-side="below"], [data-side="above"]) { left: -11px; }
 .textbox-rotate:is([data-side="below"], [data-side="above"]) { right: -11px; }
 .textbox :is(.textbox-grip, .textbox-rotate)[data-side="below"] { top: calc(100% + 4px); }
@@ -1153,6 +1153,22 @@
   .minibar { flex-wrap: wrap; max-width: calc(100vw - 16px); box-sizing: border-box; gap: 4px; padding: 4px; }
   .minibar.minibar :is(select, input, button), .font-size-popover.font-size-popover :is(input, button) { min-height: 44px; min-width: 44px; }
 }
+/* T26.10 phones: one row as a sheet over the tab bar, exactly where the save line is (49 px), so it covers no line of the page;
+   with the keyboard open it sits on the keyboard. The font is a short choice (the system picker), the bin ends the row. */
+.minibar[data-docked] {
+  position: fixed; left: env(safe-area-inset-left); right: env(safe-area-inset-right); top: auto;
+  bottom: max(calc(var(--tabbar-h, 68px) + env(safe-area-inset-bottom)), var(--keyboard-inset, 0px));
+  flex-wrap: nowrap; max-width: none; height: 49px; box-sizing: border-box; gap: 4px; padding: 2px 8px;
+  border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: var(--shadow-sheet);
+  animation: text-sheet-in var(--dur) var(--ease);
+}
+.minibar[data-docked] > * { flex: none; }
+.minibar[data-docked] > select { flex: 1 1 auto; min-width: 72px; max-width: 168px; text-overflow: ellipsis; }
+.minibar[data-docked] .font-size-popover { top: auto; bottom: calc(100% + 6px); }
+.minibar[data-docked] > button[aria-label="Textfeld löschen"] { margin-left: auto; }
+@keyframes text-sheet-in { from { translate: 0 12px; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .minibar[data-docked] { animation-name: foil-panel-in; } }
+body:has(.minibar[data-docked]) .app-footer .export-button { visibility: hidden; }
 
 .font-size-picker {
   position: relative;
@@ -1945,7 +1961,7 @@
 .source-run-hit.source-fragment { border:1px dashed var(--on-page-warn); }
 /* Touch (T25.4): an invisible target around each line, towards 44 px but only halfway to the next line (touchReach);
    the reach is a share of the line's height (100% is the box inside the 1 px border). */
-@media (pointer: coarse), (max-width: 640px) { .source-run-hit::before { content:''; position:absolute; left:0; right:0; top:calc(-1px - (100% + 2px) * var(--reach-up, 0)); bottom:calc(-1px - (100% + 2px) * var(--reach-down, 0)); } }
+@media (pointer: coarse), (max-width: 640px) { .source-run-hit::before { content:''; position:absolute; left:calc(-1px - (100% + 2px) * var(--reach-left, 0)); right:calc(-1px - (100% + 2px) * var(--reach-right, 0)); top:calc(-1px - (100% + 2px) * var(--reach-up, 0)); bottom:calc(-1px - (100% + 2px) * var(--reach-down, 0)); } }
 .source-run-hit:hover,.source-run-hit:focus-visible { outline:2px solid var(--on-page-acc); outline-offset:2px; background:var(--on-page-tint); }
 .source-run-hit span { color:transparent; user-select:text; line-height:1.25; }
 .source-run-hit span::selection { background:var(--on-page-select); color:transparent; }

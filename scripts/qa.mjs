@@ -99,6 +99,7 @@ try {
     'comment-pin-focus-smoke',
     'comment-pins-smoke',
     'touch-targets-smoke',
+    'phone-textbar-smoke',
     'bars-layout-smoke',
     'signature-smoke',
     'images-smoke',

@@ -100,8 +100,8 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
   })
   const words: Rect[] = [...boxes.map(b => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height })),
     ...fragments.map(f => ({ left: Math.min(...f.quad.map(p => p.x)), top: Math.min(...f.quad.map(p => p.y)), right: Math.max(...f.quad.map(p => p.x)), bottom: Math.max(...f.quad.map(p => p.y)) }))]
-  // On touch a line's target grows towards 44 px, halfway to its neighbours at most (T25.4).
-  const reaches = touchReach(boxes.map(b => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height })), TOUCH_TARGET / scale, { top: 0, bottom: size.height })
+  // On touch a line's target grows towards 44 px into free paper, never onto a neighbour (T25.4, T26.10).
+  const reaches = touchReach(boxes.map(b => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height })), TOUCH_TARGET / scale, { top: 0, bottom: size.height, left: 0, right: size.width }, boxes.map(b => b.run.selection?.groupId))
   const reach = new Map(boxes.map((b, i) => [b.run.id, reaches[i]]))
   const unknown = fragments.filter(fragment => !fragment.quad.every(p => boxes.some(b => p.x >= b.x - 1 && p.x <= b.x + b.width + 1 && p.y >= b.y - 1 && p.y <= b.y + b.height + 1)))
   // One outline per proved paragraph/source block; its member runs carry the
@@ -197,7 +197,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
   }
   function reachStyle(b: typeof boxes[number]): CSSProperties {
     const r = reach.get(b.run.id)
-    return r ? { '--reach-up': r.up / b.height, '--reach-down': r.down / b.height } as CSSProperties : {}
+    return r ? { '--reach-up': r.up / b.height, '--reach-down': r.down / b.height, '--reach-left': r.left / b.width, '--reach-right': r.right / b.width } as CSSProperties : {}
   }
   function hit(b: typeof boxes[number], primary: boolean) {
     const run = b.run, active = selection?.runId === run.id

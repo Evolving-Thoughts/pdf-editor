@@ -157,6 +157,10 @@ check('Esc im Picker verwirft', (await sizeButton.textContent()).includes('200')
 await fontSizeButton(page.locator('.minibar')).click() // reopen
 await sizeInput.fill('13.5')
 await sizeInput.press('Enter')
+// T26.10: opened while typing, the picker gives the caret back to the box; Escape leaves the text, the arrows then move the box.
+await page.waitForFunction(() => document.activeElement?.matches('.textbox textarea'))
+check('Cursor nach dem Größen-Picker zurück im Textfeld', true)
+await page.keyboard.press('Escape')
 
 // 12. Arrow-key nudge: 1pt left, Shift+Up 10pt up
 const before = await box.boundingBox()
