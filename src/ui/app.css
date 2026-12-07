@@ -81,9 +81,7 @@
 .bar-file .file-name-shown { display: flex; min-width: 0; }
 .bar-file .file-name-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
 .bar-file :is(.file-name-word, .file-name-ext) { flex: none; white-space: pre; }
-.bar-file .file-name-measure { position: absolute; top: 0; left: 0; display: flex; width: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; white-space: pre; }
-.bar-file .file-name-measure > * { flex: none; }
-.bar-file .file-name-min { width: 10ch; }
+.bar-file .file-name-probe { position: absolute; top: 0; left: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; white-space: pre; }
 /* At least about 16 characters of the file name stay readable; longer names end in „…“ with the full name as title. */
 @media (min-width: 641px) { .toolbar .bar-file { min-width: 172px; } }
 /* The last tool from „Mehr“ has a fixed place (T22.2): it never shifts the tasks. From 1800 px it shows its name, below as its icon. */
@@ -115,8 +113,10 @@
   .toolbar { --bar-rest: 1162px; }
 }
 .bar-recent-slot > *, .bar-recent-slot :is(.symbol-picker, .stamp-picker) > .bar-task { min-width: 0; max-width: 100%; }
-/* „Text ändern“ when nothing on the shown page can be changed: a small lock beside the name; the reason is in the tooltip and the description. */
-.bar-limit { display: inline-grid; place-items: center; margin-left: -2px; opacity: .8; }
+/* „Text ändern“ when nothing on the shown page can be changed: a small lock on the corner of its icon, so the button keeps its width
+   and the file name its room (T26.11); the reason is in the tooltip and the description. */
+.toolbar .bar-task[data-limit] { position: relative; }
+.bar-limit { position: absolute; top: 4px; left: 22px; display: grid; place-items: center; padding: 1px; border-radius: 50%; background: inherit; }
 .bar-recent-slot .bar-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bar-chevron { color: var(--on2); flex-shrink: 0; }
 [aria-expanded="true"] > .bar-chevron { color: inherit; }
@@ -765,7 +765,7 @@
   }
   .toolbar .bar-tasks .bar-task .bar-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   .toolbar .bar-tasks .bar-task { position: relative; }
-  .bar-tasks .bar-limit { position: absolute; top: 2px; left: calc(50% + 12px); margin: 0; }
+  .bar-tasks .bar-limit { top: 2px; left: calc(50% + 12px); }
   @media (max-width: 374px) {
     /* „Text ändern“, the longest name, gets a little more room than „Notiz“ and „Mehr“. */
     .bar-tasks { padding-inline: 0; grid-template-columns: 1fr 1fr .9fr 1.2fr .9fr; }

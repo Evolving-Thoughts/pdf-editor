@@ -59,7 +59,17 @@ describe('checkExportName: the name', () => {
   })
   test('replaces characters file systems refuse and control characters', () => {
     expect(exportFileName('a\\b/c:d*e?f"g<h>i|j', suggestion)).toBe('a-b-c-d-e-f-g-h-i-j.pdf')
-    expect(exportFileName('Zeile\neins\tzwei\u0000\u007f', suggestion)).toBe('Zeile-eins-zwei--.pdf')
+    expect(exportFileName('Zeile\neins\tzwei\u0000\u007f', suggestion)).toBe('Zeile-eins-zwei.pdf')
+  })
+  test('no doubled dashes and no dash beside a space, also at the ends (T26.11)', () => {
+    expect(exportFileName('Mietvertrag: Weber/Hoffmann <final>?', suggestion)).toBe('Mietvertrag Weber-Hoffmann final.pdf')
+    expect(exportFileName('Mietvertrag- Weber-Hoffmann -final--.pdf', suggestion)).toBe('Mietvertrag Weber-Hoffmann final.pdf')
+    expect(exportFileName('Akte - - Kopie', suggestion)).toBe('Akte Kopie.pdf')
+    expect(exportFileName('-Akte-', suggestion)).toBe('Akte.pdf')
+    expect(exportFileName('Weber-Hoffmann', suggestion)).toBe('Weber-Hoffmann.pdf')
+  })
+  test('a suggestion from such an original is tidy as well', () => {
+    expect(suggestExportName('Mietvertrag- Weber-Hoffmann -final--.pdf', 'edited')).toBe('Mietvertrag Weber-Hoffmann final-bearbeitet.pdf')
   })
   test('a name made only of refused characters falls back to the suggestion', () => {
     expect(exportFileName('/', suggestion)).toBe(suggestion)
@@ -77,13 +87,19 @@ describe('checkExportName: the name', () => {
 describe('checkExportName', () => {
   const suggestion = 'Mietvertrag-bearbeitet.pdf'
   test('a clean name needs no word: spaces at the ends and the added extension are expected', () => {
-    expect(checkExportName('  Akte  ', suggestion)).toEqual({ name: 'Akte.pdf', replaced: [], controls: false, suggested: null, shortened: false })
+    expect(checkExportName('  Akte  ', suggestion)).toEqual({ name: 'Akte.pdf', replaced: [], controls: false, tidied: false, suggested: null, shortened: false })
   })
   test('names each refused character once, in the order typed', () => {
     const checked = checkExportName('Mietvertrag: Weber/Hoffmann <final>?', suggestion)
-    expect(checked.name).toBe('Mietvertrag- Weber-Hoffmann -final--.pdf')
+    expect(checked.name).toBe('Mietvertrag Weber-Hoffmann final.pdf')
     expect(checked.replaced).toEqual([':', '/', '<', '>', '?'])
     expect(checked.controls).toBe(false)
+  })
+  test('dashes typed doubled or beside a space are said as tidied', () => {
+    expect(checkExportName('Akte -- Kopie-', suggestion)).toMatchObject({ name: 'Akte Kopie.pdf', replaced: [], tidied: true })
+    expect(checkExportName('Weber-Hoffmann', suggestion)).toMatchObject({ tidied: false })
+    // Trailing dots and spaces are expected and not said, as before.
+    expect(checkExportName('Akte...', suggestion)).toMatchObject({ tidied: false })
   })
   test('control characters are said as one kind, not as invisible characters', () => {
     const checked = checkExportName('Zeile\neins\t:', suggestion)
@@ -102,7 +118,7 @@ describe('checkExportName', () => {
   })
   test('checking the checked name again finds nothing to say', () => {
     const once = checkExportName('Vertrag: final ', suggestion)
-    expect(checkExportName(once.name, suggestion)).toEqual({ name: once.name, replaced: [], controls: false, suggested: null, shortened: false })
+    expect(checkExportName(once.name, suggestion)).toEqual({ name: once.name, replaced: [], controls: false, tidied: false, suggested: null, shortened: false })
   })
 })
 

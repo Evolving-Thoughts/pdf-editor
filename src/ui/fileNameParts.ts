@@ -22,13 +22,35 @@ export function fileNameParts(name: string): { head: string; word: string; exten
   return { head: stem.slice(0, start), word: stem.slice(start), extension }
 }
 
-/** How the name fits its room: whole, the start shortened before the last word, or only the start shortened before the extension. */
-export type NameFit = 'whole' | 'word' | 'start'
+/**
+ * How the name fits its room, from most to least room (T26.11): whole; a readable start, „…“ and the last word
+ * („Mietvertrag… endgültig.pdf“); the start given up for the last words („…Wohnung Garten.pdf“); the same without
+ * „.pdf“, which stays in the tooltip (`bare`); only the start (`start`), never „…“ right before „.pdf“.
+ */
+export type NameFit = 'whole' | 'word' | 'end' | 'bare' | 'start'
+/** What the file button shows: `head + word + extension`. */
+export interface ShownName { fit: NameFit; head: string; word: string; extension: string }
+/** Characters of the start that stay readable beside the last word (T24.7). */
+const MIN_HEAD = 10
 
-/** `room` and the natural widths in pixels; `minHead` is the least of the start that stays readable beside the last word. */
-export function nameFit(room: number, sizes: { stem: number; word: number; extension: number; minHead: number }): NameFit {
-  if (sizes.stem + sizes.extension <= room) return 'whole'
-  return sizes.word > 0 && sizes.minHead + sizes.word + sizes.extension <= room ? 'word' : 'start'
+/** The name for `room` pixels, measured with `width` (in the font it is shown in). */
+export function shortenName(name: string, room: number, width: (text: string) => number): ShownName {
+  const { head, word, extension } = fileNameParts(name), stem = head + word
+  if (width(name) <= room) return { fit: 'whole', head: stem, word: '', extension }
+  if (word) {
+    // „Mietvertrag … unterschrieben“: a space the name had before the last word stays after „…“.
+    const space = /\s$/.test(head) ? ' ' : '', rest = width(space + word + extension)
+    if (width(head.slice(0, MIN_HEAD).trimEnd() + '…') + rest <= room)
+      return { fit: 'word', head: shortenStart(head, room - rest, width) + space, word, extension }
+    // The last words, as many whole ones as fit: from the longest suffix that starts a word down to the last word.
+    const tails: string[] = []
+    for (let index = 1; index < head.length; index++) if (BREAK.test(stem[index - 1]) && !BREAK.test(stem[index])) tails.push(stem.slice(index))
+    for (const [fit, ending] of [['end', extension], ['bare', '']] as const) {
+      const tail = [...tails, word].find(text => width('…' + text + ending) <= room)
+      if (tail) return { fit, head: '…', word: tail, extension: ending }
+    }
+  }
+  return { fit: 'start', head: shortenStart(stem, room, width), word: '', extension: '' }
 }
 
 /**

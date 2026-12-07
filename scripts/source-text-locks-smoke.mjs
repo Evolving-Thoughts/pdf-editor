@@ -55,8 +55,26 @@ try {
   await page.waitForFunction(() => document.querySelector('.toolbar [data-command="sourceText"]')?.getAttribute('aria-description')?.startsWith('Auf Seite 2'))
   assert.match(await textButton().getAttribute('aria-description'), /^Auf Seite 2 liegt auf dem einzigen Absatz eine Ergänzung/)
   assert.match(await textButton().getAttribute('title'), /Auf Seite 2/)
-  await sourcePageButton(page, 1).click()
-  await page.waitForFunction(() => !document.querySelector('.toolbar [data-command="sourceText"]')?.hasAttribute('data-limit'))
+  // T26.11: the lock sits on the icon, so neither the button nor the file name beside it changes width.
+  const barWidths = () => page.evaluate(() => {
+    const width = selector => Math.round(document.querySelector(selector).getBoundingClientRect().width * 10) / 10
+    return { text: width('.toolbar [data-command="sourceText"]'), file: width('.toolbar .bar-file') }
+  })
+  const lockShown = () => page.waitForFunction(() => document.querySelector('.toolbar [data-command="sourceText"]')?.hasAttribute('data-limit'))
+  const lockGone = () => page.waitForFunction(() => !document.querySelector('.toolbar [data-command="sourceText"]')?.hasAttribute('data-limit'))
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await sourcePageButton(page, 2).click()
+    await lockShown()
+    await page.waitForTimeout(100)
+    const locked = await barWidths()
+    await sourcePageButton(page, 1).click()
+    await lockGone()
+    await page.waitForTimeout(100)
+    const free = await barWidths()
+    assert.ok(Math.abs(locked.text - free.text) <= 0.5 && Math.abs(locked.file - free.file) <= 0.5, `${width}: the lock widens nothing (${JSON.stringify({ locked, free })})`)
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
 
   // Text ändern: the commented paragraph is locked and says why; the other one opens and is checked into the PDF.
   await chooseTool(page, 'Text ändern')

@@ -207,21 +207,23 @@ try {
   const file = page.locator('header .bar-file')
   assert.equal(await file.getAttribute('title'), LONG)
   assert.match(await file.evaluate(el => el.textContent), new RegExp(`${LONG.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · 2 Seiten$`))
-  // T24.7: at least ten characters of the start and „.pdf“, never a piece of the last word.
-  // T25.6: the start is cut by measure, so „…“ ends right where the next part begins (no gap before „.pdf“).
+  // T26.11: a readable start and the last word, or the last words (the start given up); „.pdf“ only when there is room,
+  // never „…“ right before „.pdf“. T25.6: the start is cut by measure, so „…“ ends right where the next part begins.
   const fileShown = () => page.locator('header .file-name').evaluate(el => {
     const head = el.querySelector('.file-name-head'), range = document.createRange()
     range.selectNodeContents(head)
-    const text = range.getBoundingClientRect(), next = head.nextElementSibling.getBoundingClientRect()
+    const text = range.getBoundingClientRect(), next = head.nextElementSibling?.getBoundingClientRect()
     return {
-      fit: el.dataset.fit, head: head.textContent, gap: Math.round((next.left - text.right) * 10) / 10, width: el.closest('.bar-file').getBoundingClientRect().width,
-      word: el.querySelector('.file-name-word')?.textContent ?? null, ext: el.querySelector('.file-name-ext').textContent,
+      fit: el.dataset.fit, head: head.textContent, gap: next ? Math.round((next.left - text.right) * 10) / 10 : 0, width: el.closest('.bar-file').getBoundingClientRect().width,
+      word: el.querySelector('.file-name-word')?.textContent ?? null, ext: el.querySelector('.file-name-ext')?.textContent ?? null,
+      shown: el.querySelector('.file-name-shown').textContent,
     }
   })
   const shown = await fileShown()
-  assert.ok(/…s?$/.test(shown.head) && shown.head.replace(/…s?$/, '').trim().length >= 10 && shown.ext === '.pdf' && Math.abs(shown.gap) <= 1,
-    `a readable start, „…“ right before „.pdf“ at 1280 px (${JSON.stringify(shown)})`)
-  assert.ok(shown.word === null || shown.word === 'endgültig', `the last word is whole or not shown (${JSON.stringify(shown)})`)
+  assert.ok(!/…\.pdf$/.test(shown.shown) && Math.abs(shown.gap) <= 1, `1280: never „….pdf“, no gap after „…“ (${JSON.stringify(shown)})`)
+  assert.ok(shown.fit === 'word' ? shown.head.replace(/…\s?$/, '').trim().length >= 10 && shown.word === 'endgültig' && shown.ext === '.pdf'
+    : (shown.fit === 'end' || shown.fit === 'bare') && shown.head === '…' && / endgültig$|^endgültig$/.test(shown.word) && LONG.includes(shown.word),
+  `1280: a readable start with the last word, or the last words whole (${JSON.stringify(shown)})`)
 
   // T25.6: „Mehr“ shows its word; the keys are named in the tooltips; the empty place of the last tool takes no room,
   // and filling it moves neither the tasks nor the file name.

@@ -2,7 +2,8 @@ import { Fragment, useEffect, useReducer, useRef, useState } from 'react'
 import { COMPRESSION_PRESETS, type CompressionPreset } from '../core/pdf/compressPdf'
 import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
 import { exportStep, START, working, type PreparedExport } from '../core/exportFlow'
-import { checkExportName, MAX_NAME_LENGTH, suggestExportName, type CheckedName, type ExportChange } from '../core/exportName'
+import { checkExportName, suggestExportName, type ExportChange } from '../core/exportName'
+import { nameNotice, type NameCheck } from './exportNameNotice'
 import { Icon } from './Icon'
 import { appliedCheckLines, redactionCheckLines, type RedactionCheck } from '../core/redactionImpact'
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport, type TextIssue } from '../core/pdf/preflight'
@@ -17,20 +18,6 @@ const NAME_NOTE: Record<ExportChange, string> = {
   redacted: 'Der Name zeigt, dass diese Fassung geschwärzt ist.',
   edited: 'Der Name unterscheidet die Fassung vom Original.',
   unchanged: 'Ohne Bearbeitungen behält die Datei den Namen des Originals.',
-}
-/** What became of the typed name, in whole sentences; empty when nothing worth saying changed. */
-function nameNotice(checked: CheckedName | null): string {
-  if (!checked) return ''
-  if (checked.suggested === 'empty') return 'Das Feld war leer, deshalb steht wieder der Vorschlag darin.'
-  if (checked.suggested === 'unusable') return 'Vom Namen blieb nichts Brauchbares übrig, deshalb steht wieder der Vorschlag darin.'
-  const quoted = checked.replaced.map(character => `„${character}“`)
-  const listed = quoted.length > 1 ? `${quoted.slice(0, -1).join(', ')} und ${quoted[quoted.length - 1]}` : quoted[0]
-  return [
-    quoted.length === 1 ? `${listed} ist in Dateinamen nicht erlaubt und wurde durch „-“ ersetzt.`
-      : quoted.length ? `${listed} sind in Dateinamen nicht erlaubt und wurden durch „-“ ersetzt.` : '',
-    checked.controls ? 'Zeilenumbrüche und Tabulatoren wurden durch „-“ ersetzt.' : '',
-    checked.shortened ? `Der Name war zu lang und wurde auf ${MAX_NAME_LENGTH} Zeichen gekürzt.` : '',
-  ].filter(Boolean).join(' ')
 }
 /** Phones keep the keyboard closed until a field is chosen; with a keyboard the dialog starts at its first field. */
 const TOUCH_LAYOUT = '(pointer: coarse), (max-width: 640px)'
@@ -96,15 +83,15 @@ export function ExportDialog({
   // Plain text: the suggestion cannot change while the modal dialog is open.
   const suggestion = suggestExportName(originalName, change)
   const [nameInput, setNameInput] = useState(suggestion)
-  // What the last clean-up changed, said under the field until the name is typed again.
-  const [nameChecked, setNameChecked] = useState<CheckedName | null>(null)
+  // What the last clean-up changed, said under the field until the name is typed again; while typing, what will change.
+  const [nameSettled, setNameSettled] = useState<NameCheck | null>(null)
   const settleName = (input: string) => {
     const checked = checkExportName(input, suggestion)
     setNameInput(checked.name)
-    setNameChecked(checked)
+    setNameSettled({ kind: 'settled', checked })
     return checked.name
   }
-  const notice = nameNotice(nameChecked)
+  const notice = nameNotice(nameSettled ?? { kind: 'typing', checked: checkExportName(nameInput, suggestion) })
   const [password, setPassword] = useState(''),
     [confirmation, setConfirmation] = useState('')
   // One explicit state for the work (exportFlow.ts); the check below runs beside it.
@@ -283,7 +270,7 @@ export function ExportDialog({
               autoComplete="off"
               spellCheck={false}
               aria-describedby="export-name-note export-name-fix"
-              onChange={event => { setNameInput(event.target.value); setNameChecked(null) }}
+              onChange={event => { setNameInput(event.target.value); setNameSettled(null) }}
               onBlur={() => settleName(nameInput)}
             />
             <small id="export-name-note">{NAME_NOTE[change]}</small>

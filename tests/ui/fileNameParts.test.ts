@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { fileNameParts, nameFit, shortenStart } from '../../src/ui/fileNameParts'
+import { fileNameParts, shortenName, shortenStart } from '../../src/ui/fileNameParts'
 
 const joined = (name: string) => { const { head, word, extension } = fileNameParts(name); return head + word + extension }
 
@@ -32,14 +32,43 @@ test('other or missing extensions, and the parts always give the whole name back
     expect(joined(name)).toBe(name)
 })
 
-test('the last word shows only beside at least ten characters of the start; otherwise the start runs into „…“ before „.pdf“', () => {
-  const sizes = { stem: 400, word: 60, extension: 25, minHead: 85 }
-  expect(nameFit(500, sizes)).toBe('whole')
-  expect(nameFit(425, sizes)).toBe('whole')
-  expect(nameFit(424, sizes)).toBe('word')
-  expect(nameFit(170, sizes)).toBe('word')
-  expect(nameFit(169, sizes)).toBe('start')
-  expect(nameFit(100, { ...sizes, word: 0 })).toBe('start')
+/** Seven pixels a character, „…“ included. */
+const seven = (text: string) => Array.from(text).length * 7
+const shown = (name: string, room: number) => { const parts = shortenName(name, room, seven); return { ...parts, text: parts.head + parts.word + parts.extension } }
+const LONG = 'Mietvertrag Wohnung Gartenstraße 12 – Nachtrag 2026 endgültig.pdf'
+
+test('a name that fits stays whole', () => {
+  expect(shown(LONG, 7 * 66)).toMatchObject({ fit: 'whole', text: LONG })
+})
+
+test('with room for a readable start and the last word: the start is shortened in front of the last word (T24.7)', () => {
+  // Ten characters of the start, „…“, the space, „endgültig“ and „.pdf“: 25 characters.
+  expect(shown(LONG, 7 * 25)).toMatchObject({ fit: 'word', head: 'Mietvertra… ', word: 'endgültig', extension: '.pdf' })
+  expect(shown(LONG, 7 * 30).text).toBe('Mietvertrag Woh… endgültig.pdf')
+})
+
+test('with less room the start goes and the last words stay, as many whole words as fit (T26.11: „…Wohnung Garten.pdf“)', () => {
+  expect(shown(LONG, 7 * 24)).toMatchObject({ fit: 'end', head: '…', word: '2026 endgültig', extension: '.pdf' })
+  expect(shown(LONG, 7 * 19).text).toBe('…2026 endgültig.pdf')
+  expect(shown(LONG, 7 * 18).text).toBe('…endgültig.pdf')
+  expect(shown(LONG, 7 * 14).text).toBe('…endgültig.pdf')
+  expect(shown('Mietvertrag Wohnung Garten.pdf', 7 * 20).text).toBe('…Wohnung Garten.pdf')
+})
+
+test('when it gets tight „.pdf“ goes first (it stays in the tooltip), never the last word', () => {
+  expect(shown(LONG, 7 * 13)).toMatchObject({ fit: 'bare', head: '…', word: 'endgültig', extension: '' })
+  expect(shown(LONG, 7 * 10).text).toBe('…endgültig')
+})
+
+test('never „….pdf“: without room for the last word the start is shown, without the extension', () => {
+  for (let room = 7; room < 7 * 66; room += 7) expect(shown(LONG, room).text).not.toMatch(/…\.pdf$/)
+  expect(shown(LONG, 7 * 9)).toMatchObject({ fit: 'start', head: 'Mietvert…', word: '', extension: '' })
+  expect(shown('Rechnungsnummerzweitausendsechsundzwanzig.pdf', 7 * 20)).toMatchObject({ fit: 'start', head: 'Rechnungsnummerzwei…', extension: '' })
+})
+
+test('every shortened name fits its room', () => {
+  for (const name of [LONG, 'Steuerbescheid_2025_Einkommensteuer_final_v3.pdf', 'Mietvertrag Weber-Hoffmann final.pdf', 'Rechnungsnummerzweitausendsechsundzwanzig.pdf'])
+    for (let room = 14; room < 600; room += 13) expect(seven(shown(name, room).text)).toBeLessThanOrEqual(room)
 })
 
 test('the shortened start ends right at „…“, so no gap opens before the last word or „.pdf“ (T25.6)', () => {

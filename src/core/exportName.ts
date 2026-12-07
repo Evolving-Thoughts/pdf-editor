@@ -20,8 +20,14 @@ const REFUSED = /[\\/:*?"<>|\u0000-\u001f\u007f]/g
 const CONTROL = /[\u0000-\u001f\u007f]/
 
 /** Without the extension, refused characters replaced, no spaces or dots at the end. */
-function baseName(name: string): string {
+function plainName(name: string): string {
   return name.trim().replace(EXTENSION, '').replace(REFUSED, '-').replace(/[\s.]+$/, '').trim()
+}
+/** Also no doubled dashes and no dash beside a space or at an end (T26.11): „Vertrag- final--“ is „Vertrag final“. */
+function baseName(name: string): string {
+  return plainName(name)
+    .replace(/(\s*-+\s*)+/g, run => (/\s/.test(run) ? ' ' : '-'))
+    .replace(/[\s.-]+$/, '').replace(/^[\s-]+/, '')
 }
 
 /** Whole characters only: an emoji is never cut in half. */
@@ -44,10 +50,12 @@ export function suggestExportName(original: string, change: ExportChange): strin
 /** The typed name as a file name, and what had to change for it, said under the field. Spaces at the ends and the added `.pdf` are expected and not said. */
 export interface CheckedName {
   name: string
-  /** Refused characters that were typed, each once in typed order; each became „-“. */
+  /** Refused characters that were typed, each once in typed order; each became „-“, or a space where a space was beside it. */
   replaced: string[]
   /** Control characters (line breaks, tabs) became „-“ too. */
   controls: boolean
+  /** Doubled dashes or dashes beside a space or at an end were taken out (T26.11). */
+  tidied: boolean
   /** The suggestion is used: the field was empty, or nothing usable was left. */
   suggested: 'empty' | 'unusable' | null
   /** Cut to `MAX_NAME_LENGTH`. */
@@ -56,7 +64,7 @@ export interface CheckedName {
 
 export function checkExportName(input: string, suggestion: string): CheckedName {
   const base = baseName(input)
-  if (!meaningful(base)) return { name: suggestion, replaced: [], controls: false, suggested: input.trim() ? 'unusable' : 'empty', shortened: false }
+  if (!meaningful(base)) return { name: suggestion, replaced: [], controls: false, suggested: input.trim() ? 'unusable' : 'empty', tidied: false, shortened: false }
   const refused = [...input.trim().replace(EXTENSION, '').matchAll(REFUSED)].map(match => match[0])
   const extension = input.trim().match(EXTENSION)?.[0] ?? '.pdf'
   const room = MAX_NAME_LENGTH - extension.length
@@ -64,6 +72,7 @@ export function checkExportName(input: string, suggestion: string): CheckedName 
     name: `${clip(base, room)}${extension}`,
     replaced: [...new Set(refused.filter(character => !CONTROL.test(character)))],
     controls: refused.some(character => CONTROL.test(character)),
+    tidied: base !== plainName(input),
     suggested: null,
     shortened: Array.from(base).length > room,
   }
