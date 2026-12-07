@@ -383,15 +383,14 @@ export default function App() {
     [overlays, documentPages, marks, dryRun])
   const redactionPlan = useMemo(() => dryRun ? redactionPlanLines(dryRun.plans, (documentPages ?? []).map(page => page.id)) : [], [dryRun, documentPages])
   const textLocks = useTextLocks(store.state, originalBytes, storeVersion)
-  // The rail notes edits and locked paragraphs everywhere; pages Text ändern cannot touch at all only in Text ändern (a form PDF would carry the lock on every page).
+  // The rail notes edits everywhere; what Text ändern must leave alone it says in words only there (`pageMark`, T27.6).
   const railNotes = useMemo(() => {
     const notes = new Map<number, RailNote>()
     const note = (index: number) => { let n = notes.get(index); if (!n) notes.set(index, (n = {})); return n }
     for (const item of foil) note(item.pageIndex).edits = (notes.get(item.pageIndex)?.edits ?? 0) + 1
     documentPages?.forEach((page, index) => {
       const lock = textLocks.get(page.id)
-      // A redacted page carries its lock everywhere: it is part of the page now, not a limit of Text ändern (T26.12).
-      const mark = page.redacted || (lock && (sourceTextOpen || lock.kind === 'paragraphs')) ? pageMark(page, lock) : null
+      const mark = pageMark(page, lock, sourceTextOpen ? 'sourceText' : 'edit')
       if (mark) note(index).mark = mark
     })
     if (sourceTextOpen) for (const item of sourceDrafts) note(item.pageIndex).open = true
@@ -1343,7 +1342,7 @@ export default function App() {
     recent: recentTool,
     commandLock,
     sourceTextNote: sourceTextOpen ? '' : documentPages?.[currentPage]?.redacted
-      ? pageMark(documentPages[currentPage], undefined, currentPage + 1)!.text
+      ? pageMark(documentPages[currentPage], undefined, 'edit', currentPage + 1)!.text
       : textLockNote(textLocks.get(documentPages?.[currentPage]?.id ?? ''), currentPage + 1),
     onCommand: command => runCommand(command, 'pointer'),
     onBackToDocument: () => { views.togglePages(visiblePageIndex()); selectSingle(null); setPendingPageChange(null) },

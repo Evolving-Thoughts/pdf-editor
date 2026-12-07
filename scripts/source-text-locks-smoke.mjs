@@ -45,10 +45,11 @@ try {
 
   // Document view: the rail notes the edits and, once the pages are analysed, the locked paragraphs.
   await page.waitForFunction(() => document.querySelector('.rail-page[aria-label="Seite 1"]')?.getAttribute('aria-description')?.includes('gesperrt'))
-  assert.equal(await railSays(1), '1 Bearbeitung · Text ändern: 1 Absatz gesperrt')
-  assert.equal(await railSays(2), '1 Bearbeitung · Text ändern: alle Absätze gesperrt')
+  assert.equal(await railSays(1), '1 Bearbeitung · Text ändern: 1 Absatz gesperrt, weil darauf etwas ergänzt ist')
+  assert.equal(await railSays(2), '1 Bearbeitung · Text ändern: alle Absätze gesperrt, weil darauf etwas ergänzt ist')
   assert.equal(await pageRail(page).locator('.rail-edits').count(), 2, 'both pages show their edits')
   assert.equal(await pageRail(page).locator('.rail-lock').count(), 2, 'both pages show a lock')
+  assert.equal(await pageRail(page).locator('.rail-lock-word').count(), 0, 'without the word „gesperrt“ outside Text ändern (T27.6)')
 
   // The bar button names the limit before the mode is entered – only where nothing can be changed.
   await sourcePageButton(page, 2).click()

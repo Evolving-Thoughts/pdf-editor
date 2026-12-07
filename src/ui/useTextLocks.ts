@@ -65,6 +65,6 @@ export function textLockNote(lock: PageTextLock | undefined, pageNumber: number)
 export function textLockLabel(lock: PageTextLock | undefined): string {
   if (!lock) return ''
   if (lock.kind === 'page') return 'Text ändern: auf dieser Seite nicht möglich'
-  if (lock.locked >= lock.total) return 'Text ändern: alle Absätze gesperrt'
-  return lock.locked === 1 ? 'Text ändern: 1 Absatz gesperrt' : `Text ändern: ${lock.locked} Absätze gesperrt`
+  const which = lock.locked >= lock.total ? 'alle Absätze' : lock.locked === 1 ? '1 Absatz' : `${lock.locked} Absätze`
+  return `Text ändern: ${which} gesperrt, weil darauf etwas ergänzt ist`
 }

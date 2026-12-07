@@ -7,7 +7,7 @@ import type { PageMark } from './pageMarks'
 /** What the rail notes at a page: its edits, paragraphs „Text ändern“ must leave alone, an open change. */
 export interface RailNote {
   edits?: number
-  /** The lock: redacted, or paragraphs „Text ändern“ must leave alone; a word under the thumbnail, the sentence in the tooltip (T26.12). */
+  /** The lock: redacted, or paragraphs „Text ändern“ must leave alone; a word (or only a sign) under the thumbnail, the sentence in the tooltip (T26.12, T27.6). */
   mark?: PageMark
   open?: boolean
   /** How far down the page its edits and open changes lie (0 top, 1 bottom): marks beside the thumbnail (T25.3). */
@@ -81,7 +81,7 @@ export function PageRail({ pdf, sizes, pageCount, current, onJump, notes }: {
                   </span>}
                 </span>
                 <span className="rail-label" aria-hidden="true">
-                  {note?.mark && <span className="rail-lock" data-mark={note.mark.word}><Icon name="lock" size={12} /><span className="rail-lock-word">{note.mark.word}</span></span>}
+                  {note?.mark && <span className="rail-lock" data-mark={note.mark.word ?? 'sign'}><Icon name="lock" size={12} />{note.mark.word && <span className="rail-lock-word">{note.mark.word}</span>}</span>}
                   <span className="rail-number">{index + 1}</span>
                   {note?.open && <span className="rail-mark">offen</span>}
                   {!!note?.edits && <span className="rail-edits">{note.edits}</span>}

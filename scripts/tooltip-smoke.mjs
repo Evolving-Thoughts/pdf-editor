@@ -208,6 +208,8 @@ try {
     const rail = page.locator('.rail-page').first()
     await page.locator('.rail-lock').first().waitFor()
     assert.equal(await page.locator('.rail-lock').first().innerText(), 'geschwärzt', 'the lock in the rail says its word')
+    const [labelBox, sheetBox] = [await rail.locator('.rail-label').boundingBox(), await rail.locator('.rail-sheet').boundingBox()]
+    assert.ok(labelBox.x >= sheetBox.x - 0.5 && labelBox.x + labelBox.width <= sheetBox.x + sheetBox.width + 0.5, `„geschwärzt“ stays under the thumbnail (T27.6): ${JSON.stringify({ labelBox, sheetBox })}`)
     const sentence = /^Diese Seite ist genau geschwärzt, fest in der Seite: Was unter den Balken stand, ist entfernt/
     assert.match(await rail.getAttribute('aria-description'), sentence)
     await rail.hover(); await tipShown(page).waitFor()
