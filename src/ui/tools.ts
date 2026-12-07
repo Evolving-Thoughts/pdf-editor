@@ -1,3 +1,4 @@
+import { wordHelp, type HelpWording } from '../core/help'
 import type { ShapeKind } from '../core/model'
 import type { IconName } from './Icon'
 
@@ -28,6 +29,7 @@ export interface BarItem<Id extends string> {
    *  Z zeichnen, W wegradieren, D durchsuchbar machen. */
   key: string
   icon: IconName
+  /** The tooltip, with the gestures as `{wide|phone}` (T27.4b); read it through `visibleHint`. */
   hint: string
   /** For tools that set an object: what Enter does while the tool is active. */
   place?: string
@@ -36,7 +38,7 @@ export interface BarItem<Id extends string> {
 export const TASKS: BarItem<TaskId>[] = [
   { id: 'text', label: 'Ausfüllen', key: 'T', icon: 'type', hint: 'Text auf die Seite schreiben, zum Beispiel in ein Formularfeld', place: 'Ist das Werkzeug an, setzt Enter ein Textfeld in die Mitte der sichtbaren Seite.' },
   { id: 'sign', label: 'Unterschreiben', short: 'Signieren', key: 'U', icon: 'sign', hint: 'Unterschrift zeichnen oder tippen, merken und auf die Seite setzen', place: 'Ist eine Unterschrift bereit, setzt Enter sie in die Mitte der sichtbaren Seite.' },
-  { id: 'comment', label: 'Kommentieren', short: 'Notiz', key: 'K', icon: 'comment', hint: 'Klick auf die Seite setzt eine Notiz', place: 'Ist das Werkzeug an, setzt Enter eine Notiz in die Mitte der sichtbaren Seite.' },
+  { id: 'comment', label: 'Kommentieren', short: 'Notiz', key: 'K', icon: 'comment', hint: '{Klick|Tipp} auf die Seite setzt eine Notiz', place: 'Ist das Werkzeug an, setzt Enter eine Notiz in die Mitte der sichtbaren Seite.' },
   { id: 'sourceText', label: 'Text ändern', key: 'E', icon: 'retext', hint: 'Vorhandenen Text in derselben Schrift ändern' },
 ]
 
@@ -45,9 +47,9 @@ export const MORE_ITEMS: BarItem<MoreItemId>[] = [
   { id: 'ellipse', label: 'Ellipse', key: 'O', icon: 'ellipse', hint: 'Ellipse aufziehen', place: 'Ist das Werkzeug an, setzt Enter eine Ellipse in die Mitte der sichtbaren Seite.' },
   { id: 'line', label: 'Linie', key: 'L', icon: 'line', hint: 'Linie ziehen', place: 'Ist das Werkzeug an, setzt Enter eine Linie in die Mitte der sichtbaren Seite.' },
   { id: 'arrow', label: 'Pfeil', key: 'P', icon: 'arrow', hint: 'Pfeil ziehen', place: 'Ist das Werkzeug an, setzt Enter einen Pfeil in die Mitte der sichtbaren Seite.' },
-  { id: 'image', label: 'Bild einfügen', key: 'B', icon: 'image', hint: 'PNG- oder JPG-Bild einfügen · auch per Drag & Drop' },
-  { id: 'symbol', label: 'Symbol', key: 'H', icon: 'symbol', hint: 'Häkchen oder anderes Symbol per Klick setzen', place: 'Ist das Werkzeug an, setzt Enter das Symbol in die Mitte der sichtbaren Seite.' },
-  { id: 'stamp', label: 'Stempel', key: 'G', icon: 'stamp', hint: 'Stempel auswählen und per Klick setzen', place: 'Ist das Werkzeug an, setzt Enter den Stempel in die Mitte der sichtbaren Seite.' },
+  { id: 'image', label: 'Bild einfügen', key: 'B', icon: 'image', hint: 'PNG- oder JPG-Bild einfügen{ · auch per Drag & Drop|}' },
+  { id: 'symbol', label: 'Symbol', key: 'H', icon: 'symbol', hint: 'Häkchen oder anderes Symbol per {Klick|Tipp} setzen', place: 'Ist das Werkzeug an, setzt Enter das Symbol in die Mitte der sichtbaren Seite.' },
+  { id: 'stamp', label: 'Stempel', key: 'G', icon: 'stamp', hint: 'Stempel auswählen und per {Klick|Tipp} setzen', place: 'Ist das Werkzeug an, setzt Enter den Stempel in die Mitte der sichtbaren Seite.' },
   { id: 'marker', label: 'Markieren', key: 'M', icon: 'marker', hint: 'Textmarker über Text ziehen', place: 'Ist das Werkzeug an, setzt Enter eine Markierung in die Mitte der sichtbaren Seite.' },
   { id: 'pen', label: 'Stift', key: 'Z', icon: 'pen', hint: 'Frei zeichnen, mit dem Finger oder der Maus' },
   { id: 'eraser', label: 'Radierer', key: 'W', icon: 'eraser', hint: 'Freihandstriche wegradieren' },
@@ -83,6 +85,9 @@ export const moreGroups = (): { id: MoreGroupId; label: string; heading: boolean
 /** The one source of task names (T27.4): phones show a tab's short word, wider screens the full name. Every text that names a
  *  task (help, dialogs, hints) takes it from here, so it never points to a name the device does not show. */
 export const visibleName = (item: BarItem<string>, phone: boolean): string => (phone && item.short) || item.label
+
+/** The tooltip in the device's words: „Tipp“ on phones, no drag and drop there. */
+export const visibleHint = (item: BarItem<string>, wording: HelpWording): string => wordHelp(item.hint, wording, `Tooltip ${item.id}`)
 
 export type NamedTask = BarCommand | MoreActionId
 const NAMED: BarItem<NamedTask>[] = [...TASKS, ...MORE_ITEMS, ...MORE_ACTIONS]

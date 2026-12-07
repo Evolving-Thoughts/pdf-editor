@@ -3,6 +3,9 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
 import type { Box } from '../core/sourceText/space'
 import { Icon } from './Icon'
+import { useHelpWording } from './device'
+import { wordHelp } from '../core/help'
+import { SOURCE_UNDO } from './sourceWording'
 
 /** One way out of „passt nicht“: available with a description, or unavailable with the reason. */
 export type WayOffer = { available: true; text: string } | { available: false; text: string }
@@ -78,13 +81,13 @@ export function SubstitutePopover({ style, chars, suggestion, onApply, onBack }:
 }) {
   const list = chars.map(named).join(', '), one = chars.length === 1
   const places = suggestion?.swaps.reduce((sum, s) => sum + s.count, 0) ?? 0
-  const sheet = useParagraphAboveSheet(style)
+  const sheet = useParagraphAboveSheet(style), wording = useHelpWording()
   return <div ref={sheet} className="source-ways" style={style} role="group" aria-labelledby="source-substitute-title" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onBack() } }}>
     <h3 id="source-substitute-title"><Icon name="info" size={18} />{`${list} gibt es in dieser Schrift nicht.`}</h3>
     <p className="source-ways-why">{one ? 'Auch anderswo im Dokument hat dieselbe Schrift dieses Zeichen nicht.' : 'Auch anderswo im Dokument hat dieselbe Schrift diese Zeichen nicht.'} Eine fremde Schrift wird nicht eingesetzt.</p>
     {suggestion && <button type="button" className="source-way source-substitute" onClick={onApply}>
       <b>{suggestion.swaps.map(s => `${named(s.to)} statt ${named(s.from)}`).join(', ')}</b>
-      <small>{places === 1 ? 'Ändert 1 Stelle in diesem Absatz.' : `Ändert ${places} Stellen in diesem Absatz.`} Rückgängig mit Strg+Z.</small>
+      <small>{places === 1 ? 'Ändert 1 Stelle in diesem Absatz.' : `Ändert ${places} Stellen in diesem Absatz.`} {wordHelp(SOURCE_UNDO, wording)}</small>
     </button>}
   </div>
 }

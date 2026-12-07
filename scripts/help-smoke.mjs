@@ -68,8 +68,9 @@ const seenText = (page, scope) => page.evaluate(selector => {
     if (!node.textContent.trim()) continue
     let seen = node.parentElement.checkVisibility({ opacityProperty: true, visibilityProperty: true })
     for (let element = node.parentElement; seen && element && element !== root.parentElement; element = element.parentElement) {
-      const box = element.getBoundingClientRect()
-      if (box.width <= 1 || box.height <= 1 || getComputedStyle(element).clipPath === 'inset(50%)') seen = false
+      const box = element.getBoundingClientRect(), style = getComputedStyle(element)
+      // `display: contents` has no box of its own; its children are measured themselves.
+      if (style.display !== 'contents' && (box.width <= 1 || box.height <= 1 || style.clipPath === 'inset(50%)')) seen = false
     }
     if (seen) parts.push(node.textContent)
   }
@@ -214,6 +215,7 @@ try {
   await page.getByRole('button', { name: 'Vormerkungen verwerfen' }).click()
   await chooseTool(page, 'Text ändern')
   await page.locator('.source-more-toggle').click()
+  assert.match(await page.locator('#source-more').innerText(), /Strg\+Z nimmt Eingaben zurück\./, 'with keys „Mehr dazu“ names them (T27.4b)')
   await page.locator('#source-more').getByRole('button', { name: 'Mehr in der Hilfe: Text ändern', exact: true }).click()
   await expectFocus(page, 'help-text-aendern-title', '„Mehr dazu“ in „Text ändern“ lands on its section')
   await page.keyboard.press('Escape')
@@ -266,6 +268,11 @@ try {
   const moreSheet = mobile.getByRole('menu', { name: 'Weitere Werkzeuge' })
   await moreSheet.waitFor()
   assert.equal(await moreSheet.locator('kbd').count(), 0, 'no „F1“ in „Mehr“ on a touch phone')
+  // T27.4b: tooltips (a long press) say „Tipp“, not „Klick“, and know no drag and drop.
+  const tips = [...await moreSheet.locator('[data-tip]').evaluateAll(list => list.map(item => item.dataset.tip)),
+    ...await mobile.locator('.tab-dock [data-tip]').evaluateAll(list => list.map(item => item.dataset.tip))]
+  assert.ok(tips.includes('Tipp auf die Seite setzt eine Notiz'), `the comment tab's tooltip says „Tipp“ (${tips.join(' | ')})`)
+  assert.deepEqual(tips.filter(tip => /[Kk]lick|Drag/.test(tip)), [], 'no tooltip on a phone says „Klick“ or drag and drop')
   await expectNoHiddenName(mobile, hidden, '„Mehr“')
   await mobile.keyboard.press('Escape')
   await moreSheet.waitFor({ state: 'detached' })
@@ -277,6 +284,17 @@ try {
   await expectNoHiddenName(mobile, hidden, 'the signature pad')
   await mobile.keyboard.press('Escape')
   await pad.waitFor({ state: 'detached' })
+
+  // T27.4b: „Text ändern“ on a touch phone names the undo button in the head, no keys.
+  await mobile.locator('.tab-dock [data-command="sourceText"]').tap()
+  await mobile.locator('.source-more-toggle').tap()
+  await mobile.locator('#source-more').waitFor()
+  const sourceMore = await seenText(mobile, '.source-head')
+  assert.match(sourceMore, /Der Knopf „Rückgängig“ oben nimmt Eingaben zurück/, '„Mehr dazu“ names the undo button')
+  assert.match(sourceMore, /Einen umrahmten Absatz antippen/, 'the lead says „antippen“')
+  assert.doesNotMatch(sourceMore, /\b(Strg|Esc|Enter|Tab|Pos1)\b|[Kk]lick/, 'no keys and no click in „Text ändern“ on a touch phone')
+  assert.ok(await topBar(mobile).getByRole('button', { name: 'Rückgängig', exact: true }).isVisible(), 'the undo button it names is there')
+  assert.match(await seenText(mobile, 'body'), /\bBeenden\b/, 'and so is „Beenden“')
   await phone.close()
 
   assert.deepEqual(errors, [])

@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
-import { helpSections, wordedSections, type HelpWording } from '../../src/core/help'
+import { helpSections, wordedSections, wordHelp, type HelpWording } from '../../src/core/help'
 import { helpWording } from '../../src/ui/helpContent'
-import { MORE_ACTIONS, MORE_ITEMS, phoneTabName, TASKS, taskName, visibleName } from '../../src/ui/tools'
+import { MORE_ACTIONS, MORE_ITEMS, phoneTabName, TASKS, taskName, visibleHint, visibleName } from '../../src/ui/tools'
+import { SOURCE_KEYS_LINE } from '../../src/ui/sourceWording'
 
 describe('one name per task and device (T27.4)', () => {
   test('phones show the tab’s short word, wider screens the full name', () => {
@@ -41,7 +42,7 @@ describe('the help files, worded for each device', () => {
 
   test('on a phone the help names tasks as the tabs do, says „tippe“ and names no keys', () => {
     const words = text(phone)
-    for (const name of hiddenOnPhones) expect(words).not.toMatch(new RegExp(`\b${name}\b`))
+    for (const name of hiddenOnPhones) expect(words).not.toMatch(new RegExp(`\\b${name}\\b`))
     expect(words).toContain('„Signieren“')
     expect(words).toContain('„Notiz“')
     expect(words).not.toMatch(/\b[Kk]lick/)
@@ -52,7 +53,7 @@ describe('the help files, worded for each device', () => {
   test('a phone with a keyboard keeps the keys, in the phone’s words', () => {
     expect(text(phoneWithKeys)).toMatch(/\bEnter\b/)
     expect(wordedSections(raw, phoneWithKeys).map(item => item.id)).toContain('tastenkuerzel')
-    for (const name of hiddenOnPhones) expect(text(phoneWithKeys)).not.toMatch(new RegExp(`\b${name}\b`))
+    for (const name of hiddenOnPhones) expect(text(phoneWithKeys)).not.toMatch(new RegExp(`\\b${name}\\b`))
   })
 
   test('wide screens keep the full names, the clicks and the keys', () => {
@@ -63,5 +64,32 @@ describe('the help files, worded for each device', () => {
     expect(words).toContain('Wähle „Kommentieren“ und klicke')
     expect(words).toMatch(/Esc verlässt den Absatz/)
     expect(words).not.toMatch(/[{}]/)
+  })
+})
+
+describe('tooltips in the device’s words (T27.4b)', () => {
+  const items = [...TASKS, ...MORE_ITEMS, ...MORE_ACTIONS]
+  const desktop = helpWording(false, true), phone = helpWording(true, false)
+
+  test('on a phone a tooltip says „Tipp“ and names no gesture the phone does not have', () => {
+    for (const item of items) {
+      const hint = visibleHint(item, phone)
+      expect(hint, item.id).not.toMatch(/[Kk]lick|Drag/)
+      expect(hint, item.id).not.toMatch(/[{}]/)
+    }
+    expect(visibleHint(TASKS.find(item => item.id === 'comment')!, phone)).toBe('Tipp auf die Seite setzt eine Notiz')
+    expect(visibleHint(MORE_ITEMS.find(item => item.id === 'stamp')!, phone)).toBe('Stempel auswählen und per Tipp setzen')
+  })
+
+  test('wide screens keep the click', () => {
+    expect(visibleHint(TASKS.find(item => item.id === 'comment')!, desktop)).toBe('Klick auf die Seite setzt eine Notiz')
+    expect(visibleHint(MORE_ITEMS.find(item => item.id === 'image')!, desktop)).toBe('PNG- oder JPG-Bild einfügen · auch per Drag & Drop')
+    for (const item of items) expect(visibleHint(item, desktop), item.id).not.toMatch(/[{}]/)
+  })
+
+  test('„Mehr dazu“ in „Text ändern“ names the undo button where there are no keys', () => {
+    expect(wordHelp(SOURCE_KEYS_LINE, phone)).not.toMatch(/\b(Strg|Esc|Enter|Tab|Pos1)\b/)
+    expect(wordHelp(SOURCE_KEYS_LINE, phone)).toContain('„Rückgängig“')
+    expect(wordHelp(SOURCE_KEYS_LINE, desktop)).toContain('Strg+Z nimmt Eingaben zurück.')
   })
 })

@@ -3,6 +3,8 @@ import { useDismiss, useFocusBack } from './useDismiss'
 import { customStamp, loadCustomStamps, saveCustomStamps, STAMP_COLORS, STAMP_TEMPLATES, stampLines, todayValue, type StampDesign } from '../core/stamps'
 import { Icon } from './Icon'
 import { barItem } from './tools'
+import { useHelpWording } from './device'
+import { wordHelp } from '../core/help'
 
 export interface ChosenStamp { design: StampDesign; lines: string[] }
 
@@ -16,7 +18,7 @@ function StampChip({ design }: { design: StampDesign }) {
 
 /** Same pattern as the symbol picker: choosing arms the tool, a click on the page places. */
 export function StampPicker({ active, open, onOpenChange, onPick, singleKeys = false }: { active: boolean; open: boolean; onOpenChange: (open: boolean) => void; onPick: (stamp: ChosenStamp) => void; singleKeys?: boolean }) {
-  const setOpen = onOpenChange
+  const setOpen = onOpenChange, wording = useHelpWording()
   const [date, setDate] = useState(() => todayValue())
   const [custom, setCustom] = useState(() => loadCustomStamps(browserStorage()))
   const [creating, setCreating] = useState(false)
@@ -60,7 +62,7 @@ export function StampPicker({ active, open, onOpenChange, onPick, singleKeys = f
 
   return (
     <span className="symbol-picker stamp-picker" ref={wrapRef} onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false); focusBack() } }}>
-      <button ref={buttonRef} type="button" className="bar-task" aria-label="Zuletzt: Stempel auswählen" aria-expanded={open} aria-pressed={active} aria-keyshortcuts={singleKeys ? barItem('stamp').key : undefined} aria-description={barItem('stamp').place} data-tip="Stempel auswählen und per Klick platzieren" data-tip-key={singleKeys ? barItem('stamp').key : undefined} onClick={() => setOpen(!open)}>
+      <button ref={buttonRef} type="button" className="bar-task" aria-label="Zuletzt: Stempel auswählen" aria-expanded={open} aria-pressed={active} aria-keyshortcuts={singleKeys ? barItem('stamp').key : undefined} aria-description={barItem('stamp').place} data-tip={wordHelp('Stempel auswählen und per {Klick|Tipp} platzieren', wording)} data-tip-key={singleKeys ? barItem('stamp').key : undefined} onClick={() => setOpen(!open)}>
         <Icon name="stamp" /><span className="bar-label">Stempel</span>
         <Icon name="chevron-down" size={16} className="bar-chevron" />
       </button>

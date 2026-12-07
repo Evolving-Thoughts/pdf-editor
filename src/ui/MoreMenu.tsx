@@ -4,8 +4,8 @@ import { LockableButton } from './Lockable'
 import type { LockReason } from './locks'
 import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
-import { useKeysAtHand } from './device'
-import { isMoreAction, MORE_ENTRIES, MORE_ITEMS, moreGroups, type MoreActionId, type MoreEntryId, type MoreItemId } from './tools'
+import { useHelpWording, useKeysAtHand } from './device'
+import { isMoreAction, visibleHint, MORE_ENTRIES, MORE_ITEMS, moreGroups, type MoreActionId, type MoreEntryId, type MoreItemId } from './tools'
 
 /** „Mehr“: every tool beyond the three tasks, each with its single key, in groups with a heading (T26.12); the help last (T26.17). */
 export function MoreMenu({ active, lock, singleKeys, onChoose, onAction }: {
@@ -18,7 +18,7 @@ export function MoreMenu({ active, lock, singleKeys, onChoose, onAction }: {
 }) {
   const [open, setOpen] = useState(false)
   // F1 always works where there are keys; a touch phone has none to name (T27.4).
-  const keys = useKeysAtHand()
+  const keys = useKeysAtHand(), wording = useHelpWording()
   const wrapRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const dismiss = useCallback(() => setOpen(false), [])
@@ -68,7 +68,7 @@ export function MoreMenu({ active, lock, singleKeys, onChoose, onAction }: {
                 const action = isMoreAction(item.id)
                 const keyShown = action ? keys : singleKeys
                 return (
-                  <LockableButton key={item.id} role="menuitem" data-item={item.id} aria-keyshortcuts={keyShown ? item.key : undefined} data-tip={item.hint} aria-description={item.place}
+                  <LockableButton key={item.id} role="menuitem" data-item={item.id} aria-keyshortcuts={keyShown ? item.key : undefined} data-tip={visibleHint(item, wording)} aria-description={item.place}
                     aria-current={active === item.id ? 'true' : undefined} reason={action ? null : lock(item.id as MoreItemId)}
                     onClick={() => choose(item.id)}>
                     <Icon name={item.icon} />

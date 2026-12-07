@@ -7,7 +7,8 @@ import { MoreMenu } from './MoreMenu'
 import { editCount } from '../core/foil'
 import { StampPicker, type ChosenStamp } from './StampPicker'
 import { SymbolPicker } from './SymbolPicker'
-import { barItem, isMoreItem, phoneTabName, TASKS, visibleName, type BarCommand } from './tools'
+import { barItem, isMoreItem, phoneTabName, TASKS, visibleHint, visibleName, type BarCommand } from './tools'
+import { useHelpWording } from './device'
 import type { RecentToolId } from './recentTool'
 import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
@@ -192,11 +193,12 @@ export function ViewControls({ doc, foilButtonRef, inert }: { doc: BarDocument |
 
 /** The tasks: in the bar on wider screens, on phones the tab bar at the bottom (rendered by App after the footer). */
 export function ToolTabs({ doc }: { doc: BarDocument | null }) {
+  const wording = useHelpWording()
   if (!doc) return null
   const { active, recent, commandLock, onCommand, singleKeys } = doc
   const activeMore = active && isMoreItem(active) ? active : null
   const taskButton = (id: BarCommand, outlined = false, popup?: { kind: 'menu' | 'dialog'; open: boolean }) => {
-    const item = barItem(id), note = id === 'sourceText' ? doc.sourceTextNote : ''
+    const item = barItem(id), note = id === 'sourceText' ? doc.sourceTextNote : '', hint = visibleHint(item, wording)
     // Below 1600 px the bar has no room for the key; the tooltip shows it while single keys are on (T25.6, T26.12).
     const shown = visibleName(item, doc.phone)
     return (
@@ -204,8 +206,8 @@ export function ToolTabs({ doc }: { doc: BarDocument | null }) {
         aria-haspopup={popup?.kind} aria-expanded={popup?.kind === 'menu' ? popup.open : undefined}
         aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={note || item.place}
         data-limit={note ? '' : undefined}
-        data-tip={note ? `${item.hint}
-${note}` : item.hint} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(id)} onClick={() => onCommand(id)}>
+        data-tip={note ? `${hint}
+${note}` : hint} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(id)} onClick={() => onCommand(id)}>
         <Icon name={item.icon} /><span className="bar-label">{shown}</span>{note && <span className="bar-limit" aria-hidden="true"><Icon name="lock" size={12} /></span>}{singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
       </LockableButton>
     )
@@ -221,7 +223,7 @@ ${note}` : item.hint} data-tip-key={singleKeys ? item.key : undefined} reason={c
     return (
       <LockableButton data-command={recent} className="bar-task bar-recent" aria-label={`Zuletzt: ${item.label}`} aria-pressed={toggles ? active === recent : undefined}
         aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={item.place}
-        data-tip={`${item.hint} · zuletzt aus „Mehr“`} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(recent)}
+        data-tip={`${visibleHint(item, wording)} · zuletzt aus „Mehr“`} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(recent)}
         onClick={() => onCommand(recent)}>
         <Icon name={item.icon} /><span className="bar-label">{item.label}</span>
       </LockableButton>

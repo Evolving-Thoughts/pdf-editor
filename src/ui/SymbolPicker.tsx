@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { Icon } from './Icon'
 import { barItem } from './tools'
+import { useHelpWording } from './device'
+import { wordHelp } from '../core/help'
 import { useDismiss, useFocusBack } from './useDismiss'
 
 // Verified against pdf-lib's ZapfDingbats encoding (scripts: dingbats check).
@@ -34,6 +36,7 @@ interface SymbolPickerProps {
 
 /** Bar picker: choosing a symbol arms the symbol placement tool. */
 export function SymbolPicker({ value, active, open, onOpenChange, onPick, singleKeys = false }: SymbolPickerProps) {
+  const wording = useHelpWording()
   const wrapRef = useRef<HTMLSpanElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const popoverRef = useRef<HTMLSpanElement>(null)
@@ -59,7 +62,7 @@ export function SymbolPicker({ value, active, open, onOpenChange, onPick, single
         aria-pressed={active}
         aria-keyshortcuts={singleKeys ? barItem('symbol').key : undefined}
         aria-description={barItem('symbol').place}
-        data-tip="Symbol auswählen und per Klick platzieren" data-tip-key={singleKeys ? barItem('symbol').key : undefined}
+        data-tip={wordHelp('Symbol auswählen und per {Klick|Tipp} platzieren', wording)} data-tip-key={singleKeys ? barItem('symbol').key : undefined}
         onClick={() => onOpenChange(!open)}
       >
         <Icon name="symbol" /><span className="bar-label"><span aria-hidden="true">{value}</span> Symbol</span>
