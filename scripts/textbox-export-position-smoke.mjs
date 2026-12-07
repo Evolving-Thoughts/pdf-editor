@@ -109,7 +109,7 @@ async function textboxesInOwnFont(page) {
 // Exact sub-pixel layout of the first textbox, so a one-pixel glyph difference can be traced to its source.
 const boxLayout = (page) => page.locator('.textbox textarea').first().evaluate((el) => {
   const box = el.getBoundingClientRect(), sheet = document.querySelector('.page').getBoundingClientRect(), css = getComputedStyle(el)
-  return { x: box.x - sheet.x, y: box.y - sheet.y, width: box.width, height: box.height, font: css.font, letterSpacing: css.letterSpacing, paddingLeft: css.paddingLeft, transform: getComputedStyle(el.closest('.textbox')).transform }
+  return { sheetX: sheet.x, sheetY: sheet.y, scrollX: document.querySelector(".viewer, .page-area, main")?.scrollLeft ?? null, x: box.x - sheet.x, y: box.y - sheet.y, width: box.width, height: box.height, font: css.font, letterSpacing: css.letterSpacing, paddingLeft: css.paddingLeft, transform: getComputedStyle(el.closest('.textbox')).transform }
 })
 async function runCase(page, test) {
   const pdf = await PDFDocument.create()
