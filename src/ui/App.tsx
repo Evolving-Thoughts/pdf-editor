@@ -100,7 +100,7 @@ import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/per
 import { placeSignature, type Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useClientWidth } from './useClientWidth'
-import { centeredGutter } from '../core/pageMargin'
+import { centeredGutter, pageMargin } from '../core/pageMargin'
 import { noteLine, notePlace } from '../core/notePlace'
 import { usePageShift } from './usePageShift'
 import './app.css'
@@ -1202,6 +1202,7 @@ export default function App() {
   const touchNotes = window.matchMedia('(pointer: coarse), (max-width: 640px)').matches
   const notesOf = (page: { width: number; height: number }, id: string) => notePlace({ width: page.width * zoom, height: page.height * zoom },
     centeredGutter(pagesWidth, page.width * zoom) - pageShift, notesPerPage.get(id) ?? 0, touchNotes)
+  const labelsOf = (page: { width: number; height: number }) => pageMargin(page.width * zoom, centeredGutter(pagesWidth, page.width * zoom) - pageShift)
   const pageCount = documentPages?.length ?? pdf?.pageCount ?? 0
   // On a touch phone there are no keys to learn; the overview stays reachable with „?“ from a keyboard.
   const showsKeys = !phoneLayout || window.matchMedia(FINE_POINTER).matches
@@ -1420,6 +1421,7 @@ export default function App() {
               original={lift.state.kind === 'lifted' && lift.state.original?.pageNumber.has(page.id)
                 ? { pdf: lift.state.original.handle, pageNumber: lift.state.original.pageNumber.get(page.id)! } : undefined}
               onFoil={foilPages.has(index)}
+              labelMargin={documentPages ? labelsOf(pageSize(documentPages[index])) : undefined}
               inkBounds={foil.flatMap(item => item.kind === 'ink' && item.pageIndex === index && item.bounds ? [item.bounds] : [])}
               searchHits={searchOpen?searchResult.hits.filter(hit=>hit.pageIndex===index):[]}
               activeSearchHit={searchOpen?searchResult.hits[searchResult.active]:undefined}

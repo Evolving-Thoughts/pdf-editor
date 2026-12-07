@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Icon } from './Icon'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import {
@@ -115,6 +115,9 @@ export function SearchWindow({
     sizes: { width: number; height: number }[]
   } | null>(null)
   const [failure, setFailure] = useState(false)
+  // Narrow views (768, phones): one row with the hit navigation; „Nur ganze Wörter“ and „schwärzen“ open below it (T26.8).
+  const [more, setMore] = useState(false)
+  const moreId = useId()
   useEffect(() => {
     let cancelled = false
     async function indexPages() {
@@ -211,6 +214,14 @@ export function SearchWindow({
     observer.observe(parent)
     return () => observer.disconnect()
   }, [onJump])
+  // Docked under the pages (T26.8): the pages end above it, so it covers no line, no note and no hit.
+  useEffect(() => {
+    const element = windowRef.current, parent = element?.parentElement
+    if (!element || !parent) return
+    const observer = new ResizeObserver(() => parent.style.setProperty('--search-h', `${element.offsetHeight}px`))
+    observer.observe(element)
+    return () => { observer.disconnect(); parent.style.removeProperty('--search-h') }
+  }, [])
   useEffect(() => {
     input.current?.focus()
   }, [])
@@ -236,7 +247,10 @@ export function SearchWindow({
       ref={windowRef}
       className="search-window"
       aria-label="Im Dokument suchen"
+      data-more={more || undefined}
     >
+      <button type="button" className="search-more-toggle" aria-label="Weitere Suchoptionen" aria-expanded={more} aria-controls={moreId}
+        onClick={() => setMore(open => !open)}><Icon name="more" /></button>
       <div className="search-query">
         <input
           ref={input}
@@ -281,6 +295,7 @@ export function SearchWindow({
         ><Icon name="arrow-down" /></button>
         <button type="button" aria-label="Suche schließen" onClick={onClose}><Icon name="close" /></button>
       </div>
+      <div className="search-more" id={moreId}>
       <label className="search-whole">
         <input type="checkbox" checked={wholeWords} onChange={event => {
           setWholeWords(event.target.checked)
@@ -299,13 +314,14 @@ export function SearchWindow({
           ? '1 Treffer liegt in einem Textfeld und wird nicht geschwärzt. Ändere oder lösche dafür das Textfeld.'
           : `${inTextboxes} Treffer liegen in Textfeldern und werden nicht geschwärzt. Ändere oder lösche dafür die Textfelder.`}</p>}
       </div>}
+      <small>Sucht in Seitentext und Textfeldern</small>
+      </div>
       {nothingFound && blankPages > 0 && <p className="search-note search-blank">{blankPages === data?.groups.length
         ? 'Das Dokument hat keinen lesbaren Text, vermutlich sind es gescannte Seiten. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar.'
         : blankPages === 1
           ? '1 Seite hat keinen lesbaren Text, vermutlich eine gescannte Seite. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar.'
           : `${blankPages} Seiten haben keinen lesbaren Text, vermutlich gescannte Seiten. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar.`}</p>}
       <p className="search-done" role="status">{marked?.query === query ? marked.text : ''}</p>
-      <small>Sucht in Seitentext und Textfeldern</small>
     </section>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 import { addOverlay, removeOverlay, updateOverlay } from '../core/commands'
 import { COMMENT_PIN_SIZE, createComment, moveComment } from '../core/comments'
 import { besideComment, clearOfPins, type PinSpot, type SeenPin } from '../core/commentPins'
@@ -13,6 +13,9 @@ import { Icon } from './Icon'
 import type { Tool } from './tools'
 import { isLinked, linkTo, unlink, type NoteLink } from './noteLink'
 import { useOverlayGesture } from './useOverlayGesture'
+import { besideText } from '../core/pageMargin'
+import type { GlyphBox } from '../core/textCover'
+import { textWidth } from './labelSize'
 
 interface Props {
   comment: CommentOverlay
@@ -34,6 +37,8 @@ interface Props {
   seen: SeenPin
   link: NoteLink
   onLink: Dispatch<SetStateAction<NoteLink>>
+  /** The page's words (page points from the top left): without the column the note on hover stands beside them (T26.8). */
+  words?: readonly GlyphBox[]
 }
 
 interface Point { x: number; y: number }
@@ -44,7 +49,7 @@ const PREVIEW_MAX_WIDTH = 200
 const CLICK_SLOP = 4
 
 /** A pin on the page; selecting it opens the note for editing. */
-export function CommentView({ comment, number, zoom, pageSize, selected, tool, store, onSelect, inMargin, spot, pins, seen, link, onLink }: Props) {
+export function CommentView({ comment, number, zoom, pageSize, selected, tool, store, onSelect, inMargin, spot, pins, seen, link, onLink, words = [] }: Props) {
   const pinRef = useRef<HTMLButtonElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -140,6 +145,19 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
   const size = COMMENT_PIN_SIZE * zoom
   // Without the column: the note's first line beside the pin on hover, so a comment reads as a note and not only as a number.
   const preview = comment.note.trim().split('\n')[0]?.trim() ?? ''
+  const previewSize = Math.max(12, 11 * zoom)
+  const hovered = link.hover === comment.id && !drag.shown
+  // Beside the lines, never over them (T26.8): placed when the pointer is on the pin, relative to the pin.
+  const previewAt = useMemo(() => {
+    if (!hovered || inMargin || !preview || selected) return null
+    const pin = Math.max(seen.size * zoom, size), left = position.x * zoom, top = (pageSize.height - position.y) * zoom
+    const anchor = { left, top, right: left + pin, bottom: top + pin }
+    const maxWidth = Math.min(Math.round(PREVIEW_MAX_WIDTH * Math.min(1, zoom)), window.innerWidth * 0.45)
+    const box = { width: Math.min(maxWidth, Math.ceil(textWidth(preview, previewSize)) + 18), height: Math.ceil(previewSize * 1.4) + 6 }
+    const text = words.map(word => ({ left: word.left * zoom - 1, top: word.top * zoom - 2, right: word.right * zoom + 1, bottom: word.bottom * zoom + 2 }))
+    const spot = besideText(anchor, box, text, { width: pageSize.width * zoom, height: pageSize.height * zoom })
+    return spot && { left: spot.left - left, top: spot.top - top, width: spot.right - spot.left }
+  }, [hovered, inMargin, preview, selected, seen.size, zoom, size, position.x, position.y, pageSize, words, previewSize])
   return (
     <>
       <button
@@ -191,7 +209,9 @@ export function CommentView({ comment, number, zoom, pageSize, selected, tool, s
         }}
       >
         {number}
-        {!selected && !inMargin && preview && <span className="comment-preview" aria-hidden="true" data-side={commentNoteSide(position.x, pageSize.width) === 'left' ? 'left' : undefined} style={{ fontSize: Math.max(12, 11 * zoom), maxWidth: `min(${Math.round(PREVIEW_MAX_WIDTH * Math.min(1, zoom))}px, 45vw)` }}>{preview}</span>}
+        {!selected && !inMargin && preview && <span className="comment-preview" aria-hidden="true" data-side={!previewAt && commentNoteSide(position.x, pageSize.width) === 'left' ? 'left' : undefined}
+          data-placed={previewAt ? 'beside' : undefined}
+          style={{ fontSize: previewSize, maxWidth: `min(${Math.round(PREVIEW_MAX_WIDTH * Math.min(1, zoom))}px, 45vw)`, ...(previewAt ? { left: previewAt.left, top: previewAt.top, right: 'auto', width: previewAt.width, boxSizing: 'border-box' } : {}) }}>{preview}</span>}
       </button>
       {beside && (() => {
         // The pin stands beside its point: a dot marks the point, a fine line leads to the pin.

@@ -3,7 +3,7 @@ import { RedactionView } from './RedactionView'
 import { createRedaction,replaceRedactions,type Redaction } from '../core/redactions'
 import type { NativeWidget } from '../core/forms'
 import { NativeFormLayer } from './NativeFormLayer'
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
 import { resolvedOverlayClips } from '../core/overlayClipping'
 import { addOverlay, replaceOverlays } from '../core/commands'
 import { eraseStrokes, strokeToSvgPath } from '../core/drawing'
@@ -14,6 +14,10 @@ import { clearOfPins, pinPixels, pinSpacing, pinSpots, type PinSpot } from '../c
 import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, newTextStyle, surroundingFontSize, type TextSizeSource, type TextStyle } from '../core/textboxes'
 import { CommentView } from './CommentView'
 import { CommentMargin, NoteStrip } from './CommentMargin'
+import { columnNotes } from './columnNotes'
+import { RedactionLabels } from './RedactionLabels'
+import type { PageMargin } from '../core/pageMargin'
+import { NOTE_LINE } from '../core/notePlace'
 import { NO_LINK, type NoteLink } from './noteLink'
 import type { NotePlace } from '../core/notePlace'
 import type { PageSize, PdfHandle } from '../core/pdf/loadPdf'
@@ -68,6 +72,8 @@ interface PageViewProps {
   commentNumbers?: ReadonlyMap<string, number>
   /** Where the notes of its comments stand: the column right of the page (T25.3) or the strip under it (T26.7). */
   notes?: NotePlace
+  /** The free column right of the page (88 px and wider): labels of pending redactions stand there (T26.8). */
+  labelMargin?: PageMargin
   /** „Folie abheben“: edits fade away and the page is only looked at. */
   lifted?: boolean
   /** While lifted: the page's text before it was changed, drawn over the current page. */
@@ -110,7 +116,7 @@ export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selectedId, onSelect,
   shapeStyle, markerStyle, onImageDrop, onPlaceStamp, onPlaceSignature, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
-  textStyle = DEFAULT_TEXT_STYLE, textSizeSource = 'surrounding', onTextStyle, commentNumbers, notes, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
+  textStyle = DEFAULT_TEXT_STYLE, textSizeSource = 'surrounding', onTextStyle, commentNumbers, notes, labelMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -136,7 +142,9 @@ export function PageView({
   const textboxSelected = !!selectedId && overlays.some(overlay => overlay.id === selectedId && overlay.pageId === pageId && isTextbox(overlay))
   const pageComments = useMemo(() => overlays.filter(isComment).filter(comment => comment.pageId === pageId), [overlays, pageId])
   // The text tool reads it too: a new textbox takes the size of the text around it; pins keep off the words (T26.6).
-  const needsText = tool === 'redact' || tool === 'text' || tool === 'comment' || textboxSelected || pageComments.length > 0
+  const pageMarks = useMemo(() => (store.state.redactions ?? []).filter(mark => mark.pageId === pageId), [store.state.redactions, pageId])
+  // … and the labels of pending areas keep off the words (T26.8).
+  const needsText = tool === 'redact' || tool === 'text' || tool === 'comment' || textboxSelected || pageComments.length > 0 || pageMarks.length > 0
   useEffect(() => {
     if (!needsText || !loadText) return
     let cancelled = false
@@ -154,6 +162,13 @@ export function PageView({
   }, [pageComments, commentNumbers, words, pageSize, pinSize, pinGap])
   const seen = useMemo(() => ({ size: pinSize, spacing: pinGap }), [pinSize, pinGap])
   const [link, setLink] = useState<NoteLink>(NO_LINK)
+  const [movingMark, setMovingMark] = useState<string | null>(null)
+  const onMarkMoving = useCallback((id: string, moving: boolean) => setMovingMark(current => moving ? id : current === id ? null : current), [])
+  const noteBands = useMemo(() => {
+    if (notes?.kind !== 'column' || !pageSize) return []
+    const { shown, tops } = columnNotes(pageComments, pins, zoom, pageSize, pinSize * zoom)
+    return shown.map(note => ({ top: tops.get(note.comment.id)!, bottom: tops.get(note.comment.id)! + NOTE_LINE }))
+  }, [notes?.kind, pageComments, pins, zoom, pageSize, pinSize])
   const redacting = preview?.tool === 'redact'
   useEffect(() => {
     if (!redacting) return
@@ -386,6 +401,10 @@ export function PageView({
         margin={notes} selectedId={selectedId} interactive={notesInteractive} lifted={lifted} onSelect={onSelect}
         pins={pins} pinPixels={pinSize * zoom} link={link} onLink={setLink} />
     </div>}
+    {pageSize && pageMarks.length > 0 && areaText && <div className="redaction-labels-anchor">
+      <RedactionLabels marks={pageMarks} text={areaText} zoom={zoom} pageSize={pageSize} margin={labelMargin ?? { kind: 'none' }}
+        words={words} taken={noteBands} moving={movingMark} lifted={lifted} />
+    </div>}
     <div
       className={`page${lifted ? ' lifted' : ''}${tool==='redact'?' redact-tool':''}${tool === 'text' ? ' text-tool' : ''}${tool === 'comment' ? ' comment-tool' : ''}${tool === 'symbol' || tool === 'stamp' || tool === 'signature' ? ' symbol-tool' : ''}${drawing ? ' drawing-tool' : ''}`}
       ref={wrapperRef}
@@ -461,7 +480,7 @@ export function PageView({
           ) : isComment(overlay) ? (
             <CommentView key={overlay.id} comment={overlay} number={commentNumbers?.get(overlay.id) ?? 0} zoom={zoom} pageSize={pageSize}
               selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} inMargin={notes?.kind === 'column'}
-              spot={pins.get(overlay.id)} pins={pageComments} seen={seen} link={link} onLink={setLink} />
+              spot={pins.get(overlay.id)} pins={pageComments} seen={seen} link={link} onLink={setLink} words={words} />
           ) : (
             <TextboxView key={overlay.id} box={overlay} zoom={zoom} pageSize={pageSize}
               selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} onStyle={onTextStyle} text={overlay.id === selectedId ? glyphs : null} />
@@ -481,7 +500,7 @@ export function PageView({
             opacity={tool === 'eraser' ? 0.25 : 1} strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       )}
-      {pageSize && (store.state.redactions??[]).filter(mark=>mark.pageId===pageId).map(mark=><RedactionView key={mark.id} mark={mark} zoom={zoom} pageSize={pageSize} selected={selectedId===mark.id} tool={tool} store={store} onSelect={onSelect} readOnly={readOnly} text={areaText?.(mark.id)}/>)}
+      {pageSize && pageMarks.map(mark=><RedactionView key={mark.id} mark={mark} zoom={zoom} pageSize={pageSize} selected={selectedId===mark.id} tool={tool} store={store} onSelect={onSelect} readOnly={readOnly} text={areaText?.(mark.id)} onMoving={onMarkMoving}/>)}
       {ghost && pageSize && <svg className="signature-ghost" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
         <g transform={`translate(${ghost.x},${pageSize.height - ghost.y - ghost.height})`}>
           <rect width={ghost.width} height={ghost.height} rx="2" />

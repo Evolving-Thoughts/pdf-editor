@@ -67,22 +67,48 @@ export type ChipPlace =
 const MARK_WIDTH = 3
 const MARK_INSET = 3
 
-export function placeChips(chips: readonly Chip[], text: readonly Rect[], page: { width: number; height: number }, margin: PageMargin): Map<string, ChipPlace> {
+/** A stretch of the column something else already stands in (a note, T26.8). */
+export interface Band { top: number; bottom: number }
+
+/** Tops in the column below `taken`: each chip at its stacked place or the first spot under the bands it would meet.
+ * A chip that would run past the page bottom gets no top. */
+function clearOfBands(chips: readonly Chip[], tops: ReadonlyMap<string, number>, taken: readonly Band[], bottom: number): Map<string, number> {
+  const result = new Map<string, number>()
+  const order = [...chips].sort((a, b) => tops.get(a.id)! - tops.get(b.id)!)
+  const bands = [...taken]
+  for (const chip of order) {
+    let top = tops.get(chip.id)!
+    for (let moved = true; moved;) {
+      moved = false
+      for (const band of bands) if (top < band.bottom && band.top < top + chip.height) { top = band.bottom + STACK_GAP; moved = true }
+    }
+    if (top + chip.height > bottom) continue
+    result.set(chip.id, top)
+    bands.push({ top: top - STACK_GAP, bottom: top + chip.height })
+  }
+  return result
+}
+
+/** `taken`: stretches of the column others stand in; a chip keeps clear of them and goes to the paper when the column has no room left. */
+export function placeChips(chips: readonly Chip[], text: readonly Rect[], page: { width: number; height: number }, margin: PageMargin, taken: readonly Band[] = []): Map<string, ChipPlace> {
   const places = new Map<string, ChipPlace>()
+  let rest = chips
   if (margin.kind === 'column') {
-    const tops = stackMargin(chips.map(chip => ({ id: chip.id, want: chip.line.top - 2, height: chip.height })), { top: 0, bottom: page.height })
-    for (const chip of chips) places.set(chip.id, { kind: 'margin', top: tops.get(chip.id)! })
-    return places
+    const stacked = stackMargin(chips.map(chip => ({ id: chip.id, want: chip.line.top - 2, height: chip.height })), { top: 0, bottom: page.height })
+    const tops = taken.length ? clearOfBands(chips, stacked, taken, page.height) : stacked
+    for (const chip of chips) if (tops.has(chip.id)) places.set(chip.id, { kind: 'margin', top: tops.get(chip.id)! })
+    rest = chips.filter(chip => !tops.has(chip.id))
+    if (!rest.length) return places
   }
   const area = { left: 0, top: 0, right: page.width, bottom: page.height }
-  const taken: Rect[] = []
-  for (const chip of chips) {
+  const onPaper: Rect[] = []
+  for (const chip of rest) {
     const { line, block, width, height } = chip
     const left = Math.max(4, Math.min(line.right - width, page.width - width - 4))
     const box = (x: number, y: number): Rect => ({ left: x, top: y, right: x + width, bottom: y + height })
-    const spot = freeSpot([box(line.right + 8, line.top - 2), box(left, block.top - height - 2), box(left, block.bottom + 4)], [...text, ...taken], area)
+    const spot = freeSpot([box(line.right + 8, line.top - 2), box(left, block.top - height - 2), box(left, block.bottom + 4)], [...text, ...onPaper], area)
     if (spot) {
-      taken.push(spot)
+      onPaper.push(spot)
       places.set(chip.id, { kind: 'paper', box: spot })
       continue
     }
@@ -91,4 +117,39 @@ export function placeChips(chips: readonly Chip[], text: readonly Rect[], page: 
     places.set(chip.id, mark ? { kind: 'mark', box: mark } : { kind: 'none' })
   }
   return places
+}
+
+/** A floating label (a note on hover, a hint) of `size` near `anchor` that touches no text and keeps `gap` from it and the anchor.
+ * First at the anchor's height, as close beside it as the line allows (right before left), so it stands beside the lines
+ * instead of over them; else the nearest free row above or below. None farther than `reach` or on a page full of text. */
+export function besideText(anchor: Rect, size: { width: number; height: number }, text: readonly Rect[], page: { width: number; height: number }, reach = Infinity, gap = 4): Rect | null {
+  const { width, height } = size
+  const obstacles = [...text, anchor]
+  const distance = (spot: Rect) => Math.hypot(Math.max(0, anchor.left - spot.right, spot.left - anchor.right), Math.max(0, anchor.top - spot.bottom, spot.top - anchor.bottom))
+  /** The nearest free spot in the row starting at `top`, or null. */
+  const inRow = (top: number): { spot: Rect; cost: number } | null => {
+    if (top < gap || top + height > page.height - gap) return null
+    const blocked = obstacles.filter(box => box.top - gap < top + height && top < box.bottom + gap)
+      .map(box => [box.left - gap, box.right + gap] as const).sort((a, b) => a[0] - b[0])
+    let best: { spot: Rect; cost: number } | null = null
+    let from = gap
+    const consider = (start: number, end: number) => {
+      if (end - start < width) return
+      for (const [want, bias] of [[anchor.right + gap, 0], [anchor.left - gap - width, 0.01]] as const) {
+        const left = Math.max(start, Math.min(want, end - width))
+        const spot = { left, top, right: left + width, bottom: top + height }
+        const cost = distance(spot) + bias
+        if (!best || cost < best.cost) best = { spot, cost }
+      }
+    }
+    for (const [left, right] of blocked) { consider(from, Math.min(left, page.width - gap)); from = Math.max(from, right) }
+    consider(from, page.width - gap)
+    return best
+  }
+  const pick = (tops: readonly number[]) => tops.map(inRow).filter(found => found && found.cost <= reach)
+    .reduce<{ spot: Rect; cost: number } | null>((best, found) => !best || found!.cost < best.cost ? found : best, null)
+  const beside = pick([anchor.top, (anchor.top + anchor.bottom - height) / 2])
+  if (beside) return beside.spot
+  const rows = text.flatMap(box => [box.bottom + gap, box.top - gap - height]).concat(anchor.bottom + gap, anchor.top - gap - height)
+  return pick(rows)?.spot ?? null
 }

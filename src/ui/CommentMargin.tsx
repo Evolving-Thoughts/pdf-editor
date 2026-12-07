@@ -2,8 +2,8 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { PinSpot } from '../core/commentPins'
 import type { Bounds } from '../core/images/geometry'
 import type { CommentOverlay } from '../core/model'
-import { NOTE_GAP, NOTE_LINE, STRIP_GAP, noteLine, type NotePlace } from '../core/notePlace'
-import { stackMargin } from '../core/pageMargin'
+import { NOTE_LINE, STRIP_GAP, noteLine, type NotePlace } from '../core/notePlace'
+import { columnNotes } from './columnNotes'
 import { isLinked, linkTo, unlink, type NoteLink } from './noteLink'
 
 /**
@@ -29,14 +29,8 @@ export function CommentMargin({ comments, numbers, zoom, pageSize, margin, selec
   onLink: Dispatch<SetStateAction<NoteLink>>
 }) {
   const width = pageSize.width * zoom, height = pageSize.height * zoom
-  const pin = pinPixels
-  const shown = comments.filter(comment => noteLine(comment.note)).map(comment => {
-    const spot = pins.get(comment.id)
-    const left = (spot?.left ?? comment.x) * zoom, top = (spot ? spot.top : pageSize.height - comment.y) * zoom
-    return { comment, line: noteLine(comment.note), start: left + pin + 2, middle: top + pin / 2 }
-  })
+  const { shown, tops } = columnNotes(comments, pins, zoom, pageSize, pinPixels)
   if (!shown.length) return null
-  const tops = stackMargin(shown.map(note => ({ id: note.comment.id, want: note.middle - NOTE_LINE / 2, height: NOTE_LINE })), { top: 0, bottom: height }, NOTE_GAP)
   const edge = width + 4
   return (
     <div className="comment-margin" aria-hidden="true" data-lifted={lifted || undefined} style={{ width: margin.left + margin.width, height }}>

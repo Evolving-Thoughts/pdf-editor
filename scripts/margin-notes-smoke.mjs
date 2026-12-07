@@ -4,11 +4,13 @@
 // on a phone. The rail shows where on a page the edits lie, its notes stand under the thumbnail, not on it.
 // T26.7: at 1280 with the panel the page keeps its place and the notes go to the strip under it (note-strip-smoke); the
 // states of „Text ändern“ keep their column there.
+// T26.8: the label of a pending area that ends inside a word („Endet mitten im Wort“), the note on hover at a pin without the
+// column, the hints on hover in „Text ändern“ and the search docked under the pages touch no text either.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/margin-notes-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
-import { chooseTool, collectErrors, launchBrowser, openFoil, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection } from './browser-helper.mjs'
 import { inlineInput, openInline, setInlineText } from './source-inline-helper.mjs'
 
 const base = process.env.SMOKE_URL ?? 'http://localhost:5199'
@@ -38,6 +40,23 @@ async function onText(page, cover, text) {
     const covers = [...document.querySelectorAll(coverSelector)].filter(seen)
     return { count: covers.length, over: covers.flatMap(el => texts.filter(t => meets(el.getBoundingClientRect(), t.box)).map(t => `${el.textContent.trim().slice(0, 30)} → ${t.text}`)) }
   }, [cover, text])
+}
+
+/** What the docked search covers: lines shown in the pages' view, notes in the column, the current hit. */
+async function underSearch(page) {
+  return page.evaluate(() => {
+    const bar = document.querySelector('.search-window').getBoundingClientRect(), view = document.querySelector('.pages').getBoundingClientRect()
+    const meets = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
+    const shown = r => ({ left: Math.max(r.left, view.left), top: Math.max(r.top, view.top), right: Math.min(r.right, view.right), bottom: Math.min(r.bottom, view.bottom) })
+    const boxes = selector => [...document.querySelectorAll(selector)].map(el => ({ text: el.textContent.trim().slice(0, 30), box: shown(el.getBoundingClientRect()) }))
+      .filter(item => item.text && item.box.right > item.box.left && item.box.bottom > item.box.top)
+    const lines = boxes('.pages .textLayer span')
+    return {
+      lines: lines.length,
+      over: [...lines, ...boxes('.margin-note'), ...boxes('[data-search-active=true]').map(hit => ({ ...hit, text: 'Treffer' }))].filter(item => meets(item.box, bar)).map(item => item.text),
+      active: document.querySelectorAll('[data-search-active=true]').length,
+    }
+  })
 }
 
 const cases = [
@@ -89,6 +108,78 @@ try {
     if (view.column) assert.equal(await page.locator('.comment-margin').first().getAttribute('aria-hidden'), 'true')
     await page.screenshot({ path: `${artifacts}/${view.name}-notes.png` })
 
+    // T26.8: without the column the note shows beside the lines on hover, not over them.
+    await returnToSelection(page)
+    await page.locator('.pages .textLayer span').first().waitFor()
+    if (!view.phone && !view.column) {
+      for (let i = 0; i < 4; i++) {
+        const pin = await page.locator('.comment-pin').nth(i).boundingBox()
+        await page.mouse.move(pin.x + pin.width / 2, pin.y + pin.height / 2)
+        await page.waitForTimeout(150)
+        const preview = await onText(page, '.comment-preview', '.pages .textLayer span')
+        assert.equal(preview.count, 1, `${view.name}: pin ${i + 1} shows its note on hover`)
+        assert.deepEqual(preview.over, [], `${view.name}: the note of pin ${i + 1} on hover lies on no text`)
+      }
+      await page.mouse.move(1, 1)
+    }
+
+    // T26.8: the search docks under the pages – on wide views it covers no note in the column, narrow it is one row; no line
+    // shown in the pages, and never the current hit, lies under it.
+    if (view.phone) await page.getByRole('button', { name: 'Suchen', exact: true }).tap()
+    else await page.keyboard.press('Control+f')
+    await page.getByRole('textbox', { name: 'Suchtext', exact: true }).fill('Miete')
+    await page.locator('[data-search-active=true]').waitFor()
+    for (let step = 0; step < 3; step++) {
+      await page.getByRole('button', { name: 'Nächster Treffer', exact: true })[act]()
+      await page.waitForTimeout(250)
+      const covered = await underSearch(page)
+      assert.ok(covered.lines > 0 && covered.active === 1, `${view.name}: lines and the current hit are measured: ${JSON.stringify(covered)}`)
+      assert.deepEqual(covered.over, [], `${view.name}: the search covers no line, note or hit (step ${step + 1})`)
+    }
+    const row = await page.locator('.search-window').evaluate(el => {
+      const box = el.getBoundingClientRect(), input = el.querySelector('.search-query input').getBoundingClientRect()
+      return { height: box.height, sameRow: [...el.querySelectorAll('.search-controls button')].every(b => Math.abs(b.getBoundingClientRect().top - input.top) < 2) }
+    })
+    assert.ok(row.sameRow, `${view.name}: query, arrows and close share one row`)
+    if (view.width < 1024) {
+      assert.ok(row.height <= 64, `${view.name}: narrow, the search is one row: ${row.height}`)
+      await page.getByRole('button', { name: 'Weitere Suchoptionen', exact: true })[act]()
+      await page.getByRole('checkbox', { name: 'Nur ganze Wörter', exact: true }).waitFor()
+      await page.waitForTimeout(250)
+      const opened = await underSearch(page)
+      assert.deepEqual(opened.over, [], `${view.name}: with its options open the search still covers no line or hit`)
+    }
+    await page.screenshot({ path: `${artifacts}/${view.name}-search.png` })
+    await page.getByRole('button', { name: 'Suche schließen', exact: true })[act]()
+    await page.locator('.search-window').waitFor({ state: 'detached' })
+
+    // T26.8: an area ending inside „0532“ (Alt draws freely): its label stands in the column, on free paper or as a bar at the edge.
+    await chooseTool(page, 'Schwärzen', act)
+    {
+      const box = await page.locator('.pages .page').first().boundingBox(), k = box.width / 595, line = 842 - 576
+      await page.keyboard.down('Alt')
+      await page.mouse.move(box.x + 160 * k, box.y + (line - 10) * k)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 300 * k, box.y + (line + 3) * k, { steps: 5 })
+      await page.mouse.up()
+      await page.keyboard.up('Alt')
+    }
+    await page.locator('.redaction-overlay[data-cover="partial"]').waitFor()
+    await page.keyboard.press('Escape')
+    await returnToSelection(page)
+    await page.locator('.pages .textLayer span').first().waitFor()
+    await page.locator('.redaction-cut-badge, .redaction-cut-mark').first().waitFor()
+    const label = await onText(page, '.redaction-cut-badge, .redaction-cut-mark', '.pages .textLayer span')
+    assert.deepEqual(label.over, [], `${view.name}: the label of the area lies on no text`)
+    const placed = await page.locator('.redaction-cut-badge, .redaction-cut-mark').first().evaluate(el => el.dataset.place ?? 'mark')
+    if (view.column) assert.equal(placed, 'margin', `${view.name}: with the column the label stands in it`)
+    if (placed !== 'mark') assert.match(await page.locator('.redaction-cut-badge').first().textContent(), /^(Endet mitten im Wort|Schneidet Text an)$/)
+    assert.match(await page.locator('.redaction-overlay').first().evaluate(el => document.getElementById(el.getAttribute('aria-describedby'))?.textContent), /^(Endet mitten in einem Wort|Schneidet Text an)/,
+      `${view.name}: screen readers hear it at the area`)
+    await page.screenshot({ path: `${artifacts}/${view.name}-label.png` })
+    await page.getByRole('button', { name: 'Rückgängig', exact: true }).first()[act]()
+    await page.locator('.redaction-overlay').waitFor({ state: 'detached' })
+
     // The rail (not on phones, and not at 768 with the panel): marks where the edits lie, its notes under the thumbnail.
     if (await page.locator('.page-rail').isVisible()) {
       const rail = await page.evaluate(() => {
@@ -111,6 +202,19 @@ try {
     const states = () => onText(page, '.source-flag, .source-tag', '.source-run-hit')
     let found = await states()
     assert.deepEqual(found.over, [], `${view.name}: no lock label on the text`)
+    // T26.8: the hints on hover stand in the column or beside the lines, never over them.
+    if (!view.phone) {
+      const hits = page.locator('.source-run-hit[tabindex="0"]')
+      for (let i = 0, n = await hits.count(); i < n; i++) {
+        const b = await hits.nth(i).boundingBox()
+        if (!b) continue
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+        await page.waitForTimeout(150)
+        const hint = await states()
+        assert.deepEqual(hint.over, [], `${view.name}: the hint on hover at paragraph ${i + 1} lies on no text`)
+      }
+      await page.mouse.move(1, 1)
+    }
     if (view.column || view.states) assert.equal(await page.locator('.source-flag[data-tone="lock"][data-place="margin"]:visible').count(), 3, `${view.name}: each lock explains itself in the column`)
     await openInline(page, 'Vermietet')
     await setInlineText(page, 'Vermietet wird die Wohnung im zweiten Obergeschoss rechts, bestehend aus drei Zimmern, Küche, Bad und Balkon.')

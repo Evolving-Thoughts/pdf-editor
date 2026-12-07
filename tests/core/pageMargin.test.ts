@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { centeredGutter, freeSpot, MARGIN_GAP, pageMargin, placeChips, stackMargin, type Chip, type Rect } from '../../src/core/pageMargin'
+import { besideText, centeredGutter, freeSpot, MARGIN_GAP, pageMargin, placeChips, stackMargin, type Chip, type Rect } from '../../src/core/pageMargin'
 
 const rect = (left: number, top: number, right: number, bottom: number): Rect => ({ left, top, right, bottom })
 const overlaps = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
@@ -121,5 +121,96 @@ describe('state chips in „Text ändern“', () => {
     const dense = Array.from({ length: 40 }, (_, i) => rect(0, 10 + i * 12, 369, 20 + i * 12))
     const places = placeChips([{ ...chip('a', rect(0, 214, 369, 236), dense[17]), mark: false }], dense, page, { kind: 'none' })
     expect(places.get('a')).toEqual({ kind: 'none' })
+  })
+})
+
+describe('the label of a pending redaction (T26.8)', () => {
+  const page = { width: 595, height: 842 }
+  const lines = [rect(70, 100, 500, 112), rect(70, 116, 500, 128), rect(70, 132, 300, 144)]
+  const label = (id: string, line: Rect, width = 150): Chip => ({ id, block: line, line, width, height: 20 })
+
+  test('in the column it keeps clear of the notes standing there', () => {
+    const places = placeChips([label('cut', lines[0])], lines, page, { kind: 'column', left: 607, width: 178 }, [{ top: 90, bottom: 114 }])
+    expect(places.get('cut')).toEqual({ kind: 'margin', top: 118 })
+  })
+
+  test('labels pushed down past several notes stay off every one of them', () => {
+    const notes = [{ top: 90, bottom: 114 }, { top: 118, bottom: 142 }]
+    const places = placeChips([label('a', lines[0]), label('b', lines[1])], lines, page, { kind: 'column', left: 607, width: 178 }, notes)
+    const a = places.get('a')!, b = places.get('b')!
+    expect(a).toEqual({ kind: 'margin', top: 146 })
+    expect(b).toEqual({ kind: 'margin', top: 170 })
+  })
+
+  test('a label the notes push off the page goes to the paper instead', () => {
+    const places = placeChips([label('cut', rect(70, 800, 300, 812))], [rect(70, 800, 300, 812)], page, { kind: 'column', left: 607, width: 178 }, [{ top: 790, bottom: 842 }])
+    expect(places.get('cut')).toEqual({ kind: 'paper', box: rect(308, 798, 458, 818) })
+  })
+
+  test('without notes the column works as before', () => {
+    const places = placeChips([label('cut', lines[1])], lines, page, { kind: 'column', left: 607, width: 178 }, [])
+    expect(places.get('cut')).toEqual({ kind: 'margin', top: 114 })
+  })
+})
+
+describe('a floating label beside the text (T26.8)', () => {
+  const page = { width: 458, height: 648 }
+  const size = { width: 120, height: 20 }
+  const free = (spot: Rect | null, text: readonly Rect[], anchor: Rect) => {
+    expect(spot).not.toBeNull()
+    for (const box of text) expect(overlaps(spot!, box)).toBe(false)
+    expect(overlaps(spot!, anchor)).toBe(false)
+    expect(spot!.left).toBeGreaterThanOrEqual(0)
+    expect(spot!.top).toBeGreaterThanOrEqual(0)
+    expect(spot!.right).toBeLessThanOrEqual(page.width)
+    expect(spot!.bottom).toBeLessThanOrEqual(page.height)
+  }
+
+  test('right of its anchor where the paper is free', () => {
+    const pin = rect(100, 300, 116, 316)
+    expect(besideText(pin, size, [], page)).toEqual(rect(120, 300, 240, 320))
+  })
+
+  test('left of its anchor where the right is taken by text', () => {
+    const pin = rect(300, 300, 316, 316), text = [rect(318, 298, 450, 312)]
+    const spot = besideText(pin, size, text, page)
+    free(spot, text, pin)
+    expect(spot).toEqual(rect(176, 300, 296, 320))
+  })
+
+  test('beside the end of the lines, not over them, when the anchor sits in a paragraph', () => {
+    // A pin under the first line of a paragraph at 768 with the panel: lines from 58 to 300, 12 px apart.
+    const text = Array.from({ length: 4 }, (_, i) => rect(58, 250 + i * 12, 300, 259 + i * 12))
+    const pin = rect(180, 259, 196, 275)
+    const spot = besideText(pin, size, text, page)
+    free(spot, text, pin)
+    expect(spot!.left).toBeGreaterThanOrEqual(300)
+  })
+
+  test('under the paragraph when the lines run across the whole page', () => {
+    const text = Array.from({ length: 4 }, (_, i) => rect(4, 250 + i * 12, 454, 259 + i * 12))
+    const pin = rect(180, 259, 196, 275)
+    const spot = besideText(pin, size, text, page)
+    free(spot, text, pin)
+    expect(spot!.bottom <= 250 || spot!.top >= 295).toBe(true)
+  })
+
+  test('not farther away than it may go', () => {
+    const text = Array.from({ length: 10 }, (_, i) => rect(4, 250 + i * 12, 454, 259 + i * 12))
+    expect(besideText(text[4], size, text, page, 20)).toBeNull()
+    expect(besideText(text[4], size, text, page)).not.toBeNull()
+  })
+
+  test('none when the page is full of text', () => {
+    const text = Array.from({ length: 60 }, (_, i) => rect(0, i * 11, 458, i * 11 + 10))
+    expect(besideText(rect(180, 300, 196, 316), size, text, page)).toBeNull()
+  })
+
+  test('never on a glyph, wherever the anchor is', () => {
+    const text = Array.from({ length: 30 }, (_, i) => rect(40 + (i % 3) * 20, 20 + i * 20, 300 + (i % 5) * 30, 30 + i * 20))
+    for (let y = 0; y < 600; y += 37) for (let x = 0; x < 440; x += 53) {
+      const anchor = rect(x, y, x + 16, y + 16), spot = besideText(anchor, size, text, page)
+      if (spot) free(spot, text, anchor)
+    }
   })
 })

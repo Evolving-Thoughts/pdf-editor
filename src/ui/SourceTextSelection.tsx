@@ -7,9 +7,13 @@ import { directSelection } from '../core/sourceText/directSelection'
 import { touchReach } from '../core/touchTargets'
 import type { DirectSelection } from '../core/sourceText/directSelection'
 import { Icon } from './Icon'
+import { besideText, type Rect } from '../core/pageMargin'
+import { textWidth } from './labelSize'
 
 /** Screen pixels a paragraph target on touch should be high at least. */
 const TOUCH_TARGET = 44
+/** How far, in screen pixels, a hint on hover may stand from its paragraph's first line. */
+const HINT_REACH = 48
 
 interface Props {
   runs: SourceRun[]
@@ -66,11 +70,16 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     return () => observer.disconnect()
   }, [size.width])
   /** A label at a paragraph never lies on text: in the column beside the page when there is one; else a lock label right of
-   * the paragraph's first line when the paper has room there (or not at all: the lock and a click explain it), a hint above. */
-  const tagPlace = (x: number, y: number, right: number, text: string, lock: boolean): { style: CSSProperties; place: string } | null => {
-    if (column !== undefined) return { style: { left: column, top: percent(y, 'y') }, place: 'margin' }
-    if (!lock) return { style: { left: percent(x), top: percent(y, 'y') }, place: 'above' }
-    return (size.width - right) * scale >= text.length * 6.6 + 32 ? { style: { left: percent(right), top: percent(y, 'y') }, place: 'right' } : null
+   * the paragraph's first line when the paper has room there (or not at all: the lock and a click explain it), a hint on
+   * hover beside the lines near the paragraph's first line (T26.8), or none when no paper is free close by (the title says it). */
+  const tagPlace = (line: Rect, text: string, lock: boolean): { style: CSSProperties; place: string } | null => {
+    if (column !== undefined) return { style: { left: column, top: percent(line.top, 'y') }, place: 'margin' }
+    if (!lock) {
+      const px = (box: Rect): Rect => ({ left: box.left * scale, top: box.top * scale, right: box.right * scale, bottom: box.bottom * scale })
+      const spot = besideText(px(line), { width: Math.ceil(textWidth(text, 12)) + 18, height: 22 }, words.map(px), { width: size.width * scale, height: size.height * scale }, HINT_REACH)
+      return spot && { style: { left: percent(spot.left / scale), top: percent(spot.top / scale, 'y') }, place: 'beside' }
+    }
+    return (size.width - line.right) * scale >= text.length * 6.6 + 32 ? { style: { left: percent(line.right), top: percent(line.top, 'y') }, place: 'right' } : null
   }
   // Bound DOM work separately from the worker's PDF limits. Unshown runs do not
   // become editable through extraction or through a cross-line native selection.
@@ -89,6 +98,8 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     const left = Math.min(0, ...chars.map(c => c.offset)), right = Math.max(run.width, ...chars.map(c => c.offset + c.width))
     return { run, x: p.x + left, y: p.y - run.fontSize * .95, width: right - left, height: run.fontSize * 1.25 }
   })
+  const words: Rect[] = [...boxes.map(b => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height })),
+    ...fragments.map(f => ({ left: Math.min(...f.quad.map(p => p.x)), top: Math.min(...f.quad.map(p => p.y)), right: Math.max(...f.quad.map(p => p.x)), bottom: Math.max(...f.quad.map(p => p.y)) }))]
   // On touch a line's target grows towards 44 px, halfway to its neighbours at most (T25.4).
   const reaches = touchReach(boxes.map(b => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height })), TOUCH_TARGET / scale, { top: 0, bottom: size.height })
   const reach = new Map(boxes.map((b, i) => [b.run.id, reaches[i]]))
@@ -160,7 +171,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
       const id = first.run.selection?.groupId
       if (!id) {
         const lock = locked?.get(first.run.id), text = lock ? `Gesperrt · ${lock}` : 'Nur diese Textstelle änderbar'
-        const place = lock && lockTagsInMargin ? null : tagPlace(first.x, first.y, first.x + first.width, text, !!lock)
+        const place = lock && lockTagsInMargin ? null : tagPlace({ left: first.x, top: first.y, right: first.x + first.width, bottom: first.y + first.height }, text, !!lock)
         return <Fragment key={first.run.id}>{hit(first, true)}{place && <span className={`source-tag${lock ? ' source-tag-locked' : ''}`} data-place={place.place} aria-hidden="true" style={place.style}>{text}</span>}{lock && lockBadge(first.x, first.y)}</Fragment>
       }
       if (id === editing || drafted.has(id)) return null
@@ -169,7 +180,9 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
       const width = Math.max(...members.map(b => b.x + b.width)) - x, height = Math.max(...members.map(b => b.y + b.height)) - y
       const lock = locked?.get(id), many = members[0].run.paragraph!.lineCount > 1
       const text = lock ? `Gesperrt · ${lock}` : many ? 'Absatz · anklicken und tippen' : 'Zeile · anklicken und tippen'
-      const firstLine = members.filter(b => Math.abs(b.y - y) < 1), place = (lock && lockTagsInMargin) || tagless?.has(id) ? null : tagPlace(x, y, Math.max(...firstLine.map(b => b.x + b.width)), text, !!lock)
+      const firstLine = members.filter(b => Math.abs(b.y - y) < 1)
+      const line = { left: x, top: y, right: Math.max(...firstLine.map(b => b.x + b.width)), bottom: Math.max(...firstLine.map(b => b.y + b.height)) }
+      const place = (lock && lockTagsInMargin) || tagless?.has(id) ? null : tagPlace(line, text, !!lock)
       return <div key={id} className={`source-block${lock ? ' source-block-locked' : ''}`} data-block-id={id}>
         <div className="source-block-outline" aria-hidden="true" style={{ left: percent(x), top: percent(y, 'y'), width: percent(width), height: percent(height, 'y') }} />
         {members.map((b, i) => hit(b, i === 0))}
