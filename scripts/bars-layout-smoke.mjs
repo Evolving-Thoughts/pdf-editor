@@ -86,17 +86,22 @@ async function readingPointSteady(page, where, touch = false) {
 }
 /**
  * T24.3: choosing a shape tool docks the bar right away, one row high and without overflow; drawing the shape then
- * moves neither the page nor the shape just drawn.
+ * moves neither the page nor the shape just drawn. With room left of the page (`beside`) the bar stands there instead.
  */
-async function shapeBarSteady(page, where, touch = false) {
+async function shapeBarSteady(page, where, touch = false, beside = false) {
   await chooseTool(page, 'Rechteck', touch ? 'tap' : 'click')
   const bar = page.locator('.shape-toolbar')
   await bar.waitFor()
   assert.equal(await bar.getAttribute('data-subject'), 'next', `${where}: the bar is there before the first shape`)
   await page.waitForTimeout(300)
   const chosen = await box(bar)
-  assert.equal(await bar.getAttribute('data-dock'), 'top', `${where}: the shape bar docks when the tool is chosen`)
-  assert.ok(chosen.height <= DOCKED_MAX, `${where}: the docked shape bar is one row high (${chosen.height} px)`)
+  if (beside) {
+    assert.notEqual(await bar.getAttribute('data-dock'), 'top', `${where}: the shape bar stands beside the page`)
+    assert.ok(chosen.right <= (await box(page.locator('.pages .page').first())).left, `${where}: left of the page (${JSON.stringify(chosen)})`)
+  } else {
+    assert.equal(await bar.getAttribute('data-dock'), 'top', `${where}: the shape bar docks when the tool is chosen`)
+    assert.ok(chosen.height <= DOCKED_MAX, `${where}: the docked shape bar is one row high (${chosen.height} px)`)
+  }
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth
     && [...document.querySelectorAll('.shape-toolbar, .shape-options')].every(el => el.scrollWidth <= el.clientWidth + 1)), true, `${where}: no overflow`)
   const sheet = page.locator('.pages .page').first()
@@ -121,7 +126,8 @@ async function shapeBarSteady(page, where, touch = false) {
   assert.equal(await bar.getAttribute('data-subject'), 'shape')
   assert.ok(Math.abs(after.top - before.top) <= 1 && Math.abs(shape.top - start.y) <= 2,
     `${where}: the page stays put under the shape just drawn (${JSON.stringify({ before: before.top, after: after.top, shape: shape.top, start: start.y })})`)
-  assert.ok(Math.abs(drawn.height - chosen.height) <= 1, `${where}: the bar keeps its height (${chosen.height} → ${drawn.height} px)`)
+  // Beside the page the bar is a column that grows by the shape's own options (as at 1440); docked it keeps its row.
+  if (!beside) assert.ok(Math.abs(drawn.height - chosen.height) <= 1, `${where}: the bar keeps its height (${chosen.height} → ${drawn.height} px)`)
   return chosen.height
 }
 
@@ -195,21 +201,13 @@ try {
   await openFoil(page)
   await page.waitForTimeout(500)
   const at1280p = await readingPointSteady(page, '1280 with the panel')
-  assert.ok(at1280p.Stift.docked && at1280p.Rechteck.docked, `1280 with the panel: both bars docked (${JSON.stringify(at1280p)})`)
+  // T26.7: the open panel no longer moves the page, so both bars find room left of it and dock nowhere.
+  assert.ok(at1280p.Stift.beside && at1280p.Rechteck.beside, `1280 with the panel: both bars beside the page (${JSON.stringify(at1280p)})`)
   console.log(`PASS 1280 with the panel: reading point steady ${JSON.stringify(at1280p)}`)
-  await chooseTool(page, 'Stift')
-  const bar = page.getByRole('group', { name: 'Zeichenoptionen' })
-  await page.waitForFunction(() => document.querySelector('.drawing-toolbar:not(.shape-toolbar)')?.dataset.dock === 'top')
-  await page.waitForTimeout(100)
-  // The page keeps its place when the bar docks (T25.2); scrolled to the start it begins below the bar, never under it.
-  await page.locator('.pages').evaluate(el => { el.scrollTop = 0 })
-  await page.waitForTimeout(100)
-  const [barBox, sheet] = [await box(bar), await box(page.locator('.pages .page').first())]
-  assert.ok(barBox.bottom <= sheet.top, `the docked drawing bar ends above the page start (${JSON.stringify({ barBox, sheet })})`)
-  await page.keyboard.press('Escape')
-  console.log('PASS 1280: long file name shortened in the middle; drawing bar docked above the page with the panel open')
+  console.log('PASS 1280: long file name shortened in the middle; the bars stand beside the page with the panel open')
 
-  const wideShapeBar = await shapeBarSteady(page, '1280 with the panel')
+  await page.locator('.pages').evaluate(el => { el.scrollTop = 0 })
+  const wideShapeBar = await shapeBarSteady(page, '1280 with the panel', false, true)
   // A picker's popover: arrows walk the swatches, Enter picks and gives the focus back, Esc closes; one undo step reverts.
   const shapeId = await page.locator('.shape-overlay.selected').getAttribute('data-shape-id')
   const fillOf = () => page.locator(`[data-shape-id="${shapeId}"] .shape-vector path`).first().getAttribute('fill')
@@ -235,7 +233,7 @@ try {
   await page.getByRole('button', { name: 'Rückgängig', exact: true }).click()
   assert.equal(await fillOf(), 'none', 'one undo step takes the fill back')
   await returnToSelection(page)
-  console.log(`PASS 1280: shape bar docked on choosing the tool (${wideShapeBar} px), page steady while drawing, fill popover by keyboard and undo`)
+  console.log(`PASS 1280: shape bar beside the page on choosing the tool (${wideShapeBar} px), page steady while drawing, fill popover by keyboard and undo`)
 
   // Resize: a fitted page is fitted again, a zoom set by hand stays.
   await page.locator('.foil-panel .foil-collapse').click()
@@ -269,6 +267,14 @@ try {
   // Before T25.2 the bars over the page took 239 px in Schwärzen (two-row bar under the two-row top bar).
   assert.ok(at768.redaction.pagesTop <= 190, `768: the page starts high in Schwärzen (${at768.redaction.pagesTop} px)`)
   console.log(`PASS 768 with the panel: reading point steady, docked bars one row ${JSON.stringify(at768)}`)
+  // The page keeps its place when the bar docks (T25.2); scrolled to the start it begins below the bar, never under it.
+  await chooseTool(tablet, 'Stift')
+  await tablet.waitForFunction(() => document.querySelector('.drawing-toolbar:not(.shape-toolbar)')?.dataset.dock === 'top')
+  await tablet.locator('.pages').evaluate(el => { el.scrollTop = 0 })
+  await tablet.waitForTimeout(100)
+  const [tabletBar, tabletSheet] = [await box(tablet.getByRole('group', { name: 'Zeichenoptionen' })), await box(tablet.locator('.pages .page').first())]
+  assert.ok(tabletBar.bottom <= tabletSheet.top, `768: the docked drawing bar ends above the page start (${JSON.stringify({ tabletBar, tabletSheet })})`)
+  await tablet.keyboard.press('Escape')
   await tablet.locator('.pages').evaluate(el => { el.scrollTop = 0 })
   const tabletShapeBar = await shapeBarSteady(tablet, '768 with the panel')
   await returnToSelection(tablet)

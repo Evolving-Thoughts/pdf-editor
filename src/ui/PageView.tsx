@@ -13,9 +13,9 @@ import { createComment } from '../core/comments'
 import { clearOfPins, pinPixels, pinSpacing, pinSpots, type PinSpot } from '../core/commentPins'
 import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, newTextStyle, surroundingFontSize, type TextSizeSource, type TextStyle } from '../core/textboxes'
 import { CommentView } from './CommentView'
-import { CommentMargin } from './CommentMargin'
+import { CommentMargin, NoteStrip } from './CommentMargin'
 import { NO_LINK, type NoteLink } from './noteLink'
-import type { PageMargin } from '../core/pageMargin'
+import type { NotePlace } from '../core/notePlace'
 import type { PageSize, PdfHandle } from '../core/pdf/loadPdf'
 import { ImageView } from './ImageView'
 import { createShape, MARKER_OPACITY, shapeToSvgPath, type ShapeStyle } from '../core/shapes'
@@ -66,8 +66,8 @@ interface PageViewProps {
   onTextStyle?: (style: TextStyle, sizeChosen: boolean) => void
   /** Reading-order numbers of the document's comments. */
   commentNumbers?: ReadonlyMap<string, number>
-  /** The column right of the page for the notes of its comments (T25.3). */
-  noteMargin?: PageMargin
+  /** Where the notes of its comments stand: the column right of the page (T25.3) or the strip under it (T26.7). */
+  notes?: NotePlace
   /** „Folie abheben“: edits fade away and the page is only looked at. */
   lifted?: boolean
   /** While lifted: the page's text before it was changed, drawn over the current page. */
@@ -110,7 +110,7 @@ export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selectedId, onSelect,
   shapeStyle, markerStyle, onImageDrop, onPlaceStamp, onPlaceSignature, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
-  textStyle = DEFAULT_TEXT_STYLE, textSizeSource = 'surrounding', onTextStyle, commentNumbers, noteMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
+  textStyle = DEFAULT_TEXT_STYLE, textSizeSource = 'surrounding', onTextStyle, commentNumbers, notes, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -368,13 +368,22 @@ export function PageView({
 
   const redactionPreview = tool === 'redact' && previewPoints.length ? drawnRedaction(previewPoints, preview!.free) : null
   const shapePreview = isShapeTool(tool) && previewPoints.length > 0 ? createShape(tool, previewPoints, pageId, preview!.style) : null
-  const comments = noteMargin?.kind === 'column' && pageSize ? pageComments : []
+  const notesInteractive = !readOnly && (tool === 'select' || tool === 'comment')
+  /** A tap on a note in the strip opens its pin and brings the pin into view, with room for its note. */
+  const openFromStrip = (id: string) => {
+    onSelect(id)
+    const pin = wrapperRef.current?.querySelector(`.comment-pin[data-comment-id="${CSS.escape(id)}"]`), view = pin?.closest('.pages')
+    if (!pin || !view) return
+    const at = pin.getBoundingClientRect(), shown = view.getBoundingClientRect(), room = 48
+    if (at.top < shown.top + room) view.scrollTop -= shown.top + room - at.top
+    else if (at.bottom > shown.bottom - room) view.scrollTop += at.bottom - shown.bottom + room
+  }
   return (
     <>
     {/* Its own anchor of no height before the page, so the page keeps its offsetParent (scroll code measures from it). */}
-    {noteMargin?.kind === 'column' && pageSize && comments.length > 0 && <div className="comment-margin-anchor">
-      <CommentMargin comments={comments} numbers={commentNumbers} zoom={zoom} pageSize={pageSize}
-        margin={noteMargin} selectedId={selectedId} interactive={!readOnly && (tool === 'select' || tool === 'comment')} lifted={lifted} onSelect={onSelect}
+    {notes?.kind === 'column' && pageSize && pageComments.length > 0 && <div className="comment-margin-anchor">
+      <CommentMargin comments={pageComments} numbers={commentNumbers} zoom={zoom} pageSize={pageSize}
+        margin={notes} selectedId={selectedId} interactive={notesInteractive} lifted={lifted} onSelect={onSelect}
         pins={pins} pinPixels={pinSize * zoom} link={link} onLink={setLink} />
     </div>}
     <div
@@ -451,7 +460,7 @@ export function PageView({
               selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} />
           ) : isComment(overlay) ? (
             <CommentView key={overlay.id} comment={overlay} number={commentNumbers?.get(overlay.id) ?? 0} zoom={zoom} pageSize={pageSize}
-              selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} inMargin={noteMargin?.kind === 'column'}
+              selected={overlay.id === selectedId} tool={tool} store={store} onSelect={onSelect} inMargin={notes?.kind === 'column'}
               spot={pins.get(overlay.id)} pins={pageComments} seen={seen} link={link} onLink={setLink} />
           ) : (
             <TextboxView key={overlay.id} box={overlay} zoom={zoom} pageSize={pageSize}
@@ -488,6 +497,8 @@ export function PageView({
         </g>
       </svg>}
     </div>
+    {notes?.kind === 'strip' && pageSize && <NoteStrip comments={pageComments} numbers={commentNumbers} height={notes.height} selectedId={selectedId}
+      interactive={notesInteractive} lifted={lifted} onOpen={openFromStrip} link={link} onLink={setLink} />}
     </>
   )
 }

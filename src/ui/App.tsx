@@ -100,7 +100,9 @@ import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/per
 import { placeSignature, type Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useClientWidth } from './useClientWidth'
-import { centeredGutter, pageMargin } from '../core/pageMargin'
+import { centeredGutter } from '../core/pageMargin'
+import { noteLine, notePlace } from '../core/notePlace'
+import { usePageShift } from './usePageShift'
 import './app.css'
 
 const SAVE_TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
@@ -231,9 +233,11 @@ export default function App() {
   const workspaceRef = useRef<HTMLDivElement>(null)
   const steadyPages = useSteadyContent()
   const [measurePages, pagesWidth] = useClientWidth()
+  const [pagesElement, setPagesElement] = useState<HTMLDivElement | null>(null)
   const pagesRef = useCallback((element: HTMLDivElement | null) => {
     const steady = steadyPages(element), measured = measurePages(element)
-    return () => { steady?.(); measured?.() }
+    setPagesElement(element)
+    return () => { steady?.(); measured?.(); setPagesElement(null) }
   }, [steadyPages, measurePages])
   // Editor state lives in the framework-free store (ADR-002/ADR-004);
   // React re-renders on store notifications.
@@ -305,6 +309,9 @@ export default function App() {
   const selectedShape = overlays.find(o=>o.id===selectedId && isShape(o))
   const comments = useMemo(() => documentComments({ overlays, pages: documentPages }), [overlays, documentPages])
   const commentNumbers = useMemo(() => new Map(comments.map((comment, index) => [comment.id, index + 1])), [comments])
+  /** How many notes with text each page has: their column or strip (T26.7). */
+  const notesPerPage = useMemo(() => comments.reduce((count, comment) =>
+    noteLine(comment.note) ? count.set(comment.pageId, (count.get(comment.pageId) ?? 0) + 1) : count, new Map<string, number>()), [comments])
   const { formValues, redactions: marks } = store.state
   const fields = formInfo?.pages === documentPages ? formInfo?.widgets : undefined
   const foil = useMemo(() => foilItems({ overlays, pages: documentPages, redactions: marks, formValues }, fields),
@@ -1190,6 +1197,11 @@ export default function App() {
   const saveLine = saveStatus({ manual: visibleSave?.status ?? null, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime })
 
   const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
+  const widestPage = documentPages?.length ? Math.max(...documentPages.map(page => pageSize(page).width)) * zoom : 0
+  const pageShift = usePageShift(pagesElement, widestPage, documentView && !pageBusy && !phoneLayout)
+  const touchNotes = window.matchMedia('(pointer: coarse), (max-width: 640px)').matches
+  const notesOf = (page: { width: number; height: number }, id: string) => notePlace({ width: page.width * zoom, height: page.height * zoom },
+    centeredGutter(pagesWidth, page.width * zoom) - pageShift, notesPerPage.get(id) ?? 0, touchNotes)
   const pageCount = documentPages?.length ?? pdf?.pageCount ?? 0
   // On a touch phone there are no keys to learn; the overview stays reachable with „?“ from a keyboard.
   const showsKeys = !phoneLayout || window.matchMedia(FINE_POINTER).matches
@@ -1389,12 +1401,15 @@ export default function App() {
         </div>}
         <div className="pages" ref={pagesRef} onScroll={onPagesScroll} data-rebuilding={redactionBusy || undefined} aria-busy={redactionBusy || undefined}>
         {pdf && !pageBusy &&
-          (documentPages ?? Array.from({length:pdf.pageCount},(_,index)=>({id:String(index)}))).map((page,index) => (
+          (documentPages ?? Array.from({length:pdf.pageCount},(_,index)=>({id:String(index)}))).map((page,index) => {
+            const notes = documentPages ? notesOf(pageSize(documentPages[index]), page.id) : undefined
+            return (
             <VirtualPage
               key={`${activeDraftId}-${page.id}`}
               index={index}
               size={documentPages ? pageSize(documentPages[index]) : undefined}
               zoom={zoom}
+              below={notes?.kind === 'strip' ? notes.height : 0}
               keepMounted={overlays.some(overlay => overlay.id === selectedId && overlay.pageId === page.id) || redactions.some(mark => mark.id === selectedId && mark.pageId === page.id)}
             >
             {foilPages.has(index) && <FoilGrip lifted={lifted} onLift={toggleLift} />}
@@ -1435,14 +1450,14 @@ export default function App() {
               textSizeSource={textSizeSource}
               onTextStyle={takeTextStyle}
               commentNumbers={commentNumbers}
-              noteMargin={documentPages ? pageMargin(pageSize(documentPages[index]).width * zoom, centeredGutter(pagesWidth, pageSize(documentPages[index]).width * zoom)) : undefined}
+              notes={notes}
               placeHint={placeHint}
               onRedactSelection={textRedactLock ? undefined : redactSelection}
               loadText={loadText}
               areaText={areaText}
             />
             </VirtualPage>
-          ))}
+          )})}
         </div>
         </>}
       </div>

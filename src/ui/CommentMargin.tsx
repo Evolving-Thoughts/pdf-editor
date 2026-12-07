@@ -2,14 +2,9 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { PinSpot } from '../core/commentPins'
 import type { Bounds } from '../core/images/geometry'
 import type { CommentOverlay } from '../core/model'
-import { stackMargin, type PageMargin } from '../core/pageMargin'
+import { NOTE_GAP, NOTE_LINE, STRIP_GAP, noteLine, type NotePlace } from '../core/notePlace'
+import { stackMargin } from '../core/pageMargin'
 import { isLinked, linkTo, unlink, type NoteLink } from './noteLink'
-
-/** One line of a note in the column, two in a narrow one; the same for every note, so the stack is known before it is drawn. */
-const NOTE_LINE = 24, NOTE_TWO_LINES = 40, NARROW = 150
-
-/** First line of a note, as the pin's name and the column show it. */
-const noteLine = (note: string) => note.trim().split('\n')[0]?.trim() ?? ''
 
 /**
  * The notes of a page in the column right of it (T25.3): on the page only the pins, each note beside the page at its pin's
@@ -20,7 +15,7 @@ export function CommentMargin({ comments, numbers, zoom, pageSize, margin, selec
   numbers?: ReadonlyMap<string, number>
   zoom: number
   pageSize: Bounds
-  margin: Extract<PageMargin, { kind: 'column' }>
+  margin: Extract<NotePlace, { kind: 'column' }>
   selectedId: string | null
   /** Clicking a note opens it like its pin (not while drawing or redacting). */
   interactive: boolean
@@ -33,7 +28,6 @@ export function CommentMargin({ comments, numbers, zoom, pageSize, margin, selec
   link: NoteLink
   onLink: Dispatch<SetStateAction<NoteLink>>
 }) {
-  const NOTE_HEIGHT = margin.width < NARROW ? NOTE_TWO_LINES : NOTE_LINE
   const width = pageSize.width * zoom, height = pageSize.height * zoom
   const pin = pinPixels
   const shown = comments.filter(comment => noteLine(comment.note)).map(comment => {
@@ -42,10 +36,10 @@ export function CommentMargin({ comments, numbers, zoom, pageSize, margin, selec
     return { comment, line: noteLine(comment.note), start: left + pin + 2, middle: top + pin / 2 }
   })
   if (!shown.length) return null
-  const tops = stackMargin(shown.map(note => ({ id: note.comment.id, want: note.middle - NOTE_LINE / 2, height: NOTE_HEIGHT })), { top: 0, bottom: height })
+  const tops = stackMargin(shown.map(note => ({ id: note.comment.id, want: note.middle - NOTE_LINE / 2, height: NOTE_LINE })), { top: 0, bottom: height }, NOTE_GAP)
   const edge = width + 4
   return (
-    <div className="comment-margin" aria-hidden="true" data-lines={NOTE_HEIGHT === NOTE_TWO_LINES ? 2 : undefined} data-lifted={lifted || undefined} style={{ width: margin.left + margin.width, height }}>
+    <div className="comment-margin" aria-hidden="true" data-lifted={lifted || undefined} style={{ width: margin.left + margin.width, height }}>
       <svg className="comment-leaders" width={margin.left} height={height}>
         {shown.map(note => {
           const end = tops.get(note.comment.id)! + NOTE_LINE / 2, id = note.comment.id
@@ -57,7 +51,7 @@ export function CommentMargin({ comments, numbers, zoom, pageSize, margin, selec
         const id = note.comment.id
         return (
           <div key={id} className="margin-note" data-comment-id={id} data-selected={id === selectedId || undefined} data-linked={isLinked(link, id) || undefined} data-interactive={interactive || undefined}
-            style={{ left: margin.left, top: tops.get(id), maxWidth: margin.width, height: NOTE_HEIGHT }}
+            style={{ left: margin.left, top: tops.get(id), maxWidth: margin.width, height: NOTE_LINE }}
             onPointerEnter={() => onLink(linkTo('hover', id))} onPointerLeave={() => onLink(unlink('hover', id))}
             onPointerDown={event => {
               if (!interactive) return
@@ -71,6 +65,42 @@ export function CommentMargin({ comments, numbers, zoom, pageSize, margin, selec
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/**
+ * The notes of a page in a strip under it (T26.7), where the column beside it has no room (768 with the panel, 1280 with the
+ * panel, phones) or the page has more notes than the column holds: one row per note in pin order, number and first line.
+ * A tap opens the pin; the pin and its row light up together. For screen readers and the keyboard the pins carry the notes.
+ */
+export function NoteStrip({ comments, numbers, height, selectedId, interactive, lifted, onOpen, link, onLink }: {
+  comments: readonly CommentOverlay[]
+  numbers?: ReadonlyMap<string, number>
+  /** The room under the page, gap included (`NotePlace` strip). */
+  height: number
+  selectedId: string | null
+  interactive: boolean
+  lifted: boolean
+  onOpen: (id: string) => void
+  link: NoteLink
+  onLink: Dispatch<SetStateAction<NoteLink>>
+}) {
+  const rows = comments.map(comment => ({ id: comment.id, number: numbers?.get(comment.id) ?? 0, line: noteLine(comment.note) }))
+    .filter(row => row.line).sort((a, b) => a.number - b.number)
+  if (!rows.length) return null
+  const row = (height - STRIP_GAP - 2) / rows.length
+  return (
+    <div className="note-strip" aria-hidden="true" data-lifted={lifted || undefined} style={{ marginTop: STRIP_GAP, height: height - STRIP_GAP }}>
+      {rows.map(({ id, number, line }) => (
+        <div key={id} className="note-strip-row" data-comment-id={id} data-selected={id === selectedId || undefined} data-linked={isLinked(link, id) || undefined}
+          data-interactive={interactive || undefined} style={{ height: row }}
+          onPointerEnter={event => { if (event.pointerType === 'mouse') onLink(linkTo('hover', id)) }} onPointerLeave={() => onLink(unlink('hover', id))}
+          onClick={() => { if (interactive) onOpen(id) }}>
+          <span className="margin-note-number">{number || ''}</span>
+          <span className="note-strip-text">{line}</span>
+        </div>
+      ))}
     </div>
   )
 }

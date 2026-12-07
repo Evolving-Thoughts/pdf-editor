@@ -62,7 +62,14 @@ try {
   assert.equal(await p.locator('.comment-pin').count(), 0, 'the emptied note leaves no comment')
   await returnToSelection(p)
 
-  // Foil panel: the toggle the user pressed keeps the focus; lifting and laying back keeps it on the switch.
+  // Foil panel: the toggle the user pressed keeps the focus; lifting and laying back keeps it on the switch
+  // (T26.7: the switch comes with the first entry on the foil).
+  await chooseTool(p, 'Kommentieren')
+  await p.mouse.click(sheet.x + sheet.width * .3, sheet.y + sheet.height * .3)
+  await p.keyboard.type('Kaution', { delay: 20 })
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape')
+  assert.equal(await p.locator('.comment-pin').count(), 1, 'one entry on the foil')
+  await returnToSelection(p)
   await p.getByRole('button', { name: 'Auf der Folie einklappen' }).focus(); await p.keyboard.press('Enter')
   await expectFocus(p.getByRole('button', { name: /^Auf der Folie:/ }), 'collapsing focuses the expand button')
   await p.keyboard.press('Enter'); await expectFocus(p.getByRole('button', { name: 'Auf der Folie einklappen' }), 'expanding focuses the collapse button')

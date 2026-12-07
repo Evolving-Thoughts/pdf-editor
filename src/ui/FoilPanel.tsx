@@ -93,7 +93,8 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
           <Icon name="panel" className="foil-collapse-panel" /><Icon name="close" className="foil-collapse-close" />
         </button>
       </div>
-      {onLift && <button type="button" className="foil-lift" role="switch" aria-checked={lifted} aria-describedby="foil-lift-note" onClick={onLift}>
+      {/* Lifting an empty foil shows nothing new (T26.7): the card comes with the first entry. */}
+      {onLift && (items.length > 0 || redacted.length > 0 || lifted) && <button type="button" className="foil-lift" role="switch" aria-checked={lifted} aria-describedby="foil-lift-note" onClick={onLift}>
         <Icon name="eye" />
         <span>Folie abheben<small id="foil-lift-note">Original ansehen, ohne deine Änderungen</small></span>
         <i className="foil-switch" aria-hidden="true" />
@@ -105,7 +106,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
           {list(redacted, false)}
         </div>
         : items.length === 0
-        ? <p className="foil-empty">Noch nichts auf der Folie. Was du ausfüllst, unterschreibst oder kommentierst, erscheint hier und wird erst beim Export fest in eine neue PDF geschrieben.</p>
+        ? <div className="foil-empty"><EmptyFoilDrawing /><p>Noch nichts auf der Folie. Was du ausfüllst, unterschreibst oder kommentierst, erscheint hier und wird erst beim Export fest in eine neue PDF geschrieben.</p></div>
         : pending.length > 0
           ? <div className="foil-groups">
             <h3 className="foil-group" data-group="open">Offen · nicht im Export</h3>
@@ -114,6 +115,20 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
           </div>
           : list(items)}
     </aside>
+  )
+}
+
+/** The empty foil, small: a page and the dashed foil over it, one field waiting – as on the start page. Paper stays white. */
+function EmptyFoilDrawing() {
+  return (
+    <svg className="foil-empty-drawing" viewBox="0 0 76 64" aria-hidden="true" focusable="false">
+      <g fill="none" strokeLinecap="round">
+        <rect className="sheet" x="8" y="8" width="44" height="54" rx="1.5" />
+        <path className="sheet-text" d="M15 18h26M15 25h30M15 32h22M15 50h18" />
+        <rect className="foil-sheet" x="22" y="2" width="50" height="58" rx="3" />
+        <rect className="foil-field" x="30" y="38" width="30" height="7" rx="1.5" />
+      </g>
+    </svg>
   )
 }
 

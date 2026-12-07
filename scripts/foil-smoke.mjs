@@ -1,5 +1,6 @@
 // „Auf der Folie“ (T21.6): list and jump, „Folie abheben“ with locks, Esc, the foil edge and the export summary.
 // T22.4: the grip at the page lifts and lays back in step with the switch; at 768 px the opened panel leaves the page whole.
+// T26.7: an empty foil shows a small drawing and no „Folie abheben“ card; the card comes with the first entry.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/foil-smoke.mjs
 import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
@@ -21,6 +22,8 @@ try {
   const panel = p.locator('#foil-panel')
   await panel.waitFor()
   assert.match(await panel.locator('.foil-empty').innerText(), /^Noch nichts auf der Folie/)
+  assert.equal(await panel.locator('.foil-empty-drawing').count(), 1, 'The empty foil shows its small drawing')
+  assert.equal(await liftSwitch(p).count(), 0, 'No „Folie abheben“ card while nothing lies on the foil')
   assert.equal(await p.locator('.pages .foil-grip').count(), 0, 'No grip while nothing lies on the foil')
 
   await chooseTool(p, 'Ausfüllen')
@@ -34,6 +37,7 @@ try {
   await returnToSelection(p)
 
   assert.equal(await panel.locator('.foil-head .foil-count').innerText(), '2', 'Counter shows every edit')
+  assert.equal(await liftSwitch(p).count(), 1, 'With entries the card „Folie abheben“ is there')
   assert.deepEqual(await panel.locator('.foil-title').allInnerTexts(), ['Textfeld „Max Mustermann“', 'Kommentar „Kaution prüfen“'])
   assert.equal(await page(0).getAttribute('data-foil'), 'true', 'Edited page carries the foil edge')
   assert.equal(await page(1).getAttribute('data-foil'), 'true')

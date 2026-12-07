@@ -22,9 +22,9 @@ export type PageMargin =
 /** The free width right of a page centred in `space`. */
 export const centeredGutter = (space: number, page: number) => Math.max(0, (space - page) / 2)
 
-export function pageMargin(page: number, gutter: number, max = MARGIN_MAX): PageMargin {
+export function pageMargin(page: number, gutter: number, max = MARGIN_MAX, min = MARGIN_MIN): PageMargin {
   const width = Math.floor(Math.min(max, gutter - MARGIN_GAP - MARGIN_EDGE))
-  return width >= MARGIN_MIN ? { kind: 'column', left: page + MARGIN_GAP, width } : { kind: 'none' }
+  return width >= min ? { kind: 'column', left: page + MARGIN_GAP, width } : { kind: 'none' }
 }
 
 /** An entry in the column: where it wants its top (beside what it is about) and how high it is. */

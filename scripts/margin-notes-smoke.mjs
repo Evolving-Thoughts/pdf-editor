@@ -2,6 +2,8 @@
 // states in „Text ändern“ („Gesperrt · …“, „Offen · …“, „Geprüft · passt“, the room flag) in the column or on free paper,
 // else only as a mark at the page edge. Checked against the boxes of the page's text at 1440, 1280 and 768 with the panel and
 // on a phone. The rail shows where on a page the edits lie, its notes stand under the thumbnail, not on it.
+// T26.7: at 1280 with the panel the page keeps its place and the notes go to the strip under it (note-strip-smoke); the
+// states of „Text ändern“ keep their column there.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/margin-notes-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -40,7 +42,7 @@ async function onText(page, cover, text) {
 
 const cases = [
   { name: '1440+panel', width: 1440, height: 900, panel: true, column: true },
-  { name: '1280+panel', width: 1280, height: 900, panel: true, column: true },
+  { name: '1280+panel', width: 1280, height: 900, panel: true, column: false, states: true },
   { name: '768+panel', width: 768, height: 1000, panel: true, column: false },
   { name: '390', width: 390, height: 844, phone: true, column: false },
 ]
@@ -77,7 +79,10 @@ try {
       assert.equal(marginNotes.count, 4, `${view.name}: every note stands in the column`)
       const stacked = await page.locator('.margin-note').evaluateAll(els => els.map(el => el.getBoundingClientRect()).sort((a, b) => a.top - b.top).every((box, i, all) => !i || all[i - 1].bottom <= box.top + 0.5))
       assert.ok(stacked, `${view.name}: notes close together are stacked, not on each other`)
-    } else assert.equal(marginNotes.count, 0, `${view.name}: no column, only the pins`)
+    } else {
+      assert.equal(marginNotes.count, 0, `${view.name}: no column, only the pins`)
+      assert.equal(await page.locator('.note-strip-row').count(), 4, `${view.name}: the notes stand in the strip under the page`)
+    }
     assert.deepEqual(marginNotes.over, [], `${view.name}: no note lies on the text`)
     // Screen readers: the pin names its note, the column is hidden.
     assert.equal(await page.getByRole('button', { name: 'Kommentar 2: Grundmiete 850 Euro prüfen' }).count(), 1, `${view.name}: the pin carries the note`)
@@ -106,7 +111,7 @@ try {
     const states = () => onText(page, '.source-flag, .source-tag', '.source-run-hit')
     let found = await states()
     assert.deepEqual(found.over, [], `${view.name}: no lock label on the text`)
-    if (view.column) assert.equal(await page.locator('.source-flag[data-tone="lock"][data-place="margin"]:visible').count(), 3, `${view.name}: each lock explains itself in the column`)
+    if (view.column || view.states) assert.equal(await page.locator('.source-flag[data-tone="lock"][data-place="margin"]:visible').count(), 3, `${view.name}: each lock explains itself in the column`)
     await openInline(page, 'Vermietet')
     await setInlineText(page, 'Vermietet wird die Wohnung im zweiten Obergeschoss rechts, bestehend aus drei Zimmern, Küche, Bad und Balkon.')
     await page.waitForTimeout(300)
@@ -130,7 +135,7 @@ try {
     found = await states()
     assert.deepEqual(found.over, [], `${view.name}: „Offen · …“ lies on no text`)
     const place = await open.getAttribute('data-place')
-    if (view.column) assert.equal(place, 'margin', `${view.name}: „Offen“ stands in the column`)
+    if (view.column || view.states) assert.equal(place, 'margin', `${view.name}: „Offen“ stands in the column`)
     else if (place === 'mark' || place === 'none') assert.ok(await page.locator('.source-marks .source-mark-bar').count(), `${view.name}: without free paper a mark at the page edge`)
     await page.screenshot({ path: `${artifacts}/${view.name}-states.png` })
     console.log(`PASS ${view.name}: ${marginNotes.count} notes in the column, states (${place}) off the text`)

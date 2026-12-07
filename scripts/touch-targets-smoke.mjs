@@ -160,6 +160,9 @@ try {
   await counter.tap()
   await page.locator('#foil-panel').waitFor()
   assert.equal(await page.locator('.tab-dock').getAttribute('inert'), '', 'the tabs are inert under the sheet')
+  // T26.7: removing an entry is 44 px to tap, like every other control of the sheet.
+  assert.ok(await page.locator('#foil-panel .foil-remove').count() > 0, 'the sheet lists an entry to remove')
+  assert.deepEqual(await smallControls('#foil-panel'), [], 'every control of the foil sheet is 44 px on touch')
   const notiz = page.locator('.bar-tasks [data-command="comment"]')
   const notizBox = await notiz.boundingBox()
   assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.className, { x: notizBox.x + notizBox.width / 2, y: notizBox.y + notizBox.height / 2 }), 'sheet-scrim', 'a tap on a tab lands on the scrim')

@@ -4,10 +4,12 @@ const INITIAL_PAGES = 3
 
 /** Keeps the page's place in the scroll area; only pages near the view hold a canvas.
  * The placeholder is a `.page` too, so search jumps and page lookups find it. */
-export function VirtualPage({ index, size, zoom, keepMounted, children }: {
+export function VirtualPage({ index, size, zoom, below = 0, keepMounted, children }: {
   index: number
   size?: { width: number; height: number }
   zoom: number
+  /** Room under the page (the note strip, T26.7): part of the slot whether the page is drawn or not, so nothing jumps. */
+  below?: number
   /** A selected overlay stays editable while its page scrolls away. */
   keepMounted: boolean
   children: ReactNode
@@ -31,7 +33,7 @@ export function VirtualPage({ index, size, zoom, keepMounted, children }: {
     <div
       ref={slot}
       className="page-slot"
-      style={style}
+      style={style && { ...style, height: style.height + below }}
       onFocusCapture={() => setFocused(true)}
       onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}
     >
