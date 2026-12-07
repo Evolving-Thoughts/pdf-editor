@@ -280,6 +280,43 @@ Smokes: `redaction-smoke` und `redaction-geometry-smoke` laufen weiter (Rückfal
 
 ### T26.15 Abschluss
 - Critique (Impeccable, Agenten A und B) gegen den neuen Stand; DESIGN.md (Tokens, Tooltip-Komponente, Streifen); Ergebnis und offene Punkte hier.
+- Umgesetzt (T26.15): Critique `.impeccable/critique/2026-12-07T19-29-47Z__src-ui-app-tsx.md`, zwei unabhängige Sub-Agenten (A Design-Review ohne Vorwissen, B Detektor mit 66 advisory-Funden ohne echten Verstoß und Overlay in 60 Scans) auf 106 echten Screenshots (`qa-artifacts/t26/t26-15-*`, 1440/768/390 hell und dunkel, zehn Kernabläufe). DESIGN.md gegen den Code nachgezogen: `--tabbar-h` 56 px, `--foil-panel-w` bis 1299 px, Tooltip-Gesicht (`.app-tip`), Notiz-Streifen-Stil, Bestätigungsdialog nach T26.4 (Trockenlauf, Plan-Sätze, drei Punkte, statt „sechs Punkte, ganze Seiten werden Bild“), Hinweis beim Neuaufbau, genau/als Bild im Panel, neuer Abschnitt Mehrfachauswahl (Zustand, Aussehen, Gruppenleiste, Touch „Auswählen“), Chip-Radien und Stempelfarben (Doku-Lücken des Detektors). Tokens `--switch-off`, `--dur`/`--ease`, Hilfe-Panel und Handy-Variante A stimmten schon.
+
+#### Ergebnis der Critique (29/40, Good)
+- **Bewertung:** 29/40 wie die Vorrunde, aber an anderer Stelle. Alle fünf Priority Issues der Runde 29/40 sind erledigt, ebenso fast alle Persona-Funde und Minor Observations (Kürzel ab Werk aus, eigene Tooltips, Schalter ≥ 3:1, Handy-Fläche 160 px, Mehrfachauswahl, Hilfe, genaues Schwärzen). Fehlervermeidung 2 → 3 und Wiedererkennen 2 → 3; Konsistenz 3 → 2 (Handy-Wortschatz, „Text ändern“ springt am Handy) und Fehlerbehebung 4 → 3 (strengere Lesart: Öffnen-Fehler ohne nächsten Schritt). Trend: 27 → 30 → 29 → 28 → 29 → 29.
+- **Kernaussage:** Der Desktop ist ruhig und konsistent; was bleibt, liegt fast ganz am Handy. Gestaltung eigenständig (Folie durchgehend), keine Textkontraste unter 4,5:1, Seite steht beim Werkzeugwechsel überall still.
+- **P1** Am Handy verschmelzen nahe Kommentare still: ein Tipp in der 44-px-Fläche eines Pins öffnet ihn, der neue Text wird angehängt (`app.css:1175` mit `PageView.tsx:295`; A und B unabhängig, A: „Kommentar 1: EINSZWEI“).
+- **P2** „Text ändern“ am Handy: mitten im Dokument öffnet die untere Seite (−258 px), nach „Beenden“ +162 px; bei 1440 zweizeiliger Kopf mit angeschnittenem Seitenanfang; Absatz-Zoom am Handy schneidet Zeilenenden ab.
+- **P2** Handy-Wortschatz „Signieren“/„Notiz“ gegen „Unterschreiben“/„Kommentieren“ in Hilfe und Dialogen; Speicherstatus am Handy abgeschnitten, „nur auf diesem Gerät“ unsichtbar.
+- **P2** Feldkanten unter 3:1: `#export-name`, `select` in `.redaction-bar`/`.minibar` (`--line`, 1,38:1), Hilfe-Suche und Kommentar-`textarea` (`--line-strong`, 1,72:1).
+- **P2** „gesperrt“ unter dem Thumbnail nach jeder Unterschrift oder jedem Kommentar auf Text (`pageMark`), ragt 3–8 px aus `.rail-page`.
+- **P2** Pins verdecken Wörter im Fließtext; `pinSpots` findet bei 16-pt-Zeilen keinen Platz am Wortrand.
+
+#### Offene Punkte
+Aus der Critique (P3):
+- Pin-Nummern 10–11 px unter der 12-px-Grenze (`app.css:1135 ff.`, `:1174`).
+- Kleine Touch-Ziele: `.source-run-hit` 10–22 px hoch, vorgemerkter Bereich 136×7, Zoom −/+ 32×44 und „Auf der Folie einklappen“ 36×36 am Desktop.
+- Dateiname bei 1280 und 390 nur „…2026 endgültig.pdf“, 1280 zeigt weniger als 768.
+- Esc beendet den Schwärzen-Modus nicht.
+- Mehrfachauswahl wird im Folien-Panel nicht markiert; „Ausrichten und verteilen“ nur Icons.
+- Hilfe: dicht, Treffer ohne Hervorhebung, am Handy „klicke“/„Enter“, h2 = h3 = 15 px ab 768, Einzelwörter in letzter Zeile.
+- Öffnen-Fehler ohne nächsten Schritt; Fertig-Siegel zeigt immer eine Unterschrift.
+- Handy: Verschiebe-Griff eines Textfelds auf „Ort, Datum:“; ein gewähltes Textfeld verdeckt mit seiner Leiste „Exportieren“, bis man daneben tippt.
+- Rahmen von „Text ändern“ in der Leiste 2,3:1; Hauptknopf-Fläche dunkel 2,4:1 zum Grund (Schrift trägt ihn).
+- Farbsäume am PDF-Text bei DPR 1 und Zoom ≠ 100 % (vermutlich Darstellung, auf echtem Gerät prüfen).
+
+Aus den Ticket-Notizen (bewusst gelassen oder offen):
+- Schwärzen: Felder mit NeedAppearances zählen ihren V-Text nicht als Schriftnutzung; Glyphen-Plätze bleiben (nur leer). Gestrichelte Striche, freie Flächen und freie Clips über die Bereichsgrenze, Inline-Bilder, Muster und JBIG2/JPX/CCITT im Bereich fallen aufs Bild zurück (R12, R14, R17). Optionale glyf-/d1-Umrissbox in der Gegenprüfung nicht gebaut. Formular-Kopien mit geerbtem Zustand könnten auf anderen Seiten minimal anders wirken (nicht beobachtet). Kein `scripts/verify-*.py` (keine zweite PDF-Bibliothek lokal).
+- Kürzel: G Stempel und D Text erkennen sind die schwächsten Merkhilfen; die Pause nach einem Seitenklick gilt auch bei bewusstem Klick; im offenen „Mehr“ wählt ein Buchstabe den Eintrag auch bei ausgeschalteten Einzeltasten.
+- Kommentare: Führungslinien naher Pins laufen unter dem Nachbar-Pin; Pfeiltasten-Verschieben weicht im Speicher nicht aus; weit verschobene Pin-Vorschau ohne Linie zum Pin.
+- Folie/Panel: bei 1440 springt die Seite beim Öffnen/Schließen des Panels weiter um 120 px (bewusst, die Spalte ist es wert); viele Notizen bei kleinem Zoom ergeben einen Streifen länger als die Seite; bei 1280 mit Panel Notizen im Streifen (eine linke Notizspalte wäre analog zu `stateColumn` möglich); bei 768/390 keine Zustandsspalte in „Text ändern“.
+- Schwärzen-Etikett als Randstrich (768/390) sehr leise; Vorschlag: Wortlaut zusätzlich in die Schwärzen-Leiste (die Leistenwarnung seit T26.13 deckt es teilweise).
+- „Text ändern“: am Dokumentanfang liegt die Seitenoberkante unter dem Kopf; 2,4 px Versatz zwischen den Ansichten bei 768/390; Fragment-Meldung nur mit Unit-Test; beim Zurückzoomen kann ≈ 220 ms ein Scrollbalken erscheinen (auf echtem Handy prüfen).
+- Handy: Desktop-Textleiste schwebt weiter über Text oberhalb des Felds; bei 320 px werden Dateiname und Status stark gekürzt (Vorschlag: unter 360 px kürzerer Status), gedrehte Felder machen die Textleiste knapp; Formular-PDFs mit „Felder hervorheben“ brauchen eine zweite Fußzeile (> 160 px); die Gruppenleiste mit Formatierung wird zwei- bis dreizeilig; „Hilfe“ steht im Mehr-Sheet knapp über den Tabs.
+- Auf der Seite behalten Pins, Textstellen in „Text ändern“ und die Ziehfläche `title` statt der eigenen Tooltips (bewusst).
+- Mehrfachauswahl: freie Stiftlinien nicht wählbar und bewegen sich nicht mit; Randnotizen folgen der Ziehvorschau erst nach dem Loslassen; `aria-selected` auf `role=group` ist ARIA-formal nicht vorgesehen.
+- Leisten: nach Esc schaltet das Andocken über mehrere Aufgaben hin und her (harmlos); programmatische Scrolls im selben Commit wie ein Andocken bekommen den Ausgleich obendrauf (nicht beobachtet).
+- Sprache: nur Deutsch, Übersetzungsschicht fehlt (PRODUCT.md); Hilfe-Dateien erlauben später `src/help/en/…`.
 
 ## Reihenfolge und Abhängigkeiten
 
