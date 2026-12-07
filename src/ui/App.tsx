@@ -6,7 +6,8 @@ import { useExportFlow } from './useExportFlow'
 import { ExportButton, ToolTabs, TopBar, type BarDocument } from './TopBar'
 import type { FileMenuItem } from './FileMenu'
 import { PageRail, type RailNote } from './PageRail'
-import { textLockLabel, textLockNote, useTextLocks } from './useTextLocks'
+import { textLockNote, useTextLocks } from './useTextLocks'
+import { pageMark } from './pageMarks'
 import { resolveShortcut } from './shortcuts'
 import { loadSingleKeys, saveSingleKeys, SINGLE_KEYS_KEY, type SingleKeySetting } from './shortcutPreference'
 import { ShortcutsDialog } from './ShortcutsDialog'
@@ -14,6 +15,7 @@ import { isPlaceableTool, placeAt } from '../core/keyboardPlacement'
 import { lockReason, type LockedAction, type PendingPageChange } from './locks'
 import { useLockHint } from './useLockHint'
 import { ToolSwitchNote } from './ToolSwitchNote'
+import { TooltipLayer } from './TooltipLayer'
 import { KEYS_FREE, holdAfterPagePress, keyWhileHeld, NO_HINT, switchedHint, TOOL_HINT_MS, undoSwitch, type KeyHold, type ToolKeyHint } from './toolKeyHint'
 import { browserStorage, loadRecentTool, saveRecentTool, takesRecentSlot, type RecentToolId } from './recentTool'
 import { inspectStructures, type TextIssue } from '../core/pdf/preflight'
@@ -333,7 +335,9 @@ export default function App() {
     for (const item of foil) note(item.pageIndex).edits = (notes.get(item.pageIndex)?.edits ?? 0) + 1
     documentPages?.forEach((page, index) => {
       const lock = textLocks.get(page.id)
-      if (lock && (sourceTextOpen || lock.kind === 'paragraphs')) note(index).lock = textLockLabel(lock)
+      // A redacted page carries its lock everywhere: it is part of the page now, not a limit of Text ändern (T26.12).
+      const mark = page.redacted || (lock && (sourceTextOpen || lock.kind === 'paragraphs')) ? pageMark(page, lock) : null
+      if (mark) note(index).mark = mark
     })
     if (sourceTextOpen) for (const item of sourceDrafts) note(item.pageIndex).open = true
     const heights = documentPages?.map(page => pageSize(page).height) ?? []
@@ -1230,7 +1234,9 @@ export default function App() {
     active: sourceTextOpen ? 'sourceText' : tableOpen ? 'table' : commandForTool(tool),
     recent: recentTool,
     commandLock,
-    sourceTextNote: sourceTextOpen ? '' : textLockNote(textLocks.get(documentPages?.[currentPage]?.id ?? ''), currentPage + 1),
+    sourceTextNote: sourceTextOpen ? '' : documentPages?.[currentPage]?.redacted
+      ? pageMark(documentPages[currentPage], undefined, currentPage + 1)!.text
+      : textLockNote(textLocks.get(documentPages?.[currentPage]?.id ?? ''), currentPage + 1),
     onCommand: command => runCommand(command, 'pointer'),
     onBackToDocument: () => { views.togglePages(visiblePageIndex()); setSelectedId(null); setPendingPageChange(null) },
     backLock: lock('leavePages'),
@@ -1366,6 +1372,7 @@ export default function App() {
       <p className="visually-hidden" role="status">{notice}</p>
       {keyHint.region}
       {pdf && <ToolSwitchNote hint={toolHint} onUndo={undoToolKey} />}
+      <TooltipLayer />
       {!pdf && <StartPage drafts={drafts} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
         openingFile={openingFile} problem={error} notice={notice} focusRecent={focusRecent} onOpenPdf={() => fileInputRef.current?.click()}
         onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft} />}

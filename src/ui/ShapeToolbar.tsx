@@ -165,7 +165,7 @@ export function ShapeToolbar({
               <button
                 type="button"
                 aria-label="Form 90° gegen den Uhrzeigersinn drehen"
-                title="90° gegen den Uhrzeigersinn drehen"
+                data-tip="90° gegen den Uhrzeigersinn drehen"
                 onClick={() => commit(rotateShape(shapeGeometry(shape), shape.rotation - 90, subject.pageSize))}
               >
                 <RotationIcon />
@@ -173,7 +173,7 @@ export function ShapeToolbar({
               <button
                 type="button"
                 aria-label="Form 90° im Uhrzeigersinn drehen"
-                title="90° im Uhrzeigersinn drehen"
+                data-tip="90° im Uhrzeigersinn drehen"
                 onClick={() => commit(rotateShape(shapeGeometry(shape), shape.rotation + 90, subject.pageSize))}
               >
                 <RotationIcon clockwise />
@@ -226,7 +226,7 @@ function MorePopover({ open, onToggle, onClose, children }: { open: boolean; onT
         aria-haspopup="true"
         aria-expanded={open}
         aria-label="Mehr Formoptionen"
-        title="Winkel und mehr"
+        data-tip="Winkel und mehr"
         onClick={onToggle}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' && !open) {

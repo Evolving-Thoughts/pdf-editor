@@ -23,7 +23,9 @@ export function sourceTextRefusal(state: EditorState, pageId: string): { reason:
   if (page.rotation !== 0) return say('rotated', 'sie gedreht ist', 'Der Text wird nur auf ungedrehten Seiten neu gesetzt, damit jede Zeile genau dort bleibt, wo sie hingehört.')
   if (page.cropped) return say('cropped', 'sie zugeschnitten ist', 'Nach dem Zuschneiden lässt sich nicht mehr sicher prüfen, ob neuer Text noch auf die sichtbare Seite passt.')
   if (page.unit !== 1) return say('scaled', 'sie in ihrer Größe verändert wurde', 'Auf skalierten Seiten lässt sich die Lage jeder Zeile nicht sicher nachweisen.')
-  if (page.redacted) return say('redacted', 'sie geschwärzt wurde', 'Eine Schwärzung schreibt die Seite als Bild neu. Text darin lässt sich danach nicht mehr ändern.')
+  if (page.redacted) return say('redacted', 'sie geschwärzt wurde', page.redaction?.as === 'precise'
+    ? 'Die Schwärzung steht fest in der Seite: Was unter den Balken stand, ist entfernt. Den übrigen Text kann Text ändern danach nicht mehr neu setzen.'
+    : 'Die Schwärzung hat die Seite als Bild neu geschrieben. Text darin lässt sich danach nicht mehr ändern.')
   return null
 }
 /** The refusal as one sentence, or null. */

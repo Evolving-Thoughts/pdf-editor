@@ -54,7 +54,7 @@ try {
   await sourcePageButton(page, 2).click()
   await page.waitForFunction(() => document.querySelector('.toolbar [data-command="sourceText"]')?.getAttribute('aria-description')?.startsWith('Auf Seite 2'))
   assert.match(await textButton().getAttribute('aria-description'), /^Auf Seite 2 liegt auf dem einzigen Absatz eine Ergänzung/)
-  assert.match(await textButton().getAttribute('title'), /Auf Seite 2/)
+  assert.match(await textButton().getAttribute('data-tip'), /Auf Seite 2/)
   // T26.11: the lock sits on the icon, so neither the button nor the file name beside it changes width.
   const barWidths = () => page.evaluate(() => {
     const width = selector => Math.round(document.querySelector(selector).getBoundingClientRect().width * 10) / 10

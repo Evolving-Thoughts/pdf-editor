@@ -93,7 +93,7 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: Bar
       {!doc.phone && <ToolTabs doc={doc} />}
       <div className="bar-end">
         <LockableButton ref={searchButtonRef} className="bar-icon bar-search" aria-label="Suchen" aria-expanded={doc.search.open}
-          aria-keyshortcuts="Control+F" title="Im Dokument suchen (Strg/⌘+F)" reason={doc.search.lock} onClick={doc.search.onToggle}>
+          aria-keyshortcuts="Control+F" data-tip="Im Dokument suchen (Strg/⌘+F)" reason={doc.search.lock} onClick={doc.search.onToggle}>
           <Icon name="search" />
         </LockableButton>
         {/* On phones zoom and history share a slim row below the bar. */}
@@ -105,17 +105,17 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef }: { doc: Bar
           {doc.zoom.visible && <>
             <span className="bar-sep" aria-hidden="true" />
             <div className="bar-zoom" role="group" aria-label="Zoom">
-              <button type="button" className="bar-icon narrow" aria-label="Verkleinern" title="Verkleinern" onClick={doc.zoom.onOut}><Icon name="minus" /></button>
+              <button type="button" className="bar-icon narrow" aria-label="Verkleinern" data-tip="Verkleinern" onClick={doc.zoom.onOut}><Icon name="minus" /></button>
               <output className="zoom-label" aria-live="polite">{Math.round(doc.zoom.value * 100)} %</output>
-              <button type="button" className="bar-icon narrow" aria-label="Vergrößern" title="Vergrößern" onClick={doc.zoom.onIn}><Icon name="plus" /></button>
-              <button type="button" className="bar-fit" aria-label="An Breite anpassen" title="An Breite anpassen" onClick={doc.zoom.onFit}><Icon name="fit-width" size={18} className="bar-fit-icon" /><span className="bar-fit-label">Breite</span></button>
+              <button type="button" className="bar-icon narrow" aria-label="Vergrößern" data-tip="Vergrößern" onClick={doc.zoom.onIn}><Icon name="plus" /></button>
+              <button type="button" className="bar-fit" aria-label="An Breite anpassen" data-tip="An Breite anpassen" onClick={doc.zoom.onFit}><Icon name="fit-width" size={18} className="bar-fit-icon" /><span className="bar-fit-label">Breite</span></button>
             </div>
           </>}
           <span className="bar-sep" aria-hidden="true" />
           <div className="bar-history" role="group" aria-label="Verlauf">
-            <LockableButton className="bar-icon" aria-label="Rückgängig" title="Rückgängig (Strg+Z)" aria-keyshortcuts="Control+Z"
+            <LockableButton className="bar-icon" aria-label="Rückgängig" data-tip="Rückgängig (Strg+Z)" aria-keyshortcuts="Control+Z"
               disabled={doc.history.undoDisabled} reason={doc.history.undoDisabled ? null : doc.history.lock} onClick={doc.history.onUndo}><Icon name="undo" /></LockableButton>
-            <LockableButton className="bar-icon" aria-label="Wiederholen" title="Wiederholen (Strg+Y)" aria-keyshortcuts="Control+Y"
+            <LockableButton className="bar-icon" aria-label="Wiederholen" data-tip="Wiederholen (Strg+Y)" aria-keyshortcuts="Control+Y"
               disabled={doc.history.redoDisabled} reason={doc.history.redoDisabled ? null : doc.history.lock} onClick={doc.history.onRedo}><Icon name="redo" /></LockableButton>
           </div>
         </div>
@@ -132,16 +132,15 @@ export function ToolTabs({ doc }: { doc: BarDocument | null }) {
   const activeMore = active && isMoreItem(active) ? active : null
   const taskButton = (id: BarCommand, outlined = false, popup?: { kind: 'menu' | 'dialog'; open: boolean }) => {
     const item = barItem(id), note = id === 'sourceText' ? doc.sourceTextNote : ''
-    // Below 1600 px the bar has no room for the key; the tooltip always names it (T25.6).
-    const hint = singleKeys ? `${item.hint} · Taste ${item.key}` : item.hint
+    // Below 1600 px the bar has no room for the key; the tooltip shows it while single keys are on (T25.6, T26.12).
     const short = doc.phone ? item.short : undefined
     return (
       <LockableButton key={id} data-command={id} className={`bar-task${outlined ? ' outlined' : ''}`} aria-label={short ? phoneTabName(item) : undefined} aria-pressed={active === id}
         aria-haspopup={popup?.kind} aria-expanded={popup?.kind === 'menu' ? popup.open : undefined}
         aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={note || item.place}
         data-limit={note ? '' : undefined}
-        title={note ? `${hint}
-${note}` : hint} reason={commandLock(id)} onClick={() => onCommand(id)}>
+        data-tip={note ? `${item.hint}
+${note}` : item.hint} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(id)} onClick={() => onCommand(id)}>
         <Icon name={item.icon} /><span className="bar-label">{short ?? item.label}</span>{note && <span className="bar-limit" aria-hidden="true"><Icon name="lock" size={12} /></span>}{singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
       </LockableButton>
     )
@@ -157,7 +156,7 @@ ${note}` : hint} reason={commandLock(id)} onClick={() => onCommand(id)}>
     return (
       <LockableButton data-command={recent} className="bar-task bar-recent" aria-pressed={toggles ? active === recent : undefined}
         aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={item.place}
-        title={singleKeys ? `${item.label} · Taste ${item.key} · zuletzt aus „Mehr“` : `${item.label} · zuletzt aus „Mehr“`} reason={commandLock(recent)}
+        data-tip={`${item.hint} · zuletzt aus „Mehr“`} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(recent)}
         onClick={() => onCommand(recent)}>
         <Icon name={item.icon} /><span className="bar-label">{item.label}</span>
       </LockableButton>
@@ -181,7 +180,11 @@ ${note}` : hint} reason={commandLock(id)} onClick={() => onCommand(id)}>
       {taskButton('sourceText', true)}
       <MoreMenu active={activeMore} lock={commandLock} singleKeys={singleKeys} onChoose={id => onCommand(id)} />
       {/* A fixed place once there is a last tool: it never shifts or squeezes the bar. Kept but empty in Text ändern, whose tools are its own. */}
-      <span className="bar-recent-slot" data-empty={recent ? undefined : ''}>{active === 'sourceText' ? null : recentButton()}</span>
+      {/* „Zuletzt“ says what the place is (T26.12): beside the tool's name from 1800 px, under its icon below. Only a caption: the
+          button keeps the tool's name, and a click on the word reaches the button. */}
+      <span className="bar-recent-slot" data-empty={recent ? undefined : ''}>
+        {active === 'sourceText' || !recent ? null : <>{recentButton()}<span className="bar-recent-word" aria-hidden="true">Zuletzt</span></>}
+      </span>
     </div>
   )
 }

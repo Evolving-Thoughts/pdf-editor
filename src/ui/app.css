@@ -113,6 +113,17 @@
   .toolbar { --bar-rest: 1162px; }
 }
 .bar-recent-slot > *, .bar-recent-slot :is(.symbol-picker, .stamp-picker) > .bar-task { min-width: 0; max-width: 100%; }
+/* „Zuletzt“ (T26.12): from 1800 px in front of the tool's name, below as a caption under its icon, inside the same 44 px. */
+.bar-recent-slot { position: relative; }
+.bar-recent-word { order: -1; flex: none; align-self: center; margin-right: 2px; color: var(--on2); font-size: var(--text-xs); font-weight: 500; white-space: nowrap; pointer-events: none; }
+@media (max-width: 1799px) {
+  .bar-recent-word { position: absolute; left: 0; right: 0; bottom: 3px; margin: 0; line-height: 14px; text-align: center; }
+  /* Under the icon it stands on the button: on a pressed one in the button's text colour. */
+  .bar-recent-slot:has([aria-pressed="true"]) .bar-recent-word { color: var(--shell); }
+  .toolbar .bar-recent-slot > .bar-recent, .toolbar .bar-recent-slot :is(.symbol-picker, .stamp-picker) > .bar-task { align-items: flex-start; padding-top: 5px; }
+}
+@media (max-width: 1799px) and (prefers-color-scheme: dark) { .bar-recent-slot:has([aria-pressed="true"]) .bar-recent-word { color: var(--ink); } }
+@media (max-width: 640px) { .bar-recent-word { display: none; } }
 /* „Text ändern“ when nothing on the shown page can be changed: a small lock on the corner of its icon, so the button keeps its width
    and the file name its room (T26.11); the reason is in the tooltip and the description. */
 .toolbar .bar-task[data-limit] { position: relative; }
@@ -188,6 +199,49 @@
 .lock-hint[data-above]::before { top: auto; bottom: -5px; }
 .lock-hint[data-side="left"]::before { left: calc(var(--hint-arrow) - 5px); }
 .lock-hint[data-side="right"]::before { right: calc(var(--hint-arrow) - 5px); }
+
+/* Tooltips (T26.12): one for the whole app, on hover after a short wait, at once on keyboard focus, on touch by a long press.
+   Same face as the lock hint (ink on paper, inverted), smaller and without the ×; it takes no pointer events, so it never
+   swallows a click. Keys as `kbd` whenever single keys are on, also below 1600 px where the bar has no room for them. */
+.app-tip {
+  position: fixed;
+  z-index: 70;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: none;
+  align-items: baseline;
+  gap: 8px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: pre-line;
+  text-align: left;
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.app-tip[data-shown] { display: flex; animation: app-tip-in var(--dur-short) var(--ease); }
+.app-tip-text { min-width: 0; }
+.app-tip-key { flex: none; }
+.app-tip kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--paper) 45%, transparent); border-radius: var(--radius-xs); font: 600 var(--text-xs)/18px var(--font-ui); text-align: center; }
+.app-tip::before { content: ''; position: absolute; top: -5px; left: calc(var(--tip-arrow) - 5px); width: 10px; height: 10px; background: inherit; transform: rotate(45deg); }
+.app-tip[data-above]::before { top: auto; bottom: -5px; }
+.app-tip:is([data-side="right"], [data-side="left"])::before { top: calc(var(--tip-arrow) - 5px); }
+.app-tip[data-side="right"]::before { left: -5px; }
+.app-tip[data-side="left"]::before { left: auto; right: -5px; }
+@keyframes app-tip-in { from { opacity: 0; } }
+/* Without a keyboard a key means nothing, as in the menus. */
+@media (hover: none) and (pointer: coarse) { .app-tip-key { display: none; } }
+/* A long press must not open the system's text menu over the tip. */
+[data-tip] { -webkit-touch-callout: none; }
 
 /* After a tool key (T26.5): „Rechteck gewählt · Rückgängig“ above the footer, in the bar's shell colours (it speaks for the bar),
    so it stands off the white page and the canvas in both schemes. */
@@ -294,6 +348,9 @@
 .toolbar .menu-popover [aria-current="true"] { color: var(--acc-ink); font-weight: 600; }
 .toolbar .menu-popover [aria-current="true"] .icon { color: var(--acc-ink); }
 .menu-separator { height: 1px; margin: var(--space-1) 6px; background: var(--line2); }
+/* „Mehr“ in groups (T26.12): a quiet heading over each group, the separator between them. */
+.menu-group { display: grid; }
+.menu-heading { padding: 6px 10px 3px; color: var(--mut); font-size: var(--text-xs); font-weight: 600; line-height: 1.3; user-select: none; }
 
 /* Pages at one fixed scale beside the document (hidden on phones until T21.4). */
 .editor-body { flex: 1; min-height: 0; display: flex; }
@@ -313,11 +370,13 @@
 .rail-places { position: absolute; top: 0; bottom: 0; left: calc(100% + 7px); width: 6px; }
 .rail-places i { position: absolute; left: 0; width: 6px; height: 3px; margin-top: -1px; border-radius: 1px; background: var(--acc); }
 .rail-places i[data-open] { left: auto; right: 0; width: 4px; height: 6px; margin-top: -3px; background: var(--warn); }
-.rail-label { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 18px; }
+.rail-label { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 5px; min-height: 18px; max-width: 132px; }
 .rail-mark { padding: 0 6px; border-radius: var(--radius); background: var(--warn-wash); box-shadow: inset 0 0 0 1px var(--warn); color: var(--warn); font-size: var(--text-xs); font-weight: 600; line-height: 18px; }
 /* Edits on the page: a quiet count in foil turquoise at the sheet's foot. Locked paragraphs for „Text ändern“: a lock at its head. */
 .rail-edits { min-width: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 9px; background: var(--wash); box-shadow: inset 0 0 0 1px var(--edge); color: var(--acc-ink); font-size: var(--text-xs); font-weight: 600; line-height: 18px; text-align: center; user-select: none; }
-.rail-lock { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink2); }
+/* The lock says its reason in a word (T26.12): „geschwärzt“ or „gesperrt“; the sentence is in the tooltip. */
+.rail-lock { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px 0 4px; border-radius: 9px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink2); font-size: var(--text-xs); font-weight: 500; line-height: 18px; }
+.rail-lock .icon { flex: none; }
 
 /* Bottom line: where the draft lives, plus the drawing switches. */
 .app-footer { display: flex; align-items: center; gap: var(--space-3); flex-shrink: 0; padding: 0 var(--space-4); border-top: 1px solid var(--line); background: var(--paper); }

@@ -51,7 +51,7 @@ export function StylePicker<T extends string | number | null>({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`${name} (${current?.label ?? 'eigene'})`}
-        title={`${name}: ${current?.label ?? 'eigene'}`}
+        data-tip={`${name}: ${current?.label ?? 'eigene'}`}
         onClick={onToggle}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' && !open) {

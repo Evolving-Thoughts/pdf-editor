@@ -67,7 +67,7 @@ export function DrawingToolbar({
         {tool === 'pen' && (
           <div className="drawing-colors" role="group" aria-label="Stiftfarbe">
             {COLORS.map((option) => (
-              <button key={option.value} type="button" aria-label={option.label} title={option.label}
+              <button key={option.value} type="button" aria-label={option.label} data-tip={option.label}
                 aria-pressed={color === option.value} onClick={() => onColor(option.value)}>
                 <span className="color-dot" style={{ background: option.value }}>
                   {color === option.value && <Icon name="check" size={16} className="color-check" />}
@@ -81,7 +81,7 @@ export function DrawingToolbar({
             <div className="drawing-widths" role="group" aria-label="Strichstärke">
               {[1, SIGNATURE_INK.width, 6].map((value, index) => (
                 <button key={value} type="button" aria-label={`${value} pt Strichstärke`}
-                  title={`${['Dünn', 'Mittel', 'Dick'][index]} · ${value} pt`}
+                  data-tip={`${['Dünn', 'Mittel', 'Dick'][index]} · ${value} pt`}
                   aria-pressed={width === value} onClick={() => onWidth(value)}>
                   <svg width="30" height="18" viewBox="0 0 30 18" fill="none" aria-hidden="true">
                     <path d={`M 4 ${value % 2 ? 9.5 : 9} H 26`}
@@ -95,7 +95,7 @@ export function DrawingToolbar({
             <div className="drawing-eraser-sizes" role="group" aria-label="Radierergröße">
               {[8, 16, 24].map((radius, index) => (
                 <button key={radius} type="button" aria-label={`${radius * 2} pt Radierergröße`}
-                  title={`${['Klein', 'Mittel', 'Groß'][index]} · ${radius * 2} pt Durchmesser`}
+                  data-tip={`${['Klein', 'Mittel', 'Groß'][index]} · ${radius * 2} pt Durchmesser`}
                   aria-pressed={eraserRadius === radius} onClick={() => onEraserRadius(radius)}>
                   <svg width="32" height="32" viewBox="0 0 54 54" fill="none" aria-hidden="true">
                     <circle cx="27" cy="27" r={radius} strokeWidth="2.4"
@@ -105,7 +105,7 @@ export function DrawingToolbar({
               ))}
             </div>
           )}
-          <button type="button" aria-label="Position zurücksetzen" title="Position zurücksetzen"
+          <button type="button" aria-label="Position zurücksetzen" data-tip="Position zurücksetzen"
             onClick={reset}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -115,7 +115,7 @@ export function DrawingToolbar({
         </div>
       </div>
       <button type="button" className="drawing-clear" disabled={!canClear}
-        title="Freihandstriche und Textmarker löschen · Formen, Texte, Bilder und PDF bleiben erhalten" onClick={onClear}>
+        data-tip="Freihandstriche und Textmarker löschen · Formen, Texte, Bilder und PDF bleiben erhalten" onClick={onClear}>
         <Icon name="trash" size={16} /><span className="drawing-clear-label">Zeichnung löschen</span>
       </button>
     </div>

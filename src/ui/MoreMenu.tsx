@@ -4,11 +4,9 @@ import { LockableButton } from './Lockable'
 import type { LockReason } from './locks'
 import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
-import { MORE_ITEMS, type MoreItemId } from './tools'
+import { MORE_ITEMS, moreGroups, type MoreItemId } from './tools'
 
-const GROUP_STARTS = new Set<MoreItemId>(['image', 'marker', 'redact', 'table'])
-
-/** „Mehr“: every tool beyond the three tasks, each with its single key. */
+/** „Mehr“: every tool beyond the three tasks, each with its single key, in groups with a heading (T26.12). */
 export function MoreMenu({ active, lock, singleKeys, onChoose }: {
   active: MoreItemId | null
   /** Off: the global letter keys are off, so the menu stops advertising them (letters still pick inside the open menu). */
@@ -46,22 +44,27 @@ export function MoreMenu({ active, lock, singleKeys, onChoose }: {
         entry?.click()
       }}>
       <button ref={buttonRef} type="button" className="bar-task" aria-haspopup="menu" aria-expanded={open}
-        title={singleKeys ? 'Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle und mehr, jedes mit eigener Taste' : 'Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle und mehr'}
+        data-tip={singleKeys ? 'Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle und mehr, jedes mit eigener Taste' : 'Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle und mehr'}
         onClick={() => setOpen(value => !value)}
         onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); setOpen(true) } }}>
         <Icon name="more" /><span className="bar-label">Mehr</span>
       </button>
       {open && (
         <MenuPopover label="Weitere Werkzeuge" className="more-menu-popover" onClose={restore => { setOpen(false); if (restore) buttonRef.current?.focus() }}>
-          {MORE_ITEMS.map(item => [
-            GROUP_STARTS.has(item.id) && <span key={`${item.id}-separator`} role="separator" className="menu-separator" />,
-            <LockableButton key={item.id} role="menuitem" data-item={item.id} aria-keyshortcuts={singleKeys ? item.key : undefined} title={item.hint} aria-description={item.place}
-              aria-current={active === item.id ? 'true' : undefined} reason={lock(item.id)}
-              onClick={() => choose(item.id)}>
-              <Icon name={item.icon} />
-              <span className="menu-label">{item.label}</span>
-              {singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
-            </LockableButton>,
+          {moreGroups().map((group, index) => [
+            index > 0 && <span key={`${group.id}-separator`} role="separator" className="menu-separator" />,
+            <div key={group.id} role="group" aria-labelledby={`more-group-${group.id}`} className="menu-group">
+              <span id={`more-group-${group.id}`} role="presentation" className="menu-heading">{group.label}</span>
+              {group.entries.map(item => (
+                <LockableButton key={item.id} role="menuitem" data-item={item.id} aria-keyshortcuts={singleKeys ? item.key : undefined} data-tip={item.hint} aria-description={item.place}
+                  aria-current={active === item.id ? 'true' : undefined} reason={lock(item.id)}
+                  onClick={() => choose(item.id)}>
+                  <Icon name={item.icon} />
+                  <span className="menu-label">{item.label}</span>
+                  {singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
+                </LockableButton>
+              ))}
+            </div>,
           ])}
         </MenuPopover>
       )}

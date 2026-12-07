@@ -56,6 +56,18 @@ export const MORE_ITEMS: BarItem<MoreItemId>[] = [
   { id: 'ocr', label: 'Text erkennen', key: 'D', icon: 'ocr', hint: 'Text in gescannten Seiten erkennen (OCR)' },
 ]
 
+/** „Mehr“ in groups with a heading each (T26.12), in the order of `MORE_ITEMS`. A later group (e.g. „Ansicht“ with zoom on
+ *  phones) brings its own entries through `moreGroups`, so the menu needs no change for it. */
+export type MoreGroupId = 'shapes' | 'insert' | 'draw' | 'content'
+export const MORE_GROUPS: { id: MoreGroupId; label: string; items: MoreItemId[] }[] = [
+  { id: 'shapes', label: 'Formen', items: ['rect', 'ellipse', 'line', 'arrow'] },
+  { id: 'insert', label: 'Einfügen', items: ['image', 'symbol', 'stamp'] },
+  { id: 'draw', label: 'Zeichnen', items: ['marker', 'pen', 'eraser'] },
+  { id: 'content', label: 'Seiteninhalt', items: ['redact', 'table', 'ocr'] },
+]
+export const moreGroups = (): { id: MoreGroupId; label: string; entries: BarItem<MoreItemId>[] }[] =>
+  MORE_GROUPS.map(group => ({ id: group.id, label: group.label, entries: group.items.map(id => MORE_ITEMS.find(item => item.id === id)!) }))
+
 /** The name of a phone tab with a short word: the full name, then the word that is seen, so voice control finds it (WCAG 2.5.3). */
 export const phoneTabName = (item: BarItem<BarCommand>): string | undefined =>
   item.short ? `${item.label} (${item.short})` : undefined

@@ -59,7 +59,7 @@ export function SymbolPicker({ value, active, open, onOpenChange, onPick, single
         aria-pressed={active}
         aria-keyshortcuts={singleKeys ? barItem('symbol').key : undefined}
         aria-description={barItem('symbol').place}
-        title={singleKeys ? `Symbol auswählen und per Klick platzieren · Taste ${barItem('symbol').key}` : 'Symbol auswählen und per Klick platzieren'}
+        data-tip="Symbol auswählen und per Klick platzieren" data-tip-key={singleKeys ? barItem('symbol').key : undefined}
         onClick={() => onOpenChange(!open)}
       >
         <Icon name="symbol" /><span className="bar-label"><span aria-hidden="true">{value}</span> Symbol</span>

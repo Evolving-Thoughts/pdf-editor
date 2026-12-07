@@ -71,7 +71,7 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
                 type="button"
                 role="menuitem"
                 className="draft-delete"
-                title="Entwurf löschen"
+                data-tip="Entwurf löschen"
                 aria-label={`Entwurf „${name}“ löschen`}
                 onClick={(event) => {
                   event.stopPropagation()

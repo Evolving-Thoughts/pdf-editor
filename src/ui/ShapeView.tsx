@@ -204,7 +204,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, tool, store, onSele
               className={`image-handle ${corner}`}
               type="button"
               aria-label={`${noun} skalieren: ${cornerNames[corner]}`}
-              title="Ziehen zum Skalieren · Pfeiltasten für Feinschritte"
+              data-tip="Ziehen zum Skalieren · Pfeiltasten für Feinschritte"
               data-corner={corner}
               onPointerDown={onShapePointerDown}
               onKeyDown={(event) => {
@@ -224,7 +224,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, tool, store, onSele
             className="image-rotate-handle"
             data-rotate="true"
             aria-label={`${noun} frei drehen`}
-            title="Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1°"
+            data-tip="Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1°"
             onPointerDown={onShapePointerDown}
             onKeyDown={(event) => {
               const turn = arrowTurn(event)

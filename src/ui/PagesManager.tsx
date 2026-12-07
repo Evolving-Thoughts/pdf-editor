@@ -423,7 +423,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
             <button
               disabled={!selection.length || locked}
               aria-label={`${pageCount(selection.length)} gegen den Uhrzeigersinn drehen`}
-              title="90° gegen den Uhrzeigersinn"
+              data-tip="90° gegen den Uhrzeigersinn"
               onClick={() =>
                 run(() => store.dispatch(rotatePages(store.state, selection, false)), `${pageCount(selection.length)} um 90° gedreht.`)
               }
@@ -433,7 +433,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
             <button
               disabled={!selection.length || locked}
               aria-label={`${pageCount(selection.length)} im Uhrzeigersinn drehen`}
-              title="90° im Uhrzeigersinn"
+              data-tip="90° im Uhrzeigersinn"
               onClick={() =>
                 run(() => store.dispatch(rotatePages(store.state, selection, true)), `${pageCount(selection.length)} um 90° gedreht.`)
               }

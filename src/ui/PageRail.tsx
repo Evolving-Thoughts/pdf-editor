@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import { editCount } from '../core/foil'
 import { Icon } from './Icon'
+import type { PageMark } from './pageMarks'
 
 /** What the rail notes at a page: its edits, paragraphs „Text ändern“ must leave alone, an open change. */
 export interface RailNote {
   edits?: number
-  /** „Text ändern: 1 Absatz gesperrt“; empty when nothing is locked. */
-  lock?: string
+  /** The lock: redacted, or paragraphs „Text ändern“ must leave alone; a word under the thumbnail, the sentence in the tooltip (T26.12). */
+  mark?: PageMark
   open?: boolean
   /** How far down the page its edits and open changes lie (0 top, 1 bottom): marks beside the thumbnail (T25.3). */
   places?: readonly number[]
@@ -15,7 +16,7 @@ export interface RailNote {
 }
 /** The page's notes in one sentence for screen readers and the tooltip. */
 const railNoteText = (note: RailNote | undefined) =>
-  note ? [note.edits ? editCount(note.edits) : '', note.lock ?? '', note.open ? 'Text ändern: Änderung offen' : ''].filter(Boolean).join(' · ') : ''
+  note ? [note.edits ? editCount(note.edits) : '', note.mark?.text ?? '', note.open ? 'Text ändern: Änderung offen' : ''].filter(Boolean).join(' · ') : ''
 
 const MAX_SCALE = 0.16
 const MAX_SHEET_WIDTH = 120
@@ -68,7 +69,7 @@ export function PageRail({ pdf, sizes, pageCount, current, onJump, notes }: {
           const size = sizes?.[index] ?? FALLBACK, note = notes?.get(index), said = railNoteText(note)
           return (
             <li key={index} data-rail-index={index}>
-              <button type="button" className="rail-page" aria-label={`Seite ${index + 1}`} aria-description={said || undefined} title={said || undefined}
+              <button type="button" className="rail-page" aria-label={`Seite ${index + 1}`} aria-description={said || undefined} data-tip={said || undefined}
                 aria-current={index === current ? 'page' : undefined} tabIndex={index === tabIndexPage ? 0 : -1}
                 onFocus={() => setFocused({ index, seen: current })} onClick={() => { setFocused(null); onJump(index) }}>
                 <span className="rail-frame">
@@ -80,7 +81,7 @@ export function PageRail({ pdf, sizes, pageCount, current, onJump, notes }: {
                   </span>}
                 </span>
                 <span className="rail-label" aria-hidden="true">
-                  {note?.lock && <span className="rail-lock"><Icon name="lock" size={12} /></span>}
+                  {note?.mark && <span className="rail-lock" data-mark={note.mark.word}><Icon name="lock" size={12} /><span className="rail-lock-word">{note.mark.word}</span></span>}
                   <span className="rail-number">{index + 1}</span>
                   {note?.open && <span className="rail-mark">offen</span>}
                   {!!note?.edits && <span className="rail-edits">{note.edits}</span>}

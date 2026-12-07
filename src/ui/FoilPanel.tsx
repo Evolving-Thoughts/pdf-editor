@@ -56,11 +56,11 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
         return (
           <li key={item.key} className="foil-item" data-kind={item.kind}>
             <button type="button" className="foil-jump" aria-current={item.key === selectedKey ? 'true' : undefined}
-              title="Zur Stelle springen" onClick={() => onJump(item)}>
+              data-tip="Zur Stelle springen" onClick={() => onJump(item)}>
               <span className="foil-icon"><Icon name={KIND_ICON[item.kind]} size={18} /></span>
               <span className="foil-text"><span className="foil-title" data-whole={item.whole ? '' : undefined}>{item.whole ?? item.title}</span><small>{item.detail}</small></span>
             </button>
-            {remove && <button type="button" className="foil-remove" aria-label={remove} title={`${remove} (rückgängig mit Strg+Z)`}
+            {remove && <button type="button" className="foil-remove" aria-label={remove} data-tip={`${remove} (rückgängig mit Strg+Z)`}
               disabled={lifted} onClick={() => onRemove(item)}><Icon name="trash" size={18} /></button>}
           </li>
         )
@@ -71,7 +71,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
   if (!panelOpen) return (
     <aside className="foil-panel" data-collapsed="" aria-label="Auf der Folie">
       <button ref={toggleRef} type="button" className="foil-expand" aria-expanded="false" aria-controls="foil-panel"
-        aria-label={`Auf der Folie: ${editCount(items.length)}`} title="Auf der Folie anzeigen" onClick={() => toggle(true)}>
+        aria-label={`Auf der Folie: ${editCount(items.length)}`} data-tip="Auf der Folie anzeigen" onClick={() => toggle(true)}>
         <Icon name="layers" /><span className="foil-expand-word">Folie</span><span className="foil-count">{items.length}</span>
       </button>
     </aside>
@@ -89,7 +89,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
       <div className="foil-head">
         <h2 id="foil-title" tabIndex={-1}>Auf der Folie <span className="foil-count">{items.length}</span></h2>
         <button ref={toggleRef} type="button" className="foil-collapse" aria-expanded="true" aria-controls="foil-panel"
-          aria-label="Auf der Folie einklappen" title="Einklappen" onClick={() => toggle(false)}>
+          aria-label="Auf der Folie einklappen" data-tip="Einklappen" onClick={() => toggle(false)}>
           <Icon name="panel" className="foil-collapse-panel" /><Icon name="close" className="foil-collapse-close" />
         </button>
       </div>

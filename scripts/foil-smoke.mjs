@@ -60,7 +60,7 @@ try {
   await p.waitForFunction(() => [...document.querySelectorAll('.textbox, .comment-pin')].every(el => getComputedStyle(el).visibility === 'hidden'))
   const tool = topBar(p).getByRole('button', { name: 'Ausfüllen', exact: true })
   assert.equal(await tool.getAttribute('aria-disabled'), 'true', 'Tools are locked while lifted')
-  const reason = await tool.evaluate(el => document.getElementById(el.getAttribute('aria-describedby'))?.textContent)
+  const reason = await tool.evaluate(el => document.getElementById(el.getAttribute('aria-describedby').split(' ')[0])?.textContent)
   assert.match(reason ?? '', /Folie ist abgehoben/, 'The lock says why')
   assert.equal(await panel.locator('.foil-remove').first().isDisabled(), true, 'Nothing can be removed while lifted')
   await p.keyboard.press('Control+z')

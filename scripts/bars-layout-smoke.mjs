@@ -205,7 +205,7 @@ try {
   await open(page, LONG)
   // The long name is shortened in the middle; the full name stays the accessible name and the title.
   const file = page.locator('header .bar-file')
-  assert.equal(await file.getAttribute('title'), LONG)
+  assert.equal(await file.getAttribute('data-tip'), LONG)
   assert.match(await file.evaluate(el => el.textContent), new RegExp(`${LONG.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · 2 Seiten$`))
   // T26.11: a readable start and the last word, or the last words (the start given up); „.pdf“ only when there is room,
   // never „…“ right before „.pdf“. T25.6: the start is cut by measure, so „…“ ends right where the next part begins.
@@ -234,8 +234,8 @@ try {
   })
   const moreWord = page.locator('header .more-menu .bar-label')
   assert.ok(await moreWord.evaluate(el => el.textContent === 'Mehr' && el.getBoundingClientRect().width > 20 && getComputedStyle(el).clipPath === 'none'), '1280: „Mehr“ shows its word')
-  assert.match(await page.locator('header .more-menu > button').getAttribute('title'), /^Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle/)
-  assert.match(await page.locator('header [data-command="text"]').getAttribute('title'), / · Taste T$/)
+  assert.match(await page.locator('header .more-menu > button').getAttribute('data-tip'), /^Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle/)
+  assert.equal(await page.locator('header [data-command="text"]').getAttribute('data-tip-key'), 'T', 'the tooltip shows the key below 1600 px (T26.12)')
   const empty = await shellBox()
   assert.equal(empty.slot, 0, `1280: the empty place of the last tool takes no room (${JSON.stringify(empty)})`)
   await chooseTool(page, 'Rechteck')

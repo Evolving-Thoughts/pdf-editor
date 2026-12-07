@@ -24,8 +24,8 @@ try {
     await page.keyboard.press('Escape')
     return rows
   }
-  for (const title of await topBar(page).locator('[data-command]').evaluateAll(buttons => buttons.map(button => button.getAttribute('title'))))
-    assert.doesNotMatch(title ?? '', /Taste/, `keys off: the tooltip names no key (${title})`)
+  for (const [command, key] of await topBar(page).locator('[data-command]').evaluateAll(buttons => buttons.map(button => [button.dataset.command, button.getAttribute('data-tip-key')])))
+    assert.equal(key, null, `keys off: the tooltip names no key (${command})`)
   for (const [name, shortcut, key] of await moreKeys()) assert.ok(shortcut === null && key === null, `keys off: „${name}“ in „Mehr“ shows no key`)
   await chooseTool(page, 'Stift')
   const bar = page.getByRole('group', { name: 'Zeichenoptionen', exact: true })
@@ -33,7 +33,7 @@ try {
   assert.match(await grip.innerText(), /Leiste ziehen/, 'Der ganze obere Griff ist verständlich beschriftet')
   const reset = page.getByRole('button', { name: 'Position zurücksetzen', exact: true })
   assert.equal((await reset.innerText()).trim(), '', 'Reset bleibt ein Symbolbutton')
-  assert.equal(await reset.getAttribute('title'), 'Position zurücksetzen', 'Reset erklärt sich beim Hover')
+  assert.equal(await reset.getAttribute('data-tip'), 'Position zurücksetzen', 'Reset erklärt sich beim Hover')
   const colors = page.getByRole('group', { name: 'Stiftfarbe', exact: true })
   const widths = page.getByRole('group', { name: 'Strichstärke', exact: true })
   assert.equal(await widths.getByRole('button').count(), 3)
@@ -137,7 +137,7 @@ try {
     await page.keyboard.press('Enter')
     assert.equal(await button.getAttribute('aria-pressed'), 'true')
     assert.equal(await eraserSizes.locator('[aria-pressed=true]').count(), 1)
-    assert.ok((await button.getAttribute('title')).includes(`${diameter} pt Durchmesser`))
+    assert.ok((await button.getAttribute('data-tip')).includes(`${diameter} pt Durchmesser`))
     await page.mouse.move(eraserSheet.x + 180, eraserSheet.y + 350)
     await page.mouse.down()
     assert.equal(await page.locator('.stroke-preview').getAttribute('stroke-width'), String(diameter),
@@ -197,11 +197,12 @@ try {
   await openDrafts(page)
   await page.locator('.draft-open').first().click()
   await page.waitForSelector('.page canvas')
-  assert.match(await topBar(page).locator('[data-command="text"]').getAttribute('title'), / · Taste T$/, 'keys on: the tooltip names the key')
+  assert.equal(await topBar(page).locator('[data-command="text"]').getAttribute('data-tip-key'), 'T', 'keys on: the tooltip names the key')
   const listed = new Map((await moreKeys()).map(([name, shortcut, key]) => [name, [shortcut, key]]))
   for (const [name, key] of [['Symbol', 'H'], ['Stempel', 'G'], ['Stift', 'Z'], ['Radierer', 'W'], ['Text erkennen', 'D'], ['Rechteck', 'R'], ['Schwärzen', 'S']])
     assert.deepEqual(listed.get(name), [key, key], `keys on: „${name}“ has the key ${key}`)
-  assert.match(await topBar(page).locator('[data-command="eraser"]').getAttribute('title'), / · Taste W · zuletzt aus „Mehr“$/, 'the last tool from „Mehr“ names its key too')
+  assert.match(await topBar(page).locator('[data-command="eraser"]').getAttribute('data-tip'), / · zuletzt aus „Mehr“$/, 'the last tool from „Mehr“ says so')
+  assert.equal(await topBar(page).locator('[data-command="eraser"]').getAttribute('data-tip-key'), 'W', 'the last tool from „Mehr“ names its key too')
   assert.deepEqual(errors, [], 'Keine Laufzeitfehler')
   console.log('PASS Kürzel: ab Werk ohne Tasten in Tooltips und „Mehr“, eingeschaltet mit deutscher Belegung')
 } finally {

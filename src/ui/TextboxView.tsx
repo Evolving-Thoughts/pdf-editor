@@ -393,7 +393,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
                 className="style-toggle"
                 aria-label="Fett"
                 aria-pressed={box.bold}
-                title="Fett"
+                data-tip="Fett"
                 onClick={() => changeStyle({ bold: box.bold }, { bold: !box.bold })}
               >
                 <b>B</b>
@@ -404,7 +404,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
                 aria-label="Kursiv"
                 aria-pressed={box.italic && fontSupportsItalic(box.font)}
                 disabled={!fontSupportsItalic(box.font)}
-                title={fontSupportsItalic(box.font) ? 'Kursiv' : 'Caveat bietet keinen kursiven Schnitt'}
+                data-tip={fontSupportsItalic(box.font) ? 'Kursiv' : 'Caveat bietet keinen kursiven Schnitt'}
                 onClick={() => changeStyle({ italic: box.italic }, { italic: !box.italic })}
               >
                 <i>I</i>
@@ -414,7 +414,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
                 className="style-toggle"
                 aria-label="Unterstrichen"
                 aria-pressed={box.underline}
-                title="Unterstrichen"
+                data-tip="Unterstrichen"
                 onClick={() => changeStyle({ underline: box.underline }, { underline: !box.underline })}
               >
                 <u>U</u>
@@ -433,7 +433,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
             <button
               type="button"
               aria-label="Drehung zurücksetzen"
-              title={`Gedreht um ${Math.round(box.rotation ?? 0)}° · zurück auf 0°`}
+              data-tip={`Gedreht um ${Math.round(box.rotation ?? 0)}° · zurück auf 0°`}
               onClick={() => store.dispatch(updateOverlay(box.id, { rotation: box.rotation }, { rotation: 0 }))}
             >
               {Math.round(box.rotation ?? 0)}°
@@ -506,7 +506,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
             data-side={sides.grip}
             style={{ '--beside-top': `${sides.besideTop}px` } as CSSProperties}
             aria-label="Textfeld verschieben"
-            title="Ziehen zum Verschieben · Pfeiltasten: 1 pt, Shift: 10 pt"
+            data-tip="Ziehen zum Verschieben · Pfeiltasten: 1 pt, Shift: 10 pt"
             onPointerDown={(event) => beginGesture(event, false)}
             {...drag.pointer}
           >
@@ -519,7 +519,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
             aria-label="Textfeld drehen"
             data-side={sides.rotate}
             style={{ '--beside-top': `${sides.besideTop}px` } as CSSProperties}
-            title={`Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1° · jetzt ${Math.round(rotation)}°`}
+            data-tip={`Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1° · jetzt ${Math.round(rotation)}°`}
             onPointerDown={(event) => beginGesture(event, true)}
             {...drag.pointer}
             onKeyDown={(event) => {

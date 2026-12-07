@@ -37,7 +37,7 @@ try {
   for (const key of ['t', 'r', 'k', 'z']) await p.keyboard.press(key)
   assert.equal(await topBar(p).locator('.bar-tasks [aria-pressed="true"]').count(), 0, 'single keys are off out of the box')
   assert.equal(await topBar(p).locator('[aria-keyshortcuts]:not([aria-keyshortcuts^="Control"])').count(), 0, 'no tool announces a single key')
-  assert.doesNotMatch(await topBar(p).getByRole('button', { name: 'Ausfüllen', exact: true }).getAttribute('title'), /Taste/, 'the tooltip names no key while keys are off')
+  assert.equal(await topBar(p).getByRole('button', { name: 'Ausfüllen', exact: true }).getAttribute('data-tip-key'), null, 'the tooltip names no key while keys are off')
   await p.keyboard.press('?')
   assert.equal(await shortcutsDialog(p).count(), 0, '„?“ is off out of the box')
   // Turned on in the overview, the choice stays on this device.
@@ -53,7 +53,7 @@ try {
   assert.equal(await singleKeysSwitch(p).getAttribute('aria-checked'), 'true')
   assert.equal(await p.evaluate(key => localStorage.getItem(key), SINGLE_KEYS_STORAGE), 'on', 'turning them on is kept on this device')
   await p.keyboard.press('Escape'); await shortcutsDialog(p).waitFor({ state: 'detached' })
-  assert.match(await topBar(p).getByRole('button', { name: 'Ausfüllen', exact: true }).getAttribute('title'), / · Taste T$/, 'with keys on the tooltip names the key')
+  assert.equal(await topBar(p).getByRole('button', { name: 'Ausfüllen', exact: true }).getAttribute('data-tip-key'), 'T', 'with keys on the tooltip names the key')
 
   // A switch by key says so for a few seconds, politely; „Rückgängig“ brings back the tool before.
   await blur()

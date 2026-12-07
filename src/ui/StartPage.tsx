@@ -67,7 +67,7 @@ export function StartPage({
                       </span>
                       <span className="recent-go" aria-hidden="true">Weiter</span>
                     </button>
-                    <button type="button" className="draft-delete recent-delete" title="Entwurf löschen" aria-label={`Entwurf „${name}“ löschen`}
+                    <button type="button" className="draft-delete recent-delete" data-tip="Entwurf löschen" aria-label={`Entwurf „${name}“ löschen`}
                       onClick={() => void onDeleteDraft(draft.id).then(deleted => {
                         if (deleted) focusAfterRemoval(list.current, index, () => recentTitle.current)
                       })}>

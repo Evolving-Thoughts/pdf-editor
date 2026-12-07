@@ -57,7 +57,7 @@ export function FileMenu({ fileName, pageCount, items, drafts }: {
   return (
     <div className="file-menu" ref={wrapRef}>
       <button ref={buttonRef} type="button" className="bar-file" aria-haspopup="menu" aria-expanded={open !== null}
-        title={fileName} onClick={() => setOpen(open ? null : 'menu')}
+        data-tip={fileName} onClick={() => setOpen(open ? null : 'menu')}
         onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); setOpen('menu') } }}>
         <Icon name="file" className="bar-file-icon" />
         <Icon name="menu" className="bar-menu-icon" />
@@ -112,8 +112,9 @@ function useNameFit(fileName: string) {
     if (!element || !probe) return
     const update = () => {
       const width = (text: string) => { probe.textContent = text; return probe.getBoundingClientRect().width }
-      // Half a pixel for rounding.
-      setShown(shortenName(fileName, element.getBoundingClientRect().width - 0.5, width))
+      // Half a pixel for rounding. With room to spare the element is exactly as wide as the whole name, so that compares without it.
+      const room = element.getBoundingClientRect().width
+      setShown(width(fileName) <= room + 0.5 ? shortenName(fileName, Infinity, width) : shortenName(fileName, room - 0.5, width))
     }
     update()
     const observer = new ResizeObserver(update)

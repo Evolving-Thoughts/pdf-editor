@@ -23,3 +23,10 @@ test('each reason is said as one sentence, with why in a second one', () => {
   expect(sourceTextRefusal(state({}, { overlays: [{ id: 'c', kind: 'comment', pageId: 'p', x: 1, y: 1, note: '', createdAt: 0 }] }), 'p')).toBeNull()
   expect(sourceTextBlocker(state({ hasForms: true }), 'p')).toBe(sourceTextRefusal(state({ hasForms: true }), 'p')!.text)
 })
+
+test('a redacted page says how it was redacted, not always „als Bild“ (T26.12)', () => {
+  const frame = { box: page.box, unit: 1, rotation: 0 }
+  expect(sourceTextRefusal(state({ redacted: true, redaction: { as: 'precise', areas: [], frame } }), 'p')?.why).not.toMatch(/Bild/)
+  expect(sourceTextRefusal(state({ redacted: true, redaction: { as: 'raster', reason: 'image-filter', areas: [], frame } }), 'p')?.why).toMatch(/Bild/)
+  expect(sourceTextRefusal(state({ redacted: true }), 'p')?.why).toMatch(/Bild/)
+})
