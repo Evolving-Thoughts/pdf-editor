@@ -2,7 +2,7 @@
 // directly; pdf.js (legacy build) reads text and paints page images like rasterizePage,
 // with the same mask rounding (maskPixels) and the same text geometry (searchFragments).
 import { resolve } from 'node:path'
-import { createCanvas } from '@napi-rs/canvas'
+import { createCanvas, GlobalFonts } from '@napi-rs/canvas'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { TextContent } from 'pdfjs-dist/types/src/display/api'
 import type { PageViewport } from 'pdfjs-dist'
@@ -11,8 +11,12 @@ import type { RedactionEnv, RedactionView } from '../../src/core/pdf/redactDocum
 import { replacementsFor, searchFragments } from '../../src/core/pdf/pageText'
 import { maskPixels } from '../../src/core/pdf/rasterMask'
 
+// One bundled font for every OS: a generic family without a matching system font (Linux CI)
+// measures nothing, and the geometry silently falls back to equal character widths.
+const MEASURE_FAMILY = 'Liberation Sans'
+GlobalFonts.registerFromPath(resolve('node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf'), MEASURE_FAMILY)
 const measureContext = createCanvas(8, 8).getContext('2d')
-const measure = (font: string, text: string) => { measureContext.font = font; return measureContext.measureText(text).width }
+export const measure = (font: string, text: string) => { measureContext.font = font.replace(/px .*/, `px "${MEASURE_FAMILY}"`); return measureContext.measureText(text).width }
 
 export async function openView(bytes: Uint8Array, dpi = 100): Promise<RedactionView> {
   const task = getDocument({ data: bytes.slice(), standardFontDataUrl: resolve('node_modules/pdfjs-dist/standard_fonts') + '/', verbosity: 0 })

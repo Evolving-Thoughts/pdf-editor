@@ -14,7 +14,7 @@ import { FALLBACK_REASONS, FALLBACK_SENTENCES } from '../../src/core/redaction/r
 import { verifyRedaction, type VerifyArea } from '../../src/core/redaction/verify'
 import { decodeStream } from '../../src/core/redaction/streams'
 import { IDLE, publishable, redactionRun } from '../../src/core/redactionRun'
-import { nodeEnv, openView } from './redactionEnv'
+import { measure, nodeEnv, openView } from './redactionEnv'
 import { coverOnly, fixture } from './redactionVerifyFixture'
 
 async function stateOf(bytes: Uint8Array, areas: readonly VerifyArea[], overlays: (pageIds: string[]) => Overlay[] = () => []): Promise<EditorState> {
@@ -26,6 +26,13 @@ async function pageText(bytes: Uint8Array, index: number) {
   const view = await openView(bytes)
   try { return (await view.text(index)).map(f => f.text).join(' ').replace(/\s+/g, ' ') } finally { await view.destroy() }
 }
+
+describe('the Node test env measures real glyph widths', () => {
+  test('a missing measuring font fails loudly instead of falling back to equal widths', () => {
+    expect(measure('12px sans-serif', 'iiii')).toBeGreaterThan(0)
+    expect(measure('12px sans-serif', 'iiii')).toBeLessThan(measure('12px sans-serif', 'MMMM'))
+  })
+})
 
 describe('precise redaction end to end', () => {
   test('R1: the word is gone, its neighbours stay text, every page comes from the new source', async () => {

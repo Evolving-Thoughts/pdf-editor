@@ -256,14 +256,14 @@ try {
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1, radiusX: 1, radiusY: 1, force: 1 }] })
   await touch('touchStart', surface.x + 40, surface.y + surface.height * 0.6)
   for (let step = 1; step <= 10; step++) { await touch('touchMove', surface.x + 40 + step * 22, surface.y + surface.height * (0.6 - (step % 3) * 0.1)); await small.waitForTimeout(16) }
+  // The finger rests before it lifts. Lifted in full motion, Chrome starts a fling, and the next tap only stops it (no click).
+  await small.waitForTimeout(150)
   await touch('touchEnd')
   assert.equal(await signatureSurface(small).locator('path').count(), 1, 'A finger draws on the pad')
   assert.equal(await signatureDialog(small).getAttribute('data-state'), 'drawn')
   const set390 = await setSignature(small).boundingBox()
   assert.ok(set390.y + set390.height <= 844, '„Setzen“ is reachable')
   await small.screenshot({ path: join(artifactDir, 'signature-phone.png') })
-  // Not right after the stroke: two touches in quick succession count as a double tap.
-  await small.waitForTimeout(500)
   await setSignature(small).tap()
   await signatureDialog(small).waitFor({ state: 'detached' })
   const phonePage = await small.locator('.pages .page').first().boundingBox()

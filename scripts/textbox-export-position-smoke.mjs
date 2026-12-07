@@ -159,8 +159,8 @@ async function runCase(page, test) {
   for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight')
   for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp')
   const editor = await glyphBounds(page, await capture(page, test.name + '-editor-after.png', test.zoom))
-  assert.ok(Math.abs(editor.left - before.left - 10 * test.zoom) <= 1)
-  assert.ok(Math.abs(editor.top - before.top + 5 * test.zoom) <= 1)
+  assert.ok(Math.abs(editor.left - before.left - 10 * test.zoom) <= 1, `nudge right: ${JSON.stringify({ before, editor })}`)
+  assert.ok(Math.abs(editor.top - before.top + 5 * test.zoom) <= 1, `nudge up: ${JSON.stringify({ before, editor })}`)
   await page.getByRole('button', { name: 'Rückgängig', exact: true }).click()
   assert.deepEqual(await glyphBounds(page, await capture(page, test.name + '-undo.png', test.zoom)), before)
   await page.getByRole('button', { name: 'Wiederholen', exact: true }).click()
@@ -279,7 +279,7 @@ try {
     try {
       await runCase(page, test)
     } catch (problem) {
-      console.error(`FAIL ${test.name}: ${problem.message}`)
+      console.error(`FAIL ${test.name}: ${problem.message}`.replace(/\s*\n\s*/g, ' '))
       failures.push(test.name)
     } finally {
       await page.close()

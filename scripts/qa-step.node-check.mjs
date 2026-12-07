@@ -54,6 +54,16 @@ test('failure output is bounded but its full log is retained', async () => {
     },
   )
 })
+test('a failure reason printed early stays visible after long output', async () => {
+  await check(
+    ['-e', "console.error('FAIL lato-regular: editor/export x differs: 36 vs 39');for(let i=0;i<100;i++)console.log('LINE_'+i);process.exitCode=1"],
+    (result, visible) => {
+      assert.equal(result.status, 'FAIL')
+      assert.match(visible, /FAIL lato-regular: editor\/export x differs: 36 vs 39/)
+      assert.doesNotMatch(visible, /LINE_0\n/)
+    },
+  )
+})
 test('passing output is not echoed as a failure', async () => {
   await check(
     ['-e', "console.log('PASS fixture')"],

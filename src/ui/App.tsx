@@ -974,11 +974,11 @@ export default function App() {
     return () => { phone.removeEventListener('change', change); cancelAnimationFrame(frame) }
   }, [widthZoom])
 
-  // A fitted page is fitted again when its room changes (window, panel, rail); a zoom set by hand stays (T23.6).
+  // A fitted page is fitted again when its room changes (window, panel, rail), in „Text ändern“ too; a zoom set by hand stays (T23.6).
   const refit = useRef(() => {})
   useLayoutEffect(() => {
     refit.current = () => {
-      if (sourceTextOpen || pageManagerOpen || tableOpen) return
+      if (pageManagerOpen || tableOpen) return
       const next = zoomAfterResize(zoomFit.current, zoom, widthZoom())
       if (next !== zoom) zoomKeepingPlace(next)
     }

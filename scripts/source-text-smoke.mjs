@@ -98,6 +98,11 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no mobile page overflow')
   const phoneWidth = await page.locator('.source-page-stage').evaluate(el => el.getBoundingClientRect().width)
   assert.ok(phoneWidth > 330, 'the page fills the phone width like in the editor: ' + phoneWidth)
+  // Once more with nothing left to render: the fitted page follows the window both ways.
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.waitForFunction(() => Math.abs(document.querySelector('.source-page-stage')?.getBoundingClientRect().width - 595) < 2)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForFunction(width => Math.abs(document.querySelector('.source-page-stage')?.getBoundingClientRect().width - width) < 1, phoneWidth)
   await zoomButton(page, 'in').click()
   await page.waitForFunction(width => document.querySelector('.source-page-stage:not(.source-page-loading)')?.getBoundingClientRect().width > width, phoneWidth)
   await page.screenshot({ path: artifacts + '/mobile.png', fullPage: true })
