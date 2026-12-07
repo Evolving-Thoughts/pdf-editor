@@ -4,7 +4,7 @@
 import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { confirmExportRisks } from './export-smoke-helper.mjs'
-import { chooseTool, clickExport, collectErrors, DOWNLOAD, exportDialog, exportDone, exportName, foilGrip, launchBrowser, liftSwitch, openFoil, pageReady, pdfInput, returnToSelection, topBar } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, DOWNLOAD, exportDialog, exportDone, exportName, foilGrip, frameDrawn, launchBrowser, liftSwitch, openFoil, pageReady, pdfInput, returnToSelection, topBar } from './browser-helper.mjs'
 
 const browser = await launchBrowser()
 const p = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }), errors = []
@@ -134,6 +134,8 @@ try {
   await p.getByRole('button', { name: 'Auf der Folie einklappen' }).click()
   await p.setViewportSize({ width: 768, height: 900 })
   await p.waitForFunction(() => document.querySelector('.editor-body > .foil-panel[data-collapsed]')?.getBoundingClientRect().right === 768)
+  // T26.14: the bar above the pages grows at 768 px; the reading point follows it in the next frame, so scroll after that frame.
+  await frameDrawn(p)
   await p.locator('.pages').evaluate(el => { el.scrollTop += el.querySelectorAll('.page')[1].getBoundingClientRect().top - el.getBoundingClientRect().top - 24 })
   await openFoil(p)
   await p.waitForFunction(() => { const panel = document.querySelector('#foil-panel'); return panel.getBoundingClientRect().width > 200 && !panel.getAnimations({ subtree: true }).length })

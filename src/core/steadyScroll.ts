@@ -15,3 +15,9 @@ export function followContent(origin: ContentOrigin, top: number): { origin: Con
   if (Math.abs(scrollBy) < 0.5) return { origin, scrollBy: 0 }
   return { origin: { kind: 'measured', top }, scrollBy }
 }
+
+/** Whether a batch of DOM changes can move the content's origin: changes inside the scrolled content (pages, drawings) cannot. */
+export function changesOutsideContent<T>(targets: Iterable<T>, insideContent: (target: T) => boolean): boolean {
+  for (const target of targets) if (!insideContent(target)) return true
+  return false
+}

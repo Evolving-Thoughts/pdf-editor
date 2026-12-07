@@ -7,6 +7,12 @@ import { chromium } from 'playwright'
 export const launchBrowser = () => chromium.launch({ executablePath: chromiumPath(), args: ['--no-sandbox'] })
 export const collectErrors = (page, errors) => page.on('pageerror', error => errors.push(String(error)))
 export const pdfInput = page => page.locator('input[accept="application/pdf"]')
+/**
+ * Resolves once the page has drawn a frame since the call (T26.14). A new viewport is laid out at once, but resize observers
+ * (the steady reading point, bar homes) only run in the next frame; reading or setting the scroll before that measures a layout
+ * the app has not answered yet.
+ */
+export const frameDrawn = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
 export const pageReady = page => page.locator('.page canvas[data-render-state="ready"]').first().waitFor()
 export const clickExport = page => page.getByRole('button', { name: 'Exportieren', exact: true }).click()
 /* T21.6 export dialog: „Änderungen ins PDF schreiben“, main button „PDF herunterladen“ (direct, protected or prepared; T24.2: the name is the field „Dateiname“). */
