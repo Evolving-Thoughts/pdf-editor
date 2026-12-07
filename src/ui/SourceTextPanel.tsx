@@ -49,6 +49,7 @@ import { placeChips, stateColumn, type Chip, type Rect, type StateColumn } from 
 import type { ConfirmQuestion } from './ConfirmDialog'
 import { ParagraphFlag, PreviewBar, PushPreview, RefuseCard, SubstitutePopover, WaysPopover } from './SourceWays'
 import type { WayOffer } from './SourceWays'
+import { HelpLink } from './HelpLink'
 
 /** Undo/redo of unchecked drafts for the toolbar (see App). */
 export interface SourceHistory { canUndo: boolean; canRedo: boolean; dirty: boolean; undo: () => void; redo: () => void }
@@ -1037,6 +1038,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
         <li>Passt ein Text nicht, bieten sich Auswege an: etwas enger setzen, die Absätze darunter nachrücken oder ein Textfeld darüberlegen. Was nicht passt, bleibt offen und kommt nicht in den Export.</li>
         <li>Kürzerer Text lässt unter dem Absatz Platz frei. Die Platzanzeige schätzt mit den Schriften der PDF; verbindlich ist die Prüfung in einer Kopie der PDF.</li>
         <li>Tastatur: Tab und Enter öffnen einen Absatz, Pfeile und Pos1/Ende bewegen den Cursor. Esc verlässt den Absatz und prüft ihn, ein zweites Esc beendet „Text ändern“. Strg+Z nimmt Eingaben zurück.</li>
+        <li className="source-more-help"><HelpLink topic="text-aendern" /></li>
       </ul>}
       <div className="source-actions">
         {allKeys.length > 1 && <button type="button" className="source-discard" onClick={discardAll}>Alle Änderungen verwerfen</button>}

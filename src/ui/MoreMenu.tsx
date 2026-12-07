@@ -4,15 +4,16 @@ import { LockableButton } from './Lockable'
 import type { LockReason } from './locks'
 import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
-import { MORE_ITEMS, moreGroups, type MoreItemId } from './tools'
+import { isMoreAction, MORE_ENTRIES, MORE_ITEMS, moreGroups, type MoreActionId, type MoreEntryId, type MoreItemId } from './tools'
 
-/** „Mehr“: every tool beyond the three tasks, each with its single key, in groups with a heading (T26.12). */
-export function MoreMenu({ active, lock, singleKeys, onChoose }: {
+/** „Mehr“: every tool beyond the three tasks, each with its single key, in groups with a heading (T26.12); the help last (T26.17). */
+export function MoreMenu({ active, lock, singleKeys, onChoose, onAction }: {
   active: MoreItemId | null
   /** Off: the global letter keys are off, so the menu stops advertising them (letters still pick inside the open menu). */
   singleKeys: boolean
   lock: (id: MoreItemId) => LockReason
   onChoose: (id: MoreItemId) => void
+  onAction: (id: MoreActionId) => void
 }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -23,9 +24,10 @@ export function MoreMenu({ active, lock, singleKeys, onChoose }: {
   const reasons = MORE_ITEMS.map(item => lock(item.id))
   const menuLock = reasons.every(reason => reason !== null && reason === reasons[0]) ? reasons[0] : null
   const shown = open && !menuLock
-  const choose = (id: MoreItemId) => {
+  const choose = (id: MoreEntryId) => {
     setOpen(false)
     buttonRef.current?.focus()
+    if (isMoreAction(id)) { onAction(id); return }
     onChoose(id)
     // Once the chosen tool is on in its own place in the bar, focus goes there: Enter then sets its object (T22.1).
     requestAnimationFrame(() => {
@@ -38,7 +40,7 @@ export function MoreMenu({ active, lock, singleKeys, onChoose }: {
     <div className="more-menu" ref={wrapRef} data-active={active ? '' : undefined}
       onKeyDown={event => {
         if (!open || event.ctrlKey || event.metaKey || event.altKey) return
-        const item = MORE_ITEMS.find(entry => entry.key.toLowerCase() === event.key.toLowerCase())
+        const item = MORE_ENTRIES.find(entry => entry.key.toLowerCase() === event.key.toLowerCase())
         if (!item) return
         event.preventDefault()
         event.stopPropagation()
@@ -57,17 +59,21 @@ export function MoreMenu({ active, lock, singleKeys, onChoose }: {
         <MenuPopover label="Weitere Werkzeuge" className="more-menu-popover" onClose={restore => { setOpen(false); if (restore) buttonRef.current?.focus() }}>
           {moreGroups().map((group, index) => [
             index > 0 && <span key={`${group.id}-separator`} role="separator" className="menu-separator" />,
-            <div key={group.id} role="group" aria-labelledby={`more-group-${group.id}`} className="menu-group">
-              <span id={`more-group-${group.id}`} role="presentation" className="menu-heading">{group.label}</span>
-              {group.entries.map(item => (
-                <LockableButton key={item.id} role="menuitem" data-item={item.id} aria-keyshortcuts={singleKeys ? item.key : undefined} data-tip={item.hint} aria-description={item.place}
-                  aria-current={active === item.id ? 'true' : undefined} reason={lock(item.id)}
-                  onClick={() => choose(item.id)}>
-                  <Icon name={item.icon} />
-                  <span className="menu-label">{item.label}</span>
-                  {singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
-                </LockableButton>
-              ))}
+            <div key={group.id} role="group" aria-labelledby={group.heading ? `more-group-${group.id}` : undefined} aria-label={group.heading ? undefined : group.label} className="menu-group">
+              {group.heading && <span id={`more-group-${group.id}`} role="presentation" className="menu-heading">{group.label}</span>}
+              {group.entries.map(item => {
+                const action = isMoreAction(item.id)
+                const keyShown = singleKeys || action
+                return (
+                  <LockableButton key={item.id} role="menuitem" data-item={item.id} aria-keyshortcuts={keyShown ? item.key : undefined} data-tip={item.hint} aria-description={item.place}
+                    aria-current={active === item.id ? 'true' : undefined} reason={action ? null : lock(item.id as MoreItemId)}
+                    onClick={() => choose(item.id)}>
+                    <Icon name={item.icon} />
+                    <span className="menu-label">{item.label}</span>
+                    {keyShown && <kbd aria-hidden="true">{item.key}</kbd>}
+                  </LockableButton>
+                )
+              })}
             </div>,
           ])}
         </MenuPopover>

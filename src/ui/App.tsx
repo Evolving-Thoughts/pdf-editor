@@ -11,6 +11,10 @@ import { pageMark } from './pageMarks'
 import { resolveShortcut } from './shortcuts'
 import { loadSingleKeys, saveSingleKeys, SINGLE_KEYS_KEY, type SingleKeySetting } from './shortcutPreference'
 import { ShortcutsDialog } from './ShortcutsDialog'
+import { HelpPanel, type HelpRequest } from './HelpPanel'
+import { HelpLink } from './HelpLink'
+import { OpenHelpContext } from './helpContext'
+import type { HelpTopic } from '../core/help'
 import { isPlaceableTool, placeAt } from '../core/keyboardPlacement'
 import { lockReason, type LockedAction, type PendingPageChange } from './locks'
 import { useLockHint } from './useLockHint'
@@ -204,6 +208,23 @@ export default function App() {
   const [recentTool, setRecentTool] = useState<RecentToolId | null>(() => loadRecentTool(browserStorage()))
   const [singleKeys, setSingleKeys] = useState<SingleKeySetting>(() => loadSingleKeys(browserStorage()))
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  /** The help (T26.17): closed, or open at its start or at one section. Where the focus was before goes back there on close. */
+  const [help, setHelp] = useState<{ kind: 'closed' } | ({ kind: 'open' } & HelpRequest)>({ kind: 'closed' })
+  const helpOpener = useRef<HTMLElement | null>(null)
+  const openHelp = useCallback((topic: HelpTopic | null) => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement && active !== document.body && !active.closest('#help-panel')) helpOpener.current = active
+    setHelp(current => ({ kind: 'open', topic, request: (current.kind === 'open' ? current.request : 0) + 1 }))
+  }, [])
+  const closeHelp = useCallback(() => {
+    setHelp({ kind: 'closed' })
+    requestAnimationFrame(() => {
+      const opener = helpOpener.current
+      const shown = (element: HTMLElement | null) => element && element.isConnected && element.getClientRects().length > 0 && !element.closest('[inert]') ? element : null
+      // Gone (a dialog that was cancelled for the help, a menu entry): back to where the help is opened from.
+      ;(shown(opener) ?? shown(document.querySelector<HTMLElement>('.toolbar .more-menu > button, .toolbar .bar-help')))?.focus()
+    })
+  }, [])
   const [toolHint, setToolHint] = useState<ToolKeyHint>(NO_HINT)
   /** Letters wait right after a press on the page (T26.5); read only in handlers. */
   const keyHold = useRef<KeyHold>(KEYS_FREE)
@@ -837,12 +858,14 @@ export default function App() {
         toolsAvailable: !!pdf && !busy && !pageBusy && !cropActive && !pageManagerOpen,
         typing: !!target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'),
         blocked: !!target?.closest('dialog, [role="menu"]') || !!document.querySelector('dialog[open]'),
+        modal: !!document.querySelector('dialog:modal'),
         textBoxSelected: !!selectedId && store.state.overlays.some(overlay => overlay.id === selectedId && isTextbox(overlay)),
         singleKeys: singleKeys.on,
         placing: placingTool && onPlace,
       })
       if (!action) return
-      if (action.type === 'command' || action.type === 'help') {
+      // A letter or „?“ right after a press on the page is text that found no field; F1 is never text.
+      if (action.type === 'command' || (action.type === 'help' && event.key !== 'F1')) {
         const held = keyWhileHeld(keyHold.current, performance.now())
         keyHold.current = held.hold
         if (held.suppress) {
@@ -859,7 +882,7 @@ export default function App() {
         if (editing instanceof HTMLElement) editing.blur()
         void onManualSave()
         if (editing instanceof HTMLElement) requestAnimationFrame(() => { if (editing.isConnected) editing.focus() })
-      } else if (action.type === 'help') setShortcutsOpen(true)
+      } else if (action.type === 'help') openHelp(action.topic)
       else if (action.type === 'place') void placeByKey(target)
       else {
         const reason = commandLock(action.command)
@@ -872,7 +895,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [busy, commandLock, cropActive, explainLockedKey, onManualSave, pageBusy, pageManagerOpen, pdf, placeByKey, placingTool, runCommand, selectedId, singleKeys.on, store])
+  }, [busy, commandLock, cropActive, explainLockedKey, onManualSave, openHelp, pageBusy, pageManagerOpen, pdf, placeByKey, placingTool, runCommand, selectedId, singleKeys.on, store])
   // A press on the page may be meant to open a field or a note: letters typed next are not tool keys. Esc, Tab or a press elsewhere free them.
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -1362,6 +1385,7 @@ export default function App() {
       onNew: () => setSignFlow('pad'),
       onDelete: () => void deleteSavedSignature(),
     },
+    onHelp: () => openHelp(null),
   } : null
 
   const foilShown = (documentView && !pageBusy) || (!!pdf && sourceTextOpen)
@@ -1385,10 +1409,15 @@ export default function App() {
     <details className="save-details">
       <summary data-tip="Wo deine Entwürfe liegen"><span className="save-details-label">Details</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
       <p>Entwürfe liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.</p>
+      <HelpLink topic="datenschutz" />
     </details>
   </>
 
+  const helpOpen = help.kind === 'open'
+  const helpPanel = helpOpen && <HelpPanel open={help} singleKeys={singleKeys.on} onClose={closeHelp} onShortcuts={() => setShortcutsOpen(true)} />
+
   return (
+    <OpenHelpContext.Provider value={openHelp}>
     <div className="app" onDragOverCapture={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy'}}}
       onDropCapture={event=>{
         const files=Array.from(event.dataTransfer.files)
@@ -1409,7 +1438,7 @@ export default function App() {
         {foilShown && <a href="#foil-panel" onClick={skipTo(['#foil-title', '.foil-panel .foil-expand', '.view-dock .bar-foil'])}>Zum Folien-Panel springen</a>}
         <a href="#draft-save-status" onClick={skipTo(['#draft-save-status'])}>Zur Statuszeile springen</a>
       </div>}
-      <TopBar inert={exportDialogOpen || busy} document={barDocument} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef}
+      <TopBar inert={exportDialogOpen || busy} document={barDocument} help={{ open: helpOpen, onOpen: () => { if (helpOpen) closeHelp(); else openHelp(null) } }} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef}
         saveStatus={phoneLayout ? saveStatusLine : undefined}
         drafts={{
           drafts, activeDraftId, loadingDraftId, error: draftsError, onMenuOpen: onDraftsMenuOpen,
@@ -1469,9 +1498,12 @@ export default function App() {
       {keyHint.region}
       {pdf && <ToolSwitchNote hint={toolHint} onUndo={undoToolKey} />}
       <TooltipLayer />
-      {!pdf && <StartPage drafts={drafts} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
-        openingFile={openingFile} problem={error} notice={notice} focusRecent={focusRecent} onOpenPdf={() => fileInputRef.current?.click()}
-        onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft} />}
+      {!pdf && <div className="start-body">
+        <StartPage drafts={drafts} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
+          openingFile={openingFile} problem={error} notice={notice} focusRecent={focusRecent} onOpenPdf={() => fileInputRef.current?.click()}
+          onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft} />
+        {helpPanel}
+      </div>}
       {pdf && <div className="editor-body">
       {pdf && documentView && !pageBusy && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(currentPage, pageCount - 1)}
         sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={jumpToPage} notes={railNotes} />}
@@ -1574,10 +1606,12 @@ export default function App() {
         </div>
         </>}
       </div>
-      {documentView && !pageBusy && <TypedFoilPanel store={store} fields={fields} items={foil} open={foilOpen} onOpenChange={toggleFoil}
+      {/* The help takes the panel's place while it is open (T26.17); the panel keeps its state and comes back after. */}
+      {helpPanel}
+      {!helpOpen && documentView && !pageBusy && <TypedFoilPanel store={store} fields={fields} items={foil} open={foilOpen} onOpenChange={toggleFoil}
         selectedKey={selectedId && foil.find(item => item.target.type === 'redaction' ? item.target.id === selectedId : item.target.type === 'overlay' && item.target.ids.includes(selectedId))?.key || null}
         lifted={lifted} onLift={toggleLift} onJump={jumpToItem} removeLabel={removeLabel} onRemove={removeItem} redacted={redactedItems} />}
-      {pdf && sourceTextOpen && <FoilPanel items={[...sourceDrafts, ...foil]} open={foilOpen} onOpenChange={toggleFoil} selectedKey={null}
+      {!helpOpen && pdf && sourceTextOpen && <FoilPanel items={[...sourceDrafts, ...foil]} open={foilOpen} onOpenChange={toggleFoil} selectedKey={null}
         lifted={false} onJump={jumpToItem} removeLabel={item => (item.target.type === 'draft' ? `Änderung verwerfen: ${item.detail}` : null)}
         onRemove={item => { if (item.target.type === 'draft') sourceControls.current?.discard(item.target.key) }} />}
       </div>}
@@ -1602,11 +1636,13 @@ export default function App() {
       )}
       {/* Phones: the tab bar sits at the bottom, so it comes after the page and the footer for the keyboard too. */}
       {/* Under the foil sheet's scrim the tabs rest (T25.4): a tap there lands on the scrim and closes the sheet. */}
-      {pdf && phoneLayout && <div className="toolbar tab-dock" inert={exportDialogOpen || busy || foilOpen}><ToolTabs doc={barDocument} /></div>}
+      {pdf && phoneLayout && <div className="toolbar tab-dock" inert={exportDialogOpen || busy || foilOpen || helpOpen}><ToolTabs doc={barDocument} /></div>}
       {/* Phones: sheets dim the page; a tap there only closes them. */}
-      {pdf && <div className="sheet-scrim" aria-hidden="true" onPointerDown={event => {
+      {(pdf || helpOpen) && <div className="sheet-scrim" aria-hidden="true" onPointerDown={event => {
         event.preventDefault()
-        if (foilOpen && window.innerWidth <= PHONE_WIDTH) toggleFoil(false)
+        if (window.innerWidth > PHONE_WIDTH) return
+        if (helpOpen) closeHelp()
+        else if (foilOpen) toggleFoil(false)
       }} />}
       {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={store.undoLabel === APPLY_REDACTION ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
@@ -1623,5 +1659,6 @@ export default function App() {
       {confirmRequest && <ConfirmDialog request={confirmRequest} />}
       {shortcutsOpen && <ShortcutsDialog setting={singleKeys} onSingleKeys={on => setSingleKeys(saveSingleKeys(browserStorage(), on))} onClose={() => setShortcutsOpen(false)} />}
     </div>
+    </OpenHelpContext.Provider>
   )
 }

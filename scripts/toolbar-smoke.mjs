@@ -26,7 +26,10 @@ try {
   }
   for (const [command, key] of await topBar(page).locator('[data-command]').evaluateAll(buttons => buttons.map(button => [button.dataset.command, button.getAttribute('data-tip-key')])))
     assert.equal(key, null, `keys off: the tooltip names no key (${command})`)
-  for (const [name, shortcut, key] of await moreKeys()) assert.ok(shortcut === null && key === null, `keys off: „${name}“ in „Mehr“ shows no key`)
+  // T26.17: F1 for „Hilfe“ works without single keys, so it is the one key „Mehr“ still shows.
+  for (const [name, shortcut, key] of await moreKeys())
+    if (name === 'Hilfe') assert.ok(shortcut === 'F1' && key === 'F1', 'keys off: „Hilfe“ still shows F1')
+    else assert.ok(shortcut === null && key === null, `keys off: „${name}“ in „Mehr“ shows no key`)
   await chooseTool(page, 'Stift')
   const bar = page.getByRole('group', { name: 'Zeichenoptionen', exact: true })
   const grip = page.getByRole('button', { name: 'Kontextleiste verschieben', exact: true })

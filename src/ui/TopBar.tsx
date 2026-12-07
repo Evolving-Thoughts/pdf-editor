@@ -61,11 +61,15 @@ export interface BarDocument {
   /** Phones reach „Auf der Folie“ through a counter in the row under the bar. */
   foil: { count: number; open: boolean; onToggle: () => void }
   sign: SignControls
+  /** „Hilfe“ in „Mehr“ (T26.17). */
+  onHelp: () => void
 }
 
 /** The shell bar: file on the left, the tasks in the middle, finding, zoom, history and export on the right. */
-export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef, foilButtonRef, saveStatus }: {
+export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef, foilButtonRef, saveStatus, help }: {
   inert: boolean
+  /** Without a document the bar offers the help itself (T26.17); with one it waits in „Mehr“. */
+  help: { open: boolean; onOpen: () => void }
   searchButtonRef: RefObject<HTMLButtonElement | null>
   foilButtonRef: RefObject<HTMLButtonElement | null>
   inputs: ReactNode
@@ -79,9 +83,17 @@ export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef, 
       {inputs}
       {/* Without a document the start page offers opening and the drafts. */}
       {doc ? <DocumentBar doc={doc} drafts={drafts} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef} saveStatus={saveStatus} /> : (
-        <div className="bar-start">
-          <p className="bar-brand"><Icon name="layers" />PDF-Editor</p>
-        </div>
+        <>
+          <div className="bar-start">
+            <p className="bar-brand"><Icon name="layers" />PDF-Editor</p>
+          </div>
+          <div className="bar-end bar-end-start">
+            <button type="button" className="bar-btn bar-help" aria-expanded={help.open} aria-controls={help.open ? 'help-panel' : undefined} aria-keyshortcuts="F1"
+              data-tip="Kurze Anleitungen, mit Suche" data-tip-key="F1" onClick={help.onOpen}>
+              <Icon name="help" /><span>Hilfe</span>
+            </button>
+          </div>
+        </>
       )}
     </header>
   )
@@ -231,7 +243,7 @@ ${note}` : item.hint} data-tip-key={singleKeys ? item.key : undefined} reason={c
       </div>
       <span className="bar-sep" aria-hidden="true" />
       {taskButton('sourceText', true)}
-      <MoreMenu active={activeMore} lock={commandLock} singleKeys={singleKeys} onChoose={id => onCommand(id)} />
+      <MoreMenu active={activeMore} lock={commandLock} singleKeys={singleKeys} onChoose={id => onCommand(id)} onAction={() => doc.onHelp()} />
       {/* A fixed place once there is a last tool: it never shifts or squeezes the bar. Kept but empty in Text ändern, whose tools are its own. */}
       {/* „Zuletzt“ says what the place is (T26.12): beside the tool's name from 1800 px, under its icon below. Only a caption: the
           button is named „Zuletzt: Rechteck“, so the visible word is in its name (WCAG 2.5.3, T26.13); a click on the word reaches the button. */}

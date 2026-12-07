@@ -19,7 +19,7 @@ export type TaskId = 'text' | 'sign' | 'comment' | 'sourceText'
 export type MoreItemId = 'rect' | 'ellipse' | 'line' | 'arrow' | 'image' | 'symbol' | 'stamp' | 'marker' | 'pen' | 'eraser' | 'redact' | 'table' | 'ocr'
 export type BarCommand = TaskId | MoreItemId
 
-export interface BarItem<Id extends BarCommand> {
+export interface BarItem<Id extends string> {
   id: Id
   label: string
   /** Shorter word for the phone tab bar, where five names share 320–390 px; the accessible name keeps `label`. */
@@ -56,17 +56,29 @@ export const MORE_ITEMS: BarItem<MoreItemId>[] = [
   { id: 'ocr', label: 'Text erkennen', key: 'D', icon: 'ocr', hint: 'Text in gescannten Seiten erkennen (OCR)' },
 ]
 
-/** „Mehr“ in groups with a heading each (T26.12), in the order of `MORE_ITEMS`. A later group (e.g. „Ansicht“ with zoom on
- *  phones) brings its own entries through `moreGroups`, so the menu needs no change for it. */
-export type MoreGroupId = 'shapes' | 'insert' | 'draw' | 'content'
-export const MORE_GROUPS: { id: MoreGroupId; label: string; items: MoreItemId[] }[] = [
-  { id: 'shapes', label: 'Formen', items: ['rect', 'ellipse', 'line', 'arrow'] },
-  { id: 'insert', label: 'Einfügen', items: ['image', 'symbol', 'stamp'] },
-  { id: 'draw', label: 'Zeichnen', items: ['marker', 'pen', 'eraser'] },
-  { id: 'content', label: 'Seiteninhalt', items: ['redact', 'table', 'ocr'] },
+/** Entries in „Mehr“ that open something instead of switching a tool (T26.17): never a bar command, never „Zuletzt“.
+ *  Their key works whether single keys are on or not. */
+export type MoreActionId = 'help'
+export const MORE_ACTIONS: BarItem<MoreActionId>[] = [
+  { id: 'help', label: 'Hilfe', key: 'F1', icon: 'help', hint: 'Kurze Anleitungen zum Ausfüllen, Unterschreiben, Schwärzen, Exportieren und mehr, mit Suche' },
 ]
-export const moreGroups = (): { id: MoreGroupId; label: string; entries: BarItem<MoreItemId>[] }[] =>
-  MORE_GROUPS.map(group => ({ id: group.id, label: group.label, entries: group.items.map(id => MORE_ITEMS.find(item => item.id === id)!) }))
+export type MoreEntryId = MoreItemId | MoreActionId
+export const isMoreAction = (id: MoreEntryId): id is MoreActionId => MORE_ACTIONS.some(item => item.id === id)
+
+/** „Mehr“ in groups with a heading each (T26.12), in the order of `MORE_ITEMS`; the help comes last, set apart without a
+ *  heading (a heading „Hilfe“ over the one entry „Hilfe“ would say it twice). A later group (e.g. „Ansicht“ with zoom on
+ *  phones) brings its own entries the same way. */
+export type MoreGroupId = 'shapes' | 'insert' | 'draw' | 'content' | 'help'
+export const MORE_GROUPS: { id: MoreGroupId; label: string; heading: boolean; items: MoreEntryId[] }[] = [
+  { id: 'shapes', label: 'Formen', heading: true, items: ['rect', 'ellipse', 'line', 'arrow'] },
+  { id: 'insert', label: 'Einfügen', heading: true, items: ['image', 'symbol', 'stamp'] },
+  { id: 'draw', label: 'Zeichnen', heading: true, items: ['marker', 'pen', 'eraser'] },
+  { id: 'content', label: 'Seiteninhalt', heading: true, items: ['redact', 'table', 'ocr'] },
+  { id: 'help', label: 'Hilfe', heading: false, items: ['help'] },
+]
+export const MORE_ENTRIES: BarItem<MoreEntryId>[] = [...MORE_ITEMS, ...MORE_ACTIONS]
+export const moreGroups = (): { id: MoreGroupId; label: string; heading: boolean; entries: BarItem<MoreEntryId>[] }[] =>
+  MORE_GROUPS.map(group => ({ ...group, entries: group.items.map(id => MORE_ENTRIES.find(item => item.id === id)!) }))
 
 /** The name of a phone tab with a short word: the full name, then the word that is seen, so voice control finds it (WCAG 2.5.3). */
 export const phoneTabName = (item: BarItem<BarCommand>): string | undefined =>

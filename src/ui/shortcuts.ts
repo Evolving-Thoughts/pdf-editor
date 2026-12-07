@@ -1,3 +1,4 @@
+import type { HelpTopic } from '../core/help'
 import { MORE_ITEMS, TASKS, type BarCommand } from './tools'
 
 export interface KeyInput {
@@ -17,6 +18,8 @@ export interface ShortcutContext {
   typing: boolean
   /** A modal dialog or a menu takes the keys. */
   blocked: boolean
+  /** A modal dialog is open: it covers everything else, the help included. */
+  modal: boolean
   /** A text or symbol box is selected without its field focused: a letter may be meant for it, not for a tool. */
   textBoxSelected: boolean
   /** Single letters switch tools; can be turned off per device (WCAG 2.1.4). Strg shortcuts stay on. */
@@ -25,7 +28,8 @@ export interface ShortcutContext {
   placing: boolean
 }
 
-export type ShortcutAction = { type: 'save' } | { type: 'help' } | { type: 'place' } | { type: 'command'; command: BarCommand }
+/** `help`: F1 opens the help (T26.17), „?“ opens it at the keys. */
+export type ShortcutAction = { type: 'save' } | { type: 'help'; topic: HelpTopic | null } | { type: 'place' } | { type: 'command'; command: BarCommand }
 
 const COMMAND_BY_KEY = new Map<string, BarCommand>(
   [...TASKS, ...MORE_ITEMS].map(item => [item.key.toLowerCase(), item.id]),
@@ -33,6 +37,8 @@ const COMMAND_BY_KEY = new Map<string, BarCommand>(
 
 /** Which bar action a key press means, if any. Escape, undo, copy and search stay with their own handlers. */
 export function resolveShortcut(input: KeyInput, context: ShortcutContext): ShortcutAction | null {
+  // F1 means help everywhere, even in a field or an open menu; only a modal dialog keeps it.
+  if (input.key === 'F1' && !input.ctrlKey && !input.metaKey && !input.altKey && !input.shiftKey) return context.modal ? null : { type: 'help', topic: null }
   if (context.blocked) return null
   const key = input.key.toLowerCase()
   const command = input.ctrlKey || input.metaKey
@@ -41,7 +47,7 @@ export function resolveShortcut(input: KeyInput, context: ShortcutContext): Shor
   if (key === 'enter') return !input.shiftKey && context.placing && context.toolsAvailable ? { type: 'place' } : null
   if (!context.singleKeys) return null
   // „?“ needs Shift on most layouts.
-  if (key === '?') return { type: 'help' }
+  if (key === '?') return { type: 'help', topic: 'tastenkuerzel' }
   if (input.shiftKey || context.textBoxSelected || !context.toolsAvailable) return null
   const found = COMMAND_BY_KEY.get(key)
   return found ? { type: 'command', command: found } : null
@@ -96,6 +102,9 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   },
   {
     title: 'Hilfe',
-    rows: [{ keys: ['?'], label: 'Diese Übersicht öffnen', singleKey: true }],
+    rows: [
+      { keys: ['F1'], label: 'Hilfe öffnen' },
+      { keys: ['?'], label: 'Hilfe bei den Tastenkürzeln öffnen', singleKey: true },
+    ],
   },
 ]

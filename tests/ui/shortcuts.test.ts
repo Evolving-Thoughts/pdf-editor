@@ -4,7 +4,7 @@ import { MORE_ITEMS, TASKS } from '../../src/ui/tools'
 
 const press = (key: string, modifiers: Partial<KeyInput> = {}): KeyInput =>
   ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...modifiers })
-const editing: ShortcutContext = { documentOpen: true, toolsAvailable: true, typing: false, blocked: false, textBoxSelected: false, singleKeys: true, placing: false }
+const editing: ShortcutContext = { documentOpen: true, toolsAvailable: true, typing: false, blocked: false, modal: false, textBoxSelected: false, singleKeys: true, placing: false }
 
 describe('single-key tool shortcuts', () => {
   test('the spec keys pick their tools', () => {
@@ -77,9 +77,9 @@ describe('single keys can be turned off (WCAG 2.1.4)', () => {
   test('Strg+S stays on', () => {
     expect(resolveShortcut(press('s', { ctrlKey: true }), off)).toEqual({ type: 'save' })
   })
-  test('„?“ opens the overview only while single keys are on', () => {
-    expect(resolveShortcut(press('?', { shiftKey: true }), editing)).toEqual({ type: 'help' })
-    expect(resolveShortcut(press('?'), editing)).toEqual({ type: 'help' })
+  test('„?“ opens the help at the keys only while single keys are on (T26.17)', () => {
+    expect(resolveShortcut(press('?', { shiftKey: true }), editing)).toEqual({ type: 'help', topic: 'tastenkuerzel' })
+    expect(resolveShortcut(press('?'), editing)).toEqual({ type: 'help', topic: 'tastenkuerzel' })
     expect(resolveShortcut(press('?', { shiftKey: true }), off)).toBeNull()
   })
   test('„?“ is text while typing and stays out of dialogs', () => {
@@ -88,7 +88,25 @@ describe('single keys can be turned off (WCAG 2.1.4)', () => {
     expect(resolveShortcut(press('?', { ctrlKey: true }), editing)).toBeNull()
   })
   test('„?“ also works without a document', () => {
-    expect(resolveShortcut(press('?'), { ...editing, documentOpen: false, toolsAvailable: false })).toEqual({ type: 'help' })
+    expect(resolveShortcut(press('?'), { ...editing, documentOpen: false, toolsAvailable: false })).toEqual({ type: 'help', topic: 'tastenkuerzel' })
+  })
+})
+
+describe('F1 opens the help (T26.17)', () => {
+  const help = { type: 'help', topic: null }
+  test('with or without single keys and a document', () => {
+    expect(resolveShortcut(press('F1'), editing)).toEqual(help)
+    expect(resolveShortcut(press('F1'), { ...editing, singleKeys: false })).toEqual(help)
+    expect(resolveShortcut(press('F1'), { ...editing, documentOpen: false, toolsAvailable: false })).toEqual(help)
+  })
+  test('also while typing or in an open menu, but not under a modal dialog', () => {
+    expect(resolveShortcut(press('F1'), { ...editing, typing: true })).toEqual(help)
+    expect(resolveShortcut(press('F1'), { ...editing, blocked: true })).toEqual(help)
+    expect(resolveShortcut(press('F1'), { ...editing, blocked: true, modal: true })).toBeNull()
+  })
+  test('with a modifier it is not the help key', () => {
+    expect(resolveShortcut(press('F1', { ctrlKey: true }), editing)).toBeNull()
+    expect(resolveShortcut(press('F1', { shiftKey: true }), editing)).toBeNull()
   })
 })
 
@@ -127,5 +145,9 @@ describe('the overview lists the keys from the same source', () => {
   })
   test('„?“ is listed as a single key', () => {
     expect(rows.find(row => row.keys[0] === '?')).toMatchObject({ singleKey: true })
+  })
+  test('F1 is listed and always on', () => {
+    expect(rows.find(row => row.keys[0] === 'F1')).toMatchObject({ label: 'Hilfe öffnen' })
+    expect(rows.find(row => row.keys[0] === 'F1')?.singleKey).toBeFalsy()
   })
 })

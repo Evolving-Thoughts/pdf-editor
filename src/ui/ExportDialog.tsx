@@ -286,7 +286,7 @@ export function ExportDialog({
         {!prepared && (
           <section className="export-check" aria-label="Prüfung vor dem Export">
             {!report && <p role="status">Dokument wird geprüft …</p>}
-            {report?.assessments.filter(item => item.decision === 'reject').map(item => <Fragment key={item.kind}><p role="alert" className="export-error">{item.message}</p><MoreAbout>{item.more}</MoreAbout></Fragment>)}
+            {report?.assessments.filter(item => item.decision === 'reject').map(item => <Fragment key={item.kind}><p role="alert" className="export-error">{item.message}</p><MoreAbout help="exportieren">{item.more}</MoreAbout></Fragment>)}
             {report?.assessments.filter(item => item.decision === 'confirm').map(item => (<Fragment key={item.kind}>
               <label className="export-confirm">
                 <input type="checkbox" disabled={busy} checked={confirmed.has(item.kind)} onChange={event => setConfirmed(current => {
@@ -297,7 +297,7 @@ export function ExportDialog({
                 })} />
                 <span>{item.message}</span>
               </label>
-              <MoreAbout>{item.more}</MoreAbout>
+              <MoreAbout help="exportieren">{item.more}</MoreAbout>
             </Fragment>))}
             {!!report?.textIssues.length && <div className="export-text-issues">
               <p><strong>Nicht darstellbare Zeichen</strong></p>
@@ -334,7 +334,7 @@ export function ExportDialog({
             </div>}
             {report && redactionLines && <p className="export-redaction-checked"><Icon name="info" size={18} /><span>{[applied.raster, applied.checked, redactionLines.checked].filter(Boolean).join(' ')}</span></p>}
             {report?.xmpDropped && <><p className="password-warning">Weitere Angaben zur Datei, etwa Programm oder Stichwörter, fallen beim Export ganz weg, nicht nur die Felder, die du geändert hast.</p>
-              <MoreAbout>Diese Angaben stehen als XMP-Paket in der Datei. Bei dieser Datei lässt es sich nicht feldweise ändern, deshalb entfällt es komplett.</MoreAbout></>}
+              <MoreAbout help="exportieren">Diese Angaben stehen als XMP-Paket in der Datei. Bei dieser Datei lässt es sich nicht feldweise ändern, deshalb entfällt es komplett.</MoreAbout></>}
             {report && <details className="export-detail export-checked">
               <summary>
                 {clean && !redaction && <><Icon name="check" size={18} className="export-checked-ok" />Geprüft: keine Probleme gefunden</>}
@@ -496,7 +496,7 @@ export function ExportDialog({
           <p role="alert" className="export-error">
             {problem.text}
           </p>
-          <MoreAbout>{problem.more}</MoreAbout>
+          <MoreAbout help="exportieren">{problem.more}</MoreAbout>
         </>)}
         {busy && (
           <div className="export-progress">

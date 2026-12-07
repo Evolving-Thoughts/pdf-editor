@@ -16,6 +16,7 @@ async function expectFocus(locator, message) {
   assert.ok(await focused(locator).catch(() => false), message)
 }
 const blur = () => p.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur())
+const helpPanel = () => p.getByRole('complementary', { name: 'Hilfe', exact: true })
 /** Center of the part of the first page that is visible, in screen pixels. */
 const visibleMiddle = () => p.evaluate(() => {
   const page = document.querySelector('.pages .page').getBoundingClientRect(), view = document.querySelector('.pages').getBoundingClientRect()
@@ -42,7 +43,7 @@ try {
   assert.equal(await topBar(p).locator('[aria-keyshortcuts]:not([aria-keyshortcuts^="Control"])').count(), 0, 'no tool announces a single key')
   assert.equal(await topBar(p).getByRole('button', { name: 'Ausfüllen', exact: true }).getAttribute('data-tip-key'), null, 'the tooltip names no key while keys are off')
   await p.keyboard.press('?')
-  assert.equal(await shortcutsDialog(p).count(), 0, '„?“ is off out of the box')
+  assert.equal(await shortcutsDialog(p).count() + await helpPanel().count(), 0, '„?“ is off out of the box')
   // Turned on in the overview, the choice stays on this device.
   const fileButton = topBar(p).locator('.bar-file')
   await fileButton.click()
@@ -166,9 +167,12 @@ try {
   await p.keyboard.press('Control+z')
   await p.keyboard.press('Escape')
 
-  // „?“ opens the overview; the switch turns single keys off, Strg shortcuts stay.
+  // „?“ opens the help at „Tastenkürzel“ (T26.17); from there the overview, whose switch turns single keys off, Strg shortcuts stay.
   await blur()
   await p.keyboard.press('?')
+  await helpPanel().waitFor()
+  await expectFocus(p.locator('#help-tastenkuerzel-title'), '„?“ lands on the keys in the help')
+  await helpPanel().getByRole('button', { name: 'Einzeltasten-Kürzel einstellen …', exact: true }).click()
   await shortcutsDialog(p).waitFor()
   await expectFocus(singleKeysSwitch(p), 'the overview starts on its switch')
   const table = await shortcutsDialog(p).innerText()
@@ -177,12 +181,13 @@ try {
   assert.equal(await singleKeysSwitch(p).getAttribute('aria-checked'), 'false')
   assert.equal(await p.evaluate(key => localStorage.getItem(key), SINGLE_KEYS_STORAGE), 'off', 'the choice is kept on this device')
   await p.keyboard.press('Escape'); await shortcutsDialog(p).waitFor({ state: 'detached' })
+  await p.keyboard.press('Escape'); await helpPanel().waitFor({ state: 'detached' })
   await blur()
   for (const key of ['t', 'r', 'k']) await p.keyboard.press(key)
   assert.equal(await topBar(p).locator('.bar-tasks [aria-pressed="true"]').count(), 0, 'letters switch no tool while single keys are off')
   assert.equal(await topBar(p).locator('.bar-task kbd').count(), 0, 'the bar stops showing letter keys')
   await p.keyboard.press('?')
-  assert.equal(await shortcutsDialog(p).count(), 0, '„?“ is off as well')
+  assert.equal(await shortcutsDialog(p).count() + await helpPanel().count(), 0, '„?“ is off as well')
 
   // The file menu reaches the overview; focus returns to the file button.
   const file = topBar(p).locator('.bar-file')

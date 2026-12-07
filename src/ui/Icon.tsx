@@ -21,6 +21,7 @@ const ICONS = {
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3" />,
   redact: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 10.5h10M7 13.5h10" strokeWidth="3" /></>,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
+  help: <><circle cx="12" cy="12" r="9" /><path d="M9.6 9.4a2.5 2.5 0 0 1 4.85.85c0 1.7-2.45 2.2-2.45 3.75M12 17h.01" /></>,
   retext: <><path d="M4 6h9M4 10h7M4 14h4" /><path d="M11 20v-2.5l7-7 2.5 2.5-7 7z" /></>,
   eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></>,
   jump: <path d="M8 16L16 8M9.5 8H16v6.5" />,

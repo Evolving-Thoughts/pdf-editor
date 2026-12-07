@@ -6,6 +6,7 @@ import { cutAreasSentence } from '../core/redactionImpact'
 import { Icon } from './Icon'
 import { KEEP_CLEAR } from './useLockHint'
 import { MoreAbout } from './MoreAbout'
+import { HelpLink } from './HelpLink'
 import { plainProblem } from '../core/plainProblem'
 interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: string | null; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean
   /** The confirmation is open; opening it starts the dry run (RedactionRun). */
@@ -82,7 +83,7 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
       <p aria-live="polite" className="redaction-progress">{run.phase === 'planning' ? `Wird geprüft … ${STEPS[run.step]}` : ''}</p>
       {ready && plan.length > 0 && <ul id="redaction-plan" className="redaction-plan">{plan.map(line => <li key={line}>{line}</li>)}</ul>}
       {ready && impact.length > 0 && <ul id="redaction-impact" className="redaction-impact">{impact.map(line => <li key={line}>{line}</li>)}</ul>}
-      {failed && <><p id="redaction-failed" role="alert" className="redaction-failed"><Icon name="warning" size={18} /><span>{failed.text}</span></p><MoreAbout>{failed.more}</MoreAbout></>}
+      {failed && <><p id="redaction-failed" role="alert" className="redaction-failed"><Icon name="warning" size={18} /><span>{failed.text}</span></p><MoreAbout help="schwaerzen">{failed.more}</MoreAbout></>}
       {cut > 0 && <div id="redaction-cut" className="redaction-cut">
         <Icon name="warning" size={18} />
         <p><strong>{cutAreasSentence(cut)}</strong> {words.why}</p>
@@ -97,6 +98,7 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
           <li><strong>Die Balken bleiben sichtbar.</strong> Wer das PDF ansieht, erkennt, wo etwas geschwärzt wurde und wie groß der Bereich ist. Weiße Bereiche bekommen ein leeres Textfeld für Ersatztext.</li>
           <li><strong>Vor dem Anwenden läuft eine Gegenprüfung:</strong> Sie liest die fertige Datei noch einmal und sucht unter den Bereichen nach Resten. Findet sie etwas, wird die Seite zum Bild; hilft auch das nicht, wird nichts angewendet.</li>
         </ul>
+        <HelpLink topic="schwaerzen" />
       </details>
       <div className="redaction-actions"><button ref={cancel} type="button" onClick={() => onConfirming(false)}>Abbrechen</button><button type="button" className="redaction-final" disabled={!ready} onClick={onApply}>Jetzt endgültig schwärzen</button></div>
     </dialog>

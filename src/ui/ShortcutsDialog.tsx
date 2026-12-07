@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { SHORTCUT_GROUPS } from './shortcuts'
+import { ShortcutTables } from './ShortcutTables'
 import type { SingleKeySetting } from './shortcutPreference'
 
 /** „Tastenkürzel“: every key in one table, and the switch for single-letter keys. Focus returns to where it was. */
@@ -38,24 +38,7 @@ export function ShortcutsDialog({ setting, onSingleKeys, onClose }: {
         <i className="switch-track" aria-hidden="true" />
       </button>
       {setting.kept === 'session' && <p className="shortcuts-kept" role="status">Dieser Browser speichert die Einstellung nicht. Sie gilt bis zum Neuladen.</p>}
-      <div className="shortcuts-tables">
-        {SHORTCUT_GROUPS.map(group => (
-          <table key={group.title} className="shortcuts-table">
-            <caption>{group.title}</caption>
-            <thead className="visually-hidden"><tr><th scope="col">Taste</th><th scope="col">Wirkung</th></tr></thead>
-            <tbody>
-              {group.rows.map(row => (
-                <tr key={`${row.keys.join('+')}${row.sequence ? '-then' : ''}`} data-off={row.singleKey && !setting.on ? '' : undefined}>
-                  <th scope="row">
-                    {row.keys.map((key, index) => <span key={index}>{index > 0 && <span className="shortcuts-plus">{row.sequence ? 'dann' : '+'}</span>}<kbd>{key}</kbd></span>)}
-                  </th>
-                  <td>{row.label}{row.singleKey && !setting.on && <span className="shortcuts-off"> · aus</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ))}
-      </div>
+      <ShortcutTables singleKeys={setting.on} />
     </dialog>
   )
 }

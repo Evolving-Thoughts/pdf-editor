@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { DraftSummary } from '../core/persistence/drafts'
 import { focusAfterRemoval } from './draftFocus'
 import { draftDetails, draftNames } from './draftLabels'
+import { HelpLink } from './HelpLink'
 import { Icon } from './Icon'
 
 interface StartPageProps {
@@ -86,6 +87,7 @@ export function StartPage({
             <details>
               <summary>Mehr dazu<Icon name="chevron-down" size={16} /></summary>
               <p>Sie liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.</p>
+              <HelpLink topic="datenschutz" />
             </details>
           </div>
         </div>

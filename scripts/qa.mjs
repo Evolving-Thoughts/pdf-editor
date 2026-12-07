@@ -118,6 +118,7 @@ try {
     'phone-textbar-smoke',
     'phone-chrome-smoke',
     'tooltip-smoke',
+    'help-smoke',
     'bars-layout-smoke',
     'signature-smoke',
     'images-smoke',

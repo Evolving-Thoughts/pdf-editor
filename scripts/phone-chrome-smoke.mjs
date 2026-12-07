@@ -62,7 +62,7 @@ async function phone(width, height) {
     assert.deepEqual(await smallControls(page, 'header.toolbar, .app-footer, .tab-dock .bar-tasks'), [], `every control of head, row and tabs is 44 px at ${width}`)
 
     // The head: one row, the save line under the file name.
-    const headButtons = await page.locator('header.toolbar').evaluate(el => [...el.querySelectorAll('button, summary')].filter(b => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden')
+    const headButtons = await page.locator('header.toolbar').evaluate(el => [...el.querySelectorAll('button, summary')].filter(b => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden' && !b.closest('details:not([open]) > :not(summary)'))
       .map(b => { const r = b.getBoundingClientRect(); return { name: b.getAttribute('aria-label') ?? b.textContent.trim(), top: r.top, bottom: r.bottom, right: r.right } }))
     assert.deepEqual(headButtons.map(b => b.name).slice(1), ['Details', 'Rückgängig', 'Wiederholen', 'Suchen'], `head: file, Details, history, search (${headButtons.map(b => b.name)})`)
     assert.ok(headButtons.every(b => b.bottom <= head.y + head.height + 0.5 && b.right <= width + 0.5), `the head is one row within the screen (${JSON.stringify(headButtons)})`)
