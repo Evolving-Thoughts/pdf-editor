@@ -1,13 +1,15 @@
 import { useContext } from 'react'
 import type { HelpTopic } from '../core/help'
 import { OpenHelpContext } from './helpContext'
-import { helpSection } from './helpContent'
+import { helpTitle } from './helpContent'
+import { useHelpWording } from './device'
 import { Icon } from './Icon'
 
 /** „Mehr dazu“ that goes on into the help (T26.17). In a modal dialog the help would lie under it: the dialog is cancelled
  *  first (like Esc), and the help opens once it is gone. */
 export function HelpLink({ topic }: { topic: HelpTopic }) {
   const openHelp = useContext(OpenHelpContext)
+  const wording = useHelpWording()
   return (
     <button type="button" className="help-link" data-help-topic={topic} onClick={event => {
       const dialog = event.currentTarget.closest('dialog')
@@ -20,7 +22,7 @@ export function HelpLink({ topic }: { topic: HelpTopic }) {
       }
       openHelp(topic)
     }}>
-      <Icon name="help" size={16} />Mehr in der Hilfe: {helpSection(topic).title}
+      <Icon name="help" size={16} />Mehr in der Hilfe: {helpTitle(topic, wording)}
     </button>
   )
 }

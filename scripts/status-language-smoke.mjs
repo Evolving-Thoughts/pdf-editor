@@ -91,7 +91,9 @@ try {
   await phone.waitForTimeout(800)
   const line = await phone.evaluate(() => {
     const text = document.querySelector('.draft-save-status [role="status"]'), footer = document.querySelector('.app-footer')
-    return { lines: Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight)), footer: Math.round(footer.getBoundingClientRect().height), spoken: text.textContent }
+    // T27.4: phones show a short line (aria-hidden) and read out the full one.
+    const spoken = [...text.querySelectorAll('*')].filter(element => !element.closest('[aria-hidden="true"]') && !element.children.length).map(element => element.textContent).join('')
+    return { lines: Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight)), footer: Math.round(footer.getBoundingClientRect().height), spoken }
   })
   assert.equal(line.lines, 1, 'the save line is one line on a phone')
   assert.ok(line.footer <= 50, `the footer is one row (${line.footer} px)`)

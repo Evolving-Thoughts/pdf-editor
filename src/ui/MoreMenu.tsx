@@ -4,6 +4,7 @@ import { LockableButton } from './Lockable'
 import type { LockReason } from './locks'
 import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
+import { useKeysAtHand } from './device'
 import { isMoreAction, MORE_ENTRIES, MORE_ITEMS, moreGroups, type MoreActionId, type MoreEntryId, type MoreItemId } from './tools'
 
 /** „Mehr“: every tool beyond the three tasks, each with its single key, in groups with a heading (T26.12); the help last (T26.17). */
@@ -16,6 +17,8 @@ export function MoreMenu({ active, lock, singleKeys, onChoose, onAction }: {
   onAction: (id: MoreActionId) => void
 }) {
   const [open, setOpen] = useState(false)
+  // F1 always works where there are keys; a touch phone has none to name (T27.4).
+  const keys = useKeysAtHand()
   const wrapRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const dismiss = useCallback(() => setOpen(false), [])
@@ -63,7 +66,7 @@ export function MoreMenu({ active, lock, singleKeys, onChoose, onAction }: {
               {group.heading && <span id={`more-group-${group.id}`} role="presentation" className="menu-heading">{group.label}</span>}
               {group.entries.map(item => {
                 const action = isMoreAction(item.id)
-                const keyShown = singleKeys || action
+                const keyShown = action ? keys : singleKeys
                 return (
                   <LockableButton key={item.id} role="menuitem" data-item={item.id} aria-keyshortcuts={keyShown ? item.key : undefined} data-tip={item.hint} aria-description={item.place}
                     aria-current={active === item.id ? 'true' : undefined} reason={action ? null : lock(item.id as MoreItemId)}

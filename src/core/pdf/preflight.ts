@@ -156,7 +156,7 @@ const LABELS: Record<StructureKind, string> = {
 
 /** What each structure is, technically and in a few words: shown under „Mehr dazu“. */
 const ABOUT: Record<StructureKind, string> = {
-  signature: 'Eine digitale Signatur ist ein Echtheitssiegel in der Datei. Es bestätigt, dass seit dem Unterschreiben nichts geändert wurde, und wird durch jede Änderung ungültig. Sichtbare Unterschriften auf der Seite bleiben.',
+  signature: 'Eine digitale Signatur ist ein Echtheitssiegel in der Datei. Es bestätigt, dass seit der Signatur nichts geändert wurde, und wird durch jede Änderung ungültig. Sichtbare Unterschriften auf der Seite bleiben.',
   activeContent: 'Eingebaute Abläufe sind kleine Programme in der PDF (JavaScript, Start- und Medienaktionen), etwa Knöpfe, die rechnen oder etwas abschicken. Der Editor führt sie nie aus.',
   attachments: 'In einer PDF können andere Dateien stecken, etwa eine Tabelle oder ein Bild (eingebettete Dateien).',
   xfa: 'Es ist ein XFA-Formular, eine ältere Formularart. Manche Programme zeigen statt der Seiten nur dieses Formular. Die App kann es nicht bearbeiten; ohne Änderungen an den Seiten (drehen, löschen, einfügen, zuschneiden, schwärzen) bleibt es erhalten.',

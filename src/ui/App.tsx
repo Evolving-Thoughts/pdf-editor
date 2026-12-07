@@ -55,20 +55,12 @@ import { isSecure } from '../core/pdf/documentOutput'
 import { exportChange } from '../core/exportName'
 import { plainProblem } from '../core/plainProblem'
 import { foilPanelOpen, initialFoilPanel, PHONE_WIDTH, saveFoilPanel, type FoilPanelChoice } from './foilPanelPreference'
+import { isPhoneLayout, useKeysAtHand, usePhoneLayout } from './device'
 
-const phoneQuery = () => window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`)
-const isPhoneLayout = () => phoneQuery().matches
 /** Where the page rail gives its room to the open foil panel (app.css). */
 const RAIL_YIELDS = '(min-width: 641px) and (max-width: 1023px)'
 /** Touch screens: nothing hovers, so nothing follows a pointer. */
 const NO_HOVER = '(hover: none)'
-/** A mouse or trackpad is there, which usually comes with a keyboard: only then do key overviews help on a phone-sized screen. */
-const FINE_POINTER = '(any-hover: hover) and (any-pointer: fine)'
-const subscribePhoneLayout = (change: () => void) => {
-  const query = phoneQuery()
-  query.addEventListener('change', change)
-  return () => query.removeEventListener('change', change)
-}
 import { deleteDraft, DRAFT_SIZE_WARN_BYTES, loadDraft } from '../core/persistence/drafts'
 import { loadPdf } from '../core/pdf/loadPdf'
 import { importImage } from '../core/images/importImage'
@@ -101,7 +93,7 @@ import { Icon } from './Icon'
 import { StartPage } from './StartPage'
 import { ConfirmDialog, type ConfirmQuestion, type ConfirmRequest } from './ConfirmDialog'
 import { draftDetails, draftNames } from './draftLabels'
-import { ON_DEVICE, saveStatus } from './saveStatus'
+import { ON_DEVICE, ON_DEVICE_WORDS, saveStatus, type SaveStatusLine } from './saveStatus'
 import { autoSaveFor } from '../core/persistence/autoSave'
 import { SignatureMemory } from '../core/signatureMemory'
 import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/persistence/signatureStore'
@@ -121,7 +113,6 @@ const SAVE_DAY_TIME = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 
 /** „10:42“ for today, with the day for an older draft. */
 const saveTime = (at: number) => (new Date(at).toDateString() === new Date().toDateString() ? SAVE_TIME : SAVE_DAY_TIME).format(at)
 
-/** On phones „nur auf diesem Gerät“ steps back (still read out; „Details“ says it too), so the line stays one line. */
 /** The export's way back to a redaction that cut text: idle, undone and waiting for the restored pages, or covered. */
 type RedactionRepair =
   | { step: 'idle' }
@@ -137,6 +128,18 @@ const focusLiftAgain = (counter: HTMLElement | null) => requestAnimationFrame(()
 
 function SaveText({ text }: { text: string }) {
   return text.endsWith(ON_DEVICE) ? <>{text.slice(0, -ON_DEVICE.length)}<span className="save-where">{ON_DEVICE}</span></> : text
+}
+
+/** Phones (T27.4): short and whole, „Gespeichert · nur auf diesem Gerät“, the time behind ⓘ; below 384 px the word gives way
+ *  to the icon (app.css). A screen reader hears the full line, as on wider screens. */
+function PhoneSaveText({ line }: { line: SaveStatusLine }) {
+  if (!line.text) return null
+  return <>
+    <span className="save-spoken">{line.text}</span>
+    <span className="save-brief" aria-hidden="true">
+      {line.brief && <span className="save-brief-word">{line.brief}{' · '}</span>}<span className="save-brief-where">{ON_DEVICE_WORDS}</span>
+    </span>
+  </>
 }
 
 export default function App() {
@@ -263,7 +266,8 @@ export default function App() {
   }, [])
   // Text ändern opened by its key starts on the page's first paragraph (T25.5).
   const [sourceByKey, setSourceByKey] = useState(false)
-  const phoneLayout = useSyncExternalStore(subscribePhoneLayout, isPhoneLayout)
+  const phoneLayout = usePhoneLayout()
+  const keysAtHand = useKeysAtHand()
   const [foilChoice, setFoilChoice] = useState<FoilPanelChoice>(() =>
     ({ open: initialFoilPanel(browserStorage(), window.innerWidth), phone: isPhoneLayout() }))
   // Crossing the phone width starts the panel over: a sheet starts closed, a desktop panel as remembered.
@@ -891,13 +895,13 @@ export default function App() {
         if (reason) explainLockedKey(action.command, reason)
         else {
           const change = runCommand(action.command, 'key')
-          if (change) setToolHint(switchedHint(change.from, change.to))
+          if (change) setToolHint(switchedHint(change.from, change.to, phoneLayout))
         }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [busy, commandLock, cropActive, explainLockedKey, onManualSave, openHelp, pageBusy, pageManagerOpen, pdf, placeByKey, placingTool, runCommand, selectedId, singleKeys.on, store])
+  }, [busy, commandLock, cropActive, explainLockedKey, onManualSave, openHelp, pageBusy, pageManagerOpen, pdf, phoneLayout, placeByKey, placingTool, runCommand, selectedId, singleKeys.on, store])
   // A press on the page may be meant to open a field or a note: letters typed next are not tool keys. Esc, Tab or a press elsewhere free them.
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -1318,7 +1322,7 @@ export default function App() {
   const labelsOf = (page: { width: number; height: number }) => pageMargin(page.width * zoom, centeredGutter(pagesWidth, page.width * zoom) - pageShift)
   const pageCount = documentPages?.length ?? pdf?.pageCount ?? 0
   // On a touch phone there are no keys to learn; the overview stays reachable with „?“ from a keyboard.
-  const showsKeys = !phoneLayout || window.matchMedia(FINE_POINTER).matches
+  const showsKeys = keysAtHand
   const fileItems: FileMenuItem[] = [
     { label: 'PDF öffnen …', onSelect: () => fileInputRef.current?.click() },
     { label: 'Entwürfe …', onSelect: () => {}, drafts: true },
@@ -1400,18 +1404,21 @@ export default function App() {
   }
 
   /** The save line and its „Details“: in the footer, on phones under the file name in the head (T26.10). */
+  const lineText = saveLine.text && (phoneLayout ? <PhoneSaveText line={saveLine} /> : <SaveText text={saveLine.text} />)
   const saveStatusLine = pdf && <>
     <p id="draft-save-status" className="draft-save-status" tabIndex={-1} data-problem={saveLine.problem ? '' : undefined}>
-      <Icon name={saveLine.problem ? 'warning' : saveLine.icon} size={16} className="status-icon" />
+      <Icon name={saveLine.problem ? 'warning' : phoneLayout && saveLine.at ? 'check' : saveLine.icon} size={16} className="status-icon" />
       {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
-      <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off"><SaveText text={saveLine.text} /></span> : <SaveText text={saveLine.text} />)}</span>
+      <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off">{lineText}</span> : lineText)}</span>
       <span role="alert">{saveLine.problem}</span>
       {saveLine.problem && <button type="button" className="save-retry" onClick={() => void onManualSave()}>Erneut versuchen</button>}
     </p>
     <details className="save-details">
       <summary data-tip="Wo deine Entwürfe liegen"><span className="save-details-label">Details</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
-      <p>Entwürfe liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.</p>
-      <HelpLink topic="datenschutz" />
+      <p>{phoneLayout && saveLine.at && <span className="save-details-time">Zuletzt gespeichert: {saveLine.at}. </span>}Entwürfe liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.
+        {/* Phones: the note stands under the head, the link with it (in the head row it lay over the file name). */}
+        {phoneLayout && <span className="save-details-more"><HelpLink topic="datenschutz" /></span>}</p>
+      {!phoneLayout && <HelpLink topic="datenschutz" />}
     </details>
   </>
 

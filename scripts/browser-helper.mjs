@@ -202,8 +202,10 @@ export const zoomButton = (page, direction) =>
 /* T21.3: names that changed with the plain-language pass, kept in one place. */
 export const closePages = page => topBar(page).getByRole('button', { name: 'Seitenverwaltung schließen', exact: true }).click()
 export const closeTable = page => page.getByRole('button', { name: 'Tabellenansicht schließen', exact: true }).click()
-/** The footer after a manual save: „Entwurf gespeichert · 10:42 · nur auf diesem Gerät“. */
-export const savedStatus = page => page.locator('.draft-save-status').filter({ hasText: /^Entwurf gespeichert · [^·]+ · nur auf diesem Gerät$/ })
+/** The footer after a manual save: „Entwurf gespeichert · 10:42 · nur auf diesem Gerät“. Phones show it shorter and read out
+ *  this full line (T27.4), so there it is the spoken part. */
+export const savedStatus = page => page.locator('.draft-save-status:not(:has(.save-spoken)), .draft-save-status .save-spoken')
+  .filter({ hasText: /^Entwurf gespeichert · [^·]+ · nur auf diesem Gerät$/ })
 /** The footer while only automatic saving speaks, before or after its first write. */
 export const AUTO_SAVE_STATUS = /^(Automatisch gespeichert · [^·]+|Automatisches Speichern ist aktiv) · nur auf diesem Gerät$/
 export const confirmRedaction = page => page.getByRole('button', { name: 'Jetzt endgültig schwärzen', exact: true }).click()

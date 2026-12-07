@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { saveStatus } from '../../src/ui/saveStatus'
+import { ON_DEVICE, ON_DEVICE_WORDS, saveStatus } from '../../src/ui/saveStatus'
 
 test('a failed automatic save reads as not saved instead of the old time', () => {
   const line = saveStatus({ manual: null, auto: { kind: 'failed', draftId: 'a' }, time: '10:42' })
@@ -9,12 +9,12 @@ test('a failed automatic save reads as not saved instead of the old time', () =>
 
 test('after a failure the next save says so', () => {
   expect(saveStatus({ manual: null, auto: { kind: 'saved', draftId: 'a', recovered: true }, time: '10:44' }))
-    .toEqual({ text: 'Wieder gespeichert · 10:44 · nur auf diesem Gerät', quiet: false, problem: null, icon: 'check' })
+    .toEqual({ text: 'Wieder gespeichert · 10:44 · nur auf diesem Gerät', quiet: false, problem: null, icon: 'check', brief: 'Gespeichert', at: '10:44' })
 })
 
 test('plain automatic saving stays quiet', () => {
   expect(saveStatus({ manual: null, auto: { kind: 'saved', draftId: 'a', recovered: false }, time: '10:42' }))
-    .toEqual({ text: 'Automatisch gespeichert · 10:42 · nur auf diesem Gerät', quiet: true, problem: null, icon: 'device' })
+    .toEqual({ text: 'Automatisch gespeichert · 10:42 · nur auf diesem Gerät', quiet: true, problem: null, icon: 'device', brief: 'Gespeichert', at: '10:42' })
   expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: null }).text).toBe('Automatisches Speichern ist aktiv · nur auf diesem Gerät')
 })
 
@@ -27,4 +27,14 @@ test('a save the user asked for speaks first', () => {
 
 test('without a change since opening the line does not claim a save', () => {
   expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: '10:42' }).text).toBe('Automatisches Speichern ist aktiv · nur auf diesem Gerät')
+})
+
+test('phones say it short and whole: a word before „nur auf diesem Gerät“, the time only for „Details“ (T27.4)', () => {
+  const brief = (input: Parameters<typeof saveStatus>[0]) => { const line = saveStatus(input); return [line.brief, line.at] }
+  expect(brief({ manual: null, auto: { kind: 'saved', draftId: 'a', recovered: false }, time: '10:42' })).toEqual(['Gespeichert', '10:42'])
+  expect(brief({ manual: 'saved', auto: { kind: 'idle' }, time: '10:42' })).toEqual(['Gespeichert', '10:42'])
+  expect(brief({ manual: 'saving', auto: { kind: 'idle' }, time: '10:42' })).toEqual(['Speichert …', null])
+  expect(brief({ manual: null, auto: { kind: 'idle' }, time: '10:42' })).toEqual(['Speichern an', null])
+  expect(brief({ manual: null, auto: { kind: 'failed', draftId: 'a' }, time: '10:42' })).toEqual([null, null])
+  expect(ON_DEVICE).toBe(` · ${ON_DEVICE_WORDS}`)
 })

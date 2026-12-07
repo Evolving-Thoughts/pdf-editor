@@ -6,6 +6,7 @@ import { typedSignatureInCaveat } from '../core/signatureFont'
 import { strokeToSvgPath } from '../core/drawing'
 import { LockableButton } from './Lockable'
 import type { StrokePoint } from '../core/model'
+import { useTaskName } from './device'
 
 /** Pad units: 600 wide, a 3:1 field on wide screens (on phones as tall as the sheet allows); the line width comes from `PAD_LINES`. */
 const PAD = { width: 600, height: 200 }
@@ -33,6 +34,7 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
   onClose: () => void
 }) {
   const [pad, dispatch] = useReducer(padReducer, undefined, initialPad)
+  const name = useTaskName()
   const status = padStatus(pad)
   const dialog = useRef<HTMLDialogElement>(null)
   const tabRefs = useRef<Record<PadTab, HTMLButtonElement | null>>({ draw: null, type: null })
@@ -180,7 +182,7 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
       <label className="signature-remember">
         <input type="checkbox" checked={pad.remember} onChange={event => dispatch({ type: 'remember', remember: event.target.checked })} />
         <span>Auf diesem Gerät merken
-          <small>Unverschlüsselt in diesem Browser gespeichert, wie Entwürfe. Wer dieses Gerätekonto nutzt, kann sie setzen. Löschen geht jederzeit über „Unterschreiben“.</small>
+          <small>Unverschlüsselt in diesem Browser gespeichert, wie Entwürfe. Wer dieses Gerätekonto nutzt, kann sie setzen. Löschen geht jederzeit über „{name('sign')}“.</small>
         </span>
       </label>
       <p className="signature-problem" role="alert">{pad.phase.kind === 'failed' ? pad.phase.message : ''}</p>

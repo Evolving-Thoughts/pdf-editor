@@ -7,7 +7,7 @@ import { MoreMenu } from './MoreMenu'
 import { editCount } from '../core/foil'
 import { StampPicker, type ChosenStamp } from './StampPicker'
 import { SymbolPicker } from './SymbolPicker'
-import { barItem, isMoreItem, phoneTabName, TASKS, type BarCommand } from './tools'
+import { barItem, isMoreItem, phoneTabName, TASKS, visibleName, type BarCommand } from './tools'
 import type { RecentToolId } from './recentTool'
 import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
@@ -198,15 +198,15 @@ export function ToolTabs({ doc }: { doc: BarDocument | null }) {
   const taskButton = (id: BarCommand, outlined = false, popup?: { kind: 'menu' | 'dialog'; open: boolean }) => {
     const item = barItem(id), note = id === 'sourceText' ? doc.sourceTextNote : ''
     // Below 1600 px the bar has no room for the key; the tooltip shows it while single keys are on (T25.6, T26.12).
-    const short = doc.phone ? item.short : undefined
+    const shown = visibleName(item, doc.phone)
     return (
-      <LockableButton key={id} data-command={id} className={`bar-task${outlined ? ' outlined' : ''}`} aria-label={short ? phoneTabName(item) : undefined} aria-pressed={active === id}
+      <LockableButton key={id} data-command={id} className={`bar-task${outlined ? ' outlined' : ''}`} aria-label={shown !== item.label ? phoneTabName(item) : undefined} aria-pressed={active === id}
         aria-haspopup={popup?.kind} aria-expanded={popup?.kind === 'menu' ? popup.open : undefined}
         aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={note || item.place}
         data-limit={note ? '' : undefined}
         data-tip={note ? `${item.hint}
 ${note}` : item.hint} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(id)} onClick={() => onCommand(id)}>
-        <Icon name={item.icon} /><span className="bar-label">{short ?? item.label}</span>{note && <span className="bar-limit" aria-hidden="true"><Icon name="lock" size={12} /></span>}{singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
+        <Icon name={item.icon} /><span className="bar-label">{shown}</span>{note && <span className="bar-limit" aria-hidden="true"><Icon name="lock" size={12} /></span>}{singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
       </LockableButton>
     )
   }

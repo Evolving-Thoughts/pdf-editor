@@ -57,3 +57,12 @@ describe('letters right after a press on the page', () => {
     expect(keyWhileHeld(KEYS_FREE, 5)).toEqual({ suppress: false, hold: KEYS_FREE })
   })
 })
+
+describe('the hint names the tool as the bar shows it (T27.4)', () => {
+  test('a phone says the tab’s word, wider screens the full name', () => {
+    expect(switchedHint('select', 'signature', true)).toMatchObject({ text: 'Signieren gewählt' })
+    expect(switchedHint('select', 'comment', true)).toMatchObject({ text: 'Notiz gewählt' })
+    expect(switchedHint('select', 'comment', false)).toMatchObject({ text: 'Kommentieren gewählt' })
+    expect(undoName('comment', true)).toBe('Rückgängig: zurück zu Notiz')
+  })
+})

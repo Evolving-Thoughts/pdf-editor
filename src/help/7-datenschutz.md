@@ -7,4 +7,4 @@ Deine PDF verlässt dieses Gerät nicht: Es gibt keinen Upload und kein Konto, d
 
 - Entwürfe liegen unverschlüsselt im Browser, auch wenn das Original ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.
 - Eine gemerkte Unterschrift liegt getrennt davon, ebenso unverschlüsselt.
-- Einstellungen wie die Einzeltasten-Kürzel gelten nur für diesen Browser.
+- {keys:Einstellungen wie die Einzeltasten-Kürzel|Einstellungen dieser App} gelten nur für diesen Browser.

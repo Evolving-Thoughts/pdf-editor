@@ -3,7 +3,7 @@ id: schwaerzen
 title: Sicher schwärzen
 keywords: schwärzen, Schwärzung, IBAN, vertraulich, geheim, entfernen, Balken, unkenntlich
 ---
-Ziehe mit „Schwärzen“ aus „Mehr“ Bereiche über das, was niemand sehen soll, oder markiere Text und wähle „Auswahl schwärzen“; die Suche schwärzt auf Wunsch alle Treffer. Bis du anwendest, ist nur etwas vorgemerkt. Beim Anwenden entfernt die App alles unter den Bereichen aus der Datei: Text, auch unsichtbaren wie weißen Text oder eine Texterkennung, dazu Bilder, Formen, Formularfelder und Anmerkungen. Schriften verlieren Zeichen, die danach nirgends mehr vorkommen. Text daneben bleibt markier- und durchsuchbar.
+Ziehe mit „{tool:redact}“ aus „Mehr“ Bereiche über das, was niemand sehen soll, oder markiere Text und wähle „Auswahl schwärzen“; die Suche schwärzt auf Wunsch alle Treffer. Bis du anwendest, ist nur etwas vorgemerkt. Beim Anwenden entfernt die App alles unter den Bereichen aus der Datei: Text, auch unsichtbaren wie weißen Text oder eine Texterkennung, dazu Bilder, Formen, Formularfelder und Anmerkungen. Schriften verlieren Zeichen, die danach nirgends mehr vorkommen. Text daneben bleibt markier- und durchsuchbar.
 
 - Versteht die App eine Seite nicht ganz sicher, wird nur diese Seite zum Bild. Der Dialog sagt das vorher; ihr Text ist danach nicht mehr markier- oder durchsuchbar.
 - Eine Gegenprüfung liest das Ergebnis noch einmal. Findet sie Reste, wird die Seite zum Bild; hilft auch das nicht, wird nichts angewendet.

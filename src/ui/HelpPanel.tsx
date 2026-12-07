@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { searchHelp, type HelpTopic } from '../core/help'
-import { HELP, HELP_EXTRA_TEXT } from './helpContent'
+import { helpFor, HELP_EXTRA_TEXT } from './helpContent'
+import { useHelpWording } from './device'
 import { HelpFigure } from './HelpFigure'
 import { Icon } from './Icon'
 import { ShortcutTables } from './ShortcutTables'
@@ -20,7 +21,10 @@ export function HelpPanel({ open, singleKeys, onClose, onShortcuts }: {
   const [query, setQuery] = useState('')
   const title = useRef<HTMLHeadingElement>(null)
   const body = useRef<HTMLDivElement>(null)
-  const shown = searchHelp(HELP, query, HELP_EXTRA_TEXT)
+  // In the words of this device (T27.4). „?“ asks for the keys by a key, so they are there even where no mouse is.
+  const wording = useHelpWording()
+  const sections = helpFor(open.topic === 'tastenkuerzel' ? { ...wording, keys: true } : wording)
+  const shown = searchHelp(sections, query, HELP_EXTRA_TEXT)
   const searching = query.trim().length > 0
 
   const show = (topic: HelpTopic) => showSection(body.current, topic)
@@ -61,7 +65,7 @@ export function HelpPanel({ open, singleKeys, onClose, onShortcuts }: {
       <div className="help-body" ref={body}>
         {!searching && <nav className="help-toc" aria-label="Abschnitte der Hilfe">
           <ul>
-            {HELP.map(section => <li key={section.id}>
+            {sections.map(section => <li key={section.id}>
               <a href={`#help-${section.id}`} onClick={event => { event.preventDefault(); show(section.id) }}>{section.title}</a>
             </li>)}
           </ul>

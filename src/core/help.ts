@@ -71,6 +71,50 @@ export function helpSections(files: Record<string, string>): HelpSection[] {
   return HELP_TOPICS.map(id => byId.get(id) ?? (() => { throw new Error(`Hilfe: Es fehlt die Datei für „${id}“.`) })())
 }
 
+/** How the help speaks on one device (T27.4): tasks by the names that device shows, its gestures, keys only where there are some. */
+export interface HelpWording {
+  /** Phone layout: the tabs' short words, „tippe“ for „klicke“. */
+  phone: boolean
+  /** A keyboard is at hand, so keys such as Enter and F1 are worth naming. */
+  keys: boolean
+  /** The name a task carries on this device; null for an id that is no task. */
+  name: (task: string) => string | null
+}
+
+/** Resolves the placeholders of a help text, innermost first:
+ *  `{tool:sign}` the task's name on the device; `{klicke|tippe}` wide screens | phones; `{keys:…}` or `{keys:…|…}` with | without a keyboard. */
+export function wordHelp(text: string, wording: HelpWording, file = 'Hilfe'): string {
+  const fail = (why: string): never => { throw new Error(`Hilfe-Datei ${file}: ${why}`) }
+  const resolve = (inside: string): string => {
+    const tool = /^tool:(.+)$/.exec(inside)
+    if (tool) return wording.name(tool[1].trim()) ?? fail(`Unbekannte Aufgabe „${tool[1]}“.`)
+    const keys = /^keys:([^|]*)(?:\|(.*))?$/.exec(inside)
+    if (keys) return wording.keys ? keys[1] : keys[2] ?? ''
+    const choice = /^([^|]*)\|(.*)$/.exec(inside)
+    if (choice) return wording.phone ? choice[2] : choice[1]
+    return fail(`Unbekannter Platzhalter „{${inside}}“.`)
+  }
+  let worded = text
+  for (let before = ''; before !== worded;) {
+    before = worded
+    worded = worded.replace(/\{([^{}]*)\}/, (_, inside: string) => resolve(inside))
+  }
+  if (/[{}]/.test(worded)) fail(`Klammer ohne Gegenstück in „${text}“.`)
+  return worded.replace(/\s{2,}/g, ' ').replace(/\s+([.,;:])/g, '$1').trim()
+}
+
+/** The sections as one device reads them. A point with nothing to say there goes, and so does a section (the keys without a
+ *  keyboard). What the other devices would say is searched with the section, so either name finds it. */
+export function wordedSections(sections: HelpSection[], wording: HelpWording, others: HelpWording[] = []): HelpSection[] {
+  return sections.flatMap(section => {
+    const word = (text: string) => wordHelp(text, wording, section.id)
+    const body = word(section.body)
+    if (!body) return []
+    const elsewhere = others.flatMap(other => [section.title, section.body, ...section.points].map(text => wordHelp(text, other, section.id)))
+    return [{ ...section, title: word(section.title), body, points: section.points.map(word).filter(Boolean), keywords: [...section.keywords.map(word), ...elsewhere] }]
+  })
+}
+
 /** Lower case, without accents and umlaut dots, ß as ss: „Schwärzen“ is found by „schwarzen“ too. */
 const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/g, 'ss')
 

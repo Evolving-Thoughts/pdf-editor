@@ -792,8 +792,17 @@
   .bar-end { gap: 0; }
   /* The save line under the file name: part of the file block to look at, a tap there opens the file menu. */
   .toolbar .bar-file .file-info { padding-bottom: 16px; }
-  .toolbar .draft-save-status { position: absolute; left: 44px; right: 52px; top: 31px; display: flex; align-items: center; gap: 0 6px; margin: 0; padding: 0; border: 0; color: var(--on2); line-height: 16px; pointer-events: none; }
+  /* T27.4: short and whole, „Gespeichert · nur auf diesem Gerät“. It runs on under ⓘ, whose icon sits on the name's row; the time
+     waits behind ⓘ. Below 384 px the word gives way to its icon, „nur auf diesem Gerät“ stays. A screen reader hears the full line. */
+  .toolbar .draft-save-status { position: absolute; left: 44px; right: 0; top: 31px; display: flex; align-items: center; gap: 0 4px; margin: 0; padding: 0; border: 0; color: var(--on2); line-height: 16px; pointer-events: none; }
   .toolbar .draft-save-status:not([data-problem]) .status-icon { display: none; }
+  .toolbar .save-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .toolbar .save-brief { white-space: nowrap; }
+  .toolbar .save-details summary { box-sizing: border-box; height: 44px; align-items: flex-start; padding-top: 7px; }
+  @media (max-width: 383px) {
+    .toolbar .save-brief-word { display: none; }
+    .toolbar .draft-save-status:not([data-problem]) .status-icon { display: block; flex-shrink: 0; width: 12px; height: 12px; margin: 0; color: inherit; }
+  }
   .bar-start:has(.bar-file[aria-expanded="true"]) .draft-save-status { color: var(--ink2); }
   /* A problem needs room and its button: a band under the head until saving works again. */
   .toolbar .draft-save-status[data-problem] {
@@ -807,6 +816,8 @@
   .toolbar .save-details summary:hover { color: var(--on); }
   .toolbar .save-details[open] summary { color: var(--on); }
   .toolbar .save-details p { position: fixed; top: calc(56px + env(safe-area-inset-top) + 6px); bottom: auto; left: 8px; right: 8px; z-index: 40; text-align: left; white-space: normal; user-select: text; }
+  .save-details-more { display: block; margin-top: 4px; }
+  .save-details-more .help-link { margin: 0; }
 
   /* The row above the tabs: [Folie · N] [− Zoom +] [Breite] … [Exportieren]. */
   .app-footer .bar-sub { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; height: 47px; color: var(--ink2); }
@@ -894,10 +905,9 @@
   .app-footer { flex-wrap: wrap; box-sizing: border-box; min-height: 48px; padding: 0 4px; gap: 0 4px; }
   .app-footer .drawing-footer { order: 3; flex-basis: 100%; }
   .app .draft-save-status { font-size: var(--text-xs); }
-  /* One line above the tabs (T24.6): „nur auf diesem Gerät“ is only read out, a long line ends in „…“. A problem may wrap. */
+  /* One line (T24.6, T27.4: short enough to stand whole). A problem may wrap. */
   .app .draft-save-status:not([data-problem]) { flex-wrap: nowrap; }
   .app .draft-save-status:not([data-problem]) [role="status"] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .save-where { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .save-details summary { min-width: 44px; padding: 0; justify-content: center; }
   .save-details summary .save-details-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .save-details summary .icon:not(.save-details-info) { display: none; }

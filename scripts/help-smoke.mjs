@@ -6,6 +6,8 @@
 // - Editor: „Hilfe“ in „Mehr“ (F1 shown), the panel takes the foil panel's place, the page stays whole beside it; „?“ only with
 //   single keys, at „Tastenkürzel“, whose list comes from the code.
 // - Phone (390, touch): a sheet over the tabs, the top of the page stays visible, every control 44 px, the scrim closes it.
+// - T27.4: on the phone no visible text (help, „Mehr“, signature pad) names a task by a name only wider screens show; the help
+//   says „tippe“, names no keys, has no key list, and its search finds the full names too.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/help-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -54,6 +56,29 @@ const expectFocus = async (page, expected, message) => {
     return [element?.id, element?.getAttribute('aria-label'), element?.textContent?.trim()].includes(value)
   }, expected, { timeout: 5000 }).catch(() => {})
   assert.equal(await focused(page), expected, message)
+}
+/** Full task names a phone never shows: the tabs whose name is „Unterschreiben (Signieren)“ (T23.4). */
+const hiddenNames = page => page.locator('.tab-dock .bar-task[aria-label]').evaluateAll(list => list
+  .map(button => /^(.+) \((.+)\)$/.exec(button.getAttribute('aria-label'))).filter(Boolean).map(([, full]) => full))
+/** The text a person sees in `scope`: rendered, not clipped away for screen readers only. */
+const seenText = (page, scope) => page.evaluate(selector => {
+  const parts = [], root = document.querySelector(selector)
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.textContent.trim()) continue
+    let seen = node.parentElement.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+    for (let element = node.parentElement; seen && element && element !== root.parentElement; element = element.parentElement) {
+      const box = element.getBoundingClientRect()
+      if (box.width <= 1 || box.height <= 1 || getComputedStyle(element).clipPath === 'inset(50%)') seen = false
+    }
+    if (seen) parts.push(node.textContent)
+  }
+  return parts.join(' ')
+}, scope)
+/** T27.4: no visible text names a task by a name the device does not show. */
+async function expectNoHiddenName(page, names, where) {
+  const text = await seenText(page, 'body')
+  for (const name of names) assert.doesNotMatch(text, new RegExp(`\\b${name}\\b`), `${where}: no visible „${name}“ on a phone, whose tab says otherwise`)
 }
 const inView = (page, selector) => page.evaluate(selector => {
   const element = document.querySelector(selector), body = document.querySelector('.help-body')
@@ -217,8 +242,41 @@ try {
     .map(box => `${box.name} ${Math.round(box.width)}×${Math.round(box.height)}`))
   assert.deepEqual(small, [], 'every control in the help is at least 44 px')
   await mobile.screenshot({ path: join(artifacts, 'phone-390.png') })
+
+  // T27.4: one vocabulary. A phone names every task as its tab shows it; the help says „tippe“ and names no keys.
+  const hidden = await hiddenNames(mobile)
+  assert.deepEqual(hidden, ['Unterschreiben', 'Kommentieren'], `the phone tabs show short words for these (${hidden})`)
+  const sheetText = await seenText(mobile, '#help-panel')
+  assert.match(sheetText, /„Signieren“/, 'the help names „Signieren“ as the tab does')
+  assert.match(sheetText, /„Notiz“/, 'and „Notiz“')
+  assert.doesNotMatch(sheetText, /\b[Kk]lick/, 'the help says „tippe“ on a phone')
+  assert.doesNotMatch(sheetText, /\b(Enter|F1|Esc|Strg|Einzeltasten)\b/, 'the help names no keys a touch phone does not have')
+  assert.equal(await panel(mobile).locator('#help-tastenkuerzel').count(), 0, 'no key list without keys')
+  await expectNoHiddenName(mobile, hidden, 'the help sheet')
+  const phoneSearch = panel(mobile).getByRole('searchbox', { name: 'In der Hilfe suchen' })
+  await phoneSearch.fill('Unterschreiben')
+  assert.deepEqual(await panel(mobile).getByRole('heading', { level: 3 }).allInnerTexts(), ['Signieren'], 'the search finds the full name too')
+  await phoneSearch.fill('Kommentieren')
+  assert.deepEqual(await panel(mobile).getByRole('heading', { level: 3 }).allInnerTexts(), ['Notiz'])
+  await phoneSearch.fill('')
   await mobile.mouse.click(195, 150)
   await panel(mobile).waitFor({ state: 'detached' })
+
+  await topBar(mobile).getByRole('button', { name: 'Mehr', exact: true }).tap()
+  const moreSheet = mobile.getByRole('menu', { name: 'Weitere Werkzeuge' })
+  await moreSheet.waitFor()
+  assert.equal(await moreSheet.locator('kbd').count(), 0, 'no „F1“ in „Mehr“ on a touch phone')
+  await expectNoHiddenName(mobile, hidden, '„Mehr“')
+  await mobile.keyboard.press('Escape')
+  await moreSheet.waitFor({ state: 'detached' })
+
+  await mobile.locator('.tab-dock [data-command="sign"]').tap()
+  const pad = mobile.getByRole('dialog', { name: 'Unterschrift', exact: true })
+  await pad.waitFor()
+  assert.match(await seenText(mobile, 'dialog[open]'), /Löschen geht jederzeit über „\s*Signieren\s*“/, 'the pad points to the tab that is there')
+  await expectNoHiddenName(mobile, hidden, 'the signature pad')
+  await mobile.keyboard.press('Escape')
+  await pad.waitFor({ state: 'detached' })
   await phone.close()
 
   assert.deepEqual(errors, [])

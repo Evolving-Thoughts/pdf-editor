@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
-import { HELP_TOPICS, helpSections, parseHelpSection, searchHelp, type HelpSection } from '../../src/core/help'
+import { HELP_TOPICS, helpSections, parseHelpSection, searchHelp, wordedSections, wordHelp, type HelpSection, type HelpWording } from '../../src/core/help'
 
 const file = (lines: string[]) => lines.join('\n')
 const section = (id: string, title: string, body: string, keywords: string[] = []): HelpSection =>
@@ -115,5 +115,66 @@ describe('the help files in the repository', () => {
     const text = `${redaction.body} ${redaction.points.join(' ')}`
     for (const word of ['Text', 'Bilder', 'unsichtbar', 'Gegenprüfung', 'zum Bild', 'nichts angewendet', 'Entwürfe', 'Originaldatei', 'Lage und Größe'])
       expect(text, word).toContain(word)
+  })
+})
+
+describe('the help speaks the device’s words (T27.4)', () => {
+  const names: Record<string, [string, string]> = { sign: ['Unterschreiben', 'Signieren'], text: ['Ausfüllen', 'Ausfüllen'] }
+  const wording = (phone: boolean, keys = !phone): HelpWording => ({ phone, keys, name: tool => names[tool]?.[phone ? 1 : 0] ?? null })
+  const desktop = wording(false), phone = wording(true), phoneWithKeys = wording(true, true)
+
+  test('{tool:id} is the name the task carries on the device', () => {
+    expect(wordHelp('Wähle „{tool:sign}“.', desktop)).toBe('Wähle „Unterschreiben“.')
+    expect(wordHelp('Wähle „{tool:sign}“.', phone)).toBe('Wähle „Signieren“.')
+    expect(wordHelp('{tool:text}', phone)).toBe('Ausfüllen')
+  })
+
+  test('{desktop|phone} picks the words of the device, such as „klicke“ and „tippe“', () => {
+    expect(wordHelp('{Klicke|Tippe} auf die Seite.', desktop)).toBe('Klicke auf die Seite.')
+    expect(wordHelp('{Klicke|Tippe} auf die Seite.', phone)).toBe('Tippe auf die Seite.')
+    expect(wordHelp('Mit {Maus, Finger oder Stift|dem Finger} zeichnen.', phone)).toBe('Mit dem Finger zeichnen.')
+  })
+
+  test('{keys:…} names keys only where there is a keyboard, {keys:…|…} says something else without one', () => {
+    expect(wordHelp('Tippe. {keys:Enter setzt es.}', desktop)).toBe('Tippe. Enter setzt es.')
+    expect(wordHelp('Tippe. {keys:Enter setzt es.}', phone)).toBe('Tippe.')
+    expect(wordHelp('Tippe. {keys:Enter setzt es.}', phoneWithKeys)).toBe('Tippe. Enter setzt es.')
+    expect(wordHelp('{keys:Esc beendet es.|„Beenden“ beendet es.}', phone)).toBe('„Beenden“ beendet es.')
+  })
+
+  test('placeholders nest, and the spaces left by a dropped part close up', () => {
+    expect(wordHelp('{keys:Esc beendet „{tool:sign}“.|Oben beendet „{tool:sign}“ es.}', phone)).toBe('Oben beendet „Signieren“ es.')
+    expect(wordHelp('Eins {keys:zwei} , drei.', phone)).toBe('Eins, drei.')
+  })
+
+  test('an unknown task or placeholder is an error, not a gap in the text', () => {
+    expect(() => wordHelp('{tool:gibtsnicht}', desktop, 'a.md')).toThrow(/a\.md.*gibtsnicht/)
+    expect(() => wordHelp('{farbe}', desktop, 'b.md')).toThrow(/b\.md.*farbe/)
+    expect(() => wordHelp('offen {', desktop, 'c.md')).toThrow(/c\.md/)
+  })
+
+  const raw: HelpSection[] = [
+    { id: 'unterschreiben', title: '{tool:sign}', keywords: ['Signatur'], body: 'Wähle „{tool:sign}“ und {klicke|tippe} auf die Seite.', points: ['Merken geht.', '{keys:Enter setzt sie.}'], extra: null },
+    { id: 'tastenkuerzel', title: 'Tastenkürzel', keywords: [], body: '{keys:Strg+Z nimmt zurück.}', points: [], extra: 'shortcuts' },
+  ]
+
+  test('a section is worded for the device: title, text and points; a point with nothing to say goes', () => {
+    const [sign] = wordedSections(raw, phone)
+    expect(sign).toMatchObject({ title: 'Signieren', body: 'Wähle „Signieren“ und tippe auf die Seite.', points: ['Merken geht.'] })
+    expect(wordedSections(raw, desktop)[0]).toMatchObject({ title: 'Unterschreiben', body: 'Wähle „Unterschreiben“ und klicke auf die Seite.', points: ['Merken geht.', 'Enter setzt sie.'] })
+  })
+
+  test('a section with nothing to say on the device is left out, such as the keys without a keyboard', () => {
+    expect(wordedSections(raw, phone).map(item => item.id)).toEqual(['unterschreiben'])
+    expect(wordedSections(raw, phoneWithKeys).map(item => item.id)).toEqual(['unterschreiben', 'tastenkuerzel'])
+  })
+
+  test('the search finds a section by the other device’s words too', () => {
+    const onPhone = wordedSections(raw, phone, [desktop])
+    expect(searchHelp(onPhone, 'Unterschreiben').map(item => item.id)).toEqual(['unterschreiben'])
+    expect(searchHelp(onPhone, 'Signieren').map(item => item.id)).toEqual(['unterschreiben'])
+    const onDesktop = wordedSections(raw, desktop, [phone])
+    expect(searchHelp(onDesktop, 'Signieren').map(item => item.id)).toEqual(['unterschreiben'])
+    expect(onDesktop[0].body).not.toContain('Signieren')
   })
 })

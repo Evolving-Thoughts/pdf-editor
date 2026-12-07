@@ -60,7 +60,7 @@ export const MORE_ITEMS: BarItem<MoreItemId>[] = [
  *  Their key works whether single keys are on or not. */
 export type MoreActionId = 'help'
 export const MORE_ACTIONS: BarItem<MoreActionId>[] = [
-  { id: 'help', label: 'Hilfe', key: 'F1', icon: 'help', hint: 'Kurze Anleitungen zum Ausfüllen, Unterschreiben, Schwärzen, Exportieren und mehr, mit Suche' },
+  { id: 'help', label: 'Hilfe', key: 'F1', icon: 'help', hint: 'Kurze Anleitungen zu jeder Aufgabe, vom Ausfüllen bis zum Exportieren, mit Suche' },
 ]
 export type MoreEntryId = MoreItemId | MoreActionId
 export const isMoreAction = (id: MoreEntryId): id is MoreActionId => MORE_ACTIONS.some(item => item.id === id)
@@ -79,6 +79,15 @@ export const MORE_GROUPS: { id: MoreGroupId; label: string; heading: boolean; it
 export const MORE_ENTRIES: BarItem<MoreEntryId>[] = [...MORE_ITEMS, ...MORE_ACTIONS]
 export const moreGroups = (): { id: MoreGroupId; label: string; heading: boolean; entries: BarItem<MoreEntryId>[] }[] =>
   MORE_GROUPS.map(group => ({ ...group, entries: group.items.map(id => MORE_ENTRIES.find(item => item.id === id)!) }))
+
+/** The one source of task names (T27.4): phones show a tab's short word, wider screens the full name. Every text that names a
+ *  task (help, dialogs, hints) takes it from here, so it never points to a name the device does not show. */
+export const visibleName = (item: BarItem<string>, phone: boolean): string => (phone && item.short) || item.label
+
+export type NamedTask = BarCommand | MoreActionId
+const NAMED: BarItem<NamedTask>[] = [...TASKS, ...MORE_ITEMS, ...MORE_ACTIONS]
+export const isNamedTask = (id: string): id is NamedTask => NAMED.some(item => item.id === id)
+export const taskName = (id: NamedTask, phone: boolean): string => visibleName(NAMED.find(item => item.id === id)!, phone)
 
 /** The name of a phone tab with a short word: the full name, then the word that is seen, so voice control finds it (WCAG 2.5.3). */
 export const phoneTabName = (item: BarItem<BarCommand>): string | undefined =>

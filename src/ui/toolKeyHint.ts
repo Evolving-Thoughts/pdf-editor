@@ -1,4 +1,4 @@
-import { barItem, commandForTool, type Tool } from './tools'
+import { commandForTool, taskName, type Tool } from './tools'
 
 /** How long the hint after a tool key stays (T26.5). */
 export const TOOL_HINT_MS = 4000
@@ -14,14 +14,15 @@ export type ToolKeyHint =
 export const NO_HINT: ToolKeyHint = { kind: 'none' }
 export const HELD_TEXT = 'Kein Feld offen – Buchstaben wechseln gerade kein Werkzeug. Esc gibt sie frei.'
 
-const toolLabel = (tool: Tool) => {
+/** The tool's name as the bar shows it on this device (T27.4). */
+const toolLabel = (tool: Tool, phone: boolean) => {
   const command = commandForTool(tool)
-  return command ? barItem(command).label : null
+  return command ? taskName(command, phone) : null
 }
 
-export function switchedHint(from: Tool, to: Tool): ToolKeyHint {
+export function switchedHint(from: Tool, to: Tool, phone = false): ToolKeyHint {
   if (from === to) return NO_HINT
-  const label = toolLabel(to)
+  const label = toolLabel(to, phone)
   return { kind: 'switched', from, to, text: label ? `${label} gewählt` : 'Zurück zum Auswählen' }
 }
 
@@ -30,8 +31,8 @@ export function undoSwitch(hint: ToolKeyHint, current: Tool): Tool | null {
   return hint.kind === 'switched' && hint.to === current ? hint.from : null
 }
 
-export function undoName(from: Tool): string {
-  const label = toolLabel(from)
+export function undoName(from: Tool, phone = false): string {
+  const label = toolLabel(from, phone)
   return label ? `Rückgängig: zurück zu ${label}` : 'Rückgängig: zurück zum Auswählen'
 }
 
