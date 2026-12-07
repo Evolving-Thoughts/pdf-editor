@@ -2,6 +2,9 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import type { CSSProperties, ReactNode } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { replaceOverlays } from '../core/commands'
+import { placePageTop } from '../core/steadyScroll'
+import { contentMax, scrollSteadily, setSteadyTail, useSteadyContent } from './useSteadyContent'
+import { NO_NOTICE, noticeOnOpen, noticeText, said, type HeadNotice } from './headNotice'
 import { draftFoilItem } from '../core/foil'
 import type { FoilItem } from '../core/foil'
 import { selectedReplacement } from '../core/sourceText/directSelection'
@@ -198,14 +201,18 @@ function touchedBy(model: EditModel, after: SourceAnalysis, moved: readonly Edit
   return [before, now, ...moved.map(m => { const box = unionBox(m.slots)!; return { ...box, bottom: box.bottom - shift } })]
 }
 
-export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHistory, initialPage = 0, onPage, confirm, onDrafts, onControls, onTextbox, onTextTool, onShowEdit, focusFirst = false }: {
-  store: EditorStore; original: ArrayBuffer; onClose: () => void; onHistory?: (history: SourceHistory | null) => void
+export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHistory, initialPage = 0, initialTop, onPage, confirm, onDrafts, onControls, onTextbox, onTextTool, onShowEdit, focusFirst = false }: {
+  store: EditorStore; original: ArrayBuffer; onHistory?: (history: SourceHistory | null) => void
+  /** `top`: where the page's top edge stands on screen, so the document shows it there again (T26.9). */
+  onClose: (top?: number) => void
   /** The editor's zoom from the bar: the page is shown at the same size as in the document view. */
   zoom: number
   /** On phones an opened paragraph is zoomed to its width, and closing it gives the zoom back. */
   onZoom?: (zoom: number) => void
   /** Page index shown first (the page viewed before opening). */
   initialPage?: number; onPage?: (index: number) => void
+  /** Where the document showed that page's top edge on screen: it opens there, the head does not push it down (T26.9). */
+  initialTop?: number
   confirm: (question: ConfirmQuestion) => Promise<boolean>
   /** Open changes for the foil list. */
   onDrafts?: (items: FoilItem[]) => void
@@ -253,7 +260,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
   const [way, setWay] = useState<WayStep>({ kind: 'closed' })
   /** The last paragraph taken into the PDF: „Geprüft · passt“ beside it. */
   const [passed, setPassed] = useState<{ pageId: string; ident: string } | null>(null)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<HeadNotice>(NO_NOTICE)
   /** Last live fit of paragraphs on pages not shown, for the list. */
   const [fits, setFits] = useState<Readonly<Record<string, string>>>({})
   const [closing, setClosing] = useState(false)
@@ -402,7 +409,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
         setDrafts(mapDraftState(draftRef.current, k => (gone.has(k) ? null : k)))
         for (const k of lost) step({ type: 'discard', key: k })
         bump()
-        setNotice(lost.length === 1 ? 'Eine offene Änderung passte nach der letzten Änderung nicht mehr zum Text und wurde verworfen.' : `${lost.length} offene Änderungen passten nach der letzten Änderung nicht mehr zum Text und wurden verworfen.`)
+        setNotice(said(lost.length === 1 ? 'Eine offene Änderung passte nach der letzten Änderung nicht mehr zum Text und wurde verworfen.' : `${lost.length} offene Änderungen passten nach der letzten Änderung nicht mehr zum Text und wurden verworfen.`))
       }
       // The neighbours are the likely next pages: analyze them in the background.
       const all = store.state.pages ?? [], at = all.findIndex(value => value.id === page.id)
@@ -458,7 +465,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
       }
       rekey(map, [key, keyOf(p, newIdent)])
       setPassed({ pageId: p, ident: newIdent })
-      setNotice('Geprüft · passt. Die Änderung steht jetzt in der PDF und auf der Folie; Rückgängig nimmt sie zurück.')
+      setNotice(said('Geprüft · passt. Die Änderung steht jetzt in der PDF und auf der Folie; Rückgängig nimmt sie zurück.'))
     } catch (problem) {
       if (controller.signal.aborted) return
       step({ type: 'refused', key, run: token, reason: problem instanceof Error ? problem.message.replace(/ Es wurde nichts verändert\.$/, '') : 'Die Prüfung ist fehlgeschlagen.' })
@@ -555,7 +562,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
       }
       if (controller.signal.aborted || fragmentRun.current !== token || sourceOf(p) !== bytes) return
       store.dispatch(sourceRevisions(store.state, [{ pageId: p, bytes: result, touched }]))
-      setNotice('Geprüft · passt. Die Änderung steht jetzt in der PDF und auf der Folie; Rückgängig nimmt sie zurück.')
+      setNotice(said('Geprüft · passt. Die Änderung steht jetzt in der PDF und auf der Folie; Rückgängig nimmt sie zurück.'))
     } catch (problem) {
       if (!controller.signal.aborted && fragmentRun.current === token) setFragment({ kind: 'failed', reason: problem instanceof Error ? problem.message : 'Korrektur fehlgeschlagen.' })
     }
@@ -572,7 +579,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     setLockShown(null)
     leaveActive()
     if (fragmentDirty) void checkFragment()
-    setSelection(value); setText(value.text); setFragment({ kind: 'editing' }); setAnalysisError(''); setPassed(null); setNotice('')
+    setSelection(value); setText(value.text); setFragment({ kind: 'editing' }); setAnalysisError(''); setPassed(null); setNotice(before => noticeOnOpen(before, value.runId))
   }
   /** `unlocked`: the lock was just lifted (its edit moved aside), before this render knows. */
   function openBlock(id: string, from?: { x: number; y: number }, to?: { x: number; y: number }, unlocked = false) {
@@ -593,7 +600,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
       range = b < a ? { start: b, end: a, backward: true } : { start: a, end: b }
     }
     // The head's last message belonged to the paragraph before (T25.2).
-    setSelection(null); setText(''); setAnalysisError(''); setPassed(null); setNotice(''); setWay({ kind: 'closed' })
+    setSelection(null); setText(''); setAnalysisError(''); setPassed(null); setNotice(before => noticeOnOpen(before, id)); setWay({ kind: 'closed' })
     history.current = { ...history.current, group: undefined }
     setDrafts({ ...draftRef.current, active: { id: key, range } })
   }
@@ -606,7 +613,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     if (fragmentDirty) void checkFragment()
     const end = draftRef.current.drafts[key]?.length ?? 0
     history.current = { ...history.current, group: undefined }
-    setDrafts({ ...draftRef.current, active: { id: key, range: { start: end, end } } }); setPageId(p); setPassed(null); setNotice('')
+    setDrafts({ ...draftRef.current, active: { id: key, range: { start: end, end } } }); setPageId(p); setPassed(null); setNotice(NO_NOTICE)
   }
   // Undoing a move puts the edit back on the open paragraph: it closes (a typed change stays open) and says why.
   const showLockRef = useRef(showLock)
@@ -660,6 +667,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     setLockShown(null)
     leaveActive()
     if (fragmentDirty) void checkFragment()
+    pageTurned.current = true
     setPageId(id)
   }
   /** „Text ändern beenden“: what fits is checked first; open changes are only dropped after asking. */
@@ -675,7 +683,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
       message: open === 1 ? 'Ein geänderter Absatz passt so nicht in die PDF und ist noch nicht übernommen. Beim Beenden geht diese Änderung verloren.' : `${open} geänderte Absätze passen so nicht in die PDF und sind noch nicht übernommen. Beim Beenden gehen diese Änderungen verloren.`,
       confirmLabel: 'Verwerfen und beenden', danger: true,
     })) { setClosing(false); return false }
-    onClose()
+    onClose(scroller.current?.querySelector(':scope > .source-page-stage')?.getBoundingClientRect().top)
     return true
   }
   /** „Als Textfeld darüberlegen“: one command with the cover field and the textbox. */
@@ -718,7 +726,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
       else requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-source-id="${CSS.escape(id)}"][role="button"]`)?.focus({ preventScroll: true }))
     }
     // After opening the freed paragraph, which clears the message of the one before.
-    setNotice(`${named.text} ${named.many ? 'liegen' : 'liegt'} jetzt neben ${place.fragment ? 'der Textstelle' : 'dem Absatz'}. Rückgängig mit Strg+Z.`)
+    setNotice(said(`${named.text} ${named.many ? 'liegen' : 'liegt'} jetzt neben ${place.fragment ? 'der Textstelle' : 'dem Absatz'}. Rückgängig mit Strg+Z.`, id))
   }
   /** „Kommentar #2 zeigen“: like „Text ändern beenden“ first (checks, asks before dropping open changes), then the edit in the document. */
   const showEdit = (id: string) => { void finish().then(closed => { if (closed) onShowEdit?.(id) }) }
@@ -759,7 +767,14 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
 
   // Phones: an opened paragraph is zoomed to its width (its text at most at reading size) and keeps its place on screen;
   // closing it gives the zoom back. Sideways the view follows the caret while typing and returns to where it stood.
-  const scroller = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement | null>(null)
+  // The head changes height (a fragment's field, „Mehr dazu“): the page stays where it is read, as under the editor's bars.
+  const steady = useSteadyContent()
+  const scrollerRef = useCallback((element: HTMLDivElement | null) => { scroller.current = element; return steady(element) }, [steady])
+  /** Where the page opens: where the document showed it, until it is shown once. */
+  const entryTop = useRef(initialTop)
+  /** Another page was chosen: it is shown from its start, like a page chosen in the document. */
+  const pageTurned = useRef(false)
   // The free width right of the page: there the states stand instead of on the text (T25.3).
   const [gutter, setGutter] = useState(0)
   const stageShown = !!source && !!page
@@ -809,7 +824,18 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
   useEffect(() => () => { const back = closeParagraph(zoomed.current, zoomNow.current); if (isPhone() && back.zoom !== zoomNow.current) zoomTo.current?.(back.zoom) }, [])
   const onShown = useCallback((stage: Stage, element: HTMLElement) => {
     lastStage.current = { stage, element }
-    const hold = holdPlace.current, view = scroller.current
+    const hold = holdPlace.current, view = scroller.current, entry = entryTop.current
+    entryTop.current = undefined
+    if (pageTurned.current && view) {
+      pageTurned.current = false
+      setSteadyTail(view, 0)
+      scrollSteadily(view, 0)
+    }
+    if (entry !== undefined && view) {
+      const place = placePageTop(entry, element.getBoundingClientRect().top, { top: view.scrollTop, max: contentMax(view) })
+      setSteadyTail(view, place.tail)
+      scrollSteadily(view, place.top)
+    }
     if (!hold || !view || Math.abs(stage.width / stage.size.width - hold.zoom) > .001) return
     holdPlace.current = null
     const place = stageBox(stage, hold.box), frame = view.getBoundingClientRect(), at = element.getBoundingClientRect()
@@ -929,7 +955,9 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
     return `${moved.length === 1 ? `„${first.slice(0, 24)}${first.length > 24 ? '…' : ''}“ rückt` : `„${first.slice(0, 24)}${first.length > 24 ? '…' : ''}“ und ${moved.length - 1} weitere Absätze rücken`} ${lines === 1 ? 'eine Zeile' : `${lines} Zeilen`} nach unten. Andere Seiten bleiben, wie sie sind.`
   }
 
-  const statusText = closing ? 'Änderungen werden geprüft …' : busyChecking ? 'Text wird in einer Kopie der PDF geprüft …' : notice
+  // In the head, not above the page: when the paragraphs are there, the page does not move up.
+  const waiting = !current && !refusal && !!page
+  const statusText = closing ? 'Änderungen werden geprüft …' : busyChecking ? 'Text wird in einer Kopie der PDF geprüft …' : waiting ? 'Absätze werden erkannt …' : noticeText(notice)
   /** The label at a changed paragraph that is not being edited: its state in a few words. */
   const draftLabel = (key: string) => {
     const s = statusOf(key)
@@ -941,7 +969,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
   const pageIndex = pageNumberOf(pageId) - 1
   const turn = (to: number) => { if (to >= 0 && to < pages.length) showPage(to) }
   return <section className="source-correction" aria-labelledby="source-title">
-    <header className="source-head" data-more={moreOpen || undefined} data-fit={fit && fit.tone === 'bad' && !besideShown ? 'bad' : undefined}>
+    <header className="source-head" data-more={moreOpen || undefined} data-waiting={waiting || undefined} data-fit={fit && fit.tone === 'bad' && !besideShown ? 'bad' : undefined}>
       <div className="source-intro">
         <h2 id="source-title">Text ändern</h2>
         <p className="source-lead">Einen umrahmten Absatz anklicken und auf der Seite tippen. Beim Verlassen prüft die App, ob er in die PDF passt.</p>
@@ -982,14 +1010,13 @@ export function SourceTextPanel({ store, original, zoom, onZoom, onClose, onHist
         <p className="source-hint">Beim Verlassen des Felds (Esc, Tab oder Strg+Enter) wird der Text in einer Kopie der PDF geprüft und übernommen.</p>
       </div>}
     </header>
-    <div ref={scroller} className="source-scroller">
+    <div ref={scrollerRef} className="source-scroller">
       {(fragment.kind === 'failed' || analysisError || (previewError?.pageId === pageId)) && <div className="source-alerts">
         {fragment.kind === 'failed' && <p role="alert" className="source-alert">{fragment.reason}</p>}
         {analysisError && <p role="alert" className="source-alert">{analysisError}</p>}
         {previewError?.pageId === pageId && <p role="alert" className="source-alert">{previewError.text}</p>}
       </div>}
       {refusal && page && <RefuseCard text={refusal.text} why={refusal.why} onTextbox={textboxInstead} />}
-      {!current && !refusal && <p role="status" className="source-waiting">Absätze werden erkannt …</p>}
       {source && page && <PdfPreview docs={docs} stages={stages} view={pageId} prefetch={neighbours} bytes={source} pageNumber={page.sourceIndex + 1} scale={zoom} onError={onPreviewError} onShown={onShown} label="PDF-Seite mit bearbeitbaren Absätzen">
         {stage => { const margin = pageMargin(stage.width, gutter, CHIP_COLUMN_MAX); return current && !refusal && <>
           {areas.length > 0 && <div className="source-edit-ghosts" aria-hidden="true">{areas.map(area => <span key={area.id} className="source-edit-ghost" data-kind={area.kind} style={stageBox(stage, area.box)} />)}</div>}

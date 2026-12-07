@@ -2,10 +2,12 @@
 // shortened in the middle, and the phone gets a file sheet, a two-row redaction bar, a tall signature field and a resting ghost.
 // T25.2: docked bars are one row (grip in it), the shape bar stands beside the page like the drawing bar, and choosing
 // Stift, Rechteck or Schwärzen never moves the text being read: the scroll takes the bar's height along.
+// T26.9: neither does „Text ändern“: its page opens where the document showed it, its head may grow, and ending it gives
+// the document back exactly as it was.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/bars-layout-smoke.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { chooseTool, collectErrors, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection, shapePicker, SIGN_BUTTON, tabBar, withSingleKeys } from './browser-helper.mjs'
+import { chooseTool, collectErrors, finishSourceButton, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection, shapePicker, SIGN_BUTTON, tabBar, withSingleKeys } from './browser-helper.mjs'
 
 const baseUrl = process.env.SMOKE_URL ?? 'http://localhost:5199'
 const pdf = readFileSync(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url))
@@ -84,6 +86,48 @@ async function readingPointSteady(page, where, touch = false) {
   assert.ok(Math.abs(await at() - before) <= STEADY, `${where}: leaving Schwärzen keeps it too`)
   return result
 }
+/** T26.9: how far the page may move when „Text ändern“ opens, its head grows, or it ends (before: +89/+92/+36 and −12 px). */
+const SOURCE_STEADY = 1
+/**
+ * T26.9: the page keeps its place on screen when „Text ändern“ opens (scrolled to the start and some way down), when its head
+ * grows by „Mehr dazu“, and when it ends. Returns the moves in px.
+ */
+async function sourceSteady(page, where, touch = false) {
+  const action = touch ? 'tap' : 'click'
+  const docTop = () => page.locator('.pages .page canvas').first().evaluate(el => el.getBoundingClientRect().top)
+  const sourceTop = () => page.locator('.source-page-stage canvas').evaluate(el => el.getBoundingClientRect().top)
+  const moves = {}
+  for (const scroll of [0, 160]) {
+    await returnToSelection(page)
+    await page.locator('.pages').evaluate((el, top) => { el.scrollTop = top }, scroll)
+    await page.waitForTimeout(150)
+    const before = await docTop()
+    await chooseTool(page, 'Text ändern', action)
+    await page.locator('.source-run-hit').first().waitFor()
+    await page.waitForTimeout(300)
+    const opened = await sourceTop()
+    assert.ok(Math.abs(opened - before) <= SOURCE_STEADY, `${where}, scrolled ${scroll}: „Text ändern“ opens with the page where it was (${before} → ${opened})`)
+    const more = page.locator('.source-more-toggle')
+    const head = async () => (await box(page.locator('.source-head'))).height
+    const low = await head()
+    await more[action]()
+    await page.locator('#source-more').waitFor()
+    await page.waitForTimeout(150)
+    const grown = await sourceTop(), high = await head()
+    assert.ok(high > low + 20 && Math.abs(grown - before) <= SOURCE_STEADY, `${where}, scrolled ${scroll}: the grown head (${low} → ${high} px) does not move the page (${before} → ${grown})`)
+    await more[action]()
+    await page.locator('#source-more').waitFor({ state: 'detached' })
+    await page.waitForTimeout(150)
+    await finishSourceButton(page)[action]()
+    await page.locator('.source-correction').waitFor({ state: 'detached' })
+    await pageReady(page)
+    await page.waitForTimeout(300)
+    const after = await docTop()
+    assert.ok(Math.abs(after - before) <= SOURCE_STEADY, `${where}, scrolled ${scroll}: ending „Text ändern“ gives the page back where it was (${before} → ${after})`)
+    moves[scroll] = { open: Math.round(opened - before), head: Math.round(grown - before), end: Math.round(after - before) }
+  }
+  return moves
+}
 /**
  * T24.3: choosing a shape tool docks the bar right away, one row high and without overflow; drawing the shape then
  * moves neither the page nor the shape just drawn. With room left of the page (`beside`) the bar stands there instead.
@@ -141,8 +185,9 @@ try {
   const at1440 = await readingPointSteady(desk, '1440')
   assert.ok(at1440.Stift.beside && at1440.Rechteck.beside, `1440: Stift and Rechteck both beside the page (${JSON.stringify(at1440)})`)
   assert.ok(at1440.redaction.height <= 64, `1440: the redaction bar is one row (${at1440.redaction.height} px)`)
+  const source1440 = await sourceSteady(desk, '1440')
   await desk.close()
-  console.log(`PASS 1440: both bars beside the page, reading point steady for Stift, Rechteck, Schwärzen ${JSON.stringify(at1440)}`)
+  console.log(`PASS 1440: both bars beside the page, reading point steady for Stift, Rechteck, Schwärzen ${JSON.stringify(at1440)}, Text ändern ${JSON.stringify(source1440)}`)
 
   // 1280 without the panel: the column beside the page, steady as well.
   const narrowDesk = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -150,8 +195,9 @@ try {
   await open(narrowDesk)
   const at1280 = await readingPointSteady(narrowDesk, '1280')
   assert.ok(at1280.Stift.beside && at1280.Rechteck.beside, `1280: both bars beside the page (${JSON.stringify(at1280)})`)
+  const source1280 = await sourceSteady(narrowDesk, '1280')
   await narrowDesk.close()
-  console.log(`PASS 1280: reading point steady ${JSON.stringify(at1280)}`)
+  console.log(`PASS 1280: reading point steady ${JSON.stringify(at1280)}, Text ändern ${JSON.stringify(source1280)}`)
 
   // 1280 with the panel open: no room beside the page for the drawing bar, so it docks above the page.
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -266,7 +312,8 @@ try {
   assert.ok(at768.Stift.docked && at768.Rechteck.docked, `768: both bars docked (${JSON.stringify(at768)})`)
   // Before T25.2 the bars over the page took 239 px in Schwärzen (two-row bar under the two-row top bar).
   assert.ok(at768.redaction.pagesTop <= 190, `768: the page starts high in Schwärzen (${at768.redaction.pagesTop} px)`)
-  console.log(`PASS 768 with the panel: reading point steady, docked bars one row ${JSON.stringify(at768)}`)
+  const source768 = await sourceSteady(tablet, '768 with the panel')
+  console.log(`PASS 768 with the panel: reading point steady, docked bars one row ${JSON.stringify(at768)}, Text ändern ${JSON.stringify(source768)}`)
   // The page keeps its place when the bar docks (T25.2); scrolled to the start it begins below the bar, never under it.
   await chooseTool(tablet, 'Stift')
   await tablet.waitForFunction(() => document.querySelector('.drawing-toolbar:not(.shape-toolbar)')?.dataset.dock === 'top')
@@ -304,7 +351,8 @@ try {
 
   const at390 = await readingPointSteady(small, '390', true)
   assert.ok(at390.Stift.docked && at390.Rechteck.docked && at390.redaction.height <= 110, `390: docked bars one row, redaction two rows (${JSON.stringify(at390)})`)
-  console.log(`PASS 390: reading point steady ${JSON.stringify(at390)}`)
+  const source390 = await sourceSteady(small, '390', true)
+  console.log(`PASS 390: reading point steady ${JSON.stringify(at390)}, Text ändern ${JSON.stringify(source390)}`)
   await small.locator('.pages').evaluate(el => { el.scrollTop = 0 })
   const phoneShapeBar = await shapeBarSteady(small, '390', true)
   await small.locator('.shape-toolbar').getByRole('button', { name: 'Element löschen' }).tap()

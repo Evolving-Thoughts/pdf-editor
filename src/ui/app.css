@@ -1901,10 +1901,13 @@
 .source-hint { margin:4px 0 0; font-size:var(--text-xs); color:var(--mut); }
 /* Same padding as .pages, so „Breite“ fits the page exactly as in the editor. */
 .source-scroller { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; gap:12px; padding:16px; overflow:auto; color:var(--ink); }
+/* Room below the pages, so they can stay where they are read (useSteadyContent, T26.9). Not padding: a padding would keep the
+   scroller from getting smaller when a bar or the head above it grows. The negative margin takes back the gap before it. */
+.pages::after, .source-scroller::after { content:""; flex:none; height:var(--steady-tail, 0px); margin-top:-16px; }
+.source-scroller::after { margin-top:-12px; }
 .source-scroller > .source-page-stage { align-self:safe center; }
 .source-alerts { align-self:stretch; display:flex; flex-direction:column; gap:8px; max-width:720px; margin:0 auto; }
 .source-alert { margin:0; padding:10px 12px; border:1px solid var(--warn); border-radius:var(--radius-sm); background:var(--warn-wash); color:var(--ink); font-size:var(--text-sm); line-height:1.45; }
-.source-waiting { margin:0; font-size:var(--text-sm); color:var(--ink2); }
 .source-page-stage canvas:not(.source-push-copy) { display:block; background:white; box-shadow:var(--shadow-page); }
 @media (max-width:640px) {
   /* One row stays on top: page switch, „Mehr dazu“, „Beenden“. The paragraph's state stands beside it on the page. */
@@ -1926,7 +1929,7 @@
   .source-actions button { min-height:44px; padding:0 14px; }
   .source-now { min-height:0; padding:0 0 6px 8px; flex-wrap:wrap; }
   .source-now p { overflow:visible; white-space:normal; }
-  .source-head:not([data-fit]) .source-now { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .source-head:not([data-fit]):not([data-waiting]) .source-now { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .source-more { margin-left:8px; }
   .source-intro > .source-lead, .source-fragment-edit { margin-left:8px; }
   .source-scroller { align-items:flex-start; padding:12px 8px; }

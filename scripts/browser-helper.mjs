@@ -13,6 +13,14 @@ export const pdfInput = page => page.locator('input[accept="application/pdf"]')
  * the app has not answered yet.
  */
 export const frameDrawn = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+/**
+ * T26.9: „Text ändern“ opens with its page where the document showed it; at the start of the document the top of the page then
+ * lies under the head, as under a docked bar. Scrolls up to the start of the page, as a reader would, before pointing at text there.
+ */
+export async function sourcePageStart(page) {
+  await page.locator('.source-scroller').evaluate(el => { el.scrollTop = 0 })
+  await frameDrawn(page)
+}
 export const pageReady = page => page.locator('.page canvas[data-render-state="ready"]').first().waitFor()
 export const clickExport = page => page.getByRole('button', { name: 'Exportieren', exact: true }).click()
 /* T21.6 export dialog: „Änderungen ins PDF schreiben“, main button „PDF herunterladen“ (direct, protected or prepared; T24.2: the name is the field „Dateiname“). */

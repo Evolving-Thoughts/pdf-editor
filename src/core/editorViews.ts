@@ -3,6 +3,9 @@
 
 export type MainView = 'document' | 'pages' | 'sourceText' | 'table'
 export type DocumentDialog = 'info' | 'labels' | 'ocr'
+/** Where the viewed page's top edge stood on screen (px from the window top) in the view that was left (T26.9). */
+export type PageTop = { kind: 'page-start' } | { kind: 'at'; top: number }
+export const PAGE_START: PageTop = { kind: 'page-start' }
 
 export class EditorViews {
   main: MainView = 'document'
@@ -13,6 +16,8 @@ export class EditorViews {
   viewedPage = 0
   /** The document view still has to scroll there. */
   returnPage: number | null = null
+  /** Where the next view puts that page, so a switch between the document and Text ändern does not move it. */
+  handedTop: PageTop = PAGE_START
   private listeners = new Set<() => void>()
   private version = 0
 
@@ -30,26 +35,28 @@ export class EditorViews {
     this.listeners.forEach(listener => listener())
   }
 
-  private go(main: MainView, visiblePage: number) {
+  private go(main: MainView, visiblePage: number, top?: number) {
     if (this.main === 'document' && main !== 'document') this.viewedPage = visiblePage
     if (this.main !== 'document' && main === 'document') this.returnPage = this.viewedPage
+    if (this.main !== main) this.handedTop = top === undefined ? PAGE_START : { kind: 'at', top }
     this.main = main
   }
 
-  private show(main: MainView, visiblePage: number) {
-    this.go(main, visiblePage)
+  private show(main: MainView, visiblePage: number, top?: number) {
+    this.go(main, visiblePage, top)
     this.dialog = null
     this.searchOpen = false
     this.changed()
   }
 
   togglePages(visiblePage: number) { this.show(this.main === 'pages' ? 'document' : 'pages', visiblePage) }
-  toggleSourceText(visiblePage: number) { this.show(this.main === 'sourceText' ? 'document' : 'sourceText', visiblePage) }
+  /** `top`: where the visible page's top edge stands on screen. */
+  toggleSourceText(visiblePage: number, top?: number) { this.show(this.main === 'sourceText' ? 'document' : 'sourceText', visiblePage, top) }
   openTable(visiblePage: number) { this.show('table', visiblePage) }
 
-  /** The table or text correction asks to be closed. */
-  closeMain() {
-    this.go('document', this.viewedPage)
+  /** The table or text correction asks to be closed; `top`: where its page's top edge stands on screen. */
+  closeMain(top?: number) {
+    this.go('document', this.viewedPage, top)
     this.changed()
   }
 
@@ -87,6 +94,7 @@ export class EditorViews {
   showDocument() {
     this.main = 'document'
     this.returnPage = null
+    this.handedTop = PAGE_START
     this.changed()
   }
 
@@ -97,6 +105,7 @@ export class EditorViews {
   /** The document view has reached the page. */
   returned() {
     this.returnPage = null
+    this.handedTop = PAGE_START
   }
 
   /** Another document was opened. */
@@ -106,6 +115,7 @@ export class EditorViews {
     this.searchOpen = false
     this.viewedPage = 0
     this.returnPage = null
+    this.handedTop = PAGE_START
     this.changed()
   }
 }

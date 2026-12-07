@@ -1,5 +1,5 @@
 // Direct native mouse selection must bind to proved source characters, not search text.
-import { chooseTool, collectErrors, discardSourceDraft, launchBrowser, openFoil, pageRail, pageReady, pdfInput, sourceAlert, sourceDraftItems, tabBar, topBar, sourcePageButton, zoomButton } from './browser-helper.mjs'
+import { chooseTool, collectErrors, discardSourceDraft, launchBrowser, openFoil, pageRail, pageReady, pdfInput, sourceAlert, sourceDraftItems, sourcePageStart, tabBar, topBar, sourcePageButton, zoomButton } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -35,7 +35,7 @@ try{
  await page.goto(process.env.SMOKE_URL??'http://127.0.0.1:5237')
  await pdfInput(page).setInputFiles({name:'direct-selection.pdf',mimeType:'application/pdf',buffer:input})
  await pageReady(page)
- await chooseTool(page, 'Text ändern');await ready()
+ await chooseTool(page, 'Text ändern');await ready();await sourcePageStart(page)
  assert.equal(await editor().count(),0,'no automatic first run selection')
  // T22.3: open changes are listed on the foil (group „Offen“), not in a second list.
  await openFoil(page)

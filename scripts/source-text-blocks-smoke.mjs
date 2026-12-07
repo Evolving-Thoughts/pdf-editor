@@ -1,7 +1,7 @@
 // Word-like source: every fragment is its own clipped BT/ET with absolute Tm,
 // one marked-content sequence per paragraph. The paragraph must behave as one
 // automatic block: one click selects it, shortening pulls the period along.
-import { chooseTool, clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, pageReady, pdfInput, sourcePageStart } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -44,6 +44,7 @@ try {
   await pageReady(page)
   await chooseTool(page, 'Text ändern')
   await page.locator('.source-run-hit').first().waitFor()
+  await sourcePageStart(page)
   assert.equal(await page.locator('.source-block-outline').count(), 2, 'one outline per paragraph, not per fragment')
   assert.equal(await page.locator('.source-run-hit[tabindex="0"]').count(), 2, 'one keyboard stop per block')
   assert.equal(await page.locator('.source-unknown-hit').count(), 0, 'no grayed-out fragments between parts')

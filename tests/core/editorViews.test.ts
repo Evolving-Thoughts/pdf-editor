@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { EditorViews } from '../../src/core/editorViews'
+import { EditorViews, PAGE_START } from '../../src/core/editorViews'
 
 let views: EditorViews
 beforeEach(() => { views = new EditorViews() })
@@ -104,4 +104,30 @@ test('following the visible page does not cause a render', () => {
   expect(listener).not.toHaveBeenCalled()
   views.togglePages(0)
   expect(listener).toHaveBeenCalledOnce()
+})
+
+test('text correction opens with the page where the document showed it, and the document gets it back where text correction left it', () => {
+  views.toggleSourceText(2, 80)
+  expect(views.handedTop).toEqual({ kind: 'at', top: 80 })
+  views.closeMain(-40)
+  expect(views).toMatchObject({ main: 'document', returnPage: 2, handedTop: { kind: 'at', top: -40 } })
+  views.returned()
+  expect(views.handedTop).toEqual(PAGE_START)
+})
+
+test('a view switch without a place starts the page at the top of the view, as before', () => {
+  views.toggleSourceText(2, 80)
+  views.closeMain()
+  expect(views.handedTop).toEqual(PAGE_START)
+  views.openTable(1)
+  expect(views.handedTop).toEqual(PAGE_START)
+})
+
+test('a jump or a new document forgets the place', () => {
+  views.toggleSourceText(2, 80)
+  views.showDocument()
+  expect(views.handedTop).toEqual(PAGE_START)
+  views.toggleSourceText(2, 80)
+  views.reset()
+  expect(views.handedTop).toEqual(PAGE_START)
 })

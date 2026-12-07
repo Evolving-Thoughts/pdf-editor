@@ -76,10 +76,11 @@ import { PageLabelsDialog } from './PageLabelsDialog'
 import { OcrDialog } from './OcrDialog'
 import { TablePanel } from './TablePanel'
 import { DrawingToolbar } from './DrawingToolbar'
-import { useSteadyContent } from './useSteadyContent'
+import { scrollSteadily, useSteadyContent } from './useSteadyContent'
 import { PageView } from './PageView'
 import { VirtualPage } from './VirtualPage'
 import { EditorViews } from '../core/editorViews'
+import { placePageTop } from '../core/steadyScroll'
 import { saveBeforeLeaving, UnsavedDraftError } from '../core/persistence/draftSaver'
 import { largestVisiblePage, polygonCenter, scrollToPoint, visibleArea, visibleCenter } from '../core/pageViewport'
 import { arrowStep, nudgeCommand } from '../core/overlayGesture'
@@ -624,7 +625,7 @@ export default function App() {
     }
     const page = visiblePageIndex()
     const otherView = sourceTextOpen || tableOpen
-    if (command === 'sourceText') { setSourceByKey(via === 'key'); views.toggleSourceText(page); setSelectedId(null); setTool('select'); setPicker(null); return null }
+    if (command === 'sourceText') { setSourceByKey(via === 'key'); views.toggleSourceText(page, pageElement(page)?.getBoundingClientRect().top); setSelectedId(null); setTool('select'); setPicker(null); return null }
     if (command === 'table') {
       if (tableOpen) views.closeMain()
       else { views.openTable(page); setSelectedId(null); setTool('select') }
@@ -651,7 +652,7 @@ export default function App() {
     setTool(next)
     setPicker(picks && via === 'pointer' ? command : null)
     return { from: tool, to: next }
-  }, [busy, commandDisabled, cropActive, foilOpen, leaveSource, lifted, pageBusy, pageManagerOpen, pdf, phoneLayout, signFlow, signatureMemory, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
+  }, [busy, commandDisabled, cropActive, foilOpen, leaveSource, lifted, pageBusy, pageElement, pageManagerOpen, pdf, phoneLayout, signFlow, signatureMemory, sourceTextOpen, stamp, tableOpen, tool, views, visiblePageIndex])
 
   const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
     if (!stamp) return null
@@ -996,8 +997,9 @@ export default function App() {
     [pageElement, scrollerBox, zoom],
   )
 
-  useEffect(() => {
-    const index = views.returnPage
+  // Before the first frame where possible: back from Text ändern the page stands where that view left it (T26.9).
+  useLayoutEffect(() => {
+    const index = views.returnPage, handed = views.handedTop
     if (index === null || pageManagerOpen || sourceTextOpen || tableOpen || pageBusy || !pdf) return
     let frame = 0, tries = 0
     // Page boxes get their size once the page geometry is known: retry briefly.
@@ -1005,13 +1007,16 @@ export default function App() {
       const scroller = scrollerBox()
       const page = pageElement(index)
       if (scroller && page && page.offsetHeight > 0) {
-        scroller.scrollTop += page.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 12
+        const top = page.getBoundingClientRect().top
+        scrollSteadily(scroller, handed.kind === 'at'
+          ? placePageTop(handed.top, top, { top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight }).top
+          : scroller.scrollTop + top - scroller.getBoundingClientRect().top - 12)
         views.returned()
         if (tries++ < 3) frame = requestAnimationFrame(scroll)
         else return
       } else if (tries++ < 30) frame = requestAnimationFrame(scroll)
     }
-    frame = requestAnimationFrame(scroll)
+    scroll()
     return () => cancelAnimationFrame(frame)
   }, [pageElement, pageManagerOpen, scrollerBox, sourceTextOpen, tableOpen, pageBusy, pdf, views])
 
@@ -1373,7 +1378,7 @@ export default function App() {
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}
           marks={redactions} redactLock={textRedactLock} onRedact={addTextRedactions}/>}
         {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={setPendingPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
-        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} onZoom={setZoom} initialPage={views.viewedPage} onPage={onSourcePage} onClose={() => views.closeMain()} onHistory={setSourceHistory}
+        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} onZoom={setZoom} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={top => views.closeMain(top)} onHistory={setSourceHistory}
           confirm={askConfirm} onDrafts={setSourceDrafts} onControls={onSourceControls} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
         {pdf && tableOpen && documentPages && <TablePanel key={activeDraftId} pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
