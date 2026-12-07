@@ -1,7 +1,8 @@
 // T26.6: comment pins. A pin set on a word moves to the word's edge (its point stays, marked by a dot) and covers no word;
 // pins never lie on each other – neither when set on one nor when dragged onto one; „Neuer Kommentar daneben“ in the note
 // sets a pin right below with a gap, by pointer and by keyboard; pointer or focus on a pin lights up its note in the column
-// and the other way round. At 1440 (notes in the column) and on a phone (touch, only the pins).
+// and the other way round. At 1440 (notes in the column), 768 and on a phone (touch, only the pins). T27.2: in a dense
+// paragraph of long lines too, no pin covers a word.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/comment-pins-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -16,6 +17,9 @@ const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts
 const sheet = doc.addPage([595, 842])
 sheet.drawText('Mietvertrag', { x: 70, y: 760, size: 20, font: bold })
 sheet.drawText('Die Grundmiete beträgt 850 Euro monatlich. Dazu kommen Vorauszahlungen auf die\nBetriebskosten von 180 Euro. Die Miete ist bis zum dritten Werktag zu zahlen auf\ndas Konto bei der Sparkasse.', { x: 70, y: 700, size: 11, font, lineHeight: 16 })
+// T27.2: a dense paragraph of long lines (16 pt apart), where nothing near a word is free.
+const dense = 'Zwischen Anna Weber (Vermieterin) und Lena Hoffmann (Mieterin) wird ein Mietvertrag geschlossen.'
+for (let n = 0; n < 6; n++) sheet.drawText(dense, { x: 60, y: 620 - n * 16, size: 11, font })
 const input = Buffer.from(await doc.save())
 // Inside „Grundmiete“, in page points (y upwards).
 const onWord = { x: 70 + font.widthOfTextAtSize('Die ', 11) + 12, y: 704 }
@@ -60,6 +64,7 @@ async function setComment(page, view, at, text) {
 
 const views = [
   { name: '1440', width: 1440, height: 900, act: 'click', column: true },
+  { name: '768', width: 768, height: 1000, act: 'click', column: false },
   { name: '390', width: 390, height: 844, phone: true, act: 'tap', column: false },
 ]
 try {
@@ -143,6 +148,11 @@ try {
       await page.waitForTimeout(150)
       assert.equal(await pins(page).count(), 4, `${view.name}: the empty note is no comment`)
     }
+
+    // T27.2: set mid-line in the dense paragraph, on neighbouring lines: the pins move beside the lines or between them.
+    await setComment(page, view, toScreen(await sheetBox(page), { x: 300, y: 620 - 2 * 16 + 4 }), 'Dicht eins')
+    await setComment(page, view, toScreen(await sheetBox(page), { x: 340, y: 620 - 3 * 16 + 4 }), 'Dicht zwei')
+    assert.equal(await pins(page).count(), 6, `${view.name}: two more pins in the dense paragraph`)
 
     // 5. No pin covers a word (the text layer belongs to the select tool).
     await returnToSelection(page)

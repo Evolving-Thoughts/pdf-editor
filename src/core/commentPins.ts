@@ -9,7 +9,7 @@ import type { Rect } from './pageMargin'
 export const PIN_GAP = 2
 /** „Neuer Kommentar daneben“ sets the new pin this far right of and below the comment. */
 const BESIDE_GAP = 6
-/** A pin moves off the text at most this many pin sizes from its point; further away it would not belong to the word. */
+/** Near its word a pin looks this many pin sizes around its point; only where nothing there is free does it go further (T27.2). */
 const MAX_SHIFT = 6
 /** How far under its line a pin beside the line has its middle, in page points. */
 const LEADER_DROP = 1.5
@@ -87,13 +87,19 @@ export function besideComment(comment: StrokePoint, pins: readonly StrokePoint[]
 
 const sameLine = (a: Rect, b: Rect) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.bottom - a.top, b.bottom - b.top) / 2
 
-/** Places at the edge of the word the pin points at: before and after each word of its line, above and below the word. */
-function besideWords(anchor: Spot, covered: readonly Rect[], words: readonly Rect[], size: number): Spot[] {
+/** The word the pin points at: the one under its point, or the nearest it covers. */
+function pointedWord(anchor: Spot, covered: readonly Rect[]): Rect {
   const contains = (word: Rect) => anchor.left >= word.left && anchor.left <= word.right && anchor.top >= word.top && anchor.top <= word.bottom
   const centre = (word: Rect) => Math.hypot((word.left + word.right) / 2 - anchor.left, (word.top + word.bottom) / 2 - anchor.top)
-  const target = covered.find(contains) ?? [...covered].sort((a, b) => centre(a) - centre(b))[0]
-  // Beside the line its middle sits just under the line: the fine line to the note then runs under the words, not through them.
-  const top = target.bottom + LEADER_DROP - size / 2
+  return covered.find(contains) ?? [...covered].sort((a, b) => centre(a) - centre(b))[0]
+}
+
+/** Beside its line a pin has its middle just under the line: the fine line to the note then runs under the words, not through them. */
+const besideLineTop = (target: Rect, size: number) => target.bottom + LEADER_DROP - size / 2
+
+/** Places at the edge of the word the pin points at: before and after each word of its line, above and below the word. */
+function besideWords(anchor: Spot, target: Rect, words: readonly Rect[], size: number): Spot[] {
+  const top = besideLineTop(target, size)
   const line = words.filter(word => sameLine(word, target))
   return [
     { left: anchor.left, top: target.top - size - PIN_GAP }, { left: anchor.left, top: target.bottom + PIN_GAP },
@@ -102,9 +108,24 @@ function besideWords(anchor: Spot, covered: readonly Rect[], words: readonly Rec
 }
 
 /**
+ * Places further off, for dense text where nothing near the word is free (T27.2): before the start and after the end of the
+ * line, and in the column of the point between two lines or above and below the paragraph.
+ */
+function offText(anchor: Spot, target: Rect, words: readonly Rect[], size: number): Spot[] {
+  const top = besideLineTop(target, size)
+  const line = words.filter(word => sameLine(word, target))
+  const start = Math.min(...line.map(word => word.left)), end = Math.max(...line.map(word => word.right))
+  const column = words.filter(word => word.left < anchor.left + size && anchor.left < word.right)
+  return [
+    { left: start - size - PIN_GAP, top }, { left: end + PIN_GAP, top },
+    ...column.flatMap(word => [{ left: anchor.left, top: word.top - size - PIN_GAP }, { left: anchor.left, top: word.bottom + PIN_GAP }]),
+  ]
+}
+
+/**
  * Where each pin of a page is drawn (page points, origin top left, `size` the pin as seen): at its point on free paper; on a
- * word beside it where there is room near by; never on another pin. `pins` in reading order, `words` the boxes of the
- * page's words.
+ * word beside it where there is room near by, else beside its line or between the lines; never on another pin. `pins` in
+ * reading order, `words` the boxes of the page's words.
  */
 export function pinSpots(pins: readonly { id: string; left: number; top: number }[], words: readonly Rect[], page: { width: number; height: number }, size: number, spacing = PIN_GAP): Map<string, PinSpot> {
   const anchors = pins.map(pin => ({ id: pin.id, spot: { left: Math.max(0, Math.min(page.width - size, pin.left)), top: Math.max(0, Math.min(page.height - size, pin.top)) } }))
@@ -128,8 +149,10 @@ export function pinSpots(pins: readonly { id: string; left: number; top: number 
   onText.forEach(({ id, spot }, index) => {
     const waiting = onText.slice(index + 1).map(other => keepOff(other.spot))
     const reach = MAX_SHIFT * size
-    const candidates = besideWords(spot, covered.get(id)!, words, size).filter(candidate => Math.hypot(candidate.left - spot.left, candidate.top - spot.top) <= reach)
-    const beside = nearest(spot, candidates, size, [...words, ...placed, ...waiting], page, PIN_GAP)
+    const target = pointedWord(spot, covered.get(id)!)
+    const near = besideWords(spot, target, words, size).filter(candidate => Math.hypot(candidate.left - spot.left, candidate.top - spot.top) <= reach)
+    const obstacles = [...words, ...placed, ...waiting]
+    const beside = nearest(spot, near, size, obstacles, page, PIN_GAP) ?? nearest(spot, offText(spot, target, words, size), size, obstacles, page, PIN_GAP)
     if (beside) place(id, { kind: 'beside-text', ...beside })
     else atPoint(id, spot)
   })

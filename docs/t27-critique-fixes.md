@@ -27,6 +27,7 @@ Wie T26: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 - Stelle: `pinSpots` in `src/core/commentPins.ts`. Bei 16-pt-Zeilen und langen Zeilen findet der Pin heute keinen Platz am Wortrand.
 - Lösung: zwischen die Zeilen ausweichen oder den Pin mit seiner Spitze an den Anker setzen, so dass der Pinkörper über dem Zeilenzwischenraum oder am Rand liegt. Erst Unit-Tests mit 12-, 16- und 24-pt-Zeilen, dann Code.
 - Belegen bei 1440, 768 und 390 px: Kein Pin deckt ein Wort (Overlay-Prüfung wie in `comment-pins-smoke`).
+- Umgesetzt (T27.2): `pinSpots` sucht erst wie bisher am Wortrand (höchstens sechs Pin-Größen); ist dort nichts frei, kommen weiter entfernte Plätze dazu (`offText`): vor dem Anfang und hinter dem Ende der Zeile sowie in der Spalte des Punkts zwischen zwei Zeilen bzw. über und unter dem Absatz – der nächste freie gewinnt, der Punkt bleibt mit Linie markiert. Unit-Tests mit 12-, 16- und 24-pt-Zeilen (100 % und Touch 62 %, ein Pin und drei Pins auf Nachbarzeilen). `comment-pins-smoke` hat einen dichten Absatz langer Zeilen und läuft jetzt bei 1440, 768 und 390: kein Pin deckt ein Wort (mit dem alten Code rot). `comments-touch` (T27.1) tippt jetzt zweimal an derselben Stelle zwei Zeilen auseinander und einmal knapp neben einen Pin.
 
 ### T27.3 [P2] „Text ändern“ am Handy ohne Sprung (`/impeccable layout`)
 - Mitten im Dokument öffnet heute die untere Seite (−258 px), nach „Beenden“ steht das Dokument 162 px tiefer.

@@ -164,3 +164,57 @@ describe('pins beside the words they point at', () => {
     expect(touches(box(spots.get('a')!, size), box(spots.get('b')!, size), spacing)).toBe(false)
   })
 })
+
+describe('T27.2: pins in dense paragraphs cover no word', () => {
+  const A4 = { width: 595, height: 842 }
+  /** A paragraph of long lines from 70 to 525 (words 36 wide, 4 apart), `pitch` from line to line, words `height` high. */
+  const paragraph = (pitch: number, height: number, lines = 8, top = 300): Rect[] => {
+    const words: Rect[] = []
+    for (let n = 0; n < lines; n++) for (let left = 70; left + 36 <= 525; left += 40) words.push({ left, top: top + n * pitch, right: left + 36, bottom: top + n * pitch + height })
+    return words
+  }
+  const onPage = (spot: PinSpot, size: number) => spot.left >= 0 && spot.top >= 0 && spot.left + size <= A4.width && spot.top + size <= A4.height
+  const cases = [
+    { pitch: 12, height: 9 }, { pitch: 16, height: 11 }, { pitch: 24, height: 16 },
+  ]
+  for (const { pitch, height } of cases) {
+    for (const [label, size, spacing] of [['at 100 %', S, PIN_GAP], ['on touch at 62 %', pinPixels(0.62, true) / 0.62, pinSpacing(0.62, true)]] as const) {
+      test(`${pitch}-pt lines, ${label}: a pin set mid-line in the middle of the paragraph moves off every word`, () => {
+        const words = paragraph(pitch, height)
+        const anchor = { id: 'a', left: 300, top: 300 + 3 * pitch + 2 }
+        const spot = pinSpots([anchor], words, A4, size, spacing).get('a')!
+        expect(spot.kind).toBe('beside-text')
+        expect(onPage(spot, size)).toBe(true)
+        for (const word of words) expect(touches(box(spot, size), word), JSON.stringify({ spot, word })).toBe(false)
+      })
+
+      test(`${pitch}-pt lines, ${label}: three pins on neighbouring lines all keep off the words and off each other`, () => {
+        const words = paragraph(pitch, height)
+        const pins = [0, 1, 2].map(n => ({ id: `p${n}`, left: 200 + n * 60, top: 300 + (2 + n) * pitch + 2 }))
+        const spots = pinSpots(pins, words, A4, size, spacing)
+        const boxes = pins.map(pin => box(spots.get(pin.id)!, size))
+        for (const [index, pinRect] of boxes.entries()) {
+          expect(onPage(spots.get(pins[index].id)!, size)).toBe(true)
+          for (const word of words) expect(touches(pinRect, word), `${pins[index].id} on ${JSON.stringify(word)}`).toBe(false)
+        }
+        boxes.forEach((a, i) => boxes.forEach((b, j) => { if (i < j) expect(touches(a, b, spacing - 0.01), `p${i} and p${j}`).toBe(false) }))
+      })
+    }
+  }
+
+  test('where the lines leave room between them, the pin moves between the lines near its word', () => {
+    const words = paragraph(44, 11)
+    const spot = pinSpots([{ id: 'a', left: 300, top: 300 + 44 * 3 + 2 }], words, A4, S).get('a')!
+    for (const word of words) expect(touches(box(spot), word)).toBe(false)
+    expect(Math.abs(spot.left - 300)).toBeLessThanOrEqual(S)
+  })
+
+  test('beside the line the pin takes the nearer edge of the paragraph', () => {
+    const words = paragraph(16, 11)
+    const nearRight = pinSpots([{ id: 'a', left: 480, top: 300 + 16 * 3 + 2 }], words, A4, S).get('a')!
+    // The last word of the line ends at 506.
+    expect(nearRight.left).toBeGreaterThanOrEqual(506)
+    const nearLeft = pinSpots([{ id: 'a', left: 110, top: 300 + 16 * 3 + 2 }], words, A4, S).get('a')!
+    expect(nearLeft.left + S).toBeLessThanOrEqual(70)
+  })
+})
