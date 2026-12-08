@@ -18,7 +18,7 @@ import { OpenHelpContext } from './helpContext'
 import type { HelpTopic } from '../core/help'
 import { placeAt, textSpot, textSpotNotice } from '../core/keyboardPlacement'
 import { focusObject, holdTextSelection, keepFocusOnPage, selectedTextEnd, type HeldSelection } from './objectFocus'
-import { lockReason, type LockedAction } from '../core/locks'
+import { lockReason, type LockedAction, type PendingPageChange } from '../core/locks'
 import { useLockHint } from './useLockHint'
 import { ToolSwitchNote } from './ToolSwitchNote'
 import { TooltipLayer } from './TooltipLayer'
@@ -330,6 +330,8 @@ export default function App() {
   const picker = panel.kind === 'picker' ? panel.picker : null
   const signFlow = panel.kind === 'signing' ? panel.step : 'idle'
   const cropActive = pendingPageChange !== null
+  /** Stable: the page manager reports its open crop from an effect that depends on this callback. */
+  const onPageChange = useCallback((change: PendingPageChange | null) => mode.pageChange(change), [mode])
   const takeSnapshot = useCallback(() => session.snapshot(), [session])
   const onViewedPage = useCallback((index: number) => { views.rememberPage(index) }, [views])
   const onSourcePage = useCallback((index: number) => { views.rememberPage(index); setSourcePage(index) }, [views])
@@ -1499,7 +1501,7 @@ export default function App() {
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}
           marks={redactions} redactLock={textRedactLock} onRedact={addTextRedactions}/>}
-        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={change => mode.pageChange(change)} initialPage={views.viewedPage} onPage={onViewedPage} />}
+        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
         {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} onZoom={setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={top => views.closeMain(top)} onHistory={setSourceHistory}
           confirm={askConfirm} onDrafts={setSourceDrafts} onControls={onSourceControls} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
         {pdf && tableOpen && documentPages && <TablePanel key={activeDraftId} pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
