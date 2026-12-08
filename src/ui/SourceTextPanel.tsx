@@ -3,7 +3,7 @@ import type { CSSProperties, MutableRefObject, ReactNode } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { replaceOverlays } from '../core/commands'
 import { placePageTop } from '../core/steadyScroll'
-import { contentMax, leadOf, scrollSteadily, setSteadyLead, setSteadyTail, useSteadyContent } from './useSteadyContent'
+import { contentMax, leadOf, scrollSteadily, setSteadyLead, setSteadyTail, settleSteadyLead, useSteadyContent } from './useSteadyContent'
 import { NO_NOTICE, noticeOnOpen, noticeText, said, type HeadNotice } from './headNotice'
 import { draftFoilItem } from '../core/foil'
 import type { FoilItem } from '../core/foil'
@@ -336,6 +336,9 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
   const model = draft.active && activeKey!.pageId === pageId ? byIdent.get(activeKey!.ident) : undefined
   const active = model && draft.active ? { key: draft.active.id, range: draft.active.range } : null
   const activeText = model ? textOf(model) : ''
+  // Phones show the instruction in the head until the first paragraph is opened (T28.2); later it is under „Mehr dazu“.
+  const [guided, setGuided] = useState(false)
+  if (active && !guided) setGuided(true)
   // Paragraphs and fragments an edit lies on: they show why and do not open.
   const placesOf = useMemo(() => new Map((current ? paragraphBoxes(current) : []).map(item => [item.id, item])), [current])
   const locks = useMemo(() => {
@@ -885,6 +888,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
       setSteadyLead(view, place.lead)
       setSteadyTail(view, place.tail)
       scrollSteadily(view, place.top)
+      settleSteadyLead(view)
     }
     if (!hold || !view || Math.abs(stage.width / stage.size.width - hold.zoom) > .001) return
     holdPlace.current = null
@@ -1021,7 +1025,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
   const pageIndex = pageNumberOf(pageId) - 1
   const turn = (to: number) => { if (to >= 0 && to < pages.length) showPage(to) }
   return <section className="source-correction" aria-labelledby="source-title">
-    <header className="source-head" data-more={moreOpen || undefined} data-waiting={waiting || undefined} data-fit={fit && fit.tone === 'bad' && !besideShown ? 'bad' : undefined}>
+    <header className="source-head" data-more={moreOpen || undefined} data-waiting={waiting || undefined} data-guide={!guided && !waiting && !refusal || undefined} data-fit={fit && fit.tone === 'bad' && !besideShown ? 'bad' : undefined}>
       <div className="source-intro">
         <h2 id="source-title">Text ändern</h2>
         <p className="source-lead">{wordHelp(SOURCE_LEAD, wording)}</p>

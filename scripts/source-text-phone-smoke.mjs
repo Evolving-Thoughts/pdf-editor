@@ -61,9 +61,11 @@ try {
   await chooseTool(page, 'Text ändern')
   await page.locator('.source-block-outline').first().waitFor()
 
-  // One row on top: page switch, „Mehr dazu“, „Beenden“ (its name stays „Text ändern beenden“).
-  const head = await page.locator('.source-head').boundingBox()
-  assert.ok(head.height <= 56, 'the head is one row on the phone: ' + head.height)
+  // One row on top: page switch, „Mehr dazu“, „Beenden“ (its name stays „Text ändern beenden“); under it, until a paragraph
+  // is opened, the instruction (T28.2).
+  const head = await page.locator('.source-head').boundingBox(), guide = await page.locator('.source-lead').boundingBox()
+  assert.ok(guide && guide.y >= head.y + 44 && guide.y + guide.height <= head.y + head.height, 'the instruction stands under the row of the head')
+  assert.ok(guide.y - head.y <= 56 && head.height - guide.height <= 56 + 8, 'the head is one row on the phone, and the instruction: ' + head.height)
   const finish = finishSourceButton(page)
   assert.equal((await finish.innerText()).trim(), 'Beenden')
   const finishBox = await finish.boundingBox()

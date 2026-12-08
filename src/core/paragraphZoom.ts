@@ -11,6 +11,9 @@ export const NOT_ZOOMED: ParagraphZoom = { kind: 'free' }
 /** Room beside the paragraph on each side, in points, so its frame stays visible. */
 const MARGIN = 6
 const same = (a: number, b: number) => Math.abs(a - b) < .005
+/** A paragraph zoom of less than a quarter more does not help reading, it only makes the page jump (T28.2: 62 → 72 %). */
+const MIN_STEP = 1.25
+const worthZooming = (target: number | null, base: number): target is number => target !== null && target >= base * MIN_STEP - .005
 
 /** The zoom at which a paragraph `width` points wide fills `available` pixels; null without room. */
 export function paragraphWidthZoom(available: number, width: number): number | null {
@@ -18,12 +21,12 @@ export function paragraphWidthZoom(available: number, width: number): number | n
   return clampZoom(Math.floor((available / (width + 2 * MARGIN)) * 100) / 100)
 }
 
-/** A paragraph opens at `current` zoom: zoom in to `target`, never below the zoom from before the first paragraph. */
+/** A paragraph opens at `current` zoom: zoom in to `target`, never below the zoom from before the first paragraph, and not by a small step. */
 export function openParagraph(state: ParagraphZoom, current: number, target: number | null): { state: ParagraphZoom; zoom: number } {
   // Changed by hand while a paragraph was open: that zoom is the user's.
   if (state.kind === 'zoomed' && !same(current, state.zoom)) return { state: NOT_ZOOMED, zoom: current }
   const base = state.kind === 'zoomed' ? state.before : current
-  if (target === null || target <= base || same(target, base)) return { state: NOT_ZOOMED, zoom: base }
+  if (!worthZooming(target, base)) return { state: NOT_ZOOMED, zoom: base }
   return { state: { kind: 'zoomed', before: base, zoom: target }, zoom: target }
 }
 
@@ -68,7 +71,7 @@ export function caretScroll(left: number, width: number, x: number, room: number
  */
 export function refitParagraph(state: ParagraphZoom, current: number, before: number, target: number | null): { state: ParagraphZoom; zoom: number } | null {
   if (state.kind !== 'zoomed' || !same(current, state.zoom)) return null
-  if (target === null || target <= before || same(target, before)) return { state: NOT_ZOOMED, zoom: before }
+  if (!worthZooming(target, before)) return { state: NOT_ZOOMED, zoom: before }
   return { state: { kind: 'zoomed', before, zoom: target }, zoom: target }
 }
 

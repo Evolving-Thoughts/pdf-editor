@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
-import { changesOutsideContent, followAboveStart, followContent, scrollBefore, steadyTail, UNMEASURED, type ContentOrigin } from '../core/steadyScroll'
+import { changesOutsideContent, followAboveStart, followContent, leadFrames, scrollBefore, settleLead, steadyTail, UNMEASURED, type ContentOrigin, type LeadMotion } from '../core/steadyScroll'
+import { cssTime } from '../core/paragraphZoom'
 
 const originOf = (scroller: HTMLElement) => scroller.getBoundingClientRect().top + parseFloat(getComputedStyle(scroller).paddingTop)
 
@@ -29,6 +30,38 @@ const steady = new WeakMap<HTMLElement, { origin: ContentOrigin; known: number }
 export function scrollSteadily(scroller: HTMLElement, top: number) {
   scroller.scrollTop = top
   steady.set(scroller, { origin: { kind: 'measured', top: originOf(scroller) }, known: scroller.scrollTop })
+}
+/** What ends the ride of a settling page early: the reader scrolls or types. A tap does not, it hits the page where it is drawn. */
+const SETTLE_NOW = ['wheel', 'touchmove', 'keydown'] as const
+/**
+ * The page handed over stood where the document showed it; now the room above it goes and it rides up to its place under
+ * the head (T28.2), after a beat (`--dur`) in `--dur` with `--ease`; with reduced motion it fades in there instead. The layout
+ * is final at once and the page is only drawn where it stood (Web Animations on the scroller's children, `data-lead-motion`
+ * while it runs), so the scroll is never set under a swipe: scrolling or a key ends the ride at its end.
+ */
+export function settleSteadyLead(scroller: HTMLElement) {
+  const lead = leadOf(scroller)
+  if (!lead) return
+  const plan = settleLead(lead, scroller.scrollTop)
+  setSteadyLead(scroller, 0)
+  scrollSteadily(scroller, plan.top)
+  const style = getComputedStyle(scroller), duration = cssTime(style.getPropertyValue('--dur'))
+  const motion: LeadMotion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'fade' : 'ride'
+  const frames = leadFrames(plan.by, motion), children = Array.from(scroller.children)
+  if (!frames.length || !duration || children.some(child => typeof child.animate !== 'function')) return
+  const easing = style.getPropertyValue('--ease').trim() || 'ease-out'
+  const rides = children.map(child => child.animate(frames, { duration, delay: duration, easing, fill: 'backwards' }))
+  const now = () => rides.forEach(ride => ride.finish())
+  const view = scroller.ownerDocument.defaultView ?? window
+  SETTLE_NOW.forEach(type => view.addEventListener(type, now, { capture: true, passive: true }))
+  scroller.dataset.leadMotion = motion
+  let left = rides.length
+  const done = () => {
+    if (--left > 0) return
+    SETTLE_NOW.forEach(type => view.removeEventListener(type, now, { capture: true }))
+    delete scroller.dataset.leadMotion
+  }
+  rides.forEach(ride => { ride.onfinish = done; ride.oncancel = done })
 }
 /** How far the content alone, without the added room, lets the view scroll (negative when it ends before the view does). */
 export function contentMax(scroller: HTMLElement) {

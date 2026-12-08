@@ -123,3 +123,15 @@ test('motion tokens are read from CSS times', () => {
   expect(cssTime('')).toBe(0)
   expect(cssTime('fast')).toBe(0)
 })
+
+test('a paragraph that would zoom in by less than a quarter keeps the zoom: a small step does not help reading, it only jumps (T28.2)', () => {
+  // The critique at 390 px: the page at 62 %, the paragraph would open at 72 %.
+  expect(openParagraph(NOT_ZOOMED, .62, .72)).toEqual({ state: NOT_ZOOMED, zoom: .62 })
+  // A quarter more is worth it.
+  expect(openParagraph(NOT_ZOOMED, .62, .78)).toEqual({ state: { kind: 'zoomed', before: .62, zoom: .78 }, zoom: .78 })
+  // The next paragraph counts from the zoom before the first one: back to it rather than a small step.
+  const first = openParagraph(NOT_ZOOMED, .62, 1.0)
+  expect(openParagraph(first.state, 1.0, .7)).toEqual({ state: NOT_ZOOMED, zoom: .62 })
+  // The same after the phone turned.
+  expect(refitParagraph(first.state, 1.0, 1, 1.1)).toEqual({ state: NOT_ZOOMED, zoom: 1 })
+})

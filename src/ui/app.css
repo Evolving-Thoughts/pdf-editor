@@ -2092,6 +2092,8 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
   .source-head:not([data-fit]):not([data-waiting]) .source-now { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .source-more { margin-left:8px; }
   .source-intro > .source-lead, .source-fragment-edit { margin-left:8px; }
+  /* Until the first paragraph is opened the instruction stands in the head (T28.2), in the row „Absätze werden erkannt …“ had. */
+  .source-head[data-guide] .source-intro > .source-lead { display:block; margin:0 8px 8px; }
   .source-scroller { align-items:flex-start; padding:12px 8px; }
 }
 

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { changesOutsideContent, followContent, followAboveStart, placePageTop, scrollBefore, steadyTail, UNMEASURED } from '../../src/core/steadyScroll'
+import { changesOutsideContent, followContent, followAboveStart, leadFrames, placePageTop, scrollBefore, settleLead, steadyTail, UNMEASURED } from '../../src/core/steadyScroll'
 
 test('the first measurement only remembers where the content starts', () => {
   expect(followContent(UNMEASURED, 130)).toEqual({ origin: { kind: 'measured', top: 130 }, scrollBy: 0 })
@@ -88,4 +88,26 @@ test('following past the end of the content takes the missing room below it, and
   // Back up: the room shrinks with the scroll, so the view never has to cut the scroll back.
   expect(steadyTail(200, 30)).toBe(170)
   expect(steadyTail(20, 30)).toBe(0)
+})
+
+test('once the page stood where the document showed it, the room above it goes: the page moves up to the start of the content (T28.2)', () => {
+  // The critique at 390 px: 251 px above the page, the view at 0. The page rises by all of it, the scroll stays.
+  expect(settleLead(251, 0)).toEqual({ top: 0, by: 251 })
+  // The head grew meanwhile and the view followed by 25 px: the scroll goes back to the start, the page rises by the rest.
+  expect(settleLead(251, 25)).toEqual({ top: 0, by: 226 })
+  // Scrolled past the room: it goes with the scroll, the page does not move on screen.
+  expect(settleLead(100, 300)).toEqual({ top: 200, by: 0 })
+  // No room: nothing to do.
+  expect(settleLead(0, 80)).toEqual({ top: 80, by: 0 })
+})
+
+test('the page rides up from where it stood, or with reduced motion fades out there and in at its place (T28.2)', () => {
+  expect(leadFrames(251, 'ride')).toEqual([{ transform: 'translateY(251px)' }, { transform: 'none' }])
+  expect(leadFrames(251, 'fade')).toEqual([
+    { transform: 'translateY(251px)', opacity: 1 }, { transform: 'translateY(251px)', opacity: 0.2, offset: 0.5 },
+    { transform: 'none', opacity: 0.2, offset: 0.5 }, { transform: 'none', opacity: 1 },
+  ])
+  // A move of less than a pixel is no move.
+  expect(leadFrames(0.3, 'ride')).toEqual([])
+  expect(leadFrames(0, 'fade')).toEqual([])
 })

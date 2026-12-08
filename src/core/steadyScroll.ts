@@ -45,6 +45,32 @@ export function followAboveStart(top: number, lead: number): { top: number; lead
 }
 
 /**
+ * The room above a handed page goes once the page stood there (T28.2): the scroll that puts the page at the start of the
+ * content without the room (`top`), and how far the page rises on screen with it (`by`). Scrolled past the room, the scroll
+ * takes it along and the page stays.
+ */
+export function settleLead(lead: number, top: number): { top: number; by: number } {
+  const next = Math.max(0, top - lead)
+  return { top: next, by: lead - (top - next) }
+}
+
+/** How the page reaches its place under the head (T28.2): it rides up, or with reduced motion it fades from where it stood to there. */
+export type LeadMotion = 'ride' | 'fade'
+export type LeadFrame = { transform: string; opacity?: number; offset?: number }
+/** Keyframes for a page laid out `by` pixels higher than it stood: drawn where it stood first, then at its place; none under a pixel. */
+export function leadFrames(by: number, motion: LeadMotion): LeadFrame[] {
+  if (by < 0.5) return []
+  const stood = `translateY(${by}px)`
+  if (motion === 'ride') return [{ transform: stood }, { transform: 'none' }]
+  return [
+    { transform: stood, opacity: 1 }, { transform: stood, opacity: FADED, offset: 0.5 },
+    { transform: 'none', opacity: FADED, offset: 0.5 }, { transform: 'none', opacity: 1 },
+  ]
+}
+/** How far the page fades out where it stood before it fades in at its place: never quite gone. */
+const FADED = 0.2
+
+/**
  * Room below the content, so the view can scroll to `top` although the content alone lets it go only to `max` (T26.9).
  * Taken again as the reader scrolls up, the room shrinks with the scroll and is gone once the content reaches on its own.
  */
