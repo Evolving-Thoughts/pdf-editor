@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { removeOverlay, updateOverlay } from '../core/commands'
+import { removeOverlay, replaceOverlays, updateOverlay } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
 import type { ShapeKind, ShapeOverlay } from '../core/model'
 import { shapeGeometry, rotateShape, type ShapeChanges, type ShapeStyle } from '../core/shapes'
@@ -22,7 +22,9 @@ export type DrawnShapeKind = Exclude<ShapeKind, 'signature'>
  */
 export type ShapeBarSubject =
   /** A selected shape; every change is one command on the stack. */
-  | { kind: 'shape'; shape: ShapeOverlay; pageSize: Bounds }
+  | { kind: 'shape'; shape: ShapeOverlay; pageSize: Bounds
+    /** The other shapes of the same kind chosen with it (the lines of one Textmarker): a style reaches all of them. */
+    others?: readonly ShapeOverlay[] }
   /** No shape selected: the style the next shape of this tool gets (a setting, not a document change). */
   | { kind: 'next'; tool: DrawnShapeKind; style: ShapeStyle }
 
@@ -58,6 +60,7 @@ export function ShapeToolbar({
   onStyle: (kind: DrawnShapeKind, style: ShapeStyle) => void
 }) {
   const shape = subject.kind === 'shape' ? subject.shape : null
+  const others = subject.kind === 'shape' ? subject.others ?? [] : []
   const { kind, style }: { kind: DrawnShapeKind; style: ShapeStyle } = subject.kind === 'shape'
     ? { kind: subject.shape.shape as DrawnShapeKind, style: { fill: subject.shape.fill, strokeColor: subject.shape.strokeColor, strokeWidth: subject.shape.strokeWidth } }
     : { kind: subject.tool, style: subject.style }
@@ -70,7 +73,10 @@ export function ShapeToolbar({
   }
   const restyle = (change: Partial<ShapeStyle>) => {
     const next = { ...style, ...change }
-    if (shape) commit({ ...shapeGeometry(shape), ...change })
+    if (shape && others.length) {
+      const chosen = new Set([shape.id, ...others.map(other => other.id)]), before = store.state.overlays
+      store.dispatch(replaceOverlays(before, before.map(overlay => chosen.has(overlay.id) ? { ...overlay, ...change } as typeof overlay : overlay)))
+    } else if (shape) commit({ ...shapeGeometry(shape), ...change })
     onStyle(kind, next)
   }
   const { barRef, position, docked, compact, grip, reset } = useMovableBar(workspaceRef, SHAPE_FORMS)
@@ -147,7 +153,7 @@ export function ShapeToolbar({
           onPick={(strokeWidth) => restyle({ strokeWidth })}
         />
         <MorePopover {...picker('more')}>
-          {shape && subject.kind === 'shape' && (
+          {shape && subject.kind === 'shape' && !others.length && (
             <div className="shape-row shape-angle">
               <span>Winkel</span>
               <AngleInput
@@ -186,7 +192,10 @@ export function ShapeToolbar({
           type="button"
           className="drawing-clear shape-delete"
           onClick={() => {
-            store.dispatch(removeOverlay(shape))
+            if (others.length) {
+              const chosen = new Set([shape.id, ...others.map(other => other.id)]), before = store.state.overlays
+              store.dispatch(replaceOverlays(before, before.filter(overlay => !chosen.has(overlay.id))))
+            } else store.dispatch(removeOverlay(shape))
             onSelect(null)
           }}
         >

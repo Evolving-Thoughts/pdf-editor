@@ -136,7 +136,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
           transform: `rotate(${geometry.rotation ?? 0}deg)`,
         }}
         onFocus={() => {
-          if (tool === 'select') onSelect(shape.id)
+          if (tool === 'select' && !grouped) onSelect(shape.id)
         }}
         onPointerDown={onShapePointerDown}
         {...gesture.pointer}

@@ -37,6 +37,7 @@ import { redactedPageItems, redactedPagesSummary, redactionCheck, redactionImpac
 import { coverLines } from '../core/textCover'
 import { measureMarks, useAreaText, usePageText, type PageText } from './usePageText'
 import { redactionMarks, selectionPolygons, type RedactionTarget } from '../core/textRedaction'
+import { bandMarkers, selectionBands } from '../core/textHighlight'
 import { selectedTextParts } from './textSelection'
 import { RedactionBar } from './RedactionBar'
 import type { NativeWidget } from '../core/forms'
@@ -45,7 +46,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { addOverlay, clearDrawing, removeOverlay, replaceOverlays } from '../core/commands'
 import { EditorStore } from '../core/editorStore'
 import { DocumentSession } from '../core/documentSession'
-import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type StrokePoint, type Textbox } from '../core/model'
+import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type ShapeOverlay, type StrokePoint, type Textbox } from '../core/model'
 import { documentComments } from '../core/comments'
 import { DEFAULT_TEXT_STYLE, newTextStyle, pastedTextbox, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel, TypedFoilPanel } from './FoilPanel'
@@ -347,6 +348,8 @@ export default function App() {
     return pruneSelection(chosen, id => live.has(id))
   }, [chosen, overlays, redactions])
   const selectedId = soleId(selection)
+  /** The pending redaction areas chosen: a fill or „Bereich entfernen“ reaches all of them. */
+  const chosenMarks = useMemo(() => redactions.filter(mark => isSelected(selection, mark.id)), [redactions, selection])
   /** „3 Ergänzungen gewählt“ for a group; a drawing of several strokes counts once (T27.7). */
   const announced = showsGroup(selection, overlays)
     ? groupName(selectionLayer(store, selection) === 'redaction' ? selectedIds(selection).length : selectionUnits(overlays, selectedIds(selection)).length, selectionLayer(store, selection))
@@ -380,7 +383,12 @@ export default function App() {
   useEffect(() => session.refreshPages(problem => {
     setError(problem instanceof Error ? problem.message : 'Die Seiten konnten nicht aktualisiert werden.')
   }), [documentPages, session])
-  const selectedShape = overlays.find(o=>o.id===selectedId && isShape(o))
+  /** One shape, or a group of shapes of one kind (the lines of one Textmarker): the shape bar edits them together. */
+  const chosenShapes = useMemo(() => {
+    const ids = selectedIds(selection), shapes = overlays.filter((o): o is ShapeOverlay => ids.includes(o.id) && isShape(o))
+    return shapes.length === ids.length && shapes.every(shape => shape.shape === shapes[0].shape) ? shapes : []
+  }, [overlays, selection])
+  const selectedShape = chosenShapes[0]
   const comments = useMemo(() => documentComments({ overlays, pages: documentPages }), [overlays, documentPages])
   const commentNumbers = useMemo(() => new Map(comments.map((comment, index) => [comment.id, index + 1])), [comments])
   /** How many notes with text each page has: their column or strip (T26.7). */
@@ -443,7 +451,7 @@ export default function App() {
   // The shape bar is there as soon as a shape tool is chosen (T24.3), so it docks before the first shape is drawn.
   const shapeBarSubject: ShapeBarSubject | null =
     (tool === 'select' || isShapeTool(tool)) && selectedShape && isShape(selectedShape) && !isSignature(selectedShape) && shapePage
-      ? { kind: 'shape', shape: selectedShape, pageSize: pageSize(shapePage) }
+      ? { kind: 'shape', shape: selectedShape, pageSize: pageSize(shapePage), others: chosenShapes.slice(1) }
       : isShapeTool(tool) ? { kind: 'next', tool, style: tool === 'marker' ? markerStyle : shapeStyle } : null
 
   const resetView = useCallback(() => {
@@ -1287,25 +1295,45 @@ export default function App() {
     return added
   }, [store, redactionFill])
   const addTextRedactions = useCallback((targets: RedactionTarget[]) => markText(targets).length, [markText])
-  const redactSelection = useCallback(() => {
+  /** The selected text, page by page; undefined without a selection. Resolves to nothing when the pages changed meanwhile. */
+  const selectedTargets = useCallback((): Promise<RedactionTarget[] | null> | undefined => {
     const selection = window.getSelection(), pages = store.state.pages
     if (!pdf || !pages || !selection?.rangeCount || selection.isCollapsed) return
     const chosen = selectedTextParts(selection.getRangeAt(0), document)
-    void Promise.all(chosen.map(async ({ pageIndex, parts }) => {
+    return Promise.all(chosen.map(async ({ pageIndex, parts }) => {
       const [fragments, text] = await Promise.all([pdf.getSearchText(pageIndex + 1), loadText(pageIndex)])
       return { pageId: pages[pageIndex].id, size: text.size, polygons: selectionPolygons(fragments, parts), glyphs: text.glyphs }
-    })).then(targets => {
-      // Pages changed meanwhile: the page numbers no longer name the same pages.
-      if (store.state.pages !== pages) return
+    })).then(targets => store.state.pages === pages ? targets : null)
+  }, [pdf, store, loadText])
+  /** What was made from a selection is chosen together, as far as it lies on its first page; the focus moves on to the first. */
+  const chooseMade = useCallback((made: readonly { id: string; pageId: string }[], attribute: string) => {
+    if (!made[0]) return
+    setSelection(selectIds(made.filter(item => item.pageId === made[0].pageId).map(item => item.id)))
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[${attribute}="${made[0].id}"]`)?.focus({ preventScroll: true }))
+  }, [])
+  const redactSelection = useCallback(() => {
+    void selectedTargets()?.then(targets => {
+      if (!targets) return
       const marks = markText(targets), added = marks.length
       window.getSelection()?.removeAllRanges()
-      // The button goes with the selection: the focus moves on to the first new area.
-      if (marks[0]) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-redaction-id="${marks[0].id}"]`)?.focus({ preventScroll: true }))
+      // The button goes with the selection: the areas are chosen, so a fill reaches all of them.
+      chooseMade(marks, 'data-redaction-id')
       setNotice(added
         ? `${added} ${added === 1 ? 'Bereich' : 'Bereiche'} zum Schwärzen vorgemerkt. Angewendet wird erst über „Schwärzung anwenden …“.`
         : 'Die Auswahl ist schon zum Schwärzen vorgemerkt.')
     }).catch(() => setError('Die Auswahl ließ sich nicht vormerken. Bitte einen Bereich aufziehen.'))
-  }, [markText, pdf, store, loadText])
+  }, [markText, selectedTargets, chooseMade])
+  /** „Markieren“ at a selection: one Textmarker per selected line, as one command. */
+  const markSelection = useCallback(() => {
+    void selectedTargets()?.then(targets => {
+      if (!targets) return
+      const markers = targets.flatMap(target => bandMarkers(selectionBands(target.polygons), target.pageId, target.size.height, markerStyle))
+      window.getSelection()?.removeAllRanges()
+      if (!markers.length) return
+      store.dispatch(replaceOverlays(store.state.overlays, [...store.state.overlays, ...markers]))
+      chooseMade(markers, 'data-shape-id')
+    }).catch(() => setError('Die Auswahl ließ sich nicht markieren. Bitte mit dem Textmarker darüberziehen.'))
+  }, [selectedTargets, chooseMade, markerStyle, store])
   /** „Zeile/Wort ganz abdecken“: every area that cuts text grows over its lines and words, as one command. Resolves to how many grew. */
   const coverCutLines = useCallback(() => {
     const marks = store.state.redactions ?? [], pages = store.state.pages ?? []
@@ -1539,7 +1567,7 @@ export default function App() {
           />
         </>}
       />
-      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={redactions.find(m=>m.id===selectedId)?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);const mark=redactions.find(m=>m.id===selectedId);if(mark)store.dispatch(replaceRedactions(store.state,redactions.map(m=>m.id===mark.id?{...m,fill}:m)))}} selected={selectedId} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>m.id!==selectedId)));selectSingle(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));selectSingle(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redactionConfirming} onConfirming={setRedactionConfirming} run={redactionRunState} plan={redactionPlan} impact={redactionLines} cut={cutAreas} cutKind={cutKind} onCoverLines={() => void coverCutLines()} notice={repairNotice}/>}
+      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);if(chosenMarks.some(m=>m.fill!==fill))store.dispatch(replaceRedactions(store.state,redactions.map(m=>chosenMarks.includes(m)?{...m,fill}:m)))}} selected={chosenMarks.length>0} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>!chosenMarks.includes(m))));selectSingle(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));selectSingle(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redactionConfirming} onConfirming={setRedactionConfirming} run={redactionRunState} plan={redactionPlan} impact={redactionLines} cut={cutAreas} cutKind={cutKind} onCoverLines={() => void coverCutLines()} notice={repairNotice}/>}
       {redactionBusy&&<p role="status" className="redaction-notice">Schwärzung wird angewendet …</p>}
       {pdf && error && (
         <p role="alert" className="error">
@@ -1665,6 +1693,7 @@ export default function App() {
               notes={notes}
               placeHint={placeHint}
               onRedactSelection={textRedactLock ? undefined : redactSelection}
+              onMarkSelection={toolsLock ? undefined : markSelection}
               loadText={loadText}
               areaText={areaText}
             />

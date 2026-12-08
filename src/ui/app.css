@@ -1739,8 +1739,10 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 /* T22.2: the warning moved from a strip over the page into the confirmation and the export dialog. */
 .export-confidential{display:flex;gap:8px;margin:10px 0 0;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink);font-size:var(--text-sm);line-height:1.45}
 .export-confidential .icon{flex:none;margin-top:1px;color:var(--warn)}
-.selection-redact{position:absolute;z-index:9;transform:translateX(-100%);display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--ink);border-radius:var(--radius);background:var(--ink);color:var(--paper);font:inherit;font-size:var(--text-label);font-weight:600;white-space:nowrap;box-shadow:var(--shadow-pop);cursor:pointer}
-.selection-redact:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.selection-actions{position:absolute;z-index:9;transform:translateX(-100%);display:flex;gap:6px}
+.selection-mark,.selection-redact{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--ink);border-radius:var(--radius);background:var(--ink);color:var(--paper);font:inherit;font-size:var(--text-label);font-weight:600;white-space:nowrap;box-shadow:var(--shadow-pop);cursor:pointer}
+.selection-mark{background:var(--paper);color:var(--ink)}
+.selection-mark:focus-visible,.selection-redact:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
 /* The wrapped mobile toolbar must not squeeze the document down to a few pixels. */
 /* Phones (T23.6): two rows instead of five – the state in one flowing sentence, then fill, remove, discard, apply.

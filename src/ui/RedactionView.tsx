@@ -47,7 +47,7 @@ export function RedactionView({ mark, zoom, pageSize, selected, grouped = false,
   const reach = !gesture.shown && text?.kind === 'measured' && text.cover === 'partial' ? text.snapped : null
   return <div className={`redaction-overlay${selected && active ? ' selected' : ''} ${mark.fill}`} data-redaction-id={mark.id} data-grouped={grouped || undefined} data-cover={cover} role="group" aria-label="Vorgemerkter Schwärzungsbereich" aria-describedby={grouped ? `redaction-text-${mark.id} redaction-chosen-${mark.id}` : `redaction-text-${mark.id}`} tabIndex={active ? 0 : -1}
     style={{ left: shown.x * zoom, top: (pageSize.height - shown.y - shown.height) * zoom, width: shown.width * zoom, height: shown.height * zoom, pointerEvents: active ? 'auto' : 'none' }}
-    onFocus={() => { if (active) onSelect(mark.id) }} onPointerDown={start} {...gesture.pointer} onKeyDown={key}>
+    onFocus={() => { if (active && !grouped) onSelect(mark.id) }} onPointerDown={start} {...gesture.pointer} onKeyDown={key}>
     <span id={`redaction-text-${mark.id}`} className="visually-hidden">{described(text)}</span>
     {grouped && <span id={`redaction-chosen-${mark.id}`} className="visually-hidden">{CHOSEN}</span>}
     {/* The frame shows how far „Wort/Zeile ganz abdecken“ reaches; its label stands off the text (RedactionLabels). */}

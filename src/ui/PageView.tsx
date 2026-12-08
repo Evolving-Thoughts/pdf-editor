@@ -8,7 +8,7 @@ import { resolvedOverlayClips } from '../core/overlayClipping'
 import { addOverlay, replaceOverlays } from '../core/commands'
 import { eraseStrokes, strokeToSvgPath } from '../core/drawing'
 import type { EditorStore } from '../core/editorStore'
-import { createId, isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type StrokePoint } from '../core/model'
+import { createId, isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type ShapeOverlay, type StrokePoint } from '../core/model'
 import { createComment } from '../core/comments'
 import { clearOfPins, pinPixels, pinSpacing, pinSpots, type PinSpot } from '../core/commentPins'
 import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, lineBaseline, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
@@ -33,9 +33,10 @@ import type { Box } from '../core/foil'
 import { Icon } from './Icon'
 import { GroupFrame } from './GroupSelection'
 import { usePageSelection } from './usePageSelection'
-import { isSelected, NO_SELECTION, NOT_PICKING, selectedIds, selectionUnits, showsGroup, soleId, type Picking, type Selection } from '../core/selection'
+import { isSelected, NO_SELECTION, selectIds, NOT_PICKING, selectedIds, selectionUnits, showsGroup, soleId, type Picking, type Selection } from '../core/selection'
 import { placeSignature, type Signature } from '../core/signature'
 import { snapMarks, wordBoxes, type GlyphBox } from '../core/textCover'
+import { bandMarkers, markerBands } from '../core/textHighlight'
 import type { AreaText, LoadPageText } from './usePageText'
 
 const noPicking = () => {}
@@ -98,6 +99,8 @@ interface PageViewProps {
   placeHint?: string
   /** Marks the selected text for redaction; absent while that is not possible. */
   onRedactSelection?: () => void
+  /** „Markieren“ at a text selection: a Textmarker over the selected text. */
+  onMarkSelection?: () => void
   /** Touch: where the ready signature rests until a tap sets it (page points), since no pointer moves over the page. */
   restingGhost?: StrokePoint
   /** The page's glyphs: a drawn redaction area snaps to the lines it touches. */
@@ -128,7 +131,7 @@ export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selection, onSelection, onSelect, picking = false, onPicking = noPicking,
   shapeStyle, markerStyle, onImageDrop, onPlaceStamp, onPlaceSignature, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
-  textStyle = DEFAULT_TEXT_STYLE, textSource = SURROUNDING, onTextStyle, commentNumbers, notes, labelMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, restingGhost, loadText, areaText,
+  textStyle = DEFAULT_TEXT_STYLE, textSource = SURROUNDING, onTextStyle, commentNumbers, notes, labelMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, onMarkSelection, restingGhost, loadText, areaText,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -190,13 +193,13 @@ export function PageView({
     const { shown, tops } = columnNotes(pageComments, pins, zoom, pageSize, pinSize * zoom)
     return shown.map(note => ({ top: tops.get(note.comment.id)!, bottom: tops.get(note.comment.id)! + NOTE_LINE }))
   }, [notes?.kind, pageComments, pins, zoom, pageSize, pinSize])
-  const redacting = preview?.tool === 'redact'
+  const snapping = preview?.tool === 'redact' || preview?.tool === 'marker'
   useEffect(() => {
-    if (!redacting) return
+    if (!snapping) return
     // Alt pressed or let go while the pointer rests still switches between snapping and free at once.
     const toggle = (event: KeyboardEvent) => {
       const gesture = gestureRef.current
-      if (event.key !== 'Alt' || !gesture || gesture.tool !== 'redact') return
+      if (event.key !== 'Alt' || !gesture || (gesture.tool !== 'redact' && gesture.tool !== 'marker')) return
       event.preventDefault()
       gesture.free = event.type === 'keydown'
       setPreview({ ...gesture, points: [...gesture.points] })
@@ -204,12 +207,21 @@ export function PageView({
     window.addEventListener('keydown', toggle)
     window.addEventListener('keyup', toggle)
     return () => { window.removeEventListener('keydown', toggle); window.removeEventListener('keyup', toggle) }
-  }, [redacting])
+  }, [snapping])
   /** The area as drawn and, unless Alt is held, grown over every line and word it cuts; `more`: the other half of a word divided at a line end. */
   const drawnRedaction = (points: StrokePoint[], free: boolean) => {
     const drawn = createRedaction(pageId, points[0], points.at(-1)!, pageSize!, redactionFill)
     const [mark = drawn, ...more] = drawn && glyphs && !free ? snapMarks(drawn, glyphs, pageSize!) : []
     return { drawn, mark, more }
+  }
+  /** Several things made in one go are chosen together, so the next setting reaches all of them. */
+  const chooseAll = (made: readonly { id: string }[]) => { if (made.length > 1) onSelection(selectIds(made.map(item => item.id))); else if (made[0]) onSelect(made[0].id) }
+  /** The marker as drawn or, over text and unless Alt is held, one marker per line on the whole words it crosses. */
+  const drawnMarkers = (points: StrokePoint[], free: boolean, style: ShapeStyle): ShapeOverlay[] => {
+    const bands = glyphs && !free ? markerBands(points, glyphs, pageSize!.height, style.strokeWidth / 2) : []
+    if (bands.length) return bandMarkers(bands, pageId, pageSize!.height, style)
+    const shape = createShape('marker', points, pageId, style)
+    return shape ? [shape] : []
   }
 
   useEffect(() => {
@@ -260,9 +272,9 @@ export function PageView({
     }
   }, [pdf, pageIndex, zoom, selectableText])
 
-  // „Auswahl schwärzen“ sits at the end of a text selection that ends on this page, right after the text in tab order.
+  // „Schwärzen“ and „Markieren“ sit at the end of a text selection that ends on this page, right after the text in tab order.
   const [selectionEnd, setSelectionEnd] = useState<{ left: number; top: number } | null>(null)
-  const canRedactSelection = selectableText && !!onRedactSelection
+  const canMarkSelection = !readOnly && !!onMarkSelection, canRedactSelection = selectableText && (!!onRedactSelection || canMarkSelection)
   useEffect(() => {
     if (!canRedactSelection) return
     const update = () => {
@@ -274,7 +286,7 @@ export function PageView({
       const last = rects.at(-1)
       if (!last) { setSelectionEnd(null); return }
       const below = last.bottom - page.top + 6, room = page.height - 52
-      setSelectionEnd({ left: Math.min(page.width - 4, Math.max(180, last.right - page.left)), top: below < room ? below : Math.max(0, last.top - page.top - 50) })
+      setSelectionEnd({ left: Math.min(page.width - 4, Math.max(250, last.right - page.left)), top: below < room ? below : Math.max(0, last.top - page.top - 50) })
     }
     document.addEventListener('selectionchange', update)
     return () => { document.removeEventListener('selectionchange', update); setSelectionEnd(null) }
@@ -300,7 +312,7 @@ export function PageView({
     // Popovers (e.g. a comment's „Fertig“) are portals: their presses reach this handler through React, not through the page.
     if (!event.currentTarget.contains(event.target as Node)) return
     if (!event.isPrimary || event.button !== 0 || gestureRef.current) return
-    const onObject = (event.target as HTMLElement).closest('.textbox, .image-overlay, .shape-overlay, .native-widget, .redaction-overlay, .comment-pin, .selection-redact')
+    const onObject = (event.target as HTMLElement).closest('.textbox, .image-overlay, .shape-overlay, .native-widget, .redaction-overlay, .comment-pin, .selection-actions')
     if (onObject && !(onObject.matches('.comment-pin') && besideSeenPin(event, onObject, tool))) return
     if (tool === 'select') {
       if (!pageSelection.startBand(event) && !picking) onSelect(null)
@@ -395,7 +407,10 @@ export function PageView({
       }))
     } else if (gesture.tool === 'redact') {
       const { mark, more } = drawnRedaction(gesture.points, gesture.free)
-      if(mark){store.dispatch(replaceRedactions(store.state,[...(store.state.redactions??[]),mark,...more]));onSelect(mark.id)}
+      if(mark){store.dispatch(replaceRedactions(store.state,[...(store.state.redactions??[]),mark,...more]));chooseAll([mark,...more])}
+    } else if (gesture.tool === 'marker') {
+      const markers = drawnMarkers(gesture.points, gesture.free, gesture.style)
+      if (markers.length) { store.dispatch(replaceOverlays(store.state.overlays, [...store.state.overlays, ...markers])); chooseAll(markers) }
     } else if (isShapeTool(gesture.tool)) {
       const shape = createShape(gesture.tool, gesture.points, pageId, gesture.style)
       if (shape) { store.dispatch(addOverlay(shape)); onSelect(shape.id) }
@@ -407,7 +422,8 @@ export function PageView({
   }
 
   const redactionPreview = tool === 'redact' && previewPoints.length ? drawnRedaction(previewPoints, preview!.free) : null
-  const shapePreview = isShapeTool(tool) && previewPoints.length > 0 ? createShape(tool, previewPoints, pageId, preview!.style) : null
+  const shapePreviews = !isShapeTool(tool) || !previewPoints.length ? []
+    : tool === 'marker' ? drawnMarkers(previewPoints, preview!.free, preview!.style) : [createShape(tool, previewPoints, pageId, preview!.style)].filter(shape => !!shape)
   const notesInteractive = !readOnly && (tool === 'select' || tool === 'comment')
   /** A tap on a note in the strip opens its pin and brings the pin into view, with room for its note. */
   const openFromStrip = (id: string) => {
@@ -478,10 +494,15 @@ export function PageView({
         }}
         onPointerCancel={event => event.currentTarget.classList.remove('selecting')}
       />}
-      {canRedactSelection && selectionEnd && <button type="button" className="selection-redact" style={{ left: selectionEnd.left, top: selectionEnd.top }}
-        onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()} onClick={onRedactSelection}>
-        <Icon name="redact" size={18} />Auswahl schwärzen
-      </button>}
+      {canRedactSelection && selectionEnd && <div role="group" aria-label="Auswahl" className="selection-actions" style={{ left: selectionEnd.left, top: selectionEnd.top }}
+        onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()}>
+        {canMarkSelection && <button type="button" className="selection-mark" aria-label="Auswahl markieren" onClick={onMarkSelection}>
+          <Icon name="marker" size={18} />Markieren
+        </button>}
+        {onRedactSelection && <button type="button" className="selection-redact" aria-label="Auswahl schwärzen" onClick={onRedactSelection}>
+          <Icon name="redact" size={18} />Schwärzen
+        </button>}
+      </div>}
       {selectableText && pageHasNoText && noTextHint && <p role="status" className="page-no-text">Diese Seite hat keine Textebene. Text lässt sich hier nicht markieren.</p>}
       {renderError?.pdf === pdf && renderError.pageIndex === pageIndex && renderError.zoom === zoom && <p role="alert">{renderError.message}</p>}
       {pageSize && !!searchHits.length && <svg className="search-highlights" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
@@ -542,12 +563,12 @@ export function PageView({
         </g>
       </svg>}
       {pageSize && redactionPreview?.mark && <RedactionPreview {...redactionPreview} mark={redactionPreview.mark} free={preview!.free} zoom={zoom} pageHeight={pageSize.height} />}
-      {pageSize && shapePreview && <svg className="stroke-layer" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true"
+      {pageSize && shapePreviews.length > 0 && <svg className="stroke-layer" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true"
         style={tool === 'marker' ? {mixBlendMode:'multiply'} : undefined}>
-        <g transform={`translate(${shapePreview.x},${pageSize.height-shapePreview.y-shapePreview.height})`}>
+        {shapePreviews.map(shapePreview => <g key={shapePreview.id} transform={`translate(${shapePreview.x},${pageSize.height-shapePreview.y-shapePreview.height})`}>
           <path className="shape-preview" d={shapeToSvgPath(shapePreview)} fill={shapePreview.fill ?? 'none'} stroke={shapePreview.strokeColor ?? 'none'}
             strokeWidth={shapePreview.strokeWidth} strokeLinecap="round" strokeLinejoin="round" opacity={tool === 'marker' ? MARKER_OPACITY : 1} />
-        </g>
+        </g>)}
       </svg>}
     </div>
     {notes?.kind === 'strip' && pageSize && <NoteStrip comments={pageComments} numbers={commentNumbers} height={notes.height} selectedId={selectedId}

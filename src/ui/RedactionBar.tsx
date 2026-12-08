@@ -9,7 +9,7 @@ import { useNarrowPhone } from './device'
 import { MoreAbout } from './MoreAbout'
 import { HelpLink } from './HelpLink'
 import { plainProblem } from '../core/plainProblem'
-interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: string | null; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean
+interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: boolean; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean
   /** The confirmation is open; opening it starts the dry run (RedactionRun). */
   confirming: boolean
   onConfirming: (open: boolean) => void
@@ -66,7 +66,7 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
   const failed = run.phase === 'failed' ? plainProblem(run.message, 'Es wurde nichts geschwärzt.') : null
   // Phones show an icon or a short word; the full words stay the buttons' names. Below 384 px the bin stands beside the sentence,
   // so fill, „Verwerfen“ and „Anwenden …“ share the second row (T28.5); it comes first in the order too, as it is seen.
-  const remove = <button className="redaction-remove" disabled={busy || !marks.some(m => m.id === selected)} onClick={onRemove}><Icon name="trash" size={18} className="redaction-short" /><span className="redaction-long">Bereich entfernen</span></button>
+  const remove = <button className="redaction-remove" disabled={busy || !selected} onClick={onRemove}><Icon name="trash" size={18} className="redaction-short" /><span className="redaction-long">Bereich entfernen</span></button>
   const described = ['redaction-core', ready && plan.length && 'redaction-plan', ready && impact.length && 'redaction-impact', run.phase === 'failed' && 'redaction-failed', cut && 'redaction-cut'].filter(Boolean).join(' ')
   return <section className="redaction-bar" aria-label="Schwärzung vormerken und anwenden">
     <div className="redaction-state">

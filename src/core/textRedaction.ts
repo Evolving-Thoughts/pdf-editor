@@ -21,7 +21,7 @@ export interface SelectedPart {
   to: number
 }
 
-interface Box { left: number; top: number; right: number; bottom: number }
+export interface Box { left: number; top: number; right: number; bottom: number }
 
 /** Extra margin around the text quad, as a share of the line's height: glyph widths are estimates, accents reach above. */
 const ALONG = 0.15, ACROSS = 0.12, MIN_PAD = 0.5, MIN_SIZE = 2
@@ -86,11 +86,14 @@ function onPage(box: Box, size: RedactionTarget['size']): Box | null {
 const covers = (outer: Redaction, inner: Omit<Redaction, 'id' | 'fill'>) => outer.pageId === inner.pageId &&
   outer.x <= inner.x + 0.5 && outer.y <= inner.y + 0.5 && outer.x + outer.width >= inner.x + inner.width - 0.5 && outer.y + outer.height >= inner.y + inner.height - 0.5
 
+/** The text of the polygons as one padded box per line, in the polygons' coordinates. */
+export const lineBoxes = (polygons: readonly SearchPoint[][]): Box[] => joinLines(polygons.map(paddedBox).filter((box): box is Box => !!box))
+
 /** New pending areas for the text, in page points with the origin at the bottom; areas already covered are left out. */
 export function redactionMarks(existing: readonly Redaction[], targets: readonly RedactionTarget[], fill: Redaction['fill']): Redaction[] {
   const known = [...existing], added: Redaction[] = []
   for (const target of targets) {
-    const boxes = joinLines(target.polygons.map(paddedBox).filter((box): box is Box => !!box))
+    const boxes = lineBoxes(target.polygons)
     for (const raw of boxes) {
       const placed = onPage(raw, target.size)
       if (!placed) continue
