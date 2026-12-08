@@ -59,6 +59,19 @@ Alles landet auf `claude/t21-redesign-620588`, also in PR #27. Grenzen und Prüf
 - DESIGN.md nachgezogen.
 - PR #27: Beschreibung und offene Punkte ergänzen.
 
+- Umgesetzt (T28.7): Voller `npm run qa:ci` lokal grün (69 PASS, 0 FAIL, 3 NOT_RUN). DESIGN.md wurde in den Tickets T28.1–T28.6 jeweils mitgezogen. Zwei Smokes waren wegen neuer Absicht anzupassen: `large-document` (nach dem zweiten Esc hält der Fokus seine Seite geladen) und `keyboard-place` (der Sperr-Hinweis trägt dieselbe Klasse wie der Werkzeug-Hinweis). Der Copilot-Hinweis zu `pageBackground` ist behoben, die übrigen drei Hinweise sind auf GitHub begründet beantwortet (sie gelten unter React 19 nicht).
+
+## Offene Punkte
+
+- Auf einem echten Gerät: Abbruch der „Text ändern“-Fahrt beim Wischen auf dem iPhone; Touch der Mehrfachauswahl in WebKit.
+- T28.1: Als Formularlinie gelten nur `___` und `....` im Seitentext, keine gezeichneten Linien. Symbol und Stempel landen per Enter weiter in der Mitte. Entf/Backspace prüfen den Fokus nicht. Esc in echten PDF-Formularfeldern macht nur `blur()`. Am Handy behält das Folien-Blatt den Fokus nach einem Panel-Eintrag.
+- T28.2: Nach der Fahrt gibt „Beenden“ die Seite unter dem Kopf zurück, nicht die Lage vor dem Öffnen.
+- T28.3: Eine mit dem Stift gezeichnete Unterschrift heißt „Zeichnung“; Unterschrift ist nur, was über den Dialog entsteht.
+- T28.4: Der Sperr-Hinweis nennt die Ergänzung nicht beim Namen. Kommentar-Pins sperren weiter. „Einmal pro Dokument“ gilt pro Öffnen.
+- T28.5: Bei 320 px wird „12 Bereiche vorgemerkt“ samt Satz wieder gekürzt; Warnung und Hinweise beim Schwärzen bleiben lang.
+- T28.6: Ein Tipp genau auf das 12-px-Häkchen öffnet das Datei-Menü nicht mehr. „Felder hervorheben“ im Datei-Menü ist bei abgehobener Folie nicht gesperrt. Am Dokumentende wird die Liste von „Mehr für die Auswahl“ kürzer statt die Seite zu rücken. „Ausrichten und verteilen“ verdeckt am Desktop das erste Objekt.
+- P3 aus der Critique nach T27 unverändert offen (Pin-Nummern, Dateiname bei 1280, Hilfe-Hierarchie, Öffnen-Fehler, Fertig-Siegel, schwache Grenzen).
+
 ## Reihenfolge
 
 T28.1 → T28.3 → T28.2 → T28.4 → T28.5 → T28.6 nacheinander (gemeinsame Dateien), zuletzt T28.7.
