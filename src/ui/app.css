@@ -2328,6 +2328,21 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .start-note details[open] summary .icon { transform: rotate(180deg); }
 .start-note details p { margin: 2px 0 0; max-width: 48ch; }
 
+/* Wide screens (T30.1): the drop area and the drafts come to the content instead of a narrow strip at the right edge;
+   both columns stand centred as one group and the open column becomes a card. */
+@media (min-width: 1440px) {
+  .start { grid-template-columns: minmax(0, 720px) minmax(520px, 600px); grid-template-rows: auto auto; justify-content: center; align-content: center; column-gap: clamp(56px, 5vw, 120px); padding: 56px 48px; }
+  .start-title { align-self: end; padding: 0; }
+  .start-explain { padding: 16px 0 0; }
+  .start-open { align-self: center; padding: 40px; border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); }
+  .drop { height: 340px; gap: var(--space-4); }
+  .start-open[data-empty] > .drop { min-height: 380px; }
+}
+@media (min-width: 2200px) {
+  .start { grid-template-columns: minmax(0, 800px) minmax(600px, 720px); }
+  .start-title { font-size: 52px; }
+  .drop { height: 440px; }
+}
 @media (max-width: 1180px) {
   .start { grid-template-columns: minmax(0, 1fr) 400px; }
   .start-title { padding: 64px 40px 0 48px; font-size: 40px; }
