@@ -1,37 +1,11 @@
 // What applying the pending redactions does to the edits on the affected pages, said before it happens.
 // Framework-free (ADR-004).
-import { COMMENT_PIN_SIZE, commentLabel, documentComments } from './comments'
-import { foilItems, type Box, type FoilItem, type FoilKind } from './foil'
-import type { Bounds } from './images/geometry'
+import { commentLabel, documentComments, touchedAreas } from './comments'
+import { foilItems, type FoilItem, type FoilKind } from './foil'
 import { isComment, type CommentOverlay, type EditorState } from './model'
 import { knownCut, pageSize, type DocumentPage } from './pages'
-import type { Redaction } from './redactions'
 import type { AppliedCheck } from './pdf/redactionPipeline'
 import { FALLBACK_SENTENCES, type FallbackReason, type PagePlan } from './redaction/removePlan'
-
-/** The note beside a pin, as the page shows it at 100 %: its widest first line and its height, in page points. */
-const NOTE_GAP = 4, NOTE_MAX_WIDTH = 200, NOTE_HEIGHT = 24
-
-/** Near the right edge the note hangs to the left of its pin. */
-export const commentNoteSide = (x: number, pageWidth: number): 'left' | 'right' => x > pageWidth * .6 ? 'left' : 'right'
-
-const pinBox = (comment: CommentOverlay): Box => ({ x: comment.x, y: comment.y - COMMENT_PIN_SIZE, width: COMMENT_PIN_SIZE, height: COMMENT_PIN_SIZE })
-const noteBox = (comment: CommentOverlay, page: Bounds): Box | null => {
-  if (!comment.note.trim()) return null
-  const x = commentNoteSide(comment.x, page.width) === 'left' ? comment.x - NOTE_GAP - NOTE_MAX_WIDTH : comment.x + COMMENT_PIN_SIZE + NOTE_GAP
-  return { x, y: comment.y - NOTE_HEIGHT, width: NOTE_MAX_WIDTH, height: NOTE_HEIGHT }
-}
-const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-
-const touchedAreas = (comment: CommentOverlay, marks: readonly Redaction[], page: Bounds) => {
-  const boxes = [pinBox(comment), noteBox(comment, page)].filter((box): box is Box => !!box)
-  return marks.filter(mark => mark.pageId === comment.pageId && boxes.some(box => overlaps(box, mark)))
-}
-
-/** Whether the comment's pin or its note reaches into an area on its page: then it would tell what was blacked out. */
-export function commentInRedaction(comment: CommentOverlay, marks: readonly Redaction[], page: Bounds): boolean {
-  return touchedAreas(comment, marks, page).length > 0
-}
 
 export interface RedactionImpact {
   /** The pages with an area. */

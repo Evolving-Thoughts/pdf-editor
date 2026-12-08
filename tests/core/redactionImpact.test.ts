@@ -2,7 +2,8 @@ import { expect, test } from 'vitest'
 import type { CommentOverlay, EditorState, ShapeOverlay, Textbox } from '../../src/core/model'
 import type { DocumentPage } from '../../src/core/pages'
 import type { Redaction } from '../../src/core/redactions'
-import { commentInRedaction, commentNoteSide, redactedPagesSummary, redactionImpact, redactionImpactLines, redactionPlanLines, appliedCheckLines, redactedPageItems } from '../../src/core/redactionImpact'
+import { commentInRedaction, commentNoteSide } from '../../src/core/comments'
+import { redactedPagesSummary, redactionImpact, redactionImpactLines, redactionPlanLines, appliedCheckLines, redactedPageItems } from '../../src/core/redactionImpact'
 import type { PagePlan } from '../../src/core/redaction/removePlan'
 
 const sheet = (id: string, extra: Partial<DocumentPage> = {}): DocumentPage =>

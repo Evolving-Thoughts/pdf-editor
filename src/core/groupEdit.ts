@@ -216,28 +216,16 @@ export function restyleGroup(overlays: readonly Overlay[], ids: readonly string[
   return editOverlays('Restyle group', moved, after.filter((_, index) => changed(before[index], after[index])))
 }
 
-const replaceMarks = (label: string, before: Redaction[] | undefined, after: Redaction[]): Command => {
-  const from = structuredClone(before), to = structuredClone(after)
-  return { label, apply: s => { s.redactions = structuredClone(to) }, revert: s => { s.redactions = structuredClone(from) } }
-}
-
 /** Pending areas move together and stop together at the page edge. */
-export function redactionGroupStep(state: EditorState, ids: readonly string[], step: Step, page: Bounds): Step {
-  const wanted = new Set(ids)
-  return commonStep((state.redactions ?? []).filter(mark => wanted.has(mark.id)).map(mark => {
+export function groupStepOf(marks: readonly Redaction[], step: Step, page: Bounds): Step {
+  return commonStep(marks.map(mark => {
     const moved = moveRedaction(mark, step.dx, step.dy, page)
     return { before: { dx: mark.x, dy: mark.y }, after: { dx: moved.x, dy: moved.y } }
   }), step)
 }
 
-export function moveRedactionGroup(state: EditorState, ids: readonly string[], step: Step, page: Bounds): Command | null {
-  const marks = state.redactions ?? [], wanted = new Set(ids)
-  const common = redactionGroupStep(state, ids, step, page)
-  if (common.dx === 0 && common.dy === 0) return null
-  return replaceMarks('Move pending redactions', marks, marks.map(mark => wanted.has(mark.id) ? moveRedaction(mark, common.dx, common.dy, page) : mark))
-}
-
-export function removeRedactionGroup(state: EditorState, ids: readonly string[]): Command {
-  const gone = new Set(ids), marks = state.redactions ?? []
-  return replaceMarks('Remove pending redactions', marks, marks.filter(mark => !gone.has(mark.id)))
+/** The step the chosen areas of the state can take together. */
+export function redactionGroupStep(state: EditorState, ids: readonly string[], step: Step, page: Bounds): Step {
+  const wanted = new Set(ids)
+  return groupStepOf((state.redactions ?? []).filter(mark => wanted.has(mark.id)), step, page)
 }

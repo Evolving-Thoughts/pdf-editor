@@ -30,4 +30,15 @@ export default defineConfig([
       }],
     },
   },
+  {
+    // T29.2: the UI changes pending redactions only by intents of PendingRedactions, each one named step.
+    files: ['src/ui/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: [{
+        name: '../core/redactions',
+        importNames: ['replaceRedactions'],
+        message: 'Vorgemerkte Schwärzungen über PendingRedactions ändern (markText, add, remove, recolor, clear, cover, reshape, moveGroup).',
+      }] }],
+    },
+  },
 ])

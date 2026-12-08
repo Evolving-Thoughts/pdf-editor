@@ -1,6 +1,6 @@
 import type { Command } from './commands'
 import { cloneOverlay, createId, isComment, type EditorState, type Overlay, type StrokePoint } from './model'
-import { commentInRedaction } from './redactionImpact'
+import { commentInRedaction } from './comments'
 import { knownCut, pageSize, type DocumentPage, type PageSource } from './pages'
 export interface Redaction { id: string; pageId: string; x: number; y: number; width: number; height: number; fill: 'black' | 'white' }
 export function createRedaction(pageId: string, start: StrokePoint, end: StrokePoint, size: { width: number; height: number }, fill: Redaction['fill']): Redaction | null {
@@ -10,9 +10,10 @@ export function createRedaction(pageId: string, start: StrokePoint, end: StrokeP
   if (![x, y, width, height].every(Number.isFinite) || width < 2 || height < 2) return null
   return { id: createId(), pageId, x, y, width, height, fill }
 }
-export function replaceRedactions(state: EditorState, next: Redaction[]): Command {
-  const before = structuredClone(state.redactions), after = structuredClone(next)
-  return { label: 'Edit pending redactions', apply: s => { s.redactions = structuredClone(after) }, revert: s => { s.redactions = structuredClone(before) } }
+/** Replaces the pending areas as one step; the UI goes through PendingRedactions, which names each intent. */
+export function replaceRedactions(state: EditorState, next: readonly Redaction[], label = 'Edit pending redactions'): Command {
+  const before = structuredClone(state.redactions), after = structuredClone(next) as Redaction[]
+  return { label, apply: s => { s.redactions = structuredClone(after) }, revert: s => { s.redactions = structuredClone(before) } }
 }
 export function moveRedaction(mark: Redaction, dx: number, dy: number, size: { width: number; height: number }): Redaction {
   return { ...mark, x: Math.max(0, Math.min(size.width - mark.width, mark.x + dx)), y: Math.max(0, Math.min(size.height - mark.height, mark.y + dy)) }

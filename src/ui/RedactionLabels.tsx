@@ -3,7 +3,7 @@ import type { Bounds } from '../core/images/geometry'
 import { placeChips, type Band, type Chip, type PageMargin, type Rect } from '../core/pageMargin'
 import type { Redaction } from '../core/redactions'
 import type { GlyphBox } from '../core/textCover'
-import type { AreaText } from './usePageText'
+import type { AreaText } from '../core/pendingRedactions'
 import { textWidth } from './labelSize'
 import { CUT_WARNING } from '../core/redactionImpact'
 

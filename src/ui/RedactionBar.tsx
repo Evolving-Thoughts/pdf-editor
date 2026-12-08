@@ -16,9 +16,9 @@ interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Re
   /** The dry run: „Jetzt endgültig schwärzen“ only works once it is `ready`. */
   run: RedactionRun
   /** The dry run's result, one sentence for the precise pages and one per fallback reason (redactionPlanLines). */
-  plan?: string[]
+  plan?: readonly string[]
   /** What happens to the edits on the affected pages, one whole sentence each (redactionImpactLines). */
-  impact?: string[]
+  impact?: readonly string[]
   /** How many areas cut text; „Zeile/Wort ganz abdecken“ grows them over their lines and words as one command. */
   cut?: number
   /** `word` when every cut area only ends inside a word or number group; `line` when one cuts glyphs in height. */

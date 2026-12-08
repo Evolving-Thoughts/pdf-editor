@@ -3,7 +3,7 @@ import { EditorStore } from '../../src/core/editorStore'
 import type { CommentOverlay, ImageOverlay, Overlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { Redaction } from '../../src/core/redactions'
 import {
-  alignDeltas, distributeDeltas, duplicateGroup, groupStyle, moveGroup, moveRedactionGroup, removeGroup, removeRedactionGroup,
+  alignDeltas, distributeDeltas, duplicateGroup, groupStyle, moveGroup, removeGroup,
   restyleGroup, shiftGroup, unitDeltas,
 } from '../../src/core/groupEdit'
 
@@ -125,19 +125,6 @@ describe('shared formatting', () => {
     store.undo(); store.undo()
     expect(store.state.overlays.map(o => (o as Textbox).fontSize)).toEqual([12, 20, undefined])
     expect(restyleGroup(store.state.overlays, ['a'], { fontSize: 12 })).toBeNull()
-  })
-})
-
-describe('pending redaction areas', () => {
-  const mark = (id: string, x: number): Redaction => ({ id, pageId: 'p', x, y: 10, width: 20, height: 10, fill: 'black' })
-  test('move together, stop together at the edge, and go together, each in one step', () => {
-    const store = storeWith([], [mark('r1', 10), mark('r2', 150), mark('r3', 60)])
-    store.dispatch(moveRedactionGroup(store.state, ['r1', 'r2'], { dx: 50, dy: 0 }, page)!)
-    expect(store.state.redactions!.map(m => m.x)).toEqual([40, 180, 60])
-    store.dispatch(removeRedactionGroup(store.state, ['r1', 'r3']))
-    expect(store.state.redactions!.map(m => m.id)).toEqual(['r2'])
-    store.undo(); store.undo()
-    expect(store.state.redactions!.map(m => m.x)).toEqual([10, 150, 60])
   })
 })
 

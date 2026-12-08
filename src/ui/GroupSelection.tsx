@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { EditorStore } from '../core/editorStore'
+import { usePendingRedactions } from './pendingRedactionsContext'
 import { clearOfList } from '../core/barPosition'
 import type { Bounds } from '../core/images/geometry'
 import {
-  alignDeltas, distributeDeltas, duplicateGroup, groupStyle, removeGroup, removeRedactionGroup, restyleGroup, shiftGroup, unitDeltas,
+  alignDeltas, distributeDeltas, duplicateGroup, groupStyle, removeGroup, restyleGroup, shiftGroup, unitDeltas,
   type AlignEdge, type Delta, type GroupStyleChange, type SpreadAxis,
 } from '../core/groupEdit'
 import type { OverlayFont } from '../core/model'
@@ -108,6 +109,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
   const [popover, setPopover] = useState(false)
   const phone = usePhoneLayout()
   const layer = selectionLayer(store, selection)
+  const pending = usePendingRedactions()
   const ids = selectedIds(selection)
   const key = ids.join(' ')
   const onThisPage = picking || selectableItems(store.state.overlays, store.state.redactions).some(item => item.id === ids[0] && item.pageId === pageId)
@@ -151,7 +153,8 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
   const overlays = store.state.overlays.filter(overlay => ids.includes(overlay.id))
   const style = layer === 'overlay' ? groupStyle(overlays) : { kind: 'none' as const }
   const removeAll = () => {
-    store.dispatch(layer === 'redaction' ? removeRedactionGroup(store.state, ids) : removeGroup(store.state.overlays, ids))
+    if (layer === 'redaction') pending.remove(ids)
+    else store.dispatch(removeGroup(store.state.overlays, ids))
     onSelection(selectIds([]))
   }
   const duplicate = () => {

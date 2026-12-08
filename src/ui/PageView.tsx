@@ -1,6 +1,7 @@
 import type { SearchHit } from '../core/search'
 import { RedactionView } from './RedactionView'
-import { createRedaction,replaceRedactions,type Redaction } from '../core/redactions'
+import { createRedaction,type Redaction } from '../core/redactions'
+import { usePendingRedactions } from './pendingRedactionsContext'
 import type { NativeWidget } from '../core/forms'
 import { NativeFormLayer } from './NativeFormLayer'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
@@ -37,7 +38,7 @@ import { isSelected, NO_SELECTION, selectIds, NOT_PICKING, selectedIds, selectio
 import { placeSignature, type Signature } from '../core/signature'
 import { snapMarks, wordBoxes, type GlyphBox } from '../core/textCover'
 import { bandMarkers, markerBands } from '../core/textHighlight'
-import type { AreaText } from './usePageText'
+import type { AreaText } from '../core/pendingRedactions'
 import type { LoadPageText } from '../core/textCache'
 
 const noPicking = () => {}
@@ -161,6 +162,7 @@ export function PageView({
   const ghostPoint = ghostAt ?? restingGhost
   const ghost = tool === 'signature' && readySignature && ghostPoint && pageSize ? placeSignature(readySignature, pageId, ghostPoint, pageSize, 'ghost') : null
   const drawing = tool === 'redact' || tool === 'pen' || tool === 'eraser' || isShapeTool(tool)
+  const pending = usePendingRedactions()
   const [snapText, setSnapText] = useState<SnapText | null>(null)
   const glyphs = snapText?.pdf === pdf && snapText.pageIndex === pageIndex ? snapText.glyphs : null
   // A selected textbox keeps its handles off the text around it (T25.4).
@@ -408,7 +410,7 @@ export function PageView({
       }))
     } else if (gesture.tool === 'redact') {
       const { mark, more } = drawnRedaction(gesture.points, gesture.free)
-      if(mark){store.dispatch(replaceRedactions(store.state,[...(store.state.redactions??[]),mark,...more]));chooseAll([mark,...more])}
+      if(mark){pending.add([mark,...more]);chooseAll([mark,...more])}
     } else if (gesture.tool === 'marker') {
       const markers = drawnMarkers(gesture.points, gesture.free, gesture.style)
       if (markers.length) { store.dispatch(replaceOverlays(store.state.overlays, [...store.state.overlays, ...markers])); chooseAll(markers) }

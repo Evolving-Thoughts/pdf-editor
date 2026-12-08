@@ -7,7 +7,7 @@ import { besideComment, clearOfPins, type PinSpot, type SeenPin } from '../core/
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import type { CommentOverlay } from '../core/model'
-import { commentNoteSide } from '../core/redactionImpact'
+import { commentNoteSide } from '../core/comments'
 import type { GestureStep } from '../core/overlayGesture'
 import { FloatingBar } from './FloatingBar'
 import { nextInTabOrder } from './focusOrder'

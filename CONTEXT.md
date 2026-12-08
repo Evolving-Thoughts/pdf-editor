@@ -103,6 +103,9 @@ Das Anwenden auf einer Kopie, um vorher zu zeigen, was entfernt wird und welche 
 **Schwärzung anwenden**:
 Der Schritt, der die Inhalte unter allen vorgemerkten Schwärzungen wirklich entfernt.
 
+**Reparatur**:
+Aus dem Export heraus: das gerade angewendete Schwärzen zurücknehmen und die angeschnittenen Bereiche abdecken, damit es erneut angewendet werden kann.
+
 **Gegenprüfung**:
 Die unabhängige Prüfung der fertigen Datei, ob unter den Bereichen nichts übrig ist. Sie entscheidet, ob angewendet wird.
 

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type R
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import { isComment } from '../core/model'
-import { groupStep, moveGroup, moveRedactionGroup, redactionGroupStep, type Step } from '../core/groupEdit'
+import { groupStep, moveGroup, redactionGroupStep, type Step } from '../core/groupEdit'
+import { usePendingRedactions } from './pendingRedactionsContext'
 import {
   bandHits, drawingIds, isSelected, selectableItems, selectedIds, selectIds, showsGroup, toggleItems, withDrawings, type Picking, type Selection,
   type SelectionLayer,
@@ -88,6 +89,7 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
   const toggle = (current: Selection, id: string) => toggleItems(current, unit(id), lookup)
   // The long press ends after the render it started in: it reads the selection of its moment.
   const latest = useRef(selection)
+  const pending = usePendingRedactions()
   useEffect(() => { latest.current = selection })
   const hold = useRef<Hold | null>(null)
   /** A Shift-click added or took away its object: the click that follows is not the object's own (a pin would open alone). */
@@ -204,8 +206,8 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
         return
       }
       if (!current.ids.length) return
-      const command = current.layer === 'redaction' ? moveRedactionGroup(store.state, current.ids, current.step, pageSize)
-        : moveGroup(store.state.overlays, current.ids, current.step, pageSize)
+      if (current.layer === 'redaction') { pending.moveGroup(current.ids, current.step, pageSize); return }
+      const command = moveGroup(store.state.overlays, current.ids, current.step, pageSize)
       if (command) store.dispatch(command)
       return
     }
