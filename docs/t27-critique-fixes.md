@@ -89,3 +89,17 @@ Wie T26: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 ## Reihenfolge
 
 T27.1 → T27.2 (beide Kommentare), dann T27.3, T27.4, T27.5, T27.6, T27.7 nacheinander (gemeinsame Dateien `App.tsx`, `app.css`), zuletzt T27.8.
+
+### T27.9 Critique nach T27
+- Critique: `.impeccable/critique/2026-12-08T07-05-46Z__src-ui-app-tsx.md` (A und B als zwei getrennte Sub-Agenten, Synthese mit eigener Prüfung jedes P1/P2 am Screenshot). Grundlage sind 276 Screenshots (1440, 1280, 768, 390 und 320, hell und dunkel; die zehn Kernabläufe und die Stellen aus T27), Skript `qa-artifacts/t27/t27-9/shots.mjs`, nicht im Repo.
+- Ergebnis 28/40 (Good). Alle sechs P1/P2-Funde der Vorrunde sind erledigt: Kommentare verschmelzen nicht, Pins liegen frei (0 überdeckte Wörter), „Text ändern“ hält auf allen Breiten (0 px, höchstens 1 px), ein Wortschatz je Gerät, Feldkanten mindestens 3,34:1, „gesperrt“ nur in „Text ändern“.
+- Konsistenz steigt von 2 auf 3. Effizienz fällt von 3 auf 2, weil Prüfer A erstmals Objekte auf der Seite per Tastatur geprüft hat. Das ist kein Rückschritt durch T27.
+- Score-Trend: 27 → 30 → 29 → 28 → 29 → 29 → 28.
+- Neue offene Punkte:
+  - [P1] Esc im Textfeld legt den Fokus auf `<body>` (`TextboxView.tsx:474`). Danach verschieben die Pfeiltasten das noch gewählte Objekt unsichtbar. Wer im Folien-Panel ein Objekt wählt, behält den Fokus im Panel. Ein per Enter gesetztes Textfeld landet in der Seitenmitte.
+  - [P2] „Text ändern“ mitten im Dokument zeigt 250–300 px graue Fläche über der Seite (`--steady-lead`). Am Handy fehlt im Kopf die Anleitung, und beim ersten Tipp springt der Zoom von 62 auf 72 %.
+  - [P2] Eine freie Stiftlinie heißt im Panel „Unterschrift oder Zeichnung“ und zählt im Filter als „Unterschrift“ (`foil.ts:145`).
+  - [P2] Sperren für „Text ändern“ greifen still und zu weit: Eine Unterschrift auf einem Absatz sperrt zwei. Das Schloss an Thumbnail und Handy-Tab ist am Touchgerät nicht erklärt.
+  - [P2] Bei 320 px ist die Ausfüllen-Leiste 326 px breit, „Textfeld löschen“ ist angeschnitten. Der Hinweis der Schwärzen-Leiste ist gekappt, und die Seite bekommt dort nur 51 % der Höhe.
+  - [P2] Der Speicherstatus am Handy sagt vor der ersten Änderung „Speichern an“, bei 320 fehlt danach „Gespeichert“. Am Handy mit Formularfeldern stehen unten drei Leisten. „Mehr für die Auswahl“ verdeckt die gewählten Objekte.
+  - P3: Pin-Nummern 10–11 px; Kommentarnummern ordnen sich um; „Maus“ im Unterschrift-Dialog am Handy; Fokus-Tooltip bleibt stehen; Drehgriff über der Überschrift; schwache Grenzen (gewähltes Textfeld 1,94:1, Rahmen „Text ändern“ 2,42:1, gefüllte Knöpfe dunkel 2,2–2,5:1); Dateiname bei 1280; Hilfe-Hierarchie; Fehler beim Öffnen ohne nächsten Schritt; Fertig-Siegel; Doku-Lücken `.foil-filter` und Pin-Ecke.
