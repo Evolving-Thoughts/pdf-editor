@@ -1284,6 +1284,26 @@
 .minibar[data-docked] > select { flex: 1 1 auto; min-width: 72px; max-width: 168px; text-overflow: ellipsis; }
 .minibar[data-docked] .font-size-popover { top: auto; bottom: calc(100% + 6px); }
 .minibar[data-docked] > button[aria-label="Textfeld löschen"] { margin-left: auto; }
+/* T28.5: below 384 px Kursiv, Unterstrichen and „Drehung zurücksetzen“ wait in „Mehr“ (TextMore); its list opens above the row,
+   across the width, every choice with its word. */
+.text-more { position: relative; display: inline-flex; }
+.minibar[data-docked] .text-more { position: static; }
+.minibar .text-more > button[aria-expanded="true"] { background: var(--wash); border-color: var(--edge); }
+.text-more-list {
+  position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); z-index: 2;
+  display: flex; flex-direction: column; gap: 2px; padding: 4px; box-sizing: border-box;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop);
+}
+.minibar .text-more-list button {
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; padding: 0 10px; text-align: left;
+  border: 0; background: transparent; color: var(--ink); white-space: nowrap;
+}
+.minibar .text-more-list button.style-toggle { min-width: 0; padding: 0 10px; }
+.minibar .text-more-list button > :is(b, i, u):first-child { display: inline-block; width: 22px; text-align: center; }
+.minibar .text-more-list button:hover:not(:disabled) { background: var(--wash); }
+.minibar .text-more-list button:disabled { color: var(--mut); }
+.minibar .text-more-list .style-toggle[aria-pressed='true'] { background: var(--accent-bg); }
+.text-more-word { font-weight: 400; font-style: normal; text-decoration: none; }
 @keyframes text-sheet-in { from { translate: 0 12px; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .minibar[data-docked] { animation-name: foil-panel-in; } }
 body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { visibility: hidden; }
@@ -1749,6 +1769,14 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
   .redaction-bar .redaction-state small { font-size: var(--text-xs); }
   .redaction-bar button { flex: 1 1 auto; padding-inline: 10px; }
   .redaction-bar .redaction-remove { flex: none; }
+}
+/* T28.5: at 320 the second row held only three of four controls, a third row took the page's height (51 %). Below 384 px the bin
+   stands beside the sentence (first in the DOM there too), the swatch gives way, and fill, „Verwerfen“, „Anwenden …“ share one row. */
+@media (max-width: 383px) {
+  .redaction-bar { gap: 6px; padding: 6px 8px; }
+  .redaction-state { flex: 1 1 calc(100% - 56px); min-width: 0; }
+  .redaction-state .redaction-swatch { display: none; }
+  .redaction-bar button { padding-inline: 8px; }
 }
 
 /* T26.8: the search docks under the pages, like a browser's find bar – the pages end above it (`--search-h`, SearchWindow),

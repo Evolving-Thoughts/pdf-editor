@@ -20,7 +20,13 @@ const follow = (queries: string[]) => (change: () => void) => {
 const followPhone = follow([`(max-width: ${PHONE_WIDTH}px)`])
 const followKeys = follow([`(max-width: ${PHONE_WIDTH}px)`, FINE_POINTER])
 
+/** The narrowest phones (320–383 px, T28.5): bars move what is rare into „Mehr“ so that their row fits, as app.css does below 384. */
+const NARROW_QUERY = '(max-width: 383px)'
+const isNarrowPhone = () => window.matchMedia(NARROW_QUERY).matches
+const followNarrow = follow([NARROW_QUERY])
+
 export const usePhoneLayout = () => useSyncExternalStore(followPhone, isPhoneLayout)
+export const useNarrowPhone = () => useSyncExternalStore(followNarrow, isNarrowPhone)
 export const useKeysAtHand = () => useSyncExternalStore(followKeys, keysAtHand)
 
 /** The name a task carries on this device (T27.4), from the one source in `tools.ts`. */

@@ -29,7 +29,7 @@ try{
  await chooseTool(p, 'Schwärzen');await drag(0,30,160,390,310);await p.locator('.redaction-overlay.selected').waitFor();assert.equal(await btn('Exportieren').isDisabled(),true)
  // T21.3: locked, not silently disabled. Pressing it explains why, by mouse and keyboard, and opens nothing.
  const exportButton=btn('Exportieren');assert.equal(await exportButton.getAttribute('aria-disabled'),'true');assert.equal(await exportButton.getAttribute('disabled'),null)
- assert.match(await p.locator('.redaction-bar').textContent(),/Zum Exportieren zuerst anwenden oder verwerfen\./)
+ assert.match(await p.locator('.redaction-bar').textContent(),/Vor dem Export anwenden oder verwerfen\./)
  await exportButton.click({force:true});await p.locator('.lock-hint[data-visible]').filter({hasText:'Zum Exportieren zuerst die Schwärzung anwenden oder verwerfen.'}).waitFor();assert.equal(await p.getByRole('dialog').count(),0)
  // T22.2: the hint never covers the buttons that solve the lock, and any tap elsewhere closes it (touch keeps no focus to lose).
  {const hint=await p.locator('.lock-hint[data-visible]').boundingBox();for(const name of ['Vormerkungen verwerfen','Schwärzung anwenden …']){const b=await btn(name).boundingBox();assert.ok(hint.x>=b.x+b.width||b.x>=hint.x+hint.width||hint.y>=b.y+b.height||b.y>=hint.y+hint.height,`The lock hint leaves „${name}“ free`)}

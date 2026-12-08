@@ -2,7 +2,7 @@ import { CHOSEN } from './usePageSelection'
 import { keepFocusOnPage } from './objectFocus'
 import './fonts.css'
 import { fontSupportsItalic } from '../core/fonts'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { nudgeOverlay, updateOverlay, removeOverlay } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
@@ -13,6 +13,7 @@ import type { GlyphBox } from '../core/textCover'
 import { handlePlaces, type HandleSide } from '../core/touchTargets'
 import { pageInk } from './pageInk'
 import { FloatingBar } from './FloatingBar'
+import { useNarrowPhone } from './device'
 import { Icon } from './Icon'
 import { RotationIcon } from './ImageView'
 import { useOverlayGesture } from './useOverlayGesture'
@@ -158,6 +159,69 @@ function FontSizePicker({ value, onCommit, typing, resume }: FontSizePickerProps
   )
 }
 
+const CHOICE = 'button:not(:disabled)'
+/**
+ * „Mehr“ of the text bar on the narrowest phones (T28.5): Kursiv, Unterstrichen and „Drehung zurücksetzen“ wait here, so the row
+ * fits 320 px. A tap leaves the caret in the field (the bar keeps the focus); opened from the keyboard, the list takes it.
+ */
+function TextMore({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const byKey = useRef(false)
+  const wrap = useRef<HTMLSpanElement>(null), trigger = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    if (byKey.current) list.current?.querySelector<HTMLElement>(CHOICE)?.focus()
+    const outside = (event: PointerEvent) => { if (!wrap.current?.contains(event.target as Node)) setOpen(false) }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    window.addEventListener('pointerdown', outside)
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('pointerdown', outside)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [open])
+  // „Drehung zurücksetzen“ leaves the list once used: the focus stays in the list instead of falling to the page.
+  useEffect(() => {
+    if (open && byKey.current && document.activeElement === document.body) list.current?.querySelector<HTMLElement>(CHOICE)?.focus()
+  })
+  return (
+    <span className="text-more" ref={wrap}>
+      <button
+        ref={trigger}
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-label="Mehr für das Textfeld"
+        data-tip="Kursiv, unterstrichen und mehr"
+        onClick={(event) => { byKey.current = event.detail === 0; setOpen(!open) }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' && !open) { event.preventDefault(); byKey.current = true; setOpen(true) }
+        }}
+      ><Icon name="more" size={18} /></button>
+      {open && (
+        <div
+          ref={list}
+          role="group"
+          aria-label="Mehr für das Textfeld"
+          className="text-more-list"
+          onBlur={(event) => {
+            const next = event.relatedTarget
+            if (next instanceof Node && !wrap.current?.contains(next)) setOpen(false)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus(); return }
+            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+            const items = [...list.current?.querySelectorAll<HTMLElement>(CHOICE) ?? []]
+            const index = items.indexOf(document.activeElement as HTMLElement)
+            event.preventDefault()
+            items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+          }}
+        >{children}</div>
+      )}
+    </span>
+  )
+}
+
 interface TextboxViewProps {
   box: Textbox
   zoom: number
@@ -228,6 +292,44 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
 
   const displayText = focused ? draft : box.text
   const isSymbol = box.font === 'zapfdingbats'
+  const narrow = useNarrowPhone()
+  // In „Mehr“ (narrow phones) the choices carry their word beside the sign.
+  const word = (text: string) => narrow && <span className="text-more-word">{text}</span>
+  const italic = (
+    <button
+      type="button"
+      className="style-toggle"
+      aria-label="Kursiv"
+      aria-pressed={box.italic && fontSupportsItalic(box.font)}
+      disabled={!fontSupportsItalic(box.font)}
+      data-tip={fontSupportsItalic(box.font) ? 'Kursiv' : 'Caveat bietet keinen kursiven Schnitt'}
+      onClick={() => changeStyle({ italic: box.italic }, { italic: !box.italic })}
+    >
+      <i>I</i>{word('Kursiv')}
+    </button>
+  )
+  const underline = (
+    <button
+      type="button"
+      className="style-toggle"
+      aria-label="Unterstrichen"
+      aria-pressed={box.underline}
+      data-tip="Unterstrichen"
+      onClick={() => changeStyle({ underline: box.underline }, { underline: !box.underline })}
+    >
+      <u>U</u>{word('Unterstrichen')}
+    </button>
+  )
+  const turnBack = (box.rotation ?? 0) !== 0 && (
+    <button
+      type="button"
+      aria-label="Drehung zurücksetzen"
+      data-tip={`Gedreht um ${Math.round(box.rotation ?? 0)}° · zurück auf 0°`}
+      onClick={() => store.dispatch(updateOverlay(box.id, { rotation: box.rotation }, { rotation: 0 }))}
+    >
+      {Math.round(box.rotation ?? 0)}°{word('Drehung zurücksetzen')}
+    </button>
+  )
 
   const fontCss: FontCss = {
     fontFamily: FONT_CSS[box.font],
@@ -395,40 +497,18 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
           )}
           {isSymbol && <span className="symbol-kind">Symbol</span>}
           {!isSymbol && (
-            <>
-              <button
-                type="button"
-                className="style-toggle"
-                aria-label="Fett"
-                aria-pressed={box.bold}
-                data-tip="Fett"
-                onClick={() => changeStyle({ bold: box.bold }, { bold: !box.bold })}
-              >
-                <b>B</b>
-              </button>
-              <button
-                type="button"
-                className="style-toggle"
-                aria-label="Kursiv"
-                aria-pressed={box.italic && fontSupportsItalic(box.font)}
-                disabled={!fontSupportsItalic(box.font)}
-                data-tip={fontSupportsItalic(box.font) ? 'Kursiv' : 'Caveat bietet keinen kursiven Schnitt'}
-                onClick={() => changeStyle({ italic: box.italic }, { italic: !box.italic })}
-              >
-                <i>I</i>
-              </button>
-              <button
-                type="button"
-                className="style-toggle"
-                aria-label="Unterstrichen"
-                aria-pressed={box.underline}
-                data-tip="Unterstrichen"
-                onClick={() => changeStyle({ underline: box.underline }, { underline: !box.underline })}
-              >
-                <u>U</u>
-              </button>
-            </>
+            <button
+              type="button"
+              className="style-toggle"
+              aria-label="Fett"
+              aria-pressed={box.bold}
+              data-tip="Fett"
+              onClick={() => changeStyle({ bold: box.bold }, { bold: !box.bold })}
+            >
+              <b>B</b>
+            </button>
           )}
+          {!isSymbol && !narrow && <>{italic}{underline}</>}
           <FontSizePicker
             value={box.fontSize}
             typing={() => document.activeElement === textareaRef.current && draft !== ''}
@@ -437,15 +517,12 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
               if (size !== box.fontSize) changeStyle({ fontSize: box.fontSize }, { fontSize: size })
             }}
           />
-          {(box.rotation ?? 0) !== 0 && (
-            <button
-              type="button"
-              aria-label="Drehung zurücksetzen"
-              data-tip={`Gedreht um ${Math.round(box.rotation ?? 0)}° · zurück auf 0°`}
-              onClick={() => store.dispatch(updateOverlay(box.id, { rotation: box.rotation }, { rotation: 0 }))}
-            >
-              {Math.round(box.rotation ?? 0)}°
-            </button>
+          {!narrow && turnBack}
+          {narrow && (!isSymbol || turnBack) && (
+            <TextMore>
+              {!isSymbol && <>{italic}{underline}</>}
+              {turnBack}
+            </TextMore>
           )}
           <button
             type="button"

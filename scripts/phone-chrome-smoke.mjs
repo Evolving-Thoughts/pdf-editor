@@ -6,6 +6,8 @@
 // - A failed save stands as a band under the head with its 44 px „Erneut versuchen“.
 // - T27.4: the save line stands short and whole, „Speichern an/Gespeichert · nur auf diesem Gerät“ (below 384 px an icon for the
 //   word), at 390 and 320 „nur auf diesem Gerät“ uncut; a screen reader hears the full line; the time stands behind ⓘ.
+// - T28.5: at 320 no bar reaches over the edge: the text bar is one row with „Mehr“ (Kursiv, Unterstrichen, Drehung zurücksetzen),
+//   Schwärzen two rows with its hint whole and the page well over half the height, pen and shape bars inside.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/phone-chrome-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -209,6 +211,114 @@ async function phone(width, height) {
   }
 }
 
+/** Every bar on screen and every control in it lies inside the width; nothing scrolls sideways (T28.5). */
+const BARS = 'header.toolbar, .app-footer, .bar-tasks, .floating-bar, .redaction-bar, .drawing-toolbar, .tool-switch-note[data-visible], .search-window'
+const barsOutside = page => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(bar => bar.checkVisibility() && bar.getBoundingClientRect().width > 0)
+  .flatMap(bar => [bar, ...bar.querySelectorAll('button, select, input, summary, p, small, strong')].filter(el => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 1)
+    .filter(el => { const r = el.getBoundingClientRect(); return r.left < -0.5 || r.right > innerWidth + 0.5 || (el === bar && el.scrollWidth > el.clientWidth + 1) })
+    .map(el => `${el === bar ? 'bar ' : ''}${el.className || el.tagName} „${(el.getAttribute('aria-label') ?? el.textContent).trim().slice(0, 30)}“ ${Math.round(el.getBoundingClientRect().left)}–${Math.round(el.getBoundingClientRect().right)}`)), BARS)
+/** Whether a text is cut by its line clamp. */
+const clamped = locator => locator.evaluate(el => el.scrollHeight > el.clientHeight + 1)
+const sameRow = boxes => boxes.every(b => Math.abs(b.y - boxes[0].y) < 1)
+
+/** T28.5: at 320 × 640 no bar reaches over the edge – text bar (with „Mehr“), Schwärzen, pen and shape bars. */
+async function narrowBars() {
+  const { context, page } = await openPage({ width: 320, height: 640 }, true)
+  const k = (await page.locator('.page').first().boundingBox()).width / 595
+  try {
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.bar-tasks')).position === 'fixed')
+    assert.deepEqual(await barsOutside(page), [], 'nothing of head, row and tabs lies outside 320 px')
+
+    // The text bar: font, bold, size, „Mehr“, bin in one row; Kursiv and Unterstrichen wait in „Mehr“.
+    await chooseTool(page, 'Ausfüllen', 'tap')
+    await page.locator('.page').first().tap({ position: { x: 120 * k, y: 300 * k } })
+    await page.locator('.textbox textarea').first().waitFor()
+    await page.keyboard.type('Lena')
+    const bar = page.getByRole('toolbar', { name: 'Texteinstellungen' })
+    await bar.waitFor()
+    await page.waitForTimeout(300)
+    const row = await bar.evaluate(el => [...el.children].filter(c => c.getBoundingClientRect().width > 0).map(c => {
+      const r = c.getBoundingClientRect()
+      return { name: c.getAttribute('aria-label') ?? c.querySelector('[aria-label]')?.getAttribute('aria-label'), x: r.left, y: r.top, right: r.right }
+    }))
+    assert.deepEqual(row.map(c => c.name.replace(/ \d+ pt$/, '')), ['Schriftart', 'Fett', 'Schriftgröße', 'Mehr für das Textfeld', 'Textfeld löschen'], `the text bar at 320 (${row.map(c => c.name)})`)
+    assert.ok(sameRow(row) && row.every(c => c.x >= 0 && c.right <= 320.5), `the text bar is one row within 320 px, „Textfeld löschen“ whole (${JSON.stringify(row)})`)
+    assert.deepEqual(await barsOutside(page), [], 'no bar reaches over the edge with the text bar')
+    const more = bar.getByRole('button', { name: 'Mehr für das Textfeld', exact: true })
+    await more.tap()
+    const list = bar.getByRole('group', { name: 'Mehr für das Textfeld' })
+    await list.waitFor()
+    const listBox = await list.boundingBox(), barBox = await bar.boundingBox()
+    assert.ok(listBox.x >= 0 && listBox.x + listBox.width <= 320 && listBox.y + listBox.height <= barBox.y + 0.5 && listBox.y >= 56, `„Mehr“ opens above the bar on screen (${JSON.stringify(listBox)})`)
+    assert.equal(await page.evaluate(() => document.activeElement?.matches('.textbox textarea')), true, 'a tap on „Mehr“ leaves the caret in the field')
+    await list.getByRole('button', { name: 'Kursiv', exact: true }).tap()
+    assert.equal(await list.getByRole('button', { name: 'Kursiv', exact: true }).getAttribute('aria-pressed'), 'true', '„Kursiv“ is on')
+    assert.equal(await page.evaluate(() => document.activeElement?.matches('.textbox textarea')), true, 'after „Kursiv“ the caret stays in the field')
+    assert.match(await list.getByRole('button', { name: 'Unterstrichen', exact: true }).innerText(), /Unterstrichen/, 'the choices in „Mehr“ carry their word')
+    await page.screenshot({ path: `${artifacts}/narrow-text-more-320.png` })
+    await page.keyboard.press('Escape')
+    await list.waitFor({ state: 'detached' })
+    // Turned: „Drehung zurücksetzen“ joins „Mehr“, the row still fits.
+    await page.getByRole('button', { name: 'Textfeld drehen', exact: true }).focus()
+    await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForTimeout(200)
+    assert.equal(await bar.locator(':scope > button[aria-label="Drehung zurücksetzen"]').count(), 0, 'turned: „Drehung zurücksetzen“ is not in the row')
+    assert.deepEqual(await barsOutside(page), [], 'turned: no bar reaches over the edge')
+    await page.keyboard.press('Tab')
+    const focusedName = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+    for (let tries = 0; tries < 12 && (await focusedName()) !== 'Mehr für das Textfeld'; tries++) await page.keyboard.press('Tab')
+    assert.equal(await focusedName(), 'Mehr für das Textfeld', 'Tab reaches „Mehr“ in the text bar')
+    await page.keyboard.press('Enter')
+    await list.waitFor()
+    assert.equal(await focusedName(), 'Kursiv', 'opened from the keyboard, the list takes the focus')
+    await page.keyboard.press('ArrowUp')
+    assert.equal(await focusedName(), 'Drehung zurücksetzen', 'arrows walk the list round to „Drehung zurücksetzen“')
+    await page.keyboard.press('Enter')
+    await bar.getByRole('button', { name: 'Drehung zurücksetzen' }).waitFor({ state: 'detached' })
+    await page.keyboard.press('Escape')
+    await list.waitFor({ state: 'detached' })
+    assert.equal(await focusedName(), 'Mehr für das Textfeld', 'Esc goes back to „Mehr“')
+    await page.keyboard.press('Escape')
+
+    // Schwärzen: two rows, the hint whole, the page gets well over half the height.
+    await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
+    await chooseTool(page, 'Schwärzen', 'tap')
+    const redaction = page.locator('.redaction-bar')
+    await redaction.waitFor()
+    await page.waitForTimeout(400)
+    const share = async () => page.locator('.pages').evaluate(el => { const r = el.getBoundingClientRect(); return (r.bottom - Math.max(r.top, 0)) / innerHeight })
+    const rows = () => redaction.evaluate(el => [...el.querySelectorAll(':scope > button, :scope > label')].map(c => { const r = c.getBoundingClientRect(); return { y: r.top, x: r.left, right: r.right, name: c.getAttribute('aria-label') ?? c.textContent.trim() } }))
+    const empty = await rows()
+    assert.equal(new Set(empty.map(c => Math.round(c.y))).size, 2, `Schwärzen: the bin beside the sentence, the rest in one row (${JSON.stringify(empty)})`)
+    assert.equal(await clamped(page.locator('.redaction-state p')), false, `the empty hint stands whole (${await page.locator('.redaction-state p').textContent()})`)
+    const emptyShare = await share()
+    assert.ok(emptyShare >= 0.56, `the page gets well over half the height with Schwärzen (${emptyShare.toFixed(3)}, before 0.51)`)
+    assert.deepEqual(await barsOutside(page), [], 'Schwärzen: no bar reaches over the edge')
+    const sheet = await page.locator('.page').first().boundingBox(), scroller = await page.locator('.pages').boundingBox()
+    const top = Math.max(sheet.y, scroller.y) + 40
+    await page.mouse.move(sheet.x + 40, top)
+    await page.mouse.down()
+    await page.mouse.move(sheet.x + 140, top + 40, { steps: 5 })
+    await page.mouse.up()
+    await page.locator('.redaction-state p', { hasText: '1 Bereich vorgemerkt' }).waitFor()
+    assert.equal(await clamped(page.locator('.redaction-state p')), false, `with an area the sentence stands whole (${await page.locator('.redaction-state p').textContent()})`)
+    assert.deepEqual((await rows()).map(c => Math.round(c.y)), empty.map(c => Math.round(c.y)), 'the first area leaves the rows as they were')
+    assert.deepEqual(await barsOutside(page), [], 'Schwärzen with an area: no bar reaches over the edge')
+    await page.screenshot({ path: `${artifacts}/narrow-redaction-320.png` })
+    await redaction.getByRole('button', { name: 'Vormerkungen verwerfen', exact: true }).tap()
+
+    // Pen and shape bars.
+    for (const tool of ['Stift', 'Rechteck']) {
+      await chooseTool(page, tool, 'tap')
+      await page.waitForTimeout(300)
+      assert.deepEqual(await barsOutside(page), [], `${tool}: no bar reaches over the edge`)
+    }
+    console.log(`PASS 320: text bar one row with „Mehr“ (Kursiv, Unterstrichen, Drehung), Schwärzen in two rows with the hint whole (page ${Math.round(emptyShare * 100)} %), pen and shape bars inside`)
+  } finally {
+    await context.close()
+  }
+}
+
 /** 768/1280/1440 keep their bars (T26.10 touches phones only). */
 async function wide(width, height, headHeight) {
   const { context, page } = await openPage({ width, height }, false)
@@ -237,6 +347,7 @@ async function wide(width, height, headHeight) {
 try {
   await phone(390, 844)
   await phone(320, 640)
+  await narrowBars()
   await wide(768, 1024, 113)
   await wide(1280, 900, 56)
   await wide(1440, 900, 56)

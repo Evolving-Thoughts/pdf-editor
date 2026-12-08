@@ -5,6 +5,7 @@ import type { Cut } from '../core/textCover'
 import { cutAreasSentence } from '../core/redactionImpact'
 import { Icon } from './Icon'
 import { KEEP_CLEAR } from './useLockHint'
+import { useNarrowPhone } from './device'
 import { MoreAbout } from './MoreAbout'
 import { HelpLink } from './HelpLink'
 import { plainProblem } from '../core/plainProblem'
@@ -30,7 +31,7 @@ const STEPS: Record<RedactionStep, string> = {
   images: 'Seiten werden als Bild aufgebaut.',
   checking: 'Die Gegenprüfung liest die fertige Datei.',
 }
-const EMPTY_HINT = 'Zieh einen Rahmen über alles, was verschwinden soll, oder markiere Text oder Suchtreffer.'
+const EMPTY_HINT = 'Zieh einen Rahmen oder markiere Text oder Suchtreffer.'
 /** The buttons that resolve a pending redaction; a lock hint elsewhere never covers them. */
 const solves = { [KEEP_CLEAR]: '' }
 const CUT_TEXT: Record<Cut, { why: string; fix: [string, string]; done: [string, string] }> = {
@@ -50,6 +51,7 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
   // Said once after „Zeile/Wort ganz abdecken“ while the dialog stays open; cleared when it opens again.
   const [covered, setCovered] = useState<{ count: number; kind: Cut } | null>(null)
   const words = CUT_TEXT[cutKind]
+  const narrow = useNarrowPhone()
   const dialog = useRef<HTMLDialogElement>(null), cancel = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const element = dialog.current
@@ -59,9 +61,12 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
   const title = `${marks.length} ${marks.length === 1 ? 'Bereich' : 'Bereiche'} vorgemerkt`
   // A cut word is said in the bar too: on narrow widths the label beside the page may only be a mark at its edge.
   const warns = !notice && cut > 0
-  const hint = notice ?? (warns ? cutAreasSentence(cut) : 'Noch nicht entfernt. Zum Exportieren zuerst anwenden oder verwerfen.')
+  const hint = notice ?? (warns ? cutAreasSentence(cut) : 'Noch nicht entfernt. Vor dem Export anwenden oder verwerfen.')
   const ready = run.phase === 'ready'
   const failed = run.phase === 'failed' ? plainProblem(run.message, 'Es wurde nichts geschwärzt.') : null
+  // Phones show an icon or a short word; the full words stay the buttons' names. Below 384 px the bin stands beside the sentence,
+  // so fill, „Verwerfen“ and „Anwenden …“ share the second row (T28.5); it comes first in the order too, as it is seen.
+  const remove = <button className="redaction-remove" disabled={busy || !marks.some(m => m.id === selected)} onClick={onRemove}><Icon name="trash" size={18} className="redaction-short" /><span className="redaction-long">Bereich entfernen</span></button>
   const described = ['redaction-core', ready && plan.length && 'redaction-plan', ready && impact.length && 'redaction-impact', run.phase === 'failed' && 'redaction-failed', cut && 'redaction-cut'].filter(Boolean).join(' ')
   return <section className="redaction-bar" aria-label="Schwärzung vormerken und anwenden">
     <div className="redaction-state">
@@ -71,9 +76,9 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
         ? <p title={`${title} ${hint}`}><strong>{title}</strong><small role="status" className={warns ? 'redaction-bar-cut' : undefined}>{warns && <Icon name="warning" size={14} />}{hint}</small></p>
         : <p title={`Schwärzen. ${EMPTY_HINT}`}><strong>Schwärzen</strong><small>{EMPTY_HINT}</small></p>}
     </div>
+    {narrow && remove}
     <label><span className="redaction-fill-label">Füllung</span> <select value={fill} disabled={busy} onChange={e => onFill(e.target.value as Redaction['fill'])}><option value="black">Schwarz</option><option value="white">Weiß · für Ersatztext</option></select></label>
-    {/* Phones show an icon or a short word; the full words stay the buttons' names. */}
-    <button className="redaction-remove" disabled={busy || !marks.some(m => m.id === selected)} onClick={onRemove}><Icon name="trash" size={18} className="redaction-short" /><span className="redaction-long">Bereich entfernen</span></button>
+    {!narrow && remove}
     <button {...solves} disabled={busy || !marks.length} onClick={onClear}><span className="redaction-short" aria-hidden="true">Verwerfen</span><span className="redaction-long">Vormerkungen verwerfen</span></button>
     <button {...solves} className="redaction-primary" disabled={busy || !marks.length} onClick={() => { setCovered(null); onConfirming(true) }}><span className="redaction-short" aria-hidden="true">Anwenden …</span><span className="redaction-long">Schwärzung anwenden …</span></button>
     {/* The dry run starts when it opens; the red button waits for its result. Focus starts on „Abbrechen“. */}
