@@ -155,6 +155,15 @@ describe('program cleaners', () => {
     const out = cleanSfntProgram(minimalTrueType(), new Set([5]))
     expect(out.emptied.sort()).toEqual([1, 2, 3, 4, 6, 7])
   })
+  test('TrueType with cut-off side bearings (Word subsets): cleaned, missing bearings read as 0', () => {
+    const sfnt = readSfnt(minimalTrueType()), tables = new Map(sfnt.tables), hhea = Uint8Array.from(tables.get('hhea')!)
+    new DataView(hhea.buffer).setUint16(34, 2)
+    tables.set('hhea', hhea); tables.set('hmtx', tables.get('hmtx')!.slice(0, 8))
+    const out = readSfnt(cleanSfntProgram(writeSfnt(sfnt.version, tables), new Set([5])).bytes)
+    const count = new DataView(out.tables.get('maxp')!.buffer, out.tables.get('maxp')!.byteOffset).getUint16(4)
+    const long = new DataView(out.tables.get('hhea')!.buffer, out.tables.get('hhea')!.byteOffset).getUint16(34)
+    expect(out.tables.get('hmtx')!.length).toBe(4 * long + 2 * (count - long))
+  })
   test('a charstring with arithmetic operators is not guessed at: unsupported', () => {
     const cff = readCff(minimalCff())
     cff.charstrings[4] = Uint8Array.of(139, 139, 12, 10, 14) // 0 0 add endchar

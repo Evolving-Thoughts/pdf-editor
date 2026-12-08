@@ -195,12 +195,14 @@ function zeroAdvances(sfnt: Sfnt, tables: Map<string, Uint8Array>, kept: Readonl
   const hhea = sfnt.tables.get('hhea'), hmtx = sfnt.tables.get('hmtx')!, count = glyphCount(sfnt)
   if (!hhea || hhea.length < 36) return broken('Schrift ohne gültige hhea-Tabelle.')
   const long = view(hhea).getUint16(34), h = view(hmtx)
-  if (!long || hmtx.length < 4 * long + 2 * Math.max(0, count - long)) broken('Die hmtx-Tabelle der Schrift ist zu kurz.')
+  if (!long || hmtx.length < 4 * long) broken('Die hmtx-Tabelle der Schrift ist zu kurz.')
+  // Subsetters (Word) often cut the trailing side bearings; viewers read the missing ones as 0, and so does the rewrite.
+  const trailing = (g: number) => { const at = 4 * long + 2 * (g - long); return at + 2 <= hmtx.length ? h.getUint16(at) : 0 }
   const advance: number[] = [], bearing: number[] = []
   for (let g = 0; g < count; g++) {
     const keep = kept.has(g)
     advance.push(keep ? h.getUint16(4 * Math.min(g, long - 1)) : 0)
-    bearing.push(keep ? (g < long ? h.getUint16(4 * g + 2) : h.getUint16(4 * long + 2 * (g - long))) : 0)
+    bearing.push(keep ? (g < long ? h.getUint16(4 * g + 2) : trailing(g)) : 0)
   }
   let n = count
   while (n > 1 && advance[n - 1] === advance[n - 2]) n--
