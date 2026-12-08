@@ -64,7 +64,7 @@ try {
   await p.keyboard.press('r')
   const switched = p.locator('.tool-switch-note[data-visible]')
   await switched.filter({ hasText: 'Rechteck gewählt' }).waitFor()
-  assert.equal(await p.locator('.tool-switch-note').getAttribute('role'), 'status', 'the hint is a polite status')
+  assert.equal(await p.locator('.tool-switch-note:not(.lock-note)').getAttribute('role'), 'status', 'the hint is a polite status')
   await p.waitForTimeout(150)
   assert.equal(await p.evaluate(() => document.activeElement === document.body), true, 'the hint does not take the focus')
   await switched.getByRole('button', { name: 'Rückgängig: zurück zum Auswählen', exact: true }).click()
