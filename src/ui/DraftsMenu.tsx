@@ -75,7 +75,8 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
                 aria-label={`Entwurf „${name}“ löschen`}
                 onClick={(event) => {
                   event.stopPropagation()
-                  void onDeleteDraft(draft.id).then(deleted => { if (deleted) focusAfterRemoval(ref.current, index, () => footer.current) })
+                  const row = event.currentTarget.parentElement
+                  void onDeleteDraft(draft.id).then(deleted => { if (deleted) focusAfterRemoval(ref.current, row, index, () => footer.current) })
                 }}
               ><Icon name="trash" size={18} /></button>
             </div>

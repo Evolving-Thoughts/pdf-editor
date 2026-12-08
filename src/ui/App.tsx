@@ -89,6 +89,7 @@ import type { ChosenStamp } from './StampPicker'
 import { renderStampImage } from './stampImage'
 import { stampOverlay } from '../core/stamps'
 import type { Tool } from './tools'
+import { focusWhenShown } from './focusWhenShown'
 import { Icon } from './Icon'
 import { StartPage } from './StartPage'
 import { ConfirmDialog, type ConfirmQuestion, type ConfirmRequest } from './ConfirmDialog'
@@ -1187,13 +1188,8 @@ export default function App() {
     if (!item) return
     afterSource.current?.jump(item)
     if (item.kind !== 'comment') return
-    let tries = 0
-    const focus = () => {
-      const pin = document.querySelector<HTMLElement>(`.comment-pin[data-comment-id="${CSS.escape(id)}"]`)
-      if (pin) pin.focus({ preventScroll: true })
-      else if (tries++ < 30) requestAnimationFrame(focus)
-    }
-    requestAnimationFrame(focus)
+    // The pin comes with its page, which waits for the PDF worker after the view switch.
+    focusWhenShown(() => document.querySelector<HTMLElement>(`.pages .comment-pin[data-comment-id="${CSS.escape(id)}"]`), { preventScroll: true })
   }, [foil])
   /** A page Text ändern cannot change: continue with the text tool on it. */
   const textToolOn = useCallback((pageIndex: number) => {

@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { chooseTool, chromiumPath, collectErrors, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, openDrafts, openPicker, pdfInput, topBar, fontSizeButton } from './browser-helper.mjs'
+import { chooseTool, chromiumPath, collectErrors, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, lateCommits, openDrafts, openPicker, pdfInput, topBar, fontSizeButton } from './browser-helper.mjs'
 // Dev-server smoke test: exercises the full textbox interaction flow in a
 // real browser. Usage:
 //   npm run dev -- --port 5199 --strictPort
@@ -18,6 +18,8 @@ const page = await browser.newPage()
 const errors = []
 collectErrors(page, errors)
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+// T27.8: after deleting a draft the list re-renders late, as under load; the focus must not wait on the row that goes.
+await lateCommits(page, '.confirm-danger')
 
 const baseUrl = process.env.SMOKE_URL ?? 'http://localhost:5199'
 await page.goto(baseUrl)

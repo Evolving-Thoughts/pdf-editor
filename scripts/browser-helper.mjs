@@ -14,6 +14,37 @@ export const pdfInput = page => page.locator('input[accept="application/pdf"]')
  */
 export const frameDrawn = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
 /**
+ * Load as on a busy CI runner, made certain (T27.8). After a click on a button whose text matches `armedBy`, every reply of a
+ * worker (pdf.js) comes `ms` late for the next few seconds, while frames keep running. Call before `page.goto`.
+ */
+export const lateWorkerReplies = (page, armedBy, ms = 600) => page.addInitScript(([source, ms]) => {
+  let armedUntil = 0
+  const wrapped = new WeakMap(), add = Worker.prototype.addEventListener, remove = Worker.prototype.removeEventListener
+  const late = listener => function (event) { if (performance.now() < armedUntil) setTimeout(() => listener.call(this, event), ms); else listener.call(this, event) }
+  Worker.prototype.addEventListener = function (type, listener, options) {
+    if (type !== 'message' || typeof listener !== 'function') return add.call(this, type, listener, options)
+    if (!wrapped.has(listener)) wrapped.set(listener, late(listener))
+    return add.call(this, type, wrapped.get(listener), options)
+  }
+  Worker.prototype.removeEventListener = function (type, listener, options) { return remove.call(this, type, wrapped.get(listener) ?? listener, options) }
+  document.addEventListener('click', event => {
+    if (new RegExp(source).test(event.target.closest?.('button')?.textContent ?? '')) armedUntil = performance.now() + 5000
+  }, true)
+}, [armedBy.source, ms])
+/**
+ * After a click on `armedBy` (a selector), React's scheduler task comes 40 ms late for a moment, so the next animation frame
+ * runs before the commit, as under load (T27.8). Call before `page.goto`.
+ */
+export const lateCommits = (page, armedBy) => page.addInitScript(selector => {
+  let armedUntil = 0
+  const post = MessagePort.prototype.postMessage
+  MessagePort.prototype.postMessage = function (...args) {
+    if (performance.now() < armedUntil) { setTimeout(() => post.apply(this, args), 40); return }
+    return post.apply(this, args)
+  }
+  document.addEventListener('click', event => { if (event.target.closest?.(selector)) armedUntil = performance.now() + 1500 }, true)
+}, armedBy)
+/**
  * T26.9: „Text ändern“ opens with its page where the document showed it; at the start of the document the top of the page then
  * lies under the head, as under a docked bar. Scrolls up to the start of the page, as a reader would, before pointing at text there.
  */

@@ -2,7 +2,7 @@
 // rail, bar button) and explained at the paragraph; the other paragraphs of the page stay changeable.
 // T24.4: the card names the comment (#N and its start) and leads to it first: move it beside the paragraph
 // (one undoable command, the paragraph opens at once) or show it (Text ändern ends, the comment is selected).
-import { chooseTool, collectErrors, launchBrowser, pageRail, pageReady, pdfInput, sourcePageButton, topBar } from './browser-helper.mjs'
+import { chooseTool, collectErrors, lateWorkerReplies, launchBrowser, pageRail, pageReady, pdfInput, sourcePageButton, topBar } from './browser-helper.mjs'
 import { checkInPdf, finishSource, openInline, setInlineText } from './source-inline-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { mkdirSync } from 'node:fs'
@@ -21,6 +21,8 @@ const input = Buffer.from(await doc.save())
 const browser = await launchBrowser()
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
 const errors = []; collectErrors(page, errors)
+// T27.8: after „Kommentar #1 zeigen“ the page (and with it the pin) waits for the PDF worker, as on a busy runner.
+await lateWorkerReplies(page, /zeigen$/)
 const sheet = n => page.locator(`.page[data-page-index="${n}"]`)
 /** A comment with its pin's top-left corner at a page point (PDF points, y up). */
 async function comment(n, x, y) {
@@ -44,7 +46,7 @@ try {
   await page.keyboard.press('Escape')
 
   // Document view: the rail notes the edits and, once the pages are analysed, the locked paragraphs.
-  await page.waitForFunction(() => document.querySelector('.rail-page[aria-label="Seite 1"]')?.getAttribute('aria-description')?.includes('gesperrt'))
+  await page.waitForFunction(() => [1, 2].every(n => document.querySelector(`.rail-page[aria-label="Seite ${n}"]`)?.getAttribute('aria-description')?.includes('gesperrt')))
   assert.equal(await railSays(1), '1 Bearbeitung · Text ändern: 1 Absatz gesperrt, weil darauf etwas ergänzt ist')
   assert.equal(await railSays(2), '1 Bearbeitung · Text ändern: alle Absätze gesperrt, weil darauf etwas ergänzt ist')
   assert.equal(await pageRail(page).locator('.rail-edits').count(), 2, 'both pages show their edits')
