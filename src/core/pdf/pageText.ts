@@ -14,12 +14,16 @@ export type MeasureText = (font: string, text: string) => number
 
 const isText = (item: TextContent['items'][number]): item is TextItem => 'str' in item
 
+/** How far a text font reaches above and below its baseline, in font sizes. Symbol fonts (music notes) may claim
+ * 1.3 both ways; a box that tall reaches lines away, and snapping a redaction over it would take those lines along. */
+const MAX_ASCENT = 1.1, MAX_DESCENT = 0.35
+
 export function searchFragments(content: TextContent, viewport: PageViewport, measure?: MeasureText): SearchFragment[] {
   return content.items.filter(isText).filter(item => item.str.length > 0).map(item => {
     const [a, b, c, d, x, y] = item.transform
     const advance = Math.hypot(a, b) || 1
     const style = content.styles[item.fontName]
-    const ascent = style?.ascent ?? .8, descent = style?.descent ?? -.2
+    const ascent = Math.min(MAX_ASCENT, style?.ascent ?? .8), descent = Math.max(-MAX_DESCENT, style?.descent ?? -.2)
     let advances: number[] | undefined
     if (measure && item.str.length) {
       const font = `${Math.hypot(c, d) || item.height || 12}px ${style?.fontFamily ?? 'sans-serif'}`
