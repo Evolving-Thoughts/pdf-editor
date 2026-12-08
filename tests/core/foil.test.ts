@@ -99,7 +99,7 @@ test('strokes written close together count as one drawing, with the area they co
     ['ink', 'Zeichnung', { type: 'overlay', ids: ['far'] }],
     ['ink', 'Zeichnung', { type: 'overlay', ids: ['a', 'b', 'c'] }],
   ])
-  expect(items[1].bounds).toEqual({ x: 99, y: 94, width: 102, height: 32 })
+  expect(items[1].bounds).toEqual({ left: 99, bottom: 94, right: 201, top: 126 })
 })
 
 test('page numbers, headers and footers are one entry per group, however many pages carry them', () => {

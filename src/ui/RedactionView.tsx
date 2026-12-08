@@ -9,6 +9,8 @@ import { arrowStep, type GestureStep } from '../core/overlayGesture'
 import { useOverlayGesture } from './useOverlayGesture'
 import type { AreaText } from '../core/pendingRedactions'
 import { CUT_WARNING } from '../core/redactionImpact'
+import { pageRectToScreen } from '../core/viewport'
+import { boxStyle, pageRectOf } from '../core/rects'
 const names: Record<Corner, string> = { nw: 'oben links', ne: 'oben rechts', sw: 'unten links', se: 'unten rechts' }
 interface Props { mark: Redaction; zoom: number; pageSize: Bounds; selected: boolean; grouped?: boolean; tool: Tool; store: EditorStore; onSelect: (id: string | null) => void; readOnly?: boolean
   /** What lies under the area: covered text, cut text, none. */
@@ -48,7 +50,7 @@ export function RedactionView({ mark, zoom, pageSize, selected, grouped = false,
   // Where „Zeile/Wort ganz abdecken“ would reach, relative to the area; not while it is moved.
   const reach = !gesture.shown && text?.kind === 'measured' && text.cover === 'partial' ? text.snapped : null
   return <div className={`redaction-overlay${selected && active ? ' selected' : ''} ${mark.fill}`} data-redaction-id={mark.id} data-grouped={grouped || undefined} data-cover={cover} role="group" aria-label="Vorgemerkter Schwärzungsbereich" aria-describedby={grouped ? `redaction-text-${mark.id} redaction-chosen-${mark.id}` : `redaction-text-${mark.id}`} tabIndex={active ? 0 : -1}
-    style={{ left: shown.x * zoom, top: (pageSize.height - shown.y - shown.height) * zoom, width: shown.width * zoom, height: shown.height * zoom, pointerEvents: active ? 'auto' : 'none' }}
+    style={{ ...boxStyle(pageRectToScreen(pageRectOf(shown), pageSize.height, zoom)), pointerEvents: active ? 'auto' : 'none' }}
     onFocus={() => { if (active && !grouped) onSelect(mark.id) }} onPointerDown={start} {...gesture.pointer} onKeyDown={key}>
     <span id={`redaction-text-${mark.id}`} className="visually-hidden">{described(text)}</span>
     {grouped && <span id={`redaction-chosen-${mark.id}`} className="visually-hidden">{CHOSEN}</span>}

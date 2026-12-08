@@ -3,12 +3,12 @@ import type { EditorState } from '../model'
 import { createId } from '../model'
 import type { PageSource } from '../pages'
 import { editAreas, paragraphLock } from './paragraphLocks'
-import type { Box } from './space'
+import type { PageRect } from '../rects'
 
 /** Replace one selected page's source revision. Other copies of that source page
  * remain unchanged. Keep geometry and all unrelated state; normal command order
  * handles subsequent overlays/page operations. No hidden change to original bytes. */
-export function sourceRevision(state: EditorState, pageId: string, bytes: ArrayBuffer, touched?: readonly Box[]): Command {
+export function sourceRevision(state: EditorState, pageId: string, bytes: ArrayBuffer, touched?: readonly PageRect[]): Command {
   return sourceRevisions(state, [{ pageId, bytes, touched }])
 }
 export type RefusalReason = 'form' | 'rotated' | 'cropped' | 'scaled' | 'redacted' | 'missing'
@@ -35,7 +35,7 @@ export interface SourceRevision {
   pageId: string
   bytes: ArrayBuffer
   /** Everything the change touched, before and after (source page space): needed when edits lie on the page. */
-  touched?: readonly Box[]
+  touched?: readonly PageRect[]
 }
 /** Several pages corrected together: one command, so one undo step. */
 export function sourceRevisions(state: EditorState, revisions: readonly SourceRevision[]): Command {

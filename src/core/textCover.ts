@@ -5,10 +5,10 @@ import type { StandardFont } from './textboxes'
 import { createId } from './model'
 import type { PageText as FullPageText } from './textCache'
 import { fragmentRange, HYPHEN, visibleFragments, WORD_GAP, type SearchFragment } from './search'
+import type { PageTextRect } from './rects'
 
 /** A drawn character's box, or an area, in displayed page points with the origin at the top left (like search geometry). */
-export interface GlyphBox {
-  left: number; top: number; right: number; bottom: number
+export interface GlyphBox extends PageTextRect {
   /** The word or number group the glyph belongs to on its page; without it the glyph stands alone. */
   word?: number
   /** A word divided at the end of a line („Miet-“ ⏎ „vertrag“): every piece shares this id, each keeps its own `word`. */

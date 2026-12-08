@@ -20,7 +20,8 @@ import { streamText } from './streams'
 import type { SourceRun, SourceSelection } from './sourceTypes'
 import { supportedSourceText } from './encoding'
 import { blockedBy, contains, overlap, separation, slotBox, union } from './space'
-import type { BlockSpace, Box } from './space'
+import type { BlockSpace } from './space'
+import type { PageRect } from '../rects'
 import {
   buildBlocks,
   codeAdvance,
@@ -32,7 +33,7 @@ import {
   pdfNumber,
   placeLine,
 } from './mixedBlocks'
-import type { BlockGlyph, BlockInput, BlockRect, PlacedLine, SourceBlock } from './mixedBlocks'
+import type { BlockGlyph, BlockInput, PlacedLine, SourceBlock } from './mixedBlocks'
 import { donorFont, editModels } from './editModel'
 import type { EditFont } from './editModel'
 import { tightenBlock } from './tighten'
@@ -419,7 +420,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
   }
   const marks: Mark[] = [],
     spans = new Map<number, number>(),
-    barriers: BlockRect[] = []
+    barriers: PageRect[] = []
   const stack: State[] = [],
     fonts = new Map<string, SourceFont>(),
     ops: ContentToken[] = []
@@ -1159,8 +1160,8 @@ export async function inspectPageSource(bytes: Uint8Array, pageIndex: number) {
     )
   // Page content once for all blocks; each block lists its own rectangles.
   const rectOf = new Map<number, number>(),
-    rects: Box[] = []
-  const plain = (r: Rect): Box => ({ left: r.left, right: r.right, bottom: r.bottom, top: r.top })
+    rects: PageRect[] = []
+  const plain = (r: Rect): PageRect => ({ left: r.left, right: r.right, bottom: r.bottom, top: r.top })
   result.runs.forEach((r, i) => {
     if (!r.view.text.trim()) return
     rectOf.set(i, rects.length)

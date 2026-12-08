@@ -21,6 +21,8 @@ import type { ShapeOverlay } from '../core/model'
 import { arrowStep, arrowTurn, pointerAngle, type GestureStep } from '../core/overlayGesture'
 import type { Tool } from './tools'
 import { useOverlayGesture } from './useOverlayGesture'
+import { pageRectToScreen } from '../core/viewport'
+import { boxStyle, pageRectOf } from '../core/rects'
 
 interface Props {
   shape: ShapeOverlay
@@ -129,10 +131,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
         aria-description={grouped ? CHOSEN : undefined}
         data-grouped={grouped || undefined}
         style={{
-          left: geometry.x * zoom,
-          top: (pageSize.height - geometry.y - geometry.height) * zoom,
-          width: geometry.width * zoom,
-          height: geometry.height * zoom,
+          ...boxStyle(pageRectToScreen(pageRectOf(geometry), pageSize.height, zoom)),
           transform: `rotate(${geometry.rotation ?? 0}deg)`,
         }}
         onFocus={() => {

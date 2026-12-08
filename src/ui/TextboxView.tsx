@@ -22,6 +22,7 @@ import { FONT_CSS, FONT_OPTIONS } from './fontStacks'
 import type { Tool } from './tools'
 import { keyRouter, KEY_ORDER } from './keyRouter'
 import { clickFocus, objectKind } from '../core/keyOwner'
+import { pagePointToScreen, textRectToScreen } from '../core/viewport'
 
 interface FontCss {
   fontFamily: string
@@ -281,7 +282,8 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
   /** The baseline origin on screen: the textbox turns around this point. */
   const origin = () => {
     const page = anchorRef.current?.closest('.page')?.getBoundingClientRect()
-    return page ? { x: page.left + box.x * zoom, y: page.top + (pageSize.height - box.y) * zoom } : { x: 0, y: 0 }
+    const at = pagePointToScreen(box, pageSize.height, zoom)
+    return page ? { x: page.left + at.left, y: page.top + at.top } : { x: 0, y: 0 }
   }
   const beginGesture = (event: React.PointerEvent<HTMLElement>, rotating: boolean) => {
     const center = origin()
@@ -382,8 +384,9 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
     const insetY = parseFloat(chrome.paddingTop) + parseFloat(chrome.borderTopWidth)
     frameRef.current = { x: insetX, y: baseline + insetY }
     if (anchorRef.current) {
-      anchorRef.current.style.left = `${position.x * zoom - insetX}px`
-      anchorRef.current.style.top = `${(pageSize.height - position.y) * zoom - baseline - insetY}px`
+      const at = pagePointToScreen({ x: position.x, y: position.y }, pageSize.height, zoom)
+      anchorRef.current.style.left = `${at.left - insetX}px`
+      anchorRef.current.style.top = `${at.top - baseline - insetY}px`
       anchorRef.current.style.transformOrigin = `${insetX}px ${baseline + insetY}px`
       anchorRef.current.style.transform = `rotate(${position.rotation}deg)`
     }
@@ -427,7 +430,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
   }
 
   const rotation = position.rotation
-  const glyphs = useMemo(() => text?.map(g => ({ left: g.left * zoom, top: g.top * zoom, right: g.right * zoom, bottom: g.bottom * zoom })) ?? null, [text, zoom])
+  const glyphs = useMemo(() => text?.map(g => textRectToScreen(g, zoom)) ?? null, [text, zoom])
   const [sides, setSides] = useState<HandleSides>(BESIDE)
   const ink = useRef<{ zoom: number; at: ReturnType<typeof pageInk> } | null>(null)
   // After every layout (the box grows while typing); while dragged the handles stay where the finger holds them.
@@ -449,8 +452,8 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
     if (next !== (box.rotation ?? 0)) store.dispatch(nudgeOverlay(box.id, { rotation: box.rotation }, { rotation: next }, 'rotate'))
   }
 
-  const left = position.x * zoom
-  const top = (pageSize.height - position.y) * zoom - box.fontSize * zoom
+  const { left, top: baselineTop } = pagePointToScreen(position, pageSize.height, zoom)
+  const top = baselineTop - box.fontSize * zoom
 
   return (
     <div

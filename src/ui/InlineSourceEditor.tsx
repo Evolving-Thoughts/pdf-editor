@@ -8,7 +8,7 @@ import type { InlineView } from '../core/sourceText/inlineLayout'
 import { pageBackground } from './pageBackground'
 import { caretScroll } from '../core/paragraphZoom'
 import { overflowCover } from '../core/sourceText/overflowCover'
-import type { Box } from '../core/sourceText/space'
+import type { PageRect } from '../core/rects'
 
 export interface TextRange { start: number; end: number; backward?: boolean }
 interface Props {
@@ -32,7 +32,7 @@ interface Props {
   note?: string
   onActivate?: (at?: { x: number; y: number }) => void
   /** Other text on the page: lines that overflow into it cover it as far as it reaches. */
-  beneath?: readonly Box[]
+  beneath?: readonly PageRect[]
 }
 const weight = (name: string) => (/bold|black|heavy|semibold|demi/i.test(name) ? 'bold' : 'normal')
 const slant = (name: string) => (/italic|oblique/i.test(name) ? 'italic' : 'normal')
@@ -61,7 +61,7 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
   /** Lines beyond the room: hatched and faded, the edge of the room marked. */
   const over = view ? [...view.overflow].sort((a, b) => a - b) : []
   const lastBaseline = lines.at(-1)?.baseline ?? model.lines.at(-1)!.baseline
-  const frame: Box = {
+  const frame: PageRect = {
     left: Math.min(...model.slots.map(s => s.left), ...lines.map(l => l.left)) - 2,
     right: Math.max(...model.slots.map(s => s.right), model.right, ...lines.map(l => l.extent)) + 2,
     bottom: Math.min(...model.slots.map(s => s.bottom), lastBaseline - 0.3 * model.size) - 2,
@@ -131,7 +131,7 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
   }, [text, focus])
   const textareaAt = caretLine ? { left: X(caret.x), top: Y(caretLine.baseline + model.size) } : { left: X(frame.left), top: Y(frame.top) }
   const pct = (v: number, axis: 'x' | 'y') => `${(v / (axis === 'x' ? size.width : size.height)) * 100}%`
-  const box = (b: Box) => ({ left: pct(X(b.left), 'x'), top: pct(Y(b.top), 'y'), width: pct(b.right - b.left, 'x'), height: pct(b.top - b.bottom, 'y') })
+  const box = (b: PageRect) => ({ left: pct(X(b.left), 'x'), top: pct(Y(b.top), 'y'), width: pct(b.right - b.left, 'x'), height: pct(b.top - b.bottom, 'y') })
   return <div className={`source-inline${passive ? ' source-inline-passive' : ''}`} data-block-id={model.id}>
     <svg ref={svg} className="source-inline-svg" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true">
       {model.slots.map((s, i) => <rect key={i} x={X(s.left) - 0.6} y={Y(s.top) - 0.6} width={s.right - s.left + 1.2} height={s.top - s.bottom + 1.2} fill={fill} />)}

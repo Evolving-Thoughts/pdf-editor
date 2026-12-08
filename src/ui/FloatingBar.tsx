@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEventHandler, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { floatingBarPosition, type Rect } from '../core/barPosition'
+import { floatingBarPosition } from '../core/barPosition'
+import type { ScreenRect } from '../core/rects'
 import { PHONE_WIDTH } from './foilPanelPreference'
 
 interface Props {
@@ -54,7 +55,7 @@ type Placement = { left: number; top: number; hidden: boolean }
 function place(target: HTMLElement | null, bar: HTMLElement | null, set: (update: (previous: Placement | null) => Placement | null) => void) {
   if (!target || !bar) return
   // Handles that stick out of the element (a turned textbox's grip) belong to it: the bar keeps clear of them too.
-  const box = [...target.querySelectorAll('[data-bar-clear]')].map(el => el.getBoundingClientRect()).reduce<Rect>((all, r) =>
+  const box = [...target.querySelectorAll('[data-bar-clear]')].map(el => el.getBoundingClientRect()).reduce<ScreenRect>((all, r) =>
     ({ left: Math.min(all.left, r.left), top: Math.min(all.top, r.top), right: Math.max(all.right, r.right), bottom: Math.max(all.bottom, r.bottom) }), target.getBoundingClientRect())
   const next = floatingBarPosition(
       { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
@@ -64,10 +65,10 @@ function place(target: HTMLElement | null, bar: HTMLElement | null, set: (update
   set(previous => previous && previous.left === next.left && previous.top === next.top && previous.hidden === next.hidden ? previous : next)
 }
 
-const viewport = (): Rect => ({ left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight })
+const viewport = (): ScreenRect => ({ left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight })
 
 /** The visible part of the page scroller: bars stay inside it, never under app chrome such as the save notice. */
-function visibleArea(anchor: HTMLElement): Rect {
+function visibleArea(anchor: HTMLElement): ScreenRect {
   const screen = viewport()
   const scroller = anchor.closest('.pages')?.getBoundingClientRect()
   if (!scroller) return screen

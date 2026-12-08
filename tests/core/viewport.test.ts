@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { handedPage, largestVisiblePage, pageView, polygonCenter, scrollToPoint, visibleArea, visibleCenter, type Box } from '../../src/core/pageViewport'
+import { handedPage, largestVisiblePage, pageView, polygonCenter, scrollToPoint, visibleArea, visibleCenter } from '../../src/core/viewport'
+import type { ScreenRect as Box } from '../../src/core/rects'
 
 const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, right: left + width, bottom: top + height })
 const view = box(0, 0, 100, 100)

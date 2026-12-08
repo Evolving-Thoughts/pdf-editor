@@ -73,8 +73,6 @@ import { initialImageGeometry } from '../core/images/geometry'
 import type { ShapeStyle } from '../core/shapes'
 import { ShapeToolbar, type ShapeBarSubject } from './ShapeToolbar'
 import { barItem, commandForTool, isShapeTool, SIGNATURE_INK } from './tools'
-import { fitWidthZoom, zoomIn, zoomOut } from '../core/viewerState'
-import { FREE, OPENED, WIDTH, zoomAfterResize, zoomForLoadedPdf, type ZoomFit } from '../core/zoomFit'
 import { DocumentInfoDialog } from './DocumentInfoDialog'
 import { PageLabelsDialog } from './PageLabelsDialog'
 import { OcrDialog } from './OcrDialog'
@@ -86,7 +84,8 @@ import { VirtualPage } from './VirtualPage'
 import { EditorViews } from '../core/editorViews'
 import { placePageTop } from '../core/steadyScroll'
 import { saveBeforeLeaving, UnsavedDraftError } from '../core/persistence/draftSaver'
-import { handedPage, pageView, polygonCenter, scrollToPoint, visibleArea, visibleCenter } from '../core/pageViewport'
+import { pageToText, pageView, polygonCenter, visibleArea, visibleCenter, Viewport, type ParagraphRefit, type ScrollerMeasure } from '../core/viewport'
+import { screenRectOf } from '../core/rects'
 import { arrowStep, nudgeCommand } from '../core/overlayGesture'
 import { PagesManager } from './PagesManager'
 import { pageSize, type DocumentPage } from '../core/pages'
@@ -124,6 +123,12 @@ const saveTime = (at: number) => (new Date(at).toDateString() === new Date().toD
 const NO_TEXT = { glyphs: [], lines: [] }
 /** How long the hint after the first lock stays when left alone (T28.4); a close button and „Mehr dazu“ end it sooner. */
 const LOCK_NOTE_MS = 12000
+/** The page scroller as the viewport measures it. */
+const measureScroller = (scroller: HTMLElement | null): ScrollerMeasure | null => scroller && {
+  box: screenRectOf(scroller.getBoundingClientRect()), width: scroller.clientWidth, height: scroller.clientHeight,
+  get padding() { const style = getComputedStyle(scroller); return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) },
+  left: scroller.scrollLeft, top: scroller.scrollTop,
+}
 const focusLiftAgain = (counter: HTMLElement | null) => requestAnimationFrame(() =>
   [document.querySelector<HTMLElement>('.foil-panel .foil-lift'), counter, document.querySelector<HTMLElement>('.foil-panel .foil-expand')]
     .find(element => element?.offsetParent)?.focus())
@@ -190,11 +195,6 @@ export default function App() {
   const [redactionFill,setRedactionFill]=useState<Redaction['fill']>('black')
   const [highlightFields, setHighlightFields] = useState(true)
   const [formInfo, setFormInfo] = useState<{ pages: DocumentPage[]; widgets: NativeWidget[]; unsupported: string[] } | null>(null)
-  const [zoom, setZoom] = useState(1)
-  /** Whether the zoom follows the room (fitted) or was set by hand; read only in handlers and effects. */
-  const zoomFit = useRef<ZoomFit>(OPENED)
-  const zoomRef = useRef(zoom)
-  useLayoutEffect(() => { zoomRef.current = zoom })
   const [symbol, setSymbol] = useState('✓')
   const [strokeColor, setStrokeColor] = useState(SIGNATURE_INK.color)
   const [strokeWidth, setStrokeWidth] = useState(SIGNATURE_INK.width)
@@ -296,14 +296,27 @@ export default function App() {
   // „Text ändern“ shows its page in its own scroller with the same padding, so „Breite“ fits it alike.
   const scrollerBox = useCallback(() => workspaceRef.current?.querySelector<HTMLElement>('.pages, .source-scroller') ?? null, [])
   const pageElement = useCallback((index: number) => scrollerBox()?.querySelector<HTMLElement>(`.page[data-page-index="${index}"]`) ?? null, [scrollerBox])
+  // The view onto the pages (T29.6): the zoom and its fit, the reading position, jumps to a place on a page.
+  const [viewport] = useState(() => new Viewport())
+  useLayoutEffect(() => viewport.connect({
+    scroller: () => measureScroller(scrollerBox()),
+    page: index => { const page = pageElement(index); return page?.offsetHeight ? screenRectOf(page.getBoundingClientRect()) : null },
+    pages: () => Array.from(scrollerBox()?.querySelectorAll<HTMLElement>('.page[data-page-index]') ?? [], page =>
+      ({ index: Number(page.dataset.pageIndex), box: screenRectOf(page.getBoundingClientRect()) })),
+    viewedPage: () => views.viewedPage,
+    pageWidths: () => (store.state.pages ?? []).map(page => pageSize(page).width),
+    scrollTo: (left, top) => scrollerBox()?.scrollTo({ left, top }),
+    scrollSteadily: top => { const scroller = scrollerBox(); if (scroller) scrollSteadily(scroller, top) },
+    placeTop: (wanted, now) => {
+      const scroller = scrollerBox()
+      return scroller ? placePageTop(wanted, now, { top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight }).top : 0
+    },
+    reveal: (index, block) => pageElement(index)?.scrollIntoView({ block }),
+    frame: run => { const frame = requestAnimationFrame(run); return () => cancelAnimationFrame(frame) },
+  }), [pageElement, scrollerBox, store, viewport, views])
+  const zoom = useSyncExternalStore(viewport.subscribe, viewport.getZoom)
   /** The page the reader sees most of and where its top edge stands on screen (T27.3). */
-  const pageInView = useCallback(() => {
-    const scroller = scrollerBox()
-    if (!scroller) return { index: views.viewedPage, top: undefined }
-    const pages = Array.from(scroller.querySelectorAll<HTMLElement>('.page[data-page-index]'), page =>
-      ({ index: Number(page.dataset.pageIndex), box: page.getBoundingClientRect() }))
-    return handedPage(pages, scroller.getBoundingClientRect(), views.viewedPage)
-  }, [scrollerBox, views])
+  const pageInView = useCallback(() => viewport.pageInView(), [viewport])
   const visiblePageIndex = useCallback(() => pageInView().index, [pageInView])
   // The editor mode (T29.4): tool, picker or signing step, ready stamp or signature, the tool keys' hint and hold.
   const [mode] = useState(() => new EditorMode<HeldSelection>({
@@ -314,7 +327,7 @@ export default function App() {
     }),
     select: id => selectSingle(id),
     pageInView,
-    holdTextSelection: () => holdTextSelection(zoomRef.current),
+    holdTextSelection: () => holdTextSelection(viewport.zoom),
     savedSignature: () => !!signatureMemory.saved,
     pickImage: () => imageInputRef.current?.click(),
     leaveSourceText: leaveSource,
@@ -929,12 +942,8 @@ export default function App() {
   }, [])
 
   const jumpToPage = useCallback((index: number) => {
-    const scroller = scrollerBox()
-    const page = pageElement(index)
-    if (!scroller || !page) return
-    scroller.scrollTop += page.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 12
-    setCurrentPage(index)
-  }, [pageElement, scrollerBox])
+    if (viewport.jumpToPage(index)) setCurrentPage(index)
+  }, [viewport])
 
   /** Touch has no pointer to follow: the ready signature rests faint where Enter would set it, a tap sets it where tapped (T23.6). */
   const [restingGhost, setRestingGhost] = useState<{ index: number; point: StrokePoint } | null>(null)
@@ -961,70 +970,21 @@ export default function App() {
   }, [ghostResting, restGhost, visiblePageIndex])
   useEffect(() => () => cancelAnimationFrame(scrollFrame.current), [])
 
-  /** `narrower`: room the scroller is about to lose (an opening panel). */
-  const widthZoom = useCallback((narrower = 0) => {
-    const scroller = scrollerBox()
-    if (!scroller || !documentPages?.length) return null
-    const padding = parseFloat(getComputedStyle(scroller).paddingLeft) + parseFloat(getComputedStyle(scroller).paddingRight)
-    return fitWidthZoom(scroller.clientWidth - padding - narrower, documentPages.map(page => pageSize(page).width))
-  }, [documentPages, scrollerBox])
-  /** A zoom that keeps the reading place: the same spot of the same page stays at the top of the view. */
-  const readingPlace = useRef<{ index: number; ratio: number } | null>(null)
-  const zoomKeepingPlace = useCallback((next: number) => {
-    const scroller = scrollerBox(), index = visiblePageIndex(), page = pageElement(index)
-    if (scroller && page) {
-      const view = scroller.getBoundingClientRect(), box = page.getBoundingClientRect()
-      readingPlace.current = { index, ratio: (view.top - box.top) / box.height }
-    }
-    setZoom(next)
-  }, [pageElement, scrollerBox, visiblePageIndex])
-  useLayoutEffect(() => {
-    const place = readingPlace.current
-    readingPlace.current = null
-    const scroller = scrollerBox(), page = place && pageElement(place.index)
-    if (!place || !scroller || !page) return
-    const view = scroller.getBoundingClientRect(), box = page.getBoundingClientRect()
-    scroller.scrollTop += box.top + place.ratio * box.height - view.top
-  }, [zoom, pageElement, scrollerBox])
+  // Pages laid out at a new zoom: the reading place held for it goes back to the top of the view.
+  useLayoutEffect(() => viewport.drawn(), [viewport, zoom])
   /** Opening the foil panel on a narrow desktop fits the page into the room left, unless it was zoomed in past the width on purpose; closing gives that zoom back. */
-  const panelFit = useRef<{ from: number; to: number } | null>(null)
-  const fitForPanel = useCallback((open: boolean) => {
-    const fitted = panelFit.current
-    panelFit.current = null
-    if (!open) {
-      if (fitted && fitted.to === zoom) zoomKeepingPlace(fitted.from)
-      return
-    }
-    const panel = document.querySelector<HTMLElement>('.editor-body > .foil-panel'), fits = widthZoom()
-    if (!panel?.parentElement || fits === null || (fits < zoom && zoom > 1)) return
+  const fitForPanel = useCallback((open: boolean) => viewport.panel(open, () => {
+    const panel = document.querySelector<HTMLElement>('.editor-body > .foil-panel')
+    if (!panel?.parentElement) return null
     // Below 1024 px the page rail gives its room to the open panel (app.css).
     const rail = panel.parentElement.querySelector<HTMLElement>(':scope > .page-rail')
     const railRoom = rail && window.matchMedia(RAIL_YIELDS).matches ? rail.offsetWidth : 0
-    const next = widthZoom(parseFloat(getComputedStyle(panel.parentElement).getPropertyValue('--foil-panel-w')) - panel.offsetWidth - railRoom)
-    if (next === null || next >= zoom) return
-    panelFit.current = { from: zoom, to: next }
-    zoomKeepingPlace(next)
-  }, [widthZoom, zoom, zoomKeepingPlace])
-  const fitWidth = useCallback(() => {
-    const next = widthZoom()
-    zoomFit.current = WIDTH
-    if (next) setZoom(next)
-  }, [widthZoom])
-  // A newly opened document that is wider than the screen (phones) starts fitted to its width.
-  // The same document loaded again (text taken over, pages edited) keeps its fit: it may land while a refit for a new width is pending.
-  const fittedPdf = useRef<{ pdf: unknown; draftId: string | null }>({ pdf: null, draftId: null })
-  useLayoutEffect(() => {
-    if (!pdf) fittedPdf.current = { pdf: null, draftId: null }
-    if (!pdf || !documentPages?.length || fittedPdf.current.pdf === pdf) return
-    const next = widthZoom()
-    if (next === null) return
-    const loaded = activeDraftId !== null && fittedPdf.current.draftId === activeDraftId ? 'same' : 'new'
-    fittedPdf.current = { pdf, draftId: activeDraftId }
-    const opened = zoomForLoadedPdf(loaded, zoomFit.current, zoomRef.current, next)
-    zoomFit.current = opened.fit
-    // Measured from the laid-out scroller, before the first page paints at the wrong size.
-    setZoom(opened.zoom)
-  }, [activeDraftId, documentPages, pdf, widthZoom])
+    return parseFloat(getComputedStyle(panel.parentElement).getPropertyValue('--foil-panel-w')) - panel.offsetWidth - railRoom
+  }), [viewport])
+  const fitWidth = useCallback(() => viewport.fitWidth(), [viewport])
+  // A newly opened document that is wider than the screen (phones) starts fitted to its width, measured from the laid-out
+  // scroller before the first page paints at the wrong size. The same document loaded again keeps its fit.
+  useLayoutEffect(() => viewport.loaded(pdf ?? null, activeDraftId), [activeDraftId, documentPages, pdf, viewport])
 
   // Crossing the phone width fits the page again: narrower only shrinks, wider undoes a phone fit.
   useEffect(() => {
@@ -1032,25 +992,20 @@ export default function App() {
     let frame = 0
     const change = () => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        const next = widthZoom()
-        if (next !== null && zoomFit.current.kind === 'free') setZoom(current => phone.matches ? Math.min(current, next) : current < 1 ? Math.min(1, next) : current)
-      })
+      frame = requestAnimationFrame(() => viewport.phoneChanged(phone.matches))
     }
     phone.addEventListener('change', change)
     return () => { phone.removeEventListener('change', change); cancelAnimationFrame(frame) }
-  }, [widthZoom])
+  }, [viewport])
 
   // A fitted page is fitted again when its room changes (window, panel, rail), in „Text ändern“ too; a zoom set by hand stays (T23.6).
   const refit = useRef(() => {})
-  const sourceRefit = useRef<((pageFit: (before: number) => number) => boolean) | null>(null)
+  const sourceRefit = useRef<ParagraphRefit | null>(null)
   useLayoutEffect(() => {
     refit.current = () => {
       if (pageManagerOpen || tableOpen) return
       // A paragraph zoomed in „Text ändern“ stays zoomed, fitted to the new width (T26.14).
-      if (sourceTextOpen && sourceRefit.current?.(before => zoomAfterResize(zoomFit.current, before, widthZoom()))) return
-      const next = zoomAfterResize(zoomFit.current, zoom, widthZoom())
-      if (next !== zoom) zoomKeepingPlace(next)
+      viewport.roomChanged(sourceTextOpen ? sourceRefit.current : null)
     }
   })
   // Keyed to whether a document is open, not to its PDF: a changed PDF arriving mid-resize must not drop the pending refit.
@@ -1071,48 +1026,25 @@ export default function App() {
   }, [documentShown])
 
 
-  const onSearchJump = useCallback(
-    (hit: SearchHit) => {
-      const scroller = scrollerBox()
-      const page = pageElement(hit.pageIndex)
-      if (!scroller || !page || !hit.polygons[0]?.length) return
-      const panel = workspaceRef.current?.querySelector<HTMLElement>('.search-window')?.getBoundingClientRect()
-      const distance = scrollToPoint(polygonCenter(hit.polygons[0]), page.getBoundingClientRect(), scroller.getBoundingClientRect(), zoom,
-        { width: scroller.clientWidth, height: scroller.clientHeight }, panel)
-      scroller.scrollTo({ left: scroller.scrollLeft + distance.left, top: scroller.scrollTop + distance.top })
-    },
-    [pageElement, scrollerBox, zoom],
-  )
+  const onSearchJump = useCallback((hit: SearchHit) => {
+    if (!hit.polygons[0]?.length) return
+    const panel = workspaceRef.current?.querySelector<HTMLElement>('.search-window')?.getBoundingClientRect()
+    viewport.showPoint(hit.pageIndex, polygonCenter(hit.polygons[0]), { panel: panel && screenRectOf(panel), start: 'now' })
+  }, [viewport])
 
   // Before the first frame where possible: back from Text ändern the page stands where that view left it (T26.9).
   useLayoutEffect(() => {
-    const index = views.returnPage, handed = views.handedTop
+    const index = views.returnPage
     if (index === null || pageManagerOpen || sourceTextOpen || tableOpen || pageBusy || !pdf) return
-    let frame = 0, tries = 0
-    // Page boxes get their size once the page geometry is known: retry briefly.
-    const scroll = () => {
-      const scroller = scrollerBox()
-      const page = pageElement(index)
-      if (scroller && page && page.offsetHeight > 0) {
-        const top = page.getBoundingClientRect().top
-        scrollSteadily(scroller, handed.kind === 'at'
-          ? placePageTop(handed.top, top, { top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight }).top
-          : scroller.scrollTop + top - scroller.getBoundingClientRect().top - 12)
-        views.returned()
-        if (tries++ < 3) frame = requestAnimationFrame(scroll)
-        else return
-      } else if (tries++ < 30) frame = requestAnimationFrame(scroll)
-    }
-    scroll()
-    return () => cancelAnimationFrame(frame)
-  }, [pageElement, pageManagerOpen, scrollerBox, sourceTextOpen, tableOpen, pageBusy, pdf, views])
+    return viewport.returnTo(index, views.handedTop, () => views.returned())
+  }, [pageManagerOpen, sourceTextOpen, tableOpen, pageBusy, pdf, viewport, views])
 
   const jumpToIssue = useCallback((issue: TextIssue) => {
     setExportDialogOpen(false)
     views.showDocument()
     mode.settle('select', { select: issue.overlayId })
-    requestAnimationFrame(() => pageElement(issue.pageIndex)?.scrollIntoView({ block: 'center' }))
-  }, [mode, pageElement, views])
+    viewport.revealPage(issue.pageIndex, 'center')
+  }, [mode, viewport, views])
   /** Selects what the page can select and brings its place into view. It reads the pages and zoom as they are now,
    *  so it can go on after Text ändern has ended. */
   const showItem = useCallback((item: FoilItem) => {
@@ -1130,19 +1062,8 @@ export default function App() {
       if (item.kind === 'ink') focusWhenShown(() => pageElement(item.pageIndex)?.querySelector<HTMLElement>('.group-frame:not([hidden])') ?? null, { preventScroll: true })
       else if (selectable) focusObject(selectable)
     }
-    const point = { x: item.at.x, y: pageSize(page).height - item.at.y }
-    const scroll = (tries: number) => {
-      const scroller = scrollerBox(), element = pageElement(item.pageIndex)
-      if (!scroller || !element || !element.offsetHeight) {
-        if (tries < 20) requestAnimationFrame(() => scroll(tries + 1))
-        return
-      }
-      const distance = scrollToPoint(point, element.getBoundingClientRect(), scroller.getBoundingClientRect(), zoomRef.current,
-        { width: scroller.clientWidth, height: scroller.clientHeight })
-      scroller.scrollTo({ left: scroller.scrollLeft + distance.left, top: scroller.scrollTop + distance.top })
-    }
-    requestAnimationFrame(() => scroll(0))
-  }, [lift, mode, pageElement, scrollerBox, store])
+    viewport.showPoint(item.pageIndex, pageToText(item.at, pageSize(page).height))
+  }, [lift, mode, pageElement, store, viewport])
   /** From the foil list to the edit; from Text ändern only once it has ended. */
   const jumpToItem = useCallback((item: FoilItem) => {
     if (item.target.type === 'draft') { sourceSession.openDraft(item.target.key); return }
@@ -1163,8 +1084,8 @@ export default function App() {
   /** A page Text ändern cannot change: continue with the text tool on it. */
   const textToolOn = useCallback((pageIndex: number) => {
     mode.backToDocument('text', null)
-    requestAnimationFrame(() => pageElement(pageIndex)?.scrollIntoView({ block: 'start' }))
-  }, [mode, pageElement])
+    viewport.revealPage(pageIndex, 'start')
+  }, [mode, viewport])
   const removeLabel = useCallback((item: FoilItem): string | null => {
     if (item.kind === 'comment') return `Kommentar ${item.number} löschen`
     // „Zeichnung löschen“ is the drawing bar's button for all drawings; the panel removes this one (T28.3).
@@ -1333,7 +1254,7 @@ export default function App() {
         views.toggleSearch(visiblePageIndex()); selectSingle(null)
       },
     },
-    zoom: { value: zoom, visible: documentView || sourceTextOpen, onOut: () => { zoomFit.current = FREE; setZoom(z => zoomOut(z)) }, onIn: () => { zoomFit.current = FREE; setZoom(z => zoomIn(z)) }, onFit: fitWidth },
+    zoom: { value: zoom, visible: documentView || sourceTextOpen, onOut: () => viewport.zoomOut(), onIn: () => viewport.zoomIn(), onFit: fitWidth },
     history: {
       undoDisabled: !undoStep,
       redoDisabled: !redoStep,
@@ -1499,7 +1420,7 @@ export default function App() {
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}
           marks={redactions} redactLock={textRedactLock} onRedact={addTextRedactions}/>}
         {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
-        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} onZoom={setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={closeSource}
+        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} onZoom={viewport.setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={closeSource}
           session={sourceSession} confirm={askConfirm} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
         {pdf && tableOpen && documentPages && <TablePanel key={activeDraftId} pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>

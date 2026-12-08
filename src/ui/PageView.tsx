@@ -30,7 +30,8 @@ import { ShapeView } from './ShapeView'
 import { isShapeTool } from './tools'
 import { TextboxView } from './TextboxView'
 import type { Tool } from './tools'
-import type { Box } from '../core/foil'
+import { boxStyle, pageRectOf, type PageRect } from '../core/rects'
+import { pageRectToScreen } from '../core/viewport'
 import { Icon } from './Icon'
 import { GroupFrame } from './GroupSelection'
 import { usePageSelection } from './usePageSelection'
@@ -41,6 +42,7 @@ import { bandMarkers, markerBands } from '../core/textHighlight'
 import type { AreaText } from '../core/pendingRedactions'
 import type { LoadPageText } from '../core/textCache'
 import { keyRouter, KEY_ORDER } from './keyRouter'
+import { pagePointToScreen } from '../core/viewport'
 
 const noPicking = () => {}
 
@@ -97,7 +99,7 @@ interface PageViewProps {
   /** Edits lie on this page: it gets the foil's edge. */
   onFoil?: boolean
   /** Areas of signatures and drawings, for their foil edge (page points, y upwards). */
-  inkBounds?: Box[]
+  inkBounds?: PageRect[]
   /** The active tool can set its object by Enter: the page takes the focus and says so. */
   placeHint?: string
   /** Marks the selected text for redaction; absent while that is not possible. */
@@ -539,11 +541,12 @@ export function PageView({
               selected={overlay.id === selectedId} grouped={grouped(overlay.id)} tool={tool} store={store} onSelect={onSelect} onStyle={onTextStyle} text={overlay.id === selectedId ? glyphs : null} />
           )
             return resolvedOverlayClips(overlay).reduceRight<ReactNode>((child, polygon, clipIndex) => (
-              <div key={`${overlay.id}-clip-${clipIndex}`} className="overlay-clip" style={{ clipPath: `polygon(${polygon.map(p => `${p.x * zoom}px ${(pageSize.height - p.y) * zoom}px`).join(',')})` }}>{child}</div>
+              <div key={`${overlay.id}-clip-${clipIndex}`} className="overlay-clip" style={{ clipPath: `polygon(${polygon.map(p => { const at = pagePointToScreen(p, pageSize.height, zoom); return `${at.left}px ${at.top}px` }).join(',')})` }}>{child}</div>
             ), element)
           })}
       {pageSize && inkBounds.length > 0 && <svg className="foil-edges" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
-        {inkBounds.map((box, index) => <rect key={index} className="foil-edge" x={box.x - 3} y={pageSize.height - box.y - box.height - 3} width={box.width + 6} height={box.height + 6} rx="2" />)}
+        {inkBounds.map((box, index) => { const edge = boxStyle(pageRectToScreen(box, pageSize.height, 1), 3)
+          return <rect key={index} className="foil-edge" x={edge.left} y={edge.top} width={edge.width} height={edge.height} rx="2" /> })}
       </svg>}
       {pageSize && previewPoints.length > 0 && tool!=='redact' && !isShapeTool(tool) && (
         <svg className="stroke-layer" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
@@ -554,8 +557,8 @@ export function PageView({
         </svg>
       )}
       {pageSize && pageMarks.map(mark=><RedactionView key={mark.id} mark={mark} zoom={zoom} pageSize={pageSize} selected={selectedId===mark.id} grouped={grouped(mark.id)} tool={tool} store={store} onSelect={onSelect} readOnly={readOnly} text={areaText?.(mark.id)} onMoving={onMarkMoving}/>)}
-      {pageSize && chosenInk.map(unit => <div key={unit.key} className="ink-chosen" data-grouped="" aria-hidden="true" style={{
-        left: unit.box!.x * zoom - 2, top: (pageSize.height - unit.box!.y - unit.box!.height) * zoom - 2, width: unit.box!.width * zoom + 4, height: unit.box!.height * zoom + 4 }} />)}
+      {pageSize && chosenInk.map(unit => <div key={unit.key} className="ink-chosen" data-grouped="" aria-hidden="true"
+        style={boxStyle(pageRectToScreen(unit.box!, pageSize.height, zoom), 2)} />)}
       {pageSize && (groupShown || picking) && <GroupFrame page={wrapperRef} pageId={pageId} pageSize={pageSize} zoom={zoom} selection={selection}
         store={store} onSelection={onSelection} picking={picking} onDone={() => { onPicking(NOT_PICKING); onSelection(NO_SELECTION) }} />}
       {pageSelection.band && <div className="selection-band" aria-hidden="true" style={pageSelection.band} />}
@@ -582,7 +585,7 @@ export function PageView({
 
 /** Its own canvas, so the current page's canvas keeps its picture and two documents never draw on one canvas. */
 const placed = (mark: Redaction, zoom: number, pageHeight: number) =>
-  ({ left: mark.x * zoom, top: (pageHeight - mark.y - mark.height) * zoom, width: mark.width * zoom, height: mark.height * zoom })
+  boxStyle(pageRectToScreen(pageRectOf(mark), pageHeight, zoom))
 
 /** While drawing: the area that will be marked, the frame as drawn where snapping grew it, and a word on what happened. */
 function RedactionPreview({ drawn, mark, more, free, zoom, pageHeight }: { drawn: Redaction | null; mark: Redaction; more: Redaction[]; free: boolean; zoom: number; pageHeight: number }) {

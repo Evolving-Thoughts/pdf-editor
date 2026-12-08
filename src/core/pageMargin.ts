@@ -1,8 +1,8 @@
 // The column beside the page (T25.3): notes and states stand there instead of on the text they are about.
 // Screen pixels relative to the page's top-left corner, y downwards.
 
-export interface Rect { left: number; top: number; right: number; bottom: number }
 
+import type { ScreenRect } from './rects'
 /** From the page edge to the column. */
 export const MARGIN_GAP = 12
 /** The column keeps this far from the edge of the view. */
@@ -59,23 +59,23 @@ export function stackMargin(entries: readonly MarginEntry[], area: { top: number
   return new Map(order.map((entry, i) => [entry.id, tops[i]]))
 }
 
-const overlaps = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
-const inside = (a: Rect, area: Rect) => a.left >= area.left && a.top >= area.top && a.right <= area.right && a.bottom <= area.bottom
+const overlaps = (a: ScreenRect, b: ScreenRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+const inside = (a: ScreenRect, area: ScreenRect) => a.left >= area.left && a.top >= area.top && a.right <= area.right && a.bottom <= area.bottom
 
 /** The first candidate inside the area that touches no obstacle. */
-export function freeSpot(candidates: readonly Rect[], obstacles: readonly Rect[], area: Rect): Rect | null {
+export function freeSpot(candidates: readonly ScreenRect[], obstacles: readonly ScreenRect[], area: ScreenRect): ScreenRect | null {
   return candidates.find(spot => inside(spot, area) && !obstacles.some(obstacle => overlaps(spot, obstacle))) ?? null
 }
 
 /** A state at a paragraph: the paragraph, its first line, the chip's size; `mark: false` for chips that may simply stay away. */
-export interface Chip { id: string; block: Rect; line: Rect; width: number; height: number; mark?: boolean }
+export interface Chip { id: string; block: ScreenRect; line: ScreenRect; width: number; height: number; mark?: boolean }
 
 /** Where a state chip stands: in the column, on free paper near its paragraph, as a mark at the page edge beside the paragraph
  * (the words then stay with the paragraph's name and title), or nowhere. Never on a glyph. */
 export type ChipPlace =
   | { kind: 'margin'; top: number }
-  | { kind: 'paper'; box: Rect }
-  | { kind: 'mark'; box: Rect }
+  | { kind: 'paper'; box: ScreenRect }
+  | { kind: 'mark'; box: ScreenRect }
   | { kind: 'none' }
 
 const MARK_WIDTH = 3
@@ -104,7 +104,7 @@ function clearOfBands(chips: readonly Chip[], tops: ReadonlyMap<string, number>,
 }
 
 /** `taken`: stretches of the column others stand in; a chip keeps clear of them and goes to the paper when the column has no room left. */
-export function placeChips(chips: readonly Chip[], text: readonly Rect[], page: { width: number; height: number }, margin: PageMargin, taken: readonly Band[] = []): Map<string, ChipPlace> {
+export function placeChips(chips: readonly Chip[], text: readonly ScreenRect[], page: { width: number; height: number }, margin: PageMargin, taken: readonly Band[] = []): Map<string, ChipPlace> {
   const places = new Map<string, ChipPlace>()
   let rest = chips
   if (margin.kind === 'column') {
@@ -115,18 +115,18 @@ export function placeChips(chips: readonly Chip[], text: readonly Rect[], page: 
     if (!rest.length) return places
   }
   const area = { left: 0, top: 0, right: page.width, bottom: page.height }
-  const onPaper: Rect[] = []
+  const onPaper: ScreenRect[] = []
   for (const chip of rest) {
     const { line, block, width, height } = chip
     const left = Math.max(4, Math.min(line.right - width, page.width - width - 4))
-    const box = (x: number, y: number): Rect => ({ left: x, top: y, right: x + width, bottom: y + height })
+    const box = (x: number, y: number): ScreenRect => ({ left: x, top: y, right: x + width, bottom: y + height })
     const spot = freeSpot([box(line.right + 8, line.top - 2), box(left, block.top - height - 2), box(left, block.bottom + 4)], [...text, ...onPaper], area)
     if (spot) {
       onPaper.push(spot)
       places.set(chip.id, { kind: 'paper', box: spot })
       continue
     }
-    const bar = (x: number): Rect => ({ left: x, top: block.top, right: x + MARK_WIDTH, bottom: block.bottom })
+    const bar = (x: number): ScreenRect => ({ left: x, top: block.top, right: x + MARK_WIDTH, bottom: block.bottom })
     const mark = chip.mark === false ? null : freeSpot([bar(page.width - MARK_INSET - MARK_WIDTH), bar(MARK_INSET)], text, area)
     places.set(chip.id, mark ? { kind: 'mark', box: mark } : { kind: 'none' })
   }
@@ -136,16 +136,16 @@ export function placeChips(chips: readonly Chip[], text: readonly Rect[], page: 
 /** A floating label (a note on hover, a hint) of `size` near `anchor` that touches no text and keeps `gap` from it and the anchor.
  * First at the anchor's height, as close beside it as the line allows (right before left), so it stands beside the lines
  * instead of over them; else the nearest free row above or below. None farther than `reach` or on a page full of text. */
-export function besideText(anchor: Rect, size: { width: number; height: number }, text: readonly Rect[], page: { width: number; height: number }, reach = Infinity, gap = 4): Rect | null {
+export function besideText(anchor: ScreenRect, size: { width: number; height: number }, text: readonly ScreenRect[], page: { width: number; height: number }, reach = Infinity, gap = 4): ScreenRect | null {
   const { width, height } = size
   const obstacles = [...text, anchor]
-  const distance = (spot: Rect) => Math.hypot(Math.max(0, anchor.left - spot.right, spot.left - anchor.right), Math.max(0, anchor.top - spot.bottom, spot.top - anchor.bottom))
+  const distance = (spot: ScreenRect) => Math.hypot(Math.max(0, anchor.left - spot.right, spot.left - anchor.right), Math.max(0, anchor.top - spot.bottom, spot.top - anchor.bottom))
   /** The nearest free spot in the row starting at `top`, or null. */
-  const inRow = (top: number): { spot: Rect; cost: number } | null => {
+  const inRow = (top: number): { spot: ScreenRect; cost: number } | null => {
     if (top < gap || top + height > page.height - gap) return null
     const blocked = obstacles.filter(box => box.top - gap < top + height && top < box.bottom + gap)
       .map(box => [box.left - gap, box.right + gap] as const).sort((a, b) => a[0] - b[0])
-    let best: { spot: Rect; cost: number } | null = null
+    let best: { spot: ScreenRect; cost: number } | null = null
     let from = gap
     const consider = (start: number, end: number) => {
       if (end - start < width) return
@@ -161,7 +161,7 @@ export function besideText(anchor: Rect, size: { width: number; height: number }
     return best
   }
   const pick = (tops: readonly number[]) => tops.map(inRow).filter(found => found && found.cost <= reach)
-    .reduce<{ spot: Rect; cost: number } | null>((best, found) => !best || found!.cost < best.cost ? found : best, null)
+    .reduce<{ spot: ScreenRect; cost: number } | null>((best, found) => !best || found!.cost < best.cost ? found : best, null)
   const beside = pick([anchor.top, (anchor.top + anchor.bottom - height) / 2])
   if (beside) return beside.spot
   const rows = text.flatMap(box => [box.bottom + gap, box.top - gap - height]).concat(anchor.bottom + gap, anchor.top - gap - height)

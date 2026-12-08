@@ -4,7 +4,7 @@
 import { createId } from '../model'
 import type { Overlay, OverlayFont, ShapeOverlay, Textbox } from '../model'
 import { baseFontName } from './sourceTypes'
-import type { Box } from './space'
+import type { PageRect } from '../rects'
 
 export function paragraphFont(name: string): { font: OverlayFont; bold: boolean; italic: boolean } {
   const base = baseFontName(name)
@@ -30,7 +30,7 @@ export interface CoverInput {
   /** Source page space (y up): start of the first line and the old paragraph. */
   left: number
   firstBaseline: number
-  area: Box
+  area: PageRect
   /** Source page → displayed page (y down), and the displayed height. */
   transform: readonly number[]
   height: number

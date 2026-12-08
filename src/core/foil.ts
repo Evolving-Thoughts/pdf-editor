@@ -5,10 +5,10 @@ import type { NativeFieldValue, NativeWidget } from './forms'
 import { pageSize } from './pages'
 import { STAMP_NAME_PREFIX } from './stamps'
 import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type EditorState, type ShapeKind, type Stroke, type StrokePoint } from './model'
+import type { PageRect } from './rects'
 
 export type FoilKind = 'textbox' | 'symbol' | 'label' | 'field' | 'ink' | 'signature' | 'comment' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction' | 'retext' | 'draft'
 
-export interface Box { x: number; y: number; width: number; height: number }
 
 export type FoilTarget =
   | { type: 'overlay'; ids: string[] }
@@ -31,7 +31,7 @@ export interface FoilItem {
   detail: string
   target: FoilTarget
   /** Freehand only: the area its strokes cover, in page points (y upwards). */
-  bounds?: Box
+  bounds?: PageRect
   /** Comments only: the number its pin shows. */
   number?: number
   /** Comments only, when the title shortens the note: the whole note, its lines joined. */
@@ -53,19 +53,17 @@ export const shapeName = (kind: ShapeKind) => SHAPE_NAMES[kind]
 const INK_GAP = 24
 
 /** A stroke's outline in page points, with half its width around the line. */
-export const strokeBox = (stroke: Stroke): Box => {
+export const strokeBox = (stroke: Stroke): PageRect => {
   const xs = stroke.points.map(point => point.x), ys = stroke.points.map(point => point.y), pad = stroke.width / 2
-  const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad
-  return { x, y, width: Math.max(...xs) + pad - x, height: Math.max(...ys) + pad - y }
+  return { left: Math.min(...xs) - pad, bottom: Math.min(...ys) - pad, right: Math.max(...xs) + pad, top: Math.max(...ys) + pad }
 }
-const near = (a: Box, b: Box) => a.x - INK_GAP <= b.x + b.width && b.x - INK_GAP <= a.x + a.width && a.y - INK_GAP <= b.y + b.height && b.y - INK_GAP <= a.y + a.height
-const union = (a: Box, b: Box): Box => {
-  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y)
-  return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y }
-}
+const near = (a: PageRect, b: PageRect) =>
+  a.left - INK_GAP <= b.right && b.left - INK_GAP <= a.right && a.bottom - INK_GAP <= b.top && b.bottom - INK_GAP <= a.top
+const union = (a: PageRect, b: PageRect): PageRect =>
+  ({ left: Math.min(a.left, b.left), bottom: Math.min(a.bottom, b.bottom), right: Math.max(a.right, b.right), top: Math.max(a.top, b.top) })
 
 /** Groups one page's strokes into drawings: strokes written close together. A signature comes from the pad, never from the pen (T28.3). */
-export function inkGroups(strokes: Stroke[]): { ids: string[]; bounds: Box }[] {
+export function inkGroups(strokes: Stroke[]): { ids: string[]; bounds: PageRect }[] {
   const groups = strokes.filter(stroke => stroke.points.length).map(stroke => ({ ids: [stroke.id], bounds: strokeBox(stroke) }))
   for (let merged = true; merged;) {
     merged = false
@@ -141,7 +139,7 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
   }
   for (const [pageIndex, page] of strokes)
     for (const group of inkGroups(page))
-      items.push({ key: group.ids[0], kind: 'ink', pageIndex, at: { x: group.bounds.x, y: group.bounds.y + group.bounds.height }, bounds: group.bounds,
+      items.push({ key: group.ids[0], kind: 'ink', pageIndex, at: { x: group.bounds.left, y: group.bounds.top }, bounds: group.bounds,
         target: { type: 'overlay', ids: group.ids }, title: 'Zeichnung', detail: onPage(pageIndex) })
   for (const [group, { ids, pages, at, pageIndex }] of labels)
     items.push({ key: group, kind: 'label', pageIndex, at, target: { type: 'overlay', ids }, title: 'Seitenzahlen, Kopf- und Fußzeile',

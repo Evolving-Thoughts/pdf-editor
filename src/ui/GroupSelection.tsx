@@ -16,6 +16,8 @@ import { Icon } from './Icon'
 import { STROKE, widths } from './shapeChoices'
 import { groupName, members, selectionLayer } from './usePageSelection'
 import { usePopoverPlace } from './usePopoverPlace'
+import { screenRectOf } from '../core/rects'
+import { inWindow, onPage, pageRectToScreen, screenRectToPage } from '../core/viewport'
 
 const TABBABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 const SIZES = [8, 10, 12, 14, 18, 24, 36]
@@ -122,8 +124,8 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
     const origin = element.getBoundingClientRect()
     return units.flatMap(unit => {
       if (!unit.box) return members(element, [unit.key]).map(member => ({ key: unit.key, rect: member.getBoundingClientRect() }))
-      const left = origin.left + unit.box.x * zoom, top = origin.top + (pageSize.height - unit.box.y - unit.box.height) * zoom
-      return [{ key: unit.key, rect: new DOMRect(left, top, unit.box.width * zoom, unit.box.height * zoom) }]
+      const box = inWindow(pageRectToScreen(unit.box, pageSize.height, zoom), screenRectOf(origin))
+      return [{ key: unit.key, rect: new DOMRect(box.left, box.top, box.right - box.left, box.bottom - box.top) }]
     })
   }
 
@@ -172,7 +174,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
     if (!element) return []
     const origin = element.getBoundingClientRect()
     return unitRects(element).map(({ key, rect: box }) =>
-      ({ id: key, box: { x: (box.left - origin.left) / zoom, y: pageSize.height - (box.bottom - origin.top) / zoom, width: box.width / zoom, height: box.height / zoom } }))
+      ({ id: key, box: screenRectToPage(onPage(screenRectOf(box), screenRectOf(origin)), pageSize.height, zoom) }))
   }
   const arrange = (deltas: Delta[]) => {
     const command = shiftGroup(store.state.overlays, unitDeltas(deltas, units), pageSize)

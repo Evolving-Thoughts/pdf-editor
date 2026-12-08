@@ -1,12 +1,16 @@
 // Touch targets on the page (T25.4, T26.10): paragraph hits in „Text ändern“ and the handles of a selected textbox.
-// Units are the caller's (page units or screen pixels), y downwards.
-import type { Rect } from './pageMargin'
+// Units are the caller's (text points or screen pixels), y downwards.
+import type { PageTextRect, ScreenRect } from './rects'
+
+/** A line's box in either system with y downwards: the rules are the same. */
+type DownRect = ScreenRect | PageTextRect
+
 
 /** How far a line's target reaches beyond the line on each side. */
 export interface Reach { up: number; down: number; left: number; right: number }
 
-const sharesWidth = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right
-const sharesHeight = (a: Rect, b: Rect) => a.top < b.bottom && b.top < a.bottom
+const sharesWidth = (a: DownRect, b: DownRect) => a.left < b.right && b.left < a.right
+const sharesHeight = (a: DownRect, b: DownRect) => a.top < b.bottom && b.top < a.bottom
 
 /** One side of a line: free paper up to the nearest other target, shared halfway inside its own paragraph. */
 interface Side { half: number; whole: number; internal: boolean; blocked: boolean; neighbours: Array<{ index: number; gap: number }> }
@@ -19,7 +23,7 @@ interface Side { half: number; whole: number; internal: boolean; blocked: boolea
  *   (a paragraph already `min` high needs nothing), so a heading in dense text grows into the gap instead of the paragraph.
  * No target ever meets another one or another line; what one side cannot take, the other takes.
  */
-export function touchReach(lines: readonly Rect[], min: number, page: { top: number; bottom: number; left?: number; right?: number }, groups?: readonly (string | undefined)[]): Reach[] {
+export function touchReach(lines: readonly DownRect[], min: number, page: { top: number; bottom: number; left?: number; right?: number }, groups?: readonly (string | undefined)[]): Reach[] {
   const pageLeft = page.left ?? -Infinity, pageRight = page.right ?? Infinity
   const group = (i: number) => groups?.[i] ?? `#${i}`
   const extent = new Map<string, { top: number; bottom: number }>()
@@ -126,10 +130,10 @@ export function touchReach(lines: readonly Rect[], min: number, page: { top: num
 /** Where a handle of a selected textbox stands: beside the box (grip left, rotation right), below or above its corner. */
 export type HandleSide = 'beside' | 'below' | 'above'
 
-const overlaps = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+const overlaps = (a: ScreenRect, b: ScreenRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
 /** A spot in the frame of a box turned by `degrees` (clockwise on screen) around `origin`: its bounding box on the page. */
-export function spotOnPage(spot: Rect, origin: { x: number; y: number }, degrees: number): Rect {
+export function spotOnPage(spot: ScreenRect, origin: { x: number; y: number }, degrees: number): ScreenRect {
   if (!degrees) return spot
   const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a)
   const corners = [[spot.left, spot.top], [spot.right, spot.top], [spot.left, spot.bottom], [spot.right, spot.bottom]].map(([x, y]) => ({
@@ -146,20 +150,20 @@ export interface HandleOptions {
   rotation?: number
   origin?: { x: number; y: number }
   /** True where the page shows ink (form lines, drawings) in that page rectangle. */
-  ink?: (spot: Rect) => boolean
+  ink?: (spot: ScreenRect) => boolean
 }
 
 /** The first side whose handle touches no text and no ink: beside, else below (the settings bar usually stands above), else above;
  * with text everywhere it stays beside. A form label left of the box therefore stays readable. Turned boxes are placed the same
  * way, in their own frame (T26.10). `besideTop` is where the handles beside the box start, relative to its top. */
-export function handlePlaces(box: Rect, text: readonly Rect[], handle: { size: number; gap: number }, options: HandleOptions = {}): { grip: HandleSide; rotate: HandleSide; besideTop: number } {
+export function handlePlaces(box: ScreenRect, text: readonly ScreenRect[], handle: { size: number; gap: number }, options: HandleOptions = {}): { grip: HandleSide; rotate: HandleSide; besideTop: number } {
   const { size, gap } = handle
   const { baseline, rotation = 0, origin = { x: box.left, y: box.top }, ink } = options
-  const free = (spot: Rect) => {
+  const free = (spot: ScreenRect) => {
     const onPage = spotOnPage(spot, origin, rotation)
     return !text.some(glyph => overlaps(onPage, glyph)) && !ink?.(onPage)
   }
-  const first = (spots: Record<HandleSide, Rect>) => (['beside', 'below', 'above'] as const).find(side => free(spots[side])) ?? 'beside'
+  const first = (spots: Record<HandleSide, ScreenRect>) => (['beside', 'below', 'above'] as const).find(side => free(spots[side])) ?? 'beside'
   const besideAt = baseline === undefined ? box.top : Math.min(box.top, baseline - size)
   const below = box.bottom + gap, above = box.top - gap - size
   const atLeft = box.left - size / 2, atRight = box.right - size / 2

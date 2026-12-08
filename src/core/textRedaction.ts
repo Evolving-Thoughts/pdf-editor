@@ -4,6 +4,7 @@ import { createId } from './model'
 import type { Redaction } from './redactions'
 import { fragmentRange, type SearchFragment, type SearchPoint } from './search'
 import { snapAreas, type GlyphBox } from './textCover'
+import type { PageTextRect } from './rects'
 
 /** Text on one page: polygons in displayed page points with the origin at the top left, as search delivers them. */
 export interface RedactionTarget {
@@ -21,12 +22,10 @@ export interface SelectedPart {
   to: number
 }
 
-export interface Box { left: number; top: number; right: number; bottom: number }
-
 /** Extra margin around the text quad, as a share of the line's height: glyph widths are estimates, accents reach above. */
 const ALONG = 0.15, ACROSS = 0.12, MIN_PAD = 0.5, MIN_SIZE = 2
 
-function paddedBox(polygon: SearchPoint[]): Box | null {
+function paddedBox(polygon: SearchPoint[]): PageTextRect | null {
   if (polygon.length < 3 || !polygon.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) return null
   let points = polygon
   if (polygon.length === 4) {
@@ -49,12 +48,12 @@ function paddedBox(polygon: SearchPoint[]): Box | null {
   return box
 }
 
-const area = (box: Box) => (box.right - box.left) * (box.bottom - box.top)
-const union = (a: Box, b: Box): Box => ({ left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) })
-const touches = (a: Box, b: Box) => a.left <= b.right + 1 && b.left <= a.right + 1 && a.top <= b.bottom + 1 && b.top <= a.bottom + 1
+const area = (box: PageTextRect) => (box.right - box.left) * (box.bottom - box.top)
+const union = (a: PageTextRect, b: PageTextRect): PageTextRect => ({ left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) })
+const touches = (a: PageTextRect, b: PageTextRect) => a.left <= b.right + 1 && b.left <= a.right + 1 && a.top <= b.bottom + 1 && b.top <= a.bottom + 1
 
 /** Pieces of one line join; two lines would make a box much larger than both together, so they stay apart. */
-function joinLines(boxes: Box[]): Box[] {
+function joinLines(boxes: PageTextRect[]): PageTextRect[] {
   const result = [...boxes]
   for (let joined = true; joined;) {
     joined = false
@@ -71,7 +70,7 @@ function joinLines(boxes: Box[]): Box[] {
   return result
 }
 
-function onPage(box: Box, size: RedactionTarget['size']): Box | null {
+function onPage(box: PageTextRect, size: RedactionTarget['size']): PageTextRect | null {
   const clipped = { left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(size.width, box.right), bottom: Math.min(size.height, box.bottom) }
   if (clipped.right <= clipped.left || clipped.bottom <= clipped.top) return null
   const grow = (low: number, high: number, max: number): [number, number] => {
@@ -87,7 +86,7 @@ const covers = (outer: Redaction, inner: Omit<Redaction, 'id' | 'fill'>) => oute
   outer.x <= inner.x + 0.5 && outer.y <= inner.y + 0.5 && outer.x + outer.width >= inner.x + inner.width - 0.5 && outer.y + outer.height >= inner.y + inner.height - 0.5
 
 /** The text of the polygons as one padded box per line, in the polygons' coordinates. */
-export const lineBoxes = (polygons: readonly SearchPoint[][]): Box[] => joinLines(polygons.map(paddedBox).filter((box): box is Box => !!box))
+export const lineBoxes = (polygons: readonly SearchPoint[][]): PageTextRect[] => joinLines(polygons.map(paddedBox).filter((box): box is PageTextRect => !!box))
 
 /** New pending areas for the text, in page points with the origin at the bottom; areas already covered are left out. */
 export function redactionMarks(existing: readonly Redaction[], targets: readonly RedactionTarget[], fill: Redaction['fill']): Redaction[] {

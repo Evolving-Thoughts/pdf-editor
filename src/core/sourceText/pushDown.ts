@@ -3,21 +3,21 @@
  * preview and the worker, so both decide alike; the worker still checks the
  * real PDF afterwards. All boxes are page space, y up. */
 import { overlap } from './space'
-import type { Box } from './space'
+import type { PageRect } from '../rects'
 
-export interface PushItem { id: string; box: Box; clip?: Box }
+export interface PushItem { id: string; box: PageRect; clip?: PageRect }
 export interface PushInput {
   /** The edited paragraph as it is now in the PDF. */
-  block: Box
+  block: PageRect
   leading: number
   /** How far the following paragraphs move down (pt). */
   shift: number
   /** Paragraphs that can move as a whole. */
   items: readonly PushItem[]
   /** Everything else on the page: text that is no paragraph, images, graphics, annotations. */
-  fixed: readonly Box[]
+  fixed: readonly PageRect[]
   /** MediaBox and CropBox. */
-  limits: readonly Box[]
+  limits: readonly PageRect[]
 }
 export type PushPlan =
   | { ok: true; moved: string[]; shift: number; room: number }
@@ -26,7 +26,7 @@ export type PushPlan =
 /** Distance kept to content that does not move. */
 export const PUSH_GAP = 3
 const EPS = 1e-6
-const across = (a: Box, b: Box, gap = 0) => a.left < b.right + gap && a.right + gap > b.left
+const across = (a: PageRect, b: PageRect, gap = 0) => a.left < b.right + gap && a.right + gap > b.left
 
 export function pushPlan(input: PushInput): PushPlan {
   const { block, leading, shift } = input
@@ -45,7 +45,7 @@ export function pushPlan(input: PushInput): PushPlan {
   if (!moved.length) return { ok: false, reason: 'Unter dem Absatz folgt kein Absatz, der nachrücken kann.', room: 0 }
   const ids = new Set(moved.map(m => m.id))
   const still = [...input.fixed, ...input.items.filter(i => !ids.has(i.id)).map(i => i.box)]
-  const span: Box = {
+  const span: PageRect = {
     left: Math.min(block.left, ...moved.map(m => m.box.left)),
     right: Math.max(block.right, ...moved.map(m => m.box.right)),
     bottom, top: block.bottom,

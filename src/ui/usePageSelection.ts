@@ -12,6 +12,7 @@ import type { Tool } from './tools'
 import type { PinPreview } from './pinPreview'
 import { LONG_PRESS_MS } from './tooltip'
 import { OBJECT_ATTRIBUTES, PAGE_OBJECT } from './focusPlace'
+import { screenRectOf, type ScreenRect } from '../core/rects'
 
 /** Everything on a page that can be selected carries its id in one of these. */
 const ITEM = PAGE_OBJECT
@@ -211,13 +212,12 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
       if (command) store.dispatch(command)
       return
     }
-    const rect = { x: Math.min(current.x, event.clientX), y: Math.min(current.y, event.clientY), width: Math.abs(event.clientX - current.x), height: Math.abs(event.clientY - current.y) }
-    if (rect.width < DRAG_START_PX && rect.height < DRAG_START_PX) { onSelect(null); return }
+    const rect: ScreenRect = { left: Math.min(current.x, event.clientX), top: Math.min(current.y, event.clientY), right: Math.max(current.x, event.clientX), bottom: Math.max(current.y, event.clientY) }
+    if (rect.right - rect.left < DRAG_START_PX && rect.bottom - rect.top < DRAG_START_PX) { onSelect(null); return }
     const placed = [...element.querySelectorAll<HTMLElement>(ITEM)].flatMap(item => {
       const id = itemId(item), known = id ? lookup(id) : undefined
       if (!id || !known || known.pageId !== pageId) return []
-      const box = item.getBoundingClientRect()
-      return [{ id, layer: known.layer, box: { x: box.left, y: box.top, width: box.width, height: box.height } }]
+      return [{ id, layer: known.layer, box: screenRectOf(item.getBoundingClientRect()) }]
     })
     // Additions first; only a frame over pending areas alone selects those (the layers never mix).
     const additions = withDrawings(store.state.overlays, bandHits(placed.filter(item => item.layer === 'overlay'), rect))

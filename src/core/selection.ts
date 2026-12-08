@@ -1,6 +1,7 @@
 // What is selected on the page (T26.16), framework-free (ADR-004). A group lies on one page and in one layer:
 // additions and pending redaction areas are never selected together.
-import { inkGroups, type Box } from './foil'
+import { inkGroups } from './foil'
+import type { PageRect, ScreenRect } from './rects'
 import { isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type Stroke } from './model'
 import type { Redaction } from './redactions'
 
@@ -66,10 +67,10 @@ export function pruneSelection(selection: Selection, exists: (id: string) => boo
   return live.length === ids.length ? selection : fromIds(live)
 }
 
-const touches = (a: Box, b: Box) => a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height
+const touches = (a: ScreenRect, b: ScreenRect) => a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom
 
 /** A frame drawn over the page catches every box it touches. */
-export const bandHits = (boxes: readonly { id: string; box: Box }[], band: Box): string[] =>
+export const bandHits = (boxes: readonly { id: string; box: ScreenRect }[], band: ScreenRect): string[] =>
   boxes.filter(({ box }) => touches(box, band)).map(({ id }) => id)
 
 /** What can be selected: textboxes, images, shapes (with signatures), freehand strokes and comments, and pending redaction areas apart. */
@@ -82,7 +83,7 @@ export function selectableItems(overlays: readonly Overlay[], redactions: readon
 }
 
 /** One thing to the person: an object, or a freehand drawing made of strokes written close together (as on the foil, T27.7). */
-export interface SelectionUnit { key: string; ids: string[]; box?: Box }
+export interface SelectionUnit { key: string; ids: string[]; box?: PageRect }
 
 const drawingsOf = (strokes: readonly Stroke[]) => inkGroups([...strokes])
 

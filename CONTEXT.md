@@ -20,6 +20,10 @@ _Avoid_: Vorschau, Original anzeigen
 Eine Lage auf einer Seite in PDF-Einheiten (1/72 Zoll), Ursprung unten links, y nach oben, unabhängig vom Zoom.
 _Avoid_: Koordinate (ohne Angabe des Systems)
 
+**Textpunkt**:
+Eine Lage auf einer Seite in PDF-Einheiten wie der Seitenpunkt, aber mit Ursprung oben links und y nach unten, so wie die App den Seitentext liest. Unabhängig vom Zoom. Ein Textpunkt ist kein Seitenpunkt: Beide gelten erst nach dem Umrechnen füreinander.
+_Avoid_: Seitenpunkt (für Lagen aus dem Seitentext)
+
 **Bildschirmpunkt**:
 Eine Lage in CSS-Pixeln im Fenster, Ursprung oben links, y nach unten, abhängig vom Zoom.
 

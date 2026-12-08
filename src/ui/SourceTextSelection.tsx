@@ -7,8 +7,10 @@ import { directSelection } from '../core/sourceText/directSelection'
 import { touchReach } from '../core/touchTargets'
 import type { DirectSelection } from '../core/sourceText/directSelection'
 import { Icon } from './Icon'
-import { besideText, type Rect, type StateColumn } from '../core/pageMargin'
+import { besideText, type StateColumn } from '../core/pageMargin'
+import type { PageTextRect, ScreenRect } from '../core/rects'
 import { textWidth } from './labelSize'
+import { textRectToScreen } from '../core/viewport'
 
 /** Screen pixels a paragraph target on touch should be high at least. */
 const TOUCH_TARGET = 44
@@ -72,10 +74,10 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
   /** A label at a paragraph never lies on text: in the column beside the page when there is one; else a lock label right of
    * the paragraph's first line when the paper has room there (or not at all: the lock and a click explain it), a hint on
    * hover beside the lines near the paragraph's first line (T26.8), or none when no paper is free close by (the title says it). */
-  const tagPlace = (line: Rect, text: string, lock: boolean): { style: CSSProperties; place: string } | null => {
+  const tagPlace = (line: PageTextRect, text: string, lock: boolean): { style: CSSProperties; place: string } | null => {
     if (column) return { style: { ...(column.side === 'right' ? { left: column.left } : { right: size.width * scale - column.left - column.width }), top: percent(line.top, 'y') }, place: 'margin' }
     if (!lock) {
-      const px = (box: Rect): Rect => ({ left: box.left * scale, top: box.top * scale, right: box.right * scale, bottom: box.bottom * scale })
+      const px = (box: PageTextRect): ScreenRect => textRectToScreen(box, scale)
       const spot = besideText(px(line), { width: Math.ceil(textWidth(text, 12)) + 18, height: 22 }, words.map(px), { width: size.width * scale, height: size.height * scale }, HINT_REACH)
       return spot && { style: { left: percent(spot.left / scale), top: percent(spot.top / scale, 'y') }, place: 'beside' }
     }
@@ -98,7 +100,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     const left = Math.min(0, ...chars.map(c => c.offset)), right = Math.max(run.width, ...chars.map(c => c.offset + c.width))
     return { run, x: p.x + left, y: p.y - run.fontSize * .95, width: right - left, height: run.fontSize * 1.25 }
   })
-  const words: Rect[] = [...boxes.map(b => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height })),
+  const words: PageTextRect[] = [...boxes.map(b => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height })),
     ...fragments.map(f => ({ left: Math.min(...f.quad.map(p => p.x)), top: Math.min(...f.quad.map(p => p.y)), right: Math.max(...f.quad.map(p => p.x)), bottom: Math.max(...f.quad.map(p => p.y)) }))]
   // On touch a line's target grows towards 44 px into free paper, never onto a neighbour (T25.4, T26.10).
   const reaches = touchReach(boxes.map(b => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height })), TOUCH_TARGET / scale, { top: 0, bottom: size.height, left: 0, right: size.width }, boxes.map(b => b.run.selection?.groupId))

@@ -6,6 +6,7 @@ import { TEXT_LINE_HEIGHT } from './textLayout'
 import type { DocumentPage } from './pages'
 import { pageSize } from './pages'
 import type { SearchFragment } from './search'
+import type { PageRect } from './rects'
 
 export const LABEL_POSITIONS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'] as const
 export type LabelPosition = (typeof LABEL_POSITIONS)[number]
@@ -22,7 +23,6 @@ export interface LabelConfig {
   fontSize: number
 }
 
-export interface Box { left: number; right: number; bottom: number; top: number }
 export type MeasureText = (text: string, font: LabelConfig['font'], fontSize: number) => number
 export interface PlannedLabel { pageIndex: number; pageId: string; number: number; text: string; x: number; y: number; width: number }
 
@@ -74,13 +74,13 @@ export function labelOverlays(labels: PlannedLabel[], config: LabelConfig): Text
   }))
 }
 
-export function labelBox(label: PlannedLabel, fontSize: number): Box {
+export function labelBox(label: PlannedLabel, fontSize: number): PageRect {
   return { left: label.x, right: label.x + label.width, bottom: label.y - fontSize * 0.25, top: label.y + fontSize * TEXT_LINE_HEIGHT * 0.8 }
 }
 
-const overlap = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.bottom < b.top && b.bottom < a.top
+const overlap = (a: PageRect, b: PageRect) => a.left < b.right && b.left < a.right && a.bottom < b.top && b.bottom < a.top
 
-function overlayBox(overlay: Overlay): Box | null {
+function overlayBox(overlay: Overlay): PageRect | null {
   if (isTextbox(overlay)) {
     if (!overlay.text.trim()) return null
     const lines = overlay.text.split('\n'), longest = Math.max(...lines.map(line => line.length))

@@ -31,7 +31,7 @@ import { roomLeft, roomMessage } from '../core/sourceText/textRoom'
 import { TIGHTEN_MAX, tightenBlock, tighteningFor } from '../core/sourceText/tighten'
 import { coverOverlays, hexColor } from '../core/sourceText/coverBox'
 import { union } from '../core/sourceText/space'
-import type { Box } from '../core/sourceText/space'
+import type { PageRect } from '../core/rects'
 import { fitMessage, overflowShort, overflowTitle } from './sourceFit'
 import { sourceRevisions, sourceTextBlocker, sourceTextRefusal } from '../core/sourceText/revision'
 import { editAreas, editsNamed, freeByMoving, limitsWithEdits, paragraphBoxes, paragraphLock, pushBlockers, runBox } from '../core/sourceText/paragraphLocks'
@@ -45,7 +45,8 @@ import type { TextRange } from './InlineSourceEditor'
 import { pdfDocuments } from './sourcePdfCache'
 import type { PdfDocuments } from './sourcePdfCache'
 import { Icon } from './Icon'
-import { placeChips, stateColumn, type Chip, type Rect, type StateColumn } from '../core/pageMargin'
+import { placeChips, stateColumn, type Chip, type StateColumn } from '../core/pageMargin'
+import type { ScreenRect } from '../core/rects'
 import { ParagraphFlag, PreviewBar, PushPreview, RefuseCard, SubstitutePopover, WaysPopover } from './SourceWays'
 import type { WayOffer } from './SourceWays'
 import { HelpLink } from './HelpLink'
@@ -135,7 +136,7 @@ const missingOf = (v: InlineView | null | undefined) => (v?.status.kind === 'mis
 /** Donor fonts are converted once, so live blocks stay stable between renders. */
 const donorFonts = new WeakMap<EditFont, LiveFont>()
 const liveDonor = (f: EditFont) => { let l = donorFonts.get(f); if (!l) donorFonts.set(f, (l = liveFont(f))); return l }
-const unionBox = (boxes: readonly Box[]) => boxes.reduce<Box | undefined>((a, b) => (a ? union(a, b) : b), undefined)
+const unionBox = (boxes: readonly PageRect[]) => boxes.reduce<PageRect | undefined>((a, b) => (a ? union(a, b) : b), undefined)
 /** One way out at a time: a preview to confirm or discard. */
 type WayStep =
   | { kind: 'closed' }
@@ -145,7 +146,7 @@ type FragmentCheck = { kind: 'editing' } | { kind: 'checking'; run: number } | {
 const wayEdit = (way: Way): EditWay => (way.kind === 'tighten' ? { tighten: way.percent } : way.kind === 'push' ? { push: way.shift } : {})
 
 /** Page-space box → its place on the stage, in pixels. */
-function stageBox(stage: Stage, box: Box) {
+function stageBox(stage: Stage, box: PageRect) {
   const t = stage.size.sourceTransform, k = stage.width / stage.size.width
   return { left: (box.left + t[4]) * k, top: (t[5] - box.top) * k, width: (box.right - box.left) * k, height: (box.top - box.bottom) * k }
 }
@@ -181,20 +182,20 @@ const roomIn = (view: HTMLElement) => { const style = getComputedStyle(view); re
 const reach = (m: EditModel) => ({ lastBaseline: m.lines.at(-1)!.baseline, leading: m.leading, left: Math.min(...m.slots.map(s => s.left)), right: Math.max(m.right, ...m.slots.map(s => s.right)) })
 /** Inputs of the push plan from the page analysis (the worker builds the same from its own). Edits on
  * the page are content that does not move: nothing may slide under them, and a paragraph under one stays. */
-function pushInputs(model: EditModel, models: readonly EditModel[], rects: readonly Box[], shift: number, areas: readonly EditArea[] = []) {
+function pushInputs(model: EditModel, models: readonly EditModel[], rects: readonly PageRect[], shift: number, areas: readonly EditArea[] = []) {
   const owned = new Set(models.flatMap(m => m.space.own))
   const items = models.filter(m => m !== model).flatMap(m => { const box = unionBox(m.space.own.map(i => rects[i])); return box ? [{ id: m.id, box, clip: m.space.clip }] : [] })
   const block = unionBox(model.space.own.map(i => rects[i]))
   return block ? { block, leading: model.leading, shift, items, fixed: [...rects.filter((_, i) => !owned.has(i)), ...areas.map(a => a.box)], limits: model.space.limits } : null
 }
 /** The fit of `model` with the paragraphs in `moved` lowered by `shift`. */
-function pushedLimits(model: EditModel, models: readonly EditModel[], rects: readonly Box[], moved: readonly string[], shift: number, areas: readonly EditArea[]): BlockLimits {
+function pushedLimits(model: EditModel, models: readonly EditModel[], rects: readonly PageRect[], moved: readonly string[], shift: number, areas: readonly EditArea[]): BlockLimits {
   const removed = new Set(models.filter(m => moved.includes(m.id)).flatMap(m => m.space.own))
   const extra = [...removed].map(i => ({ ...rects[i], bottom: rects[i].bottom - shift, top: rects[i].top - shift }))
   return limitsWithEdits({ room: model.room, pinned: model.pinned, slots: model.slots, space: draftSpace(model, rects, removed, extra) }, reach(model), areas)
 }
 /** Everything a checked change touched, before and after, for the guard against edits on the page. */
-function touchedBy(model: EditModel, after: SourceAnalysis, moved: readonly EditModel[], shift: number): Box[] {
+function touchedBy(model: EditModel, after: SourceAnalysis, moved: readonly EditModel[], shift: number): PageRect[] {
   const before = unionBox(model.slots)!, top = model.lines[0]
   const same = after.blocks.find(b => Math.abs(b.lines[0].left - top.left) < .01 && Math.abs(b.lines[0].baseline - top.baseline) < .01)
   // Not found again: everything the paragraph could have grown into counts as touched.
@@ -489,7 +490,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       const result = await previewSource(bytes, { digest: current.digest, runId: run.id, expectedText: run.text }, selectedReplacement(run, selection, value), controller.signal)
       const pdf = await docs.get(result); await pdf.renderPage(page.sourceIndex + 1, document.createElement('canvas'), .25)
       docs.drop(result); stages.drop(result)
-      let touched: Box[] | undefined
+      let touched: PageRect[] | undefined
       if (editAreas(store.state, p).length) {
         const after = await cachedInspection(result, page.sourceIndex, controller.signal), was = runBox(run)
         const same = after.runs.find(r => Math.abs(r.x - run.x) < .01 && Math.abs(r.baseline - run.baseline) < .01)
@@ -703,10 +704,10 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const lastStage = useRef<{ stage: Stage; element: HTMLElement } | null>(null)
   /** The paragraph held in place while the page renders at the new zoom: its box and its distance from the top of the view;
    * `left`: the horizontal scroll to go back to (closing), else the paragraph goes to the left edge. */
-  const holdPlace = useRef<{ box: Box; top: number; zoom: number; left: number | null; from: Spot | null } | null>(null)
-  const zoomedBox = useRef<Box | null>(null)
+  const holdPlace = useRef<{ box: PageRect; top: number; zoom: number; left: number | null; from: Spot | null } | null>(null)
+  const zoomedBox = useRef<PageRect | null>(null)
   /** Holds the paragraph `box` where it stands while the page renders at `zoom`. */
-  const holdParagraph = (view: HTMLElement, box: Box, zoom: number, left: number | null) => {
+  const holdParagraph = (view: HTMLElement, box: PageRect, zoom: number, left: number | null) => {
     const on = lastStage.current, was = on && on.element.getBoundingClientRect(), place = on && stageBox(on.stage, box)
     const from = was && place ? { left: was.left + place.left, top: was.top + place.top, width: place.width } : null
     holdPlace.current = { box, zoom, left, from, top: was && place ? was.top + place.top - view.getBoundingClientRect().top : 8 }
@@ -802,7 +803,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     }
   })() : null
   /** Page-space box → position on the stage, and where a note beside it fits. */
-  function placeBeside(stage: Stage, box: Box, width: number): CSSProperties {
+  function placeBeside(stage: Stage, box: PageRect, width: number): CSSProperties {
     const t = stage.size.sourceTransform, k = stage.width / stage.size.width
     const right = (box.right + t[4]) * k, left = (box.left + t[4]) * k, top = (t[5] - box.top) * k, bottom = (t[5] - box.bottom) * k
     if (stage.width - right >= width + 20) return { left: right + 12, top }
@@ -811,9 +812,9 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   /** States at paragraphs (T25.3): in the column right of the page when there is one, else on free paper near the paragraph,
    * else only a mark at the page edge beside it – never on a glyph. The open paragraph's room comes first. */
   function stateChips(stage: Stage, margin: StateColumn): ReactNode {
-    const screen = (box: Box): Rect => { const r = stageBox(stage, box); return { left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height } }
+    const screen = (box: PageRect): ScreenRect => { const r = stageBox(stage, box); return { left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height } }
     const wide = (text: string, extra = 0) => text.length * 6.6 + 24 + extra
-    const firstLine = (m: EditModel, v: InlineView | null): Box => ({ ...m.slots[0], right: Math.max(m.slots[0].right, v?.lines[0]?.extent ?? 0) })
+    const firstLine = (m: EditModel, v: InlineView | null): PageRect => ({ ...m.slots[0], right: Math.max(m.slots[0].right, v?.lines[0]?.extent ?? 0) })
     const chips: (Chip & { text: string; tone?: string; room?: number; checked?: boolean })[] = []
     if (active && model && view && !previewing && fitOk(baseView)) {
       const room = roomText(model, view)
@@ -856,7 +857,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       {flags}
     </>
   }
-  function paragraphBox(m: EditModel, v: InlineView | null): Box {
+  function paragraphBox(m: EditModel, v: InlineView | null): PageRect {
     const slots = unionBox(m.slots)!
     const last = v?.lines.at(-1)
     return last ? union(slots, { left: slots.left, right: Math.max(slots.right, ...v!.lines.map(l => l.extent)), bottom: last.baseline - 0.3 * m.size, top: slots.top }) : slots

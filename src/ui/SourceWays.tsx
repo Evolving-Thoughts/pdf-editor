@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
-import type { Box } from '../core/sourceText/space'
+import type { PageRect } from '../core/rects'
 import { Icon } from './Icon'
 import { useHelpWording } from './device'
 import { wordHelp } from '../core/help'
@@ -109,7 +109,7 @@ export function PreviewBar({ title, scope, back, confirm, onBack, onConfirm }: {
 /** The page as it would look with the following paragraphs moved down: the
  * region is copied from the rendered page, its old place is covered in the page colour. */
 export function PushPreview({ canvas, size, area, shift, fill, note }: {
-  canvas: HTMLCanvasElement; size: SourcePageGeometry; area: Box; shift: number; fill: string; note: string
+  canvas: HTMLCanvasElement; size: SourcePageGeometry; area: PageRect; shift: number; fill: string; note: string
 }) {
   const copy = useRef<HTMLCanvasElement>(null)
   const t = size.sourceTransform, sx = canvas.width / size.width, sy = canvas.height / size.height

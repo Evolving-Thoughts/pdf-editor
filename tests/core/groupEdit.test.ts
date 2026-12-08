@@ -75,9 +75,9 @@ describe('removing and duplicating', () => {
 
 describe('aligning and distributing', () => {
   const boxes = [
-    { id: 'a', box: { x: 10, y: 10, width: 20, height: 10 } },
-    { id: 'b', box: { x: 50, y: 40, width: 40, height: 20 } },
-    { id: 'c', box: { x: 100, y: 0, width: 10, height: 30 } },
+    { id: 'a', box: { left: 10, bottom: 10, right: 30, top: 20 } },
+    { id: 'b', box: { left: 50, bottom: 40, right: 90, top: 60 } },
+    { id: 'c', box: { left: 100, bottom: 0, right: 110, top: 30 } },
   ]
   test('to the edges and the middle of the group', () => {
     expect(alignDeltas(boxes, 'left')).toEqual([{ id: 'b', dx: -40, dy: 0 }, { id: 'c', dx: -90, dy: 0 }])
@@ -90,9 +90,9 @@ describe('aligning and distributing', () => {
   test('evenly spread from three on: equal gaps, the outer two stay', () => {
     expect(distributeDeltas(boxes, 'horizontal')).toEqual([{ id: 'b', dx: -5, dy: 0 }])
     const tall = [
-      { id: 'a', box: { x: 0, y: 0, width: 10, height: 10 } },
-      { id: 'b', box: { x: 0, y: 15, width: 10, height: 10 } },
-      { id: 'c', box: { x: 0, y: 100, width: 10, height: 10 } },
+      { id: 'a', box: { left: 0, bottom: 0, right: 10, top: 10 } },
+      { id: 'b', box: { left: 0, bottom: 15, right: 10, top: 25 } },
+      { id: 'c', box: { left: 0, bottom: 100, right: 10, top: 110 } },
     ]
     expect(distributeDeltas(tall, 'vertical')).toEqual([{ id: 'b', dx: 0, dy: 35 }])
     expect(distributeDeltas(boxes.slice(0, 2), 'horizontal')).toEqual([])

@@ -20,6 +20,7 @@ import { besideText } from '../core/pageMargin'
 import type { GlyphBox } from '../core/textCover'
 import { textWidth } from './labelSize'
 import { clickFocus, objectKind } from '../core/keyOwner'
+import { pagePointToScreen, textRectToScreen } from '../core/viewport'
 
 interface Props {
   comment: CommentOverlay
@@ -177,11 +178,11 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
   // Beside the lines, never over them (T26.8): placed when the pointer is on the pin, relative to the pin.
   const previewAt = useMemo(() => {
     if (!hovered || inMargin || !preview || selected) return null
-    const pin = Math.max(seen.size * zoom, size), left = position.x * zoom, top = (pageSize.height - position.y) * zoom
+    const pin = Math.max(seen.size * zoom, size), { left, top } = pagePointToScreen({ x: position.x, y: position.y }, pageSize.height, zoom)
     const anchor = { left, top, right: left + pin, bottom: top + pin }
     const maxWidth = Math.min(Math.round(PREVIEW_MAX_WIDTH * Math.min(1, zoom)), window.innerWidth * 0.45)
     const box = { width: Math.min(maxWidth, Math.ceil(textWidth(preview, previewSize)) + 18), height: Math.ceil(previewSize * 1.4) + 6 }
-    const text = words.map(word => ({ left: word.left * zoom - 1, top: word.top * zoom - 2, right: word.right * zoom + 1, bottom: word.bottom * zoom + 2 }))
+    const text = words.map(word => { const at = textRectToScreen(word, zoom); return { left: at.left - 1, top: at.top - 2, right: at.right + 1, bottom: at.bottom + 2 } })
     const spot = besideText(anchor, box, text, { width: pageSize.width * zoom, height: pageSize.height * zoom })
     return spot && { left: spot.left - left, top: spot.top - top, width: spot.right - spot.left }
   }, [hovered, inMargin, preview, selected, seen.size, zoom, size, position.x, position.y, pageSize, words, previewSize])
@@ -200,7 +201,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
         aria-expanded={selected}
         title={comment.note || 'Kommentar'}
         data-compact={!inMargin || undefined}
-        style={{ left: position.x * zoom, top: (pageSize.height - position.y) * zoom, width: size, height: size, '--pin-font': `${11 * zoom}px` } as CSSProperties}
+        style={{ ...pagePointToScreen(position, pageSize.height, zoom), width: size, height: size, '--pin-font': `${11 * zoom}px` } as CSSProperties}
         onPointerDown={(event) => {
           pressedBeside.current = besideSeenPin(event, event.currentTarget, tool)
           if (pressedBeside.current) return
@@ -251,8 +252,9 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
       {beside && (() => {
         // The pin stands beside its point: a dot marks the point, a fine line leads to the pin.
         const middle = Math.max(size, 16) / 2
-        const from = { x: comment.x * zoom, y: (pageSize.height - comment.y) * zoom }
-        const to = { x: position.x * zoom + middle, y: (pageSize.height - position.y) * zoom + middle }
+        const point = pagePointToScreen(comment, pageSize.height, zoom), pin = pagePointToScreen(position, pageSize.height, zoom)
+        const from = { x: point.left, y: point.top }
+        const to = { x: pin.left + middle, y: pin.top + middle }
         return <svg className="comment-anchor" aria-hidden="true" data-linked={isLinked(link, comment.id) || selected || undefined}>
           <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
           <circle cx={from.x} cy={from.y} r={2} />

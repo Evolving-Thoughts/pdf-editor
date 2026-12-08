@@ -8,6 +8,8 @@ import type { ImageOverlay } from '../core/model'
 import { arrowStep, arrowTurn, pointerAngle, type GestureStep } from '../core/overlayGesture'
 import type { Tool } from './tools'
 import { useOverlayGesture } from './useOverlayGesture'
+import { pageRectToScreen } from '../core/viewport'
+import { boxStyle, pageRectOf } from '../core/rects'
 
 interface Props {
   image: ImageOverlay
@@ -55,8 +57,7 @@ export function ImageView({ image, zoom, pageSize, selected, grouped = false, to
   return (
     <div ref={anchor} className={`image-overlay${active ? ' selected' : ''}`} tabIndex={tool === 'select' ? 0 : -1}
       role="group" aria-label={`Bild: ${image.name}`} data-image-id={image.id} aria-description={grouped ? CHOSEN : undefined} data-grouped={grouped || undefined}
-      style={{ left: geometry.x * zoom, top: (pageSize.height - geometry.y - geometry.height) * zoom,
-        width: geometry.width * zoom, height: geometry.height * zoom, transform: `rotate(${geometry.rotation ?? 0}deg)` }}
+      style={{ ...boxStyle(pageRectToScreen(pageRectOf(geometry), pageSize.height, zoom)), transform: `rotate(${geometry.rotation ?? 0}deg)` }}
       onFocus={() => { if (tool === 'select') onSelect(image.id) }}
       onPointerDown={onImagePointerDown} {...gesture.pointer}>
       <img src={image.dataUrl} alt={image.name} draggable={false} />

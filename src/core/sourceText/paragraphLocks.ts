@@ -8,12 +8,13 @@ import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox
 import { STAMP_NAME_PREFIX } from '../stamps'
 import { TEXT_LINE_HEIGHT } from '../textLayout'
 import type { BlockLimits } from './inlineLayout'
-import { overlap, type Box } from './space'
+import { overlap } from './space'
+import type { PageRect } from '../rects'
 
 export type EditAreaKind = 'comment' | 'textbox' | 'symbol' | 'label' | 'ink' | 'signature' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction'
 /** How an edit is named: alone („Kommentar #2“, for „… zeigen“) and inside a sentence („Kommentar #2 „Bitte prüfen…““, „eine Zeichnung“). */
 export interface EditName { short: string; inSentence: string }
-export interface EditArea { id: string; kind: EditAreaKind; box: Box; name: EditName }
+export interface EditArea { id: string; kind: EditAreaKind; box: PageRect; name: EditName }
 
 /** Name, with article, plural: as they read in „weil … darauf liegt/liegen“. */
 const NAMES: Record<EditAreaKind, [string, string, string]> = {
@@ -96,7 +97,7 @@ function kindOf(overlay: Overlay): EditAreaKind {
 export function editAreas(state: EditorState, pageId: string): EditArea[] {
   const page = state.pages?.find(value => value.id === pageId)
   if (!page) return []
-  const toSource = (a: Shown): Box => ({ left: a.x + page.box.x, right: a.x + a.width + page.box.x, bottom: a.y + page.box.y, top: a.y + a.height + page.box.y })
+  const toSource = (a: Shown): PageRect => ({ left: a.x + page.box.x, right: a.x + a.width + page.box.x, bottom: a.y + page.box.y, top: a.y + a.height + page.box.y })
   const numbers = new Map(documentComments(state).map((comment, index) => [comment.id, index + 1]))
   const areas: EditArea[] = []
   for (const overlay of state.overlays) {
@@ -136,7 +137,7 @@ export function editsNamed(areas: readonly EditArea[]): { text: string; many: bo
 }
 
 /** Why the paragraph at `box` is locked; null when nothing covers it. */
-export function paragraphLock(areas: readonly EditArea[], box: Box, subject = 'Diesen Absatz'): ParagraphLock | null {
+export function paragraphLock(areas: readonly EditArea[], box: PageRect, subject = 'Diesen Absatz'): ParagraphLock | null {
   const on = areas.filter(area => overlap(area.box, box, -COVER))
   if (!on.length) return null
   const kinds = [...new Set(on.map(area => area.kind))], count = on.length
@@ -151,7 +152,7 @@ export function paragraphLock(areas: readonly EditArea[], box: Box, subject = 'D
 }
 
 /** How many of a page's paragraphs (their boxes) are locked. */
-export function pageLockSummary(areas: readonly EditArea[], boxes: readonly Box[]): { locked: number; total: number } {
+export function pageLockSummary(areas: readonly EditArea[], boxes: readonly PageRect[]): { locked: number; total: number } {
   return { locked: areas.length ? boxes.filter(box => paragraphLock(areas, box)).length : 0, total: boxes.length }
 }
 
@@ -170,9 +171,9 @@ export function limitsWithEdits(limits: BlockLimits, block: { lastBaseline: numb
 
 interface AnalysedRun { id: string; x: number; baseline: number; width: number; fontSize: number; selection?: { groupId?: string } }
 /** The box of a single text fragment, like its outline in „Text ändern“. */
-export const runBox = (run: AnalysedRun): Box => ({ left: run.x, right: run.x + run.width, bottom: run.baseline - run.fontSize * 0.25, top: run.baseline + run.fontSize * 0.95 })
+export const runBox = (run: AnalysedRun): PageRect => ({ left: run.x, right: run.x + run.width, bottom: run.baseline - run.fontSize * 0.25, top: run.baseline + run.fontSize * 0.95 })
 /** Every changeable place of an analysed page: proved paragraphs (by their line slots) and single fragments. */
-export function paragraphBoxes(analysis: { blocks: readonly { id: string; slots: readonly Box[] }[]; runs: readonly AnalysedRun[] }): { id: string; box: Box; fragment: boolean }[] {
+export function paragraphBoxes(analysis: { blocks: readonly { id: string; slots: readonly PageRect[] }[]; runs: readonly AnalysedRun[] }): { id: string; box: PageRect; fragment: boolean }[] {
   const blocks = analysis.blocks.filter(block => block.slots.length).map(block => ({
     id: block.id, fragment: false,
     box: block.slots.reduce((a, b) => ({ left: Math.min(a.left, b.left), right: Math.max(a.right, b.right), bottom: Math.min(a.bottom, b.bottom), top: Math.max(a.top, b.top) })),
@@ -186,11 +187,11 @@ const BESIDE_GAP = 6, BESIDE_STEP = 2
 
 /** Where a pin (top-left corner, source space) fits beside the paragraph: right of it, else left of it,
  * as high as possible along the paragraph, inside the page and clear of every obstacle. */
-export function besideParagraph(box: Box, page: Box, obstacles: readonly Box[], size = COMMENT_PIN_SIZE): { left: number; top: number } | null {
+export function besideParagraph(box: PageRect, page: PageRect, obstacles: readonly PageRect[], size = COMMENT_PIN_SIZE): { left: number; top: number } | null {
   for (const left of [box.right + BESIDE_GAP, box.left - BESIDE_GAP - size]) {
     if (left < page.left || left + size > page.right) continue
     for (let top = Math.min(box.top, page.top); top >= Math.max(box.bottom, page.bottom + size); top -= BESIDE_STEP) {
-      const pin: Box = { left, right: left + size, bottom: top - size, top }
+      const pin: PageRect = { left, right: left + size, bottom: top - size, top }
       if (!overlap(pin, box, TOUCH) && !obstacles.some(other => overlap(other, pin, TOUCH))) return { left, top }
     }
   }
@@ -199,12 +200,12 @@ export function besideParagraph(box: Box, page: Box, obstacles: readonly Box[], 
 
 /** One command that moves the comments lying on a paragraph beside it, so the paragraph can change.
  * Null when one of them is no comment or finds no free place (`obstacles`: text and graphics of the page). */
-export function freeByMoving(state: EditorState, pageId: string, blockers: readonly EditArea[], box: Box, obstacles: readonly Box[]): Command | null {
+export function freeByMoving(state: EditorState, pageId: string, blockers: readonly EditArea[], box: PageRect, obstacles: readonly PageRect[]): Command | null {
   const page = state.pages?.find(value => value.id === pageId)
   if (!page || !blockers.length || blockers.some(area => area.kind !== 'comment')) return null
   const ids = new Set(blockers.map(area => area.id))
   const taken = [...obstacles, ...editAreas(state, pageId).filter(area => !ids.has(area.id)).map(area => area.box)]
-  const bounds: Box = { left: page.box.x, right: page.box.x + page.box.width, bottom: page.box.y, top: page.box.y + page.box.height }
+  const bounds: PageRect = { left: page.box.x, right: page.box.x + page.box.width, bottom: page.box.y, top: page.box.y + page.box.height }
   const places = new Map<string, { x: number; y: number }>()
   for (const area of blockers) {
     const at = besideParagraph(box, bounds, taken)

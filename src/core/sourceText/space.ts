@@ -1,40 +1,40 @@
 /** Free-space rules for a re-laid paragraph, shared by the worker check and
  * the inline editor's fit display, so both judge a layout identically. */
-export interface Box { left: number; right: number; bottom: number; top: number }
-export const union = (a: Box, b: Box): Box => ({
+import type { PageRect } from '../rects'
+export const union = (a: PageRect, b: PageRect): PageRect => ({
   left: Math.min(a.left, b.left),
   right: Math.max(a.right, b.right),
   bottom: Math.min(a.bottom, b.bottom),
   top: Math.max(a.top, b.top),
 })
-export const overlap = (a: Box, b: Box, gap = 0) =>
+export const overlap = (a: PageRect, b: PageRect, gap = 0) =>
   a.left < b.right + gap && a.right + gap > b.left && a.bottom < b.top + gap && a.top + gap > b.bottom
-export const contains = (a: Box, b: Box) =>
+export const contains = (a: PageRect, b: PageRect) =>
   a.left <= b.left + 0.001 && a.right + 0.001 >= b.right && a.bottom <= b.bottom + 0.001 && a.top + 0.001 >= b.top
-export const separation = (a: Box, b: Box) =>
+export const separation = (a: PageRect, b: PageRect) =>
   Math.max(b.left - a.right, a.left - b.right, b.bottom - a.top, a.bottom - b.top, 0)
 
 export interface BlockSpace {
   /** MediaBox and CropBox. */
-  limits: Box[]
+  limits: PageRect[]
   /** Own clip, widened by the original overhang. */
-  clip?: Box
+  clip?: PageRect
   /** Union of the original line boxes. */
-  whole?: Box
+  whole?: PageRect
   leading: number
   /** Full-font band of the block's fonts relative to a baseline. */
   bandBottom: number
   bandTop: number
   /** Other content: text runs, images, graphics, annotations. */
-  others: Box[]
+  others: PageRect[]
 }
 /** Original line slot (full-font band from the unchanged origin). */
-export const slotBox = (band: Pick<BlockSpace, 'bandBottom' | 'bandTop'>, left: number, baseline: number, right: number): Box => ({
+export const slotBox = (band: Pick<BlockSpace, 'bandBottom' | 'bandTop'>, left: number, baseline: number, right: number): PageRect => ({
   left, right: Math.max(left, right), bottom: baseline + band.bandBottom, top: baseline + band.bandTop,
 })
 /** Why `rect` (a changed original line slot with its `old` slot, or the ink of
  * a new line) is not allowed; undefined when it is. */
-export function blockedBy(space: BlockSpace, rect: Box, old: Box | undefined, ink = rect): string | undefined {
+export function blockedBy(space: BlockSpace, rect: PageRect, old: PageRect | undefined, ink = rect): string | undefined {
   const { limits, clip, whole } = space
   if (limits.some((l) => !contains(l, ink))) return 'Der Absatz würde über den Seitenrand hinausragen.'
   if (clip && !contains(clip, ink)) return 'Der Absatz würde außerhalb der ursprünglichen Clipfläche liegen.'

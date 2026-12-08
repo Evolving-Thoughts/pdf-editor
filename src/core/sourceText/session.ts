@@ -6,7 +6,7 @@ import {
 } from './draftHistory'
 import { checkOf, identityParts, isCurrent, nextQueued, NO_CHECKS, paragraphStep, type CheckEvent, type Checks, type Way } from './paragraphFlow'
 import { sourceRevisions, sourceTextBlocker } from './revision'
-import type { Box } from './space'
+import type { PageRect } from '../rects'
 
 /** Drafts of all pages share one history: key = page id + paragraph identity (original text and first-line origin),
  *  which survives changes of other paragraphs on the same page. */
@@ -28,7 +28,7 @@ export type ParagraphStatus =
 export interface CheckRequest { pageId: string; ident: string; text: string; way: Way; bytes: ArrayBuffer; sourceIndex: number }
 /** What the check worker found: the page as it would be, or why not. `moved`: paragraphs pushed down, old and new identity. */
 export type CheckAnswer =
-  | { kind: 'passed'; bytes: ArrayBuffer; touched?: Box[]; ident: string; moved: readonly { from: string; to: string }[] }
+  | { kind: 'passed'; bytes: ArrayBuffer; touched?: PageRect[]; ident: string; moved: readonly { from: string; to: string }[] }
   | { kind: 'refused'; reason: string }
 export interface CheckWorker { check(request: CheckRequest, signal: AbortSignal): Promise<CheckAnswer> }
 

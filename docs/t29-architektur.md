@@ -123,8 +123,8 @@ Für Nutzer ändert sich fast nichts. Wo heute zwei Stellen dasselbe verschieden
 **Danach:**
 - Ein Viewport-Modul unter `src/core/` besitzt die Zoom-Anpassung, das Sichern und Wiederherstellen der Leseposition, den Sprung zu einem Seitenpunkt, die Rückkehr aus anderen Ansichten und die Umrechnung zwischen Seite und Bildschirm.
 - Es arbeitet gegen einen kleinen Zugang „Scroller und Seite messen“. Das Warten, bis eine Seite eine Größe hat, steckt einmal im Modul statt in Schleifen der Aufrufer.
-- **Zwei Rechteck-Typen (entschieden):** ein Rechteck in Seitenpunkten (y nach oben, wie im PDF) und ein Rechteck auf dem Bildschirm (CSS-Pixel, y nach unten). Die Typen sind so gebaut, dass TypeScript eine Verwechslung meldet, zum Beispiel über ein Markenfeld. Umrechnen darf nur das Viewport-Modul, die Views fragen es.
-- Die bisherigen Typen gehen in diesen beiden auf: `Box`/`Rect` in `foil.ts`, `pageLabels.ts`, `pageViewport.ts`, `pageMargin.ts`, `barPosition.ts`, `textRedaction.ts`, `sourceText/space.ts`, `sourceText/mixedBlocks.ts` und `ui/tooltip.ts`.
+- **Drei Rechteck-Typen (entschieden, präzisiert am 2026-12-08: „Dritter Typ“):** ein Rechteck in Seitenpunkten (y nach oben, wie im PDF), ein Rechteck in Textpunkten (Seitenpunkte mit y nach unten, so wie PDF.js den Seitentext liefert) und ein Rechteck auf dem Bildschirm (CSS-Pixel, y nach unten). Die Typen sind so gebaut, dass TypeScript eine Verwechslung meldet, zum Beispiel über ein Markenfeld. Umrechnen zwischen allen drei darf nur das Viewport-Modul, die Views fragen es. Die Rechnungen in `textRedaction`, `textHighlight` und `textCover` bleiben in Textpunkten, wie sie sind.
+- Die bisherigen Typen gehen in diesen dreien auf: `Box`/`Rect` in `foil.ts`, `pageLabels.ts`, `pageViewport.ts`, `pageMargin.ts`, `barPosition.ts`, `textRedaction.ts`, `sourceText/space.ts`, `sourceText/mixedBlocks.ts` und `ui/tooltip.ts`.
 - **Ausnahme:** `redaction/geometry.ts` und `redaction/removeGeometry.ts` bleiben, wie sie sind (ADR-005).
 - `commentNoteSide` aus T29.2 kann hier landen.
 

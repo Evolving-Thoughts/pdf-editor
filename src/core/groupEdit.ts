@@ -1,7 +1,8 @@
 // Editing a selected group (T26.16): each action is one command on the stack (ADR-002), framework-free (ADR-004).
 import type { Command } from './commands'
 import { cloneOverlay, createId, isComment, isImage, isShape, isStroke, isTextbox, type EditorState, type Overlay, type OverlayFont, type Stroke, type StrokePoint } from './model'
-import { strokeBox, type Box } from './foil'
+import { strokeBox } from './foil'
+import type { PageRect } from './rects'
 import type { Bounds } from './images/geometry'
 import { imageGeometry, moveImage } from './images/geometry'
 import { moveShape, shapeGeometry } from './shapes'
@@ -19,7 +20,7 @@ function moveStroke(stroke: Stroke, { dx, dy }: Step, page: Bounds): Stroke {
   const box = strokeBox(stroke)
   const along = (want: number, start: number, size: number, room: number) =>
     Math.min(Math.max(want, Math.min(0, -start)), Math.max(0, room - start - size))
-  const x = along(dx, box.x, box.width, page.width), y = along(dy, box.y, box.height, page.height)
+  const x = along(dx, box.left, box.right - box.left, page.width), y = along(dy, box.bottom, box.top - box.bottom, page.height)
   const shift = (point: StrokePoint) => ({ x: point.x + x, y: point.y + y })
   return { ...stroke, points: stroke.points.map(shift), ...(stroke.clips ? { clips: stroke.clips.map(polygon => polygon.map(shift)) } : {}) }
 }
@@ -63,7 +64,7 @@ function commonStep(items: readonly { before: Step; after: Step }[], step: Step)
   }
 }
 const position = (overlay: Overlay): Step => {
-  if (isStroke(overlay)) { const box = overlay.points.length ? strokeBox(overlay) : { x: 0, y: 0 }; return { dx: box.x, dy: box.y } }
+  if (isStroke(overlay)) { const box = overlay.points.length ? strokeBox(overlay) : { left: 0, bottom: 0 }; return { dx: box.left, dy: box.bottom } }
   return 'x' in overlay ? { dx: overlay.x, dy: overlay.y } : { dx: 0, dy: 0 }
 }
 
@@ -139,7 +140,7 @@ export function duplicateGroup(overlays: readonly Overlay[], ids: readonly strin
 
 export type AlignEdge = 'left' | 'center' | 'right' | 'top' | 'bottom'
 export type SpreadAxis = 'horizontal' | 'vertical'
-type Placed = { id: string; box: Box }
+type Placed = { id: string; box: PageRect }
 
 /** Distances found for whole units (a drawing by its outline) go to each of their members. */
 export const unitDeltas = (deltas: readonly Delta[], units: readonly { key: string; ids: readonly string[] }[]): Delta[] =>
@@ -149,22 +150,22 @@ const nonZero = (deltas: Delta[]) => deltas.filter(delta => Math.abs(delta.dx) >
 
 /** Distances that line the boxes up at an edge or the middle of the whole group (page points, y upwards). */
 export function alignDeltas(boxes: readonly Placed[], edge: AlignEdge): Delta[] {
-  const left = Math.min(...boxes.map(({ box }) => box.x)), right = Math.max(...boxes.map(({ box }) => box.x + box.width))
-  const bottom = Math.min(...boxes.map(({ box }) => box.y)), top = Math.max(...boxes.map(({ box }) => box.y + box.height))
+  const left = Math.min(...boxes.map(({ box }) => box.left)), right = Math.max(...boxes.map(({ box }) => box.right))
+  const bottom = Math.min(...boxes.map(({ box }) => box.bottom)), top = Math.max(...boxes.map(({ box }) => box.top))
   return nonZero(boxes.map(({ id, box }) => {
-    if (edge === 'left') return { id, dx: left - box.x, dy: 0 }
-    if (edge === 'right') return { id, dx: right - box.x - box.width, dy: 0 }
-    if (edge === 'center') return { id, dx: (left + right) / 2 - (box.x + box.width / 2), dy: 0 }
-    if (edge === 'top') return { id, dx: 0, dy: top - box.y - box.height }
-    return { id, dx: 0, dy: bottom - box.y }
+    if (edge === 'left') return { id, dx: left - box.left, dy: 0 }
+    if (edge === 'right') return { id, dx: right - box.right, dy: 0 }
+    if (edge === 'center') return { id, dx: (left + right) / 2 - (box.left + box.right) / 2, dy: 0 }
+    if (edge === 'top') return { id, dx: 0, dy: top - box.top }
+    return { id, dx: 0, dy: bottom - box.bottom }
   }))
 }
 
 /** Equal gaps between neighbours; the two outermost stay. Needs three or more. */
 export function distributeDeltas(boxes: readonly Placed[], axis: SpreadAxis): Delta[] {
   if (boxes.length < 3) return []
-  const start = (box: Box) => axis === 'horizontal' ? box.x : box.y
-  const size = (box: Box) => axis === 'horizontal' ? box.width : box.height
+  const start = (box: PageRect) => axis === 'horizontal' ? box.left : box.bottom
+  const size = (box: PageRect) => axis === 'horizontal' ? box.right - box.left : box.top - box.bottom
   const sorted = [...boxes].sort((a, b) => start(a.box) - start(b.box))
   const first = sorted[0].box, last = sorted[sorted.length - 1].box
   const span = start(last) + size(last) - start(first)
