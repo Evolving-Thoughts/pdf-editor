@@ -40,3 +40,8 @@ test('a lifted foil is for looking: every edit waits until it is laid back, look
     expect(lockReason(state, action)).toBe('Die Folie ist abgehoben. Zum Bearbeiten wieder auflegen (Esc).')
   for (const action of ['export', 'search', 'leavePages'] as const) expect(lockReason(state, action)).toBeNull()
 })
+
+test('„Felder hervorheben“ waits for a lifted foil like the footer did, and for nothing else (T28.8)', () => {
+  expect(lockReason({ ...free, lifted: true }, 'highlightFields')).toBe('Die Folie ist abgehoben. Zum Bearbeiten wieder auflegen (Esc).')
+  expect(lockReason({ ...free, pendingPageChange: 'crop', redactionsPending: true, pagesOpen: true }, 'highlightFields')).toBeNull()
+})

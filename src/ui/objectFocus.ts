@@ -18,7 +18,7 @@ function ownerId(element: Element): string | null {
   return null
 }
 
-/** The arrow keys move what is chosen only while it, or the frame of its group, has the focus (T28.1): never unseen. */
+/** The arrow keys move (T28.1) and Entf/Backspace delete (T28.8) what is chosen only while it, or the frame of its group, has the focus: never unseen, never from a panel, menu or field. */
 export function holdsChosen(target: Element | null, ids: readonly string[]): boolean {
   if (!target || !ids.length) return false
   if (target.closest('.pages .group-frame')) return true

@@ -61,17 +61,22 @@ Alles landet auf `claude/t21-redesign-620588`, also in PR #27. Grenzen und Prüf
 
 - Umgesetzt (T28.7): Voller `npm run qa:ci` lokal grün (69 PASS, 0 FAIL, 3 NOT_RUN). DESIGN.md wurde in den Tickets T28.1–T28.6 jeweils mitgezogen. Zwei Smokes waren wegen neuer Absicht anzupassen: `large-document` (nach dem zweiten Esc hält der Fokus seine Seite geladen) und `keyboard-place` (der Sperr-Hinweis trägt dieselbe Klasse wie der Werkzeug-Hinweis). Der Copilot-Hinweis zu `pageBackground` ist behoben, die übrigen drei Hinweise sind auf GitHub begründet beantwortet (sie gelten unter React 19 nicht).
 
+### T28.8 Kleinigkeiten
+- Schwärzen-Leiste bei 320 px: Auch mit zweistelliger Anzahl („12 Bereiche vorgemerkt“ samt Satz), mit der Warnung „N Bereiche schneiden ein Wort an.“ und den übrigen Hinweisen steht der Text ungekürzt. `narrowBars()` in `phone-chrome-smoke` prüft den Fall mit 12 Bereichen.
+- Entf/Backspace löschen ein gewähltes Objekt nur, wenn es selbst oder sein Gruppenrahmen den Fokus hat (dieselbe Regel wie die Pfeiltasten in T28.1, `holdsChosen`), auch bei Gruppen und Schwärzungsbereichen. Entf im Panel, Menü oder Feld löscht nichts auf der Seite. `object-focus-smoke` prüft es und ist ohne den Fix rot.
+- „Felder hervorheben“ im Datei-Menü am Handy ist bei abgehobener Folie gesperrt, mit Grund (`Lockable`/`locks.ts`). `editor-layout-smoke` prüft es.
+- Umgesetzt (T28.8): Am Handy (≤ 640 px) wird der Satz der Schwärzen-Leiste nicht mehr gekappt (kein `line-clamp`); zwei Zeilen bleiben reserviert, ein längerer Satz nimmt eine dritte (bei 320 × 640 mit 12 Bereichen: Satz ganz, Seite ≥ 50 %). `narrowBars()` legt 12 Bereiche über die halbe Zeile (Warnung ganz), deckt sie über „Zeilen ganz abdecken“ ab (Hinweis ganz); ohne die CSS-Änderung rot. Entf/Backspace prüfen im globalen Handler `holdsChosen` für Einzelobjekte, Gruppen und Schwärzungsbereiche; `object-focus-smoke` prüft Panel, Datei-Menü, Maßfeld, Schwärzen-Leiste (nichts gelöscht) und Griff, Bild, Gruppenrahmen, Bereich (gelöscht), ohne den Fix rot. `multi-select-smoke` fokussiert vor Entf den Gruppenrahmen (vorher löschte Entf aus der Liste „Ausrichten und verteilen“). Neue `LockedAction` `highlightFields`, nur bei abgehobener Folie gesperrt (Unit-Test zuerst rot); `editor-layout-smoke` hebt am Handy die Folie ab und prüft Sperre, Grund und Wirkungslosigkeit des Eintrags und wartet nach dem Umstellen der Breite auf die Tab-Leiste des Handys (vorher maß er gelegentlich noch die Desktop-Leiste, 527 px).
+
 ## Offene Punkte
 
 - Auf einem echten Gerät: Abbruch der „Text ändern“-Fahrt beim Wischen auf dem iPhone; Touch der Mehrfachauswahl in WebKit.
-- T28.1: Als Formularlinie gelten nur `___` und `....` im Seitentext, keine gezeichneten Linien. Symbol und Stempel landen per Enter weiter in der Mitte. Entf/Backspace prüfen den Fokus nicht. Esc in echten PDF-Formularfeldern macht nur `blur()`. Am Handy behält das Folien-Blatt den Fokus nach einem Panel-Eintrag.
+- T28.1: Als Formularlinie gelten nur `___` und `....` im Seitentext, keine gezeichneten Linien. Symbol und Stempel landen per Enter weiter in der Mitte. Esc in echten PDF-Formularfeldern macht nur `blur()`. Am Handy behält das Folien-Blatt den Fokus nach einem Panel-Eintrag.
 - T28.2: Nach der Fahrt gibt „Beenden“ die Seite unter dem Kopf zurück, nicht die Lage vor dem Öffnen.
 - T28.3: Eine mit dem Stift gezeichnete Unterschrift heißt „Zeichnung“; Unterschrift ist nur, was über den Dialog entsteht.
 - T28.4: Der Sperr-Hinweis nennt die Ergänzung nicht beim Namen. Kommentar-Pins sperren weiter. „Einmal pro Dokument“ gilt pro Öffnen.
-- T28.5: Bei 320 px wird „12 Bereiche vorgemerkt“ samt Satz wieder gekürzt; Warnung und Hinweise beim Schwärzen bleiben lang.
-- T28.6: Ein Tipp genau auf das 12-px-Häkchen öffnet das Datei-Menü nicht mehr. „Felder hervorheben“ im Datei-Menü ist bei abgehobener Folie nicht gesperrt. Am Dokumentende wird die Liste von „Mehr für die Auswahl“ kürzer statt die Seite zu rücken. „Ausrichten und verteilen“ verdeckt am Desktop das erste Objekt.
+- T28.6: Ein Tipp genau auf das 12-px-Häkchen öffnet das Datei-Menü nicht mehr. Am Dokumentende wird die Liste von „Mehr für die Auswahl“ kürzer statt die Seite zu rücken. „Ausrichten und verteilen“ verdeckt am Desktop das erste Objekt.
 - P3 aus der Critique nach T27 unverändert offen (Pin-Nummern, Dateiname bei 1280, Hilfe-Hierarchie, Öffnen-Fehler, Fertig-Siegel, schwache Grenzen).
 
 ## Reihenfolge
 
-T28.1 → T28.3 → T28.2 → T28.4 → T28.5 → T28.6 nacheinander (gemeinsame Dateien), zuletzt T28.7.
+T28.1 → T28.3 → T28.2 → T28.4 → T28.5 → T28.6 nacheinander (gemeinsame Dateien), zuletzt T28.7; danach T28.8.

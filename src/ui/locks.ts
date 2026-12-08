@@ -12,8 +12,8 @@ export interface LockState {
   lifted: boolean
 }
 
-/** `tools`: the bar's tools and „Mehr“. */
-export type LockedAction = 'export' | 'managePages' | 'leavePages' | 'documentDialog' | 'otherView' | 'search' | 'history' | 'tools'
+/** `tools`: the bar's tools and „Mehr“. `highlightFields`: „Felder hervorheben“ in the phone's file menu. */
+export type LockedAction = 'export' | 'managePages' | 'leavePages' | 'documentDialog' | 'otherView' | 'search' | 'history' | 'tools' | 'highlightFields'
 
 /** Why an action is unavailable right now, in words for the user; null means available. */
 export type LockReason = string | null
@@ -25,7 +25,7 @@ const PENDING: Record<PendingPageChange, string> = {
 }
 
 const BLOCKED_BY_PENDING = new Set<LockedAction>(['export', 'documentDialog', 'otherView', 'search', 'history'])
-const BLOCKED_BY_LIFT = new Set<LockedAction>(['tools', 'managePages', 'documentDialog', 'otherView', 'history'])
+const BLOCKED_BY_LIFT = new Set<LockedAction>(['tools', 'managePages', 'documentDialog', 'otherView', 'history', 'highlightFields'])
 const BLOCKED_BY_REDACTION = new Set<LockedAction>(['export', 'managePages', 'documentDialog', 'otherView'])
 
 /** One answer for every locked control, so the same situation always reads the same. */

@@ -319,13 +319,44 @@ async function narrowBars() {
     await page.screenshot({ path: `${artifacts}/narrow-redaction-320.png` })
     await redaction.getByRole('button', { name: 'Vormerkungen verwerfen', exact: true }).tap()
 
+    // T28.8: two-digit counts, the warning and the hint after it stand whole too; a third line is taken, never cut.
+    await chooseTool(page, 'Schwärzen', 'tap')
+    await page.locator('.pages').evaluate(el => { el.scrollTop = 0 })
+    await page.waitForTimeout(300)
+    const first = await page.locator('.page').first().boundingBox()
+    // Twelve areas over the upper half of the line (Alt: not snapped), drawn apart so no grip of the last one lies under the next.
+    for (const i of [0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11]) {
+      const x = first.x + (72 + 24 * i) * k, y = first.y + 64 * k
+      await page.keyboard.down('Alt')
+      await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 16 * k, y + 14 * k, { steps: 4 }); await page.mouse.up()
+      await page.keyboard.up('Alt')
+    }
+    const sentence = page.locator('.redaction-state p')
+    await sentence.filter({ hasText: '12 Bereiche schneiden ein Wort an.' }).waitFor()
+    assert.match(await sentence.textContent(), /^12 Bereiche vorgemerkt/)
+    assert.equal(await clamped(sentence), false, `the warning with 12 areas stands whole (${await sentence.textContent()})`)
+    assert.deepEqual(await barsOutside(page), [], 'Schwärzen with 12 areas and a warning: no bar reaches over the edge')
+    await page.screenshot({ path: `${artifacts}/narrow-redaction-12-cut-320.png` })
+    await redaction.getByRole('button', { name: 'Schwärzung anwenden …', exact: true }).tap()
+    const confirm = page.getByRole('dialog', { name: 'Endgültig schwärzen?' })
+    await confirm.getByRole('button', { name: 'Zeilen ganz abdecken', exact: true }).tap()
+    await confirm.getByRole('button', { name: 'Abbrechen', exact: true }).tap()
+    await sentence.filter({ hasText: 'Noch nicht entfernt. Vor dem Export anwenden oder verwerfen.' }).waitFor()
+    assert.match(await sentence.textContent(), /^12 Bereiche vorgemerkt/)
+    assert.equal(await clamped(sentence), false, `„12 Bereiche vorgemerkt“ with the hint stands whole (${await sentence.textContent()})`)
+    assert.deepEqual(await barsOutside(page), [], 'Schwärzen with 12 areas: no bar reaches over the edge')
+    const manyShare = await share()
+    assert.ok(manyShare >= 0.5, `with a third line the page keeps half the height (${manyShare.toFixed(3)})`)
+    await page.screenshot({ path: `${artifacts}/narrow-redaction-12-320.png` })
+    await redaction.getByRole('button', { name: 'Vormerkungen verwerfen', exact: true }).tap()
+
     // Pen and shape bars.
     for (const tool of ['Stift', 'Rechteck']) {
       await chooseTool(page, tool, 'tap')
       await page.waitForTimeout(300)
       assert.deepEqual(await barsOutside(page), [], `${tool}: no bar reaches over the edge`)
     }
-    console.log(`PASS 320: text bar one row with „Mehr“ (Kursiv, Unterstrichen, Drehung), Schwärzen in two rows with the hint whole (page ${Math.round(emptyShare * 100)} %), pen and shape bars inside`)
+    console.log(`PASS 320: text bar one row with „Mehr“ (Kursiv, Unterstrichen, Drehung), Schwärzen in two rows with the hint whole (page ${Math.round(emptyShare * 100)} %), with 12 areas warning and hint whole, pen and shape bars inside`)
   } finally {
     await context.close()
   }

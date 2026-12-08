@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { PDFDocument } from 'pdf-lib'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { chooseTool, closePages, collectErrors, exportProtect, exportSizeOption, fileMenu, launchBrowser, openDrafts, openPicker, PHONE_TABS, returnToSelection, SAVE_DRAFT, tabBar, task, togglePages, topBar, withSingleKeys } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, exportProtect, exportSizeOption, fileMenu, foilGrip, launchBrowser, openDrafts, openPicker, PHONE_TABS, returnToSelection, SAVE_DRAFT, tabBar, task, togglePages, topBar, withSingleKeys } from './browser-helper.mjs'
 
 const out = process.env.SMOKE_ARTIFACT_DIR
 if (out) mkdirSync(out, { recursive: true })
@@ -303,7 +303,8 @@ try {
   // it waits in the file menu as a checked entry.
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
-    await page.locator('.bar-tasks').waitFor()
+    // The phone layout follows the resize one render later: wait for its tab bar, not any bar (the desktop's is 527 px wide).
+    await page.locator('.tab-dock .bar-tasks').waitFor()
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Native footer stays within ${width}px`)
     assert.ok((await page.locator('.workspace').boundingBox()).height >= 200)
     assert.equal(await page.locator('.drawing-footer').count(), 0, `no row for „Felder hervorheben“ at ${width}`)
@@ -318,6 +319,31 @@ try {
     await page.getByRole('menu', { name: 'Datei' }).getByRole('menuitemcheckbox', { name: 'Felder hervorheben', exact: true }).click()
     assert.equal(await page.locator('.native-form-layer.highlighted').count(), 1, `and on again at ${width}`)
   }
+  // T28.8: with the foil lifted the entry is locked with its reason, as the footer row was inert.
+  await chooseTool(page, 'Ausfüllen')
+  const formSheet = await page.locator('.pages .page').first().boundingBox()
+  await page.mouse.click(formSheet.x + formSheet.width / 2, formSheet.y + formSheet.height / 2)
+  await page.locator('.textbox textarea').waitFor()
+  await page.keyboard.type('Ada Lovelace')
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await foilGrip(page, 0).click()
+  await foilGrip(page, 0, true).waitFor()
+  await topBar(page).locator('.bar-file').click()
+  const lockedEntry = page.getByRole('menu', { name: 'Datei' }).getByRole('menuitemcheckbox', { name: 'Felder hervorheben', exact: true })
+  assert.equal(await lockedEntry.getAttribute('aria-disabled'), 'true', '„Felder hervorheben“ is locked while the foil is lifted')
+  assert.match(await lockedEntry.evaluate(el => document.getElementById(el.getAttribute('aria-describedby'))?.textContent ?? ''), /Folie ist abgehoben/, 'and says why')
+  await lockedEntry.click({ force: true })
+  assert.equal(await lockedEntry.getAttribute('aria-checked'), 'true', 'a locked entry changes nothing')
+  await page.locator('.lock-hint[data-visible]').filter({ hasText: 'Die Folie ist abgehoben.' }).waitFor()
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await page.getByRole('menu', { name: 'Datei' }).waitFor({ state: 'detached' })
+  await foilGrip(page, 0, true).click()
+  await foilGrip(page, 0).waitFor()
+  await topBar(page).locator('.bar-file').click()
+  assert.equal(await lockedEntry.getAttribute('aria-disabled'), null, 'laid back, the entry works again')
+  assert.equal(await page.locator('.native-form-layer.highlighted').count(), 1, 'and the fields are still highlighted')
+  await page.keyboard.press('Escape')
+  await page.getByRole('menu', { name: 'Datei' }).waitFor({ state: 'detached' })
 
   // A phone opens the document fitted to its width; comment pins get a 44px target.
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })

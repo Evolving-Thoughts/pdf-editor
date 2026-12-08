@@ -1,10 +1,11 @@
 // Objects on the page by keyboard (T28.1): Esc in a textbox leaves the focus on the box (its grip), the arrow keys move
 // only what has the focus, a panel entry takes the focus to its object, Enter sets a textbox after a selection or on a fill line.
+// T28.8: Entf/Backspace delete by the same rule – single objects, groups and redaction areas; never from a panel, menu or field.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/object-focus-smoke.mjs
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { PNG_DATA_URL } from '../tests/imageFixtures.js'
-import { collectErrors, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection, topBar } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection, topBar } from './browser-helper.mjs'
 
 const browser = await launchBrowser()
 const p = await browser.newPage({ viewport: { width: 1440, height: 900 } }), errors = []
@@ -83,6 +84,9 @@ try {
   const inPanel = await boxAt(field)
   await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowRight')
   assert.deepEqual(await boxAt(field), inPanel, 'the arrows move nothing unseen while the focus is in the panel')
+  await p.keyboard.press('Delete'); await p.keyboard.press('Backspace')
+  assert.equal(await p.locator('.textbox').count(), 1, 'Entf and Backspace in the panel delete nothing on the page')
+  assert.equal(await p.locator('.textbox.selected').count(), 1, 'and the box stays chosen')
   await p.keyboard.press('Control+z')
 
   console.log('Maus: ein Klick auf das Textfeld lässt den Fokus auf dem Griff')
@@ -93,6 +97,10 @@ try {
   const clicked = await boxAt(field)
   await p.keyboard.press('Shift+ArrowUp')
   near(clicked.y - (await boxAt(field)).y, 10 * scale, 1, 'Shift+arrow moves it 10 pt')
+  await p.keyboard.press('Delete')
+  assert.equal(await p.locator('.textbox').count(), 0, 'Entf on the grip deletes the box')
+  await p.keyboard.press('Control+z')
+  assert.equal(await p.locator('.textbox').count(), 1, 'one undo brings it back')
   await p.keyboard.press('Escape')
 
   console.log('Markierter Text: das Textfeld kommt direkt dahinter')
@@ -139,10 +147,72 @@ try {
   const imageBefore = await image.evaluate(el => parseFloat(el.style.left))
   await p.keyboard.press('ArrowRight')
   near(await image.evaluate(el => parseFloat(el.style.left)) - imageBefore, scale, 0.5, 'the arrows move the image')
+
+  console.log('Entf: nur mit Fokus am Objekt – nicht im Panel, im Menü oder im Feld')
+  const images = p.locator('.pages .image-overlay')
+  await (await openFoil(p)).locator('.foil-item[data-kind="image"] .foil-jump').focus()
+  await p.keyboard.press('Delete'); await p.keyboard.press('Backspace')
+  assert.equal(await images.count(), 1, 'Entf and Backspace in the panel leave the chosen image')
+  await width.focus(); await p.keyboard.press('Backspace')
+  assert.equal(await images.count(), 1, 'Backspace in the size field edits the field, not the page')
+  await p.keyboard.press('Escape')
+  await expectFocus('DIV Bild: punkt.png', 'back on the image')
+  await topBar(p).locator('.bar-file').click()
+  await p.getByRole('menu', { name: 'Datei' }).getByRole('menuitem').first().focus()
+  await p.keyboard.press('Delete')
+  assert.equal(await images.count(), 1, 'Entf in the file menu deletes nothing on the page')
+  await p.keyboard.press('Escape')
+  await image.focus()
+  await p.keyboard.press('Delete')
+  assert.equal(await images.count(), 0, 'Entf on the focused image deletes it')
+  await p.keyboard.press('Control+z')
+  assert.equal(await images.count(), 1)
+
+  console.log('Gruppe: Entf nur mit Fokus am Gruppenrahmen')
+  const frame = p.locator('.pages .group-frame:not([hidden])')
+  const boxes = p.locator('.pages .textbox')
+  const firstEntry = (await openFoil(p)).locator('.foil-jump').first()
+  await firstEntry.focus(); await p.keyboard.press('Enter')
+  await expectFocus('BUTTON Textfeld verschieben', 'the panel entry focuses the first box')
+  await p.keyboard.press('Control+a')
+  await expectFocus('DIV 2 Ergänzungen gewählt', 'Strg+A on page 1 chooses both boxes, the frame has the focus')
+  await firstEntry.focus()
+  await p.keyboard.press('Delete'); await p.keyboard.press('Backspace')
+  assert.equal(await boxes.count(), 2, 'Entf in the panel leaves the group')
+  await frame.focus(); await p.keyboard.press('Delete')
+  assert.equal(await boxes.count(), 0, 'Entf on the group frame deletes the group')
+  await p.keyboard.press('Control+z')
+  assert.equal(await boxes.count(), 2, 'one undo brings the group back')
   await p.keyboard.press('Escape')
 
+  console.log('Schwärzungsbereiche: einzeln und als Gruppe nur mit Fokus')
+  const marks = p.locator('.pages .redaction-overlay')
+  const second = p.locator('.pages .page').nth(1)
+  await second.evaluate(el => el.scrollIntoView({ block: 'start' }))
+  await chooseTool(p, 'Schwärzen')
+  for (const top of [100, 300]) {
+    const sheet = await second.boundingBox()
+    await p.mouse.move(sheet.x + 100 * scale, sheet.y + top * scale); await p.mouse.down()
+    await p.mouse.move(sheet.x + 300 * scale, sheet.y + (top + 60) * scale, { steps: 4 }); await p.mouse.up()
+  }
+  await p.waitForFunction(() => document.querySelectorAll('.pages .redaction-overlay').length === 2)
+  const bar = p.getByRole('region', { name: 'Schwärzung vormerken und anwenden' })
+  await bar.getByRole('button', { name: 'Vormerkungen verwerfen', exact: true }).focus()
+  await p.keyboard.press('Delete'); await p.keyboard.press('Backspace')
+  assert.equal(await marks.count(), 2, 'Entf in the redaction bar leaves the chosen area')
+  await marks.last().focus(); await p.keyboard.press('Delete')
+  assert.equal(await marks.count(), 1, 'Entf on the focused area deletes it')
+  await p.keyboard.press('Control+z')
+  await marks.first().focus(); await p.keyboard.press('Control+a')
+  await expectFocus('DIV 2 Schwärzungsbereiche gewählt', 'Strg+A takes both areas, the frame has the focus')
+  await bar.getByRole('button', { name: 'Vormerkungen verwerfen', exact: true }).focus()
+  await p.keyboard.press('Delete')
+  assert.equal(await marks.count(), 2, 'Entf in the redaction bar leaves the chosen areas')
+  await frame.focus(); await p.keyboard.press('Delete')
+  assert.equal(await marks.count(), 0, 'Entf on the frame deletes both areas')
+
   assert.deepEqual(errors, [])
-  console.log('PASS object focus: Esc keeps the focus on the textbox grip, arrows move only what has the focus, panel entry and click focus the object, Enter sets a textbox on a fill line, after a selection or in the middle with a notice, image fields return to the image')
+  console.log('PASS object focus: Esc keeps the focus on the textbox grip, arrows move only what has the focus, panel entry and click focus the object, Enter sets a textbox on a fill line, after a selection or in the middle with a notice, image fields return to the image; Entf deletes only with the focus on the object, its group frame or area, never from panel, menu or field')
 } catch (error) {
   console.error('Browser errors:', errors, 'focus:', await focused().catch(() => '?'))
   await p.screenshot({ path: (process.env.SMOKE_ARTIFACT_DIR ?? '.') + '/object-focus-failure.png', fullPage: true }).catch(() => undefined)

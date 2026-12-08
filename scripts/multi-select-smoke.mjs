@@ -251,6 +251,10 @@ try {
   assert.ok(Math.abs(inkLeft - shapeLeft) < 1.5, `the drawing is aligned by its outline: ${inkLeft} vs ${shapeLeft}`)
   await undo(page)
   assert.deepEqual(await strokePaths(page), inkStart, 'aligning is one undo step')
+  // Entf deletes only from the group frame, not from the arrange list (T28.8).
+  await page.keyboard.press('Delete')
+  assert.equal(await strokes(page).count() > 0, true, 'Entf in the arrange list deletes nothing')
+  await groupFrame(page).focus()
   await page.keyboard.press('Delete')
   assert.equal(await strokes(page).count(), 0, 'deleting the group takes the drawing along')
   await undo(page)

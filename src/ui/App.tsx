@@ -682,7 +682,7 @@ export default function App() {
         const remove = event.key === 'Delete' || event.key === 'Backspace'
         const groupStep = arrowStep(event)
         const ids = selectedIds(selection)
-        if (remove) {
+        if (remove && holdsChosen(target, ids)) {
           event.preventDefault()
           store.dispatch(marks ? removeRedactionGroup(store.state, ids) : removeGroup(store.state.overlays, ids))
           setSelection(NO_SELECTION)
@@ -698,7 +698,8 @@ export default function App() {
           return
         }
       }
-      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        if (!selectedId || !holdsChosen(target, [selectedId])) return
         const mark=store.state.redactions?.find(m=>m.id===selectedId)
         if(mark){event.preventDefault();store.dispatch(replaceRedactions(store.state,store.state.redactions!.filter(m=>m.id!==mark.id)));selectSingle(null);return}
         const box = store.state.overlays.find((o) => o.id === selectedId)
@@ -1386,7 +1387,7 @@ export default function App() {
     ...(showsKeys ? [{ label: 'Tastenkürzel …', onSelect: () => setShortcutsOpen(true) }] : []),
     // Phones (T28.6): no row of its own over the tabs, so at most two bars stand at the bottom with form fields too.
     ...(highlightToggle && phoneLayout ? [{ label: 'Felder hervorheben', checked: highlightFields, detail: 'Füllbare Felder des PDFs farbig hinterlegen',
-      onSelect: () => setHighlightFields(on => !on) }] : []),
+      lock: lock('highlightFields'), onSelect: () => setHighlightFields(on => !on) }] : []),
   ]
   const barDocument: BarDocument | null = pdf ? {
     fileName: pdf.fileName,
