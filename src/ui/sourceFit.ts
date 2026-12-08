@@ -15,8 +15,9 @@ export function overflowShort(status: FitStatus) {
 /** Fit message for the inline editor (live layout; the PDF check decides). */
 /** `searched`: the missing characters were also looked for in the same typeface elsewhere in the document.
  * `waysShown`: the ways out beside the paragraph say why it does not fit; here only the lines are named. */
+const WIDE = 'Ein Wort ist breiter als der Absatz. Es wird nicht verkleinert, gestaucht oder neu getrennt.'
 export function fitMessage(status: FitStatus | undefined, searched = false, waysShown = false) {
-  if (!status) return { tone: 'bad', text: 'Ein Wort ist breiter als der Absatz. Es wird nicht verkleinert, gestaucht oder neu getrennt.' }
+  if (!status || status.kind === 'wide') return { tone: 'bad', text: WIDE }
   // Too long: lines needed against the room, so their difference is what the ways out call too long.
   const lines = status.kind === 'overflow' ? `${status.after} Zeilen, Platz für ${status.after - overCount(status)}`
     : status.before === status.after ? `${status.after} ${status.after === 1 ? 'Zeile' : 'Zeilen'}` : `${status.before} → ${status.after} Zeilen`

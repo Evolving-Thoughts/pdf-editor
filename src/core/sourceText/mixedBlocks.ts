@@ -154,7 +154,8 @@ export function placeLine(glyphs: readonly BlockGlyph[], from: number, to: numbe
 
 /** Greedy whole-word wrap from glyph `start`, the first line using line slot
  * `slot`. Single-line blocks never wrap (no known margin). */
-export function wrapBlock(glyphs: readonly BlockGlyph[], lefts: readonly number[], right: number, single: boolean, start = 0, slot = 0, maxLines = 512) {
+/** `loose`: a word wider than the paragraph stands alone on its line instead of failing (drawn, never applied). */
+export function wrapBlock(glyphs: readonly BlockGlyph[], lefts: readonly number[], right: number, single: boolean, start = 0, slot = 0, maxLines = 512, loose = false) {
   if (!glyphs.length) return null
   if (single) return start < glyphs.length ? [{ from: start, to: glyphs.length }] : []
   const lines: { from: number; to: number }[] = []
@@ -164,7 +165,7 @@ export function wrapBlock(glyphs: readonly BlockGlyph[], lefts: readonly number[
     for (let end = start + 1; end <= glyphs.length; end++) {
       if (end < glyphs.length && !breakAfter(glyphs, end - 1)) continue
       if (placeLine(glyphs, start, end, left).extent <= right + EPS) best = end
-      else break
+      else { if (best < 0 && loose) best = end; break }
     }
     if (best < 0 || lines.length >= maxLines) return null
     lines.push({ from: start, to: best })
@@ -403,7 +404,7 @@ export type EditLayout =
 /** Lay out an edited block. Lines before the line above the first change stay exact;
  * later lines that end up identical to an original line keep their original
  * glyphs and positions. Extra lines continue with the original leading. */
-export function layoutEdit(block: SourceBlock, replacement: string): EditLayout {
+export function layoutEdit(block: SourceBlock, replacement: string, loose = false): EditLayout {
   const edited = editBlock(block, replacement)
   if (!edited.ok) return { ok: false, reason: 'char', char: edited.char }
   const n = block.lines.length, lefts = block.lines.map(l => l.left)
@@ -414,7 +415,7 @@ export function layoutEdit(block: SourceBlock, replacement: string): EditLayout 
   // paragraph and the result stays reproducible for later edits.
   const reflowFrom = block.tightened ? 0 : Math.max(0, changedFrom - 1), start = block.lines[reflowFrom].from
   const glyphs = block.justified ? edited.glyphs.map((g, k, all) => (k < start ? g : natural(g, all[k - 1]))) : [...edited.glyphs]
-  const rest = wrapBlock(glyphs, lefts, block.right, n === 1, start, reflowFrom)
+  const rest = wrapBlock(glyphs, lefts, block.right, n === 1, start, reflowFrom, 512, loose)
   if (!rest) return { ok: false, reason: 'wide' }
   const plan = [...block.lines.slice(0, reflowFrom).map(l => ({ from: l.from, to: l.to })), ...rest]
   const restored = new Set<number>()

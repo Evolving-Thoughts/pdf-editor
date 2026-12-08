@@ -145,6 +145,12 @@ test('inline layout: caret stops follow lines, hit tests find offsets, fit statu
   const grown = inlineLayout(live, m.text + ' Noch ein Satz.'.repeat(20), lim)!
   expect(grown.status.kind).toBe('overflow')
   expect(grown.overflow.size).toBeGreaterThan(0)
+  // A word wider than the paragraph is still drawn (alone on its line), so the text does not vanish.
+  const long = 'Donaudampfschifffahrtsgesellschaftskapitaensmuetzenabzeichenhersteller'
+  const wide = inlineLayout(live, m.text.replace('kurzer', long), lim)!
+  expect(wide.status.kind).toBe('wide')
+  expect(caretStops(wide)).toHaveLength(m.text.replace('kurzer', long).length + 1)
+  expect(wide.lines.some(l => l.extent > live.right)).toBe(true)
   const missing = inlineLayout(live, m.text.replace('kurzer', 'kurzer ÿ'), lim)!
   expect(missing.status.kind === 'ok' || missing.status.kind === 'missing').toBe(true)
   const bad = inlineLayout(live, m.text.replace('kurzer', 'kurzer ア'), lim)!
