@@ -27,7 +27,7 @@ export interface BlockInput {
   tf: number
   tc: number
   tw: number
-  /** Uniform page scale of the text space (CTM × Tm). */
+  /** Horizontal page scale of the text space (CTM × Tm), see textScale. */
   scale: number
   /** Page-space font size (tf × scale). */
   size: number

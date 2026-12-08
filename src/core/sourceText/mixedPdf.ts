@@ -102,7 +102,7 @@ interface Run {
   /** Show operator: ' and " carry line/spacing semantics of their own. */
   op: string
   quote?: { aw: number; ac: number }
-  /** Uniform page scale of the text space, undefined when not uniform. */
+  /** Horizontal page scale of the text space (see textScale), undefined when rotated, mirrored or squeezed too much. */
   scale?: number
 }
 const n = PDFName.of,
@@ -122,13 +122,20 @@ const mul = (a: Matrix, b: Matrix): Matrix => [
   a[0] * b[4] + a[2] * b[5] + a[4],
   a[1] * b[4] + a[3] * b[5] + a[5],
 ]
-/** Uniform, unrotated and unmirrored page scale of a text matrix product. */
-function uniformScale(m: Matrix) {
+/** Word and other writers squeeze text width by fractions of a percent (Tm 0.9996 0 0 1). */
+const MAX_SQUEEZE = 0.01
+/**
+ * Page scale of an unrotated, unmirrored text matrix product: the horizontal
+ * factor, which every advance, kern and width uses. The height may differ by up
+ * to MAX_SQUEEZE; rewritten lines keep the original matrix, so the squeeze stays.
+ */
+function textScale(m: Matrix) {
   const s = m[0]
   return s > 1e-6 &&
     Math.abs(m[1]) <= 1e-6 * s &&
     Math.abs(m[2]) <= 1e-6 * s &&
-    Math.abs(m[3] - s) <= 1e-6 * s
+    m[3] > 0 &&
+    Math.abs(m[3] - s) <= MAX_SQUEEZE * s
     ? s
     : undefined
 }
@@ -660,7 +667,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
           if (++glyphCount > 200000)
             fail('Die Seite enthält zu viele Zeichen für eine sichere Analyse.')
           const structural = [...marks].reverse().find((m) => m.actual === undefined)
-          const scale = uniformScale(matrix)
+          const scale = textScale(matrix)
           const locked =
             state.locked ??
             (state.pattern ? 'Text mit Muster-Füllung bleibt unverändert.' : undefined) ??
@@ -1035,7 +1042,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
 const runChars = (run: Run) =>
   run.actual !== undefined ? [run.actual] : run.codes.map((c) => run.font.decode.get(c) ?? '')
 /** A fragment may join a reconstructed block only as unrotated, unmirrored,
- * uniformly scaled horizontal text without Tz/rise, with proved widths and
+ * evenly scaled horizontal text without Tz/rise, with proved widths and
  * characters from the supported alphabet. */
 function blockEligible(run: Run) {
   const chars = runChars(run)
