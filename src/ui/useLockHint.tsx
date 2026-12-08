@@ -41,6 +41,12 @@ function placeHint(target: HTMLElement): Place {
   }
 }
 
+/** A tap with a finger or pen: there no tooltip shows on hover, so a control explains itself on the tap (T28.4). */
+export const tapped = (event: { nativeEvent: Event }) => {
+  const type = (event.nativeEvent as PointerEvent).pointerType
+  return type === 'touch' || type === 'pen'
+}
+
 /** A hint stays while the pointer rests on its control or the control has keyboard focus;
  *  otherwise (a tap, a key for a tool elsewhere) for a few seconds. */
 const holds = (target: HTMLElement) => target.matches(':hover') || target.matches(':focus-visible')

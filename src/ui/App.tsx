@@ -6,7 +6,7 @@ import { useExportFlow } from './useExportFlow'
 import { ExportButton, ToolTabs, TopBar, ViewControls, type BarDocument } from './TopBar'
 import type { FileMenuItem } from './FileMenu'
 import { PageRail, type RailNote } from './PageRail'
-import { textLockNote, useTextLocks } from './useTextLocks'
+import { textLockNote, useTextLocks, type TextLocks } from './useTextLocks'
 import { pageMark } from './pageMarks'
 import { resolveShortcut } from './shortcuts'
 import { loadSingleKeys, saveSingleKeys, SINGLE_KEYS_KEY, type SingleKeySetting } from './shortcutPreference'
@@ -108,6 +108,8 @@ import { groupName, selectionLayer } from './usePageSelection'
 import { centeredGutter, pageMargin } from '../core/pageMargin'
 import { noteLine, notePlace } from '../core/notePlace'
 import { usePageShift } from './usePageShift'
+import { LOCKS_UNSEEN, lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
+import { LockNote } from './LockNote'
 import './app.css'
 
 const SAVE_TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
@@ -126,6 +128,8 @@ const repairSentence = (grown: number) => grown === 0 ? 'Schwärzen rückgängig
 /** After laying the foil back: the focus goes to the foil's switch, else the phone's counter, else the collapsed panel's tab. */
 /** No page text to place a textbox by (other tools, or the text cannot be read). */
 const NO_TEXT = { glyphs: [], lines: [] }
+/** How long the hint after the first lock stays when left alone (T28.4); a close button and „Mehr dazu“ end it sooner. */
+const LOCK_NOTE_MS = 12000
 const focusLiftAgain = (counter: HTMLElement | null) => requestAnimationFrame(() =>
   [document.querySelector<HTMLElement>('.foil-panel .foil-lift'), counter, document.querySelector<HTMLElement>('.foil-panel .foil-expand')]
     .find(element => element?.offsetParent)?.focus())
@@ -400,7 +404,24 @@ export default function App() {
   const redactionLines = useMemo(() => marks?.length && dryRun ? redactionImpactLines(redactionImpact({ overlays, pages: documentPages, redactions: marks }, new Set(dryRun.burned))) : [],
     [overlays, documentPages, marks, dryRun])
   const redactionPlan = useMemo(() => dryRun ? redactionPlanLines(dryRun.plans, (documentPages ?? []).map(page => page.id)) : [], [dryRun, documentPages])
-  const textLocks = useTextLocks(store.state, originalBytes, storeVersion)
+  const { locks: textLocks, known: textLocksKnown } = useTextLocks(store.state, originalBytes, storeVersion)
+  // T28.4: the first edit that locks a paragraph in this document is said once, quietly.
+  const [lockWatch, setLockWatch] = useState<{ original: ArrayBuffer | null; locks: TextLocks | null; state: LockNotice; shown: boolean }>({ original: null, locks: null, state: LOCKS_UNSEEN, shown: false })
+  const seenLocks = textLocksKnown ? textLocks : null
+  if (lockWatch.original !== originalBytes || lockWatch.locks !== seenLocks) {
+    const same = lockWatch.original === originalBytes
+    const next = watchLocks(same ? lockWatch.state : lockNoticeFor(store.state.overlays.length > 0 || !!store.state.redactions?.length), seenLocks)
+    setLockWatch({ original: originalBytes, locks: seenLocks, state: next.state, shown: (same && lockWatch.shown) || next.page !== null })
+  }
+  // „Text ändern“ shows the locks itself: opening it ends the note.
+  if (sourceTextOpen && lockWatch.shown) setLockWatch(watch => ({ ...watch, shown: false }))
+  const lockNoteShown = lockWatch.shown
+  const closeLockNote = useCallback(() => setLockWatch(watch => ({ ...watch, shown: false })), [])
+  useEffect(() => {
+    if (!lockNoteShown) return
+    const timer = window.setTimeout(closeLockNote, LOCK_NOTE_MS)
+    return () => window.clearTimeout(timer)
+  }, [lockNoteShown, closeLockNote])
   // The rail notes edits everywhere; what Text ändern must leave alone it says in words only there (`pageMark`, T27.6).
   const railNotes = useMemo(() => {
     const notes = new Map<number, RailNote>()
@@ -1535,6 +1556,7 @@ export default function App() {
       <p className="visually-hidden selection-announcement" aria-live="polite">{announced}</p>
       {keyHint.region}
       {pdf && <ToolSwitchNote hint={toolHint} onUndo={undoToolKey} />}
+      {pdf && <LockNote shown={lockNoteShown} onMore={() => { closeLockNote(); openHelp('text-aendern') }} onClose={closeLockNote} />}
       <TooltipLayer />
       {!pdf && <div className="start-body">
         <StartPage drafts={drafts} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}

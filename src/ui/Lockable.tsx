@@ -1,13 +1,14 @@
 import { useEffect, useId, type ButtonHTMLAttributes, type MouseEvent, type Ref } from 'react'
 import type { LockReason } from './locks'
-import { useLockHint } from './useLockHint'
+import { tapped, useLockHint } from './useLockHint'
 
 /**
  * A control that stays focusable while it cannot act: `aria-disabled` instead of `disabled`,
  * the reason as its description, and a short hint at the control when it is pressed anyway.
+ * `explain`: a limit it acts despite (the lock at „Text ändern“), said in the same hint when it is tapped (T28.4).
  */
-export function LockableButton({ reason, onClick, onBlur, onKeyDown, ref, children, ...props }:
-  ButtonHTMLAttributes<HTMLButtonElement> & { reason: LockReason; ref?: Ref<HTMLButtonElement> }) {
+export function LockableButton({ reason, explain, onClick, onBlur, onKeyDown, ref, children, ...props }:
+  ButtonHTMLAttributes<HTMLButtonElement> & { reason: LockReason; explain?: string; ref?: Ref<HTMLButtonElement> }) {
   const id = useId()
   const hint = useLockHint()
   const { hide } = hint
@@ -17,7 +18,11 @@ export function LockableButton({ reason, onClick, onBlur, onKeyDown, ref, childr
       <button ref={ref} type="button" {...props} aria-disabled={reason ? 'true' : undefined}
         aria-describedby={reason ? `${id}-reason` : props['aria-describedby']}
         onClick={(event: MouseEvent<HTMLButtonElement>) => {
-          if (!reason) { onClick?.(event); return }
+          if (!reason) {
+            onClick?.(event)
+            if (explain && tapped(event)) hint.show(event.currentTarget, explain)
+            return
+          }
           event.preventDefault()
           hint.show(event.currentTarget, reason)
         }}

@@ -18,9 +18,10 @@ const MAX_PAGES = 60
 
 /** Pages that „Text ändern“ cannot change at all, and pages where edits lock paragraphs.
  * Only pages with edits are analysed (in the worker, one after another, cached per page source);
- * a change of the document drops a running pass and starts a new one. */
-export function useTextLocks(state: EditorState, original: ArrayBuffer | null, version: number): TextLocks {
-  const [result, setResult] = useState<{ version: number; locks: TextLocks }>({ version: -1, locks: NONE })
+ * a change of the document drops a running pass and starts a new one. `known`: the locks were worked out for this document
+ * at least once (before that `locks` is empty for want of knowing, T28.4). */
+export function useTextLocks(state: EditorState, original: ArrayBuffer | null, version: number): { locks: TextLocks; known: boolean } {
+  const [result, setResult] = useState<{ original: ArrayBuffer | null; version: number; locks: TextLocks }>({ original: null, version: -1, locks: NONE })
   useEffect(() => {
     if (!original || !state.pages?.length) return
     const controller = new AbortController(), pages = state.pages, sources = state.pageSources ?? []
@@ -42,13 +43,14 @@ export function useTextLocks(state: EditorState, original: ArrayBuffer | null, v
           if (summary.locked) locks.set(page.id, { kind: 'paragraphs', ...summary })
         } catch { /* An unreadable page simply has no marks; Text ändern says why when it is opened. */ }
       }
-      if (!controller.signal.aborted) setResult({ version, locks })
+      if (!controller.signal.aborted) setResult({ original, version, locks })
     }, SETTLE_MS)
     return () => { controller.abort(); window.clearTimeout(timer) }
     // The editor version stands for every change of the state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [original, version])
-  return original ? result.locks : NONE
+  const known = !!original && result.original === original
+  return { locks: known ? result.locks : NONE, known }
 }
 
 /** The sentence the „Text ändern“ button adds when nothing on the shown page can be changed; empty otherwise. */

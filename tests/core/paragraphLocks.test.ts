@@ -202,3 +202,35 @@ test('push blockers: the edits that alone keep the paragraphs below from moving'
   expect(pushBlockers(areas, subset => subset.some(area => area.id === 'c100300')).map(area => area.id)).toEqual(['c100300'])
   expect(pushBlockers(areas, () => false)).toEqual([])
 })
+
+test('a signature over the first of two paragraphs locks only that one, though its edge reaches the band of the next (T28.4)', () => {
+  // The critique: lines of 11 pt Helvetica 16 pt apart, baselines 708 … 676 and 660 … 628; the full-font band reaches 0.931
+  // of the size above a baseline and 0.225 below. The signature, centred on (150, 690), is 170 × 40 pt.
+  const band = (first: number, last: number): Box => ({ left: 70, right: 520, bottom: last - 0.225 * 11, top: first + 0.931 * 11 })
+  const signature: Overlay = { kind: 'shape', shape: 'signature', id: 'u', pageId: 'p', x: 65, y: 670, width: 170, height: 40, rotation: 0, fill: null, strokeColor: '#1f3c8a', strokeWidth: 1.3, signature: { kind: 'strokes', strokes: [] } }
+  const areas = editAreas(state([signature]), 'p')
+  expect(paragraphLock(areas, band(708, 676))?.tag).toBe('Unterschrift darauf')
+  expect(paragraphLock(areas, band(660, 628))).toBeNull()
+  expect(pageLockSummary(areas, [band(708, 676), band(660, 628)])).toEqual({ locked: 1, total: 2 })
+})
+
+test('a signature’s box already holds its line width: its area is that box, not wider (T28.4)', () => {
+  const signature: Overlay = { kind: 'shape', shape: 'signature', id: 'u', pageId: 'p', x: 65, y: 670, width: 170, height: 40, rotation: 0, fill: null, strokeColor: '#1f3c8a', strokeWidth: 1.3, signature: { kind: 'strokes', strokes: [] } }
+  expect(editAreas(state([signature]), 'p')[0].box).toEqual({ left: 65, right: 235, bottom: 670, top: 710 })
+  // A drawn rectangle's stroke lies on its edge, half of it outside.
+  const rect: Overlay = { kind: 'shape', shape: 'rect', id: 'r', pageId: 'p', x: 60, y: 300, width: 40, height: 20, rotation: 0, fill: null, strokeColor: '#000000', strokeWidth: 2 }
+  expect(editAreas(state([rect]), 'p')[0].box).toEqual({ left: 59, right: 101, bottom: 299, top: 321 })
+})
+
+test('an edit locks a paragraph only where it reaches more than a small tolerance into it (T28.4)', () => {
+  const box = (bottom: number, top: number, left = 100, right = 200): Overlay => ({ kind: 'shape', shape: 'rect', id: `r${bottom}${left}`, pageId: 'p', x: left, y: bottom, width: right - left, height: top - bottom, rotation: 0, fill: '#ffff00', strokeColor: null, strokeWidth: 0 })
+  const paragraph = para(690, 712)
+  // Reaching 1.5 pt into the band from above, from below or from the side: not covered.
+  expect(paragraphLock(editAreas(state([box(710.5, 740)]), 'p'), paragraph)).toBeNull()
+  expect(paragraphLock(editAreas(state([box(660, 691.5)]), 'p'), paragraph)).toBeNull()
+  expect(paragraphLock(editAreas(state([box(695, 705, 298.5, 340)]), 'p'), paragraph)).toBeNull()
+  // 3 pt into it: covered.
+  expect(paragraphLock(editAreas(state([box(709, 740)]), 'p'), paragraph)).not.toBeNull()
+  // A thin line across the middle of the paragraph covers it, however thin.
+  expect(paragraphLock(editAreas(state([box(700, 700.5)]), 'p'), paragraph)).not.toBeNull()
+})

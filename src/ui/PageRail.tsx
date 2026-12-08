@@ -3,6 +3,7 @@ import type { PdfHandle } from '../core/pdf/loadPdf'
 import { editCount } from '../core/foil'
 import { Icon } from './Icon'
 import type { PageMark } from './pageMarks'
+import { tapped, useLockHint } from './useLockHint'
 
 /** What the rail notes at a page: its edits, paragraphs „Text ändern“ must leave alone, an open change. */
 export interface RailNote {
@@ -35,6 +36,8 @@ export function PageRail({ pdf, sizes, pageCount, current, onJump, notes }: {
   notes?: ReadonlyMap<number, RailNote>
 }) {
   const listRef = useRef<HTMLOListElement>(null)
+  // The lock's sentence is its tooltip; a finger cannot hover, so a tap says it (T28.4).
+  const lockHint = useLockHint()
   const widest = Math.max(...(sizes ?? [FALLBACK]).map(size => size.width))
   const scale = Math.min(MAX_SCALE, MAX_SHEET_WIDTH / widest)
   // The tab stop follows the visible page; a page reached by arrow keys keeps it only while that page is still the one in view
@@ -71,7 +74,11 @@ export function PageRail({ pdf, sizes, pageCount, current, onJump, notes }: {
             <li key={index} data-rail-index={index}>
               <button type="button" className="rail-page" aria-label={`Seite ${index + 1}`} aria-description={said || undefined} data-tip={said || undefined}
                 aria-current={index === current ? 'page' : undefined} tabIndex={index === tabIndexPage ? 0 : -1}
-                onFocus={() => setFocused({ index, seen: current })} onClick={() => { setFocused(null); onJump(index) }}>
+                onFocus={() => setFocused({ index, seen: current })} onClick={event => {
+                  setFocused(null)
+                  onJump(index)
+                  if (note?.mark && tapped(event)) lockHint.show(event.currentTarget, note.mark.text)
+                }}>
                 <span className="rail-frame">
                   <RailSheet pdf={pdf} index={index} width={size.width * scale} height={size.height * scale} scale={scale} />
                   {/* Where on the page the edits lie, beside the thumbnail instead of on it. */}
@@ -91,6 +98,7 @@ export function PageRail({ pdf, sizes, pageCount, current, onJump, notes }: {
           )
         })}
       </ol>
+      {lockHint.region}
     </nav>
   )
 }

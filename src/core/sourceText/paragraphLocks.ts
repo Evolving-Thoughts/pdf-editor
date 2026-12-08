@@ -31,8 +31,13 @@ const NAMES: Record<EditAreaKind, [string, string, string]> = {
 }
 /** Average advance of a character as a share of the font size, generous so a textbox is never thought narrower than it is. */
 const CHAR_WIDTH = 0.62, BOLD_CHAR_WIDTH = 0.68
-/** Edits closer than this (pt) to a paragraph touch it. */
+/** Edits closer than this (pt) to a paragraph touch it: a pin moved beside one keeps clear of it. */
 const TOUCH = 1
+/**
+ * An edit covers a paragraph only where it reaches more than this (pt) into it (T28.4). A paragraph's box is its full-font band,
+ * higher than its letters: a signature over the line above reached 0.2 pt into the band of the next paragraph and locked it.
+ */
+const COVER = 2
 /** Distance new lines keep to an edit below them, like to other content. */
 const GAP = 3
 
@@ -71,7 +76,8 @@ function shownArea(overlay: Overlay): Shown | null {
   if (isShape(overlay) || isImage(overlay)) {
     // The turned rectangle's footprint around its centre.
     const turn = (overlay.rotation ?? 0) * Math.PI / 180, cos = Math.abs(Math.cos(turn)), sin = Math.abs(Math.sin(turn))
-    const pad = isShape(overlay) && overlay.strokeColor ? overlay.strokeWidth / 2 : 0
+    // A stroke lies on the edge of a drawn shape, half of it outside; a signature's box holds its lines already (T28.4).
+    const pad = isShape(overlay) && overlay.strokeColor && !isSignature(overlay) ? overlay.strokeWidth / 2 : 0
     const width = cos * overlay.width + sin * overlay.height + 2 * pad, height = sin * overlay.width + cos * overlay.height + 2 * pad
     return rect(overlay.x + overlay.width / 2 - width / 2, overlay.y + overlay.height / 2 - height / 2, width, height)
   }
@@ -129,9 +135,9 @@ export function editsNamed(areas: readonly EditArea[]): { text: string; many: bo
   return { text: `${areas.length} ${NAMES[kind][2]}${numbers}`, many: true }
 }
 
-/** Why the paragraph at `box` is locked; null when nothing lies on it. */
+/** Why the paragraph at `box` is locked; null when nothing covers it. */
 export function paragraphLock(areas: readonly EditArea[], box: Box, subject = 'Diesen Absatz'): ParagraphLock | null {
-  const on = areas.filter(area => overlap(area.box, box, TOUCH))
+  const on = areas.filter(area => overlap(area.box, box, -COVER))
   if (!on.length) return null
   const kinds = [...new Set(on.map(area => area.kind))], count = on.length
   const say = (because: string) => `${subject} kannst du nicht ändern, weil ${because}.`

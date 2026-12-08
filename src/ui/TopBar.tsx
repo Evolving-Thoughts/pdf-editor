@@ -207,7 +207,7 @@ export function ToolTabs({ doc }: { doc: BarDocument | null }) {
         aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={note || item.place}
         data-limit={note ? '' : undefined}
         data-tip={note ? `${hint}
-${note}` : hint} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(id)} onClick={() => onCommand(id)}>
+${note}` : hint} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(id)} explain={note || undefined} onClick={() => onCommand(id)}>
         <Icon name={item.icon} /><span className="bar-label">{shown}</span>{note && <span className="bar-limit" aria-hidden="true"><Icon name="lock" size={12} /></span>}{singleKeys && <kbd aria-hidden="true">{item.key}</kbd>}
       </LockableButton>
     )

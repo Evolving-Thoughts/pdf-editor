@@ -293,6 +293,12 @@
 .tool-switch-note button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 @media (pointer: coarse), (max-width: 640px) { .tool-switch-note button { min-height: 44px; } }
 @media (max-width: 640px) { .tool-switch-note { bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tabbar-h) + 59px); } }
+/* After an edit first locks a paragraph for „Text ändern“ (T28.4): the same quiet note, a row higher, so both can stand. */
+.lock-note { bottom: 104px; }
+.lock-note button { flex: none; white-space: nowrap; }
+.lock-note .lock-note-close { display: grid; place-items: center; min-width: 36px; padding: 0; text-decoration: none; }
+@media (max-width: 640px) { .lock-note { bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tabbar-h) + 111px); } }
+@media (pointer: coarse), (max-width: 640px) { .lock-note .lock-note-close { min-width: 44px; } }
 
 /* Popovers in the bar stay light surfaces. */
 .toolbar :where(.drafts-menu, .symbol-popover, .menu-popover) button {
