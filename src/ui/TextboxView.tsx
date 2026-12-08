@@ -20,6 +20,7 @@ import { useOverlayGesture } from './useOverlayGesture'
 import { TEXT_LINE_HEIGHT as LINE_HEIGHT } from '../core/textLayout'
 import { FONT_CSS, FONT_OPTIONS } from './fontStacks'
 import type { Tool } from './tools'
+import { keyRouter, KEY_ORDER } from './keyRouter'
 
 interface FontCss {
   fontFamily: string
@@ -172,12 +173,11 @@ function TextMore({ children }: { children: ReactNode }) {
     if (!open) return
     if (byKey.current) list.current?.querySelector<HTMLElement>(CHOICE)?.focus()
     const outside = (event: PointerEvent) => { if (!wrap.current?.contains(event.target as Node)) setOpen(false) }
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
     window.addEventListener('pointerdown', outside)
-    window.addEventListener('keydown', escape)
+    const stopKeys = keyRouter.add({ phase: 'late', order: KEY_ORDER.panelEscape, handle: event => { if (event.key === 'Escape') setOpen(false) } })
     return () => {
       window.removeEventListener('pointerdown', outside)
-      window.removeEventListener('keydown', escape)
+      stopKeys()
     }
   }, [open])
   // „Drehung zurücksetzen“ leaves the list once used: the focus stays in the list instead of falling to the page.

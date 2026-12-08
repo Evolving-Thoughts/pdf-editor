@@ -54,6 +54,7 @@ import { ParagraphFlag, PreviewBar, PushPreview, RefuseCard, SubstitutePopover, 
 import type { WayOffer } from './SourceWays'
 import { HelpLink } from './HelpLink'
 import { textOf } from '../core/textCache'
+import { KEY_ORDER, useKeys } from './keyRouter'
 
 /** Undo/redo of unchecked drafts for the toolbar (see App). */
 export interface SourceHistory { canUndo: boolean; canRedo: boolean; dirty: boolean; undo: () => void; redo: () => void }
@@ -565,19 +566,15 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
     if (choice === 'draft') { if (redoing) redo(); else undo() }
     else if (choice === 'document') { if (redoing) store.redo(); else store.undo() }
   }, [undo, redo, canUndo, canRedo, dirty, store])
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey) return
-      const key = event.key.toLowerCase()
-      if (key !== 'z' && key !== 'y') return
-      // The fragment textarea keeps the browser's own undo.
-      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return
-      event.preventDefault()
-      stepHistory(key === 'y' || event.shiftKey)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [stepHistory])
+  useKeys('late', KEY_ORDER.sourceText, (event, owner) => {
+    if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey) return
+    const key = event.key.toLowerCase()
+    if (key !== 'z' && key !== 'y') return
+    // The fragment textarea keeps the browser's own undo.
+    if (owner.kind === 'field') return
+    event.preventDefault()
+    stepHistory(key === 'y' || event.shiftKey)
+  })
 
   /** The fragment textarea, checked and taken over when it is left. */
   async function checkFragment() {
@@ -787,18 +784,13 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
     })
     return () => onControls?.(null)
   }, [onControls])
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return
-      const target = event.target instanceof HTMLElement ? event.target : null
-      // Fields, menus and dialogs keep their own Escape (the paragraph's own input leaves the paragraph itself).
-      if (document.querySelector('dialog[open]') || target?.closest('dialog, [role="menu"], input, textarea, select, [contenteditable="true"]')) return
-      event.preventDefault()
-      latest.current.escape()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  useKeys('late', KEY_ORDER.sourceText, (event, owner) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return
+    // Fields, menus and dialogs keep their own Escape (the paragraph's own input leaves the paragraph itself).
+    if (owner.kind === 'dialog' || owner.kind === 'field') return
+    event.preventDefault()
+    latest.current.escape()
+  })
 
   // Phones: an opened paragraph is zoomed to its width (its text at most at reading size) and keeps its place on screen;
   // closing it gives the zoom back. Sideways the view follows the caret while typing and returns to where it stood.

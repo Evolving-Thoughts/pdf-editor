@@ -21,6 +21,7 @@ import { pageGlyphs } from '../core/textCover'
 import { browserStorage } from './recentTool'
 import { loadWholeWords, saveWholeWords } from './searchPreference'
 import { textOf } from '../core/textCache'
+import { KEY_ORDER, useKeys } from './keyRouter'
 
 // Browser font measurement follows the editor fonts. PDF substring advances
 // are font-measured estimates (PDF.js does not expose individual glyph advances).
@@ -222,9 +223,8 @@ export function SearchWindow({
   useEffect(() => {
     input.current?.focus()
   }, [])
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if ((event.target as HTMLElement).closest('dialog')) return
+  useKeys('early', KEY_ORDER.search, (event, owner) => {
+      if (owner.kind === 'dialog') return
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault()
         input.current?.focus()
@@ -234,11 +234,9 @@ export function SearchWindow({
         event.preventDefault()
         event.stopImmediatePropagation()
         onClose()
+        return 'handled'
       }
-    }
-    window.addEventListener('keydown', handler, true)
-    return () => window.removeEventListener('keydown', handler, true)
-  }, [onClose])
+  })
   return (
     <section
       ref={windowRef}

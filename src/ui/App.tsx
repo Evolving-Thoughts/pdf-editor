@@ -16,7 +16,7 @@ import { HelpLink } from './HelpLink'
 import { OpenHelpContext } from './helpContext'
 import type { HelpTopic } from '../core/help'
 import { isPlaceableTool, placeAt, textSpot, textSpotNotice } from '../core/keyboardPlacement'
-import { focusObject, holdsChosen, holdTextSelection, keepFocusOnPage, selectedTextEnd, type HeldSelection } from './objectFocus'
+import { focusObject, holdTextSelection, keepFocusOnPage, selectedTextEnd, type HeldSelection } from './objectFocus'
 import { lockReason, type LockedAction, type PendingPageChange } from './locks'
 import { useLockHint } from './useLockHint'
 import { ToolSwitchNote } from './ToolSwitchNote'
@@ -33,6 +33,9 @@ import type { SearchHit } from '../core/search'
 import type { Redaction } from '../core/redactions'
 import { PendingRedactions } from '../core/pendingRedactions'
 import { PendingRedactionsContext } from './pendingRedactionsContext'
+import { keyRouter, KEY_ORDER, useKeys } from './keyRouter'
+import { reachesChosen } from '../core/keyOwner'
+import { EDITABLE, focusTarget } from './focusPlace'
 import { prepareRedaction } from '../core/pdf/redactDocument'
 import { browserRedactionEnv } from '../core/pdf/redactionEnv'
 import { redactedPageItems, redactedPagesSummary, redactionCheck } from '../core/redactionImpact'
@@ -605,10 +608,9 @@ export default function App() {
 
   // Global shortcuts. While a textarea is focused, it keeps its own editing
   // keys (Escape goes to the box's grip there, see TextboxView).
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
+  useKeys('late', KEY_ORDER.editor, (event, owner) => {
       const target = event.target as HTMLElement
-      if (target.closest('dialog')) return
+      if (owner.kind === 'dialog') return
       // In Text ändern, Strg+F searches like in the editor: the mode ends first (with its own questions).
       if (sourceTextOpen && pdf && !busy && !pageBusy && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault()
@@ -621,7 +623,7 @@ export default function App() {
       }
       // A lifted foil is only looked at: Escape lays it back, nothing else edits.
       if (lifted) {
-        if (event.key === 'Escape' && !target.closest('input, textarea, select')) {
+        if (event.key === 'Escape' && owner.kind !== 'field') {
           event.preventDefault()
           lift.land()
           // The banner goes with its button: the focus goes back to the way the foil was lifted.
@@ -631,7 +633,7 @@ export default function App() {
       }
       const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey ? event.key.toLowerCase() : null
       // Strg+A selects everything on the page (T26.16); in the page's text it still selects the text.
-      if (shortcut === 'a' && !target.closest('textarea, input, select, [contenteditable], .textLayer, [role="toolbar"]')) {
+      if (shortcut === 'a' && owner.kind !== 'field' && !target.closest('.textLayer, [role="toolbar"]')) {
         const own = target.closest<HTMLElement>('.pages .page[data-page-index]')
         const page = store.state.pages?.[own ? Number(own.dataset.pageIndex) : visiblePageIndex()]
         if (!page) return
@@ -647,13 +649,13 @@ export default function App() {
         const box = store.state.overlays.find(o => o.id === selectedId)
         // Inside the box's own text field, a text selection keeps the normal text copy.
         const field = target instanceof HTMLTextAreaElement && target.closest('.textbox') ? target : null
-        if (box && isTextbox(box) && (!target.closest('textarea, input, select, [contenteditable]') || (field && field.selectionStart === field.selectionEnd))) {
+        if (box && isTextbox(box) && (owner.kind !== 'field' || (field && field.selectionStart === field.selectionEnd))) {
           event.preventDefault()
           textboxClipboard.current = { ...(cloneOverlay(box) as Textbox), text: field ? field.value : box.text }
           return
         }
       }
-      if (shortcut === 'v' && textboxClipboard.current && !target.closest('textarea, input, select, [contenteditable]')) {
+      if (shortcut === 'v' && textboxClipboard.current && owner.kind !== 'field') {
         const copied = textboxClipboard.current
         const pages = store.state.pages ?? []
         const page = pages.find(candidate => candidate.id === copied.pageId) ?? pages[visiblePageIndex()]
@@ -669,14 +671,14 @@ export default function App() {
         }
         return
       }
-      if (target.closest('textarea, input, select, [contenteditable]')) return
+      if (owner.kind === 'field') return
       if (event.key === 'Escape') {
         selectSingle(null)
         setPicking(NOT_PICKING)
         setTool('select')
         window.getSelection()?.removeAllRanges()
         // A grip or group frame goes with the selection: the focus stays on the page (T28.1).
-        if (holdsChosen(target, selectedIds(selection))) keepFocusOnPage(target.closest('.pages .page'))
+        if (reachesChosen(owner, selectedIds(selection))) keepFocusOnPage(target.closest('.pages .page'))
         return
       }
       if (showsGroup(selection, store.state.overlays)) {
@@ -684,7 +686,7 @@ export default function App() {
         const remove = event.key === 'Delete' || event.key === 'Backspace'
         const groupStep = arrowStep(event)
         const ids = selectedIds(selection)
-        if (remove && holdsChosen(target, ids)) {
+        if (remove && reachesChosen(owner, ids)) {
           event.preventDefault()
           if (marks) pending.remove(ids)
           else store.dispatch(removeGroup(store.state.overlays, ids))
@@ -693,7 +695,7 @@ export default function App() {
         }
         const anchor = [...store.state.overlays, ...store.state.redactions ?? []].find(item => item.id === ids[0])
         const page = anchor && store.state.pages?.find(candidate => candidate.id === anchor.pageId)
-        if (groupStep && page && holdsChosen(target, ids)) {
+        if (groupStep && page && reachesChosen(owner, ids)) {
           event.preventDefault()
           if (marks) pending.moveGroup(ids, groupStep, pageSize(page))
           else {
@@ -704,7 +706,7 @@ export default function App() {
         }
       }
       if (event.key === 'Delete' || event.key === 'Backspace') {
-        if (!selectedId || !holdsChosen(target, [selectedId])) return
+        if (!selectedId || !reachesChosen(owner, [selectedId])) return
         const mark=store.state.redactions?.find(m=>m.id===selectedId)
         if(mark){event.preventDefault();pending.remove([mark.id]);selectSingle(null);return}
         const box = store.state.overlays.find((o) => o.id === selectedId)
@@ -715,7 +717,7 @@ export default function App() {
         }
         return
       }
-      const step = selectedId && holdsChosen(target, [selectedId]) ? arrowStep(event) : null
+      const step = selectedId && reachesChosen(owner, [selectedId]) ? arrowStep(event) : null
       if (step) {
         const box = store.state.overlays.find((o) => o.id === selectedId)
         if (!box || isStroke(box)) return
@@ -737,10 +739,7 @@ export default function App() {
         event.preventDefault()
         store.redo()
       }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [selectSingle, pending, sourceTextOpen, store, selectedId, selection, tool, pageBusy, pageManagerOpen, cropActive, busy, pdf, views, visiblePageIndex, lifted, lift, leaveSource])
+  })
 
   const lock = (action: LockedAction) => lockReason({
     pageBusy, pendingPageChange, redactionsPending: redactions.length > 0, pagesOpen: pageManagerOpen, hasPages: !!documentPages?.length, lifted,
@@ -830,7 +829,7 @@ export default function App() {
     setTool('select')
     selectSingle(shape.id)
     setNotice('Unterschrift gesetzt. Pfeiltasten verschieben sie, die Eck-Griffe ändern die Größe.')
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-shape-id="${shape.id}"]`)?.focus({ preventScroll: true }))
+    requestAnimationFrame(() => focusTarget(shape.id)?.focus({ preventScroll: true }))
     return shape.id
   }, [selectSingle, readySignature, store])
   const deleteSavedSignature = useCallback(async () => {
@@ -904,17 +903,16 @@ export default function App() {
     if (place) showKeyHint(place, reason)
   }, [showKeyHint])
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
+  useKeys('late', KEY_ORDER.shortcuts, (event, owner) => {
       const target = event.target instanceof HTMLElement ? event.target : null
       // The page, an object on it without its own controls (a shape just set), or the active tool's button.
       const onPlace = !target || target === document.body || target.matches('.toolbar .bar-tasks [aria-pressed="true"]') ||
-        (!!target.closest('.pages') && !target.closest('button, a[href], input, textarea, select, [contenteditable]'))
+        (!!target.closest('.pages') && !target.closest(`button, a[href], ${EDITABLE}`))
       const action = resolveShortcut(event, {
         documentOpen: !!pdf && !busy,
         toolsAvailable: !!pdf && !busy && !pageBusy && !cropActive && !pageManagerOpen,
-        typing: !!target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'),
-        blocked: !!target?.closest('dialog, [role="menu"]') || !!document.querySelector('dialog[open]'),
+        typing: owner.kind === 'field',
+        blocked: owner.kind === 'dialog',
         modal: !!document.querySelector('dialog:modal'),
         textBoxSelected: !!selectedId && store.state.overlays.some(overlay => overlay.id === selectedId && isTextbox(overlay)),
         singleKeys: singleKeys.on,
@@ -949,10 +947,7 @@ export default function App() {
           if (change) setToolHint(switchedHint(change.from, change.to, phoneLayout))
         }
       }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [busy, commandLock, cropActive, explainLockedKey, onManualSave, openHelp, pageBusy, pageManagerOpen, pdf, phoneLayout, placeByKey, placingTool, runCommand, selectedId, singleKeys.on, store])
+  })
   // A press on the page may be meant to open a field or a note: letters typed next are not tool keys. Esc, Tab or a press elsewhere free them.
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -962,7 +957,7 @@ export default function App() {
       heldSelection.current = null
       setToolHint(NO_HINT)
     }
-    const onKeyDown = (event: KeyboardEvent) => {
+    const onKeyDown = (event: KeyboardEvent): void => {
       // Typing on keeps the hold, so a word typed after the click never turns into tools; a pause ends it.
       if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) keyHold.current = keyWhileHeld(keyHold.current, performance.now()).hold
       if (event.key !== 'Escape' && event.key !== 'Tab') return
@@ -970,10 +965,10 @@ export default function App() {
       if (event.key === 'Escape') { setToolHint(NO_HINT); heldSelection.current = null }
     }
     window.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('keydown', onKeyDown, true)
+    const stopKeys = keyRouter.add({ phase: 'early', order: KEY_ORDER.hold, handle: onKeyDown })
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('keydown', onKeyDown, true)
+      stopKeys()
     }
   }, [])
   // The hint goes after a few seconds, but not while the pointer rests on it or its button has the focus.
@@ -1233,7 +1228,7 @@ export default function App() {
     afterSource.current?.jump(item)
     if (item.kind !== 'comment') return
     // The pin comes with its page, which waits for the PDF worker after the view switch.
-    focusWhenShown(() => document.querySelector<HTMLElement>(`.pages .comment-pin[data-comment-id="${CSS.escape(id)}"]`), { preventScroll: true })
+    focusWhenShown(() => focusTarget(id), { preventScroll: true })
   }, [foil])
   /** A page Text ändern cannot change: continue with the text tool on it. */
   const textToolOn = useCallback((pageIndex: number) => {
@@ -1299,10 +1294,10 @@ export default function App() {
     })).then(targets => store.state.pages === pages ? targets : null)
   }, [pdf, store, loadText])
   /** What was made from a selection is chosen together, as far as it lies on its first page; the focus moves on to the first. */
-  const chooseMade = useCallback((made: readonly { id: string; pageId: string }[], attribute: string) => {
+  const chooseMade = useCallback((made: readonly { id: string; pageId: string }[]) => {
     if (!made[0]) return
     setSelection(selectIds(made.filter(item => item.pageId === made[0].pageId).map(item => item.id)))
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[${attribute}="${made[0].id}"]`)?.focus({ preventScroll: true }))
+    requestAnimationFrame(() => focusTarget(made[0].id)?.focus({ preventScroll: true }))
   }, [])
   const redactSelection = useCallback(() => {
     void selectedTargets()?.then(targets => {
@@ -1310,7 +1305,7 @@ export default function App() {
       const marks = markText(targets), added = marks.length
       window.getSelection()?.removeAllRanges()
       // The button goes with the selection: the areas are chosen, so a fill reaches all of them.
-      chooseMade(marks, 'data-redaction-id')
+      chooseMade(marks)
       setNotice(added
         ? `${added} ${added === 1 ? 'Bereich' : 'Bereiche'} zum Schwärzen vorgemerkt. Angewendet wird erst über „Schwärzung anwenden …“.`
         : 'Die Auswahl ist schon zum Schwärzen vorgemerkt.')
@@ -1324,7 +1319,7 @@ export default function App() {
       window.getSelection()?.removeAllRanges()
       if (!markers.length) return
       store.dispatch(replaceOverlays(store.state.overlays, [...store.state.overlays, ...markers]))
-      chooseMade(markers, 'data-shape-id')
+      chooseMade(markers)
     }).catch(() => setError('Die Auswahl ließ sich nicht markieren. Bitte mit dem Textmarker darüberziehen.'))
   }, [selectedTargets, chooseMade, markerStyle, store])
   /** „Zeile/Wort ganz abdecken“: every area that cuts text grows over its lines and words, as one command. */

@@ -40,6 +40,7 @@ import { snapMarks, wordBoxes, type GlyphBox } from '../core/textCover'
 import { bandMarkers, markerBands } from '../core/textHighlight'
 import type { AreaText } from '../core/pendingRedactions'
 import type { LoadPageText } from '../core/textCache'
+import { keyRouter, KEY_ORDER } from './keyRouter'
 
 const noPicking = () => {}
 
@@ -207,9 +208,8 @@ export function PageView({
       gesture.free = event.type === 'keydown'
       setPreview({ ...gesture, points: [...gesture.points] })
     }
-    window.addEventListener('keydown', toggle)
-    window.addEventListener('keyup', toggle)
-    return () => { window.removeEventListener('keydown', toggle); window.removeEventListener('keyup', toggle) }
+    const stops = (['keydown', 'keyup'] as const).map(type => keyRouter.add({ phase: 'late', order: KEY_ORDER.drawing, type, handle: toggle }))
+    return () => stops.forEach(stop => stop())
   }, [snapping])
   /** The area as drawn and, unless Alt is held, grown over every line and word it cuts; `more`: the other half of a word divided at a line end. */
   const drawnRedaction = (points: StrokePoint[], free: boolean) => {

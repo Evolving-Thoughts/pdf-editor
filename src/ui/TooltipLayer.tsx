@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useReducer, useRef } from 'react'
 import { linkTip, placeTip, TIP_HIDDEN, TIP_ID, TIP_MORE_ID, tipShown, tipStep, tipTimer, unlinkTip, type TipState } from './tooltip'
+import { keyRouter, KEY_ORDER } from './keyRouter'
 
 /** Controls with a tip carry `data-tip` (the sentence) and, while single keys are on, `data-tip-key` (shown as `kbd`). */
 const TIPPED = '[data-tip]'
@@ -123,7 +124,7 @@ export function TooltipLayer() {
     document.addEventListener('click', click, true)
     document.addEventListener('focusin', focusIn, true)
     document.addEventListener('focusout', focusOut, true)
-    document.addEventListener('keydown', key, true)
+    const stopKeys = keyRouter.add({ phase: 'early', order: KEY_ORDER.tooltip, handle: key })
     document.addEventListener('scroll', scroll, options)
     return () => {
       document.removeEventListener('pointerover', over, options)
@@ -136,7 +137,7 @@ export function TooltipLayer() {
       document.removeEventListener('click', click, true)
       document.removeEventListener('focusin', focusIn, true)
       document.removeEventListener('focusout', focusOut, true)
-      document.removeEventListener('keydown', key, true)
+      stopKeys()
       document.removeEventListener('scroll', scroll, options)
     }
   }, [])

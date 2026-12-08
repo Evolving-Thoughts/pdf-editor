@@ -11,11 +11,11 @@ import {
 import type { Tool } from './tools'
 import type { PinPreview } from './pinPreview'
 import { LONG_PRESS_MS } from './tooltip'
+import { OBJECT_ATTRIBUTES, PAGE_OBJECT } from './focusPlace'
 
 /** Everything on a page that can be selected carries its id in one of these. */
-const ITEM = '[data-textbox-id], [data-image-id], [data-shape-id], .comment-pin[data-comment-id], [data-redaction-id], [data-stroke-id]'
-const ID_ATTRIBUTES = ['data-textbox-id', 'data-image-id', 'data-shape-id', 'data-comment-id', 'data-redaction-id', 'data-stroke-id']
-export const itemId = (element: Element) => ID_ATTRIBUTES.map(name => element.getAttribute(name)).find(id => id !== null) ?? null
+const ITEM = PAGE_OBJECT
+export const itemId = (element: Element) => OBJECT_ATTRIBUTES.map(name => element.getAttribute(name)).find(id => id !== null) ?? null
 const DRAG_START_PX = 3
 /** A finger that moves further than this is scrolling or dragging, not holding. */
 const HOLD_SLOP_PX = 10

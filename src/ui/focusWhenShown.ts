@@ -1,3 +1,5 @@
+import { keyRouter, KEY_ORDER } from './keyRouter'
+
 let pending: (() => void) | null = null
 
 /**
@@ -16,11 +18,11 @@ export function focusWhenShown(find: () => HTMLElement | null, options?: FocusOp
   const stop = () => {
     observer.disconnect()
     window.removeEventListener('pointerdown', stop, true)
-    window.removeEventListener('keydown', stop, true)
+    stopKeys()
     if (pending === stop) pending = null
   }
   observer.observe(document.body, { childList: true, subtree: true })
   window.addEventListener('pointerdown', stop, true)
-  window.addEventListener('keydown', stop, true)
+  const stopKeys = keyRouter.add({ phase: 'early', order: KEY_ORDER.wait, handle: () => { stop() } })
   pending = stop
 }

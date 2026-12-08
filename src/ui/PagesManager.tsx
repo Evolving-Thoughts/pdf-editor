@@ -27,6 +27,7 @@ import { loadPdf, type PdfHandle } from '../core/pdf/loadPdf'
 import { normalizeA4 } from '../core/pdf/normalizeA4'
 import { PageView } from './PageView'
 import { PageThumbnail } from './PageThumbnail'
+import { KEY_ORDER, useKeys } from './keyRouter'
 
 const MM = 72 / 25.4
 const zero = (): CropMargins => ({ left: 0, top: 0, right: 0, bottom: 0 })
@@ -127,9 +128,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
-  useEffect(() => {
-    if (!activeCrop && !a4Open && !deletePending) return
-    const escape = (e: KeyboardEvent) => {
+  useKeys('late', KEY_ORDER.panelEscape, e => {
       if (e.key === 'Escape') {
         setCrop(null)
         setDeletePending(null)
@@ -137,10 +136,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
         setA4Open(false); setA4Preview(null); setWorking(false)
         setMessage(deletePending ? 'Löschen abgebrochen. Seiten unverändert.' : a4Open ? 'A4-Umstellung abgebrochen. Seiten unverändert.' : 'Zuschnitt abgebrochen. Seite unverändert.')
       }
-    }
-    window.addEventListener('keydown', escape)
-    return () => window.removeEventListener('keydown', escape)
-  }, [activeCrop, a4Open, deletePending])
+  }, { on: !!activeCrop || a4Open || !!deletePending })
   function run(work: () => void, message: string) {
     try {
       work()

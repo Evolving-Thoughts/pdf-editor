@@ -13,6 +13,7 @@ import { useDismiss } from './useDismiss'
 import { useMovableBar } from './useMovableBar'
 import { SHAPE_TOOLS } from './tools'
 import { STROKE, widths } from './shapeChoices'
+import { objectElement } from './focusPlace'
 
 export type DrawnShapeKind = Exclude<ShapeKind, 'signature'>
 
@@ -88,7 +89,7 @@ export function ShapeToolbar({
   const shapeId = shape?.id
   useEffect(() => {
     if (!docked || !shapeId) return
-    const frame = requestAnimationFrame(() => document.querySelector(`[data-shape-id="${shapeId}"]`)?.scrollIntoView({ block: 'nearest' }))
+    const frame = requestAnimationFrame(() => objectElement(shapeId)?.scrollIntoView({ block: 'nearest' }))
     return () => cancelAnimationFrame(frame)
   }, [docked, shapeId])
   const widthName = marker ? 'Textmarkerbreite' : 'Konturstärke'
