@@ -28,6 +28,8 @@ tests/fixtures/
 
 # Copied and verified by scripts/copy-ocr-assets.mjs
 public/ocr/
+# Copied by scripts/copy-pdfjs-assets.mjs
+public/pdfjs/
 
 # Local QA evidence and downloaded public forms
 qa-artifacts/

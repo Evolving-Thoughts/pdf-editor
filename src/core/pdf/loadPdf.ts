@@ -46,10 +46,20 @@ export interface PdfHandle {
   destroy(): Promise<void>
 }
 
+/** Served from public/pdfjs (scripts/copy-pdfjs-assets.mjs): without them JBIG2 and JPEG 2000 images (scans) stay blank, and fonts that are not embedded fall back to a guess. */
+const PDFJS_BASE = `${import.meta.env.BASE_URL}pdfjs/`
+export const PDFJS_ASSETS = {
+  wasmUrl: `${PDFJS_BASE}wasm/`,
+  cMapUrl: `${PDFJS_BASE}cmaps/`,
+  cMapPacked: true,
+  standardFontDataUrl: `${PDFJS_BASE}standard_fonts/`,
+  iccUrl: `${PDFJS_BASE}iccs/`,
+}
+
 export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfHandle> {
   // getDocument transfers the buffer to the worker, which detaches it —
   // so PDF.js gets a copy and the original stays usable for export.
-  const loadingTask = getDocument({ data: bytes.slice() })
+  const loadingTask = getDocument({ data: bytes.slice(), ...PDFJS_ASSETS })
   const pdfDocument = await loadingTask.promise
 
   // Per-canvas promise chain: PDF.js throws when a canvas is rendered
