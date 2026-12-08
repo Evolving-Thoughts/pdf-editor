@@ -1,3 +1,4 @@
+import { CHOSEN } from './usePageSelection'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { nudgeOverlay, removeOverlay, updateOverlay, type ImageChanges, type ImageKeyboardAction } from '../core/commands'
@@ -53,7 +54,7 @@ export function ImageView({ image, zoom, pageSize, selected, grouped = false, to
   }
   return (
     <div ref={anchor} className={`image-overlay${active ? ' selected' : ''}`} tabIndex={tool === 'select' ? 0 : -1}
-      role="group" aria-label={`Bild: ${image.name}`} data-image-id={image.id} aria-selected={grouped || undefined} data-grouped={grouped || undefined}
+      role="group" aria-label={`Bild: ${image.name}`} data-image-id={image.id} aria-description={grouped ? CHOSEN : undefined} data-grouped={grouped || undefined}
       style={{ left: geometry.x * zoom, top: (pageSize.height - geometry.y - geometry.height) * zoom,
         width: geometry.width * zoom, height: geometry.height * zoom, transform: `rotate(${geometry.rotation ?? 0}deg)` }}
       onFocus={() => { if (tool === 'select') onSelect(image.id) }}

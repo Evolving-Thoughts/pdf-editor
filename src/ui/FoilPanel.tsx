@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { EditorStore } from '../core/editorStore'
 import { editCount, filterFoil, foilFilters, foilItems, shownFilter, type FoilField, type FoilFilter, type FoilItem, type FoilKind } from '../core/foil'
 import { Icon, type IconName } from './Icon'
+import { CHOSEN } from './usePageSelection'
 
 const KIND_ICON: Record<FoilKind, IconName> = {
   textbox: 'type', symbol: 'symbol', label: 'file', field: 'type', ink: 'pen', signature: 'sign', comment: 'comment',
@@ -12,8 +13,8 @@ interface Props {
   items: FoilItem[]
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Key of the item whose element is selected on the page. */
-  selectedKey: string | null
+  /** Keys of the items whose elements are selected on the page: one, or all of a group (T27.7). */
+  chosenKeys: ReadonlySet<string>
   lifted: boolean
   /** Absent while the original text is being changed: the foil cannot be lifted then. */
   onLift?: () => void
@@ -34,7 +35,7 @@ export function TypedFoilPanel({ store, fields, items, ...props }: Props & { sto
 }
 
 /** „Auf der Folie“: every edit of the document, the way to it, and the original underneath. */
-export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, lifted, onLift, onJump, removeLabel, onRemove, redacted = [] }: Props) {
+export function FoilPanel({ items, open: panelOpen, onOpenChange, chosenKeys, lifted, onLift, onJump, removeLabel, onRemove, redacted = [] }: Props) {
   const toggleRef = useRef<HTMLButtonElement>(null)
   const changed = useRef(false)
   // The open and the closed panel have their own toggle; focus follows a toggle the user pressed.
@@ -59,7 +60,9 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, selectedKey, l
         const remove = removable ? removeLabel(item) : null
         return (
           <li key={item.key} className="foil-item" data-kind={item.kind}>
-            <button type="button" className="foil-jump" aria-current={item.key === selectedKey ? 'true' : undefined}
+            <button type="button" className="foil-jump" data-chosen={chosenKeys.has(item.key) || undefined}
+              aria-current={chosenKeys.size === 1 && chosenKeys.has(item.key) ? 'true' : undefined}
+              aria-description={chosenKeys.size > 1 && chosenKeys.has(item.key) ? CHOSEN : undefined}
               data-tip="Zur Stelle springen" onClick={() => onJump(item)}>
               <span className="foil-icon"><Icon name={KIND_ICON[item.kind]} size={18} /></span>
               <span className="foil-text"><span className="foil-title" data-whole={item.whole ? '' : undefined}>{item.whole ?? item.title}</span><small>{item.detail}</small></span>

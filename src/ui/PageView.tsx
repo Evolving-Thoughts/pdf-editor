@@ -16,6 +16,7 @@ import { CommentView } from './CommentView'
 import { besideSeenPin, swallowNextClick } from './pinTap'
 import { CommentMargin, NoteStrip } from './CommentMargin'
 import { columnNotes } from './columnNotes'
+import { PinPreview } from './pinPreview'
 import { RedactionLabels } from './RedactionLabels'
 import type { PageMargin } from '../core/pageMargin'
 import { NOTE_LINE } from '../core/notePlace'
@@ -145,7 +146,8 @@ export function PageView({
   const selectableText = !readOnly && tool === 'select'
   const pageHasNoText = hasText?.pdf === pdf && hasText.pageIndex === pageIndex && !hasText.value
   const [pageSize, setPageSize] = useState<PageSize | null>(null)
-  const pageSelection = usePageSelection({ page: wrapperRef, pageId, pageSize, zoom, tool, readOnly, store, selection, onSelection, onSelect, picking, onPicking })
+  const [pinPreview] = useState(() => new PinPreview())
+  const pageSelection = usePageSelection({ page: wrapperRef, pageId, pageSize, zoom, tool, readOnly, store, selection, onSelection, onSelect, picking, onPicking, pinPreview })
   const [renderError, setRenderError] = useState<{ pdf: PdfHandle; pageIndex: number; zoom: number; message: string } | null>(null)
   const gestureRef = useRef<DrawingGesture | null>(null)
   const [preview, setPreview] = useState<DrawingGesture | null>(null)
@@ -422,7 +424,7 @@ export function PageView({
     {notes?.kind === 'column' && pageSize && pageComments.length > 0 && <div className="comment-margin-anchor">
       <CommentMargin comments={pageComments} numbers={commentNumbers} zoom={zoom} pageSize={pageSize}
         margin={notes} selectedId={selectedId} interactive={notesInteractive} lifted={lifted} onSelect={onSelect}
-        pins={pins} pinPixels={pinSize * zoom} link={link} onLink={setLink} />
+        pins={pins} pinPixels={pinSize * zoom} link={link} onLink={setLink} preview={pinPreview} />
     </div>}
     {pageSize && pageMarks.length > 0 && areaText && <div className="redaction-labels-anchor">
       <RedactionLabels marks={pageMarks} text={areaText} zoom={zoom} pageSize={pageSize} margin={labelMargin ?? { kind: 'none' }}
@@ -507,7 +509,7 @@ export function PageView({
           ) : isComment(overlay) ? (
             <CommentView key={overlay.id} comment={overlay} number={commentNumbers?.get(overlay.id) ?? 0} zoom={zoom} pageSize={pageSize}
               selected={overlay.id === selectedId} grouped={grouped(overlay.id)} tool={tool} store={store} onSelect={onSelect} inMargin={notes?.kind === 'column'}
-              spot={pins.get(overlay.id)} pins={pageComments} seen={seen} link={link} onLink={setLink} words={words} />
+              spot={pins.get(overlay.id)} pins={pageComments} seen={seen} link={link} onLink={setLink} words={words} preview={pinPreview} />
           ) : (
             <TextboxView key={overlay.id} box={overlay} zoom={zoom} pageSize={pageSize}
               selected={overlay.id === selectedId} grouped={grouped(overlay.id)} tool={tool} store={store} onSelect={onSelect} onStyle={onTextStyle} text={overlay.id === selectedId ? glyphs : null} />
@@ -549,7 +551,7 @@ export function PageView({
       </svg>}
     </div>
     {notes?.kind === 'strip' && pageSize && <NoteStrip comments={pageComments} numbers={commentNumbers} height={notes.height} selectedId={selectedId}
-      interactive={notesInteractive} lifted={lifted} onOpen={openFromStrip} link={link} onLink={setLink} />}
+      interactive={notesInteractive} lifted={lifted} onOpen={openFromStrip} link={link} onLink={setLink} preview={pinPreview} />}
     </>
   )
 }

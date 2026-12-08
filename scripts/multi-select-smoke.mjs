@@ -1,11 +1,13 @@
 // Mehrfachauswahl (T26.16) with real input: Umschalt-Klick, Rahmen, Strg+A, a group moved by mouse and by arrow keys,
 // Tab into the group bar, deleting and duplicating, and each of these undone in one step.
+// T27.7: freehand lines in the group, the foil panel marking every chosen entry, „Ausrichten und verteilen“ in words, the phone's
+// group bar in one row at 390 and 320, no aria-selected outside tabs and options, notes beside the page following a drag.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { chooseTool, collectErrors, launchBrowser, pdfInput, returnToSelection } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, openFoil, pdfInput, returnToSelection } from './browser-helper.mjs'
 
 const base = process.env.SMOKE_URL ?? 'http://localhost:5203'
 const artifacts = process.env.SMOKE_ARTIFACT_DIR ?? mkdtempSync(join(tmpdir(), 'pdf-editor-multi-select-'))
@@ -17,7 +19,20 @@ const undo = page => page.keyboard.press('Control+z')
 
 const shapes = page => page.locator('.pages .page').first().locator('.shape-overlay')
 const places = page => shapes(page).evaluateAll(nodes => nodes.map(node => [parseFloat(node.style.left), parseFloat(node.style.top)]))
-const selectedCount = page => page.locator('.pages [aria-selected="true"]').count()
+const selectedCount = async page => {
+  const shown = await page.locator('.pages [data-grouped]:not(.ink-chosen)').count()
+  // Each chosen member says so in its description; aria-selected belongs to tabs, options and grid cells only.
+  const told = await page.locator('.pages [aria-description="gewählt"]').count()
+  const stray = await page.evaluate(() => [...document.querySelectorAll('[aria-selected]')]
+    .filter(el => !['tab', 'option', 'row', 'gridcell', 'columnheader', 'rowheader', 'treeitem'].includes(el.getAttribute('role'))).length)
+  assert.equal(stray, 0, 'no aria-selected outside tabs, options and grids')
+  assert.equal(told, shown, 'every chosen member is described as „gewählt“')
+  return shown
+}
+const openArrange = async page => {
+  const trigger = groupBar(page).getByRole('button', { name: 'Ausrichten und verteilen', exact: true })
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
+}
 const announcement = page => page.locator('.selection-announcement').textContent()
 // T27.7: freehand lines. Each stroke carries an unseen wider line to press on; strokes written close together are one drawing.
 const strokes = page => page.locator('.pages .page').first().locator('.stroke')
@@ -69,6 +84,18 @@ async function center(locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
+/** T27.7: on phones the group bar is one row of 48 px over the tabs, like the text bar, with nothing cut off. */
+async function oneRow(page, label) {
+  const bar = groupBar(page)
+  const box = await bar.boundingBox()
+  const parts = await bar.evaluate(el => [...el.children].map(child => child.getBoundingClientRect()).filter(r => r.width > 0).map(r => [r.top, r.bottom]))
+  assert.ok(box.height <= 48.5, `${label}: the group bar is one row like the text bar (${box.height} px)`)
+  assert.ok(parts.every(([top, bottom]) => top >= box.y - 0.5 && bottom <= box.y + box.height + 0.5), `${label}: every control stands in the one row`)
+  assert.ok(await bar.evaluate(el => el.scrollWidth <= el.clientWidth + 1), `${label}: nothing in the bar is cut off`)
+  const tabs = await page.locator('.bar-tasks').boundingBox()
+  assert.ok(box.y + box.height <= tabs.y + 1, `${label}: the bar stands over the tabs, not on them`)
+}
+
 const moved = (before, after) => after.map(([x, y], index) => [Math.round(x - before[index][0]), Math.round(y - before[index][1])])
 
 try {
@@ -76,6 +103,9 @@ try {
   const page = await context.newPage()
   collectErrors(page, errors)
   await open(page)
+  // The foil panel is open from the start: opening it later moves the page while the test points at it.
+  const panel = await openFoil(page)
+  await page.waitForTimeout(500)
   await drawRectangles(page, [[0.13, 0.5], [0.36, 0.56], [0.6, 0.62]])
   const start = await places(page)
 
@@ -87,6 +117,9 @@ try {
   assert.equal(await groupFrame(page).getAttribute('aria-label'), '3 Ergänzungen gewählt')
   assert.equal(await announcement(page), '3 Ergänzungen gewählt')
   await groupBar(page).getByText('3 gewählt', { exact: true }).waitFor()
+  // The foil panel marks every chosen entry, as it marks a single one.
+  assert.equal(await panel.locator('.foil-jump[data-chosen]').count(), 3, 'the panel marks all three')
+  assert.equal(await panel.locator('.foil-jump[aria-description="gewählt"]').count(), 3)
   // Umschalt-Klick takes one away again.
   await shapes(page).nth(2).click({ modifiers: ['Shift'] })
   assert.equal(await selectedCount(page), 2)
@@ -133,7 +166,11 @@ try {
   assert.equal(await selectedCount(page), 3, 'Strg+A selects all additions of the page')
 
   console.log('Ausrichten und gemeinsame Kontur sind je ein Schritt')
-  await groupBar(page).getByRole('button', { name: 'Ausrichten und verteilen', exact: true }).click()
+  await openArrange(page)
+  // Seven choices, each with its words on it, not only an icon.
+  const choices = groupBar(page).getByRole('group', { name: 'Ausrichten und verteilen', exact: true }).getByRole('button')
+  assert.deepEqual(await choices.evaluateAll(buttons => buttons.map(button => button.textContent.trim())), [
+    'Links ausrichten', 'Mittig ausrichten', 'Rechts ausrichten', 'Oben ausrichten', 'Unten ausrichten', 'Waagerecht gleichmäßig verteilen', 'Senkrecht gleichmäßig verteilen'])
   await groupBar(page).getByRole('button', { name: 'Links ausrichten', exact: true }).click()
   const lefts = (await places(page)).map(([x]) => Math.round(x))
   assert.ok(lefts.every(x => x === lefts[0]), `aligned left: ${lefts}`)
@@ -171,6 +208,7 @@ try {
   assert.equal(await announcement(page), '1 Ergänzung gewählt')
   await shapes(page).nth(0).click({ modifiers: ['Shift'] })
   assert.equal(await groupFrame(page).getAttribute('aria-label'), '2 Ergänzungen gewählt')
+  assert.equal(await panel.locator('.foil-jump[data-chosen]').count(), 2, 'the panel marks the drawing and the rectangle')
   assert.equal(await page.locator('.pages .ink-chosen').count(), 1, 'the drawing in a group has its own outline')
   at = await onStroke(strokeHits(page).nth(1))
   await page.mouse.move(at.x, at.y)
@@ -190,7 +228,7 @@ try {
   assert.deepEqual(await strokePaths(page), inkStart, 'arrow-key repeats are one undo step')
   await page.keyboard.press('Control+a')
   assert.equal(await groupFrame(page).getAttribute('aria-label'), '4 Ergänzungen gewählt', 'Strg+A takes the drawing as one')
-  await groupBar(page).getByRole('button', { name: 'Ausrichten und verteilen', exact: true }).click()
+  await openArrange(page)
   await groupBar(page).getByRole('button', { name: 'Links ausrichten', exact: true }).click()
   const inkLeft = (await page.locator('.pages .ink-chosen').boundingBox()).x + 2
   const shapeLeft = (await shapes(page).nth(0).boundingBox()).x
@@ -257,6 +295,22 @@ try {
   await finger(shapes(touch).nth(2))
   assert.equal(await selectedCount(touch), 2, 'a tap takes one away again')
   await finger(shapes(touch).nth(2))
+  await oneRow(touch, '390 with formatting and „Fertig“')
+  // Formatting, arranging and copying wait in „Mehr“, each with its words.
+  await groupBar(touch).getByRole('button', { name: 'Mehr für die Auswahl', exact: true }).tap()
+  const more = groupBar(touch).getByRole('group', { name: 'Mehr für die Auswahl', exact: true })
+  await more.getByRole('combobox', { name: 'Strichstärke für alle', exact: true }).waitFor()
+  assert.equal((await more.getByRole('button', { name: 'Links ausrichten', exact: true }).textContent()).trim(), 'Links ausrichten')
+  await more.getByRole('button', { name: 'Auswahl duplizieren', exact: true }).waitFor()
+  await touch.screenshot({ path: join(artifacts, 'multi-select-touch-more.png') })
+  await more.getByRole('button', { name: 'Links ausrichten', exact: true }).tap()
+  const phoneLefts = (await places(touch)).map(([x]) => Math.round(x))
+  assert.ok(phoneLefts.every(x => x === phoneLefts[0]), `aligned left on the phone: ${phoneLefts}`)
+  await undo(touch)
+  assert.deepEqual(moved(touchStart, await places(touch)), [[0, 0], [0, 0], [0, 0]])
+  await touch.keyboard.press('Escape')
+  assert.equal(await more.count(), 0, 'Esc closes the list')
+  assert.equal(await selectedCount(touch), 3, 'and keeps the group')
   await touch.screenshot({ path: join(artifacts, 'multi-select-touch.png') })
   await finger(shapes(touch).nth(1), { to: { x: 30, y: 40 } })
   const touchMoved = moved(touchStart, await places(touch))
@@ -272,6 +326,75 @@ try {
   assert.equal(await selectedCount(touch), 0)
   assert.equal(await groupBar(touch).count(), 0)
   await phone.close()
+
+  console.log('Handy 320: die Gruppenleiste bleibt einzeilig')
+  const small = await browser.newContext({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true })
+  const narrow = await small.newPage()
+  collectErrors(narrow, errors)
+  await open(narrow)
+  await drawRectangles(narrow, [[0.15, 0.3], [0.45, 0.4], [0.7, 0.5]])
+  const narrowSession = await small.newCDPSession(narrow)
+  const tapAt = async (locator, hold = 0) => {
+    const at = await center(locator)
+    await narrowSession.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+    if (hold) await narrow.waitForTimeout(hold)
+    await narrowSession.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await narrow.waitForTimeout(80)
+  }
+  await tapAt(shapes(narrow).nth(0), 800)
+  await tapAt(shapes(narrow).nth(1))
+  await tapAt(shapes(narrow).nth(2))
+  await groupBar(narrow).getByText('3 gewählt', { exact: true }).waitFor()
+  await oneRow(narrow, '320 with formatting and „Fertig“')
+  await narrow.screenshot({ path: join(artifacts, 'multi-select-320.png') })
+  await small.close()
+
+  console.log('Randnotizen folgen der Ziehvorschau, der Notiz-Streifen leuchtet mit')
+  const wide = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const desk = await wide.newPage()
+  collectErrors(desk, errors)
+  await open(desk)
+  await chooseTool(desk, 'Kommentieren')
+  const deskSheet = await desk.locator('.pages .page').first().boundingBox()
+  await desk.mouse.click(deskSheet.x + deskSheet.width * 0.6, deskSheet.y + deskSheet.height * 0.3)
+  await desk.getByRole('textbox', { name: 'Kommentartext' }).fill('Randnotiz zieht mit')
+  await desk.getByRole('button', { name: 'Fertig', exact: true }).click()
+  await desk.keyboard.press('Escape')
+  await drawRectangles(desk, [[0.2, 0.5]])
+  const note = desk.locator('.margin-note').first()
+  await note.waitFor()
+  const noteTop = async () => (await note.boundingBox()).y
+  const restingTop = await noteTop()
+  await shapes(desk).nth(0).click()
+  await desk.locator('.pages .comment-pin').first().click({ modifiers: ['Shift'] })
+  assert.equal(await groupFrame(desk).getAttribute('aria-label'), '2 Ergänzungen gewählt')
+  const grip = await center(shapes(desk).nth(0))
+  await desk.mouse.move(grip.x, grip.y)
+  await desk.mouse.down()
+  await desk.mouse.move(grip.x + 20, grip.y + 120, { steps: 8 })
+  const draggingTop = await noteTop()
+  assert.ok(draggingTop - restingTop > 90, `the note beside the page follows while dragging: ${restingTop} → ${draggingTop}`)
+  assert.equal(await desk.locator('.margin-note[data-moving]').count(), 1)
+  await desk.screenshot({ path: join(artifacts, 'multi-select-margin-drag.png') })
+  await desk.mouse.up()
+  assert.ok(Math.abs(await noteTop() - draggingTop) < 4, 'after the drop it stays where the preview showed it')
+  assert.equal(await desk.locator('.margin-note[data-moving]').count(), 0)
+  await undo(desk)
+  assert.ok(Math.abs(await noteTop() - restingTop) < 1, 'one undo puts the note back')
+  // At 1280 with the panel the notes stand in the strip under the page: the rows of the dragged pins light up with them.
+  await desk.setViewportSize({ width: 1280, height: 900 })
+  await openFoil(desk)
+  const row = desk.locator('.note-strip-row').first()
+  await row.waitFor()
+  const again = await center(shapes(desk).nth(0))
+  await desk.mouse.move(again.x, again.y)
+  await desk.mouse.down()
+  await desk.mouse.move(again.x + 10, again.y + 60, { steps: 6 })
+  assert.equal(await row.getAttribute('data-moving'), 'true', 'the strip row of the dragged pin lights up')
+  await desk.mouse.up()
+  assert.equal(await row.getAttribute('data-moving'), null)
+  await undo(desk)
+  await wide.close()
 
   assert.deepEqual(errors, [])
   console.log('multi-select smoke passed')

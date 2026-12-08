@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import {
@@ -7,11 +7,13 @@ import {
 } from '../core/groupEdit'
 import type { OverlayFont } from '../core/model'
 import { selectableItems, selectedIds, selectIds, selectionUnits, showsGroup, type Selection, type SelectionUnit } from '../core/selection'
+import { usePhoneLayout } from './device'
 import { FloatingBar } from './FloatingBar'
 import { FONT_OPTIONS } from './fontStacks'
 import { Icon } from './Icon'
 import { STROKE, widths } from './shapeChoices'
 import { groupName, members, selectionLayer } from './usePageSelection'
+import { usePopoverPlace } from './usePopoverPlace'
 
 const TABBABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 const SIZES = [8, 10, 12, 14, 18, 24, 36]
@@ -32,6 +34,38 @@ const SPREAD: { axis: SpreadAxis; label: string; path: string }[] = [
 const Glyph = ({ path }: { path: string }) => <svg className="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
 
+const CHOICES = 'button:not(:disabled), select'
+/** A button of the group bar that opens a short list with words (T27.7): arrows walk it, Tab goes through, Esc back to the button. */
+function BarPopover({ label, tip, icon, open, onOpen, children }: {
+  label: string
+  tip: string
+  icon: ReactNode
+  open: boolean
+  onOpen: (open: boolean) => void
+  children: ReactNode
+}) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const popover = usePopoverPlace(open)
+  useEffect(() => { if (open) popover.current?.querySelector<HTMLElement>(CHOICES)?.focus() }, [open, popover])
+  return <div className="group-pop">
+    <button ref={trigger} type="button" aria-haspopup="true" aria-expanded={open} aria-label={label} data-tip={tip} onClick={() => onOpen(!open)}
+      onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); onOpen(true) } }}>{icon}</button>
+    {open && <div ref={popover} role="group" aria-label={label} className="group-popover"
+      onBlur={event => {
+        const next = event.relatedTarget
+        if (next instanceof Node && !event.currentTarget.parentElement?.contains(next)) onOpen(false)
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onOpen(false); trigger.current?.focus(); return }
+        if ((event.key !== 'ArrowDown' && event.key !== 'ArrowUp') || event.target instanceof HTMLSelectElement) return
+        const items = [...popover.current?.querySelectorAll<HTMLElement>(CHOICES) ?? []]
+        const index = items.indexOf(document.activeElement as HTMLElement)
+        event.preventDefault()
+        items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+      }}>{children}</div>}
+  </div>
+}
+
 /**
  * The frame around a group on its page and the bar for all of them (T26.16). Tab goes from the frame into the bar and on.
  * While picking on touch („Auswählen“) the bar stands with any number chosen, and „Fertig“ ends it.
@@ -50,7 +84,8 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLDivElement>(null)
-  const [arranging, setArranging] = useState(false)
+  const [popover, setPopover] = useState(false)
+  const phone = usePhoneLayout()
   const layer = selectionLayer(store, selection)
   const ids = selectedIds(selection)
   const key = ids.join(' ')
@@ -127,7 +162,6 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
     first.focus()
   }
   const inBar = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape' && arranging) { event.stopPropagation(); setArranging(false); return }
     if (event.key !== 'Tab') return
     const items = [...bar.current?.querySelectorAll<HTMLElement>(TABBABLE) ?? []]
     if (event.shiftKey && document.activeElement === items[0] && ids.length) { event.preventDefault(); frame.current?.focus({ preventScroll: true }); return }
@@ -140,45 +174,66 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
   }
   const count = units.length
   const canArrange = layer === 'overlay' && count > 1
+  /** In the phone's list the fields carry their word; in the bar they stand beside the count. */
+  const field = (word: string, control: ReactNode) => phone ? <label className="group-field"><span>{word}</span>{control}</label> : control
+  const formatting = <>
+    {style.kind === 'text' && <>
+      {field('Schriftart', <select aria-label="Schriftart für alle" value={style.font} onChange={event => restyle({ font: event.target.value as OverlayFont })}>
+        {style.font === MIXED && <option value={MIXED} disabled>Verschiedene Schriften</option>}
+        {FONT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>)}
+      {field('Schriftgröße', <select aria-label="Schriftgröße für alle" value={style.fontSize} onChange={event => restyle({ fontSize: Number(event.target.value) })}>
+        {style.fontSize === MIXED && <option value={MIXED} disabled>Verschiedene Größen</option>}
+        {[...new Set([...SIZES, ...(style.fontSize === MIXED ? [] : [style.fontSize])])].sort((a, b) => a - b)
+          .map(size => <option key={size} value={size}>{size} pt</option>)}
+      </select>)}
+    </>}
+    {style.kind === 'shape' && <>
+      {field('Konturfarbe', <select aria-label="Konturfarbe für alle" value={style.strokeColor === MIXED ? MIXED : style.strokeColor ?? 'none'}
+        onChange={event => restyle({ strokeColor: event.target.value === 'none' ? null : event.target.value })}>
+        {style.strokeColor === MIXED && <option value={MIXED} disabled>Verschiedene Farben</option>}
+        {STROKE.map(choice => <option key={choice.label} value={choice.value ?? 'none'}>{choice.label}</option>)}
+      </select>)}
+      {field('Strichstärke', <select aria-label="Strichstärke für alle" value={style.strokeWidth} onChange={event => restyle({ strokeWidth: Number(event.target.value) })}>
+        {style.strokeWidth === MIXED && <option value={MIXED} disabled>Verschiedene Stärken</option>}
+        {widths(false).map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+      </select>)}
+    </>}
+  </>
+  // Each choice says what it does in words, not only as an icon (T27.7).
+  const arranging = canArrange && <>
+    {ALIGN.map(({ edge, label, path }) => <button key={edge} type="button" className="group-choice"
+      onClick={() => arrange(alignDeltas(placed(), edge))}><Glyph path={path} />{label}</button>)}
+    {SPREAD.map(({ axis, label, path }) => <button key={axis} type="button" className="group-choice" disabled={count < 3}
+      aria-describedby={count < 3 ? 'group-spread-hint' : undefined} onClick={() => arrange(distributeDeltas(placed(), axis))}><Glyph path={path} />{label}</button>)}
+    {count < 3 && <small id="group-spread-hint" className="group-hint">Verteilen geht ab drei.</small>}
+  </>
+  const remove = count > 0 && <button type="button" aria-label="Auswahl löschen" data-tip="Löschen (Entf)" onClick={removeAll}><Icon name="trash" size={18} /></button>
+  const done = picking && <button type="button" className="group-done" onClick={onDone}>Fertig</button>
   return <>
     <div ref={frame} className="group-frame" tabIndex={count ? 0 : -1} role="group" aria-label={groupName(count, layer)} hidden={!count}
       aria-description="Pfeiltasten verschieben alle, Umschalt mit Pfeil in großen Schritten, Entf löscht, Tab führt zu den Aktionen"
       onKeyDown={toBar} />
     <FloatingBar anchor={count ? frame : page} barRef={bar} className="minibar group-bar" label="Aktionen für die Auswahl" dock onKeyDown={inBar}>
       <span className="group-count">{picking && !count ? 'Antippen zum Auswählen' : `${count} gewählt`}</span>
-      {style.kind === 'text' && <>
-        <select aria-label="Schriftart für alle" value={style.font} onChange={event => restyle({ font: event.target.value as OverlayFont })}>
-          {style.font === MIXED && <option value={MIXED} disabled>Verschiedene Schriften</option>}
-          {FONT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-        <select aria-label="Schriftgröße für alle" value={style.fontSize} onChange={event => restyle({ fontSize: Number(event.target.value) })}>
-          {style.fontSize === MIXED && <option value={MIXED} disabled>Verschiedene Größen</option>}
-          {[...new Set([...SIZES, ...(style.fontSize === MIXED ? [] : [style.fontSize])])].sort((a, b) => a - b)
-            .map(size => <option key={size} value={size}>{size} pt</option>)}
-        </select>
+      {phone ? <>
+        {/* Phones: one row like the text bar; formatting, arranging and copying wait in „Mehr“. */}
+        {layer === 'overlay' && count > 0 && <BarPopover label="Mehr für die Auswahl" tip="Mehr" icon={<Icon name="more" size={18} />} open={popover} onOpen={setPopover}>
+          {formatting}
+          {arranging}
+          <button type="button" className="group-choice" aria-label="Auswahl duplizieren" onClick={duplicate}><Icon name="layers" size={18} />Duplizieren</button>
+        </BarPopover>}
+        {remove}
+        {done}
+      </> : <>
+        {formatting}
+        {canArrange && <BarPopover label="Ausrichten und verteilen" tip="Ausrichten und verteilen" icon={<Glyph path={ALIGN[0].path} />} open={popover} onOpen={setPopover}>
+          {arranging}
+        </BarPopover>}
+        {layer === 'overlay' && count > 0 && <button type="button" aria-label="Auswahl duplizieren" data-tip="Duplizieren" onClick={duplicate}><Icon name="layers" size={18} /></button>}
+        {remove}
+        {done}
       </>}
-      {style.kind === 'shape' && <>
-        <select aria-label="Konturfarbe für alle" value={style.strokeColor === MIXED ? MIXED : style.strokeColor ?? 'none'}
-          onChange={event => restyle({ strokeColor: event.target.value === 'none' ? null : event.target.value })}>
-          {style.strokeColor === MIXED && <option value={MIXED} disabled>Verschiedene Farben</option>}
-          {STROKE.map(choice => <option key={choice.label} value={choice.value ?? 'none'}>{choice.label}</option>)}
-        </select>
-        <select aria-label="Strichstärke für alle" value={style.strokeWidth} onChange={event => restyle({ strokeWidth: Number(event.target.value) })}>
-          {style.strokeWidth === MIXED && <option value={MIXED} disabled>Verschiedene Stärken</option>}
-          {widths(false).map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-        </select>
-      </>}
-      {canArrange && <button type="button" aria-label="Ausrichten und verteilen" data-tip="Ausrichten und verteilen" aria-expanded={arranging}
-        onClick={() => setArranging(open => !open)}><Glyph path={ALIGN[0].path} /></button>}
-      {layer === 'overlay' && count > 0 && <button type="button" aria-label="Auswahl duplizieren" data-tip="Duplizieren" onClick={duplicate}><Icon name="layers" size={18} /></button>}
-      {count > 0 && <button type="button" aria-label="Auswahl löschen" data-tip="Löschen (Entf)" onClick={removeAll}><Icon name="trash" size={18} /></button>}
-      {picking && <button type="button" className="group-done" onClick={onDone}>Fertig</button>}
-      {canArrange && arranging && <div className="group-arrange" role="group" aria-label="Ausrichten und verteilen">
-        {ALIGN.map(({ edge, label, path }) => <button key={edge} type="button" aria-label={label} data-tip={label}
-          onClick={() => arrange(alignDeltas(placed(), edge))}><Glyph path={path} /></button>)}
-        {SPREAD.map(({ axis, label, path }) => <button key={axis} type="button" aria-label={label} data-tip={count < 3 ? 'Verteilen geht ab drei' : label}
-          disabled={count < 3} onClick={() => arrange(distributeDeltas(placed(), axis))}><Glyph path={path} /></button>)}
-      </div>}
     </FloatingBar>
   </>
 }

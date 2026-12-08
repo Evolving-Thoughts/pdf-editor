@@ -2434,7 +2434,7 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .foil-item[data-kind="draft"] .foil-icon { background: var(--warn-wash); box-shadow: inset 0 0 0 1.5px var(--warn); color: var(--warn); }
 .foil-item:hover { background: var(--surf); }
 .foil-jump { flex: 1; min-width: 0; display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 10px; padding: 7px 6px 7px 10px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.foil-jump[aria-current="true"] { background: var(--wash); box-shadow: inset 0 0 0 1px var(--edge); }
+.foil-jump:is([aria-current="true"], [data-chosen]) { background: var(--wash); box-shadow: inset 0 0 0 1px var(--edge); }
 .foil-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-sm); color: var(--acc-ink); background: var(--on-page-tint); box-shadow: inset 0 0 0 1px var(--edge); }
 .foil-item[data-kind="retext"] .foil-icon { background: var(--wash); box-shadow: inset 0 0 0 1.5px var(--acc); }
 .foil-item[data-kind="redaction"] .foil-icon { background: var(--redact-pending); color: var(--ink); }
@@ -2442,10 +2442,10 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .foil-title { display: block; overflow: hidden; font-size: var(--text-label); font-weight: 500; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 /* A long comment shows two lines and its rest when chosen or reached by keyboard (T24.7). */
 .foil-title[data-whole] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
-.foil-jump:is([aria-current="true"], :focus-visible) .foil-title[data-whole] { display: block; -webkit-line-clamp: none; line-clamp: none; }
+.foil-jump:is([aria-current="true"], [data-chosen], :focus-visible) .foil-title[data-whole] { display: block; -webkit-line-clamp: none; line-clamp: none; }
 .foil-text small { display: block; color: var(--mut); font-size: var(--text-xs); }
 .foil-remove { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--mut); cursor: pointer; opacity: 0; transition: opacity var(--dur-short) var(--ease); }
-.foil-item:hover .foil-remove, .foil-remove:focus-visible, .foil-jump[aria-current="true"] + .foil-remove { opacity: 1; }
+.foil-item:hover .foil-remove, .foil-remove:focus-visible, .foil-jump:is([aria-current="true"], [data-chosen]) + .foil-remove { opacity: 1; }
 .foil-remove:hover { background: var(--line2); color: var(--red); }
 .foil-remove:disabled { opacity: 0 !important; cursor: default; }
 .bar-foil { display: none; }
@@ -2826,12 +2826,30 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .group-bar { flex-wrap: wrap; max-width: min(560px, calc(100vw - 16px)); }
 .group-bar .group-done { padding: 0 14px; background: var(--acc-btn); color: var(--on-acc); border-color: transparent; font-weight: 600; }
 .group-bar .group-done:hover { background: var(--acc-btn-hover); }
-.group-bar .group-arrange { flex-basis: 100%; display: flex; gap: 4px; padding-top: 3px; border-top: 1px solid var(--border); }
 .group-bar button[aria-expanded="true"] { background: var(--wash); border-color: var(--edge); }
-/* On phones the group bar is the docked sheet; it takes a second row when it needs one (formatting, „Ausrichten“). */
-.group-bar[data-docked] { flex-wrap: wrap; height: auto; min-height: 48px; padding-block: 2px; }
-.group-bar[data-docked] > select { max-width: 132px; }
 .group-bar .group-done { margin-left: auto; }
+/* T27.7: „Ausrichten und verteilen“ (and on phones „Mehr“) opens a short list; every choice carries its words. */
+.group-pop { position: relative; display: inline-flex; }
+.group-popover {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 2;
+  display: flex; flex-direction: column; gap: 2px; min-width: 232px; padding: 4px; box-sizing: border-box;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop);
+}
+.group-popover[data-side="top"] { top: auto; bottom: calc(100% + 6px); }
+.group-bar .group-popover .group-choice {
+  display: flex; align-items: center; text-align: left; justify-content: flex-start; gap: 10px; width: 100%; padding: 0 10px;
+  border: 0; background: transparent; color: var(--ink); font-size: var(--text-sm); white-space: nowrap;
+}
+.group-bar .group-popover .group-choice:hover:not(:disabled) { background: var(--wash); }
+.group-bar .group-popover .group-choice:disabled { color: var(--mut); }
+.group-popover .group-hint { padding: 2px 10px 4px; color: var(--mut); font-size: var(--text-xs); }
+.group-popover .group-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 2px 10px; color: var(--ink2); font-size: var(--text-sm); }
+.group-popover .group-field select { flex: 0 1 60%; min-width: 0; }
+/* On phones the group bar is one row like the text bar (48 px over the tabs); its list opens above it across the width. */
+.group-bar[data-docked] .group-count { margin-right: auto; overflow: hidden; text-overflow: ellipsis; }
+.group-bar[data-docked] .group-done { margin-left: 0; }
+.group-bar[data-docked] .group-pop { position: static; }
+.group-bar[data-docked] .group-popover { left: 8px; right: 8px; top: auto; bottom: calc(100% + 6px); min-width: 0; max-height: 60svh; overflow: auto; }
 
 /* Hilfe (T26.17): short guides beside the page, in the foil panel's place while open; on phones a sheet over the tabs.
    Not modal: the page stays in view and usable. Paper drawings stay white in the dark scheme, like the pages. */

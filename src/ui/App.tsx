@@ -142,6 +142,8 @@ function PhoneSaveText({ line }: { line: SaveStatusLine }) {
   </>
 }
 
+const NO_KEYS: ReadonlySet<string> = new Set()
+
 export default function App() {
   const [views] = useState(() => new EditorViews())
   useSyncExternalStore(views.subscribe, views.getVersion)
@@ -379,6 +381,12 @@ export default function App() {
   const foil = useMemo(() => foilItems({ overlays, pages: documentPages, redactions: marks, formValues }, fields),
     [overlays, documentPages, marks, formValues, fields])
   const redactedItems = useMemo(() => redactedPageItems(documentPages ?? []), [documentPages])
+  /** Every entry whose edit is chosen on the page: one, or all of a group (T27.7). */
+  const chosenFoil = useMemo(() => {
+    const ids = new Set(selectedIds(selection))
+    return new Set(foil.filter(item => item.target.type === 'redaction' ? ids.has(item.target.id)
+      : item.target.type === 'overlay' && item.target.ids.some(id => ids.has(id))).map(item => item.key))
+  }, [foil, selection])
   const foilPages = useMemo(() => new Set(foil.map(item => item.pageIndex)), [foil])
   const draftBytes = useCallback(() => session.draft ? new Uint8Array(session.draft.bytes) : null, [session])
   const { confirming: redactionConfirming, setConfirming: setRedactionConfirming, run: redactionRunState } = useRedactionRun(store, storeVersion, draftBytes)
@@ -1624,9 +1632,9 @@ export default function App() {
       {/* The help takes the panel's place while it is open (T26.17); the panel keeps its state and comes back after. */}
       {helpPanel}
       {!helpOpen && documentView && !pageBusy && <TypedFoilPanel store={store} fields={fields} items={foil} open={foilOpen} onOpenChange={toggleFoil}
-        selectedKey={selectedId && foil.find(item => item.target.type === 'redaction' ? item.target.id === selectedId : item.target.type === 'overlay' && item.target.ids.includes(selectedId))?.key || null}
+        chosenKeys={chosenFoil}
         lifted={lifted} onLift={toggleLift} onJump={jumpToItem} removeLabel={removeLabel} onRemove={removeItem} redacted={redactedItems} />}
-      {!helpOpen && pdf && sourceTextOpen && <FoilPanel items={[...sourceDrafts, ...foil]} open={foilOpen} onOpenChange={toggleFoil} selectedKey={null}
+      {!helpOpen && pdf && sourceTextOpen && <FoilPanel items={[...sourceDrafts, ...foil]} open={foilOpen} onOpenChange={toggleFoil} chosenKeys={NO_KEYS}
         lifted={false} onJump={jumpToItem} removeLabel={item => (item.target.type === 'draft' ? `Änderung verwerfen: ${item.detail}` : null)}
         onRemove={item => { if (item.target.type === 'draft') sourceControls.current?.discard(item.target.key) }} />}
       </div>}

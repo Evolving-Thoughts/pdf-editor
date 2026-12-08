@@ -1,3 +1,4 @@
+import { CHOSEN } from './usePageSelection'
 import './fonts.css'
 import { fontSupportsItalic } from '../core/fonts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
@@ -340,7 +341,6 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
       ref={anchorRef}
       className={`textbox${selected ? ' selected' : ''}`}
       data-textbox-id={box.id}
-      aria-selected={grouped || undefined}
       data-grouped={grouped || undefined}
       data-font-state={fontState}
       style={{ left, top, ...fontCss, fontSize: box.fontSize * zoom }}
@@ -455,6 +455,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
         rows={1}
         placeholder={isSymbol ? undefined : 'Text …'}
         aria-label={isSymbol ? 'Symbol' : 'Textfeld-Inhalt'}
+        aria-description={grouped ? CHOSEN : undefined}
         readOnly={isSymbol}
         tabIndex={isSymbol ? -1 : undefined}
         onFocus={(event) => {

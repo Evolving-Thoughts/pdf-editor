@@ -1,3 +1,4 @@
+import { CHOSEN } from './usePageSelection'
 import { useEffect } from 'react'
 import { moveRedaction, resizeRedaction, replaceRedactions, type Redaction } from '../core/redactions'
 import type { EditorStore } from '../core/editorStore'
@@ -44,10 +45,11 @@ export function RedactionView({ mark, zoom, pageSize, selected, grouped = false,
   const cover = text?.kind === 'measured' ? text.cover : text?.kind ?? 'checking'
   // Where „Zeile/Wort ganz abdecken“ would reach, relative to the area; not while it is moved.
   const reach = !gesture.shown && text?.kind === 'measured' && text.cover === 'partial' ? text.snapped : null
-  return <div className={`redaction-overlay${selected && active ? ' selected' : ''} ${mark.fill}`} data-redaction-id={mark.id} aria-selected={grouped || undefined} data-grouped={grouped || undefined} data-cover={cover} role="group" aria-label="Vorgemerkter Schwärzungsbereich" aria-describedby={`redaction-text-${mark.id}`} tabIndex={active ? 0 : -1}
+  return <div className={`redaction-overlay${selected && active ? ' selected' : ''} ${mark.fill}`} data-redaction-id={mark.id} data-grouped={grouped || undefined} data-cover={cover} role="group" aria-label="Vorgemerkter Schwärzungsbereich" aria-describedby={grouped ? `redaction-text-${mark.id} redaction-chosen-${mark.id}` : `redaction-text-${mark.id}`} tabIndex={active ? 0 : -1}
     style={{ left: shown.x * zoom, top: (pageSize.height - shown.y - shown.height) * zoom, width: shown.width * zoom, height: shown.height * zoom, pointerEvents: active ? 'auto' : 'none' }}
     onFocus={() => { if (active) onSelect(mark.id) }} onPointerDown={start} {...gesture.pointer} onKeyDown={key}>
     <span id={`redaction-text-${mark.id}`} className="visually-hidden">{described(text)}</span>
+    {grouped && <span id={`redaction-chosen-${mark.id}`} className="visually-hidden">{CHOSEN}</span>}
     {/* The frame shows how far „Wort/Zeile ganz abdecken“ reaches; its label stands off the text (RedactionLabels). */}
     {reach && <span className="redaction-reach" aria-hidden="true" style={{ left: (reach.x - mark.x) * zoom - 1.5, top: (mark.y + mark.height - reach.y - reach.height) * zoom - 1.5, width: reach.width * zoom, height: reach.height * zoom }} />}
     {selected && active && (['nw', 'ne', 'sw', 'se'] as Corner[]).map(corner => <button key={corner} className={`redaction-grip ${corner}`} data-corner={corner} aria-label={`Schwärzungsbereich ${names[corner]} skalieren`} onPointerDown={start} {...gesture.pointer} onKeyDown={key} />)}

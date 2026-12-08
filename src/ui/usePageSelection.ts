@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
+import { isComment } from '../core/model'
 import { groupStep, moveGroup, moveRedactionGroup, redactionGroupStep, type Step } from '../core/groupEdit'
 import {
   bandHits, drawingIds, isSelected, selectableItems, selectedIds, selectIds, showsGroup, toggleItems, withDrawings, type Picking, type Selection,
   type SelectionLayer,
 } from '../core/selection'
 import type { Tool } from './tools'
+import type { PinPreview } from './pinPreview'
 import { LONG_PRESS_MS } from './tooltip'
 
 /** Everything on a page that can be selected carries its id in one of these. */
@@ -16,6 +18,9 @@ export const itemId = (element: Element) => ID_ATTRIBUTES.map(name => element.ge
 const DRAG_START_PX = 3
 /** A finger that moves further than this is scrolling or dragging, not holding. */
 const HOLD_SLOP_PX = 10
+
+/** How a member of a group says it is chosen (`aria-description`; `aria-selected` belongs to tabs and options only, T27.7). */
+export const CHOSEN = 'gewählt'
 
 /** What a group is called, for the screen reader and the frame (one string each, for a later translation layer). A drawing alone is one. */
 export function groupName(count: number, layer: SelectionLayer): string {
@@ -62,6 +67,8 @@ interface Options {
   /** „Auswählen“ (touch) runs on this page: taps add and take away. */
   picking: boolean
   onPicking: (picking: Picking) => void
+  /** Pins being dragged: the notes beside and under the page follow before the drop. */
+  pinPreview: PinPreview
 }
 
 /** A finger resting on an object; after LONG_PRESS_MS „Auswählen“ starts with it. */
@@ -71,7 +78,7 @@ interface Hold { pointerId: number; x: number; y: number; id: string; timer: num
  * Shift-click adds or takes away, a drag on a member of a group moves the whole group as one step, and a frame drawn on free
  * paper (mouse and pen) selects what it touches (T26.16). Runs in the capture phase, before the views pick one thing.
  */
-export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly, store, selection, onSelection, onSelect, picking, onPicking }: Options) {
+export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly, store, selection, onSelection, onSelect, picking, onPicking, pinPreview }: Options) {
   const press = useRef<PagePress>({ kind: 'idle' })
   const [band, setBand] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
   const selecting = !readOnly && (tool === 'select' || tool === 'redact')
@@ -83,6 +90,8 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
   const latest = useRef(selection)
   useEffect(() => { latest.current = selection })
   const hold = useRef<Hold | null>(null)
+  /** A Shift-click added or took away its object: the click that follows is not the object's own (a pin would open alone). */
+  const shiftClicked = useRef(false)
   const letGo = () => { if (hold.current) window.clearTimeout(hold.current.timer); hold.current = null }
   useEffect(() => letGo, [])
   const startHold = (event: PointerEvent<HTMLDivElement>, id: string) => {
@@ -106,7 +115,15 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     if (!element || press.current.kind !== 'group') return
     const translate = step.dx || step.dy ? `${step.dx * zoom}px ${-step.dy * zoom}px` : ''
     const moving = [...members(element, press.current.ids).map(dragged), ...element.querySelectorAll<HTMLElement>('.group-frame, .ink-chosen')]
-    for (const member of new Set(moving)) member.style.translate = translate
+    for (const member of new Set(moving)) {
+      // The preview follows the pointer at once (the foil's lift animates `translate`); back at rest, the next frame animates again.
+      member.style.transition = 'none'
+      member.style.translate = translate
+      if (!translate) requestAnimationFrame(() => { member.style.transition = '' })
+    }
+    const pins = press.current.ids.filter(id => store.state.overlays.some(overlay => overlay.id === id && isComment(overlay)))
+    if (step.dx || step.dy) pinPreview.show(pins, step)
+    else pinPreview.hide(pins)
   }
   const end = (event: PointerEvent<HTMLDivElement>) => {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
@@ -126,8 +143,10 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     const control = target.closest('button, input, textarea, select')
     const editing = control?.tagName === 'TEXTAREA' && selection.kind === 'one' && selection.id === id
     if (control && control !== item && (control.tagName !== 'TEXTAREA' || editing)) return
+    shiftClicked.current = false
     if (event.shiftKey) {
       event.preventDefault(); event.stopPropagation()
+      shiftClicked.current = true
       onSelection(toggle(selection, id))
       return
     }
@@ -219,9 +238,11 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     return true
   }
 
-  /** While picking, a tap only adds or takes away: the object's own click (a pin opening its note) does not run. */
+  /** While picking, a tap only adds or takes away, and so does a Shift-click: the object's own click (a pin opening its note) does not run. */
   const onClickCapture = (event: MouseEvent<HTMLDivElement>) => {
-    if (!picking || !(event.target instanceof Element) || !event.target.closest(ITEM)) return
+    const swallow = picking || shiftClicked.current
+    shiftClicked.current = false
+    if (!swallow || !(event.target instanceof Element) || !event.target.closest(ITEM)) return
     event.preventDefault(); event.stopPropagation()
   }
 

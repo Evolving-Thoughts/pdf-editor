@@ -1,3 +1,5 @@
+import { CHOSEN } from './usePageSelection'
+import type { PinPreview } from './pinPreview'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 import { addOverlay, removeOverlay, updateOverlay } from '../core/commands'
 import { COMMENT_PIN_SIZE, createComment, moveComment } from '../core/comments'
@@ -42,6 +44,8 @@ interface Props {
   onLink: Dispatch<SetStateAction<NoteLink>>
   /** The page's words (page points from the top left): without the column the note on hover stands beside them (T26.8). */
   words?: readonly GlyphBox[]
+  /** Where the pin is shown while dragged, for the notes beside the page (T27.7). */
+  preview?: PinPreview
 }
 
 interface Point { x: number; y: number }
@@ -52,7 +56,7 @@ const PREVIEW_MAX_WIDTH = 200
 const CLICK_SLOP = 4
 
 /** A pin on the page; selecting it opens the note for editing. */
-export function CommentView({ comment, number, zoom, pageSize, selected, grouped = false, tool, store, onSelect, inMargin, spot, pins, seen, link, onLink, words = [] }: Props) {
+export function CommentView({ comment, number, zoom, pageSize, selected, grouped = false, tool, store, onSelect, inMargin, spot, pins, seen, link, onLink, words = [], preview: pinPreview }: Props) {
   const pinRef = useRef<HTMLButtonElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -73,6 +77,13 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
     },
   )
   const position = drag.shown ?? shownAt
+  const dragDx = drag.shown ? drag.shown.x - shownAt.x : 0, dragDy = drag.shown ? drag.shown.y - shownAt.y : 0
+  useEffect(() => {
+    if (!pinPreview) return
+    if (dragDx || dragDy) pinPreview.show([comment.id], { dx: dragDx, dy: dragDy })
+    else pinPreview.hide([comment.id])
+  }, [pinPreview, comment.id, dragDx, dragDy])
+  useEffect(() => () => pinPreview?.hide([comment.id]), [pinPreview, comment.id])
   const beside = !drag.shown && spot?.kind === 'beside-text'
   const shownNote = draft ?? comment.note
   const typing = draft !== null && draft !== comment.note
@@ -179,7 +190,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
         type="button"
         className={`comment-pin${selected ? ' selected' : ''}`}
         data-comment-id={comment.id}
-        aria-selected={grouped || undefined}
+        aria-description={grouped ? CHOSEN : undefined}
         data-grouped={grouped || undefined}
         data-linked={isLinked(link, comment.id) || undefined}
         data-beside={beside || undefined}

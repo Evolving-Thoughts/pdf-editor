@@ -1,3 +1,4 @@
+import { CHOSEN } from './usePageSelection'
 import { useRef } from 'react'
 import { nudgeOverlay, updateOverlay, type ShapeKeyboardAction } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
@@ -125,7 +126,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
         role="group"
         aria-label={shapeName(shape.shape)}
         data-shape-id={shape.id}
-        aria-selected={grouped || undefined}
+        aria-description={grouped ? CHOSEN : undefined}
         data-grouped={grouped || undefined}
         style={{
           left: geometry.x * zoom,
