@@ -52,7 +52,8 @@ export const shapeName = (kind: ShapeKind) => SHAPE_NAMES[kind]
 /** Strokes closer than this (page points) belong to one signature or drawing. */
 const INK_GAP = 24
 
-const strokeBox = (stroke: Stroke): Box => {
+/** A stroke's outline in page points, with half its width around the line. */
+export const strokeBox = (stroke: Stroke): Box => {
   const xs = stroke.points.map(point => point.x), ys = stroke.points.map(point => point.y), pad = stroke.width / 2
   const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad
   return { x, y, width: Math.max(...xs) + pad - x, height: Math.max(...ys) + pad - y }
@@ -64,7 +65,7 @@ const union = (a: Box, b: Box): Box => {
 }
 
 /** Groups one page's strokes into signatures or drawings: strokes written close together. */
-function inkGroups(strokes: Stroke[]): { ids: string[]; bounds: Box }[] {
+export function inkGroups(strokes: Stroke[]): { ids: string[]; bounds: Box }[] {
   const groups = strokes.filter(stroke => stroke.points.length).map(stroke => ({ ids: [stroke.id], bounds: strokeBox(stroke) }))
   for (let merged = true; merged;) {
     merged = false

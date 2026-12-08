@@ -100,7 +100,7 @@ import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/per
 import { placeSignature, type Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useClientWidth } from './useClientWidth'
-import { isSelected, NO_SELECTION, NOT_PICKING, type Picking, pruneSelection, selectableItems, selectAll, selectionCount, selectOne, soleId, type Selection } from '../core/selection'
+import { isSelected, NO_SELECTION, NOT_PICKING, type Picking, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectionUnits, selectOne, showsGroup, soleId, type Selection } from '../core/selection'
 import { moveGroup, moveRedactionGroup, removeGroup, removeRedactionGroup } from '../core/groupEdit'
 import { groupName, selectionLayer } from './usePageSelection'
 import { centeredGutter, pageMargin } from '../core/pageMargin'
@@ -335,6 +335,10 @@ export default function App() {
     return pruneSelection(chosen, id => live.has(id))
   }, [chosen, overlays, redactions])
   const selectedId = soleId(selection)
+  /** „3 Ergänzungen gewählt“ for a group; a drawing of several strokes counts once (T27.7). */
+  const announced = showsGroup(selection, overlays)
+    ? groupName(selectionLayer(store, selection) === 'redaction' ? selectedIds(selection).length : selectionUnits(overlays, selectedIds(selection)).length, selectionLayer(store, selection))
+    : ''
   /** „Auswählen“ holds only with the select tool on an editable page. */
   const pickingPage = picking.kind === 'on' && tool === 'select' && !lifted && !pageBusy ? picking.pageId : null
   const documentPages = store.state.pages
@@ -634,22 +638,23 @@ export default function App() {
         window.getSelection()?.removeAllRanges()
         return
       }
-      if (selection.kind === 'many') {
+      if (showsGroup(selection, store.state.overlays)) {
         const marks = selectionLayer(store, selection) === 'redaction'
         const remove = event.key === 'Delete' || event.key === 'Backspace'
         const groupStep = arrowStep(event)
+        const ids = selectedIds(selection)
         if (remove) {
           event.preventDefault()
-          store.dispatch(marks ? removeRedactionGroup(store.state, selection.ids) : removeGroup(store.state.overlays, selection.ids))
+          store.dispatch(marks ? removeRedactionGroup(store.state, ids) : removeGroup(store.state.overlays, ids))
           setSelection(NO_SELECTION)
           return
         }
-        const anchor = [...store.state.overlays, ...store.state.redactions ?? []].find(item => item.id === selection.anchor)
+        const anchor = [...store.state.overlays, ...store.state.redactions ?? []].find(item => item.id === ids[0])
         const page = anchor && store.state.pages?.find(candidate => candidate.id === anchor.pageId)
         if (groupStep && page) {
           event.preventDefault()
-          const command = marks ? moveRedactionGroup(store.state, selection.ids, groupStep, pageSize(page))
-            : moveGroup(store.state.overlays, selection.ids, groupStep, pageSize(page), true)
+          const command = marks ? moveRedactionGroup(store.state, ids, groupStep, pageSize(page))
+            : moveGroup(store.state.overlays, ids, groupStep, pageSize(page), true)
           if (command) store.dispatch(command)
           return
         }
@@ -1149,7 +1154,9 @@ export default function App() {
       : item.target.type === 'overlay' && item.target.ids.length === 1 ? item.target.ids[0] : null
     setTool(current => current === 'comment' && item.kind === 'comment' ? current : 'select')
     setPicker(null)
-    selectSingle(selectable)
+    // A drawing is chosen as a whole, like a press on one of its lines (T27.7).
+    if (item.kind === 'ink' && item.target.type === 'overlay') { setPicking(NOT_PICKING); setSelection(selectIds(item.target.ids)) }
+    else selectSingle(selectable)
     const point = { x: item.at.x, y: pageSize(page).height - item.at.y }
     const scroll = (tries: number) => {
       const scroller = scrollerBox(), element = pageElement(item.pageIndex)
@@ -1502,7 +1509,7 @@ export default function App() {
       )}
       {pdf && openingFile && <p role="status" className="hint">PDF wird geöffnet …</p>}
       <p className="visually-hidden" role="status">{notice}</p>
-      <p className="visually-hidden selection-announcement" aria-live="polite">{selectionCount(selection) > 1 ? groupName(selectionCount(selection), selectionLayer(store, selection)) : ''}</p>
+      <p className="visually-hidden selection-announcement" aria-live="polite">{announced}</p>
       {keyHint.region}
       {pdf && <ToolSwitchNote hint={toolHint} onUndo={undoToolKey} />}
       <TooltipLayer />

@@ -3,21 +3,23 @@ import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import { groupStep, moveGroup, moveRedactionGroup, redactionGroupStep, type Step } from '../core/groupEdit'
 import {
-  bandHits, isSelected, selectableItems, selectedIds, selectIds, toggleSelected, type Picking, type Selection, type SelectionLayer,
+  bandHits, drawingIds, isSelected, selectableItems, selectedIds, selectIds, showsGroup, toggleItems, withDrawings, type Picking, type Selection,
+  type SelectionLayer,
 } from '../core/selection'
 import type { Tool } from './tools'
 import { LONG_PRESS_MS } from './tooltip'
 
 /** Everything on a page that can be selected carries its id in one of these. */
-const ITEM = '[data-textbox-id], [data-image-id], [data-shape-id], .comment-pin[data-comment-id], [data-redaction-id]'
-const ID_ATTRIBUTES = ['data-textbox-id', 'data-image-id', 'data-shape-id', 'data-comment-id', 'data-redaction-id']
+const ITEM = '[data-textbox-id], [data-image-id], [data-shape-id], .comment-pin[data-comment-id], [data-redaction-id], [data-stroke-id]'
+const ID_ATTRIBUTES = ['data-textbox-id', 'data-image-id', 'data-shape-id', 'data-comment-id', 'data-redaction-id', 'data-stroke-id']
 export const itemId = (element: Element) => ID_ATTRIBUTES.map(name => element.getAttribute(name)).find(id => id !== null) ?? null
 const DRAG_START_PX = 3
 /** A finger that moves further than this is scrolling or dragging, not holding. */
 const HOLD_SLOP_PX = 10
 
-/** What a group is called, for the screen reader and the frame (one string each, for a later translation layer). */
+/** What a group is called, for the screen reader and the frame (one string each, for a later translation layer). A drawing alone is one. */
 export function groupName(count: number, layer: SelectionLayer): string {
+  if (count === 1) return layer === 'redaction' ? '1 Schwärzungsbereich gewählt' : '1 Ergänzung gewählt'
   return layer === 'redaction' ? `${count} Schwärzungsbereiche gewählt` : `${count} Ergänzungen gewählt`
 }
 
@@ -30,11 +32,20 @@ export function selectionLayer(store: EditorStore, selection: Selection): Select
 export const members = (page: HTMLElement, ids: readonly string[]) =>
   [...page.querySelectorAll<HTMLElement>(ITEM)].filter(element => { const id = itemId(element); return id !== null && ids.includes(id) })
 
+/** What moves on screen while a member is dragged: a stroke's whole layer with its clips (they are in page points), else the member. */
+function dragged(member: Element): HTMLElement | SVGElement {
+  if (!member.matches('[data-stroke-id]')) return member as HTMLElement
+  let node: HTMLElement | SVGElement = member.closest('svg') ?? (member as SVGElement)
+  while (node.parentElement?.classList.contains('overlay-clip')) node = node.parentElement
+  return node
+}
+
 /** A running press on a page: a group being dragged, or a frame being drawn over free paper. */
 type PagePress =
   | { kind: 'idle' }
   /** `pick`: while picking, a press without moving adds or takes away its object instead of choosing it alone. */
-  | { kind: 'group'; pointerId: number; x: number; y: number; member: string; ids: readonly string[]; layer: SelectionLayer; version: number; zoom: number; moved: boolean; step: Step; pick: boolean }
+  /** `chose`: the press itself chose this drawing, so letting go without moving leaves it chosen. */
+  | { kind: 'group'; pointerId: number; x: number; y: number; member: string; ids: readonly string[]; chose: boolean; layer: SelectionLayer; version: number; zoom: number; moved: boolean; step: Step; pick: boolean }
   | { kind: 'band'; pointerId: number; x: number; y: number; version: number }
 
 interface Options {
@@ -65,6 +76,9 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
   const [band, setBand] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
   const selecting = !readOnly && (tool === 'select' || tool === 'redact')
   const lookup = (id: string) => selectableItems(store.state.overlays, store.state.redactions).find(item => item.id === id)
+  /** A stroke goes with its whole drawing. */
+  const unit = (id: string) => drawingIds(store.state.overlays, id).length ? drawingIds(store.state.overlays, id) : [id]
+  const toggle = (current: Selection, id: string) => toggleItems(current, unit(id), lookup)
   // The long press ends after the render it started in: it reads the selection of its moment.
   const latest = useRef(selection)
   useEffect(() => { latest.current = selection })
@@ -76,7 +90,7 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     const timer = window.setTimeout(() => {
       hold.current = null
       const current = latest.current
-      onSelection(isSelected(current, id) ? current : toggleSelected(current, id, lookup))
+      onSelection(isSelected(current, id) ? current : toggle(current, id))
       onPicking({ kind: 'on', pageId })
       // The finger lifts after the hold: that click and the system's menu belong to the long press, not to the object.
       const swallow = (next: Event) => { next.preventDefault(); next.stopPropagation() }
@@ -91,7 +105,8 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     const element = page.current
     if (!element || press.current.kind !== 'group') return
     const translate = step.dx || step.dy ? `${step.dx * zoom}px ${-step.dy * zoom}px` : ''
-    for (const member of [...members(element, press.current.ids), ...element.querySelectorAll<HTMLElement>('.group-frame')]) member.style.translate = translate
+    const moving = [...members(element, press.current.ids).map(dragged), ...element.querySelectorAll<HTMLElement>('.group-frame, .ink-chosen')]
+    for (const member of new Set(moving)) member.style.translate = translate
   }
   const end = (event: PointerEvent<HTMLDivElement>) => {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
@@ -113,15 +128,20 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     if (control && control !== item && (control.tagName !== 'TEXTAREA' || editing)) return
     if (event.shiftKey) {
       event.preventDefault(); event.stopPropagation()
-      onSelection(toggleSelected(selection, id, lookup))
+      onSelection(toggle(selection, id))
       return
     }
     if (!picking && tool === 'select' && event.pointerType === 'touch') startHold(event, id)
-    if (!picking && (selection.kind !== 'many' || !isSelected(selection, id))) return
+    // A freehand line has no view of its own: a press on it chooses its drawing and can move it right away.
+    const stroke = item.matches('[data-stroke-id]')
+    const grouped = showsGroup(selection, store.state.overlays) && isSelected(selection, id)
+    if (!picking && !grouped && !stroke) return
     event.preventDefault(); event.stopPropagation()
     event.currentTarget.setPointerCapture(event.pointerId)
+    let ids = isSelected(selection, id) ? selectedIds(selection) : []
+    if (stroke && !picking && !grouped) { ids = unit(id); onSelection(selectIds(ids)) }
     press.current = {
-      kind: 'group', pointerId: event.pointerId, x: event.clientX, y: event.clientY, member: id, ids: isSelected(selection, id) ? selectedIds(selection) : [],
+      kind: 'group', pointerId: event.pointerId, x: event.clientX, y: event.clientY, member: id, ids, chose: stroke && !picking && !grouped,
       layer: lookup(id)!.layer, version: store.getVersion(), zoom, moved: false, step: { dx: 0, dy: 0 }, pick: picking,
     }
   }
@@ -158,7 +178,9 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     if (current.kind === 'group') {
       // A press without moving picks that one out of the group; while picking it adds or takes away.
       if (!current.moved) {
-        if (current.pick) onSelection(toggleSelected(latest.current, current.member, lookup))
+        if (current.pick) onSelection(toggle(latest.current, current.member))
+        else if (current.chose) return
+        else if (element.querySelector(`[data-stroke-id="${CSS.escape(current.member)}"]`)) onSelection(selectIds(unit(current.member)))
         else onSelect(current.member)
         return
       }
@@ -177,7 +199,7 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
       return [{ id, layer: known.layer, box: { x: box.left, y: box.top, width: box.width, height: box.height } }]
     })
     // Additions first; only a frame over pending areas alone selects those (the layers never mix).
-    const additions = bandHits(placed.filter(item => item.layer === 'overlay'), rect)
+    const additions = withDrawings(store.state.overlays, bandHits(placed.filter(item => item.layer === 'overlay'), rect))
     onSelection(selectIds(additions.length ? additions : bandHits(placed.filter(item => item.layer === 'redaction'), rect)))
   }
 

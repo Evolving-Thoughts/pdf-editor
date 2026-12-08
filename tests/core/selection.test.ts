@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
-  NO_SELECTION, bandHits, isSelected, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectOne, selectionCount, soleId, toggleSelected,
-  type Selectable,
+  NO_SELECTION, bandHits, drawingIds, isSelected, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectionUnits, selectOne,
+  selectionCount, showsGroup, soleId, toggleItems, toggleSelected, withDrawings, type Selectable,
 } from '../../src/core/selection'
 import type { Overlay } from '../../src/core/model'
 
@@ -76,15 +76,64 @@ describe('selection', () => {
     expect(bandHits(boxes, { x: 25, y: 25, width: 30, height: 60 })).toEqual(['a', 'b', 'c'])
   })
 
-  test('freehand lines cannot be selected; pending areas are their own layer', () => {
+  test('freehand lines can be selected like the rest; pending areas are their own layer', () => {
     const overlays = [
       { id: 't', pageId: 'p', x: 0, y: 0, text: 'a', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false },
       { id: 'line', pageId: 'p', points: [{ x: 0, y: 0 }], color: '#000', width: 1 },
       { kind: 'comment', id: 'c', pageId: 'p', x: 0, y: 0, note: '', createdAt: 0 },
     ] as Overlay[]
     expect(selectableItems(overlays, [{ id: 'r', pageId: 'p', x: 0, y: 0, width: 5, height: 5, fill: 'black' }])).toEqual([
-      { id: 't', pageId: 'p', layer: 'overlay' }, { id: 'c', pageId: 'p', layer: 'overlay' }, { id: 'r', pageId: 'p', layer: 'redaction' },
+      { id: 't', pageId: 'p', layer: 'overlay' }, { id: 'line', pageId: 'p', layer: 'overlay' }, { id: 'c', pageId: 'p', layer: 'overlay' },
+      { id: 'r', pageId: 'p', layer: 'redaction' },
     ])
     expect(selectIds(['a', 'b'])).toEqual({ kind: 'many', ids: ['a', 'b'], anchor: 'a' })
+  })
+})
+
+// T27.7: a freehand drawing is stored as single strokes; strokes written close together are one drawing (as on the foil).
+describe('freehand drawings', () => {
+  const line = (id: string, x: number, y: number, pageId = 'p'): Overlay =>
+    ({ id, pageId, points: [{ x, y }, { x: x + 10, y }], color: '#111111', width: 2 })
+  const box: Overlay = { id: 't', pageId: 'p', x: 0, y: 0, text: 'a', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false }
+  // s1 and s2 are one drawing (6 pt apart), s3 stands far off, s4 is on another page.
+  const overlays = [line('s1', 100, 100), box, line('s2', 100, 106), line('s3', 10, 250), line('s4', 100, 100, 'q')]
+  const all = selectableItems(overlays)
+  const find = (id: string) => all.find(item => item.id === id)
+
+  test('a stroke stands for its whole drawing; anything else for itself', () => {
+    expect(drawingIds(overlays, 's2')).toEqual(['s1', 's2'])
+    expect(drawingIds(overlays, 's3')).toEqual(['s3'])
+    expect(drawingIds(overlays, 's4')).toEqual(['s4'])
+    expect(drawingIds(overlays, 't')).toEqual(['t'])
+    expect(drawingIds(overlays, 'gone')).toEqual([])
+    expect(withDrawings(overlays, ['t', 's2', 's1', 's3'])).toEqual(['t', 's1', 's2', 's3'])
+  })
+
+  test('a drawing is added and taken away as a whole', () => {
+    let selection = toggleItems(selectOne('t'), drawingIds(overlays, 's1'), find)
+    expect(selectedIds(selection)).toEqual(['t', 's1', 's2'])
+    selection = toggleItems(selection, drawingIds(overlays, 's3'), find)
+    expect(selectedIds(selection)).toEqual(['t', 's1', 's2', 's3'])
+    selection = toggleItems(selection, drawingIds(overlays, 's2'), find)
+    expect(selectedIds(selection)).toEqual(['t', 's3'])
+    expect(toggleItems(selection, ['s4'], find)).toEqual({ kind: 'one', id: 's4' })
+    expect(toggleItems(NO_SELECTION, ['s1', 's2'], find)).toEqual({ kind: 'many', ids: ['s1', 's2'], anchor: 's1' })
+  })
+
+  test('the selection counts drawings, not strokes, and knows each drawing\'s outline', () => {
+    const units = selectionUnits(overlays, ['t', 's1', 's2', 's3'])
+    expect(units.map(unit => unit.ids)).toEqual([['t'], ['s1', 's2'], ['s3']])
+    expect(units[0].box).toBeUndefined()
+    // Points 100…110 × 100…106, widened by half the line width.
+    expect(units[1].box).toEqual({ x: 99, y: 99, width: 12, height: 8 })
+    expect(units.map(unit => unit.key)).toEqual(['t', 's1', 's3'])
+  })
+
+  test('a drawing alone shows the group frame: it has no view of its own to show it is chosen', () => {
+    expect(showsGroup(selectOne('s3'), overlays)).toBe(true)
+    expect(showsGroup(selectIds(['s1', 's2']), overlays)).toBe(true)
+    expect(showsGroup(selectOne('t'), overlays)).toBe(false)
+    expect(showsGroup(NO_SELECTION, overlays)).toBe(false)
+    expect(showsGroup(selectIds(['t', 's3']), overlays)).toBe(true)
   })
 })

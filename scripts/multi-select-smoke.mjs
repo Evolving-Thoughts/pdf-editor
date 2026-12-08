@@ -19,6 +19,27 @@ const shapes = page => page.locator('.pages .page').first().locator('.shape-over
 const places = page => shapes(page).evaluateAll(nodes => nodes.map(node => [parseFloat(node.style.left), parseFloat(node.style.top)]))
 const selectedCount = page => page.locator('.pages [aria-selected="true"]').count()
 const announcement = page => page.locator('.selection-announcement').textContent()
+// T27.7: freehand lines. Each stroke carries an unseen wider line to press on; strokes written close together are one drawing.
+const strokes = page => page.locator('.pages .page').first().locator('.stroke')
+const strokeHits = page => page.locator('.pages .page').first().locator('.stroke-hit')
+const strokePaths = page => strokes(page).evaluateAll(paths => paths.map(path => path.getAttribute('d')))
+/** A point on a straight stroke, away from its round ends. */
+async function onStroke(locator) {
+  const box = await locator.boundingBox()
+  return { x: box.x + box.width * 0.4, y: box.y + box.height / 2 }
+}
+async function drawLines(page, lines) {
+  await chooseTool(page, 'Stift')
+  const box = await page.locator('.pages .page').first().boundingBox()
+  for (const [fx, fy, length] of lines) {
+    const x = box.x + fx * box.width, y = box.y + fy * box.height
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + length * box.width, y, { steps: 8 })
+    await page.mouse.up()
+  }
+  await page.keyboard.press('Escape')
+}
 const groupFrame = page => page.locator('.group-frame')
 const groupBar = page => page.getByRole('toolbar', { name: 'Aktionen für die Auswahl', exact: true })
 
@@ -138,6 +159,64 @@ try {
   assert.equal(await shapes(page).count(), 3)
   assert.deepEqual(moved(start, await places(page)), [[0, 0], [0, 0], [0, 0]])
   await page.screenshot({ path: join(artifacts, 'multi-select-mouse.png') })
+
+  console.log('Stiftlinien: wählbar, in der Gruppe verschoben und dupliziert, Rückgängig je ein Schritt')
+  // Two strokes 2 % of the page apart are one drawing, as on the foil.
+  await drawLines(page, [[0.2, 0.8, 0.12], [0.2, 0.82, 0.12]])
+  assert.equal(await strokes(page).count(), 2)
+  const inkStart = await strokePaths(page)
+  let at = await onStroke(strokeHits(page).nth(0))
+  await page.mouse.click(at.x, at.y)
+  assert.equal(await groupFrame(page).getAttribute('aria-label'), '1 Ergänzung gewählt', 'a press on a line chooses its whole drawing')
+  assert.equal(await announcement(page), '1 Ergänzung gewählt')
+  await shapes(page).nth(0).click({ modifiers: ['Shift'] })
+  assert.equal(await groupFrame(page).getAttribute('aria-label'), '2 Ergänzungen gewählt')
+  assert.equal(await page.locator('.pages .ink-chosen').count(), 1, 'the drawing in a group has its own outline')
+  at = await onStroke(strokeHits(page).nth(1))
+  await page.mouse.move(at.x, at.y)
+  await page.mouse.down()
+  await page.mouse.move(at.x + 30, at.y + 20, { steps: 6 })
+  await page.mouse.up()
+  const inkDragged = await strokePaths(page)
+  assert.ok(inkDragged.every((d, index) => d !== inkStart[index]), 'both strokes of the drawing moved')
+  assert.deepEqual(moved(start, await places(page)).map(([dx, dy]) => dx > 20 && dy > 10), [true, false, false], 'the rectangle in the group moved, the others did not')
+  await undo(page)
+  assert.deepEqual(await strokePaths(page), inkStart, 'one undo puts the drawing back')
+  assert.deepEqual(moved(start, await places(page)), [[0, 0], [0, 0], [0, 0]])
+  await groupFrame(page).focus()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
+  assert.ok((await strokePaths(page)).every((d, index) => d !== inkStart[index]), 'arrow keys move the drawing')
+  await undo(page)
+  assert.deepEqual(await strokePaths(page), inkStart, 'arrow-key repeats are one undo step')
+  await page.keyboard.press('Control+a')
+  assert.equal(await groupFrame(page).getAttribute('aria-label'), '4 Ergänzungen gewählt', 'Strg+A takes the drawing as one')
+  await groupBar(page).getByRole('button', { name: 'Ausrichten und verteilen', exact: true }).click()
+  await groupBar(page).getByRole('button', { name: 'Links ausrichten', exact: true }).click()
+  const inkLeft = (await page.locator('.pages .ink-chosen').boundingBox()).x + 2
+  const shapeLeft = (await shapes(page).nth(0).boundingBox()).x
+  assert.ok(Math.abs(inkLeft - shapeLeft) < 1.5, `the drawing is aligned by its outline: ${inkLeft} vs ${shapeLeft}`)
+  await undo(page)
+  assert.deepEqual(await strokePaths(page), inkStart, 'aligning is one undo step')
+  await page.keyboard.press('Delete')
+  assert.equal(await strokes(page).count(), 0, 'deleting the group takes the drawing along')
+  await undo(page)
+  assert.deepEqual(await strokePaths(page), inkStart)
+  await page.keyboard.press('Escape')
+  at = await onStroke(strokeHits(page).nth(0))
+  await page.mouse.click(at.x, at.y)
+  await groupBar(page).getByRole('button', { name: 'Auswahl duplizieren', exact: true }).click()
+  assert.equal(await strokes(page).count(), 4, 'duplicating copies every stroke of the drawing')
+  await undo(page)
+  assert.deepEqual(await strokePaths(page), inkStart)
+  await page.keyboard.press('Escape')
+  // A frame drawn over part of the drawing catches all of it.
+  const firstLine = await strokeHits(page).nth(0).boundingBox()
+  await page.mouse.move(firstLine.x - 10, firstLine.y - 10)
+  await page.mouse.down()
+  await page.mouse.move(firstLine.x + 10, firstLine.y + firstLine.height / 2, { steps: 5 })
+  await page.mouse.up()
+  assert.equal(await groupFrame(page).getAttribute('aria-label'), '1 Ergänzung gewählt', 'the frame catches the whole drawing')
+  await page.screenshot({ path: join(artifacts, 'multi-select-ink.png') })
   await context.close()
 
   console.log('Touch: langer Druck startet „Auswählen“, Tippen fügt hinzu, Ziehen bewegt alle, Fertig beendet')
@@ -156,6 +235,16 @@ try {
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await touch.waitForTimeout(80)
   }
+  // A freehand line drawn with the finger joins „Auswählen“ by a tap, like any other addition (T27.7).
+  await chooseTool(touch, 'Stift', 'tap')
+  const sheet = await touch.locator('.pages .page').first().boundingBox()
+  const lineFrom = { x: sheet.x + sheet.width * 0.2, y: sheet.y + sheet.height * 0.75 }
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [lineFrom] })
+  for (let step = 1; step <= 8; step++)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: lineFrom.x + sheet.width * 0.3 * step / 8, y: lineFrom.y }] })
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await touch.keyboard.press('Escape')
+  assert.equal(await strokes(touch).count(), 1)
   const touchStart = await places(touch)
   await finger(shapes(touch).nth(0), { hold: 800 })
   await groupBar(touch).getByRole('button', { name: 'Fertig', exact: true }).waitFor()
@@ -174,6 +263,11 @@ try {
   assert.ok(touchMoved.every(([dx, dy]) => dx === touchMoved[0][0] && dy === touchMoved[0][1] && dx > 20 && dy > 30), `all moved by touch: ${JSON.stringify(touchMoved)}`)
   await undo(touch)
   assert.deepEqual(moved(touchStart, await places(touch)), [[0, 0], [0, 0], [0, 0]])
+  await finger(strokeHits(touch).nth(0))
+  await groupBar(touch).getByText('4 gewählt', { exact: true }).waitFor()
+  assert.equal(await touch.locator('.pages .ink-chosen').count(), 1, 'the tapped line is marked as chosen')
+  await finger(strokeHits(touch).nth(0))
+  await groupBar(touch).getByText('3 gewählt', { exact: true }).waitFor()
   await groupBar(touch).getByRole('button', { name: 'Fertig', exact: true }).click()
   assert.equal(await selectedCount(touch), 0)
   assert.equal(await groupBar(touch).count(), 0)

@@ -32,7 +32,7 @@ import type { Box } from '../core/foil'
 import { Icon } from './Icon'
 import { GroupFrame } from './GroupSelection'
 import { usePageSelection } from './usePageSelection'
-import { isSelected, NO_SELECTION, NOT_PICKING, soleId, type Picking, type Selection } from '../core/selection'
+import { isSelected, NO_SELECTION, NOT_PICKING, selectedIds, selectionUnits, showsGroup, soleId, type Picking, type Selection } from '../core/selection'
 import { placeSignature, type Signature } from '../core/signature'
 import { snapMarks, wordBoxes, type GlyphBox } from '../core/textCover'
 import type { AreaText, LoadPageText } from './usePageText'
@@ -135,6 +135,11 @@ export function PageView({
   const textPointerRef = useRef<{ x: number; y: number } | null>(null)
   const selectedId = picking ? null : soleId(selection)
   const grouped = (id: string) => (picking || selection.kind === 'many') && isSelected(selection, id)
+  const groupShown = showsGroup(selection, overlays)
+  // Chosen drawings carry an outline of their own once there is more than one thing in the group (a freehand line has no box to outline).
+  const units = groupShown ? selectionUnits(overlays.filter(overlay => overlay.pageId === pageId), selectedIds(selection)) : []
+  const chosenInk = picking || units.length > 1 ? units.flatMap(unit => unit.box ? [unit] : []) : []
+  const inkPickable = !readOnly && !lifted && tool === 'select'
   const [hasText, setHasText] = useState<{ pdf: PdfHandle; pageIndex: number; value: boolean } | null>(null)
   const [noTextHint, setNoTextHint] = useState(false)
   const selectableText = !readOnly && tool === 'select'
@@ -489,6 +494,9 @@ export function PageView({
             <svg key={overlay.id} className="stroke-layer" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
               <path className="stroke" d={strokeToSvgPath(overlay.points, pageSize.height)} fill="none"
                 stroke={overlay.color} strokeWidth={overlay.width} strokeLinecap="round" strokeLinejoin="round" />
+              {/* A wider, unseen line to press on, so a thin stroke can be chosen and moved (T27.7). */}
+              {inkPickable && <path className="stroke-hit" data-stroke-id={overlay.id} d={strokeToSvgPath(overlay.points, pageSize.height)} fill="none"
+                stroke="transparent" strokeWidth={Math.max(overlay.width, 14 / zoom)} strokeLinecap="round" strokeLinejoin="round" />}
             </svg>
           ) : isImage(overlay) ? (
             <ImageView key={overlay.id} image={overlay} zoom={zoom} pageSize={pageSize}
@@ -520,7 +528,9 @@ export function PageView({
         </svg>
       )}
       {pageSize && pageMarks.map(mark=><RedactionView key={mark.id} mark={mark} zoom={zoom} pageSize={pageSize} selected={selectedId===mark.id} grouped={grouped(mark.id)} tool={tool} store={store} onSelect={onSelect} readOnly={readOnly} text={areaText?.(mark.id)} onMoving={onMarkMoving}/>)}
-      {pageSize && (selection.kind === 'many' || picking) && <GroupFrame page={wrapperRef} pageId={pageId} pageSize={pageSize} zoom={zoom} selection={selection}
+      {pageSize && chosenInk.map(unit => <div key={unit.key} className="ink-chosen" data-grouped="" aria-hidden="true" style={{
+        left: unit.box!.x * zoom - 2, top: (pageSize.height - unit.box!.y - unit.box!.height) * zoom - 2, width: unit.box!.width * zoom + 4, height: unit.box!.height * zoom + 4 }} />)}
+      {pageSize && (groupShown || picking) && <GroupFrame page={wrapperRef} pageId={pageId} pageSize={pageSize} zoom={zoom} selection={selection}
         store={store} onSelection={onSelection} picking={picking} onDone={() => { onPicking(NOT_PICKING); onSelection(NO_SELECTION) }} />}
       {pageSelection.band && <div className="selection-band" aria-hidden="true" style={pageSelection.band} />}
       {ghost && pageSize && <svg className="signature-ghost" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">

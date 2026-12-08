@@ -1,7 +1,7 @@
 // Editing a selected group (T26.16): each action is one command on the stack (ADR-002), framework-free (ADR-004).
 import type { Command } from './commands'
-import { cloneOverlay, createId, isComment, isImage, isShape, isTextbox, type EditorState, type Overlay, type OverlayFont } from './model'
-import type { Box } from './foil'
+import { cloneOverlay, createId, isComment, isImage, isShape, isStroke, isTextbox, type EditorState, type Overlay, type OverlayFont, type Stroke, type StrokePoint } from './model'
+import { strokeBox, type Box } from './foil'
 import type { Bounds } from './images/geometry'
 import { imageGeometry, moveImage } from './images/geometry'
 import { moveShape, shapeGeometry } from './shapes'
@@ -13,8 +13,20 @@ import { PASTE_OFFSET } from './textboxes'
 export interface Step { dx: number; dy: number }
 export interface Delta extends Step { id: string }
 
+/** As far as the outline stays on the page; a line already over the edge does not go further out. Its clips are in page points and go along. */
+function moveStroke(stroke: Stroke, { dx, dy }: Step, page: Bounds): Stroke {
+  if (!stroke.points.length) return stroke
+  const box = strokeBox(stroke)
+  const along = (want: number, start: number, size: number, room: number) =>
+    Math.min(Math.max(want, Math.min(0, -start)), Math.max(0, room - start - size))
+  const x = along(dx, box.x, box.width, page.width), y = along(dy, box.y, box.height, page.height)
+  const shift = (point: StrokePoint) => ({ x: point.x + x, y: point.y + y })
+  return { ...stroke, points: stroke.points.map(shift), ...(stroke.clips ? { clips: stroke.clips.map(polygon => polygon.map(shift)) } : {}) }
+}
+
 /** Moves one overlay, kept on the page like a move by hand. */
 function moveOne(overlay: Overlay, { dx, dy }: Step, page: Bounds): Overlay {
+  if (isStroke(overlay)) return moveStroke(overlay, { dx, dy }, page)
   if (isImage(overlay)) return { ...overlay, ...moveImage(imageGeometry(overlay), dx, dy, page) }
   if (isShape(overlay)) return { ...overlay, ...moveShape(shapeGeometry(overlay), dx, dy, page) }
   if (isComment(overlay)) return { ...overlay, ...moveComment(overlay, dx, dy, page) }
@@ -50,7 +62,10 @@ function commonStep(items: readonly { before: Step; after: Step }[], step: Step)
     dy: axis(step.dy, items.map(({ before, after }) => after.dy - before.dy)),
   }
 }
-const position = (overlay: Overlay): Step => 'x' in overlay ? { dx: overlay.x, dy: overlay.y } : { dx: 0, dy: 0 }
+const position = (overlay: Overlay): Step => {
+  if (isStroke(overlay)) { const box = overlay.points.length ? strokeBox(overlay) : { x: 0, y: 0 }; return { dx: box.x, dy: box.y } }
+  return 'x' in overlay ? { dx: overlay.x, dy: overlay.y } : { dx: 0, dy: 0 }
+}
 
 /** How far the group can go of the wanted step (for the preview while dragging). */
 export function groupStep(overlays: readonly Overlay[], ids: readonly string[], step: Step, page: Bounds): Step {
@@ -125,6 +140,10 @@ export function duplicateGroup(overlays: readonly Overlay[], ids: readonly strin
 export type AlignEdge = 'left' | 'center' | 'right' | 'top' | 'bottom'
 export type SpreadAxis = 'horizontal' | 'vertical'
 type Placed = { id: string; box: Box }
+
+/** Distances found for whole units (a drawing by its outline) go to each of their members. */
+export const unitDeltas = (deltas: readonly Delta[], units: readonly { key: string; ids: readonly string[] }[]): Delta[] =>
+  deltas.flatMap(delta => (units.find(unit => unit.key === delta.id)?.ids ?? [delta.id]).map(id => ({ ...delta, id })))
 
 const nonZero = (deltas: Delta[]) => deltas.filter(delta => Math.abs(delta.dx) > 1e-9 || Math.abs(delta.dy) > 1e-9)
 

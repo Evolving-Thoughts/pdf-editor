@@ -2,16 +2,16 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import {
-  alignDeltas, distributeDeltas, duplicateGroup, groupStyle, removeGroup, removeRedactionGroup, restyleGroup, shiftGroup,
+  alignDeltas, distributeDeltas, duplicateGroup, groupStyle, removeGroup, removeRedactionGroup, restyleGroup, shiftGroup, unitDeltas,
   type AlignEdge, type Delta, type GroupStyleChange, type SpreadAxis,
 } from '../core/groupEdit'
 import type { OverlayFont } from '../core/model'
-import { selectableItems, selectedIds, selectIds, type Selection } from '../core/selection'
+import { selectableItems, selectedIds, selectIds, selectionUnits, showsGroup, type Selection, type SelectionUnit } from '../core/selection'
 import { FloatingBar } from './FloatingBar'
 import { FONT_OPTIONS } from './fontStacks'
 import { Icon } from './Icon'
 import { STROKE, widths } from './shapeChoices'
-import { groupName, itemId, members, selectionLayer } from './usePageSelection'
+import { groupName, members, selectionLayer } from './usePageSelection'
 
 const TABBABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 const SIZES = [8, 10, 12, 14, 18, 24, 36]
@@ -55,14 +55,26 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
   const ids = selectedIds(selection)
   const key = ids.join(' ')
   const onThisPage = picking || selectableItems(store.state.overlays, store.state.redactions).some(item => item.id === ids[0] && item.pageId === pageId)
-  const shown = onThisPage && (picking || ids.length > 1)
+  const shown = onThisPage && (picking || showsGroup(selection, store.state.overlays))
+  // What the person counts: a drawing of several strokes is one (T27.7).
+  const units: SelectionUnit[] = layer === 'overlay' ? selectionUnits(store.state.overlays, ids) : ids.map(id => ({ key: id, ids: [id] }))
+
+  /** Where each unit stands on screen: a drawing by the outline of its strokes, anything else as drawn. */
+  const unitRects = (element: HTMLElement) => {
+    const origin = element.getBoundingClientRect()
+    return units.flatMap(unit => {
+      if (!unit.box) return members(element, [unit.key]).map(member => ({ key: unit.key, rect: member.getBoundingClientRect() }))
+      const left = origin.left + unit.box.x * zoom, top = origin.top + (pageSize.height - unit.box.y - unit.box.height) * zoom
+      return [{ key: unit.key, rect: new DOMRect(left, top, unit.box.width * zoom, unit.box.height * zoom) }]
+    })
+  }
 
   // The frame follows its members with every render (moves, zoom, undo); it is placed by hand, like the floating bars.
   useLayoutEffect(() => {
     const element = page.current, own = frame.current
     if (!element || !own || !shown) return
     const origin = element.getBoundingClientRect()
-    const rects = members(element, ids).map(member => member.getBoundingClientRect())
+    const rects = unitRects(element).map(({ rect }) => rect)
     own.hidden = !rects.length
     if (!rects.length) return
     const left = Math.min(...rects.map(r => r.left)) - origin.left, top = Math.min(...rects.map(r => r.top)) - origin.top
@@ -100,13 +112,11 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
     const element = page.current
     if (!element) return []
     const origin = element.getBoundingClientRect()
-    return members(element, ids).map(member => {
-      const box = member.getBoundingClientRect()
-      return { id: itemId(member)!, box: { x: (box.left - origin.left) / zoom, y: pageSize.height - (box.bottom - origin.top) / zoom, width: box.width / zoom, height: box.height / zoom } }
-    })
+    return unitRects(element).map(({ key, rect: box }) =>
+      ({ id: key, box: { x: (box.left - origin.left) / zoom, y: pageSize.height - (box.bottom - origin.top) / zoom, width: box.width / zoom, height: box.height / zoom } }))
   }
   const arrange = (deltas: Delta[]) => {
-    const command = shiftGroup(store.state.overlays, deltas, pageSize)
+    const command = shiftGroup(store.state.overlays, unitDeltas(deltas, units), pageSize)
     if (command) store.dispatch(command)
   }
   const toBar = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -128,7 +138,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
       if (next) { event.preventDefault(); next.focus() }
     }
   }
-  const count = ids.length
+  const count = units.length
   const canArrange = layer === 'overlay' && count > 1
   return <>
     <div ref={frame} className="group-frame" tabIndex={count ? 0 : -1} role="group" aria-label={groupName(count, layer)} hidden={!count}

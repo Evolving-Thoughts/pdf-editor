@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import { EditorStore } from '../../src/core/editorStore'
-import type { CommentOverlay, ImageOverlay, Overlay, ShapeOverlay, Textbox } from '../../src/core/model'
+import type { CommentOverlay, ImageOverlay, Overlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { Redaction } from '../../src/core/redactions'
 import {
   alignDeltas, distributeDeltas, duplicateGroup, groupStyle, moveGroup, moveRedactionGroup, removeGroup, removeRedactionGroup,
-  restyleGroup, shiftGroup,
+  restyleGroup, shiftGroup, unitDeltas,
 } from '../../src/core/groupEdit'
 
 const page = { width: 200, height: 300 }
@@ -138,5 +138,66 @@ describe('pending redaction areas', () => {
     expect(store.state.redactions!.map(m => m.id)).toEqual(['r2'])
     store.undo(); store.undo()
     expect(store.state.redactions!.map(m => m.x)).toEqual([10, 150, 60])
+  })
+})
+
+// T27.7: freehand strokes move, go and get copied with the group; their clips are in page points and move along.
+describe('freehand strokes in a group', () => {
+  const stroke = (id: string, x: number, y: number, extra: Partial<Stroke> = {}): Stroke =>
+    ({ id, pageId: 'p', points: [{ x, y }, { x: x + 10, y: y + 5 }], color: '#111111', width: 2, ...extra })
+  const line = (store: EditorStore, id: string) => store.state.overlays.find(o => o.id === id) as Stroke
+
+  test('a stroke moves with the group, its clip too, in one undo step', () => {
+    const clip = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 300 }]
+    const store = storeWith([stroke('s', 50, 50, { clips: [clip] }), text('t', 10, 10)])
+    store.dispatch(moveGroup(store.state.overlays, ['s', 't'], { dx: 10, dy: -5 }, page)!)
+    expect(line(store, 's').points).toEqual([{ x: 60, y: 45 }, { x: 70, y: 50 }])
+    expect(line(store, 's').clips).toEqual([[{ x: 10, y: -5 }, { x: 210, y: -5 }, { x: 210, y: 295 }]])
+    expect(at(store, 't').x).toBe(20)
+    store.undo()
+    expect(line(store, 's').points).toEqual([{ x: 50, y: 50 }, { x: 60, y: 55 }])
+    expect(store.canUndo).toBe(false)
+  })
+
+  test('a stroke keeps the group on the page: the outline stops at the edge', () => {
+    const store = storeWith([stroke('s', 180, 50), text('t', 10, 10)])
+    // The outline reaches 191 (190 + half the width); 9 more and it touches 200.
+    store.dispatch(moveGroup(store.state.overlays, ['s', 't'], { dx: 30, dy: 0 }, page)!)
+    expect(line(store, 's').points[1].x).toBe(199)
+    expect(at(store, 't').x).toBe(19)
+  })
+
+  test('arrow-key repeats on a group with strokes merge into one step', () => {
+    const store = storeWith([stroke('s', 50, 50), stroke('u', 52, 60)])
+    for (let i = 0; i < 3; i++) store.dispatch(moveGroup(store.state.overlays, ['s', 'u'], { dx: 1, dy: 0 }, page, true)!)
+    expect(line(store, 'u').points[0].x).toBe(55)
+    store.undo()
+    expect(line(store, 'u').points[0].x).toBe(52)
+    expect(store.canUndo).toBe(false)
+  })
+
+  test('strokes go and come back, and copies land a step down and right with new ids', () => {
+    const store = storeWith([stroke('s', 50, 50), text('t', 10, 100)])
+    store.dispatch(removeGroup(store.state.overlays, ['s']))
+    expect(store.state.overlays.map(o => o.id)).toEqual(['t'])
+    store.undo()
+    const { command, ids } = duplicateGroup(store.state.overlays, ['s', 't'], page, () => 'copy')
+    store.dispatch(command)
+    expect(ids).toEqual(['copy', 'copy'])
+    expect((store.state.overlays[2] as Stroke).points).toEqual([{ x: 62, y: 38 }, { x: 72, y: 43 }])
+    expect(line(store, 's').points[0]).toEqual({ x: 50, y: 50 })
+    store.undo()
+    expect(store.state.overlays).toHaveLength(2)
+  })
+
+  test('a drawing is aligned by its outline and all its strokes move by the same distance', () => {
+    const units = [{ key: 't', ids: ['t'] }, { key: 's', ids: ['s', 'u'] }]
+    expect(unitDeltas([{ id: 's', dx: 5, dy: 0 }, { id: 't', dx: 0, dy: 2 }], units))
+      .toEqual([{ id: 's', dx: 5, dy: 0 }, { id: 'u', dx: 5, dy: 0 }, { id: 't', dx: 0, dy: 2 }])
+    const store = storeWith([stroke('s', 50, 50), stroke('u', 52, 60), text('t', 10, 10)])
+    store.dispatch(shiftGroup(store.state.overlays, unitDeltas([{ id: 's', dx: -20, dy: 0 }], units), page)!)
+    expect([line(store, 's').points[0].x, line(store, 'u').points[0].x]).toEqual([30, 32])
+    store.undo()
+    expect(store.canUndo).toBe(false)
   })
 })

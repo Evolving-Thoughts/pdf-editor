@@ -65,6 +65,7 @@ Wie T26: Kern framework-frei (ADR-004), jede Änderung über den Befehlsstapel (
 - **Folien-Panel:** Alle Gewählten einer Mehrfachauswahl sind im Panel markiert, wie bei der Einzelauswahl.
 - **„Ausrichten und verteilen“:** Die sieben Knöpfe tragen sichtbare Namen oder stehen in einem Menü mit Text. Icons allein reichen nicht.
 - Smoke `multi-select-smoke` erweitern: Stiftlinie in der Gruppe, Panel-Markierung, Handy-Leiste einzeilig, keine ungültigen ARIA-Attribute.
+- Umgesetzt (T27.7, 1/2): Freie Stiftlinien sind wählbar. Gespeichert ist jede Linie als eigener Strich; Striche nah beieinander sind wie auf der Folie eine Zeichnung (`inkGroups`). Ein Druck auf eine Linie (unsichtbare breitere Trefferlinie) wählt die ganze Zeichnung und zieht sie gleich, Umschalt-Klick, Rahmen, Strg/⌘+A und Touch-„Auswählen“ nehmen sie ganz mit, ein Eintrag im Folien-Panel wählt sie ebenso. Gezählt wird eine Zeichnung einmal (`selectionUnits`), allein gewählt zeigt sie den Gruppenrahmen. In der Gruppe bewegt sie sich mit (Ziehen, Pfeiltasten; ihre Zuschnitte gehen mit, die Umrissbox hält am Seitenrand), Löschen und Duplizieren wirken auf alle ihre Striche, Ausrichten und Verteilen nehmen ihre Umrissbox (`unitDeltas`); jede Aktion bleibt ein Befehl. Kern testgetrieben (`selection.test.ts`, `groupEdit.test.ts`), `multi-select-smoke` prüft Maus, Tastatur, Rahmen, Ausrichten, Duplizieren, Löschen und Touch mit einer Zeichnung aus zwei Strichen.
 
 ### T27.8 Abschluss
 - Voller `npm run qa:ci` lokal und in der GitHub-CI grün.
