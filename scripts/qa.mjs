@@ -122,6 +122,7 @@ try {
     'phone-chrome-smoke',
     'tooltip-smoke',
     'help-smoke',
+    'en-smoke',
     'field-edge-smoke',
     'bars-layout-smoke',
     'signature-smoke',

@@ -1,19 +1,16 @@
 import { fileURLToPath } from 'node:url'
-import { chooseTool, chromiumPath, collectErrors, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, lateCommits, openDrafts, openPicker, pdfInput, topBar, fontSizeButton } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, lateCommits, openDrafts, openPicker, pdfInput, topBar, fontSizeButton } from './browser-helper.mjs'
 // Dev-server smoke test: exercises the full textbox interaction flow in a
 // real browser. Usage:
 //   npm run dev -- --port 5199 --strictPort
 //   node scripts/smoke.mjs
 // Env: SMOKE_URL (default http://localhost:5199), CHROMIUM_PATH (system
 // Chromium instead of the Playwright-downloaded browser).
-import { chromium } from 'playwright'
 
 const results = []
 const check = (name, ok) => results.push(`${ok ? 'PASS' : 'FAIL'} ${name}`)
 
-const browser = await chromium.launch(
-  { executablePath: chromiumPath(), args: ['--no-sandbox'] },
-)
+const browser = await launchBrowser()
 const page = await browser.newPage()
 const errors = []
 collectErrors(page, errors)

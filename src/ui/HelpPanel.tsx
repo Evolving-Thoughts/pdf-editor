@@ -5,6 +5,7 @@ import { useHelpWording } from './device'
 import { HelpFigure } from './HelpFigure'
 import { Icon } from './Icon'
 import { ShortcutTables } from './ShortcutTables'
+import { LanguageSwitch } from './LanguageSwitch'
 
 /** What the help shows when it opens: its start, or one section („Mehr dazu“, „?“). `request` rises with every opening,
  *  so opening the same section again brings it back into view. */
@@ -49,6 +50,7 @@ export function HelpPanel({ open, singleKeys, onClose, onShortcuts }: {
       }}>
       <div className="help-head">
         <h2 id="help-title" ref={title} tabIndex={-1}><Icon name="help" />Hilfe</h2>
+        <LanguageSwitch className="help-language" />
         <button type="button" className="help-close" aria-label="Hilfe schließen" aria-keyshortcuts="Escape" data-tip="Schließen" onClick={onClose}>
           <Icon name="close" />
         </button>

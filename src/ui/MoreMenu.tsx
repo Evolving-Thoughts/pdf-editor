@@ -5,6 +5,7 @@ import type { LockReason } from '../core/locks'
 import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
 import { useHelpWording, useKeysAtHand } from './device'
+import { t, sayText } from '../i18n'
 import { isMoreAction, visibleHint, MORE_ENTRIES, MORE_ITEMS, moreGroups, type MoreActionId, type MoreEntryId, type MoreItemId } from './tools'
 
 /** „Mehr“: every tool beyond the three tasks, each with its single key, in groups with a heading (T26.12); the help last (T26.17). */
@@ -25,7 +26,7 @@ export function MoreMenu({ active, lock, singleKeys, onChoose, onAction }: {
   useDismiss(open, wrapRef, dismiss)
   // One reason for every entry (the foil is lifted, the pages are rebuilt): „Mehr“ itself says it and does not open (T26.13).
   const reasons = MORE_ITEMS.map(item => lock(item.id))
-  const menuLock = reasons.every(reason => reason !== null && reason === reasons[0]) ? reasons[0] : null
+  const menuLock = reasons.every(reason => reason !== null && sayText(reason) === sayText(reasons[0]!)) ? reasons[0] : null
   const shown = open && !menuLock
   const choose = (id: MoreEntryId) => {
     setOpen(false)
@@ -53,13 +54,13 @@ export function MoreMenu({ active, lock, singleKeys, onChoose, onAction }: {
         entry?.click()
       }}>
       <LockableButton ref={buttonRef} className="bar-task" aria-haspopup="menu" aria-expanded={shown} reason={menuLock}
-        data-tip={singleKeys ? 'Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle und mehr, jedes mit eigener Taste' : 'Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle und mehr'}
+        data-tip={singleKeys ? t.bar.moreTipKeys : t.bar.moreTip}
         onClick={() => setOpen(value => !value)}
         onKeyDown={event => { if (event.key === 'ArrowDown' && !open && !menuLock) { event.preventDefault(); setOpen(true) } }}>
-        <Icon name="more" /><span className="bar-label">Mehr</span>
+        <Icon name="more" /><span className="bar-label">{t.bar.more}</span>
       </LockableButton>
       {shown && (
-        <MenuPopover label="Weitere Werkzeuge" className="more-menu-popover" onClose={restore => { setOpen(false); if (restore) buttonRef.current?.focus() }}>
+        <MenuPopover label={t.bar.moreTools} className="more-menu-popover" onClose={restore => { setOpen(false); if (restore) buttonRef.current?.focus() }}>
           {moreGroups().map((group, index) => [
             index > 0 && <span key={`${group.id}-separator`} role="separator" className="menu-separator" />,
             <div key={group.id} role="group" aria-labelledby={group.heading ? `more-group-${group.id}` : undefined} aria-label={group.heading ? undefined : group.label} className="menu-group">

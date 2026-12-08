@@ -1,0 +1,69 @@
+// The app's frame: page title, language switch, words used everywhere, the start page and the drafts.
+
+export const meta = {
+  title: 'PDF-Editor',
+  description: 'PDFs im Browser ausfüllen, unterschreiben, kommentieren, schwärzen und ihren Text ändern. Die Datei verlässt dein Gerät nicht.',
+}
+
+export const language = {
+  /** The switch's group name. */
+  label: 'Sprache',
+  de: 'Deutsch',
+  en: 'English',
+  /** Said once the language changed. */
+  changed: 'Sprache: Deutsch',
+}
+
+export const common = {
+  cancel: 'Abbrechen',
+  close: 'Schließen',
+  moreAbout: 'Mehr dazu',
+  pages: (count: number) => `${count} ${count === 1 ? 'Seite' : 'Seiten'}`,
+  edits: (count: number) => (count === 1 ? '1 Bearbeitung' : `${count} Bearbeitungen`),
+  /** A file name the app could not read. */
+  fallbackName: 'Dokument',
+}
+
+export const start = {
+  title: 'Deine PDF verlässt dieses Gerät nicht.',
+  openRegion: 'PDF öffnen und Entwürfe',
+  dropRelease: 'Loslassen zum Öffnen',
+  dropHere: 'PDF hierher ziehen',
+  or: 'oder',
+  open: 'PDF öffnen',
+  opening: 'PDF wird geöffnet …',
+  recent: 'Zuletzt bearbeitet',
+  noDrafts: 'Noch keine Entwürfe. Sobald du eine PDF bearbeitest, wird sie hier automatisch als Entwurf gespeichert.',
+  draftOpening: ' · wird geöffnet …',
+  draftGo: 'Weiter',
+  deleteDraft: 'Entwurf löschen',
+  deleteDraftNamed: (name: string) => `Entwurf „${name}“ löschen`,
+  draftsHere: 'Entwürfe liegen nur in diesem Browser.',
+  draftsMore: 'Sie liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.',
+  lede: 'Du bearbeitest auf einer Folie über dem Original. Beim Export entsteht daraus ein echtes PDF mit deinen Änderungen.',
+  stepOriginal: 'Original',
+  stepOriginalNote: 'bleibt unverändert',
+  stepFoil: 'Folie mit deinen Änderungen',
+  stepFoilNote: 'jederzeit rückgängig zu machen',
+  stepFinal: 'Fertiges PDF',
+  stepFinalNote: 'Änderungen fest eingeschrieben',
+  uspTitle: 'Vorhandenen Text wirklich ändern – nicht nur überdecken.',
+  uspNote: 'Wo das nicht sicher geht, zum Beispiel bei Formular-PDFs oder gedrehten Seiten, sagen wir dir, warum.',
+  demoLabel: 'Beispiel: Aus „Die Miete beträgt 850 Euro“ wird „Die Miete beträgt 870 Euro“.',
+  demoBefore: 'Die Miete beträgt ',
+  demoOld: '850',
+  demoNew: '870',
+  demoAfter: ' Euro.',
+}
+
+export const drafts = {
+  today: (time: string) => `heute, ${time}`,
+  yesterday: (time: string) => `gestern, ${time}`,
+  menu: 'Gespeicherte Entwürfe',
+  menuEmpty: 'Gespeicherte Entwürfe · keine vorhanden',
+  none: 'Keine Entwürfe vorhanden.',
+  changes: (count: number) => (count === 1 ? '1 Änderung' : `${count} Änderungen`),
+  active: 'Aktiv',
+  opening: 'Öffnet…',
+  openNew: 'Neue PDF öffnen…',
+}

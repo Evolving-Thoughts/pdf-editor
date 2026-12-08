@@ -4,7 +4,16 @@ import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
 
 /** Everything a browser test does the same way, so a change in the app lands here once. */
-export const launchBrowser = () => chromium.launch({ executablePath: chromiumPath(), args: ['--no-sandbox'] })
+/**
+ * The smokes read the German interface (T30.2): the app speaks the browser's language, so every context starts as a German
+ * browser unless a test asks for another `locale` (en-smoke). `newPage` goes through `newContext`.
+ */
+export async function launchBrowser() {
+  const browser = await chromium.launch({ executablePath: chromiumPath(), args: ['--no-sandbox', '--lang=de-DE'] })
+  const newContext = browser.newContext.bind(browser)
+  browser.newContext = (options = {}) => newContext({ locale: 'de-DE', ...options })
+  return browser
+}
 export const collectErrors = (page, errors) => page.on('pageerror', error => errors.push(String(error)))
 export const pdfInput = page => page.locator('input[accept="application/pdf"]')
 /**

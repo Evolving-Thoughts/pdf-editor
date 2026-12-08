@@ -3007,3 +3007,21 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
   .help-body { padding-inline: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .help-panel { animation-name: foil-panel-in; } }
+
+/* DE | EN (T30.2): each language named in its own words. Chosen once, so it stays quiet: a small segment like the task group,
+   on the shell in the start bar and on paper in the help. */
+.language-switch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--radius-lg); background: var(--line2); }
+.language-switch button { min-width: 40px; min-height: 38px; padding: 0 8px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink2);
+  font: inherit; font-size: var(--text-sm); font-weight: 600; letter-spacing: .03em; cursor: pointer; touch-action: manipulation;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+.language-switch button:hover:not([aria-pressed="true"]) { background: var(--paper); }
+.language-switch button[aria-pressed="true"] { background: var(--paper); color: var(--acc-ink); box-shadow: var(--shadow-1); }
+.toolbar .language-switch { background: var(--shell3); }
+.toolbar .language-switch button { color: var(--on2); }
+.toolbar .language-switch button:hover:not([aria-pressed="true"]) { background: var(--shell2); color: var(--on); }
+.toolbar .language-switch button[aria-pressed="true"] { background: var(--wash); color: var(--shell); box-shadow: none; }
+@media (prefers-color-scheme: dark) { .toolbar .language-switch button[aria-pressed="true"] { background: var(--select); color: var(--ink); } }
+.toolbar .bar-end-start { gap: var(--space-2); }
+.help-language { margin-left: auto; }
+.help-language + .help-close { margin-left: 0; }
+@media (pointer: coarse) { .language-switch button { min-width: 44px; min-height: 44px; } }

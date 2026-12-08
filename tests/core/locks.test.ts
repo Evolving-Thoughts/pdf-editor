@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest'
-import { lockReason, type LockState } from '../../src/core/locks'
+import { lockReason as lockMessage, type LockedAction, type LockState } from '../../src/core/locks'
+import { say } from '../../src/i18n'
+
+/** The reason as German text, the reference language. */
+const lockReason = (state: LockState, action: LockedAction) => { const reason = lockMessage(state, action); return reason && say(reason) }
 
 const free: LockState = { pageBusy: false, pendingPageChange: null, redactionsPending: false, pagesOpen: false, hasPages: true, lifted: false }
 const actions = ['export', 'managePages', 'leavePages', 'documentDialog', 'otherView', 'search', 'history', 'tools'] as const

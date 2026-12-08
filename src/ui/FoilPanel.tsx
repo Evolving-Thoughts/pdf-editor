@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { EditorStore } from '../core/editorStore'
-import { editCount, filterFoil, foilFilters, foilItems, shownFilter, type FoilField, type FoilFilter, type FoilItem, type FoilKind } from '../core/foil'
+import { filterFoil, foilFilters, foilItems, shownFilter, type FoilField, type FoilFilter, type FoilItem, type FoilKind } from '../core/foil'
+import { t } from '../i18n'
 import { Icon, type IconName } from './Icon'
 import { CHOSEN } from './usePageSelection'
 
@@ -78,7 +79,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, chosenKeys, li
   if (!panelOpen) return (
     <aside className="foil-panel" data-collapsed="" aria-label="Auf der Folie">
       <button ref={toggleRef} type="button" className="foil-expand" aria-expanded="false" aria-controls="foil-panel"
-        aria-label={`Auf der Folie: ${editCount(items.length)}`} data-tip="Auf der Folie anzeigen" onClick={() => toggle(true)}>
+        aria-label={`Auf der Folie: ${t.common.edits(items.length)}`} data-tip="Auf der Folie anzeigen" onClick={() => toggle(true)}>
         <Icon name="layers" /><span className="foil-expand-word">Folie</span><span className="foil-count">{items.length}</span>
       </button>
     </aside>

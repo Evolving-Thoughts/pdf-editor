@@ -1,3 +1,4 @@
+import { msg } from '../../src/i18n'
 import { describe, expect, test } from 'vitest'
 import {
   availability, COMMAND_TOOL, EditorMode, KEY_HOLD_MS, keyWhileHeld, holdAfterPagePress, KEYS_FREE, MORE_COMMANDS,
@@ -173,15 +174,15 @@ describe('one answer for whether tools can be used', () => {
   })
 
   test('a lifted foil and rebuilt pages lock with a reason', () => {
-    expect(availability({ kind: 'lifted' }, FREE, 'pen')).toEqual({ kind: 'locked', reason: 'Die Folie ist abgehoben. Zum Bearbeiten wieder auflegen (Esc).' })
-    expect(availability(document, { ...FREE, pageBusy: true }, 'pen')).toEqual({ kind: 'locked', reason: 'Die Seiten werden gerade aktualisiert. Gleich wieder verfügbar.' })
+    expect(availability({ kind: 'lifted' }, FREE, 'pen')).toEqual({ kind: 'locked', reason: msg('lock.lifted') })
+    expect(availability(document, { ...FREE, pageBusy: true }, 'pen')).toEqual({ kind: 'locked', reason: msg('lock.pageBusy') })
   })
 
   test('pending redactions lock the other views, not the tools', () => {
     const facts = { ...FREE, redactionsPending: true }
     expect(availability(document, facts, 'pen')).toEqual({ kind: 'available' })
     for (const command of ['sourceText', 'table', 'ocr'] as const)
-      expect(availability(document, facts, command)).toEqual({ kind: 'locked', reason: 'Zuerst die vorgemerkte Schwärzung anwenden oder verwerfen.' })
+      expect(availability(document, facts, command)).toEqual({ kind: 'locked', reason: msg('lock.redactionPending') })
   })
 
   test('Text ändern and the table offer the tools: a tool leaves them', () => {
@@ -192,7 +193,7 @@ describe('one answer for whether tools can be used', () => {
   test('a locked command changes nothing', () => {
     const { mode, setFacts } = setup()
     setFacts({ lifted: true })
-    expect(mode.command('pen', 'key')).toEqual({ kind: 'locked', reason: 'Die Folie ist abgehoben. Zum Bearbeiten wieder auflegen (Esc).' })
+    expect(mode.command('pen', 'key')).toEqual({ kind: 'locked', reason: msg('lock.lifted') })
     expect(mode.state.tool).toBe('select')
   })
 

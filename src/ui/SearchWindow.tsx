@@ -14,7 +14,7 @@ import type { DocumentPage } from '../core/pages'
 import { TEXT_LINE_HEIGHT } from '../core/textLayout'
 import { FONT_CSS } from './fontStacks'
 import { LockableButton } from './Lockable'
-import type { LockReason } from '../core/locks'
+import type { Text } from '../i18n'
 import type { Redaction } from '../core/redactions'
 import { redactionMarks, type RedactionTarget } from '../core/textRedaction'
 import { pageGlyphs } from '../core/textCover'
@@ -102,7 +102,7 @@ export function SearchWindow({
   /** Pending redaction areas: hits they already cover count as marked. */
   marks: readonly Redaction[]
   /** Why hits cannot be marked for redaction right now. */
-  redactLock: LockReason
+  redactLock: Text | null
   /** Marks the hits' text for redaction (pending only) as one command; returns how many areas were added. */
   onRedact: (targets: RedactionTarget[]) => number
 }) {
@@ -173,10 +173,10 @@ export function SearchWindow({
   const inTextboxes = hits.length - textHits.length
   const inWords = open.filter(hit => hit.inWord).length
   const activeHit = hits[active] as SearchHit | undefined
-  const thisLock: LockReason = redactLock ?? (activeHit?.textbox
+  const thisLock: Text | null = redactLock ?? (activeHit?.textbox
     ? 'Dieser Treffer liegt in einem Textfeld. Ändere oder lösche dafür das Textfeld.'
     : activeHit && !open.includes(activeHit) ? 'Dieser Treffer ist schon zum Schwärzen vorgemerkt.' : null)
-  const allLock: LockReason = redactLock ?? (open.length ? null
+  const allLock: Text | null = redactLock ?? (open.length ? null
     : textHits.length ? 'Alle Treffer sind schon zum Schwärzen vorgemerkt.' : 'Die Treffer liegen nur in Textfeldern.')
   const redact = (chosen: SearchHit[]) => {
     const added = onRedact(chosen.flatMap(target))

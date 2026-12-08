@@ -9,6 +9,7 @@ import { MoreAbout } from './MoreAbout'
 import { plainProblem } from '../core/plainProblem'
 import { appliedCheckLines, redactionCheckLines, type RedactionCheck } from '../core/redactionImpact'
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport, type TextIssue } from '../core/pdf/preflight'
+import { getLocale } from '../i18n'
 export type { PreparedExport }
 type SizeMode = ExportSize['mode']
 /** The file size chosen, in the line under „Weitere Einstellungen“. */
@@ -86,7 +87,7 @@ export function ExportDialog({
     [moreOpen, setMoreOpen] = useState(false)
   const [preset, setPreset] = useState<CompressionPreset>('balanced')
   // Plain text: the suggestion cannot change while the modal dialog is open.
-  const suggestion = suggestExportName(originalName, change)
+  const suggestion = suggestExportName(originalName, change, getLocale())
   const [nameInput, setNameInput] = useState(suggestion)
   // What the last clean-up changed, said under the field until the name is typed again; while typing, what will change.
   const [nameSettled, setNameSettled] = useState<NameCheck | null>(null)

@@ -1,6 +1,7 @@
 import type { EditorViews, MainView } from './editorViews'
 import { isPlaceableTool } from './keyboardPlacement'
 import { lockReason, type LockReason, type PendingPageChange } from './locks'
+import type { Msg } from '../i18n'
 import type { ShapeKind } from './model'
 import type { Signature } from './signature'
 import type { ChosenStamp } from './stamps'
@@ -80,7 +81,7 @@ export interface ModeFacts {
 
 /** One answer for every tool control and key: `absent` means there are no tools to speak of (no document, the page manager),
  *  `locked` gives the reason a click on the button or its key shows. */
-export type Availability = { kind: 'available' } | { kind: 'locked'; reason: string } | { kind: 'absent' }
+export type Availability = { kind: 'available' } | { kind: 'locked'; reason: Msg } | { kind: 'absent' }
 const AVAILABLE: Availability = { kind: 'available' }
 const ABSENT: Availability = { kind: 'absent' }
 
@@ -123,7 +124,7 @@ export interface ModeState {
 /** What a command did, for the parts the mode leaves to the screen. */
 export type CommandOutcome =
   | { kind: 'absent' }
-  | { kind: 'locked'; reason: string }
+  | { kind: 'locked'; reason: Msg }
   | { kind: 'leaving' }
   | { kind: 'opened'; view: 'sourceText'; byKey: boolean }
   | { kind: 'done' }

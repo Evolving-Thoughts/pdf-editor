@@ -192,8 +192,6 @@ export function foilSummary(items: readonly FoilItem[]): string {
 }
 
 /** „1 Bearbeitung“, „4 Bearbeitungen“. */
-export const editCount = (count: number) => (count === 1 ? '1 Bearbeitung' : `${count} Bearbeitungen`)
-
 /** Marks closer than this share one mark in the rail (part of the page's height). */
 const RAIL_APART = 0.03
 /** How far down its page each edit lies (0 top, 1 bottom), by page index: the rail marks the places (T25.3). */

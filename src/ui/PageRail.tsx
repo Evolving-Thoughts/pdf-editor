@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { PdfHandle } from '../core/pdf/loadPdf'
-import { editCount } from '../core/foil'
+import { t } from '../i18n'
 import { Icon } from './Icon'
 import type { PageMark } from './pageMarks'
 import { tapped, useLockHint } from './useLockHint'
@@ -17,7 +17,7 @@ export interface RailNote {
 }
 /** The page's notes in one sentence for screen readers and the tooltip. */
 const railNoteText = (note: RailNote | undefined) =>
-  note ? [note.edits ? editCount(note.edits) : '', note.mark?.text ?? '', note.open ? 'Text ändern: Änderung offen' : ''].filter(Boolean).join(' · ') : ''
+  note ? [note.edits ? t.common.edits(note.edits) : '', note.mark?.text ?? '', note.open ? 'Text ändern: Änderung offen' : ''].filter(Boolean).join(' · ') : ''
 
 const MAX_SCALE = 0.16
 const MAX_SHEET_WIDTH = 120

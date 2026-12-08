@@ -111,6 +111,8 @@ import { noteLine, notePlace } from '../core/notePlace'
 import { usePageShift } from './usePageShift'
 import { LOCKS_UNSEEN, lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
 import { LockNote } from './LockNote'
+import { say, t } from '../i18n'
+import { useLocale } from './useLocale'
 import './app.css'
 
 const SAVE_TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
@@ -152,6 +154,8 @@ function PhoneSaveText({ line }: { line: SaveStatusLine }) {
 const NO_KEYS: ReadonlySet<string> = new Set()
 
 export default function App() {
+  // The whole interface draws again in the chosen language; no component keeps a text across renders.
+  useLocale()
   const [views] = useState(() => new EditorViews())
   useSyncExternalStore(views.subscribe, views.getVersion)
   const { dialog: documentDialog, searchOpen } = views
@@ -546,13 +550,13 @@ export default function App() {
   const onDeleteDraft = useCallback(
     async (id: string) => {
       const draft = drafts.find((item) => item.id === id)
-      const name = draftNames(drafts).get(id) ?? draft?.name ?? 'Entwurf'
+      const name = draftNames(drafts).get(id) ?? draft?.name ?? t.confirm.draftFallbackName
       const closes = id === session.activeDraftId
       if (draft && !await askConfirm({
-        title: 'Entwurf löschen?',
-        subject: `„${name}“ · ${draftDetails(draft)}`,
-        message: `${closes ? 'Der Entwurf wird mit allen Änderungen von diesem Gerät gelöscht und das Dokument geschlossen.' : 'Der Entwurf wird mit allen Änderungen von diesem Gerät gelöscht.'} Das kann nicht rückgängig gemacht werden. Deine PDF-Datei selbst bleibt unberührt.`,
-        confirmLabel: 'Entwurf löschen',
+        title: t.confirm.deleteDraftTitle,
+        subject: t.confirm.deleteDraftSubject(name, draftDetails(draft)),
+        message: t.confirm.deleteDraftMessage(closes),
+        confirmLabel: t.confirm.deleteDraftConfirm,
         danger: true,
       })) return false
       const isActive = id === session.activeDraftId
@@ -582,7 +586,8 @@ export default function App() {
     [selectSingle, askConfirm, drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session],
   )
 
-  useEffect(() => { document.title = pdf ? `${pdf.fileName} – PDF-Editor` : 'PDF-Editor' }, [pdf])
+  const appTitle = t.meta.title
+  useEffect(() => { document.title = pdf ? `${pdf.fileName} – ${appTitle}` : appTitle }, [pdf, appTitle])
 
   // Release the worker document when the app unmounts.
   useEffect(() => () => { passwordPending.current?.(null); session.dispose() }, [session])
@@ -898,7 +903,7 @@ export default function App() {
       else if (action.type === 'place') void placeByKey(target)
       else {
         const outcome = runCommand(action.command, 'key')
-        if (outcome.kind === 'locked') explainLockedKey(action.command, outcome.reason)
+        if (outcome.kind === 'locked') explainLockedKey(action.command, say(outcome.reason))
       }
   })
   // A press on the page may be meant to open a field or a note: letters typed next are not tool keys. Esc, Tab or a press elsewhere free them.
@@ -1215,17 +1220,17 @@ export default function App() {
   const showsKeys = keysAtHand
   const highlightToggle = documentView && !pageBusy && nativeWidgets.length > 0
   const fileItems: FileMenuItem[] = [
-    { label: 'PDF öffnen …', onSelect: () => fileInputRef.current?.click() },
-    { label: 'Entwürfe …', onSelect: () => {}, drafts: true },
-    { label: visibleSave?.status === 'saving' ? 'Entwurf wird gespeichert …' : 'Entwurf jetzt speichern', onSelect: () => void onManualSave(), disabled: visibleSave?.status === 'saving',
-      detail: 'Geschieht auch automatisch und bleibt auf diesem Gerät. Die PDF-Datei entsteht erst beim Exportieren.', ...(showsKeys ? { keys: { shown: 'Strg+S', aria: 'Control+S' } } : {}) },
-    { label: 'Seiten verwalten', checked: pageManagerOpen, lock: lock('managePages'),
+    { label: t.fileMenu.open, onSelect: () => fileInputRef.current?.click() },
+    { label: t.fileMenu.drafts, onSelect: () => {}, drafts: true },
+    { label: visibleSave?.status === 'saving' ? t.fileMenu.saving : t.fileMenu.save, onSelect: () => void onManualSave(), disabled: visibleSave?.status === 'saving',
+      detail: t.fileMenu.saveDetail, ...(showsKeys ? { keys: { shown: t.fileMenu.saveKeys, aria: 'Control+S' } } : {}) },
+    { label: t.fileMenu.pages, checked: pageManagerOpen, lock: lock('managePages'),
       onSelect: () => mode.togglePages() },
-    { label: 'Dokumentinfo …', lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },
-    { label: 'Seitenzahlen, Kopf- und Fußzeile …', lock: lock('documentDialog'), onSelect: () => views.openDialog('labels', visiblePageIndex()) },
-    ...(showsKeys ? [{ label: 'Tastenkürzel …', onSelect: () => setShortcutsOpen(true) }] : []),
+    { label: t.fileMenu.info, lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },
+    { label: t.fileMenu.labels, lock: lock('documentDialog'), onSelect: () => views.openDialog('labels', visiblePageIndex()) },
+    ...(showsKeys ? [{ label: t.fileMenu.shortcuts, onSelect: () => setShortcutsOpen(true) }] : []),
     // Phones (T28.6): no row of its own over the tabs, so at most two bars stand at the bottom with form fields too.
-    ...(highlightToggle && phoneLayout ? [{ label: 'Felder hervorheben', checked: highlightFields, detail: 'Füllbare Felder des PDFs farbig hinterlegen',
+    ...(highlightToggle && phoneLayout ? [{ label: t.fileMenu.highlightFields, checked: highlightFields, detail: t.fileMenu.highlightFieldsDetail,
       lock: lock('highlightFields'), onSelect: () => setHighlightFields(on => !on) }] : []),
   ]
   const barDocument: BarDocument | null = pdf ? {

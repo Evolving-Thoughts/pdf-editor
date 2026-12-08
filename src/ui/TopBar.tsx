@@ -4,7 +4,6 @@ import { Icon } from './Icon'
 import { LockableButton } from './Lockable'
 import type { LockReason } from '../core/locks'
 import { MoreMenu } from './MoreMenu'
-import { editCount } from '../core/foil'
 import { StampPicker } from './StampPicker'
 import type { ChosenStamp } from '../core/stamps'
 import { SymbolPicker } from './SymbolPicker'
@@ -15,6 +14,8 @@ import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
 import { SignaturePreview } from './SignatureDialog'
 import type { Signature } from '../core/signature'
+import { t } from '../i18n'
+import { LanguageSwitch } from './LanguageSwitch'
 
 /** „Unterschreiben“ with a remembered signature opens a small menu; without one, the pad. */
 export interface SignControls {
@@ -87,12 +88,13 @@ export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef, 
       {doc ? <DocumentBar doc={doc} drafts={drafts} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef} saveStatus={saveStatus} /> : (
         <>
           <div className="bar-start">
-            <p className="bar-brand"><Icon name="layers" />PDF-Editor</p>
+            <p className="bar-brand"><Icon name="layers" />{t.meta.title}</p>
           </div>
           <div className="bar-end bar-end-start">
+            <LanguageSwitch />
             <button type="button" className="bar-btn bar-help" aria-expanded={help.open} aria-controls={help.open ? 'help-panel' : undefined} aria-keyshortcuts="F1"
-              data-tip="Kurze Anleitungen, mit Suche" data-tip-key="F1" onClick={help.onOpen}>
-              <Icon name="help" /><span>Hilfe</span>
+              data-tip={t.bar.helpTip} data-tip-key="F1" onClick={help.onOpen}>
+              <Icon name="help" /><span>{t.bar.help}</span>
             </button>
           </div>
         </>
@@ -103,16 +105,16 @@ export function TopBar({ inert, inputs, document: doc, drafts, searchButtonRef, 
 
 function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef, saveStatus }: { doc: BarDocument; drafts: DraftsMenuData; searchButtonRef: RefObject<HTMLButtonElement | null>; foilButtonRef: RefObject<HTMLButtonElement | null>; saveStatus?: ReactNode }) {
   const search = (
-    <LockableButton ref={searchButtonRef} className="bar-icon bar-search" aria-label="Suchen" aria-expanded={doc.search.open}
-      aria-keyshortcuts="Control+F" data-tip="Im Dokument suchen (Strg/⌘+F)" reason={doc.search.lock} onClick={doc.search.onToggle}>
+    <LockableButton ref={searchButtonRef} className="bar-icon bar-search" aria-label={t.bar.search} aria-expanded={doc.search.open}
+      aria-keyshortcuts="Control+F" data-tip={t.bar.searchTip} reason={doc.search.lock} onClick={doc.search.onToggle}>
       <Icon name="search" />
     </LockableButton>
   )
   const history = (
-    <div className="bar-history" role="group" aria-label="Verlauf">
-      <LockableButton className="bar-icon" aria-label="Rückgängig" data-tip="Rückgängig (Strg+Z)" aria-keyshortcuts="Control+Z"
+    <div className="bar-history" role="group" aria-label={t.bar.history}>
+      <LockableButton className="bar-icon" aria-label={t.bar.undo} data-tip={t.bar.undoTip} aria-keyshortcuts="Control+Z"
         disabled={doc.history.undoDisabled} reason={doc.history.undoDisabled ? null : doc.history.lock} onClick={doc.history.onUndo}><Icon name="undo" /></LockableButton>
-      <LockableButton className="bar-icon" aria-label="Wiederholen" data-tip="Wiederholen (Strg+Y)" aria-keyshortcuts="Control+Y"
+      <LockableButton className="bar-icon" aria-label={t.bar.redo} data-tip={t.bar.redoTip} aria-keyshortcuts="Control+Y"
         disabled={doc.history.redoDisabled} reason={doc.history.redoDisabled ? null : doc.history.lock} onClick={doc.history.onRedo}><Icon name="redo" /></LockableButton>
     </div>
   )
@@ -156,8 +158,8 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef, saveStatus }
 function FoilCounter({ doc, buttonRef }: { doc: BarDocument; buttonRef: RefObject<HTMLButtonElement | null> }) {
   return (
     <button ref={buttonRef} type="button" className="bar-foil" aria-expanded={doc.foil.open} aria-controls="foil-panel"
-      aria-label={`Auf der Folie: ${editCount(doc.foil.count)}`} onClick={doc.foil.onToggle}>
-      <Icon name="layers" size={18} /><span className="bar-foil-word">Folie · </span>{doc.foil.count}
+      aria-label={t.bar.foilCount(t.common.edits(doc.foil.count))} onClick={doc.foil.onToggle}>
+      <Icon name="layers" size={18} /><span className="bar-foil-word">{t.bar.foilWord}</span>{doc.foil.count}
     </button>
   )
 }
@@ -167,14 +169,14 @@ function FoilCounter({ doc, buttonRef }: { doc: BarDocument; buttonRef: RefObjec
 function ZoomGroup({ zoom, phone = false }: { zoom: BarDocument['zoom']; phone?: boolean }) {
   const percent = `${Math.round(zoom.value * 100)} %`
   return (
-    <div className="bar-zoom" role="group" aria-label="Zoom">
-      <button type="button" className="bar-icon narrow" aria-label="Verkleinern" data-tip="Verkleinern" onClick={zoom.onOut}><Icon name="minus" /></button>
+    <div className="bar-zoom" role="group" aria-label={t.bar.zoom}>
+      <button type="button" className="bar-icon narrow" aria-label={t.bar.zoomOut} data-tip={t.bar.zoomOut} onClick={zoom.onOut}><Icon name="minus" /></button>
       <output className="zoom-label" aria-live="polite">{percent}</output>
-      {phone && <button type="button" className="bar-fit-zoom" aria-label="An Breite anpassen" data-tip="An Breite anpassen" onClick={zoom.onFit}>
+      {phone && <button type="button" className="bar-fit-zoom" aria-label={t.bar.fitWidth} data-tip={t.bar.fitWidth} onClick={zoom.onFit}>
         <Icon name="fit-width" size={16} /><span aria-hidden="true">{percent}</span>
       </button>}
-      <button type="button" className="bar-icon narrow" aria-label="Vergrößern" data-tip="Vergrößern" onClick={zoom.onIn}><Icon name="plus" /></button>
-      <button type="button" className="bar-fit" aria-label="An Breite anpassen" data-tip="An Breite anpassen" onClick={zoom.onFit}><Icon name="fit-width" size={18} className="bar-fit-icon" /><span className="bar-fit-label">Breite</span></button>
+      <button type="button" className="bar-icon narrow" aria-label={t.bar.zoomIn} data-tip={t.bar.zoomIn} onClick={zoom.onIn}><Icon name="plus" /></button>
+      <button type="button" className="bar-fit" aria-label={t.bar.fitWidth} data-tip={t.bar.fitWidth} onClick={zoom.onFit}><Icon name="fit-width" size={18} className="bar-fit-icon" /><span className="bar-fit-label">{t.bar.fitWidthShort}</span></button>
     </div>
   )
 }
@@ -222,9 +224,9 @@ ${note}` : hint} data-tip-key={singleKeys ? item.key : undefined} reason={comman
     const item = barItem(recent)
     const toggles = recent !== 'image' && recent !== 'ocr'
     return (
-      <LockableButton data-command={recent} className="bar-task bar-recent" aria-label={`Zuletzt: ${item.label}`} aria-pressed={toggles ? active === recent : undefined}
+      <LockableButton data-command={recent} className="bar-task bar-recent" aria-label={t.bar.recentNamed(item.label)} aria-pressed={toggles ? active === recent : undefined}
         aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={item.place}
-        data-tip={`${visibleHint(item, wording)} · zuletzt aus „Mehr“`} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(recent)}
+        data-tip={t.bar.recentTip(visibleHint(item, wording))} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(recent)}
         onClick={() => onCommand(recent)}>
         <Icon name={item.icon} /><span className="bar-label">{item.label}</span>
       </LockableButton>
@@ -234,12 +236,12 @@ ${note}` : hint} data-tip-key={singleKeys ? item.key : undefined} reason={comman
   return doc.pagesOpen ? (
     <div className="bar-tasks">
       <LockableButton className="bar-task outlined" reason={doc.backLock} onClick={doc.onBackToDocument}>
-        <Icon name="back" /><span>Seitenverwaltung schließen</span>
+        <Icon name="back" /><span>{t.bar.closePages}</span>
       </LockableButton>
     </div>
   ) : (
-    <div className="bar-tasks" role="group" aria-label="Werkzeuge">
-      <div className="bar-seg" role="group" aria-label="Aufgabe">
+    <div className="bar-tasks" role="group" aria-label={t.bar.tools}>
+      <div className="bar-seg" role="group" aria-label={t.bar.task}>
         {TASKS.filter(task => task.id !== 'sourceText').map(task => task.id === 'sign'
           ? <SignTask key="sign" sign={doc.sign} button={taskButton('sign', false, { kind: doc.sign.saved ? 'menu' : 'dialog', open: doc.sign.menuOpen })} />
           : taskButton(task.id))}
@@ -251,7 +253,7 @@ ${note}` : hint} data-tip-key={singleKeys ? item.key : undefined} reason={comman
       {/* „Zuletzt“ says what the place is (T26.12): beside the tool's name from 1800 px, under its icon below. Only a caption: the
           button is named „Zuletzt: Rechteck“, so the visible word is in its name (WCAG 2.5.3, T26.13); a click on the word reaches the button. */}
       <span className="bar-recent-slot" data-empty={recent ? undefined : ''}>
-        {active === 'sourceText' || !recent ? null : <>{recentButton()}<span className="bar-recent-word" aria-hidden="true">Zuletzt</span></>}
+        {active === 'sourceText' || !recent ? null : <>{recentButton()}<span className="bar-recent-word" aria-hidden="true">{t.bar.recentWord}</span></>}
       </span>
     </div>
   )
@@ -260,7 +262,7 @@ ${note}` : hint} data-tip-key={singleKeys ? item.key : undefined} reason={comman
 export function ExportButton({ lock, onExport, inert, quiet }: { lock: LockReason; onExport: () => void; inert?: boolean; quiet?: boolean }) {
   return (
     <LockableButton className="export-button" inert={inert} reason={lock} data-quiet={quiet || undefined} onClick={onExport}>
-      <Icon name="download" /><span>Exportieren</span>
+      <Icon name="download" /><span>{t.bar.export}</span>
     </LockableButton>
   )
 }
@@ -274,17 +276,17 @@ function SignTask({ sign, button }: { sign: SignControls; button: ReactNode }) {
     <span className="sign-menu" ref={wrapRef}>
       {button}
       {sign.menuOpen && sign.saved && (
-        <MenuPopover label="Unterschreiben" className="more-menu-popover sign-menu-popover" onClose={onMenuClose}>
+        <MenuPopover label={t.bar.sign} className="more-menu-popover sign-menu-popover" onClose={onMenuClose}>
           <button type="button" role="menuitem" className="sign-saved" onClick={sign.onSetSaved}>
-            <span className="menu-label">Gespeicherte Unterschrift setzen</span>
+            <span className="menu-label">{t.bar.signSaved}</span>
             <SignaturePreview signature={sign.saved} />
           </button>
           <button type="button" role="menuitem" onClick={sign.onNew}>
-            <Icon name="sign" /><span className="menu-label">Neue Unterschrift</span>
+            <Icon name="sign" /><span className="menu-label">{t.bar.signNew}</span>
           </button>
           <span role="separator" className="menu-separator" />
           <button type="button" role="menuitem" onClick={sign.onDelete}>
-            <Icon name="trash" /><span className="menu-label">Gespeicherte Unterschrift löschen …</span>
+            <Icon name="trash" /><span className="menu-label">{t.bar.signDelete}</span>
           </button>
         </MenuPopover>
       )}
