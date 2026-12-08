@@ -1,29 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { PdfHandle } from '../core/pdf/loadPdf'
+import { useCallback, useEffect, useState } from 'react'
 import type { DocumentPage } from '../core/pages'
 import type { Redaction } from '../core/redactions'
-import { fillLines } from '../core/keyboardPlacement'
-import { markCoverage, pageGlyphs, snapMark, type Cover, type Cut, type GlyphBox } from '../core/textCover'
-
-/** `lines`: the fill lines of the page's text („____“, „....“), where Enter sets a textbox (T28.1). */
-export interface PageText { glyphs: GlyphBox[]; size: { width: number; height: number }; lines: GlyphBox[] }
-export type LoadPageText = (pageIndex: number) => Promise<PageText>
-
-/** Each page's glyphs, read once per shown PDF; a failed read is tried again next time. */
-export function usePageText(pdf: PdfHandle | null): LoadPageText {
-  const cache = useMemo(() => ({ pdf, pages: new Map<number, Promise<PageText>>() }), [pdf])
-  return useCallback((pageIndex: number) => {
-    const { pdf: shown, pages } = cache
-    if (!shown) return Promise.reject(new Error('Kein Dokument geöffnet.'))
-    let text = pages.get(pageIndex)
-    if (!text) {
-      text = Promise.all([shown.getSearchText(pageIndex + 1), shown.getPageSize(pageIndex + 1)]).then(([fragments, size]) => ({ glyphs: pageGlyphs(fragments, size), size, lines: fillLines(fragments) }))
-      text.catch(() => pages.delete(pageIndex))
-      pages.set(pageIndex, text)
-    }
-    return text
-  }, [cache])
-}
+import type { LoadPageText } from '../core/textCache'
+import { markCoverage, snapMark, type Cover, type Cut } from '../core/textCover'
 
 /** What lies under a pending area, as far as known. `cut` is set exactly when `cover` is partial; `snapped`: the area grown over the lines and words it cuts. */
 export type AreaText =

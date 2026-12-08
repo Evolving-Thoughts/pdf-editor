@@ -53,6 +53,7 @@ import type { ConfirmQuestion } from './ConfirmDialog'
 import { ParagraphFlag, PreviewBar, PushPreview, RefuseCard, SubstitutePopover, WaysPopover } from './SourceWays'
 import type { WayOffer } from './SourceWays'
 import { HelpLink } from './HelpLink'
+import { textOf } from '../core/textCache'
 
 /** Undo/redo of unchecked drafts for the toolbar (see App). */
 export interface SourceHistory { canUndo: boolean; canRedo: boolean; dirty: boolean; undo: () => void; redo: () => void }
@@ -90,7 +91,7 @@ function stageCache(limit = 5) {
         if (hit) { stages.delete(k); stages.set(k, hit); return hit.promise }
         const canvas = document.createElement('canvas')
         // Extraction only dims unproved regions. It never authorizes an edit.
-        const promise = Promise.all([pdf.renderPage(pageNumber, canvas, scale), pdf.getSearchText(pageNumber).catch(() => [])])
+        const promise = Promise.all([pdf.renderPage(pageNumber, canvas, scale), textOf(pdf).text(pageNumber - 1).then(text => text.fragments, () => [])])
           .then(([, fragments]) => ({ bytes, pageNumber, size, fragments, width: size.width * scale, height: size.height * scale, canvas }))
         stages.set(k, { bytes, promise })
         promise.catch(() => stages.delete(k))

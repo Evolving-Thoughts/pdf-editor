@@ -20,6 +20,7 @@ import { redactionMarks, type RedactionTarget } from '../core/textRedaction'
 import { pageGlyphs } from '../core/textCover'
 import { browserStorage } from './recentTool'
 import { loadWholeWords, saveWholeWords } from './searchPreference'
+import { textOf } from '../core/textCache'
 
 // Browser font measurement follows the editor fonts. PDF substring advances
 // are font-measured estimates (PDF.js does not expose individual glyph advances).
@@ -126,13 +127,9 @@ export function SearchWindow({
       // Sequential indexing avoids launching a worker request for every page at once.
       for (let page = 1; page <= pdf.pageCount; page++) {
         if (cancelled) return
-        const size = await pdf.getPageSize(page),
-          fragments = await pdf.getSearchText(page)
-        sizes.push(size)
-        groups.push({
-          pageIndex: page - 1,
-          fragments: visibleFragments(fragments, size),
-        })
+        const text = await textOf(pdf).text(page - 1)
+        sizes.push(text.size)
+        groups.push({ pageIndex: page - 1, fragments: text.visible })
       }
       if (!cancelled) {
         setData({ pdf, groups, sizes })

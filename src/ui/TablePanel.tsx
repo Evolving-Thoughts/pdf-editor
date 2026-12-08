@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { wordsFromFragments, type TableRegion, type TableWord } from '../core/tables/extract'
+import { type TableRegion, type TableWord } from '../core/tables/extract'
 import { changeLines, changeLocale, changePage, chooseRegion, deleteRow, editCell, mergeWithNext, restoreCorrections, setColumnType, startReview, wordsLoaded } from '../core/tables/tableReview'
 import type { NumberLocale } from '../core/tables/values'
 import { buildOds, buildXlsx } from '../core/tables/workbook'
@@ -7,6 +7,7 @@ import { downloadFile } from '../core/pdf/downloadPdf'
 import { pageSize, type DocumentPage } from '../core/pages'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import { Icon } from './Icon'
+import { textOf } from '../core/textCache'
 
 const STAGE_WIDTH = 460
 const MIN_DRAG = 6
@@ -38,9 +39,9 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
 
   useEffect(() => {
     let current = true
-    void pdf.getSearchText(pageIndex + 1).then(fragments => {
+    void textOf(pdf).text(pageIndex).then(text => {
       if (!current) return
-      const loaded = wordsFromFragments(fragments)
+      const loaded = text.words
       setWords({ pageIndex, words: loaded })
       setReview(state => wordsLoaded(state, loaded))
     }).catch(() => { if (current) showProblem('Der Text dieser Seite konnte nicht gelesen werden.') })

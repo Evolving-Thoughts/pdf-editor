@@ -37,7 +37,8 @@ import { isSelected, NO_SELECTION, selectIds, NOT_PICKING, selectedIds, selectio
 import { placeSignature, type Signature } from '../core/signature'
 import { snapMarks, wordBoxes, type GlyphBox } from '../core/textCover'
 import { bandMarkers, markerBands } from '../core/textHighlight'
-import type { AreaText, LoadPageText } from './usePageText'
+import type { AreaText } from './usePageText'
+import type { LoadPageText } from '../core/textCache'
 
 const noPicking = () => {}
 

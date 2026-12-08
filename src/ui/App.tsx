@@ -35,7 +35,8 @@ import { publishable } from '../core/redactionRun'
 import { useRedactionRun } from './useRedactionRun'
 import { redactedPageItems, redactedPagesSummary, redactionCheck, redactionImpact, redactionImpactLines, redactionPlanLines } from '../core/redactionImpact'
 import { coverLines } from '../core/textCover'
-import { measureMarks, useAreaText, usePageText, type PageText } from './usePageText'
+import { measureMarks, useAreaText } from './usePageText'
+import { NO_TEXT as NO_DOCUMENT_TEXT, textOf, type PageText } from '../core/textCache'
 import { redactionMarks, selectionPolygons, type RedactionTarget } from '../core/textRedaction'
 import { bandMarkers, selectionBands } from '../core/textHighlight'
 import { selectedTextParts } from './textSelection'
@@ -376,7 +377,7 @@ export default function App() {
     return () => { cancelled = true }
   }, [originalBytes])
   const { checkExport, prepareExport, downloadExport } = useExportFlow(store, session, pageBusy)
-  const loadText = usePageText(pdf)
+  const loadText = useMemo(() => pdf ? textOf(pdf).text : NO_DOCUMENT_TEXT, [pdf])
   const areaText = useAreaText(redactions, documentPages, loadText)
   const cutTexts = redactions.flatMap(mark => { const text = areaText(mark.id); return text.kind === 'measured' && text.cut ? [text.cut] : [] })
   const cutAreas = cutTexts.length, cutKind = cutTexts.every(cut => cut === 'word') ? 'word' : 'line'
@@ -1301,8 +1302,8 @@ export default function App() {
     if (!pdf || !pages || !selection?.rangeCount || selection.isCollapsed) return
     const chosen = selectedTextParts(selection.getRangeAt(0), document)
     return Promise.all(chosen.map(async ({ pageIndex, parts }) => {
-      const [fragments, text] = await Promise.all([pdf.getSearchText(pageIndex + 1), loadText(pageIndex)])
-      return { pageId: pages[pageIndex].id, size: text.size, polygons: selectionPolygons(fragments, parts), glyphs: text.glyphs }
+      const text = await loadText(pageIndex)
+      return { pageId: pages[pageIndex].id, size: text.size, polygons: selectionPolygons(text.fragments, parts), glyphs: text.glyphs }
     })).then(targets => store.state.pages === pages ? targets : null)
   }, [pdf, store, loadText])
   /** What was made from a selection is chosen together, as far as it lies on its first page; the focus moves on to the first. */

@@ -6,6 +6,7 @@ import { pageSize } from '../core/pages'
 import type { EditorStore } from '../core/editorStore'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import type { SearchFragment } from '../core/search'
+import { textOf } from '../core/textCache'
 
 const POSITION_NAMES: Record<LabelPosition, string> = {
   'top-left': 'Oben links', 'top-center': 'Oben Mitte', 'top-right': 'Oben rechts',
@@ -58,7 +59,7 @@ export function PageLabelsDialog({ pdf, store, onClose }: { pdf: PdfHandle; stor
       const text = new Map<number, SearchFragment[]>()
       for (const item of plan.labels) {
         if (!current) return
-        text.set(item.pageIndex, await pdf.getSearchText(item.pageIndex + 1))
+        text.set(item.pageIndex, (await textOf(pdf).text(item.pageIndex)).fragments)
       }
       const others = withoutLabelGroup(store.state.overlays, config.position)
       if (current) setCollisions({ labels: plan.labels, pages: labelCollisions(plan.labels, config.fontSize, pages, others, text) })

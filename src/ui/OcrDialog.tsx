@@ -5,6 +5,7 @@ import { setPageOcr, type DocumentPage, type OcrSourceWord } from '../core/pages
 import { toSourceWords } from '../core/ocr/ocrLayer'
 import type { EditorStore } from '../core/editorStore'
 import type { PdfHandle } from '../core/pdf/loadPdf'
+import { textOf } from '../core/textCache'
 
 interface PageResult extends OcrRecognition {
   page: DocumentPage
@@ -64,9 +65,9 @@ export function OcrDialog({ pdf, store, initialPage, onClose }: { pdf: PdfHandle
     try {
       const scans: number[] = [], withText: number[] = []
       for (const index of chosen) {
-        const fragments = await pdf.getSearchText(index + 1)
+        const text = await textOf(pdf).text(index)
         if (run.stopped) return
-        ;(fragments.some(fragment => fragment.text.trim()) ? withText : scans).push(index)
+        ;(text.hasText ? withText : scans).push(index)
       }
       setSkipped(withText)
       if (!scans.length) {

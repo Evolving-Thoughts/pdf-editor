@@ -27,6 +27,10 @@ Eine Lage in CSS-Pixeln im Fenster, Ursprung oben links, y nach unten, abhängig
 Die Stelle im Dokument, die der Nutzer gerade liest. Sie bleibt beim Zoomen, beim Öffnen von Panels und beim Wechsel der Ansicht erhalten.
 _Avoid_: Scrollposition
 
+**Seitentext**:
+Der Text einer Seite, wie die App ihn aus dem Dokument liest: Zeichen mit ihrer Lage, Wörter, Fülllinien. Er wird pro Stand des Dokuments einmal gelesen und gilt nicht mehr, sobald sich das Dokument ändert.
+_Avoid_: Textebene (das ist die markierbare Schicht über der Seite)
+
 **Seitensprung**:
 Ein Fehler: Die Leseposition springt, ohne dass der Nutzer gescrollt hat.
 

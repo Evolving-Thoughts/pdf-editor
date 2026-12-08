@@ -19,4 +19,15 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // T29.1: page text comes from the one cache per document, which alone asks PDF.js.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/core/textCache.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "CallExpression[callee.property.name='getSearchText']",
+        message: 'Seitentext über textOf(pdf).text(index) aus src/core/textCache.ts lesen.',
+      }],
+    },
+  },
 ])

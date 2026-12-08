@@ -3,6 +3,7 @@
 import type { Redaction } from './redactions'
 import type { StandardFont } from './textboxes'
 import { createId } from './model'
+import type { PageText as FullPageText } from './textCache'
 import { fragmentRange, HYPHEN, visibleFragments, WORD_GAP, type SearchFragment } from './search'
 
 /** A drawn character's box, or an area, in displayed page points with the origin at the top left (like search geometry). */
@@ -35,7 +36,7 @@ export interface TextCoverage {
   cut: Cut | null
 }
 
-interface PageText { glyphs: readonly GlyphBox[]; size: { width: number; height: number } }
+type PageText = Pick<FullPageText, 'glyphs' | 'size'>
 
 /** Touching an edge, or a hair of estimation noise, neither cuts nor misses a glyph. In points. */
 const TOLERANCE = 0.25
