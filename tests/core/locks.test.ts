@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { lockReason, type LockState } from '../../src/ui/locks'
+import { lockReason, type LockState } from '../../src/core/locks'
 
 const free: LockState = { pageBusy: false, pendingPageChange: null, redactionsPending: false, pagesOpen: false, hasPages: true, lifted: false }
 const actions = ['export', 'managePages', 'leavePages', 'documentDialog', 'otherView', 'search', 'history', 'tools'] as const

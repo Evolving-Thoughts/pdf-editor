@@ -5,7 +5,7 @@ import { fileNameParts, shortenName, type ShownName } from './fileNameParts'
 import type { DraftSummary } from '../core/persistence/drafts'
 import { Icon } from './Icon'
 import { LockableButton } from './Lockable'
-import type { LockReason } from './locks'
+import type { LockReason } from '../core/locks'
 import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
 

@@ -1,5 +1,5 @@
 import { useEffect, useId, type ButtonHTMLAttributes, type MouseEvent, type Ref } from 'react'
-import type { LockReason } from './locks'
+import type { LockReason } from '../core/locks'
 import { tapped, useLockHint } from './useLockHint'
 
 /**

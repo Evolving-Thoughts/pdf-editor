@@ -18,7 +18,7 @@ import {
   pagePreviewSize,
   rotatePages,
   type CropMargins, cropFits, dragCropCorner } from '../core/pages'
-import type { PendingPageChange } from './locks'
+import type { PendingPageChange } from '../core/locks'
 import { importPageFile, preparePages, textPageBytes } from '../core/pdf/pageOperations'
 import { extractInWorker, preflightInWorker } from '../core/pdf/exportJob'
 import { selectDocument, type DocumentSnapshot } from '../core/pdf/documentOutput'

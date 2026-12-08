@@ -4,7 +4,7 @@ import { MORE_ITEMS, TASKS } from '../../src/ui/tools'
 
 const press = (key: string, modifiers: Partial<KeyInput> = {}): KeyInput =>
   ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...modifiers })
-const editing: ShortcutContext = { documentOpen: true, toolsAvailable: true, typing: false, blocked: false, modal: false, textBoxSelected: false, singleKeys: true, placing: false }
+const editing: ShortcutContext = { documentOpen: true, tools: 'available', typing: false, blocked: false, modal: false, textBoxSelected: false, singleKeys: true, placing: false }
 
 describe('single-key tool shortcuts', () => {
   test('the spec keys pick their tools', () => {
@@ -37,7 +37,11 @@ describe('single-key tool shortcuts', () => {
   test('typing, dialogs and menus keep their letters', () => {
     expect(resolveShortcut(press('t'), { ...editing, typing: true })).toBeNull()
     expect(resolveShortcut(press('t'), { ...editing, blocked: true })).toBeNull()
-    expect(resolveShortcut(press('t'), { ...editing, toolsAvailable: false })).toBeNull()
+    expect(resolveShortcut(press('t'), { ...editing, tools: 'absent' })).toBeNull()
+  })
+
+  test('a locked tool’s key still means its command, which then says why (T29.4)', () => {
+    expect(resolveShortcut(press('t'), { ...editing, tools: 'locked' })).toEqual({ type: 'command', command: 'text' })
   })
 
   test('a selected text or symbol box keeps letters from switching tools, Strg+S still saves', () => {
@@ -61,8 +65,8 @@ describe('Strg+S', () => {
   })
 
   test('leaves the browser alone without a document, in dialogs and with other modifiers', () => {
-    expect(resolveShortcut(press('s', { ctrlKey: true }), { ...editing, documentOpen: false, toolsAvailable: false })).toBeNull()
-    expect(resolveShortcut(press('s', { ctrlKey: true }), { ...editing, toolsAvailable: false })).toEqual({ type: 'save' })
+    expect(resolveShortcut(press('s', { ctrlKey: true }), { ...editing, documentOpen: false, tools: 'absent' })).toBeNull()
+    expect(resolveShortcut(press('s', { ctrlKey: true }), { ...editing, tools: 'absent' })).toEqual({ type: 'save' })
     expect(resolveShortcut(press('s', { ctrlKey: true }), { ...editing, blocked: true })).toBeNull()
     expect(resolveShortcut(press('s', { ctrlKey: true, shiftKey: true }), editing)).toBeNull()
     expect(resolveShortcut(press('s', { ctrlKey: true, altKey: true }), editing)).toBeNull()
@@ -88,7 +92,7 @@ describe('single keys can be turned off (WCAG 2.1.4)', () => {
     expect(resolveShortcut(press('?', { ctrlKey: true }), editing)).toBeNull()
   })
   test('„?“ also works without a document', () => {
-    expect(resolveShortcut(press('?'), { ...editing, documentOpen: false, toolsAvailable: false })).toEqual({ type: 'help', topic: 'tastenkuerzel' })
+    expect(resolveShortcut(press('?'), { ...editing, documentOpen: false, tools: 'absent' })).toEqual({ type: 'help', topic: 'tastenkuerzel' })
   })
 })
 
@@ -97,7 +101,7 @@ describe('F1 opens the help (T26.17)', () => {
   test('with or without single keys and a document', () => {
     expect(resolveShortcut(press('F1'), editing)).toEqual(help)
     expect(resolveShortcut(press('F1'), { ...editing, singleKeys: false })).toEqual(help)
-    expect(resolveShortcut(press('F1'), { ...editing, documentOpen: false, toolsAvailable: false })).toEqual(help)
+    expect(resolveShortcut(press('F1'), { ...editing, documentOpen: false, tools: 'absent' })).toEqual(help)
   })
   test('also while typing or in an open menu, but not under a modal dialog', () => {
     expect(resolveShortcut(press('F1'), { ...editing, typing: true })).toEqual(help)
@@ -122,7 +126,8 @@ describe('Enter places the object of the active tool', () => {
   test('not while typing, in dialogs, with modifiers or without tools', () => {
     expect(resolveShortcut(press('Enter'), { ...placing, typing: true })).toBeNull()
     expect(resolveShortcut(press('Enter'), { ...placing, blocked: true })).toBeNull()
-    expect(resolveShortcut(press('Enter'), { ...placing, toolsAvailable: false })).toBeNull()
+    expect(resolveShortcut(press('Enter'), { ...placing, tools: 'absent' })).toBeNull()
+    expect(resolveShortcut(press('Enter'), { ...placing, tools: 'locked' })).toBeNull()
     expect(resolveShortcut(press('Enter', { shiftKey: true }), placing)).toBeNull()
     expect(resolveShortcut(press('Enter', { ctrlKey: true }), placing)).toBeNull()
   })

@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDismiss, useFocusBack } from './useDismiss'
-import { customStamp, loadCustomStamps, saveCustomStamps, STAMP_COLORS, STAMP_TEMPLATES, stampLines, todayValue, type StampDesign } from '../core/stamps'
+import { customStamp, loadCustomStamps, saveCustomStamps, STAMP_COLORS, STAMP_TEMPLATES, stampLines, todayValue, type ChosenStamp, type StampDesign } from '../core/stamps'
 import { Icon } from './Icon'
 import { barItem } from './tools'
 import { useHelpWording } from './device'
 import { wordHelp } from '../core/help'
-
-export interface ChosenStamp { design: StampDesign; lines: string[] }
 
 const browserStorage = () => {
   try { return window.localStorage } catch { return undefined }

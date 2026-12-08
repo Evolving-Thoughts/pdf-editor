@@ -1,9 +1,9 @@
 import { wordHelp, type HelpWording } from '../core/help'
 import type { ShapeKind } from '../core/model'
 import type { IconName } from './Icon'
-
-/** 'signature': a signature from the pad waits to be set by a click on a page or by Enter. */
-export type Tool = 'redact' | 'select' | 'text' | 'comment' | 'symbol' | 'stamp' | 'pen' | 'eraser' | ShapeKind
+import type { BarCommand, MoreItemId, TaskId, Tool } from '../core/editorMode'
+export type { BarCommand, MoreItemId, TaskId, Tool } from '../core/editorMode'
+export { COMMAND_TOOL, commandForTool, isMoreItem } from '../core/editorMode'
 export const SHAPE_TOOLS: { tool: ShapeKind; label: string; path: string }[] = [
   { tool: 'rect', label: 'Rechteck', path: 'M 4 5 H 20 V 19 H 4 Z' },
   { tool: 'ellipse', label: 'Ellipse', path: 'M 21 12 A 9 7 0 1 1 3 12 A 9 7 0 1 1 21 12' },
@@ -13,12 +13,6 @@ export const SHAPE_TOOLS: { tool: ShapeKind; label: string; path: string }[] = [
 ]
 export const isShapeTool = (tool: Tool): tool is Exclude<ShapeKind, 'signature'> =>
   SHAPE_TOOLS.some((option) => option.tool === tool)
-
-/** The three tasks and „Text ändern“ always stand in the bar. */
-export type TaskId = 'text' | 'sign' | 'comment' | 'sourceText'
-/** Everything else waits in „Mehr“; the last one used gets its own button. */
-export type MoreItemId = 'rect' | 'ellipse' | 'line' | 'arrow' | 'image' | 'symbol' | 'stamp' | 'marker' | 'pen' | 'eraser' | 'redact' | 'table' | 'ocr'
-export type BarCommand = TaskId | MoreItemId
 
 export interface BarItem<Id extends string> {
   id: Id
@@ -98,22 +92,8 @@ export const taskName = (id: NamedTask, phone: boolean): string => visibleName(N
 export const phoneTabName = (item: BarItem<BarCommand>): string | undefined =>
   item.short ? `${item.label} (${item.short})` : undefined
 
-export const isMoreItem = (value: unknown): value is MoreItemId =>
-  MORE_ITEMS.some(item => item.id === value)
-
 export const barItem = (id: BarCommand): BarItem<BarCommand> =>
   [...TASKS, ...MORE_ITEMS].find(item => item.id === id)!
-
-/** Commands that switch a placement tool; the rest open a view, dialog or file chooser. */
-export const COMMAND_TOOL: Partial<Record<BarCommand, Tool>> = {
-  text: 'text', sign: 'signature', pen: 'pen', comment: 'comment', rect: 'rect', ellipse: 'ellipse', line: 'line', arrow: 'arrow',
-  symbol: 'symbol', stamp: 'stamp', marker: 'marker', eraser: 'eraser', redact: 'redact',
-}
-
-export function commandForTool(tool: Tool): BarCommand | null {
-  const entry = Object.entries(COMMAND_TOOL).find(([, value]) => value === tool)
-  return entry ? entry[0] as BarCommand : null
-}
 
 /** The pen starts with the signature's dark blue ink at a medium width, still changeable in the drawing bar. */
 export const SIGNATURE_INK = { color: '#1f3c8a', width: 2 }

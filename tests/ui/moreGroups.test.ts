@@ -24,3 +24,8 @@ describe('„Mehr“ in groups (T26.12)', () => {
     ])
   })
 })
+
+test('the core knows the same „Mehr“ entries as the bar (T29.4)', async () => {
+  const { MORE_COMMANDS } = await import('../../src/core/editorMode')
+  expect([...MORE_COMMANDS]).toEqual(MORE_ITEMS.map(item => item.id))
+})

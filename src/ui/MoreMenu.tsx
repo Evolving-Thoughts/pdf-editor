@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { Icon } from './Icon'
 import { LockableButton } from './Lockable'
-import type { LockReason } from './locks'
+import type { LockReason } from '../core/locks'
 import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
 import { useHelpWording, useKeysAtHand } from './device'

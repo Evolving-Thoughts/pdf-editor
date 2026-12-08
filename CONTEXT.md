@@ -47,6 +47,12 @@ Der ganze Zustand dessen, was der Editor gerade anbietet: Werkzeug, geöffnete A
 Ein Kürzel aus einer Taste ohne Strg/Alt, das ein Werkzeug wählt. Ab Werk aus.
 _Avoid_: Hotkey
 
+**Gesperrt / nicht da**:
+Die eine Antwort, ob Werkzeuge gerade nutzbar sind. *Gesperrt* heißt: Knopf und Einzeltaste sagen, warum (Folie abgehoben, Seiten werden aktualisiert, vorgemerkte Schwärzung vor einer anderen Ansicht). *Nicht da* heißt: Es gibt gerade keine Werkzeuge (kein Dokument, Seitenverwaltung); Tasten bleiben dann stumm.
+
+**Wartende Buchstaben**:
+Kurz nach einem Druck auf die Seite wechseln Buchstaben kein Werkzeug, weil gleich ein Feld den Fokus bekommen kann. Weitertippen hält sie, eine Pause, Esc, Tab oder ein Druck daneben gibt sie frei.
+
 **Seitenobjekt**:
 Ein einzelnes Ding auf der Folie, das man wählen, verschieben und löschen kann.
 _Avoid_: Element, Item

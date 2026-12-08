@@ -1,3 +1,4 @@
+import type { Availability } from '../core/editorMode'
 import type { HelpTopic } from '../core/help'
 import { MORE_ITEMS, TASKS, type BarCommand } from './tools'
 
@@ -12,8 +13,8 @@ export interface KeyInput {
 export interface ShortcutContext {
   /** A document is open: Strg+S saves its draft. */
   documentOpen: boolean
-  /** The bar's tools apply (not while pages are managed or refreshed). */
-  toolsAvailable: boolean
+  /** The mode's one answer for the bar's tools: a locked tool's key still reaches its command, which says why. */
+  tools: Availability['kind']
   /** Focus sits in an input, textarea, select or contenteditable. */
   typing: boolean
   /** A modal dialog or a menu takes the keys. */
@@ -44,11 +45,11 @@ export function resolveShortcut(input: KeyInput, context: ShortcutContext): Shor
   const command = input.ctrlKey || input.metaKey
   if (command && !input.altKey && !input.shiftKey && key === 's') return context.documentOpen ? { type: 'save' } : null
   if (command || input.altKey || context.typing) return null
-  if (key === 'enter') return !input.shiftKey && context.placing && context.toolsAvailable ? { type: 'place' } : null
+  if (key === 'enter') return !input.shiftKey && context.placing && context.tools === 'available' ? { type: 'place' } : null
   if (!context.singleKeys) return null
   // „?“ needs Shift on most layouts.
   if (key === '?') return { type: 'help', topic: 'tastenkuerzel' }
-  if (input.shiftKey || context.textBoxSelected || !context.toolsAvailable) return null
+  if (input.shiftKey || context.textBoxSelected || context.tools === 'absent') return null
   const found = COMMAND_BY_KEY.get(key)
   return found ? { type: 'command', command: found } : null
 }

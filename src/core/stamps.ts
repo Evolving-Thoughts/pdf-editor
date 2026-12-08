@@ -91,3 +91,6 @@ export function stampOverlay(picture: { dataUrl: string; pixelWidth: number; pix
     ...picture, ...stampGeometry(picture.pixelWidth, picture.pixelHeight, point, page),
   }
 }
+
+/** A stamp chosen in the picker: its design and the lines it shows (the date filled in). */
+export interface ChosenStamp { design: StampDesign; lines: string[] }
