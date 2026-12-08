@@ -1,6 +1,6 @@
 import { chosenWord } from './usePageSelection'
 import { useRef } from 'react'
-import { nudgeOverlay, updateOverlay, type ShapeKeyboardAction } from '../core/commands'
+import { nudgeOverlay, removeOverlay, updateOverlay, type ShapeKeyboardAction } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds, Corner } from '../core/images/geometry'
 import {
@@ -21,6 +21,9 @@ import type { ShapeOverlay } from '../core/model'
 import { arrowStep, arrowTurn, pointerAngle, type GestureStep } from '../core/overlayGesture'
 import type { Tool } from './tools'
 import { useOverlayGesture } from './useOverlayGesture'
+import { FloatingBar } from './FloatingBar'
+import { Icon } from './Icon'
+import { PageMoveButton } from './PageMoveButton'
 import { pageRectToScreen } from '../core/viewport'
 import { boxStyle, pageRectOf } from '../core/rects'
 import { t } from '../i18n'
@@ -80,6 +83,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
     () => ({ zoom, version: store.getVersion(), tool, active }),
     nextGeometry,
     (next) => commit(next),
+    data => data.corner || data.endpoint || data.rotating || shape.shape === 'marker' ? null : { ids: [shape.id], layer: 'overlay' },
   )
   const geometry = gesture.shown ?? shapeGeometry(shape)
   const onShapePointerDown = (event: React.PointerEvent<HTMLElement>) => {
@@ -222,6 +226,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
             type="button"
             className="image-rotate-handle"
             data-rotate="true"
+            data-bar-clear
             aria-label={t.objects.shape.rotate(signature)}
             data-tip={t.objects.dragRotate}
             onPointerDown={onShapePointerDown}
@@ -237,6 +242,13 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
               <RotationIcon clockwise />
             </span>
           </button>
+        )}
+        {active && signature && !grouped && (
+          <FloatingBar anchor={anchor} className="minibar signature-bar" label={t.objects.signature.title}>
+            <PageMoveButton ids={[shape.id]} layer="overlay" />
+            <button type="button" aria-label={t.objects.signature.delete} data-tip={t.objects.signature.delete}
+              onClick={() => { store.dispatch(removeOverlay(shape)); onSelect(null) }}><Icon name="trash" size={18} /></button>
+          </FloatingBar>
         )}
       </div>
     </>

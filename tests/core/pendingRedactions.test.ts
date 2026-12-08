@@ -213,6 +213,17 @@ describe('pending redactions', () => {
     expect(pending.moveGroup(['r2'], { dx: 50, dy: 0 }, size)).toBe(false)
   })
 
+  it('carries areas onto another page as one named step, measured there like any change', () => {
+    const { store, pending } = setUp([area('r1', 10, 10, 30, 20), area('r2', 100, 10, 120, 20)])
+    store.state.pages = [page, { ...page, id: 'q', name: 'Seite 2' }]
+    expect(pending.carry(['r1'], { pageId: 'q', page: size, at: { x: 200, y: 400 } })).toBe(true)
+    expect(say(store.undoLabel as never, 'de')).toBe('Auf Seite 2 verschieben')
+    expect(pending.marks.map(m => [m.id, m.pageId, m.x, m.y])).toEqual([['r1', 'q', 200, 390], ['r2', 'p', 100, 780]])
+    expect(pending.carry(['r2'], { pageId: 'p', page: size })).toBe(false)
+    store.undo()
+    expect(pending.marks.map(m => m.pageId)).toEqual(['p', 'p'])
+  })
+
   it('does nothing for intents that change nothing', () => {
     const { store, pending } = setUp([area('a', 10, 10, 30, 20)])
     const version = store.getVersion()

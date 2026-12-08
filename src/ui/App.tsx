@@ -32,6 +32,8 @@ import type { SearchHit } from '../core/search'
 import type { Redaction } from '../core/redactions'
 import { PendingRedactions } from '../core/pendingRedactions'
 import { PendingRedactionsContext } from './pendingRedactionsContext'
+import { measuredBoxes, PageCarryContext, pageElementOf, type PageCarry } from './carryDrag'
+import { carryBox, carryCommand } from '../core/pageCarry'
 import { keyRouter, KEY_ORDER, useKeys } from './keyRouter'
 import { reachesChosen } from '../core/keyOwner'
 import { EDITABLE, focusTarget } from './focusPlace'
@@ -401,6 +403,38 @@ export default function App() {
     begin: () => session.begin('redacting'),
     applyWithView: (command, still) => session.applyWithView(command, still),
   }))
+  /** Objects onto another page (T31.2): one step, then chosen on the target page with the focus, like a jump from the foil list. */
+  const pageCarry = useMemo<PageCarry>(() => ({
+    store,
+    carry(ids, layer, pageIndex, options = {}) {
+      const page = store.state.pages?.[pageIndex]
+      if (!page) return false
+      const size = pageSize(page), target = { pageId: page.id, page: size, at: options.at }
+      if (layer === 'redaction') {
+        if (!pending.carry(ids, target)) return false
+      } else {
+        const command = carryCommand(store.state, ids, target, options.measured ?? measuredBoxes(store, ids, viewport.getZoom()))
+        if (!command) return false
+        store.dispatch(command)
+      }
+      const items = layer === 'redaction' ? store.state.redactions ?? [] : store.state.overlays
+      const moved = ids.filter(id => items.some(item => item.id === id && item.pageId === page.id))
+      const sole = moved.length === 1 && !store.state.overlays.some(overlay => overlay.id === moved[0] && isStroke(overlay)) ? moved[0] : null
+      if (sole) {
+        selectSingle(sole)
+        // Not the old element, which is still on the page it left until the next render.
+        focusWhenShown(() => { const element = focusTarget(sole); return element && pageElementOf(element) === pageElement(pageIndex) ? element : null }, { preventScroll: true })
+      }
+      else {
+        setPicking(NOT_PICKING)
+        setSelection(selectIds(moved))
+        focusWhenShown(() => pageElement(pageIndex)?.querySelector<HTMLElement>('.group-frame:not([hidden])') ?? null, { preventScroll: true })
+      }
+      const box = options.reveal ? carryBox(store.state, moved, layer) : null
+      if (box) viewport.showPoint(pageIndex, pageToText({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }, size.height))
+      return true
+    },
+  }), [store, pending, viewport, selectSingle, pageElement])
   useSyncExternalStore(pending.subscribe, pending.getVersion)
   useEffect(() => pending.connect(), [pending])
   useEffect(() => { pending.showText(pdf ? loadText : null) }, [pending, pdf, loadText])
@@ -692,6 +726,16 @@ export default function App() {
         window.getSelection()?.removeAllRanges()
         // A grip or group frame goes with the selection: the focus stays on the page (T28.1).
         if (reachesChosen(owner, selectedIds(selection))) keepFocusOnPage(target.closest('.pages .page'))
+        return
+      }
+      // Alt+Bild↓/Bild↑ carries the chosen objects onto the next or previous page (T31.2).
+      const chosenIds = selectedIds(selection)
+      if (event.altKey && (event.key === 'PageDown' || event.key === 'PageUp') && chosenIds.length && reachesChosen(owner, chosenIds)) {
+        event.preventDefault()
+        const anchor = [...store.state.overlays, ...store.state.redactions ?? []].find(item => chosenIds.includes(item.id))
+        const index = store.state.pages?.findIndex(candidate => candidate.id === anchor?.pageId) ?? -1
+        const next = index + (event.key === 'PageDown' ? 1 : -1)
+        if (index >= 0 && next >= 0 && next < (store.state.pages?.length ?? 0)) pageCarry.carry(chosenIds, selectionLayer(store, selection), next, { reveal: true })
         return
       }
       if (showsGroup(selection, store.state.overlays)) {
@@ -1331,6 +1375,7 @@ export default function App() {
   return (
     <OpenHelpContext.Provider value={openHelp}>
     <PendingRedactionsContext.Provider value={pending}>
+    <PageCarryContext.Provider value={pageCarry}>
     <div className="app" onDragOverCapture={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy'}}}
       onDropCapture={event=>{
         const files=Array.from(event.dataTransfer.files)
@@ -1386,7 +1431,7 @@ export default function App() {
           />
         </>}
       />
-      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);pending.recolor(chosenMarks.map(m=>m.id),fill)}} selected={chosenMarks.length>0} onRemove={()=>{pending.remove(chosenMarks.map(m=>m.id));selectSingle(null)}} onClear={()=>{pending.clear();mode.settle('select',{select:null})}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redaction.phase.kind==='confirming'} onConfirming={open=>pending.confirm(open)} run={redaction.run} plan={redaction.plan} impact={redaction.impact} cut={redaction.cut.count} cutKind={redaction.cut.kind} onCoverLines={coverCutLines} notice={redaction.notice}/>}
+      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);pending.recolor(chosenMarks.map(m=>m.id),fill)}} selected={chosenMarks.length>0} chosen={chosenMarks.map(m=>m.id)} onRemove={()=>{pending.remove(chosenMarks.map(m=>m.id));selectSingle(null)}} onClear={()=>{pending.clear();mode.settle('select',{select:null})}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redaction.phase.kind==='confirming'} onConfirming={open=>pending.confirm(open)} run={redaction.run} plan={redaction.plan} impact={redaction.impact} cut={redaction.cut.count} cutKind={redaction.cut.kind} onCoverLines={coverCutLines} notice={redaction.notice}/>}
       {redactionBusy&&<p role="status" className="redaction-notice">{t.app.main.redactionApplying}</p>}
       {pdf && error && (
         <p role="alert" className="error">
@@ -1574,6 +1619,7 @@ export default function App() {
       {confirmRequest && <ConfirmDialog request={confirmRequest} />}
       {shortcutsOpen && <ShortcutsDialog setting={singleKeys} onSingleKeys={on => setSingleKeys(saveSingleKeys(browserStorage(), on))} onClose={() => setShortcutsOpen(false)} />}
     </div>
+    </PageCarryContext.Provider>
     </PendingRedactionsContext.Provider>
     </OpenHelpContext.Provider>
   )

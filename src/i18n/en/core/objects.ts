@@ -12,6 +12,7 @@ export const objectsCore: typeof De = {
   'objects.undo.arrangeGroup': 'Arrange group',
   'objects.undo.removeGroup': 'Delete group',
   'objects.undo.duplicateGroup': 'Duplicate group',
+  'objects.undo.carry': (page: number) => `Move to page ${page}`,
   'objects.undo.restyleGroup': 'Restyle group',
 
   'objects.comment': number => `Comment #${number}`,

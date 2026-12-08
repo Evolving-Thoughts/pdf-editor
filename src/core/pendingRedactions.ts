@@ -8,6 +8,7 @@ import { createId, type EditorState } from './model'
 import type { DocumentPage } from './pages'
 import type { PreparedRedaction } from './pdf/redactDocument'
 import { groupStepOf } from './groupEdit'
+import { carriedMarks, carryLabel, type CarryTarget } from './pageCarry'
 import { redactionImpact, redactionImpactLines, redactionPlanLines } from './redactionImpact'
 import { IDLE, publishable, redactionRun, type RedactionRun, type RedactionRunEvent, type RedactionStep } from './redactionRun'
 import { APPLY_REDACTION, applyRedactionResult, moveRedaction, replaceRedactions, type Redaction } from './redactions'
@@ -214,6 +215,16 @@ export class PendingRedactions {
     const common = groupStepOf(marks.filter(mark => wanted.has(mark.id)), step, page)
     if (common.dx === 0 && common.dy === 0) return false
     this.write(PENDING_LABELS.move, marks.map(mark => wanted.has(mark.id) ? moveRedaction(mark, common.dx, common.dy, page) : mark))
+    return true
+  }
+
+  /** Areas carried onto another page (T31.2), as one step; like any change they are measured again, now on their new page. */
+  carry(ids: readonly string[], target: CarryTarget): boolean {
+    const moved = carriedMarks(this.marks, ids, target)
+    if (!moved) return false
+    const byId = new Map(moved.map(mark => [mark.id, mark]))
+    const number = (this.store.state.pages?.findIndex(page => page.id === target.pageId) ?? -1) + 1
+    this.write(carryLabel(number), this.marks.map(mark => byId.get(mark.id) ?? mark))
     return true
   }
 

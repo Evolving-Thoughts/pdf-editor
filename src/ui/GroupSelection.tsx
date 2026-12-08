@@ -11,6 +11,7 @@ import type { OverlayFont } from '../core/model'
 import { selectableItems, selectedIds, selectIds, selectionUnits, showsGroup, type Selection, type SelectionUnit } from '../core/selection'
 import { usePhoneLayout } from './device'
 import { FloatingBar } from './FloatingBar'
+import { PageMoveButton } from './PageMoveButton'
 import { FONT_OPTIONS } from './fontStacks'
 import { Icon } from './Icon'
 import { stroke, widths } from './shapeChoices'
@@ -236,6 +237,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
       aria-describedby={count < 3 ? 'group-spread-hint' : undefined} onClick={() => arrange(distributeDeltas(placed(), axis))}><Glyph path={path} />{text.spread[axis]}</button>)}
     {count < 3 && <small id="group-spread-hint" className="group-hint">{text.spreadHint}</small>}
   </>
+  const carry = count > 0 && <PageMoveButton ids={ids} layer={layer} />
   const remove = count > 0 && <button type="button" aria-label={text.delete} data-tip={text.deleteTip} onClick={removeAll}><Icon name="trash" size={18} /></button>
   const done = picking && <button type="button" className="group-done" onClick={onDone}>{text.done}</button>
   return <>
@@ -252,6 +254,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
           {arranging}
           <button type="button" className="group-choice" aria-label={text.duplicate} onClick={duplicate}><Icon name="layers" size={18} />{text.duplicateShort}</button>
         </BarPopover>}
+        {carry}
         {remove}
         {done}
       </> : <>
@@ -260,6 +263,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
           {arranging}
         </BarPopover>}
         {layer === 'overlay' && count > 0 && <button type="button" aria-label={text.duplicate} data-tip={text.duplicateShort} onClick={duplicate}><Icon name="layers" size={18} /></button>}
+        {carry}
         {remove}
         {done}
       </>}

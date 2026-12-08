@@ -14,6 +14,7 @@ import { useMovableBar } from './useMovableBar'
 import { SHAPE_TOOLS } from './tools'
 import { stroke, widths } from './shapeChoices'
 import { objectElement } from './focusPlace'
+import { PageMoveButton } from './PageMoveButton'
 import { t } from '../i18n'
 
 export type DrawnShapeKind = Exclude<ShapeKind, 'signature'>
@@ -190,6 +191,7 @@ export function ShapeToolbar({
           </button>
         </MorePopover>
       </div>
+      {shape && shape.shape !== 'marker' && <PageMoveButton ids={[shape.id, ...others.map(other => other.id)]} layer="overlay" className="shape-carry" />}
       {shape && (
         <button
           type="button"

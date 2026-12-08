@@ -4,13 +4,16 @@ import type { RedactionRun } from '../core/redactionRun'
 import type { Cut } from '../core/textCover'
 import { cutAreasSentence } from '../core/redactionImpact'
 import { Icon } from './Icon'
+import { PageMoveButton } from './PageMoveButton'
 import { KEEP_CLEAR } from './useLockHint'
-import { useNarrowPhone } from './device'
+import { useNarrowPhone, usePhoneLayout } from './device'
 import { MoreAbout } from './MoreAbout'
 import { HelpLink } from './HelpLink'
 import { plainProblem } from '../core/plainProblem'
 import { say, t, type Msg } from '../i18n'
-interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: boolean; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean
+interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: boolean
+  /** The chosen areas; one alone can go onto another page from here (a group from its own bar). */
+  chosen?: readonly string[]; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean
   /** The confirmation is open; opening it starts the dry run (RedactionRun). */
   confirming: boolean
   onConfirming: (open: boolean) => void
@@ -30,11 +33,11 @@ interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Re
 /** The buttons that resolve a pending redaction; a lock hint elsewhere never covers them. */
 const solves = { [KEEP_CLEAR]: '' }
 
-export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear, onApply, busy, confirming, onConfirming, run, plan = [], impact = [], cut = 0, cutKind = 'line', onCoverLines, notice }: Props) {
+export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRemove, onClear, onApply, busy, confirming, onConfirming, run, plan = [], impact = [], cut = 0, cutKind = 'line', onCoverLines, notice }: Props) {
   // Said once after „Zeile/Wort ganz abdecken“ while the dialog stays open; cleared when it opens again.
   const [covered, setCovered] = useState<{ count: number; kind: Cut } | null>(null)
   const texts = t.exporting.redaction, words = texts.cut[cutKind], emptyHint = texts.emptyHint
-  const narrow = useNarrowPhone()
+  const narrow = useNarrowPhone(), phone = usePhoneLayout()
   const dialog = useRef<HTMLDialogElement>(null), cancel = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const element = dialog.current
@@ -49,6 +52,8 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
   const failed = run.phase === 'failed' ? plainProblem(run.message, texts.nothingRedacted) : null
   // Phones show an icon or a short word; the full words stay the buttons' names. Below 384 px the bin stands beside the sentence,
   // so fill, „Verwerfen“ and „Anwenden …“ share the second row (T28.5); it comes first in the order too, as it is seen.
+  // Phones keep the bar's two rows: one area goes onto another page from the group bar of „Auswählen“.
+  const carry = chosen.length === 1 && !busy && !phone && <PageMoveButton ids={chosen} layer="redaction" className="redaction-carry" />
   const remove = <button className="redaction-remove" disabled={busy || !selected} onClick={onRemove}><Icon name="trash" size={18} className="redaction-short" /><span className="redaction-long">{texts.remove}</span></button>
   const described = ['redaction-core', ready && plan.length && 'redaction-plan', ready && impact.length && 'redaction-impact', run.phase === 'failed' && 'redaction-failed', cut && 'redaction-cut'].filter(Boolean).join(' ')
   return <section className="redaction-bar" aria-label={texts.label}>
@@ -59,8 +64,10 @@ export function RedactionBar({ marks, fill, onFill, selected, onRemove, onClear,
         ? <p title={`${title} ${hint}`}><strong>{title}</strong><small role="status" className={warns ? 'redaction-bar-cut' : undefined}>{warns && <Icon name="warning" size={14} />}{hint}</small></p>
         : <p title={`${texts.title}. ${emptyHint}`}><strong>{texts.title}</strong><small>{emptyHint}</small></p>}
     </div>
+    {narrow && carry}
     {narrow && remove}
     <label><span className="redaction-fill-label">{texts.fill}</span> <select value={fill} disabled={busy} onChange={e => onFill(e.target.value as Redaction['fill'])}><option value="black">{texts.black}</option><option value="white">{texts.white}</option></select></label>
+    {!narrow && carry}
     {!narrow && remove}
     <button {...solves} disabled={busy || !marks.length} onClick={onClear}><span className="redaction-short" aria-hidden="true">{texts.discardShort}</span><span className="redaction-long">{texts.discard}</span></button>
     <button {...solves} className="redaction-primary" disabled={busy || !marks.length} onClick={() => { setCovered(null); onConfirming(true) }}><span className="redaction-short" aria-hidden="true">{texts.applyShort}</span><span className="redaction-long">{texts.apply}</span></button>

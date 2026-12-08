@@ -131,6 +131,7 @@ try {
     'shapes-smoke',
     'shapes-repeat-smoke',
     'multi-select-smoke',
+    'page-carry-smoke',
     ...Object.keys(textboxSuites),
     'manual-save-smoke',
     'status-language-smoke',

@@ -283,8 +283,11 @@ async function narrowBars() {
     await page.keyboard.press('Enter')
     await list.waitFor()
     assert.equal(await focusedName(), 'Kursiv', 'opened from the keyboard, the list takes the focus')
+    // T31.2: „Auf Seite verschieben“ is the list's last entry.
     await page.keyboard.press('ArrowUp')
-    assert.equal(await focusedName(), 'Drehung zurücksetzen', 'arrows walk the list round to „Drehung zurücksetzen“')
+    assert.equal(await focusedName(), 'Auf Seite verschieben', 'arrows walk the list round to its end, „Auf Seite verschieben“')
+    await page.keyboard.press('ArrowUp')
+    assert.equal(await focusedName(), 'Drehung zurücksetzen', 'and on up to „Drehung zurücksetzen“')
     await page.keyboard.press('Enter')
     await bar.getByRole('button', { name: 'Drehung zurücksetzen' }).waitFor({ state: 'detached' })
     await page.keyboard.press('Escape')

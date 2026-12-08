@@ -20,9 +20,9 @@ Stand 2026-12-08. Wunsch des Nutzers, umgesetzt nach T30 auf demselben Zweig (PR
 **Warum:** Eine Unterschrift oder ein Stempel landet oft auf der falschen Seite. Bisher musste man sie löschen und neu setzen.
 
 **Was:**
-- Gilt für Unterschriften, Zeichnungen, Stempel, Formen, Bilder, Textfelder, Kommentare und vorgemerkte Schwärzungen. Textmarker bleiben an ihrem Text. Eine ausgewählte Gruppe wandert als Ganzes.
+- Gilt für Unterschriften, Zeichnungen, Stempel, Formen, Bilder, Textfelder, Kommentare und vorgemerkte Schwärzungen. Textmarker bleiben an ihrem Text, Seitenzahlen (T22) an ihrer Seite. Eine ausgewählte Gruppe wandert als Ganzes.
 - Ziehen über den Seitenrand auf die andere Seite. Am Fensterrand scrollt die Ansicht mit.
-- Dazu „Auf Seite … verschieben“ in der Leiste des Objekts, für Tastatur, Handy und weit entfernte Seiten.
+- Dazu „Auf Seite … verschieben“ in der Leiste des Objekts, für Tastatur, Handy und weit entfernte Seiten. Eine Unterschrift bekommt dafür eine kleine Leiste. Alt+Bild↓ und Alt+Bild↑ verschieben die Auswahl auf die nächste oder vorige Seite.
 - Jede Verschiebung ist genau ein Befehl auf dem Stapel (ADR-002) und hat einen Namen fürs Rückgängigmachen.
 - Das Objekt behält seine Größe und landet, wo es losgelassen wird. Ragt es über den Rand, wird es ganz auf die Seite geschoben. Ist es größer als die Zielseite, wird es passend verkleinert.
 - Nach dem Ablegen ist das Objekt auf der Zielseite ausgewählt und hat den Fokus (Regel aus T29.3).

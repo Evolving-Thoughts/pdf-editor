@@ -11,6 +11,7 @@ export const objectsCore = {
   'objects.undo.arrangeGroup': 'Gruppe ausrichten',
   'objects.undo.removeGroup': 'Gruppe löschen',
   'objects.undo.duplicateGroup': 'Gruppe duplizieren',
+  'objects.undo.carry': (page: number) => `Auf Seite ${page} verschieben`,
   'objects.undo.restyleGroup': 'Gruppe formatieren',
 
   'objects.comment': (number: number) => `Kommentar #${number}`,

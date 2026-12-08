@@ -115,6 +115,9 @@ export const app = {
     shift: 'Umschalt',
     delete: 'Entf',
     arrows: 'Pfeiltasten',
+    alt: 'Alt',
+    pageDown: 'Bild↓',
+    pageUp: 'Bild↑',
   },
 
   shortcuts: {
@@ -134,6 +137,8 @@ export const app = {
     place: 'Mit aktivem Werkzeug: Textfeld, Kommentar, Form, Schwärzungsbereich oder eine bereite Unterschrift in die Mitte der sichtbaren Seite setzen',
     nudge: 'Ausgewähltes Objekt um 1 Punkt verschieben',
     nudgeFar: 'Ausgewähltes Objekt um 10 Punkte verschieben',
+    nextPage: 'Ausgewähltes auf die nächste Seite verschieben',
+    previousPage: 'Ausgewähltes auf die vorige Seite verschieben',
     remove: 'Ausgewähltes Objekt löschen',
     deselect: 'Auswahl aufheben und zurück zum Auswählen',
     sourceTitle: 'Text ändern',

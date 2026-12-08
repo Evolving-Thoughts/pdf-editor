@@ -13,6 +13,8 @@ import type { PinPreview } from './pinPreview'
 import { LONG_PRESS_MS } from './tooltip'
 import { OBJECT_ATTRIBUTES, PAGE_OBJECT } from './focusPlace'
 import { screenRectOf, type ScreenRect } from '../core/rects'
+import { carryBox } from '../core/pageCarry'
+import { CarryDrag, measuredBoxes, usePageCarry } from './carryDrag'
 import { t } from '../i18n'
 
 /** Everything on a page that can be selected carries its id in one of these. */
@@ -91,12 +93,14 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
   // The long press ends after the render it started in: it reads the selection of its moment.
   const latest = useRef(selection)
   const pending = usePendingRedactions()
+  const pageCarry = usePageCarry()
+  const [carryDrag] = useState(() => new CarryDrag())
   useEffect(() => { latest.current = selection })
   const hold = useRef<Hold | null>(null)
   /** A Shift-click added or took away its object: the click that follows is not the object's own (a pin would open alone). */
   const shiftClicked = useRef(false)
   const letGo = () => { if (hold.current) window.clearTimeout(hold.current.timer); hold.current = null }
-  useEffect(() => letGo, [])
+  useEffect(() => () => { letGo(); carryDrag.cancel() }, [carryDrag])
   const startHold = (event: PointerEvent<HTMLDivElement>, id: string) => {
     letGo()
     const timer = window.setTimeout(() => {
@@ -131,6 +135,7 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
   const end = (event: PointerEvent<HTMLDivElement>) => {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
     shift({ dx: 0, dy: 0 })
+    carryDrag.cancel()
     press.current = { kind: 'idle' }
     setBand(null)
   }
@@ -166,6 +171,11 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
       kind: 'group', pointerId: event.pointerId, x: event.clientX, y: event.clientY, member: id, ids, chose: stroke && !picking && !grouped,
       layer: lookup(id)!.layer, version: store.getVersion(), zoom, moved: false, step: { dx: 0, dy: 0 }, pick: picking,
     }
+    if (pageCarry && ids.length && !picking) {
+      const layer = lookup(id)!.layer
+      const measured = measuredBoxes(store, ids, zoom)
+      carryDrag.begin(event.currentTarget, carryBox(store.state, ids, layer, measured), zoom, event.clientX, event.clientY, measured)
+    }
   }
 
   const onPointerMoveCapture = (event: PointerEvent<HTMLDivElement>) => {
@@ -181,11 +191,12 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
       return
     }
     if (!current.moved && Math.hypot(event.clientX - current.x, event.clientY - current.y) < DRAG_START_PX) return
-    const wanted = { dx: (event.clientX - current.x) / zoom, dy: (current.y - event.clientY) / zoom }
+    const wanted = { dx: (event.clientX - current.x) / zoom, dy: (current.y - event.clientY - carryDrag.scrolled()) / zoom }
     const step = current.layer === 'redaction' ? redactionGroupStep(store.state, current.ids, wanted, pageSize)
       : groupStep(store.state.overlays, current.ids, wanted, pageSize)
     press.current = { ...current, moved: true, step }
     shift(step)
+    carryDrag.move(event.clientX, event.clientY)
   }
 
   const onPointerUpCapture = (event: PointerEvent<HTMLDivElement>) => {
@@ -195,6 +206,7 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     event.stopPropagation()
     const element = event.currentTarget
     const valid = current.version === store.getVersion()
+    const drop = current.kind === 'group' && current.moved ? carryDrag.end(event.clientX, event.clientY) : null
     end(event)
     if (!valid || !pageSize) return
     if (current.kind === 'group') {
@@ -207,6 +219,7 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
         return
       }
       if (!current.ids.length) return
+      if (drop && pageCarry?.carry(current.ids, current.layer, drop.pageIndex, { at: drop.at, measured: drop.measured })) return
       if (current.layer === 'redaction') { pending.moveGroup(current.ids, current.step, pageSize); return }
       const command = moveGroup(store.state.overlays, current.ids, current.step, pageSize)
       if (command) store.dispatch(command)

@@ -120,6 +120,7 @@ export const objects = {
     typeFirst: 'Erst deinen Namen tippen.',
     preparing: 'Wird vorbereitet …',
     set: 'Setzen',
+    delete: 'Unterschrift löschen',
   },
   textbox: {
     fontSize: (points: number) => `Schriftgröße ${points} pt`,
@@ -194,5 +195,11 @@ export const objects = {
     duplicate: 'Auswahl duplizieren',
     duplicateShort: 'Duplizieren',
     arrange: 'Ausrichten und verteilen',
+  },
+  carry: {
+    button: 'Auf Seite verschieben',
+    page: 'Seite',
+    of: (count: number) => `von ${count} Seiten`,
+    go: 'Verschieben',
   },
 }

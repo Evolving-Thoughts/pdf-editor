@@ -78,6 +78,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     { keys: ['Enter'], label: words().place },
     { keys: [t.app.keys.arrows], label: words().nudge },
     { keys: [t.app.keys.shift, t.app.keys.arrows], label: words().nudgeFar },
+    { keys: [t.app.keys.alt, t.app.keys.pageDown], label: words().nextPage },
+    { keys: [t.app.keys.alt, t.app.keys.pageUp], label: words().previousPage },
     { keys: [t.app.keys.delete], label: words().remove },
     { keys: ['Esc'], label: words().deselect },
   ]),

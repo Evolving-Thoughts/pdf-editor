@@ -30,7 +30,8 @@ export function RedactionView({ mark, zoom, pageSize, selected, grouped = false,
   const pending = usePendingRedactions()
   const commit = (next: Redaction) => pending.reshape(next)
   const next = ({ data, dx, dy }: GestureStep<{ corner?: Corner; before: Redaction }>) => data.corner ? resizeRedaction(data.before, data.corner, dx, dy, pageSize) : moveRedaction(data.before, dx, dy, pageSize)
-  const gesture = useOverlayGesture(() => ({ zoom, version: store.getVersion(), tool, active }), next, commit)
+  const gesture = useOverlayGesture(() => ({ zoom, version: store.getVersion(), tool, active }), next, commit,
+    data => data.corner ? null : { ids: [mark.id], layer: 'redaction' })
   const shown = gesture.shown ?? mark
   const moving = !!gesture.shown
   useEffect(() => {

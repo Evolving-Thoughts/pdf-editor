@@ -112,6 +112,9 @@ export const app: typeof De = {
     shift: 'Shift',
     delete: 'Del',
     arrows: 'Arrow keys',
+    alt: 'Alt',
+    pageDown: 'PgDn',
+    pageUp: 'PgUp',
   },
 
   shortcuts: {
@@ -131,6 +134,8 @@ export const app: typeof De = {
     place: 'With a tool active: place a text box, comment, shape, redaction area or a ready signature in the middle of the visible page',
     nudge: 'Move the selected object by 1 point',
     nudgeFar: 'Move the selected object by 10 points',
+    nextPage: 'Move the selection to the next page',
+    previousPage: 'Move the selection to the previous page',
     remove: 'Delete the selected object',
     deselect: 'Clear the selection and go back to selecting',
     sourceTitle: 'Edit text',

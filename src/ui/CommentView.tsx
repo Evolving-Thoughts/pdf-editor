@@ -15,6 +15,7 @@ import { Icon } from './Icon'
 import type { Tool } from './tools'
 import { isLinked, linkTo, unlink, type NoteLink } from './noteLink'
 import { useOverlayGesture } from './useOverlayGesture'
+import { PageMoveButton } from './PageMoveButton'
 import { besideSeenPin } from './pinTap'
 import { besideText } from '../core/pageMargin'
 import type { GlyphBox } from '../core/textCover'
@@ -79,6 +80,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
       const placed = clearOfPins(next, pins.filter(other => other.id !== comment.id), pageSize, seen)
       if (placed.x !== comment.x || placed.y !== comment.y) store.dispatch(updateOverlay(comment.id, { x: comment.x, y: comment.y }, placed))
     },
+    () => ({ ids: [comment.id], layer: 'overlay' }),
   )
   const position = drag.shown ?? shownAt
   const dragDx = drag.shown ? drag.shown.x - shownAt.x : 0, dragDy = drag.shown ? drag.shown.y - shownAt.y : 0
@@ -299,6 +301,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
             <Icon name="plus" size={16} className="tool-icon" />{t.objects.comment.beside}
           </button>
           <div className="comment-actions">
+            <PageMoveButton ids={[comment.id]} layer="overlay" />
             <button
               type="button"
               className="comment-delete"

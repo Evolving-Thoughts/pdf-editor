@@ -8,6 +8,7 @@ import type { ImageOverlay } from '../core/model'
 import { arrowStep, arrowTurn, pointerAngle, type GestureStep } from '../core/overlayGesture'
 import type { Tool } from './tools'
 import { useOverlayGesture } from './useOverlayGesture'
+import { PageMoveButton } from './PageMoveButton'
 import { pageRectToScreen } from '../core/viewport'
 import { boxStyle, pageRectOf } from '../core/rects'
 import { t } from '../i18n'
@@ -43,7 +44,8 @@ export function ImageView({ image, zoom, pageSize, selected, grouped = false, to
     if (data.rotating) return rotateImage(data.before, (data.before.rotation ?? 0) + pointerAngle(data.center, sample) - data.startAngle, pageSize, sample.shiftKey)
     return data.corner ? resizeImage(data.before, data.corner, dx, dy, pageSize) : moveImage(data.before, dx, dy, pageSize)
   }
-  const gesture = useOverlayGesture<Gesture, ImageChanges>(() => ({ zoom, version: store.getVersion(), tool, active }), nextGeometry, next => commit(next))
+  const gesture = useOverlayGesture<Gesture, ImageChanges>(() => ({ zoom, version: store.getVersion(), tool, active }), nextGeometry, next => commit(next),
+    data => data.corner || data.rotating ? null : { ids: [image.id], layer: 'overlay' })
   const geometry = gesture.shown ?? imageGeometry(image)
   const onImagePointerDown = (event: React.PointerEvent<HTMLElement>) => {
     const corner = event.currentTarget.dataset.corner as Corner | undefined
@@ -156,6 +158,7 @@ function ImageOptions({ image, geometry, anchor, pageSize, onChange, onDelete }:
         onClick={() => onChange(rotateImage(imageGeometry(image), (image.rotation ?? 0) + 90, pageSize))}>
         <RotationIcon clockwise />
       </button>
+      <PageMoveButton ids={[image.id]} layer="overlay" />
       <button type="button" aria-label={t.objects.image.delete} data-tip={t.objects.image.deleteTip} onClick={onDelete}>
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
           <path d="M 4 6 h 16 M 9 6 V 3 h 6 v 3 M 6 6 l 1 15 h 10 l 1 -15 M 10 10 v 7 M 14 10 v 7" />

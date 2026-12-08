@@ -118,6 +118,7 @@ export const objects: typeof De = {
     typeFirst: 'Type your name first.',
     preparing: 'Preparing …',
     set: 'Place',
+    delete: 'Delete signature',
   },
   textbox: {
     fontSize: points => `Font size ${points} pt`,
@@ -192,5 +193,11 @@ export const objects: typeof De = {
     duplicate: 'Duplicate selection',
     duplicateShort: 'Duplicate',
     arrange: 'Align and distribute',
+  },
+  carry: {
+    button: 'Move to page',
+    page: 'Page',
+    of: (count: number) => `of ${count} pages`,
+    go: 'Move',
   },
 }

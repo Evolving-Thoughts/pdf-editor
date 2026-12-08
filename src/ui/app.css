@@ -3025,3 +3025,22 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .help-language { margin-left: auto; }
 .help-language + .help-close { margin-left: 0; }
 @media (pointer: coarse) { .language-switch button { min-width: 44px; min-height: 44px; } }
+
+/* T31.2: an object dragged over another page. The target page is outlined, a dashed box shows where the object lands. */
+.pages .page.carry-target { outline: 2px solid var(--acc); outline-offset: 3px; }
+.carry-ghost {
+  position: fixed; z-index: 60; pointer-events: none; box-sizing: border-box;
+  border: 2px dashed var(--acc); border-radius: 3px; background: color-mix(in srgb, var(--acc) 10%, transparent);
+}
+/* „Auf Seite verschieben“: page number and one button, in any object's bar. */
+.page-move-popover { min-width: 200px; }
+.page-move-popover form { display: flex; flex-direction: column; gap: 4px; }
+.page-move-popover input { width: 6em; min-height: 36px; font: inherit; }
+.group-popover.page-move-popover .page-move-go {
+  min-height: 40px; margin: 2px 4px 4px; border: 0; border-radius: var(--radius-sm);
+  background: var(--acc-btn); color: var(--on-acc, #fff); font-size: var(--text-sm);
+}
+.group-popover.page-move-popover .page-move-go:hover:not(:disabled) { background: var(--acc-btn-hover); }
+.group-popover.page-move-popover .page-move-go:disabled { opacity: .5; }
+.text-more-list .page-move { display: flex; width: 100%; }
+.group-popover.page-move-popover .page-move-go { justify-content: center; }

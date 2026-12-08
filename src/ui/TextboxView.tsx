@@ -17,6 +17,7 @@ import { useNarrowPhone } from './device'
 import { Icon } from './Icon'
 import { RotationIcon } from './ImageView'
 import { useOverlayGesture } from './useOverlayGesture'
+import { PageMoveButton } from './PageMoveButton'
 import { TEXT_LINE_HEIGHT as LINE_HEIGHT } from '../core/textLayout'
 import { FONT_CSS, FONT_OPTIONS } from './fontStacks'
 import type { Tool } from './tools'
@@ -278,6 +279,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
       const rotation = next.rotation === (box.rotation ?? 0) ? box.rotation : next.rotation
       store.dispatch(updateOverlay(box.id, { x: box.x, y: box.y, rotation: box.rotation }, { x: next.x, y: next.y, rotation }))
     },
+    data => data.rotating ? null : { ids: [box.id], layer: 'overlay' },
   )
   const position = drag.shown ?? placement
   /** The baseline origin on screen: the textbox turns around this point. */
@@ -525,12 +527,14 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
             }}
           />
           {!narrow && turnBack}
-          {narrow && (!isSymbol || turnBack) && (
+          {narrow && (
             <TextMore>
               {!isSymbol && <>{italic}{underline}</>}
               {turnBack}
+              <PageMoveButton ids={[box.id]} layer="overlay" className="text-more-carry" labelled />
             </TextMore>
           )}
+          {!narrow && <PageMoveButton ids={[box.id]} layer="overlay" />}
           <button
             type="button"
             aria-label={t.objects.textbox.delete}
