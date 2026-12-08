@@ -201,6 +201,12 @@ try {
   // Two strokes 2 % of the page apart are one drawing, as on the foil.
   await drawLines(page, [[0.2, 0.8, 0.12], [0.2, 0.82, 0.12]])
   assert.equal(await strokes(page).count(), 2)
+  // T28.3: a free line is a drawing, never a signature – in the list, the filter and its remove button.
+  const drawingRow = panel.locator('.foil-item[data-kind="ink"]')
+  assert.equal(await drawingRow.locator('.foil-title').innerText(), 'Zeichnung')
+  assert.equal(await drawingRow.getByRole('button', { name: 'Diese Zeichnung löschen', exact: true }).count(), 1)
+  const kinds = await panel.getByRole('group', { name: 'Nach Art filtern' }).getByRole('button').evaluateAll(buttons => buttons.map(button => button.textContent.replace(/\s+/g, ' ').trim()))
+  assert.ok(kinds.includes('Zeichnung 1') && !kinds.some(kind => kind.startsWith('Unterschrift')), `the filter has „Zeichnung“, no „Unterschrift“ (${kinds.join(', ')})`)
   const inkStart = await strokePaths(page)
   let at = await onStroke(strokeHits(page).nth(0))
   await page.mouse.click(at.x, at.y)

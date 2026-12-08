@@ -32,6 +32,7 @@ Alles landet auf `claude/t21-redesign-620588`, also in PR #27. Grenzen und Prüf
 - Im Panel, im Filter und im Schwärzen-Dialog heißt eine freie Linie „Zeichnung“, eine Unterschrift „Unterschrift“ (`src/core/foil.ts:145`, `src/core/redactionImpact.ts:78`).
 - Der Filter hat eine eigene Gruppe „Zeichnungen“, wenn es welche gibt.
 - Unit-Tests zuerst.
+- Umgesetzt (T28.3): Freie Stiftlinien heißen auf der Folie, in der Export-Zusammenfassung und im Schwärzen-Dialog „Zeichnung“ (`foil.ts`, `redactionImpact.ts`); eigene Filter-Kategorie `drawing` mit Chip „Zeichnung“ (nur wenn es welche gibt), „Unterschrift“ zählt nur noch Unterschriften aus dem Dialog. Der Entfernen-Knopf im Panel heißt „Diese Zeichnung löschen“, weil „Zeichnung löschen“ schon der Knopf der Stiftleiste für alle Zeichnungen ist. DESIGN.md (Panel, Filter) nachgezogen; `multi-select-smoke` prüft Titel, Chip und Knopf.
 
 ### T28.4 [P2] Sperren genau und erklärt (`/impeccable clarify`)
 - Entscheidung 3 umsetzen. Eine Unterschrift auf einem Absatz sperrt genau diesen.

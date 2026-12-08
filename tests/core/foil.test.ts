@@ -86,7 +86,7 @@ test('an item without text never shows empty quotes', () => {
 const ink = (id: string, pageId: string, points: [number, number][]): Stroke =>
   ({ id, pageId, points: points.map(([x, y]) => ({ x, y })), color: '#1f3c8a', width: 2 })
 
-test('strokes written close together count as one signature or drawing, with the area they cover', () => {
+test('strokes written close together count as one drawing, with the area they cover; a free line is no signature (T28.3)', () => {
   const state: EditorState = {
     pages: [sheet('p0')],
     overlays: [
@@ -96,8 +96,8 @@ test('strokes written close together count as one signature or drawing, with the
   }
   const items = foilItems(state)
   expect(items.map(item => [item.kind, item.title, item.target])).toEqual([
-    ['ink', 'Unterschrift oder Zeichnung', { type: 'overlay', ids: ['far'] }],
-    ['ink', 'Unterschrift oder Zeichnung', { type: 'overlay', ids: ['a', 'b', 'c'] }],
+    ['ink', 'Zeichnung', { type: 'overlay', ids: ['far'] }],
+    ['ink', 'Zeichnung', { type: 'overlay', ids: ['a', 'b', 'c'] }],
   ])
   expect(items[1].bounds).toEqual({ x: 99, y: 94, width: 102, height: 32 })
 })
@@ -147,9 +147,9 @@ const items = (...kinds: FoilKind[]) => kinds.map((kind, index) =>
   ({ key: String(index), kind, pageIndex: 0, at: { x: 0, y: 0 }, title: '', detail: '', target: { type: 'page', id: 'p' } }) as FoilItem)
 
 test('the export summary counts each kind once, in words that fit the number', () => {
-  expect(foilSummary(items('comment', 'retext', 'ink', 'field'))).toBe('1 Feld ausgefüllt · 1 Unterschrift/Zeichnung · 1 Kommentar · 1 Originaltext geändert')
+  expect(foilSummary(items('comment', 'retext', 'ink', 'field'))).toBe('1 Feld ausgefüllt · 1 Zeichnung · 1 Kommentar · 1 Originaltext geändert')
   expect(foilSummary(items('field', 'field', 'textbox', 'textbox', 'textbox', 'ink', 'ink', 'stamp', 'stamp', 'image', 'image', 'symbol', 'symbol')))
-    .toBe('2 Felder ausgefüllt · 3 Textfelder · 2 Unterschriften/Zeichnungen · 2 Symbole · 2 Bilder · 2 Stempel')
+    .toBe('2 Felder ausgefüllt · 3 Textfelder · 2 Zeichnungen · 2 Symbole · 2 Bilder · 2 Stempel')
   expect(foilSummary(items('shape', 'marker', 'marker', 'label', 'redaction', 'redaction', 'retext', 'retext')))
     .toBe('2 Originaltexte geändert · 1 Form · 2 Markierungen · 1 Seitenbeschriftung · 2 Schwärzungen vorgemerkt')
   expect(foilSummary([])).toBe('')
@@ -196,16 +196,18 @@ test('an edit off the page (dragged past the edge) is marked at the edge', () =>
   expect(editHeights([{ pageIndex: 0, at: { x: 0, y: 900 } }, { pageIndex: 0, at: { x: 0, y: -20 } }], [842]).get(0)).toEqual([0, 1])
 })
 
-test('the panel filters by kind of edit: text, signature, shape, redaction, comment (T26.14)', () => {
+test('the panel filters by kind of edit: text, signature, drawing, shape, redaction, comment (T26.14, T28.3)', () => {
   const list = items('textbox', 'field', 'retext', 'draft', 'ink', 'signature', 'shape', 'image', 'stamp', 'marker', 'redaction', 'comment', 'symbol', 'label')
   expect(foilFilters(list)).toEqual([
     { category: 'text', label: 'Text', count: 6 },
-    { category: 'signature', label: 'Unterschrift', count: 2 },
+    { category: 'signature', label: 'Unterschrift', count: 1 },
+    { category: 'drawing', label: 'Zeichnung', count: 1 },
     { category: 'shape', label: 'Form', count: 4 },
     { category: 'redaction', label: 'Schwärzung', count: 1 },
     { category: 'comment', label: 'Kommentar', count: 1 },
   ])
-  expect(filterFoil(list, 'signature').map(item => item.kind)).toEqual(['ink', 'signature'])
+  expect(filterFoil(list, 'signature').map(item => item.kind)).toEqual(['signature'])
+  expect(filterFoil(list, 'drawing').map(item => item.kind)).toEqual(['ink'])
   expect(filterFoil(list, 'all')).toBe(list)
 })
 
@@ -224,4 +226,11 @@ test('a filter whose last entry went shows everything again', () => {
   expect(shownFilter('comment', foilFilters(items('textbox', 'comment')))).toBe('comment')
   expect(shownFilter('comment', foilFilters(items('textbox', 'redaction')))).toBe('all')
   expect(shownFilter('text', foilFilters(items('textbox')))).toBe('all')
+})
+
+test('a free line and a signature never share a filter: drawings get their own only when there are some (T28.3)', () => {
+  expect(foilFilters(items('ink', 'textbox')).map(option => option.label)).toEqual(['Text', 'Zeichnung'])
+  expect(foilFilters(items('signature', 'textbox')).map(option => option.label)).toEqual(['Text', 'Unterschrift'])
+  expect(foilFilters(items('ink', 'signature')).map(option => [option.label, option.count])).toEqual([['Unterschrift', 1], ['Zeichnung', 1]])
+  expect(foilSummary(items('ink', 'signature'))).toBe('1 Unterschrift · 1 Zeichnung')
 })

@@ -75,7 +75,7 @@ export function redactionImpact(state: EditorState, burned?: ReadonlySet<string>
 const BURNED: [FoilKind, string, string][] = [
   ['textbox', 'Textfeld', 'Textfelder'],
   ['signature', 'Unterschrift', 'Unterschriften'],
-  ['ink', 'Unterschrift oder Zeichnung', 'Unterschriften oder Zeichnungen'],
+  ['ink', 'Zeichnung', 'Zeichnungen'],
   ['symbol', 'Symbol', 'Symbole'],
   ['shape', 'Form', 'Formen'],
   ['marker', 'Markierung', 'Markierungen'],

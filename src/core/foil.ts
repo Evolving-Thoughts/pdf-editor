@@ -49,7 +49,7 @@ const onPage = (index: number) => `Seite ${index + 1}`
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rechteck', ellipse: 'Ellipse', line: 'Linie', arrow: 'Pfeil', marker: 'Markierung', signature: 'Unterschrift' }
 /** What a shape is called, on the foil and for screen readers. */
 export const shapeName = (kind: ShapeKind) => SHAPE_NAMES[kind]
-/** Strokes closer than this (page points) belong to one signature or drawing. */
+/** Strokes closer than this (page points) belong to one drawing. */
 const INK_GAP = 24
 
 /** A stroke's outline in page points, with half its width around the line. */
@@ -64,7 +64,7 @@ const union = (a: Box, b: Box): Box => {
   return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y }
 }
 
-/** Groups one page's strokes into signatures or drawings: strokes written close together. */
+/** Groups one page's strokes into drawings: strokes written close together. A signature comes from the pad, never from the pen (T28.3). */
 export function inkGroups(strokes: Stroke[]): { ids: string[]; bounds: Box }[] {
   const groups = strokes.filter(stroke => stroke.points.length).map(stroke => ({ ids: [stroke.id], bounds: strokeBox(stroke) }))
   for (let merged = true; merged;) {
@@ -142,7 +142,7 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
   for (const [pageIndex, page] of strokes)
     for (const group of inkGroups(page))
       items.push({ key: group.ids[0], kind: 'ink', pageIndex, at: { x: group.bounds.x, y: group.bounds.y + group.bounds.height }, bounds: group.bounds,
-        target: { type: 'overlay', ids: group.ids }, title: 'Unterschrift oder Zeichnung', detail: onPage(pageIndex) })
+        target: { type: 'overlay', ids: group.ids }, title: 'Zeichnung', detail: onPage(pageIndex) })
   for (const [group, { ids, pages, at, pageIndex }] of labels)
     items.push({ key: group, kind: 'label', pageIndex, at, target: { type: 'overlay', ids }, title: 'Seitenzahlen, Kopf- und Fußzeile',
       detail: pages.size > 1 ? `Auf ${pages.size} Seiten` : onPage(pageIndex) })
@@ -173,7 +173,7 @@ const SUMMARY: [FoilKind, string, string][] = [
   ['field', 'Feld ausgefüllt', 'Felder ausgefüllt'],
   ['textbox', 'Textfeld', 'Textfelder'],
   ['signature', 'Unterschrift', 'Unterschriften'],
-  ['ink', 'Unterschrift/Zeichnung', 'Unterschriften/Zeichnungen'],
+  ['ink', 'Zeichnung', 'Zeichnungen'],
   ['comment', 'Kommentar', 'Kommentare'],
   ['retext', 'Originaltext geändert', 'Originaltexte geändert'],
   ['symbol', 'Symbol', 'Symbole'],
@@ -215,17 +215,17 @@ export function editHeights(items: readonly Pick<FoilItem, 'pageIndex' | 'at'>[]
 }
 
 /** What the panel can be narrowed to (T26.14): the kinds of edit people look for, not the fourteen kinds of the foil. */
-export type FoilCategory = 'text' | 'signature' | 'shape' | 'redaction' | 'comment'
+export type FoilCategory = 'text' | 'signature' | 'drawing' | 'shape' | 'redaction' | 'comment'
 /** The panel's filter: everything, or one category. */
 export type FoilFilter = 'all' | FoilCategory
 
 const CATEGORY: Record<FoilKind, FoilCategory> = {
   textbox: 'text', symbol: 'text', label: 'text', field: 'text', retext: 'text', draft: 'text',
-  ink: 'signature', signature: 'signature',
+  signature: 'signature', ink: 'drawing',
   shape: 'shape', marker: 'shape', image: 'shape', stamp: 'shape',
   redaction: 'redaction', comment: 'comment',
 }
-const CATEGORY_LABELS: [FoilCategory, string][] = [['text', 'Text'], ['signature', 'Unterschrift'], ['shape', 'Form'], ['redaction', 'Schwärzung'], ['comment', 'Kommentar']]
+const CATEGORY_LABELS: [FoilCategory, string][] = [['text', 'Text'], ['signature', 'Unterschrift'], ['drawing', 'Zeichnung'], ['shape', 'Form'], ['redaction', 'Schwärzung'], ['comment', 'Kommentar']]
 
 export interface FoilFilterOption { category: FoilCategory; label: string; count: number }
 

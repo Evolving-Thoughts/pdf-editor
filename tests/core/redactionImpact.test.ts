@@ -106,6 +106,13 @@ test('three kinds read as a list', () => {
   expect(redactionImpactLines(redactionImpact(state, new Set(['t1', 's1', 'i'])))[0]).toBe('1 Textfeld, 1 Unterschrift und 1 Bild reichen in die Bereiche und werden fest in die Seite übernommen.')
 })
 
+test('a free line reaching into an area is named a drawing, a signature a signature (T28.3)', () => {
+  const line = { id: 'k1', pageId: 'p0', points: [{ x: 120, y: 420 }, { x: 180, y: 450 }], color: '#1f3c8a', width: 2 }
+  const state: EditorState = { pages: [sheet('p0')], redactions: [area()], overlays: [signature({ y: 300 }), line] }
+  expect(redactionImpactLines(redactionImpact(state, new Set(['k1'])))[0]).toBe('1 Zeichnung reicht in einen Bereich und wird fest in die Seite übernommen.')
+  expect(redactionImpactLines(redactionImpact(state, new Set(['k1', 's1'])))[0]).toBe('1 Unterschrift und 1 Zeichnung reichen in die Bereiche und werden fest in die Seite übernommen.')
+})
+
 test('the dry run result reads as one sentence for the precise pages and one per fallback reason', () => {
   const ids = ['p0', 'p1', 'p2', 'p3', 'p4']
   const precise = (pageId: string): PagePlan => ({ kind: 'precise', pageId, removed: { glyphs: 1, images: 0, paths: 0, annotations: 0 } })

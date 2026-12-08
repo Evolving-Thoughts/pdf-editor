@@ -1215,6 +1215,8 @@ export default function App() {
   }, [selectSingle, pageElement, views])
   const removeLabel = useCallback((item: FoilItem): string | null => {
     if (item.kind === 'comment') return `Kommentar ${item.number} löschen`
+    // „Zeichnung löschen“ is the drawing bar's button for all drawings; the panel removes this one (T28.3).
+    if (item.kind === 'ink') return 'Diese Zeichnung löschen'
     if (item.target.type === 'overlay' || item.target.type === 'redaction') return `${item.title} löschen`
     return null
   }, [])
