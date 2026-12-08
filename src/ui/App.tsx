@@ -1,5 +1,5 @@
 import { SourceTextPanel } from './SourceTextPanel'
-import type { SourceControls, SourceHistory } from './SourceTextPanel'
+import { SourceTextSession } from '../core/sourceText/session'
 import { ExportDialog } from './ExportDialog'
 import { useDraftPersistence } from './useDraftPersistence'
 import { useExportFlow } from './useExportFlow'
@@ -26,7 +26,6 @@ import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
 import { inspectStructures, type TextIssue } from '../core/pdf/preflight'
 import { setMetadataCommand } from '../core/pdf/metadata'
 import { openFailure } from '../core/pdf/openFailure'
-import { historyStep } from '../core/sourceText/draftHistory'
 import { PasswordDialog, type PasswordRequest } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
 import type { SearchHit } from '../core/search'
@@ -152,15 +151,7 @@ export default function App() {
   useSyncExternalStore(views.subscribe, views.getVersion)
   const { dialog: documentDialog, searchOpen } = views
   const pageManagerOpen = views.main === 'pages', sourceTextOpen = views.main === 'sourceText', tableOpen = views.main === 'table'
-  // Unchecked inline drafts of the correction panel come before document history.
-  const [sourceHistory, setSourceHistory] = useState<SourceHistory | null>(null)
-  const [sourceDrafts, setSourceDrafts] = useState<FoilItem[]>([])
-  /** „Text ändern“ shows one page at a time; the page rail and the bar talk to it through its controls. */
-  const sourceControls = useRef<SourceControls | null>(null)
-  const onSourceControls = useCallback((controls: SourceControls | null) => { sourceControls.current = controls }, [])
   const [sourcePage, setSourcePage] = useState(0)
-  /** Leaves „Text ändern“ the way its finish button does (checks first, asks before dropping open changes). */
-  const leaveSource = useCallback(async () => (sourceControls.current ? sourceControls.current.finish() : true), [])
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
   const [signedDocument, setSignedDocument] = useState<ArrayBuffer | null>(null)
   const [searchResult, setSearchResult] = useState<{
@@ -284,10 +275,15 @@ export default function App() {
   // React re-renders on store notifications.
   const [store] = useState(() => new EditorStore())
   const storeVersion = useSyncExternalStore(store.subscribe, store.getVersion)
-  const undoStep = historyStep(!!sourceHistory?.canUndo, !!sourceHistory?.dirty, store.canUndo)
-  const redoStep = historyStep(!!sourceHistory?.canRedo, !!sourceHistory?.dirty, store.canRedo)
   const [session] = useState(() => new DocumentSession(store, loadPdf))
   useSyncExternalStore(session.subscribe, session.getVersion)
+  // „Text ändern“ (T29.5): its drafts and their checks; unchecked drafts come before the document's history.
+  const [sourceSession] = useState(() => new SourceTextSession(store, { original: () => session.original, now: () => Date.now() }))
+  useSyncExternalStore(sourceSession.subscribe, sourceSession.getVersion)
+  const sourceDrafts = sourceSession.foilItems()
+  const undoStep = sourceSession.historyTarget(false), redoStep = sourceSession.historyTarget(true)
+  /** Leaves „Text ändern“ the way its finish button does (checks first, asks before dropping open changes). */
+  const leaveSource = useCallback(() => sourceSession.finish(), [sourceSession])
   // „Folie abheben“ shows changed pages as they were before: composed from their earlier source.
   const [lift] = useState(() => new FoilLift(async pages => {
     const original = session.original
@@ -335,6 +331,7 @@ export default function App() {
   const takeSnapshot = useCallback(() => session.snapshot(), [session])
   const onViewedPage = useCallback((index: number) => { views.rememberPage(index) }, [views])
   const onSourcePage = useCallback((index: number) => { views.rememberPage(index); setSourcePage(index) }, [views])
+  const closeSource = useCallback((top?: number) => views.closeMain(top), [views])
 
   const { pdf, activeDraftId, loadingDraftId, busy, pagesStale: pageBusy, original: originalBytes } = session
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
@@ -1148,10 +1145,10 @@ export default function App() {
   }, [lift, mode, pageElement, scrollerBox, store])
   /** From the foil list to the edit; from Text ändern only once it has ended. */
   const jumpToItem = useCallback((item: FoilItem) => {
-    if (item.target.type === 'draft') { sourceControls.current?.openDraft(item.target.key); return }
+    if (item.target.type === 'draft') { sourceSession.openDraft(item.target.key); return }
     if (views.main !== 'sourceText') { showItem(item); return }
     void leaveSource().then(left => { if (left && views.main !== 'sourceText') showItem(item) })
-  }, [leaveSource, showItem, views])
+  }, [leaveSource, showItem, sourceSession, views])
   /** „Als Textfeld darüberlegen“ from Text ändern: the new textbox, selected in the document. */
   const laidOver = useCallback((id: string) => mode.backToDocument('select', id), [mode])
   /** „Kommentar #2 zeigen“ from Text ändern (which has ended): the edit selected in the document, a comment with its note open and its pin focused. */
@@ -1341,8 +1338,8 @@ export default function App() {
       undoDisabled: !undoStep,
       redoDisabled: !redoStep,
       lock: lock('history'),
-      onUndo: () => { if (undoStep === 'draft') sourceHistory?.undo(); else if (undoStep === 'document') store.undo() },
-      onRedo: () => { if (redoStep === 'draft') sourceHistory?.redo(); else if (redoStep === 'document') store.redo() },
+      onUndo: () => sourceSession.stepHistory(false),
+      onRedo: () => sourceSession.stepHistory(true),
     },
     exportLock: lock('export'),
     // Lifted, the way back („Folie wieder auflegen“) is the main action; the export holds the foil the person cannot see right now.
@@ -1497,13 +1494,13 @@ export default function App() {
       {pdf && documentView && !pageBusy && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(currentPage, pageCount - 1)}
         sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={jumpToPage} notes={railNotes} />}
       {pdf && sourceTextOpen && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(sourcePage, pageCount - 1)}
-        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={index => sourceControls.current?.showPage(index)} notes={railNotes} />}
+        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={index => sourceSession.showPageAt(index)} notes={railNotes} />}
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}
           marks={redactions} redactLock={textRedactLock} onRedact={addTextRedactions}/>}
         {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
-        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} onZoom={setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={top => views.closeMain(top)} onHistory={setSourceHistory}
-          confirm={askConfirm} onDrafts={setSourceDrafts} onControls={onSourceControls} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
+        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} onZoom={setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={closeSource}
+          session={sourceSession} confirm={askConfirm} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
         {pdf && tableOpen && documentPages && <TablePanel key={activeDraftId} pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
         {pageBusy && <p role="status" className="hint">Seitenansicht wird aktualisiert …</p>}
@@ -1603,7 +1600,7 @@ export default function App() {
         lifted={lifted} onLift={toggleLift} onJump={jumpToItem} removeLabel={removeLabel} onRemove={removeItem} redacted={redactedItems} />}
       {!helpOpen && pdf && sourceTextOpen && <FoilPanel items={[...sourceDrafts, ...foil]} open={foilOpen} onOpenChange={toggleFoil} chosenKeys={NO_KEYS}
         lifted={false} onJump={jumpToItem} removeLabel={item => (item.target.type === 'draft' ? `Änderung verwerfen: ${item.detail}` : null)}
-        onRemove={item => { if (item.target.type === 'draft') sourceControls.current?.discard(item.target.key) }} />}
+        onRemove={item => { if (item.target.type === 'draft') sourceSession.discard(item.target.key) }} />}
       </div>}
       {pdf && (
         <footer className="app-footer">

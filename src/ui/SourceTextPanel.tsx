@@ -5,8 +5,6 @@ import { replaceOverlays } from '../core/commands'
 import { placePageTop } from '../core/steadyScroll'
 import { contentMax, leadOf, scrollSteadily, setSteadyLead, setSteadyTail, settleSteadyLead, useSteadyContent } from './useSteadyContent'
 import { NO_NOTICE, noticeOnOpen, noticeText, said, type HeadNotice } from './headNotice'
-import { draftFoilItem } from '../core/foil'
-import type { FoilItem } from '../core/foil'
 import { selectedReplacement } from '../core/sourceText/directSelection'
 import type { DirectSelection } from '../core/sourceText/directSelection'
 import { cachedInspection, glyphSources, prefetchInspection, previewSource, previewSources, warmSourceWorkers } from '../core/sourceText/client'
@@ -19,10 +17,9 @@ import type { GlyphEvent, GlyphSearch } from '../core/sourceText/glyphSearch'
 import { substituteSuggestion } from '../core/sourceText/substitute'
 import { caretStops, hitOffset, inlineLayout, modelLimits } from '../core/sourceText/inlineLayout'
 import type { BlockLimits, InlineView } from '../core/sourceText/inlineLayout'
-import { compactHistory, historyStep, emptyHistory, mapDraftKeys, mapDraftState, recordEdit, recordStep, redoDraft, undoDraft, withDraft } from '../core/sourceText/draftHistory'
-import type { DraftHistory, DraftState } from '../core/sourceText/draftHistory'
-import { checkOf, identityParts, isCurrent, nextQueued, NO_CHECKS, paragraphIdentity, paragraphStep } from '../core/sourceText/paragraphFlow'
-import type { CheckEvent, Checks, Way } from '../core/sourceText/paragraphFlow'
+import { paragraphIdentity } from '../core/sourceText/paragraphFlow'
+import type { Way } from '../core/sourceText/paragraphFlow'
+import { keyOf, splitKey, type CheckWorker, type FinishQuestion, type SessionScreen, type SourceTextSession } from '../core/sourceText/session'
 import { pushPlan, pushShift } from '../core/sourceText/pushDown'
 import { closeParagraph, cssTime, holdSide, NOT_ZOOMED, openParagraph, paragraphZoomFor, refitParagraph, releaseSide, SIDE_FREE, zoomFlight, type Spot, type ZoomMotion } from '../core/paragraphZoom'
 import type { ParagraphZoom, SideScroll } from '../core/paragraphZoom'
@@ -49,26 +46,11 @@ import { pdfDocuments } from './sourcePdfCache'
 import type { PdfDocuments } from './sourcePdfCache'
 import { Icon } from './Icon'
 import { placeChips, stateColumn, type Chip, type Rect, type StateColumn } from '../core/pageMargin'
-import type { ConfirmQuestion } from './ConfirmDialog'
 import { ParagraphFlag, PreviewBar, PushPreview, RefuseCard, SubstitutePopover, WaysPopover } from './SourceWays'
 import type { WayOffer } from './SourceWays'
 import { HelpLink } from './HelpLink'
 import { textOf } from '../core/textCache'
 import { KEY_ORDER, useKeys } from './keyRouter'
-
-/** Undo/redo of unchecked drafts for the toolbar (see App). */
-export interface SourceHistory { canUndo: boolean; canRedo: boolean; dirty: boolean; undo: () => void; redo: () => void }
-/** What the editor frame around „Text ändern“ (page rail, foil, bar, keys) asks of it. */
-export interface SourceControls {
-  /** Like „Text ändern beenden“: checks what fits, asks before dropping open changes; true when it closed. */
-  finish: () => Promise<boolean>
-  /** Show this page (from the page rail). */
-  showPage: (index: number) => void
-  /** Open this draft (from the foil list). */
-  openDraft: (key: string) => void
-  /** Drop this open change (from the foil list), undoable. */
-  discard: (key: string) => void
-}
 
 type Stage = { bytes: ArrayBuffer; pageNumber: number; size: SourcePageGeometry; fragments: SearchFragment[]; width: number; height: number; canvas: HTMLCanvasElement }
 /** Rendered pages of the panel (most recent last), so returning to a page or
@@ -139,17 +121,9 @@ function PdfPreview({ docs, stages, view, bytes, pageNumber, scale, prefetch, on
   return <div className={`source-page-stage${current ? '' : ' source-page-loading'}`} style={stage ? { width: stage.width, height: stage.height } : undefined}><div ref={host} className="source-canvas-host" />{sameView && children?.(stage)}</div>
 }
 
-const clock = () => Date.now()
 const NO_PAGES: NonNullable<EditorStore['state']['pages']> = []
-const NONE: DraftState = { drafts: {}, active: null }
 const EMPTY_ANALYSIS: SourceAnalysis = { digest: '', runs: [], blocks: [], fonts: [], rects: [] }
 
-/** Drafts of all pages share one history: key = page id + paragraph identity
- * (original text and first-line origin), which survives changes of other
- * paragraphs on the same page. */
-const SEP = '\u0001'
-const keyOf = (pageId: string, ident: string) => pageId + SEP + ident
-const splitKey = (key: string) => { const i = key.indexOf(SEP); return { pageId: key.slice(0, i), ident: key.slice(i + 1) } }
 const identOf = (m: EditModel) => paragraphIdentity(m.text, m.lines[0].left, m.lines[0].baseline)
 const fitOk = (v: InlineView | null | undefined) => v?.status.kind === 'ok'
 /** A number per page source buffer: the scope of the character search. */
@@ -228,8 +202,11 @@ function touchedBy(model: EditModel, after: SourceAnalysis, moved: readonly Edit
   return [before, now, ...moved.map(m => { const box = unionBox(m.slots)!; return { ...box, bottom: box.bottom - shift } })]
 }
 
-export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose, onHistory, initialPage = 0, initialTop, onPage, confirm, onDrafts, onControls, onTextbox, onTextTool, onShowEdit, focusFirst = false }: {
-  store: EditorStore; original: ArrayBuffer; onHistory?: (history: SourceHistory | null) => void
+export function SourceTextPanel({ store, original, session, confirm, zoom, onZoom, refit, onClose, initialPage = 0, initialTop, onPage, onTextbox, onTextTool, onShowEdit, focusFirst = false }: {
+  store: EditorStore; original: ArrayBuffer
+  /** The session holds the drafts, their checks and the page shown; the panel shows and lays them out. */
+  session: SourceTextSession
+  confirm: (question: FinishQuestion) => Promise<boolean>
   /** `top`: where the page's top edge stands on screen, so the document shows it there again (T26.9). */
   onClose: (top?: number) => void
   /** The editor's zoom from the bar: the page is shown at the same size as in the document view. */
@@ -245,10 +222,6 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
   initialPage?: number; onPage?: (index: number) => void
   /** Where the document showed that page's top edge on screen: it opens there, the head does not push it down (T26.9). */
   initialTop?: number
-  confirm: (question: ConfirmQuestion) => Promise<boolean>
-  /** Open changes for the foil list. */
-  onDrafts?: (items: FoilItem[]) => void
-  onControls?: (controls: SourceControls | null) => void
   /** A textbox was laid over a paragraph: show it in the document. */
   onTextbox?: (id: string) => void
   /** This page cannot be changed: continue with the text tool on it. */
@@ -267,9 +240,9 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
   const [moreOpen, setMoreOpen] = useState(false)
   useEffect(() => () => docs.destroy(), [docs])
   useEffect(() => { warmSourceWorkers(2) }, [])
-  const [pageId, setPageId] = useState(() => (store.state.pages?.[initialPage] ?? store.state.pages?.[0])?.id ?? '')
-  const pageRef = useRef(pageId)
-  useLayoutEffect(() => { pageRef.current = pageId })
+  const sessionState = useSyncExternalStore(session.subscribe, () => session.state)
+  const [initialId] = useState(() => (store.state.pages?.[initialPage] ?? store.state.pages?.[0])?.id ?? '')
+  const pageId = sessionState.phase.kind === 'closed' ? initialId : sessionState.pageId
   const [analysis, setAnalysis] = useState<(SourceAnalysis & { pageId: string; bytes: ArrayBuffer }) | null>(null)
   const [analysisError, setAnalysisError] = useState('')
   // Fragment flow (text without a proved paragraph): side-panel textarea, checked when left.
@@ -278,26 +251,16 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
   const [fragment, setFragment] = useState<FragmentCheck>({ kind: 'editing' })
   const fragmentRun = useRef(0), fragmentRequest = useRef<AbortController | null>(null)
   // Inline flow: proved paragraphs edited directly on the page, on several pages.
-  const [draft, setDraft] = useState<DraftState>(NONE)
-  const history = useRef<DraftHistory>(emptyHistory()), draftRef = useRef(draft)
-  const [counts, setCounts] = useState({ past: 0, future: 0 })
-  useLayoutEffect(() => { draftRef.current = draft })
-  const [checks, setChecks] = useState<Checks>(NO_CHECKS)
-  const checksRef = useRef(checks)
-  const step = useCallback((event: CheckEvent) => { checksRef.current = paragraphStep(checksRef.current, event); setChecks(checksRef.current) }, [])
-  const requests = useRef(new Map<string, AbortController>())
+  const { drafts: draft, checks, passed } = sessionState
+  const closing = sessionState.phase.kind === 'closing'
   // Missing characters searched in other subsets of the same typeface (T21.8).
   const [glyphs, setGlyphs] = useState<GlyphSearch>(NO_SEARCH)
   const glyphsRef = useRef(glyphs)
   const glyphDispatch = useCallback((event: GlyphEvent) => { glyphsRef.current = glyphStep(glyphsRef.current, event); setGlyphs(glyphsRef.current) }, [])
   const [way, setWay] = useState<WayStep>({ kind: 'closed' })
-  /** The last paragraph taken into the PDF: „Geprüft · passt“ beside it. */
-  const [passed, setPassed] = useState<{ pageId: string; ident: string } | null>(null)
   const [notice, setNotice] = useState<HeadNotice>(NO_NOTICE)
   /** Last live fit of paragraphs on pages not shown, for the list. */
   const [fits, setFits] = useState<Readonly<Record<string, string>>>({})
-  const [closing, setClosing] = useState(false)
-  const settled = useRef<(() => void)[]>([])
   const textarea = useRef<HTMLTextAreaElement>(null)
   const analysisRequest = useRef<AbortController | null>(null)
   const pages = store.state.pages ?? NO_PAGES
@@ -422,9 +385,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
       : inlineLayout(live(model), activeText, pushedLimits(model, current.blocks, current.rects, previewing.moved, previewing.shift, areas))
   }, [model, previewing, current, baseView, live, activeText, limitsOf, areas])
   const fragmentDirty = !!selection && text !== selection.text
-  const dirty = allKeys.length > 0 || fragmentDirty
-  const bump = () => setCounts({ past: history.current.past.length, future: history.current.future.length })
-  const setDrafts = (next: DraftState) => { draftRef.current = next; setDraft(next) }
+  useEffect(() => { session.setFragmentOpen(fragmentDirty) }, [session, fragmentDirty])
 
   // The page analysis: the shown page's current bytes. Drafts stay when the
   // document changes; drafts of this page are found again by their identity.
@@ -437,135 +398,77 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
       if (controller.signal.aborted) return
       setAnalysis({ ...result, pageId, bytes })
       if (!result.runs.some(value => value.selection)) setAnalysisError('Auf dieser Seite gibt es keinen Text, der sich sicher ändern lässt. Gescannte Seiten sind nur ein Bild; bei anderen PDFs kann eine besondere Schrift oder ein besonderer Aufbau der Grund sein.')
-      const idents = new Set(result.blocks.map(identOf))
-      const lost = Object.keys(draftRef.current.drafts).filter(k => { const { pageId: p, ident } = splitKey(k); return p === pageId && !idents.has(ident) && !['queued', 'checking'].includes(checkOf(checksRef.current, k).kind) })
-      if (lost.length) {
-        const gone = new Set(lost)
-        history.current = compactHistory(mapDraftKeys(history.current, k => (gone.has(k) ? null : k)), draftRef.current)
-        setDrafts(mapDraftState(draftRef.current, k => (gone.has(k) ? null : k)))
-        for (const k of lost) step({ type: 'discard', key: k })
-        bump()
-        setNotice(said(lost.length === 1 ? 'Eine offene Änderung passte nach der letzten Änderung nicht mehr zum Text und wurde verworfen.' : `${lost.length} offene Änderungen passten nach der letzten Änderung nicht mehr zum Text und wurden verworfen.`))
+      const lost = session.dropLost(pageId, new Set(result.blocks.map(identOf)))
+      if (lost) {
+        setNotice(said(lost === 1 ? 'Eine offene Änderung passte nach der letzten Änderung nicht mehr zum Text und wurde verworfen.' : `${lost} offene Änderungen passten nach der letzten Änderung nicht mehr zum Text und wurden verworfen.`))
       }
       // The neighbours are the likely next pages: analyze them in the background.
       const all = store.state.pages ?? [], at = all.findIndex(value => value.id === page.id)
       for (const next of [all[at + 1], all[at - 1]]) { const b = next && !sourceTextBlocker(store.state, next.id) ? sourceOf(next.id) : undefined; if (b) prefetchInspection(b, next.sourceIndex) }
     }).catch(problem => { if (!controller.signal.aborted) { setAnalysis({ ...EMPTY_ANALYSIS, pageId, bytes }); setAnalysisError(problem instanceof Error ? problem.message : 'Textanalyse fehlgeschlagen.') } })
     return () => { controller.abort() }
-  }, [pageId, page, source, refusal, store, sourceOf, step])
-  useEffect(() => () => { analysisRequest.current?.abort(); fragmentRequest.current?.abort(); for (const c of requests.current.values()) c.abort() }, [])
+  }, [pageId, page, source, refusal, store, sourceOf, session])
+  useEffect(() => () => { analysisRequest.current?.abort(); fragmentRequest.current?.abort() }, [])
   // Focus after React enables the textarea, including after a mouse selection.
   useEffect(() => { if (selection) { textarea.current?.focus({ preventScroll: true }); if (window.matchMedia('(max-width:760px)').matches) textarea.current?.scrollIntoView({ block: 'center' }) } }, [selection])
 
-  /** Rename or drop draft keys everywhere: drafts, history, checks. */
-  const rekey = useCallback((map: ReadonlyMap<string, string | null>, keepActiveAs?: [string, string]) => {
-    const to = (k: string) => (map.has(k) ? map.get(k)! : k)
-    const before = draftRef.current, next = mapDraftState(before, to)
-    if (keepActiveAs && before.active?.id === keepActiveAs[0]) next.active = { ...before.active, id: keepActiveAs[1] }
-    history.current = compactHistory(mapDraftKeys(history.current, to), next)
-    setDrafts(next)
-    for (const [from, target] of map) step(target === null ? { type: 'discard', key: from } : { type: 'rename', from, to: target })
-    bump()
-  }, [step])
-
-  async function runCheck(key: string, token: number, value: string, chosen: Way) {
-    const { pageId: p, ident } = splitKey(key)
-    const entry = store.state.pages?.find(x => x.id === p), bytes = sourceOf(p)
-    const blocker = sourceTextBlocker(store.state, p)
-    if (!entry || !bytes || blocker) { step({ type: 'refused', key, run: token, reason: blocker ?? 'Die Seite ist nicht mehr verfügbar.' }); return }
-    const controller = new AbortController()
-    requests.current.get(key)?.abort(); requests.current.set(key, controller)
-    try {
-      const found = await cachedInspection(bytes, entry.sourceIndex, controller.signal)
+  /** The check worker of the session: the change in a copy of the page, rendered once before it may be taken over. */
+  const worker = useMemo((): CheckWorker => ({
+    async check({ pageId: p, ident, text: value, way: chosen, bytes, sourceIndex }, signal) {
+      const found = await cachedInspection(bytes, sourceIndex, signal)
       const m = found.blocks.find(b => identOf(b) === ident)
       if (!m) throw new Error('Der Absatz ist nach einer anderen Änderung nicht mehr eindeutig zu finden. Bitte den Absatz erneut öffnen.')
-      const result = await previewSources(bytes, [{ selection: { digest: found.digest, runId: m.runId, expectedText: m.expectedText, scope: 'paragraph' }, replacement: value, way: wayEdit(chosen) }], controller.signal)
+      const result = await previewSources(bytes, [{ selection: { digest: found.digest, runId: m.runId, expectedText: m.expectedText, scope: 'paragraph' }, replacement: value, way: wayEdit(chosen) }], signal)
       // The result page must render before it can be taken over.
-      const pdf = await docs.get(result); await pdf.renderPage(entry.sourceIndex + 1, document.createElement('canvas'), .25)
+      const pdf = await docs.get(result); await pdf.renderPage(sourceIndex + 1, document.createElement('canvas'), .25)
       docs.drop(result); stages.drop(result)
       // With edits on the page, the result says what the change touched: the guard compares it with every edit.
       const onPage = editAreas(store.state, p)
-      const pushed = chosen.kind === 'push' ? (() => { const input = pushInputs(m, found.blocks, found.rects, chosen.shift, onPage); return input ? pushPlan(input) : null })() : null
-      const touched = onPage.length ? touchedBy(m, await cachedInspection(result, entry.sourceIndex, controller.signal), pushed?.ok ? found.blocks.filter(b => pushed.moved.includes(b.id)) : [], chosen.kind === 'push' ? chosen.shift : 0) : undefined
-      if (controller.signal.aborted || !isCurrent(checksRef.current, key, token, value)) return
-      if (sourceOf(p) !== bytes) { step({ type: 'stale', key, run: token }); return }
-      store.dispatch(sourceRevisions(store.state, [{ pageId: p, bytes: result, touched }]))
-      const top = m.lines[0], newIdent = paragraphIdentity(value, top.left, top.baseline)
-      const map = new Map<string, string | null>([[key, null]])
-      if (chosen.kind === 'push') {
-        const input = pushInputs(m, found.blocks, found.rects, chosen.shift, onPage), plan = input ? pushPlan(input) : null
-        if (plan?.ok) for (const id of plan.moved) {
-          const b = found.blocks.find(x => x.id === id)!, k = keyOf(p, identOf(b))
-          if (k in draftRef.current.drafts || draftRef.current.active?.id === k) map.set(k, keyOf(p, paragraphIdentity(b.text, b.lines[0].left, b.lines[0].baseline - chosen.shift)))
-        }
+      const input = chosen.kind === 'push' ? pushInputs(m, found.blocks, found.rects, chosen.shift, onPage) : null
+      const pushed = input ? pushPlan(input) : null
+      const movedBlocks = pushed?.ok ? found.blocks.filter(b => pushed.moved.includes(b.id)) : []
+      const touched = onPage.length ? touchedBy(m, await cachedInspection(result, sourceIndex, signal), movedBlocks, chosen.kind === 'push' ? chosen.shift : 0) : undefined
+      const top = m.lines[0], shift = chosen.kind === 'push' ? chosen.shift : 0
+      return {
+        kind: 'passed', bytes: result, touched, ident: paragraphIdentity(value, top.left, top.baseline),
+        moved: movedBlocks.map(b => ({ from: identOf(b), to: paragraphIdentity(b.text, b.lines[0].left, b.lines[0].baseline - shift) })),
       }
-      rekey(map, [key, keyOf(p, newIdent)])
-      setPassed({ pageId: p, ident: newIdent })
-      setNotice(said('Geprüft · passt. Die Änderung steht jetzt in der PDF und auf der Folie; Rückgängig nimmt sie zurück.'))
-    } catch (problem) {
-      if (controller.signal.aborted) return
-      step({ type: 'refused', key, run: token, reason: problem instanceof Error ? problem.message.replace(/ Es wurde nichts verändert\.$/, '') : 'Die Prüfung ist fehlgeschlagen.' })
-    } finally { if (requests.current.get(key) === controller) requests.current.delete(key) }
-  }
-
-  // One check at a time, in the order paragraphs were left.
+    },
+  }), [docs, stages, store])
+  // A passed check says so in the head; an undo or redo of the drafts (also from the bar) ends a preview.
   useEffect(() => {
-    const key = nextQueued(checks)
-    if (!key) {
-      if (!Object.values(checks.items).some(c => c.kind === 'checking')) { for (const done of settled.current.splice(0)) done() }
-      return
-    }
-    step({ type: 'start', key })
-    const c = checksRef.current.items[key]
-    if (c?.kind !== 'checking') return
-    void runCheck(key, c.run, c.text, c.way)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [checks])
+    let last = session.state
+    return session.subscribe(() => {
+      const now = session.state
+      if (now.passed && now.passed !== last.passed) setNotice(said('Geprüft · passt. Die Änderung steht jetzt in der PDF und auf der Folie; Rückgängig nimmt sie zurück.'))
+      if (now.restored !== last.restored) setWay({ kind: 'closed' })
+      last = now
+    })
+  }, [session])
 
   /** Leave a paragraph: a change that fits is checked and taken over; one that does not stays open with its reason. */
   const leaveKey = (key: string) => {
-    const value = draftRef.current.drafts[key]
+    const value = session.state.drafts.drafts[key]
     if (value === undefined) return
     const { pageId: p, ident } = splitKey(key), m = p === pageId ? byIdent.get(ident) : undefined
     const v = m ? inlineLayout(live(m), value, limitsOf(m)) : undefined
     const message = fitMessage(v?.status ?? undefined)
     if (m) setFits(prev => ({ ...prev, [key]: message.text }))
-    const kind = checkOf(checksRef.current, key).kind
-    if (kind === 'queued' || kind === 'checking') return
     // Still looking for a missing character: the worker searches the same way and decides.
     const own = sourceOf(p), scoped = own && glyphsRef.current.scope === bufferId(own) ? glyphsRef.current : NO_SEARCH
     const looking = !!m && missingOf(v).length > 0 && searchPhase(scoped, m.id, missingOf(v)) !== 'absent'
-    step({ type: 'leave', key, text: value, problem: m && !fitOk(v) && !looking ? (v && (v.status.kind === 'overflow' || v.status.kind === 'limit') ? overflowShort(v.status) : message.text.replace(/^Passt nicht · /, '')) : undefined })
+    session.leave(key, value, m && !fitOk(v) && !looking ? (v && (v.status.kind === 'overflow' || v.status.kind === 'limit') ? overflowShort(v.status) : message.text.replace(/^Passt nicht · /, '')) : undefined)
   }
   const leaveActive = () => {
-    const a = draftRef.current.active
+    const a = session.state.drafts.active
     if (!a) return
     leaveKey(a.id)
-    history.current = { ...history.current, group: undefined }
-    setDrafts({ ...draftRef.current, active: null })
+    session.setActive(null)
     setWay({ kind: 'closed' })
   }
 
-  /** Undo/redo may change a draft on another page: show that page. */
-  const restore = useCallback((before: DraftState, after: DraftState) => {
-    const keys = new Set([...Object.keys(before.drafts), ...Object.keys(after.drafts)])
-    const changed = [...keys].filter(k => before.drafts[k] !== after.drafts[k])
-    for (const k of changed) { requests.current.get(k)?.abort(); step(k in after.drafts ? { type: 'edit', key: k } : { type: 'discard', key: k }) }
-    const target = (changed[0] ?? after.active?.id) ? splitKey(changed[0] ?? after.active!.id).pageId : undefined
-    if (target && target !== pageRef.current) setPageId(target)
-    setWay({ kind: 'closed' })
-  }, [step])
-  // Draft history: the toolbar and Ctrl+Z step through unchecked edits first.
-  const undo = useCallback(() => { const r = undoDraft(history.current, draftRef.current); if (!r) return; history.current = r.history; restore(draftRef.current, r.state); setDrafts(r.state); bump() }, [restore])
-  const redo = useCallback(() => { const r = redoDraft(history.current, draftRef.current); if (!r) return; history.current = r.history; restore(draftRef.current, r.state); setDrafts(r.state); bump() }, [restore])
-  const canUndo = counts.past > 0, canRedo = counts.future > 0
-  useEffect(() => { onHistory?.({ canUndo, canRedo, dirty, undo, redo }) }, [onHistory, canUndo, canRedo, dirty, undo, redo])
-  useEffect(() => () => onHistory?.(null), [onHistory])
-  const stepHistory = useCallback((redoing: boolean) => {
-    const choice = redoing ? historyStep(canRedo, dirty, store.canRedo) : historyStep(canUndo, dirty, store.canUndo)
-    if (choice === 'draft') { if (redoing) redo(); else undo() }
-    else if (choice === 'document') { if (redoing) store.redo(); else store.undo() }
-  }, [undo, redo, canUndo, canRedo, dirty, store])
+  // Draft history: the toolbar and Ctrl+Z step through unchecked edits first (the session decides).
+  const stepHistory = useCallback((redoing: boolean) => session.stepHistory(redoing), [session])
   useKeys('late', KEY_ORDER.sourceText, (event, owner) => {
     if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey) return
     const key = event.key.toLowerCase()
@@ -603,7 +506,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
   function showLock(id: string) {
     leaveActive()
     if (fragmentDirty) void checkFragment()
-    setSelection(null); setPassed(null); setLockShown(id)
+    setSelection(null); session.clearPassed(); setLockShown(id)
   }
   function select(value: DirectSelection) {
     if (stale) return
@@ -611,7 +514,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
     setLockShown(null)
     leaveActive()
     if (fragmentDirty) void checkFragment()
-    setSelection(value); setText(value.text); setFragment({ kind: 'editing' }); setAnalysisError(''); setPassed(null); setNotice(before => noticeOnOpen(before, value.runId))
+    setSelection(value); setText(value.text); setFragment({ kind: 'editing' }); setAnalysisError(''); session.clearPassed(); setNotice(before => noticeOnOpen(before, value.runId))
   }
   /** `unlocked`: the lock was just lifted (its edit moved aside), before this render knows. */
   function openBlock(id: string, from?: { x: number; y: number }, to?: { x: number; y: number }, unlocked = false) {
@@ -632,20 +535,18 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
       range = b < a ? { start: b, end: a, backward: true } : { start: a, end: b }
     }
     // The head's last message belonged to the paragraph before (T25.2).
-    setSelection(null); setText(''); setAnalysisError(''); setPassed(null); setNotice(before => noticeOnOpen(before, id)); setWay({ kind: 'closed' })
-    history.current = { ...history.current, group: undefined }
-    setDrafts({ ...draftRef.current, active: { id: key, range } })
+    setSelection(null); setText(''); setAnalysisError(''); session.clearPassed(); setNotice(before => noticeOnOpen(before, id)); setWay({ kind: 'closed' })
+    session.setActive({ id: key, range })
   }
   /** A draft from the list or the foil: on another page, switch there with the caret at its end. */
   function openDraft(key: string) {
-    if (!(key in draftRef.current.drafts)) return
+    if (!(key in session.state.drafts.drafts)) return
     const { pageId: p, ident } = splitKey(key)
     if (p === pageId) { const m = byIdent.get(ident); if (m) openBlock(m.id); return }
     leaveActive()
     if (fragmentDirty) void checkFragment()
-    const end = draftRef.current.drafts[key]?.length ?? 0
-    history.current = { ...history.current, group: undefined }
-    setDrafts({ ...draftRef.current, active: { id: key, range: { start: end, end } } }); setPageId(p); setPassed(null); setNotice(NO_NOTICE)
+    const end = session.state.drafts.drafts[key]?.length ?? 0
+    session.setActive({ id: key, range: { start: end, end } }); session.showPage(p); session.clearPassed(); setNotice(NO_NOTICE)
   }
   // Undoing a move puts the edit back on the open paragraph: it closes (a typed change stays open) and says why.
   const showLockRef = useRef(showLock)
@@ -663,36 +564,18 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
   }, [current, stale, byIdent, pageId])
   function edit(m: EditModel, value: string, range: TextRange) {
     if (!current) return
-    const before = draftRef.current, key = keyOf(pageId, identOf(m))
-    history.current = recordEdit(history.current, before, key, before.drafts[key] ?? m.text, value, clock())
-    requests.current.get(key)?.abort()
-    step({ type: 'edit', key })
-    setDrafts(withDraft(before, key, value, m.text, range)); setPassed(null); bump()
+    session.edit(keyOf(pageId, identOf(m)), value, m.text, range)
   }
   /** The suggestion becomes one undo step of the draft; the paragraph stays open. */
   function takeSubstitute(m: EditModel, value: string) {
-    history.current = { ...history.current, group: undefined }
-    const end = Math.min(value.length, draftRef.current.active?.range.end ?? value.length)
+    session.breakGroup()
+    const end = Math.min(value.length, session.state.drafts.active?.range.end ?? value.length)
     edit(m, value, { start: end, end })
-    history.current = { ...history.current, group: undefined }
+    session.breakGroup()
     requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.source-inline-input')?.focus({ preventScroll: true }))
   }
-  function discardBlock(key: string) {
-    const before = draftRef.current
-    if (!(key in before.drafts)) return
-    history.current = recordStep(history.current, before)
-    const drafts = { ...before.drafts }; delete drafts[key]
-    requests.current.get(key)?.abort(); step({ type: 'discard', key })
-    setDrafts({ drafts, active: null }); setWay({ kind: 'closed' }); bump()
-  }
-  function discardAll() {
-    const before = draftRef.current
-    if (!Object.keys(before.drafts).length) return
-    history.current = recordStep(history.current, before)
-    for (const k of Object.keys(before.drafts)) { requests.current.get(k)?.abort(); step({ type: 'discard', key: k }) }
-    setDrafts(NONE); setWay({ kind: 'closed' }); bump()
-  }
-  /** The page rail (through SourceControls) and the phone head's page switch. */
+  function discardAll() { session.discardAll(); setWay({ kind: 'closed' }) }
+  /** The page rail (through the session) and the phone head's page switch. */
   function showPage(index: number) { const target = store.state.pages?.[index]; if (target) pickPage(target.id) }
   function pickPage(id: string) {
     if (id === pageId) return
@@ -700,23 +583,14 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
     leaveActive()
     if (fragmentDirty) void checkFragment()
     pageTurned.current = true
-    setPageId(id)
+    session.showPage(id)
   }
-  /** „Text ändern beenden“: what fits is checked first; open changes are only dropped after asking. */
-  async function finish(): Promise<boolean> {
-    if (closing) return false
+  /** „Text ändern beenden“: what fits is checked first; open changes are only dropped after asking (the session asks). */
+  const finish = () => session.finish()
+  /** Before the session finishes: the open paragraph is left, a changed fragment checked. */
+  async function beforeFinish() {
     leaveActive()
     if (fragmentDirty && fragment.kind === 'editing') await checkFragment()
-    setClosing(true)
-    if (Object.values(checksRef.current.items).some(c => c.kind === 'queued' || c.kind === 'checking')) await new Promise<void>(done => settled.current.push(done))
-    const open = Object.keys(draftRef.current.drafts).length
-    if (open && !await confirm({
-      title: open === 1 ? 'Offene Änderung verwerfen?' : `${open} offene Änderungen verwerfen?`,
-      message: open === 1 ? 'Ein geänderter Absatz passt so nicht in die PDF und ist noch nicht übernommen. Beim Beenden geht diese Änderung verloren.' : `${open} geänderte Absätze passen so nicht in die PDF und sind noch nicht übernommen. Beim Beenden gehen diese Änderungen verloren.`,
-      confirmLabel: 'Verwerfen und beenden', danger: true,
-    })) { setClosing(false); return false }
-    onClose(scroller.current?.querySelector(':scope > .source-page-stage')?.getBoundingClientRect().top)
-    return true
   }
   /** „Als Textfeld darüberlegen“: one command with the cover field and the textbox. */
   function laidOver(stage: Stage) {
@@ -727,15 +601,14 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
     const overlays = coverOverlays({ pageId, lines, size: model.size, fontName, left: baseView.lines[0].left, firstBaseline: baseView.lines[0].baseline, area, transform: stage.size.sourceTransform, height: stage.size.height, fill: hexColor(pageBackground(stage.canvas, model.slots, stage.size)) })
     const key = active.key, before = store.state.overlays
     store.dispatch(replaceOverlays(before, [...before, ...overlays]))
-    rekey(new Map([[key, null]]))
+    session.rekey(new Map([[key, null]]))
     setWay({ kind: 'closed' })
     onTextbox?.(overlays.at(-1)!.id)
   }
   function confirmWay() {
     if (!previewing) return
-    step({ type: 'choose', key: previewing.key, text: previewing.text, way: previewing.kind === 'tighten' ? { kind: 'tighten', percent: previewing.percent } : { kind: 'push', shift: previewing.shift } })
-    history.current = { ...history.current, group: undefined }
-    setDrafts({ ...draftRef.current, active: null }); setWay({ kind: 'closed' })
+    session.choose(previewing.key, previewing.text, previewing.kind === 'tighten' ? { kind: 'tighten', percent: previewing.percent } : { kind: 'push', shift: previewing.shift })
+    setWay({ kind: 'closed' })
   }
   /** Back to the locked paragraph the card was about. */
   const closeLock = () => {
@@ -769,21 +642,26 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
   function escape() {
     if (lockShown) closeLock()
     else if (previewing) backToText()
-    else if (draftRef.current.active) leaveActive()
+    else if (session.state.drafts.active) leaveActive()
     else void finish()
   }
-  // The editor frame (page rail, foil, bar, keys) reaches the panel through these, always with the latest state.
-  const latest = useRef({ finish, showPage, openDraft, discardBlock, escape })
-  useLayoutEffect(() => { latest.current = { finish, showPage, openDraft, discardBlock, escape } })
-  useEffect(() => {
-    onControls?.({
-      finish: () => latest.current.finish(),
-      showPage: index => latest.current.showPage(index),
+  // The session reaches the panel through its screen (page rail, foil, finishing), always with the latest state.
+  // It opens once per panel: opening again would start the drafts over.
+  const close = () => onClose(scroller.current?.querySelector(':scope > .source-page-stage')?.getBoundingClientRect().top)
+  const latest = useRef({ beforeFinish, showPage, openDraft, escape, close, worker, confirm })
+  useLayoutEffect(() => { latest.current = { beforeFinish, showPage, openDraft, escape, close, worker, confirm } })
+  useLayoutEffect(() => {
+    const screen: SessionScreen = {
+      worker: { check: (request, signal) => latest.current.worker.check(request, signal) },
+      beforeFinish: () => latest.current.beforeFinish(),
+      close: () => latest.current.close(),
+      confirm: question => latest.current.confirm(question),
       openDraft: key => latest.current.openDraft(key),
-      discard: key => latest.current.discardBlock(key),
-    })
-    return () => onControls?.(null)
-  }, [onControls])
+      showPage: index => latest.current.showPage(index),
+    }
+    session.open(initialId, screen)
+    return () => session.detach(screen)
+  }, [session, initialId])
   useKeys('late', KEY_ORDER.sourceText, (event, owner) => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return
     // Fields, menus and dialogs keep their own Escape (the paragraph's own input leaves the paragraph itself).
@@ -893,28 +771,20 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
     if (hold.from) rideZoom(element, hold.from, place)
   }, [])
 
-  // Open changes for the list and the foil, in document order.
+  // Open changes for the list, in document order (the foil reads them from the session).
   const statusOf = (key: string): { kind: 'checking' } | { kind: 'open'; reason: string } | { kind: 'draft'; fit: string } => {
-    const c = checkOf(checks, key)
-    if (c.kind === 'queued' || c.kind === 'checking') return { kind: 'checking' }
-    if (c.kind === 'open') return { kind: 'open', reason: c.reason }
+    const status = session.status(key)
+    if (status.kind === 'queued' || status.kind === 'checking') return { kind: 'checking' }
+    if (status.kind === 'refused') return { kind: 'open', reason: status.reason }
     const { pageId: p, ident } = splitKey(key), m = p === pageId ? byIdent.get(ident) : undefined
     return { kind: 'draft', fit: m ? fitFor(m).text : fits[key] ?? 'Noch nicht geprüft.' }
   }
-  const listed = [...allKeys].sort((a, b) => pageNumberOf(splitKey(a).pageId) - pageNumberOf(splitKey(b).pageId) || identityParts(splitKey(b).ident).baseline - identityParts(splitKey(a).ident).baseline)
-  const foilDrafts = JSON.stringify(listed.map(k => {
-    const status = statusOf(k), { pageId: p, ident } = splitKey(k), parts = identityParts(ident)
-    const shown = status.kind === 'checking' ? 'checking' : status.kind === 'draft' && k === draft.active?.id ? 'editing' : 'open'
-    return draftFoilItem({ key: k, pageIndex: pageNumberOf(p) - 1, at: { x: parts.left, y: parts.baseline }, text: draft.drafts[k], status: { kind: shown } })
-  }))
-  useEffect(() => { onDrafts?.(JSON.parse(foilDrafts) as FoilItem[]) }, [onDrafts, foilDrafts])
-  useEffect(() => () => onDrafts?.([]), [onDrafts])
   const busyChecking = Object.values(checks.items).some(c => c.kind === 'checking' || c.kind === 'queued') || fragment.kind === 'checking'
   const neighbours = useMemo(() => {
     const at = pages.findIndex(value => value.id === pageId)
     return [pages[at + 1], pages[at - 1]].filter(Boolean).map(p => ({ bytes: sourceOf(p.id)!, pageNumber: p.sourceIndex + 1 })).filter(p => p.bytes)
   }, [pages, pageId, sourceOf])
-  const onPreviewError = useCallback((text: string) => setPreviewError({ pageId: pageRef.current, text }), [])
+  const onPreviewError = useCallback((text: string) => setPreviewError({ pageId: session.state.pageId, text }), [session])
   const passive = draftModels.filter(m => m.id !== model?.id)
   const textBoxes = useMemo(() => (current?.runs ?? []).map(runBox), [current])
   const flagged = passed?.pageId === pageId && !model ? byIdent.get(passed.ident) : undefined
@@ -1080,7 +950,7 @@ export function SourceTextPanel({ store, original, zoom, onZoom, refit, onClose,
           {moving && previewing?.kind === 'push' && <PushPreview canvas={stage.canvas} size={stage.size} area={moving} shift={previewing.shift} fill={pageBackground(stage.canvas, [moving], stage.size)} note={movedNote(previewing.moved, previewing.shift)} />}
           {active && model && <InlineSourceEditor key={active.key} model={model} view={view} text={activeText} range={active.range} size={stage.size} canvas={stage.canvas} beneath={textBoxes}
             onChange={(value, range) => edit(model, value, range)}
-            onRange={range => setDrafts({ ...draftRef.current, active: { id: active.key, range } })}
+            onRange={range => session.moveCaret(range)}
             onUndo={() => stepHistory(false)} onRedo={() => stepHistory(true)}
             onSubmit={leaveActive} onCancel={() => { if (previewing) backToText(); else leaveActive() }} />}
           {active && model && ways && !previewing && <WaysPopover style={placeBeside(stage, paragraphBox(model, view), 320)} title={ways.title} tighten={ways.tighten} push={ways.push}

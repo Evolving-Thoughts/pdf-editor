@@ -84,6 +84,9 @@ _Avoid_: Draft, offene Änderung
 **Prüfung**:
 Der automatische Test, ob ein Entwurf in den Absatz passt („Geprüft · passt“ oder „Passt nicht“).
 
+**Text-ändern-Sitzung**:
+Alles, was vom Öffnen bis zum Beenden von Text ändern gilt: die Entwürfe mit ihrem eigenen Rückgängig, die Prüfungen der Reihe nach (eine zur Zeit) und die gezeigte Seite. Beenden fragt, bevor ein Entwurf verloren geht; erst eine bestandene Prüfung ändert das Dokument.
+
 **Sperre**:
 Ein Absatz ist gesperrt, wenn ein Seitenobjekt ihn überdeckt. Text ändern bietet ihn dann nicht an.
 
