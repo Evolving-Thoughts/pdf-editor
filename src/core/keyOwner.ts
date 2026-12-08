@@ -78,7 +78,19 @@ export function reachesChosen(owner: KeyOwner, chosen: readonly string[]): boole
   return owner.kind === 'object' && chosen.length > 0 && (owner.id === null || chosen.includes(owner.id))
 }
 
-/** Where a click or tap on a page object puts the focus: into its text when it takes text, else on the object. */
-export function clickFocus(kind: PageObjectKind): 'text' | 'object' {
-  return kind.takesText ? 'text' : 'object'
+/** Where on a page object a press landed: its text (or a pin, rim included), or the surface that drags it. */
+export type PressPart = 'text' | 'dragSurface'
+
+/** Where a click or tap on a page object puts the focus. A plain click on an object that takes text (comment pin, textbox text)
+ *  goes into its text, on the pin's rim too. After a drag, on a drag surface and on every other object the focus goes to the
+ *  object (a pin, a textbox's grip „Textfeld verschieben“), so the arrow keys move it (T28.1). */
+export function clickFocus(kind: PageObjectKind, press: { part: PressPart; dragged: boolean }): 'text' | 'object' {
+  return kind.takesText && !press.dragged && press.part === 'text' ? 'text' : 'object'
+}
+
+/** The kind of page object marked by `attribute`. */
+export function objectKind(attribute: string): PageObjectKind {
+  const kind = PAGE_OBJECTS.find(item => item.attribute === attribute)
+  if (!kind) throw new Error(`Unbekanntes Seitenobjekt: ${attribute}`)
+  return kind
 }

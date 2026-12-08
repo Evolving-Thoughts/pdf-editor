@@ -19,6 +19,7 @@ import { besideSeenPin } from './pinTap'
 import { besideText } from '../core/pageMargin'
 import type { GlyphBox } from '../core/textCover'
 import { textWidth } from './labelSize'
+import { clickFocus, objectKind } from '../core/keyOwner'
 
 interface Props {
   comment: CommentOverlay
@@ -54,6 +55,7 @@ interface Point { x: number; y: number }
 const PREVIEW_MAX_WIDTH = 200
 /** How far a press may wander, in screen pixels, and still be a click rather than a drag of the pin. */
 const CLICK_SLOP = 4
+const COMMENT = objectKind('data-comment-id')
 
 /** A pin on the page; selecting it opens the note for editing. */
 export function CommentView({ comment, number, zoom, pageSize, selected, grouped = false, tool, store, onSelect, inMargin, spot, pins, seen, link, onLink, words = [], preview: pinPreview }: Props) {
@@ -231,7 +233,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
           const dragged = event.detail !== 0 && pressed !== null && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > CLICK_SLOP
           const tapped = pressedBy.current === 'touch' && comment.note.trim() !== ''
           pressedBy.current = null
-          if (dragged) pinRef.current?.focus({ preventScroll: true })
+          if (clickFocus(COMMENT, { part: 'text', dragged }) === 'object') pinRef.current?.focus({ preventScroll: true })
           else requestAnimationFrame(tapped ? editFromStart : typeInNote)
         }}
         onKeyDown={(event) => {

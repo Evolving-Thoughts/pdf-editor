@@ -21,6 +21,7 @@ import { TEXT_LINE_HEIGHT as LINE_HEIGHT } from '../core/textLayout'
 import { FONT_CSS, FONT_OPTIONS } from './fontStacks'
 import type { Tool } from './tools'
 import { keyRouter, KEY_ORDER } from './keyRouter'
+import { clickFocus, objectKind } from '../core/keyOwner'
 
 interface FontCss {
   fontFamily: string
@@ -240,6 +241,8 @@ interface TextboxViewProps {
 
 type HandleSides = { grip: HandleSide; rotate: HandleSide; besideTop: number }
 const BESIDE: HandleSides = { grip: 'beside', rotate: 'beside', besideTop: 0 }
+const TEXTBOX = objectKind('data-textbox-id')
+
 /** Visible handle and its gap to the box, in screen pixels (app.css .textbox-grip). */
 const HANDLE = { size: 22, gap: 6 }
 
@@ -582,8 +585,11 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
           className="drag-surface"
           title="Ziehen zum Verschieben, Doppelklick zum Bearbeiten"
           onPointerDown={(event) => {
-            if (gripRef.current) gripRef.current.focus({ preventScroll: true })
-            else focusGrip.current = true
+            // The drag surface is no text: the focus goes to the box's grip (keyOwner.clickFocus).
+            if (clickFocus(TEXTBOX, { part: 'dragSurface', dragged: false }) === 'object') {
+              if (gripRef.current) gripRef.current.focus({ preventScroll: true })
+              else focusGrip.current = true
+            }
             beginGesture(event, false)
           }}
           {...drag.pointer}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clickFocus, keyOwner, PAGE_OBJECTS, reachesChosen, singleKeysApply, type FocusFacts, type KeyOwner } from '../../src/core/keyOwner'
+import { clickFocus, keyOwner, objectKind, PAGE_OBJECTS, reachesChosen, singleKeysApply, type FocusFacts, type KeyOwner, type PressPart } from '../../src/core/keyOwner'
 
 const nothing: FocusFacts = { editable: false, inDialog: false, dialogOpen: false, inSourceText: false, objectId: null, groupFrame: false, inBar: false, pageIndex: null }
 const at = (facts: Partial<FocusFacts>) => keyOwner({ ...nothing, ...facts })
@@ -55,10 +55,20 @@ describe('page objects', () => {
     expect(new Set(PAGE_OBJECTS.map(kind => kind.attribute)).size).toBe(PAGE_OBJECTS.length)
   })
 
-  it('put the focus in the text of a comment and a textbox, on the object for all others', () => {
-    const by = (attribute: string) => clickFocus(PAGE_OBJECTS.find(kind => kind.attribute === attribute)!)
-    expect(by('data-comment-id')).toBe('text')
-    expect(by('data-textbox-id')).toBe('text')
-    for (const attribute of ['data-image-id', 'data-shape-id', 'data-stroke-id', 'data-redaction-id']) expect(by(attribute)).toBe('object')
+  describe('where a click puts the focus', () => {
+    const table: [string, string, PressPart, boolean, 'text' | 'object'][] = [
+      ['a plain click on a comment pin', 'data-comment-id', 'text', false, 'text'],
+      ['a plain click on the rim of a pin (it is the pin)', 'data-comment-id', 'text', false, 'text'],
+      ['a drag of a pin', 'data-comment-id', 'text', true, 'object'],
+      ['a click into the text of a textbox', 'data-textbox-id', 'text', false, 'text'],
+      ['a click on the drag surface of a textbox', 'data-textbox-id', 'dragSurface', false, 'object'],
+      ['a drag of a textbox', 'data-textbox-id', 'dragSurface', true, 'object'],
+      ['a click on a picture', 'data-image-id', 'text', false, 'object'],
+      ['a click on a shape', 'data-shape-id', 'text', false, 'object'],
+      ['a click on a drawing', 'data-stroke-id', 'text', false, 'object'],
+      ['a click on a pending area', 'data-redaction-id', 'text', false, 'object'],
+    ]
+    for (const [name, attribute, part, dragged, focus] of table)
+      it(name, () => expect(clickFocus(objectKind(attribute), { part, dragged })).toBe(focus))
   })
 })
