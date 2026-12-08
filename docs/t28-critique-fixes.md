@@ -1,0 +1,58 @@
+# T28 – Funde der Critique nach T27 (28/40)
+
+Grundlage: `.impeccable/critique/2026-12-08T07-05-46Z__src-ui-app-tsx.md` (28/40, ein P1, fünf P2) und der Abschnitt T27.9 in `docs/t27-critique-fixes.md`. Auftrag des Nutzers (2026-12-08), auf die Frage, ob der P1 und die P2-Funde behoben werden sollen: „Alle und außerdem nochmal den Kommentar der ci checken, danach committen und pushen“.
+
+Der neue Copilot-Kommentar (`pageBackground` stürzt ab, wenn die Leinwand nicht lesbar ist) ist schon behoben (Commit 9039bb5, Test `tests/ui/pageBackground.test.ts`).
+
+Alles landet auf `claude/t21-redesign-620588`, also in PR #27. Grenzen und Prüfregeln wie T27 (`docs/t27-critique-fixes.md`, „Grenzen“; `t26-brief.md`, „Gezielt prüfen“).
+
+## Entscheidungen (2026-12-08, von der Leitsession getroffen)
+
+1. **Esc in einem Textfeld** beendet das Schreiben. Der Fokus geht dann auf das Textfeld als Objekt (seine Ziehfläche oder den Gruppenrahmen), nicht auf `<body>`. Pfeiltasten verschieben nur, wenn das gewählte Objekt den Fokus hat. Ein zweites Esc hebt die Auswahl auf.
+2. **Graue Fläche in „Text ändern“:** Beim Öffnen bleibt die Seite stehen, wie seit T27.3. Danach rückt sie in einer kurzen Bewegung an ihren Platz unter dem Kopf. Dafür gelten die Tokens `--dur`/`--ease`, und die Fläche verschwindet. Bei reduzierter Bewegung geschieht das als kurzes Überblenden statt als Fahrt. Die Lage bleibt erhalten, die graue Fläche bleibt nicht stehen.
+3. **Sperren:** Gesperrt wird nur ein Absatz, den eine Ergänzung wirklich überdeckt, mit einer kleinen Toleranz statt eines großen Rands. Der Grund ist am Touchgerät per Tipp erreichbar, nicht nur per Hover.
+
+## Tickets
+
+### T28.1 [P1] Tastatur auf der Seite: Esc, Pfeiltasten, Panel, Enter (`/impeccable harden`)
+- Esc im Textfeld (`src/ui/TextboxView.tsx`, heute nur `blur()`) setzt nach Entscheidung 1 den Fokus auf das Objekt.
+- Pfeiltasten verschieben ein gewähltes Objekt nur, wenn es (oder sein Gruppenrahmen) den Fokus hat.
+- Wer ein Objekt im Folien-Panel wählt, kann es danach per Tastatur bewegen. Entweder geht der Fokus auf das Objekt auf der Seite, oder es gibt einen klaren Weg dorthin, etwa Enter im Panel-Eintrag.
+- Ein per Enter gesetztes Textfeld landet an einer sinnvollen Stelle. Gibt es eine Textauswahl oder eine Formularlinie in der Nähe des sichtbaren Bereichs, gilt die. Sonst gilt wie bisher die Mitte, und der Ansage-Text sagt, wo das Feld steht.
+- Smoke: Esc → Fokus auf dem Objekt, Pfeiltaste bewegt es sichtbar, kein Fokus auf `body`.
+
+### T28.2 [P2] „Text ändern“ ohne graue Fläche, Zoom am Handy ruhig (`/impeccable animate`)
+- Entscheidung 2 umsetzen (`--steady-lead` aus T27.3, `src/core/steadyScroll.ts`, `App.tsx`).
+- Am Handy steht im Kopf eine kurze Anleitung, oder sie ist ohne Suchen erreichbar.
+- Der erste Tipp springt nicht von 62 auf 72 %. Der Absatz-Zoom wählt beim Öffnen gleich die Stufe, die er beim Tippen braucht, oder er bleibt.
+- Der Smoke `source-text-steady` bleibt grün (Lage hält). Neu prüft er, dass nach der Bewegung keine Fläche über der Seite bleibt.
+
+### T28.3 [P2] Freie Stiftlinie heißt „Zeichnung“ (`/impeccable clarify`)
+- Im Panel, im Filter und im Schwärzen-Dialog heißt eine freie Linie „Zeichnung“, eine Unterschrift „Unterschrift“ (`src/core/foil.ts:145`, `src/core/redactionImpact.ts:78`).
+- Der Filter hat eine eigene Gruppe „Zeichnungen“, wenn es welche gibt.
+- Unit-Tests zuerst.
+
+### T28.4 [P2] Sperren genau und erklärt (`/impeccable clarify`)
+- Entscheidung 3 umsetzen. Eine Unterschrift auf einem Absatz sperrt genau diesen.
+- Beim Setzen einer Ergänzung auf Text, der dadurch für „Text ändern“ gesperrt wird, erscheint einmal pro Dokument ein ruhiger Hinweis mit „Mehr dazu“.
+- Das Schloss an Thumbnail und Handy-Tab erklärt sich per Tipp.
+- Unit-Tests für die Sperrfläche zuerst, Smoke `source-text-locks` erweitern.
+
+### T28.5 [P2] 320 px ohne Überlauf (`/impeccable adapt`)
+- Die Ausfüllen-Leiste (`.floating-bar.minibar`) passt bei 320 px, „Textfeld löschen“ ist ganz sichtbar.
+- Der Hinweis der Schwärzen-Leiste ist nicht gekappt. Die Seite bekommt bei 320 px wieder deutlich mehr als 51 % der Höhe.
+- Ein Smoke prüft bei 320 px: Keine Leiste ragt über den Rand.
+
+### T28.6 [P2] Handy: Status, Leisten, Auswahl-Menü (`/impeccable adapt`)
+- Vor der ersten Änderung liest sich der Status nicht wie ein Befehl, etwa „Noch nichts geändert · nur auf diesem Gerät“. Bei 320 px fehlt nach dem Speichern „Gespeichert“ nicht ganz: Das Häkchen bekommt ein für Screenreader und Tooltip eindeutiges Wort.
+- Am Handy mit Formularfeldern stehen unten höchstens zwei Leisten.
+- „Mehr für die Auswahl“ verdeckt die gewählten Objekte nicht. Die Seite rückt, oder das Menü öffnet so, dass die Gewählten sichtbar bleiben.
+
+### T28.7 Abschluss
+- Voller `npm run qa:ci` lokal und in der GitHub-CI grün.
+- DESIGN.md nachgezogen.
+- PR #27: Beschreibung und offene Punkte ergänzen.
+
+## Reihenfolge
+
+T28.1 → T28.3 → T28.2 → T28.4 → T28.5 → T28.6 nacheinander (gemeinsame Dateien), zuletzt T28.7.
