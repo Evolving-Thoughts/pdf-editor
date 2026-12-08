@@ -326,13 +326,15 @@ export class Viewport {
    * Set again for a few frames while the layout settles; `returned` is told each time it was set.
    */
   returnTo(index: number, handed: PageTop, returned: () => void): () => void {
-    let cancel = () => {}, settled = 0
+    let stopped = false, settled = 0, frame = () => {}
     const place = (page: ScreenRect, scroller: ScrollerMeasure) => {
+      if (stopped) return
       this.ports.scrollSteadily(handed.kind === 'at' ? this.ports.placeTop(handed.top, page.top) : scroller.top + page.top - scroller.box.top - PAGE_GAP)
       returned()
-      if (settled++ < SETTLE_FRAMES) cancel = this.ports.frame(() => { cancel = this.whenMeasured(index, 'now', place) })
+      if (settled++ < SETTLE_FRAMES) frame = this.ports.frame(() => { if (!stopped) wait = this.whenMeasured(index, 'now', place) })
     }
-    cancel = this.whenMeasured(index, 'now', place)
-    return () => cancel()
+    let wait = this.whenMeasured(index, 'now', place)
+    return () => { stopped = true; wait(); frame() }
   }
+
 }

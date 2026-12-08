@@ -121,6 +121,21 @@ describe('Leseposition', () => {
     expect(returned).toBe(4)
   })
 
+  test('a return that is cancelled after the page stood there is not set again', () => {
+    const w = world([A4, A4, A4])
+    w.scrollTo(900)
+    const handed = w.viewport.pageInView()
+    w.scrollTo(0)
+    let returned = 0
+    const cancel = w.viewport.returnTo(handed.index, { kind: 'at', top: handed.top! }, () => { returned += 1 })
+    cancel()
+    w.scrollTo(40)
+    for (let i = 0; i < 5; i++) w.frame()
+    expect(returned).toBe(1)
+    expect(w.scrollTop).toBe(40)
+    expect(w.pending()).toBe(0)
+  })
+
   test('a page handed from its start comes back just below the top of the view', () => {
     const w = world([A4, A4, A4])
     w.viewport.returnTo(2, { kind: 'page-start' }, () => {})
