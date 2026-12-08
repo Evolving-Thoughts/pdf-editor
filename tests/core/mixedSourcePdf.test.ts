@@ -24,6 +24,7 @@ async function fixture(
     tags?: boolean
     otherBad?: boolean
     shared?: boolean
+    tm?: string
   } = {},
 ) {
   const d = await PDFDocument.create(),
@@ -33,7 +34,7 @@ async function fixture(
   const tag = options.tags ? '/Span << /MCID 0 /Lang (de-DE) >> BDC\n' : ''
   const stream = d.context.register(
     d.context.flateStream(
-      `${tag}q\nBT /F1 12 Tf 1 0 0 1 60 700 Tm 0.1 Tc [(${options.text ?? 'A small typo'}) 5 ( here)] TJ 0 -40 Td (Following text) Tj ET\nQ\n${options.tags ? 'EMC\n' : ''}${options.extra ?? ''}`,
+      `${tag}q\nBT /F1 12 Tf ${options.tm ?? '1 0 0 1 60 700'} Tm 0.1 Tc [(${options.text ?? 'A small typo'}) 5 ( here)] TJ 0 -40 Td (Following text) Tj ET\nQ\n${options.tags ? 'EMC\n' : ''}${options.extra ?? ''}`,
     ),
   )
   p.node.set(n('Contents'), stream)
@@ -103,6 +104,21 @@ test('page-scoped analysis does not reject a supported page for unrelated operat
   )
   const c = await replace(b)
   expect((await extract(c))[0].str).toBe('A corrected typo here')
+})
+test('text squeezed by a fraction of a percent (Word: Tm 0.9996 0 0 1) is editable and keeps its squeeze', async () => {
+  const b = await fixture({ tm: '0.9996 0 0 1 60 700' }),
+    a = await inspectPageSource(b, 0),
+    before = await extract(b)
+  expect(a.runs[0].text).toBe('A small typo here')
+  expect(a.runs[0].selection!.characters[0].width).toBeCloseTo((8.004 + 0.1) * 0.9996, 8)
+  const after = await extract(await replace(b))
+  expect(after[0].str).toBe('A corrected typo here')
+  expect(after[0].transform).toEqual(before[0].transform)
+  expect(after[1].transform).toEqual(before[1].transform)
+})
+test('visibly squeezed or stretched text stays unchanged', async () => {
+  for (const tm of ['0.9 0 0 1 60 700', '1 0 0 1.05 60 700'])
+    await expect(inspectPageSource(await fixture({ tm }), 0)).rejects.toThrow()
 })
 test('TJ and relative Td retain neighbour positions after shorter and longer replacements', async () => {
   const b = await fixture(),
@@ -289,7 +305,7 @@ test('structure-tree replacement text is not left as a stale accessibility cache
       K: [{ Type: 'StructElem', S: 'P', ActualText: 'cached original', K: 0 }],
     }),
   )
-  await expect(inspectPageSource(await d.save(), 0)).rejects.toThrow(/Keine sicher/)
+  await expect(inspectPageSource(await d.save(), 0)).rejects.toThrow(/keinen Text, der sich sicher ändern lässt/)
 })
 
 async function leadingOffset() {

@@ -233,3 +233,17 @@ test('a report does not touch overlays', async () => {
   await preflightExport({ original: bytes, state: { pageSources: [], pages: await inspectPages(bytes, 'a.pdf'), overlays: [overlay] } })
   expect(overlay).toEqual(copy)
 })
+
+test('what the check asks or refuses is said in everyday words; the technical name waits under „Mehr dazu“ (T26.14)', () => {
+  const technical = /XFA|XMP|JavaScript|\bTags\b|Struct|AcroForm|Type ?[013]|FontFile|CharProcs/
+  const kinds: StructureKind[] = ['signature', 'activeContent', 'attachments', 'xfa', 'forms', 'outline', 'tags']
+  for (const kind of kinds) for (const state of ['present', 'unknown'] as const) for (const rebuilt of [false, true]) {
+    const result = assessExport({ kind, state, count: 1 }, rebuilt)
+    if (result.decision === 'ok') continue
+    expect(result.message, `${kind} ${state} ${rebuilt}`).not.toMatch(technical)
+    expect(result.more, `${kind} ${state} ${rebuilt}`).toBeTruthy()
+  }
+  expect(assessExport({ kind: 'xfa', state: 'present', count: 1 }, true).more).toMatch(/XFA/)
+  expect(assessExport({ kind: 'tags', state: 'present', count: 1 }, true).more).toMatch(/Tags/)
+  expect(assessExport({ kind: 'activeContent', state: 'present', count: 1 }, true).more).toMatch(/JavaScript/)
+})

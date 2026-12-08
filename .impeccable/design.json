@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T12:00:00Z",
+  "title": "Design System: PDF-Editor",
+  "extensions": {
+    "colorMeta": {
+      "foil": { "role": "primary", "displayName": "Folien-Türkis", "canonical": "#0f8b8d" },
+      "foil-button": { "role": "primary", "displayName": "Folien-Knopf", "canonical": "#0b6f71" },
+      "shell": { "role": "secondary", "displayName": "Graphit-Petrol", "canonical": "#12343b" },
+      "final-red": { "role": "tertiary", "displayName": "Endgültig-Rot", "canonical": "#b42318" },
+      "warn": { "role": "tertiary", "displayName": "Grenze-Bernstein", "canonical": "#8a5a00" },
+      "canvas": { "role": "neutral", "displayName": "Arbeitsfläche", "canonical": "#ecf1f1" },
+      "ink": { "role": "neutral", "displayName": "Tinte", "canonical": "#13252b" }
+    },
+    "shadows": [
+      { "name": "shadow-1", "value": "0 1px 2px rgba(19,37,43,.08), 0 2px 6px -2px rgba(19,37,43,.12)", "purpose": "Miniaturen, kleine Karten." },
+      { "name": "shadow-pop", "value": "0 4px 10px -4px rgba(19,37,43,.18), 0 18px 40px -20px rgba(19,37,43,.35)", "purpose": "Menüs, Popover, Lift-Banner." },
+      { "name": "shadow-page", "value": "0 1px 2px rgba(19,37,43,.1), 0 10px 28px -14px rgba(19,37,43,.28)", "purpose": "PDF-Seiten auf der Arbeitsfläche." },
+      { "name": "shadow-dialog", "value": "0 2px 6px rgba(19,37,43,.12), 0 30px 70px -24px rgba(18,52,59,.6)", "purpose": "Modale Dialoge mit Scrim." }
+    ],
+    "motion": [
+      { "name": "ease", "value": "cubic-bezier(.16, 1, .3, 1)", "purpose": "Einziges Easing; reduziert: ease-out." },
+      { "name": "dur-short", "value": ".12s", "purpose": "Deckkraft kleiner Hinweise; reduziert .08s." },
+      { "name": "dur", "value": ".22s", "purpose": "Farb- und Zustandswechsel, Banner, Scrim; reduziert .12s." },
+      { "name": "dur-long", "value": ".45s", "purpose": "Folie abheben/auflegen, Folie setzt sich auf der Startseite; reduziert .16s." }
+    ],
+    "breakpoints": [
+      { "name": "phone", "value": "640px" },
+      { "name": "icons-only", "value": "760px" },
+      { "name": "start-one-column", "value": "900px" },
+      { "name": "bar-two-rows", "value": "1180px" },
+      { "name": "kbd-hints", "value": "1440px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Exportieren (Hauptaktion)",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Die eine gefüllte Türkis-Fläche pro Bildschirm.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4v11M7 10l5 5 5-5M5 20h14\"/></svg>Exportieren</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 15px; border: 0; border-radius: 8px; background: #0b6f71; color: #fff; font: 600 14px 'Figtree Variable', system-ui, sans-serif; cursor: pointer; transition: background-color .22s cubic-bezier(.16,1,.3,1); } .ds-btn-primary:hover { background: #095e60; } .ds-btn-primary:focus-visible { outline: 2px solid #0f8b8d; outline-offset: 2px; }"
+    },
+    {
+      "name": "Sekundärknopf",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Abbrechen und ruhige Aktionen.",
+      "html": "<button class=\"ds-btn-secondary\">Abbrechen</button>",
+      "css": ".ds-btn-secondary { min-height: 44px; padding: 8px 14px; border: 1px solid #d3dddf; border-radius: 6px; background: #fff; color: #13252b; font: 400 15px 'Figtree Variable', system-ui, sans-serif; cursor: pointer; } .ds-btn-secondary:hover { border-color: #b9c8ca; } .ds-btn-secondary:focus-visible { outline: 2px solid #0f8b8d; outline-offset: 2px; }"
+    },
+    {
+      "name": "Shell-Leiste mit Aufgaben",
+      "kind": "nav",
+      "refersTo": "shell-bar",
+      "description": "Graphit-Petrol-Leiste, dunkles Segment mit drei Aufgaben, aktive Aufgabe im Folien-Hauch.",
+      "html": "<div class=\"ds-bar\"><div class=\"ds-seg\"><button class=\"ds-task\" aria-pressed=\"true\">Ausfüllen <kbd>T</kbd></button><button class=\"ds-task\">Unterschreiben <kbd>U</kbd></button><button class=\"ds-task\">Kommentieren <kbd>K</kbd></button></div></div>",
+      "css": ".ds-bar { display: flex; align-items: center; min-height: 56px; padding: 0 12px; background: #12343b; } .ds-seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: #0d282e; } .ds-task { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 11px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #eaf5f5; font: 500 14px 'Figtree Variable', system-ui, sans-serif; cursor: pointer; } .ds-task:hover { background: #1d4952; } .ds-task[aria-pressed=true] { background: #e1f2f2; color: #12343b; box-shadow: inset 0 0 0 1px rgba(15,139,141,.5); } .ds-task kbd { font: 600 12px inherit; color: #a9c6c8; } .ds-task[aria-pressed=true] kbd { color: #0a6567; } .ds-task:focus-visible { outline: 2px solid #7fd3d4; outline-offset: 2px; }"
+    },
+    {
+      "name": "Vorgemerkte Schwärzung",
+      "kind": "custom",
+      "refersTo": "redact-applied",
+      "description": "Petrol-Kreuzmuster mit gestrichelter Kante; angewendet wird daraus volles Schwarz.",
+      "html": "<div class=\"ds-redact\"></div>",
+      "css": ".ds-redact { width: 220px; height: 36px; box-sizing: border-box; border: 1.5px dashed #0b6f71; border-radius: 2px; background-color: rgba(17,17,17,.16); background-image: repeating-linear-gradient(45deg, rgba(11,111,113,.6) 0 1px, transparent 1px 4px), repeating-linear-gradient(-45deg, rgba(11,111,113,.6) 0 1px, transparent 1px 4px); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Folie über dem Original",
+    "overview": "Der Editor ist ein ruhiges Werkzeug. Alles, was man tut, liegt auf einer türkisen Folie über dem unveränderten Original; erst der Export schreibt es fest in ein echtes PDF. Graphit-Petrol trägt den Rahmen, Folien-Türkis markiert, was auf der Folie liegt oder aktiv ist, das Papier bleibt weiß.",
+    "keyCharacteristics": [
+      "Volle Graphit-Petrol-Leiste (56 px) mit Segment für Ausfüllen · Unterschreiben · Kommentieren.",
+      "Folien-Türkis für aktive Werkzeuge, Folienkanten, Auswahl, Fokus und die Hauptaktion.",
+      "Figtree als einzige UI-Schrift, tabellarische Ziffern.",
+      "Strich-Icons (24er-Raster, Strich 1,75, runde Enden), keine Emoji.",
+      "Vorgemerkte Schwärzung als Petrol-Kreuzmuster, angewendet Schwarz, Rot nur für den endgültigen Schritt."
+    ],
+    "rules": [
+      { "name": "The One Foil Rule", "body": "Türkis heißt „liegt auf der Folie oder ist gerade aktiv“. Pro Bildschirm gibt es genau eine gefüllte Türkis-Fläche als Hauptaktion.", "section": "colors" },
+      { "name": "The Red Is Final Rule", "body": "Rot steht für Endgültiges und echte Fehler, nie für eine Grenze, die einen Ausweg hat.", "section": "colors" },
+      { "name": "The White Paper Rule", "body": "Die PDF-Seite bleibt in jedem Schema weiß; Markierungen darauf nutzen die --on-page-*-Tokens.", "section": "colors" },
+      { "name": "The 12-Pixel Floor", "body": "UI-Text ist mindestens 12 px; einzige Ausnahme die Handy-Tab-Beschriftung (10,5 px, offene Frage).", "section": "typography" },
+      { "name": "The Lift Means Above Rule", "body": "Ein Schatten heißt „liegt darüber und geht wieder weg“. Panels und Leisten im Raster bekommen eine Linie statt Schatten.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do neue Farben nur als Token in src/ui/tokens.css anlegen und das dunkle Schema dort mitpflegen; Kontrast in tests/ui/contrast.test.ts ergänzen.",
+      "Do genau eine gefüllte Türkis-Hauptaktion pro Bildschirm verwenden (--acc-btn).",
+      "Do Bearbeitungen auf der Seite mit der feinen Folienkante (--on-page-foil-edge, 1 px) kennzeichnen – nur im Editor, nie im Export.",
+      "Do gesperrte Aktionen mit aria-disabled und einem Grund-Satz zeigen, statt sie stumm disabled zu setzen.",
+      "Do Dauer und Easing nur aus --dur-short / --dur / --dur-long und --ease nehmen.",
+      "Do Trefferflächen ≥ 44 px und UI-Text ≥ 12 px halten.",
+      "Do neue Icons in Icon.tsx im selben Strich (24er-Raster, 1,75, rund) zeichnen."
+    ],
+    "donts": [
+      "Don't Rot für Grenzen mit Ausweg, Hinweise oder Dekoration verwenden – Rot ist endgültig oder ein Fehler.",
+      "Don't die PDF-Seite im dunklen Schema einfärben.",
+      "Don't Emoji oder Unicode-Zeichen als Icons einsetzen.",
+      "Don't Werkzeuge wieder als gleichrangige Knopfreihe in die Leiste holen; seltene Werkzeuge gehören in „Mehr“ (mit Kürzel).",
+      "Don't Schatten auf Flächen im Raster legen; Schatten heißt „schwebt darüber“.",
+      "Don't Lila oder andere Fremdakzente aus der alten Oberfläche zurückbringen."
+    ]
+  }
+}

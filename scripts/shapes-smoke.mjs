@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { clickExport, collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, draftEntry, launchBrowser, openDrafts, openShapeMore, pdfInput, pickShapeStyle, returnToSelection, shapePicker } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Real UI/command/export boundaries; isolated browser data, no fixture store injection.
 import assert from 'node:assert/strict'
@@ -22,8 +22,11 @@ async function open(p) {
   await p.waitForFunction(() => document.querySelector('.page canvas')?.width > 0)
 }
 async function draw(p, label, a, b) {
-  await p.getByRole('button', { name: label, exact: true }).click()
-  assert.equal(await p.locator('.shape-toolbar').count(), 0)
+  // A fresh choice starts without a selected shape, as a click on the tool always did.
+  await p.keyboard.press('Escape')
+  await chooseTool(p, label)
+  // T24.3: the bar is there before the first shape and sets the style of the next one.
+  assert.equal(await p.locator('.shape-toolbar').getAttribute('data-subject'), 'next')
   const r = await p.locator('.page').first().boundingBox()
   await p.mouse.move(r.x + a[0], r.y + a[1])
   await p.mouse.down()
@@ -32,7 +35,7 @@ async function draw(p, label, a, b) {
   await p.waitForSelector('.shape-overlay.selected', { state: 'attached' })
   await p.waitForSelector('.shape-toolbar')
   // This legacy suite deliberately tests editing; creation itself now stays active.
-  await p.getByRole('button', { name: '⬚ Auswahl', exact: true }).click()
+  await returnToSelection(p)
 }
 async function geometry(p) {
   return p.locator('.shape-overlay.selected').evaluate((e) => ({
@@ -104,7 +107,8 @@ try {
   await draw(page, 'Rechteck', [210, 250], [410, 350])
   assert.equal(await page.locator('.shape-overlay.selected [data-corner]').count(), 4)
   // Move the approved palette away from the rectangle for independent pointer tests.
-  await drag(page, page.getByRole('button', { name: 'Formleiste verschieben', exact: true }), 20, 430)
+  // T23.7: next to the open panel at 1280 the bar docks above the page and is out of the way already.
+  if (!(await page.locator('.shape-toolbar').getAttribute('data-dock'))) await drag(page, page.getByRole('button', { name: 'Formleiste verschieben', exact: true }), 20, 430)
   for (const [corner, dx, dy] of [
     ['nw', -15, -20],
     ['ne', 15, -20],
@@ -119,16 +123,18 @@ try {
     await undo(page)
     assert.deepEqual(await geometry(page), before)
   }
-  const angle = page.getByRole('textbox', { name: 'Formwinkel in Grad', exact: true })
+  const angle = (await openShapeMore(page)).getByRole('textbox', { name: 'Formwinkel in Grad', exact: true })
   await angle.fill('30')
   await angle.press('Enter')
+  assert.equal(await page.getByRole('button', { name: 'Mehr Formoptionen', exact: true }).evaluate(el => el === document.activeElement && el.getAttribute('aria-expanded') === 'false'), true,
+    'Enter in the angle closes „Mehr“ and gives the focus back to it')
   assert.equal((await geometry(page)).angle, 30)
   await rotateArc(page, 17, { shift: true })
   assert.equal((await geometry(page)).angle, 45)
   await undo(page)
   await rotateArc(page, 17, { cancel: true })
   assert.equal((await geometry(page)).angle, 30)
-  await page.getByRole('button', { name: 'Form 90° im Uhrzeigersinn drehen', exact: true }).click()
+  await (await openShapeMore(page)).getByRole('button', { name: 'Form 90° im Uhrzeigersinn drehen', exact: true }).click()
   assert.equal((await geometry(page)).angle, 120)
   await undo(page)
   // Cancellation and one-step grouped keyboard corner edits.
@@ -151,8 +157,8 @@ try {
   // Selected-only toolbar, no creation state leaking.
   await page.keyboard.press('Escape')
   assert.equal(await page.locator('.shape-toolbar').count(), 0)
-  await page.getByRole('button', { name: 'Ellipse', exact: true }).click()
-  assert.equal(await page.locator('.shape-toolbar').count(), 0)
+  await chooseTool(page, 'Ellipse')
+  assert.equal(await page.locator('.shape-toolbar').getAttribute('data-subject'), 'next')
   // Escape hides and cancels an unfinished creation, without adding history/state.
   const previewArea = await page.locator('.page').first().boundingBox()
   await page.mouse.move(previewArea.x + 100, previewArea.y + 420)
@@ -165,8 +171,8 @@ try {
   assert.equal(await page.locator('.shape-overlay').count(), 1)
   await draw(page, 'Ellipse', [100, 420], [270, 490])
   assert.equal(await page.locator('.shape-overlay').count(), 2)
-  await page.getByRole('button', { name: 'Füllung: Weiß', exact: true }).click()
-  await page.getByRole('button', { name: 'Kontur: Keine Kontur', exact: true }).click()
+  await pickShapeStyle(page, 'Füllung: Weiß')
+  await pickShapeStyle(page, 'Kontur: Keine Kontur')
   assert.equal(
     await page.locator('.shape-overlay.selected .shape-vector path').first().getAttribute('fill'),
     '#ffffff',
@@ -175,7 +181,7 @@ try {
     await page.locator('.shape-overlay.selected .shape-vector path').first().getAttribute('stroke'),
     'none',
   )
-  await page.getByRole('button', { name: 'Kontur: Schwarz', exact: true }).click()
+  await pickShapeStyle(page, 'Kontur: Schwarz')
   await draw(page, 'Linie', [350, 430], [500, 430])
   assert.equal(await page.locator('.shape-overlay.selected [data-endpoint]').count(), 2)
   // Horizontal lines must remain visible and selectable even with a zero-height logical box.
@@ -183,23 +189,23 @@ try {
   const pr = await page.locator('.page').first().boundingBox()
   await page.mouse.click(pr.x + 420, pr.y + 430)
   await page.waitForSelector('.shape-overlay.selected', { state: 'attached' })
-  assert.equal(await page.locator('.shape-overlay.selected').getAttribute('aria-label'), 'Form: line')
+  assert.equal(await page.locator('.shape-overlay.selected').getAttribute('aria-label'), 'Linie')
   await drag(page, page.getByRole('button', { name: 'Form-Endpunkt: Ende', exact: true }), -20, 30)
   assert.equal(Math.round((await geometry(page)).h), 30)
   await draw(page, 'Pfeil', [360, 500], [500, 560])
   assert.equal(await page.locator('.shape-overlay.selected [data-endpoint]').count(), 2)
-  await draw(page, 'Textmarker', [120, 560], [310, 560])
+  await draw(page, 'Markieren', [120, 560], [310, 560])
   assert.equal(await page.locator('.shape-overlay').count(), 5)
   assert.equal(
-    await page.locator('.shape-toolbar').getByRole('group', { name: 'Füllung', exact: true }).count(),
+    await shapePicker(page, 'Füllung').count(),
     0,
   )
-  await page.getByRole('button', { name: 'Farbe: Grün', exact: true }).click()
-  await page.getByRole('button', { name: '36 pt Textmarkerbreite', exact: true }).click()
+  await pickShapeStyle(page, 'Farbe: Grün')
+  await pickShapeStyle(page, '36 pt Textmarkerbreite')
   await page.screenshot({ path: join(artifacts, 'desktop-marker.png') })
   const markerBefore = await geometry(page),
     markerId = await page.locator('.shape-overlay.selected').getAttribute('data-shape-id')
-  await page.getByRole('button', { name: 'Radierer', exact: true }).click()
+  await chooseTool(page, 'Radierer')
   const markerArea = await page.locator('.page').first().boundingBox()
   await page.mouse.click(
     markerArea.x + markerBefore.x + markerBefore.w / 2,
@@ -216,11 +222,8 @@ try {
   // Real auto-save / reopen.
   await page.waitForTimeout(800)
   await page.reload()
-  await page.getByRole('button', { name: /Entwürfe/ }).click()
-  await page
-    .getByRole('button', { name: /zweiseitig.pdf/ })
-    .first()
-    .click()
+  await openDrafts(page)
+  await draftEntry(page, /zweiseitig.pdf/).first().click()
   await page.waitForSelector('.shape-overlay')
   assert.equal(await page.locator('.shape-overlay').count(), 5)
   const download = page.waitForEvent('download')
@@ -231,7 +234,7 @@ try {
   await page.waitForSelector('.shape-toolbar')
   await page.screenshot({ path: join(artifacts, 'desktop-shape.png') })
   await page.setViewportSize({ width: 390, height: 900 })
-  await page.getByRole('button', { name: 'Formleiste zurücksetzen', exact: true }).click()
+  await (await openShapeMore(page)).getByRole('button', { name: 'Formleiste zurücksetzen', exact: true }).click()
   await page.screenshot({ path: join(artifacts, 'mobile-light.png') })
   const bounds = await page.locator('.shape-toolbar').boundingBox()
   assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 390)
@@ -256,9 +259,9 @@ try {
     })
     await exported.waitForFunction(() => document.querySelector('.page canvas')?.width > 0)
     await draw(exported, 'Rechteck', [210, 220], [390, 310])
-    await exported.getByRole('button', { name: 'Füllung: Blau', exact: true }).click()
-    await exported.getByRole('button', { name: 'Kontur: Keine Kontur', exact: true }).click()
-    const input = exported.getByRole('textbox', { name: 'Formwinkel in Grad', exact: true })
+    await pickShapeStyle(exported, 'Füllung: Blau')
+    await pickShapeStyle(exported, 'Kontur: Keine Kontur')
+    const input = (await openShapeMore(exported)).getByRole('textbox', { name: 'Formwinkel in Grad', exact: true })
     await input.fill('37.5')
     await input.press('Enter')
     const placed = await geometry(exported)
@@ -314,15 +317,15 @@ try {
   })
   await exported.getByText('correction.pdf · 1 Seite', { exact: true }).waitFor()
   await draw(exported, 'Rechteck', [100, 220], [320, 300])
-  await exported.getByRole('button', { name: 'Füllung: Weiß', exact: true }).click()
-  await exported.getByRole('button', { name: 'Kontur: Keine Kontur', exact: true }).click()
+  await pickShapeStyle(exported, 'Füllung: Weiß')
+  await pickShapeStyle(exported, 'Kontur: Keine Kontur')
   const coverId = await exported.locator('.shape-overlay').getAttribute('data-shape-id')
-  await exported.getByRole('button', { name: 'T Text', exact: true }).click()
+  await chooseTool(exported, 'Ausfüllen')
   const area = await exported.locator('.page').boundingBox()
   await exported.mouse.click(area.x + 110, area.y + 260)
   await exported.locator('.textbox textarea').fill('Neuer Text')
   await exported.locator('.textbox textarea').press('Escape')
-  await exported.getByRole('button', { name: '⬚ Auswahl', exact: true }).click()
+  await returnToSelection(exported)
   await exported.locator(`[data-shape-id="${coverId}"]`).focus()
   await exported.screenshot({ path: join(artifacts, 'correction-layer.png') })
   // Later textbox stays after selected cover in DOM painting order (no selected z-index).
@@ -337,7 +340,7 @@ try {
     }),
     true,
   )
-  await draw(exported, 'Textmarker', [100, 330], [300, 330])
+  await draw(exported, 'Markieren', [100, 330], [300, 330])
   const markerR = await geometry(exported)
   const download2 = exported.waitForEvent('download')
   await clickExport(exported); await confirmDefaultExport(exported)
@@ -376,13 +379,13 @@ try {
   })
   collectErrors(mobile, errors)
   await open(mobile)
-  await mobile.getByRole('button', { name: 'Rechteck', exact: true }).click()
+  await chooseTool(mobile, 'Rechteck')
+  // T25.2: docking keeps the text being read in place, so the page start may lie under the bar; scrolled up it begins below it.
+  await mobile.locator('.pages').evaluate(el => { el.scrollTop = 0 })
   const mobilePage = await mobile.locator('.page').first().boundingBox(),
     session = await mobile.context().newCDPSession(mobile)
-  // At 390×900 the wrapped toolbar + save status leave only a narrow strip
-  // above the bottom-clamped palette. Put this rotation fixture higher up,
-  // keeping both the initial grip and the 30° grip center in that visible strip.
-  // Keep the real touch gestures and the hit-test assertion in rotateArc: do
+  // T23.6: on phones the palette docks at the top and the page starts below it, so a shape near the top of the
+  // page keeps its rotation grip free. Keep the real touch gestures and the hit-test assertion in rotateArc: do
   // not bypass an occluded grip by dispatching synthetic pointer events to it.
   await session.send('Input.dispatchTouchEvent', {
     type: 'touchStart',
@@ -393,17 +396,21 @@ try {
     touchPoints: [{ x: mobilePage.x + 280, y: mobilePage.y + 140 }],
   })
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await mobile.waitForSelector('.shape-toolbar')
-  await drag(mobile, mobile.getByRole('button', { name: 'Formleiste verschieben', exact: true }), 0, 320)
+  await mobile.waitForSelector('.shape-toolbar[data-dock="top"]')
+  // Dragged upwards it stays docked within the workspace.
+  await drag(mobile, mobile.getByRole('button', { name: 'Formleiste verschieben', exact: true }), 0, -320)
+  await mobile.waitForTimeout(200)
   const paletteBounds = await mobile.locator('.shape-toolbar').boundingBox()
   const workspaceBounds = await mobile.locator('.workspace').boundingBox()
-  assert.ok(paletteBounds.height <= workspaceBounds.height * .6 + 1,
-    'mobile form options must leave paper exposed, regardless of OS font metrics')
-  // Options remain reachable via the existing palette scroll, not removed/hidden.
-  await mobile.locator('.shape-toolbar').evaluate(el => { el.scrollTop = el.scrollHeight })
-  const lastOption = await mobile.getByRole('button', { name: 'Formleiste zurücksetzen', exact: true }).boundingBox()
-  assert.ok(lastOption.y >= paletteBounds.y && lastOption.y + lastOption.height <= paletteBounds.y + paletteBounds.height + 1)
-  await mobile.locator('.shape-toolbar').evaluate(el => { el.scrollTop = 0 })
+  // T24.3: one row of pickers, as low as the drawing bar; the rarer options wait in „Mehr“.
+  assert.ok(paletteBounds.height <= 130 && paletteBounds.height < workspaceBounds.height * .25,
+    `mobile form options must leave paper exposed (${paletteBounds.height} px)`)
+  assert.equal(await mobile.locator('.shape-toolbar').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, 'the row fits 390 px')
+  const more = await openShapeMore(mobile)
+  const lastOption = await more.getByRole('button', { name: 'Formleiste zurücksetzen', exact: true }).boundingBox()
+  assert.ok(lastOption.y >= 0 && lastOption.y + lastOption.height <= 900 && lastOption.height >= 44)
+  await mobile.keyboard.press('Escape')
+  assert.equal(await mobile.locator('.shape-popover').count(), 0)
   await rotateArc(mobile, 30, { touch: true })
   assert.ok(Math.abs((await geometry(mobile)).angle - 30) < 1)
   const touchBefore = await geometry(mobile)

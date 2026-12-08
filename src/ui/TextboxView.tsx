@@ -1,17 +1,24 @@
+import { CHOSEN } from './usePageSelection'
+import { keepFocusOnPage } from './objectFocus'
 import './fonts.css'
 import { fontSupportsItalic } from '../core/fonts'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { nudgeOverlay, updateOverlay, removeOverlay } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import type { OverlayFont, Textbox } from '../core/model'
 import { arrowTurn, moveTextbox, pointerAngle } from '../core/overlayGesture'
 import { rotateTextbox, textStyleOf, type TextStyle } from '../core/textboxes'
+import type { GlyphBox } from '../core/textCover'
+import { handlePlaces, type HandleSide } from '../core/touchTargets'
+import { pageInk } from './pageInk'
 import { FloatingBar } from './FloatingBar'
+import { useNarrowPhone } from './device'
+import { Icon } from './Icon'
 import { RotationIcon } from './ImageView'
 import { useOverlayGesture } from './useOverlayGesture'
 import { TEXT_LINE_HEIGHT as LINE_HEIGHT } from '../core/textLayout'
-import { FONT_CSS } from './fontStacks'
+import { FONT_CSS, FONT_OPTIONS } from './fontStacks'
 import type { Tool } from './tools'
 
 interface FontCss {
@@ -20,18 +27,6 @@ interface FontCss {
   fontStyle?: 'italic'
 }
 
-const FONT_OPTIONS: Array<{ value: OverlayFont; label: string }> = [
-  { value: 'helvetica', label: 'Helvetica' },
-  { value: 'times', label: 'Times' },
-  { value: 'courier', label: 'Courier' },
-  { value: 'noto-sans', label: 'Noto Sans' },
-  { value: 'noto-serif', label: 'Noto Serif' },
-  { value: 'carlito', label: 'Carlito' },
-  { value: 'lato', label: 'Lato' },
-  { value: 'eb-garamond', label: 'EB Garamond' },
-  { value: 'roboto-mono', label: 'Roboto Mono' },
-  { value: 'caveat', label: 'Caveat' },
-]
 
 const SIZE_PRESETS = [8, 10, 12, 14, 18, 24, 36]
 const MIN_FONT_SIZE = 4
@@ -46,6 +41,8 @@ function clampFontSize(raw: string): number | null {
 // Text measurement for the textarea autosize: field-sizing is not reliable
 // enough across browsers, so we size the box explicitly from the content.
 let measureCtx: CanvasRenderingContext2D | null = null
+/** Whether the box is laid out with its own font face or still with a fallback while the face loads. */
+type TextboxFontState = 'loading' | 'ready'
 
 function measureText(text: string, css: FontCss, px: number): { width: number; lines: number } {
   const lines = text.split('\n')
@@ -60,11 +57,20 @@ function measureText(text: string, css: FontCss, px: number): { width: number; l
 interface FontSizePickerProps {
   value: number
   onCommit: (size: number) => void
+  /** Opened while typing in the box (with text in it): the caret goes back there once the picker closes (T26.10). */
+  typing?: () => boolean
+  resume?: () => void
 }
 
 /** Button that opens a small popover: free input on top, preset list below. */
-function FontSizePicker({ value, onCommit }: FontSizePickerProps) {
+function FontSizePicker({ value, onCommit, typing, resume }: FontSizePickerProps) {
   const [open, setOpen] = useState(false)
+  const resumeAfter = useRef(false)
+  const shut = useCallback(() => {
+    setOpen(false)
+    if (resumeAfter.current) requestAnimationFrame(() => resume?.())
+    resumeAfter.current = false
+  }, [resume])
   const [draft, setDraft] = useState(String(value))
   const wrapRef = useRef<HTMLSpanElement>(null)
   const cancelled = useRef(false)
@@ -76,9 +82,9 @@ function FontSizePicker({ value, onCommit }: FontSizePickerProps) {
         if (size !== null && size !== value) onCommit(size)
       }
       cancelled.current = false
-      setOpen(false)
+      shut()
     },
-    [draft, value, onCommit],
+    [draft, value, onCommit, shut],
   )
 
   // Commit-and-close when clicking anywhere outside the picker.
@@ -92,7 +98,7 @@ function FontSizePicker({ value, onCommit }: FontSizePickerProps) {
   }, [open, close])
 
   const pickPreset = (size: number) => {
-    setOpen(false)
+    shut()
     if (size !== value) onCommit(size)
   }
 
@@ -100,17 +106,18 @@ function FontSizePicker({ value, onCommit }: FontSizePickerProps) {
     <span className="font-size-picker" ref={wrapRef}>
       <button
         type="button"
-        aria-label="Schriftgröße"
+        aria-label={`Schriftgröße ${value} pt`}
         aria-expanded={open}
         onClick={() => {
           if (open) close(true)
           else {
+            resumeAfter.current = typing?.() ?? false
             setDraft(String(value))
             setOpen(true)
           }
         }}
       >
-        {value}&nbsp;▾
+        {value}<Icon name="chevron-down" size={14} />
       </button>
       {open && (
         <span className="font-size-popover">
@@ -152,22 +159,94 @@ function FontSizePicker({ value, onCommit }: FontSizePickerProps) {
   )
 }
 
+const CHOICE = 'button:not(:disabled)'
+/**
+ * „Mehr“ of the text bar on the narrowest phones (T28.5): Kursiv, Unterstrichen and „Drehung zurücksetzen“ wait here, so the row
+ * fits 320 px. A tap leaves the caret in the field (the bar keeps the focus); opened from the keyboard, the list takes it.
+ */
+function TextMore({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const byKey = useRef(false)
+  const wrap = useRef<HTMLSpanElement>(null), trigger = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    if (byKey.current) list.current?.querySelector<HTMLElement>(CHOICE)?.focus()
+    const outside = (event: PointerEvent) => { if (!wrap.current?.contains(event.target as Node)) setOpen(false) }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    window.addEventListener('pointerdown', outside)
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('pointerdown', outside)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [open])
+  // „Drehung zurücksetzen“ leaves the list once used: the focus stays in the list instead of falling to the page.
+  useEffect(() => {
+    if (open && byKey.current && document.activeElement === document.body) list.current?.querySelector<HTMLElement>(CHOICE)?.focus()
+  })
+  return (
+    <span className="text-more" ref={wrap}>
+      <button
+        ref={trigger}
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-label="Mehr für das Textfeld"
+        data-tip="Kursiv, unterstrichen und mehr"
+        onClick={(event) => { byKey.current = event.detail === 0; setOpen(!open) }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' && !open) { event.preventDefault(); byKey.current = true; setOpen(true) }
+        }}
+      ><Icon name="more" size={18} /></button>
+      {open && (
+        <div
+          ref={list}
+          role="group"
+          aria-label="Mehr für das Textfeld"
+          className="text-more-list"
+          onBlur={(event) => {
+            const next = event.relatedTarget
+            if (next instanceof Node && !wrap.current?.contains(next)) setOpen(false)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus(); return }
+            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+            const items = [...list.current?.querySelectorAll<HTMLElement>(CHOICE) ?? []]
+            const index = items.indexOf(document.activeElement as HTMLElement)
+            event.preventDefault()
+            items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+          }}
+        >{children}</div>
+      )}
+    </span>
+  )
+}
+
 interface TextboxViewProps {
   box: Textbox
   zoom: number
   pageSize: Bounds
   selected: boolean
+  /** Part of a selected group (T26.16): marked, but without its own handles and bar. */
+  grouped?: boolean
   tool: Tool
   store: EditorStore
   onSelect: Dispatch<SetStateAction<string | null>>
-  /** Called with the box's settings after the user changes them: the next textbox takes them over. */
-  onStyle?: (style: TextStyle) => void
+  /** Called with the box's settings after the user changes them: the next textbox takes them over; `chosen`: whether size or font were changed. */
+  onStyle?: (style: TextStyle, chosen: { size: boolean; font: boolean }) => void
+  /** The page's glyphs (page units, origin top-left) while selected: the handles keep off them. */
+  text?: readonly GlyphBox[] | null
 }
+
+type HandleSides = { grip: HandleSide; rotate: HandleSide; besideTop: number }
+const BESIDE: HandleSides = { grip: 'beside', rotate: 'beside', besideTop: 0 }
+/** Visible handle and its gap to the box, in screen pixels (app.css .textbox-grip). */
+const HANDLE = { size: 22, gap: 6 }
 
 interface Placement { x: number; y: number; rotation: number }
 interface Gesture { before: Placement; rotating: boolean; center: { x: number; y: number }; startAngle: number }
 
-export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSelect, onStyle }: TextboxViewProps) {
+export function TextboxView({ box, zoom, pageSize, selected, grouped = false, tool, store, onSelect, onStyle, text }: TextboxViewProps) {
   const [draft, setDraft] = useState(box.text)
   const [focused, setFocused] = useState(false)
   const beforeEdit = useRef(box.text)
@@ -175,8 +254,14 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
   const baselineLineRef = useRef<HTMLSpanElement>(null)
   const baselineMarkerRef = useRef<HTMLSpanElement>(null)
   const anchorRef = useRef<HTMLDivElement>(null)
+  /** Where the box turns and where its baseline lies, relative to its top left corner (set with its layout). */
+  const frameRef = useRef({ x: 0, y: 0 })
   const barRef = useRef<HTMLDivElement>(null)
   const placement: Placement = { x: box.x, y: box.y, rotation: box.rotation ?? 0 }
+  // The foil panel names the box with what is being typed, before it is committed as one command.
+  const typing = focused && box.font !== 'zapfdingbats' && draft !== box.text
+  useEffect(() => { if (typing) store.typed.set(box.id, draft) }, [typing, draft, box.id, store])
+  useEffect(() => { if (typing) return () => store.typed.clear(box.id) }, [typing, box.id, store])
   const drag = useOverlayGesture<Gesture, Placement>(
     () => ({ zoom, version: store.getVersion(), tool, active: true }),
     ({ data, dx, dy, sample }) => data.rotating
@@ -202,11 +287,49 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
   const changeStyle = (before: Partial<Textbox>, after: Partial<Textbox>) => {
     store.dispatch(updateOverlay(box.id, before, after))
     const style = textStyleOf({ ...box, ...after })
-    if (style) onStyle?.(style)
+    if (style) onStyle?.(style, { size: 'fontSize' in after, font: 'font' in after })
   }
 
   const displayText = focused ? draft : box.text
   const isSymbol = box.font === 'zapfdingbats'
+  const narrow = useNarrowPhone()
+  // In „Mehr“ (narrow phones) the choices carry their word beside the sign.
+  const word = (text: string) => narrow && <span className="text-more-word">{text}</span>
+  const italic = (
+    <button
+      type="button"
+      className="style-toggle"
+      aria-label="Kursiv"
+      aria-pressed={box.italic && fontSupportsItalic(box.font)}
+      disabled={!fontSupportsItalic(box.font)}
+      data-tip={fontSupportsItalic(box.font) ? 'Kursiv' : 'Caveat bietet keinen kursiven Schnitt'}
+      onClick={() => changeStyle({ italic: box.italic }, { italic: !box.italic })}
+    >
+      <i>I</i>{word('Kursiv')}
+    </button>
+  )
+  const underline = (
+    <button
+      type="button"
+      className="style-toggle"
+      aria-label="Unterstrichen"
+      aria-pressed={box.underline}
+      data-tip="Unterstrichen"
+      onClick={() => changeStyle({ underline: box.underline }, { underline: !box.underline })}
+    >
+      <u>U</u>{word('Unterstrichen')}
+    </button>
+  )
+  const turnBack = (box.rotation ?? 0) !== 0 && (
+    <button
+      type="button"
+      aria-label="Drehung zurücksetzen"
+      data-tip={`Gedreht um ${Math.round(box.rotation ?? 0)}° · zurück auf 0°`}
+      onClick={() => store.dispatch(updateOverlay(box.id, { rotation: box.rotation }, { rotation: 0 }))}
+    >
+      {Math.round(box.rotation ?? 0)}°{word('Drehung zurücksetzen')}
+    </button>
+  )
 
   const fontCss: FontCss = {
     fontFamily: FONT_CSS[box.font],
@@ -214,14 +337,16 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
     fontStyle: box.italic && fontSupportsItalic(box.font) ? 'italic' : undefined,
   }
 
-  const [fontRevision, setFontRevision] = useState(0)
+  // Width and baseline are measured again once the face is there; until then they come from a fallback font.
+  const fontKey = `${box.italic && fontSupportsItalic(box.font) ? 'italic' : 'normal'} ${box.bold ? 700 : 400} 16px ${FONT_CSS[box.font]}`
+  const [measuredFont, setMeasuredFont] = useState<string | null>(null)
+  const fontState: TextboxFontState = measuredFont === fontKey ? 'ready' : 'loading'
   useEffect(() => {
     let cancelled = false
-    void document.fonts.load(`${box.italic && fontSupportsItalic(box.font) ? 'italic' : 'normal'} ${box.bold ? 700 : 400} 16px ${FONT_CSS[box.font]}`).then(() => {
-      if (!cancelled) setFontRevision(value => value + 1)
-    }).catch(console.warn)
+    const settle = () => { if (!cancelled) setMeasuredFont(fontKey) }
+    void document.fonts.load(fontKey).then(settle, (error: unknown) => { console.warn(error); settle() })
     return () => { cancelled = true }
-  }, [box.font, box.bold, box.italic])
+  }, [fontKey])
 
   // Autosize the textarea to its content (also when the font size grows
   // beyond the current box): width fits the longest line, height the lines.
@@ -252,13 +377,24 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
     const chrome = getComputedStyle(el)
     const insetX = parseFloat(chrome.paddingLeft) + parseFloat(chrome.borderLeftWidth)
     const insetY = parseFloat(chrome.paddingTop) + parseFloat(chrome.borderTopWidth)
+    frameRef.current = { x: insetX, y: baseline + insetY }
     if (anchorRef.current) {
       anchorRef.current.style.left = `${position.x * zoom - insetX}px`
       anchorRef.current.style.top = `${(pageSize.height - position.y) * zoom - baseline - insetY}px`
       anchorRef.current.style.transformOrigin = `${insetX}px ${baseline + insetY}px`
       anchorRef.current.style.transform = `rotate(${position.rotation}deg)`
     }
-  }, [fontRevision, displayText, box.font, box.bold, box.italic, box.fontSize, position.x, position.y, position.rotation, pageSize.height, zoom])
+  }, [measuredFont, displayText, box.font, box.bold, box.italic, box.fontSize, position.x, position.y, position.rotation, pageSize.height, zoom])
+
+  // A press on the box (not into its text) leaves the focus on its grip, so the arrow keys move what is chosen (T28.1).
+  const gripRef = useRef<HTMLButtonElement>(null)
+  const focusGrip = useRef(false)
+  useEffect(() => {
+    if (!selected) { focusGrip.current = false; return }
+    if (!focusGrip.current || !gripRef.current) return
+    focusGrip.current = false
+    gripRef.current.focus({ preventScroll: true })
+  })
 
   // Focus the textarea when a new (still empty) box gets selected.
   useEffect(() => {
@@ -288,6 +424,23 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
   }
 
   const rotation = position.rotation
+  const glyphs = useMemo(() => text?.map(g => ({ left: g.left * zoom, top: g.top * zoom, right: g.right * zoom, bottom: g.bottom * zoom })) ?? null, [text, zoom])
+  const [sides, setSides] = useState<HandleSides>(BESIDE)
+  const ink = useRef<{ zoom: number; at: ReturnType<typeof pageInk> } | null>(null)
+  // After every layout (the box grows while typing); while dragged the handles stay where the finger holds them.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- every render on purpose; setSides only stores a changed side
+  useLayoutEffect(() => {
+    if (drag.shown) return
+    const el = anchorRef.current
+    let next = BESIDE
+    if (selected && glyphs && el) {
+      const origin = { x: el.offsetLeft + frameRef.current.x, y: el.offsetTop + frameRef.current.y }
+      if (!ink.current || ink.current.zoom !== zoom) ink.current = { zoom, at: pageInk(el.closest('.page')?.querySelector('canvas') ?? null) }
+      next = handlePlaces({ left: el.offsetLeft, top: el.offsetTop, right: el.offsetLeft + el.offsetWidth, bottom: el.offsetTop + el.offsetHeight }, glyphs, HANDLE,
+        { baseline: origin.y, rotation, origin, ink: ink.current.at })
+    }
+    setSides(current => (current.grip === next.grip && current.rotate === next.rotate && current.besideTop === next.besideTop ? current : next))
+  })
   const turnBy = (degrees: number) => {
     const next = rotateTextbox((box.rotation ?? 0) + degrees)
     if (next !== (box.rotation ?? 0)) store.dispatch(nudgeOverlay(box.id, { rotation: box.rotation }, { rotation: next }, 'rotate'))
@@ -301,6 +454,8 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
       ref={anchorRef}
       className={`textbox${selected ? ' selected' : ''}`}
       data-textbox-id={box.id}
+      data-grouped={grouped || undefined}
+      data-font-state={fontState}
       style={{ left, top, ...fontCss, fontSize: box.fontSize * zoom }}
       onPointerDown={(event) => {
         event.stopPropagation()
@@ -321,7 +476,7 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
         />
       </span>
       {selected && (
-        <FloatingBar anchor={anchorRef} barRef={barRef} className="minibar" label="Texteinstellungen">
+        <FloatingBar anchor={anchorRef} barRef={barRef} className="minibar" label="Texteinstellungen" dock keepsFocus>
           {!isSymbol && (
             <select
               aria-label="Schriftart"
@@ -342,66 +497,41 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
           )}
           {isSymbol && <span className="symbol-kind">Symbol</span>}
           {!isSymbol && (
-            <>
-              <button
-                type="button"
-                className="style-toggle"
-                aria-label="Fett"
-                aria-pressed={box.bold}
-                title="Fett"
-                onClick={() => changeStyle({ bold: box.bold }, { bold: !box.bold })}
-              >
-                <b>B</b>
-              </button>
-              <button
-                type="button"
-                className="style-toggle"
-                aria-label="Kursiv"
-                aria-pressed={box.italic && fontSupportsItalic(box.font)}
-                disabled={!fontSupportsItalic(box.font)}
-                title={fontSupportsItalic(box.font) ? 'Kursiv' : 'Caveat bietet keinen kursiven Schnitt'}
-                onClick={() => changeStyle({ italic: box.italic }, { italic: !box.italic })}
-              >
-                <i>I</i>
-              </button>
-              <button
-                type="button"
-                className="style-toggle"
-                aria-label="Unterstrichen"
-                aria-pressed={box.underline}
-                title="Unterstrichen"
-                onClick={() => changeStyle({ underline: box.underline }, { underline: !box.underline })}
-              >
-                <u>U</u>
-              </button>
-            </>
+            <button
+              type="button"
+              className="style-toggle"
+              aria-label="Fett"
+              aria-pressed={box.bold}
+              data-tip="Fett"
+              onClick={() => changeStyle({ bold: box.bold }, { bold: !box.bold })}
+            >
+              <b>B</b>
+            </button>
           )}
+          {!isSymbol && !narrow && <>{italic}{underline}</>}
           <FontSizePicker
             value={box.fontSize}
+            typing={() => document.activeElement === textareaRef.current && draft !== ''}
+            resume={() => textareaRef.current?.focus({ preventScroll: true })}
             onCommit={(size) => {
               if (size !== box.fontSize) changeStyle({ fontSize: box.fontSize }, { fontSize: size })
             }}
           />
-          {(box.rotation ?? 0) !== 0 && (
-            <button
-              type="button"
-              aria-label="Drehung zurücksetzen"
-              title={`Gedreht um ${Math.round(box.rotation ?? 0)}° · zurück auf 0°`}
-              onClick={() => store.dispatch(updateOverlay(box.id, { rotation: box.rotation }, { rotation: 0 }))}
-            >
-              {Math.round(box.rotation ?? 0)}°
-            </button>
+          {!narrow && turnBack}
+          {narrow && (!isSymbol || turnBack) && (
+            <TextMore>
+              {!isSymbol && <>{italic}{underline}</>}
+              {turnBack}
+            </TextMore>
           )}
           <button
             type="button"
-            aria-label="Textbox löschen"
+            aria-label="Textfeld löschen"
             onClick={() => {
               store.dispatch(removeOverlay(box))
               onSelect(null)
             }}
-          >
-            🗑
-          </button>
+          ><Icon name="trash" size={18} /></button>
         </FloatingBar>
       )}
       <textarea
@@ -412,7 +542,8 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
         value={displayText}
         rows={1}
         placeholder={isSymbol ? undefined : 'Text …'}
-        aria-label={isSymbol ? 'Symbol' : 'Textbox-Inhalt'}
+        aria-label={isSymbol ? 'Symbol' : 'Textfeld-Inhalt'}
+        aria-description={grouped ? CHOSEN : undefined}
         readOnly={isSymbol}
         tabIndex={isSymbol ? -1 : undefined}
         onFocus={(event) => {
@@ -428,7 +559,13 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
           if (!isSymbol) setDraft(event.target.value)
         }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') event.currentTarget.blur()
+          if (event.key !== 'Escape') return
+          // Esc ends the typing; the box stays chosen with the focus on its grip, where the arrow keys move it (T28.1).
+          // An empty box goes away, and the focus stays on its page.
+          const page = event.currentTarget.closest('.pages .page')
+          const frame = grouped ? page?.querySelector<HTMLElement>('.group-frame:not([hidden])') : null
+          if (draft.trim() && (gripRef.current ?? frame)) (gripRef.current ?? frame)!.focus({ preventScroll: true })
+          else { event.currentTarget.blur(); keepFocusOnPage(page) }
         }}
         onBlur={(event) => {
           setFocused(false)
@@ -444,7 +581,11 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
         <div
           className="drag-surface"
           title="Ziehen zum Verschieben, Doppelklick zum Bearbeiten"
-          onPointerDown={(event) => beginGesture(event, false)}
+          onPointerDown={(event) => {
+            if (gripRef.current) gripRef.current.focus({ preventScroll: true })
+            else focusGrip.current = true
+            beginGesture(event, false)
+          }}
           {...drag.pointer}
           onDoubleClick={() => {
             if (!isSymbol) textareaRef.current?.focus()
@@ -455,22 +596,34 @@ export function TextboxView({ box, zoom, pageSize, selected, tool, store, onSele
         <>
           {/* Moving works with every tool, also while typing: no switch to the selection tool. */}
           <button
+            ref={gripRef}
             type="button"
             className="textbox-grip"
-            aria-label="Textbox verschieben"
-            title="Ziehen zum Verschieben · Pfeiltasten: 1 pt, Shift: 10 pt"
-            style={{ left: -28, top: 0 }}
-            onPointerDown={(event) => beginGesture(event, false)}
+            data-bar-clear
+            data-side={sides.grip}
+            style={{ '--beside-top': `${sides.besideTop}px` } as CSSProperties}
+            aria-label="Textfeld verschieben"
+            aria-description={isSymbol ? 'Pfeiltasten verschieben, Esc hebt die Auswahl auf' : 'Pfeiltasten verschieben, Eingabetaste bearbeitet den Text, Esc hebt die Auswahl auf'}
+            data-tip="Ziehen zum Verschieben · Pfeiltasten: 1 pt, Shift: 10 pt"
+            onPointerDown={(event) => { event.currentTarget.focus({ preventScroll: true }); beginGesture(event, false) }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || isSymbol) return
+              event.preventDefault()
+              event.stopPropagation()
+              textareaRef.current?.focus({ preventScroll: true })
+            }}
             {...drag.pointer}
           >
-            ✥
+            <Icon name="move" size={16} />
           </button>
           <button
             type="button"
             className="textbox-rotate"
-            aria-label="Textbox drehen"
-            title={`Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1° · jetzt ${Math.round(rotation)}°`}
-            style={{ right: -28, top: 0 }}
+            data-bar-clear
+            aria-label="Textfeld drehen"
+            data-side={sides.rotate}
+            style={{ '--beside-top': `${sides.besideTop}px` } as CSSProperties}
+            data-tip={`Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1° · jetzt ${Math.round(rotation)}°`}
             onPointerDown={(event) => beginGesture(event, true)}
             {...drag.pointer}
             onKeyDown={(event) => {

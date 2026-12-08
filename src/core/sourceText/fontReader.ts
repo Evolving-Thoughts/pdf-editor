@@ -147,14 +147,32 @@ function cffBuiltinEncoding(font: FontkitFont) {
   return { names: undefined, codes }
 }
 /** Resolve a TrueType glyph through any of its cmap subtables (also symbol). */
+type CmapFilter = (table: { platformID: number; encodingID: number }) => boolean
+/** The Microsoft symbol cmap (3,0): the only one that addresses codes as 0xF000 + code. */
+const MS_SYMBOL: CmapFilter = t => t.platformID === 3 && t.encodingID === 0
+/**
+ * Glyph id from the program's cmap subtables. fontkit's processor re-encodes every
+ * lookup for the subtable it chose first (a Mac (1,0) table: Unicode → MacRoman, so
+ * 0xF041 becomes "?"); here each subtable gets its own: raw codes are never
+ * re-encoded, Unicode only for a Mac table.
+ */
 function trueTypeLookup(font: FontkitFont) {
-  const tables: FontkitFont[] = font.cmap?.tables ?? []
-  const processor = font._cmapProcessor
-  return (cp: number) => {
-    for (const t of tables) {
-      try { processor.cmap = t.table; const gid = processor.lookup(cp); if (gid) return gid } catch { /* next subtable */ }
-    }
-    return 0
+  const tables: { platformID: number; encodingID: number; table: unknown }[] = font.cmap?.tables ?? []
+  const processor = font._cmapProcessor, count = font.numGlyphs
+  return (cp: number, { unicode = false, only }: { unicode?: boolean; only?: CmapFilter } = {}) => {
+    const { cmap, encoding } = processor
+    try {
+      for (const t of tables) {
+        if (only && !only(t)) continue
+        try {
+          processor.cmap = t.table
+          processor.encoding = unicode && t.platformID === 1 && t.encodingID === 0 ? 'macroman' : null
+          const gid = processor.lookup(cp)
+          if (gid && gid < count) return gid
+        } catch { /* next subtable */ }
+      }
+      return 0
+    } finally { processor.cmap = cmap; processor.encoding = encoding }
   }
 }
 
@@ -389,8 +407,8 @@ async function readSimple(font: PDFDict, subtype: string, name: string): Promise
       // Symbolic subsets address glyphs by code (3,0 / 1,0); others by Unicode.
       gidOf = c => {
         const text = decode.get(c)
-        const viaUnicode = !symbolic && text && Array.from(text).length === 1 ? lookup(text.codePointAt(0)!) : 0
-        return viaUnicode || lookup(0xf000 + c) || lookup(c)
+        const viaUnicode = !symbolic && text && Array.from(text).length === 1 ? lookup(text.codePointAt(0)!, { unicode: true }) : 0
+        return viaUnicode || lookup(0xf000 + c, { only: MS_SYMBOL }) || lookup(c)
       }
       if (symbolic && !fromCMap.size && builtin) {
         // Symbolic without encoding or ToUnicode: the glyph's own Unicode mapping
@@ -398,7 +416,7 @@ async function readSimple(font: PDFDict, subtype: string, name: string): Promise
         const reverse = new Map<number, string>()
         for (const cp of f.characterSet ?? []) { const g = f.glyphForCodePoint(cp); if (g?.id && !reverse.has(g.id) && cp < 0xf000) reverse.set(g.id, String.fromCodePoint(cp)) }
         decode.clear()
-        for (let c = 0; c < 256; c++) { const v = reverse.get(lookup(0xf000 + c) || lookup(c)); if (v) decode.set(c, v) }
+        for (let c = 0; c < 256; c++) { const v = reverse.get(lookup(0xf000 + c, { only: MS_SYMBOL }) || lookup(c)); if (v) decode.set(c, v) }
       }
       const program = fontkitProgram(f, gidOf)
       return finish({ name, codeBytes: 1, decode, widths, defaultWidth: missing, bbox, program, gidOf, family })
@@ -419,7 +437,11 @@ async function readSimple(font: PDFDict, subtype: string, name: string): Promise
 export async function readPageFont(page: PDFPage, key: string): Promise<SourceFont> {
   const font = page.node.Resources()?.lookupMaybe(n('Font'), PDFDict)?.lookup(n(key))
   if (!(font instanceof PDFDict)) unmeasurable('Die Schriftressource fehlt.')
-  const dict = font as PDFDict
+  return readFontDict(font as PDFDict, key)
+}
+/** The name a font dictionary declares (BaseFont), without reading the font. */
+export const declaredFontName = (dict: PDFDict) => nameOf(dict.lookup(n('BaseFont'))) ?? nameOf(dict.lookup(n('Name')))
+export async function readFontDict(dict: PDFDict, key: string): Promise<SourceFont> {
   const name = nameOf(dict.lookup(n('BaseFont'))) ?? nameOf(dict.lookup(n('Name'))) ?? key
   const subtype = nameOf(dict.lookup(n('Subtype')))
   if (subtype === 'Type0') return readType0(dict, name)

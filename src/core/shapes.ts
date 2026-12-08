@@ -1,6 +1,7 @@
 // Editable vector geometry. Framework-free; shares proven rectangle transforms with images.
 import { createId, type ShapeKind, type ShapeOverlay, type StrokePoint } from './model'
 import { moveImage, resizeImage, rotateImage, type Bounds, type Corner } from './images/geometry'
+import { signaturePath } from './signature'
 export interface ShapeStyle {
   fill: string | null
   strokeColor: string | null
@@ -91,14 +92,17 @@ function transformed(
 export function moveShape(shape: ShapeChanges, dx: number, dy: number, page: Bounds): ShapeChanges {
   return transformed(shape, moveImage({ ...shape, lockAspectRatio: false }, dx, dy, page))
 }
+/** `keepAspect` (signatures): the proportions stay and the line grows with the size. */
 export function resizeShape(
   shape: ShapeChanges,
   corner: Corner,
   dx: number,
   dy: number,
   page: Bounds,
+  keepAspect = false,
 ): ShapeChanges {
-  return transformed(shape, resizeImage({ ...shape, lockAspectRatio: false }, corner, dx, dy, page))
+  const next = transformed(shape, resizeImage({ ...shape, lockAspectRatio: keepAspect }, corner, dx, dy, page))
+  return keepAspect && shape.width > 0 ? { ...next, strokeWidth: shape.strokeWidth * next.width / shape.width } : next
 }
 export function rotateShape(shape: ShapeChanges, angle: number, page: Bounds, snap = false): ShapeChanges {
   return transformed(shape, rotateImage({ ...shape, lockAspectRatio: false }, angle, page, snap))
@@ -168,6 +172,7 @@ export function shapeToSvgPath(shape: ShapeOverlay): string {
       k = 0.55228475
     return `M ${f(rx)} 0 C ${f(rx + rx * k)} 0 ${f(w)} ${f(ry - ry * k)} ${f(w)} ${f(ry)} C ${f(w)} ${f(ry + ry * k)} ${f(rx + rx * k)} ${f(h)} ${f(rx)} ${f(h)} C ${f(rx - rx * k)} ${f(h)} 0 ${f(ry + ry * k)} 0 ${f(ry)} C 0 ${f(ry - ry * k)} ${f(rx - rx * k)} 0 ${f(rx)} 0 Z`
   }
+  if (shape.shape === 'signature') return shape.signature ? signaturePath(shape.signature, w, h) : ''
   if (shape.shape === 'marker') {
     const points = shape.markerPoints ?? []
     if (points.length === 1)

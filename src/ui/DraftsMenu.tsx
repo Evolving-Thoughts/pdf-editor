@@ -1,23 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { DraftSummary } from '../core/persistence/drafts'
-
-interface DraftsMenuProps {
-  drafts: DraftSummary[]
-  activeDraftId: string | null
-  loadingDraftId: string | null
-  error: string | null
-  onMenuOpen: () => void
-  onOpenDraft: (id: string) => void
-  onDeleteDraft: (id: string) => void
-  onNewPdf: () => void
-}
-
-const dateFormatter = new Intl.DateTimeFormat('de-DE', {
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-})
+import { Icon } from './Icon'
+import { draftDetails, draftNames } from './draftLabels'
+import { focusAfterRemoval } from './draftFocus'
+import { menuKeys } from './menuKeys'
 
 function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -26,107 +12,88 @@ function formatSize(bytes: number): string {
 
 function formatDraftMeta(draft: DraftSummary): string {
   const changes = draft.overlayCount === 1 ? '1 Änderung' : `${draft.overlayCount} Änderungen`
-  return `${dateFormatter.format(new Date(draft.updatedAt))} · ${formatSize(draft.sizeBytes)} · ${changes}`
+  return `${draftDetails(draft)} · ${formatSize(draft.sizeBytes)} · ${changes}`
 }
 
-/** Toolbar menu for reopening and deleting locally stored drafts. */
-export function DraftsMenu({
-  drafts,
-  activeDraftId,
-  loadingDraftId,
-  error,
-  onMenuOpen,
-  onOpenDraft,
-  onDeleteDraft,
-  onNewPdf,
-}: DraftsMenuProps) {
-  const [open, setOpen] = useState(false)
-  const wrapRef = useRef<HTMLDivElement>(null)
+interface DraftsPopoverProps {
+  drafts: DraftSummary[]
+  activeDraftId: string | null
+  loadingDraftId: string | null
+  error: string | null
+  onOpenDraft: (id: string) => void
+  /** Resolves true once the draft is gone. */
+  onDeleteDraft: (id: string) => Promise<boolean>
+  onNewPdf: () => void
+  /** restoreFocus: Escape returns to whatever opened the list. */
+  onClose: (restoreFocus: boolean) => void
+}
 
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    window.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
-
-  const toggle = () => {
-    const nextOpen = !open
-    setOpen(nextOpen)
-    if (nextOpen) onMenuOpen()
-  }
-
+/** The list of locally stored drafts in the file menu; the start page shows the same drafts. */
+export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, onOpenDraft, onDeleteDraft, onNewPdf, onClose }: DraftsPopoverProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  const footer = useRef<HTMLButtonElement>(null)
+  useEffect(() => { ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus() }, [])
+  const names = draftNames(drafts)
   return (
-    <div className="drafts-menu-wrap" ref={wrapRef}>
-      <button type="button" aria-expanded={open} onClick={toggle}>
-        Entwürfe<span className="toolbar-chevron" aria-hidden="true" />
-      </button>
-      {open && (
-        <div className="drafts-menu" role="group" aria-label="Gespeicherte Entwürfe">
-          {error && (
-            <p className="draft-menu-message" role="status">
-              {error}
-            </p>
-          )}
-          {!error && drafts.length === 0 && <p className="draft-menu-message">Keine Entwürfe vorhanden.</p>}
-          {!error &&
-            drafts.map((draft) => {
-              const active = draft.id === activeDraftId
-              const loading = draft.id === loadingDraftId
-              return (
-                <div key={draft.id} className={`draft-row${active ? ' active' : ''}`}>
-                  <button
-                    type="button"
-                    className="draft-open"
-                    aria-current={active ? 'true' : undefined}
-                    onClick={() => {
-                      setOpen(false)
-                      if (!active) onOpenDraft(draft.id)
-                    }}
-                  >
-                    <span className="draft-name">
-                      {draft.name}
-                      {active && <span className="draft-badge">Aktiv</span>}
-                      {loading && <span className="draft-badge">Öffnet…</span>}
-                    </span>
-                    <span className="draft-meta">{formatDraftMeta(draft)}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="draft-delete"
-                    title="Entwurf löschen"
-                    aria-label={`Entwurf „${draft.name}“ löschen`}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      onDeleteDraft(draft.id)
-                    }}
-                  >
-                    🗑
-                  </button>
-                </div>
-              )
-            })}
-          <button
-            type="button"
-            className="draft-menu-footer"
-            onClick={() => {
-              setOpen(false)
-              onNewPdf()
-            }}
-          >
-            ＋ Neue PDF öffnen…
-          </button>
-        </div>
+    <div ref={ref} className="drafts-menu" role="menu" aria-label={!error && drafts.length === 0 ? 'Gespeicherte Entwürfe · keine vorhanden' : 'Gespeicherte Entwürfe'}
+      onKeyDown={event => menuKeys(ref.current, onClose)(event)}>
+      {error && (
+        <p className="draft-menu-message" role="status">
+          {error}
+        </p>
       )}
+      {!error && drafts.length === 0 && <p className="draft-menu-message">Keine Entwürfe vorhanden.</p>}
+      {!error &&
+        drafts.map((draft, index) => {
+          const name = names.get(draft.id) ?? draft.name
+          const active = draft.id === activeDraftId
+          const loading = draft.id === loadingDraftId
+          return (
+            <div key={draft.id} className={`draft-row${active ? ' active' : ''}`} role="none">
+              <button
+                type="button"
+                role="menuitem"
+                className="draft-open"
+                aria-current={active ? 'true' : undefined}
+                onClick={() => {
+                  onClose(false)
+                  if (!active) onOpenDraft(draft.id)
+                }}
+              >
+                <span className="draft-name">
+                  {name}
+                  {active && <span className="draft-badge">Aktiv</span>}
+                  {loading && <span className="draft-badge">Öffnet…</span>}
+                </span>
+                <span className="draft-meta">{formatDraftMeta(draft)}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="draft-delete"
+                data-tip="Entwurf löschen"
+                aria-label={`Entwurf „${name}“ löschen`}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  const row = event.currentTarget.parentElement
+                  void onDeleteDraft(draft.id).then(deleted => { if (deleted) focusAfterRemoval(ref.current, row, index, () => footer.current) })
+                }}
+              ><Icon name="trash" size={18} /></button>
+            </div>
+          )
+        })}
+      <button
+        ref={footer}
+        type="button"
+        role="menuitem"
+        className="draft-menu-footer"
+        onClick={() => {
+          onClose(false)
+          onNewPdf()
+        }}
+      >
+        <Icon name="plus" size={18} className="tool-icon" />Neue PDF öffnen…
+      </button>
     </div>
   )
 }

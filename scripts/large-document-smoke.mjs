@@ -1,5 +1,5 @@
 // T20: long documents must hold only a few canvases, whatever the page count.
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -67,13 +67,17 @@ await page.keyboard.press('Escape')
 
 // Overlays live in the store: leaving and returning restores them.
 await scrollTo(0)
-await page.getByRole('button', { name: 'T Text', exact: true }).click()
+await chooseTool(page, 'Ausfüllen')
 await page.locator('.page[data-page-index="0"]').click({ position: { x: 200, y: 300 } })
 await page.keyboard.type('Bleibt erhalten')
 await page.keyboard.press('Escape')
 await page.keyboard.press('Escape')
 assert.equal(await page.locator('.page[data-page-index="0"] .textbox').count(), 1)
+// After the second Esc the focus stays on its page, and a focused page stays mounted.
+assert.ok(await page.evaluate(() => !!document.activeElement?.closest('.page[data-page-index="0"]')), 'Esc leaves the focus on its page')
 await scrollTo(first.height / 2)
+assert.ok(await page.locator('.page[data-page-index="0"] canvas').count(), 'the focused page stays mounted')
+await page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur())
 await page.waitForFunction(() => !document.querySelector('.page[data-page-index="0"] canvas'))
 await scrollTo(0)
 await page.waitForFunction(() => document.querySelector('.page[data-page-index="0"] .textbox'))

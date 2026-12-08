@@ -54,6 +54,16 @@ test('failure output is bounded but its full log is retained', async () => {
     },
   )
 })
+test('a failure reason printed early stays visible after long output', async () => {
+  await check(
+    ['-e', "console.error('FAIL lato-regular: editor/export x differs: 36 vs 39');for(let i=0;i<100;i++)console.log('LINE_'+i);process.exitCode=1"],
+    (result, visible) => {
+      assert.equal(result.status, 'FAIL')
+      assert.match(visible, /FAIL lato-regular: editor\/export x differs: 36 vs 39/)
+      assert.doesNotMatch(visible, /LINE_0\n/)
+    },
+  )
+})
 test('passing output is not echoed as a failure', async () => {
   await check(
     ['-e', "console.log('PASS fixture')"],
@@ -74,4 +84,38 @@ test('a timed-out step is explicitly identified and remains failed', async () =>
     },
     { timeoutMs: 150 },
   )
+})
+test('the pool runs no more than its size at once and keeps every result in job order', async () => {
+  const { runInPool } = await import('./qa-pool.mjs')
+  let running = 0,
+    peak = 0
+  const job = (value, ms) => async () => {
+    running += 1
+    peak = Math.max(peak, running)
+    await new Promise((resolve) => setTimeout(resolve, ms))
+    running -= 1
+    return value
+  }
+  const results = await runInPool([job('a', 30), job('b', 5), job('c', 5), job('d', 1)], 2)
+  assert.equal(peak, 2)
+  assert.deepEqual(results, ['a', 'b', 'c', 'd'])
+})
+test('a failed step in the pool stays failed while the others still run', async () => {
+  const { runInPool } = await import('./qa-pool.mjs')
+  const root = mkdtempSync(join(tmpdir(), 'qa-pool-test-'))
+  try {
+    const step = (name, code) => () => runQaStep({ name, command: process.execPath, args: ['-e', `process.exitCode=${code}`], root, print: () => {} })
+    const results = await runInPool([step('red', 1), step('green', 0)], 2)
+    assert.deepEqual(results.map((x) => x.status), ['FAIL', 'PASS'])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+test('longest steps start first, unknown ones keep their order; QA_WORKERS overrides the core count', async () => {
+  const { longestFirst, workerCount } = await import('./qa-pool.mjs')
+  assert.deepEqual(longestFirst(['x', 'slow', 'y', 'mid'], { slow: 90, mid: 20 }), ['slow', 'mid', 'x', 'y'])
+  assert.equal(workerCount({}, 4), 3)
+  assert.equal(workerCount({}, 24), 3)
+  assert.equal(workerCount({}, 1), 1)
+  assert.equal(workerCount({ QA_WORKERS: '2' }, 24), 2)
 })

@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { clickExport, collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { clickExport, collectErrors, launchBrowser, openDrafts, pdfInput } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Approved rotation UI + draft/export/geometry regression checks in Chromium.
 import assert from 'node:assert/strict'
@@ -110,7 +110,7 @@ try {
   await page.getByRole('button', { name: 'Rückgängig', exact: true }).click(); assert.deepEqual(await geometry(page), beforeDrag)
   await page.screenshot({ path: join(artifacts, 'rotation-desktop.png') })
   await page.waitForTimeout(800); await page.reload()
-  await page.getByRole('button', { name: /Entwürfe/ }).click(); await page.locator('.draft-open').first().click()
+  await openDrafts(page); await page.locator('.draft-open').first().click()
   await page.waitForSelector('.image-overlay'); near((await geometry(page)).angle, 30)
   await page.locator('.image-overlay').click()
   await page.getByRole('button', { name: 'Bild löschen', exact: true }).click()

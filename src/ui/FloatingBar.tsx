@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEventHandler, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { floatingBarPosition, type Rect } from '../core/barPosition'
+import { PHONE_WIDTH } from './foilPanelPreference'
 
 interface Props {
   /** The element the bar belongs to; the bar sits above it, or below when there is no room. */
@@ -8,14 +9,53 @@ interface Props {
   barRef?: RefObject<HTMLDivElement | null>
   className: string
   label: string
+  onKeyDown?: KeyboardEventHandler<HTMLDivElement>
+  /** On phones the bar is a one-row sheet over the tab bar (on the keyboard while it is open) instead of floating at the element (T26.10). */
+  dock?: boolean
+  /** A tap on one of its buttons leaves the focus where it is (the caret in a text field, the keyboard open). */
+  keepsFocus?: boolean
   children: ReactNode
+}
+
+const phoneQuery = () => window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`)
+const subscribePhone = (change: () => void) => {
+  const query = phoneQuery()
+  query.addEventListener('change', change)
+  return () => query.removeEventListener('change', change)
+}
+const isPhone = () => phoneQuery().matches
+
+/** How far the on-screen keyboard reaches up from the bottom of the layout viewport (0 without one). */
+function useKeyboardInset(active: boolean) {
+  const [inset, setInset] = useState(0)
+  useEffect(() => {
+    const view = window.visualViewport
+    if (!active || !view) return
+    const measure = () => setInset(Math.max(0, Math.round(window.innerHeight - view.height - view.offsetTop)))
+    measure()
+    view.addEventListener('resize', measure)
+    view.addEventListener('scroll', measure)
+    return () => {
+      view.removeEventListener('resize', measure)
+      view.removeEventListener('scroll', measure)
+    }
+  }, [active])
+  return active ? inset : 0
+}
+
+/** Buttons act on click; without the pointerdown's default the focus (and an open keyboard) stays in the field. */
+function keepFocus(event: PointerEvent<HTMLDivElement>) {
+  const target = event.target instanceof Element ? event.target : null
+  if (target?.closest('button') && !target.closest('input, select, textarea')) event.preventDefault()
 }
 
 type Placement = { left: number; top: number; hidden: boolean }
 
 function place(target: HTMLElement | null, bar: HTMLElement | null, set: (update: (previous: Placement | null) => Placement | null) => void) {
   if (!target || !bar) return
-  const box = target.getBoundingClientRect()
+  // Handles that stick out of the element (a turned textbox's grip) belong to it: the bar keeps clear of them too.
+  const box = [...target.querySelectorAll('[data-bar-clear]')].map(el => el.getBoundingClientRect()).reduce<Rect>((all, r) =>
+    ({ left: Math.min(all.left, r.left), top: Math.min(all.top, r.top), right: Math.max(all.right, r.right), bottom: Math.max(all.bottom, r.bottom) }), target.getBoundingClientRect())
   const next = floatingBarPosition(
       { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
       { width: bar.offsetWidth, height: bar.offsetHeight },
@@ -42,10 +82,12 @@ function visibleArea(anchor: HTMLElement): Rect {
  * position). It follows the element while scrolling and zooming and is not
  * rotated or clipped with the page.
  */
-export function FloatingBar({ anchor, barRef, className, label, children }: Props) {
+export function FloatingBar({ anchor, barRef, className, label, onKeyDown, dock = false, keepsFocus = false, children }: Props) {
   const ownRef = useRef<HTMLDivElement>(null)
   const ref = barRef ?? ownRef
   const [position, setPosition] = useState<Placement | null>(null)
+  const docked = useSyncExternalStore(subscribePhone, isPhone) && dock
+  const keyboard = useKeyboardInset(docked)
 
   // Layout can change with every render of the owner (text, zoom, rotation).
   // eslint-disable-next-line react-hooks/exhaustive-deps -- every render on purpose; place() only sets a changed position
@@ -74,7 +116,10 @@ export function FloatingBar({ anchor, barRef, className, label, children }: Prop
       role="toolbar"
       aria-label={label}
       className={`floating-bar ${className}`}
-      style={{
+      data-docked={docked || undefined}
+      onKeyDown={onKeyDown}
+      onPointerDown={keepsFocus ? keepFocus : undefined}
+      style={docked ? { '--keyboard-inset': `${keyboard}px` } as CSSProperties : {
         left: position?.left ?? 0,
         top: position?.top ?? 0,
         // Before the first measurement the bar is only transparent: its fields must already take focus.

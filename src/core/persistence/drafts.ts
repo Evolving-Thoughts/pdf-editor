@@ -2,6 +2,7 @@
 // original PDF bytes plus the full overlay state, so closing the tab and
 // reopening restores everything. Multiple drafts live side by side.
 import { isImage, type EditorState, type ImageOverlay, type Overlay } from '../model'
+import { migratePages } from '../pages'
 
 export interface DraftRecord extends EditorState {
   id: string
@@ -16,9 +17,12 @@ export interface DraftRecord extends EditorState {
 export interface DraftSummary {
   id: string
   name: string
+  createdAt: number
   updatedAt: number
   sizeBytes: number
   overlayCount: number
+  /** Missing only if a draft has no page list. */
+  pageCount?: number
 }
 
 /** Spec: files beyond this get a warning instead of silent slowness. */
@@ -165,7 +169,7 @@ export async function loadDraft(db: IDBDatabase, id: string): Promise<DraftRecor
         formValues: stored.formValues,
         redactionApplied: stored.redactionApplied,
         redactions: stored.redactions,
-        pages: stored.pages,
+        pages: stored.pages && migratePages(stored.pages),
         metadata: stored.metadata,
         pageSources: [...sourceRequests].map(([id,request])=>({id,bytes:request.result!})),
         pdfBytes: (bytesRequest.result as ArrayBuffer | undefined) ?? new ArrayBuffer(0),
@@ -187,9 +191,11 @@ export async function listDrafts(db: IDBDatabase): Promise<DraftSummary[]> {
           .map((record) => ({
             id: record.id,
             name: record.name,
+            createdAt: record.createdAt,
             updatedAt: record.updatedAt,
             sizeBytes: record.sizeBytes,
             overlayCount: record.overlays.length,
+            pageCount: record.pages?.length,
           }))
           .sort((a, b) => b.updatedAt - a.updatedAt),
       )

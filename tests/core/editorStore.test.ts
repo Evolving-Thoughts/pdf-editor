@@ -74,3 +74,12 @@ test('restore deep-copies so later draft edits cannot mutate the store', () => {
   draft[0].text = 'von außen verändert'
   expect(store.state.overlays[0].text).toBe('original')
 })
+
+test('names the step Rückgängig would undo next, so the export can offer to undo the redaction it just applied', () => {
+  const store = new EditorStore()
+  expect(store.undoLabel).toBeNull()
+  store.dispatch(addOverlay(makeBox('a')))
+  expect(store.undoLabel).toBe('Add overlay')
+  store.undo()
+  expect(store.undoLabel).toBeNull()
+})

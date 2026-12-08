@@ -47,6 +47,9 @@ export function inlineLayout(block: SourceBlock, text: string, limits: BlockLimi
     work = work.split(c).join(stand.repeat(c.length))
     layout = layoutEdit(block, work)
   }
+  // A word wider than the paragraph: still drawn (alone on its line, past the edge), so the text never vanishes.
+  let wide = false
+  if (!layout.ok && layout.reason === 'wide') { layout = layoutEdit(block, work, true); wide = layout.ok }
   if (!layout.ok) return null
   const { glyphs, lines } = layout
   const offsets = [0]
@@ -72,6 +75,7 @@ export function inlineLayout(block: SourceBlock, text: string, limits: BlockLimi
   if (text === block.text) status = { kind: 'same', before, after }
   else if (!text.trim() || !supportedSourceText(text)) status = { kind: 'invalid', before, after, chars: [...new Set(Array.from(text).filter(c => !supportedSourceText(c)))] }
   else if (missingChars.length) status = { kind: 'missing', before, after, chars: [...new Set(missingChars)] }
+  else if (wide) status = { kind: 'wide', before, after }
   else if (problem) status = { kind: problem.line >= before ? 'overflow' : 'limit', before, after, room: limits.room, reason: problem.reason }
   else if (movedPinned(block, glyphs, lines, limits.pinned)) status = { kind: 'pinned', before, after }
   else status = { kind: 'ok', before, after }

@@ -27,7 +27,7 @@ export interface BlockInput {
   tf: number
   tc: number
   tw: number
-  /** Uniform page scale of the text space (CTM × Tm). */
+  /** Horizontal page scale of the text space (CTM × Tm), see textScale. */
   scale: number
   /** Page-space font size (tf × scale). */
   size: number
@@ -79,6 +79,10 @@ export interface SourceBlock {
   /** Page-space size of the first glyph (display only; glyphs carry their own). */
   size: number
   justified: boolean
+  /** Character spacing reduced by this many percent („Etwas enger setzen“): the whole paragraph is wrapped again. */
+  tightened?: number
+  /** Other subsets of the block's typefaces (T21.8, see sameFont.ts), tried after the block's own fonts. */
+  donors?: readonly { font: SourceFont; fontRaw: string }[]
 }
 export interface PlacedLine { from: number; to: number; left: number; baseline: number; positions: number[]; kerns: number[]; extent: number }
 
@@ -150,7 +154,8 @@ export function placeLine(glyphs: readonly BlockGlyph[], from: number, to: numbe
 
 /** Greedy whole-word wrap from glyph `start`, the first line using line slot
  * `slot`. Single-line blocks never wrap (no known margin). */
-export function wrapBlock(glyphs: readonly BlockGlyph[], lefts: readonly number[], right: number, single: boolean, start = 0, slot = 0, maxLines = 512) {
+/** `loose`: a word wider than the paragraph stands alone on its line instead of failing (drawn, never applied). */
+export function wrapBlock(glyphs: readonly BlockGlyph[], lefts: readonly number[], right: number, single: boolean, start = 0, slot = 0, maxLines = 512, loose = false) {
   if (!glyphs.length) return null
   if (single) return start < glyphs.length ? [{ from: start, to: glyphs.length }] : []
   const lines: { from: number; to: number }[] = []
@@ -160,7 +165,7 @@ export function wrapBlock(glyphs: readonly BlockGlyph[], lefts: readonly number[
     for (let end = start + 1; end <= glyphs.length; end++) {
       if (end < glyphs.length && !breakAfter(glyphs, end - 1)) continue
       if (placeLine(glyphs, start, end, left).extent <= right + EPS) best = end
-      else break
+      else { if (best < 0 && loose) best = end; break }
     }
     if (best < 0 || lines.length >= maxLines) return null
     lines.push({ from: start, to: best })
@@ -324,8 +329,9 @@ export function buildBlocks(inputs: readonly BlockInput[], pageIndex: number, ba
 
 /** Apply a full-text replacement. Unchanged glyphs keep code, font, colour and
  * kerning; inserted glyphs take the style of the replaced (or preceding) text and
- * fall back only to another subset of the SAME typeface and colour, or to an
- * existing glyph of the block for that exact character (e.g. a no-break space). */
+ * fall back only to another subset of the SAME typeface and colour (in the block,
+ * then the block's donors), or to an existing glyph of the block for that exact
+ * character (e.g. a no-break space). */
 export function editBlock(block: SourceBlock, replacement: string) {
   const old = block.glyphs
   // Glyph-level diff: an untouched ligature stays the original glyph; editing
@@ -342,6 +348,7 @@ export function editBlock(block: SourceBlock, replacement: string) {
   const style = replaced ? old[prefix] : old[prefix - 1] ?? old[prefix]
   const styles: BlockGlyph[] = [style]
   for (const g of old) if (!g.actual && !styles.some(s => sameStyle(s, g)) && g.fill === style.fill && baseFontName(g.font.name) === baseFontName(style.font.name)) styles.push(g)
+  for (const d of block.donors ?? []) if (baseFontName(d.font.name) === baseFontName(style.font.name)) styles.push({ ...style, font: d.font, fontRaw: d.fontRaw, actual: false })
   const middle: BlockGlyph[] = []
   for (const char of chars) {
     let glyph: BlockGlyph | undefined
@@ -397,7 +404,7 @@ export type EditLayout =
 /** Lay out an edited block. Lines before the line above the first change stay exact;
  * later lines that end up identical to an original line keep their original
  * glyphs and positions. Extra lines continue with the original leading. */
-export function layoutEdit(block: SourceBlock, replacement: string): EditLayout {
+export function layoutEdit(block: SourceBlock, replacement: string, loose = false): EditLayout {
   const edited = editBlock(block, replacement)
   if (!edited.ok) return { ok: false, reason: 'char', char: edited.char }
   const n = block.lines.length, lefts = block.lines.map(l => l.left)
@@ -406,9 +413,9 @@ export function layoutEdit(block: SourceBlock, replacement: string): EditLayout 
   // A shorter first word may move up into the previous line; earlier lines
   // cannot change, so wrapping from there equals a greedy wrap of the whole
   // paragraph and the result stays reproducible for later edits.
-  const reflowFrom = Math.max(0, changedFrom - 1), start = block.lines[reflowFrom].from
+  const reflowFrom = block.tightened ? 0 : Math.max(0, changedFrom - 1), start = block.lines[reflowFrom].from
   const glyphs = block.justified ? edited.glyphs.map((g, k, all) => (k < start ? g : natural(g, all[k - 1]))) : [...edited.glyphs]
-  const rest = wrapBlock(glyphs, lefts, block.right, n === 1, start, reflowFrom)
+  const rest = wrapBlock(glyphs, lefts, block.right, n === 1, start, reflowFrom, 512, loose)
   if (!rest) return { ok: false, reason: 'wide' }
   const plan = [...block.lines.slice(0, reflowFrom).map(l => ({ from: l.from, to: l.to })), ...rest]
   const restored = new Set<number>()

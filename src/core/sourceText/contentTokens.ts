@@ -5,14 +5,18 @@ const white = (c: string) => whitespace.has(c)
 const delimiter = (c: string) => white(c) || '()<>[]{}/%'.includes(c)
 const bad = (): never => { throw new Error('Nicht unterstützte oder beschädigte PDF-Textstruktur.') }
 
-export function contentTokens(content: string, level = 0): ContentToken[] {
-  if (level > 16 || content.length > 512 * 1024) bad()
+/** Size limits; the redaction verifier reads whole pages and passes larger ones. */
+export interface TokenLimits { length: number; tokens: number }
+const TEXT_LIMITS: TokenLimits = { length: 512 * 1024, tokens: 50000 }
+
+export function contentTokens(content: string, level = 0, limits: TokenLimits = TEXT_LIMITS): ContentToken[] {
+  if (level > 16 || content.length > limits.length) bad()
   const tokens: ContentToken[] = []
   let i = 0
   while (i < content.length) {
     if (white(content[i])) { i++; continue }
     if (content[i] === '%') { while (i < content.length && !/[\r\n]/.test(content[i])) i++; continue }
-    if (tokens.length >= 50000) bad()
+    if (tokens.length >= limits.tokens) bad()
     const start = i
     const first = content[i++]
     let kind: ContentToken['kind'], bytes: Uint8Array | undefined
@@ -32,7 +36,7 @@ export function contentTokens(content: string, level = 0): ContentToken[] {
         cursor++
       }
       if (nesting) bad()
-      const items = contentTokens(content.slice(bodyStart, cursor), level + 1)
+      const items = contentTokens(content.slice(bodyStart, cursor), level + 1, limits)
       const shift = (values: ContentToken[]) => { for (const value of values) { value.start += bodyStart; value.end += bodyStart; if (value.items) shift(value.items) } }; shift(items)
       i = cursor + endMark.length; tokens.push({ kind: dict ? 'dict' : 'array', raw: content.slice(start,i), start, end:i, items }); continue
     }
@@ -79,15 +83,7 @@ export function contentTokens(content: string, level = 0): ContentToken[] {
         kind = /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(content.slice(start, i)) ? 'number' : 'operator'
         if (kind === 'operator' && content.slice(start, i) === 'BI') {
           // Inline image: dictionary, ID, raw data, EI. Delivered as one token.
-          const id = /\sID[\s]/g
-          id.lastIndex = i
-          const at = id.exec(content)
-          if (!at) bad()
-          const ei = /\sEI(?=[\s]|$)/g
-          ei.lastIndex = at!.index + at![0].length
-          const close = ei.exec(content)
-          if (!close || close.index - start > 4 * 1024 * 1024) bad()
-          i = close!.index + close![0].length
+          i = inlineImage(content, i).end
           tokens.push({ kind: 'operator', raw: 'BI', start, end: i })
           continue
         }
@@ -96,4 +92,35 @@ export function contentTokens(content: string, level = 0): ContentToken[] {
     tokens.push({ kind, raw: content.slice(start, i), start, end: i, bytes })
   }
   return tokens
+}
+
+const ASCII_ENDS: Record<string, string> = { AHx: '>', ASCIIHexDecode: '>', A85: '~>', ASCII85Decode: '~>' }
+/**
+ * An inline image from just after `BI`: its dictionary and where it ends (after `EI`).
+ * The end is the first `EI` followed by white space or the end. It must follow white
+ * space, or the end mark of an ASCII filter (`>`, `~>`): elsewhere readers disagree
+ * where the data stops, so it fails closed. A given /L must reach exactly that `EI`.
+ */
+export function inlineImage(content: string, from: number): { dict: ContentToken[]; end: number } {
+  const id = /\sID[\s]/g
+  id.lastIndex = from
+  const at = id.exec(content)
+  if (!at) bad()
+  const dict = contentTokens(content.slice(from, at!.index), 1)
+  const data = at!.index + at![0].length
+  const value = (...keys: string[]) => { for (let k = 0; k + 1 < dict.length; k += 2) if (keys.includes(dict[k].raw)) return dict[k + 1]; return undefined }
+  const filter = value('/F', '/Filter'), first = filter?.kind === 'array' ? filter.items?.[0] : filter
+  const asciiEnd = first?.kind === 'name' ? ASCII_ENDS[first.raw.slice(1)] : undefined
+  const ei = /EI(?=[\s]|$)/g
+  ei.lastIndex = data
+  const close = ei.exec(content)
+  if (!close || close.index - from > 4 * 1024 * 1024) bad()
+  const stop = close!.index
+  if (!(stop === data || white(content[stop - 1]) || (asciiEnd && content.slice(Math.max(data, stop - asciiEnd.length), stop) === asciiEnd))) bad()
+  const length = value('/L', '/Length')
+  if (length) {
+    const end = data + Number(length.raw)
+    if (length.kind !== 'number' || !Number.isInteger(Number(length.raw)) || end > stop || !Array.from(content.slice(end, stop)).every(white)) bad()
+  }
+  return { dict, end: stop + 2 }
 }

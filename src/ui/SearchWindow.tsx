@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Icon } from './Icon'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import {
   visibleFragments,
@@ -12,6 +13,13 @@ import { resolvedOverlayClips } from '../core/overlayClipping'
 import type { DocumentPage } from '../core/pages'
 import { TEXT_LINE_HEIGHT } from '../core/textLayout'
 import { FONT_CSS } from './fontStacks'
+import { LockableButton } from './Lockable'
+import type { LockReason } from './locks'
+import type { Redaction } from '../core/redactions'
+import { redactionMarks, type RedactionTarget } from '../core/textRedaction'
+import { pageGlyphs } from '../core/textCover'
+import { browserStorage } from './recentTool'
+import { loadWholeWords, saveWholeWords } from './searchPreference'
 
 // Browser font measurement follows the editor fonts. PDF substring advances
 // are font-measured estimates (PDF.js does not expose individual glyph advances).
@@ -66,6 +74,7 @@ function overlayGroups(
       {
         pageIndex,
         fragments: visibleFragments(fragments, size, clips),
+        textbox: true,
       },
     ]
   })
@@ -78,6 +87,9 @@ export function SearchWindow({
   onClose,
   onHits,
   onJump,
+  marks,
+  redactLock,
+  onRedact,
 }: {
   pdf: PdfHandle
   overlays: Overlay[]
@@ -85,17 +97,27 @@ export function SearchWindow({
   onClose: () => void
   onHits: (hits: SearchHit[], active: number) => void
   onJump: (hit: SearchHit) => void
+  /** Pending redaction areas: hits they already cover count as marked. */
+  marks: readonly Redaction[]
+  /** Why hits cannot be marked for redaction right now. */
+  redactLock: LockReason
+  /** Marks the hits' text for redaction (pending only) as one command; returns how many areas were added. */
+  onRedact: (targets: RedactionTarget[]) => number
 }) {
   const input = useRef<HTMLInputElement>(null)
   const windowRef = useRef<HTMLElement>(null)
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
+  const [wholeWords, setWholeWords] = useState(() => loadWholeWords(browserStorage()))
   const [data, setData] = useState<{
     pdf: PdfHandle
     groups: SearchGroup[]
     sizes: { width: number; height: number }[]
   } | null>(null)
   const [failure, setFailure] = useState(false)
+  // Narrow views (768, phones): one row with the hit navigation; „Nur ganze Wörter“ and „schwärzen“ open below it (T26.8).
+  const [more, setMore] = useState(false)
+  const moreId = useId()
   useEffect(() => {
     let cancelled = false
     async function indexPages() {
@@ -131,11 +153,37 @@ export function SearchWindow({
         ? searchDocument(
             [...data.groups, ...overlayGroups(overlays, data.sizes, pages)],
             query,
+            { wholeWords },
           )
         : [],
-    [ready, data, overlays, pages, query],
+    [ready, data, overlays, pages, query, wholeWords],
   )
   const active = hits.length ? Math.min(index, hits.length - 1) : 0
+  // Pages without any text are mostly scans: the search cannot see into the picture.
+  const blankPages = ready ? data.groups.filter(group => !group.fragments.some(fragment => fragment.text.trim())).length : 0
+  const nothingFound = ready && !!query.trim() && !hits.length
+  const [marked, setMarked] = useState<{ query: string; text: string } | null>(null)
+  // Hits cover whole words: an area that would cut a word or number group grows over it.
+  const glyphs = useMemo(() => ready ? data.groups.map(group => pageGlyphs(group.fragments, data.sizes[group.pageIndex])) : [], [ready, data])
+  const target = (hit: SearchHit): RedactionTarget[] => {
+    const page = pages[hit.pageIndex], size = data?.sizes[hit.pageIndex]
+    return page && size ? [{ pageId: page.id, size, polygons: hit.polygons, glyphs: glyphs[hit.pageIndex] }] : []
+  }
+  // Text on the foil is not the PDF's: its hit geometry is a font estimate and the box can still move, so it is left out.
+  const textHits = hits.filter(hit => !hit.textbox)
+  const open = textHits.filter(hit => redactionMarks(marks, target(hit), 'black').length > 0)
+  const inTextboxes = hits.length - textHits.length
+  const inWords = open.filter(hit => hit.inWord).length
+  const activeHit = hits[active] as SearchHit | undefined
+  const thisLock: LockReason = redactLock ?? (activeHit?.textbox
+    ? 'Dieser Treffer liegt in einem Textfeld. Ändere oder lösche dafür das Textfeld.'
+    : activeHit && !open.includes(activeHit) ? 'Dieser Treffer ist schon zum Schwärzen vorgemerkt.' : null)
+  const allLock: LockReason = redactLock ?? (open.length ? null
+    : textHits.length ? 'Alle Treffer sind schon zum Schwärzen vorgemerkt.' : 'Die Treffer liegen nur in Textfeldern.')
+  const redact = (chosen: SearchHit[]) => {
+    const added = onRedact(chosen.flatMap(target))
+    if (added) setMarked({ query, text: `${added} ${added === 1 ? 'Bereich' : 'Bereiche'} zum Schwärzen vorgemerkt. Angewendet wird erst über „Schwärzung anwenden …“.` })
+  }
   const move = (delta: number) =>
     setIndex((current) =>
       hits.length
@@ -143,7 +191,7 @@ export function SearchWindow({
           hits.length
         : 0,
     )
-  const activeHit = useRef<SearchHit | undefined>(undefined)
+  const jumpHit = useRef<SearchHit | undefined>(undefined)
   const jumpedTo = useRef<string | null>(null)
   useEffect(() => {
     onHits(hits, active)
@@ -151,7 +199,7 @@ export function SearchWindow({
   // Edits elsewhere recompute the hits: the marks follow, the view only moves
   // for a new query or another hit.
   useEffect(() => {
-    activeHit.current = hits[active]
+    jumpHit.current = hits[active]
     const target = hits[active] ? `${active}:${query}` : null
     if (target !== null && target !== jumpedTo.current) onJump(hits[active])
     jumpedTo.current = target
@@ -161,11 +209,19 @@ export function SearchWindow({
     const parent = windowRef.current?.parentElement
     if (!parent) return
     const observer = new ResizeObserver(() => {
-      if (activeHit.current) onJump(activeHit.current)
+      if (jumpHit.current) onJump(jumpHit.current)
     })
     observer.observe(parent)
     return () => observer.disconnect()
   }, [onJump])
+  // Docked under the pages (T26.8): the pages end above it, so it covers no line, no note and no hit.
+  useEffect(() => {
+    const element = windowRef.current, parent = element?.parentElement
+    if (!element || !parent) return
+    const observer = new ResizeObserver(() => parent.style.setProperty('--search-h', `${element.offsetHeight}px`))
+    observer.observe(element)
+    return () => { observer.disconnect(); parent.style.removeProperty('--search-h') }
+  }, [])
   useEffect(() => {
     input.current?.focus()
   }, [])
@@ -191,7 +247,10 @@ export function SearchWindow({
       ref={windowRef}
       className="search-window"
       aria-label="Im Dokument suchen"
+      data-more={more || undefined}
     >
+      <button type="button" className="search-more-toggle" aria-label="Weitere Suchoptionen" aria-expanded={more} aria-controls={moreId}
+        onClick={() => setMore(open => !open)}><Icon name="more" /></button>
       <div className="search-query">
         <input
           ref={input}
@@ -216,31 +275,53 @@ export function SearchWindow({
             ? 'Suche fehlgeschlagen'
             : !ready
               ? 'Text wird geladen …'
-              : query.trim()
-                ? `${hits.length ? active + 1 : 0} / ${hits.length}`
-                : 'Suchtext eingeben'}
+              : nothingFound
+                ? 'Nichts gefunden.'
+                : query.trim()
+                  ? `${active + 1} / ${hits.length}`
+                  : 'Suchtext eingeben'}
         </span>
         <button
           type="button"
           aria-label="Vorheriger Treffer"
           disabled={!hits.length}
           onClick={() => move(-1)}
-        >
-          ↑
-        </button>
+        ><Icon name="arrow-up" /></button>
         <button
           type="button"
           aria-label="Nächster Treffer"
           disabled={!hits.length}
           onClick={() => move(1)}
-        >
-          ↓
-        </button>
-        <button type="button" aria-label="Suche schließen" onClick={onClose}>
-          ×
-        </button>
+        ><Icon name="arrow-down" /></button>
+        <button type="button" aria-label="Suche schließen" onClick={onClose}><Icon name="close" /></button>
       </div>
-      <small>PDF-Text und Textboxen · keine OCR</small>
+      <div className="search-more" id={moreId}>
+      <label className="search-whole">
+        <input type="checkbox" checked={wholeWords} onChange={event => {
+          setWholeWords(event.target.checked)
+          saveWholeWords(browserStorage(), event.target.checked)
+          setIndex(0)
+        }} />
+        Nur ganze Wörter
+      </label>
+      {ready && query.trim() && hits.length > 0 && <div className="search-redact" role="group" aria-label="Treffer schwärzen">
+        <LockableButton className="search-redact-one" reason={thisLock} onClick={() => activeHit && redact([activeHit])}>Diesen Treffer schwärzen</LockableButton>
+        <LockableButton className="search-redact-all" reason={allLock} onClick={() => redact(open)}>Alle Treffer schwärzen ({open.length})</LockableButton>
+        {inWords > 0 && <p className="search-note search-in-words">{inWords === 1
+          ? '1 Treffer ist Teil eines längeren Worts. Geschwärzt wird dann das ganze Wort.'
+          : `${inWords} Treffer sind Teil längerer Wörter. Geschwärzt wird dann jeweils das ganze Wort.`}</p>}
+        {inTextboxes > 0 && <p className="search-note">{inTextboxes === 1
+          ? '1 Treffer liegt in einem Textfeld und wird nicht geschwärzt. Ändere oder lösche dafür das Textfeld.'
+          : `${inTextboxes} Treffer liegen in Textfeldern und werden nicht geschwärzt. Ändere oder lösche dafür die Textfelder.`}</p>}
+      </div>}
+      <small>Sucht in Seitentext und Textfeldern</small>
+      </div>
+      {nothingFound && blankPages > 0 && <p className="search-note search-blank">{blankPages === data?.groups.length
+        ? 'Das Dokument hat keinen lesbaren Text, vermutlich sind es gescannte Seiten. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar.'
+        : blankPages === 1
+          ? '1 Seite hat keinen lesbaren Text, vermutlich eine gescannte Seite. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar.'
+          : `${blankPages} Seiten haben keinen lesbaren Text, vermutlich gescannte Seiten. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar.`}</p>}
+      <p className="search-done" role="status">{marked?.query === query ? marked.text : ''}</p>
     </section>
   )
 }

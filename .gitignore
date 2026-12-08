@@ -28,6 +28,8 @@ tests/fixtures/
 
 # Copied and verified by scripts/copy-ocr-assets.mjs
 public/ocr/
+# Copied by scripts/copy-pdfjs-assets.mjs
+public/pdfjs/
 
 # Local QA evidence and downloaded public forms
 qa-artifacts/
@@ -39,3 +41,6 @@ qa-artifacts/
 # Impeccable lokal halten (eingebunden ueber claude-config/scripts/add-impeccable.ps1)
 .claude/skills/impeccable/
 .claude/agents/impeccable-*.md
+
+# Lokale Vorschau-Konfiguration der Claude-App
+.claude/launch.json

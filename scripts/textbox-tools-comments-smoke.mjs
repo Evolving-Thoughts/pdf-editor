@@ -3,7 +3,7 @@
 import { PDFDocument, PDFName } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { clickExport, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, launchBrowser, openFoil, pageReady, pdfInput, returnToSelection, topBar, fontSizeButton } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 
 const browser = await launchBrowser()
@@ -25,14 +25,14 @@ try {
   await pageReady(p)
 
   // 1. Place a box and type: it moves at once with the grip, without switching to „Auswahl".
-  await button('T Text').click()
+  await chooseTool(p, 'Ausfüllen')
   await page0().click({ position: { x: 100, y: 120 } })
   await p.keyboard.type('Erste')
-  const grip = selectedBox().getByRole('button', { name: 'Textbox verschieben' })
+  const grip = selectedBox().getByRole('button', { name: 'Textfeld verschieben' })
   const start = await grip.boundingBox()
   await p.mouse.move(start.x + 11, start.y + 11); await p.mouse.down()
   await p.mouse.move(start.x + 91, start.y + 61, { steps: 5 }); await p.mouse.up()
-  assert.equal(await p.getByRole('button', { name: 'T Text', exact: true }).getAttribute('aria-pressed'), 'true', 'Text tool stays active')
+  assert.equal(await topBar(p).getByRole('button', { name: 'Ausfüllen', exact: true }).getAttribute('aria-pressed'), 'true', 'Text tool stays active')
   const [moved] = await stored()
   assert.equal(moved.text, 'Erste', 'Typed text is kept while moving')
   const placed = await selectedBox().boundingBox()
@@ -41,12 +41,12 @@ try {
   // 4. Settings carry over: bold + Times + 24 for the next box in this document.
   await bar().getByRole('combobox', { name: 'Schriftart' }).selectOption('times')
   await bar().getByRole('button', { name: 'Fett' }).click()
-  await bar().getByRole('button', { name: 'Schriftgröße', exact: true }).click()
+  await fontSizeButton(bar()).click()
   await bar().locator('.font-size-popover button', { hasText: /^24$/ }).dispatchEvent('pointerdown')
   await page0().click({ position: { x: 300, y: 400 } })
   assert.equal(await bar().getByRole('combobox', { name: 'Schriftart' }).inputValue(), 'times', 'Next box uses the last font')
   assert.equal(await bar().getByRole('button', { name: 'Fett' }).getAttribute('aria-pressed'), 'true', 'Next box is bold')
-  assert.match(await bar().getByRole('button', { name: 'Schriftgröße', exact: true }).innerText(), /^24/, 'Next box uses the last size')
+  assert.match(await fontSizeButton(bar()).innerText(), /^24/, 'Next box uses the last size')
   await p.keyboard.type('Zweite')
 
   // 2. Strg+C / Strg+V copies the selected box (also straight from typing, without a text selection).
@@ -65,7 +65,7 @@ try {
 
   await boxes().nth(2).locator('textarea').click()
   // 3. Rotate with the handle (Shift snaps) and with the keyboard; one undo step each.
-  const rotate = selectedBox().getByRole('button', { name: 'Textbox drehen' })
+  const rotate = selectedBox().getByRole('button', { name: 'Textfeld drehen' })
   const handle = await rotate.boundingBox(), anchor = await selectedBox().boundingBox()
   await p.keyboard.down('Shift')
   await p.mouse.move(handle.x + 11, handle.y + 11); await p.mouse.down()
@@ -80,27 +80,27 @@ try {
   await p.keyboard.press('Control+z')
   assert.equal(await selectedBox().evaluate(el => el.style.transform), turned, 'Undo restores the dragged angle')
 
-  // 5. The settings bar stays on top and visible, also at the top edge below the save notice.
-  await button('⬚ Auswahl').click()
+  // 5. The settings bar stays on top and visible, also at the top edge below the shell bar.
+  await returnToSelection(p)
   await p.locator('.pages').evaluate(el => { el.scrollTop = 0 })
   await boxes().first().locator('.drag-surface').click()
   await p.locator('.pages').evaluate(el => { el.scrollTop += el.querySelector('.page').getBoundingClientRect().top - el.getBoundingClientRect().top + 30 })
   await p.waitForTimeout(150)
   const geometry = await p.evaluate(() => {
     const barBox = document.querySelector('.minibar').getBoundingClientRect()
-    const notice = document.querySelector('.draft-save-status').getBoundingClientRect()
+    const notice = document.querySelector('.workspace').getBoundingClientRect()
     const top = document.elementFromPoint(barBox.left + 8, barBox.top + barBox.height / 2)
-    return { barTop: barBox.top, noticeBottom: notice.bottom, onTop: !!top?.closest('.minibar'), hidden: getComputedStyle(document.querySelector('.minibar')).visibility === 'hidden' }
+    return { barTop: barBox.top, noticeBottom: notice.top, onTop: !!top?.closest('.minibar'), hidden: getComputedStyle(document.querySelector('.minibar')).visibility === 'hidden' }
   })
   assert.equal(geometry.hidden, false, 'Bar is visible while its box is on screen')
   {
-    assert.ok(geometry.barTop >= geometry.noticeBottom, 'Bar is not covered by the save notice')
+    assert.ok(geometry.barTop >= geometry.noticeBottom, 'Bar is not covered by the shell bar')
     assert.ok(geometry.onTop, 'Bar is the topmost element where it is drawn')
   }
   await p.locator('.pages').evaluate(el => { el.scrollTop = 0 })
 
   // 6. Comments: place, type, list, jump, move, delete with undo, persist in the export as text annotations.
-  await button('💬 Kommentar').click()
+  await chooseTool(p, 'Kommentieren')
   await page0().click({ position: { x: 400, y: 200 } })
   await p.getByRole('textbox', { name: 'Kommentartext' }).fill('Bitte Zahl prüfen')
   await p.getByRole('button', { name: 'Fertig' }).click()
@@ -110,14 +110,14 @@ try {
   // Clicking elsewhere keeps the typed note; the new, empty one is removed when left.
   await p.keyboard.press('Escape')
   await p.waitForFunction(() => document.querySelectorAll('.comment-pin').length === 2)
-  await p.getByRole('button', { name: /^Kommentarliste/ }).click()
-  const list = p.getByRole('complementary', { name: 'Kommentare' })
-  assert.deepEqual(await list.locator('.comment-jump').allInnerTexts(), ['#1 · Seite 1\nBitte Zahl prüfen', '#2 · Seite 1\nZweiter Hinweis'])
-  await list.locator('.comment-jump').nth(1).click()
+  const list = await openFoil(p)
+  const commentRows = list.locator('.foil-item[data-kind="comment"] .foil-jump')
+  assert.deepEqual(await commentRows.allInnerTexts(), ['Kommentar „Bitte Zahl prüfen“\n#1 · Seite 1', 'Kommentar „Zweiter Hinweis“\n#2 · Seite 1'])
+  await commentRows.nth(1).click()
   assert.equal(await p.getByRole('textbox', { name: 'Kommentartext' }).inputValue(), 'Zweiter Hinweis', 'Jump opens the note')
   await p.getByRole('textbox', { name: 'Kommentartext' }).fill('Zweiter Hinweis, ergänzt')
   await p.getByRole('textbox', { name: 'Kommentartext' }).press('Control+Enter')
-  await button('⬚ Auswahl').click()
+  await returnToSelection(p)
   const pin = p.locator('.comment-pin').first()
   await pin.evaluate(el => el.scrollIntoView({ block: 'center' }))
   const pinBox = await pin.boundingBox()
@@ -139,6 +139,36 @@ try {
     .filter(dict => dict.get(PDFName.of('Subtype')) === PDFName.of('Text')).map(dict => dict.get(PDFName.of('Contents')).decodeText())
   assert.deepEqual(notes.sort(), ['Bitte Zahl prüfen', 'Zweiter Hinweis, ergänzt'])
 
+  // T25.5: a new textbox takes the size of the text it is set beside, until a size is chosen by hand; undo takes it away.
+  const t = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  collectErrors(t, errors)
+  const formDoc = await PDFDocument.create(), helvetica = await formDoc.embedFont('Helvetica'), form = formDoc.addPage([600, 800])
+  form.drawText('Name:', { x: 60, y: 700, size: 11, font: helvetica })
+  form.drawText('Überschrift', { x: 60, y: 600, size: 20, font: helvetica })
+  await t.goto(process.env.SMOKE_URL ?? 'http://localhost:5199')
+  await pdfInput(t).setInputFiles({ name: 'formular.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await formDoc.save()) })
+  await pageReady(t)
+  const sheet = t.locator('.pages .page').first(), sheetBox = await sheet.boundingBox(), scale = sheetBox.width / 600
+  const sizeOf = () => fontSizeButton(t.locator('.minibar')).innerText()
+  await chooseTool(t, 'Ausfüllen')
+  await t.waitForTimeout(300)
+  await sheet.click({ position: { x: 140 * scale, y: (800 - 704) * scale } })
+  assert.match(await sizeOf(), /^11\b/, 'Beside „Name:“ (11 pt) the new box is 11 pt')
+  await t.keyboard.type('Lena')
+  await t.keyboard.press('Escape')
+  await sheet.click({ position: { x: 200 * scale, y: (800 - 606) * scale } })
+  assert.match(await sizeOf(), /^20\b/, 'On the 20 pt line the new box is 20 pt')
+  await fontSizeButton(t.locator('.minibar')).click()
+  await t.locator('.minibar .font-size-popover button', { hasText: /^18$/ }).dispatchEvent('pointerdown')
+  assert.match(await sizeOf(), /^18\b/, 'The size stays changeable')
+  await t.getByRole('button', { name: 'Rückgängig', exact: true }).click()
+  assert.match(await sizeOf(), /^20\b/, 'Undo returns to the taken-over size')
+  await t.keyboard.press('Escape')
+  if (await topBar(t).getByRole('button', { name: 'Ausfüllen', exact: true }).getAttribute('aria-pressed') !== 'true') await chooseTool(t, 'Ausfüllen')
+  await sheet.click({ position: { x: 400 * scale, y: (800 - 606) * scale } })
+  assert.match(await sizeOf(), /^18\b/, 'Once a size was chosen by hand, it wins over the text around')
+  await t.close()
+
   assert.deepEqual(errors, [])
-  console.log('PASS textbox moves while typing, copy/paste, rotation, sticky settings, settings bar on top; comments with list, edit, move, undo and PDF text annotations.')
+  console.log('PASS textbox moves while typing, copy/paste, rotation, sticky settings, settings bar on top; comments with list, edit, move, undo and PDF text annotations; a new box takes the surrounding size until one is chosen.')
 } finally { await browser.close() }

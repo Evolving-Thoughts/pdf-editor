@@ -1,7 +1,9 @@
+import { NO_SELECTION } from '../core/selection'
 import type { NativeWidget } from '../core/forms'
 import { selectPages, type PageSelectionGesture } from '../core/pageSelection'
 import { downloadPdf } from '../core/pdf/downloadPdf'
 import { useEffect, useRef, useState } from 'react'
+import { Icon } from './Icon'
 import { EditorStore } from '../core/editorStore'
 import {
   a4Size,
@@ -16,6 +18,7 @@ import {
   pagePreviewSize,
   rotatePages,
   type CropMargins, cropFits, dragCropCorner } from '../core/pages'
+import type { PendingPageChange } from './locks'
 import { importPageFile, preparePages, textPageBytes } from '../core/pdf/pageOperations'
 import { extractInWorker, preflightInWorker } from '../core/pdf/exportJob'
 import { selectDocument, type DocumentSnapshot } from '../core/pdf/documentOutput'
@@ -53,13 +56,14 @@ interface Props {
   store: EditorStore
   original: ArrayBuffer
   busy: boolean
-  onCropActive: (active: boolean) => void
+  /** An open crop, A4 preview or delete question that blocks the rest of the app. */
+  onPendingChange: (pending: PendingPageChange | null) => void
   /** Page index shown first (the page viewed before opening). */
   initialPage?: number
   onPage?: (index: number) => void
   snapshot: () => DocumentSnapshot
 }
-export function PagesManager({ nativeWidgets = [], pdf, store, original, snapshot, busy, onCropActive, initialPage = 0, onPage }: Props) {
+export function PagesManager({ nativeWidgets = [], pdf, store, original, snapshot, busy, onPendingChange, initialPage = 0, onPage }: Props) {
   const pages = store.state.pages ?? []
   const first = pages[initialPage] ?? pages[0]
   const [selected, setSelected] = useState(first?.id ?? '')
@@ -100,9 +104,9 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
   const frameMargins = activeCrop && cropFits(size, activeCrop.margins) ? activeCrop.margins : zero()
   const locked = busy || working || !!activeCrop || a4Open || !!deletePending || !!extractCheck
   useEffect(() => {
-    onCropActive(!!activeCrop || a4Open || !!deletePending)
-    return () => onCropActive(false)
-  }, [activeCrop, a4Open, deletePending, onCropActive])
+    onPendingChange(activeCrop ? 'crop' : a4Open ? 'a4' : deletePending ? 'delete' : null)
+    return () => onPendingChange(null)
+  }, [activeCrop, a4Open, deletePending, onPendingChange])
   useEffect(() => () => { void a4Preview?.pdf.destroy().catch(() => {}) }, [a4Preview])
   useEffect(
     () => () => {
@@ -165,7 +169,8 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
     overlays: store.state.overlays,
     tool: 'select' as const,
     symbol: '✓',
-    selectedId: null,
+    selection: NO_SELECTION,
+    onSelection: noSelect,
     onSelect: noSelect,
     onImageDrop: noSelect,
     shapeStyle: defaultStyle,
@@ -337,7 +342,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
             <h3>Alle Seiten auf A4</h3>
             <p>Hoch-/Querformat wird beibehalten.</p>
             <p>Hochformat: 210 × 297 mm<br />Querformat: 297 × 210 mm</p>
-            <p>Inhalte werden proportional eingepasst und zentriert — ohne Abschneiden oder Verzerren. Formularfelder und Overlays bleiben erhalten.</p>
+            <p>Inhalte werden proportional eingepasst und zentriert — ohne Abschneiden oder Verzerren. Formularfelder und deine Ergänzungen bleiben erhalten.</p>
             <div className="page-manager-actions">
               <button onClick={cancelA4}>Abbrechen</button>
               <button disabled={working || !a4Preview} onClick={() => run(() => {
@@ -415,25 +420,27 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                 setInserting(true)
               }}
             >
-              ＋ Seiten einfügen
+              <Icon name="plus" size={18} className="tool-icon" />Seiten einfügen
             </button>
             <button
               disabled={!selection.length || locked}
               aria-label={`${pageCount(selection.length)} gegen den Uhrzeigersinn drehen`}
+              data-tip="90° gegen den Uhrzeigersinn"
               onClick={() =>
                 run(() => store.dispatch(rotatePages(store.state, selection, false)), `${pageCount(selection.length)} um 90° gedreht.`)
               }
             >
-              <RotateIcon clockwise={false} /> 90° drehen
+              <RotateIcon clockwise={false} /> Drehen
             </button>
             <button
               disabled={!selection.length || locked}
               aria-label={`${pageCount(selection.length)} im Uhrzeigersinn drehen`}
+              data-tip="90° im Uhrzeigersinn"
               onClick={() =>
                 run(() => store.dispatch(rotatePages(store.state, selection, true)), `${pageCount(selection.length)} um 90° gedreht.`)
               }
             >
-              <RotateIcon clockwise /> 90° drehen
+              <RotateIcon clockwise /> Drehen
             </button>
             <button
               disabled={selection.length !== 1 || locked}
@@ -525,8 +532,8 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                 <span>
                   {i + 1} · {p.name}
                   <small>
-                    {a4Open ? 'Bisher: ' : ''}{(pageSize(p).width / MM).toFixed(0)} × {(pageSize(p).height / MM).toFixed(0)} mm ·{' '}
-                    {p.rotation}°
+                    {a4Open ? 'Bisher: ' : ''}{(pageSize(p).width / MM).toFixed(0)} × {(pageSize(p).height / MM).toFixed(0)} mm
+                    {p.rotation ? ` · gedreht ${p.rotation}°` : ''}
                   </small>
                 </span>
               </button>
@@ -537,18 +544,14 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                 onClick={() =>
                   run(() => store.dispatch(movePage(store.state, p.id, i - 1)), 'Seite verschoben.')
                 }
-              >
-                ↑
-              </button>
+              ><Icon name="arrow-up" size={18} /></button>
               <button
                 disabled={locked || i === pages.length - 1}
                 aria-label={`Seite ${i + 1} nach unten`}
                 onClick={() =>
                   run(() => store.dispatch(movePage(store.state, p.id, i + 1)), 'Seite verschoben.')
                 }
-              >
-                ↓
-              </button>
+              ><Icon name="arrow-down" size={18} /></button>
               </span>
             </div>
           ))}

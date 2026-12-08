@@ -1,0 +1,122 @@
+// Pending redaction areas from text: search hits or a text selection. Framework-free (ADR-004);
+// the caller dispatches the result as one `replaceRedactions` command (ADR-002).
+import { createId } from './model'
+import type { Redaction } from './redactions'
+import { fragmentRange, type SearchFragment, type SearchPoint } from './search'
+import { snapAreas, type GlyphBox } from './textCover'
+
+/** Text on one page: polygons in displayed page points with the origin at the top left, as search delivers them. */
+export interface RedactionTarget {
+  pageId: string
+  size: { width: number; height: number }
+  polygons: SearchPoint[][]
+  /** The page's glyphs (pageGlyphs): an area that would cut one grows over it, so only whole glyphs are covered. */
+  glyphs?: readonly GlyphBox[]
+}
+
+/** Selected characters `[from, to)` of one search fragment (a PDF.js text item). */
+export interface SelectedPart {
+  fragment: number
+  from: number
+  to: number
+}
+
+export interface Box { left: number; top: number; right: number; bottom: number }
+
+/** Extra margin around the text quad, as a share of the line's height: glyph widths are estimates, accents reach above. */
+const ALONG = 0.15, ACROSS = 0.12, MIN_PAD = 0.5, MIN_SIZE = 2
+
+function paddedBox(polygon: SearchPoint[]): Box | null {
+  if (polygon.length < 3 || !polygon.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) return null
+  let points = polygon
+  if (polygon.length === 4) {
+    // A text quad [top-left, top-right, bottom-right, bottom-left]: widen along and across the line.
+    const [a, b, , d] = polygon
+    const along = Math.hypot(b.x - a.x, b.y - a.y), across = Math.hypot(d.x - a.x, d.y - a.y)
+    if (along > 0 && across > 0) {
+      const u = { x: (b.x - a.x) / along, y: (b.y - a.y) / along }, v = { x: (d.x - a.x) / across, y: (d.y - a.y) / across }
+      const pu = Math.max(MIN_PAD, across * ALONG), pv = Math.max(MIN_PAD, across * ACROSS)
+      const sign = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+      points = polygon.map((p, i) => ({ x: p.x + sign[i][0] * u.x * pu + sign[i][1] * v.x * pv, y: p.y + sign[i][0] * u.y * pu + sign[i][1] * v.y * pv }))
+    }
+  }
+  const xs = points.map(p => p.x), ys = points.map(p => p.y)
+  const box = { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+  if (points === polygon) {
+    const pad = Math.max(MIN_PAD, Math.min(box.right - box.left, box.bottom - box.top) * ACROSS)
+    return { left: box.left - pad, top: box.top - pad, right: box.right + pad, bottom: box.bottom + pad }
+  }
+  return box
+}
+
+const area = (box: Box) => (box.right - box.left) * (box.bottom - box.top)
+const union = (a: Box, b: Box): Box => ({ left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) })
+const touches = (a: Box, b: Box) => a.left <= b.right + 1 && b.left <= a.right + 1 && a.top <= b.bottom + 1 && b.top <= a.bottom + 1
+
+/** Pieces of one line join; two lines would make a box much larger than both together, so they stay apart. */
+function joinLines(boxes: Box[]): Box[] {
+  const result = [...boxes]
+  for (let joined = true; joined;) {
+    joined = false
+    for (let i = 0; i < result.length && !joined; i++)
+      for (let j = i + 1; j < result.length && !joined; j++) {
+        const both = union(result[i], result[j])
+        if (touches(result[i], result[j]) && area(both) <= (area(result[i]) + area(result[j])) * 1.15) {
+          result.splice(j, 1)
+          result[i] = both
+          joined = true
+        }
+      }
+  }
+  return result
+}
+
+function onPage(box: Box, size: RedactionTarget['size']): Box | null {
+  const clipped = { left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(size.width, box.right), bottom: Math.min(size.height, box.bottom) }
+  if (clipped.right <= clipped.left || clipped.bottom <= clipped.top) return null
+  const grow = (low: number, high: number, max: number): [number, number] => {
+    if (high - low >= MIN_SIZE) return [low, high]
+    const start = Math.max(0, Math.min(max - MIN_SIZE, (low + high - MIN_SIZE) / 2))
+    return [start, start + MIN_SIZE]
+  }
+  const [left, right] = grow(clipped.left, clipped.right, size.width), [top, bottom] = grow(clipped.top, clipped.bottom, size.height)
+  return { left, top, right, bottom }
+}
+
+const covers = (outer: Redaction, inner: Omit<Redaction, 'id' | 'fill'>) => outer.pageId === inner.pageId &&
+  outer.x <= inner.x + 0.5 && outer.y <= inner.y + 0.5 && outer.x + outer.width >= inner.x + inner.width - 0.5 && outer.y + outer.height >= inner.y + inner.height - 0.5
+
+/** The text of the polygons as one padded box per line, in the polygons' coordinates. */
+export const lineBoxes = (polygons: readonly SearchPoint[][]): Box[] => joinLines(polygons.map(paddedBox).filter((box): box is Box => !!box))
+
+/** New pending areas for the text, in page points with the origin at the bottom; areas already covered are left out. */
+export function redactionMarks(existing: readonly Redaction[], targets: readonly RedactionTarget[], fill: Redaction['fill']): Redaction[] {
+  const known = [...existing], added: Redaction[] = []
+  for (const target of targets) {
+    const boxes = lineBoxes(target.polygons)
+    for (const raw of boxes) {
+      const placed = onPage(raw, target.size)
+      if (!placed) continue
+      // A hit in one half of a word divided at a line end also covers the other half, with its own area.
+      const areas = target.glyphs ? snapAreas(placed, target.glyphs).map(area => onPage(area, target.size)!) : [placed]
+      for (const box of areas) {
+        const place = { pageId: target.pageId, x: box.left, y: target.size.height - box.bottom, width: box.right - box.left, height: box.bottom - box.top }
+        if (known.some(mark => covers(mark, place))) continue
+        const mark: Redaction = { id: createId(), ...place, fill }
+        known.push(mark)
+        added.push(mark)
+      }
+    }
+  }
+  return added
+}
+
+/** The polygons of selected characters, from the page's search fragments. */
+export function selectionPolygons(fragments: readonly SearchFragment[], parts: readonly SelectedPart[]): SearchPoint[][] {
+  return parts.flatMap(part => {
+    const fragment = fragments[part.fragment]
+    if (!fragment) return []
+    const from = Math.max(0, part.from), to = Math.min(fragment.text.length, part.to)
+    return to > from ? [fragmentRange(fragment, from, to)] : []
+  })
+}

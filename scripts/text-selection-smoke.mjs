@@ -1,6 +1,6 @@
 // T19: the text layer must match the page at any zoom, rotation and crop, and
 // must never get in the way of the other tools.
-import { collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput, returnToSelection, zoomButton } from './browser-helper.mjs'
 import { PNG_DATA_URL } from '../tests/imageFixtures.js'
 import { PDFDocument, StandardFonts, degrees } from 'pdf-lib'
 import assert from 'node:assert/strict'
@@ -67,12 +67,12 @@ const assertAligned = async (label, tolerance) => {
 
 await open(await textPdf())
 await assertAligned('100 %', 6)
-await page.getByRole('button', { name: '+', exact: true }).click()
-await page.getByRole('button', { name: '+', exact: true }).click()
+await zoomButton(page, 'in').click()
+await zoomButton(page, 'in').click()
 await page.waitForTimeout(300)
 await assertAligned('Zoom', 8)
-await page.getByRole('button', { name: '−', exact: true }).click()
-await page.getByRole('button', { name: '−', exact: true }).click()
+await zoomButton(page, 'out').click()
+await zoomButton(page, 'out').click()
 await page.waitForTimeout(300)
 
 // Mouse: drag across one line.
@@ -100,19 +100,20 @@ await page.keyboard.press('Escape')
 assert.equal(await selected(), '')
 
 // Every drawing tool removes the layer, so a drag draws instead of selecting.
-await page.getByRole('button', { name: 'Stift', exact: true }).click()
+await chooseTool(page, 'Stift')
 assert.equal(await page.locator('.textLayer').count(), 0)
 const box = await page.locator('.page').boundingBox()
-await page.mouse.move(box.x + 60, box.y + 90)
+// Below the drawing bar, which sits over the top of the page and grew with the ink colour (T21.3).
+await page.mouse.move(box.x + 60, box.y + 200)
 await page.mouse.down()
-await page.mouse.move(box.x + 220, box.y + 110, { steps: 5 })
+await page.mouse.move(box.x + 220, box.y + 220, { steps: 5 })
 await page.mouse.up()
 assert.equal(await selected(), '')
 assert.equal(await page.locator('.stroke-layer').count(), 1)
 await page.keyboard.press('Escape')
 
 // The text tool still creates a box on top of existing text.
-await page.getByRole('button', { name: 'T Text', exact: true }).click()
+await chooseTool(page, 'Ausfüllen')
 assert.equal(await page.locator('.textLayer').count(), 0)
 await page.locator('.page').click({ position: { x: 100, y: 90 } })
 await page.keyboard.type('Neu')
@@ -131,8 +132,8 @@ await page.keyboard.press('Escape')
 
 // Fast switching leaves exactly one finished layer.
 for (let round = 0; round < 6; round++) {
-  await page.getByRole('button', { name: 'Stift', exact: true }).click()
-  await page.getByRole('button', { name: '⬚ Auswahl', exact: true }).click()
+  await chooseTool(page, 'Stift')
+  await returnToSelection(page)
 }
 await page.waitForSelector('.textLayer .endOfContent', { state: 'attached' })
 assert.equal(await page.locator('.textLayer').count(), 1)

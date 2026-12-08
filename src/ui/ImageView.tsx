@@ -1,3 +1,4 @@
+import { CHOSEN } from './usePageSelection'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { nudgeOverlay, removeOverlay, updateOverlay, type ImageChanges, type ImageKeyboardAction } from '../core/commands'
@@ -13,6 +14,8 @@ interface Props {
   zoom: number
   pageSize: Bounds
   selected: boolean
+  /** Part of a selected group (T26.16): marked, but without its own handles and bar. */
+  grouped?: boolean
   tool: Tool
   store: EditorStore
   onSelect: (id: string | null) => void
@@ -26,7 +29,7 @@ interface Gesture {
 }
 const cornerNames: Record<Corner, string> = { nw: 'oben links', ne: 'oben rechts', sw: 'unten links', se: 'unten rechts' }
 
-export function ImageView({ image, zoom, pageSize, selected, tool, store, onSelect }: Props) {
+export function ImageView({ image, zoom, pageSize, selected, grouped = false, tool, store, onSelect }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
   const active = selected && tool === 'select'
   const commit = (next: ImageChanges, keyboardAction?: ImageKeyboardAction) => {
@@ -51,7 +54,7 @@ export function ImageView({ image, zoom, pageSize, selected, tool, store, onSele
   }
   return (
     <div ref={anchor} className={`image-overlay${active ? ' selected' : ''}`} tabIndex={tool === 'select' ? 0 : -1}
-      role="group" aria-label={`Bild: ${image.name}`} data-image-id={image.id}
+      role="group" aria-label={`Bild: ${image.name}`} data-image-id={image.id} aria-description={grouped ? CHOSEN : undefined} data-grouped={grouped || undefined}
       style={{ left: geometry.x * zoom, top: (pageSize.height - geometry.y - geometry.height) * zoom,
         width: geometry.width * zoom, height: geometry.height * zoom, transform: `rotate(${geometry.rotation ?? 0}deg)` }}
       onFocus={() => { if (tool === 'select') onSelect(image.id) }}
@@ -59,7 +62,7 @@ export function ImageView({ image, zoom, pageSize, selected, tool, store, onSele
       <img src={image.dataUrl} alt={image.name} draggable={false} />
       {active && (Object.keys(cornerNames) as Corner[]).map(corner => (
         <button key={corner} className={`image-handle ${corner}`} type="button"
-          aria-label={`Bild skalieren: ${cornerNames[corner]}`} title="Ziehen zum Skalieren · Pfeiltasten für Feinschritte"
+          aria-label={`Bild skalieren: ${cornerNames[corner]}`} data-tip="Ziehen zum Skalieren · Pfeiltasten für Feinschritte"
           data-corner={corner} onPointerDown={onImagePointerDown}
           onKeyDown={event => {
             const step = arrowStep(event)
@@ -69,7 +72,7 @@ export function ImageView({ image, zoom, pageSize, selected, tool, store, onSele
           }}><span /></button>
       ))}
       {active && <button type="button" className="image-rotate-handle" data-rotate="true"
-        aria-label="Bild frei drehen" title="Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1°"
+        aria-label="Bild frei drehen" data-tip="Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1°"
         onPointerDown={onImagePointerDown} onKeyDown={event => {
           const turn = arrowTurn(event)
           if (turn === null) return
@@ -124,6 +127,8 @@ function ImageOptions({ image, geometry, anchor, pageSize, onChange, onDelete }:
       window.removeEventListener('scroll', place, true)
     }
   }, [anchor])
+  /** Enter or Esc in a field goes back to the image, where the arrow keys move it (T28.1). */
+  const backToImage = () => anchor.current?.focus({ preventScroll: true })
   // Position updates are lightweight; don't reconnect observers per pointer frame.
   useEffect(() => { reposition.current?.() }, [geometry.x, geometry.y, geometry.width, geometry.height, geometry.rotation])
   return createPortal(
@@ -131,26 +136,26 @@ function ImageOptions({ image, geometry, anchor, pageSize, onChange, onDelete }:
       onPointerDown={event => event.stopPropagation()}>
       {(['width', 'height'] as const).map(dimension => <ImageNumberInput key={dimension}
         label={dimension === 'width' ? 'Breite' : 'Höhe'} unit="mm" min={0.1} value={ptsToMm(geometry[dimension])}
-        onCommit={value => onChange(setImageSize(imageGeometry(image), dimension, mmToPts(value), pageSize))} />)}
+        onCommit={value => onChange(setImageSize(imageGeometry(image), dimension, mmToPts(value), pageSize))} onDone={backToImage} />)}
       <ImageNumberInput label="Winkel" unit="°" value={geometry.rotation ?? 0}
-        onCommit={value => onChange(rotateImage(imageGeometry(image), value, pageSize))} />
+        onCommit={value => onChange(rotateImage(imageGeometry(image), value, pageSize))} onDone={backToImage} />
       <div className="image-actions">
-      <button type="button" aria-label="Proportionen beibehalten" title="Proportionen beibehalten"
+      <button type="button" aria-label="Proportionen beibehalten" data-tip="Proportionen beibehalten"
         aria-pressed={image.lockAspectRatio} onClick={() => onChange({ ...imageGeometry(image), lockAspectRatio: !image.lockAspectRatio })}>
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
           <path d="m 10 14 4 -4 M 8 16 l -1 1 a 4 4 0 0 1 -6 -6 l 5 -5 a 4 4 0 0 1 6 0 M 16 8 l 1 -1 a 4 4 0 0 1 6 6 l -5 5 a 4 4 0 0 1 -6 0" />
         </svg>
       </button>
-      <button type="button" aria-label="90° gegen den Uhrzeigersinn drehen" title="90° gegen den Uhrzeigersinn drehen"
+      <button type="button" aria-label="90° gegen den Uhrzeigersinn drehen" data-tip="90° gegen den Uhrzeigersinn drehen"
         onClick={() => onChange(rotateImage(imageGeometry(image), (image.rotation ?? 0) - 90, pageSize))}>
         <RotationIcon />
       </button>
-      <button type="button" aria-label="90° im Uhrzeigersinn drehen" title="90° im Uhrzeigersinn drehen"
+      <button type="button" aria-label="90° im Uhrzeigersinn drehen" data-tip="90° im Uhrzeigersinn drehen"
         onClick={() => onChange(rotateImage(imageGeometry(image), (image.rotation ?? 0) + 90, pageSize))}>
         <RotationIcon clockwise />
       </button>
-      <button type="button" aria-label="Bild löschen" title="Bild löschen (Entf)" onClick={onDelete}>
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <button type="button" aria-label="Bild löschen" data-tip="Bild löschen (Entf)" onClick={onDelete}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
           <path d="M 4 6 h 16 M 9 6 V 3 h 6 v 3 M 6 6 l 1 15 h 10 l 1 -15 M 10 10 v 7 M 14 10 v 7" />
         </svg>
       </button>
@@ -158,7 +163,7 @@ function ImageOptions({ image, geometry, anchor, pageSize, onChange, onDelete }:
     </div>, document.body)
 }
 
-function ImageNumberInput({ label, unit, min, value, onCommit }: { label: string; unit: 'mm' | '°'; min?: number; value: number; onCommit: (value: number) => void }) {
+function ImageNumberInput({ label, unit, min, value, onCommit, onDone }: { label: string; unit: 'mm' | '°'; min?: number; value: number; onCommit: (value: number) => void; onDone: () => void }) {
   const [editing, setEditing] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const cancelled = useRef(false)
@@ -172,14 +177,14 @@ function ImageNumberInput({ label, unit, min, value, onCommit }: { label: string
         setEditing(null)
       }}
       onKeyDown={event => {
-        if (event.key === 'Enter') { event.preventDefault(); input.current?.blur() }
-        if (event.key === 'Escape') { event.preventDefault(); cancelled.current = true; setEditing(null); input.current?.blur() }
+        if (event.key === 'Enter') { event.preventDefault(); input.current?.blur(); onDone() }
+        if (event.key === 'Escape') { event.preventDefault(); cancelled.current = true; setEditing(null); input.current?.blur(); onDone() }
       }} />
   </label>
 }
 
 export function RotationIcon({ clockwise = false }: { clockwise?: boolean }) {
-  return <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+  return <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
     <path d={clockwise ? 'M 21 10 a 9 9 0 1 0 -1.5 7 M 21 4 v 6 h -6' : 'M 3 10 a 9 9 0 1 1 1.5 7 M 3 4 v 6 h 6'} />
   </svg>
 }

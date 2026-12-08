@@ -3,6 +3,7 @@ import { PDFDocument } from 'pdf-lib'
 import { addOverlay } from '../../src/core/commands'
 import { DocumentSession, type DraftPorts, type FilePorts } from '../../src/core/documentSession'
 import { EditorStore } from '../../src/core/editorStore'
+import { exportChange } from '../../src/core/exportName'
 import { movePage } from '../../src/core/pages'
 import type { PdfHandle } from '../../src/core/pdf/loadPdf'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
@@ -135,6 +136,28 @@ test('an abandoned page rebuild does not reach the viewer', async () => {
   expect(session.pagesStale).toBe(true)
 })
 
+test('a change applied with its view keeps the old pages on screen until the new view is ready, then swaps both at once', async () => {
+  await session.openFile(await file('a.pdf'), ports())
+  const [first, second] = store.state.pages!, shown = session.pdf, version = store.getVersion()
+  const applying = session.applyWithView(movePage(store.state, second.id, 0), () => true)
+  expect(store.getVersion()).toBe(version)
+  expect(session.pdf).toBe(shown)
+  await applying
+  expect(store.state.pages!.map(page => page.id)).toEqual([second.id, first.id])
+  expect(session.pdf).not.toBe(shown)
+  expect(session.pagesStale).toBe(false)
+  expect(handles[0].destroy).toHaveBeenCalledOnce()
+})
+
+test('a change whose moment passed while its view was built is not applied', async () => {
+  await session.openFile(await file('a.pdf'), ports())
+  const shown = session.pdf, pages = store.state.pages
+  await expect(session.applyWithView(movePage(store.state, pages![1].id, 0), () => false)).rejects.toThrow(/geändert/)
+  expect(store.state.pages).toBe(pages)
+  expect(session.pdf).toBe(shown)
+  expect(handles[1].destroy).toHaveBeenCalledOnce()
+})
+
 test('a failed delete keeps the same draft and saves it again', async () => {
   await session.openFile(await file('a.pdf'), ports())
   const running = session.watch(), draft = session.draft
@@ -190,6 +213,17 @@ test('opening a draft reports a missing one and an outdated one', async () => {
   expect(session.draft?.name).toBe('a.pdf')
 })
 
+test('a restored draft knows the pages as the file had them, so turning or removing one counts as a change (T26.14)', async () => {
+  const bytes = await pdfBytes(3), pages = await inspectPages(bytes, 'd.pdf')
+  const record: DraftRecord = { id: 'd', name: 'd.pdf', createdAt: 1, updatedAt: 2, overlays: [], pages: [{ ...pages[0], rotation: 90 }, pages[1]], pageSources: [], pdfBytes: bytes.slice().buffer as ArrayBuffer }
+  expect(await session.openDraft('d', { save: async () => undefined, beforeReplace: () => undefined, read: async () => record })).toBe('opened')
+  expect(session.draft?.asOpened?.map(page => page.rotation)).toEqual([0, 0, 0])
+  expect(exportChange(store.state, store.canUndo)).toBe('unchanged')
+  expect(exportChange(store.state, store.canUndo, session.draft?.asOpened)).toBe('edited')
+  await session.openFile(await file('a.pdf'), ports())
+  expect(exportChange(store.state, store.canUndo, session.draft?.asOpened)).toBe('unchanged')
+})
+
 test('a draft stays closed when the current one cannot be saved', async () => {
   await session.openFile(await file('a.pdf'), ports())
   const before = session.draft
@@ -209,4 +243,11 @@ test('after disposal nothing publishes, and the document is released', async () 
   expect(await opening).toBe(false)
   expect(handles[0].destroy).toHaveBeenCalledOnce()
   expect(session.draft?.name).toBe('a.pdf')
+})
+
+test('a file that is no PDF says so, without guessing at other causes', async () => {
+  await expect(session.openFile(new File([new TextEncoder().encode('Hallo')], 'brief.pdf'), ports()))
+    .rejects.toMatchObject({ reason: 'Die Datei ist kein PDF.' })
+  await expect(session.openFile(new File([new TextEncoder().encode('%PDF-1.7 kaputt')], 'kaputt.pdf'), ports()))
+    .rejects.toMatchObject({ reason: 'Die PDF-Datei ist beschädigt und lässt sich nicht lesen.' })
 })

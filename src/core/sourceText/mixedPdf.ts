@@ -33,7 +33,12 @@ import {
   placeLine,
 } from './mixedBlocks'
 import type { BlockGlyph, BlockInput, BlockRect, PlacedLine, SourceBlock } from './mixedBlocks'
-import { editModels } from './editModel'
+import { donorFont, editModels } from './editModel'
+import type { EditFont } from './editModel'
+import { tightenBlock } from './tighten'
+import { pushPlan } from './pushDown'
+import { findDonors } from './sameFont'
+import type { Donor } from './sameFont'
 
 type Matrix = [number, number, number, number, number, number]
 interface Rect {
@@ -97,7 +102,7 @@ interface Run {
   /** Show operator: ' and " carry line/spacing semantics of their own. */
   op: string
   quote?: { aw: number; ac: number }
-  /** Uniform page scale of the text space, undefined when not uniform. */
+  /** Horizontal page scale of the text space (see textScale), undefined when rotated, mirrored or squeezed too much. */
   scale?: number
 }
 const n = PDFName.of,
@@ -117,13 +122,20 @@ const mul = (a: Matrix, b: Matrix): Matrix => [
   a[0] * b[4] + a[2] * b[5] + a[4],
   a[1] * b[4] + a[3] * b[5] + a[5],
 ]
-/** Uniform, unrotated and unmirrored page scale of a text matrix product. */
-function uniformScale(m: Matrix) {
+/** Word and other writers squeeze text width by fractions of a percent (Tm 0.9996 0 0 1). */
+const MAX_SQUEEZE = 0.01
+/**
+ * Page scale of an unrotated, unmirrored text matrix product: the horizontal
+ * factor, which every advance, kern and width uses. The height may differ by up
+ * to MAX_SQUEEZE; rewritten lines keep the original matrix, so the squeeze stays.
+ */
+function textScale(m: Matrix) {
   const s = m[0]
   return s > 1e-6 &&
     Math.abs(m[1]) <= 1e-6 * s &&
     Math.abs(m[2]) <= 1e-6 * s &&
-    Math.abs(m[3] - s) <= 1e-6 * s
+    m[3] > 0 &&
+    Math.abs(m[3] - s) <= MAX_SQUEEZE * s
     ? s
     : undefined
 }
@@ -655,7 +667,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
           if (++glyphCount > 200000)
             fail('Die Seite enthält zu viele Zeichen für eine sichere Analyse.')
           const structural = [...marks].reverse().find((m) => m.actual === undefined)
-          const scale = uniformScale(matrix)
+          const scale = textScale(matrix)
           const locked =
             state.locked ??
             (state.pattern ? 'Text mit Muster-Füllung bleibt unverändert.' : undefined) ??
@@ -1030,7 +1042,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
 const runChars = (run: Run) =>
   run.actual !== undefined ? [run.actual] : run.codes.map((c) => run.font.decode.get(c) ?? '')
 /** A fragment may join a reconstructed block only as unrotated, unmirrored,
- * uniformly scaled horizontal text without Tz/rise, with proved widths and
+ * evenly scaled horizontal text without Tz/rise, with proved widths and
  * characters from the supported alphabet. */
 function blockEligible(run: Run) {
   const chars = runChars(run)
@@ -1071,47 +1083,52 @@ function editable(run: Run) {
     run.font.codec.encode(run.view.text).ok
   )
 }
+/** Per-character selection geometry of a run, or undefined when it cannot be proved. */
+function runGeometry(r: Run) {
+  const scale = r.scale ?? 1,
+    chars = runChars(r)
+  // Locked spans (e.g. multi-code ActualText) have no per-code characters.
+  if (chars.length !== r.codes.length) return undefined
+  let offset = 0
+  const characters = r.codes.flatMap((code, i) => {
+    // Preserve original TJ positioning and Tc/Tw, not replacement metrics.
+    offset -= ((r.adjustments[i] ?? 0) * r.state.size * scale) / 1000
+    const char = chars[i]
+    const width =
+      ((codeAdvance(r.font, code, char) * r.state.size) / 1000 +
+        r.state.tc +
+        (r.font.codeBytes === 1 && code === 32 ? r.state.tw : 0)) *
+      scale
+    // A ligature glyph is split evenly for selection geometry only.
+    const parts = Array.from(char).length
+    const value = Array.from({ length: parts }, (_, k) => ({
+      offset: offset + (width * k) / parts,
+      width: width / parts,
+    }))
+    offset += width
+    return value
+  })
+  return characters.length === r.view.text.length &&
+    characters.every(
+      (c, i) =>
+        Number.isFinite(c.offset) &&
+        Number.isFinite(c.width) &&
+        c.width > 0 &&
+        (i === 0 || c.offset >= characters[i - 1].offset),
+    )
+    ? characters
+    : undefined
+}
+/** Blocks offered for inline editing: every member has proved geometry. */
+function offeredBlocks(result: Analysis) {
+  const views = result.runs.map(runGeometry)
+  return { views, offered: result.blocks.filter((block) => block.members.every((i) => views[i])) }
+}
 export async function inspectPageSource(bytes: Uint8Array, pageIndex: number) {
   const result: Analysis = await analyze(bytes, pageIndex)
-  const geometry = (r: Run) => {
-    const scale = r.scale ?? 1,
-      chars = runChars(r)
-    // Locked spans (e.g. multi-code ActualText) have no per-code characters.
-    if (chars.length !== r.codes.length) return undefined
-    let offset = 0
-    const characters = r.codes.flatMap((code, i) => {
-      // Preserve original TJ positioning and Tc/Tw, not replacement metrics.
-      offset -= ((r.adjustments[i] ?? 0) * r.state.size * scale) / 1000
-      const char = chars[i]
-      const width =
-        ((codeAdvance(r.font, code, char) * r.state.size) / 1000 +
-          r.state.tc +
-          (r.font.codeBytes === 1 && code === 32 ? r.state.tw : 0)) *
-        scale
-      // A ligature glyph is split evenly for selection geometry only.
-      const parts = Array.from(char).length
-      const value = Array.from({ length: parts }, (_, k) => ({
-        offset: offset + (width * k) / parts,
-        width: width / parts,
-      }))
-      offset += width
-      return value
-    })
-    return characters.length === r.view.text.length &&
-      characters.every(
-        (c, i) =>
-          Number.isFinite(c.offset) &&
-          Number.isFinite(c.width) &&
-          c.width > 0 &&
-          (i === 0 || c.offset >= characters[i - 1].offset),
-      )
-      ? characters
-      : undefined
-  }
-  const views = result.runs.map(geometry),
-    member = new Map<number, SourceBlock>()
   // A block is offered only as a whole; one unsafe member keeps it fragment-only.
-  const offered = result.blocks.filter((block) => block.members.every((i) => views[i]))
+  const { views, offered } = offeredBlocks(result),
+    member = new Map<number, SourceBlock>()
   for (const block of offered) for (const i of block.members) member.set(i, block)
   // One shared object per block: structured clone sends shared objects once,
   // not once per member run (HTML renderers emit one run per character).
@@ -1138,7 +1155,7 @@ export async function inspectPageSource(bytes: Uint8Array, pageIndex: number) {
   })
   if (!runs.length)
     fail(
-      `Seite ${pageIndex + 1}: Keine sicher kodierbare, horizontal bearbeitbare Textstelle gefunden. Scans benötigen OCR; Type3-Schriften, gedrehter Text oder geschützte Bereiche können einzelne Stellen ausschließen.`,
+      `Seite ${pageIndex + 1}: Hier gibt es keinen Text, der sich sicher ändern lässt. Gescannte Seiten sind nur ein Bild; besondere Schriften, gedrehter Text oder geschützte Bereiche können einzelne Stellen ausschließen.`,
     )
   // Page content once for all blocks; each block lists its own rectangles.
   const rectOf = new Map<number, number>(),
@@ -1198,6 +1215,7 @@ export async function previewPageSource(
   input: Uint8Array,
   selection: SourceSelection,
   replacement: string,
+  way: EditWay = {},
 ) {
   selection = { ...selection }
   if (!selection.runId.startsWith('mixed:')) throw new Error('Ungültige Textauswahl.')
@@ -1218,8 +1236,9 @@ export async function previewPageSource(
       fail(
         'Diese Textstelle ist keinem nachgewiesenen Absatz zugeordnet. Sie kann nur als einzelnes Textfragment korrigiert werden.',
       )
-    return previewBlock(result, block, replacement, pageIndex)
+    return previewBlock(result, block, replacement, pageIndex, way)
   }
+  if (way.tighten || way.push) fail('Nur ganze Absätze können enger gesetzt oder nachgerückt werden.')
   if (!editable(run))
     fail(
       'Der Schrift- oder Transformationszustand dieser Textstelle ist nicht sicher bearbeitbar.',
@@ -1268,7 +1287,7 @@ export async function previewPageSource(
         bounds,
       )
     )
-      fail('Die Korrektur überschreitet die Seiten- oder Zuschnittgrenze.')
+      fail('Die Korrektur würde über den Seitenrand hinausragen.')
   if (run.clip && !contains(run.clip, bounds))
     fail('Die Korrektur würde außerhalb der ursprünglichen Clipfläche liegen.')
   // Preserve existing tight typography; new ink may not enter another object's
@@ -1395,7 +1414,7 @@ const advanceShow = (r: Run, dx: number) =>
   `[${pdfNumber((-dx * 1000) / (r.state.size * r.state.hz))}] TJ\n`
 
 /** Geometry shared by the worker check and the inline fit display. */
-function layoutContext(result: Analysis, block: SourceBlock, edited: readonly BlockGlyph[]) {
+function layoutContext(result: Analysis, block: SourceBlock, edited: readonly BlockGlyph[], moved?: { members: ReadonlySet<number>; dy: number }) {
   const { page, runs, obstacles } = result
   const members = new Set(block.members)
   let bandBottom = 0,
@@ -1419,8 +1438,9 @@ function layoutContext(result: Analysis, block: SourceBlock, edited: readonly Bl
     slot(l.left, l.baseline, Math.max(placeLine(block.glyphs, l.from, l.to, l.left).extent, oldBoxes[i]?.right ?? -Infinity)),
   )
   const whole = oldBoxes.reduce<Rect | undefined>((a, b) => (a && b ? union(a, b) : (a ?? b)), undefined)
+  const lower = (r: Rect): Rect => (moved ? { ...r, bottom: r.bottom - moved.dy, top: r.top - moved.dy } : r)
   const others = [
-    ...runs.filter((r, i) => !members.has(i) && r.view.text.trim()).map((r) => r.bounds),
+    ...runs.flatMap((r, i) => (!members.has(i) && r.view.text.trim() ? [moved?.members.has(i) ? lower(r.bounds) : r.bounds] : [])),
     ...obstacles,
   ]
   // Glyph overhangs that the original clip already cut (e.g. a side bearing
@@ -1451,25 +1471,87 @@ function glyphBoxes(glyphs: readonly BlockGlyph[], lines: readonly PlacedLine[])
     }
   return out
 }
+/** Ways to fit a paragraph the person chose: character spacing a few percent
+ * tighter, or the following paragraphs of the column moved down by `push` pt. */
+export interface EditWay { tighten?: number; push?: number }
+
+/** Union of a block's painted runs and its clip (as the inline editor sees them). */
+function blockArea(result: Analysis, block: SourceBlock) {
+  let whole: Rect | undefined
+  for (const i of block.members) if (result.runs[i].view.text.trim()) whole = whole ? union(whole, result.runs[i].bounds) : result.runs[i].bounds
+  const own = result.runs[block.members[0]].clip
+  return { whole, clip: own && whole ? union(own, whole) : own }
+}
+/** The paragraphs that move down with `block` (see pushPlan), from the same
+ * inputs the inline preview uses: offered blocks, other text, obstacles. */
+function planPush(result: Analysis, block: SourceBlock, shift: number) {
+  const { offered } = offeredBlocks(result)
+  const inBlock = new Set(offered.flatMap((b) => b.members))
+  const items = offered.filter((b) => b !== block).flatMap((b) => {
+    const { whole, clip } = blockArea(result, b)
+    return whole ? [{ id: b.id, box: whole, clip, block: b }] : []
+  })
+  const fixed = [...result.runs.filter((r, i) => !inBlock.has(i) && r.view.text.trim()).map((r) => r.bounds), ...result.obstacles]
+  const own = blockArea(result, block).whole
+  if (!own) fail('Der Absatz ist nicht nachweisbar.')
+  const plan = pushPlan({ block: own, leading: block.leading, shift, items, fixed, limits: [result.page.getMediaBox(), result.page.getCropBox()].map(pageRect) })
+  if (!plan.ok) fail(plan.reason)
+  return plan.moved.map((id) => items.find((i) => i.id === id)!.block)
+}
+/** Emission of one laid-out block at its first member; every other member
+ * show is replaced by an invisible show of the same advance and the text
+ * state of the first member is restored afterwards. */
+function emitAt(result: Analysis, block: SourceBlock, glyphs: readonly BlockGlyph[], placed: readonly PlacedLine[]) {
+  const { runs } = result
+  const first = runs[block.members[0]],
+    ctm = first.state.ctm,
+    det = ctm[0] * ctm[3] - ctm[1] * ctm[2]
+  const emitted = emitBlock(glyphs, placed, {
+    linear: first.state.tm.slice(0, 4),
+    toText: (x, y) => {
+      const X = x - ctm[4],
+        Y = y - ctm[5]
+      return [(ctm[3] * X - ctm[2] * Y) / det, (-ctm[1] * X + ctm[0] * Y) / det]
+    },
+    toPage: (e, f) => [ctm[0] * e + ctm[2] * f + ctm[4], ctm[1] * e + ctm[3] * f + ctm[5]],
+  })
+  const restore =
+    `${first.fontRaw} ${pdfNumber(first.state.size)} Tf\n${first.fill}\n` +
+    `${pdfNumber(first.state.tc)} Tc\n${pdfNumber(first.state.tw)} Tw\n` +
+    `${first.state.lm.map(pdfNumber).join(' ')} Tm\n` +
+    advanceShow(first, first.state.dx + first.advance)
+  const edits = block.members.map((index, i) => {
+    const r = runs[index]
+    // Operands may directly follow an operator (e.g. `0.2 Tc[...]TJ`): always delimit.
+    return { stream: r.stream, start: r.token.start, end: r.end, text: i ? ` ${showPrefix(r)}${advanceShow(r, r.advance)}` : `\n${emitted.content}${restore}` }
+  })
+  return { expected: emitted.expected, edits }
+}
 /** Re-lay out a reconstructed paragraph block: whole words move between its
  * lines, following fragments move with the text, and nothing outside the block
  * moves. The block stays top anchored; extra lines need proved free space.
  * Every member show is replaced by an invisible show of the same advance and
- * the text state is restored, so operators between members keep their effect. */
-export async function previewBlock(result: Analysis, block: SourceBlock, replacement: string, pageIndex: number) {
+ * the text state is restored, so operators between members keep their effect.
+ * With `way.push` the following paragraphs of the column are emitted again,
+ * unchanged but `push` pt lower; the re-analysis must find each of them glyph
+ * for glyph at its old x and its old baseline minus `push`. */
+export async function previewBlock(result: Analysis, block: SourceBlock, replacement: string, pageIndex: number, way: EditWay = {}) {
   const { doc, page, runs, obstacles, refs } = result
   if (!supportedSourceText(replacement) || !replacement.trim())
     fail('Dieser Ersatztext wird nicht unterstützt.')
   if (replacement === block.text) fail('Der Absatz wurde nicht verändert.')
-  const layout = layoutEdit(block, replacement)
+  if (way.push !== undefined && !(way.push > 0 && way.push < 400)) fail('Ungültiger Korrekturauftrag.')
+  const { layout, resources } = await layoutWithDonors(result, way.tighten ? tightenBlock(block, way.tighten) : block, replacement)
   if (!layout.ok)
     fail(
       layout.reason === 'char'
-        ? `Das Zeichen „${layout.char}“ fehlt in der Originalschrift dieses Absatzes oder ist nicht eindeutig kodierbar.`
+        ? `Das Zeichen „${layout.char}“ fehlt in der Originalschrift dieses Absatzes und auch in derselben Schrift anderswo im Dokument (oder ist nicht eindeutig kodierbar).`
         : 'Ein Wort ist breiter als der Absatz. Es wird nicht verkleinert, gestaucht oder neu getrennt.',
     )
+  const moved = way.push ? planPush(result, block, way.push) : []
+  const dy = way.push ?? 0
   const { glyphs, lines: placed } = layout
-  const ctx = layoutContext(result, block, glyphs)
+  const ctx = layoutContext(result, block, glyphs, moved.length ? { members: new Set(moved.flatMap((b) => b.members)), dy } : undefined)
   placed.forEach((line, i) => {
     const ink = inkBox(glyphs, line)
     if (!ink) return
@@ -1495,51 +1577,109 @@ export async function previewBlock(result: Analysis, block: SourceBlock, replace
         fail('Text würde in eine Hinterlegung, Unterstreichung oder einen Link hineinlaufen.')
     }
   }
-  const first = runs[block.members[0]],
-    ctm = first.state.ctm,
-    det = ctm[0] * ctm[3] - ctm[1] * ctm[2]
-  const emitted = emitBlock(glyphs, placed, {
-    linear: first.state.tm.slice(0, 4),
-    toText: (x, y) => {
-      const X = x - ctm[4],
-        Y = y - ctm[5]
-      return [(ctm[3] * X - ctm[2] * Y) / det, (-ctm[1] * X + ctm[0] * Y) / det]
-    },
-    toPage: (e, f) => [ctm[0] * e + ctm[2] * f + ctm[4], ctm[1] * e + ctm[3] * f + ctm[5]],
-  })
-  // Restore the text state of the first member, including its advance.
-  const restore =
-    `${first.fontRaw} ${pdfNumber(first.state.size)} Tf\n${first.fill}\n` +
-    `${pdfNumber(first.state.tc)} Tc\n${pdfNumber(first.state.tw)} Tw\n` +
-    `${first.state.lm.map(pdfNumber).join(' ')} Tm\n` +
-    advanceShow(first, first.state.dx + first.advance)
-  const members = new Set(block.members)
+  const lowered = (b: SourceBlock) => b.lines.map((l) => ({ from: l.from, to: l.to, left: l.left, baseline: Number((l.baseline - dy).toFixed(6)), ...placeLine(b.glyphs, l.from, l.to, l.left) }))
+  const parts = [{ block, out: emitAt(result, block, glyphs, placed) }, ...moved.map((b) => ({ block: b, out: emitAt(result, b, b.glyphs, lowered(b)) }))]
   const edits = new Map<Run['stream'], { start: number; end: number; text: string }[]>()
-  block.members.forEach((index, i) => {
-    const r = runs[index],
-      list = edits.get(r.stream) ?? []
-    // Operands may directly follow an operator (e.g. `0.2 Tc[...]TJ`): always delimit.
-    list.push({
-      start: r.token.start,
-      end: r.end,
-      text: i ? ` ${showPrefix(r)}${advanceShow(r, r.advance)}` : `\n${emitted.content}${restore}`,
-    })
-    edits.set(r.stream, list)
-  })
+  for (const { out } of parts) for (const e of out.edits) edits.set(e.stream, [...(edits.get(e.stream) ?? []), e])
   const changes = [...edits].map(([stream, list]) => {
     let text = stream.text
     for (const e of list.sort((a, b) => b.start - a.start))
       text = text.slice(0, e.start) + e.text + text.slice(e.end)
     return { stream, text }
   })
+  addFontResources(result, resources.filter((r) => glyphs.some((g) => g.fontRaw === r.raw)))
   writeStreams(doc, page, refs, changes)
   const bytes = await doc.save({ updateFieldAppearances: false }),
     checked = await analyze(bytes, pageIndex)
+  const firsts = new Map(parts.map((p) => [p.block.members[0], p.out.expected])),
+    members = new Set(parts.flatMap((p) => p.block.members))
   const expected: ExpectedRun[] = []
   runs.forEach((r, i) => {
-    if (i === block.members[0]) expected.push(...emitted.expected)
+    if (firsts.has(i)) expected.push(...firsts.get(i)!)
     else if (!members.has(i)) expected.push(expectedRun(r))
   })
   verifyResult(checked, expected, obstacles)
+  for (const b of moved) verifyMoved(checked, b, dy)
   return bytes
+}
+/** Which of `chars` other subsets of the paragraph's typefaces can write, as
+ * fonts for the inline editor's live layout. The search runs only when a
+ * character is actually missing, never when a document is opened. */
+export async function findGlyphSources(input: Uint8Array, selection: SourceSelection, chars: readonly string[]) {
+  if (!selection.runId.startsWith('mixed:') || chars.length > 64 || chars.some((c) => typeof c !== 'string' || Array.from(c).length !== 1)) fail('Ungültige Suchanfrage.')
+  const pageIndex = Number(selection.runId.split(':')[1]),
+    result = await analyze(input, pageIndex)
+  const index = result.runs.findIndex((r) => r.view.id === selection.runId),
+    block = result.blocks.find((b) => b.members.includes(index))
+  if (selection.digest !== result.revision || index < 0 || result.runs[index].view.text !== selection.expectedText || !block)
+    fail('Die Textauswahl ist veraltet. Bitte die Textstelle erneut auswählen.')
+  const donors = await findDonors(result.doc, result.revision, blockFonts(block), chars)
+  const fonts: EditFont[] = [], order: Donor[] = [], found: [string, number][] = []
+  for (const c of chars) {
+    const d = donors.get(c)
+    if (!d) continue
+    if (!order.includes(d)) order.push(d)
+    found.push([c, order.indexOf(d)])
+  }
+  order.forEach((d) => fonts.push(donorFont(d.font, found.filter(([, i]) => order[i] === d).map(([c]) => c))))
+  return { fonts, found, absent: chars.filter((c) => !donors.has(c)) }
+}
+/** Fonts of the block whose typeface may lend a missing character. */
+const blockFonts = (block: SourceBlock) => [...new Set(block.glyphs.filter((g) => !g.actual).map((g) => g.font))]
+interface FontResource { raw: string; value: PDFRef | PDFDict }
+/** T21.8: the block's own fonts first; a character they lack is taken from
+ * another subset of the same typeface in this document (sameFont.ts), placed
+ * on the page as an additional font resource. The re-analysis then proves the
+ * new show like any other: text, font name, resource, position, advance. */
+async function layoutWithDonors(result: Analysis, block: SourceBlock, replacement: string) {
+  let target = block,
+    layout = layoutEdit(target, replacement)
+  const resources: FontResource[] = [], tried = new Set<string>()
+  while (!layout.ok && layout.reason === 'char' && !tried.has(layout.char) && tried.size < 16) {
+    tried.add(layout.char)
+    const donor = (await findDonors(result.doc, result.revision, blockFonts(block), [layout.char])).get(layout.char)
+    if (!donor) break
+    if (!target.donors?.some((d) => d.font === donor.font))
+      target = { ...target, donors: [...(target.donors ?? []), { font: donor.font, fontRaw: donorResource(result, donor, resources) }] }
+    layout = layoutEdit(target, replacement)
+  }
+  return { layout, resources }
+}
+function donorResource(result: Analysis, donor: Donor, resources: FontResource[]) {
+  const pages = result.doc.getPages(),
+    value = pages[donor.page]?.node.Resources()?.lookupMaybe(n('Font'), PDFDict)?.get(n(donor.key))
+  if (!value) fail('Die Schrift für ein fehlendes Zeichen ist nicht mehr auffindbar.')
+  const own = result.page.node.Resources()?.lookupMaybe(n('Font'), PDFDict)
+  for (const [key, existing] of own?.entries() ?? [])
+    if (existing === value || (value instanceof PDFRef && existing instanceof PDFRef && existing.toString() === value.toString())) return key.toString()
+  const taken = new Set([...(own?.keys() ?? []).map((k) => k.toString()), ...resources.map((r) => r.raw)])
+  let i = 0
+  while (taken.has(`/T21F${i}`)) i++
+  const resource = { raw: `/T21F${i}`, value: value instanceof PDFRef ? value : result.doc.context.register(value as PDFDict) }
+  resources.push(resource)
+  return resource.raw
+}
+/** Copy-on-write: only this page gets the additional fonts, shared or inherited resources stay. */
+function addFontResources(result: Analysis, resources: readonly FontResource[]) {
+  if (!resources.length) return
+  const { doc, page } = result,
+    current = page.node.Resources(),
+    fonts = current?.lookupMaybe(n('Font'), PDFDict)
+  const nextFonts = fonts ? fonts.clone(doc.context) : doc.context.obj({})
+  for (const r of resources) nextFonts.set(n(r.raw.slice(1)), r.value)
+  const next = current ? current.clone(doc.context) : doc.context.obj({})
+  next.set(n('Font'), nextFonts)
+  page.node.set(n('Resources'), next)
+}
+/** A moved paragraph must look exactly as before, only `dy` lower. */
+function verifyMoved(checked: Analysis, b: SourceBlock, dy: number) {
+  const top = b.lines[0]
+  const found = checked.blocks.filter((c) => c.text === b.text && Math.abs(c.lines[0].left - top.left) < 1e-3 && Math.abs(c.lines[0].baseline - (top.baseline - dy)) < 1e-3)
+  const same = found.length === 1 && found[0].lines.length === b.lines.length && b.lines.every((l, i) => {
+    const c = found[0].lines[i]
+    if (c.to - c.from !== l.to - l.from || Math.abs(c.left - l.left) > 1e-3 || Math.abs(c.baseline - (l.baseline - dy)) > 1e-3) return false
+    const before = placeLine(b.glyphs, l.from, l.to, l.left).positions, after = placeLine(found[0].glyphs, c.from, c.to, c.left).positions
+    return before.every((x, k) => Math.abs(x - after[k]) <= 0.01)
+  })
+  if (!same) fail('Die Ergebnisprüfung fand eine Abweichung an einem nachgerückten Absatz.')
 }

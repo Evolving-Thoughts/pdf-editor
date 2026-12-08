@@ -1,6 +1,7 @@
 // Several proved paragraphs of one page checked together in one candidate.
 import { analyze, fail, previewBlock, previewPageSource } from './mixedPdf'
 import type { SourceBlock } from './mixedBlocks'
+import type { EditWay } from './mixedPdf'
 import type { SourceSelection } from './sourceTypes'
 
 /** Identity of a reconstructed block that survives edits of other blocks:
@@ -13,10 +14,10 @@ const blockKey = (b: SourceBlock) =>
  * (their new lines are obstacles like any other content). */
 export async function previewPageSources(
   input: Uint8Array,
-  edits: readonly { selection: SourceSelection; replacement: string }[],
+  edits: readonly { selection: SourceSelection; replacement: string; way?: EditWay }[],
 ) {
-  if (edits.length === 1) return previewPageSource(input, edits[0].selection, edits[0].replacement)
-  if (!edits.length || edits.length > 64) fail('Ungültiger Korrekturauftrag.')
+  if (edits.length === 1) return previewPageSource(input, edits[0].selection, edits[0].replacement, edits[0].way)
+  if (!edits.length || edits.length > 64 || edits.some((e) => e.way?.tighten || e.way?.push)) fail('Ungültiger Korrekturauftrag.')
   const pages = new Set(edits.map((e) => e.selection.runId.split(':')[1]))
   if (pages.size !== 1 || edits.some((e) => !e.selection.runId.startsWith('mixed:') || e.selection.scope !== 'paragraph'))
     fail('Mehrere Absätze können nur gemeinsam geprüft werden, wenn sie nachgewiesene Absätze derselben Seite sind.')

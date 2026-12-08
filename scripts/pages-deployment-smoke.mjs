@@ -6,8 +6,8 @@ import { readFile, stat, mkdir } from 'node:fs/promises'
 import { resolve, extname, sep, join } from 'node:path'
 import { PDFDocument, PDFName, PDFNumber, StandardFonts } from 'pdf-lib'
 import { PDFDocument as SecureDocument, PDFName as SecureName } from '@cantoo/pdf-lib'
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
-import { confirmDefaultExport, openProtectedExport } from './export-smoke-helper.mjs'
+import { chooseTool, collectErrors, DOWNLOAD, exportProtect, exportSizeOption, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { confirmDefaultExport, finishExport, openProtectedExport } from './export-smoke-helper.mjs'
 
 const prefix = '/pdf-editor/'
 const dist = resolve('dist')
@@ -81,7 +81,7 @@ try {
   await ready()
   await search('Pages fixture')
   await page.locator('.native-form-layer input[type=text]').fill('Grace')
-  await button('T Text').click()
+  await chooseTool(page, 'Ausfüllen')
   await page.locator('.pages .page').first().click({ position: { x: 100, y: 350 } })
   await page.keyboard.type('Pages Overlay')
   await page.keyboard.press('Escape')
@@ -90,8 +90,8 @@ try {
   await page.keyboard.type(' Font')
   await page.evaluate(() => document.fonts.ready)
   await button('Exportieren').click()
-  assert.equal(await page.getByRole('radio', { name: /Bilddaten komprimieren/ }).isChecked(), false)
-  assert.equal(await page.getByRole('checkbox', { name: /Mit Passwort schützen/ }).isChecked(), false)
+  assert.equal(await exportSizeOption(page, 'images').isChecked(), false)
+  assert.equal(await exportProtect(page).isChecked(), false)
   const plain = await download(() => confirmDefaultExport(page))
   assert.equal((await PDFDocument.load(plain)).getForm().getTextField('Name').getText(), 'Grace')
   await upload(plain, 'roundtrip.pdf')
@@ -119,7 +119,7 @@ try {
   await openProtectedExport(page)
   await page.getByLabel('Export-Passwort', { exact: true }).fill('pages-output-demo')
   await page.getByLabel('Passwort wiederholen', { exact: true }).fill('pages-output-demo')
-  const encrypted = await download(() => button('Geschützt exportieren').click())
+  const encrypted = await download(async () => { await button(DOWNLOAD).click(); await finishExport(page) })
   const decrypted = await SecureDocument.load(encrypted, { password: 'pages-output-demo' })
   // Probe the on-disk trailer before decrypting; the fork removes it on load with a password.
   const probe = await SecureDocument.load(encrypted, { ignoreEncryption: true, updateMetadata: false })

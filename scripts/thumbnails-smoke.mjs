@@ -1,4 +1,4 @@
-import { collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, openDrafts, pdfInput, saveDraft, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // T8: real PDF thumbnails, native HTML drag/drop, export and draft ordering.
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
@@ -38,9 +38,9 @@ try {
   await p.goto(process.env.SMOKE_URL ?? 'http://localhost:5218')
   await pdfInput(p).setInputFiles({ name: 'long.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) })
   await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
-  await btn('T Text').click(); const first = await p.locator('.pages .page').first().boundingBox()
+  await chooseTool(p, 'Ausfüllen'); const first = await p.locator('.pages .page').first().boundingBox()
   await p.mouse.click(first.x + 100, first.y + 240); await p.locator('.textbox textarea').fill('Overlay on original page one'); await p.locator('.textbox textarea').press('Escape')
-  await btn('Seiten verwalten').click(); await ready(); assert.equal(await rows().count(), 80)
+  await togglePages(p); await ready(); assert.equal(await rows().count(), 80)
   await p.waitForFunction(() => document.querySelector('.page-miniature canvas')?.width > 0)
   assert.ok(await p.locator('.page-miniature canvas').count() < 20, 'Offscreen pages must not all allocate thumbnail canvases')
   assert.match(await rows().first().locator('.textbox').textContent(), /Overlay on original page one/)
@@ -63,9 +63,9 @@ try {
   await p.waitForFunction(() => { const canvas = document.querySelector('.page-manager-row:last-child .page-miniature canvas'); if (!(canvas?.width > 5)) return false; const [red, green, blue] = canvas.getContext('2d').getImageData(5, 5, 1, 1).data; return red === 0 && green === 0 && blue === 255 })
   const bounds = await rows().last().locator('.page-miniature canvas').boundingBox(); assert.ok(bounds.width > bounds.height, 'Landscape thumbnail must keep its aspect ratio')
   await rows().last().locator('.page-manager-select').click(); await ready()
-  await btn('Speichern').click(); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
-  await p.reload(); await p.getByRole('button', { name: /Entwürfe/ }).click(); await p.locator('.draft-open').first().click(); await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
-  await btn('Seiten verwalten').click(); await ready(); text = await exportOrder('reopened.pdf'); assert.deepEqual(text.slice(0, 3).map(s => /Fixture \d+/.exec(s)[0]), ['Fixture 2', 'Fixture 3', 'Fixture 1']); assert.match(text[2], /Overlay on original page one/); assert.match(text[79], /Fixture 80\b/)
+  await saveDraft(p); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
+  await p.reload(); await openDrafts(p); await p.locator('.draft-open').first().click(); await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
+  await togglePages(p); await ready(); text = await exportOrder('reopened.pdf'); assert.deepEqual(text.slice(0, 3).map(s => /Fixture \d+/.exec(s)[0]), ['Fixture 2', 'Fixture 3', 'Fixture 1']); assert.match(text[2], /Overlay on original page one/); assert.match(text[79], /Fixture 80\b/)
   await p.screenshot({ path: join(out, 'desktop.png') })
   await p.setViewportSize({ width: 390, height: 1000 }); await p.locator('.page-manager-list').evaluate(el => el.scrollTop = el.scrollHeight)
   await p.waitForFunction(() => document.querySelector('.page-manager-row:last-child .page-miniature canvas')?.width > 0)

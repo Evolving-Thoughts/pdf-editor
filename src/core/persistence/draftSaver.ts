@@ -7,15 +7,26 @@ const SAVE_DELAY_MS = 500
 
 interface OpenDraft { id: string; name: string; createdAt: number; bytes: ArrayBuffer }
 
+/** One state of one draft: the same moment needs only one write. */
+interface Moment { draft: OpenDraft; version: number; generation: number }
+
+/** The last write the saver started, so asking again for the same moment waits for it instead of writing twice. */
+type LastWrite =
+  | { kind: 'none' }
+  | { kind: 'writing'; moment: Moment; done: Promise<DraftRecord | null> }
+  | { kind: 'written'; moment: Moment; record: DraftRecord | null }
+
+const sameMoment = (a: Moment, b: Moment) => a.draft === b.draft && a.version === b.version && a.generation === b.generation
+
 /** The user chose to keep the document that could not be saved. */
 export class UnsavedDraftError extends Error {}
 
 /** Leaving a document saves it first. If that fails, only the user can decide to lose the changes. */
-export async function saveBeforeLeaving(save: () => Promise<unknown>, discard: (problem: unknown) => boolean) {
+export async function saveBeforeLeaving(save: () => Promise<unknown>, discard: (problem: unknown) => boolean | Promise<boolean>) {
   try {
     await save()
   } catch (problem) {
-    if (!discard(problem)) throw new UnsavedDraftError()
+    if (!await discard(problem)) throw new UnsavedDraftError()
   }
 }
 
@@ -26,17 +37,26 @@ export class DraftSaver {
   private open: () => Promise<IDBDatabase>
   private state: () => EditorState
   private draft: () => OpenDraft | null
+  private version: () => number
+  private last: LastWrite = { kind: 'none' }
   /** Rises with every pause: a save from before it no longer counts. */
   generation = 0
 
-  constructor(open: () => Promise<IDBDatabase>, state: () => EditorState, draft: () => OpenDraft | null) {
+  constructor(open: () => Promise<IDBDatabase>, state: () => EditorState, draft: () => OpenDraft | null, version: () => number) {
     this.open = open
     this.state = state
     this.draft = draft
+    this.version = version
   }
 
-  /** Runs after everything queued so far. A failure reaches only this caller. */
+  /** Runs after everything queued so far. A failure reaches only this caller. Other work may change
+   * what is stored, so the next save writes again. */
   queue<T>(work: (db: IDBDatabase) => Promise<T>): Promise<T> {
+    this.last = { kind: 'none' }
+    return this.enqueue(work)
+  }
+
+  private enqueue<T>(work: (db: IDBDatabase) => Promise<T>): Promise<T> {
     const queued = this.tail.then(async () => work(this.db ??= await this.open()))
     this.tail = queued.catch(() => undefined)
     return queued
@@ -53,16 +73,32 @@ export class DraftSaver {
     this.clearTimer()
   }
 
-  /** Describes this moment, even if editing goes on while the write waits. Null when nothing was saved. */
+  /** Describes this moment, even if editing goes on while the write waits. Null when nothing was saved.
+   * A moment already written, or being written, is not written again (autosave and „Entwurf jetzt speichern“). */
   async save(): Promise<DraftRecord | null> {
     this.clearTimer()
     const draft = this.draft()
     if (!draft) return null
-    const generation = this.generation, snapshot = copyEditorState(this.state())
-    return this.queue(async db => {
+    const moment: Moment = { draft, version: this.version(), generation: this.generation }
+    const last = this.last
+    if (last.kind === 'written' && sameMoment(last.moment, moment)) return last.record
+    const snapshot = copyEditorState(this.state())
+    if (last.kind === 'writing' && sameMoment(last.moment, moment)) return last.done.catch(() => this.write(moment, snapshot))
+    return this.write(moment, snapshot)
+  }
+
+  private write(moment: Moment, snapshot: EditorState): Promise<DraftRecord | null> {
+    const { draft, generation } = moment
+    const done = this.enqueue(async db => {
       if (generation !== this.generation) return null
       return saveDraft(db, { id: draft.id, name: draft.name, createdAt: draft.createdAt, pdfBytes: draft.bytes, ...snapshot })
     })
+    this.last = { kind: 'writing', moment, done }
+    done.then(
+      record => { if (this.last.kind === 'writing' && this.last.done === done) this.last = { kind: 'written', moment, record } },
+      () => { if (this.last.kind === 'writing' && this.last.done === done) this.last = { kind: 'none' } },
+    )
+    return done
   }
 
   /** Gestures like dragging or typing end up as one save. */

@@ -17,11 +17,26 @@ export function largestVisiblePage(pages: readonly { index: number; box: Box }[]
   return best
 }
 
+/** The page another view takes over (T27.3): the one the reader sees most of, and where its top edge stands on screen;
+ * without a visible page the fallback, shown from its start. */
+export function handedPage(pages: readonly { index: number; box: Box }[], view: Box, fallback: number): { index: number; top: number | undefined } {
+  const index = largestVisiblePage(pages, view, -1)
+  return index < 0 ? { index: fallback, top: undefined } : { index, top: pages.find(page => page.index === index)!.box.top }
+}
+
 /** The middle of what is visible of a page, in page points with y upwards. */
 export function visibleCenter(page: Box, view: Box, zoom: number, pageHeight: number) {
   return {
     x: ((Math.max(page.left, view.left) + Math.min(page.right, view.right)) / 2 - page.left) / zoom,
     y: pageHeight - ((Math.max(page.top, view.top) + Math.min(page.bottom, view.bottom)) / 2 - page.top) / zoom,
+  }
+}
+
+/** The visible part of a page in page points with the origin at its top left corner. */
+export function pageView(page: Box, view: Box, zoom: number): Box {
+  return {
+    left: (Math.max(page.left, view.left) - page.left) / zoom, top: (Math.max(page.top, view.top) - page.top) / zoom,
+    right: (Math.min(page.right, view.right) - page.left) / zoom, bottom: (Math.min(page.bottom, view.bottom) - page.top) / zoom,
   }
 }
 
@@ -37,10 +52,14 @@ export function scrollToPoint(
   client: { width: number; height: number }, panel?: Box,
 ) {
   const centeredX = view.left + client.width / 2
-  const coveredTop = panel && centeredX >= panel.left && centeredX <= panel.right
-    ? Math.max(0, Math.min(client.height, panel.bottom - view.top + 8)) : 0
+  const covers = !!panel && centeredX >= panel.left && centeredX <= panel.right
+  // A panel in the lower half is a sheet at the bottom (phones); otherwise it hangs from the top.
+  const atBottom = covers && (panel.top + panel.bottom) / 2 > view.top + client.height / 2
+  const clamp = (value: number) => Math.max(0, Math.min(client.height, value))
+  const coveredTop = covers && !atBottom ? clamp(panel.bottom - view.top + 8) : 0
+  const coveredBottom = atBottom ? clamp(view.top + client.height - panel.top + 8) : 0
   return {
     left: page.left - view.left + point.x * zoom - client.width / 2,
-    top: page.top - view.top + point.y * zoom - (coveredTop + (client.height - coveredTop) / 2),
+    top: page.top - view.top + point.y * zoom - (coveredTop + (client.height - coveredTop - coveredBottom) / 2),
   }
 }

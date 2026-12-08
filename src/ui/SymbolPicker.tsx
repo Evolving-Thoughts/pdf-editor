@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import { Icon } from './Icon'
+import { barItem } from './tools'
+import { useHelpWording } from './device'
+import { wordHelp } from '../core/help'
+import { useDismiss, useFocusBack } from './useDismiss'
 
 // Verified against pdf-lib's ZapfDingbats encoding (scripts: dingbats check).
 const SYMBOLS = [
@@ -23,39 +28,48 @@ const SYMBOLS = [
 interface SymbolPickerProps {
   value: string
   active: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onPick: (symbol: string) => void
+  singleKeys?: boolean
 }
 
-/** Toolbar picker: choosing a symbol arms the symbol placement tool. */
-export function SymbolPicker({ value, active, onPick }: SymbolPickerProps) {
-  const [open, setOpen] = useState(false)
+/** Bar picker: choosing a symbol arms the symbol placement tool. */
+export function SymbolPicker({ value, active, open, onOpenChange, onPick, singleKeys = false }: SymbolPickerProps) {
+  const wording = useHelpWording()
   const wrapRef = useRef<HTMLSpanElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false)
-    }
-    window.addEventListener('pointerdown', onPointerDown)
-    return () => window.removeEventListener('pointerdown', onPointerDown)
-  }, [open])
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const popoverRef = useRef<HTMLSpanElement>(null)
+  const close = useCallback(() => onOpenChange(false), [onOpenChange])
+  useDismiss(open, wrapRef, close)
+  const focusBack = useFocusBack(open, buttonRef)
+  useEffect(() => { if (open) popoverRef.current?.querySelector<HTMLElement>('button')?.focus() }, [open])
+  const pick = (symbol: string) => {
+    onOpenChange(false)
+    onPick(symbol)
+    focusBack()
+  }
 
   return (
-    <span className="symbol-picker" ref={wrapRef}>
+    <span className="symbol-picker" ref={wrapRef}
+      onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); close(); focusBack() } }}>
       <button
+        ref={buttonRef}
         type="button"
-        className="tool"
-        aria-label="Symbol auswählen"
+        className="bar-task"
+        aria-label="Zuletzt: Symbol auswählen"
         aria-expanded={open}
         aria-pressed={active}
-        title="Symbol auswählen und per Klick platzieren"
-        onClick={() => setOpen((isOpen) => !isOpen)}
+        aria-keyshortcuts={singleKeys ? barItem('symbol').key : undefined}
+        aria-description={barItem('symbol').place}
+        data-tip={wordHelp('Symbol auswählen und per {Klick|Tipp} platzieren', wording)} data-tip-key={singleKeys ? barItem('symbol').key : undefined}
+        onClick={() => onOpenChange(!open)}
       >
-        <span aria-hidden="true">{value}</span> <span className="symbol-word">Symbol</span>
-        <span className="toolbar-chevron" aria-hidden="true" />
+        <Icon name="symbol" /><span className="bar-label"><span aria-hidden="true">{value}</span> Symbol</span>
+        <Icon name="chevron-down" size={16} className="bar-chevron" />
       </button>
       {open && (
-        <span className="symbol-popover">
+        <span className="symbol-popover" ref={popoverRef}>
           {SYMBOLS.map((symbol) => (
             <button
               key={symbol}
@@ -63,9 +77,9 @@ export function SymbolPicker({ value, active, onPick }: SymbolPickerProps) {
               aria-label={`Symbol ${symbol}`}
               onPointerDown={(event) => {
                 event.preventDefault()
-                setOpen(false)
-                onPick(symbol)
+                pick(symbol)
               }}
+              onClick={() => pick(symbol)}
             >
               {symbol}
             </button>

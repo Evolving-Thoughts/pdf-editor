@@ -1,4 +1,5 @@
 /** Search geometry is in displayed page points, with a top-left origin. */
+import type { StandardFont } from './textboxes'
 export interface SearchPoint {
   x: number
   y: number
@@ -9,20 +10,53 @@ export interface SearchFragment {
   breakAfter?: boolean
   clips?: SearchPoint[][]
   advances?: number[]
+  /** Font size in page points, where the PDF says it. */
+  size?: number
+  /** Where the baseline lies, as a share of the quad's height from its top (the font's ascent over ascent and descent). */
+  baseline?: number
+  /** The nearest of the three fonts a new textbox can take, where the PDF names a family. */
+  font?: StandardFont
 }
 export interface SearchGroup {
   pageIndex: number
   fragments: SearchFragment[]
+  /** Text of a textbox on the foil, not of the PDF page. */
+  textbox?: boolean
 }
 export interface SearchHit {
   pageIndex: number
   polygons: SearchPoint[][]
+  textbox?: boolean
+  /** The hit is part of a longer word, like „miete“ in „Vermietet“. */
+  inWord?: boolean
 }
+export interface SearchOptions {
+  /** „Nur ganze Wörter“: hits inside a longer word are left out. */
+  wholeWords?: boolean
+}
+
+const WORD_CHAR = /[\p{L}\p{N}]/u
+/** Between two items without whitespace, a gap wider than this share of the line height separates words. */
+export const WORD_GAP = 0.15
+
+/** Where an item starts at a visible distance from the one before it: a word boundary although no space is in the text. */
+function gapBefore(previous: SearchFragment, next: SearchFragment): boolean {
+  const [, tr] = previous.quad, [tl, , , bl] = next.quad
+  const height = Math.hypot(bl.x - tl.x, bl.y - tl.y)
+  return Math.hypot(tl.x - tr.x, tl.y - tr.y) > height * WORD_GAP
+}
+
+/** Hyphen, soft hyphen, Unicode hyphen and non-breaking hyphen. */
+export const HYPHEN = /^[-­‐‑]$/u
+/** A word divided at the end of a line, like „Miet-“ ⏎ „vertrag“: a letter, a hyphen, the line break, a small letter. */
+const dividedAt = (text: string, i: number) =>
+  HYPHEN.test(text[i]) && text[i + 1] === '\n' && /\p{L}/u.test(text[i - 1] ?? '') && /\p{Ll}/u.test(text[i + 2] ?? '')
 
 function normalize(text: string) {
   let value = ''
   const offsets: number[] = []
   for (let i = 0; i < text.length;) {
+    if (dividedAt(text, i)) { i += 2; continue }
     const char = String.fromCodePoint(text.codePointAt(i)!)
     const folded = /\s/u.test(char) ? ' ' : char.toLocaleLowerCase('de')
     if (!(folded === ' ' && value.endsWith(' '))) {
@@ -57,14 +91,18 @@ export function fragmentRange(
 export function searchDocument(
   groups: SearchGroup[],
   query: string,
+  options: SearchOptions = {},
 ): SearchHit[] {
   const needle = normalize(query.trim()).value
   if (!needle) return []
   const hits: SearchHit[] = []
   for (const group of groups) {
     let text = ''
-    const spans = group.fragments.map((fragment) => {
+    const boundaries = new Set<number>()
+    const spans = group.fragments.map((fragment, index) => {
       const start = text.length
+      const previous = group.fragments[index - 1]
+      if (previous && !previous.breakAfter && previous.text.length && fragment.text.length && gapBefore(previous, fragment)) boundaries.add(start)
       text += fragment.text
       const end = text.length
       if (fragment.breakAfter) text += '\n'
@@ -83,6 +121,10 @@ export function searchDocument(
           String.fromCodePoint(
             text.codePointAt(folded.offsets[at + needle.length - 1])!,
           ).length
+      const joinsBefore = WORD_CHAR.test(needle[0]) && WORD_CHAR.test(folded.value[at - 1] ?? '') && !boundaries.has(start)
+      const joinsAfter = WORD_CHAR.test(needle[needle.length - 1]) && WORD_CHAR.test(folded.value[at + needle.length] ?? '') && !boundaries.has(end)
+      const inWord = joinsBefore || joinsAfter
+      if (inWord && options.wholeWords) continue
       while (spanCursor < spans.length && spans[spanCursor].end <= start)
         spanCursor++
       const visiblePolygons: SearchPoint[][] = []
@@ -101,7 +143,7 @@ export function searchDocument(
         if (visible.length > 2) visiblePolygons.push(visible)
       }
       if (visiblePolygons.length)
-        hits.push({ pageIndex: group.pageIndex, polygons: visiblePolygons })
+        hits.push({ pageIndex: group.pageIndex, polygons: visiblePolygons, ...(group.textbox ? { textbox: true } : {}), ...(inWord ? { inWord: true } : {}) })
     }
   }
   return hits.sort((a, b) => a.pageIndex - b.pageIndex)
@@ -190,6 +232,7 @@ export function visibleFragments(
         clips: allClips,
         breakAfter:
           i + char.length === fragment.text.length && fragment.breakAfter,
+        ...(fragment.baseline !== undefined ? { baseline: fragment.baseline } : {}),
       })
       i += char.length
     }

@@ -69,7 +69,14 @@ export interface ImageOverlay extends OverlayClipping {
   dataUrl: string
 }
 
-export type ShapeKind = 'rect' | 'ellipse' | 'line' | 'arrow' | 'marker'
+export type ShapeKind = 'rect' | 'ellipse' | 'line' | 'arrow' | 'marker' | 'signature'
+
+/** One step of a filled outline (a typed signature in a handwriting font), in normalized y-up local points. */
+export interface OutlineCommand { op: 'M' | 'L' | 'Q' | 'C' | 'Z'; points: StrokePoint[] }
+/** A signature's lines in its own box, normalized to 0…1 with y upwards: drawn strokes or the outline of a typed name. */
+export type SignatureInk =
+  | { kind: 'strokes'; strokes: StrokePoint[][] }
+  | { kind: 'outline'; commands: OutlineCommand[] }
 
 /** Editable vector shape in displayed page points, with a clockwise center rotation. */
 export interface ShapeOverlay extends OverlayClipping {
@@ -90,6 +97,8 @@ export interface ShapeOverlay extends OverlayClipping {
   flipY?: boolean
   /** Immutable normalized local points (textmarker only), y-up fractions. */
   markerPoints?: StrokePoint[]
+  /** Immutable lines of a placed signature; it scales with its box. */
+  signature?: SignatureInk
 }
 
 /** A note pinned to a page point (displayed page points, bottom-left origin); exported as a PDF text annotation. */
@@ -121,6 +130,12 @@ export function isMarker(overlay: Overlay): overlay is MarkerOverlay {
   return isShape(overlay) && overlay.shape === 'marker' && Array.isArray(overlay.markerPoints)
 }
 
+export type SignatureOverlay = ShapeOverlay & { shape: 'signature'; signature: SignatureInk }
+
+export function isSignature(overlay: Overlay): overlay is SignatureOverlay {
+  return isShape(overlay) && overlay.shape === 'signature' && !!overlay.signature
+}
+
 export function isImage(overlay: Overlay): overlay is ImageOverlay {
   return 'kind' in overlay && overlay.kind === 'image'
 }
@@ -135,6 +150,7 @@ export function isTextbox(overlay: Overlay): overlay is Textbox {
 
 export function cloneOverlay(overlay: Overlay): Overlay {
   if (overlay.clips) overlay = { ...overlay, clips: overlay.clips.map(polygon => polygon.map(point => ({ ...point }))) }
+  if (isShape(overlay) && overlay.signature) return { ...overlay, signature: structuredClone(overlay.signature) }
   if (isShape(overlay) && overlay.markerPoints) return { ...overlay, markerPoints: overlay.markerPoints.map(point => ({ ...point })) }
   if (isStroke(overlay)) return { ...overlay, points: overlay.points.map((point) => ({ ...point })) }
   return { ...overlay }

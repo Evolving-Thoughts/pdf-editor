@@ -1,3 +1,4 @@
+import type { FallbackReason } from './redaction/removePlan'
 import type { Command } from './commands'
 import { assignEditorState, cloneOverlay, copyEditorState, isComment, isStroke, isTextbox, type Overlay, type EditorState } from './model'
 import { assertPageBudget, assertSourceBudget } from './pdf/documentBudget'
@@ -22,8 +23,14 @@ export interface DocumentPage {
   cropped?: boolean
   /** Pre-crop source box keeps the management preview at a stable physical scale. */
   previewBox?: DocumentPage['box']
-  /** Rebuilt solely from masked pixels; the original source remains only in local drafts/history. */
+  /** Redacted: what lay under the areas is removed from the page (precisely, or as an image of the masked page); the original source remains only in local drafts/history. */
   redacted?: boolean
+  /** Redacted pages only: how they were redacted and where; absent on pages redacted before T26.4 (as images). */
+  redaction?: PageRedaction
+  /** Redacted pages only: how many edits became part of the page content. */
+  burned?: number
+  /** Redacted pages only: how many areas cut glyphs of the page text or ended inside a word or number group when they were applied; absent when that is not known (older drafts). */
+  cut?: number
   /** Source contains native AcroForm fields; preserved on page operations/export. */
   hasForms?: boolean
   /** XFA is not supported by pdf-lib; refuse page edits rather than lose it. */
@@ -35,10 +42,33 @@ export interface DocumentPage {
 }
 /** One recognized word in source coordinates: baseline start, direction and height. */
 export interface OcrSourceWord { text: string; x: number; y: number; dx: number; dy: number; height: number }
+/** The areas in display coordinates of the page as it stood after the redaction (box, unit, rotation as in `frame`). */
+export interface PageRedaction {
+  as: 'precise' | 'raster'
+  /** Why the page became an image; on precise pages absent. */
+  reason?: FallbackReason
+  areas: { x: number; y: number; width: number; height: number; fill: 'black' | 'white' }[]
+  frame: { box: DocumentPage['box']; unit: number; rotation: number }
+}
 export interface PageSource {
   id: string
   bytes: ArrayBuffer
 }
+/** A redacted page's cut count as stored: a whole number, else not known (older or damaged drafts, T26.14). */
+export const knownCut = (value: unknown): number | undefined => Number.isInteger(value) && (value as number) >= 0 ? value as number : undefined
+
+/** Pages read from a stored draft: a cut count that is not a whole number becomes „not known“, never „nothing cut“; only redacted pages keep one. */
+export function migratePages(pages: readonly DocumentPage[]): DocumentPage[] {
+  return pages.map(page => {
+    const cut = page.redacted ? knownCut(page.cut) : undefined
+    if (cut === page.cut && (cut !== undefined || !('cut' in page))) return page
+    const next = { ...page }
+    if (cut === undefined) delete next.cut
+    else next.cut = cut
+    return next
+  })
+}
+
 export function pageSize(page: DocumentPage) {
   const { width, height } = page.box
   return page.rotation % 180

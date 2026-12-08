@@ -5,6 +5,9 @@ import { createId, type ImageOverlay } from './model'
 
 export interface StampDesign { id: string; text: string; color: string; dated: boolean }
 
+/** Image name of a placed stamp, followed by its text. */
+export const STAMP_NAME_PREFIX = 'Stempel: '
+
 export const STAMP_COLORS = ['#b3261e', '#1f6a3a', '#2455c7', '#333333']
 
 export const STAMP_TEMPLATES: StampDesign[] = [
@@ -84,7 +87,7 @@ export function stampGeometry(pixelWidth: number, pixelHeight: number, point: { 
 
 export function stampOverlay(picture: { dataUrl: string; pixelWidth: number; pixelHeight: number }, text: string, pageId: string, point: { x: number; y: number }, page: { width: number; height: number }): ImageOverlay {
   return {
-    kind: 'image', id: createId(), pageId, name: `Stempel: ${text}`, lockAspectRatio: true, rotation: 0,
+    kind: 'image', id: createId(), pageId, name: `${STAMP_NAME_PREFIX}${text}`, lockAspectRatio: true, rotation: 0,
     ...picture, ...stampGeometry(picture.pixelWidth, picture.pixelHeight, point, page),
   }
 }

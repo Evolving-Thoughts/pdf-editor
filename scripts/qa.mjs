@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { chromiumPath } from './browser-helper.mjs'
 import { runQaStep } from './qa-step.mjs'
+import { longestFirst, runInPool, workerCount } from './qa-pool.mjs'
 const root = resolve(process.env.QA_ARTIFACT_DIR ?? 'qa-artifacts')
 mkdirSync(root, { recursive: true })
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
@@ -16,7 +17,21 @@ function notRun(name, reason) {
 async function run(name, command, args, env = {}, timeoutMs) {
   const result = await runQaStep({ name, command, args, root, env, timeoutMs })
   results.push(result)
+  return result
 }
+const startedAt = Date.now()
+const workers = workerCount()
+/** Rough seconds per step on the CI runner, for the order only. */
+const CI_SECONDS = {
+  'textbox-export-additional-smoke': 142, 'textbox-export-standard-smoke': 91, 'redaction-smoke': 67,
+  'textbox-export-noto-smoke': 64, 'signature-smoke': 56, 'bars-layout-smoke': 55, 'compression-smoke': 50,
+  'margin-notes-smoke': 45, 'tooltip-smoke': 40, 'redaction-geometry-smoke': 35, 'shapes-smoke': 31,
+  'images-smoke': 29, 'precise-redaction-smoke': 28, 'source-text-smoke': 24, 'search-import-smoke': 20,
+  'image-rotation-smoke': 19, 'ocr-smoke': 18, 'pages-selection-smoke': 18, 'note-strip-smoke': 18, 'a4-smoke': 18,
+  'acroform-smoke': 17, 'thumbnails-smoke': 16, 'shapes-repeat-smoke': 15,
+}
+/** Steps that measure main-thread stalls or worker lifetimes run alone, after the others. */
+const SOLO = new Set(['export-worker-smoke'])
 
 let server
 try {
@@ -36,8 +51,9 @@ try {
       '--verify-only',
     ])
   }
-  for (const name of ['test', 'lint', 'build'])
-    await run(name, npm, ['run', name])
+  // Unit tests take half the cores and some PDF tests run close to their 60 s limit on four cores: they run alone.
+  await run('test', npm, ['run', 'test'])
+  await runInPool(['lint', 'build'].map((name) => () => run(name, npm, ['run', name])), 2)
   if (results.some((x) => x.status === 'FAIL'))
     throw new Error('Preflight failed; inspect logs.')
   if (!process.env.SMOKE_URL) {
@@ -81,19 +97,42 @@ try {
     'smoke',
     'textbox-focus-smoke',
     'textbox-tools-comments-smoke',
+    'foil-smoke',
     'source-text-smoke',
     'source-text-mixed-smoke',
     'source-text-selection-smoke',
     'source-text-blocks-smoke',
+    'source-text-locks-smoke',
+    'page-marks-smoke',
+    'source-text-phone-smoke',
+    'source-text-steady-smoke',
     'drawing-smoke',
     'toolbar-smoke',
     'editor-layout-smoke',
+    'focus-smoke',
+    'keyboard-place-smoke',
+    'object-focus-smoke',
+    'comments-touch-smoke',
+    'margin-notes-smoke',
+    'note-strip-smoke',
+    'comment-pin-focus-smoke',
+    'comment-pins-smoke',
+    'touch-targets-smoke',
+    'phone-textbar-smoke',
+    'phone-chrome-smoke',
+    'tooltip-smoke',
+    'help-smoke',
+    'field-edge-smoke',
+    'bars-layout-smoke',
+    'signature-smoke',
     'images-smoke',
     'image-rotation-smoke',
     'shapes-smoke',
     'shapes-repeat-smoke',
+    'multi-select-smoke',
     ...Object.keys(textboxSuites),
     'manual-save-smoke',
+    'status-language-smoke',
     'a4-smoke',
     'page-import-forms-smoke',
     'pages-edges-smoke',
@@ -104,6 +143,7 @@ try {
     'acroform-smoke',
     'redaction-smoke',
     'redaction-geometry-smoke',
+    'precise-redaction-smoke',
     'search-import-smoke',
     'large-document-smoke',
     'text-selection-smoke',
@@ -118,18 +158,23 @@ try {
     'table-smoke',
     ...(syntheticOnly ? [] : ['mvp-real-smoke']),
   ]
-  for (const name of scripts) {
+  const smoke = (name) => () => {
     const out = join(root, name)
     mkdirSync(out, { recursive: true })
     const fontGroup = textboxSuites[name]
     const script = fontGroup ? 'textbox-export-position-smoke' : name
-    await run(name, process.execPath, [`scripts/${script}.mjs`], {
+    return run(name, process.execPath, [`scripts/${script}.mjs`], {
       TEXTBOX_FONT_GROUP: fontGroup ?? 'all',
       SMOKE_URL: url,
       CHROMIUM_PATH: browser,
       SMOKE_ARTIFACT_DIR: out,
     }, fontGroup ? 420000 : undefined)
   }
+  const steps = Object.fromEntries(scripts.map((name) => [name, smoke(name)]))
+  const shared = longestFirst(scripts.filter((name) => !SOLO.has(name)), CI_SECONDS)
+  console.log(`QA: ${shared.length} steps on ${workers} workers, then ${SOLO.size} alone`)
+  await runInPool(shared.map((name) => steps[name]), workers)
+  for (const name of scripts.filter((name) => SOLO.has(name))) await steps[name]()
   if (syntheticOnly) {
     notRun(
       'mvp-real-smoke',
@@ -195,6 +240,10 @@ try {
   console.error(error)
 } finally {
   server?.kill()
+  const failed = results.filter((x) => x.status === 'FAIL').map((x) => x.name)
+  console.log(`QA total ${Math.round((Date.now() - startedAt) / 1000)}s on ${workers} workers: ` +
+    `${results.filter((x) => x.status === 'PASS').length} PASS, ${failed.length} FAIL, ` +
+    `${results.filter((x) => x.status === 'NOT_RUN').length} NOT_RUN${failed.length ? ` (${failed.join(', ')})` : ''}`)
   writeFileSync(
     join(root, 'results.json'),
     JSON.stringify(

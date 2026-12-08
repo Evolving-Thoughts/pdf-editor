@@ -47,12 +47,20 @@ export async function runQaStep({
   })
   print(`${result.status} ${name} (${result.seconds}s)`)
   if (result.status === 'FAIL') {
+    const lines = readFileSync(path, 'utf8').trimEnd().split(/\r?\n/)
+    // A smoke that goes on after a failed case logs its reason long before the end.
+    const reasons = lines
+      .slice(0, -60)
+      .filter((line) => /^\s*(FAIL\b|×|✗)|AssertionError|Error:|\bassert/i.test(line))
+      .slice(-40)
+    if (reasons.length) {
+      print(`--- ${name}: failure lines from earlier in the log ---`)
+      print(reasons.join('\n'))
+    }
     print(
       `--- ${name}: ${timedOut ? 'TIMEOUT; ' : ''}last 60 log lines; full output in ${path} ---`,
     )
-    print(
-      readFileSync(path, 'utf8').trimEnd().split(/\r?\n/).slice(-60).join('\n'),
-    )
+    print(lines.slice(-60).join('\n'))
     print(`--- end ${name} ---`)
   }
   return result

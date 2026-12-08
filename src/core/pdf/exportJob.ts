@@ -4,6 +4,7 @@
 import type { ExportProgress, ExportRequest, ExportResult } from './exportPipeline'
 import type { PreflightReport } from './preflight'
 import type { DocumentSnapshot } from './documentOutput'
+import type { ComposedRedaction, FinishInput, FinishOutput } from './redactionPipeline'
 
 export const EXPORT_TIMEOUT_MS = 10 * 60 * 1000
 
@@ -12,10 +13,14 @@ export type ExportJob =
   | { jobId: string; kind: 'encrypt'; bytes: Uint8Array; password: string }
   | { jobId: string; kind: 'preflight'; input: DocumentSnapshot }
   | { jobId: string; kind: 'extract'; document: DocumentSnapshot; ids: readonly string[] }
+  | { jobId: string; kind: 'redact-compose'; snapshot: DocumentSnapshot }
+  | { jobId: string; kind: 'redact-finish'; input: FinishInput }
+
+export type JobResult = ExportResult | Uint8Array | PreflightReport | ComposedRedaction | FinishOutput
 
 export type ExportJobMessage =
   | { jobId: string; type: 'progress'; progress: ExportProgress }
-  | { jobId: string; type: 'done'; result: ExportResult | Uint8Array | PreflightReport }
+  | { jobId: string; type: 'done'; result: JobResult }
   | { jobId: string; type: 'error'; message: string }
 
 export interface JobWorker {
@@ -33,9 +38,13 @@ export interface JobOptions {
   timeoutMs?: number
   onProgress?: (progress: ExportProgress) => void
   spawn?: () => JobWorker
+  /** What a crash or timeout tells the user; the export wording by default. */
+  failure?: { crashed: string; timedOut: string }
 }
 
-function runJob<T>(job: ExportJob, { signal, timeoutMs = EXPORT_TIMEOUT_MS, onProgress, spawn = spawnExportWorker }: JobOptions): Promise<T> {
+const EXPORT_FAILURE = { crashed: 'Der Export ist fehlgeschlagen. Es wurde keine Datei gespeichert.', timedOut: 'Der Export hat zu lange gedauert und wurde beendet. Es wurde keine Datei gespeichert.' }
+
+function runJob<T>(job: ExportJob, { signal, timeoutMs = EXPORT_TIMEOUT_MS, onProgress, spawn = spawnExportWorker, failure = EXPORT_FAILURE }: JobOptions): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     if (signal?.aborted) {
       reject(new DOMException('Export abgebrochen.', 'AbortError'))
@@ -51,10 +60,10 @@ function runJob<T>(job: ExportJob, { signal, timeoutMs = EXPORT_TIMEOUT_MS, onPr
     }
     const abort = () => finish(() => reject(new DOMException('Export abgebrochen.', 'AbortError')))
     const fail = (message: string) => finish(() => reject(new Error(message)))
-    const timer = setTimeout(() => fail('Der Export hat zu lange gedauert und wurde beendet. Es wurde keine Datei gespeichert.'), timeoutMs)
+    const timer = setTimeout(() => fail(failure.timedOut), timeoutMs)
     signal?.addEventListener('abort', abort, { once: true })
-    worker.onerror = () => fail('Der Export ist fehlgeschlagen. Es wurde keine Datei gespeichert.')
-    worker.onmessageerror = () => fail('Der Export ist fehlgeschlagen. Es wurde keine Datei gespeichert.')
+    worker.onerror = () => fail(failure.crashed)
+    worker.onmessageerror = () => fail(failure.crashed)
     worker.onmessage = ({ data }) => {
       // A message from another job can never finish this one.
       if (data.jobId !== job.jobId) return
@@ -81,3 +90,11 @@ export const extractInWorker = (document: DocumentSnapshot, ids: readonly string
 
 export const encryptInWorker = (bytes: Uint8Array, password: string, options: JobOptions = {}) =>
   runJob<Uint8Array>({ jobId: nextJobId(), kind: 'encrypt', bytes, password }, options)
+
+const REDACTION_FAILURE = { crashed: 'Die Schwärzung ist fehlgeschlagen. Es wurde nichts angewendet.', timedOut: 'Die Schwärzung hat zu lange gedauert und wurde beendet. Es wurde nichts angewendet.' }
+
+export const composeRedactionInWorker = (snapshot: DocumentSnapshot, options: JobOptions = {}) =>
+  runJob<ComposedRedaction>({ jobId: nextJobId(), kind: 'redact-compose', snapshot }, { failure: REDACTION_FAILURE, ...options })
+
+export const finishRedactionInWorker = (input: FinishInput, options: JobOptions = {}) =>
+  runJob<FinishOutput>({ jobId: nextJobId(), kind: 'redact-finish', input }, { failure: REDACTION_FAILURE, ...options })
