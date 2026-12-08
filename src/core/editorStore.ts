@@ -3,6 +3,7 @@
 import { CommandStack, type Command } from './commands'
 import { assignEditorState, type EditorState } from './model'
 import { TypedText } from './typedText'
+import type { Text } from '../i18n'
 
 export class EditorStore {
   readonly state: EditorState = { overlays: [] }
@@ -29,7 +30,7 @@ export class EditorStore {
     return this.stack.canRedo
   }
 
-  get undoLabel(): string | null {
+  get undoLabel(): Text | null {
     return this.stack.undoLabel
   }
 

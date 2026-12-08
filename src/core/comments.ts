@@ -2,6 +2,7 @@
 import type { Bounds } from './images/geometry'
 import { createId, isComment, type CommentOverlay, type EditorState, type Overlay, type StrokePoint } from './model'
 import type { Redaction } from './redactions'
+import { msg, say, type Locale, type Msg } from '../i18n'
 
 /** Edge length of the pin in page points; its top-left corner is the comment point. */
 export const COMMENT_PIN_SIZE = 20
@@ -40,10 +41,12 @@ export function commentExcerpt(note: string, length = 80): string {
 /** Length of a note's start where a comment is named in a sentence. */
 const LABEL_EXCERPT = 24
 /** A comment as a sentence names it: „Kommentar #2 „Bitte prüfen…““, or „Kommentar #2“ without text. */
-export function commentLabel(number: number, note: string): string {
+export function commentName(number: number, note: string): Msg {
   const start = labelExcerpt(note)
-  return start ? `Kommentar #${number} „${start}“` : `Kommentar #${number}`
+  return start ? msg('objects.commentQuoted', number, start) : msg('objects.comment', number)
 }
+/** `commentName` said, for sentences still built as strings. */
+export const commentLabel = (number: number, note: string, locale?: Locale): string => say(commentName(number, note), locale)
 /** The start of a text as a sentence quotes it: its first line, at most a few words. */
 export function labelExcerpt(text: string): string {
   const line = text.trim().split('\n')[0]?.trim() ?? ''

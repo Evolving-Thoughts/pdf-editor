@@ -3,6 +3,7 @@ import {
   concatTransformationMatrix, drawObject, popGraphicsState, pushGraphicsState,
 } from 'pdf-lib'
 import type { DocumentPage } from '../pages'
+import { MessageError, msg } from '../../i18n'
 
 function numbers(value: unknown, length: number): number[] | undefined {
   if (!(value instanceof PDFArray) || value.size() !== length) return
@@ -37,13 +38,13 @@ export function clipAnnotation(doc: PDFDocument, annotation: PDFDict, box: Docum
     }
     if (!(value instanceof PDFStream)) return
     const bounds = numbers(value.dict.lookup(PDFName.of('BBox')), 4)
-    if (!bounds) throw new Error('Ein beschnittenes Annotationsfeld hat keine gültige Darstellung.')
+    if (!bounds) throw new MessageError(msg('export.clipInvalid'))
     const [a, b, c, d, e, f] = numbers(value.dict.lookup(PDFName.of('Matrix')), 6) ?? [1, 0, 0, 1, 0, 0]
     const corners = [[bounds[0], bounds[1]], [bounds[2], bounds[1]], [bounds[2], bounds[3]], [bounds[0], bounds[3]]]
       .map(([x, y]) => [a * x + c * y + e, b * x + d * y + f])
     const minX = Math.min(...corners.map(p => p[0])), minY = Math.min(...corners.map(p => p[1]))
     const w = Math.max(...corners.map(p => p[0])) - minX, h = Math.max(...corners.map(p => p[1])) - minY
-    if (w <= 0 || h <= 0) throw new Error('Ein beschnittenes Annotationsfeld hat eine leere Darstellung.')
+    if (w <= 0 || h <= 0) throw new MessageError(msg('export.clipEmpty'))
     const sx = (x1 - x0) / w, sy = (y1 - y0) / h
     return doc.context.register(doc.context.formXObject([
       pushGraphicsState(), concatTransformationMatrix(sx, 0, 0, sy, x0 - left - minX * sx, y0 - bottom - minY * sy),

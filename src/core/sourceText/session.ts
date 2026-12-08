@@ -7,6 +7,8 @@ import {
 import { checkOf, identityParts, isCurrent, nextQueued, NO_CHECKS, paragraphStep, type CheckEvent, type Checks, type Way } from './paragraphFlow'
 import { sourceRevisions, sourceTextBlocker } from './revision'
 import type { PageRect } from '../rects'
+import { msg, type Msg, type Text } from '../../i18n'
+import { refusalReason } from './refusal'
 
 /** Drafts of all pages share one history: key = page id + paragraph identity (original text and first-line origin),
  *  which survives changes of other paragraphs on the same page. */
@@ -23,16 +25,16 @@ export type ParagraphStatus =
   | { kind: 'queued' }
   | { kind: 'checking' }
   | { kind: 'passed' }
-  | { kind: 'refused'; reason: string }
+  | { kind: 'refused'; reason: Text }
 
 export interface CheckRequest { pageId: string; ident: string; text: string; way: Way; bytes: ArrayBuffer; sourceIndex: number }
 /** What the check worker found: the page as it would be, or why not. `moved`: paragraphs pushed down, old and new identity. */
 export type CheckAnswer =
   | { kind: 'passed'; bytes: ArrayBuffer; touched?: PageRect[]; ident: string; moved: readonly { from: string; to: string }[] }
-  | { kind: 'refused'; reason: string }
+  | { kind: 'refused'; reason: Text }
 export interface CheckWorker { check(request: CheckRequest, signal: AbortSignal): Promise<CheckAnswer> }
 
-export interface FinishQuestion { title: string; message: string; confirmLabel: string; danger: true }
+export interface FinishQuestion { title: Msg; message: Msg; confirmLabel: Msg; danger: true }
 
 /** What the open panel lends the session: the worker, the steps before finishing, closing the view, and where a draft
  *  or a page is shown. */
@@ -177,7 +179,7 @@ export class SourceTextSession {
   }
 
   /** A paragraph was left: a fitting change is queued for its check, one that does not fit stays open with its reason. */
-  leave(key: string, text: string, problem?: string) {
+  leave(key: string, text: string, problem?: Text) {
     const kind = checkOf(this.current.checks, key).kind
     if (kind === 'queued' || kind === 'checking') return
     this.step({ type: 'leave', key, text, problem })
@@ -321,7 +323,7 @@ export class SourceTextSession {
     const page = this.store.state.pages?.find(value => value.id === pageId), bytes = this.bytesOf(pageId)
     const blocker = sourceTextBlocker(this.store.state, pageId)
     const worker = this.screen?.worker
-    if (!page || !bytes || blocker || !worker) { this.step({ type: 'refused', key, run, reason: blocker ?? 'Die Seite ist nicht mehr verfügbar.' }); return }
+    if (!page || !bytes || blocker || !worker) { this.step({ type: 'refused', key, run, reason: blocker ?? msg('sourceText.pageGone') }); return }
     const controller = new AbortController()
     this.abort(key)
     this.requests.set(key, controller)
@@ -340,7 +342,7 @@ export class SourceTextSession {
       this.set({ passed: { pageId, ident: answer.ident } })
     } catch (problem) {
       if (controller.signal.aborted) return
-      this.step({ type: 'refused', key, run, reason: problem instanceof Error ? problem.message.replace(/ Es wurde nichts verändert\.$/, '') : 'Die Prüfung ist fehlgeschlagen.' })
+      this.step({ type: 'refused', key, run, reason: refusalReason(problem) ?? msg('sourceText.checkFailed') })
     } finally {
       if (this.requests.get(key) === controller) this.requests.delete(key)
     }
@@ -353,10 +355,8 @@ function closed(pageId: string): SessionState {
 
 function finishQuestion(open: number): FinishQuestion {
   return {
-    title: open === 1 ? 'Offene Änderung verwerfen?' : `${open} offene Änderungen verwerfen?`,
-    message: open === 1
-      ? 'Ein geänderter Absatz passt so nicht in die PDF und ist noch nicht übernommen. Beim Beenden geht diese Änderung verloren.'
-      : `${open} geänderte Absätze passen so nicht in die PDF und sind noch nicht übernommen. Beim Beenden gehen diese Änderungen verloren.`,
-    confirmLabel: 'Verwerfen und beenden', danger: true,
+    title: msg('sourceText.finish.title', open),
+    message: msg('sourceText.finish.message', open),
+    confirmLabel: msg('sourceText.finish.confirm'), danger: true,
   }
 }

@@ -15,6 +15,7 @@ import { snapshotDocument, type DocumentSnapshot } from './documentOutput'
 import type { RasterizedPage } from './loadPdf'
 import type { Replacement } from './pageText'
 import type { ComposedRedaction, FinishInput, FinishOutput, RasterRow } from './redactionPipeline'
+import { MessageError, msg, type Msg } from '../../i18n'
 
 /** pdf.js on a composed file: text geometry, page images, replacement starts. Page indices from 0. */
 export interface RedactionView {
@@ -43,19 +44,13 @@ export interface PreparedRedaction {
   burned: string[]
 }
 
-export const VERIFICATION_FAILED = 'Die Gegenprüfung hat in der fertigen Datei noch Reste unter den Bereichen gefunden, auch nachdem die Seiten als Bild aufgebaut wurden. Es wurde nichts angewendet.'
-
-const listed = (parts: string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
-const pageList = (indices: readonly number[]) => `${indices.length === 1 ? 'Seite' : 'Seiten'} ${listed(indices.map(i => String(i + 1)))}`
+export const VERIFICATION_FAILED = msg('export.verificationFailed')
 
 /** R34: fonts that cannot be cleaned, named with their pages; nothing is applied. */
-export function fontFailureMessage(failures: readonly FontCleanFailure[]): string {
+export function fontFailureMessage(failures: readonly FontCleanFailure[]): Msg {
+  const pages = (indices: readonly number[]) => indices.map(index => index + 1)
   const content = failures.filter(f => f.font === 'Inhalt'), fonts = failures.filter(f => f.font !== 'Inhalt')
-  const named = fonts.map(f => `„${f.font.replace(/^[A-Z]{6}\+/, '')}“${f.pageIndices.length ? ` (${pageList(f.pageIndices)})` : ''}`)
-  const sentences = ['Es wurde nichts angewendet.']
-  if (named.length) sentences.push(`${named.length === 1 ? 'Die Schrift' : 'Die Schriften'} ${listed(named)} kann die App nicht sicher bereinigen. Ohne Bereinigung ${named.length === 1 ? 'könnte sie' : 'könnten sie'} verraten, welche Zeichen geschwärzt wurden.`)
-  for (const f of content) sentences.push(`${f.pageIndices.length ? `Auf ${pageList(f.pageIndices)}` : 'Im Dokument'} lässt sich nicht sicher lesen, welche Zeichen die Schriften zeigen.`)
-  return sentences.join(' ')
+  return msg('export.fontsFailed', fonts.map(f => ({ name: f.font.replace(/^[A-Z]{6}\+/, ''), pages: pages(f.pageIndices) })), content.map(f => pages(f.pageIndices)))
 }
 
 function pageRedaction(before: PageRedaction | undefined, plan: PagePlan, areas: readonly RemovalArea[], frame: PageRedaction['frame']): PageRedaction {
@@ -91,7 +86,7 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       }
       onStep?.('checking')
       const finished = await env.finish({ removed: composed.removed, pages, rasters, areas: composed.areas, canaries, vanish: composed.vanish })
-      if (finished.kind === 'fonts') throw new Error(fontFailureMessage(finished.failures))
+      if (finished.kind === 'fonts') throw new MessageError(fontFailureMessage(finished.failures))
       const failing = new Set<number>()
       let anywhere = false
       for (const finding of finished.findings) { if ('pageIndex' in finding) failing.add(finding.pageIndex); else anywhere = true }
@@ -111,7 +106,7 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       const precise = affected.filter(index => planOf(index).kind === 'precise')
       const switching = anywhere ? precise : precise.filter(index => failing.has(index))
       const stuck = [...failing].some(index => !precise.includes(index))
-      if (round > 0 || stuck || !switching.length) throw new Error(VERIFICATION_FAILED)
+      if (round > 0 || stuck || !switching.length) throw new MessageError(VERIFICATION_FAILED)
       for (const index of switching) plans.set(pages[index].id, { kind: 'raster', pageId: pages[index].id, reason: 'verification-failed' })
     }
   } finally { await view.destroy() }

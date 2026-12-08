@@ -1,4 +1,5 @@
 import type { SourceFontCodec } from './encoding'
+import type { Msg } from '../../i18n'
 
 /** A subset prefix like ABCDEF+ says nothing about the font itself. */
 export const baseFontName = (name: string) => name.replace(/^[A-Z]{6}\+/, '')
@@ -22,7 +23,7 @@ export interface SourceFont {
   /** Width (1/1000 em) for codes without an explicit entry. */
   defaultWidth?: number
   /** Measurement-only font: text stays a protected obstacle, never editable. */
-  locked?: string
+  locked?: Msg
   /** CSS generic family hint for the inline editor when no outline exists. */
   family?: string
   /** SVG outline (1000 units per em, y up) of a code for the inline editor. */

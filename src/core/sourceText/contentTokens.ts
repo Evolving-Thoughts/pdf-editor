@@ -1,9 +1,10 @@
 /** Content stream lexer for text analysis, not a general PDF parser. Fails closed on what it cannot read. */
+import { MessageError, msg } from '../../i18n'
 export interface ContentToken { kind: 'number' | 'name' | 'string' | 'operator' | 'array' | 'dict'; raw: string; start: number; end: number; bytes?: Uint8Array; items?: ContentToken[] }
 const whitespace = new Set(['\0', '\t', '\n', '\f', '\r', ' '])
 const white = (c: string) => whitespace.has(c)
 const delimiter = (c: string) => white(c) || '()<>[]{}/%'.includes(c)
-const bad = (): never => { throw new Error('Nicht unterstützte oder beschädigte PDF-Textstruktur.') }
+const bad = (): never => { throw new MessageError(msg('sourceText.pdf.textStructure')) }
 
 /** Size limits; the redaction verifier reads whole pages and passes larger ones. */
 export interface TokenLimits { length: number; tokens: number }

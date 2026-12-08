@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { say } from '../../src/i18n'
 import { EditorStore } from '../../src/core/editorStore'
 import type { DocumentPage } from '../../src/core/pages'
 import type { PreparedRedaction } from '../../src/core/pdf/redactDocument'
@@ -112,7 +113,7 @@ describe('pending redactions', () => {
     pending.showText(playedText().load)
     await tick(); await tick()
     expect(pending.phase).toMatchObject({ kind: 'repaired', grown: 0 })
-    expect(pending.snapshot.notice).toMatch(/rückgängig gemacht/)
+    expect(say(pending.snapshot.notice!)).toMatch(/rückgängig gemacht/)
     expect(text.reads).toBe(before)
     // Any change ends the note.
     pending.recolor(pending.marks.map(mark => mark.id), 'white')
@@ -133,7 +134,7 @@ describe('pending redactions', () => {
     await tick(); await tick()
     expect(pending.phase).toMatchObject({ kind: 'repaired', grown: 1 })
     expect(store.undoLabel).toBe(PENDING_LABELS.cover)
-    expect(pending.snapshot.notice).toMatch(/1|der Bereich deckt/)
+    expect(say(pending.snapshot.notice!)).toMatch(/1|der Bereich deckt/)
   })
 
   it('applies while measuring with that measurement, without measuring again', async () => {

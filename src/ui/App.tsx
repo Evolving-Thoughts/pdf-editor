@@ -96,7 +96,7 @@ import { Icon } from './Icon'
 import { StartPage } from './StartPage'
 import { ConfirmDialog, type ConfirmQuestion, type ConfirmRequest } from './ConfirmDialog'
 import { draftDetails, draftNames } from './draftLabels'
-import { ON_DEVICE, ON_DEVICE_WORDS, saveStatus, type SaveStatusLine } from './saveStatus'
+import { onDevice, onDeviceWords, saveStatus, type SaveStatusLine } from './saveStatus'
 import { autoSaveFor } from '../core/persistence/autoSave'
 import { SignatureMemory } from '../core/signatureMemory'
 import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/persistence/signatureStore'
@@ -111,14 +111,15 @@ import { noteLine, notePlace } from '../core/notePlace'
 import { usePageShift } from './usePageShift'
 import { LOCKS_UNSEEN, lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
 import { LockNote } from './LockNote'
-import { say, t } from '../i18n'
+import { errorText, getLocale, intlLocale, MessageError, msg, say, sayText, t } from '../i18n'
 import { useLocale } from './useLocale'
 import './app.css'
 
-const SAVE_TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
-const SAVE_DAY_TIME = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-/** „10:42“ for today, with the day for an older draft. */
-const saveTime = (at: number) => (new Date(at).toDateString() === new Date().toDateString() ? SAVE_TIME : SAVE_DAY_TIME).format(at)
+const SAVE_TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
+const SAVE_DAY_TIME: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+/** „10:42“ for today, with the day for an older draft; in the chosen language. */
+const saveTime = (at: number) =>
+  new Intl.DateTimeFormat(intlLocale(getLocale()), new Date(at).toDateString() === new Date().toDateString() ? SAVE_TIME : SAVE_DAY_TIME).format(at)
 
 /** After laying the foil back: the focus goes to the foil's switch, else the phone's counter, else the collapsed panel's tab. */
 /** No page text to place a textbox by (other tools, or the text cannot be read). */
@@ -136,7 +137,8 @@ const focusLiftAgain = (counter: HTMLElement | null) => requestAnimationFrame(()
     .find(element => element?.offsetParent)?.focus())
 
 function SaveText({ text }: { text: string }) {
-  return text.endsWith(ON_DEVICE) ? <>{text.slice(0, -ON_DEVICE.length)}<span className="save-where">{ON_DEVICE}</span></> : text
+  const where = onDevice()
+  return text.endsWith(where) ? <>{text.slice(0, -where.length)}<span className="save-where">{where}</span></> : text
 }
 
 /** Phones (T27.4): short and whole, „Gespeichert · nur auf diesem Gerät“, the time behind ⓘ; below 384 px the word gives way
@@ -146,7 +148,7 @@ function PhoneSaveText({ line }: { line: SaveStatusLine }) {
   return <>
     <span className="save-spoken">{line.text}</span>
     <span className="save-brief" aria-hidden="true">
-      {line.brief && <span className="save-brief-word">{line.brief}{' · '}</span>}<span className="save-brief-where">{ON_DEVICE_WORDS}</span>
+      {line.brief && <span className="save-brief-word">{line.brief}{' · '}</span>}<span className="save-brief-where">{onDeviceWords()}</span>
     </span>
   </>
 }
@@ -291,7 +293,7 @@ export default function App() {
   // „Folie abheben“ shows changed pages as they were before: composed from their earlier source.
   const [lift] = useState(() => new FoilLift(async pages => {
     const original = session.original
-    if (!original) throw new Error('Es ist kein Dokument geöffnet.')
+    if (!original) throw new MessageError(msg('app.noDocument'))
     const bytes = await composePages(new Uint8Array(original), store.state.pageSources ?? [], pages, { secure: isSecure(store.state) })
     return loadPdf(session.draft?.name ?? 'Original', bytes)
   }))
@@ -380,7 +382,7 @@ export default function App() {
     let cancelled = false
     void inspectNativeForms(new Uint8Array(originalBytes), documentSources ?? [], documentPages).then(result => {
       if (!cancelled) setFormInfo({ pages: documentPages, ...result })
-    }).catch(problem => { if (!cancelled) setError(problem instanceof Error ? problem.message : 'Formularfelder konnten nicht erkannt werden.') })
+    }).catch(problem => { if (!cancelled) setError(errorText(problem, t.app.main.formsUnreadable)) })
     return () => { cancelled = true }
   }, [originalBytes, documentPages, documentSources])
   useEffect(() => {
@@ -404,7 +406,7 @@ export default function App() {
   useEffect(() => { pending.showText(pdf ? loadText : null) }, [pending, pdf, loadText])
   const redaction = pending.snapshot
   useEffect(() => session.refreshPages(problem => {
-    setError(problem instanceof Error ? problem.message : 'Die Seiten konnten nicht aktualisiert werden.')
+    setError(errorText(problem, t.app.main.pagesNotUpdated))
   }), [documentPages, session])
   /** One shape, or a group of shapes of one kind (the lines of one Textmarker): the shape bar edits them together. */
   const chosenShapes = useMemo(() => {
@@ -493,11 +495,11 @@ export default function App() {
   }), [])
 
   const saveCurrentDraft = useCallback(() => saveBeforeLeaving(persistActiveDraft, (problem) => {
-    reportDraftProblem(problem, 'Der bisherige Entwurf konnte nicht gespeichert werden.')
+    reportDraftProblem(problem, t.app.main.previousDraftNotSaved)
     return askConfirm({
-      title: 'Bisherigen Entwurf nicht gespeichert',
-      message: 'Der bisherige Entwurf konnte nicht gespeichert werden, zum Beispiel weil der Speicher voll ist. Ungespeicherte Änderungen verwerfen und trotzdem öffnen?',
-      confirmLabel: 'Verwerfen und öffnen',
+      title: t.app.main.unsavedTitle,
+      message: t.app.main.unsavedMessage,
+      confirmLabel: t.app.main.unsavedConfirm,
       danger: true,
     })
   }), [askConfirm, persistActiveDraft, reportDraftProblem])
@@ -513,7 +515,7 @@ export default function App() {
         void persistActiveDraft().catch((problem) =>
           reportDraftProblem(
             problem,
-            'Der neue Entwurf konnte nicht gespeichert werden.',
+            t.app.main.newDraftNotSaved,
           ),
         )
       } catch (problem) {
@@ -538,10 +540,10 @@ export default function App() {
         if (outcome === 'opened') resetView()
         if (outcome === 'missing') {
           forgetDraft(id)
-          setError('Dieser Entwurf ist nicht mehr vorhanden.')
+          setError(t.app.main.draftMissing)
         }
       } catch (problem) {
-        if (!(problem instanceof UnsavedDraftError)) setError('Der Entwurf konnte nicht geöffnet werden.')
+        if (!(problem instanceof UnsavedDraftError)) setError(t.app.main.draftNotOpened)
       }
     },
     [forgetDraft, pauseSaving, resetView, saveCurrentDraft, saver, session],
@@ -568,18 +570,18 @@ export default function App() {
             remove,
             // Keeps edits made during the confirmation/DB round trip.
             save: () => void persistActiveDraft().catch((saveProblem) =>
-              reportDraftProblem(saveProblem, 'Der Entwurf konnte nicht gespeichert werden.'),
+              reportDraftProblem(saveProblem, t.app.main.draftNotSaved),
             ),
           })
           selectSingle(null)
         } else await remove()
         forgetDraft(id)
-        setNotice(`Entwurf „${name}“ gelöscht.`)
+        setNotice(t.app.main.draftDeleted(name))
         // The document is closed: land on the start page's list of drafts.
         if (isActive) setFocusRecent(count => count + 1)
         return true
       } catch (problem) {
-        reportDraftProblem(problem, 'Der Entwurf konnte nicht gelöscht werden.')
+        reportDraftProblem(problem, t.app.main.draftNotDeleted)
         return false
       }
     },
@@ -616,7 +618,7 @@ export default function App() {
       mode.settle('select', { select: image.id })
       focusObject(image.id)
     } catch (problem) {
-      if (stillCurrent()) setError(problem instanceof Error ? problem.message : 'Das Bild konnte nicht geladen werden.')
+      if (stillCurrent()) setError(errorText(problem, t.app.main.imageNotLoaded))
     }
   }, [mode, pageElement, scrollerBox, session, store, visiblePageIndex, zoom])
 
@@ -778,7 +780,7 @@ export default function App() {
       store.dispatch(addOverlay(overlay))
       return overlay.id
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : 'Der Stempel konnte nicht platziert werden.')
+      setError(errorText(problem, t.app.main.stampNotPlaced))
       return null
     }
   }, [stamp, store])
@@ -786,27 +788,27 @@ export default function App() {
   /** A signature from the pad or the memory waits for a click on a page or Enter. */
   const armSignature = useCallback((signature: Signature) => {
     mode.armSignature(signature)
-    setNotice('Unterschrift bereit. Klicke auf die Seite, wo sie stehen soll, oder drücke Enter für die Mitte der sichtbaren Seite.')
+    setNotice(t.app.main.signatureReady)
   }, [mode])
   const placeReadySignature = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
     if (!readySignature) return null
     const shape = placeSignature(readySignature, pageId, point, page)
     store.dispatch(addOverlay(shape))
     mode.settle('select', { select: shape.id })
-    setNotice('Unterschrift gesetzt. Pfeiltasten verschieben sie, die Eck-Griffe ändern die Größe.')
+    setNotice(t.app.main.signaturePlaced)
     requestAnimationFrame(() => focusTarget(shape.id)?.focus({ preventScroll: true }))
     return shape.id
   }, [mode, readySignature, store])
   const deleteSavedSignature = useCallback(async () => {
     mode.signStep(null)
     if (!await askConfirm({
-      title: 'Gespeicherte Unterschrift löschen?',
-      message: 'Die Unterschrift wird aus diesem Browser gelöscht. Schon gesetzte Unterschriften bleiben im Dokument. Das kann nicht rückgängig gemacht werden.',
-      confirmLabel: 'Unterschrift löschen',
+      title: t.app.main.deleteSignatureTitle,
+      message: t.app.main.deleteSignatureMessage,
+      confirmLabel: t.app.main.deleteSignatureConfirm,
       danger: true,
     })) return
     await signatureMemory.remove()
-    if (signatureMemory.state.kind === 'none') setNotice('Gespeicherte Unterschrift gelöscht.')
+    if (signatureMemory.state.kind === 'none') setNotice(t.app.main.signatureDeleted)
   }, [askConfirm, mode, signatureMemory])
 
   const placingTool = mode.placing
@@ -850,8 +852,8 @@ export default function App() {
     const id = placed.kind === 'redaction' ? placed.mark.id : placed.overlay.id
     if (placed.kind === 'redaction') pending.add([placed.mark])
     else store.dispatch(addOverlay(placed.overlay))
-    if (spot) { window.getSelection()?.removeAllRanges(); setNotice(textSpotNotice(spot.at, index + 1)) }
-    if (placed.kind === 'overlay' && isTextbox(placed.overlay) && tool === 'symbol') setNotice('Symbol gesetzt. Pfeiltasten verschieben es.')
+    if (spot) { window.getSelection()?.removeAllRanges(); setNotice(say(textSpotNotice(spot.at, index + 1))) }
+    if (placed.kind === 'overlay' && isTextbox(placed.overlay) && tool === 'symbol') setNotice(t.app.main.symbolPlaced)
     selectSingle(id)
     // A textbox and a comment focus their own field; everything else takes the focus for the arrow keys.
     if (tool !== 'text' && tool !== 'comment') focusObject(id)
@@ -1092,10 +1094,10 @@ export default function App() {
     viewport.revealPage(pageIndex, 'start')
   }, [mode, viewport])
   const removeLabel = useCallback((item: FoilItem): string | null => {
-    if (item.kind === 'comment') return `Kommentar ${item.number} löschen`
+    if (item.kind === 'comment') return t.app.main.removeComment(item.number ?? 0)
     // „Zeichnung löschen“ is the drawing bar's button for all drawings; the panel removes this one (T28.3).
-    if (item.kind === 'ink') return 'Diese Zeichnung löschen'
-    if (item.target.type === 'overlay' || item.target.type === 'redaction') return `${item.title} löschen`
+    if (item.kind === 'ink') return t.app.main.removeDrawing
+    if (item.target.type === 'overlay' || item.target.type === 'redaction') return t.app.main.removeNamed(sayText(item.title))
     return null
   }, [])
   const removeItem = useCallback((item: FoilItem) => {
@@ -1135,7 +1137,7 @@ export default function App() {
   useEffect(() => () => lift.reset(), [lift])
   /** Text from search or a selection becomes pending areas: one command, nothing applied yet. */
   const toolsLock = reasonOf(mode.availability())
-  const textRedactLock = toolsLock ?? (redactionBusy ? 'Die Schwärzung wird gerade angewendet.' : null)
+  const textRedactLock = toolsLock ?? (redactionBusy ? t.app.main.redactionRunning : null)
   const markText = useCallback((targets: RedactionTarget[]) => pending.markText(targets, redactionFill), [pending, redactionFill])
   const addTextRedactions = useCallback((targets: RedactionTarget[]) => markText(targets).length, [markText])
   /** The selected text, page by page; undefined without a selection. Resolves to nothing when the pages changed meanwhile. */
@@ -1162,9 +1164,9 @@ export default function App() {
       // The button goes with the selection: the areas are chosen, so a fill reaches all of them.
       chooseMade(marks)
       setNotice(added
-        ? `${added} ${added === 1 ? 'Bereich' : 'Bereiche'} zum Schwärzen vorgemerkt. Angewendet wird erst über „Schwärzung anwenden …“.`
-        : 'Die Auswahl ist schon zum Schwärzen vorgemerkt.')
-    }).catch(() => setError('Die Auswahl ließ sich nicht vormerken. Bitte einen Bereich aufziehen.'))
+        ? t.app.main.marked(added)
+        : t.app.main.alreadyMarked)
+    }).catch(() => setError(t.app.main.selectionNotMarked))
   }, [markText, selectedTargets, chooseMade])
   /** „Markieren“ at a selection: one Textmarker per selected line, as one command. */
   const markSelection = useCallback(() => {
@@ -1175,11 +1177,11 @@ export default function App() {
       if (!markers.length) return
       store.dispatch(replaceOverlays(store.state.overlays, [...store.state.overlays, ...markers]))
       chooseMade(markers)
-    }).catch(() => setError('Die Auswahl ließ sich nicht markieren. Bitte mit dem Textmarker darüberziehen.'))
+    }).catch(() => setError(t.app.main.selectionNotHighlighted))
   }, [selectedTargets, chooseMade, markerStyle, store])
   /** „Zeile/Wort ganz abdecken“: every area that cuts text grows over its lines and words, as one command. */
   const coverCutLines = useCallback(() => {
-    void pending.cover().catch(() => setError('Der Text der Seite ließ sich nicht lesen. Bitte den Bereich von Hand über die ganzen Wörter ziehen.'))
+    void pending.cover().catch(() => setError(t.app.main.pageTextUnreadable))
   }, [pending])
   // From the export: undo the redaction just applied; the module covers the cut words once the restored pages show.
   const repairRedaction = useCallback(() => {
@@ -1196,7 +1198,7 @@ export default function App() {
     setError(null)
     const outcome = await pending.apply()
     if (outcome.kind === 'applied') mode.settle(outcome.newText.length ? 'text' : 'select', { select: outcome.newText[0]?.id ?? null })
-    else if (outcome.kind === 'failed' && session.draft === draft) setError(outcome.message ? plainProblem(outcome.message, 'Es wurde nichts geschwärzt.').text : 'Die Schwärzung konnte nicht angewendet werden. Der Stand bleibt unverändert.')
+    else if (outcome.kind === 'failed' && session.draft === draft) setError(outcome.message ? plainProblem(outcome.message, t.app.main.nothingRedacted).text : t.app.main.redactionFailed)
   }
 
   const visibleSave = manualSave?.draftId === activeDraftId &&
@@ -1312,11 +1314,11 @@ export default function App() {
       {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
       <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off">{lineText}</span> : lineText)}</span>
       <span role="alert">{saveLine.problem}</span>
-      {saveLine.problem && <button type="button" className="save-retry" onClick={() => void onManualSave()}>Erneut versuchen</button>}
+      {saveLine.problem && <button type="button" className="save-retry" onClick={() => void onManualSave()}>{t.app.main.retry}</button>}
     </p>
     <details className="save-details">
-      <summary data-tip="Wo deine Entwürfe liegen"><span className="save-details-label">Details</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
-      <p>{phoneLayout && saveLine.at && <span className="save-details-time">Zuletzt gespeichert: {saveLine.at}. </span>}Entwürfe liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.
+      <summary data-tip={t.app.main.saveDetailsTip}><span className="save-details-label">{t.app.main.saveDetails}</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
+      <p>{phoneLayout && saveLine.at && <span className="save-details-time">{t.app.main.lastSaved(saveLine.at)}</span>}{t.app.main.draftsUnencrypted}
         {/* Phones: the note stands under the head, the link with it (in the head row it lay over the file name). */}
         {phoneLayout && <span className="save-details-more"><HelpLink topic="datenschutz" /></span>}</p>
       {!phoneLayout && <HelpLink topic="datenschutz" />}
@@ -1338,7 +1340,7 @@ export default function App() {
         if(!pdfFiles.length && (event.target as HTMLElement).closest('.page') && files.every(file=>/^image\/(png|jpeg)$/.test(file.type)))return
         event.preventDefault();event.stopPropagation()
         if(busy||pageBusy||cropActive)return
-        if(files.length!==1||pdfFiles.length!==1){setError('Bitte genau eine PDF-Datei zum Öffnen ziehen. Bilder auf einer Dokumentseite ablegen.');return}
+        if(files.length!==1||pdfFiles.length!==1){setError(t.app.main.dropOnePdf);return}
         void onOpenFile(pdfFiles[0])
       }} onChange={event => {
       if ((event.target as HTMLElement).closest('.export-dialog')) return
@@ -1346,8 +1348,8 @@ export default function App() {
     }}>
       {pdf && <div className="skip-links" inert={exportDialogOpen || busy}>
         {/* On phones the panel is a sheet: the link goes to its counter. */}
-        {foilShown && <a href="#foil-panel" onClick={skipTo(['#foil-title', '.foil-panel .foil-expand', '.view-dock .bar-foil'])}>Zum Folien-Panel springen</a>}
-        <a href="#draft-save-status" onClick={skipTo(['#draft-save-status'])}>Zur Statuszeile springen</a>
+        {foilShown && <a href="#foil-panel" onClick={skipTo(['#foil-title', '.foil-panel .foil-expand', '.view-dock .bar-foil'])}>{t.app.main.skipFoil}</a>}
+        <a href="#draft-save-status" onClick={skipTo(['#draft-save-status'])}>{t.app.main.skipStatus}</a>
       </div>}
       <TopBar inert={exportDialogOpen || busy} document={barDocument} help={{ open: helpOpen, onOpen: () => { if (helpOpen) closeHelp(); else openHelp(null) } }} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef}
         saveStatus={phoneLayout ? saveStatusLine : undefined}
@@ -1385,7 +1387,7 @@ export default function App() {
         </>}
       />
       {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);pending.recolor(chosenMarks.map(m=>m.id),fill)}} selected={chosenMarks.length>0} onRemove={()=>{pending.remove(chosenMarks.map(m=>m.id));selectSingle(null)}} onClear={()=>{pending.clear();mode.settle('select',{select:null})}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redaction.phase.kind==='confirming'} onConfirming={open=>pending.confirm(open)} run={redaction.run} plan={redaction.plan} impact={redaction.impact} cut={redaction.cut.count} cutKind={redaction.cut.kind} onCoverLines={coverCutLines} notice={redaction.notice}/>}
-      {redactionBusy&&<p role="status" className="redaction-notice">Schwärzung wird angewendet …</p>}
+      {redactionBusy&&<p role="status" className="redaction-notice">{t.app.main.redactionApplying}</p>}
       {pdf && error && (
         <p role="alert" className="error">
           {error}
@@ -1393,17 +1395,17 @@ export default function App() {
       )}
       {pdf && signatureMemory.state.kind === 'failed' && signatureMemory.state.action !== 'load' && (
         <p role="alert" className="error signature-memory-problem">
-          {signatureMemory.state.message}
-          <button type="button" onClick={() => signatureMemory.acknowledge()}>Verstanden</button>
+          {say(signatureMemory.state.message)}
+          <button type="button" onClick={() => signatureMemory.acknowledge()}>{t.app.main.understood}</button>
         </p>
       )}
-      {signedDocument === originalBytes && originalBytes && <p role="status" className="hint">Dieses PDF ist digital signiert. Jede Änderung macht die Signatur ungültig.</p>}
+      {signedDocument === originalBytes && originalBytes && <p role="status" className="hint">{t.app.main.signedDocument}</p>}
       {sizeWarning && !error && (
         <p role="status" className="hint">
-          <Icon name="warning" size={18} className="status-icon" />Große Datei (über 50 MB) – automatisches Speichern und Exportieren können träge werden.
+          <Icon name="warning" size={18} className="status-icon" />{t.app.main.largeFile}
         </p>
       )}
-      {pdf && openingFile && <p role="status" className="hint">PDF wird geöffnet …</p>}
+      {pdf && openingFile && <p role="status" className="hint">{t.start.opening}</p>}
       <p className="visually-hidden" role="status">{notice}</p>
       <p className="visually-hidden selection-announcement" aria-live="polite">{announced}</p>
       {keyHint.region}
@@ -1429,7 +1431,7 @@ export default function App() {
           session={sourceSession} confirm={askConfirm} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
         {pdf && tableOpen && documentPages && <TablePanel key={activeDraftId} pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
-        {pageBusy && <p role="status" className="hint">Seitenansicht wird aktualisiert …</p>}
+        {pageBusy && <p role="status" className="hint">{t.app.main.pagesUpdating}</p>}
         {pdf && !pageBusy && (
           <DrawingToolbar workspaceRef={workspaceRef} tool={tool} color={strokeColor} width={strokeWidth}
             eraserRadius={eraserRadius} onColor={setStrokeColor} onWidth={setStrokeWidth} onEraserRadius={setEraserRadius}
@@ -1439,18 +1441,18 @@ export default function App() {
         {pdf && !pageBusy && shapeBarSubject && <ShapeToolbar
           key={activeDraftId} workspaceRef={workspaceRef} subject={shapeBarSubject} store={store} onSelect={selectSingle}
           onStyle={(kind, next) => { if (kind === 'marker') setMarkerStyle(next); else setShapeStyle(next) }} />}
-        {formInfo?.pages === documentPages && !!formInfo?.unsupported.length && <p className="hint" role="status">Nicht unterstützte Formularfelder bleiben unverändert: {formInfo.unsupported.join(', ')}. Signaturen, XFA und PDF-JavaScript werden nicht ausgeführt oder neu erstellt.</p>}
+        {formInfo?.pages === documentPages && !!formInfo?.unsupported.length && <p className="hint" role="status">{t.app.main.unsupportedFields(formInfo.unsupported.join(', '))}</p>}
         {tool === 'signature' && readySignature && !lifted && <div className="lift-banner signature-ready">
           <SignaturePreview signature={readySignature} height={24} />
-          <span><span className="on-pointer">Klicke auf die Seite, wo die Unterschrift stehen soll.</span><span className="on-touch">Tippe auf die Seite, wo die Unterschrift stehen soll.</span>
-            <small>Enter setzt sie in die Mitte der sichtbaren Seite.</small></span>
-          <button type="button" onClick={() => mode.settle('select')}>Abbrechen</button>
+          <span><span className="on-pointer">{t.app.main.signatureClick}</span><span className="on-touch">{t.app.main.signatureTap}</span>
+            <small>{t.app.main.signatureEnter}</small></span>
+          <button type="button" onClick={() => mode.settle('select')}>{t.common.cancel}</button>
         </div>}
         {lifted && <div className="lift-banner" role="status">
           <Icon name="eye" size={18} />
-          <span>{lift.state.kind === 'lifting' ? 'Original wird geladen …' : 'Du siehst das Original. Bearbeiten ist aus.'}
-            {lift.state.kind === 'lifted' && lift.state.problem && <small>{lift.state.problem}</small>}</span>
-          <button type="button" onClick={landFromBanner}>Folie wieder auflegen</button>
+          <span>{lift.state.kind === 'lifting' ? t.app.main.originalLoading : t.app.main.originalShown}
+            {lift.state.kind === 'lifted' && lift.state.problem && <small>{say(lift.state.problem)}</small>}</span>
+          <button type="button" onClick={landFromBanner}>{t.app.main.layFoilBack}</button>
         </div>}
         <div className="pages" ref={pagesRef} onScroll={onPagesScroll} data-rebuilding={redactionBusy || undefined} aria-busy={redactionBusy || undefined}>
         {pdf && !pageBusy &&
@@ -1525,7 +1527,7 @@ export default function App() {
         chosenKeys={chosenFoil}
         lifted={lifted} onLift={toggleLift} onJump={jumpToItem} removeLabel={removeLabel} onRemove={removeItem} redacted={redactedItems} />}
       {!helpOpen && pdf && sourceTextOpen && <FoilPanel items={[...sourceDrafts, ...foil]} open={foilOpen} onOpenChange={toggleFoil} chosenKeys={NO_KEYS}
-        lifted={false} onJump={jumpToItem} removeLabel={item => (item.target.type === 'draft' ? `Änderung verwerfen: ${item.detail}` : null)}
+        lifted={false} onJump={jumpToItem} removeLabel={item => (item.target.type === 'draft' ? t.app.main.discardDraft(sayText(item.detail)) : null)}
         onRemove={item => { if (item.target.type === 'draft') sourceSession.discard(item.target.key) }} />}
       </div>}
       {pdf && (
@@ -1540,7 +1542,7 @@ export default function App() {
                   checked={highlightFields}
                   onChange={(event) => setHighlightFields(event.target.checked)}
                 />{' '}
-                Felder hervorheben
+                {t.fileMenu.highlightFields}
               </label>
             </div>
           )}
@@ -1557,7 +1559,7 @@ export default function App() {
         if (helpOpen) closeHelp()
         else if (foilOpen) toggleFoil(false)
       }} />}
-      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={pending.canRepair ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
+      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? t.app.main.exportFallback} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={pending.canRepair ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}

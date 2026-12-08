@@ -14,7 +14,7 @@ import type { DocumentPage } from '../core/pages'
 import { TEXT_LINE_HEIGHT } from '../core/textLayout'
 import { FONT_CSS } from './fontStacks'
 import { LockableButton } from './Lockable'
-import type { Text } from '../i18n'
+import { t, type Text } from '../i18n'
 import type { Redaction } from '../core/redactions'
 import { redactionMarks, type RedactionTarget } from '../core/textRedaction'
 import { pageGlyphs } from '../core/textCover'
@@ -160,7 +160,7 @@ export function SearchWindow({
   // Pages without any text are mostly scans: the search cannot see into the picture.
   const blankPages = ready ? data.groups.filter(group => !group.fragments.some(fragment => fragment.text.trim())).length : 0
   const nothingFound = ready && !!query.trim() && !hits.length
-  const [marked, setMarked] = useState<{ query: string; text: string } | null>(null)
+  const [marked, setMarked] = useState<{ query: string; count: number } | null>(null)
   // Hits cover whole words: an area that would cut a word or number group grows over it.
   const glyphs = useMemo(() => ready ? data.groups.map(group => pageGlyphs(group.fragments, data.sizes[group.pageIndex])) : [], [ready, data])
   const target = (hit: SearchHit): RedactionTarget[] => {
@@ -174,13 +174,13 @@ export function SearchWindow({
   const inWords = open.filter(hit => hit.inWord).length
   const activeHit = hits[active] as SearchHit | undefined
   const thisLock: Text | null = redactLock ?? (activeHit?.textbox
-    ? 'Dieser Treffer liegt in einem Textfeld. Ändere oder lösche dafür das Textfeld.'
-    : activeHit && !open.includes(activeHit) ? 'Dieser Treffer ist schon zum Schwärzen vorgemerkt.' : null)
+    ? t.app.search.inTextbox
+    : activeHit && !open.includes(activeHit) ? t.app.search.alreadyMarked : null)
   const allLock: Text | null = redactLock ?? (open.length ? null
-    : textHits.length ? 'Alle Treffer sind schon zum Schwärzen vorgemerkt.' : 'Die Treffer liegen nur in Textfeldern.')
+    : textHits.length ? t.app.search.allMarked : t.app.search.onlyTextboxes)
   const redact = (chosen: SearchHit[]) => {
     const added = onRedact(chosen.flatMap(target))
-    if (added) setMarked({ query, text: `${added} ${added === 1 ? 'Bereich' : 'Bereiche'} zum Schwärzen vorgemerkt. Angewendet wird erst über „Schwärzung anwenden …“.` })
+    if (added) setMarked({ query, count: added })
   }
   const move = (delta: number) =>
     setIndex((current) =>
@@ -241,16 +241,16 @@ export function SearchWindow({
     <section
       ref={windowRef}
       className="search-window"
-      aria-label="Im Dokument suchen"
+      aria-label={t.app.search.region}
       data-more={more || undefined}
     >
-      <button type="button" className="search-more-toggle" aria-label="Weitere Suchoptionen" aria-expanded={more} aria-controls={moreId}
+      <button type="button" className="search-more-toggle" aria-label={t.app.search.moreOptions} aria-expanded={more} aria-controls={moreId}
         onClick={() => setMore(open => !open)}><Icon name="more" /></button>
       <div className="search-query">
         <input
           ref={input}
-          aria-label="Suchtext"
-          placeholder="Im Dokument suchen"
+          aria-label={t.app.search.query}
+          placeholder={t.app.search.placeholder}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value)
@@ -267,28 +267,28 @@ export function SearchWindow({
       <div className="search-controls">
         <span role="status">
           {failure
-            ? 'Suche fehlgeschlagen'
+            ? t.app.search.failed
             : !ready
-              ? 'Text wird geladen …'
+              ? t.app.search.loading
               : nothingFound
-                ? 'Nichts gefunden.'
+                ? t.app.search.nothingFound
                 : query.trim()
-                  ? `${active + 1} / ${hits.length}`
-                  : 'Suchtext eingeben'}
+                  ? t.app.search.position(active + 1, hits.length)
+                  : t.app.search.enterQuery}
         </span>
         <button
           type="button"
-          aria-label="Vorheriger Treffer"
+          aria-label={t.app.search.previous}
           disabled={!hits.length}
           onClick={() => move(-1)}
         ><Icon name="arrow-up" /></button>
         <button
           type="button"
-          aria-label="Nächster Treffer"
+          aria-label={t.app.search.next}
           disabled={!hits.length}
           onClick={() => move(1)}
         ><Icon name="arrow-down" /></button>
-        <button type="button" aria-label="Suche schließen" onClick={onClose}><Icon name="close" /></button>
+        <button type="button" aria-label={t.app.search.close} onClick={onClose}><Icon name="close" /></button>
       </div>
       <div className="search-more" id={moreId}>
       <label className="search-whole">
@@ -297,26 +297,20 @@ export function SearchWindow({
           saveWholeWords(browserStorage(), event.target.checked)
           setIndex(0)
         }} />
-        Nur ganze Wörter
+        {t.app.search.wholeWords}
       </label>
-      {ready && query.trim() && hits.length > 0 && <div className="search-redact" role="group" aria-label="Treffer schwärzen">
-        <LockableButton className="search-redact-one" reason={thisLock} onClick={() => activeHit && redact([activeHit])}>Diesen Treffer schwärzen</LockableButton>
-        <LockableButton className="search-redact-all" reason={allLock} onClick={() => redact(open)}>Alle Treffer schwärzen ({open.length})</LockableButton>
-        {inWords > 0 && <p className="search-note search-in-words">{inWords === 1
-          ? '1 Treffer ist Teil eines längeren Worts. Geschwärzt wird dann das ganze Wort.'
-          : `${inWords} Treffer sind Teil längerer Wörter. Geschwärzt wird dann jeweils das ganze Wort.`}</p>}
-        {inTextboxes > 0 && <p className="search-note">{inTextboxes === 1
-          ? '1 Treffer liegt in einem Textfeld und wird nicht geschwärzt. Ändere oder lösche dafür das Textfeld.'
-          : `${inTextboxes} Treffer liegen in Textfeldern und werden nicht geschwärzt. Ändere oder lösche dafür die Textfelder.`}</p>}
+      {ready && query.trim() && hits.length > 0 && <div className="search-redact" role="group" aria-label={t.app.search.redactGroup}>
+        <LockableButton className="search-redact-one" reason={thisLock} onClick={() => activeHit && redact([activeHit])}>{t.app.search.redactOne}</LockableButton>
+        <LockableButton className="search-redact-all" reason={allLock} onClick={() => redact(open)}>{t.app.search.redactAll(open.length)}</LockableButton>
+        {inWords > 0 && <p className="search-note search-in-words">{t.app.search.inWords(inWords)}</p>}
+        {inTextboxes > 0 && <p className="search-note">{t.app.search.inTextboxes(inTextboxes)}</p>}
       </div>}
-      <small>Sucht in Seitentext und Textfeldern</small>
+      <small>{t.app.search.scope}</small>
       </div>
       {nothingFound && blankPages > 0 && <p className="search-note search-blank">{blankPages === data?.groups.length
-        ? 'Das Dokument hat keinen lesbaren Text, vermutlich sind es gescannte Seiten. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar.'
-        : blankPages === 1
-          ? '1 Seite hat keinen lesbaren Text, vermutlich eine gescannte Seite. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar.'
-          : `${blankPages} Seiten haben keinen lesbaren Text, vermutlich gescannte Seiten. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar.`}</p>}
-      <p className="search-done" role="status">{marked?.query === query ? marked.text : ''}</p>
+        ? t.app.search.noText
+        : t.app.search.blankPages(blankPages)}</p>}
+      <p className="search-done" role="status">{marked?.query === query ? t.app.search.marked(marked.count) : ''}</p>
     </section>
   )
 }

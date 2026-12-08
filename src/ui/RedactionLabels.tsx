@@ -8,6 +8,7 @@ import type { AreaText } from '../core/pendingRedactions'
 import { textWidth } from './labelSize'
 import { CUT_WARNING } from '../core/redactionImpact'
 import { pageRectToScreen, textRectToScreen } from '../core/viewport'
+import { say } from '../i18n'
 
 /** Badge: 12 px text at weight 600, icon 14, gap 4, padding 6 each side, 1 px ring. */
 const BADGE_HEIGHT = 22
@@ -41,7 +42,7 @@ export function RedactionLabels({ marks, text, zoom, pageSize, margin, words, ta
   const labels = marks.flatMap(mark => {
     const under = text(mark.id)
     if (under.kind !== 'measured' || under.cover !== 'partial' || mark.id === moving) return []
-    const label = CUT_WARNING
+    const label = say(CUT_WARNING)
     return [{ id: mark.id, label, reach: screenBox(under.snapped, zoom, pageSize.height, 1.5), width: badgeWidth(label) }]
   })
   if (!labels.length) return null

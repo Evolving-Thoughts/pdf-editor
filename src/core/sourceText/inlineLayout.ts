@@ -9,10 +9,11 @@ import type { BlockSpace } from './space'
 import type { PageRect } from '../rects'
 import type { BlockGlyph, PlacedLine, SourceBlock } from './mixedBlocks'
 import { supportedSourceText } from './encoding'
+import type { Msg } from '../../i18n'
 
 export type FitStatus =
   | { kind: 'same' | 'ok'; before: number; after: number }
-  | { kind: 'overflow' | 'limit'; before: number; after: number; room: number; reason: string }
+  | { kind: 'overflow' | 'limit'; before: number; after: number; room: number; reason: Msg }
   | { kind: 'wide' | 'missing' | 'pinned' | 'invalid'; before: number; after: number; chars?: string[] }
 
 export interface InlineView {
@@ -61,7 +62,7 @@ export function inlineLayout(block: SourceBlock, text: string, limits: BlockLimi
     glyphs.forEach((_, k) => { if (work.slice(offsets[k], offsets[k + 1]) !== text.slice(offsets[k], offsets[k + 1])) missing.add(k) })
   // The worker's free-space rules, line by line (same code, same inputs).
   const overflow = new Set<number>()
-  let problem: { line: number; reason: string } | undefined
+  let problem: { line: number; reason: Msg } | undefined
   lines.forEach((line, i) => {
     const ink = inkBox(glyphs, line)
     if (!ink) return

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { checkExportName, MAX_NAME_LENGTH } from '../../src/core/exportName'
 import { nameNotice } from '../../src/ui/exportNameNotice'
+import { setLocale } from '../../src/i18n'
 
 const suggestion = 'folie-bearbeitet.pdf'
 const typing = (input: string) => nameNotice({ kind: 'typing', checked: checkExportName(input, suggestion) })
@@ -34,4 +35,12 @@ test('after leaving the field, what was changed is said in the past and the fall
   expect(settled('')).toBe('Das Feld war leer, deshalb steht wieder der Vorschlag darin.')
   expect(settled('?*')).toBe('Vom Namen blieb nichts Brauchbares übrig, deshalb steht wieder der Vorschlag darin.')
   expect(settled('Vertrag')).toBe('')
+})
+
+test('in English the notice names the characters with English quotes', () => {
+  setLocale('en')
+  try {
+    expect(typing('Vertrag: final/')).toBe('“:” and “/” are not allowed in file names. The file will be called “Vertrag final.pdf”.')
+    expect(settled('')).toBe('The field was empty, so the suggestion is back in it.')
+  } finally { setLocale('de') }
 })

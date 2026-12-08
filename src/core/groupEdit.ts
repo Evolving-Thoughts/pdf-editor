@@ -10,6 +10,7 @@ import { moveComment } from './comments'
 import { moveTextbox } from './overlayGesture'
 import { moveRedaction, type Redaction } from './redactions'
 import { PASTE_OFFSET } from './textboxes'
+import { msg, type Msg } from '../i18n'
 
 export interface Step { dx: number; dy: number }
 export interface Delta extends Step { id: string }
@@ -40,7 +41,7 @@ const changed = (a: Overlay, b: Overlay) => JSON.stringify(a) !== JSON.stringify
 interface GroupData { key: string; before: Overlay[]; after: Overlay[]; time: number }
 
 /** Replaces the given overlays (by id, in place) and back; the order of the list stays. */
-function editOverlays(label: string, before: Overlay[], after: Overlay[]): Command & { group: GroupData } {
+function editOverlays(label: Msg, before: Overlay[], after: Overlay[]): Command & { group: GroupData } {
   const from = before.map(cloneOverlay), to = after.map(cloneOverlay)
   const patch = (state: EditorState, next: Overlay[]) => {
     const byId = new Map(next.map(overlay => [overlay.id, overlay]))
@@ -80,15 +81,15 @@ export function moveGroup(overlays: readonly Overlay[], ids: readonly string[], 
   if (common.dx === 0 && common.dy === 0) return null
   const after = before.map(overlay => moveOne(overlay, common, page))
   if (!after.some((overlay, index) => changed(overlay, before[index]))) return null
-  if (!nudge) return editOverlays('Move group', before, after)
-  const command = editOverlays('Keyboard move group', before, after)
+  if (!nudge) return editOverlays(msg('objects.undo.moveGroup'), before, after)
+  const command = editOverlays(msg('objects.undo.keyboardMoveGroup'), before, after)
   const key = before.map(overlay => overlay.id).join(' ')
   command.group.key = key
   command.merge = previous => {
     const prev = (previous as Command & { group?: GroupData }).group
     if (!prev || prev.key !== key || command.group.time - prev.time > NUDGE_MERGE_MS) return null
     if (JSON.stringify(prev.after) !== JSON.stringify(command.group.before)) return null
-    const merged = editOverlays('Keyboard move group', prev.before, command.group.after)
+    const merged = editOverlays(msg('objects.undo.keyboardMoveGroup'), prev.before, command.group.after)
     merged.group.key = key
     merged.merge = command.merge
     return merged
@@ -103,14 +104,14 @@ export function shiftGroup(overlays: readonly Overlay[], deltas: readonly Delta[
   const after = before.map(overlay => moveOne(overlay, byId.get(overlay.id)!, page))
   const moved = before.filter((overlay, index) => changed(overlay, after[index]))
   if (!moved.length) return null
-  return editOverlays('Arrange group', moved, after.filter((_, index) => changed(before[index], after[index])))
+  return editOverlays(msg('objects.undo.arrangeGroup'), moved, after.filter((_, index) => changed(before[index], after[index])))
 }
 
 export function removeGroup(overlays: readonly Overlay[], ids: readonly string[]): Command {
   const gone = new Set(ids)
   const removed = overlays.flatMap((overlay, index) => gone.has(overlay.id) ? [{ index, overlay: cloneOverlay(overlay) }] : [])
   return {
-    label: 'Remove group',
+    label: msg('objects.undo.removeGroup'),
     apply: s => { s.overlays = s.overlays.filter(overlay => !gone.has(overlay.id)) },
     revert: s => {
       const list = [...s.overlays]
@@ -131,7 +132,7 @@ export function duplicateGroup(overlays: readonly Overlay[], ids: readonly strin
   return {
     ids: copies.map(copy => copy.id),
     command: {
-      label: 'Duplicate group',
+      label: msg('objects.undo.duplicateGroup'),
       apply: s => { s.overlays = [...s.overlays, ...copies.map(cloneOverlay)] },
       revert: s => { s.overlays = s.overlays.filter(overlay => !added.has(overlay.id)) },
     },
@@ -214,7 +215,7 @@ export function restyleGroup(overlays: readonly Overlay[], ids: readonly string[
   })
   const moved = before.filter((overlay, index) => changed(overlay, after[index]))
   if (!moved.length) return null
-  return editOverlays('Restyle group', moved, after.filter((_, index) => changed(before[index], after[index])))
+  return editOverlays(msg('objects.undo.restyleGroup'), moved, after.filter((_, index) => changed(before[index], after[index])))
 }
 
 /** Pending areas move together and stop together at the page edge. */

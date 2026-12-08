@@ -1,4 +1,5 @@
 import type { SearchHit } from '../core/search'
+import { errorText, t } from '../i18n'
 import { RedactionView } from './RedactionView'
 import { createRedaction,type Redaction } from '../core/redactions'
 import { usePendingRedactions } from './pendingRedactionsContext'
@@ -156,7 +157,7 @@ export function PageView({
   const [pageSize, setPageSize] = useState<PageSize | null>(null)
   const [pinPreview] = useState(() => new PinPreview())
   const pageSelection = usePageSelection({ page: wrapperRef, pageId, pageSize, zoom, tool, readOnly, store, selection, onSelection, onSelect, picking, onPicking, pinPreview })
-  const [renderError, setRenderError] = useState<{ pdf: PdfHandle; pageIndex: number; zoom: number; message: string } | null>(null)
+  const [renderError, setRenderError] = useState<{ pdf: PdfHandle; pageIndex: number; zoom: number; problem: unknown } | null>(null)
   const gestureRef = useRef<DrawingGesture | null>(null)
   const [preview, setPreview] = useState<DrawingGesture | null>(null)
   const previewPoints = preview && preview.pdf === pdf && preview.tool === tool && preview.zoom === zoom && preview.version === store.getVersion()
@@ -249,7 +250,7 @@ export function PageView({
     if (canvasRef.current) void pdf.renderPage(pageIndex + 1, canvasRef.current, zoom, controller.signal).then(() => {
       if (!cancelled) setRenderError(null)
     }).catch(error => {
-      if (!cancelled) setRenderError({ pdf, pageIndex, zoom, message: error instanceof Error ? error.message : 'Die Seite konnte nicht angezeigt werden.' })
+      if (!cancelled) setRenderError({ pdf, pageIndex, zoom, problem: error })
     })
     return () => { cancelled = true; controller.abort() }
   }, [pdf, pageIndex, zoom])
@@ -457,7 +458,7 @@ export function PageView({
       data-page-index={pageIndex}
       data-foil={onFoil || undefined}
       inert={readOnly}
-      {...(placeHint && !readOnly ? { tabIndex: 0, role: 'group', 'aria-label': `Seite ${pageIndex + 1}`, 'aria-description': placeHint } : {})}
+      {...(placeHint && !readOnly ? { tabIndex: 0, role: 'group', 'aria-label': t.pages.view.page(pageIndex + 1), 'aria-description': placeHint } : {})}
       style={{pointerEvents: readOnly ? 'none' : undefined, overflow: store.state.pages?.[pageIndex]?.cropped ? 'hidden' : undefined}}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}
       onDrop={event => {
@@ -484,7 +485,7 @@ export function PageView({
         className="textLayer"
         tabIndex={0}
         role="region"
-        aria-label={pageHasNoText ? `Seite ${pageIndex + 1}: keine Textebene` : `Text von Seite ${pageIndex + 1}, markierbar`}
+        aria-label={pageHasNoText ? t.pages.view.noTextLayer(pageIndex + 1) : t.pages.view.text(pageIndex + 1)}
         onKeyDown={onTextLayerKeyDown}
         onFocus={event => { if (pageHasNoText && event.currentTarget.matches(':focus-visible')) setNoTextHint(true) }}
         onPointerDown={event => {
@@ -499,17 +500,17 @@ export function PageView({
         }}
         onPointerCancel={event => event.currentTarget.classList.remove('selecting')}
       />}
-      {canRedactSelection && selectionEnd && <div role="group" aria-label="Auswahl" className="selection-actions" style={{ left: selectionEnd.left, top: selectionEnd.top }}
+      {canRedactSelection && selectionEnd && <div role="group" aria-label={t.pages.view.selection} className="selection-actions" style={{ left: selectionEnd.left, top: selectionEnd.top }}
         onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()}>
-        {canMarkSelection && <button type="button" className="selection-mark" aria-label="Auswahl markieren" onClick={onMarkSelection}>
-          <Icon name="marker" size={18} />Markieren
+        {canMarkSelection && <button type="button" className="selection-mark" aria-label={t.pages.view.markSelection} onClick={onMarkSelection}>
+          <Icon name="marker" size={18} />{t.pages.view.mark}
         </button>}
-        {onRedactSelection && <button type="button" className="selection-redact" aria-label="Auswahl schwärzen" onClick={onRedactSelection}>
-          <Icon name="redact" size={18} />Schwärzen
+        {onRedactSelection && <button type="button" className="selection-redact" aria-label={t.pages.view.redactSelection} onClick={onRedactSelection}>
+          <Icon name="redact" size={18} />{t.pages.view.redact}
         </button>}
       </div>}
-      {selectableText && pageHasNoText && noTextHint && <p role="status" className="page-no-text">Diese Seite hat keine Textebene. Text lässt sich hier nicht markieren.</p>}
-      {renderError?.pdf === pdf && renderError.pageIndex === pageIndex && renderError.zoom === zoom && <p role="alert">{renderError.message}</p>}
+      {selectableText && pageHasNoText && noTextHint && <p role="status" className="page-no-text">{t.pages.view.noText}</p>}
+      {renderError?.pdf === pdf && renderError.pageIndex === pageIndex && renderError.zoom === zoom && <p role="alert">{errorText(renderError.problem, t.pages.view.renderFailed)}</p>}
       {pageSize && !!searchHits.length && <svg className="search-highlights" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
         {searchHits.flatMap((hit,index)=>hit.polygons.map((polygon,part)=><polygon key={`${index}-${part}`} data-search-active={hit===activeSearchHit?'true':undefined} points={polygon.map(p=>`${p.x},${p.y}`).join(' ')} className={hit===activeSearchHit?'active':''}/>))}
       </svg>}
@@ -590,7 +591,7 @@ const placed = (mark: Redaction, zoom: number, pageHeight: number) =>
 /** While drawing: the area that will be marked, the frame as drawn where snapping grew it, and a word on what happened. */
 function RedactionPreview({ drawn, mark, more, free, zoom, pageHeight }: { drawn: Redaction | null; mark: Redaction; more: Redaction[]; free: boolean; zoom: number; pageHeight: number }) {
   const snapped = !!drawn && (drawn !== mark || more.length > 0), area = placed(mark, zoom, pageHeight)
-  const note = free ? 'Frei gezogen' : snapped ? 'An ganze Wörter angepasst · Alt zieht frei' : null
+  const note = free ? t.pages.view.drawnFree : snapped ? t.pages.view.snapped : null
   return <>
     <div className={`redaction-overlay preview ${mark.fill}${snapped ? ' snapped' : ''}`} style={{ ...area, pointerEvents: 'none' }} />
     {more.map(piece => <div key={piece.id} className={`redaction-overlay preview ${piece.fill} snapped`} style={{ ...placed(piece, zoom, pageHeight), pointerEvents: 'none' }} />)}

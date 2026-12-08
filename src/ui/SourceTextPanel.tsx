@@ -19,14 +19,15 @@ import { caretStops, hitOffset, inlineLayout, modelLimits } from '../core/source
 import type { BlockLimits, InlineView } from '../core/sourceText/inlineLayout'
 import { paragraphIdentity } from '../core/sourceText/paragraphFlow'
 import type { Way } from '../core/sourceText/paragraphFlow'
-import { keyOf, splitKey, type CheckWorker, type FinishQuestion, type SessionScreen, type SourceTextSession } from '../core/sourceText/session'
+import { keyOf, splitKey, type CheckWorker, type SessionScreen, type SourceTextSession } from '../core/sourceText/session'
 import { pushPlan, pushShift } from '../core/sourceText/pushDown'
 import { closeParagraph, cssTime, holdSide, NOT_ZOOMED, openParagraph, paragraphZoomFor, refitParagraph, releaseSide, SIDE_FREE, zoomFlight, type Spot, type ZoomMotion } from '../core/paragraphZoom'
 import type { ParagraphZoom, SideScroll } from '../core/paragraphZoom'
 import { PHONE_WIDTH } from './foilPanelPreference'
 import { useHelpWording } from './device'
 import { wordHelp } from '../core/help'
-import { SOURCE_FIELD_HINT, SOURCE_KEYS_LINE, SOURCE_KINDS_LINE, SOURCE_LEAD, SOURCE_UNDO } from './sourceWording'
+import { sourceWording } from './sourceWording'
+import { errorText, getLocale, MessageError, msg, say, sayText, t } from '../i18n'
 import { roomLeft, roomMessage } from '../core/sourceText/textRoom'
 import { TIGHTEN_MAX, tightenBlock, tighteningFor } from '../core/sourceText/tighten'
 import { coverOverlays, hexColor } from '../core/sourceText/coverBox'
@@ -34,7 +35,7 @@ import { union } from '../core/sourceText/space'
 import type { PageRect } from '../core/rects'
 import { fitMessage, overflowShort, overflowTitle } from './sourceFit'
 import { sourceRevisions, sourceTextBlocker, sourceTextRefusal } from '../core/sourceText/revision'
-import { editAreas, editsNamed, freeByMoving, limitsWithEdits, paragraphBoxes, paragraphLock, pushBlockers, runBox } from '../core/sourceText/paragraphLocks'
+import { editAreas, editName, editsNamed, freeByMoving, limitsWithEdits, paragraphBoxes, paragraphLock, pushBlockers, runBox } from '../core/sourceText/paragraphLocks'
 import type { EditArea, ParagraphLock } from '../core/sourceText/paragraphLocks'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
 import type { SearchFragment } from '../core/search'
@@ -110,7 +111,7 @@ function PdfPreview({ docs, stages, view, bytes, pageNumber, scale, prefetch, on
       setStage({ stage: value, view, scale })
       // Prerender the likely next pages once this one is shown.
       for (const p of prefetch ?? []) void stages.get(docs, p.bytes, p.pageNumber, scale).catch(() => undefined)
-    }).catch(problem => { if (!stopped) onError(problem instanceof Error ? problem.message : 'Vorschau nicht verfügbar.') })
+    }).catch(problem => { if (!stopped) onError(errorText(problem, t.sourceText.previewUnavailable)) })
     return () => { stopped = true }
   }, [docs, stages, view, bytes, pageNumber, onError, scale, prefetch])
   useLayoutEffect(() => {
@@ -131,7 +132,6 @@ const fitOk = (v: InlineView | null | undefined) => v?.status.kind === 'ok'
 const bufferIds = new WeakMap<ArrayBuffer, number>()
 let nextBufferId = 0
 const bufferId = (bytes: ArrayBuffer) => { let id = bufferIds.get(bytes); if (id === undefined) bufferIds.set(bytes, (id = ++nextBufferId)); return id }
-const quoteChars = (chars: readonly string[]) => chars.map(c => `„${c}“`).join(', ')
 const missingOf = (v: InlineView | null | undefined) => (v?.status.kind === 'missing' ? v.status.chars ?? [] : [])
 /** Donor fonts are converted once, so live blocks stay stable between renders. */
 const donorFonts = new WeakMap<EditFont, LiveFont>()
@@ -203,11 +203,14 @@ function touchedBy(model: EditModel, after: SourceAnalysis, moved: readonly Edit
   return [before, now, ...moved.map(m => { const box = unionBox(m.slots)!; return { ...box, bottom: box.bottom - shift } })]
 }
 
+/** The question before open changes are dropped, as the app's dialog asks it. */
+type AskQuestion = { title: string; message: string; confirmLabel: string; danger: true }
+
 export function SourceTextPanel({ store, original, session, confirm, zoom, onZoom, refit, onClose, initialPage = 0, initialTop, onPage, onTextbox, onTextTool, onShowEdit, focusFirst = false }: {
   store: EditorStore; original: ArrayBuffer
   /** The session holds the drafts, their checks and the page shown; the panel shows and lays them out. */
   session: SourceTextSession
-  confirm: (question: FinishQuestion) => Promise<boolean>
+  confirm: (question: AskQuestion) => Promise<boolean>
   /** `top`: where the page's top edge stands on screen, so the document shows it there again (T26.9). */
   onClose: (top?: number) => void
   /** The editor's zoom from the bar: the page is shown at the same size as in the document view. */
@@ -309,10 +312,12 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const placesOf = useMemo(() => new Map((current ? paragraphBoxes(current) : []).map(item => [item.id, item])), [current])
   const locks = useMemo(() => {
     const out = new Map<string, ParagraphLock>()
-    for (const item of placesOf.values()) { const lock = paragraphLock(areas, item.box, item.fragment ? 'Diese Textstelle' : 'Diesen Absatz'); if (lock) out.set(item.id, lock) }
+    for (const item of placesOf.values()) { const lock = paragraphLock(areas, item.box, item.fragment); if (lock) out.set(item.id, lock) }
     return out
   }, [placesOf, areas])
-  const lockTags = useMemo(() => new Map([...locks].map(([id, lock]) => [id, lock.tag])), [locks])
+  const locale = getLocale()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const lockTags = useMemo(() => new Map([...locks].map(([id, lock]) => [id, say(lock.tag)])), [locks, locale])
   const limitsOf = useCallback((m: EditModel) => limitsWithEdits(modelLimits(m, current?.rects ?? []), reach(m), areas), [current, areas])
   const views = useMemo(() => {
     const out = new Map<string, InlineView | null>()
@@ -325,7 +330,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   /** The fit line, also while a missing character is being looked for. */
   const fitFor = (m: EditModel, waysShown = false) => {
     const v = views.get(m.id), lacking = missingOf(v), at = lacking.length ? searchPhase(search, m.id, lacking) : null
-    return at === 'searching' || at === 'unsearched' ? { tone: 'neutral', text: `Suche ${quoteChars(lacking)} in derselben Schrift anderswo im Dokument …` } : fitMessage(v?.status, at === 'absent', waysShown)
+    return at === 'searching' || at === 'unsearched' ? { tone: 'neutral', text: t.sourceText.searching(lacking) } : fitMessage(v?.status, at === 'absent', waysShown)
   }
   // A missing character is looked for only when it is actually missing, never on opening.
   useEffect(() => {
@@ -347,7 +352,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     if (status.kind !== 'overflow' && status.kind !== 'limit') return null
     const block = live(model), limits = limitsOf(model)
     const percent = tighteningFor(block, activeText, limits)
-    const tighten: WayOffer = percent ? { available: true, text: `Zeichenabstand ${percent} % enger. Vorschau erst nach Klick.` } : { available: false, text: `Auch ${TIGHTEN_MAX} % enger reicht nicht.` }
+    const words = t.sourceText.ways
+    const tighten: WayOffer = percent ? { available: true, text: words.tightenOffer(percent) } : { available: false, text: words.tightenNone(TIGHTEN_MAX) }
     let push: (WayOffer & { shift?: number; moved?: string[] }) | undefined
     if (status.kind === 'overflow') {
       const all = current.blocks, lines = Math.max(1, status.after - status.before - model.room)
@@ -359,13 +365,11 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       const plan = planAt(shift ?? lines * model.leading)
       if (shift !== null && plan?.ok) {
         const free = Math.floor(plan.room / model.leading)
-        push = { available: true, text: `Unten auf der Seite ${free === 1 ? 'ist 1 Zeile' : `sind ${free} Zeilen`} frei. Die folgenden Absätze rutschen gemeinsam nach unten, nur auf dieser Seite.`, shift, moved: plan.moved }
+        push = { available: true, text: words.pushOffer(free), shift, moved: plan.moved }
       } else if (plan && !plan.ok && planAt(lines * model.leading, [])?.ok) {
         const blockers = pushBlockers(areas, only => !planAt(lines * model.leading, [...only])?.ok), named = editsNamed(blockers)
-        push = { available: false, text: blockers.length
-          ? `Auf oder unter den folgenden Absätzen ${named.many ? 'liegen' : 'liegt'} ${named.text}. Darunter rückt nichts.`
-          : 'Auf oder unter den folgenden Absätzen liegen Ergänzungen. Darunter rückt nichts.' }
-      } else push = { available: false, text: plan && !plan.ok ? plan.reason : 'Auch mit nachgerückten Absätzen passt der Text nicht.' }
+        push = { available: false, text: blockers.length ? words.pushBlockedBy(say(named.text), named.many) : words.pushBlockedByEdits }
+      } else push = { available: false, text: plan && !plan.ok ? say(plan.reason) : words.pushNotEnough }
     }
     return { title: overflowTitle(status), tighten, percent, push }
   }, [model, current, baseView, settledText, activeText, live, limitsOf, areas])
@@ -398,15 +402,15 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     void cachedInspection(bytes, page.sourceIndex, controller.signal).then(result => {
       if (controller.signal.aborted) return
       setAnalysis({ ...result, pageId, bytes })
-      if (!result.runs.some(value => value.selection)) setAnalysisError('Auf dieser Seite gibt es keinen Text, der sich sicher ändern lässt. Gescannte Seiten sind nur ein Bild; bei anderen PDFs kann eine besondere Schrift oder ein besonderer Aufbau der Grund sein.')
+      if (!result.runs.some(value => value.selection)) setAnalysisError(t.sourceText.noEditableText)
       const lost = session.dropLost(pageId, new Set(result.blocks.map(identOf)))
       if (lost) {
-        setNotice(said(lost === 1 ? 'Eine offene Änderung passte nach der letzten Änderung nicht mehr zum Text und wurde verworfen.' : `${lost} offene Änderungen passten nach der letzten Änderung nicht mehr zum Text und wurden verworfen.`))
+        setNotice(said(t.sourceText.dropped(lost)))
       }
       // The neighbours are the likely next pages: analyze them in the background.
       const all = store.state.pages ?? [], at = all.findIndex(value => value.id === page.id)
       for (const next of [all[at + 1], all[at - 1]]) { const b = next && !sourceTextBlocker(store.state, next.id) ? sourceOf(next.id) : undefined; if (b) prefetchInspection(b, next.sourceIndex) }
-    }).catch(problem => { if (!controller.signal.aborted) { setAnalysis({ ...EMPTY_ANALYSIS, pageId, bytes }); setAnalysisError(problem instanceof Error ? problem.message : 'Textanalyse fehlgeschlagen.') } })
+    }).catch(problem => { if (!controller.signal.aborted) { setAnalysis({ ...EMPTY_ANALYSIS, pageId, bytes }); setAnalysisError(errorText(problem, t.sourceText.analysisFailed)) } })
     return () => { controller.abort() }
   }, [pageId, page, source, refusal, store, sourceOf, session])
   useEffect(() => () => { analysisRequest.current?.abort(); fragmentRequest.current?.abort() }, [])
@@ -418,7 +422,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     async check({ pageId: p, ident, text: value, way: chosen, bytes, sourceIndex }, signal) {
       const found = await cachedInspection(bytes, sourceIndex, signal)
       const m = found.blocks.find(b => identOf(b) === ident)
-      if (!m) throw new Error('Der Absatz ist nach einer anderen Änderung nicht mehr eindeutig zu finden. Bitte den Absatz erneut öffnen.')
+      if (!m) throw new MessageError(msg('sourceText.paragraphGone'))
       const result = await previewSources(bytes, [{ selection: { digest: found.digest, runId: m.runId, expectedText: m.expectedText, scope: 'paragraph' }, replacement: value, way: wayEdit(chosen) }], signal)
       // The result page must render before it can be taken over.
       const pdf = await docs.get(result); await pdf.renderPage(sourceIndex + 1, document.createElement('canvas'), .25)
@@ -441,7 +445,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     let last = session.state
     return session.subscribe(() => {
       const now = session.state
-      if (now.passed && now.passed !== last.passed) setNotice(said('Geprüft · passt. Die Änderung steht jetzt in der PDF und auf der Folie; Rückgängig nimmt sie zurück.'))
+      if (now.passed && now.passed !== last.passed) setNotice(said(t.sourceText.passed))
       if (now.restored !== last.restored) setWay({ kind: 'closed' })
       last = now
     })
@@ -458,7 +462,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     // Still looking for a missing character: the worker searches the same way and decides.
     const own = sourceOf(p), scoped = own && glyphsRef.current.scope === bufferId(own) ? glyphsRef.current : NO_SEARCH
     const looking = !!m && missingOf(v).length > 0 && searchPhase(scoped, m.id, missingOf(v)) !== 'absent'
-    session.leave(key, value, m && !fitOk(v) && !looking ? (v && (v.status.kind === 'overflow' || v.status.kind === 'limit') ? overflowShort(v.status) : message.text.replace(/^Passt nicht · /, '')) : undefined)
+    session.leave(key, value, m && !fitOk(v) && !looking ? (v && (v.status.kind === 'overflow' || v.status.kind === 'limit') ? overflowShort(v.status) : message.detail ?? message.text) : undefined)
   }
   const leaveActive = () => {
     const a = session.state.drafts.active
@@ -498,9 +502,9 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       }
       if (controller.signal.aborted || fragmentRun.current !== token || sourceOf(p) !== bytes) return
       store.dispatch(sourceRevisions(store.state, [{ pageId: p, bytes: result, touched }]))
-      setNotice(said('Geprüft · passt. Die Änderung steht jetzt in der PDF und auf der Folie; Rückgängig nimmt sie zurück.'))
+      setNotice(said(t.sourceText.passed))
     } catch (problem) {
-      if (!controller.signal.aborted && fragmentRun.current === token) setFragment({ kind: 'failed', reason: problem instanceof Error ? problem.message : 'Korrektur fehlgeschlagen.' })
+      if (!controller.signal.aborted && fragmentRun.current === token) setFragment({ kind: 'failed', reason: errorText(problem, t.sourceText.correctionFailed) })
     }
   }
   /** A locked paragraph or fragment: say why beside it, instead of opening it. */
@@ -632,7 +636,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       else requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-source-id="${CSS.escape(id)}"][role="button"]`)?.focus({ preventScroll: true }))
     }
     // After opening the freed paragraph, which clears the message of the one before.
-    setNotice(said(`${named.text} ${named.many ? 'liegen' : 'liegt'} jetzt neben ${place.fragment ? 'der Textstelle' : 'dem Absatz'}. ${wordHelp(SOURCE_UNDO, wording)}`, id))
+    setNotice(said(`${t.sourceText.movedAside(say(named.text), named.many, place.fragment)} ${wordHelp(sourceWording().undo, wording)}`, id))
   }
   /** „Kommentar #2 zeigen“: like „Text ändern beenden“ first (checks, asks before dropping open changes), then the edit in the document. */
   const showEdit = (id: string) => { void finish().then(closed => { if (closed) onShowEdit?.(id) }) }
@@ -656,7 +660,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       worker: { check: (request, signal) => latest.current.worker.check(request, signal) },
       beforeFinish: () => latest.current.beforeFinish(),
       close: () => latest.current.close(),
-      confirm: question => latest.current.confirm(question),
+      confirm: question => latest.current.confirm({ title: say(question.title), message: say(question.message), confirmLabel: say(question.confirmLabel), danger: true }),
       openDraft: key => latest.current.openDraft(key),
       showPage: index => latest.current.showPage(index),
     }
@@ -776,9 +780,9 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const statusOf = (key: string): { kind: 'checking' } | { kind: 'open'; reason: string } | { kind: 'draft'; fit: string } => {
     const status = session.status(key)
     if (status.kind === 'queued' || status.kind === 'checking') return { kind: 'checking' }
-    if (status.kind === 'refused') return { kind: 'open', reason: status.reason }
+    if (status.kind === 'refused') return { kind: 'open', reason: sayText(status.reason) }
     const { pageId: p, ident } = splitKey(key), m = p === pageId ? byIdent.get(ident) : undefined
-    return { kind: 'draft', fit: m ? fitFor(m).text : fits[key] ?? 'Noch nicht geprüft.' }
+    return { kind: 'draft', fit: m ? fitFor(m).text : fits[key] ?? t.sourceText.notChecked }
   }
   const busyChecking = Object.values(checks.items).some(c => c.kind === 'checking' || c.kind === 'queued') || fragment.kind === 'checking'
   const neighbours = useMemo(() => {
@@ -792,14 +796,14 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
 
   const shownLock = lockShown && locks.has(lockShown) && placesOf.has(lockShown) ? (() => {
     const lock = locks.get(lockShown)!, place = placesOf.get(lockShown)!, id = lockShown
-    const first = lock.blockers[0], beside = place.fragment ? 'neben die Textstelle schieben' : 'neben den Absatz schieben'
+    const first = lock.blockers[0]
     const movable = !!current && lock.blockers.every(area => area.kind === 'comment')
       && !!freeByMoving(store.state, pageId, lock.blockers, place.box, [...current.rects, ...[...placesOf.values()].filter(item => item.id !== id).map(item => item.box)])
-    const numbers = lock.blockers.map(area => area.name.short.replace('Kommentar ', ''))
+    const numbers = lock.blockers.map(area => area.name.number ?? 0)
     return {
       id, lock, box: place.box, first: first?.id,
-      move: movable ? (lock.blockers.length === 1 ? `${first.name.short} ${beside}` : `Kommentare ${numbers.slice(0, -1).join(', ')} und ${numbers.at(-1)} ${beside}`) : null,
-      show: first ? `${first.name.short} zeigen` : null,
+      move: movable ? (lock.blockers.length === 1 ? t.sourceText.moveOne(say(editName(first)), place.fragment) : t.sourceText.moveComments(numbers, place.fragment)) : null,
+      show: first ? t.sourceText.showEdit(say(editName(first))) : null,
     }
   })() : null
   /** Page-space box → position on the stage, and where a note beside it fits. */
@@ -824,11 +828,11 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       const key = keyOf(pageId, identOf(m)), label = draftLabel(key), v = views.get(m.id) ?? null
       chips.push({ id: `draft-${key}`, text: label.text, tone: label.tone, block: screen(paragraphBox(m, v)), line: screen(firstLine(m, v)), width: wide(label.text), height: CHIP_HEIGHT })
     }
-    if (flagged) chips.push({ id: 'checked', text: 'Geprüft · passt', checked: true, block: screen(unionBox(flagged.slots)!), line: screen(flagged.slots[0]), width: wide('Geprüft · passt', 20), height: CHIP_HEIGHT })
+    if (flagged) chips.push({ id: 'checked', text: t.sourceText.checked, checked: true, block: screen(unionBox(flagged.slots)!), line: screen(flagged.slots[0]), width: wide(t.sourceText.checked, 20), height: CHIP_HEIGHT })
     // A lock explains itself in the column; without one, its label shows on hover/focus where the paper has room.
     if (margin.kind === 'column') for (const [id, tag] of lockTags) {
       const place = placesOf.get(id)
-      if (place) chips.push({ id: `lock-${id}`, text: `Gesperrt · ${tag}`, tone: 'lock', block: screen(place.box), line: screen(place.box), width: wide(`Gesperrt · ${tag}`), height: CHIP_HEIGHT })
+      if (place) chips.push({ id: `lock-${id}`, text: t.sourceText.locked(tag), tone: 'lock', block: screen(place.box), line: screen(place.box), width: wide(t.sourceText.locked(tag)), height: CHIP_HEIGHT })
     }
     if (!chips.length) return null
     // In the column a long state takes a second line instead of being cut off.
@@ -866,24 +870,24 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     const lastLine = v.lines.at(-1)!, left = Math.min(...m.lines.map(l => l.left)), single = m.lines.length === 1
     const visible = v.glyphs.filter(g => g.width > 0)
     const r = roomLeft({ room: limitsOf(m).room, before: m.lines.length, after: v.lines.length, single, width: m.right - left, lastFree: (single ? m.limit : m.right) - lastLine.extent, charWidth: visible.reduce((s, g) => s + g.width, 0) / Math.max(1, visible.length) })
-    return { lines: r.lines, text: roomMessage(r) }
+    return { lines: r.lines, text: say(roomMessage(r)) }
   }
   const moving = previewing?.kind === 'push' && current ? unionBox(current.blocks.filter(b => previewing.moved.includes(b.id)).flatMap(b => b.space.own.map(i => current.rects[i]))) : undefined
   const movedNote = (moved: readonly string[], shift: number) => {
     const first = current?.blocks.find(b => b.id === moved[0])?.text ?? ''
     const lines = model ? Math.round(shift / model.leading) : 1
-    return `${moved.length === 1 ? `„${first.slice(0, 24)}${first.length > 24 ? '…' : ''}“ rückt` : `„${first.slice(0, 24)}${first.length > 24 ? '…' : ''}“ und ${moved.length - 1} weitere Absätze rücken`} ${lines === 1 ? 'eine Zeile' : `${lines} Zeilen`} nach unten. Andere Seiten bleiben, wie sie sind.`
+    return t.sourceText.movedNote(`${first.slice(0, 24)}${first.length > 24 ? '…' : ''}`, moved.length - 1, lines)
   }
 
   // In the head, not above the page: when the paragraphs are there, the page does not move up.
   const waiting = !current && !refusal && !!page
-  const statusText = closing ? 'Änderungen werden geprüft …' : busyChecking ? 'Text wird in einer Kopie der PDF geprüft …' : waiting ? 'Absätze werden erkannt …' : noticeText(notice)
+  const statusText = closing ? t.sourceText.checkingAll : busyChecking ? t.sourceText.checkingCopy : waiting ? t.sourceText.recognizing : noticeText(notice)
   /** The label at a changed paragraph that is not being edited: its state in a few words. */
   const draftLabel = (key: string) => {
     const s = statusOf(key)
-    return s.kind === 'checking' ? { tone: 'neutral', text: 'Geändert · wird geprüft …' }
-      : s.kind === 'open' ? { tone: 'bad', text: `Offen · ${s.reason}` }
-      : { tone: 'neutral', text: 'Geändert · noch nicht geprüft' }
+    return s.kind === 'checking' ? { tone: 'neutral', text: t.sourceText.draftChecking }
+      : s.kind === 'open' ? { tone: 'bad', text: t.sourceText.draftOpen(s.reason) }
+      : { tone: 'neutral', text: t.sourceText.draftUnchecked }
   }
 
   const pageIndex = pageNumberOf(pageId) - 1
@@ -891,35 +895,35 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   return <section className="source-correction" aria-labelledby="source-title">
     <header className="source-head" data-more={moreOpen || undefined} data-waiting={waiting || undefined} data-guide={!guided && !waiting && !refusal || undefined} data-fit={fit && fit.tone === 'bad' && !besideShown ? 'bad' : undefined}>
       <div className="source-intro">
-        <h2 id="source-title">Text ändern</h2>
-        <p className="source-lead">{wordHelp(SOURCE_LEAD, wording)}</p>
+        <h2 id="source-title">{t.sourceText.title}</h2>
+        <p className="source-lead">{wordHelp(sourceWording().lead, wording)}</p>
       </div>
       {/* Phones have no page rail: the same page switch sits in the head. */}
-      {pages.length > 1 && <nav className="source-page-switch" aria-label="Seite wechseln">
-        <button type="button" aria-label="Vorherige Seite" aria-disabled={pageIndex <= 0 || undefined} onClick={() => turn(pageIndex - 1)}><Icon name="chevron-left" size={20} /></button>
-        <span className="source-page-count" aria-live="polite"><span aria-hidden="true">{pageIndex + 1}/{pages.length}</span><span className="visually-hidden">Seite {pageIndex + 1} von {pages.length}</span></span>
-        <button type="button" aria-label="Nächste Seite" aria-disabled={pageIndex >= pages.length - 1 || undefined} onClick={() => turn(pageIndex + 1)}><Icon name="chevron-right" size={20} /></button>
+      {pages.length > 1 && <nav className="source-page-switch" aria-label={t.sourceText.pageSwitch}>
+        <button type="button" aria-label={t.sourceText.previousPage} aria-disabled={pageIndex <= 0 || undefined} onClick={() => turn(pageIndex - 1)}><Icon name="chevron-left" size={20} /></button>
+        <span className="source-page-count" aria-live="polite"><span aria-hidden="true">{pageIndex + 1}/{pages.length}</span><span className="visually-hidden">{t.sourceText.pageOf(pageIndex + 1, pages.length)}</span></span>
+        <button type="button" aria-label={t.sourceText.nextPage} aria-disabled={pageIndex >= pages.length - 1 || undefined} onClick={() => turn(pageIndex + 1)}><Icon name="chevron-right" size={20} /></button>
       </nav>}
-      <button type="button" className="source-more-toggle" aria-expanded={moreOpen} aria-controls="source-more" onClick={() => setMoreOpen(open => !open)}>Mehr dazu<Icon name="chevron-down" size={16} /></button>
+      <button type="button" className="source-more-toggle" aria-expanded={moreOpen} aria-controls="source-more" onClick={() => setMoreOpen(open => !open)}>{t.sourceText.more}<Icon name="chevron-down" size={16} /></button>
       {/* One row for the state of the open paragraph, so opening one does not move the page. */}
       <div className="source-now">
         {active && model && <p id="source-fit" className={`source-fit source-fit-${fit!.tone}`} role="status" title={fit!.text}>{fit!.text}</p>}
-        {active && model && <p className="source-font">{model.lines.length} {model.lines.length === 1 ? 'Zeile' : 'Zeilen'} · {model.size.toFixed(1).replace('.0', '')} pt{model.justified ? ' · Blocksatz' : ''}</p>}
+        {active && model && <p className="source-font">{t.sourceText.fontLine(model.lines.length, model.size.toFixed(1).replace('.0', ''), !!model.justified)}</p>}
         <p role="status" className="source-status" title={statusText || undefined}>{statusText}</p>
       </div>
       {moreOpen && <ul id="source-more" className="source-more">
-        <li>{wordHelp(SOURCE_KINDS_LINE, wording)}</li>
-        <li>Beim Verlassen eines Absatzes prüft die App, ob er in die PDF passt. Passt ein Text nicht, bieten sich Auswege an: etwas enger setzen, die Absätze darunter nachrücken oder ein Textfeld darüberlegen. Was nicht passt, bleibt offen und kommt nicht in den Export.</li>
-        <li>Kürzerer Text lässt unter dem Absatz Platz frei. Die Platzanzeige schätzt mit den Schriften der PDF; verbindlich ist die Prüfung in einer Kopie der PDF.</li>
-        <li>{wordHelp(SOURCE_KEYS_LINE, wording)}</li>
+        <li>{wordHelp(sourceWording().kindsLine, wording)}</li>
+        <li>{t.sourceText.moreChecks}</li>
+        <li>{t.sourceText.moreRoom}</li>
+        <li>{wordHelp(sourceWording().keysLine, wording)}</li>
         <li className="source-more-help"><HelpLink topic="text-aendern" /></li>
       </ul>}
       <div className="source-actions">
-        {allKeys.length > 1 && <button type="button" className="source-discard" onClick={discardAll}>Alle Änderungen verwerfen</button>}
-        <button type="button" className="source-finish" onClick={() => void finish()} disabled={closing} aria-keyshortcuts="Escape" aria-label="Text ändern beenden"><span className="source-finish-long" aria-hidden="true">Text ändern beenden</span><span className="source-finish-short" aria-hidden="true">Beenden</span></button>
+        {allKeys.length > 1 && <button type="button" className="source-discard" onClick={discardAll}>{t.sourceText.discardAll}</button>}
+        <button type="button" className="source-finish" onClick={() => void finish()} disabled={closing} aria-keyshortcuts="Escape" aria-label={t.sourceText.finish}><span className="source-finish-long" aria-hidden="true">{t.sourceText.finish}</span><span className="source-finish-short" aria-hidden="true">{t.sourceText.finishShort}</span></button>
       </div>
       {!active && selection && <div className="source-fragment-edit">
-        <label htmlFor="source-replacement">Ersatztext <small>{run ? `${run.fontName} · ${run.fontSize} pt · nur diese Textstelle, ohne Zeilenumbruch` : ''}</small></label>
+        <label htmlFor="source-replacement">{t.sourceText.replacement} <small>{run ? t.sourceText.fragmentInfo(run.fontName, run.fontSize) : ''}</small></label>
         <textarea ref={textarea} id="source-replacement" maxLength={4096} value={text} disabled={!run || fragment.kind === 'checking'}
           onChange={event => { fragmentRequest.current?.abort(); fragmentRun.current++; setFragment({ kind: 'editing' }); setText(event.target.value) }}
           onBlur={() => void checkFragment()}
@@ -928,7 +932,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
             // Esc leaves the field like a paragraph: the text is checked on leaving.
             if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.blur() }
           }} />
-        <p className="source-hint">{wordHelp(SOURCE_FIELD_HINT, wording)}</p>
+        <p className="source-hint">{wordHelp(sourceWording().fieldHint, wording)}</p>
       </div>}
     </header>
     <div ref={scrollerRef} className="source-scroller">
@@ -937,12 +941,12 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
         {analysisError && <p role="alert" className="source-alert">{analysisError}</p>}
         {previewError?.pageId === pageId && <p role="alert" className="source-alert">{previewError.text}</p>}
       </div>}
-      {refusal && page && <RefuseCard text={refusal.text} why={refusal.why} onTextbox={textboxInstead} />}
-      {source && page && <PdfPreview docs={docs} stages={stages} view={pageId} prefetch={neighbours} bytes={source} pageNumber={page.sourceIndex + 1} scale={zoom} onError={onPreviewError} onShown={onShown} label="PDF-Seite mit bearbeitbaren Absätzen">
+      {refusal && page && <RefuseCard text={say(refusal.text)} why={say(refusal.why)} onTextbox={textboxInstead} />}
+      {source && page && <PdfPreview docs={docs} stages={stages} view={pageId} prefetch={neighbours} bytes={source} pageNumber={page.sourceIndex + 1} scale={zoom} onError={onPreviewError} onShown={onShown} label={t.sourceText.pageLabel}>
         {stage => { const margin = stateColumn(stage.width, gutter.right, gutter.left, CHIP_COLUMN_MAX); return current && !refusal && <>
           {areas.length > 0 && <div className="source-edit-ghosts" aria-hidden="true">{areas.map(area => <span key={area.id} className="source-edit-ghost" data-kind={area.kind} style={stageBox(stage, area.box)} />)}</div>}
           <SourceTextSelection runs={current.runs} size={stage.size} fragments={stage.fragments} selection={selection} onSelect={select} onReject={setAnalysisError} blocks={blockIds} fresh={!stale} editing={model?.id} drafted={new Set(passive.map(m => m.id))} locked={lockTags} tagless={flagged ? new Set([flagged.id]) : undefined} lockTagsInMargin={margin.kind === 'column'} column={margin.kind === 'column' ? margin : undefined} onBlock={openBlock} focusFirst={focusPending} onFocused={focused} />
-          {shownLock && <RefuseCard text={shownLock.lock.text} why={shownLock.lock.why} style={placeBeside(stage, shownLock.box, 400)} onTextbox={textboxInstead} onClose={closeLock}
+          {shownLock && <RefuseCard text={say(shownLock.lock.text)} why={say(shownLock.lock.why)} style={placeBeside(stage, shownLock.box, 400)} onTextbox={textboxInstead} onClose={closeLock}
             move={shownLock.move ? { label: shownLock.move, onClick: () => moveAside(shownLock.id) } : undefined}
             show={shownLock.show && shownLock.first ? { label: shownLock.show, onClick: () => showEdit(shownLock.first!) } : undefined} />}
           {passive.map(m => { const k = keyOf(pageId, identOf(m)), label = draftLabel(k); return <InlineSourceEditor key={k} model={m} view={views.get(m.id) ?? null} text={textOf(m)} range={{ start: 0, end: 0 }} size={stage.size} canvas={stage.canvas} passive beneath={textBoxes}
@@ -964,7 +968,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
         </> }}
       </PdfPreview>}
     </div>
-    {previewing?.kind === 'tighten' && <PreviewBar title={`Vorschau · Zeichenabstand ${previewing.percent} % enger`} scope="nur dieser Absatz" back="Verwerfen" confirm="Enger setzen übernehmen" onBack={backToText} onConfirm={confirmWay} />}
-    {previewing?.kind === 'push' && page && <PreviewBar title="Vorschau · Nachrücken" scope={`nur Seite ${pageNumberOf(page.id)}`} back="Zurück" confirm="Nachrücken übernehmen" onBack={backToText} onConfirm={confirmWay} />}
+    {previewing?.kind === 'tighten' && <PreviewBar title={t.sourceText.previewTighten(previewing.percent)} scope={t.sourceText.onlyParagraph} back={t.sourceText.discard} confirm={t.sourceText.confirmTighten} onBack={backToText} onConfirm={confirmWay} />}
+    {previewing?.kind === 'push' && page && <PreviewBar title={t.sourceText.previewPush} scope={t.sourceText.onlyPage(pageNumberOf(page.id))} back={t.sourceText.back} confirm={t.sourceText.confirmPush} onBack={backToText} onConfirm={confirmWay} />}
   </section>
 }

@@ -4,6 +4,7 @@ import { OpenHelpContext } from './helpContext'
 import { helpTitle } from './helpContent'
 import { useHelpWording } from './device'
 import { Icon } from './Icon'
+import { t } from '../i18n'
 
 /** „Mehr dazu“ that goes on into the help (T26.17). In a modal dialog the help would lie under it: the dialog is cancelled
  *  first (like Esc), and the help opens once it is gone. */
@@ -22,7 +23,7 @@ export function HelpLink({ topic }: { topic: HelpTopic }) {
       }
       openHelp(topic)
     }}>
-      <Icon name="help" size={16} />Mehr in der Hilfe: {helpTitle(topic, wording)}
+      <Icon name="help" size={16} />{t.app.help.moreInHelp(helpTitle(topic, wording))}
     </button>
   )
 }

@@ -13,11 +13,12 @@ import { baseFontName, type SourceFont } from './sourceTypes'
 import { streamBytes } from './streams'
 import { glyphNameUnicode, MAC_ROMAN_ENCODING, STANDARD_ENCODING, WIN_ANSI_ENCODING } from './fontTables'
 import { parseType1, type1Outline } from './type1'
+import { MessageError, msg, type Msg } from '../../i18n'
 
 const n = PDFName.of
 const MAX_FONT = 8 * 1024 * 1024
-export class UnmeasurableFont extends Error {}
-const unmeasurable = (reason: string): never => { throw new UnmeasurableFont(reason) }
+export class UnmeasurableFont extends MessageError {}
+const unmeasurable = (reason: Msg): never => { throw new UnmeasurableFont(reason) }
 const nameOf = (value: unknown) => (value instanceof PDFName ? value.decodeText() : undefined)
 const num = (value: unknown) => (value instanceof PDFNumber && Number.isFinite(value.asNumber()) ? value.asNumber() : undefined)
 const items = (value: PDFArray) => Array.from({ length: value.size() }, (_, i) => value.lookup(i))
@@ -101,7 +102,7 @@ function wrapCff(cff: Uint8Array) {
 type FontkitFont = ReturnType<typeof fontkit.create> & Record<string, any>
 function fontkitProgram(font: FontkitFont, gidOf: Program['gid'], scaleUnits?: number): Program {
   const upm = scaleUnits ?? font.unitsPerEm
-  if (!Number.isFinite(upm) || upm < 16 || upm > 16384) unmeasurable('Ungültige Schrifteinheiten.')
+  if (!Number.isFinite(upm) || upm < 16 || upm > 16384) unmeasurable(msg('sourceText.font.units'))
   const count = font['CFF '] ? font['CFF '].topDict.CharStrings.length : font.numGlyphs
   const glyph = (gid: number) => (gid > 0 && gid < count ? font.getGlyph(gid) : undefined)
   return {
@@ -182,7 +183,7 @@ async function fontBytes(file: unknown) {
 }
 function finish(input: {
   name: string; codeBytes: 1 | 2; decode: Map<number, string>; widths: Map<number, number>; defaultWidth: number
-  bbox: number[]; program?: Program; gidOf?: (code: number) => number; locked?: string
+  bbox: number[]; program?: Program; gidOf?: (code: number) => number; locked?: Msg
   availableWithoutProgram?: (code: number) => boolean; family?: string
 }): SourceFont {
   const { program } = input, scale = program ? 1000 / program.unitsPerEm : 1
@@ -247,7 +248,7 @@ const familyHint = (name: string) => {
   if (/times|roman|serif|garamond|georgia|minion|cambria|book|palatino/.test(b) && !/sans/.test(b)) return 'serif'
   return 'sans-serif'
 }
-function locked(name: string, codeBytes: 1 | 2, widths: Map<number, number>, defaultWidth: number, bbox: number[], reason: string, decode = new Map<number, string>()): SourceFont {
+function locked(name: string, codeBytes: 1 | 2, widths: Map<number, number>, defaultWidth: number, bbox: number[], reason: Msg, decode = new Map<number, string>()): SourceFont {
   return finish({ name, codeBytes, decode, widths, defaultWidth, bbox, locked: reason, family: familyHint(name) })
 }
 const bboxOf = (dict: PDFDict | undefined) => {
@@ -257,25 +258,25 @@ const bboxOf = (dict: PDFDict | undefined) => {
 
 async function readType0(font: PDFDict, name: string): Promise<SourceFont> {
   const encoding = font.lookup(n('Encoding'))
-  if (nameOf(encoding) === 'Identity-V') unmeasurable('Vertikal gesetzte Schriften werden nicht unterstützt.')
-  if (nameOf(encoding) !== 'Identity-H') unmeasurable('Die CMap dieser Schrift hat keine eindeutig bestimmbaren Zeichencodes.')
+  if (nameOf(encoding) === 'Identity-V') unmeasurable(msg('sourceText.font.vertical'))
+  if (nameOf(encoding) !== 'Identity-H') unmeasurable(msg('sourceText.font.cmap'))
   const descendants = font.lookup(n('DescendantFonts'))
   const cid = descendants instanceof PDFArray && descendants.size() === 1 ? descendants.lookup(0) : undefined
-  if (!(cid instanceof PDFDict)) unmeasurable('Die Unterschrift einer CID-Schrift fehlt.')
+  if (!(cid instanceof PDFDict)) unmeasurable(msg('sourceText.font.descendant'))
   const widths = new Map<number, number>(), raw = (cid as PDFDict).lookup(n('W'))
   if (raw instanceof PDFArray) {
     for (let i = 0; i < raw.size();) {
       const first = num(raw.lookup(i++)), next = raw.lookup(i++)
-      if (first === undefined || !Number.isInteger(first) || first < 0 || first > 65535) unmeasurable('Ungültige CID-Breiten.')
+      if (first === undefined || !Number.isInteger(first) || first < 0 || first > 65535) unmeasurable(msg('sourceText.font.cidWidths'))
       if (next instanceof PDFArray) {
         items(next).forEach((w, j) => { const v = num(w); if (v !== undefined && first! + j <= 65535) widths.set(first! + j, v) })
       } else {
         const last = num(next), width = num(raw.lookup(i++))
-        if (last === undefined || width === undefined || last < first! || last > 65535) unmeasurable('Ungültige CID-Breiten.')
+        if (last === undefined || width === undefined || last < first! || last > 65535) unmeasurable(msg('sourceText.font.cidWidths'))
         for (let c = first!; c <= last!; c++) widths.set(c, width!)
       }
     }
-  } else if (raw) unmeasurable('Ungültige CID-Breiten.')
+  } else if (raw) unmeasurable(msg('sourceText.font.cidWidths'))
   const dw = num((cid as PDFDict).lookup(n('DW'))) ?? 1000
   const descriptor = (cid as PDFDict).lookup(n('FontDescriptor'))
   const fd = descriptor instanceof PDFDict ? descriptor : undefined
@@ -310,11 +311,11 @@ async function readType0(font: PDFDict, name: string): Promise<SourceFont> {
       const matrix = f['CFF ']?.topDict.FontMatrix
       program = fontkitProgram(f, gidOf, matrix && matrix[0] ? 1 / matrix[0] : undefined)
     }
-    if (!program) return locked(name, 2, widths, dw, bbox, 'Die Schrift ist nicht eingebettet oder ihr Format wird nicht unterstützt.', decode)
+    if (!program) return locked(name, 2, widths, dw, bbox, msg('sourceText.font.notEmbedded'), decode)
     return finish({ name, codeBytes: 2, decode, widths, defaultWidth: dw, bbox, program, gidOf, family: familyHint(name) })
   } catch (error) {
     if (error instanceof UnmeasurableFont) throw error
-    return locked(name, 2, widths, dw, bbox, 'Das eingebettete Schriftprogramm ist nicht lesbar.', decode)
+    return locked(name, 2, widths, dw, bbox, msg('sourceText.font.programUnreadable'), decode)
   }
 }
 
@@ -327,7 +328,7 @@ async function readSimple(font: PDFDict, subtype: string, name: string): Promise
   let matrixScale = 1, bbox = embedder ? [...embedder.font.FontBBox] : bboxOf(fd)
   if (subtype === 'Type3') {
     const m = numbers(font.lookup(n('FontMatrix')))
-    if (!m || m.length !== 6 || m.some(v => v === undefined) || m[1] || m[2] || !m[0] || !m[3]) unmeasurable('Die Matrix einer Type3-Schrift wird nicht unterstützt.')
+    if (!m || m.length !== 6 || m.some(v => v === undefined) || m[1] || m[2] || !m[0] || !m[3]) unmeasurable(msg('sourceText.font.type3Matrix'))
     matrixScale = m![0]! * 1000
     const b = numbers(font.lookup(n('FontBBox')))
     if (b && b.length === 4 && b.every(v => v !== undefined)) bbox = [b[0]! * matrixScale, b[1]! * m![3]! * 1000, b[2]! * matrixScale, b[3]! * m![3]! * 1000].map(v => Math.max(-100000, Math.min(100000, v)))
@@ -354,7 +355,7 @@ async function readSimple(font: PDFDict, subtype: string, name: string): Promise
   const widths = new Map<number, number>()
   if (first !== undefined && widthList) widthList.forEach((w, i) => { if (w !== undefined && first + i >= 0 && first + i < 256) widths.set(first + i, w * matrixScale) })
   else if (embedder) for (let c = 0; c < 256; c++) { const g = names[c]; const w = g ? embedder.font.getWidthOfGlyph(g) : undefined; if (w !== undefined) widths.set(c, w) }
-  else unmeasurable('Die Zeichenbreiten der Schrift fehlen.')
+  else unmeasurable(msg('sourceText.font.widthsMissing'))
   const toUni = font.lookup(n('ToUnicode'))
   const fromCMap = toUni instanceof PDFRawStream ? lenientToUnicode(new TextDecoder('latin1').decode(await streamBytes(toUni, 1024 * 1024)), 1) : new Map<number, string>()
   const decode = new Map<number, string>()
@@ -367,14 +368,14 @@ async function readSimple(font: PDFDict, subtype: string, name: string): Promise
   }
   fill(c => names[c])
   const family = familyHint(name)
-  if (subtype === 'Type3') return locked(name, 1, widths, missing, bbox, 'Type3-Schriften bestehen aus Zeichenprozeduren und werden nicht bearbeitet.', decode)
+  if (subtype === 'Type3') return locked(name, 1, widths, missing, bbox, msg('sourceText.font.type3'), decode)
   try {
     const t1 = fd?.lookup(n('FontFile')), tt = fd?.lookup(n('FontFile2')), ff3 = fd?.lookup(n('FontFile3'))
     if (t1 instanceof PDFRawStream) {
       const bytes = (await fontBytes(t1))!
       const l1 = num(t1.dict.lookup(n('Length1'))) ?? 0, l2 = num(t1.dict.lookup(n('Length2'))) ?? 0
       const program = parseType1(bytes, l1, l2)
-      if (!program) return locked(name, 1, widths, missing, bbox, 'Das eingebettete Type1-Programm ist nicht lesbar.', decode)
+      if (!program) return locked(name, 1, widths, missing, bbox, msg('sourceText.font.type1Unreadable'), decode)
       if (builtin && program.encoding) { for (const [c, g] of program.encoding) if (names[c] === undefined) names[c] = g; fill(c => names[c]) }
       else if (builtin) { for (let c = 0; c < 256; c++) names[c] ??= STANDARD_ENCODING[c]; fill(c => names[c]) }
       const upm = 1 / (program.matrix[0] || 0.001)
@@ -387,7 +388,7 @@ async function readSimple(font: PDFDict, subtype: string, name: string): Promise
         path: gid => type1Outline(program, byId[gid - 1])?.path,
         empty: gid => !type1Outline(program, byId[gid - 1])?.path,
       }
-      if (!(upm >= 16 && upm <= 16384)) unmeasurable('Ungültige Schriftmatrix.')
+      if (!(upm >= 16 && upm <= 16384)) unmeasurable(msg('sourceText.font.matrix'))
       return finish({ name, codeBytes: 1, decode, widths, defaultWidth: missing, bbox, program: p, gidOf: c => p.gid(c), family })
     }
     if (ff3 instanceof PDFRawStream || tt instanceof PDFRawStream) {
@@ -430,13 +431,13 @@ async function readSimple(font: PDFDict, subtype: string, name: string): Promise
     return finish({ name, codeBytes: 1, decode, widths, defaultWidth: missing, bbox, family, availableWithoutProgram: c => widths.has(c) && !symbolic })
   } catch (error) {
     if (error instanceof UnmeasurableFont) throw error
-    return locked(name, 1, widths, missing, bbox, 'Das eingebettete Schriftprogramm ist nicht lesbar.', decode)
+    return locked(name, 1, widths, missing, bbox, msg('sourceText.font.programUnreadable'), decode)
   }
 }
 
 export async function readPageFont(page: PDFPage, key: string): Promise<SourceFont> {
   const font = page.node.Resources()?.lookupMaybe(n('Font'), PDFDict)?.lookup(n(key))
-  if (!(font instanceof PDFDict)) unmeasurable('Die Schriftressource fehlt.')
+  if (!(font instanceof PDFDict)) unmeasurable(msg('sourceText.font.resourceMissing'))
   return readFontDict(font as PDFDict, key)
 }
 /** The name a font dictionary declares (BaseFont), without reading the font. */
@@ -446,5 +447,5 @@ export async function readFontDict(dict: PDFDict, key: string): Promise<SourceFo
   const subtype = nameOf(dict.lookup(n('Subtype')))
   if (subtype === 'Type0') return readType0(dict, name)
   if (subtype === 'Type1' || subtype === 'MMType1' || subtype === 'TrueType' || subtype === 'Type3') return readSimple(dict, subtype, name)
-  return unmeasurable('Unbekannter Schrifttyp.')
+  return unmeasurable(msg('sourceText.font.unknownType'))
 }

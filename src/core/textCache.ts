@@ -5,6 +5,7 @@ import { fillLines } from './keyboardPlacement'
 import { visibleFragments, type SearchFragment } from './search'
 import { wordsFromFragments, type TableWord } from './tables/extract'
 import { pageGlyphs, type GlyphBox } from './textCover'
+import { MessageError, msg } from '../i18n'
 
 /** What the cache asks of a loaded document: the PDF.js handle in the app, played text in tests. 1-based page numbers. */
 export interface PageTextSource {
@@ -82,4 +83,4 @@ export function textOf(document: PageTextSource): PageTextCache {
 }
 
 /** No document open: every read fails. */
-export const NO_TEXT: LoadPageText = () => Promise.reject(new Error('Kein Dokument geöffnet.'))
+export const NO_TEXT: LoadPageText = () => Promise.reject(new MessageError(msg('pages.noDocumentShort')))

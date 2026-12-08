@@ -1,4 +1,4 @@
-import { CHOSEN } from './usePageSelection'
+import { chosenWord } from './usePageSelection'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { nudgeOverlay, removeOverlay, updateOverlay, type ImageChanges, type ImageKeyboardAction } from '../core/commands'
@@ -10,6 +10,7 @@ import type { Tool } from './tools'
 import { useOverlayGesture } from './useOverlayGesture'
 import { pageRectToScreen } from '../core/viewport'
 import { boxStyle, pageRectOf } from '../core/rects'
+import { t } from '../i18n'
 
 interface Props {
   image: ImageOverlay
@@ -29,7 +30,7 @@ interface Gesture {
   center: { x: number; y: number }
   startAngle: number
 }
-const cornerNames: Record<Corner, string> = { nw: 'oben links', ne: 'oben rechts', sw: 'unten links', se: 'unten rechts' }
+const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se']
 
 export function ImageView({ image, zoom, pageSize, selected, grouped = false, tool, store, onSelect }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
@@ -56,14 +57,14 @@ export function ImageView({ image, zoom, pageSize, selected, grouped = false, to
   }
   return (
     <div ref={anchor} className={`image-overlay${active ? ' selected' : ''}`} tabIndex={tool === 'select' ? 0 : -1}
-      role="group" aria-label={`Bild: ${image.name}`} data-image-id={image.id} aria-description={grouped ? CHOSEN : undefined} data-grouped={grouped || undefined}
+      role="group" aria-label={t.objects.image.named(image.name)} data-image-id={image.id} aria-description={grouped ? chosenWord() : undefined} data-grouped={grouped || undefined}
       style={{ ...boxStyle(pageRectToScreen(pageRectOf(geometry), pageSize.height, zoom)), transform: `rotate(${geometry.rotation ?? 0}deg)` }}
       onFocus={() => { if (tool === 'select') onSelect(image.id) }}
       onPointerDown={onImagePointerDown} {...gesture.pointer}>
       <img src={image.dataUrl} alt={image.name} draggable={false} />
-      {active && (Object.keys(cornerNames) as Corner[]).map(corner => (
+      {active && CORNERS.map(corner => (
         <button key={corner} className={`image-handle ${corner}`} type="button"
-          aria-label={`Bild skalieren: ${cornerNames[corner]}`} data-tip="Ziehen zum Skalieren · Pfeiltasten für Feinschritte"
+          aria-label={t.objects.image.scale(t.objects.corners[corner])} data-tip={t.objects.dragScale}
           data-corner={corner} onPointerDown={onImagePointerDown}
           onKeyDown={event => {
             const step = arrowStep(event)
@@ -73,7 +74,7 @@ export function ImageView({ image, zoom, pageSize, selected, grouped = false, to
           }}><span /></button>
       ))}
       {active && <button type="button" className="image-rotate-handle" data-rotate="true"
-        aria-label="Bild frei drehen" data-tip="Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1°"
+        aria-label={t.objects.image.rotate} data-tip={t.objects.dragRotate}
         onPointerDown={onImagePointerDown} onKeyDown={event => {
           const turn = arrowTurn(event)
           if (turn === null) return
@@ -133,29 +134,29 @@ function ImageOptions({ image, geometry, anchor, pageSize, onChange, onDelete }:
   // Position updates are lightweight; don't reconnect observers per pointer frame.
   useEffect(() => { reposition.current?.() }, [geometry.x, geometry.y, geometry.width, geometry.height, geometry.rotation])
   return createPortal(
-    <div ref={toolbar} className="image-options" role="toolbar" aria-label={`Bildoptionen: ${image.name}`}
+    <div ref={toolbar} className="image-options" role="toolbar" aria-label={t.objects.image.options(image.name)}
       onPointerDown={event => event.stopPropagation()}>
       {(['width', 'height'] as const).map(dimension => <ImageNumberInput key={dimension}
-        label={dimension === 'width' ? 'Breite' : 'Höhe'} unit="mm" min={0.1} value={ptsToMm(geometry[dimension])}
+        label={dimension === 'width' ? t.objects.image.width : t.objects.image.height} unit="mm" min={0.1} value={ptsToMm(geometry[dimension])}
         onCommit={value => onChange(setImageSize(imageGeometry(image), dimension, mmToPts(value), pageSize))} onDone={backToImage} />)}
-      <ImageNumberInput label="Winkel" unit="°" value={geometry.rotation ?? 0}
+      <ImageNumberInput label={t.objects.image.angle} unit="°" value={geometry.rotation ?? 0}
         onCommit={value => onChange(rotateImage(imageGeometry(image), value, pageSize))} onDone={backToImage} />
       <div className="image-actions">
-      <button type="button" aria-label="Proportionen beibehalten" data-tip="Proportionen beibehalten"
+      <button type="button" aria-label={t.objects.image.keepRatio} data-tip={t.objects.image.keepRatio}
         aria-pressed={image.lockAspectRatio} onClick={() => onChange({ ...imageGeometry(image), lockAspectRatio: !image.lockAspectRatio })}>
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
           <path d="m 10 14 4 -4 M 8 16 l -1 1 a 4 4 0 0 1 -6 -6 l 5 -5 a 4 4 0 0 1 6 0 M 16 8 l 1 -1 a 4 4 0 0 1 6 6 l -5 5 a 4 4 0 0 1 -6 0" />
         </svg>
       </button>
-      <button type="button" aria-label="90° gegen den Uhrzeigersinn drehen" data-tip="90° gegen den Uhrzeigersinn drehen"
+      <button type="button" aria-label={t.objects.rotateLeft} data-tip={t.objects.rotateLeft}
         onClick={() => onChange(rotateImage(imageGeometry(image), (image.rotation ?? 0) - 90, pageSize))}>
         <RotationIcon />
       </button>
-      <button type="button" aria-label="90° im Uhrzeigersinn drehen" data-tip="90° im Uhrzeigersinn drehen"
+      <button type="button" aria-label={t.objects.rotateRight} data-tip={t.objects.rotateRight}
         onClick={() => onChange(rotateImage(imageGeometry(image), (image.rotation ?? 0) + 90, pageSize))}>
         <RotationIcon clockwise />
       </button>
-      <button type="button" aria-label="Bild löschen" data-tip="Bild löschen (Entf)" onClick={onDelete}>
+      <button type="button" aria-label={t.objects.image.delete} data-tip={t.objects.image.deleteTip} onClick={onDelete}>
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
           <path d="M 4 6 h 16 M 9 6 V 3 h 6 v 3 M 6 6 l 1 15 h 10 l 1 -15 M 10 10 v 7 M 14 10 v 7" />
         </svg>
@@ -169,7 +170,7 @@ function ImageNumberInput({ label, unit, min, value, onCommit, onDone }: { label
   const input = useRef<HTMLInputElement>(null)
   const cancelled = useRef(false)
   return <label>{label} · {unit}
-    <input ref={input} type="number" min={min} step="0.1" aria-label={`${label} in ${unit === 'mm' ? 'Millimetern' : 'Grad'}`}
+    <input ref={input} type="number" min={min} step="0.1" aria-label={t.objects.image.inUnit(label, unit)}
       value={editing ?? value.toFixed(1)}
       onFocus={event => { cancelled.current = false; setEditing(event.currentTarget.value) }}
       onChange={event => setEditing(event.currentTarget.value)}

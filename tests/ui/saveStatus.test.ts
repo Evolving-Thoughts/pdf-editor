@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { ON_DEVICE, ON_DEVICE_WORDS, saveStatus } from '../../src/ui/saveStatus'
+import { setLocale } from '../../src/i18n'
+import { onDevice, onDeviceWords, saveStatus } from '../../src/ui/saveStatus'
 
 test('a failed automatic save reads as not saved instead of the old time', () => {
   const line = saveStatus({ manual: null, auto: { kind: 'failed', draftId: 'a' }, time: '10:42' })
@@ -37,5 +38,15 @@ test('phones say it short and whole: a word before „nur auf diesem Gerät“, 
   // T28.6: before the first change a state, not a command („Speichern an“ read like one); short enough for 384 px.
   expect(brief({ manual: null, auto: { kind: 'idle' }, time: '10:42' })).toEqual(['Unverändert', null])
   expect(brief({ manual: null, auto: { kind: 'failed', draftId: 'a' }, time: '10:42' })).toEqual([null, null])
-  expect(ON_DEVICE).toBe(` · ${ON_DEVICE_WORDS}`)
+  expect(onDevice()).toBe(` · ${onDeviceWords()}`)
+})
+
+test('in English the line keeps its shape and still ends with where the draft lies', () => {
+  setLocale('en')
+  try {
+    expect(saveStatus({ manual: null, auto: { kind: 'saved', draftId: 'a', recovered: false }, time: '10:42' }).text).toBe('Saved automatically · 10:42 · only on this device')
+    expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: null }).text?.endsWith(onDevice())).toBe(true)
+  } finally {
+    setLocale('de')
+  }
 })

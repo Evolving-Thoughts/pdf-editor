@@ -13,6 +13,7 @@ import type { PinPreview } from './pinPreview'
 import { LONG_PRESS_MS } from './tooltip'
 import { OBJECT_ATTRIBUTES, PAGE_OBJECT } from './focusPlace'
 import { screenRectOf, type ScreenRect } from '../core/rects'
+import { t } from '../i18n'
 
 /** Everything on a page that can be selected carries its id in one of these. */
 const ITEM = PAGE_OBJECT
@@ -22,12 +23,11 @@ const DRAG_START_PX = 3
 const HOLD_SLOP_PX = 10
 
 /** How a member of a group says it is chosen (`aria-description`; `aria-selected` belongs to tabs and options only, T27.7). */
-export const CHOSEN = 'gewählt'
+export const chosenWord = () => t.pages.selection.chosen
 
-/** What a group is called, for the screen reader and the frame (one string each, for a later translation layer). A drawing alone is one. */
+/** What a group is called, for the screen reader and the frame. A drawing alone is one. */
 export function groupName(count: number, layer: SelectionLayer): string {
-  if (count === 1) return layer === 'redaction' ? '1 Schwärzungsbereich gewählt' : '1 Ergänzung gewählt'
-  return layer === 'redaction' ? `${count} Schwärzungsbereiche gewählt` : `${count} Ergänzungen gewählt`
+  return t.pages.selection.group(count, layer === 'redaction')
 }
 
 /** The layer of a group, read from the store: pending areas are their own layer. */

@@ -17,7 +17,7 @@ export interface RailNote {
 }
 /** The page's notes in one sentence for screen readers and the tooltip. */
 const railNoteText = (note: RailNote | undefined) =>
-  note ? [note.edits ? t.common.edits(note.edits) : '', note.mark?.text ?? '', note.open ? 'Text ändern: Änderung offen' : ''].filter(Boolean).join(' · ') : ''
+  note ? [note.edits ? t.common.edits(note.edits) : '', note.mark?.text ?? '', note.open ? t.pages.rail.openChange : ''].filter(Boolean).join(' · ') : ''
 
 const MAX_SCALE = 0.16
 const MAX_SHEET_WIDTH = 120
@@ -65,14 +65,14 @@ export function PageRail({ pdf, sizes, pageCount, current, onJump, notes }: {
   }
 
   return (
-    <nav className="page-rail" aria-label="Seiten">
-      <h2>{pageCount} {pageCount === 1 ? 'Seite' : 'Seiten'}</h2>
+    <nav className="page-rail" aria-label={t.pages.rail.label}>
+      <h2>{t.common.pages(pageCount)}</h2>
       <ol ref={listRef} onKeyDown={onKeyDown} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(null) }}>
         {Array.from({ length: pageCount }, (_, index) => {
           const size = sizes?.[index] ?? FALLBACK, note = notes?.get(index), said = railNoteText(note)
           return (
             <li key={index} data-rail-index={index}>
-              <button type="button" className="rail-page" aria-label={`Seite ${index + 1}`} aria-description={said || undefined} data-tip={said || undefined}
+              <button type="button" className="rail-page" aria-label={t.pages.rail.page(index + 1)} aria-description={said || undefined} data-tip={said || undefined}
                 aria-current={index === current ? 'page' : undefined} tabIndex={index === tabIndexPage ? 0 : -1}
                 onFocus={() => setFocused({ index, seen: current })} onClick={event => {
                   setFocused(null)
@@ -90,7 +90,7 @@ export function PageRail({ pdf, sizes, pageCount, current, onJump, notes }: {
                 <span className="rail-label" aria-hidden="true">
                   {note?.mark && <span className="rail-lock" data-mark={note.mark.word ?? 'sign'}><Icon name="lock" size={12} />{note.mark.word && <span className="rail-lock-word">{note.mark.word}</span>}</span>}
                   <span className="rail-number">{index + 1}</span>
-                  {note?.open && <span className="rail-mark">offen</span>}
+                  {note?.open && <span className="rail-mark">{t.pages.rail.open}</span>}
                   {!!note?.edits && <span className="rail-edits">{note.edits}</span>}
                 </span>
               </button>

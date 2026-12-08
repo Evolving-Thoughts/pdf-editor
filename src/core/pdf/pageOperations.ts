@@ -11,6 +11,7 @@ import { initialImageGeometry } from '../images/geometry'
 import { retainPageWidgets, namespaceFormResources, mergeAcroForm } from './preserveForms'
 import { assertFileBudget, assertPageBudget } from './documentBudget'
 import { writeOcrLayers } from '../ocr/ocrLayer'
+import { MessageError, msg } from '../../i18n'
 
 export async function inspectPages(
   bytes: Uint8Array,
@@ -21,7 +22,7 @@ export async function inspectPages(
   assertPageBudget(doc.getPageCount())
   const hasXfa = carriesXfa(doc)
   if (hasXfa && sourceId !== 'original')
-    throw new Error(XFA_UNSUPPORTED)
+    throw new MessageError(XFA_UNSUPPORTED)
   const hasForms = !hasXfa && doc.getForm().getFields().length > 0
   return doc.getPages().map((page, index) => {
     const media = page.getMediaBox(),
@@ -34,7 +35,7 @@ export async function inspectPages(
     const raw = page.node.get(PDFName.of('UserUnit'))
     const unit = raw instanceof PDFNumber && raw.asNumber() > 0 ? raw.asNumber() : 1
     const rotation = ((page.getRotation().angle % 360) + 360) % 360
-    if (![0, 90, 180, 270].includes(rotation)) throw new Error('Diese Seitendrehung wird nicht unterstützt.')
+    if (![0, 90, 180, 270].includes(rotation)) throw new MessageError(msg('pages.rotationUnsupported'))
     return {
       id: createId(),
       hasForms,
@@ -95,13 +96,13 @@ async function composeBase(
   secure: boolean,
   keptTree?: boolean,
 ): Promise<Uint8Array> {
-  if (!pages.length) throw new Error('Ein PDF muss mindestens eine Seite enthalten.')
+  if (!pages.length) throw new MessageError(msg('pages.atLeastOnePage'))
   // An ordinary overlay edit must not rebuild the page tree: preserve forms,
   // metadata, outlines and other document-level structures when no page changed.
   if (keptTree ?? await keepsPageTree(original, pages, secure)) {
     if (!Object.keys(formValues).length) return original.slice()
     const doc = await PDFDocument.load(original, { updateMetadata: false })
-    if (carriesXfa(doc)) throw new Error(XFA_UNSUPPORTED)
+    if (carriesXfa(doc)) throw new MessageError(XFA_UNSUPPORTED)
     if (applyFormValues(doc, 'original', formValues)) { await updateFormAppearances(doc); return doc.save({ updateFieldAppearances: false }) }
     return original.slice()
   }
@@ -113,10 +114,10 @@ async function composeBase(
     let source = loaded.get(page.sourceId)
     if (!source) {
       const bytes = page.sourceId === 'original' ? original : sources.find(s => s.id === page.sourceId)?.bytes
-      if (!bytes) throw new Error('Quelldaten einer Seite fehlen.')
+      if (!bytes) throw new MessageError(msg('pages.sourceMissing'))
       const doc = await PDFDocument.load(bytes)
       if (carriesXfa(doc))
-        throw new Error(`${XFA_UNSUPPORTED} Die Originaldatei bleibt unverändert.`)
+        throw new MessageError(msg('pages.xfaUnsupportedKept'))
       if (applyFormValues(doc, page.sourceId, formValues)) await updateFormAppearances(doc)
       const indices = new Set(pages.filter(p => p.sourceId === page.sourceId).map(p => p.sourceIndex))
       retainPageWidgets(doc, indices)
@@ -181,11 +182,11 @@ export async function imagePageBytes(size: { width: number; height: number }): P
   return doc.save()
 }
 export async function textPageBytes(text: string, size = { width: 595.28, height: 841.89 }): Promise<Uint8Array> {
-  if (!text.trim()) throw new Error('Bitte zuerst Text eingeben.')
+  if (!text.trim()) throw new MessageError(msg('pages.textMissing'))
   const doc = await PDFDocument.create(),
     font = await doc.embedFont(StandardFonts.Helvetica)
   if (!Number.isFinite(size.width) || !Number.isFinite(size.height) || size.width < 36 || size.height < 36)
-    throw new Error('Ungültige Seitengröße.')
+    throw new MessageError(msg('pages.badPageSize'))
   const margin = Math.min(50, size.width / 6, size.height / 6)
   let page = doc.addPage([size.width, size.height]),
     y = size.height - margin - 2
@@ -229,7 +230,7 @@ export async function importPageFile(file: File, size = { width: 595.28, height:
 export async function preparePages(bytes: Uint8Array, name: string) {
   const id = createId(),
     pages = await inspectPages(bytes, name, id)
-  if (!pages.length) throw new Error('Die Datei enthält keine Seiten.')
+  if (!pages.length) throw new MessageError(msg('pages.fileNoPages'))
   return { pages, source: { id, bytes: bytes.slice().buffer as ArrayBuffer }, overlays: [] as Overlay[] }
 }
 export { pageSize }
@@ -238,7 +239,7 @@ export { pageSize }
 export function selectPages(pages: DocumentPage[], overlays: Overlay[], pageId: string | readonly string[]) {
   const ids = new Set(typeof pageId === 'string' ? [pageId] : pageId), available = new Set(pages.map(page => page.id))
   if (!ids.size || [...ids].some(id => !available.has(id)))
-    throw new Error('Bitte gültige Seiten zum Extrahieren auswählen.')
+    throw new MessageError(msg('pages.chooseExtract'))
   const chosen = pages.filter(page => ids.has(page.id))
   return { pages: chosen, overlays: overlays.filter(overlay => ids.has(overlay.pageId)).map(cloneOverlay) }
 }

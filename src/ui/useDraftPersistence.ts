@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { t } from '../i18n'
 import type { DocumentSession } from '../core/documentSession'
 import type { EditorStore } from '../core/editorStore'
 import { DraftSaver } from '../core/persistence/draftSaver'
@@ -116,7 +117,7 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
         ? { draftId: draft.id, version, status: 'saved' } : null)
     } catch (problem) {
       if (!stillCurrent()) return
-      reportDraftProblem(problem, 'Der Entwurf konnte nicht gespeichert werden. Bitte erneut versuchen.')
+      reportDraftProblem(problem, t.pages.drafts.saveFailedRetry)
       setManualSave({ draftId: draft.id, version, status: 'error' })
     }
   }, [manualSave, persistActiveDraft, reportDraftProblem, saver, session, store])
@@ -134,7 +135,7 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
         if (!cancelled) setDrafts(list)
       })
       .catch((problem) => {
-        if (!cancelled) reportDraftProblem(problem, 'Gespeicherte Entwürfe sind auf diesem Gerät nicht verfügbar.')
+        if (!cancelled) reportDraftProblem(problem, t.pages.drafts.unavailable)
       })
       .finally(() => { if (!cancelled) setDraftsLoaded(true) })
     return () => {
@@ -146,7 +147,7 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
     void (async () => {
       await persistActiveDraft()
       await refreshDrafts()
-    })().catch((problem) => reportDraftProblem(problem, 'Die Entwurfsliste konnte nicht aktualisiert werden.'))
+    })().catch((problem) => reportDraftProblem(problem, t.pages.drafts.listFailed))
   }, [persistActiveDraft, refreshDrafts, reportDraftProblem])
 
   // Auto-save: every store change (edits, moves, deletes) persists the draft.
@@ -155,7 +156,7 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
       if (!session.draft) return
       // Persistence must never break editing (e.g. private browsing).
       saver.saveSoon(() => void persistActiveDraft().catch((problem) =>
-        reportDraftProblem(problem, 'Der Entwurf konnte nicht gespeichert werden.'),
+        reportDraftProblem(problem, t.pages.drafts.saveFailed),
       ))
     })
     return () => {

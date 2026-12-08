@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { searchHelp, type HelpTopic } from '../core/help'
-import { helpFor, HELP_EXTRA_TEXT } from './helpContent'
+import { helpExtraText, helpFor } from './helpContent'
 import { useHelpWording } from './device'
 import { HelpFigure } from './HelpFigure'
 import { Icon } from './Icon'
 import { ShortcutTables } from './ShortcutTables'
 import { LanguageSwitch } from './LanguageSwitch'
+import { t } from '../i18n'
 
 /** What the help shows when it opens: its start, or one section („Mehr dazu“, „?“). `request` rises with every opening,
  *  so opening the same section again brings it back into view. */
@@ -25,7 +26,7 @@ export function HelpPanel({ open, singleKeys, onClose, onShortcuts }: {
   // In the words of this device (T27.4). „?“ asks for the keys by a key, so they are there even where no mouse is.
   const wording = useHelpWording()
   const sections = helpFor(open.topic === 'tastenkuerzel' ? { ...wording, keys: true } : wording)
-  const shown = searchHelp(sections, query, HELP_EXTRA_TEXT)
+  const shown = searchHelp(sections, query, helpExtraText())
   const searching = query.trim().length > 0
 
   const show = (topic: HelpTopic) => showSection(body.current, topic)
@@ -49,23 +50,22 @@ export function HelpPanel({ open, singleKeys, onClose, onShortcuts }: {
         onClose()
       }}>
       <div className="help-head">
-        <h2 id="help-title" ref={title} tabIndex={-1}><Icon name="help" />Hilfe</h2>
+        <h2 id="help-title" ref={title} tabIndex={-1}><Icon name="help" />{t.app.help.title}</h2>
         <LanguageSwitch className="help-language" />
-        <button type="button" className="help-close" aria-label="Hilfe schließen" aria-keyshortcuts="Escape" data-tip="Schließen" onClick={onClose}>
+        <button type="button" className="help-close" aria-label={t.app.help.close} aria-keyshortcuts="Escape" data-tip={t.common.close} onClick={onClose}>
           <Icon name="close" />
         </button>
       </div>
       <div className="help-search">
         <Icon name="search" size={18} />
-        <input type="search" value={query} onChange={event => { setQuery(event.target.value); if (body.current) body.current.scrollTop = 0 }} aria-label="In der Hilfe suchen" aria-describedby="help-found"
-          placeholder="Suchen, z. B. Unterschrift" enterKeyHint="search" autoComplete="off" spellCheck={false} />
+        <input type="search" value={query} onChange={event => { setQuery(event.target.value); if (body.current) body.current.scrollTop = 0 }} aria-label={t.app.help.searchLabel} aria-describedby="help-found"
+          placeholder={t.app.help.searchPlaceholder} enterKeyHint="search" autoComplete="off" spellCheck={false} />
       </div>
       <p id="help-found" className="help-found" role="status">
-        {!searching ? '' : shown.length === 0 ? 'Nichts gefunden. Versuch ein anderes Wort, etwa „Unterschrift“ oder „Passwort“.'
-          : shown.length === 1 ? '1 Abschnitt passt.' : `${shown.length} Abschnitte passen.`}
+        {!searching ? '' : shown.length === 0 ? t.app.help.nothingFound : t.app.help.found(shown.length)}
       </p>
       <div className="help-body" ref={body}>
-        {!searching && <nav className="help-toc" aria-label="Abschnitte der Hilfe">
+        {!searching && <nav className="help-toc" aria-label={t.app.help.contents}>
           <ul>
             {sections.map(section => <li key={section.id}>
               <a href={`#help-${section.id}`} onClick={event => { event.preventDefault(); show(section.id) }}>{section.title}</a>
@@ -81,7 +81,7 @@ export function HelpPanel({ open, singleKeys, onClose, onShortcuts }: {
             <p>{section.body}</p>
             {section.points.length > 0 && <ul className="help-points">{section.points.map(point => <li key={point}>{point}</li>)}</ul>}
             {section.extra === 'shortcuts' && <>
-              <button type="button" className="help-action" onClick={onShortcuts}>Einzeltasten-Kürzel einstellen …</button>
+              <button type="button" className="help-action" onClick={onShortcuts}>{t.app.help.setSingleKeys}</button>
               <ShortcutTables singleKeys={singleKeys} />
             </>}
           </section>

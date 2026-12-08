@@ -5,9 +5,11 @@
 import type { CommentOverlay, EditorState, ImageOverlay, Overlay, Textbox } from './model'
 import type { ShapeChanges } from './shapes'
 import { cloneOverlay, isMarker, isStroke } from './model'
+import { msg, type Text } from '../i18n'
 
 export interface Command {
-  readonly label: string
+  /** The undo step's name; a `Msg` here, some older steps still name themselves in a plain string. */
+  readonly label: Text
   apply(state: EditorState): void
   revert(state: EditorState): void
   /**
@@ -36,7 +38,7 @@ export class CommandStack {
   }
 
   /** The label of the step Rückgängig would undo next. */
-  get undoLabel(): string | null {
+  get undoLabel(): Text | null {
     return this.done[this.done.length - 1]?.label ?? null
   }
 
@@ -69,7 +71,7 @@ export class CommandStack {
 export function addOverlay(overlay: Overlay): Command {
   const snapshot = cloneOverlay(overlay)
   return {
-    label: 'Add overlay',
+    label: msg('objects.undo.add'),
     apply: (s) => {
       s.overlays = [...s.overlays, cloneOverlay(snapshot)]
     },
@@ -84,7 +86,7 @@ export function replaceOverlays(before: Overlay[], after: Overlay[]): Command {
   const beforeSnapshot = before.map(cloneOverlay)
   const afterSnapshot = after.map(cloneOverlay)
   return {
-    label: 'Erase stroke parts',
+    label: msg('objects.undo.erase'),
     apply: (s) => {
       s.overlays = afterSnapshot.map(cloneOverlay)
     },
@@ -98,7 +100,7 @@ export function replaceOverlays(before: Overlay[], after: Overlay[]): Command {
 export function clearDrawing(overlays: Overlay[]): Command {
   return {
     ...replaceOverlays(overlays, overlays.filter((overlay) => !isStroke(overlay) && !isMarker(overlay))),
-    label: 'Clear drawing',
+    label: msg('objects.undo.clearDrawing'),
   }
 }
 
@@ -108,7 +110,7 @@ export function removeOverlay(overlay: Overlay): Command {
   // the overlay's position in the array (stacking/paint order, hit targets).
   let index = -1
   return {
-    label: 'Remove overlay',
+    label: msg('objects.undo.remove'),
     apply: (s) => {
       index = s.overlays.findIndex((o) => o.id === snapshot.id)
       s.overlays = s.overlays.filter((o) => o.id !== snapshot.id)
@@ -130,7 +132,7 @@ export function updateOverlay(id: string, before: OverlayChanges, after: Overlay
   const patch = (state: EditorState, changes: OverlayChanges) => {
     state.overlays = state.overlays.map((o) => (o.id === id ? ({ ...o, ...changes } as Overlay) : o))
   }
-  return { label: 'Edit overlay', apply: (s) => patch(s, to), revert: (s) => patch(s, from) }
+  return { label: msg('objects.undo.edit'), apply: (s) => patch(s, to), revert: (s) => patch(s, from) }
 }
 
 /** Repeats within this gap merge into one undo step. */
@@ -145,7 +147,7 @@ export function nudgeOverlay(id: string, before: OverlayChanges, after: OverlayC
   const own: NudgeData = { id, action, before: { ...before }, after: { ...after }, time: Date.now() }
   const command: Command & { nudge: NudgeData } = {
     ...updateOverlay(id, own.before, own.after),
-    label: 'Keyboard edit overlay',
+    label: msg('objects.undo.keyboardEdit'),
     nudge: own,
     merge(previous) {
       const prev = (previous as Command & { nudge?: NudgeData }).nudge

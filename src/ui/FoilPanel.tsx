@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { filterFoil, foilFilters, foilItems, shownFilter, type FoilField, type FoilFilter, type FoilItem, type FoilKind } from '../core/foil'
-import { t } from '../i18n'
+import { sayText, t } from '../i18n'
 import { Icon, type IconName } from './Icon'
-import { CHOSEN } from './usePageSelection'
+import { chosenWord } from './usePageSelection'
 
 const KIND_ICON: Record<FoilKind, IconName> = {
   textbox: 'type', symbol: 'symbol', label: 'file', field: 'type', ink: 'pen', signature: 'sign', comment: 'comment',
@@ -63,12 +63,12 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, chosenKeys, li
           <li key={item.key} className="foil-item" data-kind={item.kind}>
             <button type="button" className="foil-jump" data-chosen={chosenKeys.has(item.key) || undefined}
               aria-current={chosenKeys.size === 1 && chosenKeys.has(item.key) ? 'true' : undefined}
-              aria-description={chosenKeys.size > 1 && chosenKeys.has(item.key) ? CHOSEN : undefined}
-              data-tip="Zur Stelle springen" onClick={() => onJump(item)}>
+              aria-description={chosenKeys.size > 1 && chosenKeys.has(item.key) ? chosenWord() : undefined}
+              data-tip={t.pages.foil.jump} onClick={() => onJump(item)}>
               <span className="foil-icon"><Icon name={KIND_ICON[item.kind]} size={18} /></span>
-              <span className="foil-text"><span className="foil-title" data-whole={item.whole ? '' : undefined}>{item.whole ?? item.title}</span><small>{item.detail}</small></span>
+              <span className="foil-text"><span className="foil-title" data-whole={item.whole ? '' : undefined}>{sayText(item.whole ?? item.title)}</span><small>{sayText(item.detail)}</small></span>
             </button>
-            {remove && <button type="button" className="foil-remove" aria-label={remove} data-tip={`${remove} (rückgängig mit Strg+Z)`}
+            {remove && <button type="button" className="foil-remove" aria-label={remove} data-tip={t.pages.foil.removeTip(remove)}
               disabled={lifted} onClick={() => onRemove(item)}><Icon name="trash" size={18} /></button>}
           </li>
         )
@@ -77,16 +77,16 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, chosenKeys, li
   )
 
   if (!panelOpen) return (
-    <aside className="foil-panel" data-collapsed="" aria-label="Auf der Folie">
+    <aside className="foil-panel" data-collapsed="" aria-label={t.pages.foil.title}>
       <button ref={toggleRef} type="button" className="foil-expand" aria-expanded="false" aria-controls="foil-panel"
-        aria-label={`Auf der Folie: ${t.common.edits(items.length)}`} data-tip="Auf der Folie anzeigen" onClick={() => toggle(true)}>
-        <Icon name="layers" /><span className="foil-expand-word">Folie</span><span className="foil-count">{items.length}</span>
+        aria-label={t.pages.foil.count(t.common.edits(items.length))} data-tip={t.pages.foil.show} onClick={() => toggle(true)}>
+        <Icon name="layers" /><span className="foil-expand-word">{t.pages.foil.word}</span><span className="foil-count">{items.length}</span>
       </button>
     </aside>
   )
 
   return (
-    <aside id="foil-panel" className="foil-panel" aria-label="Auf der Folie"
+    <aside id="foil-panel" className="foil-panel" aria-label={t.pages.foil.title}
       onKeyDown={event => {
         // On phones the panel is a sheet; Escape closes it unless the foil is lifted (Escape lays it back first).
         if (event.key === 'Escape' && !lifted && window.matchMedia('(max-width: 640px)').matches) {
@@ -95,37 +95,37 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, chosenKeys, li
         }
       }}>
       <div className="foil-head">
-        <h2 id="foil-title" tabIndex={-1}>Auf der Folie <span className="foil-count">{items.length}</span></h2>
+        <h2 id="foil-title" tabIndex={-1}>{t.pages.foil.title} <span className="foil-count">{items.length}</span></h2>
         <button ref={toggleRef} type="button" className="foil-collapse" aria-expanded="true" aria-controls="foil-panel"
-          aria-label="Auf der Folie einklappen" data-tip="Einklappen" onClick={() => toggle(false)}>
+          aria-label={t.pages.foil.collapse} data-tip={t.pages.foil.collapseTip} onClick={() => toggle(false)}>
           <Icon name="panel" className="foil-collapse-panel" /><Icon name="close" className="foil-collapse-close" />
         </button>
       </div>
       {/* Lifting an empty foil shows nothing new (T26.7): the card comes with the first entry. */}
       {onLift && (items.length > 0 || redacted.length > 0 || lifted) && <button type="button" className="foil-lift" role="switch" aria-checked={lifted} aria-describedby="foil-lift-note" onClick={onLift}>
         <Icon name="eye" />
-        <span>Folie abheben<small id="foil-lift-note">Original ansehen, ohne deine Änderungen</small></span>
+        <span>{t.pages.foil.lift}<small id="foil-lift-note">{t.pages.foil.liftNote}</small></span>
         <i className="foil-switch" aria-hidden="true" />
       </button>}
-      {options.length > 0 && <div className="foil-filter" role="group" aria-label="Nach Art filtern">
-        {[{ category: 'all' as const, label: 'Alle', count: items.length + redacted.length }, ...options].map(option =>
+      {options.length > 0 && <div className="foil-filter" role="group" aria-label={t.pages.foil.filter}>
+        {[{ category: 'all' as const, label: t.pages.foil.all, count: items.length + redacted.length }, ...options].map(option =>
           <button key={option.category} type="button" aria-pressed={filter === option.category} onClick={() => setFilter(option.category)}>
             {option.label}{' '}<span className="foil-filter-count">{option.count}</span>
           </button>)}
       </div>}
       {redacted.length > 0
         ? <div className="foil-groups">
-          {listed.length > 0 && <><h3 className="foil-group">Im Export</h3>{list(listed)}</>}
-          {listedRedacted.length > 0 && <><h3 className="foil-group" data-group="redacted">Geschwärzt · fest in der Seite</h3>
+          {listed.length > 0 && <><h3 className="foil-group">{t.pages.foil.inExport}</h3>{list(listed)}</>}
+          {listedRedacted.length > 0 && <><h3 className="foil-group" data-group="redacted">{t.pages.foil.redacted}</h3>
           {list(listedRedacted, false)}</>}
         </div>
         : items.length === 0
-        ? <div className="foil-empty"><EmptyFoilDrawing /><p>Noch nichts auf der Folie. Was du ausfüllst, unterschreibst oder kommentierst, erscheint hier und wird erst beim Export fest in eine neue PDF geschrieben.</p></div>
+        ? <div className="foil-empty"><EmptyFoilDrawing /><p>{t.pages.foil.empty}</p></div>
         : pending.length > 0
           ? <div className="foil-groups">
-            <h3 className="foil-group" data-group="open">Offen · nicht im Export</h3>
+            <h3 className="foil-group" data-group="open">{t.pages.foil.open}</h3>
             {list(pending)}
-            {done.length > 0 && <><h3 className="foil-group">Im Export</h3>{list(done)}</>}
+            {done.length > 0 && <><h3 className="foil-group">{t.pages.foil.inExport}</h3>{list(done)}</>}
           </div>
           : list(listed)}
     </aside>
@@ -152,7 +152,7 @@ export function FoilGrip({ lifted, onLift }: { lifted: boolean; onLift: () => vo
     <div className="foil-grip-anchor">
       <button type="button" className="foil-grip" data-lifted={lifted || undefined} onClick={onLift}>
         <svg className="foil-grip-ear" viewBox="0 0 16 16" aria-hidden="true"><path d="M.5 .5 15.5 15.5H.5Z" /></svg>
-        <span className="foil-grip-label">{lifted ? 'Folie wieder auflegen' : 'Folie abheben'}</span>
+        <span className="foil-grip-label">{lifted ? t.pages.foil.layBack : t.pages.foil.lift}</span>
       </button>
     </div>
   )

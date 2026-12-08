@@ -1,5 +1,8 @@
-import { describe, expect, test } from 'vitest'
-import { switchedText, undoName } from '../../src/ui/toolKeyHint'
+import { afterEach, describe, expect, test } from 'vitest'
+import { setLocale } from '../../src/i18n'
+import { heldText, switchedText, undoName } from '../../src/ui/toolKeyHint'
+
+afterEach(() => setLocale('de'))
 
 describe('the hint after a tool key', () => {
   test('names the chosen tool', () => {
@@ -25,5 +28,16 @@ describe('the hint names the tool as the bar shows it (T27.4)', () => {
     expect(switchedText('comment', true)).toBe('Notiz gewählt')
     expect(switchedText('comment', false)).toBe('Kommentieren gewählt')
     expect(undoName('comment', true)).toBe('Rückgängig: zurück zu Notiz')
+  })
+})
+
+describe('in English (T30.2)', () => {
+  test('the same hints with the English tool names', () => {
+    setLocale('en')
+    expect(switchedText('rect')).toBe('Rectangle chosen')
+    expect(switchedText('select')).toBe('Back to selecting')
+    expect(undoName('comment', true)).toBe('Undo: back to Note')
+    expect(undoName('select')).toBe('Undo: back to selecting')
+    expect(heldText()).toMatch(/^No field open/)
   })
 })

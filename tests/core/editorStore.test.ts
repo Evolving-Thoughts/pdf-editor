@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { addOverlay, updateOverlay } from '../../src/core/commands'
 import { EditorStore } from '../../src/core/editorStore'
 import type { Textbox } from '../../src/core/model'
+import { msg } from '../../src/i18n'
 
 function makeBox(id: string, text = ''): Textbox {
   return { id, pageId: 'p0', x: 50, y: 700, text, font: 'helvetica', fontSize: 14, bold: false, italic: false, underline: false }
@@ -79,7 +80,7 @@ test('names the step Rückgängig would undo next, so the export can offer to un
   const store = new EditorStore()
   expect(store.undoLabel).toBeNull()
   store.dispatch(addOverlay(makeBox('a')))
-  expect(store.undoLabel).toBe('Add overlay')
+  expect(store.undoLabel).toBe(msg('objects.undo.add'))
   store.undo()
   expect(store.undoLabel).toBeNull()
 })

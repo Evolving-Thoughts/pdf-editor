@@ -9,29 +9,21 @@ import { MoreAbout } from './MoreAbout'
 import { plainProblem } from '../core/plainProblem'
 import { appliedCheckLines, redactionCheckLines, type RedactionCheck } from '../core/redactionImpact'
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport, type TextIssue } from '../core/pdf/preflight'
-import { getLocale } from '../i18n'
+import { getLocale, intlLocale, MessageError, msg, say, sayText, t, type Text } from '../i18n'
 export type { PreparedExport }
 type SizeMode = ExportSize['mode']
-/** The file size chosen, in the line under „Weitere Einstellungen“. */
-const SIZE_SUMMARY: Record<SizeMode, string> = { none: 'Nicht optimiert', structure: 'Ohne Qualitätsverlust verkleinert', images: 'Bilder verkleinert' }
 function formatSize(bytes: number) {
   const unit = bytes >= 1024 * 1024 ? 'MiB' : 'KiB'
-  return `${new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(bytes / (unit === 'MiB' ? 1024 * 1024 : 1024))} ${unit}`
+  return `${new Intl.NumberFormat(intlLocale(getLocale()), { maximumFractionDigits: 1 }).format(bytes / (unit === 'MiB' ? 1024 * 1024 : 1024))} ${unit}`
 }
 const VISIBLE_TEXT_ISSUES = 5
-const NAME_NOTE: Record<ExportChange, string> = {
-  redacted: 'Der Name zeigt, dass diese Fassung geschwärzt ist.',
-  edited: 'Der Name unterscheidet die Fassung vom Original.',
-  unchanged: 'Ohne Bearbeitungen behält die Datei den Namen des Originals.',
-}
 /** Phones keep the keyboard closed until a field is chosen; with a keyboard the dialog starts at its first field. */
 const TOUCH_LAYOUT = '(pointer: coarse), (max-width: 640px)'
 /** What the finished export is, next to the original that stays as it was. */
-function difference(change: ExportChange, original: string) {
-  if (change === 'redacted') return `Das Original „${original}“ bleibt unverändert und enthält die geschwärzten Inhalte noch. Gib nur die neue Datei weiter.`
-  if (change === 'edited') return `Das Original „${original}“ bleibt unverändert, deine Änderungen stehen nur in der neuen Datei.`
-  return `Das Original „${original}“ bleibt unverändert.`
-}
+const difference = (change: ExportChange, original: string) => t.exporting.done[change](original)
+/** A caught failure as the dialog keeps it: a core text by key, an engine or library sentence as it came. */
+const failure = (problem: unknown): Text =>
+  problem instanceof MessageError ? problem.msg : problem instanceof Error ? problem.message : msg('export.failed')
 
 export function ExportDialog({
   originalName,
@@ -105,8 +97,8 @@ export function ExportDialog({
   const busy = working(step)
   const prepared = step.kind === 'prepared' ? step.result : step.kind === 'saving' ? step.from : null
   const error = step.kind === 'settings' || step.kind === 'prepared' ? step.problem ?? '' : ''
-  const problem = error ? plainProblem(error, 'Es wurde keine Datei gespeichert.') : null
-  const progress = step.kind === 'preparing' || step.kind === 'saving' ? step.progress : ''
+  const problem = error ? plainProblem(error, t.exporting.dialog.noFileSaved) : null
+  const progress = step.kind === 'preparing' || step.kind === 'saving' ? sayText(step.progress) : ''
   const progressShare = step.kind === 'preparing' ? step.share : null
   // Absent while the check runs; the export stays locked until it reports.
   const [report, setReport] = useState<PreflightReport | null>(null)
@@ -149,8 +141,8 @@ export function ExportDialog({
     onCancel()
   }
   const passwordProblem = () =>
-    !protect ? null : !password.length ? 'Bitte ein Export-Passwort eingeben.' : password !== confirmation ? 'Die Passwörter stimmen nicht überein.' : null
-  const saving = protect ? 'PDF wird verschlüsselt …' : 'PDF wird gespeichert …'
+    !protect ? null : !password.length ? t.exporting.more.passwordMissing : password !== confirmation ? t.exporting.more.passwordMismatch : null
+  const saving = protect ? t.exporting.dialog.encrypting : t.exporting.dialog.saving
   /** The file is out: the password has no further use here. */
   const finished = (name: string) => {
     setPassword('')
@@ -166,7 +158,7 @@ export function ExportDialog({
       await work(controller.signal)
     } catch (problem) {
       if (!controller.signal.aborted)
-        send({ type: 'fail', problem: problem instanceof Error ? problem.message : 'Der Export ist fehlgeschlagen. Es wurde keine Datei gespeichert.' })
+        send({ type: 'fail', problem: failure(problem) })
     } finally {
       if (operation.current === controller) operation.current = null
     }
@@ -186,8 +178,8 @@ export function ExportDialog({
           send({
             type: 'progress',
             share: stage.stage === 'images' && stage.total ? stage.done / stage.total : null,
-            progress: stage.stage === 'images' ? `Bilder verkleinern: ${stage.done} / ${stage.total}`
-              : stage.stage === 'structure' ? 'Datei wird aufgeräumt …' : 'PDF wird vorbereitet …',
+            progress: stage.stage === 'images' ? t.exporting.dialog.images(stage.done, stage.total)
+              : stage.stage === 'structure' ? t.exporting.dialog.tidying : msg('export.preparing'),
           })
         },
       ) }
@@ -221,11 +213,11 @@ export function ExportDialog({
   const stats = prepared?.compression
   const saved = prepared && output ? prepared.original.length - output.length : 0
   const outcomeNote = saved > 0
-    ? `${Math.round((saved / prepared!.original.length) * 100)} % kleiner · ${prepared?.optimization ? 'ohne Qualitätsverlust' : COMPRESSION_PRESETS[preset].label}`
+    ? t.exporting.outcome.smaller(Math.round((saved / prepared!.original.length) * 100), prepared?.optimization ? t.exporting.outcome.lossless : t.exporting.presets[preset])
     : prepared?.optimization?.outcome === 'not-verified'
-      ? 'Die Optimierung ließ sich nicht sicher bestätigen. Die unveränderte Ausgabe wird verwendet.'
-      : 'Keine Ersparnis. Die unveränderte Ausgabe wird verwendet.'
-  const download = 'PDF herunterladen'
+      ? t.exporting.outcome.notVerified
+      : t.exporting.outcome.noSaving
+  const download = t.exporting.dialog.download
   const fallback = prepared ? saved > 0 : step.kind === 'settings' && step.fallback && sizeMode !== 'none'
   return (
     <dialog
@@ -241,12 +233,12 @@ export function ExportDialog({
         <div className="export-done" data-change={change}>
           <ExportSeal change={change} />
           <div role="status">
-            <h2 id="export-title">Fertig – gespeichert als <span className="export-done-name">{step.name}</span></h2>
+            <h2 id="export-title">{t.exporting.done.title}<span className="export-done-name">{step.name}</span></h2>
             <p className="export-core">{difference(change, originalName)}</p>
           </div>
-          <p className="export-detail export-done-file"><Icon name="file" size={16} /><span>Dort, wo dein Browser Downloads ablegt{protect ? ', mit Passwort geschützt' : ''}. Nichts wurde hochgeladen.</span></p>
+          <p className="export-detail export-done-file"><Icon name="file" size={16} /><span>{t.exporting.done.where(protect)}</span></p>
           <div className="password-actions">
-            <button ref={doneRef} type="button" className="export-primary" onClick={close}>Schließen</button>
+            <button ref={doneRef} type="button" className="export-primary" onClick={close}>{t.exporting.done.close}</button>
           </div>
         </div>
       ) : <form
@@ -257,17 +249,17 @@ export function ExportDialog({
         }}
       >
         <h2 id="export-title">
-          {prepared ? 'Export vorbereitet' : 'Änderungen ins PDF schreiben'}
+          {prepared ? t.exporting.dialog.titlePrepared : t.exporting.dialog.titleSettings}
         </h2>
-        <p className="export-core">Deine Änderungen werden fest in eine neue PDF geschrieben. Dein Original und der Entwurf bleiben unverändert.</p>
+        <p className="export-core">{t.exporting.dialog.core}</p>
         {!prepared && (
-          <p className="export-summary"><strong>Im Export:</strong> {summary ? summary.split(' · ').map((part, index) => <Fragment key={part}>{index > 0 && ' · '}<span>{part}</span></Fragment>) : 'keine Bearbeitungen auf der Folie'}</p>
+          <p className="export-summary"><strong>{t.exporting.dialog.inExport}</strong> {summary ? summary.split(' · ').map((part, index) => <Fragment key={part}>{index > 0 && ' · '}<span>{part}</span></Fragment>) : t.exporting.dialog.nothingOnFoil}</p>
         )}
         {!prepared && notExported && <p className="export-open"><Icon name="info" size={18} /><span>{notExported}</span></p>}
-        {confidential && <p className="export-confidential"><Icon name="warning" size={18} /><span><strong>Originaldatei und lokale Entwürfe enthalten weiter die geschwärzten Inhalte.</strong> Gib nur dieses geprüfte Export-PDF weiter.</span></p>}
+        {confidential && <p className="export-confidential"><Icon name="warning" size={18} /><span><strong>{t.exporting.dialog.confidential}</strong>{t.exporting.dialog.confidentialPassOn}</span></p>}
         {!prepared && (
           <div className="export-name">
-            <label htmlFor="export-name">Dateiname</label>
+            <label htmlFor="export-name">{t.exporting.name.label}</label>
             <input
               ref={nameRef}
               id="export-name"
@@ -280,14 +272,14 @@ export function ExportDialog({
               onChange={event => { setNameInput(event.target.value); setNameSettled(null) }}
               onBlur={() => settleName(nameInput)}
             />
-            <small id="export-name-note">{NAME_NOTE[change]}</small>
+            <small id="export-name-note">{t.exporting.name.note[change]}</small>
             <small id="export-name-fix" className="export-name-fix" aria-live="polite">{notice}</small>
           </div>
         )}
         {!prepared && (
-          <section className="export-check" aria-label="Prüfung vor dem Export">
-            {!report && <p role="status">Dokument wird geprüft …</p>}
-            {report?.assessments.filter(item => item.decision === 'reject').map(item => <Fragment key={item.kind}><p role="alert" className="export-error">{item.message}</p><MoreAbout help="exportieren">{item.more}</MoreAbout></Fragment>)}
+          <section className="export-check" aria-label={t.exporting.check.label}>
+            {!report && <p role="status">{t.exporting.check.running}</p>}
+            {report?.assessments.filter(item => item.decision === 'reject').map(item => <Fragment key={item.kind}><p role="alert" className="export-error">{say(item.message)}</p><MoreAbout help="exportieren">{item.more && say(item.more)}</MoreAbout></Fragment>)}
             {report?.assessments.filter(item => item.decision === 'confirm').map(item => (<Fragment key={item.kind}>
               <label className="export-confirm">
                 <input type="checkbox" disabled={busy} checked={confirmed.has(item.kind)} onChange={event => setConfirmed(current => {
@@ -296,58 +288,58 @@ export function ExportDialog({
                   else next.delete(item.kind)
                   return next
                 })} />
-                <span>{item.message}</span>
+                <span>{say(item.message)}</span>
               </label>
-              <MoreAbout help="exportieren">{item.more}</MoreAbout>
+              <MoreAbout help="exportieren">{item.more && say(item.more)}</MoreAbout>
             </Fragment>))}
             {!!report?.textIssues.length && <div className="export-text-issues">
-              <p><strong>Nicht darstellbare Zeichen</strong></p>
+              <p><strong>{t.exporting.check.unrenderable}</strong></p>
               <ul>
                 {report.textIssues.slice(0, VISIBLE_TEXT_ISSUES).map(issue => (
                   <li key={issue.overlayId}>
-                    <span>Seite {issue.pageIndex + 1}: {issue.characters.map(character => `„${character}“`).join(', ')} fehlt in {issue.font} · {issue.excerpt}</span>
-                    <button type="button" disabled={busy} onClick={() => onJump(issue)}>Zur Stelle</button>
+                    <span>{t.exporting.check.issue(issue.pageIndex + 1, issue.characters, issue.font, issue.excerpt)}</span>
+                    <button type="button" disabled={busy} onClick={() => onJump(issue)}>{t.exporting.check.jump}</button>
                   </li>
                 ))}
               </ul>
-              {report.textIssues.length > VISIBLE_TEXT_ISSUES && <p className="export-detail">und {report.textIssues.length - VISIBLE_TEXT_ISSUES} weitere Textfelder.</p>}
+              {report.textIssues.length > VISIBLE_TEXT_ISSUES && <p className="export-detail">{t.exporting.check.moreIssues(report.textIssues.length - VISIBLE_TEXT_ISSUES)}</p>}
               <label className="export-confirm">
                 <input type="checkbox" disabled={busy} checked={textConfirmed} onChange={event => setTextConfirmed(event.target.checked)} />
-                <span>Diese Zeichen im Export durch „?“ ersetzen. In Symbolfeldern werden sie weggelassen.</span>
+                <span>{t.exporting.check.replaceCharacters}</span>
               </label>
             </div>}
             {report && redactionLines?.cut && <div className="export-cut">
-              <p><strong>{redactionLines.cut}</strong> Reste davon können lesbar bleiben.</p>
+              <p><strong>{say(redactionLines.cut)}</strong>{t.exporting.check.cutRest}</p>
               {onRepairRedaction
-                ? <button type="button" className="export-repair" disabled={busy} onClick={onRepairRedaction}>Schwärzen rückgängig machen und Text ganz abdecken</button>
-                : <p>Rückgängig führt zurück vor das Schwärzen, dort „Wort ganz abdecken“.</p>}
+                ? <button type="button" className="export-repair" disabled={busy} onClick={onRepairRedaction}>{t.exporting.check.repair}</button>
+                : <p>{t.exporting.check.repairByUndo}</p>}
               <label className="export-confirm">
                 <input type="checkbox" disabled={busy} checked={cutConfirmed} onChange={event => setCutConfirmed(event.target.checked)} />
-                <span>Trotzdem so exportieren</span>
+                <span>{t.exporting.check.exportAnyway}</span>
               </label>
             </div>}
             {report && applied.residue && <div className="export-cut">
-              <p><strong>{applied.residue}</strong> Das kann eine spätere Änderung sein, etwa ein geänderter Text.</p>
+              <p><strong>{say(applied.residue)}</strong>{t.exporting.check.residueWhy}</p>
               <label className="export-confirm">
                 <input type="checkbox" disabled={busy} checked={residueConfirmed} onChange={event => setResidueConfirmed(event.target.checked)} />
-                <span>Trotzdem so exportieren</span>
+                <span>{t.exporting.check.exportAnyway}</span>
               </label>
             </div>}
-            {report && redactionLines && <p className="export-redaction-checked"><Icon name="info" size={18} /><span>{[applied.raster, applied.checked, redactionLines.checked].filter(Boolean).join(' ')}</span></p>}
-            {report?.xmpDropped && <><p className="password-warning">Weitere Angaben zur Datei, etwa Programm oder Stichwörter, fallen beim Export ganz weg, nicht nur die Felder, die du geändert hast.</p>
-              <MoreAbout help="exportieren">Diese Angaben stehen als XMP-Paket in der Datei. Bei dieser Datei lässt es sich nicht feldweise ändern, deshalb entfällt es komplett.</MoreAbout></>}
+            {report && redactionLines && <p className="export-redaction-checked"><Icon name="info" size={18} /><span>{[...(applied.raster ? [applied.raster] : []), ...applied.checked, ...redactionLines.checked].map(line => say(line)).join(' ')}</span></p>}
+            {report?.xmpDropped && <><p className="password-warning">{t.exporting.check.xmp}</p>
+              <MoreAbout help="exportieren">{t.exporting.check.xmpMore}</MoreAbout></>}
             {report && <details className="export-detail export-checked">
               <summary>
-                {clean && !redaction && <><Icon name="check" size={18} className="export-checked-ok" />Geprüft: keine Probleme gefunden</>}
-                <em>Was wurde geprüft?</em><Icon name="chevron-down" size={16} />
+                {clean && !redaction && <><Icon name="check" size={18} className="export-checked-ok" />{t.exporting.check.clean}</>}
+                <em>{t.exporting.check.what}</em><Icon name="chevron-down" size={16} />
               </summary>
               <ul>
-                {report.assessments.filter(item => item.decision === 'ok').map(item => <li key={item.kind}>{item.message}</li>)}
-                <li>Eingetragener Text: ob jedes Zeichen in der gewählten Schrift darstellbar ist.</li>
-                {redaction && <li>Schwärzung: ob ein Bereich beim Anwenden ein erkanntes Wort anschnitt, also Text nur teilweise bedeckte oder in einem Wort endete. Text in Bildern und Scans erkennt diese Prüfung nicht.</li>}
-                {report.redaction && <li>Schwärzung: Gegenprüfung der fertigen Seiten, ob unter den geschwärzten Bereichen noch Text, Bilder, Formen oder Anmerkungen liegen.</li>}
+                {report.assessments.filter(item => item.decision === 'ok').map(item => <li key={item.kind}>{say(item.message)}</li>)}
+                <li>{t.exporting.check.text}</li>
+                {redaction && <li>{t.exporting.check.cut}</li>}
+                {report.redaction && <li>{t.exporting.check.verify}</li>}
               </ul>
-              <p>Diese Prüfung ist keine Sicherheits- oder Konformitätsbestätigung.</p>
+              <p>{t.exporting.check.notCertified}</p>
             </details>}
           </section>
         )}
@@ -355,17 +347,13 @@ export function ExportDialog({
           <fieldset disabled={busy}>
             {/* At most three decisions at once (T26.13): the name and the download; size and password wait here. */}
             <button type="button" className="export-more-toggle" aria-expanded={moreOpen} aria-controls="export-more" onClick={() => setMoreOpen(value => !value)}>
-              <span><strong>Weitere Einstellungen</strong><small>{SIZE_SUMMARY[sizeMode]} · {protect ? 'mit Passwort' : 'ohne Passwort'}</small></span>
+              <span><strong>{t.exporting.more.toggle}</strong><small>{t.exporting.more.sizeSummary[sizeMode]} · {protect ? t.exporting.more.withPassword : t.exporting.more.withoutPassword}</small></span>
               <Icon name="chevron-down" size={16} />
             </button>
             <div id="export-more" className="export-more" hidden={!moreOpen}>
             <div role="radiogroup" aria-labelledby="export-size-label" className="export-size">
-              <p id="export-size-label">Dateigröße</p>
-              {([
-                ['none', 'Nicht optimieren', 'Die Datei wird so geschrieben, wie sie ist.'],
-                ['structure', 'Ohne Qualitätsverlust verkleinern', 'Räumt die Datei innen auf. Text, Bilder und Grafiken bleiben genau gleich. Wie viel das spart, hängt vom PDF ab, manchmal nichts.'],
-                ['images', 'Bilder verkleinern', 'Kleinere Datei, Bilder können unschärfer werden. Betrifft vor allem eingescannte und geschwärzte Seiten, die als Bild gespeichert sind.'],
-              ] as const).map(([value, title, detail]) => (
+              <p id="export-size-label">{t.exporting.more.size}</p>
+              {(['none', 'structure', 'images'] as const).map(value => ({ value, ...t.exporting.more.sizes[value] })).map(({ value, title, detail }) => (
                 <label key={value} className="export-toggle export-option">
                   <input
                     type="radio"
@@ -385,7 +373,7 @@ export function ExportDialog({
             </div>
             {sizeMode === 'images' && (
               <div className="export-quality">
-                <label htmlFor="export-quality">Bildqualität</label>
+                <label htmlFor="export-quality">{t.exporting.more.quality}</label>
                 <select
                   id="export-quality"
                   value={preset}
@@ -393,21 +381,16 @@ export function ExportDialog({
                     setPreset(event.target.value as CompressionPreset)
                   }
                 >
-                  {Object.entries(COMPRESSION_PRESETS).map(([key, value]) => (
+                  {(Object.keys(COMPRESSION_PRESETS) as CompressionPreset[]).map(key => (
                     <option key={key} value={key}>
-                      {value.label}
+                      {t.exporting.presets[key]}
                     </option>
                   ))}
                 </select>
                 <small>
-                  {`Bilder werden an der längsten Seite auf höchstens ${COMPRESSION_PRESETS[preset].maxEdge} Pixel verkleinert. Kleinere Bilder bleiben, wie sie sind.`}
+                  {t.exporting.more.maxEdge(COMPRESSION_PRESETS[preset].maxEdge)}
                 </small>
-                <p className="password-warning">
-                  Bilder können unschärfer werden. Prüfe kleine Schrift und
-                  Details. Text, Linien und Formularfelder bleiben scharf, sie
-                  werden nicht in Bilder umgewandelt. Transparente oder nicht
-                  unterstützte Bildarten bleiben unverändert.
-                </p>
+                <p className="password-warning">{t.exporting.more.qualityWarning}</p>
               </div>
             )}
             <div className="export-protection">
@@ -424,21 +407,16 @@ export function ExportDialog({
                 />
                 <Icon name="lock" className="export-lock-icon" />
                 <span>
-                  <strong>Mit Passwort schützen</strong>
-                  <small>Starke Verschlüsselung (AES-256), mit jeder Dateigröße kombinierbar.</small>
+                  <strong>{t.exporting.more.protect}</strong>
+                  <small>{t.exporting.more.protectNote}</small>
                 </span>
                 <i className="switch-track" aria-hidden="true" />
               </label>
               {protect && (
                 <>
-                  <p className="password-warning">
-                    Zum Öffnen wird dieses Passwort benötigt. Bitte sicher
-                    aufbewahren – wir speichern es nicht. Die lokale
-                    Arbeitskopie und automatische Entwürfe bleiben
-                    unverschlüsselt.
-                  </p>
+                  <p className="password-warning">{t.exporting.more.passwordWarning}</p>
                   <label>
-                    Export-Passwort
+                    {t.exporting.more.password}
                     <input
                       autoComplete="new-password"
                       type="password"
@@ -447,7 +425,7 @@ export function ExportDialog({
                     />
                   </label>
                   <label>
-                    Passwort wiederholen
+                    {t.exporting.more.repeat}
                     <input
                       autoComplete="new-password"
                       type="password"
@@ -461,36 +439,26 @@ export function ExportDialog({
             </div>
           </fieldset>
         ) : (
-          <section aria-label="Exportgröße">
+          <section aria-label={t.exporting.outcome.label}>
             <p className="export-detail">
               {prepared.name} ·{' '}
-              {protect ? 'Mit Passwortschutz' : 'Ohne Passwortschutz'}
+              {protect ? t.exporting.outcome.withProtection : t.exporting.outcome.withoutProtection}
             </p>
             <dl className="export-sizes">
               <div>
-                <dt>Ohne Optimierung</dt>
+                <dt>{t.exporting.outcome.plain}</dt>
                 <dd>{formatSize(prepared.original.length)}</dd>
               </div>
               <div>
-                <dt>Gewählte Ausgabe</dt>
+                <dt>{t.exporting.outcome.chosen}</dt>
                 <dd>{formatSize(output?.length ?? prepared.original.length)}</dd>
               </div>
             </dl>
             <p className="password-warning">{outcomeNote}</p>
             {stats && (
-              <p className="export-detail">
-                {stats.optimizedImages} Bilder verkleinert ·{' '}
-                {stats.unchangedImages} unverändert
-                {stats.failedImages
-                  ? ` · ${stats.failedImages} konnten nicht verkleinert werden und bleiben unverändert`
-                  : ''}
-                .
-              </p>
+              <p className="export-detail">{t.exporting.outcome.images(stats.optimizedImages, stats.unchangedImages, stats.failedImages)}</p>
             )}
-            <p className="export-detail">
-              Tatsächliche Dateigrößen vor einem optionalen Passwortschutz.
-              Bitte Lesbarkeit und Schwärzungen im gespeicherten PDF prüfen.
-            </p>
+            <p className="export-detail">{t.exporting.outcome.note}</p>
           </section>
         )}
         {problem && (<>
@@ -502,17 +470,17 @@ export function ExportDialog({
         {busy && (
           <div className="export-progress">
             <p role="status" aria-live="polite">{progress}</p>
-            <progress aria-label="Exportfortschritt" {...(progressShare === null ? {} : { value: progressShare, max: 1 })} />
-            <p className="export-detail">Die Bearbeitung wartet, bis der Export fertig ist. „Abbrechen“ beendet ihn sofort.</p>
+            <progress aria-label={t.exporting.dialog.progressLabel} {...(progressShare === null ? {} : { value: progressShare, max: 1 })} />
+            <p className="export-detail">{t.exporting.dialog.progressNote}</p>
           </div>
         )}
         <div className="password-actions">
           <button type="button" onClick={close}>
-            Abbrechen
+            {t.exporting.dialog.cancel}
           </button>
           {prepared && (
             <button type="button" disabled={busy} onClick={() => send({ type: 'back' })}>
-              Einstellungen
+              {t.exporting.dialog.settings}
             </button>
           )}
           <button
@@ -521,7 +489,7 @@ export function ExportDialog({
             disabled={busy || (!prepared && checkPending)}
             className="export-primary"
           >
-            {prepared || sizeMode === 'none' ? <><Icon name="download" size={18} />{download}</> : 'Export vorbereiten'}
+            {prepared || sizeMode === 'none' ? <><Icon name="download" size={18} />{download}</> : t.exporting.dialog.prepare}
           </button>
         </div>
         {fallback && (
@@ -531,7 +499,7 @@ export function ExportDialog({
             disabled={busy || (!prepared && checkPending)}
             onClick={() => (prepared ? save(true) : prepare(true))}
           >
-            Stattdessen ohne Optimierung exportieren
+            {t.exporting.dialog.plainInstead}
           </button>
         )}
       </form>}

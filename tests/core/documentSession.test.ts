@@ -9,6 +9,7 @@ import type { PdfHandle } from '../../src/core/pdf/loadPdf'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
 import type { Textbox } from '../../src/core/model'
 import type { DraftRecord } from '../../src/core/persistence/drafts'
+import { msg } from '../../src/i18n'
 
 const handle = () => ({ destroy: vi.fn(async () => undefined) }) as unknown as PdfHandle & { destroy: ReturnType<typeof vi.fn> }
 const pdfBytes = async (pages = 2) => {
@@ -247,7 +248,7 @@ test('after disposal nothing publishes, and the document is released', async () 
 
 test('a file that is no PDF says so, without guessing at other causes', async () => {
   await expect(session.openFile(new File([new TextEncoder().encode('Hallo')], 'brief.pdf'), ports()))
-    .rejects.toMatchObject({ reason: 'Die Datei ist kein PDF.' })
+    .rejects.toMatchObject({ reason: msg('pages.notPdf') })
   await expect(session.openFile(new File([new TextEncoder().encode('%PDF-1.7 kaputt')], 'kaputt.pdf'), ports()))
-    .rejects.toMatchObject({ reason: 'Die PDF-Datei ist beschädigt und lässt sich nicht lesen.' })
+    .rejects.toMatchObject({ reason: msg('pages.pdfDamaged') })
 })

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { Icon } from './Icon'
 import { menuKeys } from './menuKeys'
 import { usePopoverPlace } from './usePopoverPlace'
+import { t } from '../i18n'
 
 /** One choice of a swatch picker. */
 export interface Choice<T> { value: T; label: string }
@@ -50,8 +51,8 @@ export function StylePicker<T extends string | number | null>({
         className="shape-trigger"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`${name} (${current?.label ?? 'eigene'})`}
-        data-tip={`${name}: ${current?.label ?? 'eigene'}`}
+        aria-label={`${name} (${current?.label ?? t.objects.custom})`}
+        data-tip={`${name}: ${current?.label ?? t.objects.custom}`}
         onClick={onToggle}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' && !open) {

@@ -2,6 +2,7 @@ import type { Command } from './commands'
 import { cloneOverlay, createId, isComment, type EditorState, type Overlay, type StrokePoint } from './model'
 import { commentInRedaction } from './comments'
 import { knownCut, pageSize, type DocumentPage, type PageSource } from './pages'
+import { MessageError, msg, type Msg } from '../i18n'
 export interface Redaction { id: string; pageId: string; x: number; y: number; width: number; height: number; fill: 'black' | 'white' }
 export function createRedaction(pageId: string, start: StrokePoint, end: StrokePoint, size: { width: number; height: number }, fill: Redaction['fill']): Redaction | null {
   const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value))
@@ -11,7 +12,7 @@ export function createRedaction(pageId: string, start: StrokePoint, end: StrokeP
   return { id: createId(), pageId, x, y, width, height, fill }
 }
 /** Replaces the pending areas as one step; the UI goes through PendingRedactions, which names each intent. */
-export function replaceRedactions(state: EditorState, next: readonly Redaction[], label = 'Edit pending redactions'): Command {
+export function replaceRedactions(state: EditorState, next: readonly Redaction[], label: Msg = msg('export.undo.edit')): Command {
   const before = structuredClone(state.redactions), after = structuredClone(next) as Redaction[]
   return { label, apply: s => { s.redactions = structuredClone(after) }, revert: s => { s.redactions = structuredClone(before) } }
 }
@@ -26,16 +27,16 @@ export function resizeRedaction(mark: Redaction, corner: 'nw' | 'ne' | 'sw' | 's
   return { ...mark, x: east ? anchorX : anchorX - width, y: north ? anchorY : anchorY - height, width, height }
 }
 export function validateRedactions(marks: Redaction[], pages: DocumentPage[]) {
-  if (!marks.length) throw new Error('Bitte zuerst einen Bereich markieren.')
+  if (!marks.length) throw new MessageError(msg('export.noArea'))
   for (const mark of marks) {
     const page = pages.find(p => p.id === mark.pageId)
-    if (!page || page.hasXfa) throw new Error('Die markierte Seite fehlt oder enthält ein nicht unterstütztes XFA-Formular.')
+    if (!page || page.hasXfa) throw new MessageError(msg('export.pageMissing'))
     const size = pageSize(page)
-    if (![mark.x, mark.y, mark.width, mark.height].every(Number.isFinite) || mark.x < 0 || mark.y < 0 || mark.width < 2 || mark.height < 2 || mark.x + mark.width > size.width + 1e-6 || mark.y + mark.height > size.height + 1e-6 || !['black', 'white'].includes(mark.fill)) throw new Error('Ungültiger Schwärzungsbereich.')
+    if (![mark.x, mark.y, mark.width, mark.height].every(Number.isFinite) || mark.x < 0 || mark.y < 0 || mark.width < 2 || mark.height < 2 || mark.x + mark.width > size.width + 1e-6 || mark.y + mark.height > size.height + 1e-6 || !['black', 'white'].includes(mark.fill)) throw new MessageError(msg('export.invalidArea'))
   }
 }
 /** The label of the step that applies the pending areas: Rückgängig right after it brings them back. */
-export const APPLY_REDACTION = 'Apply true redaction'
+export const APPLY_REDACTION = msg('export.undo.apply')
 
 /** What a prepared redaction hands over to the editor (PreparedRedaction). */
 export interface RedactionResult { source: PageSource; replacements: DocumentPage[]; newText: Overlay[]; burned?: readonly string[] }

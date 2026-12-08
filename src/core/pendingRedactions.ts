@@ -14,6 +14,7 @@ import { APPLY_REDACTION, applyRedactionResult, moveRedaction, replaceRedactions
 import type { LoadPageText, PageText } from './textCache'
 import { coverLines, markCoverage, snapMark, type Cover, type Cut } from './textCover'
 import { redactionMarks, type RedactionTarget } from './textRedaction'
+import { MessageError, msg, type Msg, type Text } from '../i18n'
 
 /** What lies under a pending area, as far as known. `cut` is set exactly when `cover` is partial; `snapped`: the area grown over the lines and words it cuts. */
 export type AreaText =
@@ -67,15 +68,15 @@ export interface PendingSnapshot {
   /** The dry run as the bar shows it (idle outside the confirmation). */
   readonly run: RedactionRun
   /** The dry run's sentences, once it is ready. */
-  readonly plan: readonly string[]
-  readonly impact: readonly string[]
+  readonly plan: readonly Msg[]
+  readonly impact: readonly Msg[]
   /** Said in place of the bar's hint after a repair. */
-  readonly notice: string | undefined
+  readonly notice: Msg | undefined
 }
 
 export type ApplyOutcome =
   | { kind: 'applied'; newText: readonly { id: string }[] }
-  | { kind: 'failed'; message: string }
+  | { kind: 'failed'; message: Text }
   /** Nothing to apply right now (no ready dry run for this state, or already applying). */
   | { kind: 'skipped' }
 
@@ -88,22 +89,21 @@ export interface PendingPorts {
   applyWithView(command: Command, still: () => boolean): Promise<void>
 }
 
-export const repairSentence = (grown: number) => grown === 0 ? 'Schwärzen rückgängig gemacht. Prüfe die Bereiche und wende sie erneut an.'
-  : `Schwärzen rückgängig gemacht, ${grown === 1 ? 'der Bereich deckt' : `${grown} Bereiche decken`} jetzt ganze Wörter ab. Wende die Schwärzung erneut an.`
+export const repairSentence = (grown: number) => msg('export.repaired', grown)
 
 /** Names of the steps on the stack, one per intent. */
 export const PENDING_LABELS = {
-  mark: 'Schwärzung vorgemerkt',
-  remove: 'Schwärzung entfernt',
-  recolor: 'Schwärzung umgefärbt',
-  clear: 'Vormerkungen verworfen',
-  cover: 'Schwärzung abgedeckt',
-  move: 'Schwärzung verschoben',
-  resize: 'Schwärzung in der Größe geändert',
-} as const
+  mark: msg('export.undo.mark'),
+  remove: msg('export.undo.remove'),
+  recolor: msg('export.undo.recolor'),
+  clear: msg('export.undo.clear'),
+  cover: msg('export.undo.cover'),
+  move: msg('export.undo.move'),
+  resize: msg('export.undo.resize'),
+}
 
 const NO_MARKS: readonly Redaction[] = []
-const STALE = 'Der Stand hat sich geändert. Schwärzung bitte erneut prüfen und anwenden.'
+const STALE = msg('export.stale')
 
 export class PendingRedactions {
   private readonly store: EditorStore
@@ -222,10 +222,10 @@ export class PendingRedactions {
   async cover(): Promise<number> {
     const marks = this.marks, measuring = this.current()
     if (!marks.length) return 0
-    if (!measuring) throw new Error('Der Text der Seite ist noch nicht da.')
+    if (!measuring) throw new MessageError(msg('export.textNotReady'))
     const { texts } = await measuring.done
     if (this.marks !== marks) return 0
-    if (marks.some(mark => !texts.has(mark.pageId))) throw new Error('Der Text der Seite ließ sich nicht lesen.')
+    if (marks.some(mark => !texts.has(mark.pageId))) throw new MessageError(msg('export.textUnreadable'))
     const next = coverLines(marks, texts), grown = marks.filter(mark => !next.includes(mark)).length
     if (grown) this.write(PENDING_LABELS.cover, next)
     return grown
@@ -266,13 +266,13 @@ export class PendingRedactions {
         if (text?.kind === 'measured') cutByPage.set(mark.pageId, (cutByPage.get(mark.pageId) ?? 0) + (text.cover === 'partial' ? 1 : 0))
       }
       for (const mark of marks) if (measured.get(mark.id)?.kind !== 'measured') cutByPage.delete(mark.pageId)
-      if (!task.sameState()) throw new Error(STALE)
+      if (!task.sameState()) throw new MessageError(STALE)
       await this.ports.applyWithView(applyRedactionResult(this.store.state, result, cutByPage), task.sameState)
       this.setPhase({ kind: 'ready' })
       return { kind: 'applied', newText: result.newText }
     } catch (problem) {
       this.setPhase({ kind: 'ready' })
-      return { kind: 'failed', message: problem instanceof Error ? problem.message : '' }
+      return { kind: 'failed', message: failure(problem, '') }
     } finally {
       task.finish()
     }
@@ -294,7 +294,7 @@ export class PendingRedactions {
 
   // ——— Inside ———
 
-  private write(label: string, next: readonly Redaction[]): void {
+  private write(label: Msg, next: readonly Redaction[]): void {
     this.store.dispatch(replaceRedactions(this.store.state, next, label))
   }
 
@@ -349,7 +349,7 @@ export class PendingRedactions {
     this.send({ type: 'start', runId, version })
     work.then(
       result => this.send({ type: 'ready', runId, result }),
-      problem => { if (!controller.signal.aborted) this.send({ type: 'fail', runId, message: problem instanceof Error && problem.message ? problem.message : FAILED }) },
+      problem => { if (!controller.signal.aborted) this.send({ type: 'fail', runId, message: failure(problem, FAILED) }) },
     )
   }
 
@@ -376,4 +376,10 @@ export class PendingRedactions {
   }
 }
 
-const FAILED = 'Die Schwärzung konnte nicht vorbereitet werden. Es wurde nichts angewendet.'
+const FAILED = msg('export.prepareFailed')
+
+/** A caught failure as the bar says it: a core text by key, an engine or library sentence as it came, else `fallback`. */
+function failure(problem: unknown, fallback: Text): Text {
+  if (problem instanceof MessageError) return problem.msg
+  return problem instanceof Error && problem.message ? problem.message : fallback
+}

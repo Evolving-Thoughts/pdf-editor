@@ -28,12 +28,13 @@ import { normalizeA4 } from '../core/pdf/normalizeA4'
 import { PageView } from './PageView'
 import { PageThumbnail } from './PageThumbnail'
 import { KEY_ORDER, useKeys } from './keyRouter'
+import { errorText, t } from '../i18n'
+import { say } from '../i18n'
 
 const MM = 72 / 25.4
 const zero = (): CropMargins => ({ left: 0, top: 0, right: 0, bottom: 0 })
-const labels = { left: 'Links', top: 'Oben', right: 'Rechts', bottom: 'Unten' }
+const SIDES = ['left', 'top', 'right', 'bottom'] as const
 const noSelect = () => {}
-const pageCount = (count: number) => `${count} ${count === 1 ? 'Seite' : 'Seiten'}`
 function RotateIcon({ clockwise }: { clockwise: boolean }) {
   return (
     <svg
@@ -84,7 +85,8 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
   const [a4Open, setA4Open] = useState(false)
   const [a4Preview, setA4Preview] = useState<{ pdf: PdfHandle; prepared: Awaited<ReturnType<typeof normalizeA4>>; store: EditorStore; version: number } | null>(null)
   const activeCrop = crop?.id === page?.id ? crop : null
-  const [message, setMessage] = useState('Wähle eine Seite oder füge neue Seiten ein.')
+  // null: the opening hint, said in the current language.
+  const [message, setMessage] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [inserting, setInserting] = useState(false)
   const [source, setSource] = useState('file')
@@ -134,7 +136,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
         setDeletePending(null)
         request.current++
         setA4Open(false); setA4Preview(null); setWorking(false)
-        setMessage(deletePending ? 'Löschen abgebrochen. Seiten unverändert.' : a4Open ? 'A4-Umstellung abgebrochen. Seiten unverändert.' : 'Zuschnitt abgebrochen. Seite unverändert.')
+        setMessage(deletePending ? t.pages.manager.deleteCancelled : a4Open ? t.pages.manager.a4Cancelled : t.pages.manager.cropCancelledKept)
       }
   }, { on: !!activeCrop || a4Open || !!deletePending })
   function run(work: () => void, message: string) {
@@ -143,7 +145,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
       setProblem(null)
       setMessage(message)
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : 'Die Seitenoperation ist fehlgeschlagen.')
+      setProblem(errorText(e, t.pages.manager.failed))
     }
   }
   function choosePage(id: string, gesture: PageSelectionGesture = {}) {
@@ -156,7 +158,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
       setCheckedIds(next.ids)
       anchor.current = next.anchor
     }
-    setMessage(activeCrop ? 'Offenen Zuschnitt verworfen.' : a4Open ? 'A4-Vorschau: Erst Anwenden verändert die Seiten.' : gesture.range || gesture.toggle || gesture.checked !== undefined ? 'Gemeinsame Seitenauswahl aktualisiert.' : 'Seite für Vorschau und Aktionen ausgewählt.')
+    setMessage(activeCrop ? t.pages.manager.cropDiscarded : a4Open ? t.pages.manager.a4Preview : gesture.range || gesture.toggle || gesture.checked !== undefined ? t.pages.manager.selectionUpdated : t.pages.manager.pageChosen)
   }
   const pageProps = {
     nativeWidgets,
@@ -180,23 +182,23 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
     try {
       const prepared = await normalizeA4(snapshot())
       if (request.current !== token) return
-      const previewPdf = await loadPdf('A4-Vorschau', new Uint8Array(prepared.source.bytes))
+      const previewPdf = await loadPdf(t.pages.manager.a4PreviewName, new Uint8Array(prepared.source.bytes))
       if (request.current !== token) { await previewPdf.destroy(); return }
-      if (store.getVersion() !== version) { await previewPdf.destroy(); throw new Error('Der Arbeitsstand hat sich geändert. Bitte erneut öffnen.') }
+      if (store.getVersion() !== version) { await previewPdf.destroy(); throw new Error(t.pages.manager.changedReopen) }
       const previewStore = new EditorStore()
       previewStore.restore({ overlays: prepared.overlays, pages: prepared.pages, pageSources: [prepared.source] })
       setA4Preview({ pdf: previewPdf, prepared, store: previewStore, version })
-      setMessage('A4-Vorschau: Erst Anwenden verändert die Seiten.')
+      setMessage(t.pages.manager.a4Preview)
     } catch (error) {
       if (request.current === token) {
-        setProblem(error instanceof Error ? error.message : 'Die A4-Vorschau konnte nicht erstellt werden.')
+        setProblem(errorText(error, t.pages.manager.a4Failed))
         setA4Open(false)
       }
     } finally { if (request.current === token) setWorking(false) }
   }
   function cancelA4() {
     request.current++; setA4Open(false); setA4Preview(null); setWorking(false); setProblem(null)
-    setMessage('A4-Umstellung abgebrochen. Seiten unverändert.')
+    setMessage(t.pages.manager.a4Cancelled)
   }
   async function insert() {
     if (working) return
@@ -206,27 +208,27 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
     setWorking(true)
     setProblem(null)
     try {
-      if (source === 'file' && !file) throw new Error('Bitte eine PDF-, PNG- oder JPG-Datei auswählen.')
+      if (source === 'file' && !file) throw new Error(t.pages.manager.chooseFile)
       // Match the preceding displayed page; before the first page use that page.
       // Empty documents start at A4. Native attached PDFs retain their own size.
       const sheetSize = insertionPageSize(before ?? [], gap)
       const imported =
         source === 'text'
-          ? await preparePages(await textPageBytes(text, sheetSize), 'Textseite')
+          ? await preparePages(await textPageBytes(text, sheetSize), t.pages.manager.textPageName)
           : await importPageFile(file!, sheetSize)
       if (request.current !== token) return
       if (store.state.pages !== before)
-        throw new Error('Die Seiten haben sich inzwischen geändert. Bitte erneut einfügen.')
+        throw new Error(t.pages.manager.pagesChanged)
       store.dispatch(insertPages(store.state, gap, imported.pages, imported.source, imported.overlays, original.byteLength))
       setSelected(imported.pages[0].id)
       setCheckedIds([imported.pages[0].id]); anchor.current = imported.pages[0].id
       setInserting(false)
       setFile(null)
       setText('')
-      setMessage(`${imported.pages.length} Seite(n) eingefügt.`)
+      setMessage(t.pages.manager.inserted(imported.pages.length))
     } catch (e) {
       if (request.current === token)
-        setProblem(e instanceof Error ? e.message : 'Die Datei konnte nicht eingefügt werden.')
+        setProblem(errorText(e, t.pages.manager.insertFailed))
     } finally {
       if (request.current === token) setWorking(false)
     }
@@ -243,14 +245,14 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
       if (token !== request.current) return
       const review = reviewExtraction(report)
       if (review.rejected) {
-        setProblem(review.rejected)
+        setProblem(say(review.rejected))
         setWorking(false)
         return
       }
-      messages = review.confirm
+      messages = review.confirm.map(item => say(item))
     } catch {
       if (token !== request.current) return
-      messages = reviewExtraction(null).confirm
+      messages = reviewExtraction(null).confirm.map(item => say(item))
     }
     if (messages.length) {
       setExtractCheck({ ids, version, messages })
@@ -263,14 +265,14 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
     setWorking(true)
     setProblem(null)
     try {
-      if (store.getVersion() !== version) throw new Error('Der Arbeitsstand hat sich geändert. Bitte erneut auswählen.')
+      if (store.getVersion() !== version) throw new Error(t.pages.manager.changedChoose)
       const bytes = await extractInWorker(snapshot(), ids)
       if (token !== request.current) return
-      downloadPdf(bytes, ids.length === 1 ? `Seite-${pages.findIndex(p => p.id === ids[0]) + 1}.pdf` : `Auswahl-${ids.length}-Seiten.pdf`)
-      setMessage(ids.length === 1 ? 'Die ausgewählte Seite wurde als eigenes PDF gespeichert.' : `${ids.length} ausgewählte Seiten wurden als eigenes PDF gespeichert.`)
+      downloadPdf(bytes, ids.length === 1 ? t.pages.manager.extractName(pages.findIndex(p => p.id === ids[0]) + 1) : t.pages.manager.extractNameMany(ids.length))
+      setMessage(t.pages.manager.extracted(ids.length))
     } catch (e) {
       if (token === request.current)
-        setProblem(e instanceof Error ? e.message : 'Die Seite konnte nicht extrahiert werden.')
+        setProblem(errorText(e, t.pages.manager.extractFailed))
     } finally {
       if (token === request.current) setWorking(false)
     }
@@ -298,72 +300,72 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
     el.addEventListener('lostpointercapture', end)
   }
   return (
-    <section className={`page-manager${activeCrop ? ' cropping' : ''}`} aria-label="Seiten verwalten">
+    <section className={`page-manager${activeCrop ? ' cropping' : ''}`} aria-label={t.pages.manager.title}>
       <aside className="page-manager-panel">
         <div className="page-manager-controls">
-        <h2>Seiten verwalten</h2>
+        <h2>{t.pages.manager.title}</h2>
         {!activeCrop && !a4Open && <div className="page-selection-tools">
-          <p className="page-selection-count" role="status">{selection.length} von {pages.length} Seiten ausgewählt · Aktionen gelten für die Auswahl</p>
-          <button disabled={locked || !pages.length} onClick={() => setCheckedIds(pages.map(page => page.id))}>Alle auswählen</button>
-          <button disabled={locked || !selection.length} onClick={() => setCheckedIds([])}>Auswahl aufheben</button>
+          <p className="page-selection-count" role="status">{t.pages.manager.selectionCount(selection.length, pages.length)}</p>
+          <button disabled={locked || !pages.length} onClick={() => setCheckedIds(pages.map(page => page.id))}>{t.pages.manager.selectAll}</button>
+          <button disabled={locked || !selection.length} onClick={() => setCheckedIds([])}>{t.pages.manager.selectNone}</button>
         </div>}
         {pages.some((p) => p.hasForms) && (
           <details className="page-form-info">
-            <summary>PDF-Formularfelder bleiben im Export bearbeitbar</summary>
-            <p>Vorhandene Felder können in der Dokumentbearbeitung direkt ausgefüllt werden. Die Originaldatei bleibt unverändert.</p>
+            <summary>{t.pages.manager.formsSummary}</summary>
+            <p>{t.pages.manager.formsDetail}</p>
           </details>
         )}
         {extractCheck ? (
-          <div className="page-delete-confirm" role="group" aria-label="Extrahieren bestätigen">
+          <div className="page-delete-confirm" role="group" aria-label={t.pages.manager.confirmExtract}>
             {extractCheck.messages.map(message => <p key={message}>{message}</p>)}
             <div className="page-manager-actions">
-              <button onClick={() => { setExtractCheck(null); setMessage('Extrahieren abgebrochen.') }}>Abbrechen</button>
-              <button onClick={() => void saveExtract(extractCheck.ids, extractCheck.version)}>Trotzdem speichern</button>
+              <button onClick={() => { setExtractCheck(null); setMessage(t.pages.manager.extractCancelled) }}>{t.common.cancel}</button>
+              <button onClick={() => void saveExtract(extractCheck.ids, extractCheck.version)}>{t.pages.manager.saveAnyway}</button>
             </div>
           </div>
         ) : deletePending ? (
           <div className="page-delete-confirm">
-            <p>{deletePending.ids.length} ausgewählte {deletePending.ids.length === 1 ? 'Seite' : 'Seiten'} mit allen Inhalten löschen?</p>
+            <p>{t.pages.manager.deleteQuestion(deletePending.ids.length)}</p>
             <div className="page-manager-actions">
-              <button onClick={() => { setDeletePending(null); setMessage('Löschen abgebrochen. Seiten unverändert.') }}>Abbrechen</button>
+              <button onClick={() => { setDeletePending(null); setMessage(t.pages.manager.deleteCancelled) }}>{t.common.cancel}</button>
               <button onClick={() => run(() => {
-                if (store.getVersion() !== deletePending.version) throw new Error('Der Arbeitsstand hat sich geändert. Bitte erneut auswählen.')
+                if (store.getVersion() !== deletePending.version) throw new Error(t.pages.manager.changedChoose)
                 store.dispatch(deletePages(store.state, deletePending.ids))
                 setDeletePending(null)
-              }, `${pageCount(deletePending.ids.length)} gelöscht. Rückgängig ist möglich.`)}>{pageCount(deletePending.ids.length)} löschen</button>
+              }, t.pages.manager.deleted(deletePending.ids.length))}>{t.pages.manager.deleteCount(deletePending.ids.length)}</button>
             </div>
           </div>
         ) : a4Open ? (
           <div className="page-crop-controls">
-            <h3>Alle Seiten auf A4</h3>
-            <p>Hoch-/Querformat wird beibehalten.</p>
-            <p>Hochformat: 210 × 297 mm<br />Querformat: 297 × 210 mm</p>
-            <p>Inhalte werden proportional eingepasst und zentriert — ohne Abschneiden oder Verzerren. Formularfelder und deine Ergänzungen bleiben erhalten.</p>
+            <h3>{t.pages.manager.a4Title}</h3>
+            <p>{t.pages.manager.a4Keeps}</p>
+            <p>{t.pages.manager.a4Portrait}<br />{t.pages.manager.a4Landscape}</p>
+            <p>{t.pages.manager.a4Fit}</p>
             <div className="page-manager-actions">
-              <button onClick={cancelA4}>Abbrechen</button>
+              <button onClick={cancelA4}>{t.common.cancel}</button>
               <button disabled={working || !a4Preview} onClick={() => run(() => {
-                if (!a4Preview || store.getVersion() !== a4Preview.version) throw new Error('Der Arbeitsstand hat sich geändert. Bitte erneut öffnen.')
+                if (!a4Preview || store.getVersion() !== a4Preview.version) throw new Error(t.pages.manager.changedReopen)
                 store.dispatch(replacePageDocument(store.state, a4Preview.prepared.pages, a4Preview.prepared.source, a4Preview.prepared.overlays))
                 setA4Open(false); setA4Preview(null)
-              }, 'Alle Seiten auf A4 gesetzt. Rückgängig ist möglich.')}>{pages.length} Seiten auf A4 setzen</button>
+              }, t.pages.manager.a4Done)}>{t.pages.manager.a4Apply(pages.length)}</button>
             </div>
-            <small>Erst Anwenden ändert die Seiten. Rückgängig stellt das bisherige Format wieder her.</small>
+            <small>{t.pages.manager.a4Note}</small>
           </div>
         ) : activeCrop ? (
           <div className="page-crop-controls">
-            <h3>Seite zuschneiden</h3>
-            <p>Ecken ziehen oder Ränder in mm eingeben. Mindestens 20 × 20 mm bleiben sichtbar.</p>
+            <h3>{t.pages.manager.cropTitle}</h3>
+            <p>{t.pages.manager.cropHint}</p>
             <div className="page-crop-fields">
-              {Object.entries(labels).map(([key, label]) => (
+              {SIDES.map(key => (
                 <label key={key}>
-                  {label} · mm
+                  {t.pages.manager.cropField(t.pages.manager.margins[key])}
                   <input
                     type="number"
                     min="0"
                     step="0.1"
                     value={
-                      Number.isFinite(activeCrop.margins[key as keyof CropMargins])
-                        ? +(activeCrop.margins[key as keyof CropMargins] / MM).toFixed(1)
+                      Number.isFinite(activeCrop.margins[key])
+                        ? +(activeCrop.margins[key] / MM).toFixed(1)
                         : ''
                     }
                     onChange={(e) =>
@@ -384,26 +386,23 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                 onClick={() => {
                   setCrop(null)
                   setProblem(null)
-                  setMessage('Zuschnitt abgebrochen.')
+                  setMessage(t.pages.manager.cropCancelled)
                 }}
               >
-                Abbrechen
+                {t.common.cancel}
               </button>
               <button
                 onClick={() =>
                   run(() => {
                     store.dispatch(cropPage(store.state, page!.id, activeCrop.margins))
                     setCrop(null)
-                  }, 'Zuschnitt angewendet. Rückgängig ist möglich.')
+                  }, t.pages.manager.cropDone)
                 }
               >
-                Zuschnitt anwenden
+                {t.pages.manager.cropApply}
               </button>
             </div>
-            <small>
-              Nur sichtbarer Ausschnitt — keine sichere Schwärzung. Abbrechen oder Esc verwirft den offenen
-              Zuschnitt.
-            </small>
+            <small>{t.pages.manager.cropNote}</small>
           </div>
         ) : (
           <div className="page-manager-actions page-manager-action-grid">
@@ -416,41 +415,41 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                 setInserting(true)
               }}
             >
-              <Icon name="plus" size={18} className="tool-icon" />Seiten einfügen
+              <Icon name="plus" size={18} className="tool-icon" />{t.pages.manager.insert}
             </button>
             <button
               disabled={!selection.length || locked}
-              aria-label={`${pageCount(selection.length)} gegen den Uhrzeigersinn drehen`}
-              data-tip="90° gegen den Uhrzeigersinn"
+              aria-label={t.pages.manager.rotateLeft(selection.length)}
+              data-tip={t.pages.manager.rotateLeftTip}
               onClick={() =>
-                run(() => store.dispatch(rotatePages(store.state, selection, false)), `${pageCount(selection.length)} um 90° gedreht.`)
+                run(() => store.dispatch(rotatePages(store.state, selection, false)), t.pages.manager.rotated(selection.length))
               }
             >
-              <RotateIcon clockwise={false} /> Drehen
+              <RotateIcon clockwise={false} /> {t.pages.manager.rotate}
             </button>
             <button
               disabled={!selection.length || locked}
-              aria-label={`${pageCount(selection.length)} im Uhrzeigersinn drehen`}
-              data-tip="90° im Uhrzeigersinn"
+              aria-label={t.pages.manager.rotateRight(selection.length)}
+              data-tip={t.pages.manager.rotateRightTip}
               onClick={() =>
-                run(() => store.dispatch(rotatePages(store.state, selection, true)), `${pageCount(selection.length)} um 90° gedreht.`)
+                run(() => store.dispatch(rotatePages(store.state, selection, true)), t.pages.manager.rotated(selection.length))
               }
             >
-              <RotateIcon clockwise /> Drehen
+              <RotateIcon clockwise /> {t.pages.manager.rotate}
             </button>
             <button
               disabled={selection.length !== 1 || locked}
               onClick={() => {
                 setSelected(selection[0])
                 setProblem(null)
-                setMessage('Zuschnitt bearbeiten. Erst Anwenden verändert die Seite.')
+                setMessage(t.pages.manager.cropEditing)
                 setCrop({ id: selection[0], margins: zero() })
               }}
             >
-              Zuschneiden
+              {t.pages.manager.crop}
             </button>
             <button disabled={!selection.length || locked} onClick={() => void extract()}>
-              Extrahieren
+              {t.pages.manager.extract}
             </button>
             <button
               disabled={!selection.length || locked}
@@ -459,14 +458,14 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                 setDeletePending({ ids: [...selection], version: store.getVersion() })
               }}
             >
-              {selection.length === 1 ? 'Seite löschen' : selection.length ? `${pageCount(selection.length)} löschen` : 'Seiten löschen'}
+              {selection.length === 1 ? t.pages.manager.deleteOne : selection.length ? t.pages.manager.deleteCount(selection.length) : t.pages.manager.deleteNone}
             </button>
           </div>
         )}
         {!a4Open && !activeCrop && !deletePending && <div className="page-a4-global">
-          <h3>Für alle Seiten</h3>
-          <button disabled={locked || !pages.length} onClick={() => void openA4()}>Alle Seiten auf A4 …</button>
-          <small>Optional · gilt für alle Seiten, nicht nur die Auswahl.</small>
+          <h3>{t.pages.manager.allPages}</h3>
+          <button disabled={locked || !pages.length} onClick={() => void openA4()}>{t.pages.manager.a4Open}</button>
+          <small>{t.pages.manager.a4Optional}</small>
         </div>}
         {problem && (
           <p className="page-manager-error" role="alert">
@@ -474,11 +473,11 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
           </p>
         )}
         <p className="page-manager-message" role="status">
-          {busy ? 'Seitenansicht wird aktualisiert …' : working ? 'Datei wird verarbeitet …' : message}
+          {busy ? t.pages.manager.refreshing : working ? t.pages.manager.working : message ?? t.pages.manager.start}
         </p>
-        <small className="page-selection-help">Klick: Vorschau und Auswahl · Checkbox: dazu/weg.<br />Shift+Klick: Bereich · Strg/⌘+Klick: einzeln dazu/weg.</small>
+        <small className="page-selection-help">{t.pages.manager.helpClick}<br />{t.pages.manager.helpKeys}</small>
         </div>
-        <div ref={listRef} className="page-manager-list" aria-label="Seitenliste" role="region" tabIndex={0}>
+        <div ref={listRef} className="page-manager-list" aria-label={t.pages.manager.list} role="region" tabIndex={0}>
           {pages.map((p, i) => (
             <div
               key={p.id}
@@ -499,11 +498,11 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                 const id = dragId.current
                 dragId.current = null
                 if (id && id !== p.id && !locked)
-                  run(() => store.dispatch(movePage(store.state, id, i)), 'Seite verschoben.')
+                  run(() => store.dispatch(movePage(store.state, id, i)), t.pages.manager.moved)
               }}
             >
               <label className="page-manager-check">
-                <input type="checkbox" aria-label={`Seite ${i + 1} auswählen`} checked={checked.has(p.id)} disabled={locked}
+                <input type="checkbox" aria-label={t.pages.manager.choose(i + 1)} checked={checked.has(p.id)} disabled={locked}
                   onChange={event => {
                     const native = event.nativeEvent as MouseEvent
                     choosePage(p.id, { checked: event.target.checked, range: native.shiftKey, toggle: native.ctrlKey || native.metaKey })
@@ -528,24 +527,23 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                 <span>
                   {i + 1} · {p.name}
                   <small>
-                    {a4Open ? 'Bisher: ' : ''}{(pageSize(p).width / MM).toFixed(0)} × {(pageSize(p).height / MM).toFixed(0)} mm
-                    {p.rotation ? ` · gedreht ${p.rotation}°` : ''}
+                    {t.pages.manager.rowSize((pageSize(p).width / MM).toFixed(0), (pageSize(p).height / MM).toFixed(0), p.rotation, a4Open)}
                   </small>
                 </span>
               </button>
               <span className="page-manager-moves">
               <button
                 disabled={locked || i === 0}
-                aria-label={`Seite ${i + 1} nach oben`}
+                aria-label={t.pages.manager.up(i + 1)}
                 onClick={() =>
-                  run(() => store.dispatch(movePage(store.state, p.id, i - 1)), 'Seite verschoben.')
+                  run(() => store.dispatch(movePage(store.state, p.id, i - 1)), t.pages.manager.moved)
                 }
               ><Icon name="arrow-up" size={18} /></button>
               <button
                 disabled={locked || i === pages.length - 1}
-                aria-label={`Seite ${i + 1} nach unten`}
+                aria-label={t.pages.manager.down(i + 1)}
                 onClick={() =>
-                  run(() => store.dispatch(movePage(store.state, p.id, i + 1)), 'Seite verschoben.')
+                  run(() => store.dispatch(movePage(store.state, p.id, i + 1)), t.pages.manager.moved)
                 }
               ><Icon name="arrow-down" size={18} /></button>
               </span>
@@ -556,11 +554,11 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
       <div className="page-manager-preview" ref={previewRef} data-fit-width={available.width} data-fit-height={available.height}>
         {!page ? (
           <div className="page-manager-empty">
-            <h2>Keine Seiten</h2>
-            <p>Füge Seiten ein oder mache das Löschen rückgängig.</p>
+            <h2>{t.pages.manager.empty}</h2>
+            <p>{t.pages.manager.emptyHint}</p>
           </div>
         ) : busy || (a4Open && !a4Preview) ? (
-          <p role="status">Seitenansicht wird aktualisiert …</p>
+          <p role="status">{t.pages.manager.refreshing}</p>
         ) : (
           <>
             <div
@@ -584,7 +582,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                       <button
                         key={corner}
                         className={`page-crop-grip ${corner}`}
-                        aria-label={`Zuschnitt-Ecke ${corner}`}
+                        aria-label={t.pages.manager.cropCorner(corner)}
                         onPointerDown={(e) => cropDrag(e, corner)}
                       />
                     ))}
@@ -593,8 +591,8 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
               )}
             </div>
             <p>
-              {a4Open ? `A4-Vorschau · ${(shownSize.width / MM).toFixed(0)} × ${(shownSize.height / MM).toFixed(0)} mm · noch nicht angewendet · ` : ''}Seite {index + 1} · {page.name}
-              {!a4Open && <><br />{checked.has(page.id) ? 'Diese Seite ist Teil der Auswahl.' : 'Nur Vorschau; Aktionen betreffen die markierten Seiten.'}</>}
+              {a4Open ? t.pages.manager.a4PreviewLine((shownSize.width / MM).toFixed(0), (shownSize.height / MM).toFixed(0)) : ''}{t.pages.manager.previewLine(index + 1, page.name)}
+              {!a4Open && <><br />{checked.has(page.id) ? t.pages.manager.inSelection : t.pages.manager.previewOnly}</>}
             </p>
           </>
         )}
@@ -610,20 +608,20 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
             setInserting(false)
           }}
         >
-          <h2>Seiten einfügen</h2>
-          <label htmlFor="page-insert-source">Quelle</label>
+          <h2>{t.pages.manager.insertTitle}</h2>
+          <label htmlFor="page-insert-source">{t.pages.manager.source}</label>
           <select
             id="page-insert-source"
             value={source}
             onChange={(e) => setSource(e.target.value)}
             disabled={working}
           >
-            <option value="file">PDF oder Bild (PNG/JPG)</option>
-            <option value="text">Text als neue Seite</option>
+            <option value="file">{t.pages.manager.sourceFile}</option>
+            <option value="text">{t.pages.manager.sourceText}</option>
           </select>
           {source === 'file' ? (
             <label>
-              Datei
+              {t.pages.manager.file}
               <input
                 type="file"
                 accept="application/pdf,image/png,image/jpeg"
@@ -633,38 +631,34 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
             </label>
           ) : (
             <label>
-              Text
+              {t.pages.manager.text}
               <textarea
                 value={text}
                 disabled={working}
                 onChange={(e) => setText(e.target.value)}
-                placeholder="Deine Notizen …"
+                placeholder={t.pages.manager.textPlaceholder}
               />
             </label>
           )}
-          <label htmlFor="page-insert-position">Einfügeposition</label>
+          <label htmlFor="page-insert-position">{t.pages.manager.position}</label>
           <select
             id="page-insert-position"
             value={position}
             disabled={working}
             onChange={(e) => setPosition(Number(e.target.value))}
           >
-            <option value={pages.length}>Am Ende anhängen</option>
-            {pages.length > 0 && <option value={0}>Am Anfang einfügen</option>}
+            <option value={pages.length}>{t.pages.manager.atEnd}</option>
+            {pages.length > 0 && <option value={0}>{t.pages.manager.atStart}</option>}
             {Array.from({ length: Math.max(0, pages.length - 1) }, (_, offset) => {
               const i = offset + 1
               return (
                 <option key={i} value={i}>
-                  Zwischen Seite {i} und {i + 1}
+                  {t.pages.manager.between(i, i + 1)}
                 </option>
               )
             })}
           </select>
-          <p>
-            Text- und Bildseiten übernehmen das Format der vorherigen Seite (am Anfang: der ersten Seite).
-            Bilder bleiben auf einer weißen Seite verschiebbar, skalierbar und drehbar. PDFs behalten ihr
-            Originalformat. Nicht unterstützte Textzeichen erscheinen als „?“.
-          </p>
+          <p>{t.pages.manager.insertNote}</p>
           {problem && (
             <p role="alert" className="page-manager-error">
               {problem}
@@ -679,10 +673,10 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                 setProblem(null)
               }}
             >
-              Abbrechen
+              {t.common.cancel}
             </button>
             <button disabled={working} onClick={() => void insert()}>
-              {working ? 'Wird eingefügt …' : 'Einfügen'}
+              {working ? t.pages.manager.inserting : t.pages.manager.insertButton}
             </button>
           </div>
         </dialog>

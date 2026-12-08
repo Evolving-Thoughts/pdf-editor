@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { EditorStore } from '../../src/core/editorStore'
 import type { DocumentPage } from '../../src/core/pages'
+import { sayText } from '../../src/i18n'
 import { paragraphIdentity } from '../../src/core/sourceText/paragraphFlow'
 import {
   keyOf, SourceTextSession, type CheckAnswer, type CheckRequest, type FinishQuestion, type SessionScreen,
@@ -195,7 +196,7 @@ describe('finishing a session', () => {
     session.edit(KEY, 'Offen', 'Alter Text', { start: 0, end: 0 })
     session.leave(KEY, 'Offen', 'passt nicht')
     expect(await session.finish()).toBe(false)
-    expect(questions[0]).toMatchObject({ title: 'Offene Änderung verwerfen?', confirmLabel: 'Verwerfen und beenden' })
+    expect([sayText(questions[0].title), sayText(questions[0].confirmLabel)]).toEqual(['Offene Änderung verwerfen?', 'Verwerfen und beenden'])
     expect(log.closed).toBe(0)
     expect(session.state.phase).toEqual({ kind: 'open' })
     expect(session.state.drafts.drafts[KEY]).toBe('Offen')
@@ -253,10 +254,10 @@ describe('the foil and the frame', () => {
     session.edit(KEY, 'Eins', 'Alter Text', { start: 0, end: 0 })
     session.setActive({ id: KEY, range: { start: 0, end: 0 } })
     const items = session.foilItems()
-    expect(items.map(item => [item.pageIndex, item.title])).toEqual([[0, 'Originaltext · wird geändert'], [1, 'Originaltext · offen']])
+    expect(items.map(item => [item.pageIndex, sayText(item.title)])).toEqual([[0, 'Originaltext · wird geändert'], [1, 'Originaltext · offen']])
     expect(session.foilItems()).toBe(items)
     session.leave(later, 'Zwei')
-    expect(session.foilItems()[1].title).toBe('Originaltext · wird geprüft')
+    expect(sayText(session.foilItems()[1].title)).toBe('Originaltext · wird geprüft')
   })
 
   test('the page rail and the foil list reach the panel through the session', () => {

@@ -14,7 +14,9 @@ import {
 } from 'pdf-lib'
 import { contentTokens } from './contentTokens'
 import type { ContentToken } from './contentTokens'
-import { readPageFont, UnmeasurableFont } from './fontReader'
+import { readPageFont } from './fontReader'
+import { fail, innerReason } from './refusal'
+import { MessageError, msg, type Msg } from '../../i18n'
 import type { SourceFont } from './sourceTypes'
 import { streamText } from './streams'
 import type { SourceRun, SourceSelection } from './sourceTypes'
@@ -68,7 +70,7 @@ interface State {
   lineWidth: number
   miter: number
   /** Graphics state that makes text drawn under it measurement-only. */
-  locked?: string
+  locked?: Msg
   fillSpace?: string
   pattern?: boolean
   /** Horizontal text-space offset of Tm from Tlm (shows and TJ moves). */
@@ -95,7 +97,7 @@ interface Run {
   tagged: boolean
   paint: number
   /** Why this text is only a protected obstacle (never editable). */
-  locked?: string
+  locked?: Msg
   /** Text of an enclosing ActualText span (ligatures, no-break spaces). */
   actual?: string
   span?: number
@@ -108,13 +110,7 @@ interface Run {
 }
 const n = PDFName.of,
   identity = (): Matrix => [1, 0, 0, 1, 0, 0]
-export function fail(reason: string): never {
-  throw new Error(
-    reason.endsWith('Es wurde nichts verändert.')
-      ? reason
-      : `${reason} Es wurde nichts verändert.`,
-  )
-}
+export { fail }
 const mul = (a: Matrix, b: Matrix): Matrix => [
   a[0] * b[0] + a[2] * b[1],
   a[1] * b[0] + a[3] * b[1],
@@ -173,7 +169,7 @@ async function hash(bytes: Uint8Array) {
   ).join('')
 }
 function name(token?: ContentToken) {
-  if (token?.kind !== 'name') fail('Ein PDF-Ressourcenname ist ungültig.')
+  if (token?.kind !== 'name') fail(msg('sourceText.pdf.resourceName'))
   return token.raw
     .slice(1)
     .replace(/#([\da-f]{2})/gi, (_, hex) =>
@@ -196,7 +192,7 @@ export function textString(bytes: Uint8Array) {
 function numeric(token?: ContentToken) {
   const v = Number(token?.raw)
   if (token?.kind !== 'number' || !Number.isFinite(v) || Math.abs(v) > 1e7)
-    fail('Ein PDF-Zahlenwert liegt außerhalb der unterstützten Grenzen.')
+    fail(msg('sourceText.pdf.numberRange'))
   return v
 }
 function initial(): State {
@@ -238,7 +234,7 @@ function glyphs(
     const enc = font.codec.encode(char),
       width = font.advances?.get(code) ?? (enc.ok ? enc.value.advance : font.defaultWidth ?? NaN)
     if (!Number.isFinite(width))
-      fail('Die Breite eines Originalzeichens ist nicht nachgewiesen.')
+      fail(msg('sourceText.pdf.widthUnproved'))
     const b = font.boxes?.get(code) ?? font.bbox
     if (char.trim() || override !== undefined) {
       const r = box(
@@ -267,13 +263,13 @@ function glyphs(
 }
 export async function analyze(input: Uint8Array, pageIndex: number) {
   if (!input.length || input.length > 16 * 1024 * 1024)
-    fail('Die PDF überschreitet die Größenbegrenzung von 16 MiB.')
+    fail(msg('sourceText.pdf.tooLarge'))
   const bytes = input.slice(),
     revision = await hash(bytes),
     doc = await PDFDocument.load(bytes, { updateMetadata: false })
   if (doc.isEncrypted || doc.catalog.has(n('Perms')))
     fail(
-      'Verschlüsselte oder signierte PDFs können nicht als Originaltext umgeschrieben werden.',
+      msg('sourceText.pdf.encrypted'),
     )
   const form = doc.catalog.lookup(n('AcroForm'))
   if (form instanceof PDFDict) {
@@ -281,16 +277,16 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
     // Signatures and XFA are refused: any content change would invalidate them.
     const flags = form.lookup(n('SigFlags'))
     if (form.has(n('XFA')) || (flags instanceof PDFNumber && flags.asNumber() & 1))
-      fail('Signierte PDFs oder XFA-Formulare können nicht als Originaltext umgeschrieben werden.')
+      fail(msg('sourceText.pdf.signedOrXfa'))
     const fields = form.lookup(n('Fields')),
       queue = fields instanceof PDFArray ? [...fields.asArray()] : []
     for (let guard = 0; queue.length; guard++) {
       // Every field must be checked: an unchecked rest could hide a signature.
-      if (guard >= 20000 || queue.length > 20000) fail('Das Formular ist zu umfangreich, um Signaturen sicher auszuschließen.')
+      if (guard >= 20000 || queue.length > 20000) fail(msg('sourceText.pdf.formTooLarge'))
       const field = doc.context.lookup(queue.pop())
       if (!(field instanceof PDFDict)) continue
       if (field.lookup(n('FT'))?.toString() === '/Sig' && field.has(n('V')))
-        fail('Signierte PDFs können nicht als Originaltext umgeschrieben werden.')
+        fail(msg('sourceText.pdf.signed'))
       const kids = field.lookup(n('Kids'))
       if (kids instanceof PDFArray) for (const kid of kids.asArray()) queue.push(kid)
     }
@@ -299,7 +295,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
     page = pages[pageIndex]
   if (!page || pages.length > 2000)
     fail(
-      'Die gewählte Seite ist nicht vorhanden oder das Dokument überschreitet 2000 Seiten.',
+      msg('sourceText.pdf.noPage'),
     )
   // Structure elements with their own replacement text (ActualText/E/Alt)
   // lock exactly the marked-content sequences they own on this page.
@@ -362,7 +358,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
     (page.node.lookupMaybe(n('UserUnit'), PDFNumber)?.asNumber() ?? 1) !== 1
   )
     fail(
-      'Die gewählte Seite hat eine noch nicht unterstützte Drehung oder UserUnit-Skalierung.',
+      msg('sourceText.pdf.rotation'),
     )
   const resources = page.node.Resources(),
     objects = resources?.lookupMaybe(n('XObject'), PDFDict),
@@ -376,11 +372,11 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
     if (!(a instanceof PDFDict) || a.lookup(n('Subtype'))?.toString() === '/Popup') continue
     const r = a.lookup(n('Rect'))
     if (!(r instanceof PDFArray) || r.size() !== 4)
-      fail('Eine Anmerkung hat keine sicheren Bereichsgrenzen.')
+      fail(msg('sourceText.pdf.annotationBounds'))
     const v = r
       .asArray()
       .map((x) => (x instanceof PDFNumber ? x.asNumber() : NaN))
-    if (!v.every(Number.isFinite)) fail('Ein Anmerkungsbereich ist ungültig.')
+    if (!v.every(Number.isFinite)) fail(msg('sourceText.pdf.annotationArea'))
     obstacles.push({
       left: Math.min(v[0], v[2]),
       right: Math.max(v[0], v[2]),
@@ -398,7 +394,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
         : contents
           ? [contents]
           : []
-  if (refs.length > 128) fail('Die Seite enthält zu viele Inhaltsstreams.')
+  if (refs.length > 128) fail(msg('sourceText.pdf.tooManyStreams'))
   let glyphBudget = 0,
     glyphCount = 0
   let state = initial(),
@@ -416,7 +412,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
     tagged: boolean
     mcid?: number
     actual?: string
-    lock?: string
+    lock?: Msg
   }
   const marks: Mark[] = [],
     spans = new Map<number, number>(),
@@ -428,22 +424,22 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
     const ref = refs[streamIndex],
       raw = doc.context.lookup(ref)
     if (!(ref instanceof PDFRef) || !(raw instanceof PDFRawStream))
-      fail('Ein Seiten-Inhaltsstream ist nicht eindeutig referenziert.')
+      fail(msg('sourceText.pdf.streamReference'))
     const text = await streamText(raw),
       stream = { ref, text, index: streamIndex }
     total += text.length
     if (total > 2 * 1024 * 1024)
-      fail('Die entpackten Seiteninhalte überschreiten 2 MiB.')
+      fail(msg('sourceText.pdf.contentLimit'))
     for (const token of contentTokens(text)) {
       if (token.kind !== 'operator') {
-        if (ops.length >= 32) fail('Ein PDF-Operator hat zu viele Argumente.')
+        if (ops.length >= 32) fail(msg('sourceText.pdf.tooManyOperands'))
         ops.push(token)
         continue
       }
       const op = token.raw,
         nums = (count: number) => {
           if (ops.length !== count)
-            fail(`PDF-Operator ${op} hat eine unerwartete Argumentzahl.`)
+            fail(msg('sourceText.pdf.operandCount', op))
           return ops.map(numeric)
         }
       const addPoint = (x: number, y: number) => {
@@ -473,11 +469,11 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
           })
         }
         if (pendingClip) {
-          if (!path) fail('Eine Clipfläche ohne Pfad ist ungültig.')
+          if (!path) fail(msg('sourceText.pdf.clipWithoutPath'))
           // A non-rectangular clip is bounded by its box; text drawn under it
           // could be cut by the real shape and therefore stays unchanged.
           if (!rectangularPath)
-            state.locked = 'Text unter einer nicht rechteckigen Clipfläche bleibt unverändert.'
+            state.locked = msg('sourceText.locked.clip')
           state.clip = state.clip
             ? {
                 left: Math.max(state.clip.left, path.left),
@@ -495,20 +491,20 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
         case 'q':
           nums(0)
           if (inText || stack.length >= 32)
-            fail('Der PDF-Grafikzustand ist zu tief verschachtelt.')
+            fail(msg('sourceText.pdf.stateDepth'))
           stack.push(copy(state))
           break
         case 'Q':
           nums(0)
           if (inText || !stack.length)
-            fail('Ein PDF-Grafikzustand ist nicht ausgeglichen.')
+            fail(msg('sourceText.pdf.stateBalance'))
           state = stack.pop()!
           break
         case 'cm': {
           const v = nums(6) as Matrix
           if (inText)
             fail(
-              'Eine Transformation innerhalb eines Textobjekts wird nicht unterstützt.',
+              msg('sourceText.pdf.transformInText'),
             )
           state.ctm = mul(state.ctm, v)
           break
@@ -516,7 +512,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
         case 'BT':
           nums(0)
           if (inText)
-            fail('Verschachtelte Textobjekte werden nicht unterstützt.')
+            fail(msg('sourceText.pdf.nestedText'))
           inText = true
           btId++
           state.tm = identity()
@@ -525,45 +521,43 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
           break
         case 'ET':
           nums(0)
-          if (!inText) fail('Ein Textobjekt ist nicht ausgeglichen.')
+          if (!inText) fail(msg('sourceText.pdf.textBalance'))
           inText = false
           break
         case 'Tf': {
           if (!inText || ops.length !== 2)
-            fail('Ein Schriftwechsel ist ungültig.')
+            fail(msg('sourceText.pdf.fontSwitch'))
           const key = name(ops[0])
           if (!fonts.has(key) && fonts.size >= 32)
-            fail('Die Seite verwendet mehr als 32 Schriftressourcen.')
+            fail(msg('sourceText.pdf.tooManyFonts'))
           state.fontRaw = ops[0].raw
           state.size = numeric(ops[1])
           if (state.size <= 0 || state.size > 512)
-            fail('Die Schriftgröße wird nicht unterstützt.')
+            fail(msg('sourceText.pdf.fontSize'))
           try {
             state.font = fonts.get(key) ?? (await readPageFont(page, key))
             if (!fonts.has(key)) {
               glyphBudget += state.font.decode.size
               if (glyphBudget > 131072)
                 fail(
-                  'Die Schrift-Zeichentabellen überschreiten die sichere Gesamtgröße.',
+                  msg('sourceText.pdf.glyphBudget'),
                 )
             }
             fonts.set(key, state.font)
           } catch (error) {
-            fail(
-              `Seite ${pageIndex + 1}, Schrift ${key}: ${error instanceof UnmeasurableFont || error instanceof Error ? error.message : 'Schrift nicht unterstützt.'}`,
-            )
+            fail(msg('sourceText.pdf.font', pageIndex + 1, key, innerReason(error, msg('sourceText.pdf.fontUnsupported'))))
           }
           break
         }
         case 'Tm':
-          if (!inText) fail('Textposition außerhalb eines Textobjekts.')
+          if (!inText) fail(msg('sourceText.pdf.positionOutside'))
           state.tm = nums(6) as Matrix
           state.lm = [...state.tm]
           state.dx = 0
           break
         case 'Td':
         case 'TD': {
-          if (!inText) fail('Textverschiebung außerhalb eines Textobjekts.')
+          if (!inText) fail(msg('sourceText.pdf.moveOutside'))
           const [x, y] = nums(2)
           if (op === 'TD') state.leading = -y
           state.lm = mul(state.lm, [1, 0, 0, 1, x, y])
@@ -573,7 +567,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
         }
         case 'T*':
           nums(0)
-          if (!inText) fail('Zeilenwechsel außerhalb eines Textobjekts.')
+          if (!inText) fail(msg('sourceText.pdf.lineOutside'))
           state.lm = mul(state.lm, [1, 0, 0, 1, 0, -state.leading])
           state.tm = [...state.lm]
           state.dx = 0
@@ -590,7 +584,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
         case 'Tz':
           state.hz = nums(1)[0] / 100
           if (state.hz <= 0 || state.hz > 10)
-            fail('Die horizontale Textskalierung wird nicht unterstützt.')
+            fail(msg('sourceText.pdf.horizontalScale'))
           break
         case 'Ts':
           state.rise = nums(1)[0]
@@ -598,7 +592,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
         case 'Tr':
           state.render = nums(1)[0]
           if (!Number.isInteger(state.render) || state.render < 0 || state.render > 7)
-            fail('Ungültiger Textdarstellungsmodus.')
+            fail(msg('sourceText.pdf.renderMode'))
           break
         case "'":
         case '"':
@@ -606,7 +600,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
         case 'TJ': {
           const quoted = op === '"' ? 3 : 1
           if (!inText || !state.font || ops.length !== quoted)
-            fail('Ein Textoperator hat keinen eindeutigen Schriftzustand.')
+            fail(msg('sourceText.pdf.showState'))
           let quote: Run['quote']
           if (op === '"') {
             quote = { aw: numeric(ops[0]), ac: numeric(ops[1]) }
@@ -625,7 +619,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
                 : op !== 'TJ' && target.kind === 'string'
                   ? [target]
                   : undefined
-          if (!items) fail('Das TJ-Array enthält nicht unterstützte Elemente.')
+          if (!items) fail(msg('sourceText.pdf.arrayItems'))
           const font = state.font
           const codes: number[] = [],
             adjustments: number[] = []
@@ -640,7 +634,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
               !item.bytes ||
               item.bytes.length % font.codeBytes
             )
-              fail('Ein TJ-Array enthält ungültige Zeichencodes.')
+              fail(msg('sourceText.pdf.arrayCodes'))
             for (let k = 0; k < item.bytes.length; k += font.codeBytes)
               codes.push(
                 font.codeBytes === 1
@@ -649,7 +643,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
               )
           }
           if (codes.length > 4096)
-            fail('Eine Textstelle überschreitet 4096 Zeichen.')
+            fail(msg('sourceText.pdf.runLength'))
           // ActualText spans own the meaning of the glyphs they enclose.
           // A span whose text equals the decoded glyphs adds no meaning.
           const span = [...marks].reverse().find((m) => m.actual !== undefined)
@@ -664,24 +658,24 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
             break
           }
           if (runs.length >= 20000)
-            fail('Die Seite enthält zu viele einzelne Textstellen.')
+            fail(msg('sourceText.pdf.tooManyRuns'))
           if (++glyphCount > 200000)
-            fail('Die Seite enthält zu viele Zeichen für eine sichere Analyse.')
+            fail(msg('sourceText.pdf.tooManyChars'))
           const structural = [...marks].reverse().find((m) => m.actual === undefined)
           const scale = textScale(matrix)
           const locked =
             state.locked ??
-            (state.pattern ? 'Text mit Muster-Füllung bleibt unverändert.' : undefined) ??
+            (state.pattern ? msg('sourceText.locked.pattern') : undefined) ??
             marks.find((m) => m.lock)?.lock ??
             font.locked ??
             (state.render !== 0
-              ? 'Unsichtbarer, konturierter oder als Clip verwendeter Text bleibt unverändert.'
+              ? msg('sourceText.locked.invisible')
               : undefined) ??
             (structural?.mcid !== undefined && lockedMcids.has(structural.mcid)
-              ? 'Der Strukturbaum enthält für diesen Text eigenen Ersatztext.'
+              ? msg('sourceText.locked.structureAlt')
               : undefined) ??
             (lockAllTagged && structural?.tagged
-              ? 'Der Strukturbaum ist zu groß für eine sichere Prüfung von Ersatztexten.'
+              ? msg('sourceText.locked.structureSize')
               : undefined)
           const view: SourceRun = {
             id: `mixed:${pageIndex}:${runs.length}`,
@@ -726,10 +720,10 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
         }
         case 'Do': {
           if (inText || ops.length !== 1)
-            fail('Ein XObject-Aufruf ist ungültig.')
+            fail(msg('sourceText.pdf.xobjectCall'))
           const object = objects?.lookup(n(name(ops[0])))
           if (!(object instanceof PDFRawStream))
-            fail('Ein Bild oder Form-XObject kann nicht aufgelöst werden.')
+            fail(msg('sourceText.pdf.xobjectResolve'))
           const subtype = object.dict.lookup(n('Subtype'))?.toString()
           let r: Rect
           if (subtype === '/Image') r = box(state.ctm, 0, 0, 1, 1)
@@ -741,7 +735,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
               b.size() !== 4 ||
               (m && (!(m instanceof PDFArray) || m.size() !== 6))
             )
-              fail('Eine Formgrafik hat keine sicheren Grenzen.')
+              fail(msg('sourceText.pdf.formBounds'))
             const v = b
                 .asArray()
                 .map((x) => (x instanceof PDFNumber ? x.asNumber() : NaN)),
@@ -756,7 +750,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
               v[2] < v[0] ||
               v[3] < v[1]
             )
-              fail('Die Grenzen einer Formgrafik sind ungültig.')
+              fail(msg('sourceText.pdf.formBoundsInvalid'))
             r = box(
               mul(state.ctm, mv as Matrix),
               v[0],
@@ -764,19 +758,19 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
               v[2] - v[0],
               v[3] - v[1],
             )
-          } else fail('Dieser XObject-Typ wird noch nicht unterstützt.')
+          } else fail(msg('sourceText.pdf.xobjectType'))
           obstacles.push(r)
           barriers.push(r)
           paintCount()
           break
         }
         case 'gs': {
-          if (ops.length !== 1) fail('Ein Grafikzustand ist ungültig.')
+          if (ops.length !== 1) fail(msg('sourceText.pdf.graphicsState'))
           const g = resources
             ?.lookupMaybe(n('ExtGState'), PDFDict)
             ?.lookup(n(name(ops[0])))
           if (!(g instanceof PDFDict))
-            fail('Ein Grafikzustand kann nicht aufgelöst werden.')
+            fail(msg('sourceText.pdf.graphicsStateResolve'))
           // Corrections are written at the original position in the stream, so
           // transparency, blend and overprint settings apply unchanged. Only
           // states that redefine the font or mask by shape lock the text.
@@ -791,10 +785,10 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
           state.gs = effective.size ? JSON.stringify([...effective].sort()) : ''
           for (const [key, val] of g.entries()) {
             const k = key.toString()
-            if (k === '/Font') fail('Ein Grafikzustand setzt eine eigene Schrift.')
+            if (k === '/Font') fail(msg('sourceText.pdf.graphicsStateFont'))
             if (k === '/LW' && val instanceof PDFNumber) state.lineWidth = Math.max(0, val.asNumber())
             if (k === '/SMask' && val.toString() !== '/None')
-              state.locked = 'Text unter einer Soft-Maske bleibt unverändert.'
+              state.locked = msg('sourceText.locked.softMask')
           }
           break
         }
@@ -851,7 +845,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
           break
         case 'w':
           state.lineWidth = nums(1)[0]
-          if (state.lineWidth < 0) fail('Negative Linienbreite.')
+          if (state.lineWidth < 0) fail(msg('sourceText.pdf.lineWidth'))
           break
         case 'J':
         case 'j':
@@ -859,7 +853,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
           break
         case 'M':
           state.miter = Math.max(1, nums(1)[0])
-          if (state.miter > 1000) fail('Der Gehrungsgrenzwert ist zu groß.')
+          if (state.miter > 1000) fail(msg('sourceText.pdf.miter'))
           break
         case 'd':
           if (
@@ -867,7 +861,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
             ops[0].kind !== 'array' ||
             ops[0].items?.some((t) => t.kind !== 'number')
           )
-            fail('Nicht unterstütztes Strichmuster.')
+            fail(msg('sourceText.pdf.dash'))
           numeric(ops[1])
           break
         case 'rg':
@@ -888,17 +882,17 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
           nums(4)
           break
         case 'ri':
-          if (ops.length !== 1) fail('Ungültige Rendering-Absicht.')
+          if (ops.length !== 1) fail(msg('sourceText.pdf.intent'))
           name(ops[0])
           break
         case 'BMC':
-          if (ops.length !== 1) fail('Ungültiges Struktur-Tag.')
+          if (ops.length !== 1) fail(msg('sourceText.pdf.tag'))
           name(ops[0])
-          if (++markDepth > 64) fail('Zu tief verschachtelte Struktur-Tags.')
+          if (++markDepth > 64) fail(msg('sourceText.pdf.tagDepth'))
           marks.push({ id: ++mcCounter, tagged: false })
           break
         case 'BDC': {
-          if (ops.length !== 2) fail('Ungültiges Struktur-Tag.')
+          if (ops.length !== 2) fail(msg('sourceText.pdf.tag'))
           name(ops[0])
           const props = ops[1],
             mark: Mark = { id: ++mcCounter, tagged: false }
@@ -912,20 +906,20 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
                 mark.mcid = Number(value.raw)
               } else if (key === '/ActualText') {
                 const text = value.kind === 'string' && value.bytes ? textString(value.bytes) : undefined
-                if (text === undefined) mark.lock = 'Ein Ersatztext ist nicht lesbar.'
+                if (text === undefined) mark.lock = msg('sourceText.locked.actualUnreadable')
                 else mark.actual = text
               } else if (key === '/Alt' || key === '/E')
-                mark.lock = 'Diese Textstelle besitzt eigenen Ersatztext (Alt/E) und bleibt unverändert.'
+                mark.lock = msg('sourceText.locked.altText')
             }
           } else if (props.kind === 'name') {
             const prop = resources
               ?.lookupMaybe(n('Properties'), PDFDict)
               ?.lookup(n(name(props)))
-            if (!(prop instanceof PDFDict)) mark.lock = 'Unbekannte Inhaltseigenschaften.'
+            if (!(prop instanceof PDFDict)) mark.lock = msg('sourceText.locked.properties')
             else {
               const type = prop.lookup(n('Type'))?.toString()
               if (type === '/OCG' || type === '/OCMD')
-                mark.lock = 'Text in einer optionalen Inhaltsebene bleibt unverändert.'
+                mark.lock = msg('sourceText.locked.optional')
               const id = prop.lookup(n('MCID'))
               if (id instanceof PDFNumber) {
                 mark.tagged = true
@@ -934,16 +928,16 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
               const actual = prop.lookup(n('ActualText'))
               if (actual instanceof PDFString || actual instanceof PDFHexString) mark.actual = actual.decodeText()
               if (prop.has(n('Alt')) || prop.has(n('E')))
-                mark.lock = 'Diese Textstelle besitzt eigenen Ersatztext (Alt/E) und bleibt unverändert.'
+                mark.lock = msg('sourceText.locked.altText')
             }
-          } else fail('Ungültiges Struktur-Tag.')
-          if (++markDepth > 64) fail('Zu tief verschachtelte Struktur-Tags.')
+          } else fail(msg('sourceText.pdf.tag'))
+          if (++markDepth > 64) fail(msg('sourceText.pdf.tagDepth'))
           marks.push(mark)
           break
         }
         case 'EMC':
           nums(0)
-          if (--markDepth < 0) fail('Unausgeglichene Struktur-Tags.')
+          if (--markDepth < 0) fail(msg('sourceText.pdf.tagBalance'))
           marks.pop()
           break
         case 'MP':
@@ -955,15 +949,15 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
         case 'd1':
           break
         case 'cs':
-          if (ops.length !== 1) fail('Ungültiger Farbraum.')
+          if (ops.length !== 1) fail(msg('sourceText.pdf.colorSpace'))
           state.fillSpace = ops[0].raw
           state.fill = `${ops[0].raw} cs`
           state.pattern = ops[0].raw === '/Pattern'
           break
         case 'sc':
         case 'scn':
-          if (!ops.length || ops.length > 33) fail('Ungültige Füllfarbe.')
-          if (ops.some((t) => t.kind !== 'number' && t.kind !== 'name')) fail('Ungültige Füllfarbe.')
+          if (!ops.length || ops.length > 33) fail(msg('sourceText.pdf.fillColor'))
+          if (ops.some((t) => t.kind !== 'number' && t.kind !== 'name')) fail(msg('sourceText.pdf.fillColor'))
           state.fill = `${state.fillSpace ? `${state.fillSpace} cs ` : ''}${ops.map((t) => t.raw).join(' ')} ${op}`
           state.pattern = ops.some((t) => t.kind === 'name')
           break
@@ -972,7 +966,7 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
         case 'SCN':
           break
         case 'sh': {
-          if (ops.length !== 1) fail('Ungültige Farbverlaufsfläche.')
+          if (ops.length !== 1) fail(msg('sourceText.pdf.shading'))
           const area = state.clip ?? pageRect(page.getMediaBox())
           obstacles.push(area)
           paintCount()
@@ -985,26 +979,24 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
           break
         }
         default:
-          fail(
-            `Seite ${pageIndex + 1}: PDF-Operator „${op}“ wird für sichere Textkorrekturen noch nicht unterstützt.`,
-          )
+          fail(msg('sourceText.pdf.operator', pageIndex + 1, op))
       }
       ops.length = 0
     }
     if (ops.length)
       fail(
-        'Über mehrere Streams verteilte PDF-Operanden werden noch nicht unterstützt.',
+        msg('sourceText.pdf.splitOperands'),
       )
   }
   if (inText || stack.length || markDepth || pendingClip || path)
     fail(
-      'Die Seite enthält einen nicht abgeschlossenen Text-, Grafik- oder Clipzustand.',
+      msg('sourceText.pdf.openState'),
     )
   // An ActualText span maps to exactly one glyph (ligature, no-break space);
   // anything else cannot be split into editable characters and stays locked.
   for (const run of runs)
     if (run.span !== undefined && (spans.get(run.span)! > 1 || run.codes.length !== 1))
-      run.locked ??= 'Ein Ersatztext (ActualText) über mehrere Zeichen bleibt unverändert.'
+      run.locked ??= msg('sourceText.locked.actualSpan')
   const inputs: BlockInput[] = runs.map((run, index) => {
     const scale = run.scale ?? 1
     return {
@@ -1155,9 +1147,7 @@ export async function inspectPageSource(bytes: Uint8Array, pageIndex: number) {
     })
   })
   if (!runs.length)
-    fail(
-      `Seite ${pageIndex + 1}: Hier gibt es keinen Text, der sich sicher ändern lässt. Gescannte Seiten sind nur ein Bild; besondere Schriften, gedrehter Text oder geschützte Bereiche können einzelne Stellen ausschließen.`,
-    )
+    fail(msg('sourceText.pdf.noText', pageIndex + 1))
   // Page content once for all blocks; each block lists its own rectangles.
   const rectOf = new Map<number, number>(),
     rects: PageRect[] = []
@@ -1219,7 +1209,7 @@ export async function previewPageSource(
   way: EditWay = {},
 ) {
   selection = { ...selection }
-  if (!selection.runId.startsWith('mixed:')) throw new Error('Ungültige Textauswahl.')
+  if (!selection.runId.startsWith('mixed:')) throw new MessageError(msg('sourceText.edit.badSelection'))
   const pageIndex = Number(selection.runId.split(':')[1]),
     result = await analyze(input, pageIndex),
     { doc, page, runs, obstacles, revision, refs } = result
@@ -1229,28 +1219,28 @@ export async function previewPageSource(
     !run ||
     run.view.text !== selection.expectedText
   )
-    fail('Die Textauswahl ist veraltet. Bitte die Textstelle erneut auswählen.')
+    fail(msg('sourceText.edit.stale'))
   if (selection.scope === 'paragraph') {
     const index = runs.indexOf(run),
       block = result.blocks.find((b) => b.members.includes(index))
     if (!block)
       fail(
-        'Diese Textstelle ist keinem nachgewiesenen Absatz zugeordnet. Sie kann nur als einzelnes Textfragment korrigiert werden.',
+        msg('sourceText.edit.noParagraph'),
       )
     return previewBlock(result, block, replacement, pageIndex, way)
   }
-  if (way.tighten || way.push) fail('Nur ganze Absätze können enger gesetzt oder nachgerückt werden.')
+  if (way.tighten || way.push) fail(msg('sourceText.edit.wholeParagraphs'))
   if (!editable(run))
     fail(
-      'Der Schrift- oder Transformationszustand dieser Textstelle ist nicht sicher bearbeitbar.',
+      msg('sourceText.edit.notEditable'),
     )
   // Edge spaces of a fragment are ordinary text; only a blank result is refused.
   if (!supportedSourceText(replacement) || !replacement.trim())
-    fail('Dieser Ersatztext wird nicht unterstützt.')
+    fail(msg('sourceText.edit.replacement'))
   const encoded = run.font.codec.encode(replacement)
   if (!encoded.ok)
     fail(
-      'Ein benötigtes Zeichen fehlt in der Originalschrift oder ist nicht eindeutig kodierbar.',
+      msg('sourceText.edit.charMissing'),
     )
   const codes = encoded.value.hex
       .match(new RegExp(`.{${run.font.codeBytes * 2}}`, 'g'))!
@@ -1288,9 +1278,9 @@ export async function previewPageSource(
         bounds,
       )
     )
-      fail('Die Korrektur würde über den Seitenrand hinausragen.')
+      fail(msg('sourceText.edit.pageEdge'))
   if (run.clip && !contains(run.clip, bounds))
-    fail('Die Korrektur würde außerhalb der ursprünglichen Clipfläche liegen.')
+    fail(msg('sourceText.edit.clip'))
   // Preserve existing tight typography; new ink may not enter another object's
   // bounds or reduce its existing separation (up to the 3 pt safety margin).
   for (const other of [
@@ -1302,14 +1292,14 @@ export async function previewPageSource(
     if (oldOverlap) {
       if (!contains(run.bounds, bounds))
         fail(
-          'Die Textstelle überlappt bereits andere Inhalte; nur innerhalb der bisherigen sicheren Fläche korrigieren.',
+          msg('sourceText.edit.overlapsAlready'),
         )
       continue
     }
     const gap = Math.min(3, separation(run.bounds, other))
     if (overlap(bounds, other, Math.max(0, gap - 0.001)))
       fail(
-        'Die Korrektur würde den geschützten Abstand zu benachbartem Text, Bild, Link oder einer Grafik unterschreiten.',
+        msg('sourceText.edit.gap'),
       )
   }
   const hex = encoded.value.hex
@@ -1350,7 +1340,7 @@ const expectedRun = (r: Analysis['runs'][number]): ExpectedRun => ({
 /** Every edit ends here: the written PDF is analyzed again and has to match, text by text. */
 function verifyResult(checked: Analysis, expected: readonly ExpectedRun[], obstacles: Analysis['obstacles']) {
   if (checked.runs.length !== expected.length)
-    fail('Die Ergebnisprüfung fand eine unerwartete Anzahl von Textstellen.')
+    fail(msg('sourceText.edit.verifyCount'))
   checked.runs.forEach((after, i) => {
     const e = expected[i]
     if (
@@ -1363,14 +1353,14 @@ function verifyResult(checked: Analysis, expected: readonly ExpectedRun[], obsta
       (e.advance !== undefined && Math.abs(after.advance - e.advance) > 1e-5) ||
       (e.lead !== undefined && Math.abs((after.adjustments[0] ?? 0) - e.lead) > 1e-5)
     )
-      fail('Die Ergebnisprüfung fand eine unerwartete Text- oder Positionsänderung.')
+      fail(msg('sourceText.edit.verifyText'))
   })
   // Images, graphics and annotations are untouched by construction; prove it.
   if (
     checked.obstacles.length !== obstacles.length ||
     checked.obstacles.some((o, i) => (['left', 'right', 'bottom', 'top'] as const).some((k) => Math.abs(o[k] - obstacles[i][k]) > 1e-6))
   )
-    fail('Die Ergebnisprüfung fand eine Veränderung an Bildern, Grafiken oder Anmerkungen.')
+    fail(msg('sourceText.edit.verifyGraphics'))
 }
 /** Replace changed content streams in place when unshared, copy-on-write otherwise. */
 function writeStreams(
@@ -1494,7 +1484,7 @@ function planPush(result: Analysis, block: SourceBlock, shift: number) {
   })
   const fixed = [...result.runs.filter((r, i) => !inBlock.has(i) && r.view.text.trim()).map((r) => r.bounds), ...result.obstacles]
   const own = blockArea(result, block).whole
-  if (!own) fail('Der Absatz ist nicht nachweisbar.')
+  if (!own) fail(msg('sourceText.edit.paragraphUnproved'))
   const plan = pushPlan({ block: own, leading: block.leading, shift, items, fixed, limits: [result.page.getMediaBox(), result.page.getCropBox()].map(pageRect) })
   if (!plan.ok) fail(plan.reason)
   return plan.moved.map((id) => items.find((i) => i.id === id)!.block)
@@ -1539,15 +1529,15 @@ function emitAt(result: Analysis, block: SourceBlock, glyphs: readonly BlockGlyp
 export async function previewBlock(result: Analysis, block: SourceBlock, replacement: string, pageIndex: number, way: EditWay = {}) {
   const { doc, page, runs, obstacles, refs } = result
   if (!supportedSourceText(replacement) || !replacement.trim())
-    fail('Dieser Ersatztext wird nicht unterstützt.')
-  if (replacement === block.text) fail('Der Absatz wurde nicht verändert.')
-  if (way.push !== undefined && !(way.push > 0 && way.push < 400)) fail('Ungültiger Korrekturauftrag.')
+    fail(msg('sourceText.edit.replacement'))
+  if (replacement === block.text) fail(msg('sourceText.edit.paragraphUnchanged'))
+  if (way.push !== undefined && !(way.push > 0 && way.push < 400)) fail(msg('sourceText.worker.badRequest'))
   const { layout, resources } = await layoutWithDonors(result, way.tighten ? tightenBlock(block, way.tighten) : block, replacement)
   if (!layout.ok)
     fail(
       layout.reason === 'char'
-        ? `Das Zeichen „${layout.char}“ fehlt in der Originalschrift dieses Absatzes und auch in derselben Schrift anderswo im Dokument (oder ist nicht eindeutig kodierbar).`
-        : 'Ein Wort ist breiter als der Absatz. Es wird nicht verkleinert, gestaucht oder neu getrennt.',
+        ? msg('sourceText.edit.charAbsent', layout.char)
+        : msg('sourceText.edit.wordWide'),
     )
   const moved = way.push ? planPush(result, block, way.push) : []
   const dy = way.push ?? 0
@@ -1572,10 +1562,10 @@ export async function previewBlock(result: Analysis, block: SourceBlock, replace
         under.add(b.orig)
         const a = at.get(b.orig)
         if (!a || Math.abs(a.x - b.x) > 0.01 || Math.abs(a.baseline - b.baseline) > 1e-6)
-          fail('Text unter einer Hinterlegung, Unterstreichung oder einem Link würde sich verschieben. Diese Stellen bleiben fest; bitte nur Text ändern, der sie nicht verschiebt.')
+          fail(msg('sourceText.edit.pinnedMoves'))
       }
       if (after.some((a) => overlap(a.box, d) && !(a.orig >= 0 && under.has(a.orig))))
-        fail('Text würde in eine Hinterlegung, Unterstreichung oder einen Link hineinlaufen.')
+        fail(msg('sourceText.edit.intoDecoration'))
     }
   }
   const lowered = (b: SourceBlock) => b.lines.map((l) => ({ from: l.from, to: l.to, left: l.left, baseline: Number((l.baseline - dy).toFixed(6)), ...placeLine(b.glyphs, l.from, l.to, l.left) }))
@@ -1607,13 +1597,13 @@ export async function previewBlock(result: Analysis, block: SourceBlock, replace
  * fonts for the inline editor's live layout. The search runs only when a
  * character is actually missing, never when a document is opened. */
 export async function findGlyphSources(input: Uint8Array, selection: SourceSelection, chars: readonly string[]) {
-  if (!selection.runId.startsWith('mixed:') || chars.length > 64 || chars.some((c) => typeof c !== 'string' || Array.from(c).length !== 1)) fail('Ungültige Suchanfrage.')
+  if (!selection.runId.startsWith('mixed:') || chars.length > 64 || chars.some((c) => typeof c !== 'string' || Array.from(c).length !== 1)) fail(msg('sourceText.worker.badSearch'))
   const pageIndex = Number(selection.runId.split(':')[1]),
     result = await analyze(input, pageIndex)
   const index = result.runs.findIndex((r) => r.view.id === selection.runId),
     block = result.blocks.find((b) => b.members.includes(index))
   if (selection.digest !== result.revision || index < 0 || result.runs[index].view.text !== selection.expectedText || !block)
-    fail('Die Textauswahl ist veraltet. Bitte die Textstelle erneut auswählen.')
+    fail(msg('sourceText.edit.stale'))
   const donors = await findDonors(result.doc, result.revision, blockFonts(block), chars)
   const fonts: EditFont[] = [], order: Donor[] = [], found: [string, number][] = []
   for (const c of chars) {
@@ -1649,7 +1639,7 @@ async function layoutWithDonors(result: Analysis, block: SourceBlock, replacemen
 function donorResource(result: Analysis, donor: Donor, resources: FontResource[]) {
   const pages = result.doc.getPages(),
     value = pages[donor.page]?.node.Resources()?.lookupMaybe(n('Font'), PDFDict)?.get(n(donor.key))
-  if (!value) fail('Die Schrift für ein fehlendes Zeichen ist nicht mehr auffindbar.')
+  if (!value) fail(msg('sourceText.edit.donorGone'))
   const own = result.page.node.Resources()?.lookupMaybe(n('Font'), PDFDict)
   for (const [key, existing] of own?.entries() ?? [])
     if (existing === value || (value instanceof PDFRef && existing instanceof PDFRef && existing.toString() === value.toString())) return key.toString()
@@ -1682,5 +1672,5 @@ function verifyMoved(checked: Analysis, b: SourceBlock, dy: number) {
     const before = placeLine(b.glyphs, l.from, l.to, l.left).positions, after = placeLine(found[0].glyphs, c.from, c.to, c.left).positions
     return before.every((x, k) => Math.abs(x - after[k]) <= 0.01)
   })
-  if (!same) fail('Die Ergebnisprüfung fand eine Abweichung an einem nachgerückten Absatz.')
+  if (!same) fail(msg('sourceText.edit.verifyMoved'))
 }

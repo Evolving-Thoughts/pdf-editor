@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
+import { setLocale } from '../../src/i18n'
 import { resolveShortcut, SHORTCUT_GROUPS, type KeyInput, type ShortcutContext } from '../../src/ui/shortcuts'
 import { MORE_ITEMS, TASKS } from '../../src/ui/tools'
 
@@ -154,5 +155,17 @@ describe('the overview lists the keys from the same source', () => {
   test('F1 is listed and always on', () => {
     expect(rows.find(row => row.keys[0] === 'F1')).toMatchObject({ label: 'Hilfe öffnen' })
     expect(rows.find(row => row.keys[0] === 'F1')?.singleKey).toBeFalsy()
+  })
+})
+
+describe('the overview in English (T30.2)', () => {
+  afterEach(() => setLocale('de'))
+  test('Ctrl instead of Strg, the tools by their English names, the single keys unchanged', () => {
+    setLocale('en')
+    const rows = SHORTCUT_GROUPS.flatMap(group => group.rows)
+    expect(rows.map(row => row.keys.join('+'))).toContain('Ctrl+Z')
+    expect(rows.some(row => row.keys.includes('Strg'))).toBe(false)
+    expect(rows.find(row => row.keys[0] === 'F1')).toMatchObject({ label: 'Open help' })
+    expect(rows.find(row => row.keys[0] === 'T')).toMatchObject({ label: 'Fill in', singleKey: true })
   })
 })

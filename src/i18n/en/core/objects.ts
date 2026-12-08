@@ -1,4 +1,48 @@
 import type { objectsCore as De } from '../../de/core/objects'
 
 export const objectsCore: typeof De = {
+  'objects.undo.add': 'Add object',
+  'objects.undo.erase': 'Erase parts of lines',
+  'objects.undo.clearDrawing': 'Delete drawing',
+  'objects.undo.remove': 'Remove object',
+  'objects.undo.edit': 'Edit object',
+  'objects.undo.keyboardEdit': 'Edit object by keyboard',
+  'objects.undo.moveGroup': 'Move group',
+  'objects.undo.keyboardMoveGroup': 'Move group by keyboard',
+  'objects.undo.arrangeGroup': 'Arrange group',
+  'objects.undo.removeGroup': 'Delete group',
+  'objects.undo.duplicateGroup': 'Duplicate group',
+  'objects.undo.restyleGroup': 'Restyle group',
+
+  'objects.comment': number => `Comment #${number}`,
+  'objects.commentQuoted': (number, start) => `Comment #${number} “${start}”`,
+
+  'objects.textSpot.selection': page => `Text box placed on page ${page}, after the selected text.`,
+  'objects.textSpot.line': page => `Text box placed on page ${page}, on the line to fill in.`,
+  'objects.textSpot.middle': page => `Text box placed on page ${page}, in the middle of the visible area.`,
+
+  'objects.stamp.done': 'COMPLETED',
+  'objects.stamp.checked': 'CHECKED',
+  'objects.stamp.draft': 'DRAFT',
+  'objects.stamp.confidential': 'CONFIDENTIAL',
+  'objects.stamp.copy': 'COPY',
+  'objects.stamp.doneOn': 'COMPLETED ON',
+  'objects.stamp.badDate': 'Please choose a valid date.',
+  'objects.stamp.noText': 'Please enter a stamp text.',
+  'objects.stamp.tooLong': max => `A stamp can have at most ${max} characters.`,
+  'objects.stamp.badColor': 'This colour is not available.',
+  'objects.stamp.noCanvas': 'This browser cannot make stamps.',
+
+  'objects.signature.darkBlue': 'Dark blue',
+  'objects.signature.black': 'Black',
+  'objects.signature.fine': 'Fine',
+  'objects.signature.bold': 'Bold',
+  'objects.signature.noName': 'Please enter a name.',
+  'objects.signature.nameTooLong': max => `A name can have at most ${max} characters.`,
+  'objects.signature.missingGlyphs': chars => `The handwriting font does not have these characters: ${chars}. Please draw instead of typing.`,
+  'objects.signature.signFirst': 'Please sign first.',
+  'objects.signature.fontFailed': 'The handwriting font could not be loaded. Please try again or draw the signature.',
+  'objects.signature.loadFailed': 'The saved signature could not be read in this browser.',
+  'objects.signature.saveFailed': 'The signature is placed but was not saved: this browser refused to save it, for example because storage is full or private browsing is on.',
+  'objects.signature.deleteFailed': 'The saved signature could not be deleted. It is still in this browser.',
 }

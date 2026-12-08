@@ -1,4 +1,4 @@
-import { CHOSEN } from './usePageSelection'
+import { chosenWord } from './usePageSelection'
 import { useEffect } from 'react'
 import { moveRedaction, resizeRedaction, type Redaction } from '../core/redactions'
 import { usePendingRedactions } from './pendingRedactionsContext'
@@ -11,17 +11,20 @@ import type { AreaText } from '../core/pendingRedactions'
 import { CUT_WARNING } from '../core/redactionImpact'
 import { pageRectToScreen } from '../core/viewport'
 import { boxStyle, pageRectOf } from '../core/rects'
-const names: Record<Corner, string> = { nw: 'oben links', ne: 'oben rechts', sw: 'unten links', se: 'unten rechts' }
+import { say, t } from '../i18n'
 interface Props { mark: Redaction; zoom: number; pageSize: Bounds; selected: boolean; grouped?: boolean; tool: Tool; store: EditorStore; onSelect: (id: string | null) => void; readOnly?: boolean
   /** What lies under the area: covered text, cut text, none. */
   text?: AreaText
   /** While it is moved or resized its label (RedactionLabels) waits. */
   onMoving?: (id: string, moving: boolean) => void }
 /** For screen readers, the same as the area's look. */
-const described = (text: AreaText | undefined) => !text || text.kind === 'checking' ? 'Text darunter wird geprüft.'
-  : text.kind === 'unreadable' ? 'Der Text der Seite ließ sich nicht prüfen.'
-  : text.cover === 'full' ? 'Text ganz bedeckt.' : text.cover === 'none' ? 'Kein erkannter Text darunter.'
-  : `${CUT_WARNING}: ${text.cut === 'word' ? 'der Rest des Worts bleibt lesbar.' : 'Teile der Zeile bleiben lesbar.'}`
+function described(text: AreaText | undefined) {
+  const words = t.exporting.area
+  return !text || text.kind === 'checking' ? words.checking
+    : text.kind === 'unreadable' ? words.unreadable
+    : text.cover === 'full' ? words.full : text.cover === 'none' ? words.none
+    : words.cut(say(CUT_WARNING), text.cut === 'word')
+}
 export function RedactionView({ mark, zoom, pageSize, selected, grouped = false, tool, store, onSelect, readOnly, text, onMoving }: Props) {
   const active = !readOnly && (tool === 'redact' || tool === 'select')
   const pending = usePendingRedactions()
@@ -49,13 +52,13 @@ export function RedactionView({ mark, zoom, pageSize, selected, grouped = false,
   const cover = text?.kind === 'measured' ? text.cover : text?.kind ?? 'checking'
   // Where „Zeile/Wort ganz abdecken“ would reach, relative to the area; not while it is moved.
   const reach = !gesture.shown && text?.kind === 'measured' && text.cover === 'partial' ? text.snapped : null
-  return <div className={`redaction-overlay${selected && active ? ' selected' : ''} ${mark.fill}`} data-redaction-id={mark.id} data-grouped={grouped || undefined} data-cover={cover} role="group" aria-label="Vorgemerkter Schwärzungsbereich" aria-describedby={grouped ? `redaction-text-${mark.id} redaction-chosen-${mark.id}` : `redaction-text-${mark.id}`} tabIndex={active ? 0 : -1}
+  return <div className={`redaction-overlay${selected && active ? ' selected' : ''} ${mark.fill}`} data-redaction-id={mark.id} data-grouped={grouped || undefined} data-cover={cover} role="group" aria-label={t.exporting.area.label} aria-describedby={grouped ? `redaction-text-${mark.id} redaction-chosen-${mark.id}` : `redaction-text-${mark.id}`} tabIndex={active ? 0 : -1}
     style={{ ...boxStyle(pageRectToScreen(pageRectOf(shown), pageSize.height, zoom)), pointerEvents: active ? 'auto' : 'none' }}
     onFocus={() => { if (active && !grouped) onSelect(mark.id) }} onPointerDown={start} {...gesture.pointer} onKeyDown={key}>
     <span id={`redaction-text-${mark.id}`} className="visually-hidden">{described(text)}</span>
-    {grouped && <span id={`redaction-chosen-${mark.id}`} className="visually-hidden">{CHOSEN}</span>}
+    {grouped && <span id={`redaction-chosen-${mark.id}`} className="visually-hidden">{chosenWord()}</span>}
     {/* The frame shows how far „Wort/Zeile ganz abdecken“ reaches; its label stands off the text (RedactionLabels). */}
     {reach && <span className="redaction-reach" aria-hidden="true" style={{ left: (reach.x - mark.x) * zoom - 1.5, top: (mark.y + mark.height - reach.y - reach.height) * zoom - 1.5, width: reach.width * zoom, height: reach.height * zoom }} />}
-    {selected && active && (['nw', 'ne', 'sw', 'se'] as Corner[]).map(corner => <button key={corner} className={`redaction-grip ${corner}`} data-corner={corner} aria-label={`Schwärzungsbereich ${names[corner]} skalieren`} onPointerDown={start} {...gesture.pointer} onKeyDown={key} />)}
+    {selected && active && (['nw', 'ne', 'sw', 'se'] as Corner[]).map(corner => <button key={corner} className={`redaction-grip ${corner}`} data-corner={corner} aria-label={t.exporting.area.resize(t.exporting.area.corners[corner])} onPointerDown={start} {...gesture.pointer} onKeyDown={key} />)}
   </div>
 }

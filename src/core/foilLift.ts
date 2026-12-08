@@ -2,6 +2,7 @@
 // One explicit state instead of loose flags; nothing here edits the document.
 import type { DocumentPage } from './pages'
 import type { PdfHandle } from './pdf/loadPdf'
+import { msg, type Msg } from '../i18n'
 
 /** The original of pages whose text was changed, as a document of its own. */
 export interface OriginalPages {
@@ -15,7 +16,7 @@ export type LiftState =
   /** Edits are hidden; the original of changed pages is still being prepared. */
   | { kind: 'lifting' }
   /** `original` is null when no text was changed, or when it could not be prepared (`problem`). */
-  | { kind: 'lifted'; original: OriginalPages | null; problem: string | null }
+  | { kind: 'lifted'; original: OriginalPages | null; problem: Msg | null }
 
 export const isLifted = (state: LiftState) => state.kind !== 'laid'
 
@@ -75,7 +76,7 @@ export class FoilLift {
       if (this.state.kind === 'lifting') this.set({ kind: 'lifted', original, problem: null })
     }, () => {
       if (run === this.run && this.state.kind === 'lifting')
-        this.set({ kind: 'lifted', original: null, problem: 'Der alte Stand der geänderten Seiten konnte nicht geladen werden. Sie zeigen den aktuellen Text.' })
+        this.set({ kind: 'lifted', original: null, problem: msg('pages.liftFailed') })
     })
   }
 

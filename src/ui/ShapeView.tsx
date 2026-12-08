@@ -1,4 +1,4 @@
-import { CHOSEN } from './usePageSelection'
+import { chosenWord } from './usePageSelection'
 import { useRef } from 'react'
 import { nudgeOverlay, updateOverlay, type ShapeKeyboardAction } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
@@ -23,6 +23,7 @@ import type { Tool } from './tools'
 import { useOverlayGesture } from './useOverlayGesture'
 import { pageRectToScreen } from '../core/viewport'
 import { boxStyle, pageRectOf } from '../core/rects'
+import { t } from '../i18n'
 
 interface Props {
   shape: ShapeOverlay
@@ -43,19 +44,13 @@ interface Gesture {
   center: { x: number; y: number }
   startAngle: number
 }
-const cornerNames: Record<Corner, string> = {
-  nw: 'oben links',
-  ne: 'oben rechts',
-  sw: 'unten links',
-  se: 'unten rechts',
-}
+const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se']
 
 export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, tool, store, onSelect }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
   const active = selected && (tool === 'select' || tool === shape.shape)
   // A signature keeps its proportions; it is named for what it is.
   const signature = shape.shape === 'signature'
-  const noun = signature ? 'Unterschrift' : 'Form'
   const commit = (next: ShapeChanges, keyboardAction?: ShapeKeyboardAction) => {
     const before = shapeGeometry(shape)
     if (JSON.stringify(before) !== JSON.stringify(next))
@@ -128,7 +123,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
         role="group"
         aria-label={shapeName(shape.shape)}
         data-shape-id={shape.id}
-        aria-description={grouped ? CHOSEN : undefined}
+        aria-description={grouped ? chosenWord() : undefined}
         data-grouped={grouped || undefined}
         style={{
           ...boxStyle(pageRectToScreen(pageRectOf(geometry), pageSize.height, zoom)),
@@ -185,7 +180,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
                   left: (right ? geometry.width * zoom : 0) - 22,
                   top: (top ? 0 : geometry.height * zoom) - 22,
                 }}
-                aria-label={`Form-Endpunkt: ${first ? 'Anfang' : 'Ende'}`}
+                aria-label={t.objects.shape.endpoint(first)}
                 onPointerDown={onShapePointerDown}
                 onKeyDown={(event) => {
                   const step = arrowStep(event)
@@ -202,13 +197,13 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
           })}
         {active &&
           !line &&
-          (Object.keys(cornerNames) as Corner[]).map((corner) => (
+          CORNERS.map((corner) => (
             <button
               key={corner}
               className={`image-handle ${corner}`}
               type="button"
-              aria-label={`${noun} skalieren: ${cornerNames[corner]}`}
-              data-tip="Ziehen zum Skalieren · Pfeiltasten für Feinschritte"
+              aria-label={t.objects.shape.scale(signature, t.objects.corners[corner])}
+              data-tip={t.objects.dragScale}
               data-corner={corner}
               onPointerDown={onShapePointerDown}
               onKeyDown={(event) => {
@@ -227,8 +222,8 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
             type="button"
             className="image-rotate-handle"
             data-rotate="true"
-            aria-label={`${noun} frei drehen`}
-            data-tip="Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1°"
+            aria-label={t.objects.shape.rotate(signature)}
+            data-tip={t.objects.dragRotate}
             onPointerDown={onShapePointerDown}
             onKeyDown={(event) => {
               const turn = arrowTurn(event)

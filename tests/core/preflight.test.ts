@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { say } from '../../src/i18n'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts } from 'pdf-lib'
@@ -123,7 +124,7 @@ test('signature decision: a signature always needs confirmation, with or without
   for (const rebuilt of [false, true]) {
     const result = assessExport(finding, rebuilt)
     expect(result.decision).toBe('confirm')
-    expect(result.message).toMatch(/ungültig/)
+    expect(say(result.message)).toMatch(/ungültig/)
   }
 })
 
@@ -185,7 +186,7 @@ test('XFA with page changes is rejected', async () => {
   const bytes = await save(doc)
   const pages = await inspectPages(bytes, 'a.pdf')
   const report = await preflightExport({ original: bytes, state: { pageSources: [], pages: [pages[1], pages[0]], overlays: [] } })
-  expect(rejection(report)?.message).toMatch(/nicht möglich/)
+  expect(say(rejection(report)!.message)).toMatch(/nicht möglich/)
 })
 
 test('the check never changes its input', async () => {
@@ -240,10 +241,10 @@ test('what the check asks or refuses is said in everyday words; the technical na
   for (const kind of kinds) for (const state of ['present', 'unknown'] as const) for (const rebuilt of [false, true]) {
     const result = assessExport({ kind, state, count: 1 }, rebuilt)
     if (result.decision === 'ok') continue
-    expect(result.message, `${kind} ${state} ${rebuilt}`).not.toMatch(technical)
+    expect(say(result.message), `${kind} ${state} ${rebuilt}`).not.toMatch(technical)
     expect(result.more, `${kind} ${state} ${rebuilt}`).toBeTruthy()
   }
-  expect(assessExport({ kind: 'xfa', state: 'present', count: 1 }, true).more).toMatch(/XFA/)
-  expect(assessExport({ kind: 'tags', state: 'present', count: 1 }, true).more).toMatch(/Tags/)
-  expect(assessExport({ kind: 'activeContent', state: 'present', count: 1 }, true).more).toMatch(/JavaScript/)
+  expect(say(assessExport({ kind: 'xfa', state: 'present', count: 1 }, true).more!)).toMatch(/XFA/)
+  expect(say(assessExport({ kind: 'tags', state: 'present', count: 1 }, true).more!)).toMatch(/Tags/)
+  expect(say(assessExport({ kind: 'activeContent', state: 'present', count: 1 }, true).more!)).toMatch(/JavaScript/)
 })

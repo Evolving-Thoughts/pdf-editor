@@ -3,10 +3,11 @@ import type { Command } from './commands'
 import { assignEditorState, cloneOverlay, copyEditorState, isComment, isStroke, isTextbox, type Overlay, type EditorState } from './model'
 import { assertPageBudget, assertSourceBudget } from './pdf/documentBudget'
 import { renumberLabels } from './labelNumbers'
+import { MessageError, msg } from '../i18n'
 
 /** 20 mm: a crop must leave this much paper in both directions. */
 export const MIN_CROP_SIZE = 20 * 72 / 25.4
-export const XFA_UNSUPPORTED = 'XFA-Formulare werden bei Seitenoperationen noch nicht unterstützt.'
+export const XFA_UNSUPPORTED = msg('pages.xfaUnsupported')
 
 export const A4_WIDTH = 210 * 72 / 25.4
 export const A4_HEIGHT = 297 * 72 / 25.4
@@ -93,9 +94,9 @@ function pageCommand(
   label: string,
   mutate: (next: EditorState & { pages: DocumentPage[] }) => void,
 ): Command {
-  if(state.redactions?.length)throw new Error('Vorgemerkte Schwärzungen zuerst anwenden oder verwerfen.')
+  if(state.redactions?.length)throw new MessageError(msg('pages.redactionsPending'))
   if (state.pages?.some(p => p.hasXfa))
-    throw new Error(XFA_UNSUPPORTED)
+    throw new MessageError(XFA_UNSUPPORTED)
   const before = withPages(state),
     after = withPages(state)
   mutate(after)
@@ -105,7 +106,7 @@ function pageCommand(
 export function movePage(state: EditorState, id: string, index: number): Command {
   const from = state.pages?.findIndex((p) => p.id === id) ?? -1
   if (from < 0 || !Number.isInteger(index) || index < 0 || index >= state.pages!.length)
-    throw new Error('Ungültige Seitenposition.')
+    throw new MessageError(msg('pages.badPosition'))
   return pageCommand(state, 'Move page', (next) => {
     const [page] = next.pages.splice(from, 1)
     next.pages.splice(index, 0, page)
@@ -114,7 +115,7 @@ export function movePage(state: EditorState, id: string, index: number): Command
 function selectedPageIds(state: EditorState, ids: readonly string[]) {
   const selected = new Set(ids), available = new Set(state.pages?.map(page => page.id))
   if (!selected.size || [...selected].some(id => !available.has(id)))
-    throw new Error('Bitte gültige Seiten auswählen.')
+    throw new MessageError(msg('pages.choosePages'))
   return selected
 }
 export function deletePages(state: EditorState, ids: readonly string[]): Command {
@@ -146,18 +147,18 @@ export function insertPages(
   originalBytes = 0,
 ): Command {
   if (!Number.isInteger(index) || index < 0 || index > (state.pages?.length ?? 0) || pages.length === 0)
-    throw new Error('Ungültige Einfügeposition.')
+    throw new MessageError(msg('pages.badInsertPosition'))
   if (
     pages.some((p) => state.pages?.some((old) => old.id === p.id)) ||
     new Set(pages.map((p) => p.id)).size !== pages.length
   )
-    throw new Error('Doppelte Seitenkennung.')
-  if (pages.some(p => p.hasXfa)) throw new Error(XFA_UNSUPPORTED)
+    throw new MessageError(msg('pages.duplicateId'))
+  if (pages.some(p => p.hasXfa)) throw new MessageError(XFA_UNSUPPORTED)
   assertPageBudget((state.pages?.length ?? 0) + pages.length)
   if (!state.pageSources?.some(existing => existing.id === source.id))
     assertSourceBudget((state.pageSources ?? []).reduce((total, existing) => total + existing.bytes.byteLength, originalBytes), source.bytes.byteLength)
   if (overlays.some((o) => !pages.some((p) => p.id === o.pageId)))
-    throw new Error('Ungültige Overlay-Seite.')
+    throw new MessageError(msg('pages.badOverlayPage'))
   return pageCommand(state, 'Insert pages', (next) => {
     next.pages.splice(index, 0, ...structuredClone(pages))
     next.overlays.push(...overlays.map(cloneOverlay))
@@ -245,11 +246,11 @@ export function dragCropCorner(
 }
 export function cropPage(state: EditorState, id: string, m: CropMargins): Command {
   const index = state.pages?.findIndex((p) => p.id === id) ?? -1
-  if (index < 0) throw new Error('Seite nicht gefunden.')
+  if (index < 0) throw new MessageError(msg('pages.notFound'))
   const page = state.pages![index],
     size = pageSize(page)
   if (!cropFits(size, m))
-    throw new Error('Der Zuschnitt muss mindestens 20 × 20 mm groß bleiben.')
+    throw new MessageError(msg('pages.cropTooSmall'))
   const a = sourcePoint(page, m.left, m.bottom),
     b = sourcePoint(page, size.width - m.right, size.height - m.top)
   return pageCommand(state, 'Crop page', (next) => {

@@ -7,12 +7,13 @@ import type { DocumentPage } from './pages'
 import { pageSize } from './pages'
 import type { SearchFragment } from './search'
 import type { PageRect } from './rects'
+import { MessageError, msg } from '../i18n'
 
 export const LABEL_POSITIONS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'] as const
 export type LabelPosition = (typeof LABEL_POSITIONS)[number]
 
 export interface LabelConfig {
-  /** {n} is the running number, {gesamt} the last number. */
+  /** {n} is the running number, {gesamt} (or {total}) the last number. */
   template: string
   /** Empty means all pages, otherwise like "2-5, 9". */
   range: string
@@ -32,9 +33,9 @@ export function parsePageRange(text: string, total: number): number[] {
   const pages = new Set<number>()
   for (const part of text.split(/[,;]/)) {
     const match = /^\s*(\d+)\s*(?:[-–]\s*(\d+)\s*)?$/.exec(part)
-    if (!match) throw new Error(`Der Seitenbereich „${part.trim()}“ ist nicht lesbar. Beispiel: 2-5, 9`)
+    if (!match) throw new MessageError(msg('pages.rangeUnreadable', part.trim()))
     const from = Number(match[1]), to = Number(match[2] ?? match[1])
-    if (from < 1 || to > total || from > to) throw new Error(`Der Seitenbereich „${part.trim()}“ liegt außerhalb von 1 bis ${total}.`)
+    if (from < 1 || to > total || from > to) throw new MessageError(msg('pages.rangeOutside', part.trim(), total))
     for (let page = from; page <= to; page++) pages.add(page - 1)
   }
   return [...pages].sort((a, b) => a - b)
@@ -51,17 +52,17 @@ export function labelPosition(size: { width: number; height: number }, width: nu
 }
 
 export function planLabels(pages: DocumentPage[], config: LabelConfig, measure: MeasureText): PlannedLabel[] {
-  if (!config.template.trim()) throw new Error('Bitte einen Text eingeben.')
-  if (!Number.isInteger(config.start) || config.start < 0) throw new Error('Die erste Nummer muss eine ganze Zahl ab 0 sein.')
-  if (!(config.fontSize >= 4 && config.fontSize <= 72)) throw new Error('Die Schriftgröße muss zwischen 4 und 72 pt liegen.')
-  if (!(config.margin >= 0)) throw new Error('Der Abstand zum Rand darf nicht negativ sein.')
+  if (!config.template.trim()) throw new MessageError(msg('pages.labelTextMissing'))
+  if (!Number.isInteger(config.start) || config.start < 0) throw new MessageError(msg('pages.labelStart'))
+  if (!(config.fontSize >= 4 && config.fontSize <= 72)) throw new MessageError(msg('pages.labelFontSize'))
+  if (!(config.margin >= 0)) throw new MessageError(msg('pages.labelMargin'))
   const chosen = parsePageRange(config.range, pages.length), last = config.start + chosen.length - 1
   return chosen.map((pageIndex, offset) => {
     const number = config.start + offset, text = labelText(config.template, number, last)
     const width = measure(text, config.font, config.fontSize), size = pageSize(pages[pageIndex])
     const { x, y } = labelPosition(size, width, config)
     if (x < 0 || x + width > size.width || y < 0 || y + config.fontSize > size.height)
-      throw new Error(`Der Text passt auf Seite ${pageIndex + 1} nicht zwischen die Ränder.`)
+      throw new MessageError(msg('pages.labelTooWide', pageIndex + 1))
     return { pageIndex, pageId: pages[pageIndex].id, number, text, x, y, width }
   })
 }

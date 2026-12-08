@@ -3,17 +3,18 @@ import { useRef } from 'react'
 import { createId } from '../core/model'
 import { setNativeFieldValue, type NativeFieldValue, type NativeWidget } from '../core/forms'
 import type { EditorStore } from '../core/editorStore'
+import { errorText, t } from '../i18n'
 function NativeControl({ field, store, interactive, zoom, onSelect, onError }: { field: NativeWidget; store: EditorStore; interactive: boolean; zoom: number; onSelect: (id: string | null) => void; onError?: (message: string) => void }) {
   const session = useRef('')
   const value = store.state.formValues?.[field.key] ?? field.value
   const disabled = !interactive || field.readOnly
   const change = (next: NativeFieldValue) => {
     try { store.dispatch(setNativeFieldValue(store.state, field, next, session.current)); }
-    catch (e) { onError?.(e instanceof Error ? e.message : 'Das Formularfeld konnte nicht geändert werden.') }
+    catch (e) { onError?.(errorText(e, t.pages.form.failed)) }
   }
   const shared = {
     'aria-label': field.kind === 'radio' ? `${field.label}: ${field.option}` : field.label,
-    title: `${field.label} · PDF-Formularfeld${field.readOnly ? ' · schreibgeschützt' : ''}`,
+    title: t.pages.form.title(field.label, field.readOnly),
     disabled,
     onFocus: () => { session.current = createId(); onSelect(null) },
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => { if (event.key === 'Escape') event.currentTarget.blur(); event.stopPropagation() },

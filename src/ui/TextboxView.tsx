@@ -1,4 +1,4 @@
-import { CHOSEN } from './usePageSelection'
+import { chosenWord } from './usePageSelection'
 import { keepFocusOnPage } from './objectFocus'
 import './fonts.css'
 import { fontSupportsItalic } from '../core/fonts'
@@ -23,6 +23,7 @@ import type { Tool } from './tools'
 import { keyRouter, KEY_ORDER } from './keyRouter'
 import { clickFocus, objectKind } from '../core/keyOwner'
 import { pagePointToScreen, textRectToScreen } from '../core/viewport'
+import { t } from '../i18n'
 
 interface FontCss {
   fontFamily: string
@@ -109,7 +110,7 @@ function FontSizePicker({ value, onCommit, typing, resume }: FontSizePickerProps
     <span className="font-size-picker" ref={wrapRef}>
       <button
         type="button"
-        aria-label={`Schriftgröße ${value} pt`}
+        aria-label={t.objects.textbox.fontSize(value)}
         aria-expanded={open}
         onClick={() => {
           if (open) close(true)
@@ -128,7 +129,7 @@ function FontSizePicker({ value, onCommit, typing, resume }: FontSizePickerProps
             type="text"
             inputMode="decimal"
             autoFocus
-            aria-label="Schriftgröße eingeben"
+            aria-label={t.objects.textbox.enterFontSize}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onFocus={(event) => event.currentTarget.select()}
@@ -193,8 +194,8 @@ function TextMore({ children }: { children: ReactNode }) {
         type="button"
         aria-haspopup="true"
         aria-expanded={open}
-        aria-label="Mehr für das Textfeld"
-        data-tip="Kursiv, unterstrichen und mehr"
+        aria-label={t.objects.textbox.more}
+        data-tip={t.objects.textbox.moreTip}
         onClick={(event) => { byKey.current = event.detail === 0; setOpen(!open) }}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' && !open) { event.preventDefault(); byKey.current = true; setOpen(true) }
@@ -204,7 +205,7 @@ function TextMore({ children }: { children: ReactNode }) {
         <div
           ref={list}
           role="group"
-          aria-label="Mehr für das Textfeld"
+          aria-label={t.objects.textbox.more}
           className="text-more-list"
           onBlur={(event) => {
             const next = event.relatedTarget
@@ -304,35 +305,35 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
     <button
       type="button"
       className="style-toggle"
-      aria-label="Kursiv"
+      aria-label={t.objects.textbox.italic}
       aria-pressed={box.italic && fontSupportsItalic(box.font)}
       disabled={!fontSupportsItalic(box.font)}
-      data-tip={fontSupportsItalic(box.font) ? 'Kursiv' : 'Caveat bietet keinen kursiven Schnitt'}
+      data-tip={fontSupportsItalic(box.font) ? t.objects.textbox.italic : t.objects.textbox.noItalic}
       onClick={() => changeStyle({ italic: box.italic }, { italic: !box.italic })}
     >
-      <i>I</i>{word('Kursiv')}
+      <i>I</i>{word(t.objects.textbox.italic)}
     </button>
   )
   const underline = (
     <button
       type="button"
       className="style-toggle"
-      aria-label="Unterstrichen"
+      aria-label={t.objects.textbox.underline}
       aria-pressed={box.underline}
-      data-tip="Unterstrichen"
+      data-tip={t.objects.textbox.underline}
       onClick={() => changeStyle({ underline: box.underline }, { underline: !box.underline })}
     >
-      <u>U</u>{word('Unterstrichen')}
+      <u>U</u>{word(t.objects.textbox.underline)}
     </button>
   )
   const turnBack = (box.rotation ?? 0) !== 0 && (
     <button
       type="button"
-      aria-label="Drehung zurücksetzen"
-      data-tip={`Gedreht um ${Math.round(box.rotation ?? 0)}° · zurück auf 0°`}
+      aria-label={t.objects.textbox.resetRotation}
+      data-tip={t.objects.textbox.rotated(Math.round(box.rotation ?? 0))}
       onClick={() => store.dispatch(updateOverlay(box.id, { rotation: box.rotation }, { rotation: 0 }))}
     >
-      {Math.round(box.rotation ?? 0)}°{word('Drehung zurücksetzen')}
+      {Math.round(box.rotation ?? 0)}°{word(t.objects.textbox.resetRotation)}
     </button>
   )
 
@@ -482,10 +483,10 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
         />
       </span>
       {selected && (
-        <FloatingBar anchor={anchorRef} barRef={barRef} className="minibar" label="Texteinstellungen" dock keepsFocus>
+        <FloatingBar anchor={anchorRef} barRef={barRef} className="minibar" label={t.objects.textbox.settings} dock keepsFocus>
           {!isSymbol && (
             <select
-              aria-label="Schriftart"
+              aria-label={t.objects.textbox.font}
               value={box.font}
               onChange={(event) => {
                 const font = event.target.value as OverlayFont
@@ -501,14 +502,14 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
               ))}
             </select>
           )}
-          {isSymbol && <span className="symbol-kind">Symbol</span>}
+          {isSymbol && <span className="symbol-kind">{t.objects.symbol.label}</span>}
           {!isSymbol && (
             <button
               type="button"
               className="style-toggle"
-              aria-label="Fett"
+              aria-label={t.objects.textbox.bold}
               aria-pressed={box.bold}
-              data-tip="Fett"
+              data-tip={t.objects.textbox.bold}
               onClick={() => changeStyle({ bold: box.bold }, { bold: !box.bold })}
             >
               <b>B</b>
@@ -532,7 +533,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
           )}
           <button
             type="button"
-            aria-label="Textfeld löschen"
+            aria-label={t.objects.textbox.delete}
             onClick={() => {
               store.dispatch(removeOverlay(box))
               onSelect(null)
@@ -547,9 +548,9 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
         style={{ lineHeight: LINE_HEIGHT, textDecoration: box.underline ? 'underline' : undefined }}
         value={displayText}
         rows={1}
-        placeholder={isSymbol ? undefined : 'Text …'}
-        aria-label={isSymbol ? 'Symbol' : 'Textfeld-Inhalt'}
-        aria-description={grouped ? CHOSEN : undefined}
+        placeholder={isSymbol ? undefined : t.objects.textbox.placeholder}
+        aria-label={isSymbol ? t.objects.symbol.label : t.objects.textbox.content}
+        aria-description={grouped ? chosenWord() : undefined}
         readOnly={isSymbol}
         tabIndex={isSymbol ? -1 : undefined}
         onFocus={(event) => {
@@ -586,7 +587,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
       {tool === 'select' && !focused && (
         <div
           className="drag-surface"
-          title="Ziehen zum Verschieben, Doppelklick zum Bearbeiten"
+          title={t.objects.textbox.dragSurface}
           onPointerDown={(event) => {
             // The drag surface is no text: the focus goes to the box's grip (keyOwner.clickFocus).
             if (clickFocus(TEXTBOX, { part: 'dragSurface', dragged: false }) === 'object') {
@@ -611,9 +612,9 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
             data-bar-clear
             data-side={sides.grip}
             style={{ '--beside-top': `${sides.besideTop}px` } as CSSProperties}
-            aria-label="Textfeld verschieben"
-            aria-description={isSymbol ? 'Pfeiltasten verschieben, Esc hebt die Auswahl auf' : 'Pfeiltasten verschieben, Eingabetaste bearbeitet den Text, Esc hebt die Auswahl auf'}
-            data-tip="Ziehen zum Verschieben · Pfeiltasten: 1 pt, Shift: 10 pt"
+            aria-label={t.objects.textbox.move}
+            aria-description={isSymbol ? t.objects.textbox.moveSymbolKeys : t.objects.textbox.moveKeys}
+            data-tip={t.objects.textbox.moveTip}
             onPointerDown={(event) => { event.currentTarget.focus({ preventScroll: true }); beginGesture(event, false) }}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || isSymbol) return
@@ -629,10 +630,10 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
             type="button"
             className="textbox-rotate"
             data-bar-clear
-            aria-label="Textfeld drehen"
+            aria-label={t.objects.textbox.rotate}
             data-side={sides.rotate}
             style={{ '--beside-top': `${sides.besideTop}px` } as CSSProperties}
-            data-tip={`Ziehen zum Drehen · Shift: 15°-Schritte · Pfeiltasten: 1° · jetzt ${Math.round(rotation)}°`}
+            data-tip={t.objects.textbox.rotateTip(Math.round(rotation))}
             onPointerDown={(event) => beginGesture(event, true)}
             {...drag.pointer}
             onKeyDown={(event) => {

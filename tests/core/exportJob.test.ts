@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { errorText, MessageError, msg, say } from '../../src/i18n'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { encryptInWorker, exportInWorker, type ExportJob, type ExportJobMessage, type JobWorker } from '../../src/core/pdf/exportJob'
@@ -71,6 +72,16 @@ test('an error reported by the worker reaches the caller', async () => {
   const run = exportInWorker(request, { spawn: () => worker })
   worker.emit({ jobId: worker.posted[0].jobId, type: 'error', message: 'Kaputte Seite.' })
   await expect(run).rejects.toThrow('Kaputte Seite.')
+})
+
+test('a core text from the worker arrives as a plain object and is said in the chosen language', async () => {
+  const worker = new FakeWorker()
+  const run = exportInWorker(request, { spawn: () => worker })
+  worker.emit({ jobId: worker.posted[0].jobId, type: 'error', message: structuredClone(msg('export.fieldUnsupported', 'Name')) })
+  const problem = await run.catch((error: unknown) => error)
+  expect(problem).toBeInstanceOf(MessageError)
+  expect(errorText(problem, '')).toBe('Das Formularfeld „Name“ wird noch nicht unterstützt.')
+  expect(say((problem as MessageError).msg, 'en')).toBe('The form field “Name” is not supported yet.')
 })
 
 test('messages of another job are ignored', async () => {

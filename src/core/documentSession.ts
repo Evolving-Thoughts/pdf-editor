@@ -12,6 +12,7 @@ import { inspectPages } from './pdf/pageOperations'
 import { IncorrectPasswordError, PasswordRequiredError, preparePdf, unlockPdf } from './pdf/unlockPdf'
 import type { DraftRecord } from './persistence/drafts'
 import { unreadableReason } from './pdf/openFailure'
+import { MessageError, msg, say } from '../i18n'
 
 /** Reading the file: a failure without a known reason gets the one cause that fits these bytes. */
 async function readable<T>(input: Uint8Array, read: () => Promise<T>): Promise<T> {
@@ -177,7 +178,7 @@ export class DocumentSession {
         return await unlockPdf(input, password)
       } catch (error) {
         if (!(error instanceof IncorrectPasswordError)) throw error
-        message = error.message
+        message = say(error.msg)
       }
     }
   }
@@ -227,7 +228,7 @@ export class DocumentSession {
 
   /** The document as it is right now, for everything that leaves the editor. */
   snapshot(): DocumentSnapshot {
-    if (!this.original) throw new Error('Es ist kein Dokument geöffnet.')
+    if (!this.original) throw new MessageError(msg('pages.noDocument'))
     return snapshotDocument(new Uint8Array(this.original), this.store.state)
   }
 
@@ -262,13 +263,13 @@ export class DocumentSession {
    * ones are ready, and the document never shows a state without its pages. `still` re-checks the moment. */
   async applyWithView(command: Command, still: () => boolean): Promise<void> {
     const draft = this.draft
-    if (!draft || !this.original) throw new Error('Es ist kein Dokument geöffnet.')
+    if (!draft || !this.original) throw new MessageError(msg('pages.noDocument'))
     const next = copyEditorState(this.store.state)
     command.apply(next)
     const view = await this.load(draft.name, await previewDocument(snapshotDocument(new Uint8Array(this.original), next)))
     if (!still() || this.draft !== draft) {
       void view.destroy()
-      throw new Error('Der Stand hat sich geändert. Bitte erneut versuchen.')
+      throw new MessageError(msg('pages.stateChanged'))
     }
     const old = this.pdf
     this.store.dispatch(command)

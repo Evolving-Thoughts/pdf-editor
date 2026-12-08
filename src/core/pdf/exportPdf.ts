@@ -5,6 +5,7 @@ import {
   clip, endPath, moveTo, lineTo, closePath, degrees, rgb, setLineJoin, StandardFonts, type Color, type PDFFont, type PDFImage, type PDFPage,
 } from 'pdf-lib'
 import { bundledFontUrl, isBundledFont, loadBundledFont, type BundledFont } from '../fonts'
+import { MessageError, msg } from '../../i18n'
 import { resolvedOverlayClips } from '../overlayClipping'
 import { COMMENT_PIN_SIZE } from '../comments'
 import { TEXT_LINE_HEIGHT } from '../textLayout'
@@ -66,7 +67,7 @@ function sanitizeFor(font: PDFFont, text: string, fontKey: OverlayFont): string 
 }
 
 function variantFor(overlay: Textbox): StandardFonts {
-  if (isBundledFont(overlay.font)) throw new Error('Gebündelte Schrift separat einbetten.')
+  if (isBundledFont(overlay.font)) throw new MessageError(msg('export.fontSeparate'))
   const variants = FONT_VARIANTS[overlay.font]
   if (overlay.bold && overlay.italic) return variants.boldItalic
   if (overlay.bold) return variants.bold

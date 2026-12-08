@@ -1,3 +1,47 @@
-// Texts the core names by key for this area (ADR-004, T30.2).
+// Texts the core names by key for objects on the foil and their undo steps (ADR-004, T30.2).
 export const objectsCore = {
+  'objects.undo.add': 'Objekt hinzufügen',
+  'objects.undo.erase': 'Teile von Strichen wegradieren',
+  'objects.undo.clearDrawing': 'Zeichnung löschen',
+  'objects.undo.remove': 'Objekt entfernen',
+  'objects.undo.edit': 'Objekt ändern',
+  'objects.undo.keyboardEdit': 'Objekt per Tastatur ändern',
+  'objects.undo.moveGroup': 'Gruppe verschieben',
+  'objects.undo.keyboardMoveGroup': 'Gruppe per Tastatur verschieben',
+  'objects.undo.arrangeGroup': 'Gruppe ausrichten',
+  'objects.undo.removeGroup': 'Gruppe löschen',
+  'objects.undo.duplicateGroup': 'Gruppe duplizieren',
+  'objects.undo.restyleGroup': 'Gruppe formatieren',
+
+  'objects.comment': (number: number) => `Kommentar #${number}`,
+  'objects.commentQuoted': (number: number, start: string) => `Kommentar #${number} „${start}“`,
+
+  'objects.textSpot.selection': (page: number) => `Textfeld auf Seite ${page} gesetzt, hinter dem markierten Text.`,
+  'objects.textSpot.line': (page: number) => `Textfeld auf Seite ${page} gesetzt, auf der Linie zum Ausfüllen.`,
+  'objects.textSpot.middle': (page: number) => `Textfeld auf Seite ${page} gesetzt, in der Mitte des sichtbaren Bereichs.`,
+
+  'objects.stamp.done': 'ERLEDIGT',
+  'objects.stamp.checked': 'GEPRÜFT',
+  'objects.stamp.draft': 'ENTWURF',
+  'objects.stamp.confidential': 'VERTRAULICH',
+  'objects.stamp.copy': 'KOPIE',
+  'objects.stamp.doneOn': 'ERLEDIGT AM',
+  'objects.stamp.badDate': 'Bitte ein gültiges Datum wählen.',
+  'objects.stamp.noText': 'Bitte einen Stempeltext eingeben.',
+  'objects.stamp.tooLong': (max: number) => `Ein Stempel darf höchstens ${max} Zeichen haben.`,
+  'objects.stamp.badColor': 'Diese Farbe steht nicht zur Auswahl.',
+  'objects.stamp.noCanvas': 'Stempel lassen sich in diesem Browser nicht erzeugen.',
+
+  'objects.signature.darkBlue': 'Dunkelblau',
+  'objects.signature.black': 'Schwarz',
+  'objects.signature.fine': 'Fein',
+  'objects.signature.bold': 'Kräftig',
+  'objects.signature.noName': 'Bitte einen Namen eingeben.',
+  'objects.signature.nameTooLong': (max: number) => `Ein Name darf höchstens ${max} Zeichen haben.`,
+  'objects.signature.missingGlyphs': (chars: string) => `Diese Zeichen gibt es in der Schreibschrift nicht: ${chars}. Bitte zeichnen statt tippen.`,
+  'objects.signature.signFirst': 'Bitte zuerst unterschreiben.',
+  'objects.signature.fontFailed': 'Die Schreibschrift ließ sich nicht laden. Bitte erneut versuchen oder die Unterschrift zeichnen.',
+  'objects.signature.loadFailed': 'Die gespeicherte Unterschrift ließ sich in diesem Browser nicht lesen.',
+  'objects.signature.saveFailed': 'Die Unterschrift ist gesetzt, wurde aber nicht gespeichert: Dieser Browser hat das Speichern abgelehnt, zum Beispiel weil der Speicher voll ist oder privates Surfen aktiv ist.',
+  'objects.signature.deleteFailed': 'Die gespeicherte Unterschrift ließ sich nicht löschen. Sie liegt weiter in diesem Browser.',
 }

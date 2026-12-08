@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { t } from '../i18n'
 export interface PasswordRequest {
   fileName: string
   error: string | null
@@ -30,21 +31,17 @@ export function PasswordDialog({ request, documentOpen }: { request: PasswordReq
           setPassword('')
         }}
       >
-        <h2 id="password-title">Geschütztes PDF öffnen</h2>
+        <h2 id="password-title">{t.pages.password.title}</h2>
         <p>
           {documentOpen
-            ? `„${request.fileName}“ benötigt ein Passwort. Der bisherige Stand bleibt bei Abbruch oder falschem Passwort geöffnet.`
-            : `„${request.fileName}“ benötigt ein Passwort.`}
+            ? t.pages.password.needsKept(request.fileName)
+            : t.pages.password.needs(request.fileName)}
         </p>
         <p className="password-warning">
-          Nur die lokale Arbeitskopie wird entschlüsselt. Automatische Entwürfe
-          bleiben <strong>unverschlüsselt</strong>. Der normale Export ist
-          ebenfalls unverschlüsselt; „Mit Passwort schützen“ im Exportdialog
-          schützt die Ausgabe. Die Originaldatei bleibt unverändert. Das
-          Passwort wird nicht gespeichert.
+          {t.pages.password.warningBefore}<strong>{t.pages.password.warningStrong}</strong>{t.pages.password.warningAfter}
         </p>
         <label>
-          PDF-Passwort
+          {t.pages.password.label}
           <input
             autoFocus
             type="password"
@@ -56,9 +53,9 @@ export function PasswordDialog({ request, documentOpen }: { request: PasswordReq
         {request.error && <p role="alert">{request.error}</p>}
         <div className="password-actions">
           <button type="button" onClick={() => request.resolve(null)}>
-            Abbrechen
+            {t.common.cancel}
           </button>
-          <button type="submit">PDF öffnen</button>
+          <button type="submit">{t.pages.password.open}</button>
         </div>
       </form>
     </dialog>

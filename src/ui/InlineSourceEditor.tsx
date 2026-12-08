@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
@@ -45,8 +46,8 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
   const area = useRef<HTMLTextAreaElement>(null), svg = useRef<SVGSVGElement>(null)
   const hatch = `source-hatch-${useId().replace(/:/g, '')}`
   const goal = useRef<number | null>(null), drag = useRef<number | null>(null)
-  const t = size.sourceTransform
-  const X = (x: number) => x + t[4], Y = (y: number) => t[5] - y
+  const transform = size.sourceTransform
+  const X = (x: number) => x + transform[4], Y = (y: number) => transform[5] - y
   const fill = useMemo(() => pageBackground(canvas, model.slots, size), [canvas, model.slots, size])
   const stops = useMemo(() => (view ? caretStops(view) : null), [view])
   const focus = range.backward ? range.start : range.end
@@ -69,7 +70,7 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
   }
   const pagePoint = (event: { clientX: number; clientY: number }) => {
     const r = svg.current!.getBoundingClientRect()
-    return { x: ((event.clientX - r.left) / r.width) * size.width - t[4], y: t[5] - ((event.clientY - r.top) / r.height) * size.height }
+    return { x: ((event.clientX - r.left) / r.width) * size.width - transform[4], y: transform[5] - ((event.clientY - r.top) / r.height) * size.height }
   }
   function down(event: ReactPointerEvent<SVGRectElement>) {
     if (!view || !stops || disabled) return
@@ -156,9 +157,9 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
         ? <rect className="source-inline-frame source-inline-draft" x={X(frame.left)} y={Y(frame.top)} width={frame.right - frame.left} height={frame.top - frame.bottom} />
         : <rect className="source-inline-frame" x={X(frame.left)} y={Y(frame.top)} width={frame.right - frame.left} height={frame.top - frame.bottom} onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }} />}
     </svg>
-    {passive && <button type="button" className="source-inline-open" style={box(frame)} disabled={disabled} aria-label={`Geänderten Absatz bearbeiten: ${text.slice(0, 80)}`} title={note ?? 'Geänderter Absatz · noch nicht in der PDF geprüft'}
+    {passive && <button type="button" className="source-inline-open" style={box(frame)} disabled={disabled} aria-label={t.sourceText.inline.editDraft(text.slice(0, 80))} title={note ?? t.sourceText.inline.draftTitle}
       onClick={event => onActivate?.(event.detail ? pagePoint(event) : undefined)} />}
-    {!passive && <textarea ref={area} className="source-inline-input" aria-label={`Absatz bearbeiten: ${model.text.slice(0, 80)}`} aria-describedby="source-fit" spellCheck={false} autoCapitalize="off" autoComplete="off" maxLength={4096} disabled={disabled} value={text} style={{ left: pct(textareaAt.left, 'x'), top: pct(textareaAt.top, 'y') }}
+    {!passive && <textarea ref={area} className="source-inline-input" aria-label={t.sourceText.inline.edit(model.text.slice(0, 80))} aria-describedby="source-fit" spellCheck={false} autoCapitalize="off" autoComplete="off" maxLength={4096} disabled={disabled} value={text} style={{ left: pct(textareaAt.left, 'x'), top: pct(textareaAt.top, 'y') }}
       onChange={event => {
         const a = event.currentTarget, value = a.value.replace(/[\r\n\t]/g, ' ')
         goal.current = null

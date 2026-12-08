@@ -1,4 +1,4 @@
-import { CHOSEN } from './usePageSelection'
+import { chosenWord } from './usePageSelection'
 import type { PinPreview } from './pinPreview'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 import { addOverlay, removeOverlay, updateOverlay } from '../core/commands'
@@ -21,6 +21,7 @@ import type { GlyphBox } from '../core/textCover'
 import { textWidth } from './labelSize'
 import { clickFocus, objectKind } from '../core/keyOwner'
 import { pagePointToScreen, textRectToScreen } from '../core/viewport'
+import { t } from '../i18n'
 
 interface Props {
   comment: CommentOverlay
@@ -193,13 +194,13 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
         type="button"
         className={`comment-pin${selected ? ' selected' : ''}`}
         data-comment-id={comment.id}
-        aria-description={grouped ? CHOSEN : undefined}
+        aria-description={grouped ? chosenWord() : undefined}
         data-grouped={grouped || undefined}
         data-linked={isLinked(link, comment.id) || undefined}
         data-beside={beside || undefined}
-        aria-label={`Kommentar ${number}${comment.note ? `: ${comment.note.split('\n')[0]}` : ''}`}
+        aria-label={t.objects.comment.pin(number, comment.note ? comment.note.split('\n')[0] : undefined)}
         aria-expanded={selected}
-        title={comment.note || 'Kommentar'}
+        title={comment.note || t.objects.comment.word}
         data-compact={!inMargin || undefined}
         style={{ ...pagePointToScreen(position, pageSize.height, zoom), width: size, height: size, '--pin-font': `${11 * zoom}px` } as CSSProperties}
         onPointerDown={(event) => {
@@ -261,18 +262,18 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
         </svg>
       })()}
       {selected && (
-        <FloatingBar anchor={pinRef} barRef={barRef} className="comment-popover" label={`Kommentar ${number}`} onKeyDown={(event) => {
+        <FloatingBar anchor={pinRef} barRef={barRef} className="comment-popover" label={t.objects.comment.named(number)} onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault()
             event.stopPropagation()
             backToPin()
           }
         }}>
-          <p className="comment-head">{comment.note.trim() ? `Kommentar ${number} bearbeiten` : `Kommentar ${number}`}</p>
+          <p className="comment-head">{comment.note.trim() ? t.objects.comment.edit(number) : t.objects.comment.named(number)}</p>
           <textarea
             ref={textareaRef}
-            aria-label="Kommentartext"
-            placeholder="Notiz …"
+            aria-label={t.objects.comment.text}
+            placeholder={t.objects.comment.placeholder}
             value={shownNote}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
@@ -295,13 +296,13 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
               onSelect(next.id)
             }}
           >
-            <Icon name="plus" size={16} className="tool-icon" />Neuer Kommentar daneben
+            <Icon name="plus" size={16} className="tool-icon" />{t.objects.comment.beside}
           </button>
           <div className="comment-actions">
             <button
               type="button"
               className="comment-delete"
-              aria-label="Kommentar löschen"
+              aria-label={t.objects.comment.delete}
               onPointerDown={(event) => event.preventDefault()}
               onClick={(event) => {
                 // From the keyboard the focus goes on to what follows the pin, not to the start of the page.
@@ -312,7 +313,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
                 next?.focus()
               }}
             >
-              <Icon name="trash" size={16} className="tool-icon" />Löschen
+              <Icon name="trash" size={16} className="tool-icon" />{t.objects.comment.deleteShort}
             </button>
             <button
               type="button"
@@ -326,7 +327,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
                 if (event.key === 'Tab' && !event.shiftKey) { event.preventDefault(); pastNote() }
               }}
             >
-              Fertig
+              {t.objects.comment.done}
             </button>
           </div>
         </FloatingBar>

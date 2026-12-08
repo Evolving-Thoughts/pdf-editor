@@ -1,7 +1,8 @@
+import { MessageError, msg } from '../../i18n'
 import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream } from 'pdf-lib'
 const MAX_STREAM = 512 * 1024
-function limit(): never { throw new Error('PDF-Stream überschreitet die sicheren Grenzen der Größenbegrenzung.') }
-function unsupported(): never { throw new Error('Nicht unterstützte PDF-Streamkodierung.') }
+function limit(): never { throw new MessageError(msg('sourceText.pdf.streamLimit')) }
+function unsupported(): never { throw new MessageError(msg('sourceText.pdf.streamEncoding')) }
 /** Stream dictionary keys that do not change how the bytes are obtained. */
 const allowed = new Set(['/Length', '/Filter', '/DecodeParms', '/DL', '/Length1', '/Length2', '/Length3', '/Subtype', '/Type', '/Metadata'])
 

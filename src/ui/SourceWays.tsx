@@ -5,7 +5,8 @@ import type { PageRect } from '../core/rects'
 import { Icon } from './Icon'
 import { useHelpWording } from './device'
 import { wordHelp } from '../core/help'
-import { SOURCE_UNDO } from './sourceWording'
+import { sourceWording } from './sourceWording'
+import { t } from '../i18n'
 
 /** One way out of „passt nicht“: available with a description, or unavailable with the reason. */
 export type WayOffer = { available: true; text: string } | { available: false; text: string }
@@ -58,17 +59,13 @@ export function WaysPopover({ style, title, tighten, push, onTighten, onPush, on
   // Escape from a way goes back to the text, like „Kürzer formulieren“.
   return <div ref={sheet} className="source-ways" style={style} role="group" aria-labelledby="source-ways-title" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onShorter() } }}>
     <h3 id="source-ways-title"><Icon name="info" size={18} />{title}</h3>
-    {way(tighten, 'Etwas enger setzen', onTighten)}
-    {push && way(push, 'Absätze darunter nachrücken', onPush)}
-    {way({ available: true, text: 'Dein Text liegt als eigenes Feld über dem Absatz, in ähnlicher Schrift und Größe.' }, 'Als Textfeld darüberlegen', onTextbox,
-      <em>Der alte Text bleibt im PDF darunter erhalten und wird nur abgedeckt – zum Entfernen Schwärzen nutzen.</em>)}
-    <div className="source-ways-row"><button type="button" className="source-link" onClick={onShorter}>Kürzer formulieren</button></div>
+    {way(tighten, t.sourceText.ways.tighten, onTighten)}
+    {push && way(push, t.sourceText.ways.push, onPush)}
+    {way({ available: true, text: t.sourceText.ways.textboxText }, t.sourceText.ways.textbox, onTextbox,
+      <em>{t.sourceText.ways.textboxNote}</em>)}
+    <div className="source-ways-row"><button type="button" className="source-link" onClick={onShorter}>{t.sourceText.ways.shorter}</button></div>
   </div>
 }
-
-const SPACES: Readonly<Record<string, string>> = { ' ': 'Leerzeichen', ' ': 'geschütztes Leerzeichen', ' ': 'schmales geschütztes Leerzeichen', ' ': 'schmales Leerzeichen', ' ': 'Ziffernleerzeichen' }
-const DASHES: Readonly<Record<string, string>> = { '-': 'Bindestrich', '–': 'Gedankenstrich', '—': 'langer Gedankenstrich' }
-const named = (c: string) => SPACES[c] ?? (DASHES[c] ? `„${c}“ (${DASHES[c]})` : `„${c}“`)
 
 /** A character the paragraph's typeface has nowhere in the document: the honest
  * reason, and a plain stand-in as a one-click suggestion when the font has one. */
@@ -79,15 +76,14 @@ export function SubstitutePopover({ style, chars, suggestion, onApply, onBack }:
   /** Escape: back to the text. */
   onBack: () => void
 }) {
-  const list = chars.map(named).join(', '), one = chars.length === 1
   const places = suggestion?.swaps.reduce((sum, s) => sum + s.count, 0) ?? 0
   const sheet = useParagraphAboveSheet(style), wording = useHelpWording()
   return <div ref={sheet} className="source-ways" style={style} role="group" aria-labelledby="source-substitute-title" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onBack() } }}>
-    <h3 id="source-substitute-title"><Icon name="info" size={18} />{`${list} gibt es in dieser Schrift nicht.`}</h3>
-    <p className="source-ways-why">{one ? 'Auch anderswo im Dokument hat dieselbe Schrift dieses Zeichen nicht.' : 'Auch anderswo im Dokument hat dieselbe Schrift diese Zeichen nicht.'} Eine fremde Schrift wird nicht eingesetzt.</p>
+    <h3 id="source-substitute-title"><Icon name="info" size={18} />{t.sourceText.substitute.title(chars)}</h3>
+    <p className="source-ways-why">{t.sourceText.substitute.why(chars.length === 1)}</p>
     {suggestion && <button type="button" className="source-way source-substitute" onClick={onApply}>
-      <b>{suggestion.swaps.map(s => `${named(s.to)} statt ${named(s.from)}`).join(', ')}</b>
-      <small>{places === 1 ? 'Ändert 1 Stelle in diesem Absatz.' : `Ändert ${places} Stellen in diesem Absatz.`} {wordHelp(SOURCE_UNDO, wording)}</small>
+      <b>{t.sourceText.substitute.swaps(suggestion.swaps)}</b>
+      <small>{t.sourceText.substitute.places(places)} {wordHelp(sourceWording().undo, wording)}</small>
     </button>}
   </div>
 }
@@ -155,9 +151,9 @@ export function RefuseCard({ text, why, onTextbox, style, onClose, move, show }:
       {show && <button ref={move ? undefined : primary} type="button" className={move ? undefined : 'source-primary'} onClick={show.onClick}>{show.label}</button>}
     </div>}
     <div className="source-refuse-row">
-      <button ref={cause ? undefined : primary} type="button" className={cause ? 'source-refuse-second' : 'source-primary'} onClick={onTextbox}>Stattdessen Textfeld darüberlegen</button>
-      <details><summary>Warum?<Icon name="chevron-down" size={16} /></summary><p>{why}</p></details>
+      <button ref={cause ? undefined : primary} type="button" className={cause ? 'source-refuse-second' : 'source-primary'} onClick={onTextbox}>{t.sourceText.refuse.textboxInstead}</button>
+      <details><summary>{t.sourceText.refuse.why}<Icon name="chevron-down" size={16} /></summary><p>{why}</p></details>
     </div>
-    {onClose && <button type="button" className="source-refuse-close" aria-label="Hinweis schließen" onClick={onClose}><Icon name="close" size={18} /></button>}
+    {onClose && <button type="button" className="source-refuse-close" aria-label={t.sourceText.refuse.close} onClick={onClose}><Icon name="close" size={18} /></button>}
   </div>
 }

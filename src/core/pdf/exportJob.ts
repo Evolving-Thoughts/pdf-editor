@@ -5,6 +5,7 @@ import type { ExportProgress, ExportRequest, ExportResult } from './exportPipeli
 import type { PreflightReport } from './preflight'
 import type { DocumentSnapshot } from './documentOutput'
 import type { ComposedRedaction, FinishInput, FinishOutput } from './redactionPipeline'
+import { MessageError, msg, type Msg } from '../../i18n'
 
 export const EXPORT_TIMEOUT_MS = 10 * 60 * 1000
 
@@ -21,7 +22,8 @@ export type JobResult = ExportResult | Uint8Array | PreflightReport | ComposedRe
 export type ExportJobMessage =
   | { jobId: string; type: 'progress'; progress: ExportProgress }
   | { jobId: string; type: 'done'; result: JobResult }
-  | { jobId: string; type: 'error'; message: string }
+  /** A core text travels as its key and values (structured clone); anything else as its sentence. */
+  | { jobId: string; type: 'error'; message: string | Msg }
 
 export interface JobWorker {
   onmessage: ((event: MessageEvent<ExportJobMessage>) => void) | null
@@ -39,10 +41,10 @@ export interface JobOptions {
   onProgress?: (progress: ExportProgress) => void
   spawn?: () => JobWorker
   /** What a crash or timeout tells the user; the export wording by default. */
-  failure?: { crashed: string; timedOut: string }
+  failure?: { crashed: Msg; timedOut: Msg }
 }
 
-const EXPORT_FAILURE = { crashed: 'Der Export ist fehlgeschlagen. Es wurde keine Datei gespeichert.', timedOut: 'Der Export hat zu lange gedauert und wurde beendet. Es wurde keine Datei gespeichert.' }
+const EXPORT_FAILURE = { crashed: msg('export.failed'), timedOut: msg('export.timedOut') }
 
 function runJob<T>(job: ExportJob, { signal, timeoutMs = EXPORT_TIMEOUT_MS, onProgress, spawn = spawnExportWorker, failure = EXPORT_FAILURE }: JobOptions): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -59,7 +61,7 @@ function runJob<T>(job: ExportJob, { signal, timeoutMs = EXPORT_TIMEOUT_MS, onPr
       settle()
     }
     const abort = () => finish(() => reject(new DOMException('Export abgebrochen.', 'AbortError')))
-    const fail = (message: string) => finish(() => reject(new Error(message)))
+    const fail = (message: string | Msg) => finish(() => reject(typeof message === 'string' ? new Error(message) : new MessageError(message)))
     const timer = setTimeout(() => fail(failure.timedOut), timeoutMs)
     signal?.addEventListener('abort', abort, { once: true })
     worker.onerror = () => fail(failure.crashed)
@@ -91,7 +93,7 @@ export const extractInWorker = (document: DocumentSnapshot, ids: readonly string
 export const encryptInWorker = (bytes: Uint8Array, password: string, options: JobOptions = {}) =>
   runJob<Uint8Array>({ jobId: nextJobId(), kind: 'encrypt', bytes, password }, options)
 
-const REDACTION_FAILURE = { crashed: 'Die Schwärzung ist fehlgeschlagen. Es wurde nichts angewendet.', timedOut: 'Die Schwärzung hat zu lange gedauert und wurde beendet. Es wurde nichts angewendet.' }
+const REDACTION_FAILURE = { crashed: msg('export.redactionFailed'), timedOut: msg('export.redactionTimedOut') }
 
 export const composeRedactionInWorker = (snapshot: DocumentSnapshot, options: JobOptions = {}) =>
   runJob<ComposedRedaction>({ jobId: nextJobId(), kind: 'redact-compose', snapshot }, { failure: REDACTION_FAILURE, ...options })

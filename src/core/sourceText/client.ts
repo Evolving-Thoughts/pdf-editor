@@ -2,6 +2,8 @@ import type { SourceRun, SourceSelection } from './sourceTypes'
 import type { EditFont, EditModel } from './editModel'
 import type { PageRect } from '../rects'
 import type { EditWay } from './mixedPdf'
+import { receivedFailure } from './refusal'
+import { MessageError, msg } from '../../i18n'
 export interface SourceAnalysis { digest: string; runs: SourceRun[]; blocks: EditModel[]; fonts: EditFont[]; rects: PageRect[] }
 export interface SourceEdit { selection: SourceSelection; replacement: string; way?: EditWay }
 interface Request { action: 'inspect' | 'preview' | 'glyphs'; chars?: string[]; bytes: ArrayBuffer; selection?: SourceSelection; replacement?: string; edits?: SourceEdit[]; pageIndex?: number }
@@ -29,12 +31,12 @@ export function sourceTextRequest<T>(request: Request, signal: AbortSignal, crea
       if (error) reject(error); else resolve(value!)
     }
     const abort = () => finish(new DOMException('Abgebrochen', 'AbortError'))
-    const timer = setTimeout(() => finish(new Error('Die Textanalyse hat zu lange gedauert und wurde beendet. Es wurde nichts verändert.')), timeoutMs)
+    const timer = setTimeout(() => finish(new MessageError(msg('sourceText.unchanged', msg('sourceText.worker.timeout')))), timeoutMs)
     signal.addEventListener('abort', abort, { once: true })
-    worker.onmessage = event => event.data.error ? finish(new Error(event.data.error), undefined, true) : finish(undefined, event.data.value, true)
-    worker.onerror = () => finish(new Error('Die isolierte Textanalyse ist fehlgeschlagen. Es wurde nichts verändert.'))
-    worker.onmessageerror = () => finish(new Error('Die Antwort der Textanalyse konnte nicht gelesen werden.'))
-    try { const bytes = request.bytes.slice(0); worker.postMessage({ ...request, bytes }, [bytes]) } catch (error) { finish(error instanceof Error ? error : new Error('Textanalyse konnte nicht gestartet werden.')) }
+    worker.onmessage = event => event.data.error ? finish(receivedFailure(event.data), undefined, true) : finish(undefined, event.data.value, true)
+    worker.onerror = () => finish(new MessageError(msg('sourceText.unchanged', msg('sourceText.worker.crashed'))))
+    worker.onmessageerror = () => finish(new MessageError(msg('sourceText.worker.unreadable')))
+    try { const bytes = request.bytes.slice(0); worker.postMessage({ ...request, bytes }, [bytes]) } catch (error) { finish(error instanceof Error ? error : new MessageError(msg('sourceText.worker.notStarted'))) }
   })
 }
 export const inspectSource = (bytes: ArrayBuffer, signal: AbortSignal, pageIndex?: number) => sourceTextRequest<SourceAnalysis>({ action: 'inspect', bytes, pageIndex }, signal)

@@ -1,7 +1,13 @@
 import { expect, test } from 'vitest'
-import { draftFoilItem, filterFoil, foilFilters, foilItems, foilSummary, editHeights, shownFilter, openDraftsNote, shapeName, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
+import { draftFoilItem as draftItem, filterFoil, foilFilters, foilItems as listFoil, foilSummary, editHeights, shownFilter, openDraftsNote, shapeName, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
+import { sayText, setLocale } from '../../src/i18n'
 import type { EditorState, ImageOverlay, Overlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { DocumentPage } from '../../src/core/pages'
+
+/** The items as the panel says them (German in tests). */
+const spoken = (item: FoilItem) => ({ ...item, title: sayText(item.title), detail: sayText(item.detail), ...(item.whole ? { whole: sayText(item.whole) } : {}) })
+const foilItems = (...args: Parameters<typeof listFoil>) => listFoil(...args).map(spoken)
+const draftFoilItem = (...args: Parameters<typeof draftItem>) => spoken(draftItem(...args))
 
 const sheet = (id: string, extra: Partial<DocumentPage> = {}): DocumentPage =>
   ({ id, name: id, sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 600, height: 800 }, unit: 1, rotation: 0, ...extra })
@@ -233,4 +239,16 @@ test('a free line and a signature never share a filter: drawings get their own o
   expect(foilFilters(items('signature', 'textbox')).map(option => option.label)).toEqual(['Text', 'Unterschrift'])
   expect(foilFilters(items('ink', 'signature')).map(option => [option.label, option.count])).toEqual([['Unterschrift', 1], ['Zeichnung', 1]])
   expect(foilSummary(items('ink', 'signature'))).toBe('1 Unterschrift · 1 Zeichnung')
+})
+
+test('in English the foil names the same edits with the same values', () => {
+  const state: EditorState = { pages: [sheet('p0')], overlays: [textbox({ pageId: 'p0' })] }
+  setLocale('en')
+  try {
+    expect(foilItems(state).map(item => [item.title, item.detail])).toEqual([['Text box “Max Mustermann”', 'Page 1']])
+    expect(foilSummary(items('field', 'comment', 'comment'))).toBe('1 field filled in · 2 comments')
+    expect(openDraftsNote(2)).toMatch(/^2 open changes from “Edit text”/)
+  } finally {
+    setLocale('de')
+  }
 })

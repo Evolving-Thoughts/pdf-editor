@@ -3,7 +3,8 @@
  * and no other paragraph may grow or move under one. Everything else on the page
  * stays changeable. Boxes are source page space (y up), like the paragraphs. */
 import { replaceOverlays, type Command } from '../commands'
-import { COMMENT_PIN_SIZE, commentLabel, documentComments, labelExcerpt } from '../comments'
+import { COMMENT_PIN_SIZE, documentComments, labelExcerpt } from '../comments'
+import { msg, type Msg } from '../../i18n'
 import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type EditorState, type Overlay } from '../model'
 import { STAMP_NAME_PREFIX } from '../stamps'
 import { TEXT_LINE_HEIGHT } from '../textLayout'
@@ -12,24 +13,11 @@ import { overlap } from './space'
 import type { PageRect } from '../rects'
 
 export type EditAreaKind = 'comment' | 'textbox' | 'symbol' | 'label' | 'ink' | 'signature' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction'
-/** How an edit is named: alone („Kommentar #2“, for „… zeigen“) and inside a sentence („Kommentar #2 „Bitte prüfen…““, „eine Zeichnung“). */
-export interface EditName { short: string; inSentence: string }
+/** What names an edit: its kind, a comment's number, the start of its own text. The dictionary words it alone („Kommentar #2“, for
+ *  „… zeigen“) and inside a sentence („Kommentar #2 „Bitte prüfen…““, „eine Zeichnung“). */
+export interface EditName { kind: EditAreaKind; number?: number; excerpt?: string }
 export interface EditArea { id: string; kind: EditAreaKind; box: PageRect; name: EditName }
 
-/** Name, with article, plural: as they read in „weil … darauf liegt/liegen“. */
-const NAMES: Record<EditAreaKind, [string, string, string]> = {
-  comment: ['Kommentar', 'ein Kommentar', 'Kommentare'],
-  textbox: ['Textfeld', 'ein Textfeld', 'Textfelder'],
-  symbol: ['Symbol', 'ein Symbol', 'Symbole'],
-  label: ['Seitenbeschriftung', 'eine Seitenbeschriftung', 'Seitenbeschriftungen'],
-  ink: ['Zeichnung', 'eine Zeichnung', 'Zeichnungen'],
-  signature: ['Unterschrift', 'eine Unterschrift', 'Unterschriften'],
-  shape: ['Form', 'eine Form', 'Formen'],
-  marker: ['Markierung', 'eine Markierung', 'Markierungen'],
-  image: ['Bild', 'ein Bild', 'Bilder'],
-  stamp: ['Stempel', 'ein Stempel', 'Stempel'],
-  redaction: ['Schwärzung', 'eine Schwärzung', 'Schwärzungen'],
-}
 /** Average advance of a character as a share of the font size, generous so a textbox is never thought narrower than it is. */
 const CHAR_WIDTH = 0.62, BOLD_CHAR_WIDTH = 0.68
 /** Edits closer than this (pt) to a paragraph touch it: a pin moved beside one keeps clear of it. */
@@ -51,14 +39,10 @@ function pointsBox(points: readonly { x: number; y: number }[], pad: number): Sh
   return rect(x, y, Math.max(...xs) + pad - x, Math.max(...ys) + pad - y)
 }
 
-/** Kinds whose own text names them in a sentence, with the definite article. */
-const NAMED_BY_TEXT: Partial<Record<EditAreaKind, string>> = { textbox: 'das Textfeld', label: 'die Seitenbeschriftung', image: 'das Bild', stamp: 'der Stempel' }
 function nameOf(overlay: Overlay, kind: EditAreaKind, number: number | undefined): EditName {
-  const [short, one] = NAMES[kind]
-  if (isComment(overlay)) return { short: `Kommentar #${number}`, inSentence: commentLabel(number ?? 0, overlay.note) }
+  if (isComment(overlay)) return { kind, number: number ?? 0, excerpt: labelExcerpt(overlay.note) || undefined }
   const own = isTextbox(overlay) ? overlay.text : isImage(overlay) ? (kind === 'stamp' ? overlay.name.slice(STAMP_NAME_PREFIX.length) : overlay.name) : ''
-  const start = labelExcerpt(own), article = NAMED_BY_TEXT[kind]
-  return { short, inSentence: article && start ? `${article} „${start}“` : one }
+  return { kind, excerpt: labelExcerpt(own) || undefined }
 }
 
 /** Where an edit lies on the shown page (page points, y up). */
@@ -106,7 +90,7 @@ export function editAreas(state: EditorState, pageId: string): EditArea[] {
     if (shown) areas.push({ id: overlay.id, kind, box: toSource(shown), name: nameOf(overlay, kind, numbers.get(overlay.id)) })
   }
   for (const mark of state.redactions ?? [])
-    if (mark.pageId === pageId) areas.push({ id: mark.id, kind: 'redaction', box: toSource(mark), name: { short: NAMES.redaction[0], inSentence: 'eine vorgemerkte Schwärzung' } })
+    if (mark.pageId === pageId) areas.push({ id: mark.id, kind: 'redaction', box: toSource(mark), name: { kind: 'redaction' } })
   return areas
 }
 
@@ -115,40 +99,27 @@ export interface ParagraphLock {
   /** The edits that lie on it, in reading order of the page's edits. */
   blockers: EditArea[]
   /** A few words at the paragraph: „Kommentar darauf“. */
-  tag: string
+  tag: Msg
   /** One sentence: why this paragraph cannot change. */
-  text: string
+  text: Msg
   /** Why that is so, and what frees it. */
-  why: string
+  why: Msg
 }
-
-const WHY_EDITS = 'Ergänzungen liegen an festen Stellen über dem Text. Würde sich der Text darunter verschieben, passten sie nicht mehr dazu. Andere Absätze dieser Seite lassen sich ändern; verschiebst oder entfernst du die Ergänzung, auch dieser.'
-const WHY_REDACTION = 'Ein vorgemerkter Bereich würde sich mit der Änderung überschneiden. Andere Absätze dieser Seite lassen sich ändern; verwirfst du die Vormerkung, auch dieser.'
-const listed = (parts: string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
 
 /** The edits, named for a sentence: „Kommentar #2 „…““, „Kommentar #2 „…“ und das Textfeld „…““, or counted beyond two. */
-export function editsNamed(areas: readonly EditArea[]): { text: string; many: boolean } {
-  if (areas.length <= 2) return { text: listed(areas.map(area => area.name.inSentence)), many: areas.length > 1 }
-  const kinds = new Set(areas.map(area => area.kind))
-  if (kinds.size > 1) return { text: `${areas.length} Ergänzungen`, many: true }
-  const [kind] = kinds
-  const numbers = kind === 'comment' ? ` (${listed(areas.map(area => area.name.short.replace('Kommentar ', '')))})` : ''
-  return { text: `${areas.length} ${NAMES[kind][2]}${numbers}`, many: true }
+export function editsNamed(areas: readonly EditArea[]): { text: Msg; many: boolean } {
+  return { text: msg('sourceText.editsNamed', areas.map(area => area.name)), many: areas.length > 1 }
 }
+/** An edit alone: „Kommentar #2“, „Unterschrift“. */
+export const editName = (area: EditArea): Msg => msg('sourceText.editName', area.name)
 
-/** Why the paragraph at `box` is locked; null when nothing covers it. */
-export function paragraphLock(areas: readonly EditArea[], box: PageRect, subject = 'Diesen Absatz'): ParagraphLock | null {
+/** Why the paragraph at `box` (a single text fragment: `fragment`) is locked; null when nothing covers it. */
+export function paragraphLock(areas: readonly EditArea[], box: PageRect, fragment = false): ParagraphLock | null {
   const on = areas.filter(area => overlap(area.box, box, -COVER))
   if (!on.length) return null
-  const kinds = [...new Set(on.map(area => area.kind))], count = on.length
-  const say = (because: string) => `${subject} kannst du nicht ändern, weil ${because}.`
-  const why = kinds.every(kind => kind === 'redaction') ? WHY_REDACTION : WHY_EDITS
-  if (kinds.length === 1 && kinds[0] === 'redaction')
-    return { kinds, blockers: on, tag: count === 1 ? 'Schwärzung vorgemerkt' : `${count} Schwärzungen vorgemerkt`, text: say(count === 1 ? 'darauf eine Schwärzung vorgemerkt ist' : `darauf ${count} Schwärzungen vorgemerkt sind`), why }
-  const named = editsNamed(on), [name, , many] = NAMES[kinds[0]]
-  const text = say(`${named.text} darauf ${named.many ? 'liegen' : 'liegt'}`)
-  const tag = kinds.length > 1 ? `${count} Ergänzungen darauf` : count > 1 ? `${count} ${many} darauf` : `${kinds[0] === 'comment' ? on[0].name.short : name} darauf`
-  return { kinds, blockers: on, tag, text, why }
+  const kinds = [...new Set(on.map(area => area.kind))], names = on.map(area => area.name)
+  const why = kinds.every(kind => kind === 'redaction') ? msg('sourceText.lockWhy.redaction') : msg('sourceText.lockWhy.edits')
+  return { kinds, blockers: on, tag: msg('sourceText.lockTag', names), text: msg('sourceText.lock', fragment, names), why }
 }
 
 /** How many of a page's paragraphs (their boxes) are locked. */

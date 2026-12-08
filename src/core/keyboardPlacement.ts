@@ -9,6 +9,7 @@ import { createShape, type ShapeStyle } from './shapes'
 import { fragmentRange, type SearchFragment } from './search'
 import type { GlyphBox } from './textCover'
 import { createSymbolBox, createTextbox, lineBaseline, type TextStyle } from './textboxes'
+import { msg, type Msg } from '../i18n'
 
 /** A signature is set from the pad, not by its tool (see `placeSignature`). */
 export type PlaceableTool = 'text' | 'comment' | 'symbol' | 'redact' | Exclude<ShapeKind, 'signature'>
@@ -116,8 +117,6 @@ export function textSpot({ middle, pageSize, view, glyphs, lines, selection }: T
 }
 
 /** What the screen reader hears after Enter set a textbox: where it stands. */
-export function textSpotNotice(at: TextSpotKind, pageNumber: number): string {
-  if (at === 'selection') return `Textfeld auf Seite ${pageNumber} gesetzt, hinter dem markierten Text.`
-  if (at === 'line') return `Textfeld auf Seite ${pageNumber} gesetzt, auf der Linie zum Ausfüllen.`
-  return `Textfeld auf Seite ${pageNumber} gesetzt, in der Mitte des sichtbaren Bereichs.`
+export function textSpotNotice(at: TextSpotKind, pageNumber: number): Msg {
+  return msg(`objects.textSpot.${at}`, pageNumber)
 }
