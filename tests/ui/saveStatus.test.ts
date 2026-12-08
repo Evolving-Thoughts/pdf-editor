@@ -34,7 +34,8 @@ test('phones say it short and whole: a word before „nur auf diesem Gerät“, 
   expect(brief({ manual: null, auto: { kind: 'saved', draftId: 'a', recovered: false }, time: '10:42' })).toEqual(['Gespeichert', '10:42'])
   expect(brief({ manual: 'saved', auto: { kind: 'idle' }, time: '10:42' })).toEqual(['Gespeichert', '10:42'])
   expect(brief({ manual: 'saving', auto: { kind: 'idle' }, time: '10:42' })).toEqual(['Speichert …', null])
-  expect(brief({ manual: null, auto: { kind: 'idle' }, time: '10:42' })).toEqual(['Speichern an', null])
+  // T28.6: before the first change a state, not a command („Speichern an“ read like one); short enough for 384 px.
+  expect(brief({ manual: null, auto: { kind: 'idle' }, time: '10:42' })).toEqual(['Unverändert', null])
   expect(brief({ manual: null, auto: { kind: 'failed', draftId: 'a' }, time: '10:42' })).toEqual([null, null])
   expect(ON_DEVICE).toBe(` · ${ON_DEVICE_WORDS}`)
 })

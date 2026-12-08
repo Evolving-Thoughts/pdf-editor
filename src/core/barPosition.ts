@@ -83,3 +83,16 @@ export function floatingBarPosition(element: Rect, bar: Size, area: Rect): { lef
   const left = Math.max(area.left + EDGE_INSET, Math.min(element.left, area.right - bar.width - EDGE_INSET))
   return { left, top, hidden }
 }
+
+interface Span { top: number; bottom: number }
+/**
+ * Phones (T28.6): how far the page scrolls so that the chosen ones stand in the free room above a list opened over their bar –
+ * their bottom just above it, or, taller than the room, their top under the head. Never further than the page can scroll.
+ */
+export function clearOfList(chosen: Span, room: Span, scroll: { top: number; max: number }): number {
+  const want = chosen.bottom - chosen.top > room.bottom - room.top ? chosen.top - room.top
+    : chosen.bottom > room.bottom ? chosen.bottom - room.bottom
+    : chosen.top < room.top ? chosen.top - room.top
+    : 0
+  return Math.max(-scroll.top, Math.min(scroll.max - scroll.top, want))
+}

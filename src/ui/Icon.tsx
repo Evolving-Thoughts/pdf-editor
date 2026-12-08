@@ -55,8 +55,9 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS
 
-/** Decorative icon; the surrounding control carries the accessible name. */
-export function Icon({ name, size = 20, className }: { name: IconName; size?: number; className?: string }) {
+/** Decorative icon; the surrounding control carries the accessible name. With `word` it stands for that word itself: an image
+ *  with that name and that tooltip (T28.6, the save line's check where the word gives way). */
+export function Icon({ name, size = 20, className, word }: { name: IconName; size?: number; className?: string; word?: string }) {
   return (
     <svg
       className={className ? `icon ${className}` : 'icon'}
@@ -68,7 +69,10 @@ export function Icon({ name, size = 20, className }: { name: IconName; size?: nu
       strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
-      aria-hidden="true"
+      aria-hidden={word ? undefined : true}
+      role={word ? 'img' : undefined}
+      aria-label={word}
+      data-tip={word}
       focusable="false"
     >
       {ICONS[name]}

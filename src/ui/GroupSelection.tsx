@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { EditorStore } from '../core/editorStore'
+import { clearOfList } from '../core/barPosition'
 import type { Bounds } from '../core/images/geometry'
 import {
   alignDeltas, distributeDeltas, duplicateGroup, groupStyle, removeGroup, removeRedactionGroup, restyleGroup, shiftGroup, unitDeltas,
@@ -35,18 +36,38 @@ const Glyph = ({ path }: { path: string }) => <svg className="icon" width="18" h
   strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
 
 const CHOICES = 'button:not(:disabled), select'
+/** Phones (T28.6): „Mehr für die Auswahl“ covers the lower part of the screen; the page moves the chosen ones above it. Where the
+ *  page cannot scroll that far, the list gets shorter (it scrolls itself), down to three rows. */
+function keepInSight(frame: HTMLElement | null, list: HTMLElement) {
+  const pages = frame?.closest<HTMLElement>('.pages')
+  if (!frame || !pages) return
+  const room = { top: pages.getBoundingClientRect().top + 8, bottom: list.getBoundingClientRect().top - 8 }
+  const box = frame.getBoundingClientRect()
+  const by = clearOfList(box, room, { top: pages.scrollTop, max: pages.scrollHeight - pages.clientHeight })
+  const left = box.bottom - by - room.bottom
+  if (left > 0) list.style.maxHeight = `${Math.max(3 * 46 + 8, list.getBoundingClientRect().height - left)}px`
+  if (Math.abs(by) >= 1) pages.scrollBy({ top: by, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+}
 /** A button of the group bar that opens a short list with words (T27.7): arrows walk it, Tab goes through, Esc back to the button. */
-function BarPopover({ label, tip, icon, open, onOpen, children }: {
+function BarPopover({ label, tip, icon, open, onOpen, onShown, children }: {
   label: string
   tip: string
   icon: ReactNode
   open: boolean
   onOpen: (open: boolean) => void
+  /** Called once the list stands, with the list. */
+  onShown?: (list: HTMLElement) => void
   children: ReactNode
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const popover = usePopoverPlace(open)
-  useEffect(() => { if (open) popover.current?.querySelector<HTMLElement>(CHOICES)?.focus() }, [open, popover])
+  const shown = useRef(onShown)
+  useLayoutEffect(() => { shown.current = onShown })
+  useEffect(() => {
+    if (!open || !popover.current) return
+    popover.current.querySelector<HTMLElement>(CHOICES)?.focus({ preventScroll: true })
+    shown.current?.(popover.current)
+  }, [open, popover])
   return <div className="group-pop">
     <button ref={trigger} type="button" aria-haspopup="true" aria-expanded={open} aria-label={label} data-tip={tip} onClick={() => onOpen(!open)}
       onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); onOpen(true) } }}>{icon}</button>
@@ -218,7 +239,8 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
       <span className="group-count">{picking && !count ? 'Antippen zum Auswählen' : `${count} gewählt`}</span>
       {phone ? <>
         {/* Phones: one row like the text bar; formatting, arranging and copying wait in „Mehr“. */}
-        {layer === 'overlay' && count > 0 && <BarPopover label="Mehr für die Auswahl" tip="Mehr" icon={<Icon name="more" size={18} />} open={popover} onOpen={setPopover}>
+        {layer === 'overlay' && count > 0 && <BarPopover label="Mehr für die Auswahl" tip="Mehr" icon={<Icon name="more" size={18} />} open={popover} onOpen={setPopover}
+          onShown={list => keepInSight(frame.current, list)}>
           {formatting}
           {arranging}
           <button type="button" className="group-choice" aria-label="Auswahl duplizieren" onClick={duplicate}><Icon name="layers" size={18} />Duplizieren</button>

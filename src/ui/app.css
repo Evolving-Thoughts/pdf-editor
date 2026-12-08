@@ -812,6 +812,8 @@
   @media (max-width: 383px) {
     .toolbar .save-brief-word { display: none; }
     .toolbar .draft-save-status:not([data-problem]) .status-icon { display: block; flex-shrink: 0; width: 12px; height: 12px; margin: 0; color: inherit; }
+    /* T28.6: the icon is the word here – „Gespeichert“ as its name and tooltip (a long press or the mouse shows it). */
+    .toolbar .draft-save-status:not([data-problem]) .status-icon[data-tip] { pointer-events: auto; }
   }
   .bar-start:has(.bar-file[aria-expanded="true"]) .draft-save-status { color: var(--ink2); }
   /* A problem needs room and its button: a band under the head until saving works again. */
@@ -2886,6 +2888,12 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .group-bar[data-docked] .group-done { margin-left: 0; }
 .group-bar[data-docked] .group-pop { position: static; }
 .group-bar[data-docked] .group-popover { left: 8px; right: 8px; top: auto; bottom: calc(100% + 6px); min-width: 0; max-height: 60svh; overflow: auto; }
+/* T28.6: two columns, so the list takes half the height and the page can move the chosen ones above it (keepInSight). The order
+   reads down the rows as in the DOM; a long word wraps inside its 44 px. Fields and the hint take the whole width. */
+.group-bar[data-docked] .group-popover { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
+.group-bar[data-docked] .group-popover > :is(.group-field, .group-hint) { grid-column: 1 / -1; }
+.group-bar[data-docked] .group-popover .group-choice { white-space: normal; line-height: 1.25; padding: 4px 8px; gap: 8px; }
+.group-bar[data-docked] .group-popover .group-choice .icon { flex: none; }
 
 /* Hilfe (T26.17): short guides beside the page, in the foil panel's place while open; on phones a sheet over the tabs.
    Not modal: the page stays in view and usable. Paper drawings stay white in the dark scheme, like the pages. */

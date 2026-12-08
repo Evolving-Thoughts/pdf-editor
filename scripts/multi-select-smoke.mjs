@@ -1,7 +1,7 @@
 // Mehrfachauswahl (T26.16) with real input: Umschalt-Klick, Rahmen, Strg+A, a group moved by mouse and by arrow keys,
 // Tab into the group bar, deleting and duplicating, and each of these undone in one step.
 // T27.7: freehand lines in the group, the foil panel marking every chosen entry, „Ausrichten und verteilen“ in words, the phone's
-// group bar in one row at 390 and 320, no aria-selected outside tabs and options, notes beside the page following a drag.
+// group bar in one row at 390 and 320 (T28.6: its „Mehr“ leaves the chosen ones in sight), no aria-selected outside tabs and options, notes beside the page following a drag.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -57,6 +57,16 @@ async function drawLines(page, lines) {
 }
 const groupFrame = page => page.locator('.group-frame')
 const groupBar = page => page.getByRole('toolbar', { name: 'Aktionen für die Auswahl', exact: true })
+/** T28.6: with „Mehr für die Auswahl“ open, every chosen one stands whole between the head and the list (the page moved them). */
+async function chosenInSight(page, list, label) {
+  await page.waitForFunction(() => { const pages = document.querySelector('.pages'), last = pages.dataset.lastTop; pages.dataset.lastTop = String(pages.scrollTop); return last === String(pages.scrollTop) }, null, { polling: 100 })
+  const sight = await page.evaluate(() => {
+    const list = document.querySelector('.group-bar .group-popover').getBoundingClientRect(), pages = document.querySelector('.pages').getBoundingClientRect()
+    return { list: list.top, pages: pages.top, chosen: [...document.querySelectorAll('.pages [data-grouped]')].map(el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom } }) }
+  })
+  assert.ok(sight.chosen.length > 0 && sight.chosen.every(box => box.top >= sight.pages - 0.5 && box.bottom <= sight.list + 0.5), `${label}: the list covers none of the chosen ones (${JSON.stringify(sight)})`)
+  assert.ok(await list.evaluate(el => el.getBoundingClientRect().height) <= 0.5 * (await page.evaluate(() => innerHeight)), `${label}: the list takes at most half the height`)
+}
 
 async function open(page) {
   await page.goto(base)
@@ -308,6 +318,7 @@ try {
   await more.getByRole('combobox', { name: 'Strichstärke für alle', exact: true }).waitFor()
   assert.equal((await more.getByRole('button', { name: 'Links ausrichten', exact: true }).textContent()).trim(), 'Links ausrichten')
   await more.getByRole('button', { name: 'Auswahl duplizieren', exact: true }).waitFor()
+  await chosenInSight(touch, more, '390')
   await touch.screenshot({ path: join(artifacts, 'multi-select-touch-more.png') })
   await more.getByRole('button', { name: 'Links ausrichten', exact: true }).tap()
   const phoneLefts = (await places(touch)).map(([x]) => Math.round(x))
@@ -353,6 +364,11 @@ try {
   await groupBar(narrow).getByText('3 gewählt', { exact: true }).waitFor()
   await oneRow(narrow, '320 with formatting and „Fertig“')
   await narrow.screenshot({ path: join(artifacts, 'multi-select-320.png') })
+  await groupBar(narrow).getByRole('button', { name: 'Mehr für die Auswahl', exact: true }).tap()
+  const narrowMore = groupBar(narrow).getByRole('group', { name: 'Mehr für die Auswahl', exact: true })
+  await narrowMore.getByRole('button', { name: 'Auswahl duplizieren', exact: true }).waitFor()
+  await chosenInSight(narrow, narrowMore, '320')
+  await narrow.screenshot({ path: join(artifacts, 'multi-select-320-more.png') })
   await small.close()
 
   console.log('Randnotizen folgen der Ziehvorschau, der Notiz-Streifen leuchtet mit')

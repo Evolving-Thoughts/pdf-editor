@@ -52,6 +52,7 @@ Alles landet auf `claude/t21-redesign-620588`, also in PR #27. Grenzen und Prüf
 - Vor der ersten Änderung liest sich der Status nicht wie ein Befehl, etwa „Noch nichts geändert · nur auf diesem Gerät“. Bei 320 px fehlt nach dem Speichern „Gespeichert“ nicht ganz: Das Häkchen bekommt ein für Screenreader und Tooltip eindeutiges Wort.
 - Am Handy mit Formularfeldern stehen unten höchstens zwei Leisten.
 - „Mehr für die Auswahl“ verdeckt die gewählten Objekte nicht. Die Seite rückt, oder das Menü öffnet so, dass die Gewählten sichtbar bleiben.
+- Umgesetzt (T28.6): Vor der ersten Änderung steht am Handy „Unverändert · nur auf diesem Gerät“ (`brief` in `saveStatus.ts`; „Noch nichts geändert“ passt bei 384–390 px nicht ganz). Unter 384 px trägt das Icon das Wort: Bild „Gespeichert“ (bzw. „Unverändert“, „Speichert …“) mit gleichem Tooltip (`Icon word`). „Felder hervorheben“ steht am Handy als abhakbarer Eintrag im Dateimenü statt als Zeile über den Tabs, unten stehen so höchstens zwei Leisten. „Mehr für die Auswahl“ hat zwei Spalten (höchstens halbe Höhe), und beim Öffnen rückt die Seite die Gewählten zwischen Kopf und Liste (`clearOfList`, Unit-Tests; `keepInSight`), sonst wird die Liste kürzer. Smokes `phone-chrome` (Wort, Icon-Name und Tooltip), `editor-layout` (Formular am Handy: keine Zusatzzeile, Eintrag im Dateimenü schaltet), `multi-select` (390 und 320: keine Gewählte unter der Liste; ohne `keepInSight` rot bei 320).
 
 ### T28.7 Abschluss
 - Voller `npm run qa:ci` lokal und in der GitHub-CI grün.

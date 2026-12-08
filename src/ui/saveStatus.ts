@@ -39,5 +39,5 @@ export function saveStatus({ manual, auto, time }: SaveStatusInput): SaveStatusL
   if (auto.kind === 'failed') return { ...PROBLEM, problem: AUTO_SAVE_FAILED }
   if (auto.kind === 'saved' && auto.recovered) return { text: `Wieder gespeichert${at}${ON_DEVICE}`, quiet: false, problem: null, icon: 'check', brief: 'Gespeichert', at: time }
   if (auto.kind === 'saved' && time) return { text: `Automatisch gespeichert${at}${ON_DEVICE}`, quiet: true, problem: null, icon: 'device', brief: 'Gespeichert', at: time }
-  return { text: `Automatisches Speichern ist aktiv${ON_DEVICE}`, quiet: true, problem: null, icon: 'device', brief: 'Speichern an', at: null }
+  return { text: `Automatisches Speichern ist aktiv${ON_DEVICE}`, quiet: true, problem: null, icon: 'device', brief: 'Unverändert', at: null }
 }

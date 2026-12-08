@@ -283,6 +283,7 @@ try {
     await page.screenshot({ path: join(out, 'editor-mobile.png') })
   }
   // The native-field switch lives in the footer, but still controls the same layer.
+  await page.setViewportSize({ width: 1440, height: 960 })
   const formDoc = await PDFDocument.create()
   const sheet = formDoc.addPage([600, 800])
   const field = formDoc.getForm().createTextField('Name')
@@ -298,12 +299,24 @@ try {
   await toggle.check()
   assert.equal(await page.locator('.native-form-layer.highlighted').count(), 1)
   assert.equal(await page.locator('.pages').getByRole('textbox', { name: 'Name', exact: true }).inputValue(), 'Ada')
+  // T28.6: on phones the switch is no row of its own – at most two bars stand at the bottom (the row over the tabs and the tabs);
+  // it waits in the file menu as a checked entry.
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
+    await page.locator('.bar-tasks').waitFor()
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Native footer stays within ${width}px`)
     assert.ok((await page.locator('.workspace').boundingBox()).height >= 200)
-    const footer = await page.locator('.drawing-footer').boundingBox()
-    assert.ok(footer.y + footer.height <= 845)
+    assert.equal(await page.locator('.drawing-footer').count(), 0, `no row for „Felder hervorheben“ at ${width}`)
+    const bottom = await page.evaluate(() => [...document.querySelectorAll('.app-footer, .bar-tasks')].map(el => el.getBoundingClientRect()).map(r => ({ top: r.top, height: r.height })))
+    assert.ok(bottom[0].height <= 48.5, `the row over the tabs stays one bar with form fields at ${width} (${JSON.stringify(bottom)})`)
+    await topBar(page).locator('.bar-file').click()
+    const entry = page.getByRole('menu', { name: 'Datei' }).getByRole('menuitemcheckbox', { name: 'Felder hervorheben', exact: true })
+    assert.equal(await entry.getAttribute('aria-checked'), 'true', `„Felder hervorheben“ is a checked entry in the file menu at ${width}`)
+    await entry.click()
+    assert.equal(await page.locator('.native-form-layer.highlighted').count(), 0, `the file menu entry switches the highlight off at ${width}`)
+    await topBar(page).locator('.bar-file').click()
+    await page.getByRole('menu', { name: 'Datei' }).getByRole('menuitemcheckbox', { name: 'Felder hervorheben', exact: true }).click()
+    assert.equal(await page.locator('.native-form-layer.highlighted').count(), 1, `and on again at ${width}`)
   }
 
   // A phone opens the document fitted to its width; comment pins get a 44px target.

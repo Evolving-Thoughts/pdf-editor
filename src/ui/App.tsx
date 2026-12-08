@@ -1373,6 +1373,7 @@ export default function App() {
   const pageCount = documentPages?.length ?? pdf?.pageCount ?? 0
   // On a touch phone there are no keys to learn; the overview stays reachable with „?“ from a keyboard.
   const showsKeys = keysAtHand
+  const highlightToggle = documentView && !pageBusy && nativeWidgets.length > 0
   const fileItems: FileMenuItem[] = [
     { label: 'PDF öffnen …', onSelect: () => fileInputRef.current?.click() },
     { label: 'Entwürfe …', onSelect: () => {}, drafts: true },
@@ -1383,6 +1384,9 @@ export default function App() {
     { label: 'Dokumentinfo …', lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },
     { label: 'Seitenzahlen, Kopf- und Fußzeile …', lock: lock('documentDialog'), onSelect: () => views.openDialog('labels', visiblePageIndex()) },
     ...(showsKeys ? [{ label: 'Tastenkürzel …', onSelect: () => setShortcutsOpen(true) }] : []),
+    // Phones (T28.6): no row of its own over the tabs, so at most two bars stand at the bottom with form fields too.
+    ...(highlightToggle && phoneLayout ? [{ label: 'Felder hervorheben', checked: highlightFields, detail: 'Füllbare Felder des PDFs farbig hinterlegen',
+      onSelect: () => setHighlightFields(on => !on) }] : []),
   ]
   const barDocument: BarDocument | null = pdf ? {
     fileName: pdf.fileName,
@@ -1457,7 +1461,9 @@ export default function App() {
   const lineText = saveLine.text && (phoneLayout ? <PhoneSaveText line={saveLine} /> : <SaveText text={saveLine.text} />)
   const saveStatusLine = pdf && <>
     <p id="draft-save-status" className="draft-save-status" tabIndex={-1} data-problem={saveLine.problem ? '' : undefined}>
-      <Icon name={saveLine.problem ? 'warning' : phoneLayout && saveLine.at ? 'check' : saveLine.icon} size={16} className="status-icon" />
+      {/* Phones below 384 px show this icon in place of the word (app.css), so there it carries the word (T28.6). */}
+      <Icon name={saveLine.problem ? 'warning' : phoneLayout && saveLine.at ? 'check' : saveLine.icon} size={16} className="status-icon"
+        word={phoneLayout && !saveLine.problem ? saveLine.brief ?? undefined : undefined} />
       {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
       <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off">{lineText}</span> : lineText)}</span>
       <span role="alert">{saveLine.problem}</span>
@@ -1679,7 +1685,7 @@ export default function App() {
         <footer className="app-footer">
           {!phoneLayout && saveStatusLine}
           {phoneLayout && <ViewControls doc={barDocument} foilButtonRef={foilButtonRef} inert={exportDialogOpen || busy} />}
-          {documentView && !pageBusy && nativeWidgets.length > 0 && (
+          {highlightToggle && !phoneLayout && (
             <div className="drawing-footer" inert={exportDialogOpen || busy || lifted}>
               <label className="native-highlight-toggle">
                 <input

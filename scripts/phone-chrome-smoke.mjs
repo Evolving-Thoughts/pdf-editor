@@ -4,8 +4,8 @@
 // - The row above the tabs: „Auf der Folie“, zoom, „An Breite anpassen“, „Exportieren“; at 320 „Breite“ is the zoom display.
 // - Every control there is a 44 px target; nothing is lost: „Details“, the skip link to the status line, Breite, Folie, Export.
 // - A failed save stands as a band under the head with its 44 px „Erneut versuchen“.
-// - T27.4: the save line stands short and whole, „Speichern an/Gespeichert · nur auf diesem Gerät“ (below 384 px an icon for the
-//   word), at 390 and 320 „nur auf diesem Gerät“ uncut; a screen reader hears the full line; the time stands behind ⓘ.
+// - T27.4: the save line stands short and whole, „Unverändert/Gespeichert · nur auf diesem Gerät“ (T28.6: „Unverändert“ before the
+//   first change, not the command-like „Speichern an“; below 384 px an icon for the word, named and tipped with it), at 390 and 320 „nur auf diesem Gerät“ uncut; a screen reader hears the full line; the time stands behind ⓘ.
 // - T28.5: at 320 no bar reaches over the edge: the text bar is one row with „Mehr“ (Kursiv, Unterstrichen, Drehung zurücksetzen),
 //   Schwärzen two rows with its hint whole and the page well over half the height, pen and shape bars inside.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/phone-chrome-smoke.mjs
@@ -51,6 +51,7 @@ const saveLine = page => page.evaluate(() => {
     seen: [...brief.querySelectorAll(':scope > span')].filter(seen).map(part => part.textContent).join(''),
     whole: line.scrollWidth <= line.clientWidth + 0.5 && !!whereBox && whereBox.right <= box.right + 0.5 && whereBox.left >= 0 && whereBox.right <= innerWidth,
     icon: seen(document.querySelector('header #draft-save-status .status-icon')),
+    iconWord: (icon => seen(icon) ? [icon.getAttribute('aria-label'), icon.getAttribute('data-tip'), icon.getAttribute('role')] : [null, null, null])(document.querySelector('header #draft-save-status .status-icon')),
     spoken: [...line.querySelectorAll('*')].filter(element => !element.closest('[aria-hidden="true"]') && !element.children.length).map(element => element.textContent).join(''),
   }
 })
@@ -83,7 +84,7 @@ async function phone(width, height) {
       .map(b => { const r = b.getBoundingClientRect(); return { name: b.getAttribute('aria-label') ?? b.textContent.trim(), top: r.top, bottom: r.bottom, right: r.right } }))
     assert.deepEqual(headButtons.map(b => b.name).slice(1), ['Details', 'Rückgängig', 'Wiederholen', 'Suchen'], `head: file, Details, history, search (${headButtons.map(b => b.name)})`)
     assert.ok(headButtons.every(b => b.bottom <= head.y + head.height + 0.5 && b.right <= width + 0.5), `the head is one row within the screen (${JSON.stringify(headButtons)})`)
-    // T27.4: it runs on under ⓘ (its icon on the name's row), so the line stands whole: „Speichern an · nur auf diesem Gerät“.
+    // T27.4: it runs on under ⓘ (its icon on the name's row), so the line stands whole: „Unverändert · nur auf diesem Gerät“.
     const file = await box(page, 'header .bar-start'), name = await box(page, 'header .file-name'), status = await box(page, '#draft-save-status')
     assert.ok(status.y >= name.y + name.height - 1 && status.y + status.height <= head.y + head.height && status.x >= file.x && status.x + status.width <= file.x + file.width + 0.5,
       `the save line stands under the file name, inside the file block and ⓘ (${JSON.stringify({ name, status, file })})`)
@@ -92,8 +93,9 @@ async function phone(width, height) {
     const line = await saveLine(page)
     assert.equal(line.where, 'nur auf diesem Gerät', `„nur auf diesem Gerät“ is visible at ${width} (${JSON.stringify(line)})`)
     assert.ok(line.whole, `the save line stands whole at ${width}, nothing cut off (${JSON.stringify(line)})`)
-    assert.equal(line.seen, width >= 384 ? 'Speichern an · nur auf diesem Gerät' : 'nur auf diesem Gerät', `the line at ${width} (${JSON.stringify(line)})`)
+    assert.equal(line.seen, width >= 384 ? 'Unverändert · nur auf diesem Gerät' : 'nur auf diesem Gerät', `the line at ${width} (${JSON.stringify(line)})`)
     if (width < 384) assert.ok(line.icon, 'below 384 px an icon stands for the word')
+    assert.deepEqual(line.iconWord, width < 384 ? ['Unverändert', 'Unverändert', 'img'] : [null, null, null], `T28.6: below 384 px the icon carries the word as its name and tip (${JSON.stringify(line.iconWord)})`)
     assert.equal(line.spoken, 'Automatisches Speichern ist aktiv · nur auf diesem Gerät', 'a screen reader hears the full line')
     assert.equal(await page.locator('.app-footer .draft-save-status, .app-footer .save-details').count(), 0, 'the row above the tabs has no save line any more')
     assert.equal(await page.locator('header').getByRole('button', { name: 'Verkleinern' }).count(), 0, 'zoom left the head')
@@ -199,6 +201,16 @@ async function phone(width, height) {
     assert.equal(saved.seen, width >= 384 ? 'Gespeichert · nur auf diesem Gerät' : 'nur auf diesem Gerät', `saved at ${width} (${JSON.stringify(saved)})`)
     assert.ok(saved.whole && saved.where, `the saved line stands whole at ${width} (${JSON.stringify(saved)})`)
     assert.match(saved.spoken, /gespeichert · \d{1,2}:\d{2} · nur auf diesem Gerät$/, 'a screen reader hears the time')
+    if (width < 384) {
+      assert.deepEqual(saved.iconWord, ['Gespeichert', 'Gespeichert', 'img'], `T28.6: at ${width} the check says „Gespeichert“ to a screen reader and as its tip (${JSON.stringify(saved.iconWord)})`)
+      const check = page.locator('header #draft-save-status .status-icon')
+      const at = await check.boundingBox()
+      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
+      await page.locator('.app-tip[data-shown]').waitFor({ timeout: 3000 }).catch(() => {})
+      const tip = await page.evaluate(() => [...document.querySelectorAll('.app-tip[data-shown]')].map(el => el.textContent.trim()))
+      assert.ok(tip.some(text => text.startsWith('Gespeichert')), `the check shows „Gespeichert“ as its tooltip (${JSON.stringify(tip)})`)
+      await page.mouse.move(width / 2, 300)
+    }
     await details.tap()
     await note.waitFor()
     assert.match(await note.textContent(), /^Zuletzt gespeichert: \d{1,2}:\d{2}\. Entwürfe liegen/, 'the time stands behind ⓘ')
