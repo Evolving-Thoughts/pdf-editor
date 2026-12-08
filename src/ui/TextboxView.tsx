@@ -1,4 +1,5 @@
 import { CHOSEN } from './usePageSelection'
+import { keepFocusOnPage } from './objectFocus'
 import './fonts.css'
 import { fontSupportsItalic } from '../core/fonts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
@@ -283,6 +284,16 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
     }
   }, [measuredFont, displayText, box.font, box.bold, box.italic, box.fontSize, position.x, position.y, position.rotation, pageSize.height, zoom])
 
+  // A press on the box (not into its text) leaves the focus on its grip, so the arrow keys move what is chosen (T28.1).
+  const gripRef = useRef<HTMLButtonElement>(null)
+  const focusGrip = useRef(false)
+  useEffect(() => {
+    if (!selected) { focusGrip.current = false; return }
+    if (!focusGrip.current || !gripRef.current) return
+    focusGrip.current = false
+    gripRef.current.focus({ preventScroll: true })
+  })
+
   // Focus the textarea when a new (still empty) box gets selected.
   useEffect(() => {
     if (selected && box.text === '' && textareaRef.current && document.activeElement !== textareaRef.current) {
@@ -471,7 +482,13 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
           if (!isSymbol) setDraft(event.target.value)
         }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') event.currentTarget.blur()
+          if (event.key !== 'Escape') return
+          // Esc ends the typing; the box stays chosen with the focus on its grip, where the arrow keys move it (T28.1).
+          // An empty box goes away, and the focus stays on its page.
+          const page = event.currentTarget.closest('.pages .page')
+          const frame = grouped ? page?.querySelector<HTMLElement>('.group-frame:not([hidden])') : null
+          if (draft.trim() && (gripRef.current ?? frame)) (gripRef.current ?? frame)!.focus({ preventScroll: true })
+          else { event.currentTarget.blur(); keepFocusOnPage(page) }
         }}
         onBlur={(event) => {
           setFocused(false)
@@ -487,7 +504,11 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
         <div
           className="drag-surface"
           title="Ziehen zum Verschieben, Doppelklick zum Bearbeiten"
-          onPointerDown={(event) => beginGesture(event, false)}
+          onPointerDown={(event) => {
+            if (gripRef.current) gripRef.current.focus({ preventScroll: true })
+            else focusGrip.current = true
+            beginGesture(event, false)
+          }}
           {...drag.pointer}
           onDoubleClick={() => {
             if (!isSymbol) textareaRef.current?.focus()
@@ -498,14 +519,22 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
         <>
           {/* Moving works with every tool, also while typing: no switch to the selection tool. */}
           <button
+            ref={gripRef}
             type="button"
             className="textbox-grip"
             data-bar-clear
             data-side={sides.grip}
             style={{ '--beside-top': `${sides.besideTop}px` } as CSSProperties}
             aria-label="Textfeld verschieben"
+            aria-description={isSymbol ? 'Pfeiltasten verschieben, Esc hebt die Auswahl auf' : 'Pfeiltasten verschieben, Eingabetaste bearbeitet den Text, Esc hebt die Auswahl auf'}
             data-tip="Ziehen zum Verschieben · Pfeiltasten: 1 pt, Shift: 10 pt"
-            onPointerDown={(event) => beginGesture(event, false)}
+            onPointerDown={(event) => { event.currentTarget.focus({ preventScroll: true }); beginGesture(event, false) }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || isSymbol) return
+              event.preventDefault()
+              event.stopPropagation()
+              textareaRef.current?.focus({ preventScroll: true })
+            }}
             {...drag.pointer}
           >
             <Icon name="move" size={16} />

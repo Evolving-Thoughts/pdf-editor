@@ -15,7 +15,8 @@ import { HelpPanel, type HelpRequest } from './HelpPanel'
 import { HelpLink } from './HelpLink'
 import { OpenHelpContext } from './helpContext'
 import type { HelpTopic } from '../core/help'
-import { isPlaceableTool, placeAt } from '../core/keyboardPlacement'
+import { isPlaceableTool, placeAt, textSpot, textSpotNotice } from '../core/keyboardPlacement'
+import { focusObject, holdsChosen, holdTextSelection, keepFocusOnPage, selectedTextEnd, type HeldSelection } from './objectFocus'
 import { lockReason, type LockedAction, type PendingPageChange } from './locks'
 import { useLockHint } from './useLockHint'
 import { ToolSwitchNote } from './ToolSwitchNote'
@@ -81,7 +82,7 @@ import { VirtualPage } from './VirtualPage'
 import { EditorViews } from '../core/editorViews'
 import { placePageTop } from '../core/steadyScroll'
 import { saveBeforeLeaving, UnsavedDraftError } from '../core/persistence/draftSaver'
-import { handedPage, polygonCenter, scrollToPoint, visibleArea, visibleCenter } from '../core/pageViewport'
+import { handedPage, pageView, polygonCenter, scrollToPoint, visibleArea, visibleCenter } from '../core/pageViewport'
 import { arrowStep, nudgeCommand } from '../core/overlayGesture'
 import { PagesManager } from './PagesManager'
 import { pageSize, type DocumentPage } from '../core/pages'
@@ -123,6 +124,8 @@ const repairSentence = (grown: number) => grown === 0 ? 'Schwärzen rückgängig
   : `Schwärzen rückgängig gemacht, ${grown === 1 ? 'der Bereich deckt' : `${grown} Bereiche decken`} jetzt ganze Wörter ab. Wende die Schwärzung erneut an.`
 
 /** After laying the foil back: the focus goes to the foil's switch, else the phone's counter, else the collapsed panel's tab. */
+/** No page text to place a textbox by (other tools, or the text cannot be read). */
+const NO_TEXT = { glyphs: [], lines: [] }
 const focusLiftAgain = (counter: HTMLElement | null) => requestAnimationFrame(() =>
   [document.querySelector<HTMLElement>('.foil-panel .foil-lift'), counter, document.querySelector<HTMLElement>('.foil-panel .foil-expand')]
     .find(element => element?.offsetParent)?.focus())
@@ -234,6 +237,8 @@ export default function App() {
   const [toolHint, setToolHint] = useState<ToolKeyHint>(NO_HINT)
   /** Letters wait right after a press on the page (T26.5); read only in handlers. */
   const keyHold = useRef<KeyHold>(KEYS_FREE)
+  /** A text selected before „Ausfüllen“ took the text layer away: Enter sets the textbox after it (T28.1). A press or Esc drops it. */
+  const heldSelection = useRef<HeldSelection | null>(null)
   const [picker, setPicker] = useState<'symbol' | 'stamp' | null>(null)
   // The remembered signature of this browser, and the way to a signature: its menu, its pad, or one ready to be set (tool 'signature').
   const [signatureMemory] = useState(() => new SignatureMemory(indexedDbSignatureStorage(), broadcastSignatureSignal()))
@@ -569,13 +574,14 @@ export default function App() {
       store.dispatch(addOverlay(image))
       setTool('select')
       selectSingle(image.id)
+      focusObject(image.id)
     } catch (problem) {
       if (stillCurrent()) setError(problem instanceof Error ? problem.message : 'Das Bild konnte nicht geladen werden.')
     }
   }, [selectSingle, pageElement, scrollerBox, session, store, visiblePageIndex, zoom])
 
   // Global shortcuts. While a textarea is focused, it keeps its own editing
-  // keys (Escape blurs there, see TextboxView).
+  // keys (Escape goes to the box's grip there, see TextboxView).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement
@@ -636,6 +642,7 @@ export default function App() {
           textboxClipboard.current = pasted
           setTool(current => current === 'text' ? current : 'select')
           selectSingle(pasted.id)
+          focusObject(pasted.id)
         }
         return
       }
@@ -645,6 +652,8 @@ export default function App() {
         setPicking(NOT_PICKING)
         setTool('select')
         window.getSelection()?.removeAllRanges()
+        // A grip or group frame goes with the selection: the focus stays on the page (T28.1).
+        if (holdsChosen(target, selectedIds(selection))) keepFocusOnPage(target.closest('.pages .page'))
         return
       }
       if (showsGroup(selection, store.state.overlays)) {
@@ -660,7 +669,7 @@ export default function App() {
         }
         const anchor = [...store.state.overlays, ...store.state.redactions ?? []].find(item => item.id === ids[0])
         const page = anchor && store.state.pages?.find(candidate => candidate.id === anchor.pageId)
-        if (groupStep && page) {
+        if (groupStep && page && holdsChosen(target, ids)) {
           event.preventDefault()
           const command = marks ? moveRedactionGroup(store.state, ids, groupStep, pageSize(page))
             : moveGroup(store.state.overlays, ids, groupStep, pageSize(page), true)
@@ -679,7 +688,7 @@ export default function App() {
         }
         return
       }
-      const step = selectedId ? arrowStep(event) : null
+      const step = selectedId && holdsChosen(target, [selectedId]) ? arrowStep(event) : null
       if (step) {
         const box = store.state.overlays.find((o) => o.id === selectedId)
         if (!box || isStroke(box)) return
@@ -760,10 +769,11 @@ export default function App() {
     if (!otherView && tool === next && !(picks && via === 'pointer')) { setTool('select'); setPicker(null); return { from: tool, to: 'select' } }
     if (command !== 'text') selectSingle(null)
     if (command === 'stamp' && !stamp) { setPicker('stamp'); return null }
+    heldSelection.current = next === 'text' ? holdTextSelection(zoom) : null
     setTool(next)
     setPicker(picks && via === 'pointer' ? command : null)
     return { from: tool, to: next }
-  }, [selectSingle, busy, commandDisabled, cropActive, foilOpen, leaveSource, lifted, pageBusy, pageInView, pageManagerOpen, pdf, phoneLayout, signFlow, signatureMemory, sourceTextOpen, stamp, tableOpen, tool, views])
+  }, [selectSingle, busy, commandDisabled, cropActive, foilOpen, leaveSource, lifted, pageBusy, pageInView, pageManagerOpen, pdf, phoneLayout, signFlow, signatureMemory, sourceTextOpen, stamp, tableOpen, tool, views, zoom])
 
   const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
     if (!stamp) return null
@@ -810,7 +820,8 @@ export default function App() {
 
   const placingTool = !pageManagerOpen && !sourceTextOpen && !tableOpen && !lifted && (isPlaceableTool(tool) || (tool === 'stamp' && !!stamp) || (tool === 'signature' && !!readySignature))
   const placeHint = placingTool ? barItem(commandForTool(tool)!).place : undefined
-  /** Enter with a tool that sets something: the object lands in the middle of what is visible of the page, selected and focused. */
+  /** Enter with a tool that sets something: the object lands in the middle of what is visible of the page, selected and focused.
+   * A textbox goes after a selected text or onto a fill line in sight first, and says where it stands (T28.1). */
   const placeByKey = useCallback(async (target: HTMLElement | null) => {
     const pages = store.state.pages
     const own = target?.closest<HTMLElement>('.pages .page[data-page-index]')
@@ -818,41 +829,41 @@ export default function App() {
     const page = pages?.[index]
     if (!page) return
     const size = pageSize(page)
-    const rect = pageElement(index)?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
-    const center = rect && view && visibleArea(rect, view) > 0 ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 }
-    let id: string | null = null, focus: string | null = null
+    // Read the page's text first, then measure: the view may still move while the text arrives.
+    const { glyphs, lines } = tool === 'text' ? await loadText(index).catch(() => NO_TEXT) : NO_TEXT
+    if (store.state.pages?.[index]?.id !== page.id) return
+    const element = pageElement(index), rect = element?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
+    const seen = !!rect && !!view && visibleArea(rect, view) > 0
+    const center = seen ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 }
     if (tool === 'signature') {
       placeReadySignature(page.id, center, size)
       return
     }
     if (tool === 'stamp') {
-      id = placeStamp(page.id, center, size)
-      focus = `[data-image-id="${id}"]`
-    } else {
-      const pins = store.state.overlays.filter(isComment).filter(comment => comment.pageId === page.id)
-      // Like a click (T26.14): a new textbox takes the size and font of the text around the spot it lands on.
-      const glyphs = tool === 'text' ? await loadText(index).then(text => text.glyphs, () => []) : []
-      if (store.state.pages?.[index]?.id !== page.id) return
-      const style = newTextStyle(textStyle, textSource, surroundingStyle(glyphs, { x: center.x, y: size.height - center.y }))
-      const placed = placeAt(tool, page.id, center, size, { textStyle: style, symbol, shapeStyle, markerStyle, redactionFill, pins })
-      if (placed?.kind === 'redaction') {
-        store.dispatch(replaceRedactions(store.state, [...(store.state.redactions ?? []), placed.mark]))
-        id = placed.mark.id
-        focus = `[data-redaction-id="${id}"]`
-      } else if (placed) {
-        store.dispatch(addOverlay(placed.overlay))
-        id = placed.overlay.id
-        // Textboxes and comments focus their own field; a symbol stays selected for the arrow keys.
-        focus = isShape(placed.overlay) ? `[data-shape-id="${id}"]` : null
-        if (isTextbox(placed.overlay) && tool === 'symbol') setNotice('Symbol gesetzt. Pfeiltasten verschieben es.')
-      }
+      const id = placeStamp(page.id, center, size)
+      if (id) { selectSingle(id); focusObject(id) }
+      return
     }
-    if (!id) return
+    const pins = store.state.overlays.filter(isComment).filter(comment => comment.pageId === page.id)
+    const spot = tool === 'text' ? textSpot({
+      middle: center, pageSize: size, glyphs, lines,
+      view: seen ? pageView(rect, view, zoom) : { left: 0, top: 0, right: size.width, bottom: size.height },
+      selection: (element && rect ? selectedTextEnd(element, rect, zoom) : null) ?? (heldSelection.current?.pageIndex === index ? heldSelection.current.end : null),
+    }) : null
+    heldSelection.current = null
+    const point = spot?.point ?? center
+    // Like a click (T26.14): a new textbox takes the size and font of the text around the spot it lands on.
+    const style = newTextStyle(textStyle, textSource, surroundingStyle(glyphs, { x: point.x, y: size.height - point.y }))
+    const placed = placeAt(tool, page.id, point, size, { textStyle: style, symbol, shapeStyle, markerStyle, redactionFill, pins })
+    if (!placed) return
+    const id = placed.kind === 'redaction' ? placed.mark.id : placed.overlay.id
+    if (placed.kind === 'redaction') store.dispatch(replaceRedactions(store.state, [...(store.state.redactions ?? []), placed.mark]))
+    else store.dispatch(addOverlay(placed.overlay))
+    if (spot) { window.getSelection()?.removeAllRanges(); setNotice(textSpotNotice(spot.at, index + 1)) }
+    if (placed.kind === 'overlay' && isTextbox(placed.overlay) && tool === 'symbol') setNotice('Symbol gesetzt. Pfeiltasten verschieben es.')
     selectSingle(id)
-    if (focus) {
-      const selector = focus
-      requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }))
-    }
+    // A textbox and a comment focus their own field; everything else takes the focus for the arrow keys.
+    if (tool !== 'text' && tool !== 'comment') focusObject(id)
   }, [selectSingle, loadText, markerStyle, pageElement, placeReadySignature, placeStamp, redactionFill, scrollerBox, shapeStyle, store, symbol, textSource, textStyle, tool, visiblePageIndex, zoom])
 
   const keyHint = useLockHint()
@@ -921,6 +932,7 @@ export default function App() {
       const target = event.target instanceof Element ? event.target : null
       if (target?.closest('.tool-switch-note')) return
       keyHold.current = target?.closest('.pages') ? holdAfterPagePress(performance.now()) : KEYS_FREE
+      heldSelection.current = null
       setToolHint(NO_HINT)
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -928,7 +940,7 @@ export default function App() {
       if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) keyHold.current = keyWhileHeld(keyHold.current, performance.now()).hold
       if (event.key !== 'Escape' && event.key !== 'Tab') return
       keyHold.current = KEYS_FREE
-      if (event.key === 'Escape') setToolHint(NO_HINT)
+      if (event.key === 'Escape') { setToolHint(NO_HINT); heldSelection.current = null }
     }
     window.addEventListener('pointerdown', onPointerDown, true)
     window.addEventListener('keydown', onKeyDown, true)
@@ -1166,6 +1178,11 @@ export default function App() {
     // A drawing is chosen as a whole, like a press on one of its lines (T27.7).
     if (item.kind === 'ink' && item.target.type === 'overlay') { setPicking(NOT_PICKING); setSelection(selectIds(item.target.ids)) }
     else selectSingle(selectable)
+    // The focus goes along to the object, so the arrow keys move it (T28.1); a comment opens its note, the phone's sheet keeps it.
+    if (!isPhoneLayout() && item.kind !== 'comment') {
+      if (item.kind === 'ink') focusWhenShown(() => pageElement(item.pageIndex)?.querySelector<HTMLElement>('.group-frame:not([hidden])') ?? null, { preventScroll: true })
+      else if (selectable) focusObject(selectable)
+    }
     const point = { x: item.at.x, y: pageSize(page).height - item.at.y }
     const scroll = (tries: number) => {
       const scroller = scrollerBox(), element = pageElement(item.pageIndex)

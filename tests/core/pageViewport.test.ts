@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { handedPage, largestVisiblePage, polygonCenter, scrollToPoint, visibleArea, visibleCenter, type Box } from '../../src/core/pageViewport'
+import { handedPage, largestVisiblePage, pageView, polygonCenter, scrollToPoint, visibleArea, visibleCenter, type Box } from '../../src/core/pageViewport'
 
 const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, right: left + width, bottom: top + height })
 const view = box(0, 0, 100, 100)
@@ -51,4 +51,9 @@ test('a panel over the view moves the point below it, one beside the center does
 test('a sheet at the bottom of the view (phones) moves the point into the part above it', () => {
   const client = { width: 100, height: 100 }
   expect(scrollToPoint({ x: 0, y: 0 }, view, view, 1, client, box(0, 60, 100, 40)).top).toBe(-26)
+})
+
+test('the visible part of a page in page points, origin top left (T28.1)', () => {
+  expect(pageView(box(0, -100, 400, 400), view, 2)).toEqual({ left: 0, top: 50, right: 50, bottom: 100 })
+  expect(pageView(box(20, 10, 40, 40), view, 1)).toEqual({ left: 0, top: 0, right: 40, bottom: 40 })
 })

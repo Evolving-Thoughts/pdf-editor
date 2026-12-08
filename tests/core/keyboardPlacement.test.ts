@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { isPlaceableTool, placeAt, type PlacementSettings } from '../../src/core/keyboardPlacement'
+import { fillLines, isPlaceableTool, placeAt, textSpot, textSpotNotice, type PlacementSettings } from '../../src/core/keyboardPlacement'
+import type { SearchFragment } from '../../src/core/search'
+import type { GlyphBox } from '../../src/core/textCover'
 import { COMMENT_PIN_SIZE } from '../../src/core/comments'
 import { DEFAULT_TEXT_STYLE } from '../../src/core/textboxes'
 import { isComment, isShape, isTextbox } from '../../src/core/model'
@@ -93,5 +95,66 @@ describe('placing by keyboard', () => {
   test('other tools place nothing', () => {
     expect(placeAt('pen', 'p1', center, page, settings)).toBeNull()
     expect(placeAt('select', 'p1', center, page, settings)).toBeNull()
+  })
+})
+
+describe('where Enter sets a textbox (T28.1)', () => {
+  const fragment = (text: string, left: number, top: number, width: number, height = 12): SearchFragment =>
+    ({ text, quad: [{ x: left, y: top }, { x: left + width, y: top }, { x: left + width, y: top + height }, { x: left, y: top + height }], baseline: 0.8 })
+  // The visible part of the page, origin top left; its middle in PDF points (y upwards).
+  const view = { left: 0, top: 100, right: 595, bottom: 500 }
+  const middle = { x: 297.5, y: 842 - 300 }
+  const label = fragment('Name:', 70, 200, 40)
+  const glyphs: GlyphBox[] = [{ left: 70, top: 200, right: 110, bottom: 212, baseline: 209.6 }]
+
+  test('fill lines are runs of underscores or dots, with the baseline of their text', () => {
+    const lines = fillLines([fragment('Name: ______________', 70, 200, 200), fragment('Ort ........ Datum', 70, 260, 180), fragment('Ende.', 70, 300, 30)])
+    expect(lines).toHaveLength(2)
+    expect(lines[0].left).toBeCloseTo(70 + 200 * 6 / 20)
+    expect(lines[0].right).toBeCloseTo(270)
+    expect(lines[0].baseline).toBeCloseTo(200 + 12 * 0.8)
+    expect(lines[1].left).toBeCloseTo(70 + 180 * 4 / 18)
+    expect(fillLines([fragment('z. B. … und so', 70, 200, 100), fragment('a__b', 70, 220, 40)])).toEqual([])
+  })
+
+  test('without a selection or a line in sight, the middle stays and the notice says so', () => {
+    const spot = textSpot({ middle, pageSize: page, view, glyphs, lines: [], selection: null })
+    expect(spot).toEqual({ at: 'middle', point: middle })
+    expect(textSpotNotice(spot.at, 2)).toBe('Textfeld auf Seite 2 gesetzt, in der Mitte des sichtbaren Bereichs.')
+  })
+
+  test('a selected text in sight: the box starts right after it, on its baseline', () => {
+    const spot = textSpot({ middle, pageSize: page, view, glyphs, lines: [], selection: { left: 70, top: 200, right: 110, bottom: 212 } })
+    expect(spot.at).toBe('selection')
+    expect(spot.point.x).toBeGreaterThan(110)
+    expect(spot.point.x).toBeLessThan(118)
+    expect(spot.point.y).toBeCloseTo(842 - 209.6)
+    expect(textSpotNotice('selection', 1)).toBe('Textfeld auf Seite 1 gesetzt, hinter dem markierten Text.')
+  })
+
+  test('a selection out of sight counts for nothing', () => {
+    const spot = textSpot({ middle, pageSize: page, view, glyphs, lines: [], selection: { left: 70, top: 700, right: 110, bottom: 712 } })
+    expect(spot.at).toBe('middle')
+  })
+
+  test('the fill line in sight nearest the middle takes the box, at its start on its baseline', () => {
+    const lines = fillLines([label, fragment('__________', 120, 200, 150), fragment('__________', 120, 310, 150), fragment('__________', 120, 650, 150)])
+    const spot = textSpot({ middle, pageSize: page, view, glyphs, lines, selection: null })
+    expect(spot.at).toBe('line')
+    expect(spot.point.x).toBeCloseTo(121)
+    expect(spot.point.y).toBeCloseTo(842 - (310 + 12 * 0.8))
+    expect(textSpotNotice('line', 1)).toBe('Textfeld auf Seite 1 gesetzt, auf der Linie zum Ausfüllen.')
+  })
+
+  test('a line out of sight leaves the middle; a selection goes before a line', () => {
+    const far = fillLines([fragment('__________', 120, 650, 150)])
+    expect(textSpot({ middle, pageSize: page, view, glyphs, lines: far, selection: null }).at).toBe('middle')
+    const near = fillLines([fragment('__________', 120, 310, 150)])
+    expect(textSpot({ middle, pageSize: page, view, glyphs, lines: near, selection: { left: 70, top: 200, right: 110, bottom: 212 } }).at).toBe('selection')
+  })
+
+  test('a selection at the right edge keeps the box on the page', () => {
+    const spot = textSpot({ middle, pageSize: page, view, glyphs: [], lines: [], selection: { left: 500, top: 200, right: 594, bottom: 212 } })
+    expect(spot.point.x).toBeLessThanOrEqual(page.width - 20)
   })
 })

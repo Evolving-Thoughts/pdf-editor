@@ -111,6 +111,7 @@ try {
     'editor-layout-smoke',
     'focus-smoke',
     'keyboard-place-smoke',
+    'object-focus-smoke',
     'comments-touch-smoke',
     'margin-notes-smoke',
     'note-strip-smoke',

@@ -94,8 +94,9 @@ const cases = [
   },
 ]
 // The machine's spell checker paints squiggles a moment later, and the glyph comparison would see them.
+// Transparent, not hidden: the grip keeps the focus, and with it the arrow keys (T28.1).
 const hideEditorChrome = (page) => page.addStyleTag({
-  content: '.minibar, .textbox-grip, .textbox-rotate { visibility: hidden; } .textbox textarea::spelling-error, .textbox textarea::grammar-error { text-decoration: none; } .textbox textarea { border-color: transparent !important; }',
+  content: '.minibar, .textbox-grip, .textbox-rotate { opacity: 0; } .textbox textarea::spelling-error, .textbox textarea::grammar-error { text-decoration: none; } .textbox textarea { border-color: transparent !important; }',
 })
 // A restored draft is laid out once with a fallback face; width and baseline follow when its own face has loaded.
 async function textboxesInOwnFont(page) {

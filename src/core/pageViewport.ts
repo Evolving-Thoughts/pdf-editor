@@ -32,6 +32,14 @@ export function visibleCenter(page: Box, view: Box, zoom: number, pageHeight: nu
   }
 }
 
+/** The visible part of a page in page points with the origin at its top left corner. */
+export function pageView(page: Box, view: Box, zoom: number): Box {
+  return {
+    left: (Math.max(page.left, view.left) - page.left) / zoom, top: (Math.max(page.top, view.top) - page.top) / zoom,
+    right: (Math.min(page.right, view.right) - page.left) / zoom, bottom: (Math.min(page.bottom, view.bottom) - page.top) / zoom,
+  }
+}
+
 export interface HitPoint { x: number; y: number }
 export const polygonCenter = (polygon: readonly HitPoint[]): HitPoint => ({
   x: polygon.reduce((sum, p) => sum + p.x, 0) / polygon.length,

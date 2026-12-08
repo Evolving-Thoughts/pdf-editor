@@ -127,6 +127,8 @@ function ImageOptions({ image, geometry, anchor, pageSize, onChange, onDelete }:
       window.removeEventListener('scroll', place, true)
     }
   }, [anchor])
+  /** Enter or Esc in a field goes back to the image, where the arrow keys move it (T28.1). */
+  const backToImage = () => anchor.current?.focus({ preventScroll: true })
   // Position updates are lightweight; don't reconnect observers per pointer frame.
   useEffect(() => { reposition.current?.() }, [geometry.x, geometry.y, geometry.width, geometry.height, geometry.rotation])
   return createPortal(
@@ -134,9 +136,9 @@ function ImageOptions({ image, geometry, anchor, pageSize, onChange, onDelete }:
       onPointerDown={event => event.stopPropagation()}>
       {(['width', 'height'] as const).map(dimension => <ImageNumberInput key={dimension}
         label={dimension === 'width' ? 'Breite' : 'Höhe'} unit="mm" min={0.1} value={ptsToMm(geometry[dimension])}
-        onCommit={value => onChange(setImageSize(imageGeometry(image), dimension, mmToPts(value), pageSize))} />)}
+        onCommit={value => onChange(setImageSize(imageGeometry(image), dimension, mmToPts(value), pageSize))} onDone={backToImage} />)}
       <ImageNumberInput label="Winkel" unit="°" value={geometry.rotation ?? 0}
-        onCommit={value => onChange(rotateImage(imageGeometry(image), value, pageSize))} />
+        onCommit={value => onChange(rotateImage(imageGeometry(image), value, pageSize))} onDone={backToImage} />
       <div className="image-actions">
       <button type="button" aria-label="Proportionen beibehalten" data-tip="Proportionen beibehalten"
         aria-pressed={image.lockAspectRatio} onClick={() => onChange({ ...imageGeometry(image), lockAspectRatio: !image.lockAspectRatio })}>
@@ -161,7 +163,7 @@ function ImageOptions({ image, geometry, anchor, pageSize, onChange, onDelete }:
     </div>, document.body)
 }
 
-function ImageNumberInput({ label, unit, min, value, onCommit }: { label: string; unit: 'mm' | '°'; min?: number; value: number; onCommit: (value: number) => void }) {
+function ImageNumberInput({ label, unit, min, value, onCommit, onDone }: { label: string; unit: 'mm' | '°'; min?: number; value: number; onCommit: (value: number) => void; onDone: () => void }) {
   const [editing, setEditing] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const cancelled = useRef(false)
@@ -175,8 +177,8 @@ function ImageNumberInput({ label, unit, min, value, onCommit }: { label: string
         setEditing(null)
       }}
       onKeyDown={event => {
-        if (event.key === 'Enter') { event.preventDefault(); input.current?.blur() }
-        if (event.key === 'Escape') { event.preventDefault(); cancelled.current = true; setEditing(null); input.current?.blur() }
+        if (event.key === 'Enter') { event.preventDefault(); input.current?.blur(); onDone() }
+        if (event.key === 'Escape') { event.preventDefault(); cancelled.current = true; setEditing(null); input.current?.blur(); onDone() }
       }} />
   </label>
 }
