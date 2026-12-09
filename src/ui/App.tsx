@@ -33,7 +33,8 @@ import type { Redaction } from '../core/redactions'
 import { PendingRedactions } from '../core/pendingRedactions'
 import { PendingRedactionsContext } from './pendingRedactionsContext'
 import { measuredBoxes, PageCarryContext, pageElementOf, type PageCarry } from './carryDrag'
-import { carryBox, carryCommand } from '../core/pageCarry'
+import { carryBox } from '../core/pageCarry'
+import { PageObjects } from '../core/objectActions'
 import { keyRouter, KEY_ORDER, useKeys } from './keyRouter'
 import { reachesChosen } from '../core/keyOwner'
 import { EDITABLE, focusTarget } from './focusPlace'
@@ -51,7 +52,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { addOverlay, clearDrawing, removeOverlay, replaceOverlays } from '../core/commands'
 import { EditorStore } from '../core/editorStore'
 import { DocumentSession } from '../core/documentSession'
-import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type ShapeOverlay, type StrokePoint, type Textbox } from '../core/model'
+import { cloneOverlay, createId, isComment, isMarker, isShape, isSignature, isStroke, isTextbox, type ShapeOverlay, type StrokePoint, type Textbox } from '../core/model'
 import { documentComments } from '../core/comments'
 import { DEFAULT_TEXT_STYLE, newTextStyle, pastedTextbox, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel, TypedFoilPanel } from './FoilPanel'
@@ -88,7 +89,7 @@ import { placePageTop } from '../core/steadyScroll'
 import { saveBeforeLeaving, UnsavedDraftError } from '../core/persistence/draftSaver'
 import { pageToText, pageView, polygonCenter, visibleArea, visibleCenter, Viewport, type ParagraphRefit, type ScrollerMeasure } from '../core/viewport'
 import { screenRectOf } from '../core/rects'
-import { arrowStep, nudgeCommand } from '../core/overlayGesture'
+import { arrowStep } from '../core/overlayGesture'
 import { PagesManager } from './PagesManager'
 import { pageSize, type DocumentPage } from '../core/pages'
 import { renderStampImage } from './stampImage'
@@ -106,7 +107,6 @@ import { placeSignature, type Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useClientWidth } from './useClientWidth'
 import { isSelected, NO_SELECTION, NOT_PICKING, type Picking, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectionUnits, selectOne, showsGroup, soleId, type Selection } from '../core/selection'
-import { moveGroup, removeGroup } from '../core/groupEdit'
 import { groupName, selectionLayer } from './usePageSelection'
 import { centeredGutter, pageMargin } from '../core/pageMargin'
 import { noteLine, notePlace } from '../core/notePlace'
@@ -403,22 +403,18 @@ export default function App() {
     begin: () => session.begin('redacting'),
     applyWithView: (command, still) => session.applyWithView(command, still),
   }))
+  /** What page objects can do (T32.2): every move, nudge, delete and carry goes through here, foil and pending areas alike. */
+  const [objects] = useState(() => new PageObjects(store, pending))
   /** Objects onto another page (T31.2): one step, then chosen on the target page with the focus, like a jump from the foil list. */
   const pageCarry = useMemo<PageCarry>(() => ({
     store,
-    carry(ids, layer, pageIndex, options = {}) {
-      const page = store.state.pages?.[pageIndex]
-      if (!page) return false
-      const size = pageSize(page), target = { pageId: page.id, page: size, at: options.at }
-      if (layer === 'redaction') {
-        if (!pending.carry(ids, target)) return false
-      } else {
-        const command = carryCommand(store.state, ids, target, options.measured ?? measuredBoxes(store, ids, viewport.getZoom()))
-        if (!command) return false
-        store.dispatch(command)
-      }
-      const items = layer === 'redaction' ? store.state.redactions ?? [] : store.state.overlays
-      const moved = ids.filter(id => items.some(item => item.id === id && item.pageId === page.id))
+    objects,
+    carry(ids, pageIndex, options = {}) {
+      const page = store.state.pages?.[pageIndex], layer = objects.layerOf(ids)
+      if (!page || !layer) return false
+      const result = objects.carry(ids, pageIndex, { at: options.at, measured: options.measured ?? measuredBoxes(store, ids, viewport.getZoom()) })
+      if (result.after.kind !== 'chosen') return false
+      const size = pageSize(page), moved = result.after.ids
       const sole = moved.length === 1 && !store.state.overlays.some(overlay => overlay.id === moved[0] && isStroke(overlay)) ? moved[0] : null
       if (sole) {
         selectSingle(sole)
@@ -434,7 +430,7 @@ export default function App() {
       if (box) viewport.showPoint(pageIndex, pageToText({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }, size.height))
       return true
     },
-  }), [store, pending, viewport, selectSingle, pageElement])
+  }), [store, objects, viewport, selectSingle, pageElement])
   useSyncExternalStore(pending.subscribe, pending.getVersion)
   useEffect(() => pending.connect(), [pending])
   useEffect(() => { pending.showText(pdf ? loadText : null) }, [pending, pdf, loadText])
@@ -728,61 +724,28 @@ export default function App() {
         if (reachesChosen(owner, selectedIds(selection))) keepFocusOnPage(target.closest('.pages .page'))
         return
       }
-      // Alt+Bild↓/Bild↑ carries the chosen objects onto the next or previous page (T31.2).
+      // Arrows, Delete and Alt+Bild↓/Bild↑ reach what is chosen while it, or its group's frame, has the focus: one intent each (T32.2).
       const chosenIds = selectedIds(selection)
-      if (event.altKey && (event.key === 'PageDown' || event.key === 'PageUp') && chosenIds.length && reachesChosen(owner, chosenIds)) {
-        event.preventDefault()
-        const anchor = [...store.state.overlays, ...store.state.redactions ?? []].find(item => chosenIds.includes(item.id))
-        const index = store.state.pages?.findIndex(candidate => candidate.id === anchor?.pageId) ?? -1
-        const next = index + (event.key === 'PageDown' ? 1 : -1)
-        if (index >= 0 && next >= 0 && next < (store.state.pages?.length ?? 0)) pageCarry.carry(chosenIds, selectionLayer(store, selection), next, { reveal: true })
-        return
-      }
-      if (showsGroup(selection, store.state.overlays)) {
-        const marks = selectionLayer(store, selection) === 'redaction'
-        const remove = event.key === 'Delete' || event.key === 'Backspace'
-        const groupStep = arrowStep(event)
-        const ids = selectedIds(selection)
-        if (remove && reachesChosen(owner, ids)) {
+      if (chosenIds.length && reachesChosen(owner, chosenIds)) {
+        if (event.altKey && (event.key === 'PageDown' || event.key === 'PageUp')) {
           event.preventDefault()
-          if (marks) pending.remove(ids)
-          else store.dispatch(removeGroup(store.state.overlays, ids))
-          setSelection(NO_SELECTION)
+          const next = objects.pageIndexOf(chosenIds) + (event.key === 'PageDown' ? 1 : -1)
+          if (next >= 0 && next < (store.state.pages?.length ?? 0)) pageCarry.carry(chosenIds, next, { reveal: true })
           return
         }
-        const anchor = [...store.state.overlays, ...store.state.redactions ?? []].find(item => item.id === ids[0])
-        const page = anchor && store.state.pages?.find(candidate => candidate.id === anchor.pageId)
-        if (groupStep && page && reachesChosen(owner, ids)) {
+        if (event.key === 'Delete' || event.key === 'Backspace') {
           event.preventDefault()
-          if (marks) pending.moveGroup(ids, groupStep, pageSize(page))
-          else {
-            const command = moveGroup(store.state.overlays, ids, groupStep, pageSize(page), true)
-            if (command) store.dispatch(command)
-          }
+          objects.remove(chosenIds)
+          if (showsGroup(selection, store.state.overlays)) setSelection(NO_SELECTION)
+          else selectSingle(null)
           return
         }
-      }
-      if (event.key === 'Delete' || event.key === 'Backspace') {
-        if (!selectedId || !reachesChosen(owner, [selectedId])) return
-        const mark=store.state.redactions?.find(m=>m.id===selectedId)
-        if(mark){event.preventDefault();pending.remove([mark.id]);selectSingle(null);return}
-        const box = store.state.overlays.find((o) => o.id === selectedId)
-        if (box && (isTextbox(box) || isImage(box) || isShape(box) || isComment(box))) {
+        const step = arrowStep(event)
+        if (step) {
           event.preventDefault()
-          store.dispatch(removeOverlay(box))
-          selectSingle(null)
+          objects.nudge(chosenIds, step)
+          return
         }
-        return
-      }
-      const step = selectedId && reachesChosen(owner, [selectedId]) ? arrowStep(event) : null
-      if (step) {
-        const box = store.state.overlays.find((o) => o.id === selectedId)
-        if (!box || isStroke(box)) return
-        event.preventDefault()
-        const page = store.state.pages?.find((candidate) => candidate.id === box.pageId)
-        const command = page && nudgeCommand(box, step, pageSize(page))
-        if (command) store.dispatch(command)
-        return
       }
       if (!(event.ctrlKey || event.metaKey)) return
       const key = event.key.toLowerCase()

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chooseTool, collectErrors, launchBrowser, returnToSelection, pageReady, pdfInput, SIGN_BUTTON, signatureDialog, topBar, withSingleKeys } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, returnToSelection, pageReady, pdfInput, SIGN_BUTTON, redactSelectionButton, signatureDialog, topBar, withSingleKeys } from './browser-helper.mjs'
 
 const artifactDir = process.env.SMOKE_ARTIFACT_DIR ?? mkdtempSync(join(tmpdir(), 'pdf-editor-page-carry-'))
 mkdirSync(artifactDir, { recursive: true })
@@ -217,8 +217,80 @@ try {
   assert.ok(Math.abs(end.x + end.width / 2 - textDrop.x) < 4 && Math.abs(end.y + end.height / 2 - textDrop.y) < 4,
     `The textbox's grip lands under the pointer: ${end.x + end.width / 2},${end.y + end.height / 2} vs ${textDrop.x},${textDrop.y}`)
 
+  // V2/V3 (T32.2): an area blacked out from text stays on its page; one set by hand changes page, by drag and on a phone too.
+  await page.keyboard.press('Escape')
+  const marks = index => page.locator(`.pages .page[data-page-index="${index}"] .redaction-overlay`)
+  const markCarry = page.locator('.redaction-bar .redaction-carry')
+  await page.locator('.pages').evaluate(el => { el.scrollTop = 0 })
+  await page.waitForTimeout(200)
+  await page.locator('.pages .page').first().locator('.textLayer span').first().click({ clickCount: 3 })
+  await redactSelectionButton(page).click()
+  await marks(0).first().waitFor()
+  const bound = marks(0).first()
+  await bound.click()
+  await page.locator('.redaction-overlay.selected').waitFor()
+  assert.equal(await markCarry.count(), 0, 'An area bound to text offers no „Auf Seite verschieben“')
+  const held = await bound.boundingBox()
+  const scroller = await page.locator('.pages').boundingBox()
+  const pageTwoSheet = page.locator('.pages .page[data-page-index="1"]')
+  await page.mouse.move(held.x + held.width / 2, held.y + held.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(held.x + held.width / 2, held.y + 40, { steps: 4 })
+  await page.mouse.move(held.x + held.width / 2, scroller.y + scroller.height - 6, { steps: 8 })
+  await page.waitForTimeout(1500)
+  const pageTwo = await pageTwoSheet.boundingBox()
+  await page.mouse.move(held.x + held.width / 2, Math.min(pageTwo.y + 100, scroller.y + scroller.height - 20), { steps: 6 })
+  await page.mouse.up()
+  assert.equal(await marks(1).count(), 0, 'Dragged over the edge, the bound area does not go to page 2')
+  assert.equal(await marks(0).count(), 1, 'The bound area stays on page 1')
+
+  await page.locator('.pages').evaluate(el => { el.scrollTop = 0 })
+  await page.waitForTimeout(200)
+  await chooseTool(page, 'Schwärzen')
+  const sheetOne = await page.locator('.pages .page[data-page-index="0"]').boundingBox()
+  await page.mouse.move(sheetOne.x + 100, sheetOne.y + 500)
+  await page.mouse.down()
+  await page.mouse.move(sheetOne.x + 300, sheetOne.y + 560, { steps: 4 })
+  await page.mouse.up()
+  await page.locator('.redaction-overlay.selected').waitFor()
+  assert.equal(await markCarry.count(), 1, 'An area set by hand offers „Auf Seite verschieben“')
+  await returnToSelection(page)
+  const drawn = await page.locator('.redaction-overlay.selected').boundingBox()
+  await page.mouse.move(drawn.x + drawn.width / 2, drawn.y + drawn.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(drawn.x + drawn.width / 2, drawn.y + 40, { steps: 4 })
+  await page.mouse.move(drawn.x + drawn.width / 2, scroller.y + scroller.height - 6, { steps: 8 })
+  for (let tries = 0; tries < 120; tries++) {
+    const box = await pageTwoSheet.boundingBox()
+    if (box && box.y < scroller.y + scroller.height - 300) break
+    await page.waitForTimeout(50)
+  }
+  const markTarget = await pageTwoSheet.boundingBox()
+  await page.mouse.move(drawn.x + drawn.width / 2, markTarget.y + 150, { steps: 6 })
+  await page.mouse.up()
+  for (let tries = 0; tries < 40 && await marks(1).count() < 1; tries++) await page.waitForTimeout(50)
+  assert.equal(await marks(1).count(), 1, 'The area set by hand went to page 2')
+  assert.equal(await marks(0).count(), 1, 'Only the bound area is left on page 1')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(300)
+  await marks(1).first().scrollIntoViewIfNeeded()
+  await marks(1).first().click()
+  await page.locator('.redaction-overlay.selected').waitFor()
+  await markCarry.waitFor()
+  await markCarry.click()
+  const phoneField = page.locator('.page-move-popover').getByRole('spinbutton', { name: 'Seite' })
+  await phoneField.waitFor()
+  const popoverBox = await page.locator('.page-move-popover').boundingBox()
+  assert.ok(popoverBox.x >= 0 && popoverBox.x + popoverBox.width <= 390, `The page field stays on a phone screen: ${popoverBox.x}…${popoverBox.x + popoverBox.width}`)
+  await phoneField.fill('3')
+  await page.locator('.page-move-popover').getByRole('button', { name: 'Verschieben', exact: true }).click()
+  for (let tries = 0; tries < 40 && await marks(2).count() < 1; tries++) await page.waitForTimeout(50)
+  assert.equal(await marks(2).count(), 1, 'On a phone „Auf Seite verschieben“ takes the drawn area to page 3')
+  await page.setViewportSize({ width: 1280, height: 860 })
+
   if (errors.length) throw new Error(`Browser errors: ${errors.join('\n')}`)
-  console.log('PASS 2-px-Klick verschiebt nichts (V1), Ziehen auf Seite 2 mit Mitscrollen, Rückgängig/Wiederholen, Alt+Bild↓/↑, „Auf Seite verschieben“ per Tastatur, Gruppe per Leiste und Ziehen')
+  console.log('PASS Aus Text geschwärzt bleibt, von Hand gesetzt wandert, auch am Handy (V2, V3), 2-px-Klick verschiebt nichts (V1), Ziehen auf Seite 2 mit Mitscrollen, Rückgängig/Wiederholen, Alt+Bild↓/↑, „Auf Seite verschieben“ per Tastatur, Gruppe per Leiste und Ziehen')
 } finally {
   await browser.close()
 }

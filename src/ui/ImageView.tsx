@@ -1,7 +1,8 @@
 import { chosenWord } from './usePageSelection'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { nudgeOverlay, removeOverlay, updateOverlay, type ImageChanges, type ImageKeyboardAction } from '../core/commands'
+import { nudgeOverlay, updateOverlay, type ImageChanges, type ImageKeyboardAction } from '../core/commands'
+import { usePageObjects } from './carryDrag'
 import type { EditorStore } from '../core/editorStore'
 import { imageGeometry, mmToPts, moveImage, ptsToMm, resizeImage, rotateImage, setImageSize, type Bounds, type Corner } from '../core/images/geometry'
 import type { ImageOverlay } from '../core/model'
@@ -36,6 +37,7 @@ const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se']
 
 export function ImageView({ image, zoom, pageSize, selected, grouped = false, tool, store, onSelect }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
+  const objects = usePageObjects()
   const active = selected && tool === 'select'
   const commit = (next: ImageChanges, keyboardAction?: ImageKeyboardAction) => {
     const before = imageGeometry(image)
@@ -46,8 +48,10 @@ export function ImageView({ image, zoom, pageSize, selected, grouped = false, to
     return data.corner ? resizeImage(data.before, data.corner, dx, dy, pageSize) : moveImage(data.before, dx, dy, pageSize)
   }
   const gesture = useObjectDrag<Gesture, ImageChanges>({
-    id: image.id, scene: () => ({ zoom, version: store.getVersion(), tool, active }), next: nextGeometry, commit: next => commit(next),
-    carry: data => data.corner || data.rotating ? null : { ids: [image.id], layer: 'overlay' },
+    id: image.id, scene: () => ({ zoom, version: store.getVersion(), tool, active }), next: nextGeometry,
+    // Moving and scaling are the actions' (core/objectActions.ts); turning is the picture's own.
+    commit: (next, { data, dx, dy }) => data.rotating ? commit(next) : data.corner ? objects.resize(image.id, data.corner, { dx, dy }, 'drag') : objects.move([image.id], { dx, dy }),
+    carry: data => data.corner || data.rotating ? null : [image.id],
   })
   const geometry = gesture.shown ?? imageGeometry(image)
   const onImagePointerDown = (event: React.PointerEvent<HTMLElement>) => {
@@ -75,7 +79,7 @@ export function ImageView({ image, zoom, pageSize, selected, grouped = false, to
             const step = arrowStep(event)
             if (!step) return
             event.preventDefault(); event.stopPropagation()
-            commit(resizeImage(imageGeometry(image), corner, step.dx, step.dy, pageSize), `resize:${corner}`)
+            objects.resize(image.id, corner, step, 'keys')
           }}><span /></button>
       ))}
       {active && <button type="button" className="image-rotate-handle" data-rotate="true"
@@ -87,7 +91,7 @@ export function ImageView({ image, zoom, pageSize, selected, grouped = false, to
           commit(rotateImage(imageGeometry(image), (image.rotation ?? 0) + turn, pageSize), 'rotate')
         }}><span><RotationIcon clockwise /></span></button>}
       {active && <ImageOptions image={image} geometry={geometry} anchor={anchor} pageSize={pageSize}
-        onChange={commit} onDelete={() => { store.dispatch(removeOverlay(image)); onSelect(null) }} />}
+        onChange={commit} onDelete={() => { objects.remove([image.id]); onSelect(null) }} />}
     </div>
   )
 }
@@ -160,7 +164,7 @@ function ImageOptions({ image, geometry, anchor, pageSize, onChange, onDelete }:
         onClick={() => onChange(rotateImage(imageGeometry(image), (image.rotation ?? 0) + 90, pageSize))}>
         <RotationIcon clockwise />
       </button>
-      <PageMoveButton ids={[image.id]} layer="overlay" />
+      <PageMoveButton ids={[image.id]} />
       <button type="button" aria-label={t.objects.image.delete} data-tip={t.objects.image.deleteTip} onClick={onDelete}>
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
           <path d="M 4 6 h 16 M 9 6 V 3 h 6 v 3 M 6 6 l 1 15 h 10 l 1 -15 M 10 10 v 7 M 14 10 v 7" />

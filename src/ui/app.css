@@ -1669,7 +1669,7 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .native-highlight-toggle input { width:18px; height:18px; accent-color:var(--accent); }
 
 /* T10: pending regions are visibly distinct from ordinary opaque rectangles. */
-.redaction-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:8px 12px;background:var(--paper);border-bottom:1px solid var(--line);flex-shrink:0}
+.redaction-bar{position:relative;z-index:10;display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:8px 12px;background:var(--paper);border-bottom:1px solid var(--line);flex-shrink:0}
 .redaction-state{flex:1 1 280px;display:flex;align-items:center;gap:10px;min-width:0}
 .redaction-state p{margin:0;font-size:var(--text-label);color:var(--ink)}.redaction-state strong{font-weight:600}
 .redaction-bar small{display:block;font-size:var(--text-xs);color:var(--ink2)}
@@ -1774,12 +1774,15 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
   .redaction-bar .redaction-state small { font-size: var(--text-xs); }
   .redaction-bar button { flex: 1 1 auto; padding-inline: 10px; }
   .redaction-bar .redaction-remove { flex: none; }
+  .redaction-state:has(+ .redaction-carry) { flex-basis: calc(100% - 50px); }
+  .redaction-bar .redaction-carry { margin-block: -6px; }
 }
 /* T28.5: at 320 the second row held only three of four controls, a third row took the page's height (51 %). Below 384 px the bin
    stands beside the sentence (first in the DOM there too), the swatch gives way, and fill, „Verwerfen“, „Anwenden …“ share one row. */
 @media (max-width: 383px) {
   .redaction-bar { gap: 6px; padding: 6px 8px; }
   .redaction-state { flex: 1 1 calc(100% - 56px); min-width: 0; }
+  .redaction-state:has(+ .redaction-carry) { flex-basis: calc(100% - 106px); }
   .redaction-state .redaction-swatch { display: none; }
   .redaction-bar button { padding-inline: 8px; }
 }

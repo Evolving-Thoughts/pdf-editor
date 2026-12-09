@@ -1,7 +1,7 @@
 import { chosenWord } from './usePageSelection'
 import { useEffect } from 'react'
 import { moveRedaction, resizeRedaction, type Redaction } from '../core/redactions'
-import { usePendingRedactions } from './pendingRedactionsContext'
+import { usePageObjects } from './carryDrag'
 import type { EditorStore } from '../core/editorStore'
 import type { Tool } from './tools'
 import type { Bounds, Corner } from '../core/images/geometry'
@@ -28,11 +28,12 @@ function described(text: AreaText | undefined) {
 }
 export function RedactionView({ mark, zoom, pageSize, selected, grouped = false, tool, store, onSelect, readOnly, text, onMoving }: Props) {
   const active = !readOnly && (tool === 'redact' || tool === 'select')
-  const pending = usePendingRedactions()
-  const commit = (next: Redaction) => pending.reshape(next)
+  const objects = usePageObjects()
   const next = ({ data, dx, dy }: GestureStep<{ corner?: Corner; before: Redaction }>) => data.corner ? resizeRedaction(data.before, data.corner, dx, dy, pageSize) : moveRedaction(data.before, dx, dy, pageSize)
-  const gesture = useObjectDrag({ id: mark.id, scene: () => ({ zoom, version: store.getVersion(), tool, active }), next, commit,
-    carry: data => data.corner ? null : { ids: [mark.id], layer: 'redaction' } })
+  const gesture = useObjectDrag({ id: mark.id, scene: () => ({ zoom, version: store.getVersion(), tool, active }), next,
+    commit: (_: Redaction, { data, dx, dy }: GestureStep<{ corner?: Corner; before: Redaction }>) => data.corner ? objects.resize(mark.id, data.corner, { dx, dy }, 'drag') : objects.move([mark.id], { dx, dy }),
+    // Whether it may go onto another page (an area tied to text may not, V2), the actions decide.
+    carry: data => data.corner ? null : [mark.id] })
   const shown = gesture.shown ?? mark
   const moving = !!gesture.shown
   useEffect(() => {
@@ -44,12 +45,13 @@ export function RedactionView({ mark, zoom, pageSize, selected, grouped = false,
     if (!active || !gesture.begin(event, { corner: event.currentTarget.dataset.corner as Corner | undefined, before: { ...mark } })) return
     onSelect(mark.id); event.currentTarget.focus({ preventScroll: true })
   }
+  /** Esc ends a drag; arrow keys on a grip scale the area. Moving and deleting it go through the editor's keys like every object's. */
   const key = (event: React.KeyboardEvent<HTMLElement>) => {
     if (!active) return
     if (event.key === 'Escape') { gesture.cancel(); return }
-    if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); event.stopPropagation(); pending.remove([mark.id]); onSelect(null) }
-    const step = event.ctrlKey || event.metaKey ? null : arrowStep(event)
-    if (step) { event.preventDefault(); event.stopPropagation(); const corner = event.currentTarget.dataset.corner as Corner | undefined; commit(corner ? resizeRedaction(mark, corner, step.dx, step.dy, pageSize) : moveRedaction(mark, step.dx, step.dy, pageSize)) }
+    const corner = event.currentTarget.dataset.corner as Corner | undefined
+    const step = corner && !(event.ctrlKey || event.metaKey) ? arrowStep(event) : null
+    if (step && corner) { event.preventDefault(); event.stopPropagation(); objects.resize(mark.id, corner, step, 'keys') }
   }
   const cover = text?.kind === 'measured' ? text.cover : text?.kind ?? 'checking'
   // Where „Zeile/Wort ganz abdecken“ would reach, relative to the area; not while it is moved.

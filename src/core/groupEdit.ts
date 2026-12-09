@@ -1,40 +1,16 @@
 // Editing a selected group (T26.16): each action is one command on the stack (ADR-002), framework-free (ADR-004).
 import type { Command } from './commands'
-import { cloneOverlay, createId, isComment, isImage, isShape, isStroke, isTextbox, type EditorState, type Overlay, type OverlayFont, type Stroke, type StrokePoint } from './model'
+import { cloneOverlay, createId, isShape, isStroke, isTextbox, type EditorState, type Overlay, type OverlayFont } from './model'
 import { strokeBox } from './foil'
 import type { PageRect } from './rects'
 import type { Bounds } from './images/geometry'
-import { imageGeometry, moveImage } from './images/geometry'
-import { moveShape, shapeGeometry } from './shapes'
-import { moveComment } from './comments'
-import { moveTextbox } from './overlayGesture'
-import { moveRedaction, type Redaction } from './redactions'
+import { moveMark, moveOverlay as moveOne, type Step } from './objectGeometry'
+import type { Redaction } from './redactions'
 import { PASTE_OFFSET } from './textboxes'
 import { msg, type Msg } from '../i18n'
 
-export interface Step { dx: number; dy: number }
+export type { Step }
 export interface Delta extends Step { id: string }
-
-/** As far as the outline stays on the page; a line already over the edge does not go further out. Its clips are in page points and go along. */
-function moveStroke(stroke: Stroke, { dx, dy }: Step, page: Bounds): Stroke {
-  if (!stroke.points.length) return stroke
-  const box = strokeBox(stroke)
-  const along = (want: number, start: number, size: number, room: number) =>
-    Math.min(Math.max(want, Math.min(0, -start)), Math.max(0, room - start - size))
-  const x = along(dx, box.left, box.right - box.left, page.width), y = along(dy, box.bottom, box.top - box.bottom, page.height)
-  const shift = (point: StrokePoint) => ({ x: point.x + x, y: point.y + y })
-  return { ...stroke, points: stroke.points.map(shift), ...(stroke.clips ? { clips: stroke.clips.map(polygon => polygon.map(shift)) } : {}) }
-}
-
-/** Moves one overlay, kept on the page like a move by hand. */
-function moveOne(overlay: Overlay, { dx, dy }: Step, page: Bounds): Overlay {
-  if (isStroke(overlay)) return moveStroke(overlay, { dx, dy }, page)
-  if (isImage(overlay)) return { ...overlay, ...moveImage(imageGeometry(overlay), dx, dy, page) }
-  if (isShape(overlay)) return { ...overlay, ...moveShape(shapeGeometry(overlay), dx, dy, page) }
-  if (isComment(overlay)) return { ...overlay, ...moveComment(overlay, dx, dy, page) }
-  if (isTextbox(overlay)) return { ...overlay, ...moveTextbox(overlay, dx, dy, page) }
-  return overlay
-}
 
 const changed = (a: Overlay, b: Overlay) => JSON.stringify(a) !== JSON.stringify(b)
 
@@ -221,7 +197,7 @@ export function restyleGroup(overlays: readonly Overlay[], ids: readonly string[
 /** Pending areas move together and stop together at the page edge. */
 export function groupStepOf(marks: readonly Redaction[], step: Step, page: Bounds): Step {
   return commonStep(marks.map(mark => {
-    const moved = moveRedaction(mark, step.dx, step.dy, page)
+    const moved = moveMark(mark, step, page)
     return { before: { dx: mark.x, dy: mark.y }, after: { dx: moved.x, dy: moved.y } }
   }), step)
 }

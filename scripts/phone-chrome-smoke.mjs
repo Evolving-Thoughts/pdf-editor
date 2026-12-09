@@ -317,7 +317,13 @@ async function narrowBars() {
     await page.mouse.up()
     await page.locator('.redaction-state p', { hasText: '1 Bereich vorgemerkt' }).waitFor()
     assert.equal(await clamped(page.locator('.redaction-state p')), false, `with an area the sentence stands whole (${await page.locator('.redaction-state p').textContent()})`)
-    assert.deepEqual((await rows()).map(c => Math.round(c.y)), empty.map(c => Math.round(c.y)), 'the first area leaves the rows as they were')
+    // V3 (T32.2): the chosen area's „Auf Seite verschieben“ stands beside the sentence; at 320 px that takes the sentence a third
+    // line, so the rows keep their order and only move down by it.
+    const rowsOf = list => list.map(c => [...new Set(list.map(d => Math.round(d.y)))].indexOf(Math.round(c.y)))
+    const withArea = await rows()
+    assert.deepEqual(rowsOf(withArea), rowsOf(empty), 'the first area leaves the rows as they were')
+    assert.ok(withArea.every((c, i) => c.y - empty[i].y <= 12), `the third line moves them down by one line at most (${JSON.stringify(withArea)})`)
+    await redaction.locator('.redaction-carry').waitFor()
     assert.deepEqual(await barsOutside(page), [], 'Schwärzen with an area: no bar reaches over the edge')
     await page.screenshot({ path: `${artifacts}/narrow-redaction-320.png` })
     await redaction.getByRole('button', { name: 'Vormerkungen verwerfen', exact: true }).tap()

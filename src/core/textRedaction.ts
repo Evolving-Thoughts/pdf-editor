@@ -123,7 +123,7 @@ export function redactionMarks(existing: readonly Redaction[], targets: readonly
       for (const box of areas) {
         const place = { pageId: target.pageId, x: box.left, y: target.size.height - box.bottom, width: box.right - box.left, height: box.bottom - box.top }
         if (known.some(mark => covers(mark, place))) continue
-        const mark: Redaction = { id: createId(), ...place, fill }
+        const mark: Redaction = { id: createId(), ...place, fill, origin: 'text' }
         known.push(mark)
         added.push(mark)
       }

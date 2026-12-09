@@ -3,7 +3,8 @@ import { CommandStack } from '../../src/core/commands'
 import type { CommentOverlay, EditorState, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { DocumentPage } from '../../src/core/pages'
 import type { Redaction } from '../../src/core/redactions'
-import { carriedMarks, carriedOverlays, carryCommand, overlayBox } from '../../src/core/pageCarry'
+import { carriedMarks, carriedOverlays, carryCommand } from '../../src/core/pageCarry'
+import { overlayBox } from '../../src/core/objectGeometry'
 import { say } from '../../src/i18n'
 
 const page = (id: string): DocumentPage => ({ id, name: id, sourceId: 's', sourceIndex: 0, box: { x: 0, y: 0, width: 600, height: 800 }, unit: 1, rotation: 0 })

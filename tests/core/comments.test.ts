@@ -1,10 +1,9 @@
 import 'fake-indexeddb/auto'
 import { expect, test } from 'vitest'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString } from 'pdf-lib'
-import { addOverlay, CommandStack, removeOverlay, updateOverlay } from '../../src/core/commands'
+import { addOverlay, CommandStack, nudgeOverlay, removeOverlay, updateOverlay } from '../../src/core/commands'
 import { COMMENT_PIN_SIZE, commentExcerpt, commentLabel, commentName, createComment, documentComments, moveComment, placeComment } from '../../src/core/comments'
 import { copyEditorState, type CommentOverlay, type EditorState, type Overlay } from '../../src/core/model'
-import { nudgeCommand } from '../../src/core/overlayGesture'
 import { rotatePages } from '../../src/core/pages'
 import { loadDraft, openDraftDb, saveDraft } from '../../src/core/persistence/drafts'
 import { exportPdf } from './exportFixture'
@@ -28,7 +27,7 @@ test('adding, editing, moving and deleting comments are undoable steps', () => {
   const stack = new CommandStack(state)
   stack.execute(addOverlay(comment({ note: '' })))
   stack.execute(updateOverlay('c1', { note: '' }, { note: 'Neu' }))
-  stack.execute(nudgeCommand(state.overlays[0], { dx: 1, dy: 0 }, page)!)
+  stack.execute(nudgeOverlay('c1', { x: 100, y: 700 }, moveComment(state.overlays[0] as CommentOverlay, 1, 0, page)))
   expect(state.overlays[0]).toMatchObject({ note: 'Neu', x: 101 })
   stack.execute(removeOverlay(state.overlays[0]))
   expect(state.overlays).toEqual([])

@@ -1,0 +1,204 @@
+import { describe, expect, it } from 'vitest'
+import { EditorStore } from '../../src/core/editorStore'
+import type { CommentOverlay, EditorState, ImageOverlay, Overlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
+import type { DocumentPage } from '../../src/core/pages'
+import { PendingRedactions, type PendingPorts } from '../../src/core/pendingRedactions'
+import { createRedaction, type Redaction } from '../../src/core/redactions'
+import { redactionMarks } from '../../src/core/textRedaction'
+import { PageObjects } from '../../src/core/objectActions'
+import { markBox, overlayBox } from '../../src/core/objectGeometry'
+import { msg, say, type Msg } from '../../src/i18n'
+
+const SIZE = { width: 600, height: 800 }
+const page = (id: string, size = SIZE): DocumentPage => ({ id, name: id, sourceId: 's', sourceIndex: 0, box: { x: 0, y: 0, ...size }, unit: 1, rotation: 0 })
+const textbox: Textbox = { id: 'text', pageId: 'p1', x: 80, y: 500, text: 'Name', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false }
+const label: Textbox = { ...textbox, id: 'label', labelGroup: 'g' }
+const image: ImageOverlay = { kind: 'image', id: 'image', pageId: 'p1', x: 300, y: 300, width: 100, height: 50, lockAspectRatio: true, dataUrl: 'data:,', name: 'Bild', pixelWidth: 1, pixelHeight: 1 }
+const shape = (id: string, kind: ShapeOverlay['shape']): ShapeOverlay => ({
+  kind: 'shape', shape: kind, id, pageId: 'p1', x: 100, y: 200, width: 150, height: 50, rotation: 0, fill: null, strokeColor: '#111111', strokeWidth: 2,
+  ...(kind === 'marker' ? { markerPoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }] } : {}),
+  ...(kind === 'signature' ? { signature: { kind: 'strokes', strokes: [[{ x: 0, y: 0 }, { x: 1, y: 1 }]] } } : {}),
+} as ShapeOverlay)
+const comment: CommentOverlay = { kind: 'comment', id: 'note', pageId: 'p1', x: 50, y: 700, note: 'Hallo', createdAt: 1 }
+const stroke: Stroke = { id: 'line', pageId: 'p1', points: [{ x: 300, y: 600 }, { x: 340, y: 620 }], color: '#000', width: 2 }
+const drawn: Redaction = { id: 'drawn', pageId: 'p1', x: 100, y: 100, width: 80, height: 20, fill: 'black', origin: 'drawn' }
+const tied: Redaction = { ...drawn, id: 'tied', y: 150, origin: 'text' }
+const older: Redaction = { ...drawn, id: 'older', y: 200, origin: undefined }
+
+const ports: PendingPorts = { prepare: () => null, begin: () => ({ sameState: () => true, finish: () => undefined }), async applyWithView() {} }
+
+function setUp(overlays: Overlay[] = [], marks: Redaction[] = [], pages = [page('p1'), page('p2'), page('p3')]) {
+  const store = new EditorStore()
+  store.restore({ overlays: structuredClone(overlays), pages, pageSources: [], redactions: structuredClone(marks) })
+  const pending = new PendingRedactions(store, ports)
+  return { store, pending, objects: new PageObjects(store, pending) }
+}
+const named = (store: EditorStore) => store.undoLabel ? say(store.undoLabel) : null
+const name = (key: Msg) => say(key)
+
+describe('what each kind does, per action and layer (T32.2)', () => {
+  const STEP = { dx: 10, dy: -5 }
+  const table: [string, Overlay[] | Redaction[], 'overlay' | 'redaction', string[], { move: Msg; nudge: Msg; remove: Msg }][] = [
+    ['a textbox', [textbox], 'overlay', ['text'], { move: msg('objects.undo.edit'), nudge: msg('objects.undo.keyboardEdit'), remove: msg('objects.undo.remove') }],
+    ['a picture', [image], 'overlay', ['image'], { move: msg('objects.undo.edit'), nudge: msg('objects.undo.keyboardEdit'), remove: msg('objects.undo.remove') }],
+    ['a shape', [shape('rect', 'rect')], 'overlay', ['rect'], { move: msg('objects.undo.edit'), nudge: msg('objects.undo.keyboardEdit'), remove: msg('objects.undo.remove') }],
+    ['a signature', [shape('sig', 'signature')], 'overlay', ['sig'], { move: msg('objects.undo.edit'), nudge: msg('objects.undo.keyboardEdit'), remove: msg('objects.undo.remove') }],
+    ['a Textmarker', [shape('mark', 'marker')], 'overlay', ['mark'], { move: msg('objects.undo.edit'), nudge: msg('objects.undo.keyboardEdit'), remove: msg('objects.undo.remove') }],
+    ['a comment', [comment], 'overlay', ['note'], { move: msg('objects.undo.edit'), nudge: msg('objects.undo.keyboardEdit'), remove: msg('objects.undo.remove') }],
+    ['a drawing', [stroke], 'overlay', ['line'], { move: msg('objects.undo.moveGroup'), nudge: msg('objects.undo.keyboardMoveGroup'), remove: msg('objects.undo.removeGroup') }],
+    ['a group of foil', [textbox, image, comment], 'overlay', ['text', 'image', 'note'], { move: msg('objects.undo.moveGroup'), nudge: msg('objects.undo.keyboardMoveGroup'), remove: msg('objects.undo.removeGroup') }],
+    ['an area drawn by hand', [drawn], 'redaction', ['drawn'], { move: msg('export.undo.move'), nudge: msg('export.undo.move'), remove: msg('export.undo.remove') }],
+    ['an area tied to text', [tied], 'redaction', ['tied'], { move: msg('export.undo.move'), nudge: msg('export.undo.move'), remove: msg('export.undo.remove') }],
+    ['a group of areas', [drawn, tied], 'redaction', ['drawn', 'tied'], { move: msg('export.undo.move'), nudge: msg('export.undo.move'), remove: msg('export.undo.remove') }],
+  ]
+  for (const [what, items, layer, ids, labels] of table) {
+    const make = () => layer === 'overlay' ? setUp(items as Overlay[]) : setUp([], items as Redaction[])
+    const list = (state: EditorState): readonly { id: string; pageId: string }[] => layer === 'overlay' ? state.overlays : state.redactions ?? []
+    it(`${what}: move, nudge and remove are one named step each, on the ${layer === 'overlay' ? 'foil' : 'pending areas'}`, () => {
+      const { store, objects } = make()
+      expect(objects.layerOf(ids)).toBe(layer)
+      const before = structuredClone(store.state)
+      expect(objects.move(ids, STEP)).toEqual({ done: true, after: { kind: 'same' } })
+      expect(named(store)).toBe(name(labels.move))
+      store.undo()
+      expect(store.state).toEqual(before)
+      expect(objects.nudge(ids, { dx: 1, dy: 0 })).toEqual({ done: true, after: { kind: 'same' } })
+      expect(named(store)).toBe(name(labels.nudge))
+      expect(objects.remove(ids)).toEqual({ done: true, after: { kind: 'none' } })
+      expect(named(store)).toBe(name(labels.remove))
+      expect(list(store.state).filter(item => ids.includes(item.id))).toEqual([])
+      store.undo()
+      expect(list(store.state).filter(item => ids.includes(item.id))).toHaveLength(ids.length)
+    })
+  }
+  it('a move that cannot go further (at the page edge) is no step', () => {
+    const { store, objects } = setUp([{ ...image, x: 500 }])
+    expect(objects.move(['image'], { dx: 50, dy: 0 })).toEqual({ done: false, after: { kind: 'same' } })
+    expect(store.canUndo).toBe(false)
+  })
+  it('quick arrow presses on one object form one step, also when the direction changes', () => {
+    const { store, objects } = setUp([textbox])
+    objects.nudge(['text'], { dx: 1, dy: 0 })
+    objects.nudge(['text'], { dx: 0, dy: 1 })
+    store.undo()
+    expect(store.state.overlays[0]).toMatchObject({ x: 80, y: 500 })
+  })
+  it('a corner of a picture, a shape and an area: one step by drag, one merged step by keys', () => {
+    const { store, objects } = setUp([image, shape('sig', 'signature')], [])
+    expect(objects.resize('image', 'se', { dx: 20, dy: -10 }, 'drag').done).toBe(true)
+    expect(named(store)).toBe(name(msg('objects.undo.edit')))
+    objects.resize('sig', 'se', { dx: 1, dy: 0 }, 'keys')
+    objects.resize('sig', 'se', { dx: 1, dy: 0 }, 'keys')
+    expect(named(store)).toBe(name(msg('objects.undo.keyboardEdit')))
+    store.undo()
+    expect(store.state.overlays[1]).toMatchObject({ width: 150 })
+    const marks = setUp([], [drawn])
+    expect(marks.objects.resize('drawn', 'ne', { dx: 10, dy: 10 }, 'drag').done).toBe(true)
+    expect(named(marks.store)).toBe(name(msg('export.undo.resize')))
+  })
+  it('names that do not exist do nothing', () => {
+    const { store, objects } = setUp([textbox])
+    expect(objects.move(['ghost'], { dx: 1, dy: 1 }).done).toBe(false)
+    expect(objects.remove(['ghost']).done).toBe(false)
+    expect(objects.carry(['ghost'], 1).done).toBe(false)
+    expect(store.canUndo).toBe(false)
+  })
+})
+
+describe('whether objects may change pages (T32.2, V2)', () => {
+  const table: [string, Overlay[], Redaction[], string[], boolean][] = [
+    ['a textbox', [textbox], [], ['text'], true],
+    ['a picture', [image], [], ['image'], true],
+    ['a signature', [shape('sig', 'signature')], [], ['sig'], true],
+    ['a comment', [comment], [], ['note'], true],
+    ['a drawing', [stroke], [], ['line'], true],
+    ['a Textmarker', [shape('mark', 'marker')], [], ['mark'], false],
+    ['a page label', [label], [], ['label'], false],
+    ['a group of foil', [textbox, image, stroke], [], ['text', 'image', 'line'], true],
+    ['a group with a Textmarker', [textbox, shape('mark', 'marker')], [], ['text', 'mark'], false],
+    ['a group with a page label', [image, label], [], ['image', 'label'], false],
+    ['an area drawn by hand', [], [drawn], ['drawn'], true],
+    ['an area of an older draft (no origin)', [], [older], ['older'], true],
+    ['an area tied to text', [], [tied], ['tied'], false],
+    ['a group of drawn areas', [], [drawn, older], ['drawn', 'older'], true],
+    ['a group of areas with one tied to text', [], [drawn, tied], ['drawn', 'tied'], false],
+    ['nothing', [], [], [], false],
+  ]
+  for (const [what, overlays, marks, ids, may] of table) {
+    it(`${what}: ${may ? 'may' : 'may not'}`, () => {
+      const { store, objects } = setUp(overlays, marks)
+      expect(objects.canChangePage(ids)).toBe(may)
+      const result = objects.carry(ids, 1)
+      expect(result.done).toBe(may)
+      if (!may) expect(store.canUndo).toBe(false)
+    })
+  }
+  it('carrying chooses the objects on the target page', () => {
+    const { store, objects } = setUp([textbox, image])
+    expect(objects.carry(['text', 'image'], 2)).toEqual({ done: true, after: { kind: 'chosen', ids: ['text', 'image'], pageIndex: 2 } })
+    expect(store.state.overlays.map(item => item.pageId)).toEqual(['p3', 'p3'])
+    expect(named(store)).toBe(name(msg('objects.undo.carry', 3)))
+  })
+})
+
+describe('where a pending area comes from (V2)', () => {
+  it('drawn with the tool Schwärzen: drawn; from text or a search hit: tied to text', () => {
+    expect(createRedaction('p1', { x: 10, y: 10 }, { x: 60, y: 40 }, SIZE, 'black')?.origin).toBe('drawn')
+    const [fromText] = redactionMarks([], [{ pageId: 'p1', size: SIZE, polygons: [[{ x: 100, y: 100 }, { x: 200, y: 100 }, { x: 200, y: 120 }, { x: 100, y: 120 }]] }], 'black')
+    expect(fromText.origin).toBe('text')
+  })
+  it('the origin stays through moves, undo and redo, and is kept with the draft state', () => {
+    const { store, objects } = setUp([], [tied])
+    objects.move(['tied'], { dx: 5, dy: 5 })
+    expect(store.state.redactions![0]).toMatchObject({ origin: 'text', x: 105 })
+    store.undo()
+    expect(store.state.redactions![0].origin).toBe('text')
+    store.redo()
+    expect(store.state.redactions![0].origin).toBe('text')
+    expect(JSON.parse(JSON.stringify(store.state)).redactions[0].origin).toBe('text')
+  })
+})
+
+describe('invariant: carried and undone is as before; carried, the objects stand wholly on the page', () => {
+  /** A small, repeatable generator: the same cases on every run. */
+  function* cases() {
+    let seed = 7
+    const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    for (let n = 0; n < 200; n++) {
+      const x = next() * 560, y = next() * 760, w = 5 + next() * 700, h = 5 + next() * 900
+      const kind = Math.floor(next() * 5)
+      const target = page('t', { width: 200 + next() * 700, height: 200 + next() * 900 })
+      const overlay: Overlay = kind === 0 ? { ...image, x, y, width: w, height: h }
+        : kind === 1 ? { ...shape('sig', 'signature'), x, y, width: w, height: h, rotation: Math.floor(next() * 4) * 90 }
+          : kind === 2 ? { ...comment, x, y }
+            : kind === 3 ? { ...stroke, points: [{ x, y }, { x: x + w / 3, y: y + h / 3 }] }
+              : { ...textbox, x, y, text: 'x'.repeat(1 + Math.floor(next() * 60)) }
+      const mark: Redaction = { ...drawn, x: Math.min(x, 590), y: Math.min(y, 790), width: Math.min(w, 600 - Math.min(x, 590)), height: Math.min(h, 800 - Math.min(y, 790)) }
+      yield { overlay, mark, target, at: { x: next() * 1200 - 200, y: next() * 1400 - 200 } }
+    }
+  }
+  const inside = (box: { left: number; right: number; top: number; bottom: number }, size: { width: number; height: number }) =>
+    box.left >= -1e-6 && box.bottom >= -1e-6 && box.right <= size.width + 1e-6 && box.top <= size.height + 1e-6
+  it('for every generated case, foil and areas', () => {
+    for (const { overlay, mark, target, at } of cases()) {
+      const { store, objects } = setUp([overlay], [mark], [page('p1'), target])
+      const before = structuredClone(store.state)
+      const size = { width: target.box.width, height: target.box.height }
+      expect(objects.carry([overlay.id], 1, { at }).done).toBe(true)
+      const moved = store.state.overlays[0]
+      if (overlay.kind !== 'comment' && !('text' in overlay)) expect(inside(overlayBox(moved), size), JSON.stringify({ overlay, at, size })).toBe(true)
+      expect(objects.carry([mark.id], 1, { at }).done).toBe(true)
+      expect(inside(markBox(store.state.redactions![0]), size)).toBe(true)
+      store.undo()
+      store.undo()
+      expect(store.state).toEqual(before)
+    }
+  })
+  it('twice onto the same page with the same place is like once', () => {
+    const { store, objects } = setUp([image])
+    objects.carry(['image'], 1)
+    const once = structuredClone(store.state)
+    expect(objects.carry(['image'], 1).done).toBe(false)
+    expect(store.state).toEqual(once)
+  })
+})

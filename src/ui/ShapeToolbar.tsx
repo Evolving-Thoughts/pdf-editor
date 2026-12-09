@@ -191,7 +191,7 @@ export function ShapeToolbar({
           </button>
         </MorePopover>
       </div>
-      {shape && shape.shape !== 'marker' && <PageMoveButton ids={[shape.id, ...others.map(other => other.id)]} layer="overlay" className="shape-carry" />}
+      {shape && <PageMoveButton ids={[shape.id, ...others.map(other => other.id)]} className="shape-carry" />}
       {shape && (
         <button
           type="button"

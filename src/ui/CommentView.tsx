@@ -81,7 +81,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
       const placed = clearOfPins(next, pins.filter(other => other.id !== comment.id), pageSize, seen)
       if (placed.x !== comment.x || placed.y !== comment.y) store.dispatch(updateOverlay(comment.id, { x: comment.x, y: comment.y }, placed))
     },
-    carry: () => ({ ids: [comment.id], layer: 'overlay' }),
+    carry: () => [comment.id],
   })
   const position = drag.shown ?? shownAt
   const dragDx = drag.shown ? drag.shown.x - shownAt.x : 0, dragDy = drag.shown ? drag.shown.y - shownAt.y : 0
@@ -302,7 +302,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
             <Icon name="plus" size={16} className="tool-icon" />{t.objects.comment.beside}
           </button>
           <div className="comment-actions">
-            <PageMoveButton ids={[comment.id]} layer="overlay" />
+            <PageMoveButton ids={[comment.id]} />
             <button
               type="button"
               className="comment-delete"

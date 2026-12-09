@@ -7,19 +7,27 @@ import { isTextbox } from '../core/model'
 import type { EditorStore } from '../core/editorStore'
 import { pageRectToScreen, screenToPagePoint } from '../core/viewport'
 import { objectElement } from './focusPlace'
+import type { PageObjects } from '../core/objectActions'
 
-export type CarryLayer = 'overlay' | 'redaction'
 /** `measured`: the textboxes as they stood when the drag began, not where its preview has them now. */
 export interface CarryDrop { pageIndex: number; at: StrokePoint; measured: ReadonlyMap<string, PageRect> }
 
 /** What the app does with a carry: one step, then the objects are selected on the target page and have the focus. */
 export interface PageCarry {
   store: EditorStore
+  /** What the page objects can do (core/objectActions.ts). */
+  objects: PageObjects
   /** `reveal`: scroll to them (from the menu, the target page may be far). Says whether anything moved. */
-  carry(ids: readonly string[], layer: CarryLayer, pageIndex: number, options?: { at?: StrokePoint; reveal?: boolean; measured?: ReadonlyMap<string, PageRect> }): boolean
+  carry(ids: readonly string[], pageIndex: number, options?: { at?: StrokePoint; reveal?: boolean; measured?: ReadonlyMap<string, PageRect> }): boolean
 }
 export const PageCarryContext = createContext<PageCarry | null>(null)
 export const usePageCarry = () => useContext(PageCarryContext)
+/** The page objects' actions of the open document: views send their intents here (T32.2). */
+export function usePageObjects(): PageObjects {
+  const carry = useContext(PageCarryContext)
+  if (!carry) throw new Error('PageCarryContext fehlt.')
+  return carry.objects
+}
 
 const PAGE = '.pages .page[data-page-index]'
 const EDGE_PX = 56, MAX_SCROLL_PX = 18

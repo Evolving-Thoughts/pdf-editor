@@ -3,13 +3,15 @@ import { cloneOverlay, createId, isComment, type EditorState, type Overlay, type
 import { commentInRedaction } from './comments'
 import { knownCut, pageSize, type DocumentPage, type PageSource } from './pages'
 import { MessageError, msg, type Msg } from '../i18n'
-export interface Redaction { id: string; pageId: string; x: number; y: number; width: number; height: number; fill: 'black' | 'white' }
+/** Where a pending area comes from (V2): `text` from a text selection or a search hit, `drawn` with the tool Schwärzen. Missing: drawn. */
+export type RedactionOrigin = 'text' | 'drawn'
+export interface Redaction { id: string; pageId: string; x: number; y: number; width: number; height: number; fill: 'black' | 'white'; origin?: RedactionOrigin }
 export function createRedaction(pageId: string, start: StrokePoint, end: StrokePoint, size: { width: number; height: number }, fill: Redaction['fill']): Redaction | null {
   const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value))
   const x1 = clamp(start.x, size.width), x2 = clamp(end.x, size.width), y1 = clamp(start.y, size.height), y2 = clamp(end.y, size.height)
   const x = Math.min(x1, x2), y = Math.min(y1, y2), width = Math.abs(x2 - x1), height = Math.abs(y2 - y1)
   if (![x, y, width, height].every(Number.isFinite) || width < 2 || height < 2) return null
-  return { id: createId(), pageId, x, y, width, height, fill }
+  return { id: createId(), pageId, x, y, width, height, fill, origin: 'drawn' }
 }
 /** Replaces the pending areas as one step; the UI goes through PendingRedactions, which names each intent. */
 export function replaceRedactions(state: EditorState, next: readonly Redaction[], label: Msg = msg('export.undo.edit')): Command {

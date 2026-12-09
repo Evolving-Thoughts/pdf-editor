@@ -52,8 +52,8 @@ export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRem
   const failed = run.phase === 'failed' ? plainProblem(run.message, texts.nothingRedacted) : null
   // Phones show an icon or a short word; the full words stay the buttons' names. Below 384 px the bin stands beside the sentence,
   // so fill, „Verwerfen“ and „Anwenden …“ share the second row (T28.5); it comes first in the order too, as it is seen.
-  // Phones keep the bar's two rows: one area goes onto another page from the group bar of „Auswählen“.
-  const carry = chosen.length === 1 && !busy && !phone && <PageMoveButton ids={chosen} layer="redaction" className="redaction-carry" />
+  // One area drawn by hand goes onto another page from here, on phones too (V3), there beside the sentence so the rows stay; one tied to text has no button (V2).
+  const carry = chosen.length === 1 && !busy && <PageMoveButton ids={chosen} className="redaction-carry" />
   const remove = <button className="redaction-remove" disabled={busy || !selected} onClick={onRemove}><Icon name="trash" size={18} className="redaction-short" /><span className="redaction-long">{texts.remove}</span></button>
   const described = ['redaction-core', ready && plan.length && 'redaction-plan', ready && impact.length && 'redaction-impact', run.phase === 'failed' && 'redaction-failed', cut && 'redaction-cut'].filter(Boolean).join(' ')
   return <section className="redaction-bar" aria-label={texts.label}>
@@ -64,10 +64,10 @@ export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRem
         ? <p title={`${title} ${hint}`}><strong>{title}</strong><small role="status" className={warns ? 'redaction-bar-cut' : undefined}>{warns && <Icon name="warning" size={14} />}{hint}</small></p>
         : <p title={`${texts.title}. ${emptyHint}`}><strong>{texts.title}</strong><small>{emptyHint}</small></p>}
     </div>
-    {narrow && carry}
+    {phone && carry}
     {narrow && remove}
     <label><span className="redaction-fill-label">{texts.fill}</span> <select value={fill} disabled={busy} onChange={e => onFill(e.target.value as Redaction['fill'])}><option value="black">{texts.black}</option><option value="white">{texts.white}</option></select></label>
-    {!narrow && carry}
+    {!phone && carry}
     {!narrow && remove}
     <button {...solves} disabled={busy || !marks.length} onClick={onClear}><span className="redaction-short" aria-hidden="true">{texts.discardShort}</span><span className="redaction-long">{texts.discard}</span></button>
     <button {...solves} className="redaction-primary" disabled={busy || !marks.length} onClick={() => { setCovered(null); onConfirming(true) }}><span className="redaction-short" aria-hidden="true">{texts.applyShort}</span><span className="redaction-long">{texts.apply}</span></button>

@@ -1,34 +1,12 @@
 // Carrying objects onto another page (T31.2): one command on the stack (ADR-002), framework-free (ADR-004).
 // The group keeps its size and lands where it is dropped; over the edge it is pushed onto the page, larger than the page it shrinks.
 import type { Command } from './commands'
-import { cloneOverlay, isComment, isImage, isMarker, isShape, isStroke, isTextbox, type EditorState, type Overlay, type StrokePoint, type Textbox } from './model'
+import { cloneOverlay, isComment, isImage, isShape, isStroke, type EditorState, type Overlay, type StrokePoint, type Textbox } from './model'
 import type { Redaction } from './redactions'
 import type { Bounds } from './images/geometry'
-import { imageBounds } from './images/geometry'
-import { strokeBox } from './foil'
-import { COMMENT_PIN_SIZE } from './comments'
-import { pageRectOf, type PageRect } from './rects'
+import { markBox, overlayBox, overlayChangesPage } from './objectGeometry'
+import type { PageRect } from './rects'
 import { msg, type Msg } from '../i18n'
-
-/** Textmarker lines belong to the text under them and page labels to their page; everything else on the foil can change pages. */
-export const canCarry = (overlay: Overlay) => !isMarker(overlay) && !(isTextbox(overlay) && (overlay.label || overlay.labelGroup))
-
-/** Where a textbox's text reaches, estimated from its font size when the view has not measured it. */
-function textboxBox(box: Textbox): PageRect {
-  const lines = box.text.split('\n')
-  const width = Math.max(1, ...lines.map(line => line.length)) * box.fontSize * 0.55
-  return { left: box.x, right: box.x + width, top: box.y + box.fontSize * 0.8, bottom: box.y - box.fontSize * (0.25 + 1.2 * (lines.length - 1)) }
-}
-
-/** The box an overlay covers on its page. `measured`: boxes the view knows better (a textbox's text). */
-export function overlayBox(overlay: Overlay, measured?: ReadonlyMap<string, PageRect>): PageRect {
-  const known = measured?.get(overlay.id)
-  if (known) return known
-  if (isStroke(overlay)) return strokeBox(overlay)
-  if (isImage(overlay) || isShape(overlay)) return imageBounds({ ...overlay, lockAspectRatio: false })
-  if (isComment(overlay)) return { left: overlay.x, top: overlay.y, right: overlay.x + COMMENT_PIN_SIZE, bottom: overlay.y - COMMENT_PIN_SIZE }
-  return textboxBox(overlay as Textbox)
-}
 
 const around = (boxes: readonly PageRect[]): PageRect => ({
   left: Math.min(...boxes.map(box => box.left)), bottom: Math.min(...boxes.map(box => box.bottom)),
@@ -75,7 +53,7 @@ function carryOverlay(overlay: Overlay, to: string, place: ReturnType<typeof car
 /** The overlays moved onto the target page; null when none of them can go or they already stand there. */
 export function carriedOverlays(overlays: readonly Overlay[], ids: readonly string[], target: CarryTarget, measured?: ReadonlyMap<string, PageRect>): Overlay[] | null {
   const wanted = new Set(ids)
-  const chosen = overlays.filter(overlay => wanted.has(overlay.id) && canCarry(overlay))
+  const chosen = overlays.filter(overlay => wanted.has(overlay.id) && overlayChangesPage(overlay))
   if (!chosen.length || (chosen.every(overlay => overlay.pageId === target.pageId) && !target.at)) return null
   const place = carryPlace(around(chosen.map(overlay => overlayBox(overlay, measured))), target)
   return chosen.map(overlay => carryOverlay(overlay, target.pageId, place))
@@ -86,7 +64,7 @@ export function carriedMarks(marks: readonly Redaction[], ids: readonly string[]
   const wanted = new Set(ids)
   const chosen = marks.filter(mark => wanted.has(mark.id))
   if (!chosen.length || (chosen.every(mark => mark.pageId === target.pageId) && !target.at)) return null
-  const { point, scale } = carryPlace(around(chosen.map(mark => pageRectOf(mark))), target)
+  const { point, scale } = carryPlace(around(chosen.map(markBox)), target)
   return chosen.map(mark => {
     const corner = point(mark)
     return { ...mark, pageId: target.pageId, x: corner.x, y: corner.y, width: mark.width * scale, height: mark.height * scale }
@@ -114,7 +92,7 @@ export function carryCommand(state: EditorState, ids: readonly string[], target:
 export function carryBox(state: EditorState, ids: readonly string[], layer: 'overlay' | 'redaction', measured?: ReadonlyMap<string, PageRect>): PageRect | null {
   const wanted = new Set(ids)
   const boxes = layer === 'redaction'
-    ? (state.redactions ?? []).filter(mark => wanted.has(mark.id)).map(mark => pageRectOf(mark))
-    : state.overlays.filter(overlay => wanted.has(overlay.id) && canCarry(overlay)).map(overlay => overlayBox(overlay, measured))
+    ? (state.redactions ?? []).filter(mark => wanted.has(mark.id)).map(markBox)
+    : state.overlays.filter(overlay => wanted.has(overlay.id) && overlayChangesPage(overlay)).map(overlay => overlayBox(overlay, measured))
   return boxes.length ? around(boxes) : null
 }

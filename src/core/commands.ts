@@ -125,7 +125,7 @@ export function removeOverlay(overlay: Overlay): Command {
 
 /** Source data is immutable; edits only change geometry and proportion locking. */
 export type ImageChanges = Pick<ImageOverlay, 'x' | 'y' | 'width' | 'height' | 'lockAspectRatio' | 'rotation'>
-type OverlayChanges = Partial<Textbox> | ImageChanges | ShapeChanges | Partial<Pick<CommentOverlay, 'x' | 'y' | 'note'>>
+export type OverlayChanges = Partial<Textbox> | ImageChanges | ShapeChanges | Partial<Pick<CommentOverlay, 'x' | 'y' | 'note'>>
 
 export function updateOverlay(id: string, before: OverlayChanges, after: OverlayChanges): Command {
   const from = { ...before }, to = { ...after }

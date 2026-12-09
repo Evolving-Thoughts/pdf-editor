@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type R
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import { isComment } from '../core/model'
-import { groupStep, moveGroup, redactionGroupStep, type Step } from '../core/groupEdit'
-import { usePendingRedactions } from './pendingRedactionsContext'
+import { groupStep, redactionGroupStep, type Step } from '../core/groupEdit'
+import { usePageObjects } from './carryDrag'
 import {
   bandHits, drawingIds, isSelected, selectableItems, selectedIds, selectIds, showsGroup, soleId, toggleItems, withDrawings, type Picking, type Selection,
   type SelectionLayer,
@@ -96,7 +96,7 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
   const toggle = (current: Selection, id: string) => toggleItems(current, unit(id), lookup)
   // The long press ends after the render it started in: it reads the selection of its moment.
   const latest = useRef(selection)
-  const pending = usePendingRedactions()
+  const objects = usePageObjects()
   useEffect(() => { latest.current = selection })
   const hold = useRef<Hold | null>(null)
   /** A Shift-click added or took away its object: the click that follows is not the object's own (a pin would open alone). */
@@ -148,7 +148,7 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
       if (moved) shifted.current = moved.press.ids
       shift(shifted.current, moved?.step ?? { dx: 0, dy: 0 })
     },
-    carry: data => data.ids.length && !data.pick ? { ids: data.ids, layer: data.layer } : null,
+    carry: data => data.ids.length && !data.pick ? data.ids : null,
     // A press without moving picks that one out of the group; while picking it adds or takes away.
     click: data => {
       if (data.pick) onSelection(toggle(latest.current, data.member))
@@ -156,12 +156,7 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
       else if (page.current?.querySelector(`[data-stroke-id="${CSS.escape(data.member)}"]`)) onSelection(selectIds(unit(data.member)))
       else onSelect(data.member)
     },
-    commit: ({ press, step }) => {
-      if (!press.ids.length || !pageSize) return
-      if (press.layer === 'redaction') { pending.moveGroup(press.ids, step, pageSize); return }
-      const command = moveGroup(store.state.overlays, press.ids, step, pageSize)
-      if (command) store.dispatch(command)
-    },
+    commit: ({ press, step }) => { objects.move(press.ids, step) },
   })
   const endBand = (event: PointerEvent<HTMLDivElement>) => {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)

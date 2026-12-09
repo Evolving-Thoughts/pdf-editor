@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { EditorStore } from '../core/editorStore'
-import { usePendingRedactions } from './pendingRedactionsContext'
+import { usePageObjects } from './carryDrag'
 import { clearOfList } from '../core/barPosition'
 import type { Bounds } from '../core/images/geometry'
 import {
-  alignDeltas, distributeDeltas, duplicateGroup, groupStyle, removeGroup, restyleGroup, shiftGroup, unitDeltas,
+  alignDeltas, distributeDeltas, duplicateGroup, groupStyle, restyleGroup, shiftGroup, unitDeltas,
   type AlignEdge, type Delta, type GroupStyleChange, type SpreadAxis,
 } from '../core/groupEdit'
 import type { OverlayFont } from '../core/model'
@@ -113,7 +113,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
   const [popover, setPopover] = useState(false)
   const phone = usePhoneLayout()
   const layer = selectionLayer(store, selection)
-  const pending = usePendingRedactions()
+  const objects = usePageObjects()
   const ids = selectedIds(selection)
   const key = ids.join(' ')
   const onThisPage = picking || selectableItems(store.state.overlays, store.state.redactions).some(item => item.id === ids[0] && item.pageId === pageId)
@@ -157,8 +157,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
   const overlays = store.state.overlays.filter(overlay => ids.includes(overlay.id))
   const style = layer === 'overlay' ? groupStyle(overlays) : { kind: 'none' as const }
   const removeAll = () => {
-    if (layer === 'redaction') pending.remove(ids)
-    else store.dispatch(removeGroup(store.state.overlays, ids))
+    objects.remove(ids)
     onSelection(selectIds([]))
   }
   const duplicate = () => {
@@ -237,7 +236,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
       aria-describedby={count < 3 ? 'group-spread-hint' : undefined} onClick={() => arrange(distributeDeltas(placed(), axis))}><Glyph path={path} />{text.spread[axis]}</button>)}
     {count < 3 && <small id="group-spread-hint" className="group-hint">{text.spreadHint}</small>}
   </>
-  const carry = count > 0 && <PageMoveButton ids={ids} layer={layer} />
+  const carry = count > 0 && <PageMoveButton ids={ids} />
   const remove = count > 0 && <button type="button" aria-label={text.delete} data-tip={text.deleteTip} onClick={removeAll}><Icon name="trash" size={18} /></button>
   const done = picking && <button type="button" className="group-done" onClick={onDone}>{text.done}</button>
   return <>

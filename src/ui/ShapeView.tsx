@@ -1,6 +1,7 @@
 import { chosenWord } from './usePageSelection'
 import { useRef } from 'react'
-import { nudgeOverlay, removeOverlay, updateOverlay, type ShapeKeyboardAction } from '../core/commands'
+import { nudgeOverlay, updateOverlay, type ShapeKeyboardAction } from '../core/commands'
+import { usePageObjects } from './carryDrag'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds, Corner } from '../core/images/geometry'
 import {
@@ -52,6 +53,7 @@ const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se']
 
 export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, tool, store, onSelect }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
+  const objects = usePageObjects()
   const active = selected && (tool === 'select' || tool === shape.shape)
   // A signature keeps its proportions; it is named for what it is.
   const signature = shape.shape === 'signature'
@@ -84,8 +86,10 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
     id: shape.id,
     scene: () => ({ zoom, version: store.getVersion(), tool, active }),
     next: nextGeometry,
-    commit: (next) => commit(next),
-    carry: data => data.corner || data.endpoint || data.rotating || shape.shape === 'marker' ? null : { ids: [shape.id], layer: 'overlay' },
+    // Moving and scaling are the actions' (core/objectActions.ts); ends and turning are the shape's own.
+    commit: (next, { data, dx, dy }) => data.rotating || data.endpoint ? commit(next)
+      : data.corner ? objects.resize(shape.id, data.corner, { dx, dy }, 'drag') : objects.move([shape.id], { dx, dy }),
+    carry: data => data.corner || data.endpoint || data.rotating ? null : [shape.id],
   })
   const geometry = gesture.shown ?? shapeGeometry(shape)
   const onShapePointerDown = (event: React.PointerEvent<HTMLElement>) => {
@@ -217,7 +221,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
                 if (!step) return
                 event.preventDefault()
                 event.stopPropagation()
-                commit(resizeShape(shapeGeometry(shape), corner, step.dx, step.dy, pageSize, signature), `resize:${corner}`)
+                objects.resize(shape.id, corner, step, 'keys')
               }}
             >
               <span />
@@ -247,9 +251,9 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
         )}
         {active && signature && !grouped && (
           <FloatingBar anchor={anchor} className="minibar signature-bar" label={t.objects.signature.title}>
-            <PageMoveButton ids={[shape.id]} layer="overlay" />
+            <PageMoveButton ids={[shape.id]} />
             <button type="button" aria-label={t.objects.signature.delete} data-tip={t.objects.signature.delete}
-              onClick={() => { store.dispatch(removeOverlay(shape)); onSelect(null) }}><Icon name="trash" size={18} /></button>
+              onClick={() => { objects.remove([shape.id]); onSelect(null) }}><Icon name="trash" size={18} /></button>
           </FloatingBar>
         )}
       </div>

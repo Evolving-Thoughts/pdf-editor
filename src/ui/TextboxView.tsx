@@ -7,7 +7,8 @@ import { nudgeOverlay, updateOverlay, removeOverlay } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import type { OverlayFont, Textbox } from '../core/model'
-import { arrowTurn, moveTextbox, pointerAngle } from '../core/overlayGesture'
+import { arrowTurn, pointerAngle } from '../core/overlayGesture'
+import { moveTextbox } from '../core/objectGeometry'
 import { rotateTextbox, textStyleOf, type TextStyle } from '../core/textboxes'
 import type { GlyphBox } from '../core/textCover'
 import { handlePlaces, type HandleSide } from '../core/touchTargets'
@@ -17,6 +18,7 @@ import { useNarrowPhone } from './device'
 import { Icon } from './Icon'
 import { RotationIcon } from './ImageView'
 import { useObjectDrag } from './useObjectDrag'
+import { usePageObjects } from './carryDrag'
 import { PageMoveButton } from './PageMoveButton'
 import { TEXT_LINE_HEIGHT as LINE_HEIGHT } from '../core/textLayout'
 import { FONT_CSS, FONT_OPTIONS } from './fontStacks'
@@ -264,6 +266,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
   const frameRef = useRef({ x: 0, y: 0 })
   const barRef = useRef<HTMLDivElement>(null)
   const placement: Placement = { x: box.x, y: box.y, rotation: box.rotation ?? 0 }
+  const objects = usePageObjects()
   // The foil panel names the box with what is being typed, before it is committed as one command.
   const typing = focused && box.font !== 'zapfdingbats' && draft !== box.text
   useEffect(() => { if (typing) store.typed.set(box.id, draft) }, [typing, draft, box.id, store])
@@ -275,13 +278,14 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
     next: ({ data, dx, dy, sample }) => data.rotating
       ? { ...data.before, rotation: rotateTextbox(data.before.rotation + pointerAngle(data.center, sample) - data.startAngle, sample.shiftKey) }
       : { ...data.before, ...moveTextbox(data.before, dx, dy, pageSize) },
-    commit: (next) => {
+    commit: (next, { data, dx, dy }) => {
+      if (!data.rotating) { objects.move([box.id], { dx, dy }); return }
       if (next.x === box.x && next.y === box.y && next.rotation === (box.rotation ?? 0)) return
       // Only a real turn writes a rotation; a plain move keeps an absent one absent.
       const rotation = next.rotation === (box.rotation ?? 0) ? box.rotation : next.rotation
       store.dispatch(updateOverlay(box.id, { x: box.x, y: box.y, rotation: box.rotation }, { x: next.x, y: next.y, rotation }))
     },
-    carry: data => data.rotating ? null : { ids: [box.id], layer: 'overlay' },
+    carry: data => data.rotating ? null : [box.id],
   })
   const position = drag.shown ?? placement
   /** The baseline origin on screen: the textbox turns around this point. */
@@ -530,15 +534,15 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
             <TextMore>
               {!isSymbol && <>{italic}{underline}</>}
               {turnBack}
-              <PageMoveButton ids={[box.id]} layer="overlay" className="text-more-carry" labelled />
+              <PageMoveButton ids={[box.id]} className="text-more-carry" labelled />
             </TextMore>
           )}
-          {!narrow && <PageMoveButton ids={[box.id]} layer="overlay" />}
+          {!narrow && <PageMoveButton ids={[box.id]} />}
           <button
             type="button"
             aria-label={t.objects.textbox.delete}
             onClick={() => {
-              store.dispatch(removeOverlay(box))
+              objects.remove([box.id])
               onSelect(null)
             }}
           ><Icon name="trash" size={18} /></button>

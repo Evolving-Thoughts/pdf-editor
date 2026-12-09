@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { ObjectDrag, sameScene, type GestureScene, type GestureStep, type PointerSample } from '../core/objectDrag'
 import { pressReaches } from '../core/keyOwner'
 import { carryBox } from '../core/pageCarry'
-import { CarryDrag, measuredBoxes, pageElementOf, usePageCarry, type CarryLayer } from './carryDrag'
+import { CarryDrag, measuredBoxes, pageElementOf, usePageCarry } from './carryDrag'
 import { pressOf } from './focusPlace'
 
-/** The objects a drag carries along when it ends over another page (T31.2). */
-export interface Carried { ids: readonly string[]; layer: CarryLayer }
+/** The objects a drag carries along when it ends over another page (T31.2); whether they may go, the actions decide. */
+export type Carried = readonly string[]
 
 export interface ObjectDragOptions<Data, Result> {
   /** The object whose own presses (on it or its grips) may start this drag; null: the caller decided (a member of a group). */
@@ -14,7 +14,7 @@ export interface ObjectDragOptions<Data, Result> {
   scene: () => GestureScene
   /** What a step changes: the views' part. */
   next: (step: GestureStep<Data>) => Result
-  commit: (result: Result) => void
+  commit: (result: Result, step: GestureStep<Data>) => void
   /** What goes onto another page when the drag ends over one (null for a resize or a turn). */
   carry?: (data: Data) => Carried | null
   /** Let go without passing the threshold: nothing moved. */
@@ -47,11 +47,13 @@ export function useObjectDrag<Data, Result>({ id, scene, next, commit, carry, cl
     event.stopPropagation()
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
-    carried.current = pageCarry ? carry?.(data) ?? null : null
-    if (pageCarry && carried.current) {
-      const { ids, layer } = carried.current, measured = measuredBoxes(pageCarry.store, ids, now.zoom)
+    const ids = pageCarry ? carry?.(data) ?? null : null
+    carried.current = ids && pageCarry?.objects.canChangePage(ids) ? ids : null
+    const layer = carried.current && pageCarry?.objects.layerOf(carried.current)
+    if (pageCarry && carried.current && layer) {
+      const measured = measuredBoxes(pageCarry.store, carried.current, now.zoom)
       const source = event.currentTarget.matches('.page') ? event.currentTarget : pageElementOf(event.currentTarget)
-      carryDrag.begin(source, carryBox(pageCarry.store.state, ids, layer, measured), now.zoom, event.clientX, event.clientY, measured)
+      carryDrag.begin(source, carryBox(pageCarry.store.state, carried.current, layer, measured), now.zoom, event.clientX, event.clientY, measured)
     }
     return true
   }
@@ -78,8 +80,8 @@ export function useObjectDrag<Data, Result>({ id, scene, next, commit, carry, cl
     stop()
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
     if (end.kind === 'click') click?.(end.data)
-    if (end.kind === 'carry' && drop && what && pageCarry?.carry(what.ids, what.layer, end.pageIndex, { at: drop.at, measured: drop.measured })) return
-    if (end.kind === 'commit' || end.kind === 'carry') commit(next(end.step))
+    if (end.kind === 'carry' && drop && what && pageCarry?.carry(what, end.pageIndex, { at: drop.at, measured: drop.measured })) return
+    if (end.kind === 'commit' || end.kind === 'carry') commit(next(end.step), end.step)
   }
   const onPointerCancel = (event: React.PointerEvent) => { if (ours(event)) stop() }
   return {
