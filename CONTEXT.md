@@ -82,6 +82,9 @@ Mehrere Seitenobjekte einer Seite, die zusammen gewählt sind und zusammen versc
 Ein Seitenobjekt oder eine Gruppe wechselt die Seite, durch Ziehen über den Seitenrand oder über das Seitenfeld in seiner Leiste. Ein Schritt für Rückgängig. Was an Text gebunden ist, bleibt auf seiner Seite.
 _Avoid_: kopieren (das Objekt zieht um, es entsteht keine Kopie)
 
+**Fokusziel** (EN: focus goal):
+Wohin der Fokus nach einer Aktion geht, benannt statt als Element: ein Seitenobjekt, der Gruppenrahmen, ein Befehl der Leiste, der Schwärzen-Hauptknopf, Exportieren, die Seite. Eine Regel ordnet jedem Ergebnis ein Ziel zu; der Fokus scrollt dabei nie (kein Seitensprung).
+
 ## Text ändern
 
 **Text ändern** (EN: Edit text):

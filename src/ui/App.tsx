@@ -32,12 +32,12 @@ import type { SearchHit } from '../core/search'
 import type { Redaction } from '../core/redactions'
 import { PendingRedactions } from '../core/pendingRedactions'
 import { PendingRedactionsContext } from './pendingRedactionsContext'
-import { measuredBoxes, PageCarryContext, pageElementOf, type PageCarry } from './carryDrag'
+import { measuredBoxes, PageCarryContext, type PageCarry } from './carryDrag'
 import { carryBox } from '../core/pageCarry'
 import { PageObjects, type ActionResult } from '../core/objectActions'
 import { keyRouter, KEY_ORDER, useKeys } from './keyRouter'
 import { reachesChosen } from '../core/keyOwner'
-import { EDITABLE, focusTarget } from './focusPlace'
+import { EDITABLE } from './focusPlace'
 import { prepareRedaction } from '../core/pdf/redactDocument'
 import { browserRedactionEnv } from '../core/pdf/redactionEnv'
 import { redactedPageItems, redactedPagesSummary, redactionCheck } from '../core/redactionImpact'
@@ -94,7 +94,8 @@ import { PagesManager } from './PagesManager'
 import { pageSize, type DocumentPage } from '../core/pages'
 import { renderStampImage } from './stampImage'
 import { stampOverlay } from '../core/stamps'
-import { focusWhenShown } from './focusWhenShown'
+import { focusIfLost, focusOn, goalElement } from './focusGoal'
+import { focusGoalOf, type FocusGoal } from '../core/focusGoal'
 import { Icon } from './Icon'
 import { StartPage } from './StartPage'
 import { ConfirmDialog, type ConfirmQuestion, type ConfirmRequest } from './ConfirmDialog'
@@ -134,9 +135,7 @@ const measureScroller = (scroller: HTMLElement | null): ScrollerMeasure | null =
   get padding() { const style = getComputedStyle(scroller); return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) },
   left: scroller.scrollLeft, top: scroller.scrollTop,
 }
-const focusLiftAgain = (counter: HTMLElement | null) => requestAnimationFrame(() =>
-  [document.querySelector<HTMLElement>('.foil-panel .foil-lift'), counter, document.querySelector<HTMLElement>('.foil-panel .foil-expand')]
-    .find(element => element?.offsetParent)?.focus())
+const focusLiftAgain = (counter: HTMLElement | null) => focusOn({ kind: 'foilLift' }, counter, { kind: 'foilPanel' })
 
 function SaveText({ text }: { text: string }) {
   const where = onDevice()
@@ -197,7 +196,7 @@ export default function App() {
   )
   const closeSearch = useCallback(() => {
     views.closeSearch()
-    requestAnimationFrame(() => searchButtonRef.current?.focus())
+    focusOn(searchButtonRef.current)
   }, [views])
 
   const [redactionFill,setRedactionFill]=useState<Redaction['fill']>('black')
@@ -218,12 +217,8 @@ export default function App() {
   }, [])
   const closeHelp = useCallback(() => {
     setHelp({ kind: 'closed' })
-    requestAnimationFrame(() => {
-      const opener = helpOpener.current
-      const shown = (element: HTMLElement | null) => element && element.isConnected && element.getClientRects().length > 0 && !element.closest('[inert]') ? element : null
-      // Gone (a dialog that was cancelled for the help, a menu entry): back to where the help is opened from.
-      ;(shown(opener) ?? shown(document.querySelector<HTMLElement>('.toolbar .more-menu > button, .toolbar .bar-help')))?.focus()
-    })
+    // Gone (a dialog that was cancelled for the help, a menu entry): back to where the help is opened from.
+    focusOn(helpOpener.current, { kind: 'helpOpener' })
   }, [])
   // The remembered signature of this browser.
   const [signatureMemory] = useState(() => new SignatureMemory(indexedDbSignatureStorage(), broadcastSignatureSignal()))
@@ -423,17 +418,13 @@ export default function App() {
       const result = objects.carry(ids, pageIndex, { at: options.at, measured: options.measured ?? measuredBoxes(store, ids, viewport.getZoom()) })
       if (result.after.kind !== 'chosen') return false
       settle(result)
+      focusOn(focusGoalOf({ kind: 'action', after: result.after }, store.state.overlays))
       const size = pageSize(page), moved = result.after.ids
-      if (!showsGroup(selectIds(moved), store.state.overlays)) {
-        // Not the old element, which is still on the page it left until the next render.
-        focusWhenShown(() => { const element = focusTarget(moved[0]); return element && pageElementOf(element) === pageElement(pageIndex) ? element : null }, { preventScroll: true })
-      }
-      else focusWhenShown(() => pageElement(pageIndex)?.querySelector<HTMLElement>('.group-frame:not([hidden])') ?? null, { preventScroll: true })
       const box = options.reveal ? carryBox(store.state, moved, layer) : null
       if (box) viewport.showPoint(pageIndex, pageToText({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }, size.height))
       return true
     },
-  }), [store, objects, settle, viewport, pageElement])
+  }), [store, objects, settle, viewport])
   useSyncExternalStore(pending.subscribe, pending.getVersion)
   useEffect(() => pending.connect(), [pending])
   useEffect(() => { pending.showText(pdf ? loadText : null) }, [pending, pdf, loadText])
@@ -774,8 +765,7 @@ export default function App() {
     // Another tab or tool puts the phone's foil sheet away (T25.4); a focus inside the sheet goes to the chosen tab.
     if (phoneLayout && foilOpen) {
       setFoilChoice({ open: false, phone: true })
-      if (document.activeElement?.closest('#foil-panel')) requestAnimationFrame(() =>
-        [document.querySelector<HTMLElement>(`.bar-tasks [data-command="${command}"]`), foilButtonRef.current].find(element => element?.offsetParent)?.focus())
+      if (document.activeElement?.closest('#foil-panel')) focusOn({ kind: 'command', command }, foilButtonRef.current)
     }
     if (outcome.kind === 'opened') setSourceByKey(outcome.byKey)
     return outcome
@@ -804,7 +794,7 @@ export default function App() {
     store.dispatch(addOverlay(shape))
     mode.settle('select', { select: shape.id })
     setNotice(t.app.main.signaturePlaced)
-    requestAnimationFrame(() => focusTarget(shape.id)?.focus({ preventScroll: true }))
+    focusOn(focusGoalOf({ kind: 'placed', id: shape.id, tool: 'sign' }, store.state.overlays))
     return shape.id
   }, [mode, readySignature, store])
   const deleteSavedSignature = useCallback(async () => {
@@ -842,7 +832,7 @@ export default function App() {
     }
     if (tool === 'stamp') {
       const id = placeStamp(page.id, center, size)
-      if (id) { selectSingle(id); focusObject(id) }
+      if (id) { selectSingle(id); focusOn(focusGoalOf({ kind: 'placed', id, tool }, store.state.overlays)) }
       return
     }
     const pins = store.state.overlays.filter(isComment).filter(comment => comment.pageId === page.id)
@@ -863,8 +853,7 @@ export default function App() {
     if (spot) { window.getSelection()?.removeAllRanges(); setNotice(say(textSpotNotice(spot.at, index + 1))) }
     if (placed.kind === 'overlay' && isTextbox(placed.overlay) && tool === 'symbol') setNotice(t.app.main.symbolPlaced)
     selectSingle(id)
-    // A textbox and a comment focus their own field; everything else takes the focus for the arrow keys.
-    if (tool !== 'text' && tool !== 'comment') focusObject(id)
+    focusOn(focusGoalOf({ kind: 'placed', id, tool }, store.state.overlays))
   }, [selectSingle, loadText, markerStyle, mode, pageElement, pending, placeReadySignature, placeStamp, redactionFill, scrollerBox, shapeStyle, store, symbol, textSource, textStyle, tool, visiblePageIndex, zoom])
 
   const keyHint = useLockHint()
@@ -947,7 +936,7 @@ export default function App() {
   }, [mode, toolHint])
   const undoToolKey = useCallback(() => {
     if (mode.undoSwitch())
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('.toolbar .bar-tasks [aria-pressed="true"]')?.focus({ preventScroll: true }))
+      focusOn(focusGoalOf({ kind: 'switchUndone' }, []))
   }, [mode])
   // Another tab of this browser changed the setting: follow it.
   useEffect(() => {
@@ -1073,12 +1062,9 @@ export default function App() {
     mode.settle('select', { keep: item.kind === 'comment' ? 'comment' : undefined, ...(drawing ? {} : { select: selectable }) })
     if (drawing) { setPicking(NOT_PICKING); setSelection(selectIds(drawing)) }
     // The focus goes along to the object, so the arrow keys move it (T28.1); a comment opens its note, the phone's sheet keeps it.
-    if (!isPhoneLayout() && item.kind !== 'comment') {
-      if (item.kind === 'ink') focusWhenShown(() => pageElement(item.pageIndex)?.querySelector<HTMLElement>('.group-frame:not([hidden])') ?? null, { preventScroll: true })
-      else if (selectable) focusObject(selectable)
-    }
+    focusOn(focusGoalOf({ kind: 'jumped', what: item.kind === 'ink' ? 'ink' : item.kind === 'comment' ? 'comment' : 'other', id: selectable, pageIndex: item.pageIndex, phone: isPhoneLayout() }, store.state.overlays))
     viewport.showPoint(item.pageIndex, pageToText(item.at, pageSize(page).height))
-  }, [lift, mode, pageElement, store, viewport])
+  }, [lift, mode, store, viewport])
   /** From the foil list to the edit; from Text ändern only once it has ended. */
   const jumpToItem = useCallback((item: FoilItem) => {
     if (item.target.type === 'draft') { sourceSession.openDraft(item.target.key); return }
@@ -1094,7 +1080,7 @@ export default function App() {
     jumpToItem(item)
     if (item.kind !== 'comment') return
     // The pin comes with its page, which waits for the PDF worker after the view switch.
-    focusWhenShown(() => focusTarget(id), { preventScroll: true })
+    focusOn({ kind: 'object', id })
   }, [foil, jumpToItem])
   /** A page Text ändern cannot change: continue with the text tool on it. */
   const textToolOn = useCallback((pageIndex: number) => {
@@ -1125,7 +1111,7 @@ export default function App() {
     if (!isPhoneLayout()) fitForPanel(open)
     if (window.innerWidth > PHONE_WIDTH) saveFoilPanel(browserStorage(), open)
     // A phone sheet takes the focus while open and gives it back to its counter.
-    else requestAnimationFrame(() => (open ? document.querySelector<HTMLElement>('.foil-panel .foil-collapse') : foilButtonRef.current)?.focus())
+    else focusOn(open ? { kind: 'foilSheet' } : foilButtonRef.current)
   }, [fitForPanel])
   const toggleLift = useCallback(() => {
     if (lift.state.kind !== 'laid') { lift.land(); return }
@@ -1134,7 +1120,7 @@ export default function App() {
     lift.lift(store.state.pages, session.original)
     // A phone sheet would hide the original and the way back (T25.4): it closes. On every width the banner takes the focus (T26.13).
     if (phoneLayout && foilOpen) setFoilChoice({ open: false, phone: true })
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.lift-banner:not(.signature-ready) button')?.focus())
+    focusOn(focusGoalOf({ kind: 'lifted' }, []))
   }, [foilOpen, lift, mode, phoneLayout, session, store])
   /** „Folie wieder auflegen“ in the banner: the banner goes, the focus goes back to the foil's switch or counter. */
   const landFromBanner = useCallback(() => {
@@ -1162,7 +1148,7 @@ export default function App() {
   const chooseMade = useCallback((made: readonly { id: string; pageId: string }[]) => {
     if (!made[0]) return
     setSelection(selectIds(made.filter(item => item.pageId === made[0].pageId).map(item => item.id)))
-    requestAnimationFrame(() => focusTarget(made[0].id)?.focus({ preventScroll: true }))
+    focusOn(focusGoalOf({ kind: 'made', ids: made.map(item => item.id) }, []))
   }, [])
   const redactSelection = useCallback(() => {
     void selectedTargets()?.then(targets => {
@@ -1198,7 +1184,7 @@ export default function App() {
   }, [pending])
   const repaired = redaction.phase.kind === 'repaired'
   useEffect(() => {
-    if (repaired) requestAnimationFrame(() => document.querySelector<HTMLElement>('.redaction-primary')?.focus())
+    if (repaired) focusOn(focusGoalOf({ kind: 'repaired' }, []))
   }, [repaired])
   const onApplyRedactions = async () => {
     const draft = session.draft
@@ -1289,13 +1275,13 @@ export default function App() {
       menuOpen: signFlow === 'menu',
       onMenuClose: restore => {
         mode.signStep(null)
-        if (restore) requestAnimationFrame(() => document.querySelector<HTMLElement>('.toolbar [data-command="sign"]')?.focus())
+        if (restore) focusOn(focusGoalOf({ kind: 'signing' }, []))
       },
       onSetSaved: () => {
         if (!signatureMemory.saved) return
         armSignature(signatureMemory.saved)
         // The menu is gone: back on „Unterschreiben“, where Enter sets the signature.
-        requestAnimationFrame(() => document.querySelector<HTMLElement>('.toolbar [data-command="sign"]')?.focus())
+        focusOn(focusGoalOf({ kind: 'signing' }, []))
       },
       onNew: () => mode.signStep('pad'),
       onDelete: () => void deleteSavedSignature(),
@@ -1305,9 +1291,9 @@ export default function App() {
 
   const foilShown = (documentView && !pageBusy) || (!!pdf && sourceTextOpen)
   /** Skip links for long documents: every page is a stop, so the panel and the status line would come far behind. */
-  const skipTo = (selectors: string[]) => (event: MouseEvent) => {
+  const skipTo = (goal: FocusGoal) => (event: MouseEvent) => {
     event.preventDefault()
-    const target = selectors.map(selector => document.querySelector<HTMLElement>(selector)).find(element => element && element.getClientRects().length > 0)
+    const target = goalElement(goal)
     target?.focus()
     target?.scrollIntoView({ block: 'nearest' })
   }
@@ -1357,8 +1343,8 @@ export default function App() {
     }}>
       {pdf && <div className="skip-links" inert={exportDialogOpen || busy}>
         {/* On phones the panel is a sheet: the link goes to its counter. */}
-        {foilShown && <a href="#foil-panel" onClick={skipTo(['#foil-title', '.foil-panel .foil-expand', '.view-dock .bar-foil'])}>{t.app.main.skipFoil}</a>}
-        <a href="#draft-save-status" onClick={skipTo(['#draft-save-status'])}>{t.app.main.skipStatus}</a>
+        {foilShown && <a href="#foil-panel" onClick={skipTo({ kind: 'foilPanel' })}>{t.app.main.skipFoil}</a>}
+        <a href="#draft-save-status" onClick={skipTo({ kind: 'saveStatus' })}>{t.app.main.skipStatus}</a>
       </div>}
       <TopBar inert={exportDialogOpen || busy} document={barDocument} help={{ open: helpOpen, onOpen: () => { if (helpOpen) closeHelp(); else openHelp(null) } }} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef}
         saveStatus={phoneLayout ? saveStatusLine : undefined}
@@ -1568,7 +1554,7 @@ export default function App() {
         if (helpOpen) closeHelp()
         else if (foilOpen) toggleFoil(false)
       }} />}
-      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? t.app.main.exportFallback} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={pending.canRepair ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
+      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? t.app.main.exportFallback} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={pending.canRepair ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);focusIfLost(focusGoalOf({ kind: 'exportClosed' }, []))}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}

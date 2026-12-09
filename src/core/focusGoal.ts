@@ -1,0 +1,76 @@
+// Where the focus goes after an action (T32.5, V5), framework-free (ADR-004): named goals, and one pure rule from what happened
+// to the goal. The DOM side (ui/focusGoal.ts) finds the element for a goal, waits until it is shown and never scrolls.
+import type { Overlay } from './model'
+import type { AfterAction } from './objectActions'
+import { selectIds, showsGroup } from './selection'
+
+export type FocusGoal =
+  /** A page object (its focus element); with `pageIndex` only the one on that page, not the old one a carry left behind. */
+  | { kind: 'object'; id: string; pageIndex?: number }
+  /** The frame of the group chosen on that page. */
+  | { kind: 'groupFrame'; pageIndex: number }
+  /** A command in the bar, such as „Unterschreiben“. */
+  | { kind: 'command'; command: string }
+  /** The tool that is pressed in the bar. */
+  | { kind: 'activeTool' }
+  /** „Schwärzung anwenden …“, the main button of the redaction bar. */
+  | { kind: 'redactionPrimary' }
+  | { kind: 'export' }
+  /** The page itself (its text layer), where reading goes on. */
+  | { kind: 'page'; pageIndex: number }
+  /** The button of the banner above the lifted foil. */
+  | { kind: 'liftBanner' }
+  /** „Folie abheben“ in the open panel. */
+  | { kind: 'foilLift' }
+  /** The panel: its title, or what opens it (skip link). */
+  | { kind: 'foilPanel' }
+  /** „Einklappen“ of the phone's foil sheet, which takes the focus while open. */
+  | { kind: 'foilSheet' }
+  /** „Mehr“ or „Hilfe“ in the bar: where the help is opened from. */
+  | { kind: 'helpOpener' }
+  | { kind: 'saveStatus' }
+
+/** What happened, as far as the focus cares. */
+export type FocusOutcome =
+  /** An action on page objects (T32.2/T32.3) with what is chosen afterwards. */
+  | { kind: 'action'; after: AfterAction }
+  /** Something new on the page: a textbox and a note take their own field, everything else the focus for the arrow keys. */
+  | { kind: 'placed'; id: string; tool: string }
+  /** Made from a selection (areas, markers): the first of them. */
+  | { kind: 'made'; ids: readonly string[] }
+  /** A jump from the foil list: a drawing as a group, a comment opens its note (no focus), on a phone the sheet keeps it. */
+  | { kind: 'jumped'; what: 'ink' | 'comment' | 'other'; id: string | null; pageIndex: number; phone: boolean }
+  /** The redaction can be applied again after a repair. */
+  | { kind: 'repaired' }
+  /** The export dialog closed without exporting. */
+  | { kind: 'exportClosed' }
+  /** The signing menu closed, or the saved signature was armed from it. */
+  | { kind: 'signing' }
+  /** A tool switch by key was undone. */
+  | { kind: 'switchUndone' }
+  /** The foil was lifted, or laid back from the banner. */
+  | { kind: 'lifted' }
+  | { kind: 'landed' }
+
+/** The one rule (V5): which goal follows an outcome; null leaves the focus where it is. */
+export function focusGoalOf(outcome: FocusOutcome, overlays: readonly Overlay[]): FocusGoal | null {
+  switch (outcome.kind) {
+    case 'action': {
+      const { after } = outcome
+      if (after.kind !== 'chosen' || !after.ids.length) return null
+      return showsGroup(selectIds(after.ids), overlays) ? { kind: 'groupFrame', pageIndex: after.pageIndex } : { kind: 'object', id: after.ids[0], pageIndex: after.pageIndex }
+    }
+    case 'placed': return outcome.tool === 'text' || outcome.tool === 'comment' ? null : { kind: 'object', id: outcome.id }
+    case 'made': return outcome.ids[0] ? { kind: 'object', id: outcome.ids[0] } : null
+    case 'jumped':
+      if (outcome.phone || outcome.what === 'comment') return null
+      if (outcome.what === 'ink') return { kind: 'groupFrame', pageIndex: outcome.pageIndex }
+      return outcome.id ? { kind: 'object', id: outcome.id } : null
+    case 'repaired': return { kind: 'redactionPrimary' }
+    case 'exportClosed': return { kind: 'export' }
+    case 'signing': return { kind: 'command', command: 'sign' }
+    case 'switchUndone': return { kind: 'activeTool' }
+    case 'lifted': return { kind: 'liftBanner' }
+    case 'landed': return { kind: 'foilLift' }
+  }
+}
