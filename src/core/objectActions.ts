@@ -3,20 +3,19 @@
 // areas to PendingRedactions. Each action says what is chosen afterwards (T32.3).
 import { addOverlay, addOverlays, nudgeOverlay, removeOverlay, updateOverlay, type Command, type ImageChanges, type OverlayChanges, type ShapeKeyboardAction } from './commands'
 import type { EditorStore } from './editorStore'
-import { imageGeometry, resizeImage, type Bounds, type Corner } from './images/geometry'
+import { imageGeometry, type Bounds, type Corner } from './images/geometry'
 import { isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type StrokePoint } from './model'
-import { markChangesPage, moveMark, moveOverlay, overlayChangesPage, type ObjectLayer, type Step } from './objectGeometry'
-import { carryCommand, type CarryTarget } from './pageCarry'
-import { duplicateGroup, moveGroup, removeGroup, restyleGroup, type GroupStyleChange } from './groupEdit'
+import { carriedBox, changesOf, changesPage, groupStep, moved, resized, type CarryTarget, type ObjectLayer, type Step } from './objectGeometry'
+import { carryCommand, duplicateGroup, moveGroup, removeGroup, restyleGroup, type GroupStyleChange } from './groupEdit'
 import { clearOfPins, type SeenPin } from './commentPins'
 import { rotateTextbox } from './textboxes'
 import { placementAt, placeLabel, type Made, type PlaceSettings, type PlaceSpot, type PlaceTool } from './placing'
 import { msg } from '../i18n'
 import { pageSize } from './pages'
 import type { PendingRedactions } from './pendingRedactions'
-import { resizeRedaction, type Redaction } from './redactions'
+import type { Redaction } from './redactions'
 import type { PageRect } from './rects'
-import { resizeShape, shapeGeometry, type ShapeChanges } from './shapes'
+import { shapeGeometry, type ShapeChanges } from './shapes'
 
 /** What is chosen after an action: the same as before, nothing, or these objects on page `pageIndex`. */
 export type AfterAction =
@@ -62,7 +61,19 @@ export class PageObjects {
   canChangePage(ids: readonly string[]): boolean {
     const picked = this.pick(ids)
     if (!picked) return false
-    return picked.layer === 'redaction' ? picked.items.every(markChangesPage) : picked.items.every(overlayChangesPage)
+    return (picked.items as readonly (Overlay | Redaction)[]).every(changesPage)
+  }
+
+  /** The box of those of them that may change pages, on their page: what a drag carries along. Null when none of them can go. */
+  boxOf(ids: readonly string[], measured?: ReadonlyMap<string, PageRect>): PageRect | null {
+    const picked = this.pick(ids)
+    return picked ? carriedBox(picked.items, ids, measured) : null
+  }
+
+  /** How far of the wanted step they can go together, for the preview while dragging: the group stops as a whole at the edge. */
+  step(ids: readonly string[], step: Step): Step {
+    const picked = this.pick(ids), page = picked && this.sizeOf(picked.items[0].pageId)
+    return picked && page ? groupStep(picked.items, step, page) : { dx: 0, dy: 0 }
   }
 
   /** A drag let go: one object by itself, several as a group that stops as a whole at the page edge. */
@@ -71,10 +82,10 @@ export class PageObjects {
     if (!picked || !page || (step.dx === 0 && step.dy === 0)) return UNCHANGED
     if (picked.layer === 'redaction') {
       if (picked.items.length > 1) return same(this.pending.moveGroup(ids, step, page))
-      return same(this.reshapeMark(moveMark(picked.items[0], step, page)))
+      return same(this.reshapeMark(moved(picked.items[0], step, page)))
     }
     const [sole] = picked.items
-    if (picked.items.length === 1 && !isStroke(sole)) return same(this.run(placed(sole, moveOverlay(sole, step, page), (id, from, to) => updateOverlay(id, from, to, msg('objects.undo.move')))))
+    if (picked.items.length === 1 && !isStroke(sole)) return same(this.run(placed(sole, moved(sole, step, page), (id, from, to) => updateOverlay(id, from, to, msg('objects.undo.move')))))
     return same(this.run(moveGroup(this.store.state.overlays, picked.items.map(item => item.id), step, page)))
   }
 
@@ -84,10 +95,10 @@ export class PageObjects {
     if (!picked || !page) return UNCHANGED
     if (picked.layer === 'redaction') {
       if (picked.items.length > 1) return same(this.pending.moveGroup(ids, step, page))
-      return same(this.reshapeMark(moveMark(picked.items[0], step, page)))
+      return same(this.reshapeMark(moved(picked.items[0], step, page)))
     }
     const [sole] = picked.items
-    if (picked.items.length === 1 && !isStroke(sole)) return same(this.run(placed(sole, moveOverlay(sole, step, page), (id, from, to) => nudgeOverlay(id, from, to, 'move', msg('objects.undo.keyboardMove')))))
+    if (picked.items.length === 1 && !isStroke(sole)) return same(this.run(placed(sole, moved(sole, step, page), (id, from, to) => nudgeOverlay(id, from, to, 'move', msg('objects.undo.keyboardMove')))))
     return same(this.run(moveGroup(this.store.state.overlays, picked.items.map(item => item.id), step, page, true)))
   }
 
@@ -95,13 +106,13 @@ export class PageObjects {
   resize(id: string, corner: Corner, step: Step, by: ResizeBy): ActionResult {
     const picked = this.pick([id]), page = picked && this.sizeOf(picked.items[0].pageId)
     if (!picked || !page) return UNCHANGED
-    if (picked.layer === 'redaction') return same(this.reshapeMark(resizeRedaction(picked.items[0], corner, step.dx, step.dy, page)))
-    const item = picked.items[0]
-    const write = (before: OverlayChanges, after: OverlayChanges): Command | null => JSON.stringify(before) === JSON.stringify(after) ? null
-      : by === 'keys' ? nudgeOverlay(id, before, after, `resize:${corner}`, msg('objects.undo.resize')) : updateOverlay(id, before, after, msg('objects.undo.resize'))
-    if (isImage(item)) { const before = imageGeometry(item); return same(this.run(write(before, resizeImage(before, corner, step.dx, step.dy, page)))) }
-    if (isShape(item)) { const before = shapeGeometry(item); return same(this.run(write(before, resizeShape(before, corner, step.dx, step.dy, page, item.shape === 'signature')))) }
-    return UNCHANGED
+    if (picked.layer === 'redaction') return same(this.reshapeMark(resized(picked.items[0], corner, step, page)))
+    const item = picked.items[0], next = resized(item, corner, step, page)
+    if (next === item) return UNCHANGED
+    const before = changesOf(item) as OverlayChanges, after = changesOf(next) as OverlayChanges
+    if (JSON.stringify(before) === JSON.stringify(after)) return same(false)
+    const label = msg('objects.undo.resize')
+    return same(this.run(by === 'keys' ? nudgeOverlay(id, before, after, `resize:${corner}`, label) : updateOverlay(id, before, after, label)))
   }
 
   /** A picture's or shape's own edit (turning, its ends, the size fields, „Seitenverhältnis“): written only when it changed;
@@ -243,16 +254,8 @@ export class PageObjects {
   }
 }
 
-/** What a move changes of an overlay: a picture's or shape's geometry, a pin's or textbox's anchor. */
-function placeOf(overlay: Overlay): OverlayChanges {
-  if (isImage(overlay)) return imageGeometry(overlay)
-  if (isShape(overlay)) return shapeGeometry(overlay)
-  const { x, y } = overlay as { x: number; y: number }
-  return { x, y }
-}
-
 /** The command for an overlay moved to `after`; null when it did not move (at the page edge). */
 function placed(before: Overlay, after: Overlay, write: (id: string, from: OverlayChanges, to: OverlayChanges) => Command): Command | null {
-  const from = placeOf(before), to = placeOf(after)
+  const from = changesOf(before) as OverlayChanges, to = changesOf(after) as OverlayChanges
   return JSON.stringify(from) === JSON.stringify(to) ? null : write(before.id, from, to)
 }

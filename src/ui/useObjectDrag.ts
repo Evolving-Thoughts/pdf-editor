@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ObjectDrag, sameScene, type GestureScene, type GestureStep, type PointerSample } from '../core/objectDrag'
 import { pressReaches } from '../core/keyOwner'
-import { carryBox } from '../core/pageCarry'
 import { CarryDrag, measuredBoxes, pageElementOf, usePageCarry } from './carryDrag'
 import { pressOf } from './focusPlace'
 
@@ -49,11 +48,10 @@ export function useObjectDrag<Data, Result>({ id, scene, next, commit, carry, cl
     event.currentTarget.setPointerCapture(event.pointerId)
     const ids = pageCarry ? carry?.(data) ?? null : null
     carried.current = ids && pageCarry?.objects.canChangePage(ids) ? ids : null
-    const layer = carried.current && pageCarry?.objects.layerOf(carried.current)
-    if (pageCarry && carried.current && layer) {
+    if (pageCarry && carried.current) {
       const measured = measuredBoxes(pageCarry.store, carried.current, now.zoom)
       const source = event.currentTarget.matches('.page') ? event.currentTarget : pageElementOf(event.currentTarget)
-      carryDrag.begin(source, carryBox(pageCarry.store.state, carried.current, layer, measured), now.zoom, event.clientX, event.clientY, measured)
+      carryDrag.begin(source, pageCarry.objects.boxOf(carried.current, measured), now.zoom, event.clientX, event.clientY, measured)
     }
     return true
   }

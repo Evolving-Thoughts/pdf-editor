@@ -1,16 +1,12 @@
-// Editing a selected group (T26.16): each action is one command on the stack (ADR-002), framework-free (ADR-004).
+// Editing a selected group (T26.16) and carrying objects onto another page (T31.2): each action is one command on the stack
+// (ADR-002), framework-free (ADR-004). Where things go is objectGeometry.ts; here only what the stack keeps of it.
 import type { Command } from './commands'
-import { cloneOverlay, createId, isShape, isStroke, isTextbox, type EditorState, type Overlay, type OverlayFont } from './model'
-import { strokeBox } from './foil'
+import { cloneOverlay, createId, isShape, isTextbox, type EditorState, type Overlay, type OverlayFont } from './model'
 import type { PageRect } from './rects'
 import type { Bounds } from './images/geometry'
-import { moveMark, moveOverlay as moveOne, type Step } from './objectGeometry'
-import type { Redaction } from './redactions'
+import { carried, groupStep, moved as moveOne, type CarryTarget, type Delta, type Step } from './objectGeometry'
 import { PASTE_OFFSET } from './textboxes'
 import { msg, type Msg } from '../i18n'
-
-export type { Step }
-export interface Delta extends Step { id: string }
 
 const changed = (a: Overlay, b: Overlay) => JSON.stringify(a) !== JSON.stringify(b)
 
@@ -32,28 +28,10 @@ const picked = (overlays: readonly Overlay[], ids: readonly string[]) => {
   return overlays.filter(overlay => wanted.has(overlay.id))
 }
 
-/** The largest part of the step every one of them can take: the group stops as a whole at the page edge. */
-function commonStep(items: readonly { before: Step; after: Step }[], step: Step): Step {
-  const axis = (want: number, moved: number[]) => want > 0 ? Math.min(want, ...moved) : want < 0 ? Math.max(want, ...moved) : 0
-  return {
-    dx: axis(step.dx, items.map(({ before, after }) => after.dx - before.dx)),
-    dy: axis(step.dy, items.map(({ before, after }) => after.dy - before.dy)),
-  }
-}
-const position = (overlay: Overlay): Step => {
-  if (isStroke(overlay)) { const box = overlay.points.length ? strokeBox(overlay) : { left: 0, bottom: 0 }; return { dx: box.left, dy: box.bottom } }
-  return 'x' in overlay ? { dx: overlay.x, dy: overlay.y } : { dx: 0, dy: 0 }
-}
-
-/** How far the group can go of the wanted step (for the preview while dragging). */
-export function groupStep(overlays: readonly Overlay[], ids: readonly string[], step: Step, page: Bounds): Step {
-  return commonStep(picked(overlays, ids).map(overlay => ({ before: position(overlay), after: position(moveOne(overlay, step, page)) })), step)
-}
-
 /** Drag or arrow keys on a group; `nudge`: rapid repeats on the same group form one undo step. Null when nothing can move. */
 export function moveGroup(overlays: readonly Overlay[], ids: readonly string[], step: Step, page: Bounds, nudge = false): Command | null {
   const before = picked(overlays, ids)
-  const common = groupStep(overlays, ids, step, page)
+  const common = groupStep(before, step, page)
   if (common.dx === 0 && common.dy === 0) return null
   const after = before.map(overlay => moveOne(overlay, common, page))
   if (!after.some((overlay, index) => changed(overlay, before[index]))) return null
@@ -115,47 +93,6 @@ export function duplicateGroup(overlays: readonly Overlay[], ids: readonly strin
   }
 }
 
-export type AlignEdge = 'left' | 'center' | 'right' | 'top' | 'bottom'
-export type SpreadAxis = 'horizontal' | 'vertical'
-type Placed = { id: string; box: PageRect }
-
-/** Distances found for whole units (a drawing by its outline) go to each of their members. */
-export const unitDeltas = (deltas: readonly Delta[], units: readonly { key: string; ids: readonly string[] }[]): Delta[] =>
-  deltas.flatMap(delta => (units.find(unit => unit.key === delta.id)?.ids ?? [delta.id]).map(id => ({ ...delta, id })))
-
-const nonZero = (deltas: Delta[]) => deltas.filter(delta => Math.abs(delta.dx) > 1e-9 || Math.abs(delta.dy) > 1e-9)
-
-/** Distances that line the boxes up at an edge or the middle of the whole group (page points, y upwards). */
-export function alignDeltas(boxes: readonly Placed[], edge: AlignEdge): Delta[] {
-  const left = Math.min(...boxes.map(({ box }) => box.left)), right = Math.max(...boxes.map(({ box }) => box.right))
-  const bottom = Math.min(...boxes.map(({ box }) => box.bottom)), top = Math.max(...boxes.map(({ box }) => box.top))
-  return nonZero(boxes.map(({ id, box }) => {
-    if (edge === 'left') return { id, dx: left - box.left, dy: 0 }
-    if (edge === 'right') return { id, dx: right - box.right, dy: 0 }
-    if (edge === 'center') return { id, dx: (left + right) / 2 - (box.left + box.right) / 2, dy: 0 }
-    if (edge === 'top') return { id, dx: 0, dy: top - box.top }
-    return { id, dx: 0, dy: bottom - box.bottom }
-  }))
-}
-
-/** Equal gaps between neighbours; the two outermost stay. Needs three or more. */
-export function distributeDeltas(boxes: readonly Placed[], axis: SpreadAxis): Delta[] {
-  if (boxes.length < 3) return []
-  const start = (box: PageRect) => axis === 'horizontal' ? box.left : box.bottom
-  const size = (box: PageRect) => axis === 'horizontal' ? box.right - box.left : box.top - box.bottom
-  const sorted = [...boxes].sort((a, b) => start(a.box) - start(b.box))
-  const first = sorted[0].box, last = sorted[sorted.length - 1].box
-  const span = start(last) + size(last) - start(first)
-  const gap = (span - sorted.reduce((sum, { box }) => sum + size(box), 0)) / (sorted.length - 1)
-  let at = start(first)
-  const deltas = sorted.map(({ id, box }) => {
-    const shift = at - start(box)
-    at += size(box) + gap
-    return axis === 'horizontal' ? { id, dx: shift, dy: 0 } : { id, dx: 0, dy: shift }
-  })
-  return nonZero(deltas)
-}
-
 /** What the group bar can change for all of them; `'mixed'` where they differ. */
 export type GroupStyle =
   | { kind: 'none' }
@@ -195,16 +132,19 @@ export function restyleGroup(overlays: readonly Overlay[], ids: readonly string[
   return editOverlays(msg('objects.undo.restyle'), moved, after.filter((_, index) => changed(before[index], after[index])))
 }
 
-/** Pending areas move together and stop together at the page edge. */
-export function groupStepOf(marks: readonly Redaction[], step: Step, page: Bounds): Step {
-  return commonStep(marks.map(mark => {
-    const moved = moveMark(mark, step, page)
-    return { before: { dx: mark.x, dy: mark.y }, after: { dx: moved.x, dy: moved.y } }
-  }), step)
-}
+/** The undo name: „Auf Seite 3 verschieben“. */
+export const carryLabel = (pageNumber: number): Msg => msg('objects.undo.carry', pageNumber)
 
-/** The step the chosen areas of the state can take together. */
-export function redactionGroupStep(state: EditorState, ids: readonly string[], step: Step, page: Bounds): Step {
-  const wanted = new Set(ids)
-  return groupStepOf((state.redactions ?? []).filter(mark => wanted.has(mark.id)), step, page)
+/** One step: the overlays change pages and places; undo puts them back where they were, in the same paint order. */
+export function carryCommand(state: EditorState, ids: readonly string[], target: CarryTarget, measured?: ReadonlyMap<string, PageRect>): Command | null {
+  const after = carried(state.overlays, ids, target, measured)
+  if (!after) return null
+  const byId = new Map(state.overlays.map(overlay => [overlay.id, cloneOverlay(overlay)]))
+  const before = after.map(overlay => byId.get(overlay.id)!)
+  const patch = (s: EditorState, next: readonly Overlay[]) => {
+    const swap = new Map(next.map(overlay => [overlay.id, overlay]))
+    s.overlays = s.overlays.map(overlay => swap.has(overlay.id) ? cloneOverlay(swap.get(overlay.id)!) : overlay)
+  }
+  const pageNumber = (state.pages?.findIndex(page => page.id === target.pageId) ?? -1) + 1
+  return { label: carryLabel(pageNumber), apply: s => patch(s, after), revert: s => patch(s, before) }
 }

@@ -3,8 +3,8 @@ import { CommandStack } from '../../src/core/commands'
 import type { CommentOverlay, EditorState, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { DocumentPage } from '../../src/core/pages'
 import type { Redaction } from '../../src/core/redactions'
-import { carriedMarks, carriedOverlays, carryCommand } from '../../src/core/pageCarry'
-import { overlayBox } from '../../src/core/objectGeometry'
+import { carryCommand } from '../../src/core/groupEdit'
+import { boxOf, carried } from '../../src/core/objectGeometry'
 import { say } from '../../src/i18n'
 
 const page = (id: string): DocumentPage => ({ id, name: id, sourceId: 's', sourceIndex: 0, box: { x: 0, y: 0, width: 600, height: 800 }, unit: 1, rotation: 0 })
@@ -20,30 +20,30 @@ const textbox: Textbox = { id: 'text', pageId: 'p1', x: 80, y: 500, text: 'Name'
 
 describe('carrying objects onto another page', () => {
   it('keeps the size and lands with its top left corner where it is dropped', () => {
-    const [moved] = carriedOverlays([signature()], ['sig'], { pageId: 'p2', page: A4, at: { x: 200, y: 600 } })!
+    const [moved] = carried([signature()], ['sig'], { pageId: 'p2', page: A4, at: { x: 200, y: 600 } })!
     expect(moved).toMatchObject({ pageId: 'p2', x: 200, y: 550, width: 150, height: 50 })
   })
 
   it('without a drop point keeps the same place on the other page', () => {
-    const [moved] = carriedOverlays([signature()], ['sig'], { pageId: 'p2', page: A4 })!
+    const [moved] = carried([signature()], ['sig'], { pageId: 'p2', page: A4 })!
     expect(moved).toMatchObject({ pageId: 'p2', x: 100, y: 200, width: 150, height: 50 })
   })
 
   it('pushes an object that reaches over the edge fully onto the page', () => {
-    const [right] = carriedOverlays([signature()], ['sig'], { pageId: 'p2', page: A4, at: { x: 520, y: 20 } })!
+    const [right] = carried([signature()], ['sig'], { pageId: 'p2', page: A4, at: { x: 520, y: 20 } })!
     expect(right).toMatchObject({ x: 450, y: 0, width: 150, height: 50 })
-    const [left] = carriedOverlays([signature()], ['sig'], { pageId: 'p2', page: A4, at: { x: -40, y: 900 } })!
+    const [left] = carried([signature()], ['sig'], { pageId: 'p2', page: A4, at: { x: -40, y: 900 } })!
     expect(left).toMatchObject({ x: 0, y: 750 })
   })
 
   it('shrinks an object larger than the target page to fit, keeping its proportions', () => {
     const big = signature({ width: 600, height: 200 })
-    const [moved] = carriedOverlays([big], ['sig'], { pageId: 'p2', page: { width: 300, height: 400 }, at: { x: 0, y: 400 } })!
+    const [moved] = carried([big], ['sig'], { pageId: 'p2', page: { width: 300, height: 400 }, at: { x: 0, y: 400 } })!
     expect(moved).toMatchObject({ x: 0, y: 300, width: 300, height: 100 })
   })
 
   it('moves a group as a whole: distances stay, every member changes page', () => {
-    const moved = carriedOverlays([signature(), stroke, comment, textbox], ['sig', 'line', 'note', 'text'], { pageId: 'p2', page: A4, at: { x: 60, y: 720 } })!
+    const moved = carried([signature(), stroke, comment, textbox], ['sig', 'line', 'note', 'text'], { pageId: 'p2', page: A4, at: { x: 60, y: 720 } })!
     expect(moved.map(item => item.pageId)).toEqual(['p2', 'p2', 'p2', 'p2'])
     const shift = { x: 60 - 50, y: 720 - 700 }
     expect(moved.find(item => item.id === 'note')).toMatchObject({ x: 60, y: 720 })
@@ -55,15 +55,15 @@ describe('carrying objects onto another page', () => {
   })
 
   it('leaves Textmarker lines with their text and page labels with their page', () => {
-    expect(carriedOverlays([marker], ['mark'], { pageId: 'p2', page: A4 })).toBeNull()
-    expect(carriedOverlays([{ ...textbox, labelGroup: 'g' }], ['text'], { pageId: 'p2', page: A4 })).toBeNull()
-    expect(carriedOverlays([signature(), marker], ['sig', 'mark'], { pageId: 'p2', page: A4 })!.map(item => item.id)).toEqual(['sig'])
+    expect(carried([marker], ['mark'], { pageId: 'p2', page: A4 })).toBeNull()
+    expect(carried([{ ...textbox, labelGroup: 'g' }], ['text'], { pageId: 'p2', page: A4 })).toBeNull()
+    expect(carried([signature(), marker], ['sig', 'mark'], { pageId: 'p2', page: A4 })!.map(item => item.id)).toEqual(['sig'])
   })
 
   it('uses the box the view measured for a textbox', () => {
     const measured = new Map([['text', { left: 80, right: 380, top: 512, bottom: 497 }]])
-    expect(overlayBox(textbox, measured)).toEqual(measured.get('text'))
-    const [moved] = carriedOverlays([textbox], ['text'], { pageId: 'p2', page: A4, at: { x: 500, y: 700 } }, measured)!
+    expect(boxOf(textbox, measured)).toEqual(measured.get('text'))
+    const [moved] = carried([textbox], ['text'], { pageId: 'p2', page: A4, at: { x: 500, y: 700 } }, measured)!
     expect(moved).toMatchObject({ x: 300, y: 700 - 12 })
   })
 
@@ -92,7 +92,7 @@ describe('carrying objects onto another page', () => {
       { id: 'a', pageId: 'p1', x: 100, y: 100, width: 50, height: 20, fill: 'black' },
       { id: 'b', pageId: 'p1', x: 100, y: 140, width: 80, height: 20, fill: 'white' },
     ]
-    const moved = carriedMarks(marks, ['a', 'b'], { pageId: 'p2', page: A4, at: { x: 0, y: 800 } })!
+    const moved = carried(marks, ['a', 'b'], { pageId: 'p2', page: A4, at: { x: 0, y: 800 } })!
     expect(moved).toEqual([
       { id: 'a', pageId: 'p2', x: 0, y: 740, width: 50, height: 20, fill: 'black' },
       { id: 'b', pageId: 'p2', x: 0, y: 780, width: 80, height: 20, fill: 'white' },

@@ -2,10 +2,8 @@ import { describe, expect, test } from 'vitest'
 import { EditorStore } from '../../src/core/editorStore'
 import type { CommentOverlay, ImageOverlay, Overlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { Redaction } from '../../src/core/redactions'
-import {
-  alignDeltas, distributeDeltas, duplicateGroup, groupStyle, moveGroup, removeGroup,
-  restyleGroup, shiftGroup, unitDeltas,
-} from '../../src/core/groupEdit'
+import { duplicateGroup, groupStyle, moveGroup, removeGroup, restyleGroup, shiftGroup } from '../../src/core/groupEdit'
+import { alignDeltas, distributeDeltas, unitDeltas } from '../../src/core/objectGeometry'
 
 const page = { width: 200, height: 300 }
 const text = (id: string, x: number, y: number, extra: Partial<Textbox> = {}): Textbox =>

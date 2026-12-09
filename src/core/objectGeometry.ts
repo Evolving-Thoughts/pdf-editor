@@ -1,18 +1,38 @@
-// What every kind of page object is in space (T32.2): its box, how it moves while staying on its page, and whether it may
-// change pages. One place for all kinds, foil and pending areas alike; framework-free (ADR-004).
-import { isComment, isImage, isMarker, isShape, isStroke, isTextbox, type Overlay, type Stroke, type StrokePoint, type Textbox } from './model'
-import type { Redaction } from './redactions'
-import { moveRedaction } from './redactions'
-import { imageBounds, imageGeometry, moveImage, type Bounds } from './images/geometry'
-import { moveShape, shapeGeometry } from './shapes'
+// What every kind of page object is in space (T32.2, T33.3): one entry per kind – its box, how it moves while staying on its
+// page, how it is carried with a scale onto another page, how a corner resizes it and what a change of its place writes.
+// Moving, carrying and arranging groups are written once over these entries. Foil and pending areas alike; framework-free (ADR-004).
+import { cloneOverlay, isComment, isImage, isMarker, isShape, isStroke, isTextbox, type CommentOverlay, type ImageOverlay, type Overlay, type ShapeOverlay, type Stroke, type StrokePoint, type Textbox } from './model'
+import { moveRedaction, resizeRedaction, type Redaction } from './redactions'
+import { imageBounds, imageGeometry, moveImage, resizeImage, type Bounds, type Corner } from './images/geometry'
+import { moveShape, resizeShape, shapeGeometry } from './shapes'
 import { COMMENT_PIN_SIZE, moveComment } from './comments'
 import { strokeBox } from './foil'
 import { pageRectOf, type PageRect } from './rects'
 
 export interface Step { dx: number; dy: number }
+export interface Delta extends Step { id: string }
 
 /** The layer an object lies on: the foil, or the pending redaction areas (CONTEXT.md). */
 export type ObjectLayer = 'overlay' | 'redaction'
+/** Anything that stands on a page: foil or a pending area. */
+export type PageThing = Overlay | Redaction
+
+/** Where a group is carried: its box placed on the target page, and how each point gets there (scaled when it is larger). */
+export interface CarryPlace { scale: number; point(p: StrokePoint): StrokePoint; placed: PageRect }
+
+/** One kind of page object in space. `box`: what it covers on its page (`measured`: as the view drew it); `move`: by a step,
+ *  kept on the page; `carry`: onto page `to` by a place; `resize`: by a corner, where the kind has corners; `changes`: what a
+ *  change of its place writes (an undo step's before and after); `at`: the point a group's common step is measured from;
+ *  `changesPage`: whether it may go to another page. */
+export interface Kind<T> {
+  box(item: T, measured?: PageRect): PageRect
+  move(item: T, step: Step, page: Bounds): T
+  carry(item: T, to: string, place: CarryPlace): T
+  resize?(item: T, corner: Corner, step: Step, page: Bounds): T
+  changes(item: T): Partial<T>
+  at(item: T): Step
+  changesPage(item: T): boolean
+}
 
 const clamp = (value: number, high: number) => Math.max(0, Math.min(high, value))
 
@@ -21,31 +41,6 @@ export function moveTextbox(box: { x: number; y: number }, dx: number, dy: numbe
   return { x: clamp(box.x + dx, page.width), y: clamp(box.y + dy, page.height) }
 }
 
-/** As far as the outline stays on the page; a line already over the edge does not go further out. Its clips are in page points and go along. */
-function moveStroke(stroke: Stroke, { dx, dy }: Step, page: Bounds): Stroke {
-  if (!stroke.points.length) return stroke
-  const box = strokeBox(stroke)
-  const along = (want: number, start: number, size: number, room: number) =>
-    Math.min(Math.max(want, Math.min(0, -start)), Math.max(0, room - start - size))
-  const x = along(dx, box.left, box.right - box.left, page.width), y = along(dy, box.bottom, box.top - box.bottom, page.height)
-  const shift = (point: StrokePoint) => ({ x: point.x + x, y: point.y + y })
-  return { ...stroke, points: stroke.points.map(shift), ...(stroke.clips ? { clips: stroke.clips.map(polygon => polygon.map(shift)) } : {}) }
-}
-
-/** An overlay moved by a step, kept on its page like a move by hand. */
-export function moveOverlay(overlay: Overlay, step: Step, page: Bounds): Overlay {
-  const { dx, dy } = step
-  if (isStroke(overlay)) return moveStroke(overlay, step, page)
-  if (isImage(overlay)) return { ...overlay, ...moveImage(imageGeometry(overlay), dx, dy, page) }
-  if (isShape(overlay)) return { ...overlay, ...moveShape(shapeGeometry(overlay), dx, dy, page) }
-  if (isComment(overlay)) return { ...overlay, ...moveComment(overlay, dx, dy, page) }
-  if (isTextbox(overlay)) return { ...overlay, ...moveTextbox(overlay, dx, dy, page) }
-  return overlay
-}
-
-/** A pending area moved by a step, kept on its page. */
-export const moveMark = (mark: Redaction, { dx, dy }: Step, page: Bounds): Redaction => moveRedaction(mark, dx, dy, page)
-
 /** Where a textbox's text reaches, estimated from its font size when the view has not measured it. */
 function textboxBox(box: Textbox): PageRect {
   const lines = box.text.split('\n')
@@ -53,21 +48,209 @@ function textboxBox(box: Textbox): PageRect {
   return { left: box.x, right: box.x + width, top: box.y + box.fontSize * 0.8, bottom: box.y - box.fontSize * (0.25 + 1.2 * (lines.length - 1)) }
 }
 
-/** The box an overlay covers on its page. `measured`: boxes the view knows better (a textbox's text). */
-export function overlayBox(overlay: Overlay, measured?: ReadonlyMap<string, PageRect>): PageRect {
-  const known = measured?.get(overlay.id)
-  if (known) return known
-  if (isStroke(overlay)) return strokeBox(overlay)
-  if (isImage(overlay) || isShape(overlay)) return imageBounds({ ...overlay, lockAspectRatio: false })
-  if (isComment(overlay)) return { left: overlay.x, top: overlay.y, right: overlay.x + COMMENT_PIN_SIZE, bottom: overlay.y - COMMENT_PIN_SIZE }
-  return textboxBox(overlay as Textbox)
+const copy = <T extends Overlay>(item: T) => cloneOverlay(item) as T
+const anchor = (item: { x: number; y: number }): Step => ({ dx: item.x, dy: item.y })
+
+/** Pictures and shapes carry around their centre, so a turned one keeps its footprint in the scaled box. */
+function carryFrame<T extends ImageOverlay | ShapeOverlay>(item: T, to: string, { point, scale }: CarryPlace): T {
+  const centre = point({ x: item.x + item.width / 2, y: item.y + item.height / 2 })
+  const width = item.width * scale, height = item.height * scale
+  return { ...copy(item), pageId: to, x: centre.x - width / 2, y: centre.y - height / 2, width, height }
 }
 
-/** The box of a pending area. */
-export const markBox = (mark: Redaction): PageRect => pageRectOf(mark)
+const stroke: Kind<Stroke> = {
+  box: (item, measured) => measured ?? strokeBox(item),
+  /** As far as the outline stays on the page; a line already over the edge does not go further out. Its clips go along. */
+  move(item, { dx, dy }, page) {
+    if (!item.points.length) return item
+    const box = strokeBox(item)
+    const along = (want: number, start: number, size: number, room: number) =>
+      Math.min(Math.max(want, Math.min(0, -start)), Math.max(0, room - start - size))
+    const x = along(dx, box.left, box.right - box.left, page.width), y = along(dy, box.bottom, box.top - box.bottom, page.height)
+    const shift = (point: StrokePoint) => ({ x: point.x + x, y: point.y + y })
+    return { ...item, points: item.points.map(shift), ...(item.clips ? { clips: item.clips.map(polygon => polygon.map(shift)) } : {}) }
+  },
+  carry: (item, to, { point, scale }) => ({ ...copy(item), pageId: to, points: item.points.map(point), width: item.width * scale,
+    ...(item.clips ? { clips: item.clips.map(polygon => polygon.map(point)) } : {}) }),
+  changes: item => ({ points: item.points, ...(item.clips ? { clips: item.clips } : {}) }),
+  at(item) { const box = item.points.length ? strokeBox(item) : { left: 0, bottom: 0 }; return { dx: box.left, dy: box.bottom } },
+  changesPage: () => true,
+}
 
-/** Textmarker lines belong to the text under them and page labels to their page; everything else on the foil may change pages. */
-export const overlayChangesPage = (overlay: Overlay) => !isMarker(overlay) && !(isTextbox(overlay) && (overlay.label || overlay.labelGroup))
+const image: Kind<ImageOverlay> = {
+  box: (item, measured) => measured ?? imageBounds({ ...item, lockAspectRatio: false }),
+  move: (item, { dx, dy }, page) => ({ ...item, ...moveImage(imageGeometry(item), dx, dy, page) }),
+  carry: carryFrame,
+  resize: (item, corner, { dx, dy }, page) => ({ ...item, ...resizeImage(imageGeometry(item), corner, dx, dy, page) }),
+  changes: imageGeometry,
+  at: anchor,
+  changesPage: () => true,
+}
 
-/** An area tied to text stays on its page like the Textmarker; one drawn by hand (or of unknown origin, older drafts) may go (V2). */
-export const markChangesPage = (mark: Redaction) => mark.origin !== 'text'
+const shape: Kind<ShapeOverlay> = {
+  box: (item, measured) => measured ?? imageBounds({ ...item, lockAspectRatio: false }),
+  move: (item, { dx, dy }, page) => ({ ...item, ...moveShape(shapeGeometry(item), dx, dy, page) }),
+  carry(item, to, place) {
+    const moved = carryFrame(item, to, place)
+    return place.scale === 1 ? moved : { ...moved, strokeWidth: item.strokeWidth * place.scale }
+  },
+  /** A signature keeps its proportions. */
+  resize: (item, corner, { dx, dy }, page) => ({ ...item, ...resizeShape(shapeGeometry(item), corner, dx, dy, page, item.shape === 'signature') }),
+  changes: item => shapeGeometry(item) as Partial<ShapeOverlay>,
+  at: anchor,
+  /** Textmarker lines belong to the text under them. */
+  changesPage: item => !isMarker(item),
+}
+
+const comment: Kind<CommentOverlay> = {
+  box: (item, measured) => measured ?? { left: item.x, top: item.y, right: item.x + COMMENT_PIN_SIZE, bottom: item.y - COMMENT_PIN_SIZE },
+  move: (item, { dx, dy }, page) => ({ ...item, ...moveComment(item, dx, dy, page) }),
+  carry: (item, to, { point }) => ({ ...copy(item), pageId: to, ...point(item) }),
+  changes: item => ({ x: item.x, y: item.y }),
+  at: anchor,
+  changesPage: () => true,
+}
+
+const textbox: Kind<Textbox> = {
+  box: (item, measured) => measured ?? textboxBox(item),
+  move: (item, { dx, dy }, page) => ({ ...item, ...moveTextbox(item, dx, dy, page) }),
+  carry: (item, to, { point, scale }) => ({ ...copy(item), pageId: to, ...point(item), fontSize: item.fontSize * scale }),
+  changes: item => ({ x: item.x, y: item.y }),
+  at: anchor,
+  /** Page labels belong to their page. */
+  changesPage: item => !(item.label || item.labelGroup),
+}
+
+const redaction: Kind<Redaction> = {
+  box: (item, measured) => measured ?? pageRectOf(item),
+  move: (item, { dx, dy }, page) => moveRedaction(item, dx, dy, page),
+  carry(item, to, { point, scale }) {
+    const corner = point(item)
+    return { ...item, pageId: to, x: corner.x, y: corner.y, width: item.width * scale, height: item.height * scale }
+  },
+  resize: (item, corner, { dx, dy }, page) => resizeRedaction(item, corner, dx, dy, page),
+  changes: item => ({ x: item.x, y: item.y, width: item.width, height: item.height }),
+  at: anchor,
+  /** An area tied to text stays on its page like the Textmarker; one drawn by hand (or of unknown origin) may go (V2). */
+  changesPage: item => item.origin !== 'text',
+}
+
+/** Every kind, once (T33.3). */
+export const KINDS = { stroke, image, shape, comment, textbox, redaction }
+export type KindName = keyof typeof KINDS
+
+/** The kind of an object: a pending area has neither points, a `kind` nor text, so it is what is left. */
+export function kindOf(item: PageThing): KindName {
+  const overlay = item as Overlay
+  if (isStroke(overlay)) return 'stroke'
+  if (isImage(overlay)) return 'image'
+  if (isShape(overlay)) return 'shape'
+  if (isComment(overlay)) return 'comment'
+  if (isTextbox(overlay)) return 'textbox'
+  return 'redaction'
+}
+
+/** The entry of an object's kind, typed for the object. */
+const kind = <T extends PageThing>(item: T) => KINDS[kindOf(item)] as unknown as Kind<T>
+
+/** The box it covers on its page; `measured`: boxes the view knows better (a textbox's text). */
+export const boxOf = (item: PageThing, measured?: ReadonlyMap<string, PageRect>) => kind(item).box(item, measured?.get(item.id))
+/** Moved by a step, kept on its page like a move by hand. */
+export const moved = <T extends PageThing>(item: T, step: Step, page: Bounds): T => kind(item).move(item, step, page)
+/** By a corner; the same object back for a kind without corners. */
+export const resized = <T extends PageThing>(item: T, corner: Corner, step: Step, page: Bounds): T => kind(item).resize?.(item, corner, step, page) ?? item
+/** What a change of its place writes. */
+export const changesOf = <T extends PageThing>(item: T): Partial<T> => kind(item).changes(item)
+/** Whether it may go to another page. */
+export const changesPage = (item: PageThing) => kind(item).changesPage(item)
+
+/** The box around several boxes. */
+export const around = (boxes: readonly PageRect[]): PageRect => ({
+  left: Math.min(...boxes.map(box => box.left)), bottom: Math.min(...boxes.map(box => box.bottom)),
+  right: Math.max(...boxes.map(box => box.right)), top: Math.max(...boxes.map(box => box.top)),
+})
+
+/** The largest part of the step every one of them can take: the group stops as a whole at the page edge. */
+export function groupStep(items: readonly PageThing[], step: Step, page: Bounds): Step {
+  const axis = (want: number, went: number[]) => want > 0 ? Math.min(want, ...went) : want < 0 ? Math.max(want, ...went) : 0
+  const went = items.map(item => {
+    const from = kind(item).at(item), to = kind(item).at(moved(item, step, page))
+    return { dx: to.dx - from.dx, dy: to.dy - from.dy }
+  })
+  return { dx: axis(step.dx, went.map(w => w.dx)), dy: axis(step.dy, went.map(w => w.dy)) }
+}
+
+/** Where the group goes: its top left corner on the target page, page points with y upwards. Missing: the same place. */
+export interface CarryTarget { pageId: string; page: Bounds; at?: StrokePoint }
+
+/** The group's box placed on the target page, and how its points get there. Over the edge it is pushed onto the page, larger
+ *  than the page it shrinks. */
+export function carryPlace(box: PageRect, target: Pick<CarryTarget, 'page' | 'at'>): CarryPlace {
+  const width = box.right - box.left, height = box.top - box.bottom
+  const scale = Math.min(1, width > 0 ? target.page.width / width : 1, height > 0 ? target.page.height / height : 1)
+  const want = target.at ?? { x: box.left, y: box.top }
+  const left = Math.min(Math.max(want.x, 0), target.page.width - width * scale)
+  const top = Math.max(Math.min(want.y, target.page.height), height * scale)
+  const point = (p: StrokePoint): StrokePoint => ({ x: left + (p.x - box.left) * scale, y: top - (box.top - p.y) * scale })
+  return { scale, point, placed: { left, top, right: left + width * scale, bottom: top - height * scale } }
+}
+
+const goers = <T extends PageThing>(items: readonly T[], ids: readonly string[]) => {
+  const wanted = new Set(ids)
+  return items.filter(item => wanted.has(item.id) && changesPage(item))
+}
+
+/** The objects of `ids` that may change pages, carried onto the target page as a group; null when none can go or all of them
+ *  already stand there. */
+export function carried<T extends PageThing>(items: readonly T[], ids: readonly string[], target: CarryTarget, measured?: ReadonlyMap<string, PageRect>): T[] | null {
+  const chosen = goers(items, ids)
+  if (!chosen.length || (chosen.every(item => item.pageId === target.pageId) && !target.at)) return null
+  const place = carryPlace(around(chosen.map(item => boxOf(item, measured))), target)
+  return chosen.map(item => kind(item).carry(item, target.pageId, place))
+}
+
+/** The box of the objects of `ids` that may change pages: what a drag carries along. Null when nothing of them can go. */
+export function carriedBox(items: readonly PageThing[], ids: readonly string[], measured?: ReadonlyMap<string, PageRect>): PageRect | null {
+  const boxes = goers(items, ids).map(item => boxOf(item, measured))
+  return boxes.length ? around(boxes) : null
+}
+
+export type AlignEdge = 'left' | 'center' | 'right' | 'top' | 'bottom'
+export type SpreadAxis = 'horizontal' | 'vertical'
+type Placed = { id: string; box: PageRect }
+
+/** Distances found for whole units (a drawing by its outline) go to each of their members. */
+export const unitDeltas = (deltas: readonly Delta[], units: readonly { key: string; ids: readonly string[] }[]): Delta[] =>
+  deltas.flatMap(delta => (units.find(unit => unit.key === delta.id)?.ids ?? [delta.id]).map(id => ({ ...delta, id })))
+
+const nonZero = (deltas: Delta[]) => deltas.filter(delta => Math.abs(delta.dx) > 1e-9 || Math.abs(delta.dy) > 1e-9)
+
+/** Distances that line the boxes up at an edge or the middle of the whole group (page points, y upwards). */
+export function alignDeltas(boxes: readonly Placed[], edge: AlignEdge): Delta[] {
+  const { left, right, bottom, top } = around(boxes.map(({ box }) => box))
+  return nonZero(boxes.map(({ id, box }) => {
+    if (edge === 'left') return { id, dx: left - box.left, dy: 0 }
+    if (edge === 'right') return { id, dx: right - box.right, dy: 0 }
+    if (edge === 'center') return { id, dx: (left + right) / 2 - (box.left + box.right) / 2, dy: 0 }
+    if (edge === 'top') return { id, dx: 0, dy: top - box.top }
+    return { id, dx: 0, dy: bottom - box.bottom }
+  }))
+}
+
+/** Equal gaps between neighbours; the two outermost stay. Needs three or more. */
+export function distributeDeltas(boxes: readonly Placed[], axis: SpreadAxis): Delta[] {
+  if (boxes.length < 3) return []
+  const start = (box: PageRect) => axis === 'horizontal' ? box.left : box.bottom
+  const size = (box: PageRect) => axis === 'horizontal' ? box.right - box.left : box.top - box.bottom
+  const sorted = [...boxes].sort((a, b) => start(a.box) - start(b.box))
+  const first = sorted[0].box, last = sorted[sorted.length - 1].box
+  const span = start(last) + size(last) - start(first)
+  const gap = (span - sorted.reduce((sum, { box }) => sum + size(box), 0)) / (sorted.length - 1)
+  let at = start(first)
+  const deltas = sorted.map(({ id, box }) => {
+    const shift = at - start(box)
+    at += size(box) + gap
+    return axis === 'horizontal' ? { id, dx: shift, dy: 0 } : { id, dx: 0, dy: shift }
+  })
+  return nonZero(deltas)
+}

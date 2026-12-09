@@ -7,7 +7,7 @@ import { createRedaction, type Redaction } from '../../src/core/redactions'
 import { redactionMarks } from '../../src/core/textRedaction'
 import { PageObjects, type AfterAction } from '../../src/core/objectActions'
 import { NO_SELECTION, selectIds, selectionAfter, type Selection } from '../../src/core/selection'
-import { markBox, overlayBox } from '../../src/core/objectGeometry'
+import { boxOf } from '../../src/core/objectGeometry'
 import { imageGeometry } from '../../src/core/images/geometry'
 import { shapeGeometry } from '../../src/core/shapes'
 import { msg, say, type Msg } from '../../src/i18n'
@@ -191,9 +191,9 @@ describe('invariant: carried and undone is as before; carried, the objects stand
       const size = { width: target.box.width, height: target.box.height }
       expect(objects.carry([overlay.id], 1, { at }).done).toBe(true)
       const moved = store.state.overlays[0]
-      if (overlay.kind !== 'comment' && !('text' in overlay)) expect(inside(overlayBox(moved), size), JSON.stringify({ overlay, at, size })).toBe(true)
+      if (overlay.kind !== 'comment' && !('text' in overlay)) expect(inside(boxOf(moved), size), JSON.stringify({ overlay, at, size })).toBe(true)
       expect(objects.carry([mark.id], 1, { at }).done).toBe(true)
-      expect(inside(markBox(store.state.redactions![0]), size)).toBe(true)
+      expect(inside(boxOf(store.state.redactions![0]), size)).toBe(true)
       store.undo()
       store.undo()
       expect(store.state).toEqual(before)

@@ -3,10 +3,8 @@ import type { EditorStore } from '../core/editorStore'
 import { usePageObjects, useSettle } from './carryDrag'
 import { clearOfList } from '../core/barPosition'
 import type { Bounds } from '../core/images/geometry'
-import {
-  alignDeltas, distributeDeltas, groupStyle, shiftGroup, unitDeltas,
-  type AlignEdge, type Delta, type GroupStyleChange, type SpreadAxis,
-} from '../core/groupEdit'
+import { groupStyle, shiftGroup, type GroupStyleChange } from '../core/groupEdit'
+import { alignDeltas, distributeDeltas, unitDeltas, type AlignEdge, type Delta, type SpreadAxis } from '../core/objectGeometry'
 import type { OverlayFont } from '../core/model'
 import { selectableItems, selectedIds, selectionUnits, showsGroup, type Selection, type SelectionUnit } from '../core/selection'
 import { usePhoneLayout } from './device'

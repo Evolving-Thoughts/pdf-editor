@@ -36,7 +36,6 @@ import type { Redaction } from '../core/redactions'
 import { PendingRedactions } from '../core/pendingRedactions'
 import { PendingRedactionsContext } from './pendingRedactionsContext'
 import { measuredBoxes, PageCarryContext, type PageCarry } from './carryDrag'
-import { carryBox } from '../core/pageCarry'
 import { PageObjects, type ActionResult } from '../core/objectActions'
 import { keyRouter, KEY_ORDER, useKeys } from './keyRouter'
 import { reachesChosen } from '../core/keyOwner'
@@ -425,7 +424,7 @@ export default function App() {
       if (result.after.kind !== 'chosen') return false
       settle(result)
       const size = pageSize(page), moved = result.after.ids
-      const box = options.reveal ? carryBox(store.state, moved, layer) : null
+      const box = options.reveal ? objects.boxOf(moved) : null
       if (box) viewport.showPoint(pageIndex, pageToText({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }, size.height))
       return true
     },

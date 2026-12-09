@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type R
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import { isComment } from '../core/model'
-import { groupStep, redactionGroupStep, type Step } from '../core/groupEdit'
+import type { Step } from '../core/objectGeometry'
 import { usePageObjects } from './carryDrag'
 import {
   bandHits, drawingIds, isSelected, selectableItems, selectedIds, selectIds, showsGroup, soleId, toggleItems, withDrawings, type Picking, type Selection,
@@ -141,8 +141,7 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     scene: () => ({ zoom, version: store.getVersion(), tool, active: true }),
     next: ({ data, dx, dy }) => ({
       press: data,
-      step: !pageSize ? { dx: 0, dy: 0 } : data.layer === 'redaction' ? redactionGroupStep(store.state, data.ids, { dx, dy }, pageSize)
-        : groupStep(store.state.overlays, data.ids, { dx, dy }, pageSize),
+      step: !pageSize ? { dx: 0, dy: 0 } : objects.step(data.ids, { dx, dy }),
     }),
     preview: moved => {
       if (moved) shifted.current = moved.press.ids
