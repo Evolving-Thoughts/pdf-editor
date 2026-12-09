@@ -7,7 +7,7 @@ import { isTextbox } from '../core/model'
 import type { EditorStore } from '../core/editorStore'
 import { pageRectToScreen, screenToPagePoint } from '../core/viewport'
 import { objectElement } from './focusPlace'
-import type { PageObjects } from '../core/objectActions'
+import type { ActionResult, PageObjects } from '../core/objectActions'
 
 /** `measured`: the textboxes as they stood when the drag began, not where its preview has them now. */
 export interface CarryDrop { pageIndex: number; at: StrokePoint; measured: ReadonlyMap<string, PageRect> }
@@ -19,6 +19,8 @@ export interface PageCarry {
   objects: PageObjects
   /** `reveal`: scroll to them (from the menu, the target page may be far). Says whether anything moved. */
   carry(ids: readonly string[], pageIndex: number, options?: { at?: StrokePoint; reveal?: boolean; measured?: ReadonlyMap<string, PageRect> }): boolean
+  /** Takes over what an action left chosen (T32.3): the one place the selection follows an action. */
+  settle(result: ActionResult): void
 }
 export const PageCarryContext = createContext<PageCarry | null>(null)
 export const usePageCarry = () => useContext(PageCarryContext)
@@ -27,6 +29,12 @@ export function usePageObjects(): PageObjects {
   const carry = useContext(PageCarryContext)
   if (!carry) throw new Error('PageCarryContext fehlt.')
   return carry.objects
+}
+/** Hands an action's result to the app, which sets what is chosen afterwards. */
+export function useSettle(): (result: ActionResult) => void {
+  const carry = useContext(PageCarryContext)
+  if (!carry) throw new Error('PageCarryContext fehlt.')
+  return carry.settle
 }
 
 const PAGE = '.pages .page[data-page-index]'

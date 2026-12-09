@@ -18,7 +18,7 @@ import { useNarrowPhone } from './device'
 import { Icon } from './Icon'
 import { RotationIcon } from './ImageView'
 import { useObjectDrag } from './useObjectDrag'
-import { usePageObjects } from './carryDrag'
+import { usePageObjects, useSettle } from './carryDrag'
 import { PageMoveButton } from './PageMoveButton'
 import { TEXT_LINE_HEIGHT as LINE_HEIGHT } from '../core/textLayout'
 import { FONT_CSS, FONT_OPTIONS } from './fontStacks'
@@ -266,7 +266,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
   const frameRef = useRef({ x: 0, y: 0 })
   const barRef = useRef<HTMLDivElement>(null)
   const placement: Placement = { x: box.x, y: box.y, rotation: box.rotation ?? 0 }
-  const objects = usePageObjects()
+  const objects = usePageObjects(), settle = useSettle()
   // The foil panel names the box with what is being typed, before it is committed as one command.
   const typing = focused && box.font !== 'zapfdingbats' && draft !== box.text
   useEffect(() => { if (typing) store.typed.set(box.id, draft) }, [typing, draft, box.id, store])
@@ -541,10 +541,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
           <button
             type="button"
             aria-label={t.objects.textbox.delete}
-            onClick={() => {
-              objects.remove([box.id])
-              onSelect(null)
-            }}
+            onClick={() => settle(objects.remove([box.id]))}
           ><Icon name="trash" size={18} /></button>
         </FloatingBar>
       )}

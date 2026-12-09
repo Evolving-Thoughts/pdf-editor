@@ -5,7 +5,8 @@ import type { DocumentPage } from '../../src/core/pages'
 import { PendingRedactions, type PendingPorts } from '../../src/core/pendingRedactions'
 import { createRedaction, type Redaction } from '../../src/core/redactions'
 import { redactionMarks } from '../../src/core/textRedaction'
-import { PageObjects } from '../../src/core/objectActions'
+import { PageObjects, type AfterAction } from '../../src/core/objectActions'
+import { NO_SELECTION, selectIds, selectionAfter, type Selection } from '../../src/core/selection'
 import { markBox, overlayBox } from '../../src/core/objectGeometry'
 import { msg, say, type Msg } from '../../src/i18n'
 
@@ -200,5 +201,48 @@ describe('invariant: carried and undone is as before; carried, the objects stand
     const once = structuredClone(store.state)
     expect(objects.carry(['image'], 1).done).toBe(false)
     expect(store.state).toEqual(once)
+  })
+})
+
+describe('what is chosen after an action (T32.3)', () => {
+  const ONE = selectIds(['text']), TWO = selectIds(['text', 'image'])
+  const cases: [string, () => { after: AfterAction; ids: readonly string[] }, Selection][] = [
+    ['moved: the same', () => { const { objects } = setUp([textbox]); return { after: objects.move(['text'], { dx: 5, dy: 5 }).after, ids: [] } }, ONE],
+    ['nudged: the same', () => { const { objects } = setUp([textbox]); return { after: objects.nudge(['text'], { dx: 1, dy: 0 }).after, ids: [] } }, ONE],
+    ['resized: the same', () => { const { objects } = setUp([image]); return { after: objects.resize('image', 'se', { dx: 5, dy: -5 }, 'drag').after, ids: [] } }, ONE],
+    ['removed: nothing', () => { const { objects } = setUp([textbox]); return { after: objects.remove(['text']).after, ids: [] } }, NO_SELECTION],
+    ['a group removed: nothing', () => { const { objects } = setUp([textbox, image]); return { after: objects.remove(['text', 'image']).after, ids: [] } }, NO_SELECTION],
+    ['an area removed: nothing', () => { const { objects } = setUp([], [drawn]); return { after: objects.remove(['drawn']).after, ids: [] } }, NO_SELECTION],
+  ]
+  for (const [what, act, wanted] of cases) it(what, () => expect(selectionAfter(ONE, act().after)).toEqual(wanted))
+
+  it('carried: the same ids, now on the target page', () => {
+    for (const [items, marks, ids] of [[[textbox], [], ['text']], [[textbox, image, stroke], [], ['text', 'image', 'line']], [[], [drawn], ['drawn']]] as [Overlay[], Redaction[], string[]][]) {
+      const { store, objects } = setUp(items, marks)
+      const { after } = objects.carry(ids, 2)
+      expect(after).toEqual({ kind: 'chosen', ids, pageIndex: 2 })
+      expect(selectionAfter(TWO, after)).toEqual(selectIds(ids))
+      const all: readonly { id: string; pageId: string }[] = [...store.state.overlays, ...(store.state.redactions ?? [])]
+      expect(all.filter(item => ids.includes(item.id)).every(item => item.pageId === 'p3')).toBe(true)
+    }
+  })
+
+  it('a group duplicated: the copies, as a group on the same page', () => {
+    const { store, objects } = setUp([textbox, image])
+    const { after } = objects.duplicate(['text', 'image'])
+    expect(named(store)).toBe(name(msg('objects.undo.duplicateGroup')))
+    if (after.kind !== 'chosen') throw new Error(after.kind)
+    expect(after.ids).toHaveLength(2)
+    expect(after.ids).not.toContain('text')
+    expect(after.pageIndex).toBe(0)
+    expect(selectionAfter(TWO, after)).toEqual({ kind: 'many', ids: after.ids, anchor: after.ids[0] })
+  })
+
+  it('refused or unknown: the same', () => {
+    const { objects } = setUp([shape('mark', 'marker')], [tied])
+    expect(selectionAfter(ONE, objects.carry(['mark'], 1).after)).toBe(ONE)
+    expect(selectionAfter(ONE, objects.carry(['tied'], 1).after)).toBe(ONE)
+    expect(selectionAfter(TWO, objects.remove(['nobody']).after)).toBe(TWO)
+    expect(selectionAfter(ONE, objects.duplicate(['tied']).after)).toBe(ONE)
   })
 })

@@ -560,7 +560,7 @@ export function PageView({
       {pageSize && chosenInk.map(unit => <div key={unit.key} className="ink-chosen" data-grouped="" aria-hidden="true"
         style={boxStyle(pageRectToScreen(unit.box!, pageSize.height, zoom), 2)} />)}
       {pageSize && (groupShown || picking) && <GroupFrame page={wrapperRef} pageId={pageId} pageSize={pageSize} zoom={zoom} selection={selection}
-        store={store} onSelection={onSelection} picking={picking} onDone={() => { onPicking(NOT_PICKING); onSelection(NO_SELECTION) }} />}
+        store={store} picking={picking} onDone={() => { onPicking(NOT_PICKING); onSelection(NO_SELECTION) }} />}
       {pageSelection.band && <div className="selection-band" aria-hidden="true" style={pageSelection.band} />}
       {ghost && pageSize && <svg className="signature-ghost" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
         <g transform={`translate(${ghost.x},${pageSize.height - ghost.y - ghost.height})`}>

@@ -7,7 +7,7 @@ import { imageGeometry, resizeImage, type Bounds, type Corner } from './images/g
 import { isImage, isShape, isStroke, type Overlay, type StrokePoint } from './model'
 import { markChangesPage, moveMark, moveOverlay, overlayChangesPage, type ObjectLayer, type Step } from './objectGeometry'
 import { carryCommand, type CarryTarget } from './pageCarry'
-import { moveGroup, removeGroup } from './groupEdit'
+import { duplicateGroup, moveGroup, removeGroup } from './groupEdit'
 import { pageSize } from './pages'
 import type { PendingRedactions } from './pendingRedactions'
 import { resizeRedaction, type Redaction } from './redactions'
@@ -102,6 +102,15 @@ export class PageObjects {
     else if (picked.items.length === 1 && !isStroke(picked.items[0])) this.store.dispatch(removeOverlay(picked.items[0]))
     else this.store.dispatch(removeGroup(this.store.state.overlays, picked.items.map(item => item.id)))
     return { done: true, after: { kind: 'none' } }
+  }
+
+  /** Copies of foil objects one step down and to the right; afterwards the copies are chosen, a group when there are several. */
+  duplicate(ids: readonly string[]): ActionResult {
+    const picked = this.pick(ids), page = picked && this.sizeOf(picked.items[0].pageId)
+    if (!picked || !page || picked.layer !== 'overlay') return UNCHANGED
+    const { command, ids: copies } = duplicateGroup(this.store.state.overlays, picked.items.map(item => item.id), page)
+    this.store.dispatch(command)
+    return { done: true, after: { kind: 'chosen', ids: copies, pageIndex: this.pageIndexOf(copies) } }
   }
 
   /** Onto page `pageIndex`, as one step; afterwards the objects are chosen there. Refused when they may not change pages. */

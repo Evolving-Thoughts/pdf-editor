@@ -4,6 +4,7 @@ import { inkGroups } from './foil'
 import type { PageRect, ScreenRect } from './rects'
 import { isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type Stroke } from './model'
 import type { Redaction } from './redactions'
+import type { AfterAction } from './objectActions'
 
 export type Selection =
   | { kind: 'none' }
@@ -125,3 +126,7 @@ export function selectionUnits(overlays: readonly Overlay[], ids: readonly strin
 /** The group frame stands for two or more, and for any drawing: a freehand line has no view of its own to show it is chosen. */
 export const showsGroup = (selection: Selection, overlays: readonly Overlay[]) =>
   selection.kind === 'many' || (selection.kind === 'one' && overlays.some(overlay => overlay.id === selection.id && isStroke(overlay)))
+
+/** What is chosen once an action is done (T32.3): the same, nothing, or what it named (one, or a group of several). */
+export const selectionAfter = (current: Selection, after: AfterAction): Selection =>
+  after.kind === 'same' ? current : after.kind === 'none' ? NO_SELECTION : selectIds(after.ids)

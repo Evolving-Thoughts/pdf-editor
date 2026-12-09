@@ -2,7 +2,7 @@ import { chosenWord } from './usePageSelection'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { nudgeOverlay, updateOverlay, type ImageChanges, type ImageKeyboardAction } from '../core/commands'
-import { usePageObjects } from './carryDrag'
+import { usePageObjects, useSettle } from './carryDrag'
 import type { EditorStore } from '../core/editorStore'
 import { imageGeometry, mmToPts, moveImage, ptsToMm, resizeImage, rotateImage, setImageSize, type Bounds, type Corner } from '../core/images/geometry'
 import type { ImageOverlay } from '../core/model'
@@ -37,7 +37,7 @@ const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se']
 
 export function ImageView({ image, zoom, pageSize, selected, grouped = false, tool, store, onSelect }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
-  const objects = usePageObjects()
+  const objects = usePageObjects(), settle = useSettle()
   const active = selected && tool === 'select'
   const commit = (next: ImageChanges, keyboardAction?: ImageKeyboardAction) => {
     const before = imageGeometry(image)
@@ -91,7 +91,7 @@ export function ImageView({ image, zoom, pageSize, selected, grouped = false, to
           commit(rotateImage(imageGeometry(image), (image.rotation ?? 0) + turn, pageSize), 'rotate')
         }}><span><RotationIcon clockwise /></span></button>}
       {active && <ImageOptions image={image} geometry={geometry} anchor={anchor} pageSize={pageSize}
-        onChange={commit} onDelete={() => { objects.remove([image.id]); onSelect(null) }} />}
+        onChange={commit} onDelete={() => settle(objects.remove([image.id]))} />}
     </div>
   )
 }

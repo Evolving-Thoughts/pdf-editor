@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { EditorStore } from '../core/editorStore'
-import { usePageObjects } from './carryDrag'
+import { usePageObjects, useSettle } from './carryDrag'
 import { clearOfList } from '../core/barPosition'
 import type { Bounds } from '../core/images/geometry'
 import {
-  alignDeltas, distributeDeltas, duplicateGroup, groupStyle, restyleGroup, shiftGroup, unitDeltas,
+  alignDeltas, distributeDeltas, groupStyle, restyleGroup, shiftGroup, unitDeltas,
   type AlignEdge, type Delta, type GroupStyleChange, type SpreadAxis,
 } from '../core/groupEdit'
 import type { OverlayFont } from '../core/model'
-import { selectableItems, selectedIds, selectIds, selectionUnits, showsGroup, type Selection, type SelectionUnit } from '../core/selection'
+import { selectableItems, selectedIds, selectionUnits, showsGroup, type Selection, type SelectionUnit } from '../core/selection'
 import { usePhoneLayout } from './device'
 import { FloatingBar } from './FloatingBar'
 import { PageMoveButton } from './PageMoveButton'
@@ -96,14 +96,13 @@ function BarPopover({ label, tip, icon, open, onOpen, onShown, children }: {
  * The frame around a group on its page and the bar for all of them (T26.16). Tab goes from the frame into the bar and on.
  * While picking on touch („Auswählen“) the bar stands with any number chosen, and „Fertig“ ends it.
  */
-export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onSelection, picking, onDone }: {
+export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, picking, onDone }: {
   page: RefObject<HTMLDivElement | null>
   pageId: string
   pageSize: Bounds
   zoom: number
   selection: Selection
   store: EditorStore
-  onSelection: (selection: Selection) => void
   /** „Auswählen“ runs on this page. */
   picking: boolean
   onDone: () => void
@@ -113,7 +112,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
   const [popover, setPopover] = useState(false)
   const phone = usePhoneLayout()
   const layer = selectionLayer(store, selection)
-  const objects = usePageObjects()
+  const objects = usePageObjects(), settle = useSettle()
   const ids = selectedIds(selection)
   const key = ids.join(' ')
   const onThisPage = picking || selectableItems(store.state.overlays, store.state.redactions).some(item => item.id === ids[0] && item.pageId === pageId)
@@ -156,15 +155,8 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, onS
   if (!shown) return null
   const overlays = store.state.overlays.filter(overlay => ids.includes(overlay.id))
   const style = layer === 'overlay' ? groupStyle(overlays) : { kind: 'none' as const }
-  const removeAll = () => {
-    objects.remove(ids)
-    onSelection(selectIds([]))
-  }
-  const duplicate = () => {
-    const { command, ids: copies } = duplicateGroup(store.state.overlays, ids, pageSize)
-    store.dispatch(command)
-    onSelection(selectIds(copies))
-  }
+  const removeAll = () => settle(objects.remove(ids))
+  const duplicate = () => settle(objects.duplicate(ids))
   const restyle = (change: GroupStyleChange) => {
     const command = restyleGroup(store.state.overlays, ids, change)
     if (command) store.dispatch(command)

@@ -1,7 +1,7 @@
 import { chosenWord } from './usePageSelection'
 import { useRef } from 'react'
 import { nudgeOverlay, updateOverlay, type ShapeKeyboardAction } from '../core/commands'
-import { usePageObjects } from './carryDrag'
+import { usePageObjects, useSettle } from './carryDrag'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds, Corner } from '../core/images/geometry'
 import {
@@ -53,7 +53,7 @@ const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se']
 
 export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, tool, store, onSelect }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
-  const objects = usePageObjects()
+  const objects = usePageObjects(), settle = useSettle()
   const active = selected && (tool === 'select' || tool === shape.shape)
   // A signature keeps its proportions; it is named for what it is.
   const signature = shape.shape === 'signature'
@@ -253,7 +253,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
           <FloatingBar anchor={anchor} className="minibar signature-bar" label={t.objects.signature.title}>
             <PageMoveButton ids={[shape.id]} />
             <button type="button" aria-label={t.objects.signature.delete} data-tip={t.objects.signature.delete}
-              onClick={() => { objects.remove([shape.id]); onSelect(null) }}><Icon name="trash" size={18} /></button>
+              onClick={() => settle(objects.remove([shape.id]))}><Icon name="trash" size={18} /></button>
           </FloatingBar>
         )}
       </div>

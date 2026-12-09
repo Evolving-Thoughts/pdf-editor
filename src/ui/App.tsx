@@ -34,7 +34,7 @@ import { PendingRedactions } from '../core/pendingRedactions'
 import { PendingRedactionsContext } from './pendingRedactionsContext'
 import { measuredBoxes, PageCarryContext, pageElementOf, type PageCarry } from './carryDrag'
 import { carryBox } from '../core/pageCarry'
-import { PageObjects } from '../core/objectActions'
+import { PageObjects, type ActionResult } from '../core/objectActions'
 import { keyRouter, KEY_ORDER, useKeys } from './keyRouter'
 import { reachesChosen } from '../core/keyOwner'
 import { EDITABLE, focusTarget } from './focusPlace'
@@ -106,7 +106,7 @@ import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/per
 import { placeSignature, type Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useClientWidth } from './useClientWidth'
-import { isSelected, NO_SELECTION, NOT_PICKING, type Picking, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectionUnits, selectOne, showsGroup, soleId, type Selection } from '../core/selection'
+import { isSelected, NO_SELECTION, NOT_PICKING, type Picking, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectionAfter, selectionUnits, selectOne, showsGroup, soleId, type Selection } from '../core/selection'
 import { groupName, selectionLayer } from './usePageSelection'
 import { centeredGutter, pageMargin } from '../core/pageMargin'
 import { noteLine, notePlace } from '../core/notePlace'
@@ -405,32 +405,35 @@ export default function App() {
   }))
   /** What page objects can do (T32.2): every move, nudge, delete and carry goes through here, foil and pending areas alike. */
   const [objects] = useState(() => new PageObjects(store, pending))
+  /** What is chosen after an action (T32.3), taken over here and nowhere else. „Auswählen“ belongs to one page: it ends when the choice moves on. */
+  const settle = useCallback(({ after }: ActionResult) => {
+    if (after.kind === 'same') return
+    const onPage = after.kind === 'chosen' ? store.state.pages?.[after.pageIndex]?.id : undefined
+    setPicking(current => current.kind === 'on' && onPage !== undefined && current.pageId !== onPage ? NOT_PICKING : current)
+    setSelection(current => selectionAfter(current, after))
+  }, [store])
   /** Objects onto another page (T31.2): one step, then chosen on the target page with the focus, like a jump from the foil list. */
   const pageCarry = useMemo<PageCarry>(() => ({
     store,
     objects,
+    settle,
     carry(ids, pageIndex, options = {}) {
       const page = store.state.pages?.[pageIndex], layer = objects.layerOf(ids)
       if (!page || !layer) return false
       const result = objects.carry(ids, pageIndex, { at: options.at, measured: options.measured ?? measuredBoxes(store, ids, viewport.getZoom()) })
       if (result.after.kind !== 'chosen') return false
+      settle(result)
       const size = pageSize(page), moved = result.after.ids
-      const sole = moved.length === 1 && !store.state.overlays.some(overlay => overlay.id === moved[0] && isStroke(overlay)) ? moved[0] : null
-      if (sole) {
-        selectSingle(sole)
+      if (!showsGroup(selectIds(moved), store.state.overlays)) {
         // Not the old element, which is still on the page it left until the next render.
-        focusWhenShown(() => { const element = focusTarget(sole); return element && pageElementOf(element) === pageElement(pageIndex) ? element : null }, { preventScroll: true })
+        focusWhenShown(() => { const element = focusTarget(moved[0]); return element && pageElementOf(element) === pageElement(pageIndex) ? element : null }, { preventScroll: true })
       }
-      else {
-        setPicking(NOT_PICKING)
-        setSelection(selectIds(moved))
-        focusWhenShown(() => pageElement(pageIndex)?.querySelector<HTMLElement>('.group-frame:not([hidden])') ?? null, { preventScroll: true })
-      }
+      else focusWhenShown(() => pageElement(pageIndex)?.querySelector<HTMLElement>('.group-frame:not([hidden])') ?? null, { preventScroll: true })
       const box = options.reveal ? carryBox(store.state, moved, layer) : null
       if (box) viewport.showPoint(pageIndex, pageToText({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }, size.height))
       return true
     },
-  }), [store, objects, viewport, selectSingle, pageElement])
+  }), [store, objects, settle, viewport, pageElement])
   useSyncExternalStore(pending.subscribe, pending.getVersion)
   useEffect(() => pending.connect(), [pending])
   useEffect(() => { pending.showText(pdf ? loadText : null) }, [pending, pdf, loadText])
@@ -735,9 +738,7 @@ export default function App() {
         }
         if (event.key === 'Delete' || event.key === 'Backspace') {
           event.preventDefault()
-          objects.remove(chosenIds)
-          if (showsGroup(selection, store.state.overlays)) setSelection(NO_SELECTION)
-          else selectSingle(null)
+          settle(objects.remove(chosenIds))
           return
         }
         const step = arrowStep(event)
@@ -1394,7 +1395,7 @@ export default function App() {
           />
         </>}
       />
-      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);pending.recolor(chosenMarks.map(m=>m.id),fill)}} selected={chosenMarks.length>0} chosen={chosenMarks.map(m=>m.id)} onRemove={()=>{pending.remove(chosenMarks.map(m=>m.id));selectSingle(null)}} onClear={()=>{pending.clear();mode.settle('select',{select:null})}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redaction.phase.kind==='confirming'} onConfirming={open=>pending.confirm(open)} run={redaction.run} plan={redaction.plan} impact={redaction.impact} cut={redaction.cut.count} cutKind={redaction.cut.kind} onCoverLines={coverCutLines} notice={redaction.notice}/>}
+      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);pending.recolor(chosenMarks.map(m=>m.id),fill)}} selected={chosenMarks.length>0} chosen={chosenMarks.map(m=>m.id)} onRemove={()=>settle(objects.remove(chosenMarks.map(m=>m.id)))} onClear={()=>{pending.clear();mode.settle('select',{select:null})}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redaction.phase.kind==='confirming'} onConfirming={open=>pending.confirm(open)} run={redaction.run} plan={redaction.plan} impact={redaction.impact} cut={redaction.cut.count} cutKind={redaction.cut.kind} onCoverLines={coverCutLines} notice={redaction.notice}/>}
       {redactionBusy&&<p role="status" className="redaction-notice">{t.app.main.redactionApplying}</p>}
       {pdf && error && (
         <p role="alert" className="error">
