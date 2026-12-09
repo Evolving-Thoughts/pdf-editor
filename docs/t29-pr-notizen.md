@@ -1,4 +1,4 @@
-# PR-Notizen T29 und T30.1
+# PR-Notizen T29, T30.1 und T32
 
 Bausteine für die eine PR-Beschreibung (T29, T30.1, T30.2). T30.2 ergänzt seinen eigenen Abschnitt. Die Zeile 🤖 am Ende kommt erst in die PR-Beschreibung.
 
@@ -133,3 +133,37 @@ Empfehlung: zuerst das doppelte „Beenden“ (mit einem fehlschlagenden Test), 
   - Text ändern öffnen und beenden kehrt genau zur Seitenposition zurück.
   - Folien-Panel auf und zu stellt den Zoom wieder her (128 → 92 → 128 %). Die Seite stand danach 14 px versetzt; nicht geprüft, ob das schon vor T29 so war.
   - Auf dem Handy passt die Seite in die Breite, und der Sprung aus der Folienliste zum Textfeld klappt.
+
+## T32 Seitenobjekte (Spec `docs/t32-seitenobjekte.md`)
+
+Ein Besitzer für jeden Druck auf ein Seitenobjekt, ein Modul für alle Aktionen, eine Regel für Auswahl und Fokus danach, ein gemeinsamer Objekt-Rahmen und eine Text-ändern-Sitzung, die alles abbricht, wenn sie endet. `src/core/redaction/*` (ADR-005) ist unverändert; kein neuer Test-Stack.
+
+**`src/ui/App.tsx`: 1626 → @APP@ Zeilen.** `SourceTextPanel.tsx`: 974 → @PANEL@, ohne abgeschaltete Hook-Regeln.
+
+### Was wohin gewandert ist
+- T32.1 `core/keyOwner.ts` `pressOwner`: wem ein Pointer-Druck gehört (Fläche, Bedienelement, Objekt, Gruppenmitglied, Papier); `core/objectDrag.ts`: die Zieh-Mechanik als Zustand `ready · pressed · dragging · carrying`. `useObjectDrag` ersetzt fünf eigene Zieh-Abläufe; alle `stopPropagation` gegen Fremd-Drücke sind weg (Portale gelten als Fläche).
+- T32.2 `core/objectActions.ts` (`PageObjects`): Verschieben, Tippen, Skalieren, Löschen, Auf Seite verschieben, Duplizieren, eigene Geometrie-Änderungen, für Folie und Schwärzungsbereiche; `core/objectGeometry.ts`: Rahmen, Verschieben, Begrenzen je Art. „Darf die Seite wechseln“ steht nur dort.
+- T32.3 `core/selection.ts` `selectionAfter`: was nach einer Aktion gewählt ist; App übernimmt es nur in `settle`.
+- T32.4 `ui/ObjectGrips.tsx` (Ecken, Enden, Drehen), `PageObjects.reshape` (nur bei Änderung festschreiben), `ui/useTypedPreview.ts`; die Bild-Leiste ist die gemeinsame `FloatingBar`.
+- T32.5 `core/focusGoal.ts` (benannte Ziele, `focusGoalOf`), `ui/focusGoal.ts` (einziger DOM-Auflöser, scrollt nie).
+- T32.6 `core/sourceText/session.ts`: Seiten-Analyse, Fragment-Prüfung und Glyphensuche hinter der Worker-Seam (`SourceWorker`).
+
+### Verhaltensänderungen (V1–V6, entschieden)
+- **V1** Einzelobjekte ziehen erst ab 3 px; ein Klick mit 2 px Zittern verschiebt nichts und legt keinen Schritt an. Pfeiltasten bleiben 1 Punkt, mit Shift 10. Test: `objectDrag.test.ts`, Schritt in `page-carry-smoke`.
+- **V2** Schwärzungen tragen ihre Herkunft. Aus Textauswahl oder Suche (an Text gebunden) bleiben sie auf ihrer Seite, auch beim Ziehen über den Rand; von Hand gesetzte und alte ohne Herkunft wechseln die Seite; eine Gruppe mit gebundenem Mitglied wechselt nicht. Test: `objectActions.test.ts` (Herkunft, Darf-wechseln-Tabelle), Schritt in `page-carry-smoke`.
+- **V3** „Auf Seite verschieben“ für von Hand gesetzte Bereiche auch am Handy, dort neben dem Satz der Schwärzen-Leiste. Test: Handy-Schritt in `page-carry-smoke`.
+- **V4** Die Bild-Leiste ist die gemeinsame FloatingBar: am Handy als Blatt über der Tab-Leiste angedockt, auf dem Desktop dem Drehgriff ausweichend (`data-bar-clear`). Test: `images-smoke`.
+- **V5** Der Fokus nach einer Aktion folgt einer Regel (`focusGoalOf`), wartet, bis das Ziel gezeigt ist, und scrollt nie. Test: `focusGoal.test.ts`.
+- **V6** Beenden von Text ändern bricht Analyse, Fragment-Prüfung und Glyphensuche ab (die Glyphensuche wurde vorher nie abgebrochen). Test: `sourceTextSession.test.ts` mit gespieltem Worker.
+
+### Weitere Änderungen, die man sehen kann
+- Folie-Gruppen mit Textmarker oder Seitenbeschriftung wechseln die Seite nicht mehr (Spec-Regel „Gruppen: nur wenn alle Mitglieder dürfen“). Bisher wanderten die erlaubten Mitglieder, der Rest blieb.
+- V3 bei 320 px: Mit gewähltem Bereich bekommt der Satz der Schwärzen-Leiste eine dritte Zeile (+9 px). Ab 360 px bleibt die Höhe gleich. `phone-chrome-smoke` prüft dort die Reihenfolge der Reihen statt fester Höhen.
+- Nebenfund behoben: Das Seitenfeld von „Auf Seite verschieben“ ragte am Handy links aus dem Bild, und Griffe der Schwärzung lagen darüber.
+- „Auswählen“ am Handy endet, wenn die Wahl auf eine andere Seite wandert.
+
+### Entscheidung T32.3: Die Auswahl bleibt in App
+Ihre Übergänge sind schon rein im Kern (`selection.ts` mit `selectionAfter`), und App übernimmt Ergebnisse von Aktionen nur an einer Stelle (`settle`). Die übrigen zwölf Aufrufe von `selectSingle`/`setSelection` sind Klicks, Werkzeuge und Suche. Ein eigener Store im Kern brächte App kaum Zeilen weniger, aber einen weiteren Abonnement-Weg.
+
+### Prüfung T32
+@PRUEFUNG@

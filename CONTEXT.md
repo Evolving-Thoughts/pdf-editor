@@ -102,7 +102,10 @@ _Avoid_: Draft, offene Änderung
 Der automatische Test, ob ein Entwurf in den Absatz passt („Geprüft · passt“ oder „Passt nicht“).
 
 **Text-ändern-Sitzung** (EN: Edit text session):
-Alles, was vom Öffnen bis zum Beenden von Text ändern gilt: die Entwürfe mit ihrem eigenen Rückgängig, die Prüfungen der Reihe nach (eine zur Zeit) und die gezeigte Seite. Beenden fragt, bevor ein Entwurf verloren geht; erst eine bestandene Prüfung ändert das Dokument.
+Alles, was vom Öffnen bis zum Beenden von Text ändern gilt: die Entwürfe mit ihrem eigenen Rückgängig, die Prüfungen der Reihe nach (eine zur Zeit), die gezeigte Seite mit ihrer Analyse, die Prüfung eines Fragments und die Suche nach fehlenden Schriftzeichen. Beenden fragt, bevor ein Entwurf verloren geht, und bricht dann alles ab, was noch läuft; erst eine bestandene Prüfung ändert das Dokument.
+
+**Fragment** (EN: fragment):
+Text ohne nachgewiesenen Absatz. Er wird im Seitenfeld geändert und beim Verlassen in einer Kopie der Seite geprüft.
 
 **Sperre** (EN: lock):
 Ein Absatz ist gesperrt, wenn ein Seitenobjekt ihn überdeckt. Text ändern bietet ihn dann nicht an.

@@ -21,6 +21,16 @@ export class EditorStore {
   }
 
   getVersion = (): number => this.version
+  private derived = new Map<string, { version: number; value: unknown }>()
+
+  /** A value worked out from the state, kept until the next change: for views that read it on every render. */
+  derive<T>(key: string, compute: (state: EditorState) => T): T {
+    const hit = this.derived.get(key)
+    if (hit && hit.version === this.version) return hit.value as T
+    const value = compute(this.state)
+    this.derived.set(key, { version: this.version, value })
+    return value
+  }
 
   get canUndo(): boolean {
     return this.stack.canUndo

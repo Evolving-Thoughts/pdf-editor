@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, MutableRefObject, ReactNode } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { replaceOverlays } from '../core/commands'
@@ -12,14 +12,13 @@ import type { SourceAnalysis } from '../core/sourceText/client'
 import type { EditWay } from '../core/sourceText/mixedPdf'
 import { draftSpace, liveBlock, liveFont } from '../core/sourceText/editModel'
 import type { EditFont, EditModel, LiveFont } from '../core/sourceText/editModel'
-import { donorsFor, glyphStep, NO_SEARCH, searchPhase, unsearched } from '../core/sourceText/glyphSearch'
-import type { GlyphEvent, GlyphSearch } from '../core/sourceText/glyphSearch'
+import { donorsFor, NO_SEARCH, searchPhase, unsearched } from '../core/sourceText/glyphSearch'
 import { substituteSuggestion } from '../core/sourceText/substitute'
 import { caretStops, hitOffset, inlineLayout, modelLimits } from '../core/sourceText/inlineLayout'
 import type { BlockLimits, InlineView } from '../core/sourceText/inlineLayout'
 import { paragraphIdentity } from '../core/sourceText/paragraphFlow'
 import type { Way } from '../core/sourceText/paragraphFlow'
-import { keyOf, splitKey, type CheckWorker, type SessionScreen, type SourceTextSession } from '../core/sourceText/session'
+import { keyOf, splitKey, type ReadingProblem, type SessionScreen, type SourceTextSession, type SourceWorker } from '../core/sourceText/session'
 import { pushPlan, pushShift } from '../core/sourceText/pushDown'
 import { closeParagraph, cssTime, holdSide, NOT_ZOOMED, openParagraph, paragraphZoomFor, refitParagraph, releaseSide, SIDE_FREE, zoomFlight, type Spot, type ZoomMotion } from '../core/paragraphZoom'
 import type { ParagraphZoom, SideScroll } from '../core/paragraphZoom'
@@ -34,7 +33,7 @@ import { coverOverlays, hexColor } from '../core/sourceText/coverBox'
 import { union } from '../core/sourceText/space'
 import type { PageRect } from '../core/rects'
 import { fitMessage, overflowShort, overflowTitle } from './sourceFit'
-import { sourceRevisions, sourceTextBlocker, sourceTextRefusal } from '../core/sourceText/revision'
+import { sourceTextBlocker, sourceTextRefusal } from '../core/sourceText/revision'
 import { editAreas, editName, editsNamed, freeByMoving, limitsWithEdits, paragraphBoxes, paragraphLock, pushBlockers, runBox } from '../core/sourceText/paragraphLocks'
 import type { EditArea, ParagraphLock } from '../core/sourceText/paragraphLocks'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
@@ -124,14 +123,11 @@ function PdfPreview({ docs, stages, view, bytes, pageNumber, scale, prefetch, on
 }
 
 const NO_PAGES: NonNullable<EditorStore['state']['pages']> = []
-const EMPTY_ANALYSIS: SourceAnalysis = { digest: '', runs: [], blocks: [], fonts: [], rects: [] }
 
 const identOf = (m: EditModel) => paragraphIdentity(m.text, m.lines[0].left, m.lines[0].baseline)
 const fitOk = (v: InlineView | null | undefined) => v?.status.kind === 'ok'
-/** A number per page source buffer: the scope of the character search. */
-const bufferIds = new WeakMap<ArrayBuffer, number>()
-let nextBufferId = 0
-const bufferId = (bytes: ArrayBuffer) => { let id = bufferIds.get(bytes); if (id === undefined) bufferIds.set(bytes, (id = ++nextBufferId)); return id }
+/** Why the page could not be read for editing, in words. */
+const readingText = (problem: ReadingProblem) => problem.kind === 'noText' ? t.sourceText.noEditableText : errorText(problem.problem, t.sourceText.analysisFailed)
 const missingOf = (v: InlineView | null | undefined) => (v?.status.kind === 'missing' ? v.status.chars ?? [] : [])
 /** Donor fonts are converted once, so live blocks stay stable between renders. */
 const donorFonts = new WeakMap<EditFont, LiveFont>()
@@ -142,7 +138,6 @@ type WayStep =
   | { kind: 'closed' }
   | { kind: 'tighten'; key: string; text: string; percent: number }
   | { kind: 'push'; key: string; text: string; shift: number; moved: string[] }
-type FragmentCheck = { kind: 'editing' } | { kind: 'checking'; run: number } | { kind: 'failed'; reason: string }
 const wayEdit = (way: Way): EditWay => (way.kind === 'tighten' ? { tighten: way.percent } : way.kind === 'push' ? { push: way.shift } : {})
 
 /** Page-space box → its place on the stage, in pixels. */
@@ -238,7 +233,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const wording = useHelpWording()
   const [focusPending, setFocusPending] = useState(focusFirst)
   const focused = useCallback(() => setFocusPending(false), [])
-  const version = useSyncExternalStore(store.subscribe, store.getVersion)
+  useSyncExternalStore(store.subscribe, store.getVersion)
   const [docs] = useState(() => pdfDocuments()), [stages] = useState(() => stageCache())
   const [previewError, setPreviewError] = useState<{ pageId: string; text: string } | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -247,26 +242,21 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const sessionState = useSyncExternalStore(session.subscribe, () => session.state)
   const [initialId] = useState(() => (store.state.pages?.[initialPage] ?? store.state.pages?.[0])?.id ?? '')
   const pageId = sessionState.phase.kind === 'closed' ? initialId : sessionState.pageId
-  const [analysis, setAnalysis] = useState<(SourceAnalysis & { pageId: string; bytes: ArrayBuffer }) | null>(null)
-  const [analysisError, setAnalysisError] = useState('')
+  /** A selection the text layer could not take (onReject), said for the page it happened on. */
+  const [rejected, setRejected] = useState<{ pageId: string; text: string } | null>(null)
   // Fragment flow (text without a proved paragraph): side-panel textarea, checked when left.
   const [selection, setSelection] = useState<DirectSelection | null>(null)
   const [text, setText] = useState('')
-  const [fragment, setFragment] = useState<FragmentCheck>({ kind: 'editing' })
-  const fragmentRun = useRef(0), fragmentRequest = useRef<AbortController | null>(null)
   // Inline flow: proved paragraphs edited directly on the page, on several pages.
-  const { drafts: draft, checks, passed } = sessionState
+  const { drafts: draft, checks, passed, fragment, reading: analysis } = sessionState
   const closing = sessionState.phase.kind === 'closing'
   // Missing characters searched in other subsets of the same typeface (T21.8).
-  const [glyphs, setGlyphs] = useState<GlyphSearch>(NO_SEARCH)
-  const glyphsRef = useRef(glyphs)
-  const glyphDispatch = useCallback((event: GlyphEvent) => { glyphsRef.current = glyphStep(glyphsRef.current, event); setGlyphs(glyphsRef.current) }, [])
+  const glyphs = sessionState.glyphs
   const [way, setWay] = useState<WayStep>({ kind: 'closed' })
   const [notice, setNotice] = useState<HeadNotice>(NO_NOTICE)
   /** Last live fit of paragraphs on pages not shown, for the list. */
   const [fits, setFits] = useState<Readonly<Record<string, string>>>({})
   const textarea = useRef<HTMLTextAreaElement>(null)
-  const analysisRequest = useRef<AbortController | null>(null)
   const pages = store.state.pages ?? NO_PAGES
   const page = pages.find(value => value.id === pageId)
   const pageNumberOf = useCallback((id: string) => pages.findIndex(p => p.id === id) + 1, [pages])
@@ -276,16 +266,16 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     return p?.sourceId === 'original' ? original : store.state.pageSources?.find(value => value.id === p?.sourceId)?.bytes
   }, [store, original])
   const source = page ? sourceOf(page.id) : undefined
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const refusal = useMemo(() => sourceTextRefusal(store.state, pageId), [store, pageId, version])
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const areas = useMemo(() => editAreas(store.state, pageId), [store, pageId, version])
+  const refusal = store.derive(`sourceText.refusal:${pageId}`, state => sourceTextRefusal(state, pageId))
+  const areas = store.derive(`sourceText.areas:${pageId}`, state => editAreas(state, pageId))
   /** The paragraph or fragment whose lock is explained beside it (after a click on it). */
   const [lockShown, setLockShown] = useState<string | null>(null)
   // After a change of this page the previous analysis stays in use until the new one arrives,
   // so an open paragraph keeps its editor (and the keys typed into it).
-  const current = analysis?.pageId === pageId ? analysis : null
-  const stale = !!current && current.bytes !== source
+  const current = analysis?.pageId === pageId ? analysis.analysis : null
+  const currentBytes = analysis?.pageId === pageId ? analysis.bytes : null
+  const readingError = (rejected?.pageId === pageId ? rejected.text : '') || (analysis?.pageId === pageId && analysis.problem ? readingText(analysis.problem) : '')
+  const stale = !!currentBytes && currentBytes !== source
   const pendingOpen = useRef<{ pageId: string; ident: string; from?: { x: number; y: number }; to?: { x: number; y: number } } | null>(null)
   const run = current?.runs.find(value => value.id === selection?.runId)
   const fonts = useMemo(() => (current?.fonts ?? []).map(liveFont), [current])
@@ -295,9 +285,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const allKeys = useMemo(() => Object.keys(draft.drafts), [draft.drafts])
   const draftModels = useMemo(() => allKeys.map(splitKey).filter(k => k.pageId === pageId && byIdent.has(k.ident)).map(k => byIdent.get(k.ident)!), [allKeys, byIdent, pageId])
   // Search answers belong to the analysis they were asked for; another page source starts empty.
-  const searchScope = current ? bufferId(current.bytes) : null, digest = current?.digest ?? ''
-  useLayoutEffect(() => { glyphDispatch({ type: 'scope', scope: searchScope }) }, [searchScope, glyphDispatch])
-  const search = glyphs.scope === searchScope ? glyphs : NO_SEARCH
+  const search = currentBytes && glyphs.scope === currentBytes ? glyphs : NO_SEARCH
   const lives = useMemo(() => new Map([...models.values()].map(m => [m.id, liveBlock(m, fonts, donorsFor(search, m.id).map(liveDonor))])), [models, fonts, search])
   const live = useCallback((m: EditModel) => lives.get(m.id) ?? liveBlock(m, fonts), [lives, fonts])
   const textOf = useCallback((m: EditModel) => draft.drafts[keyOf(pageId, identOf(m))] ?? m.text, [draft.drafts, pageId])
@@ -316,8 +304,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     return out
   }, [placesOf, areas])
   const locale = getLocale()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const lockTags = useMemo(() => new Map([...locks].map(([id, lock]) => [id, say(lock.tag)])), [locks, locale])
+  const lockTags = useMemo(() => new Map([...locks].map(([id, lock]) => [id, say(lock.tag, locale)])), [locks, locale])
   const limitsOf = useCallback((m: EditModel) => limitsWithEdits(modelLimits(m, current?.rects ?? []), reach(m), areas), [current, areas])
   const views = useMemo(() => {
     const out = new Map<string, InlineView | null>()
@@ -334,16 +321,11 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   }
   // A missing character is looked for only when it is actually missing, never on opening.
   useEffect(() => {
-    const bytes = sourceOf(pageId)
-    if (!model || searchScope === null || !bytes || bufferId(bytes) !== searchScope || !missingKey) return
-    const open = unsearched(glyphsRef.current.scope === searchScope ? glyphsRef.current : NO_SEARCH, model.id, Array.from(missingKey))
-    if (!open.length) return
-    glyphDispatch({ type: 'search', scope: searchScope, block: model.id, chars: open })
-    const run = glyphsRef.current.run
-    void glyphSources(bytes, { digest, runId: model.runId, expectedText: model.expectedText, scope: 'paragraph' }, open, new AbortController().signal)
-      .then(found => glyphDispatch({ type: 'answer', scope: searchScope, run, block: model.id, fonts: found }))
-      .catch(() => glyphDispatch({ type: 'failed', scope: searchScope, run, block: model.id, chars: open }))
-  }, [model, searchScope, digest, missingKey, glyphDispatch, sourceOf, pageId])
+    const { reading, glyphs: now } = session.state
+    if (!model || !reading || reading.pageId !== pageId || reading.bytes !== sourceOf(pageId) || !missingKey) return
+    const open = unsearched(now.scope === reading.bytes ? now : NO_SEARCH, model.id, Array.from(missingKey))
+    session.searchGlyphs(model.id, open, { digest: reading.analysis.digest, runId: model.runId, expectedText: model.expectedText, scope: 'paragraph' })
+  }, [model, missingKey, session, sourceOf, pageId])
   // Ways out are worked out a moment after typing, not on every key.
   const settledText = useDeferredValue(activeText)
   const ways = useMemo(() => {
@@ -392,33 +374,37 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const fragmentDirty = !!selection && text !== selection.text
   useEffect(() => { session.setFragmentOpen(fragmentDirty) }, [session, fragmentDirty])
 
-  // The page analysis: the shown page's current bytes. Drafts stay when the
-  // document changes; drafts of this page are found again by their identity.
+  // The page analysis: the shown page's current bytes, read by the session. Drafts stay when the document changes;
+  // drafts of this page are found again by their identity.
   useEffect(() => {
-    analysisRequest.current?.abort(); const controller = new AbortController(); analysisRequest.current = controller
-    queueMicrotask(() => { if (!controller.signal.aborted) { setSelection(null); setText(''); setFragment({ kind: 'editing' }); setAnalysisError('') } })
-    if (!source || !page || refusal) return () => controller.abort()
-    const bytes = source
-    void cachedInspection(bytes, page.sourceIndex, controller.signal).then(result => {
-      if (controller.signal.aborted) return
-      setAnalysis({ ...result, pageId, bytes })
-      if (!result.runs.some(value => value.selection)) setAnalysisError(t.sourceText.noEditableText)
-      const lost = session.dropLost(pageId, new Set(result.blocks.map(identOf)))
-      if (lost) {
-        setNotice(said(t.sourceText.dropped(lost)))
-      }
-      // The neighbours are the likely next pages: analyze them in the background.
-      const all = store.state.pages ?? [], at = all.findIndex(value => value.id === page.id)
-      for (const next of [all[at + 1], all[at - 1]]) { const b = next && !sourceTextBlocker(store.state, next.id) ? sourceOf(next.id) : undefined; if (b) prefetchInspection(b, next.sourceIndex) }
-    }).catch(problem => { if (!controller.signal.aborted) { setAnalysis({ ...EMPTY_ANALYSIS, pageId, bytes }); setAnalysisError(errorText(problem, t.sourceText.analysisFailed)) } })
-    return () => { controller.abort() }
-  }, [pageId, page, source, refusal, store, sourceOf, session])
-  useEffect(() => () => { analysisRequest.current?.abort(); fragmentRequest.current?.abort() }, [])
+    let left = false
+    queueMicrotask(() => { if (!left) { setSelection(null); setText(''); setRejected(null) } })
+    session.read(pageId, page && !refusal ? source : undefined, page?.sourceIndex ?? 0)
+    return () => { left = true }
+  }, [pageId, page, source, refusal, session])
+  // The neighbours are the likely next pages: read them in the background.
+  useEffect(() => {
+    if (!current) return
+    const all = store.state.pages ?? [], at = all.findIndex(value => value.id === pageId)
+    for (const next of [all[at + 1], all[at - 1]]) { const b = next && !sourceTextBlocker(store.state, next.id) ? sourceOf(next.id) : undefined; if (b) prefetchInspection(b, next.sourceIndex) }
+  }, [current, pageId, store, sourceOf])
   // Focus after React enables the textarea, including after a mouse selection.
   useEffect(() => { if (selection) { textarea.current?.focus({ preventScroll: true }); if (window.matchMedia('(max-width:760px)').matches) textarea.current?.scrollIntoView({ block: 'center' }) } }, [selection])
 
   /** The check worker of the session: the change in a copy of the page, rendered once before it may be taken over. */
-  const worker = useMemo((): CheckWorker => ({
+  const worker = useMemo((): SourceWorker => ({
+    inspect: (bytes, sourceIndex, signal) => cachedInspection(bytes, sourceIndex, signal),
+    glyphs: (bytes, selection, chars, signal) => glyphSources(bytes, selection, chars, signal),
+    async fragment({ pageId: p, bytes, sourceIndex, digest, run: chosen, selection: within, text: value }, signal) {
+      const result = await previewSource(bytes, { digest, runId: chosen.id, expectedText: chosen.text }, selectedReplacement(chosen, within, value), signal)
+      // The result page must render before it can be taken over.
+      const pdf = await docs.get(result); await pdf.renderPage(sourceIndex + 1, document.createElement('canvas'), .25)
+      docs.drop(result); stages.drop(result)
+      if (!editAreas(store.state, p).length) return { bytes: result }
+      const after = await cachedInspection(result, sourceIndex, signal), was = runBox(chosen)
+      const same = after.runs.find(r => Math.abs(r.x - chosen.x) < .01 && Math.abs(r.baseline - chosen.baseline) < .01)
+      return { bytes: result, touched: [was, same ? runBox(same) : { ...was, right: Infinity }] }
+    },
     async check({ pageId: p, ident, text: value, way: chosen, bytes, sourceIndex }, signal) {
       const found = await cachedInspection(bytes, sourceIndex, signal)
       const m = found.blocks.find(b => identOf(b) === ident)
@@ -446,6 +432,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     return session.subscribe(() => {
       const now = session.state
       if (now.passed && now.passed !== last.passed) setNotice(said(t.sourceText.passed))
+      if (now.news.fragmentPassed !== last.news.fragmentPassed) setNotice(said(t.sourceText.passed))
+      if (now.news.dropped && now.news.dropped !== last.news.dropped) setNotice(said(t.sourceText.dropped(now.news.dropped.count)))
       if (now.restored !== last.restored) setWay({ kind: 'closed' })
       last = now
     })
@@ -460,7 +448,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     const message = fitMessage(v?.status ?? undefined)
     if (m) setFits(prev => ({ ...prev, [key]: message.text }))
     // Still looking for a missing character: the worker searches the same way and decides.
-    const own = sourceOf(p), scoped = own && glyphsRef.current.scope === bufferId(own) ? glyphsRef.current : NO_SEARCH
+    const own = sourceOf(p), scoped = own && session.state.glyphs.scope === own ? session.state.glyphs : NO_SEARCH
     const looking = !!m && missingOf(v).length > 0 && searchPhase(scoped, m.id, missingOf(v)) !== 'absent'
     session.leave(key, value, m && !fitOk(v) && !looking ? (v && (v.status.kind === 'overflow' || v.status.kind === 'limit') ? overflowShort(v.status) : message.detail ?? message.text) : undefined)
   }
@@ -484,28 +472,10 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     stepHistory(key === 'y' || event.shiftKey)
   })
 
-  /** The fragment textarea, checked and taken over when it is left. */
+  /** The fragment textarea, checked and taken over when it is left (by the session). */
   async function checkFragment() {
-    if (!selection || !run || !current || stale || !page || !source || text === selection.text || !text.trim() || fragment.kind === 'checking') return
-    fragmentRequest.current?.abort(); const controller = new AbortController(); fragmentRequest.current = controller
-    const token = ++fragmentRun.current, value = text, bytes = source, p = pageId
-    setFragment({ kind: 'checking', run: token })
-    try {
-      const result = await previewSource(bytes, { digest: current.digest, runId: run.id, expectedText: run.text }, selectedReplacement(run, selection, value), controller.signal)
-      const pdf = await docs.get(result); await pdf.renderPage(page.sourceIndex + 1, document.createElement('canvas'), .25)
-      docs.drop(result); stages.drop(result)
-      let touched: PageRect[] | undefined
-      if (editAreas(store.state, p).length) {
-        const after = await cachedInspection(result, page.sourceIndex, controller.signal), was = runBox(run)
-        const same = after.runs.find(r => Math.abs(r.x - run.x) < .01 && Math.abs(r.baseline - run.baseline) < .01)
-        touched = [was, same ? runBox(same) : { ...was, right: Infinity }]
-      }
-      if (controller.signal.aborted || fragmentRun.current !== token || sourceOf(p) !== bytes) return
-      store.dispatch(sourceRevisions(store.state, [{ pageId: p, bytes: result, touched }]))
-      setNotice(said(t.sourceText.passed))
-    } catch (problem) {
-      if (!controller.signal.aborted && fragmentRun.current === token) setFragment({ kind: 'failed', reason: errorText(problem, t.sourceText.correctionFailed) })
-    }
+    if (!selection || !run || !current || stale || !page || !source || text === selection.text || !text.trim()) return
+    await session.checkFragment({ pageId, bytes: source, sourceIndex: page.sourceIndex, digest: current.digest, run, selection, text })
   }
   /** A locked paragraph or fragment: say why beside it, instead of opening it. */
   function showLock(id: string) {
@@ -519,7 +489,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     setLockShown(null)
     leaveActive()
     if (fragmentDirty) void checkFragment()
-    setSelection(value); setText(value.text); setFragment({ kind: 'editing' }); setAnalysisError(''); session.clearPassed(); setNotice(before => noticeOnOpen(before, value.runId))
+    setSelection(value); setText(value.text); session.editFragment(); setRejected(null); session.clearPassed(); setNotice(before => noticeOnOpen(before, value.runId))
   }
   /** `unlocked`: the lock was just lifted (its edit moved aside), before this render knows. */
   function openBlock(id: string, from?: { x: number; y: number }, to?: { x: number; y: number }, unlocked = false) {
@@ -540,7 +510,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       range = b < a ? { start: b, end: a, backward: true } : { start: a, end: b }
     }
     // The head's last message belonged to the paragraph before (T25.2).
-    setSelection(null); setText(''); setAnalysisError(''); session.clearPassed(); setNotice(before => noticeOnOpen(before, id)); setWay({ kind: 'closed' })
+    setSelection(null); setText(''); setRejected(null); session.clearPassed(); setNotice(before => noticeOnOpen(before, id)); setWay({ kind: 'closed' })
     session.setActive({ id: key, range })
   }
   /** A draft from the list or the foil: on another page, switch there with the caret at its end. */
@@ -657,7 +627,12 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   useLayoutEffect(() => { latest.current = { beforeFinish, showPage, openDraft, escape, close, worker, confirm } })
   useLayoutEffect(() => {
     const screen: SessionScreen = {
-      worker: { check: (request, signal) => latest.current.worker.check(request, signal) },
+      worker: {
+        check: (request, signal) => latest.current.worker.check(request, signal),
+        inspect: (bytes, sourceIndex, signal) => latest.current.worker.inspect(bytes, sourceIndex, signal),
+        fragment: (request, signal) => latest.current.worker.fragment(request, signal),
+        glyphs: (bytes, selection, chars, signal) => latest.current.worker.glyphs(bytes, selection, chars, signal),
+      },
       beforeFinish: () => latest.current.beforeFinish(),
       close: () => latest.current.close(),
       confirm: question => latest.current.confirm({ title: say(question.title), message: say(question.message), confirmLabel: say(question.confirmLabel), danger: true }),
@@ -717,7 +692,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     holdPlace.current = { box, zoom, left, from, top: was && place ? was.top + place.top - view.getBoundingClientRect().top : 8 }
   }
   const openKey = active && model ? active.key : null
-  useEffect(() => {
+  // Only opening and closing a paragraph moves the zoom, not typing in it.
+  const zoomForParagraph = useEffectEvent(() => {
     const box = model ? unionBox(model.slots)! : null, view = scroller.current
     let next: { state: ParagraphZoom; zoom: number }
     // Wider than a phone the zoom stays as it is on opening; a zoom held from the phone (turned meanwhile) is given back on closing.
@@ -732,9 +708,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     if (next.zoom === zoomNow.current || !held || !view) { if (back !== null && view) view.scrollLeft = back; return }
     holdParagraph(view, held, next.zoom, back)
     zoomTo.current?.(next.zoom)
-    // Only opening and closing a paragraph moves the zoom, not typing in it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openKey])
+  })
+  useEffect(() => { zoomForParagraph() }, [openKey])
   useEffect(() => () => { const back = closeParagraph(zoomed.current, zoomNow.current); if (back.zoom !== zoomNow.current) zoomTo.current?.(back.zoom) }, [])
   useLayoutEffect(() => {
     if (!refit) return
@@ -925,7 +900,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       {!active && selection && <div className="source-fragment-edit">
         <label htmlFor="source-replacement">{t.sourceText.replacement} <small>{run ? t.sourceText.fragmentInfo(run.fontName, run.fontSize) : ''}</small></label>
         <textarea ref={textarea} id="source-replacement" maxLength={4096} value={text} disabled={!run || fragment.kind === 'checking'}
-          onChange={event => { fragmentRequest.current?.abort(); fragmentRun.current++; setFragment({ kind: 'editing' }); setText(event.target.value) }}
+          onChange={event => { session.editFragment(); setText(event.target.value) }}
           onBlur={() => void checkFragment()}
           onKeyDown={event => {
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void checkFragment() }
@@ -936,16 +911,16 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       </div>}
     </header>
     <div ref={scrollerRef} className="source-scroller">
-      {(fragment.kind === 'failed' || analysisError || (previewError?.pageId === pageId)) && <div className="source-alerts">
-        {fragment.kind === 'failed' && <p role="alert" className="source-alert">{fragment.reason}</p>}
-        {analysisError && <p role="alert" className="source-alert">{analysisError}</p>}
+      {(fragment.kind === 'failed' || readingError || (previewError?.pageId === pageId)) && <div className="source-alerts">
+        {fragment.kind === 'failed' && <p role="alert" className="source-alert">{errorText(fragment.problem, t.sourceText.correctionFailed)}</p>}
+        {readingError && <p role="alert" className="source-alert">{readingError}</p>}
         {previewError?.pageId === pageId && <p role="alert" className="source-alert">{previewError.text}</p>}
       </div>}
       {refusal && page && <RefuseCard text={say(refusal.text)} why={say(refusal.why)} onTextbox={textboxInstead} />}
       {source && page && <PdfPreview docs={docs} stages={stages} view={pageId} prefetch={neighbours} bytes={source} pageNumber={page.sourceIndex + 1} scale={zoom} onError={onPreviewError} onShown={onShown} label={t.sourceText.pageLabel}>
         {stage => { const margin = stateColumn(stage.width, gutter.right, gutter.left, CHIP_COLUMN_MAX); return current && !refusal && <>
           {areas.length > 0 && <div className="source-edit-ghosts" aria-hidden="true">{areas.map(area => <span key={area.id} className="source-edit-ghost" data-kind={area.kind} style={stageBox(stage, area.box)} />)}</div>}
-          <SourceTextSelection runs={current.runs} size={stage.size} fragments={stage.fragments} selection={selection} onSelect={select} onReject={setAnalysisError} blocks={blockIds} fresh={!stale} editing={model?.id} drafted={new Set(passive.map(m => m.id))} locked={lockTags} tagless={flagged ? new Set([flagged.id]) : undefined} lockTagsInMargin={margin.kind === 'column'} column={margin.kind === 'column' ? margin : undefined} onBlock={openBlock} focusFirst={focusPending} onFocused={focused} />
+          <SourceTextSelection runs={current.runs} size={stage.size} fragments={stage.fragments} selection={selection} onSelect={select} onReject={text => setRejected({ pageId, text })} blocks={blockIds} fresh={!stale} editing={model?.id} drafted={new Set(passive.map(m => m.id))} locked={lockTags} tagless={flagged ? new Set([flagged.id]) : undefined} lockTagsInMargin={margin.kind === 'column'} column={margin.kind === 'column' ? margin : undefined} onBlock={openBlock} focusFirst={focusPending} onFocused={focused} />
           {shownLock && <RefuseCard text={say(shownLock.lock.text)} why={say(shownLock.lock.why)} style={placeBeside(stage, shownLock.box, 400)} onTextbox={textboxInstead} onClose={closeLock}
             move={shownLock.move ? { label: shownLock.move, onClick: () => moveAside(shownLock.id) } : undefined}
             show={shownLock.show && shownLock.first ? { label: shownLock.show, onClick: () => showEdit(shownLock.first!) } : undefined} />}

@@ -4,8 +4,11 @@ import type { DocumentPage } from '../../src/core/pages'
 import { sayText } from '../../src/i18n'
 import { paragraphIdentity } from '../../src/core/sourceText/paragraphFlow'
 import {
-  keyOf, SourceTextSession, type CheckAnswer, type CheckRequest, type FinishQuestion, type SessionScreen,
+  EMPTY_ANALYSIS, keyOf, SourceTextSession, type CheckAnswer, type CheckRequest, type FinishQuestion, type FragmentRequest, type SessionScreen,
 } from '../../src/core/sourceText/session'
+import type { SourceAnalysis } from '../../src/core/sourceText/client'
+import type { SourceRun, SourceSelection } from '../../src/core/sourceText/sourceTypes'
+import type { EditFont, EditModel } from '../../src/core/sourceText/editModel'
 
 const page = (id: string, sourceIndex: number): DocumentPage =>
   ({ id, name: String(sourceIndex + 1), sourceId: 'original', sourceIndex, box: { x: 0, y: 0, width: 595, height: 842 }, unit: 1, rotation: 0 })
@@ -14,12 +17,22 @@ const OTHER = paragraphIdentity('Zweiter Absatz', 72, 600)
 const KEY = keyOf('p1', IDENT)
 const settled = () => new Promise(resolve => setTimeout(resolve))
 
-/** A played check worker: each check waits until the test answers it. */
+type Played<Q, A> = { request: Q; signal: AbortSignal; answer: (answer: A) => void; fail: (problem: Error) => void }
+const played = <Q, A>(calls: Played<Q, A>[]) => (request: Q, signal: AbortSignal) => new Promise<A>((answer, fail) => { calls.push({ request, signal, answer, fail }) })
+
+/** A played worker: each request waits until the test answers it. */
 function playedWorker() {
-  const calls: { request: CheckRequest; signal: AbortSignal; answer: (answer: CheckAnswer) => void; fail: (problem: Error) => void }[] = []
+  const calls: Played<CheckRequest, CheckAnswer>[] = []
+  const reads: Played<{ bytes: ArrayBuffer; sourceIndex: number }, SourceAnalysis>[] = []
+  const fragments: Played<FragmentRequest, { bytes: ArrayBuffer }>[] = []
+  const searches: Played<{ chars: readonly string[] }, ReadonlyMap<string, EditFont | null>>[] = []
+  const read = played(reads), fragment = played(fragments), search = played(searches)
   return {
-    calls,
-    check: (request: CheckRequest, signal: AbortSignal) => new Promise<CheckAnswer>((answer, fail) => { calls.push({ request, signal, answer, fail }) }),
+    calls, reads, fragments, searches,
+    check: played(calls),
+    inspect: (bytes: ArrayBuffer, sourceIndex: number, signal: AbortSignal) => read({ bytes, sourceIndex }, signal),
+    fragment,
+    glyphs: (_bytes: ArrayBuffer, _selection: SourceSelection, chars: readonly string[], signal: AbortSignal) => search({ chars }, signal),
   }
 }
 
@@ -274,5 +287,124 @@ describe('the foil and the frame', () => {
     expect(session.state.drafts.drafts).toEqual({})
     session.stepHistory(false)
     expect(session.state.drafts.drafts[KEY]).toBe('Eins')
+  })
+})
+
+describe('reading, the fragment check and the glyph search belong to the session (T32.6)', () => {
+  const block = (text: string, baseline: number) => ({ id: text, text, lines: [{ left: 72, baseline }] }) as unknown as EditModel
+  const reading = (...blocks: EditModel[]): SourceAnalysis => ({ ...EMPTY_ANALYSIS, digest: 'd', blocks, runs: [{ selection: true } as unknown as SourceRun] })
+  const fragmentRequest = (bytes: ArrayBuffer, text = 'Neu'): FragmentRequest =>
+    ({ pageId: 'p1', bytes, sourceIndex: 0, digest: 'd', run: {} as SourceRun, selection: {} as FragmentRequest['selection'], text })
+
+  test('an answer for a page left meanwhile is dropped; the page asked for last is read', async () => {
+    const { session, worker } = setup()
+    const one = session.bytesOf('p1')!, two = new ArrayBuffer(16)
+    session.read('p1', one, 0)
+    session.read('p2', two, 1)
+    expect(worker.reads[0].signal.aborted).toBe(true)
+    worker.reads[0].answer(reading(block('Alter Text', 700)))
+    await settled()
+    expect(session.state.reading).toBeNull()
+    worker.reads[1].answer(reading(block('Zweiter Absatz', 600)))
+    await settled()
+    expect(session.state.reading).toMatchObject({ pageId: 'p2', bytes: two, problem: null })
+    expect(session.state.glyphs.scope).toBe(two)
+  })
+
+  test('a page without editable text, and a failed read, say why', async () => {
+    const { session, worker } = setup()
+    const bytes = session.bytesOf('p1')!
+    session.read('p1', bytes, 0)
+    worker.reads[0].answer({ ...EMPTY_ANALYSIS })
+    await settled()
+    expect(session.state.reading?.problem).toEqual({ kind: 'noText' })
+    session.read('p1', bytes, 0)
+    const problem = new Error('kaputt')
+    worker.reads[1].fail(problem)
+    await settled()
+    expect(session.state.reading).toMatchObject({ analysis: EMPTY_ANALYSIS, problem: { kind: 'failed', problem } })
+  })
+
+  test('drafts whose paragraph is gone after the read are dropped, and the panel is told how many', async () => {
+    const { session, worker } = setup()
+    session.edit(KEY, 'Neu', 'Alter Text', { start: 0, end: 0 })
+    session.read('p1', session.bytesOf('p1'), 0)
+    worker.reads[0].answer(reading(block('Zweiter Absatz', 600)))
+    await settled()
+    expect(session.state.drafts.drafts).toEqual({})
+    expect(session.state.news.dropped?.count).toBe(1)
+  })
+
+  test('a fragment check of an older text is dropped; one that passes is one command', async () => {
+    const { session, worker, store } = setup()
+    const bytes = session.bytesOf('p1')!
+    void session.checkFragment(fragmentRequest(bytes, 'Alt'))
+    expect(session.state.fragment.kind).toBe('checking')
+    session.editFragment()
+    expect(worker.fragments[0].signal.aborted).toBe(true)
+    expect(session.state.fragment).toEqual({ kind: 'editing' })
+    worker.fragments[0].answer({ bytes: new ArrayBuffer(2) })
+    await settled()
+    expect(store.canUndo).toBe(false)
+    const checked = session.checkFragment(fragmentRequest(bytes, 'Neu'))
+    worker.fragments[1].answer({ bytes: new ArrayBuffer(3) })
+    await checked
+    expect(store.canUndo).toBe(true)
+    expect(session.state.news.fragmentPassed).toBe(1)
+  })
+
+  test('a refused fragment check stays with its problem until the text changes', async () => {
+    const { session, worker } = setup()
+    const checked = session.checkFragment(fragmentRequest(session.bytesOf('p1')!))
+    const problem = new Error('passt nicht')
+    worker.fragments[0].fail(problem)
+    await checked
+    expect(session.state.fragment).toEqual({ kind: 'failed', problem })
+    session.editFragment()
+    expect(session.state.fragment).toEqual({ kind: 'editing' })
+  })
+
+  test('glyphs are looked for only on the page read; an answer is kept, a search for another read is dropped', async () => {
+    const { session, worker } = setup()
+    const bytes = session.bytesOf('p1')!
+    session.searchGlyphs('b', ['ß'], { digest: 'd', runId: 'r', expectedText: 'x' })
+    expect(worker.searches).toHaveLength(0)
+    session.read('p1', bytes, 0)
+    worker.reads[0].answer(reading(block('Alter Text', 700)))
+    await settled()
+    session.searchGlyphs('b', ['ß'], { digest: 'd', runId: 'r', expectedText: 'x' })
+    expect(Object.values(session.state.glyphs.items)).toEqual([{ kind: 'searching', run: 1 }])
+    worker.searches[0].answer(new Map([['ß', null]]))
+    await settled()
+    expect(Object.values(session.state.glyphs.items)).toEqual([{ kind: 'absent' }])
+  })
+
+  test('V6: finishing during a read, a fragment check and a glyph search aborts all three', async () => {
+    const { session, worker, log } = setup()
+    const bytes = session.bytesOf('p1')!
+    session.read('p1', bytes, 0)
+    worker.reads[0].answer(reading(block('Alter Text', 700)))
+    await settled()
+    session.searchGlyphs('b', ['ß'], { digest: 'd', runId: 'r', expectedText: 'x' })
+    void session.checkFragment(fragmentRequest(bytes))
+    session.read('p1', bytes, 0)
+    const finished = session.finish()
+    await settled()
+    expect(await finished).toBe(true)
+    expect(log.closed).toBe(1)
+    expect([worker.reads[1].signal.aborted, worker.fragments[0].signal.aborted, worker.searches[0].signal.aborted]).toEqual([true, true, true])
+    worker.reads[1].answer(reading())
+    worker.fragments[0].answer({ bytes: new ArrayBuffer(2) })
+    worker.searches[0].answer(new Map([['ß', null]]))
+    await settled()
+    expect(session.state).toMatchObject({ phase: { kind: 'closed' }, reading: null, fragment: { kind: 'editing' } })
+  })
+
+  test('V6: a panel that goes away (detach) aborts them too', async () => {
+    const { session, worker, screen } = setup()
+    session.read('p1', session.bytesOf('p1'), 0)
+    void session.checkFragment(fragmentRequest(session.bytesOf('p1')!))
+    session.detach(screen)
+    expect([worker.reads[0].signal.aborted, worker.fragments[0].signal.aborted]).toEqual([true, true])
   })
 })

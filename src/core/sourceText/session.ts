@@ -4,11 +4,16 @@ import {
   compactHistory, emptyHistory, historyStep, mapDraftKeys, mapDraftState, recordEdit, recordStep, redoDraft, undoDraft, withDraft,
   type DraftHistory, type DraftRange, type DraftState,
 } from './draftHistory'
-import { checkOf, identityParts, isCurrent, nextQueued, NO_CHECKS, paragraphStep, type CheckEvent, type Checks, type Way } from './paragraphFlow'
+import { checkOf, identityParts, isCurrent, nextQueued, NO_CHECKS, paragraphIdentity, paragraphStep, type CheckEvent, type Checks, type Way } from './paragraphFlow'
 import { sourceRevisions, sourceTextBlocker } from './revision'
 import type { PageRect } from '../rects'
 import { msg, type Msg, type Text } from '../../i18n'
 import { refusalReason } from './refusal'
+import type { SourceAnalysis } from './client'
+import type { SourceRun, SourceSelection } from './sourceTypes'
+import type { DirectSelection } from './directSelection'
+import type { EditFont } from './editModel'
+import { glyphStep, NO_SEARCH, type GlyphEvent, type GlyphSearch } from './glyphSearch'
 
 /** Drafts of all pages share one history: key = page id + paragraph identity (original text and first-line origin),
  *  which survives changes of other paragraphs on the same page. */
@@ -34,12 +39,32 @@ export type CheckAnswer =
   | { kind: 'refused'; reason: Text }
 export interface CheckWorker { check(request: CheckRequest, signal: AbortSignal): Promise<CheckAnswer> }
 
+/** A changed text fragment (text without a proved paragraph), checked in a copy of the page. */
+export interface FragmentRequest { pageId: string; bytes: ArrayBuffer; sourceIndex: number; digest: string; run: SourceRun; selection: DirectSelection; text: string }
+/** Everything „Text ändern“ asks the worker (T32.6): reading a page, checking a paragraph or a fragment, looking for glyphs. */
+export interface SourceWorker extends CheckWorker {
+  inspect(bytes: ArrayBuffer, sourceIndex: number, signal: AbortSignal): Promise<SourceAnalysis>
+  fragment(request: FragmentRequest, signal: AbortSignal): Promise<{ bytes: ArrayBuffer; touched?: PageRect[] }>
+  glyphs(bytes: ArrayBuffer, selection: SourceSelection, chars: readonly string[], signal: AbortSignal): Promise<ReadonlyMap<string, EditFont | null>>
+}
+
+/** The page as read for editing; the last one stays while the next is read, so an open paragraph keeps its editor. */
+export interface PageReading { pageId: string; bytes: ArrayBuffer; analysis: SourceAnalysis; problem: ReadingProblem | null }
+export type ReadingProblem = { kind: 'noText' } | { kind: 'failed'; problem: unknown }
+export const EMPTY_ANALYSIS: SourceAnalysis = { digest: '', runs: [], blocks: [], fonts: [], rects: [] }
+
+/** The check of a changed fragment: being edited, checked (one run at a time) or refused with its problem. */
+export type FragmentCheck = { kind: 'editing' } | { kind: 'checking'; run: number } | { kind: 'failed'; problem: unknown }
+
+/** What the panel says in its head once: drafts dropped after a page changed, a fragment taken into the PDF. */
+export interface SessionNews { dropped: { count: number; at: number } | null; fragmentPassed: number }
+
 export interface FinishQuestion { title: Msg; message: Msg; confirmLabel: Msg; danger: true }
 
 /** What the open panel lends the session: the worker, the steps before finishing, closing the view, and where a draft
  *  or a page is shown. */
 export interface SessionScreen {
-  worker: CheckWorker
+  worker: SourceWorker
   /** Leaves the open paragraph and checks a changed text fragment, before the session finishes. */
   beforeFinish(): Promise<void>
   close(): void
@@ -62,6 +87,11 @@ export interface SessionState {
   restored: number
   canUndo: boolean
   canRedo: boolean
+  reading: PageReading | null
+  fragment: FragmentCheck
+  /** Missing characters looked for in other subsets of the same typeface; scope: the bytes of the page read. */
+  glyphs: GlyphSearch
+  news: SessionNews
 }
 
 export interface SessionPorts {
@@ -76,6 +106,11 @@ export class SourceTextSession {
   private current: SessionState = closed('')
   private history: DraftHistory = emptyHistory()
   private requests = new Map<string, AbortController>()
+  /** The other work of the session (T32.6): each request can be aborted, and finishing aborts them all (V6). */
+  private readingRequest: AbortController | null = null
+  private fragmentRequest: AbortController | null = null
+  private fragmentRun = 0
+  private glyphRequests = new Set<AbortController>()
   private waiting: (() => void)[] = []
   private screen: SessionScreen | null = null
   private fragmentOpen = false
@@ -135,12 +170,87 @@ export class SourceTextSession {
   reset() {
     for (const controller of this.requests.values()) controller.abort()
     this.requests.clear()
+    this.stopWork()
     for (const done of this.waiting.splice(0)) done()
     this.history = emptyHistory()
     this.fragmentOpen = false
     this.current = closed(this.current.pageId)
     this.set({})
   }
+
+  /** Reading, the fragment check and the glyph search stop: their answers are dropped. */
+  private stopWork() {
+    this.readingRequest?.abort(); this.readingRequest = null
+    this.fragmentRequest?.abort(); this.fragmentRequest = null
+    for (const controller of this.glyphRequests) controller.abort()
+    this.glyphRequests.clear()
+  }
+
+  /** The page shown now, with its current bytes: read for editing. A page asked for later drops the answer for an earlier
+   *  one; drafts whose paragraph is gone are dropped (unless being checked). Without bytes nothing is read. */
+  read(pageId: string, bytes: ArrayBuffer | undefined, sourceIndex: number) {
+    this.readingRequest?.abort()
+    this.readingRequest = null
+    if (this.current.fragment.kind !== 'editing') this.set({ fragment: { kind: 'editing' } })
+    const worker = this.screen?.worker
+    if (!bytes || !worker) return
+    const controller = new AbortController()
+    this.readingRequest = controller
+    const done = (analysis: SourceAnalysis, problem: ReadingProblem | null) => {
+      if (controller.signal.aborted) return
+      this.readingRequest = null
+      const lost = this.dropLost(pageId, new Set(analysis.blocks.map(block => paragraphIdentity(block.text, block.lines[0].left, block.lines[0].baseline))))
+      const news = lost ? { ...this.current.news, dropped: { count: lost, at: this.version } } : this.current.news
+      this.set({ reading: { pageId, bytes, analysis, problem }, glyphs: glyphStep(this.current.glyphs, { type: 'scope', scope: bytes }), news })
+    }
+    worker.inspect(bytes, sourceIndex, controller.signal).then(
+      analysis => done(analysis, analysis.runs.some(run => run.selection) ? null : { kind: 'noText' }),
+      problem => done(EMPTY_ANALYSIS, { kind: 'failed', problem }),
+    )
+  }
+
+  /** The fragment's text changed: a check of the old text is dropped. */
+  editFragment() {
+    this.fragmentRequest?.abort()
+    this.fragmentRequest = null
+    this.fragmentRun += 1
+    if (this.current.fragment.kind !== 'editing') this.set({ fragment: { kind: 'editing' } })
+  }
+
+  /** A changed fragment, checked and taken into the PDF as one command when it passes; one check at a time. */
+  async checkFragment(request: FragmentRequest): Promise<void> {
+    const worker = this.screen?.worker
+    if (!worker || this.current.fragment.kind === 'checking') return
+    this.fragmentRequest?.abort()
+    const controller = new AbortController(), run = ++this.fragmentRun
+    this.fragmentRequest = controller
+    this.set({ fragment: { kind: 'checking', run } })
+    try {
+      const answer = await worker.fragment(request, controller.signal)
+      if (controller.signal.aborted || this.fragmentRun !== run || this.bytesOf(request.pageId) !== request.bytes) return
+      this.store.dispatch(sourceRevisions(this.store.state, [{ pageId: request.pageId, bytes: answer.bytes, touched: answer.touched }]))
+      this.set({ news: { ...this.current.news, fragmentPassed: this.current.news.fragmentPassed + 1 } })
+    } catch (problem) {
+      if (!controller.signal.aborted && this.fragmentRun === run) this.set({ fragment: { kind: 'failed', problem } })
+    } finally {
+      if (this.fragmentRequest === controller) this.fragmentRequest = null
+    }
+  }
+
+  /** Missing characters of a paragraph, looked for in the typeface's other subsets on the page read (T21.8). */
+  searchGlyphs(block: string, chars: readonly string[], selection: SourceSelection) {
+    const worker = this.screen?.worker, scope = this.current.glyphs.scope, bytes = this.current.reading?.bytes
+    if (!worker || !chars.length || !bytes || scope !== bytes) return
+    this.glyph({ type: 'search', scope, block, chars })
+    const run = this.current.glyphs.run, controller = new AbortController()
+    this.glyphRequests.add(controller)
+    worker.glyphs(bytes, selection, chars, controller.signal).then(
+      fonts => { if (!controller.signal.aborted) this.glyph({ type: 'answer', scope, run, block, fonts }) },
+      () => { if (!controller.signal.aborted) this.glyph({ type: 'failed', scope, run, block, chars }) },
+    ).finally(() => this.glyphRequests.delete(controller))
+  }
+
+  private glyph(event: GlyphEvent) { this.set({ glyphs: glyphStep(this.current.glyphs, event) }) }
 
   showPage(pageId: string) {
     if (pageId !== this.current.pageId) this.set({ pageId })
@@ -281,6 +391,7 @@ export class SourceTextSession {
     if (this.screen !== screen) return false
     const open = Object.keys(this.current.drafts.drafts).length
     if (open && !await screen.confirm(finishQuestion(open))) { this.set({ phase: { kind: 'open' } }); return false }
+    this.stopWork()
     screen.close()
     return true
   }
@@ -350,7 +461,10 @@ export class SourceTextSession {
 }
 
 function closed(pageId: string): SessionState {
-  return { phase: { kind: 'closed' }, pageId, drafts: NONE, checks: NO_CHECKS, passed: null, restored: 0, canUndo: false, canRedo: false }
+  return {
+    phase: { kind: 'closed' }, pageId, drafts: NONE, checks: NO_CHECKS, passed: null, restored: 0, canUndo: false, canRedo: false,
+    reading: null, fragment: { kind: 'editing' }, glyphs: NO_SEARCH, news: { dropped: null, fragmentPassed: 0 },
+  }
 }
 
 function finishQuestion(open: number): FinishQuestion {
