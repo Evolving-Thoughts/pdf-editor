@@ -38,6 +38,9 @@ _Avoid_: Textebene (das ist die markierbare Schicht über der Seite)
 **Seitensprung** (EN: page jump):
 Ein Fehler: Die Leseposition springt, ohne dass der Nutzer gescrollt hat.
 
+**Seitenverwaltung** (EN: manage pages):
+Seiten zuschneiden, auf A4 bringen, löschen, auszugsweise speichern und einfügen.
+
 ## Bearbeiten
 
 **Werkzeug** (EN: tool):
@@ -81,6 +84,9 @@ Mehrere Seitenobjekte einer Seite, die zusammen gewählt sind und zusammen versc
 **Auf Seite verschieben** (EN: move to page):
 Ein Seitenobjekt oder eine Gruppe wechselt die Seite, durch Ziehen über den Seitenrand oder über das Seitenfeld in seiner Leiste. Ein Schritt für Rückgängig. Was an Text gebunden ist, bleibt auf seiner Seite.
 _Avoid_: kopieren (das Objekt zieht um, es entsteht keine Kopie)
+
+**Setzen** (EN: place):
+Ein neues Seitenobjekt mit dem aktiven Werkzeug auf einen Seitenpunkt bringen, per Klick oder per Enter.
 
 **Fokusziel** (EN: focus goal):
 Wohin der Fokus nach einer Aktion geht, benannt statt als Element: ein Seitenobjekt, der Gruppenrahmen, ein Befehl der Leiste, der Schwärzen-Hauptknopf, Exportieren, die Seite. Eine Regel ordnet jedem Ergebnis ein Ziel zu; der Fokus scrollt dabei nie (kein Seitensprung).
@@ -143,6 +149,9 @@ Aus dem Export heraus: das gerade angewendete Schwärzen zurücknehmen und die a
 
 **Gegenprüfung** (EN: cross-check):
 Die unabhängige Prüfung der fertigen Datei, ob unter den Bereichen nichts übrig ist. Sie entscheidet, ob angewendet wird.
+
+**Export-Freigabe** (EN: export clearance):
+Ob die Datei nach Schwärzen und Gegenprüfung hinaus darf. Dazu gehört, was vor dem Export noch bestätigt werden muss.
 
 **Rückfall aufs Bild** (EN: falls back to an image):
 Eine Seite, die die App nicht sicher genug versteht, wird als Bild geschrieben statt teilweise entfernt.
