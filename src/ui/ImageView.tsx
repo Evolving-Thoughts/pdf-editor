@@ -39,6 +39,8 @@ export function ImageView({ image, zoom, pageSize, selected, grouped = false, to
   const anchor = useRef<HTMLDivElement>(null)
   const objects = usePageObjects(), settle = useSettle()
   const active = selected && tool === 'select'
+  /** A stamp just set stays chosen while its tool goes on (E1): outlined and focused for the arrow keys, its grips wait for „Auswählen“. */
+  const chosen = active || (selected && tool === 'stamp')
   const change = (next: ImageChanges) => objects.reshape(image.id, next)
   const nextGeometry = ({ data, dx, dy, sample }: GestureStep<Gesture>) => {
     if (data.rotating) return rotateImage(data.before, (data.before.rotation ?? 0) + pointerAngle(data.center, sample) - data.startAngle, pageSize, sample.shiftKey)
@@ -61,7 +63,7 @@ export function ImageView({ image, zoom, pageSize, selected, grouped = false, to
     ;(corner || rotating ? event.currentTarget : anchor.current)?.focus({ preventScroll: true })
   }
   return (
-    <div ref={anchor} className={`image-overlay${active ? ' selected' : ''}`} tabIndex={tool === 'select' ? 0 : -1}
+    <div ref={anchor} className={`image-overlay${chosen ? ' selected' : ''}`} tabIndex={tool === 'select' || chosen ? 0 : -1}
       role="group" aria-label={t.objects.image.named(image.name)} data-image-id={image.id} aria-description={grouped ? chosenWord() : undefined} data-grouped={grouped || undefined}
       style={{ ...boxStyle(pageRectToScreen(pageRectOf(geometry), pageSize.height, zoom)), transform: `rotate(${geometry.rotation ?? 0}deg)` }}
       onFocus={() => { if (tool === 'select') onSelect(image.id) }}
