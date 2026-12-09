@@ -1,7 +1,7 @@
 // What a page object can do (T32.2): one entry per action for a list of ids, framework-free (ADR-004). It knows each kind's
 // geometry (objectGeometry.ts) and passes every action on as one named command (ADR-002): the foil goes to the stack, pending
 // areas to PendingRedactions. Each action says what is chosen afterwards (T32.3).
-import { nudgeOverlay, removeOverlay, updateOverlay, type Command, type OverlayChanges } from './commands'
+import { nudgeOverlay, removeOverlay, updateOverlay, type Command, type ImageChanges, type OverlayChanges, type ShapeKeyboardAction } from './commands'
 import type { EditorStore } from './editorStore'
 import { imageGeometry, resizeImage, type Bounds, type Corner } from './images/geometry'
 import { isImage, isShape, isStroke, type Overlay, type StrokePoint } from './model'
@@ -12,7 +12,7 @@ import { pageSize } from './pages'
 import type { PendingRedactions } from './pendingRedactions'
 import { resizeRedaction, type Redaction } from './redactions'
 import type { PageRect } from './rects'
-import { resizeShape, shapeGeometry } from './shapes'
+import { resizeShape, shapeGeometry, type ShapeChanges } from './shapes'
 
 /** What is chosen after an action: the same as before, nothing, or these objects on page `pageIndex`. */
 export type AfterAction =
@@ -61,7 +61,7 @@ export class PageObjects {
     if (!picked || !page || (step.dx === 0 && step.dy === 0)) return UNCHANGED
     if (picked.layer === 'redaction') {
       if (picked.items.length > 1) return same(this.pending.moveGroup(ids, step, page))
-      return same(this.reshape(moveMark(picked.items[0], step, page)))
+      return same(this.reshapeMark(moveMark(picked.items[0], step, page)))
     }
     const [sole] = picked.items
     if (picked.items.length === 1 && !isStroke(sole)) return same(this.run(placed(sole, moveOverlay(sole, step, page), updateOverlay)))
@@ -74,7 +74,7 @@ export class PageObjects {
     if (!picked || !page) return UNCHANGED
     if (picked.layer === 'redaction') {
       if (picked.items.length > 1) return same(this.pending.moveGroup(ids, step, page))
-      return same(this.reshape(moveMark(picked.items[0], step, page)))
+      return same(this.reshapeMark(moveMark(picked.items[0], step, page)))
     }
     const [sole] = picked.items
     if (picked.items.length === 1 && !isStroke(sole)) return same(this.run(placed(sole, moveOverlay(sole, step, page), (id, from, to) => nudgeOverlay(id, from, to))))
@@ -85,13 +85,22 @@ export class PageObjects {
   resize(id: string, corner: Corner, step: Step, by: ResizeBy): ActionResult {
     const picked = this.pick([id]), page = picked && this.sizeOf(picked.items[0].pageId)
     if (!picked || !page) return UNCHANGED
-    if (picked.layer === 'redaction') return same(this.reshape(resizeRedaction(picked.items[0], corner, step.dx, step.dy, page)))
+    if (picked.layer === 'redaction') return same(this.reshapeMark(resizeRedaction(picked.items[0], corner, step.dx, step.dy, page)))
     const item = picked.items[0]
     const write = (before: OverlayChanges, after: OverlayChanges): Command | null => JSON.stringify(before) === JSON.stringify(after) ? null
       : by === 'keys' ? nudgeOverlay(id, before, after, `resize:${corner}`) : updateOverlay(id, before, after)
     if (isImage(item)) { const before = imageGeometry(item); return same(this.run(write(before, resizeImage(before, corner, step.dx, step.dy, page)))) }
     if (isShape(item)) { const before = shapeGeometry(item); return same(this.run(write(before, resizeShape(before, corner, step.dx, step.dy, page, item.shape === 'signature')))) }
     return UNCHANGED
+  }
+
+  /** A picture's or shape's own edit (turning, its ends, the size fields, „Seitenverhältnis“): written only when it changed;
+   *  by arrow keys (`keys`) quick repeats merge into one step. */
+  reshape(id: string, next: ImageChanges | ShapeChanges, keys?: ShapeKeyboardAction): ActionResult {
+    const item = this.store.state.overlays.find(overlay => overlay.id === id)
+    const before = item && (isImage(item) ? imageGeometry(item) : isShape(item) ? shapeGeometry(item) : null)
+    if (!before || JSON.stringify(before) === JSON.stringify(next)) return UNCHANGED
+    return same(this.run(keys ? nudgeOverlay(id, before, next, keys) : updateOverlay(id, before, next)))
   }
 
   /** Deleted: one object, a group or areas; nothing is chosen afterwards. */
@@ -149,7 +158,7 @@ export class PageObjects {
     return page ? pageSize(page) : null
   }
 
-  private reshape(next: Redaction): boolean {
+  private reshapeMark(next: Redaction): boolean {
     const before = this.store.getVersion()
     this.pending.reshape(next)
     return this.store.getVersion() !== before

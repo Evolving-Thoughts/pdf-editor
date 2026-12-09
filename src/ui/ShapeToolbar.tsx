@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { removeOverlay, replaceOverlays, updateOverlay } from '../core/commands'
+import { removeOverlay, replaceOverlays } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
 import type { ShapeKind, ShapeOverlay } from '../core/model'
 import { shapeGeometry, rotateShape, type ShapeChanges, type ShapeStyle } from '../core/shapes'
 import type { Bounds } from '../core/images/geometry'
-import { RotationIcon } from './ImageView'
+import { RotationIcon } from './ObjectGrips'
 import { BarGrip } from './BarGrip'
 import { Icon } from './Icon'
 import { FillSwatch, StrokeSwatch, StylePicker, WidthSwatch, type Choice } from './StylePicker'
@@ -15,6 +15,7 @@ import { SHAPE_TOOLS } from './tools'
 import { stroke, widths } from './shapeChoices'
 import { objectElement } from './focusPlace'
 import { PageMoveButton } from './PageMoveButton'
+import { usePageObjects } from './carryDrag'
 import { t } from '../i18n'
 
 export type DrawnShapeKind = Exclude<ShapeKind, 'signature'>
@@ -69,11 +70,8 @@ export function ShapeToolbar({
     : { kind: subject.tool, style: subject.style }
   const marker = kind === 'marker',
     closed = kind === 'rect' || kind === 'ellipse'
-  const commit = (next: ShapeChanges) => {
-    if (!shape) return
-    const before = shapeGeometry(shape)
-    if (JSON.stringify(before) !== JSON.stringify(next)) store.dispatch(updateOverlay(shape.id, before, next))
-  }
+  const objects = usePageObjects()
+  const commit = (next: ShapeChanges) => { if (shape) objects.reshape(shape.id, next) }
   const restyle = (change: Partial<ShapeStyle>) => {
     const next = { ...style, ...change }
     if (shape && others.length) {

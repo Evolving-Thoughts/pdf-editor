@@ -14,6 +14,7 @@ import { nextInTabOrder } from './focusOrder'
 import { Icon } from './Icon'
 import type { Tool } from './tools'
 import { isLinked, linkTo, unlink, type NoteLink } from './noteLink'
+import { useTypedPreview } from './useTypedPreview'
 import { useObjectDrag } from './useObjectDrag'
 import { PageMoveButton } from './PageMoveButton'
 import { pressOf } from './focusPlace'
@@ -94,8 +95,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
   const beside = !drag.shown && spot?.kind === 'beside-text'
   const shownNote = draft ?? comment.note
   const typing = draft !== null && draft !== comment.note
-  useEffect(() => { if (typing) store.typed.set(comment.id, draft ?? '') }, [typing, draft, comment.id, store])
-  useEffect(() => { if (typing) return () => store.typed.clear(comment.id) }, [typing, comment.id, store])
+  useTypedPreview(store, comment.id, typing, draft ?? '')
 
   // A new, empty comment opens straight into typing.
   useEffect(() => {

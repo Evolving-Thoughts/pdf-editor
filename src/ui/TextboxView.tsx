@@ -16,7 +16,8 @@ import { pageInk } from './pageInk'
 import { FloatingBar } from './FloatingBar'
 import { useNarrowPhone } from './device'
 import { Icon } from './Icon'
-import { RotationIcon } from './ImageView'
+import { RotationIcon } from './ObjectGrips'
+import { useTypedPreview } from './useTypedPreview'
 import { useObjectDrag } from './useObjectDrag'
 import { usePageObjects, useSettle } from './carryDrag'
 import { PageMoveButton } from './PageMoveButton'
@@ -267,10 +268,8 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
   const barRef = useRef<HTMLDivElement>(null)
   const placement: Placement = { x: box.x, y: box.y, rotation: box.rotation ?? 0 }
   const objects = usePageObjects(), settle = useSettle()
-  // The foil panel names the box with what is being typed, before it is committed as one command.
   const typing = focused && box.font !== 'zapfdingbats' && draft !== box.text
-  useEffect(() => { if (typing) store.typed.set(box.id, draft) }, [typing, draft, box.id, store])
-  useEffect(() => { if (typing) return () => store.typed.clear(box.id) }, [typing, box.id, store])
+  useTypedPreview(store, box.id, typing, draft)
   const drag = useObjectDrag<Gesture, Placement>({
     id: box.id,
     // Moving works with every tool, also while typing: the box stays editable while it is chosen.

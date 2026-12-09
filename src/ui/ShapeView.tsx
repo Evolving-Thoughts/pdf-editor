@@ -1,6 +1,5 @@
 import { chosenWord } from './usePageSelection'
 import { useRef } from 'react'
-import { nudgeOverlay, updateOverlay, type ShapeKeyboardAction } from '../core/commands'
 import { usePageObjects, useSettle } from './carryDrag'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds, Corner } from '../core/images/geometry'
@@ -17,14 +16,14 @@ import {
 } from '../core/shapes'
 import { strokeToSvgPath } from '../core/drawing'
 import { shapeName } from '../core/foil'
-import { RotationIcon } from './ImageView'
 import type { ShapeOverlay } from '../core/model'
-import { arrowStep, arrowTurn, pointerAngle } from '../core/overlayGesture'
+import { pointerAngle } from '../core/overlayGesture'
 import type { GestureStep } from '../core/objectDrag'
 import type { Tool } from './tools'
 import { useObjectDrag } from './useObjectDrag'
 import { FloatingBar } from './FloatingBar'
 import { Icon } from './Icon'
+import { ObjectGrips } from './ObjectGrips'
 import { PageMoveButton } from './PageMoveButton'
 import { pageRectToScreen } from '../core/viewport'
 import { boxStyle, pageRectOf } from '../core/rects'
@@ -49,7 +48,6 @@ interface Gesture {
   center: { x: number; y: number }
   startAngle: number
 }
-const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se']
 
 export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, tool, store, onSelect }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
@@ -57,15 +55,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
   const active = selected && (tool === 'select' || tool === shape.shape)
   // A signature keeps its proportions; it is named for what it is.
   const signature = shape.shape === 'signature'
-  const commit = (next: ShapeChanges, keyboardAction?: ShapeKeyboardAction) => {
-    const before = shapeGeometry(shape)
-    if (JSON.stringify(before) !== JSON.stringify(next))
-      store.dispatch(
-        keyboardAction
-          ? nudgeOverlay(shape.id, before, next, keyboardAction)
-          : updateOverlay(shape.id, before, next),
-      )
-  }
+  const change = (next: ShapeChanges) => objects.reshape(shape.id, next)
   const nextGeometry = ({ data, dx, dy, sample }: GestureStep<Gesture>) => {
     if (data.rotating)
       return rotateShape(
@@ -86,8 +76,7 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
     id: shape.id,
     scene: () => ({ zoom, version: store.getVersion(), tool, active }),
     next: nextGeometry,
-    // Moving and scaling are the actions' (core/objectActions.ts); ends and turning are the shape's own.
-    commit: (next, { data, dx, dy }) => data.rotating || data.endpoint ? commit(next)
+    commit: (next, { data, dx, dy }) => data.rotating || data.endpoint ? change(next)
       : data.corner ? objects.resize(shape.id, data.corner, { dx, dy }, 'drag') : objects.move([shape.id], { dx, dy }),
     carry: data => data.corner || data.endpoint || data.rotating ? null : [shape.id],
   })
@@ -174,81 +163,23 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
             </g>
           </svg>
         )}
-        {active &&
-          line &&
-          (['start', 'end'] as const).map((end) => {
-            const first = end === 'start'
-            const right = first ? geometry.flipX : !geometry.flipX
-            const top = first ? geometry.flipY : !geometry.flipY
-            return (
-              <button
-                key={end}
-                type="button"
-                className="image-handle shape-endpoint"
-                data-endpoint={end}
-                style={{
-                  left: (right ? geometry.width * zoom : 0) - 22,
-                  top: (top ? 0 : geometry.height * zoom) - 22,
-                }}
-                aria-label={t.objects.shape.endpoint(first)}
-                onPointerDown={onShapePointerDown}
-                onKeyDown={(event) => {
-                  const step = arrowStep(event)
-                  if (!step) return
-                  event.preventDefault()
-                  event.stopPropagation()
-                  const point = shapeWorldPoints(shape)[first ? 0 : 1]
-                  commit(setShapeEndpoint(shape, end, { x: point.x + step.dx, y: point.y + step.dy }, pageSize), `endpoint:${end}`)
-                }}
-              >
-                <span />
-              </button>
-            )
-          })}
-        {active &&
-          !line &&
-          CORNERS.map((corner) => (
-            <button
-              key={corner}
-              className={`image-handle ${corner}`}
-              type="button"
-              aria-label={t.objects.shape.scale(signature, t.objects.corners[corner])}
-              data-tip={t.objects.dragScale}
-              data-corner={corner}
-              onPointerDown={onShapePointerDown}
-              onKeyDown={(event) => {
-                const step = arrowStep(event)
-                if (!step) return
-                event.preventDefault()
-                event.stopPropagation()
-                objects.resize(shape.id, corner, step, 'keys')
-              }}
-            >
-              <span />
-            </button>
-          ))}
-        {active && (
-          <button
-            type="button"
-            className="image-rotate-handle"
-            data-rotate="true"
-            data-bar-clear
-            aria-label={t.objects.shape.rotate(signature)}
-            data-tip={t.objects.dragRotate}
-            onPointerDown={onShapePointerDown}
-            onKeyDown={(event) => {
-              const turn = arrowTurn(event)
-              if (turn === null) return
-              event.preventDefault()
-              event.stopPropagation()
-              commit(rotateShape(shapeGeometry(shape), (shape.rotation ?? 0) + turn, pageSize), 'rotate')
-            }}
-          >
-            <span>
-              <RotationIcon clockwise />
-            </span>
-          </button>
-        )}
+        {active && <ObjectGrips
+          corners={line ? undefined : corner => t.objects.shape.scale(signature, t.objects.corners[corner])}
+          ends={line ? {
+            label: first => t.objects.shape.endpoint(first),
+            place: end => {
+              const first = end === 'start', right = first ? geometry.flipX : !geometry.flipX, top = first ? geometry.flipY : !geometry.flipY
+              return { left: (right ? geometry.width * zoom : 0) - 22, top: (top ? 0 : geometry.height * zoom) - 22 }
+            },
+          } : undefined}
+          rotate={t.objects.shape.rotate(signature)}
+          onPointerDown={onShapePointerDown}
+          onCorner={(corner, step) => objects.resize(shape.id, corner, step, 'keys')}
+          onEnd={(end, step) => {
+            const point = shapeWorldPoints(shape)[end === 'start' ? 0 : 1]
+            objects.reshape(shape.id, setShapeEndpoint(shape, end, { x: point.x + step.dx, y: point.y + step.dy }, pageSize), `endpoint:${end}`)
+          }}
+          onTurn={turn => objects.reshape(shape.id, rotateShape(shapeGeometry(shape), (shape.rotation ?? 0) + turn, pageSize), 'rotate')} />}
         {active && signature && !grouped && (
           <FloatingBar anchor={anchor} className="minibar signature-bar" label={t.objects.signature.title}>
             <PageMoveButton ids={[shape.id]} />

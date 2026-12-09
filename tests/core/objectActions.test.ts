@@ -8,6 +8,8 @@ import { redactionMarks } from '../../src/core/textRedaction'
 import { PageObjects, type AfterAction } from '../../src/core/objectActions'
 import { NO_SELECTION, selectIds, selectionAfter, type Selection } from '../../src/core/selection'
 import { markBox, overlayBox } from '../../src/core/objectGeometry'
+import { imageGeometry } from '../../src/core/images/geometry'
+import { shapeGeometry } from '../../src/core/shapes'
 import { msg, say, type Msg } from '../../src/i18n'
 
 const SIZE = { width: 600, height: 800 }
@@ -244,5 +246,25 @@ describe('what is chosen after an action (T32.3)', () => {
     expect(selectionAfter(ONE, objects.carry(['tied'], 1).after)).toBe(ONE)
     expect(selectionAfter(TWO, objects.remove(['nobody']).after)).toBe(TWO)
     expect(selectionAfter(ONE, objects.duplicate(['tied']).after)).toBe(ONE)
+  })
+})
+
+describe('a picture’s or shape’s own edit is written only when it changed (T32.4)', () => {
+  it('unchanged geometry is no step; a change is one; arrow keys merge into one', () => {
+    const { store, objects } = setUp([image, shape('rect', 'rect')])
+    const picture = () => imageGeometry(store.state.overlays.find(overlay => overlay.id === 'image') as ImageOverlay)
+    const rect = () => shapeGeometry(store.state.overlays.find(overlay => overlay.id === 'rect') as ShapeOverlay)
+    expect(objects.reshape('image', picture()).done).toBe(false)
+    expect(store.canUndo).toBe(false)
+    expect(objects.reshape('image', { ...picture(), rotation: 30 }).done).toBe(true)
+    expect(named(store)).toBe(name(msg('objects.undo.edit')))
+    store.undo()
+    expect(store.canUndo).toBe(false)
+    objects.reshape('rect', { ...rect(), rotation: 15 }, 'rotate')
+    objects.reshape('rect', { ...rect(), rotation: 30 }, 'rotate')
+    expect(named(store)).toBe(name(msg('objects.undo.keyboardEdit')))
+    store.undo()
+    expect(store.canUndo).toBe(false)
+    expect(objects.reshape('nobody', rect()).done).toBe(false)
   })
 })

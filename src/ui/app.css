@@ -1308,7 +1308,7 @@
 .text-more-word { font-weight: 400; font-style: normal; text-decoration: none; }
 @keyframes text-sheet-in { from { translate: 0 12px; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .minibar[data-docked] { animation-name: foil-panel-in; } }
-body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { visibility: hidden; }
+body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock, .export-button) { visibility: hidden; }
 
 .font-size-picker {
   position: relative;
@@ -1454,9 +1454,6 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .image-handle.se { right: -22px; bottom: -22px; cursor: nwse-resize; }
 .image-handle:focus-visible { outline: 2px solid var(--accent); border-radius: var(--radius-xs); }
 .image-options {
-  position: fixed;
-  visibility: hidden;
-  z-index: 20;
   width: 510px;
   box-sizing: border-box;
   display: flex;
@@ -1541,6 +1538,14 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
   .image-options label { min-width: 76px; }
   .image-actions { flex-basis: 100%; justify-content: flex-end; }
 }
+/* V4 (T32.4): on phones the picture's bar is a sheet over the tab bar like the text bar's, in two rows: sizes, then actions. */
+.image-options[data-docked] {
+  left: env(safe-area-inset-left); right: env(safe-area-inset-right); top: auto; width: auto;
+  bottom: max(calc(var(--tabbar-h, 56px) + env(safe-area-inset-bottom)), var(--keyboard-inset, 0px));
+  padding: 6px 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: var(--shadow-sheet);
+  animation: text-sheet-in var(--dur) var(--ease);
+}
+@media (prefers-reduced-motion: reduce) { .image-options[data-docked] { animation-name: foil-panel-in; } }
 
 /* T5: local vector paint order is unchanged; selected frames never raise the source. */
 .shape-overlay { position:absolute; cursor:grab; touch-action:none; user-select:none; transform-origin:center; }

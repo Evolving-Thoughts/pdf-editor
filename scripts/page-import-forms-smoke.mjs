@@ -44,7 +44,7 @@ try {
   await closePages(p)
   await returnToSelection(p)
   await p.locator('.image-overlay').click()
-  await p.waitForFunction(() => document.querySelector('.image-options')?.style.visibility === 'visible')
+  await p.waitForFunction(() => { const bar = document.querySelector('.image-options'); return !!bar && getComputedStyle(bar).visibility === 'visible' && getComputedStyle(bar).opacity !== '0' })
   assert.equal(await p.locator('.image-handle').count(), 4)
   assert.equal(await p.locator('.image-overlay img').evaluate(el => el.naturalWidth), 120)
   const initial = await geometry()

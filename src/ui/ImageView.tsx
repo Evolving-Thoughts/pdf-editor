@@ -1,15 +1,16 @@
 import { chosenWord } from './usePageSelection'
-import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { nudgeOverlay, updateOverlay, type ImageChanges, type ImageKeyboardAction } from '../core/commands'
+import { useRef, useState } from 'react'
+import type { ImageChanges } from '../core/commands'
 import { usePageObjects, useSettle } from './carryDrag'
 import type { EditorStore } from '../core/editorStore'
 import { imageGeometry, mmToPts, moveImage, ptsToMm, resizeImage, rotateImage, setImageSize, type Bounds, type Corner } from '../core/images/geometry'
 import type { ImageOverlay } from '../core/model'
-import { arrowStep, arrowTurn, pointerAngle } from '../core/overlayGesture'
+import { pointerAngle } from '../core/overlayGesture'
 import type { GestureStep } from '../core/objectDrag'
 import type { Tool } from './tools'
 import { useObjectDrag } from './useObjectDrag'
+import { FloatingBar } from './FloatingBar'
+import { ObjectGrips, RotationIcon } from './ObjectGrips'
 import { PageMoveButton } from './PageMoveButton'
 import { pageRectToScreen } from '../core/viewport'
 import { boxStyle, pageRectOf } from '../core/rects'
@@ -33,24 +34,19 @@ interface Gesture {
   center: { x: number; y: number }
   startAngle: number
 }
-const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se']
 
 export function ImageView({ image, zoom, pageSize, selected, grouped = false, tool, store, onSelect }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
   const objects = usePageObjects(), settle = useSettle()
   const active = selected && tool === 'select'
-  const commit = (next: ImageChanges, keyboardAction?: ImageKeyboardAction) => {
-    const before = imageGeometry(image)
-    if (JSON.stringify(before) !== JSON.stringify(next)) store.dispatch(keyboardAction ? nudgeOverlay(image.id, before, next, keyboardAction) : updateOverlay(image.id, before, next))
-  }
+  const change = (next: ImageChanges) => objects.reshape(image.id, next)
   const nextGeometry = ({ data, dx, dy, sample }: GestureStep<Gesture>) => {
     if (data.rotating) return rotateImage(data.before, (data.before.rotation ?? 0) + pointerAngle(data.center, sample) - data.startAngle, pageSize, sample.shiftKey)
     return data.corner ? resizeImage(data.before, data.corner, dx, dy, pageSize) : moveImage(data.before, dx, dy, pageSize)
   }
   const gesture = useObjectDrag<Gesture, ImageChanges>({
     id: image.id, scene: () => ({ zoom, version: store.getVersion(), tool, active }), next: nextGeometry,
-    // Moving and scaling are the actions' (core/objectActions.ts); turning is the picture's own.
-    commit: (next, { data, dx, dy }) => data.rotating ? commit(next) : data.corner ? objects.resize(image.id, data.corner, { dx, dy }, 'drag') : objects.move([image.id], { dx, dy }),
+    commit: (next, { data, dx, dy }) => data.rotating ? change(next) : data.corner ? objects.resize(image.id, data.corner, { dx, dy }, 'drag') : objects.move([image.id], { dx, dy }),
     carry: data => data.corner || data.rotating ? null : [image.id],
   })
   const geometry = gesture.shown ?? imageGeometry(image)
@@ -71,79 +67,23 @@ export function ImageView({ image, zoom, pageSize, selected, grouped = false, to
       onFocus={() => { if (tool === 'select') onSelect(image.id) }}
       onPointerDown={onImagePointerDown} {...gesture.pointer}>
       <img src={image.dataUrl} alt={image.name} draggable={false} />
-      {active && CORNERS.map(corner => (
-        <button key={corner} className={`image-handle ${corner}`} type="button"
-          aria-label={t.objects.image.scale(t.objects.corners[corner])} data-tip={t.objects.dragScale}
-          data-corner={corner} onPointerDown={onImagePointerDown}
-          onKeyDown={event => {
-            const step = arrowStep(event)
-            if (!step) return
-            event.preventDefault(); event.stopPropagation()
-            objects.resize(image.id, corner, step, 'keys')
-          }}><span /></button>
-      ))}
-      {active && <button type="button" className="image-rotate-handle" data-rotate="true"
-        aria-label={t.objects.image.rotate} data-tip={t.objects.dragRotate}
-        onPointerDown={onImagePointerDown} onKeyDown={event => {
-          const turn = arrowTurn(event)
-          if (turn === null) return
-          event.preventDefault(); event.stopPropagation()
-          commit(rotateImage(imageGeometry(image), (image.rotation ?? 0) + turn, pageSize), 'rotate')
-        }}><span><RotationIcon clockwise /></span></button>}
+      {active && <ObjectGrips corners={corner => t.objects.image.scale(t.objects.corners[corner])} rotate={t.objects.image.rotate}
+        onPointerDown={onImagePointerDown} onCorner={(corner, step) => objects.resize(image.id, corner, step, 'keys')}
+        onTurn={turn => objects.reshape(image.id, rotateImage(imageGeometry(image), (image.rotation ?? 0) + turn, pageSize), 'rotate')} />}
       {active && <ImageOptions image={image} geometry={geometry} anchor={anchor} pageSize={pageSize}
-        onChange={commit} onDelete={() => settle(objects.remove([image.id]))} />}
+        onChange={change} onDelete={() => settle(objects.remove([image.id]))} />}
     </div>
   )
 }
 
+/** The picture's bar (V4): the shared floating bar, docked on phones, clear of the turning grip. */
 function ImageOptions({ image, geometry, anchor, pageSize, onChange, onDelete }: {
   image: ImageOverlay; geometry: ImageChanges; anchor: React.RefObject<HTMLDivElement | null>; pageSize: Bounds
   onChange: (next: ImageChanges) => void; onDelete: () => void
 }) {
-  const toolbar = useRef<HTMLDivElement>(null)
-  const reposition = useRef<(() => void) | null>(null)
-  useEffect(() => {
-    const element = toolbar.current
-    const target = anchor.current
-    const workspace = target?.closest('.workspace')
-    const pages = target?.closest('.pages')
-    if (!element || !target || !workspace || !pages) return
-    const place = () => {
-      const box = target.getBoundingClientRect()
-      const area = workspace.getBoundingClientRect()
-      const left = Math.max(8, area.left + 8)
-      const right = Math.min(window.innerWidth - 8, area.right - 8)
-      const top = Math.max(8, area.top + 8)
-      const bottom = Math.min(window.innerHeight - 8, area.bottom - 8)
-      const visible = box.bottom > top && box.top < bottom && box.right > left && box.left < right
-      element.style.visibility = visible ? 'visible' : 'hidden'
-      element.style.maxWidth = `${Math.max(0, right - left)}px`
-      const width = element.offsetWidth
-      const height = element.offsetHeight
-      const above = box.top - height - 64
-      const desiredY = above >= top ? above : box.bottom + 12
-      element.style.left = `${Math.max(left, Math.min(right - width, box.left + (box.width - width) / 2))}px`
-      element.style.top = `${Math.max(top, Math.min(bottom - height, desiredY))}px`
-    }
-    reposition.current = place
-    place()
-    const observer = new ResizeObserver(place)
-    observer.observe(workspace); observer.observe(element); observer.observe(target)
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      reposition.current = null
-      observer.disconnect()
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-    }
-  }, [anchor])
   /** Enter or Esc in a field goes back to the image, where the arrow keys move it (T28.1). */
   const backToImage = () => anchor.current?.focus({ preventScroll: true })
-  // Position updates are lightweight; don't reconnect observers per pointer frame.
-  useEffect(() => { reposition.current?.() }, [geometry.x, geometry.y, geometry.width, geometry.height, geometry.rotation])
-  return createPortal(
-    <div ref={toolbar} className="image-options" role="toolbar" aria-label={t.objects.image.options(image.name)}>
+  return <FloatingBar anchor={anchor} className="image-options" label={t.objects.image.options(image.name)} dock>
       {(['width', 'height'] as const).map(dimension => <ImageNumberInput key={dimension}
         label={dimension === 'width' ? t.objects.image.width : t.objects.image.height} unit="mm" min={0.1} value={ptsToMm(geometry[dimension])}
         onCommit={value => onChange(setImageSize(imageGeometry(image), dimension, mmToPts(value), pageSize))} onDone={backToImage} />)}
@@ -171,7 +111,7 @@ function ImageOptions({ image, geometry, anchor, pageSize, onChange, onDelete }:
         </svg>
       </button>
       </div>
-    </div>, document.body)
+    </FloatingBar>
 }
 
 function ImageNumberInput({ label, unit, min, value, onCommit, onDone }: { label: string; unit: 'mm' | '°'; min?: number; value: number; onCommit: (value: number) => void; onDone: () => void }) {
@@ -192,10 +132,4 @@ function ImageNumberInput({ label, unit, min, value, onCommit, onDone }: { label
         if (event.key === 'Escape') { event.preventDefault(); cancelled.current = true; setEditing(null); input.current?.blur(); onDone() }
       }} />
   </label>
-}
-
-export function RotationIcon({ clockwise = false }: { clockwise?: boolean }) {
-  return <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-    <path d={clockwise ? 'M 21 10 a 9 9 0 1 0 -1.5 7 M 21 4 v 6 h -6' : 'M 3 10 a 9 9 0 1 1 1.5 7 M 3 4 v 6 h 6'} />
-  </svg>
 }
