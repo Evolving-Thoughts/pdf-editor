@@ -71,7 +71,15 @@ await chooseTool(page, 'Ausfüllen')
 await page.locator('.page[data-page-index="0"]').click({ position: { x: 200, y: 300 } })
 await page.keyboard.type('Bleibt erhalten')
 await page.keyboard.press('Escape')
-await page.keyboard.press('Escape')
+// The second Esc hands the focus to the page in the same task: no frame in between in which a key falls to the body.
+const afterEsc = await page.evaluate(() => {
+  const grip = document.activeElement
+  if (!grip?.matches('.textbox-grip')) return `focus on ${grip?.className || grip?.tagName} before the second Esc`
+  grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  const now = document.activeElement
+  return now?.matches('.page[data-page-index="0"], .page[data-page-index="0"] .textLayer') ? 'page' : `focus on ${now?.className || now?.tagName}`
+})
+assert.equal(afterEsc, 'page', 'the second Esc moves the focus to the page at once')
 assert.equal(await page.locator('.page[data-page-index="0"] .textbox').count(), 1)
 // After the second Esc the focus stays on its page, and a focused page stays mounted.
 assert.ok(await page.evaluate(() => !!document.activeElement?.closest('.page[data-page-index="0"]')), 'Esc leaves the focus on its page')

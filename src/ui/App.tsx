@@ -17,6 +17,7 @@ import { HelpLink } from './HelpLink'
 import { OpenHelpContext } from './helpContext'
 import type { HelpTopic } from '../core/help'
 import { placeAt, textSpot, textSpotNotice } from '../core/keyboardPlacement'
+import { flushSync } from 'react-dom'
 import { holdTextSelection, keepFocusOnPage, selectedTextEnd, type HeldSelection } from './objectFocus'
 import { lockReason, type LockedAction, type PendingPageChange } from '../core/locks'
 import { useLockHint } from './useLockHint'
@@ -712,10 +713,12 @@ export default function App() {
       }
       if (owner.kind === 'field') return
       if (event.key === 'Escape') {
-        mode.settle('select', { select: null })
-        window.getSelection()?.removeAllRanges()
         // A grip or group frame goes with the selection: the focus stays on the page (T28.1).
-        if (reachesChosen(owner, selectedIds(selection))) keepFocusOnPage(target.closest('.pages .page'))
+        const page = reachesChosen(owner, selectedIds(selection)) ? target.closest('.pages .page') : null
+        // The page's focus anchor depends on the tool, so the switch is drawn before the focus moves.
+        flushSync(() => mode.settle('select', { select: null }))
+        window.getSelection()?.removeAllRanges()
+        if (page) keepFocusOnPage(page)
         return
       }
       // Arrows, Delete and Alt+Bild↓/Bild↑ reach what is chosen while it, or its group's frame, has the focus: one intent each (T32.2).

@@ -5,14 +5,11 @@ export function focusObject(id: string) {
   focusOn({ kind: 'object', id })
 }
 
-/** After the focused object lost its selection (and with it its grip), the focus stays on its page instead of falling to the body. */
+/** The focused object is losing its selection (and with it its grip): the focus moves to its page now, before the grip goes,
+ * so no key in between falls to the body. */
 export function keepFocusOnPage(page: Element | null) {
-  requestAnimationFrame(() => {
-    const active = document.activeElement
-    if (active && active !== document.body && active.isConnected) return
-    const anchor = page?.matches('[tabindex]') ? page as HTMLElement : page?.querySelector<HTMLElement>('.textLayer[tabindex]')
-    anchor?.focus({ preventScroll: true })
-  })
+  const anchor = page?.matches('[tabindex]') ? page as HTMLElement : page?.querySelector<HTMLElement>('.textLayer[tabindex]')
+  anchor?.focus({ preventScroll: true })
 }
 
 /** The last line of a text selected in this page's text, in page points with the origin at the top left; null without one. */
