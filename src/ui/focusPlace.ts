@@ -1,6 +1,6 @@
 // The DOM side of T29.3: reads the facts about a focused element for the key decision in core/keyOwner.ts and finds
 // the elements of page objects from the one list PAGE_OBJECTS.
-import { PAGE_OBJECTS, type FocusFacts, type PageObjectKind } from '../core/keyOwner'
+import { PAGE_OBJECTS, pressOwner, type FocusFacts, type PageObjectKind, type PressOwner } from '../core/keyOwner'
 
 /** Where typing goes: the one definition for every key handler. */
 export const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
@@ -49,4 +49,31 @@ export function focusFacts(target: Element | null): FocusFacts {
     inBar: !!target?.closest(BAR),
     pageIndex: page ? Number(page.dataset.pageIndex) : null,
   }
+}
+
+/** Marks a bar or field that lies over the page: a press on it is its own (T32.1). Portals off the page are such surfaces anyway. */
+export const PRESS_SURFACE = { 'data-press-surface': '' }
+const CONTROL = 'button, input, textarea, select, [contenteditable]:not([contenteditable="false"])'
+
+/** What the page knows about its own state while a press is read: the active tool, the group shown, the object being typed in. */
+export interface PressContext { tool: string; grouped?: (id: string) => boolean; typing?: (id: string) => boolean }
+
+/** Who a pointer press belongs to (core/keyOwner.ts pressOwner), read from the element it reached. */
+export function pressOf(event: { target: EventTarget | null; clientX: number; clientY: number; pointerType: string }, context: PressContext): PressOwner {
+  const target = event.target instanceof Element ? event.target : null
+  const page = target?.closest('.pages .page')
+  const found = pageObjectOf(target)
+  const control = target?.closest<HTMLElement>(CONTROL)
+  const own = control && control !== found?.element ? control : null
+  const box = found?.element.getBoundingClientRect()
+  return pressOwner({
+    surface: !page || !!target?.closest('[data-press-surface]'),
+    object: found ? { attribute: found.kind.attribute, id: found.id } : null,
+    control: !own ? 'none' : own.matches('textarea, input, [contenteditable]') ? 'text' : 'button',
+    typing: !!found && !!context.typing?.(found.id),
+    grouped: !!found && !!context.grouped?.(found.id),
+    tool: context.tool,
+    touch: event.pointerType === 'touch',
+    outside: !!box && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom),
+  })
 }

@@ -50,6 +50,20 @@ try {
   await waitForPage(page, 0, 'Set on page 1')
   await page.keyboard.press('Escape')
 
+  // V1 (T32.1): a click that wanders 2 px moves nothing and leaves no step; the only step is still setting the signature.
+  const resting = await signature(page).boundingBox()
+  await page.mouse.move(resting.x + resting.width / 2, resting.y + resting.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(resting.x + resting.width / 2 + 2, resting.y + resting.height / 2, { steps: 2 })
+  await page.mouse.up()
+  const after = await signature(page).boundingBox()
+  assert.ok(Math.abs(after.x - resting.x) < 0.5 && Math.abs(after.y - resting.y) < 0.5, `A 2 px click does not move it: ${after.x},${after.y} vs ${resting.x},${resting.y}`)
+  await page.keyboard.press('Control+z')
+  await signature(page).waitFor({ state: 'detached' })
+  await page.keyboard.press('Control+y')
+  await waitForPage(page, 0, 'Redo sets it again')
+  await page.keyboard.press('Escape')
+
   // Drag it down over the page edge: the view scrolls along at the window edge, and it lands on page 2 where it is dropped.
   const box = await signature(page).boundingBox()
   const pages = await page.locator('.pages').boundingBox()
@@ -204,7 +218,7 @@ try {
     `The textbox's grip lands under the pointer: ${end.x + end.width / 2},${end.y + end.height / 2} vs ${textDrop.x},${textDrop.y}`)
 
   if (errors.length) throw new Error(`Browser errors: ${errors.join('\n')}`)
-  console.log('PASS Ziehen auf Seite 2 mit Mitscrollen, Rückgängig/Wiederholen, Alt+Bild↓/↑, „Auf Seite verschieben“ per Tastatur, Gruppe per Leiste und Ziehen')
+  console.log('PASS 2-px-Klick verschiebt nichts (V1), Ziehen auf Seite 2 mit Mitscrollen, Rückgängig/Wiederholen, Alt+Bild↓/↑, „Auf Seite verschieben“ per Tastatur, Gruppe per Leiste und Ziehen')
 } finally {
   await browser.close()
 }

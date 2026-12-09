@@ -94,3 +94,49 @@ export function objectKind(attribute: string): PageObjectKind {
   if (!kind) throw new Error(`Unbekanntes Seitenobjekt: ${attribute}`)
   return kind
 }
+
+/** What the UI tells about the element a pointer press reached, read from the DOM once (T32.1). */
+export interface PressFacts {
+  /** Inside a bar, popover or form field that sits over the page (a portal, or a field of the PDF's own form). */
+  surface: boolean
+  /** The page object the element belongs to: its kind's attribute and its id. */
+  object: { attribute: string; id: string } | null
+  /** On a control of its own (a grip, a button, a field) rather than the object's element; `text`: the object's text field. */
+  control: 'none' | 'button' | 'text'
+  /** The object is chosen alone and its text field takes typing. */
+  typing: boolean
+  /** The object is a member of the group shown on the page. */
+  grouped: boolean
+  tool: string
+  touch: boolean
+  /** The press's own point lies outside the element it reached (the browser moved a tap onto a button near by). */
+  outside: boolean
+}
+
+/** Who a press belongs to. `control`: a grip or field of the object `id` (null: of no object, as „Schwärzen“ at a text selection). */
+export type PressOwner =
+  | { kind: 'surface' }
+  | { kind: 'control'; id: string | null }
+  | { kind: 'object'; id: string; object: PageObjectKind }
+  /** A member of the group shown: the group moves, not the member alone. */
+  | { kind: 'member'; id: string; object: PageObjectKind }
+  | { kind: 'paper' }
+
+/**
+ * The one decision who a pointer press belongs to (T32.1): a bar or field over the page keeps it, then a control (a grip, a field
+ * being typed in), then the object or the group it belongs to, then the paper. A touch beside a pin while commenting sets a new
+ * pin: the browser moved that tap onto the pin, so the press's own point decides (T27.1).
+ */
+export function pressOwner(facts: PressFacts): PressOwner {
+  if (facts.surface) return { kind: 'surface' }
+  const kind = facts.object ? objectKind(facts.object.attribute) : null
+  const id = facts.object?.id ?? null
+  if (kind && id !== null && kind.attribute === 'data-comment-id' && facts.tool === 'comment' && facts.touch && facts.outside) return { kind: 'paper' }
+  if (facts.control === 'button' || (facts.control === 'text' && (facts.typing || !kind))) return { kind: 'control', id }
+  if (kind && id !== null) return facts.grouped ? { kind: 'member', id, object: kind } : { kind: 'object', id, object: kind }
+  return { kind: 'paper' }
+}
+
+/** The press belongs to the object `id` itself or one of its grips: its own drag may start. */
+export const pressReaches = (owner: PressOwner, id: string) =>
+  (owner.kind === 'object' || owner.kind === 'control') && owner.id === id

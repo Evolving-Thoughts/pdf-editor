@@ -4,6 +4,7 @@ import { createId } from '../core/model'
 import { setNativeFieldValue, type NativeFieldValue, type NativeWidget } from '../core/forms'
 import type { EditorStore } from '../core/editorStore'
 import { errorText, t } from '../i18n'
+import { PRESS_SURFACE } from './focusPlace'
 function NativeControl({ field, store, interactive, zoom, onSelect, onError }: { field: NativeWidget; store: EditorStore; interactive: boolean; zoom: number; onSelect: (id: string | null) => void; onError?: (message: string) => void }) {
   const session = useRef('')
   const value = store.state.formValues?.[field.key] ?? field.value
@@ -20,8 +21,8 @@ function NativeControl({ field, store, interactive, zoom, onSelect, onError }: {
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => { if (event.key === 'Escape') event.currentTarget.blur(); event.stopPropagation() },
     style: { fontSize: nativeDisplayFontSize(field, value) * zoom, textAlign: field.alignment },
   }
-  return <div className="native-widget" style={{ left: field.x * zoom, top: field.y * zoom, width: field.width * zoom, height: field.height * zoom, pointerEvents: disabled ? 'none' : 'auto' }}
-    onPointerDown={event => event.stopPropagation()} onDrop={event => event.stopPropagation()}>
+  return <div className="native-widget" {...PRESS_SURFACE} style={{ left: field.x * zoom, top: field.y * zoom, width: field.width * zoom, height: field.height * zoom, pointerEvents: disabled ? 'none' : 'auto' }}
+    onDrop={event => event.stopPropagation()}>
     <div className="native-widget-content" style={{ width: field.inputWidth * zoom, height: field.inputHeight * zoom, transform: `translate(-50%,-50%) rotate(${field.rotation}deg)` }}>
     {field.kind === 'checkbox' ? <input {...shared} type="checkbox" checked={value === true} onChange={e => change(e.target.checked)} />
       : field.kind === 'radio' ? <input {...shared} type="radio" name={field.key} checked={value === field.option} onChange={() => change(field.option ?? '')} />

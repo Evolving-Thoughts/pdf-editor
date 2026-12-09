@@ -5,9 +5,10 @@ import { nudgeOverlay, removeOverlay, updateOverlay, type ImageChanges, type Ima
 import type { EditorStore } from '../core/editorStore'
 import { imageGeometry, mmToPts, moveImage, ptsToMm, resizeImage, rotateImage, setImageSize, type Bounds, type Corner } from '../core/images/geometry'
 import type { ImageOverlay } from '../core/model'
-import { arrowStep, arrowTurn, pointerAngle, type GestureStep } from '../core/overlayGesture'
+import { arrowStep, arrowTurn, pointerAngle } from '../core/overlayGesture'
+import type { GestureStep } from '../core/objectDrag'
 import type { Tool } from './tools'
-import { useOverlayGesture } from './useOverlayGesture'
+import { useObjectDrag } from './useObjectDrag'
 import { PageMoveButton } from './PageMoveButton'
 import { pageRectToScreen } from '../core/viewport'
 import { boxStyle, pageRectOf } from '../core/rects'
@@ -44,8 +45,10 @@ export function ImageView({ image, zoom, pageSize, selected, grouped = false, to
     if (data.rotating) return rotateImage(data.before, (data.before.rotation ?? 0) + pointerAngle(data.center, sample) - data.startAngle, pageSize, sample.shiftKey)
     return data.corner ? resizeImage(data.before, data.corner, dx, dy, pageSize) : moveImage(data.before, dx, dy, pageSize)
   }
-  const gesture = useOverlayGesture<Gesture, ImageChanges>(() => ({ zoom, version: store.getVersion(), tool, active }), nextGeometry, next => commit(next),
-    data => data.corner || data.rotating ? null : { ids: [image.id], layer: 'overlay' })
+  const gesture = useObjectDrag<Gesture, ImageChanges>({
+    id: image.id, scene: () => ({ zoom, version: store.getVersion(), tool, active }), next: nextGeometry, commit: next => commit(next),
+    carry: data => data.corner || data.rotating ? null : { ids: [image.id], layer: 'overlay' },
+  })
   const geometry = gesture.shown ?? imageGeometry(image)
   const onImagePointerDown = (event: React.PointerEvent<HTMLElement>) => {
     const corner = event.currentTarget.dataset.corner as Corner | undefined
@@ -136,8 +139,7 @@ function ImageOptions({ image, geometry, anchor, pageSize, onChange, onDelete }:
   // Position updates are lightweight; don't reconnect observers per pointer frame.
   useEffect(() => { reposition.current?.() }, [geometry.x, geometry.y, geometry.width, geometry.height, geometry.rotation])
   return createPortal(
-    <div ref={toolbar} className="image-options" role="toolbar" aria-label={t.objects.image.options(image.name)}
-      onPointerDown={event => event.stopPropagation()}>
+    <div ref={toolbar} className="image-options" role="toolbar" aria-label={t.objects.image.options(image.name)}>
       {(['width', 'height'] as const).map(dimension => <ImageNumberInput key={dimension}
         label={dimension === 'width' ? t.objects.image.width : t.objects.image.height} unit="mm" min={0.1} value={ptsToMm(geometry[dimension])}
         onCommit={value => onChange(setImageSize(imageGeometry(image), dimension, mmToPts(value), pageSize))} onDone={backToImage} />)}

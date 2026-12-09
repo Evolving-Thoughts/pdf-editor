@@ -18,9 +18,10 @@ import { strokeToSvgPath } from '../core/drawing'
 import { shapeName } from '../core/foil'
 import { RotationIcon } from './ImageView'
 import type { ShapeOverlay } from '../core/model'
-import { arrowStep, arrowTurn, pointerAngle, type GestureStep } from '../core/overlayGesture'
+import { arrowStep, arrowTurn, pointerAngle } from '../core/overlayGesture'
+import type { GestureStep } from '../core/objectDrag'
 import type { Tool } from './tools'
-import { useOverlayGesture } from './useOverlayGesture'
+import { useObjectDrag } from './useObjectDrag'
 import { FloatingBar } from './FloatingBar'
 import { Icon } from './Icon'
 import { PageMoveButton } from './PageMoveButton'
@@ -79,12 +80,13 @@ export function ShapeView({ shape, zoom, pageSize, selected, grouped = false, to
       ? resizeShape(data.before, data.corner, dx, dy, pageSize, signature)
       : moveShape(data.before, dx, dy, pageSize)
   }
-  const gesture = useOverlayGesture<Gesture, ShapeChanges>(
-    () => ({ zoom, version: store.getVersion(), tool, active }),
-    nextGeometry,
-    (next) => commit(next),
-    data => data.corner || data.endpoint || data.rotating || shape.shape === 'marker' ? null : { ids: [shape.id], layer: 'overlay' },
-  )
+  const gesture = useObjectDrag<Gesture, ShapeChanges>({
+    id: shape.id,
+    scene: () => ({ zoom, version: store.getVersion(), tool, active }),
+    next: nextGeometry,
+    commit: (next) => commit(next),
+    carry: data => data.corner || data.endpoint || data.rotating || shape.shape === 'marker' ? null : { ids: [shape.id], layer: 'overlay' },
+  })
   const geometry = gesture.shown ?? shapeGeometry(shape)
   const onShapePointerDown = (event: React.PointerEvent<HTMLElement>) => {
     const corner = event.currentTarget.dataset.corner as Corner | undefined

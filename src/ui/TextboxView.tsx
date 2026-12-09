@@ -16,7 +16,7 @@ import { FloatingBar } from './FloatingBar'
 import { useNarrowPhone } from './device'
 import { Icon } from './Icon'
 import { RotationIcon } from './ImageView'
-import { useOverlayGesture } from './useOverlayGesture'
+import { useObjectDrag } from './useObjectDrag'
 import { PageMoveButton } from './PageMoveButton'
 import { TEXT_LINE_HEIGHT as LINE_HEIGHT } from '../core/textLayout'
 import { FONT_CSS, FONT_OPTIONS } from './fontStacks'
@@ -268,19 +268,21 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
   const typing = focused && box.font !== 'zapfdingbats' && draft !== box.text
   useEffect(() => { if (typing) store.typed.set(box.id, draft) }, [typing, draft, box.id, store])
   useEffect(() => { if (typing) return () => store.typed.clear(box.id) }, [typing, box.id, store])
-  const drag = useOverlayGesture<Gesture, Placement>(
-    () => ({ zoom, version: store.getVersion(), tool, active: true }),
-    ({ data, dx, dy, sample }) => data.rotating
+  const drag = useObjectDrag<Gesture, Placement>({
+    id: box.id,
+    // Moving works with every tool, also while typing: the box stays editable while it is chosen.
+    scene: () => ({ zoom, version: store.getVersion(), tool, active: selected || tool === 'select' }),
+    next: ({ data, dx, dy, sample }) => data.rotating
       ? { ...data.before, rotation: rotateTextbox(data.before.rotation + pointerAngle(data.center, sample) - data.startAngle, sample.shiftKey) }
       : { ...data.before, ...moveTextbox(data.before, dx, dy, pageSize) },
-    (next) => {
+    commit: (next) => {
       if (next.x === box.x && next.y === box.y && next.rotation === (box.rotation ?? 0)) return
       // Only a real turn writes a rotation; a plain move keeps an absent one absent.
       const rotation = next.rotation === (box.rotation ?? 0) ? box.rotation : next.rotation
       store.dispatch(updateOverlay(box.id, { x: box.x, y: box.y, rotation: box.rotation }, { x: next.x, y: next.y, rotation }))
     },
-    data => data.rotating ? null : { ids: [box.id], layer: 'overlay' },
-  )
+    carry: data => data.rotating ? null : { ids: [box.id], layer: 'overlay' },
+  })
   const position = drag.shown ?? placement
   /** The baseline origin on screen: the textbox turns around this point. */
   const origin = () => {
@@ -466,10 +468,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
       data-grouped={grouped || undefined}
       data-font-state={fontState}
       style={{ left, top, ...fontCss, fontSize: box.fontSize * zoom }}
-      onPointerDown={(event) => {
-        event.stopPropagation()
-        onSelect(box.id)
-      }}
+      onPointerDown={() => onSelect(box.id)}
     >
       <span
         ref={baselineLineRef}

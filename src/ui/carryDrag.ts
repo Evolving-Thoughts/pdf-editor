@@ -98,6 +98,11 @@ export class CarryDrag {
     return drop
   }
 
+  /** The other page the pointer is over, if any. */
+  overPage(): number | null {
+    return this.run?.target ? pageIndexOf(this.run.target) : null
+  }
+
   /** How far the view has scrolled since the drag began, in CSS pixels: a move within the page adds it to the pointer's way. */
   scrolled(): number {
     const run = this.run

@@ -8,15 +8,15 @@ import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import type { CommentOverlay } from '../core/model'
 import { commentNoteSide } from '../core/comments'
-import type { GestureStep } from '../core/overlayGesture'
+import type { GestureStep } from '../core/objectDrag'
 import { FloatingBar } from './FloatingBar'
 import { nextInTabOrder } from './focusOrder'
 import { Icon } from './Icon'
 import type { Tool } from './tools'
 import { isLinked, linkTo, unlink, type NoteLink } from './noteLink'
-import { useOverlayGesture } from './useOverlayGesture'
+import { useObjectDrag } from './useObjectDrag'
 import { PageMoveButton } from './PageMoveButton'
-import { besideSeenPin } from './pinTap'
+import { pressOf } from './focusPlace'
 import { besideText } from '../core/pageMargin'
 import type { GlyphBox } from '../core/textCover'
 import { textWidth } from './labelSize'
@@ -70,18 +70,19 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
   // The pin as drawn; a drag starts there, so it never jumps back to its point first.
   const shownAt: Point = spot ? { x: spot.left, y: pageSize.height - spot.top } : comment
   const dragStart = useRef<Point | null>(null)
-  const drag = useOverlayGesture(
-    () => ({ zoom, version: store.getVersion(), tool, active: movable }),
-    ({ data, dx, dy }: GestureStep<Point>) => moveComment(data, dx, dy, pageSize),
-    (next) => {
+  const drag = useObjectDrag({
+    id: comment.id,
+    scene: () => ({ zoom, version: store.getVersion(), tool, active: movable }),
+    next: ({ data, dx, dy }: GestureStep<Point>) => moveComment(data, dx, dy, pageSize),
+    commit: (next) => {
       const start = dragStart.current
       dragStart.current = null
       if (start && next.x === start.x && next.y === start.y) return
       const placed = clearOfPins(next, pins.filter(other => other.id !== comment.id), pageSize, seen)
       if (placed.x !== comment.x || placed.y !== comment.y) store.dispatch(updateOverlay(comment.id, { x: comment.x, y: comment.y }, placed))
     },
-    () => ({ ids: [comment.id], layer: 'overlay' }),
-  )
+    carry: () => ({ ids: [comment.id], layer: 'overlay' }),
+  })
   const position = drag.shown ?? shownAt
   const dragDx = drag.shown ? drag.shown.x - shownAt.x : 0, dragDy = drag.shown ? drag.shown.y - shownAt.y : 0
   useEffect(() => {
@@ -206,9 +207,9 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
         data-compact={!inMargin || undefined}
         style={{ ...pagePointToScreen(position, pageSize.height, zoom), width: size, height: size, '--pin-font': `${11 * zoom}px` } as CSSProperties}
         onPointerDown={(event) => {
-          pressedBeside.current = besideSeenPin(event, event.currentTarget, tool)
+          // A touch beside the pin as seen while commenting sets a new pin (core pressOwner): the page takes it.
+          pressedBeside.current = pressOf(event, { tool }).kind === 'paper'
           if (pressedBeside.current) return
-          event.stopPropagation()
           pressedAt.current = { x: event.clientX, y: event.clientY }
           pressedBy.current = event.pointerType
           dragStart.current = { ...shownAt }

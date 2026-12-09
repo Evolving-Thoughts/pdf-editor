@@ -15,7 +15,8 @@ import { createComment } from '../core/comments'
 import { clearOfPins, pinPixels, pinSpacing, pinSpots, type PinSpot } from '../core/commentPins'
 import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, lineBaseline, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { CommentView } from './CommentView'
-import { besideSeenPin, swallowNextClick } from './pinTap'
+import { swallowNextClick } from './pinTap'
+import { pressOf, PRESS_SURFACE } from './focusPlace'
 import { CommentMargin, NoteStrip } from './CommentMargin'
 import { columnNotes } from './columnNotes'
 import { PinPreview } from './pinPreview'
@@ -315,11 +316,9 @@ export function PageView({
 
   const onPagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (readOnly) return
-    // Popovers (e.g. a comment's „Fertig“) are portals: their presses reach this handler through React, not through the page.
-    if (!event.currentTarget.contains(event.target as Node)) return
     if (!event.isPrimary || event.button !== 0 || gestureRef.current) return
-    const onObject = (event.target as HTMLElement).closest('.textbox, .image-overlay, .shape-overlay, .native-widget, .redaction-overlay, .comment-pin, .selection-actions')
-    if (onObject && !(onObject.matches('.comment-pin') && besideSeenPin(event, onObject, tool))) return
+    // Only a press on the paper is the page's: objects, their grips, bars and form fields keep theirs (core pressOwner).
+    if (pressOf(event, { tool }).kind !== 'paper') return
     if (tool === 'select') {
       if (!pageSelection.startBand(event) && !picking) onSelect(null)
       return
@@ -500,7 +499,7 @@ export function PageView({
         }}
         onPointerCancel={event => event.currentTarget.classList.remove('selecting')}
       />}
-      {canRedactSelection && selectionEnd && <div role="group" aria-label={t.pages.view.selection} className="selection-actions" style={{ left: selectionEnd.left, top: selectionEnd.top }}
+      {canRedactSelection && selectionEnd && <div role="group" aria-label={t.pages.view.selection} className="selection-actions" {...PRESS_SURFACE} style={{ left: selectionEnd.left, top: selectionEnd.top }}
         onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()}>
         {canMarkSelection && <button type="button" className="selection-mark" aria-label={t.pages.view.markSelection} onClick={onMarkSelection}>
           <Icon name="marker" size={18} />{t.pages.view.mark}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clickFocus, keyOwner, objectKind, PAGE_OBJECTS, reachesChosen, singleKeysApply, type FocusFacts, type KeyOwner, type PressPart } from '../../src/core/keyOwner'
+import { clickFocus, keyOwner, objectKind, PAGE_OBJECTS, pressOwner, pressReaches, reachesChosen, singleKeysApply, type FocusFacts, type KeyOwner, type PressFacts, type PressPart } from '../../src/core/keyOwner'
 
 const nothing: FocusFacts = { editable: false, inDialog: false, dialogOpen: false, inSourceText: false, objectId: null, groupFrame: false, inBar: false, pageIndex: null }
 const at = (facts: Partial<FocusFacts>) => keyOwner({ ...nothing, ...facts })
@@ -70,5 +70,61 @@ describe('page objects', () => {
     ]
     for (const [name, attribute, part, dragged, focus] of table)
       it(name, () => expect(clickFocus(objectKind(attribute), { part, dragged })).toBe(focus))
+  })
+})
+
+describe('who a pointer press belongs to (T32.1)', () => {
+  const paper: PressFacts = { surface: false, object: null, control: 'none', typing: false, grouped: false, tool: 'select', touch: false, outside: false }
+  const press = (facts: Partial<PressFacts>) => pressOwner({ ...paper, ...facts })
+  const TOOLS = ['select', 'text', 'comment', 'redact', 'pen', 'rect', 'marker', 'signature', 'stamp']
+
+  for (const kind of PAGE_OBJECTS) {
+    const object = { attribute: kind.attribute, id: 'x' }
+    for (const tool of TOOLS) {
+      it(`${kind.stands[0]} with ${tool}: the object, its grip, a group member, a bar over it`, () => {
+        expect(press({ object, tool })).toEqual({ kind: 'object', id: 'x', object: kind })
+        expect(press({ object, tool, control: 'button' })).toEqual({ kind: 'control', id: 'x' })
+        expect(press({ object, tool, grouped: true })).toEqual({ kind: 'member', id: 'x', object: kind })
+        expect(press({ object, tool, surface: true })).toEqual({ kind: 'surface' })
+      })
+    }
+  }
+  it('free paper is the page’s, with every tool', () => {
+    for (const tool of TOOLS) expect(press({ tool })).toEqual({ kind: 'paper' })
+  })
+  it('bars, popovers and form fields over the page keep their presses, also with an object under them', () => {
+    expect(press({ surface: true })).toEqual({ kind: 'surface' })
+    expect(press({ surface: true, control: 'text' })).toEqual({ kind: 'surface' })
+    expect(press({ surface: true, object: { attribute: 'data-shape-id', id: 's' }, control: 'button' })).toEqual({ kind: 'surface' })
+  })
+  it('a button on the page that belongs to no object („Schwärzen“ at a text selection) is a control', () => {
+    expect(press({ control: 'button' })).toEqual({ kind: 'control', id: null })
+  })
+  it('a textbox’s text is the object until it is typed in; then it keeps its presses', () => {
+    const object = { attribute: 'data-textbox-id', id: 't' }
+    expect(press({ object, control: 'text' })).toMatchObject({ kind: 'object', id: 't' })
+    expect(press({ object, control: 'text', grouped: true })).toMatchObject({ kind: 'member', id: 't' })
+    expect(press({ object, control: 'text', typing: true })).toEqual({ kind: 'control', id: 't' })
+  })
+  describe('a pin while commenting (besideSeenPin, T27.1)', () => {
+    const pin = { attribute: 'data-comment-id', id: 'c' }
+    it('a touch whose own point lies beside the pin sets a new pin: the paper takes it', () => {
+      expect(press({ object: pin, tool: 'comment', touch: true, outside: true })).toEqual({ kind: 'paper' })
+    })
+    it('on the pin, with the mouse, or with another tool, the pin keeps it', () => {
+      expect(press({ object: pin, tool: 'comment', touch: true })).toMatchObject({ kind: 'object', id: 'c' })
+      expect(press({ object: pin, tool: 'comment', outside: true })).toMatchObject({ kind: 'object', id: 'c' })
+      expect(press({ object: pin, tool: 'select', touch: true, outside: true })).toMatchObject({ kind: 'object', id: 'c' })
+    })
+    it('only pins: a touch moved onto another object stays with it', () => {
+      expect(press({ object: { attribute: 'data-image-id', id: 'i' }, tool: 'comment', touch: true, outside: true })).toMatchObject({ kind: 'object' })
+    })
+  })
+  it('an object’s own drag starts from it or its grips only', () => {
+    expect(pressReaches(press({ object: { attribute: 'data-image-id', id: 'i' } }), 'i')).toBe(true)
+    expect(pressReaches(press({ object: { attribute: 'data-image-id', id: 'i' }, control: 'button' }), 'i')).toBe(true)
+    expect(pressReaches(press({ object: { attribute: 'data-image-id', id: 'i' } }), 'j')).toBe(false)
+    expect(pressReaches(press({ object: { attribute: 'data-image-id', id: 'i' }, surface: true }), 'i')).toBe(false)
+    expect(pressReaches(press({ object: { attribute: 'data-image-id', id: 'i' }, grouped: true }), 'i')).toBe(false)
   })
 })
