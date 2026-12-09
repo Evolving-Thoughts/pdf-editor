@@ -111,6 +111,14 @@ try {
   await waitForPage(page, 0, '„Auf Seite verschieben“ takes it to page 1')
   assert.ok(await focusInSignature(page), 'After the move the signature has the focus on its new page')
 
+  // With the mouse: a click on the button opens the page field instead of starting a drag of the signature beneath it.
+  await carry.click()
+  await field.waitFor()
+  assert.equal(await signaturePage(page), 0, 'The click did not move the signature')
+  await field.fill('3')
+  await page.locator('.page-move-popover').getByRole('button', { name: 'Verschieben', exact: true }).click()
+  await waitForPage(page, 2, 'A mouse click on „Auf Seite verschieben“ jumps straight to page 3')
+
   // Two lines chosen together are a group: „Auf Seite verschieben“ in the group bar takes both to page 3, then a drag of one
   // of its lines carries the whole drawing back up onto page 2, scrolling along at the top edge.
   const lineCount = index => page.locator(`.pages .page[data-page-index="${index}"] .stroke`).count()

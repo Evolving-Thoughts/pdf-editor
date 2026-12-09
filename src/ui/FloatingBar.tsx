@@ -119,7 +119,11 @@ export function FloatingBar({ anchor, barRef, className, label, onKeyDown, dock 
       className={`floating-bar ${className}`}
       data-docked={docked || undefined}
       onKeyDown={onKeyDown}
-      onPointerDown={keepsFocus ? keepFocus : undefined}
+      onPointerDown={(event) => {
+        // The bar lives in a portal, but React still bubbles its presses to the object it belongs to, which would start a drag.
+        event.stopPropagation()
+        if (keepsFocus) keepFocus(event)
+      }}
       style={docked ? { '--keyboard-inset': `${keyboard}px` } as CSSProperties : {
         left: position?.left ?? 0,
         top: position?.top ?? 0,
