@@ -138,7 +138,7 @@ Empfehlung: zuerst das doppelte „Beenden“ (mit einem fehlschlagenden Test), 
 
 Ein Besitzer für jeden Druck auf ein Seitenobjekt, ein Modul für alle Aktionen, eine Regel für Auswahl und Fokus danach, ein gemeinsamer Objekt-Rahmen und eine Text-ändern-Sitzung, die alles abbricht, wenn sie endet. `src/core/redaction/*` (ADR-005) ist unverändert; kein neuer Test-Stack.
 
-**`src/ui/App.tsx`: 1626 → @APP@ Zeilen.** `SourceTextPanel.tsx`: 974 → @PANEL@, ohne abgeschaltete Hook-Regeln.
+**`src/ui/App.tsx`: 1626 → 1580 Zeilen.** `SourceTextPanel.tsx`: 974 → 950, ohne abgeschaltete Hook-Regeln.
 
 ### Was wohin gewandert ist
 - T32.1 `core/keyOwner.ts` `pressOwner`: wem ein Pointer-Druck gehört (Fläche, Bedienelement, Objekt, Gruppenmitglied, Papier); `core/objectDrag.ts`: die Zieh-Mechanik als Zustand `ready · pressed · dragging · carrying`. `useObjectDrag` ersetzt fünf eigene Zieh-Abläufe; alle `stopPropagation` gegen Fremd-Drücke sind weg (Portale gelten als Fläche).
@@ -153,8 +153,8 @@ Ein Besitzer für jeden Druck auf ein Seitenobjekt, ein Modul für alle Aktionen
 - **V2** Schwärzungen tragen ihre Herkunft. Aus Textauswahl oder Suche (an Text gebunden) bleiben sie auf ihrer Seite, auch beim Ziehen über den Rand; von Hand gesetzte und alte ohne Herkunft wechseln die Seite; eine Gruppe mit gebundenem Mitglied wechselt nicht. Test: `objectActions.test.ts` (Herkunft, Darf-wechseln-Tabelle), Schritt in `page-carry-smoke`.
 - **V3** „Auf Seite verschieben“ für von Hand gesetzte Bereiche auch am Handy, dort neben dem Satz der Schwärzen-Leiste. Test: Handy-Schritt in `page-carry-smoke`.
 - **V4** Die Bild-Leiste ist die gemeinsame FloatingBar: am Handy als Blatt über der Tab-Leiste angedockt, auf dem Desktop dem Drehgriff ausweichend (`data-bar-clear`). Test: `images-smoke`.
-- **V5** Der Fokus nach einer Aktion folgt einer Regel (`focusGoalOf`), wartet, bis das Ziel gezeigt ist, und scrollt nie. Test: `focusGoal.test.ts`.
-- **V6** Beenden von Text ändern bricht Analyse, Fragment-Prüfung und Glyphensuche ab (die Glyphensuche wurde vorher nie abgebrochen). Test: `sourceTextSession.test.ts` mit gespieltem Worker.
+- **V5** Der Fokus nach einer Aktion folgt einer Regel (`focusGoalOf`), wartet, bis das Ziel gezeigt ist, und scrollt nie. Tragen und Duplizieren: das Objekt oder der Gruppenrahmen auf der Zielseite. Löschen: die Seite, auf der es stand. Schwärzung anwenden: der Ersatztext, sonst „Exportieren“. Unterschrift, Bild, Fläche setzen: das Objekt. Test: `focusGoal.test.ts`.
+- **V6** Beenden von Text ändern bricht Analyse, Fragment-Prüfung und Glyphensuche ab (die Glyphensuche wurde vorher nie abgebrochen). Test: `sourceTextSession.test.ts` mit gespieltem Worker. Fragment-Prüfung und Glyphensuche beenden ihren Worker. Die Analyse einer Seite läuft im gemeinsamen Zwischenspeicher weiter, damit das nächste Öffnen sie hat; die Sitzung verwirft ihre Antwort.
 
 ### Weitere Änderungen, die man sehen kann
 - Folie-Gruppen mit Textmarker oder Seitenbeschriftung wechseln die Seite nicht mehr (Spec-Regel „Gruppen: nur wenn alle Mitglieder dürfen“). Bisher wanderten die erlaubten Mitglieder, der Rest blieb.
@@ -166,4 +166,24 @@ Ein Besitzer für jeden Druck auf ein Seitenobjekt, ein Modul für alle Aktionen
 Ihre Übergänge sind schon rein im Kern (`selection.ts` mit `selectionAfter`), und App übernimmt Ergebnisse von Aktionen nur an einer Stelle (`settle`). Die übrigen zwölf Aufrufe von `selectSingle`/`setSelection` sind Klicks, Werkzeuge und Suche. Ein eigener Store im Kern brächte App kaum Zeilen weniger, aber einen weiteren Abonnement-Weg.
 
 ### Prüfung T32
-@PRUEFUNG@
+- Nach jedem Ticket `npm test`, `npm run lint`, `npm run build`, `npm run qa:ci`. Stand ed8ba2c: 1994 Tests grün, Lint und Build sauber; qa:ci 71 PASS, 0 FAIL, 3 NOT_RUN (echte PDFs), 623 s auf 3 Workern.
+- `source-text-steady-smoke` fiel in den vollen Läufen auf 3d3f400 und fba1eec je einmal (Analyse kam nie an). Allein 3 von 3 und unter Last 2 von 2 grün, im Lauf auf 3e58204 grün. Ursache gefunden: Der Analyse-Worker meldet sporadisch `onerror` („Die isolierte Textanalyse ist fehlgeschlagen“), nachgestellt 1 von 51 Mal gegen den Dev-Server. Nicht durch T32 verursacht und nicht durch Wiederholen grün gemacht: offener Punkt.
+- Im Browser durchgeklickt (1280 und 375 px):
+  - Unterschrift setzen: Sie hat den Fokus, die Leiste weicht dem Drehgriff aus.
+  - 2 px Zittern verschiebt nichts, 20 px verschieben genau 20 px.
+  - Mit „Auf Seite verschieben“ auf Seite 2 und per Ziehen über den oberen Rand zurück auf Seite 1, gewählt und mit Fokus.
+  - Eine Gruppe aus Textfeld und Unterschrift auf Seite 3 getragen; der Fokus liegt auf dem Gruppenrahmen.
+  - Ein Bereich aus der Suche bietet kein „Auf Seite verschieben“ an, ein von Hand gezogener schon, am Handy neben dem Satz, und er wandert auf Seite 2.
+  - Bild am Handy: Die Leiste ist als Blatt über der Tab-Leiste angedockt.
+  - Text ändern öffnen und sofort beenden schließt ohne Fehler, erneutes Öffnen zeigt die Absätze nach etwa 1 s.
+  - Bild löschen: Der Fokus liegt auf der Seite, auf der es stand, die Ansicht springt nicht.
+- Frischer Review gegen die Spec (`/code-review`-Art, Subagent ohne Verlauf). Behoben in ed8ba2c:
+  - Ein anderes Fragment zu öffnen brach die Prüfung des geänderten ab, und die Änderung ging verloren.
+  - Ein fehlgeschlagenes Lesen verwarf die Entwürfe der Seite.
+  - Fokus nach Löschen und nach dem Anwenden einer Schwärzung fehlte (V5); Bild einsetzen und Textfeld einfügen liefen an der Regel vorbei.
+  - Löschen beendete „Auswählen“ nicht mehr.
+  - Strg/⌘+Pfeil verschob vorgemerkte Bereiche.
+- Bewusst offen gelassen (Folgearbeit):
+  - Das Ziehen eines Kommentar-Pins (`CommentView`, wegen `clearOfPins`) und das Drehen eines Textfelds schreiben noch selbst fest statt über `PageObjects`.
+  - „Weg“ und „Passt“-Anzeigen (`way`, `fits`) bleiben im Panel; die Spec nennt kein Ziel dafür.
+  - V3 und V4 sind sichtbare Änderungen und nur durch Smokes geprüft, wie die Spec es erlaubt.
