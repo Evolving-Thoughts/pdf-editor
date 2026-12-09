@@ -17,7 +17,7 @@ import { HelpLink } from './HelpLink'
 import { OpenHelpContext } from './helpContext'
 import type { HelpTopic } from '../core/help'
 import { placeAt, textSpot, textSpotNotice } from '../core/keyboardPlacement'
-import { focusObject, holdTextSelection, keepFocusOnPage, selectedTextEnd, type HeldSelection } from './objectFocus'
+import { holdTextSelection, keepFocusOnPage, selectedTextEnd, type HeldSelection } from './objectFocus'
 import { lockReason, type LockedAction, type PendingPageChange } from '../core/locks'
 import { useLockHint } from './useLockHint'
 import { ToolSwitchNote } from './ToolSwitchNote'
@@ -404,8 +404,9 @@ export default function App() {
   const settle = useCallback(({ after }: ActionResult) => {
     if (after.kind === 'same') return
     const onPage = after.kind === 'chosen' ? store.state.pages?.[after.pageIndex]?.id : undefined
-    setPicking(current => current.kind === 'on' && onPage !== undefined && current.pageId !== onPage ? NOT_PICKING : current)
+    setPicking(current => current.kind === 'on' && (after.kind === 'none' || (onPage !== undefined && current.pageId !== onPage)) ? NOT_PICKING : current)
     setSelection(current => selectionAfter(current, after))
+    focusOn(focusGoalOf({ kind: 'action', after }, store.state.overlays))
   }, [store])
   /** Objects onto another page (T31.2): one step, then chosen on the target page with the focus, like a jump from the foil list. */
   const pageCarry = useMemo<PageCarry>(() => ({
@@ -418,7 +419,6 @@ export default function App() {
       const result = objects.carry(ids, pageIndex, { at: options.at, measured: options.measured ?? measuredBoxes(store, ids, viewport.getZoom()) })
       if (result.after.kind !== 'chosen') return false
       settle(result)
-      focusOn(focusGoalOf({ kind: 'action', after: result.after }, store.state.overlays))
       const size = pageSize(page), moved = result.after.ids
       const box = options.reveal ? carryBox(store.state, moved, layer) : null
       if (box) viewport.showPoint(pageIndex, pageToText({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }, size.height))
@@ -640,7 +640,7 @@ export default function App() {
         kind: 'image' as const, id: createId(), pageId }
       store.dispatch(addOverlay(image))
       mode.settle('select', { select: image.id })
-      focusObject(image.id)
+      focusOn(focusGoalOf({ kind: 'placed', id: image.id, tool: 'image' }, store.state.overlays))
     } catch (problem) {
       if (stillCurrent()) setError(errorText(problem, t.app.main.imageNotLoaded))
     }
@@ -706,7 +706,7 @@ export default function App() {
           // The next paste lands one step further, not on top of this copy.
           textboxClipboard.current = pasted
           mode.settle('select', { keep: 'text', select: pasted.id })
-          focusObject(pasted.id)
+          focusOn(focusGoalOf({ kind: 'made', ids: [pasted.id] }, store.state.overlays))
         }
         return
       }
@@ -732,7 +732,8 @@ export default function App() {
           settle(objects.remove(chosenIds))
           return
         }
-        const step = arrowStep(event)
+        // Pending areas keep Ctrl/⌘ + arrow for the browser, as they did before T32.2.
+        const step = objects.layerOf(chosenIds) === 'redaction' && (event.ctrlKey || event.metaKey) ? null : arrowStep(event)
         if (step) {
           event.preventDefault()
           objects.nudge(chosenIds, step)
@@ -1191,7 +1192,10 @@ export default function App() {
     if (!draft || redactionBusy || pageBusy) return
     setError(null)
     const outcome = await pending.apply()
-    if (outcome.kind === 'applied') mode.settle(outcome.newText.length ? 'text' : 'select', { select: outcome.newText[0]?.id ?? null })
+    if (outcome.kind === 'applied') {
+      mode.settle(outcome.newText.length ? 'text' : 'select', { select: outcome.newText[0]?.id ?? null })
+      focusOn(focusGoalOf({ kind: 'applied', ids: outcome.newText.map(item => item.id) }, store.state.overlays))
+    }
     else if (outcome.kind === 'failed' && session.draft === draft) setError(outcome.message ? plainProblem(outcome.message, t.app.main.nothingRedacted).text : t.app.main.redactionFailed)
   }
 

@@ -17,7 +17,8 @@ import { resizeShape, shapeGeometry, type ShapeChanges } from './shapes'
 /** What is chosen after an action: the same as before, nothing, or these objects on page `pageIndex`. */
 export type AfterAction =
   | { kind: 'same' }
-  | { kind: 'none' }
+  /** Nothing is chosen; `pageIndex`: the page the removed objects stood on. */
+  | { kind: 'none'; pageIndex?: number }
   | { kind: 'chosen'; ids: readonly string[]; pageIndex: number }
 
 /** `done`: the action changed something (one command). */
@@ -107,10 +108,11 @@ export class PageObjects {
   remove(ids: readonly string[]): ActionResult {
     const picked = this.pick(ids)
     if (!picked) return UNCHANGED
+    const pageIndex = this.pageIndexOf(ids)
     if (picked.layer === 'redaction') this.pending.remove(picked.items.map(item => item.id))
     else if (picked.items.length === 1 && !isStroke(picked.items[0])) this.store.dispatch(removeOverlay(picked.items[0]))
     else this.store.dispatch(removeGroup(this.store.state.overlays, picked.items.map(item => item.id)))
-    return { done: true, after: { kind: 'none' } }
+    return { done: true, after: pageIndex < 0 ? { kind: 'none' } : { kind: 'none', pageIndex } }
   }
 
   /** Copies of foil objects one step down and to the right; afterwards the copies are chosen, a group when there are several. */

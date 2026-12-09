@@ -199,7 +199,8 @@ export class SourceTextSession {
     const done = (analysis: SourceAnalysis, problem: ReadingProblem | null) => {
       if (controller.signal.aborted) return
       this.readingRequest = null
-      const lost = this.dropLost(pageId, new Set(analysis.blocks.map(block => paragraphIdentity(block.text, block.lines[0].left, block.lines[0].baseline))))
+      // A failed read says nothing about which paragraphs are gone: drafts stay.
+      const lost = problem?.kind === 'failed' ? 0 : this.dropLost(pageId, new Set(analysis.blocks.map(block => paragraphIdentity(block.text, block.lines[0].left, block.lines[0].baseline))))
       const news = lost ? { ...this.current.news, dropped: { count: lost, at: this.version } } : this.current.news
       this.set({ reading: { pageId, bytes, analysis, problem }, glyphs: glyphStep(this.current.glyphs, { type: 'scope', scope: bytes }), news })
     }

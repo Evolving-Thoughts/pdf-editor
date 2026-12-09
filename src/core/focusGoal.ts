@@ -40,6 +40,8 @@ export type FocusOutcome =
   | { kind: 'made'; ids: readonly string[] }
   /** A jump from the foil list: a drawing as a group, a comment opens its note (no focus), on a phone the sheet keeps it. */
   | { kind: 'jumped'; what: 'ink' | 'comment' | 'other'; id: string | null; pageIndex: number; phone: boolean }
+  /** The redaction was applied: replacement text, if any, is chosen. */
+  | { kind: 'applied'; ids: readonly string[] }
   /** The redaction can be applied again after a repair. */
   | { kind: 'repaired' }
   /** The export dialog closed without exporting. */
@@ -57,6 +59,7 @@ export function focusGoalOf(outcome: FocusOutcome, overlays: readonly Overlay[])
   switch (outcome.kind) {
     case 'action': {
       const { after } = outcome
+      if (after.kind === 'none') return after.pageIndex === undefined ? null : { kind: 'page', pageIndex: after.pageIndex }
       if (after.kind !== 'chosen' || !after.ids.length) return null
       return showsGroup(selectIds(after.ids), overlays) ? { kind: 'groupFrame', pageIndex: after.pageIndex } : { kind: 'object', id: after.ids[0], pageIndex: after.pageIndex }
     }
@@ -66,6 +69,7 @@ export function focusGoalOf(outcome: FocusOutcome, overlays: readonly Overlay[])
       if (outcome.phone || outcome.what === 'comment') return null
       if (outcome.what === 'ink') return { kind: 'groupFrame', pageIndex: outcome.pageIndex }
       return outcome.id ? { kind: 'object', id: outcome.id } : null
+    case 'applied': return outcome.ids[0] ? { kind: 'object', id: outcome.ids[0] } : { kind: 'export' }
     case 'repaired': return { kind: 'redactionPrimary' }
     case 'exportClosed': return { kind: 'export' }
     case 'signing': return { kind: 'command', command: 'sign' }

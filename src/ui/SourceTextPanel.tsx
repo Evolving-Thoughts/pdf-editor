@@ -488,8 +488,9 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     if (locks.has(value.runId)) { showLock(value.runId); return }
     setLockShown(null)
     leaveActive()
-    if (fragmentDirty) void checkFragment()
-    setSelection(value); setText(value.text); session.editFragment(); setRejected(null); session.clearPassed(); setNotice(before => noticeOnOpen(before, value.runId))
+    // A changed fragment is checked on leaving; its check must not be dropped by the next one being opened.
+    if (fragmentDirty) void checkFragment(); else session.editFragment()
+    setSelection(value); setText(value.text); setRejected(null); session.clearPassed(); setNotice(before => noticeOnOpen(before, value.runId))
   }
   /** `unlocked`: the lock was just lifted (its edit moved aside), before this render knows. */
   function openBlock(id: string, from?: { x: number; y: number }, to?: { x: number; y: number }, unlocked = false) {

@@ -335,6 +335,16 @@ describe('reading, the fragment check and the glyph search belong to the session
     expect(session.state.news.dropped?.count).toBe(1)
   })
 
+  test('a failed read drops no drafts: it says nothing about which paragraphs are gone', async () => {
+    const { session, worker } = setup()
+    session.edit(KEY, 'Neu', 'Alter Text', { start: 0, end: 0 })
+    session.read('p1', session.bytesOf('p1'), 0)
+    worker.reads[0].fail(new Error('Zeit abgelaufen'))
+    await settled()
+    expect(session.state.drafts.drafts[KEY]).toBe('Neu')
+    expect(session.state.news.dropped).toBeNull()
+  })
+
   test('a fragment check of an older text is dropped; one that passes is one command', async () => {
     const { session, worker, store } = setup()
     const bytes = session.bytesOf('p1')!
