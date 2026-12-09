@@ -72,6 +72,16 @@ Eine im Unterschrift-Dialog gezeichnete oder getippte Unterschrift, die gesetzt 
 Eine Notiz an einem Seitenpunkt, auf der Seite als **Pin** (EN: pin) sichtbar.
 _Avoid_: Annotation (in Texten für Nutzer)
 
+**Textmarker** (EN: highlight):
+Eine farbige Hervorhebung über Text, gesetzt aus einer Textauswahl oder von Hand gezogen und auf die Zeilen eingerastet. Gehört zum Text darunter und bleibt immer auf seiner Seite.
+
+**Gruppe** (EN: group):
+Mehrere Seitenobjekte einer Seite, die zusammen gewählt sind und zusammen verschoben, getragen oder gelöscht werden. Eine Gruppe besteht entweder aus Folie oder aus Schwärzungsbereichen, nie aus beidem.
+
+**Auf Seite verschieben** (EN: move to page):
+Ein Seitenobjekt oder eine Gruppe wechselt die Seite, durch Ziehen über den Seitenrand oder über das Seitenfeld in seiner Leiste. Ein Schritt für Rückgängig. Was an Text gebunden ist, bleibt auf seiner Seite.
+_Avoid_: kopieren (das Objekt zieht um, es entsteht keine Kopie)
+
 ## Text ändern
 
 **Text ändern** (EN: Edit text):
@@ -99,6 +109,12 @@ Ein Absatz ist gesperrt, wenn ein Seitenobjekt ihn überdeckt. Text ändern biet
 **Schwärzungsbereich** (EN: redaction area):
 Ein Rechteck auf einer Seite, unter dem beim Anwenden alles entfernt wird.
 _Avoid_: Balken (vor dem Anwenden), Box
+
+**An Text gebunden** (EN: tied to text):
+Ein Schwärzungsbereich, der aus einer Textauswahl oder einem Suchtreffer entstanden ist. Er lässt sich auf der Seite verschieben und ändern, aber nicht auf eine andere Seite verschieben, wie der Textmarker.
+
+**Von Hand gesetzt** (EN: drawn):
+Ein Schwärzungsbereich, der mit dem Werkzeug Schwärzen gezogen wurde, eingerastet oder frei. Er lässt sich auf eine andere Seite verschieben. Bereiche, deren Herkunft unbekannt ist, gelten als von Hand gesetzt.
 
 **Vorgemerkte Schwärzungen** (EN: pending redactions):
 Alle Schwärzungsbereiche, die gesetzt, aber noch nicht angewendet sind. Sie gehören zur Folie und lassen sich ändern und zurücknehmen.
