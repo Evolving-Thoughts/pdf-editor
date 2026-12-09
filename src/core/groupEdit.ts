@@ -161,7 +161,8 @@ export type GroupStyle =
   | { kind: 'none' }
   | { kind: 'text'; font: OverlayFont | 'mixed'; fontSize: number | 'mixed' }
   | { kind: 'shape'; strokeColor: string | null | 'mixed'; strokeWidth: number | 'mixed' }
-export type GroupStyleChange = Partial<{ font: OverlayFont; fontSize: number; strokeColor: string | null; strokeWidth: number }>
+/** A style change for textboxes (font, size) and shapes (fill, contour, width); what a kind does not have it keeps. */
+export type GroupStyleChange = Partial<{ font: OverlayFont; fontSize: number; fill: string | null; strokeColor: string | null; strokeWidth: number }>
 
 const shared = <T>(values: T[]): T | 'mixed' => values.every(value => value === values[0]) ? values[0] : 'mixed'
 
@@ -186,12 +187,12 @@ export function restyleGroup(overlays: readonly Overlay[], ids: readonly string[
       if (change.fontSize !== undefined) next.fontSize = change.fontSize
       return next
     }
-    if (isShape(overlay)) return { ...overlay, ...('strokeColor' in change ? { strokeColor: change.strokeColor ?? null } : {}), ...(change.strokeWidth !== undefined ? { strokeWidth: change.strokeWidth } : {}) }
+    if (isShape(overlay)) return { ...overlay, ...('fill' in change ? { fill: change.fill ?? null } : {}), ...('strokeColor' in change ? { strokeColor: change.strokeColor ?? null } : {}), ...(change.strokeWidth !== undefined ? { strokeWidth: change.strokeWidth } : {}) }
     return overlay
   })
   const moved = before.filter((overlay, index) => changed(overlay, after[index]))
   if (!moved.length) return null
-  return editOverlays(msg('objects.undo.restyleGroup'), moved, after.filter((_, index) => changed(before[index], after[index])))
+  return editOverlays(msg('objects.undo.restyle'), moved, after.filter((_, index) => changed(before[index], after[index])))
 }
 
 /** Pending areas move together and stop together at the page edge. */

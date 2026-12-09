@@ -3,7 +3,7 @@ import { keepFocusOnPage } from './objectFocus'
 import './fonts.css'
 import { fontSupportsItalic } from '../core/fonts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { nudgeOverlay, updateOverlay, removeOverlay } from '../core/commands'
+import { updateOverlay } from '../core/commands'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import type { OverlayFont, Textbox } from '../core/model'
@@ -278,11 +278,8 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
       ? { ...data.before, rotation: rotateTextbox(data.before.rotation + pointerAngle(data.center, sample) - data.startAngle, sample.shiftKey) }
       : { ...data.before, ...moveTextbox(data.before, dx, dy, pageSize) },
     commit: (next, { data, dx, dy }) => {
-      if (!data.rotating) { objects.move([box.id], { dx, dy }); return }
-      if (next.x === box.x && next.y === box.y && next.rotation === (box.rotation ?? 0)) return
-      // Only a real turn writes a rotation; a plain move keeps an absent one absent.
-      const rotation = next.rotation === (box.rotation ?? 0) ? box.rotation : next.rotation
-      store.dispatch(updateOverlay(box.id, { x: box.x, y: box.y, rotation: box.rotation }, { x: next.x, y: next.y, rotation }))
+      if (!data.rotating) objects.move([box.id], { dx, dy })
+      else objects.turn(box.id, next.rotation)
     },
     carry: data => data.rotating ? null : [box.id],
   })
@@ -338,7 +335,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
       type="button"
       aria-label={t.objects.textbox.resetRotation}
       data-tip={t.objects.textbox.rotated(Math.round(box.rotation ?? 0))}
-      onClick={() => store.dispatch(updateOverlay(box.id, { rotation: box.rotation }, { rotation: 0 }))}
+      onClick={() => objects.turn(box.id, 0)}
     >
       {Math.round(box.rotation ?? 0)}°{word(t.objects.textbox.resetRotation)}
     </button>
@@ -425,12 +422,8 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
     if (draft.trim().length === 0) {
       // …but only when focus truly leaves the box: blurring into the
       // minibar (e.g. to set the font size first) must keep the empty box.
-      if (removeIfEmpty) {
-        store.dispatch(removeOverlay(box))
-        // A new textbox may already own the selection when its autofocus blurs us.
-        // Cleanup can only clear our own selection, never the newer one.
-        onSelect(current => current === box.id ? null : current)
-      }
+      // A new textbox may already own the selection when its autofocus blurs us: the action takes away only this one.
+      if (removeIfEmpty) settle(objects.discardEmpty(box.id, draft))
       return
     }
     if (draft === beforeEdit.current) return
@@ -456,8 +449,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
     setSides(current => (current.grip === next.grip && current.rotate === next.rotate && current.besideTop === next.besideTop ? current : next))
   })
   const turnBy = (degrees: number) => {
-    const next = rotateTextbox((box.rotation ?? 0) + degrees)
-    if (next !== (box.rotation ?? 0)) store.dispatch(nudgeOverlay(box.id, { rotation: box.rotation }, { rotation: next }, 'rotate'))
+    objects.turn(box.id, (box.rotation ?? 0) + degrees, 'keys')
   }
 
   const { left, top: baselineTop } = pagePointToScreen(position, pageSize.height, zoom)

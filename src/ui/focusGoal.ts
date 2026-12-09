@@ -3,6 +3,7 @@
 import type { FocusGoal } from '../core/focusGoal'
 import { focusTarget } from './focusPlace'
 import { focusWhenShown } from './focusWhenShown'
+import { nextInTabOrder } from './focusOrder'
 
 /** A goal, or an element the caller holds (the foil counter, the opener of the help). */
 export type FocusChoice = FocusGoal | HTMLElement | null | undefined
@@ -19,6 +20,11 @@ export function goalElement(goal: FocusGoal): HTMLElement | null {
     case 'object': {
       const element = focusTarget(goal.id)
       return goal.pageIndex === undefined || element?.closest('.page[data-page-index]') === pageAt(goal.pageIndex) ? shown(element) : null
+    }
+    case 'tabAfter': {
+      // The object's floating bar (its note, its options) lives elsewhere in the DOM but belongs right after it.
+      const from = focusTarget(goal.id)
+      return from && shown(nextInTabOrder(from, one('.floating-bar')))
     }
     case 'groupFrame': return shown(pageAt(goal.pageIndex)?.querySelector<HTMLElement>('.group-frame:not([hidden])'))
     case 'command': return firstShown(...document.querySelectorAll<HTMLElement>(`:is(.toolbar, .bar-tasks) [data-command="${CSS.escape(goal.command)}"]`))
@@ -41,8 +47,10 @@ const elementOf = (choice: FocusChoice) => !choice ? null : choice instanceof HT
  * Focuses the first of the choices that is shown, after the render that follows the action; one still coming (a page the PDF
  * worker draws) is waited for until the next press or key. Never scrolls: the page stays where the person reads (V5).
  */
-export function focusOn(...choices: FocusChoice[]) {
-  if (!choices.some(Boolean)) return
+export function focusOn(...given: FocusChoice[]) {
+  if (!given.some(Boolean)) return
+  // What follows an object is found now, while the object is still drawn: the render after its removal takes it away.
+  const choices = given.map(choice => choice && !(choice instanceof HTMLElement) && choice.kind === 'tabAfter' ? goalElement(choice) : choice)
   requestAnimationFrame(() => focusWhenShown(() => choices.map(elementOf).find(Boolean) ?? null, { preventScroll: true }))
 }
 

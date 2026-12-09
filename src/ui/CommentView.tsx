@@ -1,9 +1,9 @@
 import { chosenWord } from './usePageSelection'
 import type { PinPreview } from './pinPreview'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
-import { addOverlay, removeOverlay, updateOverlay } from '../core/commands'
+import { addOverlay, updateOverlay } from '../core/commands'
 import { COMMENT_PIN_SIZE, createComment, moveComment } from '../core/comments'
-import { besideComment, clearOfPins, type PinSpot, type SeenPin } from '../core/commentPins'
+import { besideComment, type PinSpot, type SeenPin } from '../core/commentPins'
 import type { EditorStore } from '../core/editorStore'
 import type { Bounds } from '../core/images/geometry'
 import type { CommentOverlay } from '../core/model'
@@ -17,6 +17,7 @@ import { isLinked, linkTo, unlink, type NoteLink } from './noteLink'
 import { useTypedPreview } from './useTypedPreview'
 import { useObjectDrag } from './useObjectDrag'
 import { PageMoveButton } from './PageMoveButton'
+import { usePageObjects, useSettle } from './carryDrag'
 import { pressOf } from './focusPlace'
 import { besideText } from '../core/pageMargin'
 import type { GlyphBox } from '../core/textCover'
@@ -71,6 +72,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
   // The pin as drawn; a drag starts there, so it never jumps back to its point first.
   const shownAt: Point = spot ? { x: spot.left, y: pageSize.height - spot.top } : comment
   const dragStart = useRef<Point | null>(null)
+  const objects = usePageObjects(), settle = useSettle()
   const drag = useObjectDrag({
     id: comment.id,
     scene: () => ({ zoom, version: store.getVersion(), tool, active: movable }),
@@ -79,8 +81,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
       const start = dragStart.current
       dragStart.current = null
       if (start && next.x === start.x && next.y === start.y) return
-      const placed = clearOfPins(next, pins.filter(other => other.id !== comment.id), pageSize, seen)
-      if (placed.x !== comment.x || placed.y !== comment.y) store.dispatch(updateOverlay(comment.id, { x: comment.x, y: comment.y }, placed))
+      objects.movePin(comment.id, next, seen)
     },
     carry: () => [comment.id],
   })
@@ -112,8 +113,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
     const note = typed ?? current.note
     if (leaving && note.trim() === '') {
       // An empty note is no comment: leaving it removes the pin.
-      store.dispatch(removeOverlay(current))
-      onSelect(selectedId => selectedId === current.id ? null : selectedId)
+      settle(objects.discardEmpty(current.id, note))
       return
     }
     if (note !== current.note) store.dispatch(updateOverlay(current.id, { note: current.note }, { note }))
@@ -133,9 +133,8 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
     const was = wasSelected.current
     wasSelected.current = selected
     if (!was || selected) return
-    const current = store.state.overlays.find(overlay => overlay.id === comment.id)
-    if (current && 'note' in current && current.note.trim() === '') store.dispatch(removeOverlay(current))
-  }, [selected, comment.id, store])
+    settle(objects.discardEmpty(comment.id))
+  }, [selected, comment.id, objects, settle])
 
   // Closing the note puts the focus back on its pin; that focus must not open the note again.
   const returning = useRef(false)
@@ -309,12 +308,9 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
               aria-label={t.objects.comment.delete}
               onPointerDown={(event) => event.preventDefault()}
               onClick={(event) => {
-                // From the keyboard the focus goes on to what follows the pin, not to the start of the page.
-                const next = event.detail === 0 && pinRef.current ? nextInTabOrder(pinRef.current, barRef.current) : null
+                // From the keyboard the focus goes on to what follows the pin (E3, a case of the focus rule).
                 setDraft(null)
-                store.dispatch(removeOverlay(comment))
-                onSelect(null)
-                next?.focus()
+                settle(objects.remove([comment.id]), event.detail === 0 ? 'key' : 'pointer')
               }}
             >
               <Icon name="trash" size={16} className="tool-icon" />{t.objects.comment.deleteShort}

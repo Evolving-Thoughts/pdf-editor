@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LABEL_POSITIONS, labelCollisions, labelOverlays, parsePageRange, planLabels, withoutLabelGroup, type LabelConfig, type MeasureText, type PlannedLabel } from '../core/pageLabels'
 import { createLabelMeasure } from '../core/pdf/labelMetrics'
-import { replaceOverlays } from '../core/commands'
+import { swapOverlays } from '../core/commands'
 import { pageSize } from '../core/pages'
 import type { EditorStore } from '../core/editorStore'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import type { SearchFragment } from '../core/search'
 import { textOf } from '../core/textCache'
-import { errorText, t } from '../i18n'
+import { errorText, msg, t } from '../i18n'
 
 const CSS_FONT: Record<LabelConfig['font'], string> = { helvetica: 'Helvetica, Arial, sans-serif', times: "'Times New Roman', Times, serif", courier: "'Courier New', Courier, monospace" }
 const PREVIEW_HEIGHT = 340
@@ -69,7 +69,7 @@ export function PageLabelsDialog({ pdf, store, onClose }: { pdf: PdfHandle; stor
   const apply = () => {
     if (!checked) return
     const before = store.state.overlays
-    store.dispatch(replaceOverlays(before, [...withoutLabelGroup(before, config.position), ...labelOverlays(plan.labels, config)]))
+    store.dispatch(swapOverlays(msg('objects.undo.pageLabels'), before, [...withoutLabelGroup(before, config.position), ...labelOverlays(plan.labels, config)]))
     onClose()
   }
   const update = (changes: Partial<LabelConfig>) => {

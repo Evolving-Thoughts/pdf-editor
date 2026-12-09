@@ -2,7 +2,7 @@
  * Edits sit at fixed places over the text: a paragraph under one may not change,
  * and no other paragraph may grow or move under one. Everything else on the page
  * stays changeable. Boxes are source page space (y up), like the paragraphs. */
-import { replaceOverlays, type Command } from '../commands'
+import { swapOverlays, type Command } from '../commands'
 import { COMMENT_PIN_SIZE, documentComments, labelExcerpt } from '../comments'
 import { msg, type Msg } from '../../i18n'
 import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type EditorState, type Overlay } from '../model'
@@ -185,7 +185,7 @@ export function freeByMoving(state: EditorState, pageId: string, blockers: reado
     taken.push({ left: at.left, right: at.left + COMMENT_PIN_SIZE, bottom: at.top - COMMENT_PIN_SIZE, top: at.top })
   }
   const before = state.overlays
-  return replaceOverlays(before, before.map(overlay => places.has(overlay.id) ? { ...overlay, ...places.get(overlay.id)! } : overlay))
+  return swapOverlays(msg('objects.undo.moveAside'), before, before.map(overlay => places.has(overlay.id) ? { ...overlay, ...places.get(overlay.id)! } : overlay))
 }
 
 /** The edits that on their own keep something from working (`fails` with just that edit), e.g. the paragraphs below from moving down. */

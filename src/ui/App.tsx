@@ -50,7 +50,7 @@ import { RedactionBar } from './RedactionBar'
 import type { NativeWidget } from '../core/forms'
 import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroForm'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type SetStateAction } from 'react'
-import { addOverlay, clearDrawing, removeOverlay, replaceOverlays } from '../core/commands'
+import { addOverlay, addOverlays, clearDrawing } from '../core/commands'
 import { EditorStore } from '../core/editorStore'
 import { DocumentSession } from '../core/documentSession'
 import { cloneOverlay, createId, isComment, isMarker, isShape, isSignature, isStroke, isTextbox, type ShapeOverlay, type StrokePoint, type Textbox } from '../core/model'
@@ -96,7 +96,7 @@ import { pageSize, type DocumentPage } from '../core/pages'
 import { renderStampImage } from './stampImage'
 import { stampOverlay } from '../core/stamps'
 import { focusIfLost, focusOn, goalElement } from './focusGoal'
-import { focusGoalOf, type FocusGoal } from '../core/focusGoal'
+import { focusGoalOf, type ActionVia, type FocusGoal } from '../core/focusGoal'
 import { Icon } from './Icon'
 import { StartPage } from './StartPage'
 import { ConfirmDialog, type ConfirmQuestion, type ConfirmRequest } from './ConfirmDialog'
@@ -402,12 +402,14 @@ export default function App() {
   /** What page objects can do (T32.2): every move, nudge, delete and carry goes through here, foil and pending areas alike. */
   const [objects] = useState(() => new PageObjects(store, pending))
   /** What is chosen after an action (T32.3), taken over here and nowhere else. „Auswählen“ belongs to one page: it ends when the choice moves on. */
-  const settle = useCallback(({ after }: ActionResult) => {
+  const settle = useCallback(({ after }: ActionResult, via?: ActionVia) => {
     if (after.kind === 'same') return
     const onPage = after.kind === 'chosen' ? store.state.pages?.[after.pageIndex]?.id : undefined
-    setPicking(current => current.kind === 'on' && (after.kind === 'none' || (onPage !== undefined && current.pageId !== onPage)) ? NOT_PICKING : current)
+    // A removal from a page ends it; an empty textbox or note that takes itself away does not (it names no page).
+    const removedFromPage = after.kind === 'none' && (after.pageIndex !== undefined || !after.removed)
+    setPicking(current => current.kind === 'on' && (removedFromPage || (onPage !== undefined && current.pageId !== onPage)) ? NOT_PICKING : current)
     setSelection(current => selectionAfter(current, after))
-    focusOn(focusGoalOf({ kind: 'action', after }, store.state.overlays))
+    focusOn(focusGoalOf({ kind: 'action', after, via }, store.state.overlays))
   }, [store])
   /** Objects onto another page (T31.2): one step, then chosen on the target page with the focus, like a jump from the foil list. */
   const pageCarry = useMemo<PageCarry>(() => ({
@@ -732,7 +734,7 @@ export default function App() {
         }
         if (event.key === 'Delete' || event.key === 'Backspace') {
           event.preventDefault()
-          settle(objects.remove(chosenIds))
+          settle(objects.remove(chosenIds), 'key')
           return
         }
         // Pending areas keep Ctrl/⌘ + arrow for the browser, as they did before T32.2.
@@ -1100,16 +1102,9 @@ export default function App() {
   }, [])
   const removeItem = useCallback((item: FoilItem) => {
     if (lift.state.kind !== 'laid') return
-    if (item.target.type === 'redaction') {
-      const id = item.target.id
-      pending.remove([id])
-    } else if (item.target.type === 'overlay') {
-      const ids = new Set(item.target.ids), before = store.state.overlays
-      const single = ids.size === 1 ? before.find(overlay => ids.has(overlay.id)) : undefined
-      store.dispatch(single ? removeOverlay(single) : replaceOverlays(before, before.filter(overlay => !ids.has(overlay.id))))
-    } else return
-    selectSingle(current => current && (item.target.type === 'redaction' ? item.target.id === current : item.target.type === 'overlay' && item.target.ids.includes(current)) ? null : current)
-  }, [selectSingle, lift, pending, store])
+    const ids = item.target.type === 'redaction' ? [item.target.id] : item.target.type === 'overlay' ? item.target.ids : null
+    if (ids) settle(objects.remove(ids, 'foilPanel'), 'list')
+  }, [lift, objects, settle])
   const toggleFoil = useCallback((open: boolean) => {
     setFoilChoice({ open, phone: isPhoneLayout() })
     if (!isPhoneLayout()) fitForPanel(open)
@@ -1173,7 +1168,7 @@ export default function App() {
       const markers = targets.flatMap(target => bandMarkers(selectionBands(target.polygons), target.pageId, target.size.height, markerStyle))
       window.getSelection()?.removeAllRanges()
       if (!markers.length) return
-      store.dispatch(replaceOverlays(store.state.overlays, [...store.state.overlays, ...markers]))
+      store.dispatch(addOverlays(markers, msg('objects.undo.mark')))
       chooseMade(markers)
     }).catch(() => setError(t.app.main.selectionNotHighlighted))
   }, [selectedTargets, chooseMade, markerStyle, store])
@@ -1441,7 +1436,7 @@ export default function App() {
             onClear={() => { if (store.state.overlays.some(o => isStroke(o) || isMarker(o))) store.dispatch(clearDrawing(store.state.overlays)) }} />
         )}
         {pdf && !pageBusy && shapeBarSubject && <ShapeToolbar
-          key={activeDraftId} workspaceRef={workspaceRef} subject={shapeBarSubject} store={store} onSelect={selectSingle}
+          key={activeDraftId} workspaceRef={workspaceRef} subject={shapeBarSubject}
           onStyle={(kind, next) => { if (kind === 'marker') setMarkerStyle(next); else setShapeStyle(next) }} />}
         {formInfo?.pages === documentPages && !!formInfo?.unsupported.length && <p className="hint" role="status">{t.app.main.unsupportedFields(formInfo.unsupported.join(', '))}</p>}
         {tool === 'signature' && readySignature && !lifted && <div className="lift-banner signature-ready">

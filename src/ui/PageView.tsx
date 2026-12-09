@@ -1,5 +1,5 @@
 import type { SearchHit } from '../core/search'
-import { errorText, t } from '../i18n'
+import { errorText, msg, t } from '../i18n'
 import { RedactionView } from './RedactionView'
 import { createRedaction,type Redaction } from '../core/redactions'
 import { usePendingRedactions } from './pendingRedactionsContext'
@@ -7,7 +7,7 @@ import type { NativeWidget } from '../core/forms'
 import { NativeFormLayer } from './NativeFormLayer'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
 import { resolvedOverlayClips } from '../core/overlayClipping'
-import { addOverlay, replaceOverlays } from '../core/commands'
+import { addOverlay, addOverlays, replaceOverlays } from '../core/commands'
 import { eraseStrokes, strokeToSvgPath } from '../core/drawing'
 import type { EditorStore } from '../core/editorStore'
 import { createId, isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type ShapeOverlay, type StrokePoint } from '../core/model'
@@ -415,7 +415,7 @@ export function PageView({
       if(mark){pending.add([mark,...more]);chooseAll([mark,...more])}
     } else if (gesture.tool === 'marker') {
       const markers = drawnMarkers(gesture.points, gesture.free, gesture.style)
-      if (markers.length) { store.dispatch(replaceOverlays(store.state.overlays, [...store.state.overlays, ...markers])); chooseAll(markers) }
+      if (markers.length) { store.dispatch(addOverlays(markers, msg('objects.undo.mark'))); chooseAll(markers) }
     } else if (isShapeTool(gesture.tool)) {
       const shape = createShape(gesture.tool, gesture.points, pageId, gesture.style)
       if (shape) { store.dispatch(addOverlay(shape)); onSelect(shape.id) }

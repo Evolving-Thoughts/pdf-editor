@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { removeOverlay, replaceOverlays } from '../core/commands'
-import type { EditorStore } from '../core/editorStore'
 import type { ShapeKind, ShapeOverlay } from '../core/model'
 import { shapeGeometry, rotateShape, type ShapeChanges, type ShapeStyle } from '../core/shapes'
 import type { Bounds } from '../core/images/geometry'
@@ -15,7 +13,7 @@ import { SHAPE_TOOLS } from './tools'
 import { stroke, widths } from './shapeChoices'
 import { objectElement } from './focusPlace'
 import { PageMoveButton } from './PageMoveButton'
-import { usePageObjects } from './carryDrag'
+import { usePageObjects, useSettle } from './carryDrag'
 import { t } from '../i18n'
 
 export type DrawnShapeKind = Exclude<ShapeKind, 'signature'>
@@ -52,14 +50,10 @@ const markers = (): Choice<string | null>[] => [
 export function ShapeToolbar({
   workspaceRef,
   subject,
-  store,
-  onSelect,
   onStyle,
 }: {
   workspaceRef: RefObject<HTMLDivElement | null>
   subject: ShapeBarSubject
-  store: EditorStore
-  onSelect: (id: string | null) => void
   /** The style the next shape of this kind takes over. */
   onStyle: (kind: DrawnShapeKind, style: ShapeStyle) => void
 }) {
@@ -70,15 +64,12 @@ export function ShapeToolbar({
     : { kind: subject.tool, style: subject.style }
   const marker = kind === 'marker',
     closed = kind === 'rect' || kind === 'ellipse'
-  const objects = usePageObjects()
+  const objects = usePageObjects(), settle = useSettle()
+  const ids = shape ? [shape.id, ...others.map(other => other.id)] : []
   const commit = (next: ShapeChanges) => { if (shape) objects.reshape(shape.id, next) }
   const restyle = (change: Partial<ShapeStyle>) => {
-    const next = { ...style, ...change }
-    if (shape && others.length) {
-      const chosen = new Set([shape.id, ...others.map(other => other.id)]), before = store.state.overlays
-      store.dispatch(replaceOverlays(before, before.map(overlay => chosen.has(overlay.id) ? { ...overlay, ...change } as typeof overlay : overlay)))
-    } else if (shape) commit({ ...shapeGeometry(shape), ...change })
-    onStyle(kind, next)
+    if (shape) objects.restyle(ids, change)
+    onStyle(kind, { ...style, ...change })
   }
   const { barRef, position, docked, compact, grip, reset } = useMovableBar(workspaceRef, SHAPE_FORMS)
   const [popover, setPopover] = useState<ShapePopover | null>(null)
@@ -189,18 +180,12 @@ export function ShapeToolbar({
           </button>
         </MorePopover>
       </div>
-      {shape && <PageMoveButton ids={[shape.id, ...others.map(other => other.id)]} className="shape-carry" />}
+      {shape && <PageMoveButton ids={ids} className="shape-carry" />}
       {shape && (
         <button
           type="button"
           className="drawing-clear shape-delete"
-          onClick={() => {
-            if (others.length) {
-              const chosen = new Set([shape.id, ...others.map(other => other.id)]), before = store.state.overlays
-              store.dispatch(replaceOverlays(before, before.filter(overlay => !chosen.has(overlay.id))))
-            } else store.dispatch(removeOverlay(shape))
-            onSelect(null)
-          }}
+          onClick={(event) => settle(objects.remove(ids), event.detail === 0 ? 'key' : 'pointer')}
         >
           <Icon name="trash" size={16} />
           <span className="drawing-clear-label">{text.delete}</span>

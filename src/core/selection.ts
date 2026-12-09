@@ -127,6 +127,12 @@ export function selectionUnits(overlays: readonly Overlay[], ids: readonly strin
 export const showsGroup = (selection: Selection, overlays: readonly Overlay[]) =>
   selection.kind === 'many' || (selection.kind === 'one' && overlays.some(overlay => overlay.id === selection.id && isStroke(overlay)))
 
-/** What is chosen once an action is done (T32.3): the same, nothing, or what it named (one, or a group of several). */
-export const selectionAfter = (current: Selection, after: AfterAction): Selection =>
-  after.kind === 'same' ? current : after.kind === 'none' ? NO_SELECTION : selectIds(after.ids)
+/** What is chosen once an action is done (T32.3): the same, what it named (one, or a group of several), or – after a removal –
+ *  what is left of the choice once the removed are gone (nothing, when the choice was what went). */
+export function selectionAfter(current: Selection, after: AfterAction): Selection {
+  if (after.kind === 'same') return current
+  if (after.kind === 'chosen') return selectIds(after.ids)
+  if (!after.removed) return NO_SELECTION
+  const gone = new Set(after.removed)
+  return pruneSelection(current, id => !gone.has(id))
+}

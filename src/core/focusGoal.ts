@@ -7,6 +7,8 @@ import { selectIds, showsGroup } from './selection'
 export type FocusGoal =
   /** A page object (its focus element); with `pageIndex` only the one on that page, not the old one a carry left behind. */
   | { kind: 'object'; id: string; pageIndex?: number }
+  /** What follows this object in the Tab order, its own bar left out: found before the object goes (E3). */
+  | { kind: 'tabAfter'; id: string }
   /** The frame of the group chosen on that page. */
   | { kind: 'groupFrame'; pageIndex: number }
   /** A command in the bar, such as „Unterschreiben“. */
@@ -30,10 +32,13 @@ export type FocusGoal =
   | { kind: 'helpOpener' }
   | { kind: 'saveStatus' }
 
+export type ActionVia = 'pointer' | 'key' | 'list'
+
 /** What happened, as far as the focus cares. */
 export type FocusOutcome =
-  /** An action on page objects (T32.2/T32.3) with what is chosen afterwards. */
-  | { kind: 'action'; after: AfterAction }
+  /** An action on page objects (T32.2/T32.3) with what is chosen afterwards; `via`: how it was asked for, where that matters
+   *  (a key, a pointer, or the foil panel's list, which keeps the focus). */
+  | { kind: 'action'; after: AfterAction; via?: ActionVia }
   /** Something new on the page: a textbox and a note take their own field, everything else the focus for the arrow keys. */
   | { kind: 'placed'; id: string; tool: string }
   /** Made from a selection (areas, markers): the first of them. */
@@ -58,8 +63,13 @@ export type FocusOutcome =
 export function focusGoalOf(outcome: FocusOutcome, overlays: readonly Overlay[]): FocusGoal | null {
   switch (outcome.kind) {
     case 'action': {
-      const { after } = outcome
-      if (after.kind === 'none') return after.pageIndex === undefined ? null : { kind: 'page', pageIndex: after.pageIndex }
+      const { after, via } = outcome
+      if (after.kind === 'none') {
+        if (via === 'list') return null
+        // E3: a comment deleted from the keyboard hands the focus on, as Tab from its pin would; anything else goes to its page.
+        if (after.comment && via === 'key' && after.removed?.length === 1) return { kind: 'tabAfter', id: after.removed[0] }
+        return after.pageIndex === undefined ? null : { kind: 'page', pageIndex: after.pageIndex }
+      }
       if (after.kind !== 'chosen' || !after.ids.length) return null
       return showsGroup(selectIds(after.ids), overlays) ? { kind: 'groupFrame', pageIndex: after.pageIndex } : { kind: 'object', id: after.ids[0], pageIndex: after.pageIndex }
     }

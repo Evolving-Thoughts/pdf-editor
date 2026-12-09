@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, MutableRefObject, ReactNode } from 'react'
 import type { EditorStore } from '../core/editorStore'
-import { replaceOverlays } from '../core/commands'
+import { addOverlays } from '../core/commands'
 import { placePageTop } from '../core/steadyScroll'
 import { contentMax, leadOf, scrollSteadily, setSteadyLead, setSteadyTail, settleSteadyLead, useSteadyContent } from './useSteadyContent'
 import { NO_NOTICE, noticeOnOpen, noticeText, said, type HeadNotice } from './headNotice'
@@ -575,8 +575,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     const lines = baseView.lines.map(l => baseView.glyphs.slice(l.from, l.to).map((g, k) => (g.char === '­' ? (k === l.to - l.from - 1 ? '-' : '') : g.char)).join('').trimEnd())
     const fontName = baseView.glyphs.find(g => g.char.trim())?.font.name ?? ''
     const overlays = coverOverlays({ pageId, lines, size: model.size, fontName, left: baseView.lines[0].left, firstBaseline: baseView.lines[0].baseline, area, transform: stage.size.sourceTransform, height: stage.size.height, fill: hexColor(pageBackground(stage.canvas, model.slots, stage.size)) })
-    const key = active.key, before = store.state.overlays
-    store.dispatch(replaceOverlays(before, [...before, ...overlays]))
+    const key = active.key
+    store.dispatch(addOverlays(overlays, msg('objects.undo.layOver')))
     session.rekey(new Map([[key, null]]))
     setWay({ kind: 'closed' })
     onTextbox?.(overlays.at(-1)!.id)

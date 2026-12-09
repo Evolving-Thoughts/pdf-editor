@@ -42,12 +42,12 @@ const name = (key: Msg) => say(key)
 describe('what each kind does, per action and layer (T32.2)', () => {
   const STEP = { dx: 10, dy: -5 }
   const table: [string, Overlay[] | Redaction[], 'overlay' | 'redaction', string[], { move: Msg; nudge: Msg; remove: Msg }][] = [
-    ['a textbox', [textbox], 'overlay', ['text'], { move: msg('objects.undo.edit'), nudge: msg('objects.undo.keyboardEdit'), remove: msg('objects.undo.remove') }],
-    ['a picture', [image], 'overlay', ['image'], { move: msg('objects.undo.edit'), nudge: msg('objects.undo.keyboardEdit'), remove: msg('objects.undo.remove') }],
-    ['a shape', [shape('rect', 'rect')], 'overlay', ['rect'], { move: msg('objects.undo.edit'), nudge: msg('objects.undo.keyboardEdit'), remove: msg('objects.undo.remove') }],
-    ['a signature', [shape('sig', 'signature')], 'overlay', ['sig'], { move: msg('objects.undo.edit'), nudge: msg('objects.undo.keyboardEdit'), remove: msg('objects.undo.remove') }],
-    ['a Textmarker', [shape('mark', 'marker')], 'overlay', ['mark'], { move: msg('objects.undo.edit'), nudge: msg('objects.undo.keyboardEdit'), remove: msg('objects.undo.remove') }],
-    ['a comment', [comment], 'overlay', ['note'], { move: msg('objects.undo.edit'), nudge: msg('objects.undo.keyboardEdit'), remove: msg('objects.undo.remove') }],
+    ['a textbox', [textbox], 'overlay', ['text'], { move: msg('objects.undo.move'), nudge: msg('objects.undo.keyboardMove'), remove: msg('objects.undo.remove') }],
+    ['a picture', [image], 'overlay', ['image'], { move: msg('objects.undo.move'), nudge: msg('objects.undo.keyboardMove'), remove: msg('objects.undo.remove') }],
+    ['a shape', [shape('rect', 'rect')], 'overlay', ['rect'], { move: msg('objects.undo.move'), nudge: msg('objects.undo.keyboardMove'), remove: msg('objects.undo.remove') }],
+    ['a signature', [shape('sig', 'signature')], 'overlay', ['sig'], { move: msg('objects.undo.move'), nudge: msg('objects.undo.keyboardMove'), remove: msg('objects.undo.remove') }],
+    ['a Textmarker', [shape('mark', 'marker')], 'overlay', ['mark'], { move: msg('objects.undo.move'), nudge: msg('objects.undo.keyboardMove'), remove: msg('objects.undo.remove') }],
+    ['a comment', [comment], 'overlay', ['note'], { move: msg('objects.undo.move'), nudge: msg('objects.undo.keyboardMove'), remove: msg('objects.undo.remove') }],
     ['a drawing', [stroke], 'overlay', ['line'], { move: msg('objects.undo.moveGroup'), nudge: msg('objects.undo.keyboardMoveGroup'), remove: msg('objects.undo.removeGroup') }],
     ['a group of foil', [textbox, image, comment], 'overlay', ['text', 'image', 'note'], { move: msg('objects.undo.moveGroup'), nudge: msg('objects.undo.keyboardMoveGroup'), remove: msg('objects.undo.removeGroup') }],
     ['an area drawn by hand', [drawn], 'redaction', ['drawn'], { move: msg('export.undo.move'), nudge: msg('export.undo.move'), remove: msg('export.undo.remove') }],
@@ -69,7 +69,7 @@ describe('what each kind does, per action and layer (T32.2)', () => {
       expect(named(store)).toBe(name(labels.nudge))
       const stood = objects.pageIndexOf(ids)
       expect(stood).toBeGreaterThanOrEqual(0)
-      expect(objects.remove(ids)).toEqual({ done: true, after: { kind: 'none', pageIndex: stood } })
+      expect(objects.remove(ids)).toEqual({ done: true, after: { kind: 'none', pageIndex: stood, removed: ids, ...(what === 'a comment' ? { comment: true } : {}) } })
       expect(named(store)).toBe(name(labels.remove))
       expect(list(store.state).filter(item => ids.includes(item.id))).toEqual([])
       store.undo()
@@ -91,10 +91,10 @@ describe('what each kind does, per action and layer (T32.2)', () => {
   it('a corner of a picture, a shape and an area: one step by drag, one merged step by keys', () => {
     const { store, objects } = setUp([image, shape('sig', 'signature')], [])
     expect(objects.resize('image', 'se', { dx: 20, dy: -10 }, 'drag').done).toBe(true)
-    expect(named(store)).toBe(name(msg('objects.undo.edit')))
+    expect(named(store)).toBe(name(msg('objects.undo.resize')))
     objects.resize('sig', 'se', { dx: 1, dy: 0 }, 'keys')
     objects.resize('sig', 'se', { dx: 1, dy: 0 }, 'keys')
-    expect(named(store)).toBe(name(msg('objects.undo.keyboardEdit')))
+    expect(named(store)).toBe(name(msg('objects.undo.resize')))
     store.undo()
     expect(store.state.overlays[1]).toMatchObject({ width: 150 })
     const marks = setUp([], [drawn])
@@ -216,9 +216,15 @@ describe('what is chosen after an action (T32.3)', () => {
     ['resized: the same', () => { const { objects } = setUp([image]); return { after: objects.resize('image', 'se', { dx: 5, dy: -5 }, 'drag').after, ids: [] } }, ONE],
     ['removed: nothing', () => { const { objects } = setUp([textbox]); return { after: objects.remove(['text']).after, ids: [] } }, NO_SELECTION],
     ['a group removed: nothing', () => { const { objects } = setUp([textbox, image]); return { after: objects.remove(['text', 'image']).after, ids: [] } }, NO_SELECTION],
-    ['an area removed: nothing', () => { const { objects } = setUp([], [drawn]); return { after: objects.remove(['drawn']).after, ids: [] } }, NO_SELECTION],
   ]
   for (const [what, act, wanted] of cases) it(what, () => expect(selectionAfter(ONE, act().after)).toEqual(wanted))
+  it('an area removed: nothing, when it was chosen; something else chosen stays (T33.1, the foil panel)', () => {
+    const { objects } = setUp([textbox], [drawn])
+    expect(selectionAfter(selectIds(['drawn']), objects.remove(['drawn']).after)).toEqual(NO_SELECTION)
+    const again = setUp([textbox, image])
+    expect(selectionAfter(ONE, again.objects.remove(['image'], 'foilPanel').after)).toBe(ONE)
+    expect(selectionAfter(TWO, setUp([textbox, image]).objects.remove(['image'], 'foilPanel').after)).toEqual(ONE)
+  })
 
   it('carried: the same ids, now on the target page', () => {
     for (const [items, marks, ids] of [[[textbox], [], ['text']], [[textbox, image, stroke], [], ['text', 'image', 'line']], [[], [drawn], ['drawn']]] as [Overlay[], Redaction[], string[]][]) {
@@ -268,5 +274,92 @@ describe('a picture’s or shape’s own edit is written only when it changed (T
     store.undo()
     expect(store.canUndo).toBe(false)
     expect(objects.reshape('nobody', rect()).done).toBe(false)
+  })
+})
+
+describe('restyling and removing from the foil panel go through the actions too (T33.1)', () => {
+  const STYLE = { strokeColor: '#c72b32', strokeWidth: 4, fill: '#ffe34d' }
+  const table: [string, Overlay[], string[], Parameters<PageObjects['restyle']>[1], (state: EditorState) => unknown, unknown][] = [
+    ['a shape', [shape('rect', 'rect')], ['rect'], STYLE, state => state.overlays[0], expect.objectContaining(STYLE)],
+    ['the lines of one Textmarker', [shape('m1', 'marker'), { ...shape('m2', 'marker'), y: 260 }], ['m1', 'm2'], { strokeColor: '#70d99a' },
+      state => state.overlays.map(item => (item as ShapeOverlay).strokeColor), ['#70d99a', '#70d99a']],
+    ['a group of textboxes', [textbox, { ...textbox, id: 'text2', y: 400 }], ['text', 'text2'], { fontSize: 18 },
+      state => state.overlays.map(item => (item as Textbox).fontSize), [18, 18]],
+  ]
+  for (const [what, items, ids, change, read, wanted] of table) {
+    it(`${what}: one step „Stil ändern“, none when nothing changes`, () => {
+      const { store, objects } = setUp(items)
+      const before = structuredClone(store.state)
+      expect(objects.restyle(ids, change)).toEqual({ done: true, after: { kind: 'same' } })
+      expect(read(store.state)).toEqual(wanted)
+      expect(named(store)).toBe(name(msg('objects.undo.restyle')))
+      expect(objects.restyle(ids, change).done).toBe(false)
+      store.undo()
+      expect(store.state).toEqual(before)
+    })
+  }
+  const panel: [string, Overlay[], Redaction[], string[], Msg][] = [
+    ['a textbox', [textbox], [], ['text'], msg('objects.undo.removeFromFoil')],
+    ['a comment', [comment], [], ['note'], msg('objects.undo.removeFromFoil')],
+    ['a drawing of two strokes', [stroke, { ...stroke, id: 'line2' }], [], ['line', 'line2'], msg('objects.undo.removeFromFoil')],
+    ['a pending area', [], [drawn], ['drawn'], msg('export.undo.remove')],
+  ]
+  for (const [what, items, marks, ids, label] of panel) {
+    it(`${what} from the foil panel: one named step, nothing of it chosen, undo brings it back`, () => {
+      const { store, objects } = setUp(items, marks)
+      const before = structuredClone(store.state)
+      const { after } = objects.remove(ids, 'foilPanel')
+      expect(after).toMatchObject({ kind: 'none', pageIndex: 0, removed: ids })
+      expect(named(store)).toBe(name(label))
+      expect(selectionAfter(selectIds(ids), after)).toEqual(NO_SELECTION)
+      store.undo()
+      expect(store.state).toEqual(before)
+    })
+  }
+})
+
+describe('views send intents instead of writing themselves (T33.1)', () => {
+  const seen = { size: 20, spacing: 2 }
+  it('a pin dropped on another keeps off it as seen, as one step „Kommentar verschieben“', () => {
+    const other: CommentOverlay = { ...comment, id: 'other', x: 200, y: 400 }
+    const { store, objects } = setUp([comment, other])
+    expect(objects.movePin('note', { x: 205, y: 395 }, seen).done).toBe(true)
+    const moved = store.state.overlays[0] as CommentOverlay
+    expect(Math.abs(moved.x - 200) >= 22 || Math.abs(moved.y - 400) >= 22).toBe(true)
+    expect(named(store)).toBe(name(msg('objects.undo.movePin')))
+    expect(objects.movePin('note', { x: moved.x, y: moved.y }, seen).done).toBe(false)
+    expect(objects.movePin('text', { x: 1, y: 1 }, seen).done).toBe(false)
+  })
+  it('a pin as seen bigger (zoomed out) keeps further off', () => {
+    const other: CommentOverlay = { ...comment, id: 'other', x: 200, y: 400 }
+    const small = setUp([comment, other]), big = setUp([comment, other])
+    small.objects.movePin('note', { x: 230, y: 400 }, seen)
+    big.objects.movePin('note', { x: 230, y: 400 }, { size: 40, spacing: 2 })
+    expect((small.store.state.overlays[0] as CommentOverlay).x).toBe(230)
+    expect((big.store.state.overlays[0] as CommentOverlay).x).toBeGreaterThanOrEqual(242)
+  })
+  it('a textbox turned by its grip, back to 0 and by keys: „Textfeld drehen“; keys merge; no turn is no step', () => {
+    const { store, objects } = setUp([textbox])
+    expect(objects.turn('text', 0).done).toBe(false)
+    expect(store.state.overlays[0]).not.toHaveProperty('rotation')
+    expect(objects.turn('text', 30).done).toBe(true)
+    expect(named(store)).toBe(name(msg('objects.undo.turn')))
+    expect(objects.turn('text', 0).done).toBe(true)
+    objects.turn('text', 15, 'keys')
+    objects.turn('text', 30, 'keys')
+    store.undo()
+    expect((store.state.overlays[0] as Textbox).rotation).toBe(0)
+    expect(objects.turn('image', 10).done).toBe(false)
+  })
+  it('an empty textbox or note takes itself away as its own step; one with text stays', () => {
+    const { store, objects } = setUp([{ ...textbox, text: ' ' }, { ...comment, note: '' }, image])
+    expect(objects.discardEmpty('text')).toEqual({ done: true, after: { kind: 'none', removed: ['text'] } })
+    expect(named(store)).toBe(name(msg('objects.undo.discardText')))
+    expect(objects.discardEmpty('note').done).toBe(true)
+    expect(named(store)).toBe(name(msg('objects.undo.discardComment')))
+    expect(objects.discardEmpty('image').done).toBe(false)
+    const typed = setUp([comment])
+    expect(typed.objects.discardEmpty('note').done).toBe(false)
+    expect(typed.objects.discardEmpty('note', '  ').done).toBe(true)
   })
 })

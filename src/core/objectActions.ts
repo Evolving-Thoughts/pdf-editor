@@ -4,10 +4,13 @@
 import { nudgeOverlay, removeOverlay, updateOverlay, type Command, type ImageChanges, type OverlayChanges, type ShapeKeyboardAction } from './commands'
 import type { EditorStore } from './editorStore'
 import { imageGeometry, resizeImage, type Bounds, type Corner } from './images/geometry'
-import { isImage, isShape, isStroke, type Overlay, type StrokePoint } from './model'
+import { isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type StrokePoint } from './model'
 import { markChangesPage, moveMark, moveOverlay, overlayChangesPage, type ObjectLayer, type Step } from './objectGeometry'
 import { carryCommand, type CarryTarget } from './pageCarry'
-import { duplicateGroup, moveGroup, removeGroup } from './groupEdit'
+import { duplicateGroup, moveGroup, removeGroup, restyleGroup, type GroupStyleChange } from './groupEdit'
+import { clearOfPins, type SeenPin } from './commentPins'
+import { rotateTextbox } from './textboxes'
+import { msg } from '../i18n'
 import { pageSize } from './pages'
 import type { PendingRedactions } from './pendingRedactions'
 import { resizeRedaction, type Redaction } from './redactions'
@@ -17,8 +20,9 @@ import { resizeShape, shapeGeometry, type ShapeChanges } from './shapes'
 /** What is chosen after an action: the same as before, nothing, or these objects on page `pageIndex`. */
 export type AfterAction =
   | { kind: 'same' }
-  /** Nothing is chosen; `pageIndex`: the page the removed objects stood on. */
-  | { kind: 'none'; pageIndex?: number }
+  /** Nothing of what was removed stays chosen; `pageIndex`: the page the removed objects stood on, `removed`: their ids,
+   *  `comment`: the one removed was a comment (its focus follows its own case in the rule, E3). */
+  | { kind: 'none'; pageIndex?: number; removed?: readonly string[]; comment?: boolean }
   | { kind: 'chosen'; ids: readonly string[]; pageIndex: number }
 
 /** `done`: the action changed something (one command). */
@@ -26,6 +30,9 @@ export interface ActionResult { done: boolean; after: AfterAction }
 
 const UNCHANGED: ActionResult = { done: false, after: { kind: 'same' } }
 const same = (done: boolean): ActionResult => ({ done, after: { kind: 'same' } })
+
+/** Where a removal was asked for: on the page (its bar, Delete) or in the foil panel's list. */
+export type RemoveFrom = 'page' | 'foilPanel'
 
 /** How a resize comes: a drag on a grip (one step), or arrow keys on it (quick repeats merge into one step). */
 export type ResizeBy = 'drag' | 'keys'
@@ -65,7 +72,7 @@ export class PageObjects {
       return same(this.reshapeMark(moveMark(picked.items[0], step, page)))
     }
     const [sole] = picked.items
-    if (picked.items.length === 1 && !isStroke(sole)) return same(this.run(placed(sole, moveOverlay(sole, step, page), updateOverlay)))
+    if (picked.items.length === 1 && !isStroke(sole)) return same(this.run(placed(sole, moveOverlay(sole, step, page), (id, from, to) => updateOverlay(id, from, to, msg('objects.undo.move')))))
     return same(this.run(moveGroup(this.store.state.overlays, picked.items.map(item => item.id), step, page)))
   }
 
@@ -78,7 +85,7 @@ export class PageObjects {
       return same(this.reshapeMark(moveMark(picked.items[0], step, page)))
     }
     const [sole] = picked.items
-    if (picked.items.length === 1 && !isStroke(sole)) return same(this.run(placed(sole, moveOverlay(sole, step, page), (id, from, to) => nudgeOverlay(id, from, to))))
+    if (picked.items.length === 1 && !isStroke(sole)) return same(this.run(placed(sole, moveOverlay(sole, step, page), (id, from, to) => nudgeOverlay(id, from, to, 'move', msg('objects.undo.keyboardMove')))))
     return same(this.run(moveGroup(this.store.state.overlays, picked.items.map(item => item.id), step, page, true)))
   }
 
@@ -89,7 +96,7 @@ export class PageObjects {
     if (picked.layer === 'redaction') return same(this.reshapeMark(resizeRedaction(picked.items[0], corner, step.dx, step.dy, page)))
     const item = picked.items[0]
     const write = (before: OverlayChanges, after: OverlayChanges): Command | null => JSON.stringify(before) === JSON.stringify(after) ? null
-      : by === 'keys' ? nudgeOverlay(id, before, after, `resize:${corner}`) : updateOverlay(id, before, after)
+      : by === 'keys' ? nudgeOverlay(id, before, after, `resize:${corner}`, msg('objects.undo.resize')) : updateOverlay(id, before, after, msg('objects.undo.resize'))
     if (isImage(item)) { const before = imageGeometry(item); return same(this.run(write(before, resizeImage(before, corner, step.dx, step.dy, page)))) }
     if (isShape(item)) { const before = shapeGeometry(item); return same(this.run(write(before, resizeShape(before, corner, step.dx, step.dy, page, item.shape === 'signature')))) }
     return UNCHANGED
@@ -104,15 +111,54 @@ export class PageObjects {
     return same(this.run(keys ? nudgeOverlay(id, before, next, keys) : updateOverlay(id, before, next)))
   }
 
-  /** Deleted: one object, a group or areas; nothing is chosen afterwards. */
-  remove(ids: readonly string[]): ActionResult {
+  /** Deleted: one object, a group or areas, from the page or from the foil panel; what was removed is chosen no more. */
+  remove(ids: readonly string[], from: RemoveFrom = 'page'): ActionResult {
     const picked = this.pick(ids)
     if (!picked) return UNCHANGED
     const pageIndex = this.pageIndexOf(ids)
-    if (picked.layer === 'redaction') this.pending.remove(picked.items.map(item => item.id))
-    else if (picked.items.length === 1 && !isStroke(picked.items[0])) this.store.dispatch(removeOverlay(picked.items[0]))
-    else this.store.dispatch(removeGroup(this.store.state.overlays, picked.items.map(item => item.id)))
-    return { done: true, after: pageIndex < 0 ? { kind: 'none' } : { kind: 'none', pageIndex } }
+    const removed = picked.items.map(item => item.id)
+    const comment = picked.layer === 'overlay' && picked.items.length === 1 && isComment(picked.items[0])
+    if (picked.layer === 'redaction') this.pending.remove(removed)
+    else if (picked.items.length === 1 && !isStroke(picked.items[0]))
+      this.store.dispatch(removeOverlay(picked.items[0], msg(from === 'foilPanel' ? 'objects.undo.removeFromFoil' : 'objects.undo.remove')))
+    else this.store.dispatch(from === 'foilPanel' ? { ...removeGroup(this.store.state.overlays, removed), label: msg('objects.undo.removeFromFoil') } : removeGroup(this.store.state.overlays, removed))
+    return { done: true, after: { kind: 'none', ...(pageIndex < 0 ? {} : { pageIndex }), removed, ...(comment ? { comment } : {}) } }
+  }
+
+  /** A textbox or comment left empty (`typed`: its text as last typed, else as stored) is no object: it goes as its own step.
+   *  The focus stays where the person went. */
+  discardEmpty(id: string, typed?: string): ActionResult {
+    const item = this.store.state.overlays.find(overlay => overlay.id === id)
+    const text = item && (isTextbox(item) ? item.text : isComment(item) ? item.note : null)
+    const empty = typeof text === 'string' && (typed ?? text).trim() === ''
+    if (!item || !empty) return UNCHANGED
+    this.store.dispatch(removeOverlay(item, msg(isComment(item) ? 'objects.undo.discardComment' : 'objects.undo.discardText')))
+    return { done: true, after: { kind: 'none', removed: [id] } }
+  }
+
+  /** One style for shapes (fill, contour, width) and textboxes (font, size), alone or as a group; written only when it changed. */
+  restyle(ids: readonly string[], change: GroupStyleChange): ActionResult {
+    return same(this.run(restyleGroup(this.store.state.overlays, ids, change)))
+  }
+
+  /** A comment pin dropped at `to`: it keeps off the other pins of its page as they are seen (`seen`, E2). */
+  movePin(id: string, to: StrokePoint, seen: SeenPin): ActionResult {
+    const pin = this.store.state.overlays.find(overlay => overlay.id === id), page = pin && this.sizeOf(pin.pageId)
+    if (!pin || !page || !isComment(pin)) return UNCHANGED
+    const others = this.store.state.overlays.filter(overlay => isComment(overlay) && overlay.pageId === pin.pageId && overlay.id !== id) as StrokePoint[]
+    const at = clearOfPins(to, others, page, seen)
+    if (at.x === pin.x && at.y === pin.y) return UNCHANGED
+    return same(this.run(updateOverlay(id, { x: pin.x, y: pin.y }, { x: at.x, y: at.y }, msg('objects.undo.movePin'))))
+  }
+
+  /** A textbox turned to `degrees` (by its grip, back to 0, or by arrow keys, whose quick repeats merge into one step). */
+  turn(id: string, degrees: number, by: ResizeBy = 'drag'): ActionResult {
+    const box = this.store.state.overlays.find(overlay => overlay.id === id)
+    if (!box || !isTextbox(box)) return UNCHANGED
+    const rotation = rotateTextbox(degrees)
+    if (rotation === (box.rotation ?? 0)) return UNCHANGED
+    const label = msg('objects.undo.turn')
+    return same(this.run(by === 'keys' ? nudgeOverlay(id, { rotation: box.rotation }, { rotation }, 'rotate', label) : updateOverlay(id, { rotation: box.rotation }, { rotation }, label)))
   }
 
   /** Copies of foil objects one step down and to the right; afterwards the copies are chosen, a group when there are several. */

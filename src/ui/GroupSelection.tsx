@@ -4,7 +4,7 @@ import { usePageObjects, useSettle } from './carryDrag'
 import { clearOfList } from '../core/barPosition'
 import type { Bounds } from '../core/images/geometry'
 import {
-  alignDeltas, distributeDeltas, groupStyle, restyleGroup, shiftGroup, unitDeltas,
+  alignDeltas, distributeDeltas, groupStyle, shiftGroup, unitDeltas,
   type AlignEdge, type Delta, type GroupStyleChange, type SpreadAxis,
 } from '../core/groupEdit'
 import type { OverlayFont } from '../core/model'
@@ -157,10 +157,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, pic
   const style = layer === 'overlay' ? groupStyle(overlays) : { kind: 'none' as const }
   const removeAll = () => settle(objects.remove(ids))
   const duplicate = () => settle(objects.duplicate(ids))
-  const restyle = (change: GroupStyleChange) => {
-    const command = restyleGroup(store.state.overlays, ids, change)
-    if (command) store.dispatch(command)
-  }
+  const restyle = (change: GroupStyleChange) => objects.restyle(ids, change)
   /** Where the members stand on the page, in page points (y upwards), as drawn. */
   const placed = () => {
     const element = page.current
