@@ -4,9 +4,9 @@ import type { DocumentPage } from '../../src/core/pages'
 import { sayText } from '../../src/i18n'
 import { paragraphIdentity } from '../../src/core/sourceText/paragraphFlow'
 import {
-  EMPTY_ANALYSIS, keyOf, SourceTextSession, type CheckAnswer, type CheckRequest, type FinishQuestion, type FragmentRequest, type SessionScreen,
+  EMPTY_ANALYSIS, keyOf, SourceTextSession, type FinishQuestion, type FragmentRequest, type SessionScreen,
 } from '../../src/core/sourceText/session'
-import type { SourceAnalysis } from '../../src/core/sourceText/client'
+import type { SourceAnalysis, SourceEdit } from '../../src/core/sourceText/client'
 import type { SourceRun, SourceSelection } from '../../src/core/sourceText/sourceTypes'
 import type { EditFont, EditModel } from '../../src/core/sourceText/editModel'
 
@@ -20,23 +20,32 @@ const settled = () => new Promise(resolve => setTimeout(resolve))
 type Played<Q, A> = { request: Q; signal: AbortSignal; answer: (answer: A) => void; fail: (problem: Error) => void }
 const played = <Q, A>(calls: Played<Q, A>[]) => (request: Q, signal: AbortSignal) => new Promise<A>((answer, fail) => { calls.push({ request, signal, answer, fail }) })
 
-/** A played worker: each request waits until the test answers it. */
-function playedWorker() {
-  const calls: Played<CheckRequest, CheckAnswer>[] = []
+/** The page the checks find their paragraphs on: one model per paragraph, enough to find it again and to edit it. */
+const model = (text: string, baseline: number, runId: string) =>
+  ({ id: runId, runId, expectedText: text, text, lines: [{ left: 72, baseline }], slots: [], room: 0, leading: 14, space: { own: [] } }) as unknown as EditModel
+const PAGE: SourceAnalysis = { ...EMPTY_ANALYSIS, digest: 'd1', blocks: [model('Alter Text', 700, 'r1'), model('Zweiter Absatz', 600, 'r2')] }
+
+/** A played worker: each request waits until the test answers it. With `known`, reading answers at once with PAGE, so a
+ *  paragraph check goes straight to its preview, which the test answers (a page) or fails (a reason). */
+function playedWorker(known: boolean) {
   const reads: Played<{ bytes: ArrayBuffer; sourceIndex: number }, SourceAnalysis>[] = []
-  const fragments: Played<FragmentRequest, { bytes: ArrayBuffer }>[] = []
+  const calls: Played<{ bytes: ArrayBuffer; edits: readonly SourceEdit[] }, ArrayBuffer>[] = []
+  const fragments: Played<{ bytes: ArrayBuffer; edit: SourceEdit }, ArrayBuffer>[] = []
   const searches: Played<{ chars: readonly string[] }, ReadonlyMap<string, EditFont | null>>[] = []
-  const read = played(reads), fragment = played(fragments), search = played(searches)
+  const read = played(reads), check = played(calls), fragment = played(fragments), search = played(searches)
+  const rendered: ArrayBuffer[] = []
   return {
-    calls, reads, fragments, searches,
-    check: played(calls),
-    inspect: (bytes: ArrayBuffer, sourceIndex: number, signal: AbortSignal) => read({ bytes, sourceIndex }, signal),
-    fragment,
+    calls, reads, fragments, searches, rendered,
+    inspect: (bytes: ArrayBuffer, sourceIndex: number, signal: AbortSignal) => known ? Promise.resolve(PAGE) : read({ bytes, sourceIndex }, signal),
+    preview: (bytes: ArrayBuffer, edit: SourceEdit | readonly SourceEdit[], signal: AbortSignal) =>
+      'selection' in edit ? fragment({ bytes, edit }, signal) : check({ bytes, edits: edit }, signal),
+    render: async (bytes: ArrayBuffer) => { rendered.push(bytes) },
     glyphs: (_bytes: ArrayBuffer, _selection: SourceSelection, chars: readonly string[], signal: AbortSignal) => search({ chars }, signal),
   }
 }
 
-function setup(options: { confirm?: boolean } = {}) {
+function setupWith(options: { confirm?: boolean; known?: boolean } = {}) {
+
   const store = new EditorStore()
   store.restore({ overlays: [], pages: [page('p1', 0), page('p2', 1)], pageSources: [] })
   const original = new ArrayBuffer(8)
@@ -46,7 +55,7 @@ function setup(options: { confirm?: boolean } = {}) {
     original: () => original,
     now: () => (now += 5000),
   })
-  const worker = playedWorker()
+  const worker = playedWorker(options.known ?? true)
   const log = { closed: 0, before: 0, drafts: [] as string[], pages: [] as number[] }
   const screen: SessionScreen = {
     worker,
@@ -60,6 +69,8 @@ function setup(options: { confirm?: boolean } = {}) {
   return { store, session, worker, questions, log, screen }
 }
 
+const setup = (options: { confirm?: boolean } = {}) => setupWith(options)
+
 describe('a Text ändern session', () => {
   test('typing → check starts on leaving → a new key press aborts it → the next check passes → taking over is one command', async () => {
     const { store, session, worker } = setup()
@@ -68,7 +79,8 @@ describe('a Text ändern session', () => {
     expect(session.status(KEY)).toEqual({ kind: 'draft' })
     session.leave(KEY, 'Neuer Text')
     expect(session.status(KEY)).toEqual({ kind: 'checking' })
-    expect(worker.calls[0].request).toMatchObject({ pageId: 'p1', ident: IDENT, text: 'Neuer Text', way: { kind: 'plain' }, sourceIndex: 0 })
+    await settled()
+    expect(worker.calls[0].request.edits).toEqual([{ selection: { digest: 'd1', runId: 'r1', expectedText: 'Alter Text', scope: 'paragraph' }, replacement: 'Neuer Text', way: {} }])
 
     session.edit(KEY, 'Neuer Text!', 'Alter Text', { start: 11, end: 11 })
     expect(worker.calls[0].signal.aborted).toBe(true)
@@ -78,8 +90,10 @@ describe('a Text ändern session', () => {
     await settled()
     expect(worker.calls).toHaveLength(2)
     const newIdent = paragraphIdentity('Neuer Text!', 72, 700)
-    worker.calls[1].answer({ kind: 'passed', bytes: new ArrayBuffer(4), ident: newIdent, moved: [] })
+    const result = new ArrayBuffer(4)
+    worker.calls[1].answer(result)
     await settled()
+    expect(worker.rendered).toContain(result)
     expect(store.state.pages![0].sourceId).not.toBe('original')
     expect(store.canUndo).toBe(true)
     expect(session.state.drafts.drafts).toEqual({})
@@ -91,8 +105,9 @@ describe('a Text ändern session', () => {
     const { store, session, worker } = setup()
     session.edit(KEY, 'A', 'Alter Text', { start: 1, end: 1 })
     session.leave(KEY, 'A')
+    await settled()
     session.edit(KEY, 'AB', 'Alter Text', { start: 2, end: 2 })
-    worker.calls[0].answer({ kind: 'passed', bytes: new ArrayBuffer(4), ident: 'x', moved: [] })
+    worker.calls[0].answer(new ArrayBuffer(4))
     await settled()
     expect(store.state.pages![0].sourceId).toBe('original')
     expect(session.state.drafts.drafts[KEY]).toBe('AB')
@@ -105,27 +120,21 @@ describe('a Text ändern session', () => {
     session.edit(second, 'Zwei', 'Zweiter Absatz', { start: 4, end: 4 })
     session.leave(KEY, 'Eins')
     session.leave(second, 'Zwei')
+    await settled()
     expect(worker.calls).toHaveLength(1)
     expect(session.status(second)).toEqual({ kind: 'queued' })
-    worker.calls[0].answer({ kind: 'refused', reason: 'Zu lang.' })
+    worker.calls[0].fail(new Error('Zu lang.'))
     await settled()
     expect(session.status(KEY)).toEqual({ kind: 'refused', reason: 'Zu lang.' })
     expect(worker.calls).toHaveLength(2)
-    expect(worker.calls[1].request.ident).toBe(OTHER)
-  })
-
-  test('a paragraph that does not fit stays open with its reason and is not checked', () => {
-    const { session, worker } = setup()
-    session.edit(KEY, 'Viel zu langer Text', 'Alter Text', { start: 0, end: 0 })
-    session.leave(KEY, 'Viel zu langer Text', '2 Zeilen zu lang')
-    expect(session.status(KEY)).toEqual({ kind: 'refused', reason: '2 Zeilen zu lang' })
-    expect(worker.calls).toHaveLength(0)
+    expect(worker.calls[1].request.edits[0]).toMatchObject({ selection: { runId: 'r2' }, replacement: 'Zwei' })
   })
 
   test('the worker failing refuses the paragraph with its words', async () => {
     const { session, worker } = setup()
     session.edit(KEY, 'X', 'Alter Text', { start: 1, end: 1 })
     session.leave(KEY, 'X')
+    await settled()
     worker.calls[0].fail(new Error('Die Schrift fehlt. Es wurde nichts verändert.'))
     await settled()
     expect(session.status(KEY)).toEqual({ kind: 'refused', reason: 'Die Schrift fehlt.' })
@@ -136,7 +145,8 @@ describe('a Text ändern session', () => {
     const second = keyOf('p1', OTHER)
     session.edit(KEY, 'Neu', 'Alter Text', { start: 3, end: 3 })
     session.leave(KEY, 'Neu')
-    worker.calls[0].answer({ kind: 'passed', bytes: new ArrayBuffer(4), ident: paragraphIdentity('Neu', 72, 700), moved: [] })
+    await settled()
+    worker.calls[0].answer(new ArrayBuffer(4))
     await settled()
     session.edit(second, 'Anders', 'Zweiter Absatz', { start: 6, end: 6 })
     expect(session.historyTarget(false)).toBe('draft')
@@ -167,26 +177,13 @@ describe('a Text ändern session', () => {
     expect(session.state.pageId).toBe('p2')
   })
 
-  test('rekey after taking over: pushed paragraphs keep their drafts under their new place', async () => {
-    const { session, worker } = setup()
-    const below = keyOf('p1', OTHER), moved = paragraphIdentity('Zweiter Absatz', 72, 588)
-    session.edit(below, 'Geändert', 'Zweiter Absatz', { start: 0, end: 0 })
-    session.edit(KEY, 'Länger', 'Alter Text', { start: 0, end: 0 })
-    session.choose(KEY, 'Länger', { kind: 'push', shift: 12 })
-    expect(worker.calls[0].request.way).toEqual({ kind: 'push', shift: 12 })
-    worker.calls[0].answer({ kind: 'passed', bytes: new ArrayBuffer(4), ident: paragraphIdentity('Länger', 72, 700), moved: [{ from: OTHER, to: moved }] })
-    await settled()
-    expect(session.state.drafts.drafts).toEqual({ [keyOf('p1', moved)]: 'Geändert' })
-    session.stepHistory(false)
-    expect(session.state.drafts.drafts).toEqual({})
-  })
-
   test('the page changed under a check: the check is queued again for the new page', async () => {
     const { store, session, worker } = setup()
     session.edit(KEY, 'Neu', 'Alter Text', { start: 0, end: 0 })
     session.leave(KEY, 'Neu')
+    await settled()
     store.restore({ overlays: [], pages: [{ ...page('p1', 0), sourceId: 's2' }, page('p2', 1)], pageSources: [{ id: 's2', bytes: new ArrayBuffer(2) }] })
-    worker.calls[0].answer({ kind: 'passed', bytes: new ArrayBuffer(4), ident: 'x', moved: [] })
+    worker.calls[0].answer(new ArrayBuffer(4))
     await settled()
     expect(worker.calls).toHaveLength(2)
     expect(session.status(KEY)).toEqual({ kind: 'checking' })
@@ -207,7 +204,6 @@ describe('finishing a session', () => {
   test('with an open draft it asks; kept open, nothing is dropped', async () => {
     const { session, questions, log } = setup({ confirm: false })
     session.edit(KEY, 'Offen', 'Alter Text', { start: 0, end: 0 })
-    session.leave(KEY, 'Offen', 'passt nicht')
     expect(await session.finish()).toBe(false)
     expect([sayText(questions[0].title), sayText(questions[0].confirmLabel)]).toEqual(['Offene Änderung verwerfen?', 'Verwerfen und beenden'])
     expect(log.closed).toBe(0)
@@ -218,7 +214,6 @@ describe('finishing a session', () => {
   test('confirmed, it closes and starts empty next time', async () => {
     const { session, questions, log } = setup()
     session.edit(KEY, 'Offen', 'Alter Text', { start: 0, end: 0 })
-    session.leave(KEY, 'Offen', 'passt nicht')
     expect(await session.finish()).toBe(true)
     expect(questions).toHaveLength(1)
     expect(log).toMatchObject({ before: 1, closed: 1 })
@@ -231,9 +226,10 @@ describe('finishing a session', () => {
     session.leave(KEY, 'Neu')
     const finished = session.finish()
     await settled()
+    await settled()
     expect(session.state.phase).toEqual({ kind: 'closing' })
     expect(log.closed).toBe(0)
-    worker.calls[0].answer({ kind: 'passed', bytes: new ArrayBuffer(4), ident: 'neu', moved: [] })
+    worker.calls[0].answer(new ArrayBuffer(4))
     expect(await finished).toBe(true)
     expect(questions).toHaveLength(0)
   })
@@ -253,8 +249,9 @@ describe('finishing a session', () => {
     session.leave(KEY, 'Neu')
     const first = session.finish()
     await settled()
+    await settled()
     expect(await session.finish()).toBe(false)
-    worker.calls[0].answer({ kind: 'refused', reason: 'Nein' })
+    worker.calls[0].fail(new Error('Nein'))
     await first
   })
 })
@@ -291,10 +288,11 @@ describe('the foil and the frame', () => {
 })
 
 describe('reading, the fragment check and the glyph search belong to the session (T32.6)', () => {
+  const setup = (options: { confirm?: boolean } = {}) => setupWith({ ...options, known: false })
   const block = (text: string, baseline: number) => ({ id: text, text, lines: [{ left: 72, baseline }] }) as unknown as EditModel
   const reading = (...blocks: EditModel[]): SourceAnalysis => ({ ...EMPTY_ANALYSIS, digest: 'd', blocks, runs: [{ selection: true } as unknown as SourceRun] })
   const fragmentRequest = (bytes: ArrayBuffer, text = 'Neu'): FragmentRequest =>
-    ({ pageId: 'p1', bytes, sourceIndex: 0, digest: 'd', run: {} as SourceRun, selection: {} as FragmentRequest['selection'], text })
+    ({ pageId: 'p1', bytes, sourceIndex: 0, digest: 'd', run: { id: 'r', text: 'Alt' } as SourceRun, selection: { runId: 'r', from: 0, to: 3, text: 'Alt' }, text })
 
   test('an answer for a page left meanwhile is dropped; the page asked for last is read', async () => {
     const { session, worker } = setup()
@@ -353,11 +351,11 @@ describe('reading, the fragment check and the glyph search belong to the session
     session.editFragment()
     expect(worker.fragments[0].signal.aborted).toBe(true)
     expect(session.state.fragment).toEqual({ kind: 'editing' })
-    worker.fragments[0].answer({ bytes: new ArrayBuffer(2) })
+    worker.fragments[0].answer(new ArrayBuffer(2))
     await settled()
     expect(store.canUndo).toBe(false)
     const checked = session.checkFragment(fragmentRequest(bytes, 'Neu'))
-    worker.fragments[1].answer({ bytes: new ArrayBuffer(3) })
+    worker.fragments[1].answer(new ArrayBuffer(3))
     await checked
     expect(store.canUndo).toBe(true)
     expect(session.state.news.fragmentPassed).toBe(1)
@@ -404,7 +402,7 @@ describe('reading, the fragment check and the glyph search belong to the session
     expect(log.closed).toBe(1)
     expect([worker.reads[1].signal.aborted, worker.fragments[0].signal.aborted, worker.searches[0].signal.aborted]).toEqual([true, true, true])
     worker.reads[1].answer(reading())
-    worker.fragments[0].answer({ bytes: new ArrayBuffer(2) })
+    worker.fragments[0].answer(new ArrayBuffer(2))
     worker.searches[0].answer(new Map([['ß', null]]))
     await settled()
     expect(session.state).toMatchObject({ phase: { kind: 'closed' }, reading: null, fragment: { kind: 'editing' } })

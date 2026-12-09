@@ -5,15 +5,20 @@ import {
   type DraftHistory, type DraftRange, type DraftState,
 } from './draftHistory'
 import { checkOf, identityParts, isCurrent, nextQueued, NO_CHECKS, paragraphIdentity, paragraphStep, type CheckEvent, type Checks, type Way } from './paragraphFlow'
+import { blockIdentity, draftFit, pushInputs, touchedBy, wayEdit, type DraftFit } from './paragraphCheck'
+import { pushPlan } from './pushDown'
+import { editAreas, runBox } from './paragraphLocks'
+import { selectedReplacement } from './directSelection'
 import { sourceRevisions, sourceTextBlocker } from './revision'
 import type { PageRect } from '../rects'
 import { msg, type Msg, type Text } from '../../i18n'
 import { refusalReason } from './refusal'
-import type { SourceAnalysis } from './client'
+import type { SourceAnalysis, SourceEdit } from './client'
 import type { SourceRun, SourceSelection } from './sourceTypes'
 import type { DirectSelection } from './directSelection'
 import type { EditFont } from './editModel'
 import { glyphStep, NO_SEARCH, type GlyphEvent, type GlyphSearch } from './glyphSearch'
+import type { EditModel } from './editModel'
 
 /** Drafts of all pages share one history: key = page id + paragraph identity (original text and first-line origin),
  *  which survives changes of other paragraphs on the same page. */
@@ -32,19 +37,16 @@ export type ParagraphStatus =
   | { kind: 'passed' }
   | { kind: 'refused'; reason: Text }
 
-export interface CheckRequest { pageId: string; ident: string; text: string; way: Way; bytes: ArrayBuffer; sourceIndex: number }
-/** What the check worker found: the page as it would be, or why not. `moved`: paragraphs pushed down, old and new identity. */
-export type CheckAnswer =
-  | { kind: 'passed'; bytes: ArrayBuffer; touched?: PageRect[]; ident: string; moved: readonly { from: string; to: string }[] }
-  | { kind: 'refused'; reason: Text }
-export interface CheckWorker { check(request: CheckRequest, signal: AbortSignal): Promise<CheckAnswer> }
-
 /** A changed text fragment (text without a proved paragraph), checked in a copy of the page. */
 export interface FragmentRequest { pageId: string; bytes: ArrayBuffer; sourceIndex: number; digest: string; run: SourceRun; selection: DirectSelection; text: string }
-/** Everything „Text ändern“ asks the worker (T32.6): reading a page, checking a paragraph or a fragment, looking for glyphs. */
-export interface SourceWorker extends CheckWorker {
+/** What „Text ändern“ asks outside itself (T33.4): reading a page, the page as an edit would make it, rendering that once as
+ *  proof, and looking for glyphs. Finding the paragraph, the push plan, what was touched and the new identities are the session's. */
+export interface SourceWorker {
   inspect(bytes: ArrayBuffer, sourceIndex: number, signal: AbortSignal): Promise<SourceAnalysis>
-  fragment(request: FragmentRequest, signal: AbortSignal): Promise<{ bytes: ArrayBuffer; touched?: PageRect[] }>
+  /** One edit (a fragment) or the paragraphs of one page together. */
+  preview(bytes: ArrayBuffer, edit: SourceEdit | readonly SourceEdit[], signal: AbortSignal): Promise<ArrayBuffer>
+  /** The result page must render before it can be taken over. */
+  render(bytes: ArrayBuffer, sourceIndex: number, signal: AbortSignal): Promise<void>
   glyphs(bytes: ArrayBuffer, selection: SourceSelection, chars: readonly string[], signal: AbortSignal): Promise<ReadonlyMap<string, EditFont | null>>
 }
 
@@ -200,7 +202,7 @@ export class SourceTextSession {
       if (controller.signal.aborted) return
       this.readingRequest = null
       // A failed read says nothing about which paragraphs are gone: drafts stay.
-      const lost = problem?.kind === 'failed' ? 0 : this.dropLost(pageId, new Set(analysis.blocks.map(block => paragraphIdentity(block.text, block.lines[0].left, block.lines[0].baseline))))
+      const lost = problem?.kind === 'failed' ? 0 : this.dropLost(pageId, new Set(analysis.blocks.map(blockIdentity)))
       const news = lost ? { ...this.current.news, dropped: { count: lost, at: this.version } } : this.current.news
       this.set({ reading: { pageId, bytes, analysis, problem }, glyphs: glyphStep(this.current.glyphs, { type: 'scope', scope: bytes }), news })
     }
@@ -226,10 +228,19 @@ export class SourceTextSession {
     const controller = new AbortController(), run = ++this.fragmentRun
     this.fragmentRequest = controller
     this.set({ fragment: { kind: 'checking', run } })
+    const { pageId, bytes, sourceIndex, digest, run: chosen, selection, text } = request, signal = controller.signal
     try {
-      const answer = await worker.fragment(request, controller.signal)
-      if (controller.signal.aborted || this.fragmentRun !== run || this.bytesOf(request.pageId) !== request.bytes) return
-      this.store.dispatch(sourceRevisions(this.store.state, [{ pageId: request.pageId, bytes: answer.bytes, touched: answer.touched }]))
+      const result = await worker.preview(bytes, { selection: { digest, runId: chosen.id, expectedText: chosen.text }, replacement: selectedReplacement(chosen, selection, text) }, signal)
+      await worker.render(result, sourceIndex, signal)
+      // With edits on the page, what the change touched goes along: the guard compares it with every edit.
+      let touched: PageRect[] | undefined
+      if (editAreas(this.store.state, pageId).length) {
+        const after = await worker.inspect(result, sourceIndex, signal), was = runBox(chosen)
+        const same = after.runs.find(r => Math.abs(r.x - chosen.x) < .01 && Math.abs(r.baseline - chosen.baseline) < .01)
+        touched = [was, same ? runBox(same) : { ...was, right: Infinity }]
+      }
+      if (signal.aborted || this.fragmentRun !== run || this.bytesOf(pageId) !== bytes) return
+      this.store.dispatch(sourceRevisions(this.store.state, [{ pageId, bytes: result, touched }]))
       this.set({ news: { ...this.current.news, fragmentPassed: this.current.news.fragmentPassed + 1 } })
     } catch (problem) {
       if (!controller.signal.aborted && this.fragmentRun === run) this.set({ fragment: { kind: 'failed', problem } })
@@ -290,11 +301,27 @@ export class SourceTextSession {
   }
 
   /** A paragraph was left: a fitting change is queued for its check, one that does not fit stays open with its reason. */
-  leave(key: string, text: string, problem?: Text) {
+  leave(key: string, text: string) {
     const kind = checkOf(this.current.checks, key).kind
     if (kind === 'queued' || kind === 'checking') return
-    this.step({ type: 'leave', key, text, problem })
+    const fit = this.fit(key, text)
+    this.step({ type: 'leave', key, text, problem: fit.kind === 'open' ? fit.reason : undefined })
     this.pump()
+  }
+
+  /** Whether a draft fits as typed, on the page read with the edits lying there (T33.4). Not on the page read, or while a
+   *  missing character is still looked for, the PDF check decides. */
+  fit(key: string, text: string): DraftFit {
+    const { pageId, ident } = splitKey(key), reading = this.current.reading
+    const model = reading?.pageId === pageId ? this.found(reading.analysis, ident) : undefined
+    if (!reading || !model) return { kind: 'unknown' }
+    const search = this.current.glyphs.scope === reading.bytes ? this.current.glyphs : NO_SEARCH
+    return draftFit(model, text, reading.analysis, editAreas(this.store.state, pageId), search)
+  }
+
+  /** A paragraph found again by its identity. */
+  private found(analysis: SourceAnalysis, ident: string): EditModel | undefined {
+    return analysis.blocks.find(block => blockIdentity(block) === ident)
   }
 
   /** A way out was chosen (tighter, or the paragraphs below moved): checked like that. */
@@ -430,30 +457,45 @@ export class SourceTextSession {
     if (check?.kind === 'checking') void this.run(key, check.run, check.text, check.way).finally(() => this.pump())
   }
 
+  /** The check from start to end: the paragraph found again, the edit in a copy of the page, rendered once, what it
+   *  touched (for the guard against edits on the page) and the paragraphs it moved, with their new identities. */
   private async run(key: string, run: number, text: string, way: Way) {
     const { pageId, ident } = splitKey(key)
     const page = this.store.state.pages?.find(value => value.id === pageId), bytes = this.bytesOf(pageId)
     const blocker = sourceTextBlocker(this.store.state, pageId)
     const worker = this.screen?.worker
     if (!page || !bytes || blocker || !worker) { this.step({ type: 'refused', key, run, reason: blocker ?? msg('sourceText.pageGone') }); return }
-    const controller = new AbortController()
+    const controller = new AbortController(), signal = controller.signal
     this.abort(key)
     this.requests.set(key, controller)
+    const current = () => !signal.aborted && isCurrent(this.current.checks, key, run, text)
     try {
-      const answer = await worker.check({ pageId, ident, text, way, bytes, sourceIndex: page.sourceIndex }, controller.signal)
-      if (controller.signal.aborted || !isCurrent(this.current.checks, key, run, text)) return
-      if (answer.kind === 'refused') { this.step({ type: 'refused', key, run, reason: answer.reason }); return }
+      const read = this.current.reading
+      const found = read?.bytes === bytes && !read.problem ? read.analysis : await worker.inspect(bytes, page.sourceIndex, signal)
+      if (!current()) return
+      const model = this.found(found, ident)
+      if (!model) { this.step({ type: 'refused', key, run, reason: msg('sourceText.paragraphGone') }); return }
+      const selection: SourceSelection = { digest: found.digest, runId: model.runId, expectedText: model.expectedText, scope: 'paragraph' }
+      const result = await worker.preview(bytes, [{ selection, replacement: text, way: wayEdit(way) }], signal)
+      await worker.render(result, page.sourceIndex, signal)
+      const areas = editAreas(this.store.state, pageId), shift = way.kind === 'push' ? way.shift : 0
+      const input = way.kind === 'push' ? pushInputs(model, found.blocks, found.rects, shift, areas) : null
+      const plan = input ? pushPlan(input) : null
+      const moved = plan?.ok ? found.blocks.filter(block => plan.moved.includes(block.id)) : []
+      const touched = areas.length ? touchedBy(model, await worker.inspect(result, page.sourceIndex, signal), moved, shift) : undefined
+      if (!current()) return
       if (this.bytesOf(pageId) !== bytes) { this.step({ type: 'stale', key, run }); return }
-      this.store.dispatch(sourceRevisions(this.store.state, [{ pageId, bytes: answer.bytes, touched: answer.touched }]))
+      this.store.dispatch(sourceRevisions(this.store.state, [{ pageId, bytes: result, touched }]))
+      const top = model.lines[0], now = paragraphIdentity(text, top.left, top.baseline)
       const map = new Map<string, string | null>([[key, null]])
-      for (const moved of answer.moved) {
-        const from = keyOf(pageId, moved.from)
-        if (from in this.current.drafts.drafts || this.current.drafts.active?.id === from) map.set(from, keyOf(pageId, moved.to))
+      for (const block of moved) {
+        const from = keyOf(pageId, blockIdentity(block))
+        if (from in this.current.drafts.drafts || this.current.drafts.active?.id === from) map.set(from, keyOf(pageId, paragraphIdentity(block.text, block.lines[0].left, block.lines[0].baseline - shift)))
       }
-      this.rekey(map, [key, keyOf(pageId, answer.ident)])
-      this.set({ passed: { pageId, ident: answer.ident } })
+      this.rekey(map, [key, keyOf(pageId, now)])
+      this.set({ passed: { pageId, ident: now } })
     } catch (problem) {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       this.step({ type: 'refused', key, run, reason: refusalReason(problem) ?? msg('sourceText.checkFailed') })
     } finally {
       if (this.requests.get(key) === controller) this.requests.delete(key)

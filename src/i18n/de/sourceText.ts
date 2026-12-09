@@ -99,21 +99,13 @@ export const sourceText = {
   },
   /** The fit of the open paragraph (live layout; the check in a copy of the PDF decides). */
   fit: {
-    wide: 'Ein Wort ist breiter als der Absatz. Es wird nicht verkleinert, gestaucht oder neu getrennt.',
-    noFit: 'Der Text passt so nicht.',
     tooLong: (over: number) => `Der Text ist ${linesOver(over)} zu lang für den Platz darunter.`,
-    tooLongShort: (over: number) => `${linesOver(over)} zu lang`,
     linesRoom: (lines: number, room: number) => `${lines} Zeilen, Platz für ${room}`,
     lines: (count: number) => lineCount(count),
     linesChanged: (before: number, after: number) => `${before} → ${after} Zeilen`,
     notFitBecause: (detail: string) => `Passt nicht · ${detail}`,
     same: (lines: string) => `Unverändert · ${lines}. Direkt im Absatz tippen.`,
     ok: (lines: string, freed: boolean) => `Passt · ${lines}${freed ? ' · darunter bleibt freier Platz' : ''}`,
-    pinned: 'Text unter einem Link, einer Hinterlegung oder Unterstreichung würde sich verschieben.',
-    missing: (chars: readonly string[], searched: boolean) => `${searched ? 'Zeichen fehlt in dieser Schrift, auch anderswo im Dokument' : 'Zeichen fehlt in der Originalschrift'}: ${quoted(chars)} (rot markiert).`,
-    invalid: (chars: readonly string[]) => `Nicht unterstütztes Zeichen: ${quoted(chars)} (rot markiert).`,
-    empty: 'Ein Absatz darf nicht leer sein.',
-    otherwise: 'Passt nicht.',
   },
   /** Paragraphs and fragments on the page. */
   selection: {

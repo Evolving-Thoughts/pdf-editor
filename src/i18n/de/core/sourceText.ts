@@ -253,6 +253,15 @@ export const sourceTextCore = {
   // The session: checks and finishing.
   'sourceText.pageGone': 'Die Seite ist nicht mehr verfügbar.',
   'sourceText.paragraphGone': 'Der Absatz ist nach einer anderen Änderung nicht mehr eindeutig zu finden. Bitte den Absatz erneut öffnen.',
+  // Why a paragraph left open does not fit (T33.4): the session says it, the panel shows it.
+  'sourceText.fit.wide': 'Ein Wort ist breiter als der Absatz. Es wird nicht verkleinert, gestaucht oder neu getrennt.',
+  'sourceText.fit.noFit': 'Der Text passt so nicht.',
+  'sourceText.fit.tooLongShort': (over: number) => `${over === 1 ? 'eine Zeile' : `${over} Zeilen`} zu lang`,
+  'sourceText.fit.pinned': 'Text unter einem Link, einer Hinterlegung oder Unterstreichung würde sich verschieben.',
+  'sourceText.fit.missing': (chars: readonly string[], searched: boolean) => `${searched ? 'Zeichen fehlt in dieser Schrift, auch anderswo im Dokument' : 'Zeichen fehlt in der Originalschrift'}: ${chars.map(c => `„${c}“`).join(', ')} (rot markiert).`,
+  'sourceText.fit.invalid': (chars: readonly string[]) => `Nicht unterstütztes Zeichen: ${chars.map(c => `„${c}“`).join(', ')} (rot markiert).`,
+  'sourceText.fit.empty': 'Ein Absatz darf nicht leer sein.',
+  'sourceText.fit.otherwise': 'Passt nicht.',
   'sourceText.checkFailed': 'Die Prüfung ist fehlgeschlagen.',
   'sourceText.finish.title': (open: number) => open === 1 ? 'Offene Änderung verwerfen?' : `${open} offene Änderungen verwerfen?`,
   'sourceText.finish.message': (open: number) => open === 1

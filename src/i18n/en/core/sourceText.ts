@@ -233,6 +233,14 @@ export const sourceTextCore: typeof De = {
 
   'sourceText.pageGone': 'The page is no longer available.',
   'sourceText.paragraphGone': 'After another change the paragraph can no longer be found unambiguously. Please open the paragraph again.',
+  'sourceText.fit.wide': 'A word is wider than the paragraph. It is not made smaller, squeezed or hyphenated anew.',
+  'sourceText.fit.noFit': 'The text does not fit like this.',
+  'sourceText.fit.tooLongShort': (over: number) => `${over === 1 ? 'one line' : `${over} lines`} too long`,
+  'sourceText.fit.pinned': 'Text under a link, a background or an underline would move.',
+  'sourceText.fit.missing': (chars: readonly string[], searched: boolean) => `${searched ? 'Character missing from this font, also elsewhere in the document' : 'Character missing from the original font'}: ${chars.map(c => `“${c}”`).join(', ')} (marked red).`,
+  'sourceText.fit.invalid': (chars: readonly string[]) => `Unsupported character: ${chars.map(c => `“${c}”`).join(', ')} (marked red).`,
+  'sourceText.fit.empty': 'A paragraph cannot be empty.',
+  'sourceText.fit.otherwise': 'Does not fit.',
   'sourceText.checkFailed': 'The check failed.',
   'sourceText.finish.title': open => open === 1 ? 'Discard open change?' : `Discard ${open} open changes?`,
   'sourceText.finish.message': open => open === 1

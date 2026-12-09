@@ -5,19 +5,15 @@ import { addOverlays } from '../core/commands'
 import { placePageTop } from '../core/steadyScroll'
 import { contentMax, leadOf, scrollSteadily, setSteadyLead, setSteadyTail, settleSteadyLead, useSteadyContent } from './useSteadyContent'
 import { NO_NOTICE, noticeOnOpen, noticeText, said, type HeadNotice } from './headNotice'
-import { selectedReplacement } from '../core/sourceText/directSelection'
 import type { DirectSelection } from '../core/sourceText/directSelection'
 import { cachedInspection, glyphSources, prefetchInspection, previewSource, previewSources, warmSourceWorkers } from '../core/sourceText/client'
-import type { SourceAnalysis } from '../core/sourceText/client'
-import type { EditWay } from '../core/sourceText/mixedPdf'
-import { draftSpace, liveBlock, liveFont } from '../core/sourceText/editModel'
+import { liveBlock, liveFont } from '../core/sourceText/editModel'
 import type { EditFont, EditModel, LiveFont } from '../core/sourceText/editModel'
 import { donorsFor, NO_SEARCH, searchPhase, unsearched } from '../core/sourceText/glyphSearch'
 import { substituteSuggestion } from '../core/sourceText/substitute'
-import { caretStops, hitOffset, inlineLayout, modelLimits } from '../core/sourceText/inlineLayout'
-import type { BlockLimits, InlineView } from '../core/sourceText/inlineLayout'
-import { paragraphIdentity } from '../core/sourceText/paragraphFlow'
-import type { Way } from '../core/sourceText/paragraphFlow'
+import { caretStops, hitOffset, inlineLayout } from '../core/sourceText/inlineLayout'
+import type { InlineView } from '../core/sourceText/inlineLayout'
+import { blockIdentity, limitsOf as roomOf, pushedLimits, pushInputs, unionBox } from '../core/sourceText/paragraphCheck'
 import { keyOf, splitKey, type ReadingProblem, type SessionScreen, type SourceTextSession, type SourceWorker } from '../core/sourceText/session'
 import { pushPlan, pushShift } from '../core/sourceText/pushDown'
 import { closeParagraph, cssTime, holdSide, NOT_ZOOMED, openParagraph, paragraphZoomFor, refitParagraph, releaseSide, SIDE_FREE, zoomFlight, type Spot, type ZoomMotion } from '../core/paragraphZoom'
@@ -26,16 +22,16 @@ import { PHONE_WIDTH } from './foilPanelPreference'
 import { useHelpWording } from './device'
 import { wordHelp } from '../core/help'
 import { sourceWording } from './sourceWording'
-import { errorText, getLocale, MessageError, msg, say, sayText, t } from '../i18n'
+import { errorText, getLocale, msg, say, sayText, t } from '../i18n'
 import { roomLeft, roomMessage } from '../core/sourceText/textRoom'
 import { TIGHTEN_MAX, tightenBlock, tighteningFor } from '../core/sourceText/tighten'
 import { coverOverlays, hexColor } from '../core/sourceText/coverBox'
-import { union } from '../core/sourceText/space'
 import type { PageRect } from '../core/rects'
-import { fitMessage, overflowShort, overflowTitle } from './sourceFit'
+import { union } from '../core/sourceText/space'
+import { fitMessage, overflowTitle } from './sourceFit'
 import { sourceTextBlocker, sourceTextRefusal } from '../core/sourceText/revision'
-import { editAreas, editName, editsNamed, freeByMoving, limitsWithEdits, paragraphBoxes, paragraphLock, pushBlockers, runBox } from '../core/sourceText/paragraphLocks'
-import type { EditArea, ParagraphLock } from '../core/sourceText/paragraphLocks'
+import { editAreas, editName, editsNamed, freeByMoving, paragraphBoxes, paragraphLock, pushBlockers, runBox } from '../core/sourceText/paragraphLocks'
+import type { ParagraphLock } from '../core/sourceText/paragraphLocks'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
 import type { SearchFragment } from '../core/search'
 import { SourceTextSelection } from './SourceTextSelection'
@@ -124,7 +120,7 @@ function PdfPreview({ docs, stages, view, bytes, pageNumber, scale, prefetch, on
 
 const NO_PAGES: NonNullable<EditorStore['state']['pages']> = []
 
-const identOf = (m: EditModel) => paragraphIdentity(m.text, m.lines[0].left, m.lines[0].baseline)
+const identOf = blockIdentity
 const fitOk = (v: InlineView | null | undefined) => v?.status.kind === 'ok'
 /** Why the page could not be read for editing, in words. */
 const readingText = (problem: ReadingProblem) => problem.kind === 'noText' ? t.sourceText.noEditableText : errorText(problem.problem, t.sourceText.analysisFailed)
@@ -132,13 +128,11 @@ const missingOf = (v: InlineView | null | undefined) => (v?.status.kind === 'mis
 /** Donor fonts are converted once, so live blocks stay stable between renders. */
 const donorFonts = new WeakMap<EditFont, LiveFont>()
 const liveDonor = (f: EditFont) => { let l = donorFonts.get(f); if (!l) donorFonts.set(f, (l = liveFont(f))); return l }
-const unionBox = (boxes: readonly PageRect[]) => boxes.reduce<PageRect | undefined>((a, b) => (a ? union(a, b) : b), undefined)
 /** One way out at a time: a preview to confirm or discard. */
 type WayStep =
   | { kind: 'closed' }
   | { kind: 'tighten'; key: string; text: string; percent: number }
   | { kind: 'push'; key: string; text: string; shift: number; moved: string[] }
-const wayEdit = (way: Way): EditWay => (way.kind === 'tighten' ? { tighten: way.percent } : way.kind === 'push' ? { push: way.shift } : {})
 
 /** Page-space box → its place on the stage, in pixels. */
 function stageBox(stage: Stage, box: PageRect) {
@@ -172,31 +166,6 @@ const CHIP_COLUMN_MAX = 280
 const isPhone = () => window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`).matches
 /** The width the view gives a paragraph: inside its padding. */
 const roomIn = (view: HTMLElement) => { const style = getComputedStyle(view); return view.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) }
-
-/** Where a paragraph's new lines can go: below its last line, as wide as it may set. */
-const reach = (m: EditModel) => ({ lastBaseline: m.lines.at(-1)!.baseline, leading: m.leading, left: Math.min(...m.slots.map(s => s.left)), right: Math.max(m.right, ...m.slots.map(s => s.right)) })
-/** Inputs of the push plan from the page analysis (the worker builds the same from its own). Edits on
- * the page are content that does not move: nothing may slide under them, and a paragraph under one stays. */
-function pushInputs(model: EditModel, models: readonly EditModel[], rects: readonly PageRect[], shift: number, areas: readonly EditArea[] = []) {
-  const owned = new Set(models.flatMap(m => m.space.own))
-  const items = models.filter(m => m !== model).flatMap(m => { const box = unionBox(m.space.own.map(i => rects[i])); return box ? [{ id: m.id, box, clip: m.space.clip }] : [] })
-  const block = unionBox(model.space.own.map(i => rects[i]))
-  return block ? { block, leading: model.leading, shift, items, fixed: [...rects.filter((_, i) => !owned.has(i)), ...areas.map(a => a.box)], limits: model.space.limits } : null
-}
-/** The fit of `model` with the paragraphs in `moved` lowered by `shift`. */
-function pushedLimits(model: EditModel, models: readonly EditModel[], rects: readonly PageRect[], moved: readonly string[], shift: number, areas: readonly EditArea[]): BlockLimits {
-  const removed = new Set(models.filter(m => moved.includes(m.id)).flatMap(m => m.space.own))
-  const extra = [...removed].map(i => ({ ...rects[i], bottom: rects[i].bottom - shift, top: rects[i].top - shift }))
-  return limitsWithEdits({ room: model.room, pinned: model.pinned, slots: model.slots, space: draftSpace(model, rects, removed, extra) }, reach(model), areas)
-}
-/** Everything a checked change touched, before and after, for the guard against edits on the page. */
-function touchedBy(model: EditModel, after: SourceAnalysis, moved: readonly EditModel[], shift: number): PageRect[] {
-  const before = unionBox(model.slots)!, top = model.lines[0]
-  const same = after.blocks.find(b => Math.abs(b.lines[0].left - top.left) < .01 && Math.abs(b.lines[0].baseline - top.baseline) < .01)
-  // Not found again: everything the paragraph could have grown into counts as touched.
-  const now = same ? unionBox(same.slots)! : { ...before, bottom: before.bottom - (model.room + 1) * model.leading }
-  return [before, now, ...moved.map(m => { const box = unionBox(m.slots)!; return { ...box, bottom: box.bottom - shift } })]
-}
 
 /** The question before open changes are dropped, as the app's dialog asks it. */
 type AskQuestion = { title: string; message: string; confirmLabel: string; danger: true }
@@ -305,7 +274,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   }, [placesOf, areas])
   const locale = getLocale()
   const lockTags = useMemo(() => new Map([...locks].map(([id, lock]) => [id, say(lock.tag, locale)])), [locks, locale])
-  const limitsOf = useCallback((m: EditModel) => limitsWithEdits(modelLimits(m, current?.rects ?? []), reach(m), areas), [current, areas])
+  const limitsOf = useCallback((m: EditModel) => roomOf(m, current?.rects ?? [], areas), [current, areas])
   const views = useMemo(() => {
     const out = new Map<string, InlineView | null>()
     for (const m of new Set([...draftModels, ...(model ? [model] : [])])) out.set(m.id, inlineLayout(live(m), textOf(m), limitsOf(m)))
@@ -391,41 +360,16 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   // Focus after React enables the textarea, including after a mouse selection.
   useEffect(() => { if (selection) { textarea.current?.focus({ preventScroll: true }); if (window.matchMedia('(max-width:760px)').matches) textarea.current?.scrollIntoView({ block: 'center' }) } }, [selection])
 
-  /** The check worker of the session: the change in a copy of the page, rendered once before it may be taken over. */
+  /** What the session asks outside itself: reading a page, the page as an edit would make it, and rendering that once. */
   const worker = useMemo((): SourceWorker => ({
     inspect: (bytes, sourceIndex, signal) => cachedInspection(bytes, sourceIndex, signal),
+    preview: (bytes, edit, signal) => 'selection' in edit ? previewSource(bytes, edit.selection, edit.replacement, signal) : previewSources(bytes, [...edit], signal),
+    async render(bytes, sourceIndex) {
+      const pdf = await docs.get(bytes); await pdf.renderPage(sourceIndex + 1, document.createElement('canvas'), .25)
+      docs.drop(bytes); stages.drop(bytes)
+    },
     glyphs: (bytes, selection, chars, signal) => glyphSources(bytes, selection, chars, signal),
-    async fragment({ pageId: p, bytes, sourceIndex, digest, run: chosen, selection: within, text: value }, signal) {
-      const result = await previewSource(bytes, { digest, runId: chosen.id, expectedText: chosen.text }, selectedReplacement(chosen, within, value), signal)
-      // The result page must render before it can be taken over.
-      const pdf = await docs.get(result); await pdf.renderPage(sourceIndex + 1, document.createElement('canvas'), .25)
-      docs.drop(result); stages.drop(result)
-      if (!editAreas(store.state, p).length) return { bytes: result }
-      const after = await cachedInspection(result, sourceIndex, signal), was = runBox(chosen)
-      const same = after.runs.find(r => Math.abs(r.x - chosen.x) < .01 && Math.abs(r.baseline - chosen.baseline) < .01)
-      return { bytes: result, touched: [was, same ? runBox(same) : { ...was, right: Infinity }] }
-    },
-    async check({ pageId: p, ident, text: value, way: chosen, bytes, sourceIndex }, signal) {
-      const found = await cachedInspection(bytes, sourceIndex, signal)
-      const m = found.blocks.find(b => identOf(b) === ident)
-      if (!m) throw new MessageError(msg('sourceText.paragraphGone'))
-      const result = await previewSources(bytes, [{ selection: { digest: found.digest, runId: m.runId, expectedText: m.expectedText, scope: 'paragraph' }, replacement: value, way: wayEdit(chosen) }], signal)
-      // The result page must render before it can be taken over.
-      const pdf = await docs.get(result); await pdf.renderPage(sourceIndex + 1, document.createElement('canvas'), .25)
-      docs.drop(result); stages.drop(result)
-      // With edits on the page, the result says what the change touched: the guard compares it with every edit.
-      const onPage = editAreas(store.state, p)
-      const input = chosen.kind === 'push' ? pushInputs(m, found.blocks, found.rects, chosen.shift, onPage) : null
-      const pushed = input ? pushPlan(input) : null
-      const movedBlocks = pushed?.ok ? found.blocks.filter(b => pushed.moved.includes(b.id)) : []
-      const touched = onPage.length ? touchedBy(m, await cachedInspection(result, sourceIndex, signal), movedBlocks, chosen.kind === 'push' ? chosen.shift : 0) : undefined
-      const top = m.lines[0], shift = chosen.kind === 'push' ? chosen.shift : 0
-      return {
-        kind: 'passed', bytes: result, touched, ident: paragraphIdentity(value, top.left, top.baseline),
-        moved: movedBlocks.map(b => ({ from: identOf(b), to: paragraphIdentity(b.text, b.lines[0].left, b.lines[0].baseline - shift) })),
-      }
-    },
-  }), [docs, stages, store])
+  }), [docs, stages])
   // A passed check says so in the head; an undo or redo of the drafts (also from the bar) ends a preview.
   useEffect(() => {
     let last = session.state
@@ -439,18 +383,13 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     })
   }, [session])
 
-  /** Leave a paragraph: a change that fits is checked and taken over; one that does not stays open with its reason. */
+  /** Leave a paragraph: the session decides whether it fits and checks it; the list keeps the fit line it showed. */
   const leaveKey = (key: string) => {
     const value = session.state.drafts.drafts[key]
     if (value === undefined) return
     const { pageId: p, ident } = splitKey(key), m = p === pageId ? byIdent.get(ident) : undefined
-    const v = m ? inlineLayout(live(m), value, limitsOf(m)) : undefined
-    const message = fitMessage(v?.status ?? undefined)
-    if (m) setFits(prev => ({ ...prev, [key]: message.text }))
-    // Still looking for a missing character: the worker searches the same way and decides.
-    const own = sourceOf(p), scoped = own && session.state.glyphs.scope === own ? session.state.glyphs : NO_SEARCH
-    const looking = !!m && missingOf(v).length > 0 && searchPhase(scoped, m.id, missingOf(v)) !== 'absent'
-    session.leave(key, value, m && !fitOk(v) && !looking ? (v && (v.status.kind === 'overflow' || v.status.kind === 'limit') ? overflowShort(v.status) : message.detail ?? message.text) : undefined)
+    if (m) setFits(prev => ({ ...prev, [key]: fitMessage(inlineLayout(live(m), value, limitsOf(m))?.status).text }))
+    session.leave(key, value)
   }
   const leaveActive = () => {
     const a = session.state.drafts.active
@@ -629,9 +568,9 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   useLayoutEffect(() => {
     const screen: SessionScreen = {
       worker: {
-        check: (request, signal) => latest.current.worker.check(request, signal),
         inspect: (bytes, sourceIndex, signal) => latest.current.worker.inspect(bytes, sourceIndex, signal),
-        fragment: (request, signal) => latest.current.worker.fragment(request, signal),
+        preview: (bytes, edit, signal) => latest.current.worker.preview(bytes, edit, signal),
+        render: (bytes, sourceIndex, signal) => latest.current.worker.render(bytes, sourceIndex, signal),
         glyphs: (bytes, selection, chars, signal) => latest.current.worker.glyphs(bytes, selection, chars, signal),
       },
       beforeFinish: () => latest.current.beforeFinish(),
