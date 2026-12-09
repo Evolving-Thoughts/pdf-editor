@@ -14,7 +14,11 @@ export async function launchBrowser() {
   browser.newContext = (options = {}) => newContext({ locale: 'de-DE', ...options })
   return browser
 }
-export const collectErrors = (page, errors) => page.on('pageerror', error => errors.push(String(error)))
+/** A text-analysis worker that failed (the pool drops it) is written to the log with its ErrorEvent, without failing the smoke. */
+export const collectErrors = (page, errors) => {
+  page.on('pageerror', error => errors.push(String(error)))
+  page.on('console', message => { if (message.text().startsWith('Source text worker failed')) console.log(`worker failure: ${message.text()}`) })
+}
 export const pdfInput = page => page.locator('input[accept="application/pdf"]')
 /**
  * Resolves once the page has drawn a frame since the call (T26.14). A new viewport is laid out at once, but resize observers

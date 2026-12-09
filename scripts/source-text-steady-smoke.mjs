@@ -214,7 +214,36 @@ async function smallStepKeepsZoom() {
   return after
 }
 
+/**
+ * A worker of the text analysis whose module fails to load while it waits in the pool (full QA runs: the analysis never
+ * came). It is dropped and the analysis runs on a working one at once, instead of waiting 30 s for an answer from the
+ * failed one; the console names each failure for the log.
+ */
+async function failedWorkerStart() {
+  const { context, page } = await open(1280, 900, false)
+  const failures = []
+  page.on('console', message => { if (message.text().startsWith('Source text worker failed')) failures.push(message.text()) })
+  let refused = 0
+  const refusedTwice = new Promise(resolve => page.route(/sourceText\.worker\.ts/, route => {
+    if (refused >= 2) return route.continue()
+    if (++refused === 2) resolve()
+    return route.abort()
+  }))
+  // The app's own module (the dev server serves one instance): two workers wait in the pool, and both fail to load.
+  await page.evaluate(() => import('/src/core/sourceText/client.ts').then(client => client.warmSourceWorkers(2)))
+  await refusedTwice
+  await page.waitForTimeout(300)
+  const started = Date.now()
+  await chooseTool(page, 'Text ändern')
+  await page.locator('.source-run-hit').first().waitFor({ timeout: 5000 })
+  assert.equal(await page.locator('.source-alert').filter({ hasText: 'isolierte Textanalyse' }).count(), 0, 'no failure is shown for workers that never got the request')
+  assert.equal(failures.length, 2, `each failed worker is named in the console (${JSON.stringify(failures)})`)
+  await context.close()
+  return { seconds: Math.round((Date.now() - started) / 100) / 10, failures: failures.length }
+}
+
 try {
+  results.failedWorker = await failedWorkerStart()
   results[390] = await steadyInTheMiddle(390, 844, true)
   results[768] = await steadyInTheMiddle(768, 1024, false)
   results.reduced390 = await steadyInTheMiddle(390, 844, true, 'reduce')
