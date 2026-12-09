@@ -39,3 +39,6 @@ export function useHelpWording(): HelpWording {
   const phone = usePhoneLayout(), keys = useKeysAtHand()
   return helpWording(phone, keys)
 }
+
+/** Pins are drawn bigger on touch and narrow screens (`.comment-pin`): the size a new pin keeps off the others by. */
+export const touchPins = () => window.matchMedia('(pointer: coarse), (max-width: 640px)').matches

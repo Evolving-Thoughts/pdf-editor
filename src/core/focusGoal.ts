@@ -39,8 +39,6 @@ export type FocusOutcome =
   /** An action on page objects (T32.2/T32.3) with what is chosen afterwards; `via`: how it was asked for, where that matters
    *  (a key, a pointer, or the foil panel's list, which keeps the focus). */
   | { kind: 'action'; after: AfterAction; via?: ActionVia }
-  /** Something new on the page: a textbox and a note take their own field, everything else the focus for the arrow keys. */
-  | { kind: 'placed'; id: string; tool: string }
   /** Made from a selection (areas, markers): the first of them. */
   | { kind: 'made'; ids: readonly string[] }
   /** A jump from the foil list: a drawing as a group, a comment opens its note (no focus), on a phone the sheet keeps it. */
@@ -71,9 +69,10 @@ export function focusGoalOf(outcome: FocusOutcome, overlays: readonly Overlay[])
         return after.pageIndex === undefined ? null : { kind: 'page', pageIndex: after.pageIndex }
       }
       if (after.kind !== 'chosen' || !after.ids.length) return null
+      // Something just set: a textbox and a note take their own field, everything else the focus for the arrow keys.
+      if (after.placed) return after.placed === 'text' || after.placed === 'comment' ? null : { kind: 'object', id: after.ids[0], pageIndex: after.pageIndex }
       return showsGroup(selectIds(after.ids), overlays) ? { kind: 'groupFrame', pageIndex: after.pageIndex } : { kind: 'object', id: after.ids[0], pageIndex: after.pageIndex }
     }
-    case 'placed': return outcome.tool === 'text' || outcome.tool === 'comment' ? null : { kind: 'object', id: outcome.id }
     case 'made': return outcome.ids[0] ? { kind: 'object', id: outcome.ids[0] } : null
     case 'jumped':
       if (outcome.phone || outcome.what === 'comment') return null

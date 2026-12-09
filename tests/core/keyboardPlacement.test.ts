@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { fillLines, isPlaceableTool, placeAt, textSpot, textSpotNotice, type PlacementSettings } from '../../src/core/keyboardPlacement'
+import { fillLines, isPlaceableTool, textSpot, textSpotNotice } from '../../src/core/keyboardPlacement'
+import { placementAt, type PlaceSettings } from '../../src/core/placing'
+import type { StrokePoint } from '../../src/core/model'
 import type { SearchFragment } from '../../src/core/search'
 import type { GlyphBox } from '../../src/core/textCover'
 import { COMMENT_PIN_SIZE } from '../../src/core/comments'
@@ -8,7 +10,7 @@ import { isComment, isShape, isTextbox } from '../../src/core/model'
 import { say } from '../../src/i18n'
 
 const page = { width: 595, height: 842 }
-const settings: PlacementSettings = {
+const settings: PlaceSettings = {
   textStyle: DEFAULT_TEXT_STYLE,
   symbol: '✓',
   shapeStyle: { fill: null, strokeColor: '#2455c7', strokeWidth: 3 },
@@ -16,6 +18,11 @@ const settings: PlacementSettings = {
   redactionFill: 'black',
 }
 const center = { x: 300, y: 400 }
+/** Enter with the tool: the first object it sets (Setzen, T33.2). */
+function placeAt(tool: string, pageId: string, point: StrokePoint, size: { width: number; height: number }, given: PlaceSettings) {
+  const made = isPlaceableTool(tool) ? placementAt(tool, { pageId, page: size, point, via: 'key' }, given) : null
+  return made && (made.kind === 'overlay' ? { kind: 'overlay' as const, overlay: made.overlays[0] } : { kind: 'redaction' as const, mark: made.marks[0] })
+}
 const middle = (box: { x: number; y: number; width: number; height: number }) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
 
 describe('placing by keyboard', () => {

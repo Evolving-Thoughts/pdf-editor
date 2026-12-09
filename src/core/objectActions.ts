@@ -1,7 +1,7 @@
 // What a page object can do (T32.2): one entry per action for a list of ids, framework-free (ADR-004). It knows each kind's
 // geometry (objectGeometry.ts) and passes every action on as one named command (ADR-002): the foil goes to the stack, pending
 // areas to PendingRedactions. Each action says what is chosen afterwards (T32.3).
-import { nudgeOverlay, removeOverlay, updateOverlay, type Command, type ImageChanges, type OverlayChanges, type ShapeKeyboardAction } from './commands'
+import { addOverlay, addOverlays, nudgeOverlay, removeOverlay, updateOverlay, type Command, type ImageChanges, type OverlayChanges, type ShapeKeyboardAction } from './commands'
 import type { EditorStore } from './editorStore'
 import { imageGeometry, resizeImage, type Bounds, type Corner } from './images/geometry'
 import { isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type StrokePoint } from './model'
@@ -10,6 +10,7 @@ import { carryCommand, type CarryTarget } from './pageCarry'
 import { duplicateGroup, moveGroup, removeGroup, restyleGroup, type GroupStyleChange } from './groupEdit'
 import { clearOfPins, type SeenPin } from './commentPins'
 import { rotateTextbox } from './textboxes'
+import { placementAt, placeLabel, type Made, type PlaceSettings, type PlaceSpot, type PlaceTool } from './placing'
 import { msg } from '../i18n'
 import { pageSize } from './pages'
 import type { PendingRedactions } from './pendingRedactions'
@@ -23,7 +24,8 @@ export type AfterAction =
   /** Nothing of what was removed stays chosen; `pageIndex`: the page the removed objects stood on, `removed`: their ids,
    *  `comment`: the one removed was a comment (its focus follows its own case in the rule, E3). */
   | { kind: 'none'; pageIndex?: number; removed?: readonly string[]; comment?: boolean }
-  | { kind: 'chosen'; ids: readonly string[]; pageIndex: number }
+  /** `placed`: they were just set with this tool (Setzen); a textbox and a note then take their own field. */
+  | { kind: 'chosen'; ids: readonly string[]; pageIndex: number; placed?: PlaceTool }
 
 /** `done`: the action changed something (one command). */
 export interface ActionResult { done: boolean; after: AfterAction }
@@ -159,6 +161,28 @@ export class PageObjects {
     if (rotation === (box.rotation ?? 0)) return UNCHANGED
     const label = msg('objects.undo.turn')
     return same(this.run(by === 'keys' ? nudgeOverlay(id, { rotation: box.rotation }, { rotation }, 'rotate', label) : updateOverlay(id, { rotation: box.rotation }, { rotation }, label)))
+  }
+
+  /** Setzen (T33.2): what the tool makes at the spot, by pointer or by Enter, as one named step; afterwards it is chosen. */
+  placeAt(tool: PlaceTool, spot: PlaceSpot, settings: PlaceSettings): ActionResult {
+    const made = placementAt(tool, spot, settings)
+    return made ? this.place(tool, made) : UNCHANGED
+  }
+
+  /** What a caller made (a drawn gesture, a picture, a paste, Textmarker over a selection) set as one named step. Afterwards
+   *  what lies on its first page is chosen; a line of the pen chooses nothing, so drawing goes on. */
+  place(tool: PlaceTool, made: Made): ActionResult {
+    const items: readonly { id: string; pageId: string }[] = made.kind === 'overlay' ? made.overlays : made.marks
+    if (!items.length) return UNCHANGED
+    if (made.kind === 'redaction') this.pending.add(made.marks)
+    else {
+      const label = placeLabel(tool, made.overlays.length)
+      this.store.dispatch(made.overlays.length === 1 ? addOverlay(made.overlays[0], label) : addOverlays(made.overlays, label))
+    }
+    if (tool === 'pen') return same(true)
+    const first = items[0].pageId
+    const ids = items.filter(item => item.pageId === first).map(item => item.id)
+    return { done: true, after: { kind: 'chosen', ids, pageIndex: this.store.state.pages?.findIndex(page => page.id === first) ?? -1, placed: tool } }
   }
 
   /** Copies of foil objects one step down and to the right; afterwards the copies are chosen, a group when there are several. */

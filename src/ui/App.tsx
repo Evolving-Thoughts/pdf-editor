@@ -16,7 +16,9 @@ import { HelpPanel, type HelpRequest } from './HelpPanel'
 import { HelpLink } from './HelpLink'
 import { OpenHelpContext } from './helpContext'
 import type { HelpTopic } from '../core/help'
-import { placeAt, textSpot, textSpotNotice } from '../core/keyboardPlacement'
+import { isPlaceableTool, textSpot, textSpotNotice } from '../core/keyboardPlacement'
+import { toolAfterPlacing, type Made, type PlaceSettings, type PlaceSpot, type PlaceTool } from '../core/placing'
+import { seenPin } from '../core/commentPins'
 import { flushSync } from 'react-dom'
 import { holdTextSelection, keepFocusOnPage, selectedTextEnd, type HeldSelection } from './objectFocus'
 import { lockReason, type LockedAction, type PendingPageChange } from '../core/locks'
@@ -50,7 +52,7 @@ import { RedactionBar } from './RedactionBar'
 import type { NativeWidget } from '../core/forms'
 import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroForm'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type SetStateAction } from 'react'
-import { addOverlay, addOverlays, clearDrawing } from '../core/commands'
+import { clearDrawing } from '../core/commands'
 import { EditorStore } from '../core/editorStore'
 import { DocumentSession } from '../core/documentSession'
 import { cloneOverlay, createId, isComment, isMarker, isShape, isSignature, isStroke, isTextbox, type ShapeOverlay, type StrokePoint, type Textbox } from '../core/model'
@@ -64,7 +66,7 @@ import { isSecure } from '../core/pdf/documentOutput'
 import { exportChange } from '../core/exportName'
 import { plainProblem } from '../core/plainProblem'
 import { foilPanelOpen, initialFoilPanel, PHONE_WIDTH, saveFoilPanel, type FoilPanelChoice } from './foilPanelPreference'
-import { isPhoneLayout, useKeysAtHand, usePhoneLayout } from './device'
+import { isPhoneLayout, touchPins, useKeysAtHand, usePhoneLayout } from './device'
 
 /** Where the page rail gives its room to the open foil panel (app.css). */
 const RAIL_YIELDS = '(min-width: 641px) and (max-width: 1023px)'
@@ -94,7 +96,6 @@ import { arrowStep } from '../core/overlayGesture'
 import { PagesManager } from './PagesManager'
 import { pageSize, type DocumentPage } from '../core/pages'
 import { renderStampImage } from './stampImage'
-import { stampOverlay } from '../core/stamps'
 import { focusIfLost, focusOn, goalElement } from './focusGoal'
 import { focusGoalOf, type ActionVia, type FocusGoal } from '../core/focusGoal'
 import { Icon } from './Icon'
@@ -105,7 +106,7 @@ import { onDevice, onDeviceWords, saveStatus, type SaveStatusLine } from './save
 import { autoSaveFor } from '../core/persistence/autoSave'
 import { SignatureMemory } from '../core/signatureMemory'
 import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/persistence/signatureStore'
-import { placeSignature, type Signature } from '../core/signature'
+import type { Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useClientWidth } from './useClientWidth'
 import { isSelected, NO_SELECTION, NOT_PICKING, type Picking, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectionAfter, selectionUnits, selectOne, showsGroup, soleId, type Selection } from '../core/selection'
@@ -407,7 +408,8 @@ export default function App() {
     const onPage = after.kind === 'chosen' ? store.state.pages?.[after.pageIndex]?.id : undefined
     // A removal from a page ends it; an empty textbox or note that takes itself away does not (it names no page).
     const removedFromPage = after.kind === 'none' && (after.pageIndex !== undefined || !after.removed)
-    setPicking(current => current.kind === 'on' && (removedFromPage || (onPage !== undefined && current.pageId !== onPage)) ? NOT_PICKING : current)
+    const placed = after.kind === 'chosen' && !!after.placed
+    setPicking(current => current.kind === 'on' && (removedFromPage || placed || (onPage !== undefined && current.pageId !== onPage)) ? NOT_PICKING : current)
     setSelection(current => selectionAfter(current, after))
     focusOn(focusGoalOf({ kind: 'action', after, via }, store.state.overlays))
   }, [store])
@@ -621,6 +623,34 @@ export default function App() {
   // Release the worker document when the app unmounts.
   useEffect(() => () => { passwordPending.current?.(null); session.dispose() }, [session])
 
+  /** Setzen (T33.2): with the active tool at a spot, or what a gesture, a picture or a paste made, as one named step. The tool
+   *  hands over as it should (E1); what was set is chosen and takes the focus. */
+  const place = useCallback((tool: PlaceTool, what: { at: PlaceSpot; settings?: Partial<PlaceSettings> } | { made: Made }): ActionResult => {
+    let result: ActionResult
+    if ('made' in what) result = objects.place(tool, what.made)
+    else {
+      const pins = store.state.overlays.filter(isComment).filter(comment => comment.pageId === what.at.pageId)
+      try {
+        const armed = tool === 'stamp' && stamp ? { picture: renderStampImage(stamp.lines, stamp.design.color), text: stamp.design.text } : undefined
+        result = objects.placeAt(tool, what.at, {
+          textStyle, symbol, shapeStyle, markerStyle, redactionFill, pins, seen: seenPin(zoom, touchPins()),
+          stamp: armed, signature: readySignature ?? undefined, ...what.settings,
+        })
+      } catch (problem) {
+        if (tool !== 'stamp') throw problem
+        setError(errorText(problem, t.app.main.stampNotPlaced))
+        return { done: false, after: { kind: 'same' } }
+      }
+    }
+    if (!result.done) return result
+    const next = toolAfterPlacing(tool)
+    if (next) mode.settle(next.tool, { keep: next.keep })
+    settle(result)
+    if (tool === 'signature') setNotice(t.app.main.signaturePlaced)
+    else if (tool === 'symbol' && 'at' in what && what.at.via === 'key') setNotice(t.app.main.symbolPlaced)
+    return result
+  }, [markerStyle, mode, objects, readySignature, redactionFill, settle, shapeStyle, stamp, store, symbol, textStyle, zoom])
+
   const onImportImage = useCallback(async (file: File, targetPage?: number, dropPoint?: { x: number; y: number }) => {
     const handle = session.pdf
     if (!handle) return
@@ -641,13 +671,11 @@ export default function App() {
       const center = dropPoint ?? (rect && view ? visibleCenter(rect, view, zoom, pageSize.height) : { x: pageSize.width / 2, y: pageSize.height / 2 })
       const image = { ...source, ...initialImageGeometry(source.pixelWidth, source.pixelHeight, pageSize, center),
         kind: 'image' as const, id: createId(), pageId }
-      store.dispatch(addOverlay(image))
-      mode.settle('select', { select: image.id })
-      focusOn(focusGoalOf({ kind: 'placed', id: image.id, tool: 'image' }, store.state.overlays))
+      place('image', { made: { kind: 'overlay', overlays: [image] } })
     } catch (problem) {
       if (stillCurrent()) setError(errorText(problem, t.app.main.imageNotLoaded))
     }
-  }, [mode, pageElement, scrollerBox, session, store, visiblePageIndex, zoom])
+  }, [pageElement, place, scrollerBox, session, store, visiblePageIndex, zoom])
 
   // Global shortcuts. While a textarea is focused, it keeps its own editing
   // keys (Escape goes to the box's grip there, see TextboxView).
@@ -705,11 +733,9 @@ export default function App() {
         if (page) {
           event.preventDefault()
           const pasted = pastedTextbox(copied, pageSize(page), page.id)
-          store.dispatch(addOverlay(pasted))
+          place('paste', { made: { kind: 'overlay', overlays: [pasted] } })
           // The next paste lands one step further, not on top of this copy.
           textboxClipboard.current = pasted
-          mode.settle('select', { keep: 'text', select: pasted.id })
-          focusOn(focusGoalOf({ kind: 'made', ids: [pasted.id] }, store.state.overlays))
         }
         return
       }
@@ -777,32 +803,11 @@ export default function App() {
     return outcome
   }, [foilOpen, mode, phoneLayout])
 
-  const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
-    if (!stamp) return null
-    try {
-      const overlay = stampOverlay(renderStampImage(stamp.lines, stamp.design.color), stamp.design.text, pageId, point, page)
-      store.dispatch(addOverlay(overlay))
-      return overlay.id
-    } catch (problem) {
-      setError(errorText(problem, t.app.main.stampNotPlaced))
-      return null
-    }
-  }, [stamp, store])
-
   /** A signature from the pad or the memory waits for a click on a page or Enter. */
   const armSignature = useCallback((signature: Signature) => {
     mode.armSignature(signature)
     setNotice(t.app.main.signatureReady)
   }, [mode])
-  const placeReadySignature = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
-    if (!readySignature) return null
-    const shape = placeSignature(readySignature, pageId, point, page)
-    store.dispatch(addOverlay(shape))
-    mode.settle('select', { select: shape.id })
-    setNotice(t.app.main.signaturePlaced)
-    focusOn(focusGoalOf({ kind: 'placed', id: shape.id, tool: 'sign' }, store.state.overlays))
-    return shape.id
-  }, [mode, readySignature, store])
   const deleteSavedSignature = useCallback(async () => {
     mode.signStep(null)
     if (!await askConfirm({
@@ -832,16 +837,11 @@ export default function App() {
     const element = pageElement(index), rect = element?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
     const seen = !!rect && !!view && visibleArea(rect, view) > 0
     const center = seen ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 }
-    if (tool === 'signature') {
-      placeReadySignature(page.id, center, size)
+    if (tool === 'signature' || tool === 'stamp') {
+      place(tool, { at: { pageId: page.id, page: size, point: center, via: 'key' } })
       return
     }
-    if (tool === 'stamp') {
-      const id = placeStamp(page.id, center, size)
-      if (id) { selectSingle(id); focusOn(focusGoalOf({ kind: 'placed', id, tool }, store.state.overlays)) }
-      return
-    }
-    const pins = store.state.overlays.filter(isComment).filter(comment => comment.pageId === page.id)
+    if (!isPlaceableTool(tool)) return
     const held = mode.takeHeldSelection()
     const spot = tool === 'text' ? textSpot({
       middle: center, pageSize: size, glyphs, lines,
@@ -851,16 +851,9 @@ export default function App() {
     const point = spot?.point ?? center
     // Like a click (T26.14): a new textbox takes the size and font of the text around the spot it lands on.
     const style = newTextStyle(textStyle, textSource, surroundingStyle(glyphs, { x: point.x, y: size.height - point.y }))
-    const placed = placeAt(tool, page.id, point, size, { textStyle: style, symbol, shapeStyle, markerStyle, redactionFill, pins })
-    if (!placed) return
-    const id = placed.kind === 'redaction' ? placed.mark.id : placed.overlay.id
-    if (placed.kind === 'redaction') pending.add([placed.mark])
-    else store.dispatch(addOverlay(placed.overlay))
-    if (spot) { window.getSelection()?.removeAllRanges(); setNotice(say(textSpotNotice(spot.at, index + 1))) }
-    if (placed.kind === 'overlay' && isTextbox(placed.overlay) && tool === 'symbol') setNotice(t.app.main.symbolPlaced)
-    selectSingle(id)
-    focusOn(focusGoalOf({ kind: 'placed', id, tool }, store.state.overlays))
-  }, [selectSingle, loadText, markerStyle, mode, pageElement, pending, placeReadySignature, placeStamp, redactionFill, scrollerBox, shapeStyle, store, symbol, textSource, textStyle, tool, visiblePageIndex, zoom])
+    const { done } = place(tool, { at: { pageId: page.id, page: size, point, via: 'key' }, settings: { textStyle: style } })
+    if (done && spot) { window.getSelection()?.removeAllRanges(); setNotice(say(textSpotNotice(spot.at, index + 1))) }
+  }, [loadText, mode, pageElement, place, scrollerBox, store, textSource, textStyle, tool, visiblePageIndex, zoom])
 
   const keyHint = useLockHint()
   const { show: showKeyHint } = keyHint
@@ -1168,10 +1161,9 @@ export default function App() {
       const markers = targets.flatMap(target => bandMarkers(selectionBands(target.polygons), target.pageId, target.size.height, markerStyle))
       window.getSelection()?.removeAllRanges()
       if (!markers.length) return
-      store.dispatch(addOverlays(markers, msg('objects.undo.mark')))
-      chooseMade(markers)
+      place('markText', { made: { kind: 'overlay', overlays: markers } })
     }).catch(() => setError(t.app.main.selectionNotHighlighted))
-  }, [selectedTargets, chooseMade, markerStyle, store])
+  }, [selectedTargets, markerStyle, place])
   /** „Zeile/Wort ganz abdecken“: every area that cuts text grows over its lines and words, as one command. */
   const coverCutLines = useCallback(() => {
     void pending.cover().catch(() => setError(t.app.main.pageTextUnreadable))
@@ -1484,7 +1476,6 @@ export default function App() {
               pageId={page.id}
               zoom={zoom}
               tool={tool}
-              symbol={symbol}
               strokeColor={strokeColor}
               strokeWidth={strokeWidth}
               eraserRadius={eraserRadius}
@@ -1498,8 +1489,7 @@ export default function App() {
               onPicking={setPicking}
               onSelect={selectSingle}
               onImageDrop={(file, pageIndex, point) => void onImportImage(file, pageIndex, point)}
-              onPlaceStamp={placeStamp}
-              onPlaceSignature={placeReadySignature}
+              onPlace={place}
               readySignature={tool === 'signature' ? readySignature : null}
               restingGhost={restingGhost?.index === index ? restingGhost.point : undefined}
               textStyle={textStyle}

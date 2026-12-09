@@ -1,19 +1,19 @@
 import type { SearchHit } from '../core/search'
-import { errorText, msg, t } from '../i18n'
+import { errorText, t } from '../i18n'
 import { RedactionView } from './RedactionView'
 import { createRedaction,type Redaction } from '../core/redactions'
-import { usePendingRedactions } from './pendingRedactionsContext'
 import type { NativeWidget } from '../core/forms'
 import { NativeFormLayer } from './NativeFormLayer'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
 import { resolvedOverlayClips } from '../core/overlayClipping'
-import { addOverlay, addOverlays, replaceOverlays } from '../core/commands'
+import { replaceOverlays } from '../core/commands'
 import { eraseStrokes, strokeToSvgPath } from '../core/drawing'
 import type { EditorStore } from '../core/editorStore'
 import { createId, isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type ShapeOverlay, type StrokePoint } from '../core/model'
-import { createComment } from '../core/comments'
-import { clearOfPins, pinPixels, pinSpacing, pinSpots, type PinSpot } from '../core/commentPins'
-import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, lineBaseline, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
+import { pinSpots, seenPin, type PinSpot } from '../core/commentPins'
+import { touchPins } from './device'
+import type { Made, PlaceSettings, PlaceSpot, PlaceTool } from '../core/placing'
+import { DEFAULT_TEXT_STYLE, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { CommentView } from './CommentView'
 import { swallowNextClick } from './pinTap'
 import { pressOf, PRESS_SURFACE } from './focusPlace'
@@ -37,7 +37,7 @@ import { pageRectToScreen } from '../core/viewport'
 import { Icon } from './Icon'
 import { GroupFrame } from './GroupSelection'
 import { usePageSelection } from './usePageSelection'
-import { isSelected, NO_SELECTION, selectIds, NOT_PICKING, selectedIds, selectionUnits, showsGroup, soleId, type Picking, type Selection } from '../core/selection'
+import { isSelected, NO_SELECTION, NOT_PICKING, selectedIds, selectionUnits, showsGroup, soleId, type Picking, type Selection } from '../core/selection'
 import { placeSignature, type Signature } from '../core/signature'
 import { snapMarks, wordBoxes, type GlyphBox } from '../core/textCover'
 import { bandMarkers, markerBands } from '../core/textHighlight'
@@ -62,7 +62,6 @@ interface PageViewProps {
   pageId: string
   zoom: number
   tool: Tool
-  symbol: string
   overlays: Overlay[]
   store: EditorStore
   /** What is selected (T26.16); the views still select one thing at a time through `onSelect`. */
@@ -75,9 +74,8 @@ interface PageViewProps {
   strokeColor?: string
   strokeWidth?: number
   onImageDrop: (file: File, pageIndex: number, point: StrokePoint) => void
-  onPlaceStamp?: (pageId: string, point: StrokePoint, page: PageSize) => void
-  /** A ready signature lands where the page is clicked. */
-  onPlaceSignature?: (pageId: string, point: StrokePoint, page: PageSize) => void
+  /** Setzen (T33.2): the tool at a press, or what a drawn gesture made, as one step that chooses it. */
+  onPlace?: (tool: PlaceTool, what: { at: PlaceSpot; settings?: Partial<PlaceSettings> } | { made: Made }) => unknown
   /** The ready signature: it follows the pointer over the page, faint, where a click would set it. */
   readySignature?: Signature | null
   shapeStyle: ShapeStyle
@@ -136,8 +134,8 @@ interface DrawingGesture {
 
 export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
-  pdf, readOnly = false, pageIndex, pageId, zoom, tool, symbol, overlays, store, selection, onSelection, onSelect, picking = false, onPicking = noPicking,
-  shapeStyle, markerStyle, onImageDrop, onPlaceStamp, onPlaceSignature, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
+  pdf, readOnly = false, pageIndex, pageId, zoom, tool, overlays, store, selection, onSelection, onSelect, picking = false, onPicking = noPicking,
+  shapeStyle, markerStyle, onImageDrop, onPlace, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
   textStyle = DEFAULT_TEXT_STYLE, textSource = SURROUNDING, onTextStyle, commentNumbers, notes, labelMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, onMarkSelection, restingGhost, loadText, areaText,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -167,7 +165,6 @@ export function PageView({
   const ghostPoint = ghostAt ?? restingGhost
   const ghost = tool === 'signature' && readySignature && ghostPoint && pageSize ? placeSignature(readySignature, pageId, ghostPoint, pageSize, 'ghost') : null
   const drawing = tool === 'redact' || tool === 'pen' || tool === 'eraser' || isShapeTool(tool)
-  const pending = usePendingRedactions()
   const [snapText, setSnapText] = useState<SnapText | null>(null)
   const glyphs = snapText?.pdf === pdf && snapText.pageIndex === pageIndex ? snapText.glyphs : null
   // A selected textbox keeps its handles off the text around it (T25.4).
@@ -185,14 +182,13 @@ export function PageView({
     return () => { cancelled = true }
   }, [needsText, loadText, pdf, pageIndex])
   const words = useMemo(() => glyphs ? wordBoxes(glyphs) : [], [glyphs])
-  const touchPins = window.matchMedia('(pointer: coarse), (max-width: 640px)').matches
-  const pinSize = pinPixels(zoom, touchPins) / zoom, pinGap = pinSpacing(zoom, touchPins)
+  const seen = useMemo(() => seenPin(zoom, touchPins()), [zoom])
+  const { size: pinSize, spacing: pinGap } = seen
   const pins = useMemo(() => {
     if (!pageSize || !pageComments.length) return new Map<string, PinSpot>()
     const ordered = [...pageComments].sort((a, b) => (commentNumbers?.get(a.id) ?? 0) - (commentNumbers?.get(b.id) ?? 0))
     return pinSpots(ordered.map(comment => ({ id: comment.id, left: comment.x, top: pageSize.height - comment.y })), words, pageSize, pinSize, pinGap)
   }, [pageComments, commentNumbers, words, pageSize, pinSize, pinGap])
-  const seen = useMemo(() => ({ size: pinSize, spacing: pinGap }), [pinSize, pinGap])
   const [link, setLink] = useState<NoteLink>(NO_LINK)
   const [movingMark, setMovingMark] = useState<string | null>(null)
   const onMarkMoving = useCallback((id: string, moving: boolean) => setMovingMark(current => moving ? id : current === id ? null : current), [])
@@ -222,7 +218,6 @@ export function PageView({
     return { drawn, mark, more }
   }
   /** Several things made in one go are chosen together, so the next setting reaches all of them. */
-  const chooseAll = (made: readonly { id: string }[]) => { if (made.length > 1) onSelection(selectIds(made.map(item => item.id))); else if (made[0]) onSelect(made[0].id) }
   /** The marker as drawn or, over text and unless Alt is held, one marker per line on the whole words it crosses. */
   const drawnMarkers = (points: StrokePoint[], free: boolean, style: ShapeStyle): ShapeOverlay[] => {
     const bands = glyphs && !free ? markerBands(points, glyphs, pageSize!.height, style.strokeWidth / 2) : []
@@ -323,7 +318,7 @@ export function PageView({
       if (!pageSelection.startBand(event) && !picking) onSelect(null)
       return
     }
-    // Text and symbol tools create their respective box at the click position.
+    // Text, symbol and comment tools set their object at the press (Setzen, T33.2).
     if (!pageSize || !wrapperRef.current) return
     // Prevent the browser's mousedown default from moving focus to the
     // (non-focusable) canvas, which would undo the textarea autofocus.
@@ -343,27 +338,17 @@ export function PageView({
       setPreview({ ...gestureRef.current, points: [...gestureRef.current.points] })
       return
     }
-    if (tool === 'stamp') {
-      onPlaceStamp?.(pageId, pointFrom(event.clientX, event.clientY), pageSize)
+    if (tool === 'stamp' || tool === 'signature') {
+      onPlace?.(tool, { at: { pageId, page: pageSize, point: pointFrom(event.clientX, event.clientY), via: 'pointer' } })
       return
     }
-    if (tool === 'signature') {
-      onPlaceSignature?.(pageId, pointFrom(event.clientX, event.clientY), pageSize)
-      return
-    }
+    if (tool !== 'comment' && tool !== 'text' && tool !== 'symbol') return
     const point = { x: cssX / zoom, y: pageSize.height - cssY / zoom }
-    if (tool === 'comment') {
-      const comment = createComment(pageId, clearOfPins(point, pageComments, pageSize, seen), pageSize)
-      store.dispatch(addOverlay(comment))
-      onSelect(comment.id)
-      if (event.pointerType === 'touch') swallowNextClick()
-      return
-    }
-    const onLine = glyphs && tool !== 'symbol' ? lineBaseline(glyphs, { x: point.x, y: cssY / zoom }) : null
-    const box = tool === 'symbol' ? createSymbolBox(pageId, point, symbol)
-      : createTextbox(pageId, onLine === null ? point : { x: point.x, y: pageSize.height - onLine }, newTextStyle(textStyle, textSource, surroundingStyle(glyphs ?? [], { x: point.x, y: cssY / zoom })))
-    store.dispatch(addOverlay(box))
-    onSelect(box.id)
+    // Like the text around it (T26.14): a new textbox takes its size and font, and sits on the line under the press.
+    const settings: Partial<PlaceSettings> = tool === 'comment' ? { seen }
+      : { glyphs: glyphs ?? undefined, textStyle: newTextStyle(textStyle, textSource, surroundingStyle(glyphs ?? [], { x: point.x, y: cssY / zoom })) }
+    onPlace?.(tool, { at: { pageId, page: pageSize, point, via: 'pointer' }, settings })
+    if (tool === 'comment' && event.pointerType === 'touch') swallowNextClick()
   }
 
   const pointFrom = (clientX: number, clientY: number): StrokePoint => {
@@ -407,18 +392,16 @@ export function PageView({
     setPreview(null)
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
     if (gesture.tool === 'pen') {
-      store.dispatch(addOverlay({
-        id: createId(), pageId, points: gesture.points, color: gesture.color, width: gesture.width,
-      }))
+      onPlace?.('pen', { made: { kind: 'overlay', overlays: [{ id: createId(), pageId, points: gesture.points, color: gesture.color, width: gesture.width }] } })
     } else if (gesture.tool === 'redact') {
       const { mark, more } = drawnRedaction(gesture.points, gesture.free)
-      if(mark){pending.add([mark,...more]);chooseAll([mark,...more])}
+      if (mark) onPlace?.('redact', { made: { kind: 'redaction', marks: [mark, ...more] } })
     } else if (gesture.tool === 'marker') {
       const markers = drawnMarkers(gesture.points, gesture.free, gesture.style)
-      if (markers.length) { store.dispatch(addOverlays(markers, msg('objects.undo.mark'))); chooseAll(markers) }
+      onPlace?.('marker', { made: { kind: 'overlay', overlays: markers } })
     } else if (isShapeTool(gesture.tool)) {
       const shape = createShape(gesture.tool, gesture.points, pageId, gesture.style)
-      if (shape) { store.dispatch(addOverlay(shape)); onSelect(shape.id) }
+      if (shape) onPlace?.(gesture.tool, { made: { kind: 'overlay', overlays: [shape] } })
     } else {
       const before = store.state.overlays
       const after = eraseStrokes(before, pageId, gesture.points, gesture.radius)

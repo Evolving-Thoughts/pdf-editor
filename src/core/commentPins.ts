@@ -68,6 +68,8 @@ const toPoint = (spot: Spot, page: Bounds): StrokePoint => ({ x: spot.left, y: p
 
 /** A pin as seen, in page points: its edge and the room it keeps to the next (`pinPixels`, `pinSpacing`). */
 export interface SeenPin { size: number; spacing: number }
+/** The pin as seen at this zoom, in page points: by click, by Enter and by drag alike (E2). */
+export const seenPin = (zoom: number, touch: boolean): SeenPin => ({ size: pinPixels(zoom, touch) / zoom, spacing: pinSpacing(zoom, touch) })
 const AT_FULL_SIZE: SeenPin = { size: COMMENT_PIN_SIZE, spacing: PIN_GAP }
 
 /** Where a pin set or dropped at `point` stands: there, or – on another pin, as seen – the nearest place that touches none. */
