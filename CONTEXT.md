@@ -41,6 +41,13 @@ Ein Fehler: Die Leseposition springt, ohne dass der Nutzer gescrollt hat.
 **Seitenverwaltung** (EN: manage pages):
 Seiten zuschneiden, auf A4 bringen, löschen, auszugsweise speichern und einfügen.
 
+**Zuletzt bearbeitet** (EN: recent PDFs):
+Die automatisch in diesem Browser gespeicherten PDFs mit ihrem Bearbeitungsstand.
+_Avoid_: Entwurf
+
+**Dokument wechseln** (EN: switch document):
+Ein anderes PDF öffnen oder das gezeigte schließen. Vorher wird gefragt, ob ungesicherte Arbeit verloren gehen darf. Danach beginnt alles, was zu einem Dokument gehört, neu.
+
 ## Bearbeiten
 
 **Werkzeug** (EN: tool):
@@ -102,7 +109,7 @@ Ein zusammenhängender Textblock des Originals, die Einheit, die Text ändern ö
 
 **Entwurf** (EN: draft):
 Eine noch nicht übernommene Änderung an einem Absatz. Ein Entwurf ändert das Dokument nicht.
-_Avoid_: Draft, offene Änderung
+_Avoid_: Draft, offene Änderung; Entwurf für gespeicherte PDFs, siehe Zuletzt bearbeitet
 
 **Prüfung** (EN: check):
 Der automatische Test, ob ein Entwurf in den Absatz passt („Geprüft · passt“ oder „Passt nicht“).
