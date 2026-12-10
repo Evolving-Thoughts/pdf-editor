@@ -597,7 +597,10 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
           }}
           {...drag.pointer}
           onDoubleClick={() => {
-            if (!isSymbol) textareaRef.current?.focus()
+            // Typing wins over the grip the first press asked for, also when that focus is still waiting for the selection.
+            if (isSymbol) return
+            focusGrip.current = false
+            textareaRef.current?.focus()
           }}
         />
       )}
