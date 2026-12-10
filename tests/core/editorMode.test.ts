@@ -9,7 +9,7 @@ import type { Signature } from '../../src/core/signature'
 import type { ChosenStamp } from '../../src/core/stamps'
 
 const settled = () => new Promise(resolve => setTimeout(resolve))
-const FREE: ModeFacts = { document: true, busy: false, pageBusy: false, lifted: false, redactionsPending: false, hasPages: true }
+const FREE: ModeFacts = { document: true, busy: false, pages: 'shown', lifted: false, redactionsPending: false, hasPages: true }
 const SIGNATURE = { aspect: 3 } as Signature
 const STAMP = { design: { id: 'ok', text: 'OK', color: '#000', dated: false }, lines: ['OK'] } as ChosenStamp
 
@@ -175,7 +175,7 @@ describe('one answer for whether tools can be used', () => {
 
   test('a lifted foil and rebuilt pages lock with a reason', () => {
     expect(availability({ kind: 'lifted' }, FREE, 'pen')).toEqual({ kind: 'locked', reason: msg('lock.lifted') })
-    expect(availability(document, { ...FREE, pageBusy: true }, 'pen')).toEqual({ kind: 'locked', reason: msg('lock.pageBusy') })
+    expect(availability(document, { ...FREE, pages: 'building' }, 'pen')).toEqual({ kind: 'locked', reason: msg('lock.pageBusy') })
   })
 
   test('pending redactions lock the other views, not the tools', () => {
@@ -201,9 +201,9 @@ describe('one answer for whether tools can be used', () => {
     const { mode, views, setFacts } = setup()
     mode.command('rect', 'key')
     expect(mode.placing).toBe(true)
-    setFacts({ pageBusy: true })
+    setFacts({ pages: 'building' })
     expect(mode.placing).toBe(false)
-    setFacts({ pageBusy: false })
+    setFacts({ pages: 'shown' })
     views.openTable(0)
     expect(mode.placing).toBe(false)
   })

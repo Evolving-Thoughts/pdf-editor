@@ -50,6 +50,8 @@ export const app: typeof De = {
     signedDocument: 'This PDF is digitally signed. Any change makes the signature invalid.',
     largeFile: 'Large file (over 50 MB) – automatic saving and exporting may become slow.',
     pagesUpdating: 'Updating page view …',
+    pagesFailedHelp: 'Try again or undo the last change.',
+    retryPages: 'Try again',
     unsupportedFields: list => `Unsupported form fields stay unchanged: ${list}. Signatures, XFA and PDF JavaScript are not run or recreated.`,
     signatureClick: 'Click the page where the signature should go.',
     signatureTap: 'Tap the page where the signature should go.',

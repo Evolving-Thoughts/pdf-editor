@@ -25,6 +25,7 @@ export function recentProblemText(kind: RecentProblem): string {
 export function useDeviceSave(store: EditorStore, session: DocumentSession, confirmUnsaved: () => Promise<boolean>) {
   const [device] = useState(() => new DeviceSave({
     open: openDraftDb, store, draft: () => session.draft, confirmUnsaved,
+    pages: { shown: () => !session.pagesStale, subscribe: session.subscribe },
     warn: (problem, kind) => console.warn(recentProblemText(kind), problem),
   }))
   useSyncExternalStore(device.subscribe, device.getVersion)

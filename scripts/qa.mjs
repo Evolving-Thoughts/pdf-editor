@@ -142,6 +142,7 @@ try {
     'bugs-smoke',
     'pages-selection-smoke',
     'pages-smoke',
+    'page-rebuild-smoke',
     'thumbnails-smoke',
     'acroform-smoke',
     'redaction-smoke',

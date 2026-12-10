@@ -136,3 +136,23 @@ describe('Speichern auf dem Gerät (T34.2)', () => {
     expect((await device.saver.queue(listDrafts)).map(({ id }) => id)).toEqual(['b'])
   })
 })
+
+describe('T35.2: a page state that was never shown is not saved', () => {
+  test('while the pages are not shown nothing is written; once they are shown, the state is saved', async () => {
+    disconnect()
+    let shown = false
+    const pageListeners = new Set<() => void>()
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft,
+      confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) },
+      pages: { shown: () => shown, subscribe: listener => { pageListeners.add(listener); return () => { pageListeners.delete(listener) } } },
+    })
+    disconnect = device.connect(documentSwitch)
+    expect(await device.persist()).toBeNull()
+    expect(await device.mayLeave('switch')).toBe(true)
+    expect(await device.saver.queue(open => loadDraft(open, 'a'))).toBeNull()
+    shown = true
+    pageListeners.forEach(listener => listener())
+    await vi.waitFor(async () => expect(await device.saver.queue(open => loadDraft(open, 'a'))).not.toBeNull(), { timeout: 3000 })
+  })
+})

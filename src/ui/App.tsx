@@ -90,6 +90,7 @@ import { DrawingToolbar } from './DrawingToolbar'
 import { scrollSteadily, useSteadyContent } from './useSteadyContent'
 import { PageView } from './PageView'
 import { VirtualPage } from './VirtualPage'
+import { withDevHooks } from './devHooks'
 import { EditorViews } from '../core/editorViews'
 import { placePageTop } from '../core/steadyScroll'
 import { pageToText, pageView, polygonCenter, visibleArea, visibleCenter, Viewport, type ParagraphRefit, type ScrollerMeasure } from '../core/viewport'
@@ -171,7 +172,7 @@ export default function App() {
   // React re-renders on store notifications.
   const [store] = useState(() => new EditorStore())
   const storeVersion = useSyncExternalStore(store.subscribe, store.getVersion)
-  const [session] = useState(() => new DocumentSession(store, loadPdf))
+  const [session] = useState(() => new DocumentSession(store, withDevHooks(loadPdf)))
   useSyncExternalStore(session.subscribe, session.getVersion)
   // Everything per document below is useDocumentState or follows the session's signal (T34.1): nothing lists it for a reset.
   const { dialog: documentDialog, searchOpen } = views
@@ -334,7 +335,7 @@ export default function App() {
   const [mode] = useState(() => new EditorMode<HeldSelection>({
     views,
     facts: () => ({
-      document: !!session.pdf, busy: session.busy, pageBusy: session.pagesStale, lifted: isLifted(lift.state),
+      document: !!session.pdf, busy: session.busy, pages: session.pageView.kind, lifted: isLifted(lift.state),
       redactionsPending: (store.state.redactions?.length ?? 0) > 0, hasPages: !!store.state.pages?.length,
     }),
     select: id => selectSingle(id),
@@ -359,7 +360,7 @@ export default function App() {
   const onSourcePage = useCallback((index: number) => { views.rememberPage(index); setSourcePage(index) }, [views])
   const closeSource = useCallback((top?: number) => views.closeMain(top), [views])
 
-  const { pdf, activeDraftId, loadingDraftId, busy, pagesStale: pageBusy, original: originalBytes } = session
+  const { pdf, activeDraftId, loadingDraftId, busy, pagesStale: pageBusy, pageView: pageState, original: originalBytes } = session
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const sizeWarning = (originalBytes?.byteLength ?? 0) > DRAFT_SIZE_WARN_BYTES
   const {
@@ -414,6 +415,7 @@ export default function App() {
     prepare: (state, signal, onStep) => session.draft ? prepareRedaction(new Uint8Array(session.draft.bytes), state, browserRedactionEnv({ signal }), onStep) : null,
     begin: () => session.begin('redacting'),
     applyWithView: (command, still) => session.applyWithView(command, still),
+    documents: session,
   }))
   /** What page objects can do (T32.2): every move, nudge, delete and carry goes through here, foil and pending areas alike. */
   const [objects] = useState(() => new PageObjects(store, pending))
@@ -449,9 +451,8 @@ export default function App() {
   useEffect(() => pending.connect(), [pending])
   useEffect(() => { pending.showText(pdf ? loadText : null) }, [pending, pdf, loadText])
   const redaction = pending.snapshot
-  useEffect(() => session.refreshPages(problem => {
-    setError(errorText(problem, t.app.main.pagesNotUpdated))
-  }), [documentPages, session])
+  // A failure stays as the page view (T35.2): said with „Erneut versuchen“, and undo leads back.
+  useEffect(() => session.refreshPages(problem => console.warn(t.app.main.pagesNotUpdated, problem)), [documentPages, session])
   /** One shape, or a group of shapes of one kind (the lines of one Textmarker): the shape bar edits them together. */
   const chosenShapes = useMemo(() => {
     const ids = selectedIds(selection), shapes = overlays.filter((o): o is ShapeOverlay => ids.includes(o.id) && isShape(o))
@@ -673,6 +674,12 @@ export default function App() {
         openSearch()
         return
       }
+      // Pages that could not be rebuilt: undo and redo stay, they lead back (T35.2).
+      if (pageState.kind === 'failed' && !sourceTextOpen && !busy && owner.kind !== 'field' && (event.ctrlKey || event.metaKey) && !event.altKey) {
+        const key = event.key.toLowerCase()
+        if (key === 'z' || key === 'y') { event.preventDefault(); if (key === 'y' || event.shiftKey) store.redo(); else store.undo() }
+        return
+      }
       if (sourceTextOpen || busy || pageBusy || (pageManagerOpen && cropActive)) return
       if (pdf && (event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='f') {
         event.preventDefault();openSearch();return
@@ -772,7 +779,7 @@ export default function App() {
   })
 
   const lock = (action: LockedAction) => lockReason({
-    pageBusy, pendingPageChange, redactionsPending: redactions.length > 0, pagesOpen: pageManagerOpen, hasPages: !!documentPages?.length, lifted,
+    pages: pageState.kind, pendingPageChange, redactionsPending: redactions.length > 0, pagesOpen: pageManagerOpen, hasPages: !!documentPages?.length, lifted,
   }, action)
   const commandLock = (command: BarCommand) => reasonOf(mode.availability(command))
 
@@ -1360,6 +1367,12 @@ export default function App() {
           {error}
         </p>
       )}
+      {pdf && pageState.kind === 'failed' && (
+        <p role="alert" className="error pages-failed">
+          {errorText(pageState.problem, t.app.main.pagesNotUpdated)} {t.app.main.pagesFailedHelp}
+          <button type="button" onClick={() => session.retryPages()}>{t.app.main.retryPages}</button>
+        </p>
+      )}
       {pdf && signatureMemory.state.kind === 'failed' && signatureMemory.state.action !== 'load' && (
         <p role="alert" className="error signature-memory-problem">
           {say(signatureMemory.state.message)}
@@ -1393,12 +1406,12 @@ export default function App() {
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} session={search} onClose={closeSearch} onJump={onSearchJump}
           redactLock={textRedactLock} onRedact={addTextRedactions}/>}
-        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
+        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} failed={pageState.kind === 'failed'} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
         {pdf && sourceTextOpen && originalBytes && <SourceTextPanel store={store} original={originalBytes} zoom={zoom} onZoom={viewport.setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={closeSource}
           session={sourceSession} confirm={askConfirm} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
         {pdf && tableOpen && documentPages && <TablePanel pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
-        {pageBusy && <p role="status" className="hint">{t.app.main.pagesUpdating}</p>}
+        {pageState.kind === 'building' && <p role="status" className="hint">{t.app.main.pagesUpdating}</p>}
         {pdf && !pageBusy && (
           <DrawingToolbar workspaceRef={workspaceRef} tool={tool} color={strokeColor} width={strokeWidth}
             eraserRadius={eraserRadius} onColor={setStrokeColor} onWidth={setStrokeWidth} onEraserRadius={setEraserRadius}

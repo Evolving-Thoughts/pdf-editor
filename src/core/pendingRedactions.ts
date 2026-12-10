@@ -54,8 +54,9 @@ export type PendingPhase =
   /** The confirmation is open; the dry run belongs to it (and starts again when the document changes). */
   | { kind: 'confirming'; run: RedactionRun }
   | { kind: 'applying' }
-  /** Applying was undone from the export: waiting for the restored pages to cover the cut words. */
-  | { kind: 'repairing' }
+  /** Applying was undone from the export: waiting for the restored pages to cover the cut words. It belongs to the document
+   *  of `generation` and waits for a text source newer than `from` (T35.2). */
+  | { kind: 'repairing'; generation: number; from: LoadPageText | null }
   /** Undone and covered; said in the bar until the areas change. */
   | { kind: 'repaired'; marks: readonly Redaction[]; grown: number }
 
@@ -88,6 +89,16 @@ export interface PendingPorts {
   begin(): { sameState(): boolean; finish(): void }
   /** Lays the command into the document together with the view of its pages. */
   applyWithView(command: Command, still: () => boolean): Promise<void>
+  /** The document session (T35.2): another document or a failed page rebuild ends the confirmation and the repair. */
+  documents?: PendingDocuments
+}
+
+/** What the pending redactions follow of the document session. */
+export interface PendingDocuments {
+  readonly generation: number
+  readonly pagesFailed: boolean
+  onDocument(listener: () => void): () => void
+  subscribe(listener: () => void): () => void
 }
 
 export const repairSentence = (grown: number) => msg('export.repaired', grown)
@@ -113,8 +124,6 @@ export class PendingRedactions {
   private version = 0
   private phaseNow: PendingPhase = { kind: 'ready' }
   private load: LoadPageText | null = null
-  /** The text source at the moment applying was undone: the repair waits for a newer one. */
-  private undoneFrom: LoadPageText | null = null
   /** The measurement of exactly one state; replaced as soon as the areas, the pages or the text change. */
   private measuring: { marks: readonly Redaction[]; pages: readonly DocumentPage[] | undefined; load: LoadPageText; done: Promise<Measured>; result: Measured | null } | null = null
   private dryRun: AbortController | null = null
@@ -136,9 +145,30 @@ export class PendingRedactions {
 
   /** Follows the store; call once, the returned function stops it. */
   connect(): () => void {
-    const stop = this.store.subscribe(() => this.storeChanged())
+    const documents = this.ports.documents
+    const stops = [
+      this.store.subscribe(() => this.storeChanged()),
+      documents?.onDocument(() => this.reset()) ?? (() => undefined),
+      documents?.subscribe(() => { if (documents.pagesFailed) this.pagesFailed() }) ?? (() => undefined),
+    ]
     this.storeChanged()
-    return () => { stop(); this.stopDryRun() }
+    return () => { stops.forEach(stop => stop()); this.stopDryRun() }
+  }
+
+  /** Another document took over: nothing that was open or waiting for the old one goes on (T35.2). */
+  private reset(): void {
+    this.stopDryRun()
+    this.measuring = null
+    if (this.phaseNow.kind !== 'ready') this.setPhase({ kind: 'ready' })
+    else this.changed()
+  }
+
+  /** The pages could not be rebuilt: a repair cannot see the restored text, a dry run has no shown pages to belong to. */
+  private pagesFailed(): void {
+    const kind = this.phaseNow.kind
+    if (kind !== 'repairing' && kind !== 'confirming') return
+    this.stopDryRun()
+    this.setPhase({ kind: 'ready' })
   }
 
   /** The page text of the shown document, or null while its pages are not shown (none open, being rebuilt). */
@@ -296,8 +326,7 @@ export class PendingRedactions {
   repair(): boolean {
     if (!this.canRepair) return false
     this.stopDryRun()
-    this.undoneFrom = this.load
-    this.setPhase({ kind: 'repairing' })
+    this.setPhase({ kind: 'repairing', generation: this.ports.documents?.generation ?? 0, from: this.load })
     this.store.undo()
     this.tryRepair()
     return true
@@ -342,11 +371,13 @@ export class PendingRedactions {
   }
 
   private tryRepair(): void {
-    if (this.phaseNow.kind !== 'repairing' || !this.load || this.load === this.undoneFrom) return
+    const phase = this.phaseNow
+    if (phase.kind !== 'repairing' || !this.load || this.load === phase.from) return
+    // A repair begun in another document writes nothing into this one.
+    if (phase.generation !== (this.ports.documents?.generation ?? 0)) { this.setPhase({ kind: 'ready' }); return }
     const marks = this.marks
     this.cover().catch(() => 0).then(grown => {
-      if (this.phaseNow.kind !== 'repairing') return
-      this.undoneFrom = null
+      if (this.phaseNow !== phase) return
       this.setPhase({ kind: 'repaired', marks: grown ? this.marks : marks, grown })
     })
   }

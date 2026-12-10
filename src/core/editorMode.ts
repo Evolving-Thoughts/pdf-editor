@@ -1,7 +1,7 @@
 import type { EditorViews, MainView } from './editorViews'
 import type { DocumentSwitch } from './documentSwitch'
 import { isPlaceableTool } from './keyboardPlacement'
-import { lockReason, type LockReason, type PendingPageChange } from './locks'
+import { lockReason, type LockReason, type PageViewKind, type PendingPageChange } from './locks'
 import type { Msg } from '../i18n'
 import type { ShapeKind } from './model'
 import type { Signature } from './signature'
@@ -73,8 +73,8 @@ export interface ModeFacts {
   document: boolean
   /** A document is being opened or switched; the workspace is inert. */
   busy: boolean
-  /** Pages are being rebuilt after a page operation. */
-  pageBusy: boolean
+  /** Whether the viewer shows the current pages, rebuilds them after a page operation, or failed to (T35.2). */
+  pages: PageViewKind
   lifted: boolean
   redactionsPending: boolean
   hasPages: boolean
@@ -96,7 +96,7 @@ export function viewOf(main: MainView, facts: Pick<ModeFacts, 'lifted'>, change:
 export function availability(view: ModeView, facts: ModeFacts, command?: BarCommand): Availability {
   if (!facts.document || facts.busy || view.kind === 'pages') return ABSENT
   const reason: LockReason = lockReason({
-    pageBusy: facts.pageBusy, pendingPageChange: null, redactionsPending: facts.redactionsPending, pagesOpen: false,
+    pages: facts.pages, pendingPageChange: null, redactionsPending: facts.redactionsPending, pagesOpen: false,
     hasPages: facts.hasPages, lifted: view.kind === 'lifted',
   }, command && opensView(command) ? 'otherView' : 'tools')
   return reason ? { kind: 'locked', reason } : AVAILABLE

@@ -5,7 +5,7 @@ import { say } from '../../src/i18n'
 /** The reason as German text, the reference language. */
 const lockReason = (state: LockState, action: LockedAction) => { const reason = lockMessage(state, action); return reason && say(reason) }
 
-const free: LockState = { pageBusy: false, pendingPageChange: null, redactionsPending: false, pagesOpen: false, hasPages: true, lifted: false }
+const free: LockState = { pages: 'shown', pendingPageChange: null, redactionsPending: false, pagesOpen: false, hasPages: true, lifted: false }
 const actions = ['export', 'managePages', 'leavePages', 'documentDialog', 'otherView', 'search', 'history', 'tools'] as const
 
 test('nothing is locked in a plain document', () => {
@@ -30,7 +30,7 @@ test('an open crop, A4 preview or delete question names itself and still lets th
 
 test('running page work locks everything with one reason', () => {
   for (const action of actions)
-    expect(lockReason({ ...free, pageBusy: true, redactionsPending: true }, action)).toBe('Die Seiten werden gerade aktualisiert. Gleich wieder verfügbar.')
+    expect(lockReason({ ...free, pages: 'building', redactionsPending: true }, action)).toBe('Die Seiten werden gerade aktualisiert. Gleich wieder verfügbar.')
 })
 
 test('document dialogs wait for the page view to close; an empty document cannot be exported', () => {
@@ -48,4 +48,10 @@ test('a lifted foil is for looking: every edit waits until it is laid back, look
 test('„Felder hervorheben“ waits for a lifted foil like the footer did, and for nothing else (T28.8)', () => {
   expect(lockReason({ ...free, lifted: true }, 'highlightFields')).toBe('Die Folie ist abgehoben. Zum Bearbeiten wieder auflegen (Esc).')
   expect(lockReason({ ...free, pendingPageChange: 'crop', redactionsPending: true, pagesOpen: true }, 'highlightFields')).toBeNull()
+})
+
+test('a failed page rebuild locks everything but undo and redo, which lead back (T35.2)', () => {
+  const state: LockState = { ...free, pages: 'failed', redactionsPending: true }
+  expect(lockReason(state, 'history')).toBeNull()
+  for (const action of actions.filter(action => action !== 'history')) expect(lockReason(state, action)).toBe('Die Seiten konnten nicht aktualisiert werden. Erneut versuchen oder die letzte Änderung rückgängig machen.')
 })

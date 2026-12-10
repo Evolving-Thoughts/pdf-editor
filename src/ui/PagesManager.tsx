@@ -80,6 +80,8 @@ interface Props {
   store: EditorStore
   original: ArrayBuffer
   busy: boolean
+  /** The pages could not be rebuilt (T35.2): still locked, said instead of „wird aktualisiert“. */
+  failed?: boolean
   /** The running page change (crop, A4, delete, extract, insert) that blocks the rest of the app. */
   onPendingChange: (pending: PendingPageChange | null) => void
   /** Page index shown first (the page viewed before opening). */
@@ -87,7 +89,7 @@ interface Props {
   onPage?: (index: number) => void
   snapshot: () => DocumentSnapshot
 }
-export function PagesManager({ nativeWidgets = [], pdf, store, original, snapshot, busy, onPendingChange, initialPage = 0, onPage }: Props) {
+export function PagesManager({ nativeWidgets = [], pdf, store, original, snapshot, busy, failed = false, onPendingChange, initialPage = 0, onPage }: Props) {
   const pages = store.state.pages ?? []
   const first = pages[initialPage] ?? pages[0]
   const [selected, setSelected] = useState(first?.id ?? '')
@@ -389,7 +391,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
           </p>
         )}
         <p className="page-manager-message" role="status">
-          {busy ? t.pages.manager.refreshing : working ? t.pages.manager.working : message ?? t.pages.manager.start}
+          {busy ? (failed ? t.app.main.pagesNotUpdated : t.pages.manager.refreshing) : working ? t.pages.manager.working : message ?? t.pages.manager.start}
         </p>
         <small className="page-selection-help">{t.pages.manager.helpClick}<br />{t.pages.manager.helpKeys}</small>
         </div>
@@ -474,7 +476,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
             <p>{t.pages.manager.emptyHint}</p>
           </div>
         ) : busy || (a4Open && !a4Preview) ? (
-          <p role="status">{t.pages.manager.refreshing}</p>
+          <p role="status">{failed ? t.app.main.pagesNotUpdated : t.pages.manager.refreshing}</p>
         ) : (
           <>
             <div

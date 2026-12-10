@@ -245,3 +245,80 @@ describe('pending redactions', () => {
     await expect(pending.cover()).rejects.toThrow()
   })
 })
+
+describe('T35.2: the repair belongs to its document', () => {
+  /** The document session as the pending redactions see it: its generation, the signal and the page view. */
+  function documents() {
+    const signals = new Set<() => void>(), changes = new Set<() => void>()
+    const fake = {
+      generation: 0, pagesFailed: false,
+      onDocument: (listener: () => void) => { signals.add(listener); return () => { signals.delete(listener) } },
+      subscribe: (listener: () => void) => { changes.add(listener); return () => { changes.delete(listener) } },
+      takeOver() { fake.generation += 1; signals.forEach(listener => listener()) },
+      fail() { fake.pagesFailed = true; changes.forEach(listener => listener()) },
+    }
+    return fake
+  }
+  async function repairing(docs: ReturnType<typeof documents>) {
+    const store = new EditorStore()
+    store.restore({ overlays: [], pages: [page], pageSources: [], redactions: [area('a', 90, 210, 200, 230)] })
+    const played = playedPorts(store)
+    const pending = new PendingRedactions(store, { ...played.ports, documents: docs })
+    pending.connect()
+    pending.showText(playedText().load)
+    await tick()
+    pending.confirm(true)
+    played.finishRun()
+    await tick()
+    await pending.apply()
+    expect(pending.repair()).toBe(true)
+    return { store, pending }
+  }
+
+  it('a document switch during the repair writes nothing into the new document', async () => {
+    const docs = documents()
+    const { store, pending } = await repairing(docs)
+    store.restore({ overlays: [], pages: [page], pageSources: [], redactions: [area('b', 90, 210, 200, 230)] })
+    docs.takeOver()
+    expect(pending.phase.kind).toBe('ready')
+    pending.showText(playedText().load)
+    await tick(); await tick()
+    expect(store.canUndo).toBe(false)
+    expect(store.state.redactions!.map(mark => mark.id)).toEqual(['b'])
+    expect(pending.snapshot.notice).toBeUndefined()
+  })
+
+  it('a repair checks the generation it began in, even without the signal', async () => {
+    const docs = documents()
+    const { store, pending } = await repairing(docs)
+    store.restore({ overlays: [], pages: [page], pageSources: [], redactions: [area('b', 90, 210, 200, 230)] })
+    docs.generation += 1
+    pending.showText(playedText().load)
+    await tick(); await tick()
+    expect(store.canUndo).toBe(false)
+    expect(pending.phase.kind).toBe('ready')
+  })
+
+  it('a failed page rebuild ends the repair instead of leaving it waiting for ever', async () => {
+    const docs = documents()
+    const { pending } = await repairing(docs)
+    docs.fail()
+    expect(pending.phase.kind).toBe('ready')
+    pending.confirm(true)
+    expect(pending.phase.kind).toBe('confirming')
+  })
+
+  it('an open confirmation does not survive a document switch', async () => {
+    const docs = documents()
+    const store = new EditorStore()
+    store.restore({ overlays: [], pages: [page], pageSources: [], redactions: [area('a', 90, 210, 200, 230)] })
+    const played = playedPorts(store)
+    const pending = new PendingRedactions(store, { ...played.ports, documents: docs })
+    pending.connect()
+    pending.confirm(true)
+    expect(pending.phase.kind).toBe('confirming')
+    docs.takeOver()
+    expect(pending.phase.kind).toBe('ready')
+    expect(played.runs[0].signal.aborted).toBe(true)
+  })
+})

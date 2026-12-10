@@ -51,6 +51,8 @@ export const app = {
     signedDocument: 'Dieses PDF ist digital signiert. Jede Änderung macht die Signatur ungültig.',
     largeFile: 'Große Datei (über 50 MB) – automatisches Speichern und Exportieren können träge werden.',
     pagesUpdating: 'Seitenansicht wird aktualisiert …',
+    pagesFailedHelp: 'Erneut versuchen oder die letzte Änderung rückgängig machen.',
+    retryPages: 'Erneut versuchen',
     unsupportedFields: (list: string) => `Nicht unterstützte Formularfelder bleiben unverändert: ${list}. Signaturen, XFA und PDF-JavaScript werden nicht ausgeführt oder neu erstellt.`,
     signatureClick: 'Klicke auf die Seite, wo die Unterschrift stehen soll.',
     signatureTap: 'Tippe auf die Seite, wo die Unterschrift stehen soll.',

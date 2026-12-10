@@ -62,6 +62,11 @@ export interface DeletePorts {
 
 type LoadPdf = (name: string, bytes: Uint8Array) => Promise<PdfHandle>
 
+/** What the viewer shows of the page set (T35.2). `building`: a page change waits for its pages; `failed`: they could not be
+ *  built, said with its problem until undo leads back or a retry succeeds. */
+export type PageView = { kind: 'shown' } | { kind: 'building' } | { kind: 'failed'; problem: unknown }
+const SHOWN: PageView = { kind: 'shown' }, BUILDING: PageView = { kind: 'building' }
+
 export class DocumentSession implements DocumentSwitch {
   pdf: PdfHandle | null = null
   draft: ActiveDraft | null = null
@@ -69,6 +74,9 @@ export class DocumentSession implements DocumentSwitch {
   activeDraftId: string | null = null
   original: ArrayBuffer | null = null
   private renderedPages: DocumentPage[] | undefined
+  /** The one rebuild that may still reach the viewer, and the page state whose rebuild failed. */
+  private rebuild: { pages: DocumentPage[]; onProblem: (problem: unknown) => void } | null = null
+  private failedPages: { pages: DocumentPage[]; view: PageView; onProblem: (problem: unknown) => void } | null = null
   private activities = new Map<Activity, { draftId?: string }>()
   private epoch = 0
   private listeners = new Set<() => void>()
@@ -143,11 +151,14 @@ export class DocumentSession implements DocumentSwitch {
   get busy(): boolean { return this.activities.size > 0 }
   running(activity: Activity): boolean { return this.activities.has(activity) }
   get loadingDraftId(): string | null { return this.activities.get('loadingDraft')?.draftId ?? null }
-  /** The viewer still shows an older page set. */
-  get pagesStale(): boolean {
+  /** The viewer does not show the current page set: it is being rebuilt, or that failed. */
+  get pagesStale(): boolean { return this.pageView.kind !== 'shown' }
+  get pageView(): PageView {
     const pages = this.store.state.pages
-    return !!pages?.length && this.renderedPages !== pages
+    if (!pages?.length || this.renderedPages === pages) return SHOWN
+    return this.failedPages?.pages === pages ? this.failedPages.view : BUILDING
   }
+  get pagesFailed(): boolean { return this.pageView.kind === 'failed' }
 
   watch(): Watch {
     const { epoch, draft } = this, version = this.store.getVersion()
@@ -278,6 +289,8 @@ export class DocumentSession implements DocumentSwitch {
     this.original = draft.bytes
     this.store.restore(state)
     this.renderedPages = this.store.state.pages
+    this.rebuild = null
+    this.failedPages = null
     void previous?.destroy()
     this.tookOver()
     this.changed()
@@ -289,31 +302,49 @@ export class DocumentSession implements DocumentSwitch {
     return snapshotDocument(new Uint8Array(this.original), this.store.state)
   }
 
-  /** Rebuilds the viewer after a page change. Returns how to abandon that rebuild. */
+  /** Rebuilds the viewer after a page change. Returns how to abandon that rebuild. A failure is kept as the page view
+   *  (`failed`) until undo leads to other pages or `retryPages` succeeds; undo stays possible meanwhile (T35.2). */
   refreshPages(onProblem: (problem: unknown) => void): () => void {
     const pages = this.store.state.pages, draft = this.draft
+    if (this.failedPages && this.failedPages.pages !== pages) this.failedPages = null
     if (!pages || !draft || this.renderedPages === pages) return () => undefined
     if (!pages.length) {
       this.renderedPages = pages
       return () => undefined
     }
-    let cancelled = false
+    const entry = { pages, onProblem }
+    this.rebuild = entry
+    const mine = () => this.rebuild === entry && this.draft === draft
     void previewDocument(this.snapshot()).then(bytes => this.load(draft.name, bytes)).then(next => {
-      if (cancelled || this.draft !== draft) {
+      if (!mine()) {
         void next.destroy()
         return
       }
+      this.rebuild = null
       const old = this.pdf
       this.pdf = next
       this.renderedPages = pages
       void old?.destroy()
       this.changed()
     }).catch(problem => {
-      if (!cancelled) onProblem(problem)
+      if (!mine()) return
+      this.rebuild = null
+      this.failedPages = { pages, view: { kind: 'failed', problem }, onProblem }
+      this.changed()
+      onProblem(problem)
     })
     return () => {
-      cancelled = true
+      if (this.rebuild === entry) this.rebuild = null
     }
+  }
+
+  /** „Erneut versuchen“ after a failed rebuild: the same page state is built once more. */
+  retryPages(): void {
+    const failed = this.failedPages, pages = this.store.state.pages
+    if (!failed || failed.pages !== pages || failed.view.kind !== 'failed') return
+    this.failedPages = null
+    this.changed()
+    this.refreshPages(failed.onProblem)
   }
 
   /** Applies a page change together with the view that shows it: the old pages stay on screen until the new
@@ -332,6 +363,7 @@ export class DocumentSession implements DocumentSwitch {
     this.store.dispatch(command)
     this.pdf = view
     this.renderedPages = this.store.state.pages
+    this.failedPages = null
     void old?.destroy()
     this.changed()
   }
@@ -362,6 +394,8 @@ export class DocumentSession implements DocumentSwitch {
     this.activeDraftId = null
     this.original = null
     this.renderedPages = undefined
+    this.rebuild = null
+    this.failedPages = null
     this.store.reset()
     void previous?.destroy()
     this.tookOver()

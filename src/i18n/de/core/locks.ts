@@ -1,6 +1,7 @@
 // Why an action is unavailable right now (core/locks.ts).
 export const locks = {
   'lock.pageBusy': 'Die Seiten werden gerade aktualisiert. Gleich wieder verfügbar.',
+  'lock.pagesFailed': 'Die Seiten konnten nicht aktualisiert werden. Erneut versuchen oder die letzte Änderung rückgängig machen.',
   'lock.lifted': 'Die Folie ist abgehoben. Zum Bearbeiten wieder auflegen (Esc).',
   'lock.crop': 'Zuerst den Zuschnitt anwenden oder abbrechen.',
   'lock.a4': 'Zuerst die A4-Umstellung anwenden oder abbrechen.',

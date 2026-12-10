@@ -15,6 +15,7 @@ import { inspectPages } from '../../src/core/pdf/pageOperations'
 import type { Textbox } from '../../src/core/model'
 import type { DraftRecord } from '../../src/core/persistence/drafts'
 import { msg } from '../../src/i18n'
+import { lockReason } from '../../src/core/locks'
 
 const handle = () => ({ destroy: vi.fn(async () => undefined) }) as unknown as PdfHandle & { destroy: ReturnType<typeof vi.fn> }
 const pdfBytes = async (pages = 2) => {
@@ -169,6 +170,55 @@ test('an abandoned page rebuild does not reach the viewer', async () => {
   expect(session.pdf).toBe(shown)
   expect(handles[1].destroy).toHaveBeenCalledOnce()
   expect(session.pagesStale).toBe(true)
+})
+
+describe('T35.2: the page view as one state', () => {
+  const locks = (pages: 'shown' | 'building' | 'failed') => ({ pages, pendingPageChange: null, redactionsPending: false, pagesOpen: false, hasPages: true, lifted: false })
+
+  test('a failed rebuild is said, keeps undo available and is tried again on request', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    store.dispatch(movePage(store.state, store.state.pages![1].id, 0))
+    expect(session.pageView.kind).toBe('building')
+    gated = true
+    const problems: unknown[] = []
+    session.refreshPages(problem => problems.push(problem))
+    ;(await gate()).fail(new Error('kaputt'))
+    await vi.waitFor(() => expect(session.pageView.kind).toBe('failed'))
+    expect(problems).toHaveLength(1)
+    expect(lockReason(locks(session.pageView.kind), 'history')).toBeNull()
+    expect(lockReason(locks(session.pageView.kind), 'tools')).toEqual(msg('lock.pagesFailed'))
+    session.retryPages()
+    expect(session.pageView.kind).toBe('building')
+    ;(await gate(2)).pass()
+    await vi.waitFor(() => expect(session.pageView.kind).toBe('shown'))
+  })
+
+  test('undo after a failed rebuild shows the pages from before it again', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    const before = store.state.pages!.map(page => page.id)
+    store.dispatch(movePage(store.state, store.state.pages![1].id, 0))
+    gated = true
+    session.refreshPages(() => undefined)
+    ;(await gate()).fail(new Error('kaputt'))
+    await vi.waitFor(() => expect(session.pageView.kind).toBe('failed'))
+    store.undo()
+    gated = false
+    session.refreshPages(() => undefined)
+    await vi.waitFor(() => expect(session.pageView.kind).toBe('shown'))
+    expect(store.state.pages!.map(page => page.id)).toEqual(before)
+  })
+
+  test('a rebuild that is abandoned for a newer page state does not count as failed', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    store.dispatch(movePage(store.state, store.state.pages![1].id, 0))
+    gated = true
+    const stop = session.refreshPages(() => undefined)
+    const first = await gate()
+    stop()
+    first.fail(new Error('kaputt'))
+    await flush()
+    expect(session.pageView.kind).toBe('building')
+  })
 })
 
 test('a change applied with its view keeps the old pages on screen until the new view is ready, then swaps both at once', async () => {
@@ -408,7 +458,7 @@ describe('Dokument wechseln (T34.1)', () => {
   test('deleting and then opening resets the tool, the ready signature and the lifted foil', async () => {
     const views = new EditorViews()
     const mode = new EditorMode({
-      views, facts: () => ({ document: true, busy: false, pageBusy: false, lifted: false, redactionsPending: false, hasPages: true }),
+      views, facts: () => ({ document: true, busy: false, pages: 'shown', lifted: false, redactionsPending: false, hasPages: true }),
       select: () => undefined, pageInView: () => ({ index: 0 }), holdTextSelection: () => null, savedSignature: () => true,
       pickImage: () => undefined, leaveSourceText: async () => true, settings: { loadRecent: () => null, saveRecent: () => undefined },
       now: () => 0, documents: session,

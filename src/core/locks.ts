@@ -3,9 +3,11 @@ import { msg, type Msg } from '../i18n'
 /** An unfinished change in the page manager that has to be applied, cancelled or waited for first. */
 export type PendingPageChange = 'crop' | 'a4' | 'delete' | 'extract' | 'insert'
 
+/** What the viewer shows of the page set (T35.2): the pages shown, a rebuild after a page change, or a rebuild that failed. */
+export type PageViewKind = 'shown' | 'building' | 'failed'
+
 export interface LockState {
-  /** Pages are being rebuilt after a page operation. */
-  pageBusy: boolean
+  pages: PageViewKind
   pendingPageChange: PendingPageChange | null
   redactionsPending: boolean
   pagesOpen: boolean
@@ -34,7 +36,9 @@ const BLOCKED_BY_REDACTION = new Set<LockedAction>(['export', 'managePages', 'do
 
 /** One answer for every locked control, so the same situation always reads the same. */
 export function lockReason(state: LockState, action: LockedAction): LockReason {
-  if (state.pageBusy) return msg('lock.pageBusy')
+  // A failed rebuild never locks undo and redo: they lead back to pages that can be shown (T35.2).
+  if (state.pages === 'failed') return action === 'history' ? null : msg('lock.pagesFailed')
+  if (state.pages === 'building') return msg('lock.pageBusy')
   if (state.lifted && BLOCKED_BY_LIFT.has(action)) return msg('lock.lifted')
   if (state.pendingPageChange && BLOCKED_BY_PENDING.has(action)) return PENDING[state.pendingPageChange]
   if (state.redactionsPending && BLOCKED_BY_REDACTION.has(action))
