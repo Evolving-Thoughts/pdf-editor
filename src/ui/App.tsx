@@ -31,6 +31,9 @@ import { setMetadataCommand } from '../core/pdf/metadata'
 import { openFailure } from '../core/pdf/openFailure'
 import { PasswordDialog, type PasswordRequest } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
+import { measureLine } from './measureLine'
+import { SearchSession } from '../core/searchSession'
+import { loadWholeWords, saveWholeWords } from './searchPreference'
 import type { SearchHit } from '../core/search'
 import type { Redaction } from '../core/redactions'
 import { PendingRedactions } from '../core/pendingRedactions'
@@ -175,10 +178,11 @@ export default function App() {
   const [sourcePage, setSourcePage] = useState(0)
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
   const [signedDocument, setSignedDocument] = useDocumentState(session, false)
-  const [searchResult, setSearchResult] = useState<{
-    hits: SearchHit[]
-    active: number
-  }>({ hits: [], active: 0 })
+  const [search] = useState(() => new SearchSession({
+    store, measure: measureLine(), documents: session,
+    wholeWords: { load: () => loadWholeWords(browserStorage()), save: on => saveWholeWords(browserStorage(), on) },
+  }))
+  useSyncExternalStore(search.subscribe, search.getVersion)
   const [passwordRequest, setPasswordRequest] = useState<PasswordRequest | null>(
     null,
   )
@@ -199,10 +203,6 @@ export default function App() {
   const [focusRecent, setFocusRecent] = useState(0)
   const [passwordEpoch, setPasswordEpoch] = useState(0)
   const searchButtonRef = useRef<HTMLButtonElement>(null)
-  const onSearchHits = useCallback(
-    (hits: SearchHit[], active: number) => setSearchResult({ hits, active }),
-    [],
-  )
   const closeSearch = useCallback(() => {
     views.closeSearch()
     focusOn(searchButtonRef.current)
@@ -324,6 +324,11 @@ export default function App() {
   /** The page the reader sees most of and where its top edge stands on screen (T27.3). */
   const pageInView = useCallback(() => viewport.pageInView(), [viewport])
   const visiblePageIndex = useCallback(() => pageInView().index, [pageInView])
+  /** „Suche öffnen“ (T34.4), the one rule: Text ändern ends first, with its own questions; the search starts at the page in view. */
+  const openSearch = useCallback(() => {
+    if (views.main === 'sourceText') { void leaveSource().then(left => { if (left) views.openSearch(views.viewedPage) }); return }
+    views.openSearch(visiblePageIndex()); selectSingle(null)
+  }, [leaveSource, selectSingle, views, visiblePageIndex])
   // The editor mode (T29.4): tool, picker or signing step, ready stamp or signature, the tool keys' hint and hold.
   const [mode] = useState(() => new EditorMode<HeldSelection>({
     views,
@@ -662,12 +667,12 @@ export default function App() {
       // In Text ändern, Strg+F searches like in the editor: the mode ends first (with its own questions).
       if (sourceTextOpen && pdf && !busy && !pageBusy && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault()
-        void leaveSource().then(left => { if (left) views.openSearch(views.viewedPage) })
+        openSearch()
         return
       }
       if (sourceTextOpen || busy || pageBusy || (pageManagerOpen && cropActive)) return
       if (pdf && (event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='f') {
-        event.preventDefault();views.openSearch(visiblePageIndex());selectSingle(null);return
+        event.preventDefault();openSearch();return
       }
       // A lifted foil is only looked at: Escape lays it back, nothing else edits.
       if (lifted) {
@@ -1218,7 +1223,7 @@ export default function App() {
     search: {
       open: searchOpen, lock: lock('search'),
       onToggle: () => {
-        if (sourceTextOpen) { void leaveSource().then(left => { if (left) views.openSearch(views.viewedPage) }); return }
+        if (!searchOpen || sourceTextOpen) { openSearch(); return }
         views.toggleSearch(visiblePageIndex()); selectSingle(null)
       },
     },
@@ -1383,8 +1388,8 @@ export default function App() {
       {pdf && sourceTextOpen && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(sourcePage, pageCount - 1)}
         sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={index => sourceSession.showPageAt(index)} notes={railNotes} />}
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
-        {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}
-          marks={redactions} redactLock={textRedactLock} onRedact={addTextRedactions}/>}
+        {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} session={search} onClose={closeSearch} onJump={onSearchJump}
+          redactLock={textRedactLock} onRedact={addTextRedactions}/>}
         {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
         {pdf && sourceTextOpen && originalBytes && <SourceTextPanel store={store} original={originalBytes} zoom={zoom} onZoom={viewport.setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={closeSource}
           session={sourceSession} confirm={askConfirm} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
@@ -1436,8 +1441,8 @@ export default function App() {
               onFoil={foilPages.has(index)}
               labelMargin={documentPages ? labelsOf(pageSize(documentPages[index])) : undefined}
               inkBounds={foil.flatMap(item => item.kind === 'ink' && item.pageIndex === index && item.bounds ? [item.bounds] : [])}
-              searchHits={searchOpen?searchResult.hits.filter(hit=>hit.pageIndex===index):[]}
-              activeSearchHit={searchOpen?searchResult.hits[searchResult.active]:undefined}
+              searchHits={searchOpen?search.state.hits.filter(hit=>hit.pageIndex===index):[]}
+              activeSearchHit={searchOpen?search.activeHit:undefined}
               redactionFill={redactionFill}
               nativeWidgets={nativeWidgets}
               highlightFields={highlightFields}

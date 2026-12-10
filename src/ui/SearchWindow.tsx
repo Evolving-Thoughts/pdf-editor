@@ -1,54 +1,30 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Icon } from './Icon'
 import type { PdfHandle } from '../core/pdf/loadPdf'
-import {
-  searchDocument,
-  type SearchGroup,
-  type SearchHit,
-} from '../core/search'
-import type { Overlay } from '../core/model'
-import { textboxGroups, type MeasureLine } from '../core/foilSearch'
-import type { DocumentPage } from '../core/pages'
-import { FONT_CSS } from './fontStacks'
+import type { SearchSession, SearchSource } from '../core/searchSession'
+import type { SearchHit } from '../core/search'
 import { LockableButton } from './Lockable'
 import { t, type Text } from '../i18n'
-import type { Redaction } from '../core/redactions'
-import { redactionMarks, type RedactionTarget } from '../core/textRedaction'
-import { pageGlyphs } from '../core/textCover'
-import { browserStorage } from './recentTool'
-import { loadWholeWords, saveWholeWords } from './searchPreference'
+import type { RedactionTarget } from '../core/textRedaction'
 import { textOf } from '../core/textCache'
 import { KEY_ORDER, useKeys } from './keyRouter'
 
-// Browser font measurement follows the editor fonts, so a hit in a textbox lies on its letters.
-function measureLine(): MeasureLine | undefined {
-  const context = document.createElement('canvas').getContext('2d')
-  if (!context) return undefined
-  return (text, box) => {
-    context.font = `${box.italic ? 'italic' : 'normal'} ${box.bold ? 'bold' : 'normal'} ${box.fontSize}px ${FONT_CSS[box.font]}`
-    return context.measureText(text).width
-  }
-}
+/** The text of a loaded PDF as the search reads it. */
+const sourceOf = (pdf: PdfHandle): SearchSource => ({ pageCount: pdf.pageCount, text: page => textOf(pdf).text(page) })
 
 export function SearchWindow({
   pdf,
-  overlays,
-  pages,
+  session,
   onClose,
-  onHits,
   onJump,
-  marks,
   redactLock,
   onRedact,
 }: {
   pdf: PdfHandle
-  overlays: Overlay[]
-  pages: readonly DocumentPage[]
+  /** What it draws: the search of the shown document (T34.4). */
+  session: SearchSession
   onClose: () => void
-  onHits: (hits: SearchHit[], active: number) => void
   onJump: (hit: SearchHit) => void
-  /** Pending redaction areas: hits they already cover count as marked. */
-  marks: readonly Redaction[]
   /** Why hits cannot be marked for redaction right now. */
   redactLock: Text | null
   /** Marks the hits' text for redaction (pending only) as one command; returns how many areas were added. */
@@ -56,110 +32,35 @@ export function SearchWindow({
 }) {
   const input = useRef<HTMLInputElement>(null)
   const windowRef = useRef<HTMLElement>(null)
-  const [query, setQuery] = useState('')
-  const [index, setIndex] = useState(0)
-  const [wholeWords, setWholeWords] = useState(() => loadWholeWords(browserStorage()))
-  const [data, setData] = useState<{
-    pdf: PdfHandle
-    groups: SearchGroup[]
-    sizes: { width: number; height: number }[]
-  } | null>(null)
-  const [failure, setFailure] = useState(false)
+  const { index, query, wholeWords, hits, active, marked } = session.state
   // Narrow views (768, phones): one row with the hit navigation; „Nur ganze Wörter“ and „schwärzen“ open below it (T26.8).
   const [more, setMore] = useState(false)
   const moreId = useId()
-  useEffect(() => {
-    let cancelled = false
-    async function indexPages() {
-      const groups: SearchGroup[] = [],
-        sizes: { width: number; height: number }[] = []
-      // Sequential indexing avoids launching a worker request for every page at once.
-      for (let page = 1; page <= pdf.pageCount; page++) {
-        if (cancelled) return
-        const text = await textOf(pdf).text(page - 1)
-        sizes.push(text.size)
-        groups.push({ pageIndex: page - 1, fragments: text.visible })
-      }
-      if (!cancelled) {
-        setData({ pdf, groups, sizes })
-        setFailure(false)
-      }
-    }
-    void indexPages().catch(() => {
-      if (!cancelled) setFailure(true)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [pdf])
-  const ready = data?.pdf === pdf
-  const hits = useMemo(
-    () =>
-      ready
-        ? searchDocument(
-            [...data.groups, ...textboxGroups(overlays, data.sizes, pages, measureLine())],
-            query,
-            { wholeWords },
-          )
-        : [],
-    [ready, data, overlays, pages, query, wholeWords],
-  )
-  const active = hits.length ? Math.min(index, hits.length - 1) : 0
-  // Pages without any text are mostly scans: the search cannot see into the picture.
-  const blankPages = ready ? data.groups.filter(group => !group.fragments.some(fragment => fragment.text.trim())).length : 0
+  const source = useMemo(() => sourceOf(pdf), [pdf])
+  useEffect(() => session.show(source), [session, source])
+  useEffect(() => () => session.close(), [session])
+  useEffect(() => session.onJump(onJump), [session, onJump])
+  const ready = index.kind === 'ready'
+  const failure = index.kind === 'failed'
+  const blankPages = session.blankPages()
   const nothingFound = ready && !!query.trim() && !hits.length
-  const [marked, setMarked] = useState<{ query: string; count: number } | null>(null)
-  // Hits cover whole words: an area that would cut a word or number group grows over it.
-  const glyphs = useMemo(() => ready ? data.groups.map(group => pageGlyphs(group.fragments, data.sizes[group.pageIndex])) : [], [ready, data])
-  const target = (hit: SearchHit): RedactionTarget[] => {
-    const page = pages[hit.pageIndex], size = data?.sizes[hit.pageIndex]
-    return page && size ? [{ pageId: page.id, size, polygons: hit.polygons, glyphs: glyphs[hit.pageIndex] }] : []
-  }
-  // Text on the foil is not the PDF's: its hit geometry is a font estimate and the box can still move, so it is left out.
-  const textHits = hits.filter(hit => !hit.textbox)
-  const open = textHits.filter(hit => redactionMarks(marks, target(hit), 'black').length > 0)
-  const inTextboxes = hits.length - textHits.length
-  const inWords = open.filter(hit => hit.inWord).length
-  const activeHit = hits[active] as SearchHit | undefined
-  const thisLock: Text | null = redactLock ?? (activeHit?.textbox
-    ? t.app.search.inTextbox
-    : activeHit && !open.includes(activeHit) ? t.app.search.alreadyMarked : null)
-  const allLock: Text | null = redactLock ?? (open.length ? null
-    : textHits.length ? t.app.search.allMarked : t.app.search.onlyTextboxes)
-  const redact = (chosen: SearchHit[]) => {
-    const added = onRedact(chosen.flatMap(target))
-    if (added) setMarked({ query, count: added })
-  }
-  const move = (delta: number) =>
-    setIndex((current) =>
-      hits.length
-        ? (Math.min(current, hits.length - 1) + delta + hits.length) %
-          hits.length
-        : 0,
-    )
-  const jumpHit = useRef<SearchHit | undefined>(undefined)
-  const jumpedTo = useRef<string | null>(null)
-  useEffect(() => {
-    onHits(hits, active)
-  }, [hits, active, onHits])
-  // Edits elsewhere recompute the hits: the marks follow, the view only moves
-  // for a new query or another hit.
-  useEffect(() => {
-    jumpHit.current = hits[active]
-    const target = hits[active] ? `${active}:${query}` : null
-    if (target !== null && target !== jumpedTo.current) onJump(hits[active])
-    jumpedTo.current = target
-  }, [hits, active, query, onJump])
+  const { open, inTextboxes, inWords, one, all } = session.redaction()
+  const activeHit = session.activeHit
+  const thisLock: Text | null = redactLock ?? (one === 'inTextbox' ? t.app.search.inTextbox : one === 'alreadyMarked' ? t.app.search.alreadyMarked : null)
+  const allLock: Text | null = redactLock ?? (all === 'allMarked' ? t.app.search.allMarked : all === 'onlyTextboxes' ? t.app.search.onlyTextboxes : null)
+  const redact = (chosen: SearchHit[]) => session.redact(chosen, onRedact)
+  const move = (step: number) => session.move(step)
   // A new observer reports once, so another zoom also brings the hit back.
   useEffect(() => {
     const parent = windowRef.current?.parentElement
     if (!parent) return
     const observer = new ResizeObserver(() => {
-      if (jumpHit.current) onJump(jumpHit.current)
+      const hit = session.activeHit
+      if (hit) onJump(hit)
     })
     observer.observe(parent)
     return () => observer.disconnect()
-  }, [onJump])
+  }, [onJump, session])
   // Docked under the pages (T26.8): the pages end above it, so it covers no line, no note and no hit.
   useEffect(() => {
     const element = windowRef.current, parent = element?.parentElement
@@ -200,10 +101,7 @@ export function SearchWindow({
           aria-label={t.app.search.query}
           placeholder={t.app.search.placeholder}
           value={query}
-          onChange={(event) => {
-            setQuery(event.target.value)
-            setIndex(0)
-          }}
+          onChange={(event) => session.setQuery(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.preventDefault()
@@ -240,11 +138,7 @@ export function SearchWindow({
       </div>
       <div className="search-more" id={moreId}>
       <label className="search-whole">
-        <input type="checkbox" checked={wholeWords} onChange={event => {
-          setWholeWords(event.target.checked)
-          saveWholeWords(browserStorage(), event.target.checked)
-          setIndex(0)
-        }} />
+        <input type="checkbox" checked={wholeWords} onChange={event => session.setWholeWords(event.target.checked)} />
         {t.app.search.wholeWords}
       </label>
       {ready && query.trim() && hits.length > 0 && <div className="search-redact" role="group" aria-label={t.app.search.redactGroup}>
@@ -255,7 +149,7 @@ export function SearchWindow({
       </div>}
       <small>{t.app.search.scope}</small>
       </div>
-      {nothingFound && blankPages > 0 && <p className="search-note search-blank">{blankPages === data?.groups.length
+      {nothingFound && blankPages > 0 && <p className="search-note search-blank">{index.kind === 'ready' && blankPages === index.groups.length
         ? t.app.search.noText
         : t.app.search.blankPages(blankPages)}</p>}
       <p className="search-done" role="status">{marked?.query === query ? t.app.search.marked(marked.count) : ''}</p>

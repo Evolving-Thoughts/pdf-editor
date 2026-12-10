@@ -196,11 +196,11 @@ async function phone(width, height) {
     await problem.waitFor({ state: 'detached' })
 
     // Saved: still short and whole; the time waits behind ⓘ (T27.4).
-    await page.waitForFunction(() => /gespeichert · \d/.test(document.querySelector('header .save-spoken')?.textContent ?? ''))
+    await page.waitForFunction(() => /[Gg]espeichert · \d/.test(document.querySelector('header .save-spoken')?.textContent ?? ''))
     const saved = await saveLine(page)
     assert.equal(saved.seen, width >= 384 ? 'Gespeichert · nur auf diesem Gerät' : 'nur auf diesem Gerät', `saved at ${width} (${JSON.stringify(saved)})`)
     assert.ok(saved.whole && saved.where, `the saved line stands whole at ${width} (${JSON.stringify(saved)})`)
-    assert.match(saved.spoken, /gespeichert · \d{1,2}:\d{2} · nur auf diesem Gerät$/, 'a screen reader hears the time')
+    assert.match(saved.spoken, /[Gg]espeichert · \d{1,2}:\d{2} · nur auf diesem Gerät$/, 'a screen reader hears the time')
     if (width < 384) {
       assert.deepEqual(saved.iconWord, ['Gespeichert', 'Gespeichert', 'img'], `T28.6: at ${width} the check says „Gespeichert“ to a screen reader and as its tip (${JSON.stringify(saved.iconWord)})`)
       const check = page.locator('header #draft-save-status .status-icon')
