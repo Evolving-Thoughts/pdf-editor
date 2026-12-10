@@ -73,11 +73,6 @@ try {
   assert.equal(await tool.getAttribute('aria-disabled'), 'true', 'Tools are locked while lifted')
   const reason = await tool.evaluate(el => document.getElementById(el.getAttribute('aria-describedby').split(' ')[0])?.textContent)
   assert.match(reason ?? '', /Folie ist abgehoben/, 'The lock says why')
-  // T35.3: an image that arrives while lifted (chosen before, or dropped) is not set on the original: said, nothing added.
-  const images = await p.locator('.image-overlay').count()
-  await p.locator('input[accept="image/png,image/jpeg"]').setInputFiles({ name: 'bild.png', mimeType: 'image/png', buffer: Buffer.from(TINY_PNG, 'base64') })
-  await p.locator('p.error').filter({ hasText: 'Die Folie ist abgehoben.' }).waitFor()
-  assert.equal(await p.locator('.image-overlay').count(), images, 'No image was set while lifted')
   // T26.13: on the desktop too the focus moves to the way back, and „Mehr“ is locked like the tools.
   await p.waitForFunction(() => document.activeElement?.closest('.lift-banner') && document.activeElement.textContent === 'Folie wieder auflegen')
   const more = topBar(p).getByRole('button', { name: 'Mehr', exact: true })
@@ -114,6 +109,22 @@ try {
   await lift.click()
   await foilGrip(p, 0).waitFor()
   await p.waitForFunction(() => getComputedStyle(document.querySelector('.textbox')).visibility === 'visible')
+
+  // An image that arrives while the foil is lifted (picked before, or dropped) lays the foil back and is set as usual: chosen,
+  // no lock said. Undoing the image leaves the foil laid.
+  await lift.click()
+  await p.locator('.lift-banner').waitFor()
+  const images = await p.locator('.image-overlay').count()
+  await p.locator('input[accept="image/png,image/jpeg"]').setInputFiles({ name: 'bild.png', mimeType: 'image/png', buffer: Buffer.from(TINY_PNG, 'base64') })
+  await p.locator('.image-overlay.selected').waitFor()
+  assert.equal(await p.locator('.image-overlay').count(), images + 1, 'The image is set')
+  assert.equal(await lift.getAttribute('aria-checked'), 'false', 'The foil lies again')
+  assert.equal(await p.locator('.lift-banner').count(), 0, 'The banner went with the lift')
+  assert.equal(await p.locator('p.error').count(), 0, 'No message, no lock')
+  await p.waitForFunction(() => document.activeElement?.closest('.image-overlay.selected'), undefined, { timeout: 5000 })
+  await p.keyboard.press('Control+z')
+  await p.waitForFunction(n => document.querySelectorAll('.image-overlay').length === n, images)
+  assert.equal(await lift.getAttribute('aria-checked'), 'false', 'Undoing the image leaves the foil laid')
 
   // Removing from the list is one undo step.
   await panel.getByRole('button', { name: 'Kommentar 1 löschen' }).click()

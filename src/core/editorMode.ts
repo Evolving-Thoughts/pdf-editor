@@ -104,6 +104,18 @@ export function availability(view: ModeView, facts: ModeFacts, command?: BarComm
 
 export const reasonOf = (answer: Availability): LockReason => answer.kind === 'locked' ? answer.reason : null
 
+/** What happens to an image that arrives (picked, dropped): it is set; with the foil only lifted, the foil is laid back
+ *  first and then the image is set (no lock is said); any other lock is said; without tools (page manager) it is set as ever. */
+export type ImageArrival = { kind: 'place' } | { kind: 'land' } | { kind: 'locked'; reason: Msg } | { kind: 'absent' }
+export function imageArrival(view: ModeView, facts: ModeFacts): ImageArrival {
+  if (view.kind === 'lifted') {
+    const laid = availability({ kind: 'document' }, { ...facts, lifted: false }, 'image')
+    return laid.kind === 'available' ? { kind: 'land' } : laid
+  }
+  const answer = availability(view, facts, 'image')
+  return answer.kind === 'available' ? { kind: 'place' } : answer
+}
+
 /** What stands open next to the tool: a picker, or a step of the way to a signature. */
 export type ModePanel =
   | { kind: 'none' }
@@ -186,6 +198,8 @@ export class EditorMode<Held = unknown> {
   get view(): ModeView { return viewOf(this.ports.views.main, this.ports.facts(), this.current.pageChange) }
 
   availability(command?: BarCommand): Availability { return availability(this.view, this.ports.facts(), command) }
+
+  imageArrival(): ImageArrival { return imageArrival(this.view, this.ports.facts()) }
 
   /** The active tool sets an object where the person points, or by Enter in the middle of the visible page. */
   get placing(): boolean {
