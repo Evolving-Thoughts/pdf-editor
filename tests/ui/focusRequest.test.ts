@@ -12,14 +12,21 @@ describe('a focus request after an action (T37)', () => {
     expect(run(asked, { kind: 'frame', found: false, lost: true }, { kind: 'shown', lost: false })).toEqual({ kind: 'focused' })
   })
 
-  test('a press or key of the person before the frame ends it: a double click right after closing a dialog keeps its field', () => {
+  test('a press before the frame ends it: a double click right after closing a dialog keeps its field', () => {
     expect(run(asked, { kind: 'person', how: 'press' }, { kind: 'frame', found: true, lost: true })).toEqual({ kind: 'dropped', why: 'press' })
-    expect(run(askedIfLost, { kind: 'person', how: 'key' }, { kind: 'frame', found: true, lost: true })).toEqual({ kind: 'dropped', why: 'key' })
+    expect(run(askedIfLost, { kind: 'person', how: 'press' }, { kind: 'frame', found: true, lost: true })).toEqual({ kind: 'dropped', why: 'press' })
   })
 
-  test('also while it waits for its element, and the next request ends it', () => {
+  test('a key before the frame does not: Space lifts the foil, a quick letter after it, the focus still goes to the way back', () => {
+    expect(run(asked, { kind: 'person', how: 'key' }, { kind: 'frame', found: true, lost: false })).toEqual({ kind: 'focused' })
+    // A key that moved the focus (Enter into a field) ends a request „only if lost“ when it would move.
+    expect(run(askedIfLost, { kind: 'person', how: 'key' }, { kind: 'frame', found: true, lost: false })).toEqual({ kind: 'dropped', why: 'notLost' })
+  })
+
+  test('a press or a key ends the wait for an element still coming, and so does the next request', () => {
     const waiting = run(asked, { kind: 'frame', found: false, lost: true })
     expect(run(waiting, { kind: 'person', how: 'press' }, { kind: 'shown', lost: true })).toEqual({ kind: 'dropped', why: 'press' })
+    expect(run(waiting, { kind: 'person', how: 'key' }, { kind: 'shown', lost: true })).toEqual({ kind: 'dropped', why: 'key' })
     expect(run(waiting, { kind: 'superseded' })).toEqual({ kind: 'dropped', why: 'superseded' })
   })
 

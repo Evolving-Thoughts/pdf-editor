@@ -3,9 +3,10 @@ import { keyRouter, KEY_ORDER } from './keyRouter'
 /**
  * One request to move the focus after an action (T27.8, T37). It waits for the render that follows the action (a frame), then
  * focuses its element, or waits for it to be added or shown (how long depends on the PDF worker, so there is no limit).
- * From the moment it is made, the person's next press or key ends it, and so does the next request: whatever the person
- * did in between wins over a focus asked for before. `onlyIfLost`: only while the focus lies on the page body, checked when
- * it would move.
+ * From the moment it is made, a press of the person ends it (they point elsewhere: a double click into a textbox right after
+ * closing a dialog keeps its field), and so does the next request. A key ends only the wait for an element still coming: a
+ * key pressed before the frame (Space, then a letter) leaves the focus to go where the action sends it. `onlyIfLost`: only
+ * while the focus lies on the page body, checked when it would move (a key that moved it, Enter into a field, ends it so).
  */
 export type FocusRequest =
   | { kind: 'afterRender'; onlyIfLost: boolean }
@@ -23,7 +24,7 @@ export type FocusEvent =
 
 export function nextFocus(state: FocusRequest, event: FocusEvent): FocusRequest {
   if (state.kind === 'focused' || state.kind === 'dropped') return state
-  if (event.kind === 'person') return { kind: 'dropped', why: event.how }
+  if (event.kind === 'person') return event.how === 'press' || state.kind === 'waiting' ? { kind: 'dropped', why: event.how } : state
   if (event.kind === 'superseded') return { kind: 'dropped', why: 'superseded' }
   if (state.onlyIfLost && !event.lost) return { kind: 'dropped', why: 'notLost' }
   if (event.kind === 'shown') return state.kind === 'waiting' ? { kind: 'focused' } : state
