@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Prüft eine Änderung am pdf-editor so, dass „fertig“ belegt statt behauptet ist – Unit-Tests, Lint, Build, die Browser-Smokes (`npm run qa:ci` oder einzelne `scripts/*-smoke.mjs`) und Durchklicken der App bei 1280 und 375 px mit eigenen Test-PDFs. Verwende diesen Skill vor jedem Commit und jedem PR im pdf-editor, wenn jemand „prüfen“, „verifizieren“, „testen“, „qa“, „smoke“, „durchklicken“ oder „läuft das?“ sagt, wenn ein Smoke fehlschlägt oder das Playwright-Chromium nicht startet („spawn UNKNOWN“), und wenn die App für einen Screenshot oder eine Vorführung gestartet werden soll – auch wenn das Wort „verify“ nicht fällt.
+description: Prüft eine Änderung am pdf-editor so, dass „fertig“ belegt statt behauptet ist – Unit-Tests, Lint, Build, die Browser-Smokes (`npm run qa:ci` oder einzelne `scripts/*-smoke.mjs`) und Durchklicken der App bei 1280 und 375 px mit eigenen Test-PDFs. Verwende diesen Skill vor jedem Commit und jedem PR im pdf-editor, wenn jemand „prüfen“, „verifizieren“, „testen“, „qa“, „smoke“, „durchklicken“ oder „läuft das?“ sagt, wenn ein Smoke fehlschlägt das Playwright-Chromium nicht startet („spawn UNKNOWN“) oder WebKit fehlt, und wenn die App für einen Screenshot oder eine Vorführung gestartet werden soll – auch wenn das Wort „verify“ nicht fällt.
 ---
 
 # Verify: pdf-editor prüfen
@@ -34,7 +34,7 @@ npm run lint
 npm run build
 ```
 
-Alle drei müssen sauber sein. Gemessen im Lauf auf PR #28: 2198 Tests in 159 Dateien in 27 s, Lint 24 s, Build 11 s.
+Alle drei müssen sauber sein. Typecheck allein: `npx tsc -b`. Die Befehle stehen auch in `CLAUDE.md`.
 
 ## Stufe 2: Smokes
 
@@ -50,6 +50,8 @@ npm run qa:ci
 - Port 5234 muss frei sein. Läuft schon ein `qa:ci` (auch aus einer anderen Arbeitskopie), scheitert der zweite mit „QA dev server exited (port in use?)“.
 - Während `qa:ci` läuft, keine Dateien unter `src/` ändern: Vite lädt sonst neu, und Smokes scheitern ohne Fehler im Code. Wer parallel weiterarbeiten will, lässt `qa:ci` in einer zweiten Arbeitskopie mit eigenem `npm ci` laufen (kein Junction auf `node_modules`, das bricht Vitest-Pfade zu `@fontsource`).
 - Läuft es lange im Vordergrund, im Hintergrund starten und auf die Meldung warten, nicht pollen.
+
+**WebKit:** `qa` und `qa:ci` enthalten den Schritt `clipboard-webkit-smoke`: `clipboard-smoke` noch einmal in Playwrights WebKit (`SMOKE_BROWSER=webkit`, 6–15 s). `webkitPath()` in `scripts/browser-helper.mjs` nimmt `WEBKIT_PATH`, sonst Playwrights eigenen Build, sonst den neuesten unter `%LOCALAPPDATA%\ms-playwright\webkit-*`. Fehlt WebKit ganz, scheitert dieser Schritt mit „WebKit missing“; dann `npx playwright install webkit` oder `$env:WEBKIT_PATH` auf eine vorhandene `Playwright.exe` setzen, nicht den Schritt als erledigt melden. Playwright-WebKit unter Windows ist nicht Safari: Es löst Kopieren und Einfügen anders aus als Safari auf Mac oder iPhone, und sein Windows-Build verliert, was in die Zwischenablage geschrieben wird. Echtes Safari bleibt darum im Bericht „nicht geprüft“.
 
 **Einen einzelnen Smoke** gegen den Dev-Server laufen lassen (Server siehe Stufe 3):
 
@@ -81,12 +83,25 @@ window.__load = async (path, accept) => {
   input.dispatchEvent(new Event('change', { bubbles: true }))
 }
 window.__focus = () => { const a = document.activeElement; return [a.tagName, a.className, a.getAttribute('aria-label')] }
+window.__clip = async (type, { text, files = [], keep } = {}) => {
+  const data = keep ?? new DataTransfer()
+  if (text) data.setData('text/plain', text)
+  for (const path of files) {
+    const bytes = await (await fetch(path)).arrayBuffer(), name = path.split('/').pop()
+    data.items.add(new File([bytes], name, { type: name.endsWith('.png') ? 'image/png' : 'application/pdf' }))
+  }
+  const event = new ClipboardEvent(type, { clipboardData: data, bubbles: true, cancelable: true })
+  ;(document.activeElement ?? document.body).dispatchEvent(event)
+  window.__lastClip = data
+  return { taken: event.defaultPrevented, types: [...data.types] }
+}
 window.__dl = () => [...document.querySelectorAll('button')].filter(b => /herunterladen/i.test(b.textContent)).map(b => [b.textContent.trim(), b.disabled || b.getAttribute('aria-disabled') === 'true'])
 ```
 
 - PDF: `await __load('/qa-artifacts/verify/mietvertrag-3-seiten.pdf', 'application/pdf')`
 - Bild (nachdem das Werkzeug „Bild“ gewählt ist): `await __load('/qa-artifacts/verify/bild.png', 'image/png,image/jpeg')`
 - Fokus prüfen: `__focus()`. Download-Knopf gesperrt? `__dl()`. Am Handy ist der Export-Knopf bei offener Seitenverwaltung nur `aria-disabled`, nicht `disabled`; beim Prüfen beides ansehen.
+- Zwischenablage: Echte Tasten Strg+C/X/V lösen in der Pane nichts aus; echte Tasten prüft `clipboard-smoke`. Stattdessen `__clip` an das Element mit Fokus schicken: `await __clip('paste', { text: '…' })`, `{ files: ['/qa-artifacts/verify/bild.png'] }` oder `formular.pdf`. Kopieren: `await __clip('copy')`, dann `await __clip('paste', { keep: __lastClip })`. `taken: true` heißt, die App hat es übernommen; in einem Eingabefeld muss es `false` sein (der Browser fügt bei einem künstlichen Ereignis nichts ein, das ist kein Fund).
 - Positionen ablesen statt schätzen: `style.left`/`style.top` eines Objekts vor und nach dem Ziehen vergleichen, `getBoundingClientRect()` für Abstände (Pins, Leisten).
 
 Das ist nur das Laden der Testdaten und das Ablesen; bedient wird mit Klicks und Tasten wie von einem Menschen.
@@ -104,14 +119,18 @@ Das ist nur das Laden der Testdaten und das Ablesen; bedient wird mit Klicks und
 Am Ende zeigen statt behaupten, etwa so:
 
 ```
-Stufe 1: npm test 2198/2198 grün (159 Dateien), lint sauber, build sauber
-Stufe 2: qa:ci 71 PASS, 0 FAIL, 3 NOT_RUN (echte PDFs), 496 s auf 3 Workern
+Stufe 1: npm test 2319/2319 grün (163 Dateien), lint sauber, build sauber
+Stufe 2: qa:ci 75 PASS, 0 FAIL, 3 NOT_RUN (echte PDFs; 78 Schritte inkl. clipboard-webkit-smoke), 459 s auf 3 Workern
 Stufe 3: durchgeklickt bei 1280 und 375 px: Kernablauf, Seitenobjekte, Export (Screenshots: …)
 Funde: … / keine
-Nicht geprüft: … (z. B. WebKit, Acrobat, echte PDFs)
+Nicht geprüft: … (z. B. echtes Safari auf Mac/iPhone, Acrobat, echte PDFs)
 ```
 
 Echte PDFs (`npm run qa` ohne `--synthetic-only`, braucht `npm run fixtures:real`) und die Anzeige der Exporte in Acrobat oder macOS Vorschau prüft dieser Skill nicht; das gehört bei Bedarf als „nicht geprüft“ in den Bericht.
+
+## Unumkehrbares
+
+Berührt die Änderung etwas aus `docs/unumkehrbare-aktionen.md` (Export, Löschen aus „Zuletzt bearbeitet“, unverschlüsselt Gespeichertes, Schwärzen, Merge nach `main`), im Bericht den Test nennen, der es abdeckt, und den Nutzer ausdrücklich draufschauen lassen. Nicht nach `main` mergen: Das veröffentlicht sofort auf GitHub Pages.
 
 ## Wenn etwas hakt
 

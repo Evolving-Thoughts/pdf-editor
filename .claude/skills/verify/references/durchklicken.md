@@ -47,6 +47,18 @@ Testdatei, wo nichts anderes steht: `qa-artifacts/verify/mietvertrag-3-seiten.pd
 - **Text ändern mit Nachrücken:** Den ersten Absatz um einen Satz verlängern → „Absätze darunter nachrücken“ → Vorschau → „Nachrücken übernehmen“ → Status „Geprüft · passt“.
 - **Export mit nicht darstellbaren Zeichen:** In ein Textfeld „✓ ☺ →“ tippen. Im Export-Dialog erscheint „Nicht darstellbare Zeichen“, „PDF herunterladen“ bleibt gesperrt (`__dl()` → `true`), bis „Diese Zeichen im Export durch „?“ ersetzen“ angehakt ist (`__dl()` → `false`).
 
+## Zwischenablage (aus T36)
+
+In der Pane mit `__clip` statt echter Tasten (SKILL.md, Punkt „Zwischenablage“). Strg+V bringt in dieser Reihenfolge: kopierte App-Objekte, sonst Dateien (Bild auf die Seite, PDF als Seiten), sonst Text als Textbox. Wohin, sagt die *Einfügestelle* in CONTEXT.md: Mauszeiger über der Seite, sonst letzter Klick auf freies Papier, sonst Mitte des sichtbaren Teils der Seite. Der Mauszeiger der Pane bleibt nach einem Klick stehen und zählt dann mit.
+
+- **Text:** `__clip('paste', { text: 'Eingefügt\nzweite Zeile' })` → neue Textbox mit beiden Zeilen, gewählt, Fokus nach einem Moment auf ihrem Griff (`textbox-grip`).
+- **Bild:** `{ files: ['/qa-artifacts/verify/bild.png'] }` → Bild gewählt, Fokus auf `image-overlay`; am Handy dockt seine Leiste unten an.
+- **PDF:** `{ files: ['/qa-artifacts/verify/formular.pdf'] }` → eine Seite mehr hinter der Seite der Einfügestelle, Ansage „1 Seite(n) eingefügt.“; Strg+Z nimmt sie wieder weg.
+- **Kopieren, Ausschneiden:** Objekt gewählt, `__clip('copy')` → Typen `application/x-pdf-editor-objects`, `text/html`, `text/plain` (Klartext = Wörter des Felds). `__clip('paste', { keep: __lastClip })` setzt eine versetzte Kopie. `__clip('cut')` entfernt das Objekt, echtes Strg+Z bringt es zurück.
+- **Abgehobene Folie:** Folien-Panel öffnen, „Folie abheben“, dann Text einfügen → Folie liegt wieder auf (der Knopf heißt wieder „Folie abheben“), die Textbox steht gewählt da, keine Meldung.
+- **Felder behalten das normale Einfügen:** Suche öffnen, `__clip('paste', …)` im Suchfeld → `taken: false`.
+- Warten während Export oder Schwärzen, Einfügen bei offener Seitenverwaltung und echte Tasten (auch in WebKit) deckt `clipboard-smoke` ab.
+
 ## Formulare (Kernfunktion laut PRODUCT.md)
 
 Mit `qa-artifacts/verify/formular.pdf`: unter „Ausfüllen“ Name eintragen und „newsletter“ ankreuzen; beides bleibt nach Werkzeugwechsel stehen. Ob Wert und Häkchen im exportierten PDF ankommen, prüft der Smoke `acroform-smoke`, oder von Hand nach Download mit Zustimmung: die Datei erneut laden.

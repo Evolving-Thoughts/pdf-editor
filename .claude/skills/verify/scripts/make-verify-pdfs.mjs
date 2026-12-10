@@ -19,7 +19,7 @@ async function contract() {
   for (let n = 1; n <= 3; n++) {
     const page = doc.addPage(A4)
     page.drawText(n === 1 ? 'Mietvertrag' : `Mietvertrag, Seite ${n}`, { x: 50, y: 780, size: 20, font: bold })
-    // Two paragraphs one line apart: lengthening the first one needs „Absätze darunter nach unten“.
+    // Two paragraphs one line apart: lengthening the first one needs „Absätze darunter nachrücken“.
     page.drawText([
       'Zwischen Anna Weber (Vermieterin) und Lena Hoffmann (Mieterin)',
       'wird folgender Mietvertrag über die Wohnung in der Gartenstraße 12',
