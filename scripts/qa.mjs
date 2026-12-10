@@ -115,6 +115,7 @@ try {
     'keyboard-place-smoke',
     'object-focus-smoke',
     'focus-request-smoke',
+    'open-early-smoke',
     'comments-touch-smoke',
     'margin-notes-smoke',
     'note-strip-smoke',

@@ -624,8 +624,21 @@ export default function App() {
   const appTitle = t.meta.title
   useEffect(() => { document.title = pdf ? `${pdf.fileName} – ${appTitle}` : appTitle }, [pdf, appTitle])
 
-  // Release the worker document when the app unmounts.
-  useEffect(() => () => { passwordPending.current?.(null); session.dispose() }, [session])
+  // Release the worker document when the app goes away. React may take the effects down and set them up again at once with the
+  // same session (Strict Mode in the dev server, Fast Refresh): only an app still gone after that releases it, so a file chosen
+  // in between still opens (T37).
+  const mounted = useRef(0)
+  useEffect(() => {
+    mounted.current += 1
+    return () => {
+      mounted.current -= 1
+      queueMicrotask(() => {
+        if (mounted.current > 0) return
+        passwordPending.current?.(null)
+        session.dispose()
+      })
+    }
+  }, [session])
 
   /** Setzen (T33.2): with the active tool at a spot, or what a gesture, a picture or a paste made, as one named step. The tool
    *  hands over as it should (E1); what was set is chosen and takes the focus. */
