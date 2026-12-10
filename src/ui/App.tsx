@@ -736,12 +736,13 @@ export default function App() {
     }
   }
 
+  const pasteTaken = (owner: KeyOwner) => owner.kind !== 'dialog' && owner.kind !== 'field' && owner.kind !== 'sourceText' && mode.objectArrival().kind !== 'absent'
+
   /** Strg+V (T36): our objects, files (pictures, PDFs) or text at the paste spot; fields, notes, dialogs, menus, Text ändern
    *  and the table view keep the browser's own paste. */
   const pasteFrom = (event: ClipboardEvent, data: DataTransfer, owner: KeyOwner) => {
-    if (owner.kind === 'dialog' || owner.kind === 'field' || owner.kind === 'sourceText') return
+    if (!pasteTaken(owner)) return
     const arrival = mode.objectArrival()
-    if (arrival.kind === 'absent') return
     const content = objectClipboard.read(data, Array.from(data.files))
     event.preventDefault()
     setNotice(null)
@@ -762,15 +763,20 @@ export default function App() {
 
   /** Strg+C and Strg+X on chosen foil objects (pending areas stay out, as with Duplizieren). Marked text, fields and dialogs
    *  keep the browser's copy; in a chosen textbox's own field a caret alone copies the box. */
-  const copyFrom = (event: ClipboardEvent, data: DataTransfer, owner: KeyOwner, target: Element | null) => {
-    if (owner.kind === 'dialog' || owner.kind === 'sourceText' || sourceTextOpen) return
-    const cut = event.type === 'cut'
+  const copied = (owner: KeyOwner, target: Element | null, cut: boolean) => {
+    if (owner.kind === 'dialog' || owner.kind === 'sourceText' || sourceTextOpen) return null
     const chosen = selectedIds(selection)
     const field = target instanceof HTMLTextAreaElement && target.closest('.textbox') && target.selectionStart === target.selectionEnd ? target : null
-    if (owner.kind === 'field' && (cut || !field || chosen.length !== 1)) return
-    if (owner.kind !== 'object' && owner.kind !== 'field' && !(window.getSelection()?.isCollapsed ?? true)) return
-    if (!chosen.length || objects.layerOf(chosen) !== 'overlay') return
-    const items = store.state.overlays.filter(item => chosen.includes(item.id)).map(item => field && isTextbox(item) ? { ...item, text: field.value } : item)
+    if (owner.kind === 'field' && (cut || !field || chosen.length !== 1)) return null
+    if (owner.kind !== 'object' && owner.kind !== 'field' && !(window.getSelection()?.isCollapsed ?? true)) return null
+    if (!chosen.length || objects.layerOf(chosen) !== 'overlay') return null
+    return { chosen, items: store.state.overlays.filter(item => chosen.includes(item.id)).map(item => field && isTextbox(item) ? { ...item, text: field.value } : item) }
+  }
+  const copyFrom = (event: ClipboardEvent, data: DataTransfer, owner: KeyOwner, target: Element | null) => {
+    const cut = event.type === 'cut'
+    const what = copied(owner, target, cut)
+    if (!what) return
+    const { chosen, items } = what
     if (cut) {
       // Strg+X deletes: only where Delete may, else the reason (or nothing, where there are no tools at all).
       const answer = mode.availability()
@@ -786,18 +792,32 @@ export default function App() {
   }
 
   useEffect(() => {
+    // The focus decides, as for keys; a key's clipboard event may be sent to the body or a text selection instead.
+    const ownerOf = (event: Event) => {
+      const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : event.target instanceof Element ? event.target : null
+      return { target, owner: keyOwner(focusFacts(target)) }
+    }
     const onClipboard = (event: ClipboardEvent) => {
       const data = event.clipboardData
       if (!data || !pdf || event.defaultPrevented) return
-      // The focus decides, as for keys; a key's clipboard event may be sent to the body or a text selection instead.
-      const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : event.target instanceof Element ? event.target : null
-      const owner = keyOwner(focusFacts(target))
+      const { target, owner } = ownerOf(event)
       if (event.type === 'paste') pasteFrom(event, data, owner)
       else copyFrom(event, data, owner, target)
     }
-    const kinds = ['copy', 'cut', 'paste'] as const
+    // Safari offers Cmd+C, Cmd+X and Cmd+V outside a text field only when the page says it takes them, in these events
+    // (Chromium sends them for its context menu only). Said only where the copy, cut or paste that follows is the app's.
+    const offer = (event: Event) => {
+      if (!pdf || event.defaultPrevented) return
+      const { target, owner } = ownerOf(event)
+      if (event.type === 'beforepaste' ? pasteTaken(owner) : copied(owner, target, event.type === 'beforecut')) event.preventDefault()
+    }
+    const kinds = ['copy', 'cut', 'paste'] as const, offers = ['beforecopy', 'beforecut', 'beforepaste'] as const
     for (const kind of kinds) document.addEventListener(kind, onClipboard)
-    return () => { for (const kind of kinds) document.removeEventListener(kind, onClipboard) }
+    for (const kind of offers) document.addEventListener(kind, offer)
+    return () => {
+      for (const kind of kinds) document.removeEventListener(kind, onClipboard)
+      for (const kind of offers) document.removeEventListener(kind, offer)
+    }
   })
 
   // Where the mouse is, and the spot last chosen by a press on free paper (T36).

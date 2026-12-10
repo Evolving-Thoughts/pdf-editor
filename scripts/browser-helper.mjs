@@ -1,7 +1,8 @@
 // Shared by smoke tests: supports Windows and Playwright-installed browsers.
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 
 /** Everything a browser test does the same way, so a change in the app lands here once. */
 /**
@@ -9,7 +10,10 @@ import { chromium } from 'playwright'
  * browser unless a test asks for another `locale` (en-smoke). `newPage` goes through `newContext`.
  */
 export async function launchBrowser() {
-  const browser = await chromium.launch({ executablePath: chromiumPath(), args: ['--no-sandbox', '--lang=de-DE'] })
+  // SMOKE_BROWSER=webkit runs a smoke in WebKit, the engine of Safari (T36): Playwright's WebKit build, not Safari itself.
+  const browser = process.env.SMOKE_BROWSER === 'webkit'
+    ? await webkit.launch({ executablePath: webkitPath() })
+    : await chromium.launch({ executablePath: chromiumPath(), args: ['--no-sandbox', '--lang=de-DE'] })
   const newContext = browser.newContext.bind(browser)
   browser.newContext = (options = {}) => newContext({ locale: 'de-DE', ...options })
   return browser
@@ -293,6 +297,23 @@ export async function revealInPages(page, selector) {
     if (await page.locator(selector).count()) break
   }
   await page.locator(selector).first().waitFor()
+}
+
+/** WEBKIT_PATH, else Playwright's own WebKit build; else the newest installed one of another Playwright release, which this
+ *  Playwright still drives as long as it is the same WebKit version (checked in T36: 2359 and 2388 are WebKit 27.2 like 2370). */
+export function webkitPath() {
+  if (process.env.WEBKIT_PATH) {
+    if (!existsSync(process.env.WEBKIT_PATH)) throw new Error(`WEBKIT_PATH does not exist: ${process.env.WEBKIT_PATH}`)
+    return process.env.WEBKIT_PATH
+  }
+  if (existsSync(webkit.executablePath())) return webkit.executablePath()
+  const home = join(webkit.executablePath(), '..', '..')
+  const installed = existsSync(home) ? readdirSync(home).filter(name => /^webkit-\d+$/.test(name)).sort((a, b) => Number(b.slice(7)) - Number(a.slice(7))) : []
+  for (const name of installed) {
+    const path = join(home, name, process.platform === 'win32' ? 'Playwright.exe' : 'pw_run.sh')
+    if (existsSync(path)) return path
+  }
+  throw new Error('WebKit missing. Run npx playwright install webkit or set WEBKIT_PATH.')
 }
 
 export function chromiumPath() {

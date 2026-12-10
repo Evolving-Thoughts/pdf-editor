@@ -2,6 +2,8 @@
 // the spot chosen last, else the middle of the page in view), the newer clipboard winning, cut and undo, a paste with the foil
 // lifted, and fields and marked page text keeping the browser's own copy and paste. Clipboard events are sent with a
 // DataTransfer of their own, so nothing touches the system clipboard; one round trip uses the real keys.
+// With SMOKE_BROWSER=webkit the same in Playwright's WebKit, except the real round trip: its Windows build loses what is put on
+// the clipboard and writes the system clipboard. There a real Strg+V only shows that the key's events arrive.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/clipboard-smoke.mjs
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
@@ -46,6 +48,13 @@ const onPage = async (index, x, y) => { const box = await p.locator('.pages .pag
 /** The mouse away from the pages, over the top bar. */
 const mouseAway = () => p.mouse.move(640, 12)
 const pageCount = () => p.locator('.pages .page[data-page-index]').count()
+const WEBKIT = process.env.SMOKE_BROWSER === 'webkit'
+/** Whether the app says it takes the copy, cut or paste that would follow (beforecopy and the like, which Safari asks). */
+const offered = type => p.evaluate(type => {
+  const event = new Event(type, { bubbles: true, cancelable: true })
+  ;(document.activeElement ?? document.body).dispatchEvent(event)
+  return event.defaultPrevented
+}, type)
 
 try {
   const doc = await PDFDocument.create()
@@ -160,16 +169,37 @@ try {
   await p.waitForFunction(() => document.querySelectorAll('.pages .page[data-page-index]').length === 2)
 
   // 9. The real keys: Strg+C on a chosen picture, Strg+V with the mouse over page 1 (the browser fires the events itself).
+  //    The app takes the copy and the paste where Safari asks first (beforecopy, beforepaste), outside a text field.
   await pageReady(p)
   await clipboard('paste', { files: ['shot.png'] })
   await p.locator('.pages .image-overlay.selected').waitFor()
-  await p.keyboard.press('Control+c')
-  await showPage(0)
-  const first = await onPage(0, 300, 450)
-  await p.mouse.move(first.x, first.y)
-  await p.keyboard.press('Control+v')
-  await p.waitForFunction(() => document.querySelectorAll('.pages .image-overlay').length === 2)
-  assert.equal(await pageOf('.image-overlay.selected'), 0, 'Strg+V with the real keys pastes under the mouse')
+  assert.ok(await focusIn('.image-overlay.selected'))
+  assert.deepEqual([await offered('beforecopy'), await offered('beforecut'), await offered('beforepaste')], [true, true, true], 'A chosen object offers copy, cut and paste')
+  if (WEBKIT) {
+    // The key's own events, stopped before the app so nothing from the system clipboard is pasted.
+    const heard = await p.evaluate(() => {
+      window.__heard = []
+      const stop = event => { window.__heard.push(`${event.type}:${event.defaultPrevented}`); event.stopImmediatePropagation(); event.preventDefault() }
+      document.addEventListener('beforepaste', event => window.__heard.push(event.type), true)
+      window.addEventListener('beforepaste', event => window.__heard.push(`offered:${event.defaultPrevented}`))
+      document.addEventListener('paste', stop, { capture: true, once: true })
+      return true
+    })
+    assert.ok(heard)
+    await p.keyboard.press('Control+v')
+    await p.waitForFunction(() => window.__heard.some(entry => entry.startsWith('paste')))
+    assert.deepEqual(await p.evaluate(() => window.__heard), ['beforepaste', 'offered:true', 'paste:false'], 'WebKit sends Strg+V outside a field, asking first')
+    await p.keyboard.press('Control+z')
+    await p.waitForFunction(() => !document.querySelector('.pages .image-overlay'))
+  } else {
+    await p.keyboard.press('Control+c')
+    await showPage(0)
+    const first = await onPage(0, 300, 450)
+    await p.mouse.move(first.x, first.y)
+    await p.keyboard.press('Control+v')
+    await p.waitForFunction(() => document.querySelectorAll('.pages .image-overlay').length === 2)
+    assert.equal(await pageOf('.image-overlay.selected'), 0, 'Strg+V with the real keys pastes under the mouse')
+  }
 
   // 10. Marked page text keeps the browser's copy, even with an object chosen.
   await p.locator('.pages .textLayer span', { hasText: 'Seitentext' }).first().waitFor()
@@ -199,6 +229,7 @@ try {
   await chooseTool(p, 'Kommentieren')
   await p.locator('.pages .page').first().click({ position: { x: 80, y: 90 } })
   await p.waitForFunction(() => document.activeElement instanceof HTMLTextAreaElement && !!document.activeElement.closest('.comment-popover'))
+  assert.deepEqual([await offered('beforecopy'), await offered('beforepaste')], [false, false], 'A note’s field leaves copy and paste to the browser')
   assert.equal((await clipboard('paste', { entries: { 'text/plain': 'In die Notiz' } })).taken, false, 'A note’s field keeps the browser’s paste')
   assert.equal(await count('.textbox'), before, 'No textbox from a paste into a note')
 
