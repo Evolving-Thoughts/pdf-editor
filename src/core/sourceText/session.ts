@@ -101,7 +101,7 @@ export interface SessionPorts {
   original(): ArrayBuffer | null
   now(): number
   /** Dokument wechseln (T34.1): the session answers whether its drafts may go with the document. */
-  documents?: Pick<DocumentSwitch, 'guard'>
+  documents?: Pick<DocumentSwitch, 'guard' | 'onDocument'>
 }
 
 /** „Text ändern“ as one session (T29.5): open drafts with their history, the check queue (one check at a time, abortable),
@@ -129,6 +129,7 @@ export class SourceTextSession {
     this.store = store
     this.ports = ports
     ports.documents?.guard({ mayLeave: () => this.mayLeave() })
+    ports.documents?.onDocument(() => this.reset())
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -423,15 +424,15 @@ export class SourceTextSession {
     return true
   }
 
-  /** Dokument wechseln (T34.1): asked like finishing, with the same question. On yes the session is empty; the view stays
-   *  until the next document takes over (an opening that fails later leaves Text ändern open without drafts). */
+  /** Dokument wechseln (T34.1): asked like finishing, with the same question. On yes the drafts stay until the next document
+   *  takes over: when another holder says no, or the opening fails, nothing is lost (E1). */
   async mayLeave(): Promise<boolean> {
     const screen = this.screen
     if (!screen) return true
     if (this.current.phase.kind !== 'open') return false
     const answer = await this.askToEnd(screen)
     if (answer === 'kept') return false
-    if (answer === 'end') this.open(this.current.pageId, screen)
+    if (answer === 'end') this.set({ phase: { kind: 'open' } })
     return true
   }
 

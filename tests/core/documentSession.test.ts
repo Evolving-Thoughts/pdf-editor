@@ -288,18 +288,17 @@ test('a file that is no PDF says so, without guessing at other causes', async ()
 })
 
 describe('Dokument wechseln (T34.1)', () => {
-  /** A Text ändern session with open drafts: asks like finishing; on yes it is empty. */
+  /** A Text ändern session with open drafts: asks like finishing; its drafts go only when the next document takes over. */
   function fakeSourceText(answer: boolean) {
     const fake = {
       drafts: ['p1:absatz'], asked: [] as LeaveReason[],
       async mayLeave(why: LeaveReason) {
         fake.asked.push(why)
-        if (!answer) return false
-        fake.drafts = []
-        return true
+        return answer
       },
     }
     session.guard(fake)
+    session.onDocument(() => { fake.drafts = [] })
     return fake
   }
   const takeovers = () => {
@@ -329,6 +328,16 @@ describe('Dokument wechseln (T34.1)', () => {
     expect(sourceText.drafts).toEqual([])
     expect(session.draft?.name).toBe('b.pdf')
     expect(seen.count).toBe(1)
+  })
+
+  test('Verwerfen in Text ändern, then a no from saving: nothing is lost, the drafts stay (E1)', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    const sourceText = fakeSourceText(true), seen = takeovers(), shown = session.draft
+    session.guard({ mayLeave: async () => false })
+    expect(await session.openFile(await file('b.pdf'), ports())).toBe(false)
+    expect(sourceText.drafts).toEqual(['p1:absatz'])
+    expect(session.draft).toBe(shown)
+    expect(seen.count).toBe(0)
   })
 
   test('a draft from „Zuletzt bearbeitet“ asks the same, and cancel keeps the shown one', async () => {

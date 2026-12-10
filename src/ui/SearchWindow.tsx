@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Icon } from './Icon'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import type { SearchSession, SearchSource } from '../core/searchSession'
@@ -9,8 +9,13 @@ import type { RedactionTarget } from '../core/textRedaction'
 import { textOf } from '../core/textCache'
 import { KEY_ORDER, useKeys } from './keyRouter'
 
-/** The text of a loaded PDF as the search reads it. */
-const sourceOf = (pdf: PdfHandle): SearchSource => ({ pageCount: pdf.pageCount, text: page => textOf(pdf).text(page) })
+/** The text of a loaded PDF as the search reads it: one source per PDF, so its index stays when the window opens again. */
+const sources = new WeakMap<PdfHandle, SearchSource>()
+function sourceOf(pdf: PdfHandle): SearchSource {
+  let source = sources.get(pdf)
+  if (!source) sources.set(pdf, source = { pageCount: pdf.pageCount, text: page => textOf(pdf).text(page) })
+  return source
+}
 
 export function SearchWindow({
   pdf,
@@ -36,8 +41,7 @@ export function SearchWindow({
   // Narrow views (768, phones): one row with the hit navigation; „Nur ganze Wörter“ and „schwärzen“ open below it (T26.8).
   const [more, setMore] = useState(false)
   const moreId = useId()
-  const source = useMemo(() => sourceOf(pdf), [pdf])
-  useEffect(() => session.show(source), [session, source])
+  useEffect(() => session.show(sourceOf(pdf)), [session, pdf])
   useEffect(() => () => session.close(), [session])
   useEffect(() => session.onJump(onJump), [session, onJump])
   const ready = index.kind === 'ready'

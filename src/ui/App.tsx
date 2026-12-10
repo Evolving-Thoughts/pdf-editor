@@ -398,12 +398,14 @@ export default function App() {
   }, [originalBytes, documentPages, documentSources, setFormInfo])
   useEffect(() => {
     if (!originalBytes) return
+    // An answer for the document before a switch does not count for the next one.
     let cancelled = false
+    const generation = session.generation
     void inspectStructures(new Uint8Array(originalBytes)).then(findings => {
-      if (!cancelled) setSignedDocument(findings.some(item => item.kind === 'signature' && item.state === 'present'))
+      if (!cancelled && session.generation === generation) setSignedDocument(findings.some(item => item.kind === 'signature' && item.state === 'present'))
     })
     return () => { cancelled = true }
-  }, [originalBytes, setSignedDocument])
+  }, [originalBytes, session, setSignedDocument])
   const { checkExport, prepareExport, downloadExport } = useExportFlow(store, session, pageBusy)
   const loadText = useMemo(() => pdf ? textOf(pdf).text : NO_DOCUMENT_TEXT, [pdf])
   // The pending redactions own every edit of the areas, their measurement, the dry run, applying and the repair (T29.2).

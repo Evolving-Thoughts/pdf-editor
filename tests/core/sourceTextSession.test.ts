@@ -267,12 +267,12 @@ describe('Dokument wechseln (T34.1)', () => {
     expect(session.state).toMatchObject({ phase: { kind: 'open' }, drafts: { drafts: { [KEY]: 'Offen' } } })
   })
 
-  test('confirmed, the session is empty but the panel stays until the next document takes over', async () => {
+  test('confirmed, the drafts stay until the next document takes over: a later no or a failed opening loses nothing (E1)', async () => {
     const { session, log } = setup()
     session.edit(KEY, 'Offen', 'Alter Text', { start: 0, end: 0 })
     expect(await session.mayLeave()).toBe(true)
     expect(log.closed).toBe(0)
-    expect(session.state).toMatchObject({ phase: { kind: 'open' }, drafts: { drafts: {}, active: null }, canUndo: false })
+    expect(session.state).toMatchObject({ phase: { kind: 'open' }, drafts: { drafts: { [KEY]: 'Offen' } } })
   })
 
   test('nothing open or no panel: it lets the document go without asking', async () => {
@@ -283,12 +283,18 @@ describe('Dokument wechseln (T34.1)', () => {
     expect(questions).toHaveLength(0)
   })
 
-  test('it answers the document session itself', async () => {
-    const guards: LeaveGuard[] = []
+  test('it answers the document session itself, and the next document empties it', async () => {
+    const guards: LeaveGuard[] = [], signals: (() => void)[] = []
     const store = new EditorStore()
-    new SourceTextSession(store, { original: () => null, now: () => 0, documents: { guard: guard => { guards.push(guard); return () => undefined } } })
+    const session = new SourceTextSession(store, { original: () => null, now: () => 0, documents: {
+      guard: guard => { guards.push(guard); return () => undefined },
+      onDocument: listener => { signals.push(listener); return () => undefined },
+    } })
     expect(guards).toHaveLength(1)
     expect(await guards[0].mayLeave('switch')).toBe(true)
+    session.edit(KEY, 'Offen', 'Alter Text', { start: 0, end: 0 })
+    signals.forEach(signal => signal())
+    expect(session.state.drafts.drafts).toEqual({})
   })
 })
 
