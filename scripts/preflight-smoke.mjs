@@ -36,6 +36,11 @@ const open = async bytes => {
 }
 const dialog = () => exportDialog(page)
 const exportButton = () => dialog().locator('.export-primary')
+// Typing starts only once the field has the focus: under load the keys otherwise go to the page (seen once in qa:ci, T34.5).
+const editTextbox = async () => {
+  await page.locator('.textbox .drag-surface').dblclick({ force: true })
+  await page.waitForFunction(() => document.activeElement?.matches('.textbox textarea'))
+}
 const openExport = async () => {
   await clickExport(page)
   await dialog().locator('.export-check .export-detail').first().waitFor()
@@ -81,7 +86,7 @@ assert.equal(await exportButton().isEnabled(), false)
 await dialog().getByRole('button', { name: 'Zur Stelle', exact: true }).click()
 await page.waitForSelector('.textbox textarea')
 assert.equal(await dialog().count(), 0)
-await page.locator('.textbox .drag-surface').dblclick({ force: true })
+await editTextbox()
 await page.keyboard.press('Control+a')
 await page.keyboard.type('Widerstand 5 Ohm gemessen')
 await page.keyboard.press('Escape')
@@ -91,7 +96,7 @@ assert.equal(await dialog().locator('.export-text-issues').count(), 0)
 await dialog().getByRole('button', { name: 'Abbrechen', exact: true }).click()
 
 // Back to the character: an explicit decision exports the visible replacement.
-await page.locator('.textbox .drag-surface').dblclick({ force: true })
+await editTextbox()
 await page.keyboard.press('Control+a')
 await page.keyboard.type('Widerstand 5 Ω gemessen')
 await page.keyboard.press('Escape')
