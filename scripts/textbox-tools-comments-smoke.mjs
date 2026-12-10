@@ -49,17 +49,20 @@ try {
   assert.match(await fontSizeButton(bar()).innerText(), /^24/, 'Next box uses the last size')
   await p.keyboard.type('Zweite')
 
-  // 2. Strg+C / Strg+V copies the selected box (also straight from typing, without a text selection).
+  // 2. Strg+C / Strg+V copies the selected box (also straight from typing, without a text selection). With the mouse off the
+  //    pages the copy goes to the spot chosen last (T36); a second paste there steps down and to the right.
   await p.keyboard.press('Control+c')
   await p.keyboard.press('Escape')
+  await p.mouse.move(640, 12)
   await p.keyboard.press('Control+v')
   await p.waitForFunction(() => document.querySelectorAll('.textbox').length === 3)
   const copies = (await stored()).filter(box => box.text === 'Zweite')
   assert.equal(copies.length, 2, 'Pasted copy has the same text')
-  assert.ok(copies[1].left > copies[0].left && copies[1].top > copies[0].top, 'Copy is offset down-right')
   assert.equal(copies[1].weight, copies[0].weight, 'Copy keeps the style')
   await p.keyboard.press('Control+v')
   await p.waitForFunction(() => document.querySelectorAll('.textbox').length === 4)
+  const again = (await stored()).filter(box => box.text === 'Zweite')
+  assert.ok(again[2].left > again[1].left && again[2].top > again[1].top, 'A second paste at the same spot is offset down-right')
   await p.keyboard.press('Control+z')
   await p.waitForFunction(() => document.querySelectorAll('.textbox').length === 3)
 

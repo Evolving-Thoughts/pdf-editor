@@ -1,27 +1,36 @@
-// Strg+C, Strg+X and Strg+V (T36): a picture, text and our own objects pasted onto the page in view, the newer clipboard
-// winning, cut and undo, a paste with the foil lifted, and fields keeping the browser's paste. Clipboard events are sent
-// with a DataTransfer of their own, so nothing touches the system clipboard; one round trip uses the real keys.
+// Strg+C, Strg+X and Strg+V (T36): a picture, text, our own objects and a PDF pasted at the right spot (under the mouse, else
+// the spot chosen last, else the middle of the page in view), the newer clipboard winning, cut and undo, a paste with the foil
+// lifted, and fields and marked page text keeping the browser's own copy and paste. Clipboard events are sent with a
+// DataTransfer of their own, so nothing touches the system clipboard; one round trip uses the real keys.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/clipboard-smoke.mjs
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
-import { chooseTool, collectErrors, launchBrowser, liftSwitch, openFoil, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, launchBrowser, liftSwitch, openFoil, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
 
 const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
 const browser = await launchBrowser()
 const p = await browser.newPage({ viewport: { width: 1280, height: 900 } }), errors = []
 collectErrors(p, errors)
 
-/** Sends a clipboard event to what has the focus; `entries` fill its clipboard, `image` adds a PNG file. Returns whether the
- *  app took it over (defaultPrevented) and what the clipboard holds afterwards. */
-const clipboard = (type, { entries = {}, image = false, file = null, from = null } = {}) => p.evaluate(({ type, entries, image, file, from, png }) => {
+const attachment = await PDFDocument.create()
+attachment.addPage([600, 800])
+const ATTACHMENT_PDF = Buffer.from(await attachment.save()).toString('base64')
+
+/** Sends a clipboard event to what has the focus; `entries` fill its clipboard, `files` add files (PNG, PDF or any other).
+ *  Returns whether the app took it over (defaultPrevented) and what the clipboard holds afterwards. */
+const clipboard = (type, { entries = {}, files = [] } = {}) => p.evaluate(({ type, entries, files, png, pdf }) => {
   const data = new DataTransfer()
-  for (const [kind, value] of Object.entries(from ?? entries)) data.setData(kind, value)
-  if (image) data.items.add(new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' }))
-  if (file) data.items.add(new File(['%PDF-1.4'], file, { type: 'application/pdf' }))
+  for (const [kind, value] of Object.entries(entries)) data.setData(kind, value)
+  const bytes = base64 => Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+  for (const name of files) {
+    const file = name.endsWith('.png') ? new File([bytes(png)], name, { type: 'image/png' })
+      : name.endsWith('.pdf') ? new File([bytes(pdf)], name, { type: 'application/pdf' }) : new File(['x'], name, { type: 'application/zip' })
+    data.items.add(file)
+  }
   const event = new ClipboardEvent(type, { clipboardData: data, bubbles: true, cancelable: true })
   ;(document.activeElement ?? document.body).dispatchEvent(event)
   return { taken: event.defaultPrevented, held: Object.fromEntries(data.types.filter(kind => kind !== 'Files').map(kind => [kind, data.getData(kind)])) }
-}, { type, entries, image, file, from, png: TINY_PNG })
+}, { type, entries, files, png: TINY_PNG, pdf: ATTACHMENT_PDF })
 
 const count = selector => p.locator(`.pages ${selector}`).count()
 const pageOf = selector => p.locator(`.pages ${selector}`).evaluate(el => Number(el.closest('.page[data-page-index]').dataset.pageIndex))
@@ -29,71 +38,153 @@ const pageOf = selector => p.locator(`.pages ${selector}`).evaluate(el => Number
 const focusIn = selector => p.waitForFunction(selector => !!document.activeElement?.closest(selector), selector, { timeout: 5000 }).then(() => true, () => false)
 const showPage = index => p.locator('.pages .page').nth(index).evaluate(el => el.scrollIntoView({ block: 'start' }))
 const noError = async step => assert.equal(await p.locator('p.error').count(), 0, `${step}: no error message`)
+/** The middle of an element on screen. */
+const middleOf = async selector => { const box = await p.locator(`.pages ${selector}`).boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 } }
+const near = (a, b, step, by = 12) => assert.ok(Math.abs(a.x - b.x) <= by && Math.abs(a.y - b.y) <= by, `${step}: ${JSON.stringify(a)} near ${JSON.stringify(b)}`)
+/** A point on page `index`, `x`/`y` from its top left corner on screen. */
+const onPage = async (index, x, y) => { const box = await p.locator('.pages .page').nth(index).boundingBox(); return { x: box.x + x, y: box.y + y } }
+/** The mouse away from the pages, over the top bar. */
+const mouseAway = () => p.mouse.move(640, 12)
+const pageCount = () => p.locator('.pages .page[data-page-index]').count()
 
 try {
-  const doc = await PDFDocument.create(); doc.addPage([600, 800]); doc.addPage([600, 800])
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  doc.addPage([600, 800]).drawText('Seitentext zum Markieren', { x: 60, y: 740, size: 14, font })
+  doc.addPage([600, 800])
   await p.goto(process.env.SMOKE_URL ?? 'http://localhost:5199')
   await pdfInput(p).setInputFiles({ name: 'einfuegen.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) })
   await pageReady(p)
-  await p.locator('.pages .page').first().click({ position: { x: 20, y: 20 } })
+  await mouseAway()
 
-  // 1. A picture (a screenshot): set like a picked one, chosen and focused; one undo step takes it away.
-  assert.equal((await clipboard('paste', { image: true })).taken, true, 'The page takes a pasted picture')
+  // 1. The middle: no mouse over a page, no spot chosen. A picture (a screenshot) is set in the middle of what is seen of the
+  //    page in view, chosen and focused; one undo step takes it away.
+  assert.equal((await clipboard('paste', { files: ['shot.png'] })).taken, true, 'The page takes a pasted picture')
   await p.locator('.pages .image-overlay.selected').waitFor()
-  assert.equal(await count('.image-overlay'), 1)
+  const seen = await p.evaluate(() => {
+    const element = document.querySelector('.pages .page[data-page-index="0"]'), page = element.getBoundingClientRect()
+    let scroller = element.parentElement
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
+    const view = scroller.getBoundingClientRect()
+    return { x: (Math.max(page.left, view.left) + Math.min(page.right, view.right)) / 2, y: (Math.max(page.top, view.top) + Math.min(page.bottom, view.bottom)) / 2 }
+  })
+  near(await middleOf('.image-overlay.selected'), seen, 'Without a pointer or a chosen spot the middle of the page in view', 30)
   assert.ok(await focusIn('.image-overlay.selected'), 'The pasted picture has the focus')
   await noError('picture')
   await p.keyboard.press('Control+z')
   await p.waitForFunction(() => !document.querySelector('.pages .image-overlay'))
 
-  // 2. Text from elsewhere: a new textbox with its line breaks, chosen.
+  // 2. Under the mouse: text from elsewhere becomes a textbox with its middle there, its line breaks kept.
+  const pointer = await onPage(0, 180, 300)
+  await p.mouse.move(pointer.x, pointer.y)
   await clipboard('paste', { entries: { 'text/plain': 'Zeile eins\r\nZeile zwei' } })
   await p.locator('.pages .textbox.selected').waitFor()
   assert.equal(await p.locator('.pages .textbox.selected textarea').inputValue(), 'Zeile eins\nZeile zwei', 'Pasted text keeps its lines')
-  assert.equal(await pageOf('.textbox.selected'), 0)
+  near(await middleOf('.textbox.selected textarea'), pointer, 'Under the mouse pointer', 30)
 
-  // 3. Our objects: Strg+C on the chosen box, Strg+V on page 2 puts the copy there at the same place.
+  // 3. The spot chosen by a press on free paper, the mouse gone from the pages: there.
+  const chosen = await onPage(0, 420, 620)
+  await p.mouse.click(chosen.x, chosen.y)
+  await mouseAway()
+  await clipboard('paste', { entries: { 'text/plain': 'Gewählt' } })
+  await p.waitForFunction(() => [...document.querySelectorAll('.pages .textbox.selected textarea')].some(el => el.value === 'Gewählt'))
+  near(await middleOf('.textbox.selected textarea'), chosen, 'At the chosen spot', 30)
+  // Again at the same spot: a step aside, not on top.
+  await clipboard('paste', { entries: { 'text/plain': 'Gewählt' } })
+  await p.waitForFunction(() => document.querySelectorAll('.pages .textbox').length === 3)
+  const boxes = await p.locator('.pages .textbox textarea').evaluateAll(els => els.filter(el => el.value === 'Gewählt').map(el => el.getBoundingClientRect()).map(r => ({ x: r.x, y: r.y })))
+  assert.ok(boxes[1].x > boxes[0].x && boxes[1].y > boxes[0].y, 'A second paste at the same spot steps down and to the right')
+
+  // 4. Our objects: Strg+C on the chosen box, Strg+V with the mouse over page 2 puts the copy there.
   await p.locator('.pages .textbox.selected .textbox-grip').focus()
   const copied = await clipboard('copy')
   assert.equal(copied.taken, true, 'Copying a chosen object is the app’s')
-  assert.equal(copied.held['text/plain'], 'Zeile eins\nZeile zwei', 'Other programs get the words')
+  assert.equal(copied.held['text/plain'], 'Gewählt', 'Other programs get the words')
   assert.ok(copied.held['application/x-pdf-editor-objects'], 'The clipboard names the objects')
-  const firstBox = await p.locator('.pages .textbox').first().evaluate(el => ({ left: el.style.left, top: el.style.top }))
   await showPage(1)
-  await clipboard('paste', { from: copied.held })
-  await p.waitForFunction(() => document.querySelectorAll('.pages .textbox').length === 2)
-  assert.equal(await pageOf('.textbox.selected'), 1, 'The copy lands on the page in view')
-  assert.deepEqual(await p.locator('.pages .textbox.selected').evaluate(el => ({ left: el.style.left, top: el.style.top })), firstBox, 'On another page it keeps its place')
+  const second = await onPage(1, 200, 250)
+  await p.mouse.move(second.x, second.y)
+  await clipboard('paste', { entries: copied.held })
+  await p.waitForFunction(() => document.querySelectorAll('.pages .textbox').length === 4)
+  assert.equal(await pageOf('.textbox.selected'), 1, 'The copy lands on the page under the mouse')
+  near(await middleOf('.textbox.selected textarea'), second, 'The copy’s middle under the mouse', 30)
   assert.ok(await focusIn('.textbox.selected'), 'The pasted copy has the focus')
 
-  // 4. Something copied elsewhere since is newer: plain text without our mark becomes a textbox, not another copy.
+  // 5. Something copied elsewhere since is newer: plain text without our mark becomes a textbox, not another copy.
   await clipboard('paste', { entries: { 'text/plain': 'Neuer Text' } })
-  await p.waitForFunction(() => document.querySelectorAll('.pages .textbox').length === 3)
+  await p.waitForFunction(() => document.querySelectorAll('.pages .textbox').length === 5)
   assert.equal(await p.locator('.pages .textbox.selected textarea').inputValue(), 'Neuer Text', 'The newer clipboard wins')
 
-  // 5. Strg+X is one step: the box goes, undo brings it back.
+  // 6. Strg+X is one step: the box goes onto the clipboard and off the page, undo brings it back.
   await p.locator('.pages .textbox.selected .textbox-grip').focus()
-  assert.equal((await clipboard('cut')).taken, true)
-  await p.waitForFunction(() => document.querySelectorAll('.pages .textbox').length === 2)
+  const cut = await clipboard('cut')
+  assert.equal(cut.taken, true)
+  assert.ok(cut.held['application/x-pdf-editor-objects'] && cut.held['text/plain'] === 'Neuer Text', 'A cut fills the clipboard')
+  await p.waitForFunction(() => document.querySelectorAll('.pages .textbox').length === 4)
   await p.keyboard.press('Control+z')
-  await p.waitForFunction(() => document.querySelectorAll('.pages .textbox').length === 3)
+  await p.waitForFunction(() => document.querySelectorAll('.pages .textbox').length === 5)
 
-  // 6. Nothing usable (a PDF file): nothing is set, a short notice says why.
-  await clipboard('paste', { file: 'anhang.pdf' })
+  // 7. Nothing usable: an empty clipboard gives a short notice. Among several files one of another type says its name and why,
+  //    the others still come.
+  await clipboard('paste')
   await p.waitForFunction(() => document.querySelector('p.visually-hidden[role="status"]')?.textContent.startsWith('Dieser Inhalt lässt sich nicht einfügen'))
-  assert.equal(await count('.textbox'), 3)
+  assert.equal(await count('.textbox'), 5)
+  await clipboard('paste', { files: ['archiv.zip', 'shot.png'] })
+  await p.locator('p.error', { hasText: 'archiv.zip: Dieser Inhalt lässt sich nicht einfügen' }).waitFor()
+  await p.locator('.pages .image-overlay.selected').waitFor()
+  await p.keyboard.press('Control+z')
+  await p.waitForFunction(() => !document.querySelector('.pages .image-overlay'))
 
-  // 7. The real keys: Strg+C on a chosen picture, Strg+V on page 1 again (the browser fires the events itself).
-  await clipboard('paste', { image: true })
+  // 8. A PDF file: its pages come after the page under the mouse (page 2), as one step; undo takes them away.
+  assert.equal(await pageCount(), 2)
+  await clipboard('paste', { files: ['anlage.pdf'] })
+  await p.waitForFunction(() => document.querySelectorAll('.pages .page[data-page-index]').length === 3)
+  await p.waitForFunction(() => document.querySelector('p.visually-hidden[role="status"]')?.textContent === '1 Seite(n) eingefügt.')
+  await p.locator('p.error').waitFor({ state: 'detached' })
+  // The first new page (the third) is brought into view.
+  await p.waitForFunction(() => {
+    const page = document.querySelector('.pages .page[data-page-index="2"]')?.getBoundingClientRect()
+    return !!page && page.top < innerHeight / 2 && page.bottom > innerHeight / 2
+  }, null, { timeout: 5000 })
+  await p.keyboard.press('Control+z')
+  await p.waitForFunction(() => document.querySelectorAll('.pages .page[data-page-index]').length === 2)
+  // With the page manager open: after the page chosen there (the first), the same way as „Seiten einfügen“.
+  await togglePages(p)
+  await p.locator('.page-manager-row').first().waitFor()
+  await p.locator('.page-manager-row').first().click()
+  await clipboard('paste', { files: ['anlage.pdf'] })
+  await p.waitForFunction(() => document.querySelectorAll('.page-manager-row').length === 3)
+  await closePages(p)
+  await p.waitForFunction(() => document.querySelectorAll('.pages .page[data-page-index]').length === 3)
+  await p.keyboard.press('Control+z')
+  await p.waitForFunction(() => document.querySelectorAll('.pages .page[data-page-index]').length === 2)
+
+  // 9. The real keys: Strg+C on a chosen picture, Strg+V with the mouse over page 1 (the browser fires the events itself).
+  await pageReady(p)
+  await clipboard('paste', { files: ['shot.png'] })
   await p.locator('.pages .image-overlay.selected').waitFor()
   await p.keyboard.press('Control+c')
   await showPage(0)
-  await p.locator('.pages .page').first().click({ position: { x: 20, y: 20 } })
+  const first = await onPage(0, 300, 450)
+  await p.mouse.move(first.x, first.y)
   await p.keyboard.press('Control+v')
   await p.waitForFunction(() => document.querySelectorAll('.pages .image-overlay').length === 2)
-  assert.equal(await pageOf('.image-overlay.selected'), 0, 'Strg+V with the real keys pastes onto the page in view')
+  assert.equal(await pageOf('.image-overlay.selected'), 0, 'Strg+V with the real keys pastes under the mouse')
 
-  // 8. With the foil lifted, a paste lays it back and is set, without a lock or an error.
+  // 10. Marked page text keeps the browser's copy, even with an object chosen.
+  await p.locator('.pages .textLayer span', { hasText: 'Seitentext' }).first().waitFor()
+  const textCopy = await p.evaluate(() => {
+    const span = [...document.querySelectorAll('.pages .textLayer span')].find(el => el.textContent.includes('Seitentext'))
+    document.activeElement?.blur?.()
+    window.getSelection().selectAllChildren(span)
+    const event = new ClipboardEvent('copy', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })
+    span.dispatchEvent(event)
+    window.getSelection().removeAllRanges()
+    return event.defaultPrevented
+  })
+  assert.equal(textCopy, false, 'Marked page text is copied by the browser')
+
+  // 11. With the foil lifted, a paste lays it back and is set, without a lock or an error.
   await openFoil(p)
   await liftSwitch(p).click()
   await p.locator('.lift-banner').waitFor()
@@ -103,16 +194,16 @@ try {
   assert.equal(await p.locator('.lift-banner').count(), 0)
   await noError('lifted foil')
 
-  // 9. In a note's field the browser pastes as ever: the app takes nothing and makes no textbox.
-  const boxes = await count('.textbox')
+  // 12. In a note's field the browser pastes as ever: the app takes nothing and makes no textbox.
+  const before = await count('.textbox')
   await chooseTool(p, 'Kommentieren')
   await p.locator('.pages .page').first().click({ position: { x: 80, y: 90 } })
   await p.waitForFunction(() => document.activeElement instanceof HTMLTextAreaElement && !!document.activeElement.closest('.comment-popover'))
   assert.equal((await clipboard('paste', { entries: { 'text/plain': 'In die Notiz' } })).taken, false, 'A note’s field keeps the browser’s paste')
-  assert.equal(await count('.textbox'), boxes, 'No textbox from a paste into a note')
+  assert.equal(await count('.textbox'), before, 'No textbox from a paste into a note')
 
   assert.deepEqual(errors, [])
-  console.log('PASS paste of a picture, text and copied objects onto the page in view, newer clipboard wins, cut and undo, unknown content, real keys, lifted foil laid back, note field keeps the browser paste.')
+  console.log('PASS paste at the middle, under the mouse and at the chosen spot (stepping aside when repeated), copied objects onto another page, newer clipboard wins, cut and undo, unusable content, PDF pages and undo, real keys, marked page text, lifted foil laid back, note field keeps the browser paste.')
 } finally {
   await browser.close()
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { markOf, OBJECTS_TYPE, ObjectClipboard, pasteContent, pastedObjects, pastedText, plainTextOf, type Copied } from '../../src/core/clipboard'
+import { fileUse, markOf, OBJECTS_TYPE, ObjectClipboard, pasteContent, pastedObjects, pastedText, pasteSpot, PasteSteps, pdfGap, plainTextOf, type Copied } from '../../src/core/clipboard'
 import { EditorStore } from '../../src/core/editorStore'
 import { imageLanding, InOrder } from '../../src/core/images/arrivals'
 import type { CommentOverlay, ImageOverlay, Overlay, ShapeOverlay, Textbox } from '../../src/core/model'
@@ -23,14 +23,15 @@ function clip(entries: Record<string, string> = {}) {
   return { getData: (type: string) => data.get(type) ?? '', setData: (type: string, value: string) => { data.set(type, value) }, data }
 }
 const png = { type: 'image/png', name: 'shot.png' }
+const pdf = { type: 'application/pdf', name: 'anlage.pdf' }
 const ids = () => { let n = 0; return () => `copy${++n}` }
-const copied = (overlays: Overlay[], extra: Partial<Copied> = {}): Copied => ({ mark: 'm', overlays, pageId: 'p1', cut: false, pastes: new Map(), ...extra })
+const copied = (overlays: Overlay[]): Copied => ({ mark: 'm', overlays, pageId: 'p1' })
 const at = (item: Overlay) => ({ x: (item as Textbox).x, y: (item as Textbox).y })
 
 describe('what Strg+V brings', () => {
   test('our objects only while the clipboard names exactly them: something copied elsewhere since is newer', () => {
     const board = new ObjectClipboard(), written = clip()
-    board.copy([box('a', 10, 10)], 'p1', false, written, 'mark-1')
+    board.copy([box('a', 10, 10)], 'p1', written, 'mark-1')
     expect(board.read(written, []).kind).toBe('objects')
     // Text copied in another program afterwards replaces the clipboard: it wins over the objects still held in memory.
     expect(board.read(clip({ 'text/plain': 'aus der Mail' }), [])).toEqual({ kind: 'text', text: 'aus der Mail' })
@@ -40,7 +41,7 @@ describe('what Strg+V brings', () => {
 
   test('the mark is found in our own type, and in the HTML where a browser drops a type of its own', () => {
     const written = clip()
-    new ObjectClipboard().copy([box('a', 10, 10, { text: '<b>&' })], 'p1', false, written, 'mark-2')
+    new ObjectClipboard().copy([box('a', 10, 10, { text: '<b>&' })], 'p1', written, 'mark-2')
     expect(markOf(written)).toBe('mark-2')
     expect(markOf(clip({ 'text/html': written.getData('text/html') }))).toBe('mark-2')
     expect(written.getData('text/html')).toContain('&lt;b&gt;&amp;')
@@ -51,66 +52,92 @@ describe('what Strg+V brings', () => {
     expect(plainTextOf([box('a', 0, 0, { text: 'Name' }), picture, note, box('e', 0, 0, { text: '  ' })])).toBe('Name\nBitte prüfen')
   })
 
-  test('a picture (a screenshot), then text, else nothing', () => {
-    expect(pasteContent(clip(), [png])).toEqual({ kind: 'image', file: png })
+  test('files (a screenshot, a PDF), then text, else nothing', () => {
+    expect(pasteContent(clip(), [png])).toEqual({ kind: 'files', files: [png] })
+    expect(pasteContent(clip(), [pdf, png])).toEqual({ kind: 'files', files: [pdf, png] })
     expect(pasteContent(clip({ 'text/plain': 'Zeile 1\nZeile 2' }), [])).toEqual({ kind: 'text', text: 'Zeile 1\nZeile 2' })
     expect(pasteContent(clip({ 'text/plain': ' \n\t' }), [])).toEqual({ kind: 'none' })
-    expect(pasteContent(clip(), [{ type: 'application/pdf' }])).toEqual({ kind: 'none' })
+    expect(pasteContent(clip(), [{ type: 'application/zip', name: 'a.zip' }])).toEqual({ kind: 'none' })
+  })
+
+  test('a PDF is known by its type or its name; other files cannot be pasted', () => {
+    expect([pdf, { type: '', name: 'Scan.PDF' }, png, { type: 'text/csv', name: 'a.csv' }].map(fileUse)).toEqual(['pdf', 'pdf', 'image', 'none'])
   })
 
   test('a picture that comes with words is only a picture of them (an office program copies both); a copied picture is one', () => {
     expect(pasteContent(clip({ 'text/plain': 'A1\tB1', 'text/html': '<table><tr><td>A1</td></tr></table>' }), [png]).kind).toBe('text')
-    expect(pasteContent(clip({ 'text/plain': 'Logo', 'text/html': '<img src="logo.png" alt="Logo">' }), [png]).kind).toBe('image')
+    expect(pasteContent(clip({ 'text/plain': 'Logo', 'text/html': '<img src="logo.png" alt="Logo">' }), [png]).kind).toBe('files')
+    expect(pasteContent(clip({ 'text/plain': 'anlage.pdf' }), [pdf]).kind).toBe('files')
+  })
+})
+
+describe('where a paste goes', () => {
+  const pages = ['p1', 'p2', 'p3'], middle = { pageIndex: 1, point: { x: 300, y: 400 } }
+  const chosen = { pageId: 'p3', point: { x: 50, y: 60 }, sameDocument: true }
+
+  test('under the mouse pointer, on its page', () => {
+    expect(pasteSpot({ pageIndex: 0, point: { x: 10, y: 20 } }, chosen, pages, middle)).toEqual({ kind: 'pointer', pageIndex: 0, point: { x: 10, y: 20 } })
+  })
+  test('else at the spot chosen last, while its page and its document are the same', () => {
+    expect(pasteSpot(null, chosen, pages, middle)).toEqual({ kind: 'chosen', pageIndex: 2, point: { x: 50, y: 60 } })
+    expect(pasteSpot(null, { ...chosen, sameDocument: false }, pages, middle).kind).toBe('middle')
+    expect(pasteSpot(null, chosen, ['p1', 'p2'], middle).kind).toBe('middle')
+  })
+  test('else in the middle of what is seen of the page in view', () => {
+    expect(pasteSpot(null, null, pages, middle)).toEqual({ kind: 'middle', ...middle })
+  })
+
+  test('pastes onto the same point step aside; another point starts over', () => {
+    const steps = new PasteSteps()
+    expect(steps.next('p1', { x: 100, y: 100 })).toEqual({ x: 100, y: 100 })
+    expect(steps.next('p1', { x: 100, y: 100 })).toEqual({ x: 100 + PASTE_OFFSET, y: 100 - PASTE_OFFSET })
+    expect(steps.next('p1', { x: 100, y: 100 })).toEqual({ x: 100 + 2 * PASTE_OFFSET, y: 100 - 2 * PASTE_OFFSET })
+    expect(steps.next('p2', { x: 100, y: 100 })).toEqual({ x: 100, y: 100 })
+    expect(steps.next('p2', { x: 101, y: 100 })).toEqual({ x: 101, y: 100 })
+  })
+
+  test('pasted PDF pages come after the page of the spot; with the page manager open after its chosen page, else at the end', () => {
+    expect(pdfGap(1, { open: false }, 3)).toBe(2)
+    expect(pdfGap(2, { open: false }, 3)).toBe(3)
+    expect(pdfGap(0, { open: true, chosen: 1 }, 3)).toBe(2)
+    expect(pdfGap(0, { open: true, chosen: null }, 3)).toBe(3)
   })
 })
 
 describe('where pasted objects go', () => {
-  test('on their own page one step down and to the right, each further paste one step more', () => {
-    const board = new ObjectClipboard(), newId = ids()
-    board.copy([box('a', 100, 500)], 'p1', false, clip())
-    const first = board.paste({ pageId: 'p1', page: PAGE }, newId), second = board.paste({ pageId: 'p1', page: PAGE }, newId)
-    expect(first.kind === 'placed' && first.overlays.map(at)).toEqual([{ x: 100 + PASTE_OFFSET, y: 500 - PASTE_OFFSET }])
-    expect(second.kind === 'placed' && second.overlays.map(at)).toEqual([{ x: 100 + 2 * PASTE_OFFSET, y: 500 - 2 * PASTE_OFFSET }])
-    expect(first.kind === 'placed' && first.overlays[0].id).toBe('copy1')
+  const target = (pageId: string, x: number, y: number, page = PAGE) => ({ pageId, page, centre: { x, y } })
+
+  test('the middle of the group on the point, the layout kept', () => {
+    const pasted = pastedObjects(copied([{ ...picture, x: 100, y: 100 }, { ...picture, id: 'b', x: 300, y: 200 }]), target('p2', 300, 400), ids())
+    // The group spans 100..400 × 100..250: its middle (250, 175) goes to (300, 400).
+    expect(pasted.kind === 'placed' && pasted.overlays.map(item => [item.pageId, at(item)])).toEqual([['p2', { x: 150, y: 325 }], ['p2', { x: 350, y: 425 }]])
+    expect(pasted.kind === 'placed' && pasted.overlays.map(item => item.id)).toEqual(['copy1', 'copy2'])
   })
 
-  test('on another page they keep their place and their layout, and step on from there', () => {
-    const board = new ObjectClipboard()
-    board.copy([box('a', 100, 500), picture], 'p1', false, clip())
-    const first = board.paste({ pageId: 'p2', page: PAGE }, ids()), second = board.paste({ pageId: 'p2', page: PAGE }, ids())
-    expect(first.kind === 'placed' && first.overlays.map(item => [item.pageId, at(item)])).toEqual([['p2', { x: 100, y: 500 }], ['p2', { x: 300, y: 300 }]])
-    expect(second.kind === 'placed' && second.overlays.map(at)).toEqual([{ x: 100 + PASTE_OFFSET, y: 500 - PASTE_OFFSET }, { x: 300 + PASTE_OFFSET, y: 300 - PASTE_OFFSET }])
+  test('pushed onto the page near the edge; larger than the page it shrinks', () => {
+    const near = pastedObjects(copied([picture]), target('p1', 590, 10), ids())
+    expect(near.kind === 'placed' && near.overlays[0]).toMatchObject({ x: 500, y: 0 })
+    const small = pastedObjects(copied([{ ...picture, width: 500 }]), target('other', 100, 100, { width: 250, height: 400 }), ids())
+    expect(small.kind === 'placed' && small.overlays[0]).toMatchObject({ pageId: 'other', x: 0, width: 250 })
   })
 
-  test('onto a smaller page (another document) they are pushed onto it; the group stops as a whole at the edge', () => {
-    const pasted = pastedObjects(copied([{ ...picture, x: 500, y: 700 }]), { pageId: 'other', page: { width: 300, height: 400 } }, ids())
-    expect(pasted.kind === 'placed' && pasted.overlays[0]).toMatchObject({ pageId: 'other', x: 200, y: 350 })
-    const steps = pastedObjects(copied([{ ...picture, x: 490 }, box('b', 100, 400)], { pastes: new Map([['p1', 3]]) }), { pageId: 'p1', page: PAGE }, ids())
-    // Four steps would take the picture over the right edge: the group goes as far as the picture can.
-    expect(steps.kind === 'placed' && steps.overlays.map(at)).toEqual([{ x: 500, y: 300 - 4 * PASTE_OFFSET }, { x: 110, y: 400 - 4 * PASTE_OFFSET }])
-  })
-
-  test('after a cut the first paste on their page lands where they were', () => {
-    const pasted = pastedObjects(copied([box('a', 100, 500)], { cut: true }), { pageId: 'p1', page: PAGE }, ids())
-    expect(pasted.kind === 'placed' && pasted.overlays.map(at)).toEqual([{ x: 100, y: 500 }])
-  })
-
-  test('a page label is plain text again; a Textmarker stays with its text and does not go to another page', () => {
+  test('a page label is plain text again; a Textmarker stays with its text and is left behind', () => {
     const label = box('label', 300, 30, { labelGroup: 'bottom-center', label: { kind: 'number' } as never, clips: [[{ x: 0, y: 0 }]] })
-    const same = pastedObjects(copied([label, marker]), { pageId: 'p1', page: PAGE }, ids())
-    expect(same.kind === 'placed' && same.overlays.map(item => item.id)).toEqual(['copy1', 'copy2'])
+    const same = pastedObjects(copied([label, marker]), target('p1', 300, 400), ids())
+    expect(same.kind === 'placed' && same.overlays.map(item => item.id)).toEqual(['copy1'])
+    expect(same.kind === 'placed' && same.left).toBe(1)
     expect(same.kind === 'placed' && same.overlays[0]).not.toHaveProperty('labelGroup')
     expect(same.kind === 'placed' && same.overlays[0]).not.toHaveProperty('clips')
-    const other = pastedObjects(copied([label, marker]), { pageId: 'p2', page: PAGE }, ids())
-    expect(other.kind === 'placed' && other.overlays.map(item => item.pageId)).toEqual(['p2'])
-    expect(pastedObjects(copied([marker]), { pageId: 'p2', page: PAGE }, ids())).toEqual({ kind: 'bound' })
+    const other = pastedObjects(copied([label, marker]), target('p2', 300, 400), ids())
+    expect(other.kind === 'placed' && [other.overlays.map(item => item.pageId), other.left]).toEqual([['p2'], 1])
+    expect(pastedObjects(copied([marker]), target('p2', 300, 400), ids())).toEqual({ kind: 'bound' })
   })
 
   test('the held objects are copies: changing the originals later does not change what is pasted', () => {
     const board = new ObjectClipboard(), original = box('a', 100, 500)
-    board.copy([original], 'p1', false, clip())
+    board.copy([original], 'p1', clip())
     original.text = 'geändert'
-    const pasted = board.paste({ pageId: 'p2', page: PAGE }, ids())
+    const pasted = board.paste(target('p2', 300, 400), ids())
     expect(pasted.kind === 'placed' && (pasted.overlays[0] as Textbox).text).toBe('a')
   })
 })
@@ -151,9 +178,9 @@ describe('a picture on its way (read first, then decided with the state of that 
     expect(imageLanding(now, { kind: 'land' })).toEqual({ kind: 'set', landed: true })
     expect(imageLanding(now, { kind: 'locked', reason: msg('lock.pageBusy') })).toEqual({ kind: 'refused', reason: msg('lock.pageBusy') })
   })
-  test('dropped in silence when its document or its page went away meanwhile', () => {
+  test('dropped in silence when its document or its page went away meanwhile, or no page is shown', () => {
     expect(imageLanding({ ...now, sameDocument: false }, { kind: 'place' })).toEqual({ kind: 'dropped', why: 'otherDocument' })
-    expect(imageLanding(now, { kind: 'absent' })).toEqual({ kind: 'dropped', why: 'otherDocument' })
+    expect(imageLanding(now, { kind: 'absent' })).toEqual({ kind: 'dropped', why: 'noPage' })
     expect(imageLanding({ ...now, pageThere: false }, { kind: 'place' })).toEqual({ kind: 'dropped', why: 'pageGone' })
   })
   test('two quick ones are both set, in order, even when the first reads slower; a failed one holds nothing up', async () => {
@@ -195,8 +222,8 @@ describe('cut and paste on the undo stack', () => {
   test('a paste is one step „Einfügen“, chosen afterwards; undo takes all of it away', () => {
     const { store, objects } = setUp([box('a', 100, 500), picture])
     const board = new ObjectClipboard()
-    board.copy(store.state.overlays, 'p1', false, clip())
-    const pasted = board.paste({ pageId: 'p2', page: PAGE }, ids())
+    board.copy(store.state.overlays, 'p1', clip())
+    const pasted = board.paste({ pageId: 'p2', page: PAGE, centre: { x: 300, y: 400 } }, ids())
     if (pasted.kind !== 'placed') throw new Error('not placed')
     expect(objects.place('paste', { kind: 'overlay', overlays: pasted.overlays })).toEqual({ done: true, after: { kind: 'chosen', ids: ['copy1', 'copy2'], pageIndex: 1, placed: 'paste' } })
     expect(say(store.undoLabel!)).toBe(say(msg('objects.undo.paste')))

@@ -9,7 +9,7 @@ import { PageRail, type RailNote } from './PageRail'
 import { textLockNote, useTextLocks, type TextLocks } from './useTextLocks'
 import { pageMark } from './pageMarks'
 import { resolveShortcut } from './shortcuts'
-import { EditorMode, reasonOf, TOOL_HINT_MS, type BarCommand, type CommandOutcome } from '../core/editorMode'
+import { EditorMode, reasonOf, type ObjectArrival, TOOL_HINT_MS, type BarCommand, type CommandOutcome } from '../core/editorMode'
 import { loadSingleKeys, saveSingleKeys, SINGLE_KEYS_KEY, type SingleKeySetting } from './shortcutPreference'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { HelpPanel, type HelpRequest } from './HelpPanel'
@@ -43,7 +43,7 @@ import { measuredBoxes, PageCarryContext, type PageCarry } from './carryDrag'
 import { PageObjects, type ActionResult } from '../core/objectActions'
 import { keyRouter, KEY_ORDER, useKeys } from './keyRouter'
 import { keyOwner, reachesChosen, type KeyOwner } from '../core/keyOwner'
-import { EDITABLE, focusFacts } from './focusPlace'
+import { EDITABLE, focusFacts, pressOf } from './focusPlace'
 import { prepareRedaction } from '../core/pdf/redactDocument'
 import { browserRedactionEnv } from '../core/pdf/redactionEnv'
 import { redactedPageItems, redactedPagesSummary, redactionCheck } from '../core/redactionImpact'
@@ -76,10 +76,12 @@ const RAIL_YIELDS = '(min-width: 641px) and (max-width: 1023px)'
 /** Touch screens: nothing hovers, so nothing follows a pointer. */
 const NO_HOVER = '(hover: none)'
 import { deleteDraft, DRAFT_SIZE_WARN_BYTES, loadDraft } from '../core/persistence/drafts'
-import { loadPdf } from '../core/pdf/loadPdf'
+import { loadPdf, type PdfHandle } from '../core/pdf/loadPdf'
 import { importImage } from '../core/images/importImage'
 import { imageLanding, InOrder } from '../core/images/arrivals'
-import { ObjectClipboard, pastedText } from '../core/clipboard'
+import { fileUse, ObjectClipboard, pastedText, pasteSpot, PasteSteps, pdfGap, type PageAt } from '../core/clipboard'
+import { PagesSession, type PagesOutcome, type PagesScreen } from '../core/pagesSession'
+import { pagesPorts, saidOf } from './pagesFlow'
 import { initialImageGeometry } from '../core/images/geometry'
 import type { ShapeStyle } from '../core/shapes'
 import { ShapeToolbar, type ShapeBarSubject } from './ShapeToolbar'
@@ -95,7 +97,7 @@ import { VirtualPage } from './VirtualPage'
 import { withDevHooks } from './devHooks'
 import { EditorViews } from '../core/editorViews'
 import { placePageTop } from '../core/steadyScroll'
-import { pageToText, pageView, polygonCenter, visibleArea, visibleCenter, Viewport, type ParagraphRefit, type ScrollerMeasure } from '../core/viewport'
+import { pageToText, pageView, polygonCenter, screenToPagePoint, visibleArea, visibleCenter, Viewport, type ParagraphRefit, type ScrollerMeasure } from '../core/viewport'
 import { screenRectOf } from '../core/rects'
 import { arrowStep } from '../core/overlayGesture'
 import { PagesManager } from './PagesManager'
@@ -175,6 +177,8 @@ export default function App() {
   const [store] = useState(() => new EditorStore())
   const storeVersion = useSyncExternalStore(store.subscribe, store.getVersion)
   const [session] = useState(() => new DocumentSession(store, withDevHooks(loadPdf)))
+  /** The page flows (T33.5) for the whole app: the open page manager talks to them, else they report here (a pasted PDF, T36). */
+  const [pagesSession] = useState(() => new PagesSession<PdfHandle>(store, pagesPorts(() => session.original?.byteLength ?? 0)))
   useSyncExternalStore(session.subscribe, session.getVersion)
   // Everything per document below is useDocumentState or follows the session's signal (T34.1): nothing lists it for a reset.
   const { dialog: documentDialog, searchOpen } = views
@@ -274,8 +278,16 @@ export default function App() {
   const foilButtonRef = useRef<HTMLButtonElement>(null)
   /** What Strg+C or Strg+X took (T36): in this tab's memory only, across documents. */
   const objectClipboard = useMemo(() => new ObjectClipboard(), [])
-  /** Pictures are read one after another, so two quick ones are both set, in order. */
-  const imageOrder = useMemo(() => new InOrder(), [])
+  /** Pictures and pasted PDFs arrive one after another, so two quick ones are both set, in order. */
+  const arrivalOrder = useMemo(() => new InOrder(), [])
+  /** Pastes onto the same point step aside. */
+  const pasteSteps = useMemo(() => new PasteSteps(), [])
+  /** The mouse over the window (client point; null once it left or for touch) and the spot last chosen on free paper. */
+  const pointerRef = useRef<{ x: number; y: number } | null>(null)
+  const chosenSpotRef = useRef<{ pageId: string; point: StrokePoint; sameDocument: () => boolean } | null>(null)
+  /** The pasted PDF being inserted, named in its problem; the first new page, shown once the pages are drawn. */
+  const pdfPasteRef = useRef<string | null>(null)
+  const revealPageRef = useRef<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const workspaceRef = useRef<HTMLDivElement>(null)
@@ -642,7 +654,11 @@ export default function App() {
 
   /** A picture picked, dropped or pasted: read in turn with the others, then decided anew with the state of that moment (a
    *  lifted foil is laid back, a lock is said, a document or page gone away meanwhile drops it in silence). */
-  const onImportImage = useCallback((file: File, targetPage?: number, dropPoint?: { x: number; y: number }): Promise<void> => {
+  /** One more problem in the line, after those already said (several pasted files each say theirs). */
+  const addProblem = useCallback((text: string) => setError(before => before ? `${before} ${text}` : text), [])
+
+  /** `among`: one of several pasted files; its problem is added to the others' and names it. */
+  const onImportImage = useCallback((file: File, targetPage?: number, dropPoint?: { x: number; y: number }, among = false): Promise<void> => {
     const handle = session.pdf
     const pageIndex = targetPage ?? visiblePageIndex()
     const page = store.state.pages?.[pageIndex]
@@ -653,47 +669,95 @@ export default function App() {
     const size = pageSize(page)
     const rect = pageElement(pageIndex)?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
     const center = dropPoint ?? (rect && view ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 })
-    setError(null)
-    return imageOrder.run(async () => {
+    if (!among) setError(null)
+    const problem = (text: string) => among ? addProblem(`${file.name}: ${text}`) : setError(text)
+    return arrivalOrder.run(async () => {
       try {
         const source = await importImage(file)
         const way = imageLanding({ sameDocument: sameDocument(), pageThere: !!store.state.pages?.some(candidate => candidate.id === page.id) }, mode.objectArrival())
-        if (way.kind === 'refused') setError(say(way.reason))
+        if (way.kind === 'refused') problem(say(way.reason))
         if (way.kind !== 'set') return
         if (way.landed) lift.land()
         const image = { ...source, ...initialImageGeometry(source.pixelWidth, source.pixelHeight, size, center), kind: 'image' as const, id: createId(), pageId: page.id }
         place('image', { made: { kind: 'overlay', overlays: [image] } })
-      } catch (problem) {
-        if (sameDocument()) setError(errorText(problem, t.app.main.imageNotLoaded))
+      } catch (failure) {
+        if (sameDocument()) problem(errorText(failure, t.app.main.imageNotLoaded))
       }
     })
-  }, [imageOrder, lift, mode, pageElement, place, scrollerBox, session, store, visiblePageIndex, zoom])
+  }, [addProblem, arrivalOrder, lift, mode, pageElement, place, scrollerBox, session, store, visiblePageIndex, zoom])
 
-  /** Strg+V (T36): our objects, a picture or text onto the page in view; fields, notes, dialogs and Text ändern keep the
-   *  browser's own paste. */
+  /** The page and page point under a client point, if it lies on a page. */
+  const pageAt = (x: number, y: number): PageAt | null => {
+    const element = document.elementFromPoint(x, y)?.closest<HTMLElement>('.pages .page[data-page-index]')
+    const pageIndex = element ? Number(element.dataset.pageIndex) : -1
+    const page = store.state.pages?.[pageIndex], rect = pageElement(pageIndex)?.getBoundingClientRect()
+    if (!page || !rect) return null
+    return { pageIndex, point: screenToPagePoint(x - rect.left, y - rect.top, pageSize(page).height, zoom) }
+  }
+
+  /** Where a paste goes (T36): under the mouse, else the spot chosen last, else the middle of what is seen of the page in view. */
+  const currentPasteSpot = () => {
+    const pages = store.state.pages ?? []
+    const index = visiblePageIndex(), page = pages[index]
+    const rect = pageElement(index)?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
+    const size = page ? pageSize(page) : { width: 0, height: 0 }
+    const middle = rect && view && visibleArea(rect, view) > 0 ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 }
+    const pointer = pointerRef.current ? pageAt(pointerRef.current.x, pointerRef.current.y) : null
+    const chosen = chosenSpotRef.current
+    return pasteSpot(pointer, chosen && { pageId: chosen.pageId, point: chosen.point, sameDocument: chosen.sameDocument() }, pages.map(item => item.id), { pageIndex: index, point: middle })
+  }
+
+  /** Pasted files in their order: pictures onto the page, PDFs as pages after the page of the spot (with the page manager
+   *  open after the page chosen there), the same way as „Seiten einfügen“. Each one that fails says so; the rest come. */
+  const pasteFiles = (files: readonly File[], arrival: ObjectArrival) => {
+    setError(null)
+    const spot = currentPasteSpot()
+    const pages = store.state.pages ?? [], target = pages[spot.pageIndex]
+    let gap = pdfGap(spot.pageIndex, pageManagerOpen ? { open: true, chosen: views.viewedPage ?? null } : { open: false }, pages.length)
+    for (const file of files) {
+      const use = fileUse(file)
+      if (use === 'none') { addProblem(`${file.name}: ${t.app.main.nothingToPaste}`); continue }
+      if (use === 'image') {
+        if (arrival.kind === 'locked') { addProblem(`${file.name}: ${say(arrival.reason)}`); continue }
+        if (target) void onImportImage(file, spot.pageIndex, pasteSteps.next(target.id, spot.point), true)
+        continue
+      }
+      void arrivalOrder.run(async () => {
+        // The locks of „Seiten einfügen“; a lifted foil is laid back, as for everything that arrives.
+        const reason = lockReason({ pages: pageState.kind, pendingPageChange, redactionsPending: redactions.length > 0, pagesOpen: false, hasPages: true, lifted: false }, 'managePages')
+        if (reason) { addProblem(`${file.name}: ${say(reason)}`); return }
+        if (lifted) lift.land()
+        const before = store.state.pages?.length ?? 0
+        pdfPasteRef.current = file.name
+        try {
+          if (await pagesSession.insert({ kind: 'file', file }, gap)) gap += (store.state.pages?.length ?? 0) - before
+        } finally { pdfPasteRef.current = null }
+      })
+    }
+  }
+
+  /** Strg+V (T36): our objects, files (pictures, PDFs) or text at the paste spot; fields, notes, dialogs, menus, Text ändern
+   *  and the table view keep the browser's own paste. */
   const pasteFrom = (event: ClipboardEvent, data: DataTransfer, owner: KeyOwner) => {
-    if (owner.kind === 'dialog' || owner.kind === 'field' || owner.kind === 'sourceText' || sourceTextOpen) return
-    const content = objectClipboard.read(data, Array.from(data.files))
-    event.preventDefault()
-    if (content.kind === 'none') { setNotice(t.app.main.nothingToPaste); return }
+    if (owner.kind === 'dialog' || owner.kind === 'field' || owner.kind === 'sourceText') return
     const arrival = mode.objectArrival()
     if (arrival.kind === 'absent') return
+    const content = objectClipboard.read(data, Array.from(data.files))
+    event.preventDefault()
+    setNotice(null)
+    // PDFs are pages: they may come with the page manager open; everything else meets the lock first.
+    if (content.kind === 'files') { pasteFiles(content.files, arrival); return }
     if (arrival.kind === 'locked') { setError(say(arrival.reason)); return }
-    // A picture is read first and decided again then.
-    if (content.kind === 'image') { void onImportImage(content.file); return }
-    const index = visiblePageIndex(), page = store.state.pages?.[index]
+    if (content.kind === 'none') { queueMicrotask(() => setNotice(t.app.main.nothingToPaste)); return }
+    const spot = currentPasteSpot()
+    const page = store.state.pages?.[spot.pageIndex]
     if (!page) return
+    const target = { pageId: page.id, page: pageSize(page), centre: pasteSteps.next(page.id, spot.point) }
+    const made = content.kind === 'objects' ? objectClipboard.paste(target) : { kind: 'placed' as const, overlays: [pastedText(content.text, target, textStyle)], left: 0 }
+    if (made.kind === 'bound') { queueMicrotask(() => setNotice(t.app.main.pasteStaysOnPage)); return }
     if (arrival.kind === 'land') lift.land()
-    const size = pageSize(page)
-    if (content.kind === 'objects') {
-      const pasted = objectClipboard.paste({ pageId: page.id, page: size })
-      if (pasted.kind === 'bound') { setNotice(t.app.main.pasteStaysOnPage); return }
-      place('paste', { made: { kind: 'overlay', overlays: pasted.overlays } })
-      return
-    }
-    const rect = pageElement(index)?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
-    const centre = rect && view && visibleArea(rect, view) > 0 ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 }
-    place('paste', { made: { kind: 'overlay', overlays: [pastedText(content.text, { pageId: page.id, page: size, centre }, textStyle)] } })
+    place('paste', { made: { kind: 'overlay', overlays: made.overlays } })
+    if (made.left) queueMicrotask(() => setNotice(t.app.main.pasteStaysOnPage))
   }
 
   /** Strg+C and Strg+X on chosen foil objects (pending areas stay out, as with Duplizieren). Marked text, fields and dialogs
@@ -708,11 +772,16 @@ export default function App() {
     if (!chosen.length || objects.layerOf(chosen) !== 'overlay') return
     const items = store.state.overlays.filter(item => chosen.includes(item.id)).map(item => field && isTextbox(item) ? { ...item, text: field.value } : item)
     if (cut) {
-      const reason = reasonOf(mode.availability())
-      if (reason) { event.preventDefault(); setError(say(reason)); return }
+      // Strg+X deletes: only where Delete may, else the reason (or nothing, where there are no tools at all).
+      const answer = mode.availability()
+      if (answer.kind !== 'available' || busy || pageBusy) {
+        event.preventDefault()
+        if (answer.kind === 'locked') setError(say(answer.reason))
+        return
+      }
     }
     event.preventDefault()
-    objectClipboard.copy(items, items[0].pageId, cut, data)
+    objectClipboard.copy(items, items[0].pageId, data)
     if (cut) settle(objects.remove(chosen, 'cut'), 'key')
   }
 
@@ -720,7 +789,8 @@ export default function App() {
     const onClipboard = (event: ClipboardEvent) => {
       const data = event.clipboardData
       if (!data || !pdf || event.defaultPrevented) return
-      const target = event.target instanceof Element ? event.target : document.activeElement
+      // The focus decides, as for keys; a key's clipboard event may be sent to the body or a text selection instead.
+      const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : event.target instanceof Element ? event.target : null
       const owner = keyOwner(focusFacts(target))
       if (event.type === 'paste') pasteFrom(event, data, owner)
       else copyFrom(event, data, owner, target)
@@ -729,6 +799,52 @@ export default function App() {
     for (const kind of kinds) document.addEventListener(kind, onClipboard)
     return () => { for (const kind of kinds) document.removeEventListener(kind, onClipboard) }
   })
+
+  // Where the mouse is, and the spot last chosen by a press on free paper (T36).
+  useEffect(() => {
+    const moved = (event: PointerEvent) => { pointerRef.current = event.pointerType === 'touch' ? null : { x: event.clientX, y: event.clientY } }
+    const left = (event: PointerEvent) => { if (!event.relatedTarget) pointerRef.current = null }
+    const pressed = (event: PointerEvent) => {
+      if (!event.isPrimary || event.button !== 0 || pressOf(event, { tool }).kind !== 'paper') return
+      const at = pageAt(event.clientX, event.clientY), page = at && store.state.pages?.[at.pageIndex]
+      if (at && page) chosenSpotRef.current = { pageId: page.id, point: at.point, sameDocument: session.watch().sameDocument }
+    }
+    document.addEventListener('pointermove', moved, true)
+    document.addEventListener('pointerdown', pressed, true)
+    document.addEventListener('pointerout', left, true)
+    return () => {
+      document.removeEventListener('pointermove', moved, true)
+      document.removeEventListener('pointerdown', pressed, true)
+      document.removeEventListener('pointerout', left, true)
+    }
+  })
+
+  // The page flows report here while the page manager is closed (a pasted PDF, T36); the open manager takes them over.
+  const pagesTold = useRef<(outcome: PagesOutcome) => void>(() => undefined)
+  useEffect(() => {
+    pagesTold.current = outcome => {
+      const said = saidOf(outcome)
+      if (outcome.kind === 'done' && outcome.what === 'insert') {
+        setNotice(said.text)
+        revealPageRef.current = outcome.first ?? null
+        return
+      }
+      if (!said.problem) return
+      const text = outcome.kind === 'failed' ? errorText(outcome.error, said.text) : said.text
+      addProblem(pdfPasteRef.current ? `${pdfPasteRef.current}: ${text}` : text)
+    }
+  })
+  useLayoutEffect(() => {
+    if (pageManagerOpen) return
+    const screen: PagesScreen = {
+      snapshot: () => session.snapshot(),
+      download: () => undefined,
+      pending: change => mode.pageChange(change),
+      told: outcome => pagesTold.current(outcome),
+    }
+    pagesSession.attach(screen)
+    return () => pagesSession.detach(screen)
+  }, [mode, pageManagerOpen, pagesSession, session])
 
   // Global shortcuts. While a textarea is focused, it keeps its own editing
   // keys (Escape goes to the box's grip there, see TextboxView).
@@ -981,6 +1097,14 @@ export default function App() {
   const jumpToPage = useCallback((index: number) => {
     if (viewport.jumpToPage(index)) setCurrentPage(index)
   }, [setCurrentPage, viewport])
+  // The first pasted page is shown once the pages are drawn anew.
+  useEffect(() => {
+    const id = revealPageRef.current
+    const index = id && pageState.kind === 'shown' ? documentPages?.findIndex(page => page.id === id) ?? -1 : -1
+    if (index < 0) return
+    revealPageRef.current = null
+    jumpToPage(index)
+  }, [documentPages, jumpToPage, pageState.kind])
 
   /** Touch has no pointer to follow: the ready signature rests faint where Enter would set it, a tap sets it where tapped (T23.6). */
   const [restingGhost, setRestingGhost] = useState<{ index: number; point: StrokePoint } | null>(null)
@@ -1451,7 +1575,7 @@ export default function App() {
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} session={search} onClose={closeSearch} onJump={onSearchJump}
           redactLock={textRedactLock} onRedact={addTextRedactions}/>}
-        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} failed={pageState.kind === 'failed'} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
+        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} pdf={pdf} store={store} session={pagesSession} snapshot={takeSnapshot} busy={pageBusy} failed={pageState.kind === 'failed'} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
         {pdf && sourceTextOpen && originalBytes && <SourceTextPanel store={store} original={originalBytes} zoom={zoom} onZoom={viewport.setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={closeSource}
           session={sourceSession} confirm={askConfirm} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
         {pdf && tableOpen && documentPages && <TablePanel pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}

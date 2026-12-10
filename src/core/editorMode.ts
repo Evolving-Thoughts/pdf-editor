@@ -106,10 +106,11 @@ export const reasonOf = (answer: Availability): LockReason => answer.kind === 'l
 
 /** What happens to an object that arrives (a picture picked or dropped, anything pasted, T36): it is set; with the foil only
  *  lifted, the foil is laid back first and then the object is set (no lock is said); any other lock is said, the page manager
- *  and a document without pages too. `absent`: no document to set it in (none open, or one opening). */
+ *  and a document without pages too. `absent`: no page to set it on (no document, one opening or busy, Text ändern, the table view). */
 export type ObjectArrival = { kind: 'place' } | { kind: 'land' } | { kind: 'locked'; reason: Msg } | { kind: 'absent' }
 export function objectArrival(view: ModeView, facts: ModeFacts): ObjectArrival {
-  if (!facts.document || facts.busy) return { kind: 'absent' }
+  // Text ändern and the table view show no page to set it on.
+  if (!facts.document || facts.busy || view.kind === 'sourceText' || view.kind === 'table') return { kind: 'absent' }
   if (view.kind === 'pages') return { kind: 'locked', reason: msg('lock.pagesOpen') }
   if (!facts.hasPages) return { kind: 'locked', reason: msg('lock.noPages') }
   if (view.kind === 'lifted') {

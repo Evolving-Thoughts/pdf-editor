@@ -19,7 +19,7 @@ export const app = {
     draftNotDeleted: 'Das PDF konnte nicht aus „Zuletzt bearbeitet“ entfernt werden.',
     imageNotLoaded: 'Das Bild konnte nicht geladen werden.',
     nothingToPaste: 'Dieser Inhalt lässt sich nicht einfügen. Einfügen lassen sich kopierte Objekte, Bilder und Text.',
-    pasteStaysOnPage: 'Textmarker gehören zu ihrem Text und lassen sich nicht auf eine andere Seite einfügen.',
+    pasteStaysOnPage: 'Textmarker gehören zu ihrem Text und wurden nicht mit eingefügt.',
     stampNotPlaced: 'Der Stempel konnte nicht platziert werden.',
     signatureReady: 'Unterschrift bereit. Klicke auf die Seite, wo sie stehen soll, oder drücke Enter für die Mitte der sichtbaren Seite.',
     signaturePlaced: 'Unterschrift gesetzt. Pfeiltasten verschieben sie, die Eck-Griffe ändern die Größe.',

@@ -2,7 +2,7 @@
 // in the page's memory, never stored; the system clipboard carries a mark naming them, so whatever was copied last wins.
 import type { Bounds } from './images/geometry'
 import { cloneOverlay, createId, isComment, isTextbox, type Overlay, type StrokePoint, type Textbox } from './model'
-import { carried, changesPage, estimatedLineWidth, groupStep, moved } from './objectGeometry'
+import { around, boxOf, carried, changesPage, estimatedLineWidth } from './objectGeometry'
 import { createTextbox, PASTE_OFFSET, type TextStyle } from './textboxes'
 import { TEXT_LINE_HEIGHT } from './textLayout'
 
@@ -15,28 +15,33 @@ const HTML_MARK = 'data-pdf-editor-objects'
 export interface ClipboardRead { getData(type: string): string }
 export interface ClipboardWrite { setData(type: string, data: string): void }
 
-/** Copied objects: `pageId` the page they were copied from; `cut` they were removed from it; `pastes` how often they were
- *  pasted on each page, for the step a further paste goes. */
+/** Copied objects and the page they were copied from. */
 export interface Copied {
   mark: string
   overlays: readonly Overlay[]
   pageId: string
-  cut: boolean
-  pastes: ReadonlyMap<string, number>
 }
 
-/** What Strg+V brings, in this order: our objects (only when the clipboard names them), a picture, text, or nothing usable. */
+/** A file from the clipboard, as far as the decision needs it. */
+export interface PastedFile { type: string; name: string }
+/** What a file becomes: a picture on the page, pages of the document, or nothing (its type cannot be pasted). */
+export type FileUse = 'image' | 'pdf' | 'none'
+export const fileUse = (file: PastedFile): FileUse =>
+  file.type.startsWith('image/') ? 'image' : file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? 'pdf' : 'none'
+
+/** What Strg+V brings, in this order: our objects (only when the clipboard names them), files (pictures, PDFs), text, or
+ *  nothing usable. */
 export type PasteContent<F> =
   | { kind: 'objects'; copied: Copied }
-  | { kind: 'image'; file: F }
+  | { kind: 'files'; files: readonly F[] }
   | { kind: 'text'; text: string }
   | { kind: 'none' }
 
-/** Where something pasted goes: the page in view, and the middle of what is seen of it (page points, y up). */
+/** Where something pasted goes: a page and the point its middle is set on (page points, y up). */
 export interface PasteTarget { pageId: string; page: Bounds; centre: StrokePoint }
 
-/** Pasted objects, or none when all of them belong to their own page (a Textmarker over its text) and this is another. */
-export type PastedObjects = { kind: 'placed'; overlays: Overlay[] } | { kind: 'bound' }
+/** Pasted objects (`left`: Textmarkers left behind, they belong to their text), or none of them at all. */
+export type PastedObjects = { kind: 'placed'; overlays: Overlay[]; left: number } | { kind: 'bound' }
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
@@ -65,8 +70,8 @@ export class ObjectClipboard {
   private held: Copied | null = null
 
   /** Takes the objects (all on `pageId`) and writes the mark, with their words for other programs. */
-  copy(overlays: readonly Overlay[], pageId: string, cut: boolean, clipboard: ClipboardWrite, mark = createId()): void {
-    this.held = { mark, overlays: overlays.map(item => cloneOverlay(item)), pageId, cut, pastes: new Map() }
+  copy(overlays: readonly Overlay[], pageId: string, clipboard: ClipboardWrite, mark = createId()): void {
+    this.held = { mark, overlays: overlays.map(item => cloneOverlay(item)), pageId }
     const text = plainTextOf(overlays)
     clipboard.setData(OBJECTS_TYPE, mark)
     clipboard.setData('text/html', `<span ${HTML_MARK}="${mark}">${escapeHtml(text)}</span>`)
@@ -74,48 +79,79 @@ export class ObjectClipboard {
   }
 
   /** What a paste brings. Our objects only when the clipboard names exactly them: something copied elsewhere since is newer. */
-  read<F extends { type: string }>(data: ClipboardRead, files: readonly F[]): PasteContent<F> {
+  read<F extends PastedFile>(data: ClipboardRead, files: readonly F[]): PasteContent<F> {
     const held = this.held
     if (held && markOf(data) === held.mark) return { kind: 'objects', copied: held }
     return pasteContent(data, files)
   }
 
-  /** The held objects pasted onto the target; a further paste on the same page goes one step further. */
-  paste(target: Omit<PasteTarget, 'centre'>, newId: () => string = createId): PastedObjects {
-    const held = this.held
-    if (!held) return { kind: 'bound' }
-    const result = pastedObjects(held, target, newId)
-    if (result.kind === 'placed') this.held = { ...held, pastes: new Map(held.pastes).set(target.pageId, (held.pastes.get(target.pageId) ?? 0) + 1) }
-    return result
+  /** The held objects pasted with their middle on the target point. */
+  paste(target: PasteTarget, newId: () => string = createId): PastedObjects {
+    return this.held ? pastedObjects(this.held, target, newId) : { kind: 'bound' }
   }
 }
 
-/** A picture from outside, or text; an image that comes with words is only a picture of them (an office program copies both),
- *  unless the HTML shows a picture itself. */
-export function pasteContent<F extends { type: string }>(data: ClipboardRead, files: readonly F[]): PasteContent<F> {
-  const image = files.find(file => file.type.startsWith('image/'))
+/** Files (pictures, PDFs, and those that cannot be pasted, which each say so), else text. A picture that comes with words is
+ *  only a picture of them (an office program copies both), unless the HTML shows a picture itself or a PDF comes along. */
+export function pasteContent<F extends PastedFile>(data: ClipboardRead, files: readonly F[]): PasteContent<F> {
   const text = data.getData('text/plain')
   const words = text.trim() !== ''
-  if (image && (!words || /<img[\s>]/i.test(data.getData('text/html')))) return { kind: 'image', file: image }
+  const uses = files.map(fileUse)
+  const pictureOfWords = words && uses.every(use => use !== 'pdf') && !/<img[\s>]/i.test(data.getData('text/html'))
+  if (uses.some(use => use !== 'none') && !pictureOfWords) return { kind: 'files', files }
   if (words) return { kind: 'text', text }
   return { kind: 'none' }
 }
 
 /**
- * Copies of the objects on the target page. On their own page they go one step down and to the right per paste (after a cut
- * the first one lands where they were); on another page they keep their place, pushed onto the page, and step on from there.
- * A Textmarker belongs to its text and does not go to another page. The group stops as a whole at the page edge.
+ * Copies of the objects with the middle of their group on the target point, their layout kept, pushed onto the page (a group
+ * larger than the page shrinks, as when carried onto another page). A Textmarker belongs to the text under it: moved to the
+ * point it would mark nothing, so it is left behind.
  */
-export function pastedObjects(copied: Copied, target: Omit<PasteTarget, 'centre'>, newId: () => string = createId): PastedObjects {
-  const own = target.pageId === copied.pageId
+export function pastedObjects(copied: Copied, target: PasteTarget, newId: () => string = createId): PastedObjects {
   const copies = copied.overlays.map(item => freshCopy(item, newId))
-  const going = own ? copies : copies.filter(changesPage)
+  const going = copies.filter(changesPage)
   if (!going.length) return { kind: 'bound' }
-  const placed = own ? going : carried(going, going.map(item => item.id), { pageId: target.pageId, page: target.page }) ?? going
-  const steps = (copied.pastes.get(target.pageId) ?? 0) + (own && !copied.cut ? 1 : 0)
-  if (!steps) return { kind: 'placed', overlays: placed }
-  const step = groupStep(placed, { dx: PASTE_OFFSET * steps, dy: -PASTE_OFFSET * steps }, target.page)
-  return { kind: 'placed', overlays: placed.map(item => moved(item, step, target.page)) }
+  const box = around(going.map(item => boxOf(item)))
+  const at = { x: target.centre.x - (box.right - box.left) / 2, y: target.centre.y + (box.top - box.bottom) / 2 }
+  const placed = carried(going, going.map(item => item.id), { pageId: target.pageId, page: target.page, at }) ?? going
+  return { kind: 'placed', overlays: placed, left: copies.length - going.length }
+}
+
+/** A page and a point on it (page points, y up). */
+export interface PageAt { pageIndex: number; point: StrokePoint }
+/** The spot last chosen by a press on the free paper of a page: kept while its page and its document stay the same. */
+export interface ChosenSpot { pageId: string; point: StrokePoint; sameDocument: boolean }
+export type PasteSpotKind = 'pointer' | 'chosen' | 'middle'
+
+/** Where a paste goes (the person's rule): the page under the mouse pointer and its point there; else the spot chosen last
+ *  on a page that is still there in the same document; else the middle of what is seen of the page in view. */
+export function pasteSpot(pointer: PageAt | null, chosen: ChosenSpot | null, pageIds: readonly string[], middle: PageAt): PageAt & { kind: PasteSpotKind } {
+  if (pointer && pageIds[pointer.pageIndex]) return { kind: 'pointer', ...pointer }
+  const chosenIndex = chosen?.sameDocument ? pageIds.indexOf(chosen.pageId) : -1
+  if (chosen && chosenIndex >= 0) return { kind: 'chosen', pageIndex: chosenIndex, point: chosen.point }
+  return { kind: 'middle', ...middle }
+}
+
+/** Where pasted PDF pages go: after the page of the paste spot; with the page manager open after the page chosen there,
+ *  without one at the end. The result is the gap `insert` takes (0: before the first page). */
+export function pdfGap(spotPage: number, manager: { open: false } | { open: true; chosen: number | null }, pageCount: number): number {
+  if (manager.open) return manager.chosen === null || manager.chosen < 0 ? pageCount : Math.min(manager.chosen + 1, pageCount)
+  return Math.min(Math.max(spotPage + 1, 0), pageCount)
+}
+
+/** Pastes onto exactly the same point one after another step down and to the right, so nothing lies hidden behind the one
+ *  before; another point starts over. */
+export class PasteSteps {
+  private last: { pageId: string; x: number; y: number; count: number } | null = null
+
+  next(pageId: string, point: StrokePoint): StrokePoint {
+    const last = this.last
+    const again = !!last && last.pageId === pageId && last.x === point.x && last.y === point.y
+    const count = again ? last.count + 1 : 0
+    this.last = { pageId, x: point.x, y: point.y, count }
+    return { x: point.x + PASTE_OFFSET * count, y: point.y - PASTE_OFFSET * count }
+  }
 }
 
 /** The free border a pasted text keeps from the page edge, in points. */
@@ -149,7 +185,7 @@ export function pastedText(text: string, target: PasteTarget, style: TextStyle, 
   const clean = text.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').replace(/^\s*\n/, '').trimEnd()
   const room = Math.max(target.page.width - 2 * TEXT_MARGIN, style.fontSize)
   const lines = wrapped(clean, room, style)
-  const width = Math.max(...lines.map(line => estimatedLineWidth(line, style)))
+  const width = lines.reduce((widest, line) => Math.max(widest, estimatedLineWidth(line, style)), 0)
   const height = style.fontSize * (1 + TEXT_LINE_HEIGHT * (lines.length - 1))
   const x = Math.max(0, Math.min(target.centre.x - width / 2, target.page.width - width))
   const top = Math.min(target.page.height, Math.max(target.centre.y + height / 2, Math.min(height, target.page.height)))

@@ -95,6 +95,9 @@ _Avoid_: kopieren (das Objekt zieht um, es entsteht keine Kopie)
 **Setzen** (EN: place):
 Ein neues Seitenobjekt mit dem aktiven Werkzeug auf einen Seitenpunkt bringen, per Klick oder per Enter.
 
+**Einfügestelle** (EN: paste spot):
+Wohin Strg+V etwas bringt: der Seitenpunkt unter dem Mauszeiger; sonst die *gewählte Stelle*, also der letzte Klick auf freies Papier einer Seite, solange Seite und Dokument dieselben sind; sonst die Mitte des sichtbaren Teils der sichtbaren Seite. Das Eingefügte sitzt mit seiner Mitte dort; wiederholtes Einfügen an dieselbe Stelle rückt jeweils ein Stück weiter. Eine eingefügte PDF-Datei bringt ihre Seiten hinter die Seite der Einfügestelle.
+
 **Fokusziel** (EN: focus goal):
 Wohin der Fokus nach einer Aktion geht, benannt statt als Element: ein Seitenobjekt, der Gruppenrahmen, ein Befehl der Leiste, der Schwärzen-Hauptknopf, Exportieren, die Seite. Eine Regel ordnet jedem Ergebnis ein Ziel zu; der Fokus scrollt dabei nie (kein Seitensprung).
 

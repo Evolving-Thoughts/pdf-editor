@@ -18,7 +18,7 @@ export const app: typeof De = {
     draftNotDeleted: 'The PDF could not be removed from Recent PDFs.',
     imageNotLoaded: 'The image could not be loaded.',
     nothingToPaste: 'This content cannot be pasted. You can paste copied objects, pictures and text.',
-    pasteStaysOnPage: 'Highlights belong to their text and cannot be pasted onto another page.',
+    pasteStaysOnPage: 'Highlights belong to their text and were not pasted.',
     stampNotPlaced: 'The stamp could not be placed.',
     signatureReady: 'Signature ready. Click the page where it should go, or press Enter for the middle of the visible page.',
     signaturePlaced: 'Signature placed. The arrow keys move it, the corner handles change its size.',
