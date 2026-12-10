@@ -1,7 +1,7 @@
 import { chosenWord } from './usePageSelection'
 import type { PinPreview } from './pinPreview'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
-import { addOverlay, updateOverlay } from '../core/commands'
+import { updateOverlay } from '../core/commands'
 import { COMMENT_PIN_SIZE, createComment, moveComment } from '../core/comments'
 import { besideComment, type PinSpot, type SeenPin } from '../core/commentPins'
 import type { EditorStore } from '../core/editorStore'
@@ -24,7 +24,7 @@ import type { GlyphBox } from '../core/textCover'
 import { textWidth } from './labelSize'
 import { clickFocus, objectKind } from '../core/keyOwner'
 import { pagePointToScreen, textRectToScreen } from '../core/viewport'
-import { t } from '../i18n'
+import { msg, t } from '../i18n'
 
 interface Props {
   comment: CommentOverlay
@@ -116,7 +116,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
       settle(objects.discardEmpty(current.id, note))
       return
     }
-    if (note !== current.note) store.dispatch(updateOverlay(current.id, { note: current.note }, { note }))
+    if (note !== current.note) store.dispatch(updateOverlay(current.id, { note: current.note }, { note }, msg('objects.undo.note')))
   }
   // Deselecting by clicking elsewhere removes the popover before its textarea
   // could blur: keep what was typed instead of losing it.
@@ -294,8 +294,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
             onClick={() => {
               // Right below the pin as drawn, touching no pin – this one's point included.
               const next = createComment(comment.pageId, besideComment(shownAt, pins, pageSize, seen), pageSize)
-              store.dispatch(addOverlay(next))
-              onSelect(next.id)
+              settle(objects.place('comment', { kind: 'overlay', overlays: [next] }))
             }}
           >
             <Icon name="plus" size={16} className="tool-icon" />{t.objects.comment.beside}

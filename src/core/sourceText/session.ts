@@ -4,8 +4,8 @@ import {
   compactHistory, emptyHistory, historyStep, mapDraftKeys, mapDraftState, recordEdit, recordStep, redoDraft, undoDraft, withDraft,
   type DraftHistory, type DraftRange, type DraftState,
 } from './draftHistory'
-import { checkOf, identityParts, isCurrent, nextQueued, NO_CHECKS, paragraphIdentity, paragraphStep, type CheckEvent, type Checks, type Way } from './paragraphFlow'
-import { blockIdentity, draftFit, pushInputs, touchedBy, wayEdit, type DraftFit } from './paragraphCheck'
+import { checkOf, identityParts, isCurrent, nextQueued, NO_CHECKS, paragraphStep, type CheckEvent, type Checks, type Way } from './paragraphFlow'
+import { blockIdentity, draftFit, identityAfter, pushInputs, touchedBy, wayEdit, type DraftFit } from './paragraphCheck'
 import { pushPlan } from './pushDown'
 import { editAreas, runBox } from './paragraphLocks'
 import { selectedReplacement } from './directSelection'
@@ -486,11 +486,11 @@ export class SourceTextSession {
       if (!current()) return
       if (this.bytesOf(pageId) !== bytes) { this.step({ type: 'stale', key, run }); return }
       this.store.dispatch(sourceRevisions(this.store.state, [{ pageId, bytes: result, touched }]))
-      const top = model.lines[0], now = paragraphIdentity(text, top.left, top.baseline)
+      const now = identityAfter(model, { text })
       const map = new Map<string, string | null>([[key, null]])
       for (const block of moved) {
         const from = keyOf(pageId, blockIdentity(block))
-        if (from in this.current.drafts.drafts || this.current.drafts.active?.id === from) map.set(from, keyOf(pageId, paragraphIdentity(block.text, block.lines[0].left, block.lines[0].baseline - shift)))
+        if (from in this.current.drafts.drafts || this.current.drafts.active?.id === from) map.set(from, keyOf(pageId, identityAfter(block, { shift })))
       }
       this.rekey(map, [key, keyOf(pageId, now)])
       this.set({ passed: { pageId, ident: now } })

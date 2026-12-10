@@ -79,8 +79,8 @@ test('restore deep-copies so later draft edits cannot mutate the store', () => {
 test('names the step Rückgängig would undo next, so the export can offer to undo the redaction it just applied', () => {
   const store = new EditorStore()
   expect(store.undoLabel).toBeNull()
-  store.dispatch(addOverlay(makeBox('a')))
-  expect(store.undoLabel).toBe(msg('objects.undo.add'))
+  store.dispatch(addOverlay(makeBox('a'), msg('objects.undo.placeText')))
+  expect(store.undoLabel).toBe(msg('objects.undo.placeText'))
   store.undo()
   expect(store.undoLabel).toBeNull()
 })

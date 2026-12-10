@@ -41,4 +41,8 @@ export function useHelpWording(): HelpWording {
 }
 
 /** Pins are drawn bigger on touch and narrow screens (`.comment-pin`): the size a new pin keeps off the others by. */
-export const touchPins = () => window.matchMedia('(pointer: coarse), (max-width: 640px)').matches
+const TOUCH_PINS = '(pointer: coarse), (max-width: 640px)'
+export const touchPins = () => window.matchMedia(TOUCH_PINS).matches
+const followTouchPins = follow([TOUCH_PINS])
+/** The same, followed across a resize or a change of pointer. */
+export const useTouchPins = () => useSyncExternalStore(followTouchPins, touchPins)

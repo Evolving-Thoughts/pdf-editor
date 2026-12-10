@@ -121,7 +121,7 @@ export class PageObjects {
     const item = this.store.state.overlays.find(overlay => overlay.id === id)
     const before = item && (isImage(item) ? imageGeometry(item) : isShape(item) ? shapeGeometry(item) : null)
     if (!before || JSON.stringify(before) === JSON.stringify(next)) return UNCHANGED
-    return same(this.run(keys ? nudgeOverlay(id, before, next, keys) : updateOverlay(id, before, next)))
+    return same(this.run(keys ? nudgeOverlay(id, before, next, keys) : updateOverlay(id, before, next, msg('objects.undo.reshape'))))
   }
 
   /** Deleted: one object, a group or areas, from the page or from the foil panel; what was removed is chosen no more. */
@@ -134,7 +134,7 @@ export class PageObjects {
     if (picked.layer === 'redaction') this.pending.remove(removed)
     else if (picked.items.length === 1 && !isStroke(picked.items[0]))
       this.store.dispatch(removeOverlay(picked.items[0], msg(from === 'foilPanel' ? 'objects.undo.removeFromFoil' : 'objects.undo.remove')))
-    else this.store.dispatch(from === 'foilPanel' ? { ...removeGroup(this.store.state.overlays, removed), label: msg('objects.undo.removeFromFoil') } : removeGroup(this.store.state.overlays, removed))
+    else this.store.dispatch(removeGroup(this.store.state.overlays, removed, from === 'foilPanel' ? msg('objects.undo.removeFromFoil') : undefined))
     return { done: true, after: { kind: 'none', ...(pageIndex < 0 ? {} : { pageIndex }), removed, ...(comment ? { comment } : {}) } }
   }
 

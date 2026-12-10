@@ -61,11 +61,11 @@ export function shiftGroup(overlays: readonly Overlay[], deltas: readonly Delta[
   return editOverlays(msg('objects.undo.arrangeGroup'), moved, after.filter((_, index) => changed(before[index], after[index])))
 }
 
-export function removeGroup(overlays: readonly Overlay[], ids: readonly string[]): Command {
+export function removeGroup(overlays: readonly Overlay[], ids: readonly string[], label: Msg = msg('objects.undo.removeGroup')): Command {
   const gone = new Set(ids)
   const removed = overlays.flatMap((overlay, index) => gone.has(overlay.id) ? [{ index, overlay: cloneOverlay(overlay) }] : [])
   return {
-    label: msg('objects.undo.removeGroup'),
+    label,
     apply: s => { s.overlays = s.overlays.filter(overlay => !gone.has(overlay.id)) },
     revert: s => {
       const list = [...s.overlays]

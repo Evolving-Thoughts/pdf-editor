@@ -48,6 +48,19 @@ function RotateIcon({ clockwise }: { clockwise: boolean }) {
 }
 const defaultStyle = { fill: null, strokeColor: '#2455c7', strokeWidth: 3 }
 
+/** What the manager says about an outcome of the session, and whether it is a problem. Empty: nothing to say. */
+function saidOf(outcome: PagesOutcome): { text: string; problem: boolean } {
+  const m = t.pages.manager
+  switch (outcome.kind) {
+    case 'failed': return { problem: true, text: { a4: m.a4Failed, insert: m.insertFailed, extract: m.extractFailed, crop: m.failed, delete: m.failed }[outcome.what] }
+    case 'changed': return { problem: true, text: { a4: m.changedReopen, insert: m.pagesChanged, extract: m.changedChoose, crop: m.changedChoose, delete: m.changedChoose }[outcome.what] }
+    case 'rejected': return { problem: true, text: say(outcome.reason) }
+    case 'ready': return { problem: false, text: outcome.what === 'a4' ? m.a4Preview : m.cropEditing }
+    case 'cancelled': return { problem: false, text: { crop: outcome.byKey ? m.cropCancelledKept : m.cropCancelled, a4: m.a4Cancelled, delete: m.deleteCancelled, extract: m.extractCancelled, insert: '' }[outcome.what] }
+    case 'done': return { problem: false, text: { crop: m.cropDone, a4: m.a4Done, delete: m.deleted(outcome.count), extract: m.extracted(outcome.count), insert: m.inserted(outcome.count) }[outcome.what] }
+  }
+}
+
 /** The page manager's workers and files (T33.5). */
 const portsOf = (originalBytes: number): PagesPorts<PdfHandle> => ({
   normalizeA4: snapshot => normalizeA4(snapshot),
@@ -56,7 +69,6 @@ const portsOf = (originalBytes: number): PagesPorts<PdfHandle> => ({
   extract: (snapshot, ids) => extractInWorker(snapshot, ids),
   importPages: async (from, size) => {
     if (from.kind === 'text') return preparePages(await textPageBytes(from.text, size), t.pages.manager.textPageName)
-    if (!from.file) throw new Error(t.pages.manager.chooseFile)
     return importPageFile(from.file, size)
   },
   originalBytes,
@@ -99,27 +111,15 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
   const [file, setFile] = useState<File | null>(null)
   const [text, setText] = useState('')
   // The flows that wait on something (T33.5): one session per open manager, its state drawn here.
-  const cancelByKey = useRef(false)
   const tell = (outcome: PagesOutcome) => {
-    const m = t.pages.manager
-    if (outcome.kind === 'failed') {
-      setProblem(errorText(outcome.error, outcome.what === 'a4' ? m.a4Failed : outcome.what === 'insert' ? m.insertFailed : outcome.what === 'extract' ? m.extractFailed : m.failed))
-      return
+    if (outcome.kind === 'failed') { setProblem(errorText(outcome.error, saidOf(outcome).text)); return }
+    if (outcome.kind === 'done' && outcome.what === 'insert' && outcome.first) {
+      const first = outcome.first
+      setSelected(first); setCheckedIds([first]); anchor.current = first; setInserting(false); setFile(null); setText('')
     }
-    if (outcome.kind === 'rejected') { setProblem(say(outcome.reason)); return }
-    if (outcome.kind === 'changed') { setProblem(outcome.what === 'a4' ? m.changedReopen : outcome.what === 'insert' ? m.pagesChanged : m.changedChoose); return }
-    setProblem(null)
-    if (outcome.kind === 'ready') setMessage(outcome.what === 'a4' ? m.a4Preview : m.cropEditing)
-    else if (outcome.kind === 'cancelled') {
-      if (outcome.what === 'insert') return
-      const byKey = cancelByKey.current
-      cancelByKey.current = false
-      setMessage({ crop: byKey ? m.cropCancelledKept : m.cropCancelled, a4: m.a4Cancelled, delete: m.deleteCancelled, extract: m.extractCancelled }[outcome.what])
-    } else {
-      const { what, count, first } = outcome
-      if (what === 'insert' && first) { setSelected(first); setCheckedIds([first]); anchor.current = first; setInserting(false); setFile(null); setText('') }
-      setMessage({ crop: m.cropDone, a4: m.a4Done, delete: m.deleted(count), extract: m.extracted(count), insert: m.inserted(count) }[what])
-    }
+    const said = saidOf(outcome)
+    if (said.problem) setProblem(said.text)
+    else { setProblem(null); if (said.text) setMessage(said.text) }
   }
   const [session] = useState(() => new PagesSession<PdfHandle>(store, portsOf(original.byteLength)))
   // The session reaches the manager through its screen, always with the latest render's callbacks.
@@ -176,8 +176,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
   }, [])
   useKeys('late', KEY_ORDER.panelEscape, e => {
       if (e.key === 'Escape') {
-        cancelByKey.current = true
-        session.cancel()
+        session.cancel('key')
       }
   }, { on: !!activeCrop || a4Open || !!deletePending })
   function run(work: () => void, message: string) {
@@ -590,7 +589,11 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
             >
               {t.common.cancel}
             </button>
-            <button disabled={working} onClick={() => { setProblem(null); void session.insert(source === 'text' ? { kind: 'text', text } : { kind: 'file', file }, position) }}>
+            <button disabled={working} onClick={() => { setProblem(null); 
+              if (source === 'text') void session.insert({ kind: 'text', text }, position)
+              else if (file) void session.insert({ kind: 'file', file }, position)
+              else setProblem(t.pages.manager.chooseFile)
+            }}>
               {working ? t.pages.manager.inserting : t.pages.manager.insertButton}
             </button>
           </div>

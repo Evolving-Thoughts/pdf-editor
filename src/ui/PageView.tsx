@@ -11,7 +11,7 @@ import { eraseStrokes, strokeToSvgPath } from '../core/drawing'
 import type { EditorStore } from '../core/editorStore'
 import { createId, isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type ShapeOverlay, type StrokePoint } from '../core/model'
 import { pinSpots, seenPin, type PinSpot } from '../core/commentPins'
-import { touchPins } from './device'
+import { useTouchPins } from './device'
 import type { Made, PlaceSettings, PlaceSpot, PlaceTool } from '../core/placing'
 import { DEFAULT_TEXT_STYLE, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { CommentView } from './CommentView'
@@ -182,7 +182,8 @@ export function PageView({
     return () => { cancelled = true }
   }, [needsText, loadText, pdf, pageIndex])
   const words = useMemo(() => glyphs ? wordBoxes(glyphs) : [], [glyphs])
-  const seen = useMemo(() => seenPin(zoom, touchPins()), [zoom])
+  const touch = useTouchPins()
+  const seen = useMemo(() => seenPin(zoom, touch), [zoom, touch])
   const { size: pinSize, spacing: pinGap } = seen
   const pins = useMemo(() => {
     if (!pageSize || !pageComments.length) return new Map<string, PinSpot>()

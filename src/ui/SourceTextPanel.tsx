@@ -13,7 +13,7 @@ import { donorsFor, NO_SEARCH, searchPhase, unsearched } from '../core/sourceTex
 import { substituteSuggestion } from '../core/sourceText/substitute'
 import { caretStops, hitOffset, inlineLayout } from '../core/sourceText/inlineLayout'
 import type { InlineView } from '../core/sourceText/inlineLayout'
-import { blockIdentity, limitsOf as roomOf, pushedLimits, pushInputs, unionBox } from '../core/sourceText/paragraphCheck'
+import { blockIdentity, limitsOf as limitsWithRoom, pushedLimits, pushInputs, unionBox } from '../core/sourceText/paragraphCheck'
 import { keyOf, splitKey, type ReadingProblem, type SessionScreen, type SourceTextSession, type SourceWorker } from '../core/sourceText/session'
 import { pushPlan, pushShift } from '../core/sourceText/pushDown'
 import { closeParagraph, cssTime, holdSide, NOT_ZOOMED, openParagraph, paragraphZoomFor, refitParagraph, releaseSide, SIDE_FREE, zoomFlight, type Spot, type ZoomMotion } from '../core/paragraphZoom'
@@ -120,7 +120,6 @@ function PdfPreview({ docs, stages, view, bytes, pageNumber, scale, prefetch, on
 
 const NO_PAGES: NonNullable<EditorStore['state']['pages']> = []
 
-const identOf = blockIdentity
 const fitOk = (v: InlineView | null | undefined) => v?.status.kind === 'ok'
 /** Why the page could not be read for editing, in words. */
 const readingText = (problem: ReadingProblem) => problem.kind === 'noText' ? t.sourceText.noEditableText : errorText(problem.problem, t.sourceText.analysisFailed)
@@ -249,7 +248,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const run = current?.runs.find(value => value.id === selection?.runId)
   const fonts = useMemo(() => (current?.fonts ?? []).map(liveFont), [current])
   const models = useMemo(() => new Map((current?.blocks ?? []).map(b => [b.id, b])), [current])
-  const byIdent = useMemo(() => new Map((current?.blocks ?? []).map(b => [identOf(b), b])), [current])
+  const byIdent = useMemo(() => new Map((current?.blocks ?? []).map(b => [blockIdentity(b), b])), [current])
   const blockIds = useMemo(() => new Set(models.keys()), [models])
   const allKeys = useMemo(() => Object.keys(draft.drafts), [draft.drafts])
   const draftModels = useMemo(() => allKeys.map(splitKey).filter(k => k.pageId === pageId && byIdent.has(k.ident)).map(k => byIdent.get(k.ident)!), [allKeys, byIdent, pageId])
@@ -257,7 +256,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const search = currentBytes && glyphs.scope === currentBytes ? glyphs : NO_SEARCH
   const lives = useMemo(() => new Map([...models.values()].map(m => [m.id, liveBlock(m, fonts, donorsFor(search, m.id).map(liveDonor))])), [models, fonts, search])
   const live = useCallback((m: EditModel) => lives.get(m.id) ?? liveBlock(m, fonts), [lives, fonts])
-  const textOf = useCallback((m: EditModel) => draft.drafts[keyOf(pageId, identOf(m))] ?? m.text, [draft.drafts, pageId])
+  const textOf = useCallback((m: EditModel) => draft.drafts[keyOf(pageId, blockIdentity(m))] ?? m.text, [draft.drafts, pageId])
   const activeKey = draft.active ? splitKey(draft.active.id) : null
   const model = draft.active && activeKey!.pageId === pageId ? byIdent.get(activeKey!.ident) : undefined
   const active = model && draft.active ? { key: draft.active.id, range: draft.active.range } : null
@@ -274,7 +273,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   }, [placesOf, areas])
   const locale = getLocale()
   const lockTags = useMemo(() => new Map([...locks].map(([id, lock]) => [id, say(lock.tag, locale)])), [locks, locale])
-  const limitsOf = useCallback((m: EditModel) => roomOf(m, current?.rects ?? [], areas), [current, areas])
+  const limitsOf = useCallback((m: EditModel) => limitsWithRoom(m, current?.rects ?? [], areas), [current, areas])
   const views = useMemo(() => {
     const out = new Map<string, InlineView | null>()
     for (const m of new Set([...draftModels, ...(model ? [model] : [])])) out.set(m.id, inlineLayout(live(m), textOf(m), limitsOf(m)))
@@ -438,8 +437,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     if (locks.has(id) && !stale && !unlocked) { showLock(id); return }
     setLockShown(null)
     // A paragraph chosen while the page is re-analyzed opens as soon as the new analysis is there.
-    if (stale) { pendingOpen.current = { pageId, ident: identOf(m), from, to }; return }
-    const key = keyOf(pageId, identOf(m))
+    if (stale) { pendingOpen.current = { pageId, ident: blockIdentity(m), from, to }; return }
+    const key = keyOf(pageId, blockIdentity(m))
     if (active?.key === key && !from) return
     if (active && active.key !== key) leaveActive()
     if (fragmentDirty) void checkFragment()
@@ -479,7 +478,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   }, [current, stale, byIdent, pageId])
   function edit(m: EditModel, value: string, range: TextRange) {
     if (!current) return
-    session.edit(keyOf(pageId, identOf(m)), value, m.text, range)
+    session.edit(keyOf(pageId, blockIdentity(m)), value, m.text, range)
   }
   /** The suggestion becomes one undo step of the draft; the paragraph stays open. */
   function takeSubstitute(m: EditModel, value: string) {
@@ -740,7 +739,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       chips.push({ id: 'room', text: room.text, room: room.lines, block: screen(paragraphBox(model, view)), line: screen(firstLine(model, view)), width: wide(room.text, 24), height: CHIP_HEIGHT, mark: false })
     }
     for (const m of passive) {
-      const key = keyOf(pageId, identOf(m)), label = draftLabel(key), v = views.get(m.id) ?? null
+      const key = keyOf(pageId, blockIdentity(m)), label = draftLabel(key), v = views.get(m.id) ?? null
       chips.push({ id: `draft-${key}`, text: label.text, tone: label.tone, block: screen(paragraphBox(m, v)), line: screen(firstLine(m, v)), width: wide(label.text), height: CHIP_HEIGHT })
     }
     if (flagged) chips.push({ id: 'checked', text: t.sourceText.checked, checked: true, block: screen(unionBox(flagged.slots)!), line: screen(flagged.slots[0]), width: wide(t.sourceText.checked, 20), height: CHIP_HEIGHT })
@@ -864,7 +863,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
           {shownLock && <RefuseCard text={say(shownLock.lock.text)} why={say(shownLock.lock.why)} style={placeBeside(stage, shownLock.box, 400)} onTextbox={textboxInstead} onClose={closeLock}
             move={shownLock.move ? { label: shownLock.move, onClick: () => moveAside(shownLock.id) } : undefined}
             show={shownLock.show && shownLock.first ? { label: shownLock.show, onClick: () => showEdit(shownLock.first!) } : undefined} />}
-          {passive.map(m => { const k = keyOf(pageId, identOf(m)), label = draftLabel(k); return <InlineSourceEditor key={k} model={m} view={views.get(m.id) ?? null} text={textOf(m)} range={{ start: 0, end: 0 }} size={stage.size} canvas={stage.canvas} passive beneath={textBoxes}
+          {passive.map(m => { const k = keyOf(pageId, blockIdentity(m)), label = draftLabel(k); return <InlineSourceEditor key={k} model={m} view={views.get(m.id) ?? null} text={textOf(m)} range={{ start: 0, end: 0 }} size={stage.size} canvas={stage.canvas} passive beneath={textBoxes}
             note={label.text}
             onChange={() => undefined} onRange={() => undefined} onSubmit={() => undefined} onCancel={() => undefined} onActivate={at => openBlock(m.id, at)} /> })}
           {moving && previewing?.kind === 'push' && <PushPreview canvas={stage.canvas} size={stage.size} area={moving} shift={previewing.shift} fill={pageBackground(stage.canvas, [moving], stage.size)} note={movedNote(previewing.moved, previewing.shift)} />}

@@ -68,7 +68,7 @@ export class CommandStack {
   }
 }
 
-export function addOverlay(overlay: Overlay, label: Msg = msg('objects.undo.add')): Command {
+export function addOverlay(overlay: Overlay, label: Msg): Command {
   const snapshot = cloneOverlay(overlay)
   return {
     label,
@@ -116,7 +116,7 @@ export function clearDrawing(overlays: Overlay[]): Command {
   return swapOverlays(msg('objects.undo.clearDrawing'), overlays, overlays.filter((overlay) => !isStroke(overlay) && !isMarker(overlay)))
 }
 
-export function removeOverlay(overlay: Overlay, label: Msg = msg('objects.undo.remove')): Command {
+export function removeOverlay(overlay: Overlay, label: Msg): Command {
   const snapshot = cloneOverlay(overlay)
   // Captured in apply: undo must restore the exact prior state, including
   // the overlay's position in the array (stacking/paint order, hit targets).
@@ -139,7 +139,7 @@ export function removeOverlay(overlay: Overlay, label: Msg = msg('objects.undo.r
 export type ImageChanges = Pick<ImageOverlay, 'x' | 'y' | 'width' | 'height' | 'lockAspectRatio' | 'rotation'>
 export type OverlayChanges = Partial<Textbox> | ImageChanges | ShapeChanges | Partial<Pick<CommentOverlay, 'x' | 'y' | 'note'>>
 
-export function updateOverlay(id: string, before: OverlayChanges, after: OverlayChanges, label: Msg = msg('objects.undo.edit')): Command {
+export function updateOverlay(id: string, before: OverlayChanges, after: OverlayChanges, label: Msg): Command {
   const from = { ...before }, to = { ...after }
   const patch = (state: EditorState, changes: OverlayChanges) => {
     state.overlays = state.overlays.map((o) => (o.id === id ? ({ ...o, ...changes } as Overlay) : o))
@@ -158,7 +158,7 @@ interface NudgeData { id: string; action: ShapeKeyboardAction; before: OverlayCh
 export function nudgeOverlay(id: string, before: OverlayChanges, after: OverlayChanges, action: ShapeKeyboardAction = 'move', label: Msg = msg('objects.undo.keyboardEdit')): Command {
   const own: NudgeData = { id, action, before: { ...before }, after: { ...after }, time: Date.now() }
   const command: Command & { nudge: NudgeData } = {
-    ...updateOverlay(id, own.before, own.after),
+    ...updateOverlay(id, own.before, own.after, label),
     label,
     nudge: own,
     merge(previous) {

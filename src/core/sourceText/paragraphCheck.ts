@@ -14,7 +14,10 @@ import type { PushInput } from './pushDown'
 import { union } from './space'
 
 /** A paragraph's identity: its original text and the origin of its first line. The one place it is taken from a model. */
-export const blockIdentity = (m: EditModel) => paragraphIdentity(m.text, m.lines[0].left, m.lines[0].baseline)
+export const blockIdentity = (m: EditModel) => identityAfter(m)
+/** The identity a paragraph has after a change: with its new text, or moved down by `shift`. */
+export const identityAfter = (m: EditModel, { text = m.text, shift = 0 }: { text?: string; shift?: number } = {}) =>
+  paragraphIdentity(text, m.lines[0].left, m.lines[0].baseline - shift)
 
 export const unionBox = (boxes: readonly PageRect[]) => boxes.reduce<PageRect | undefined>((a, b) => (a ? union(a, b) : b), undefined)
 

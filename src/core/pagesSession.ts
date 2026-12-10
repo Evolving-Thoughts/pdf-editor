@@ -1,4 +1,4 @@
-import type { Msg } from '../i18n'
+import { MessageError, msg, type Msg } from '../i18n'
 import type { EditorStore } from './editorStore'
 import type { PendingPageChange } from './locks'
 import type { Overlay } from './model'
@@ -9,7 +9,7 @@ import { reviewExtraction, type PreflightReport } from './pdf/preflight'
 /** Pages made ready for the document: what an import, a text page or the A4 change hands over. */
 export interface PreparedPages { pages: DocumentPage[]; source: PageSource; overlays: Overlay[] }
 /** What „Einfügen“ makes pages from. */
-export type InsertFrom = { kind: 'text'; text: string } | { kind: 'file'; file: File | null }
+export type InsertFrom = { kind: 'text'; text: string } | { kind: 'file'; file: File }
 /** A loaded preview document: it has to be let go. */
 export interface PreviewDocument { destroy(): Promise<void> }
 export interface A4Preview<P extends PreviewDocument = PreviewDocument> { pdf: P; prepared: PreparedPages; version: number }
@@ -38,7 +38,8 @@ export interface PagesScreen {
 export type PagesFlow = 'crop' | 'a4' | 'delete' | 'extract' | 'insert'
 export type PagesOutcome =
   | { kind: 'done'; what: PagesFlow; count: number; first?: string }
-  | { kind: 'cancelled'; what: PagesFlow }
+  /** `byKey`: Esc, which keeps the page as it was; otherwise „Abbrechen“. */
+  | { kind: 'cancelled'; what: PagesFlow; byKey: boolean }
   | { kind: 'ready'; what: 'a4' | 'crop' }
   /** The document changed while the flow ran or waited: nothing was done. */
   | { kind: 'changed'; what: PagesFlow }
@@ -97,6 +98,15 @@ export class PagesSession<P extends PreviewDocument = PreviewDocument> {
   }
   private start() { return ++this.run }
   private live(run: number) { return !!this.screen && run === this.run }
+  /** The one rule for every answer and every confirmation: one for a cancelled or replaced flow (`run` no longer current)
+   *  is dropped without a word; one that comes after the document changed refuses, and the flow ends. */
+  private stillValid(what: PagesFlow, version: number, run?: number): boolean {
+    if (run !== undefined && !this.live(run)) return false
+    if (this.store.getVersion() === version) return true
+    this.set({ kind: 'free' })
+    this.tell({ kind: 'changed', what })
+    return false
+  }
   private tell(outcome: PagesOutcome) { this.screen?.told(outcome) }
   private snapshot() {
     if (!this.screen) throw new Error('page manager closed')
@@ -113,7 +123,6 @@ export class PagesSession<P extends PreviewDocument = PreviewDocument> {
     if (this.screen !== screen) return
     this.start()
     if (this.current.kind !== 'free') this.set({ kind: 'free' })
-    screen.pending(null)
     this.screen = null
   }
 
@@ -146,7 +155,7 @@ export class PagesSession<P extends PreviewDocument = PreviewDocument> {
   confirmDelete() {
     const state = this.current
     if (state.kind !== 'delete') return
-    if (this.store.getVersion() !== state.version) { this.set({ kind: 'free' }); this.tell({ kind: 'changed', what: 'delete' }); return }
+    if (!this.stillValid('delete', state.version)) return
     try {
       this.store.dispatch(deletePages(this.store.state, state.ids))
       this.set({ kind: 'free' })
@@ -162,8 +171,7 @@ export class PagesSession<P extends PreviewDocument = PreviewDocument> {
       const prepared = await this.ports.normalizeA4(this.snapshot())
       if (!this.live(run)) return
       const pdf = await this.ports.loadPreview(new Uint8Array(prepared.source.bytes))
-      if (!this.live(run)) { await pdf.destroy(); return }
-      if (this.store.getVersion() !== version) { await pdf.destroy(); this.set({ kind: 'free' }); this.tell({ kind: 'changed', what: 'a4' }); return }
+      if (!this.stillValid('a4', version, run)) { await pdf.destroy(); return }
       this.set({ kind: 'a4', step: 'preview', preview: { pdf, prepared, version } })
       this.tell({ kind: 'ready', what: 'a4' })
     } catch (error) {
@@ -176,7 +184,7 @@ export class PagesSession<P extends PreviewDocument = PreviewDocument> {
     const state = this.current
     if (state.kind !== 'a4' || state.step !== 'preview') return
     const { prepared, version } = state.preview
-    if (this.store.getVersion() !== version) { this.set({ kind: 'free' }); this.tell({ kind: 'changed', what: 'a4' }); return }
+    if (!this.stillValid('a4', version)) return
     try {
       this.store.dispatch(replacePageDocument(this.store.state, prepared.pages, prepared.source, prepared.overlays))
       this.set({ kind: 'free' })
@@ -208,12 +216,11 @@ export class PagesSession<P extends PreviewDocument = PreviewDocument> {
     await this.save(this.start(), state.ids, state.version)
   }
   private async save(run: number, ids: readonly string[], version: number) {
-    if (this.store.getVersion() !== version) { this.set({ kind: 'free' }); this.tell({ kind: 'changed', what: 'extract' }); return }
+    if (!this.stillValid('extract', version)) return
     this.set({ kind: 'extract', step: 'saving', ids, version })
     try {
       const bytes = await this.ports.extract(this.snapshot(), ids)
-      if (!this.live(run)) return
-      if (this.store.getVersion() !== version) { this.set({ kind: 'free' }); this.tell({ kind: 'changed', what: 'extract' }); return }
+      if (!this.stillValid('extract', version, run)) return
       this.screen?.download(bytes, ids)
       this.set({ kind: 'free' })
       this.tell({ kind: 'done', what: 'extract', count: ids.length })
@@ -232,8 +239,8 @@ export class PagesSession<P extends PreviewDocument = PreviewDocument> {
     try {
       const size = insertionPageSize(this.store.state.pages ?? [], gap)
       const made = await this.ports.importPages(from, size)
-      if (!this.live(run)) return false
-      if (this.store.getVersion() !== version) { this.set({ kind: 'free' }); this.tell({ kind: 'changed', what: 'insert' }); return false }
+      if (!this.stillValid('insert', version, run)) return false
+      if (!made.pages.length) throw new MessageError(msg('pages.fileNoPages'))
       this.store.dispatch(insertPages(this.store.state, gap, made.pages, made.source, made.overlays, this.ports.originalBytes))
       this.set({ kind: 'free' })
       this.tell({ kind: 'done', what: 'insert', count: made.pages.length, first: made.pages[0].id })
@@ -247,12 +254,12 @@ export class PagesSession<P extends PreviewDocument = PreviewDocument> {
   }
 
   /** Cancel what is open or running (Esc, „Abbrechen“): its answer, if one still comes, is dropped. */
-  cancel() {
+  cancel(via: 'key' | 'button' = 'button') {
     const state = this.current
     if (state.kind === 'free') return
     this.start()
     this.set({ kind: 'free' })
-    this.tell({ kind: 'cancelled', what: state.kind })
+    this.tell({ kind: 'cancelled', what: state.kind, byKey: via === 'key' })
   }
 }
 

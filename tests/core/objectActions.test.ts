@@ -265,7 +265,7 @@ describe('a picture’s or shape’s own edit is written only when it changed (T
     expect(objects.reshape('image', picture()).done).toBe(false)
     expect(store.canUndo).toBe(false)
     expect(objects.reshape('image', { ...picture(), rotation: 30 }).done).toBe(true)
-    expect(named(store)).toBe(name(msg('objects.undo.edit')))
+    expect(named(store)).toBe(name(msg('objects.undo.reshape')))
     store.undo()
     expect(store.canUndo).toBe(false)
     objects.reshape('rect', { ...rect(), rotation: 15 }, 'rotate')

@@ -61,6 +61,8 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, chosenKeys, li
     const panel = button.closest('.foil-panel')
     if (panel) removedAt.current = { panel, index: [...panel.querySelectorAll('.foil-remove:not(:disabled)')].indexOf(button) }
     onRemove(item)
+    // Nothing removed (the entry was gone already): no later change of the list may pull the focus here.
+    requestAnimationFrame(() => { removedAt.current = null })
   }
 
   // Narrowed to one kind of edit (T26.14); a category whose last entry went shows everything again.

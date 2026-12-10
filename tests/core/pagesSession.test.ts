@@ -54,7 +54,7 @@ describe('the page manager session (T33.5)', () => {
     await settled()
     expect(session.state).toEqual({ kind: 'free' })
     expect(asked.preview).toHaveLength(0)
-    expect(told).toEqual([{ kind: 'cancelled', what: 'a4' }])
+    expect(told).toEqual([{ kind: 'cancelled', what: 'a4', byKey: false }])
   })
 
   test('an A4 preview whose document changed meanwhile is refused, and its preview document let go', async () => {
@@ -118,7 +118,7 @@ describe('the page manager session (T33.5)', () => {
     await settled()
     expect(asked.extract).toHaveLength(0)
     expect(downloads).toEqual([])
-    expect(told).toEqual([{ kind: 'cancelled', what: 'extract' }])
+    expect(told).toEqual([{ kind: 'cancelled', what: 'extract', byKey: false }])
   })
 
   test('a clean check saves at once; an incomplete one asks first, and saving after a change refuses', async () => {
@@ -171,9 +171,21 @@ describe('the page manager session (T33.5)', () => {
     expect(pending).toEqual([null, 'crop', null, 'extract', null, 'insert', null])
   })
 
+  test('Esc says it cancelled by key; an insert that brought no pages is refused before anything is dispatched', async () => {
+    const { store, session, asked, told } = setup()
+    session.crop('p1')
+    session.cancel('key')
+    expect(told.at(-1)).toEqual({ kind: 'cancelled', what: 'crop', byKey: true })
+    const inserting = session.insert({ kind: 'text', text: 'x' }, 0)
+    asked.insert[0].answer({ pages: [], source: { id: 's', bytes: new ArrayBuffer(1) }, overlays: [] })
+    expect(await inserting).toBe(false)
+    expect(told.at(-1)).toMatchObject({ kind: 'failed', what: 'insert' })
+    expect(store.canUndo).toBe(false)
+  })
+
   test('the manager going away drops what runs and frees the app; a late answer changes nothing', async () => {
     const { store, session, asked, told, pending, screen, prepared } = setup()
-    const inserting = session.insert({ kind: 'file', file: null }, 0)
+    const inserting = session.insert({ kind: 'file', file: new File([], 'x.pdf') }, 0)
     session.detach(screen)
     expect(pending.at(-1)).toBeNull()
     asked.insert[0].answer(prepared())

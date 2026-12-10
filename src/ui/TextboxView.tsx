@@ -27,7 +27,7 @@ import type { Tool } from './tools'
 import { keyRouter, KEY_ORDER } from './keyRouter'
 import { clickFocus, objectKind } from '../core/keyOwner'
 import { pagePointToScreen, textRectToScreen } from '../core/viewport'
-import { t } from '../i18n'
+import { msg, t } from '../i18n'
 
 interface FontCss {
   fontFamily: string
@@ -295,7 +295,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
     if (drag.begin(event, { before: placement, rotating, center, startAngle: pointerAngle(center, event) })) onSelect(box.id)
   }
   const changeStyle = (before: Partial<Textbox>, after: Partial<Textbox>) => {
-    store.dispatch(updateOverlay(box.id, before, after))
+    store.dispatch(updateOverlay(box.id, before, after, msg('objects.undo.textStyle')))
     const style = textStyleOf({ ...box, ...after })
     if (style) onStyle?.(style, { size: 'fontSize' in after, font: 'font' in after })
   }
@@ -427,7 +427,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
       return
     }
     if (draft === beforeEdit.current) return
-    store.dispatch(updateOverlay(box.id, { text: beforeEdit.current }, { text: draft }))
+    store.dispatch(updateOverlay(box.id, { text: beforeEdit.current }, { text: draft }, msg('objects.undo.text')))
   }
 
   const rotation = position.rotation
