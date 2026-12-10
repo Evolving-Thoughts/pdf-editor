@@ -63,7 +63,7 @@ node scripts/comments-touch-smoke.mjs
 
 Ohne `SMOKE_ARTIFACT_DIR` schreiben manche Smokes nach `/tmp/…`; für Belege `$env:SMOKE_ARTIFACT_DIR = "qa-artifacts/<name>"` setzen. Welcher Smoke zu welchem Bereich gehört, verrät meist der Name (`pages-*`, `source-text-*`, `redaction-*`, `comment*`, `phone-*`, `touch-targets`). Die volle Liste steht in `scripts/qa.mjs` (`scripts = [...]`).
 
-**Wackelige Smokes** nie mit Wiederholen oder Warten grün machen. Einen Smoke, der einmal scheitert, allein 3× laufen lassen und unter Last (`$env:QA_WORKERS = "5"`); die Ursache suchen und in den PR-Notizen festhalten. Wackelt ein Fokus („Feld hat keinen Fokus“), den Ablauf aufzeichnen statt zu raten: ein Init-Skript, das `pointerdown`, `click`, `dblclick`, `focusin` und `focusout` mit `document.activeElement` mitschreibt und bei `HTMLElement.prototype.focus` den Stack festhält, zeigt, wer den Fokus nimmt. So fand T37 die Fokus-Anfrage nach einem geschlossenen Dialog, die einem Doppelklick zuvorkam. Einen Smoke, der so ein Rennen sicher nachstellt, baut man mit angehaltenen Frames oder Workern statt mit Wartezeit (Vorbild: `focus-request-smoke`, Schritte 13–14 in `clipboard-smoke`). Bekannt: Der Textanalyse-Worker meldet im Dev-Server selten `onerror` (Log-Zeile „worker failure: …“); der Pool verwirft ihn, das ist kein FAIL.
+**Wackelige Smokes** nie mit Wiederholen oder Warten grün machen. Einen Smoke, der einmal scheitert, allein 3× laufen lassen und unter Last (`$env:QA_WORKERS = "5"`); die Ursache suchen und in den PR-Notizen festhalten. Wackelt ein Fokus („Feld hat keinen Fokus“), den Ablauf aufzeichnen statt zu raten: ein Init-Skript, das `pointerdown`, `click`, `dblclick`, `focusin` und `focusout` mit `document.activeElement` mitschreibt und bei `HTMLElement.prototype.focus` den Stack festhält, zeigt, wer den Fokus nimmt. So fand T37 die Fokus-Anfrage nach einem geschlossenen Dialog, die einem Doppelklick zuvorkam. Einen Smoke, der so ein Rennen sicher nachstellt, baut man mit angehaltenen Frames, Workern oder Reacts Scheduler statt mit Wartezeit (Vorbild: `focus-request-smoke`, `open-early-smoke`, Schritte 13–14 in `clipboard-smoke`). Setzt ein Smoke den Fokus per Skript (`.focus()`), ist das keine Taste einer Person: erst warten, bis der Fokus der App angekommen ist. Bleibt ein Smoke nach dem Öffnen auf dem Startbildschirm, wurde die Datei vor Reacts Effekten gewählt; seit T37 überlebt das Öffnen den Strict-Mode-Neuaufbau im Dev-Server. Bekannt: Der Textanalyse-Worker meldet im Dev-Server selten `onerror` (Log-Zeile „worker failure: …“); der Pool verwirft ihn, das ist kein FAIL.
 
 ## Stufe 3: Starten und durchklicken
 
@@ -120,7 +120,7 @@ Am Ende zeigen statt behaupten, etwa so:
 
 ```
 Stufe 1: npm test 2319/2319 grün (163 Dateien), lint sauber, build sauber
-Stufe 2: qa:ci 76 PASS, 0 FAIL, 3 NOT_RUN (echte PDFs; 79 Schritte inkl. clipboard-webkit-smoke), 459 s auf 3 Workern
+Stufe 2: qa:ci 77 PASS, 0 FAIL, 3 NOT_RUN (echte PDFs; 80 Schritte inkl. clipboard-webkit-smoke), 459 s auf 3 Workern
 Stufe 3: durchgeklickt bei 1280 und 375 px: Kernablauf, Seitenobjekte, Export (Screenshots: …)
 Funde: … / keine
 Nicht geprüft: … (z. B. echtes Safari auf Mac/iPhone, Acrobat, echte PDFs)
