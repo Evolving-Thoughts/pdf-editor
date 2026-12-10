@@ -71,6 +71,10 @@ function setupWith(options: { confirm?: boolean; known?: boolean } = {}) {
 }
 
 const setup = (options: { confirm?: boolean } = {}) => setupWith(options)
+/** A changed fragment (run `runId` on page p1) as the panel hands it to the session. */
+const fragmentRequest = (bytes: ArrayBuffer, text = 'Neu', runId = 'r'): FragmentRequest =>
+  ({ pageId: 'p1', bytes, sourceIndex: 0, digest: 'd', run: { id: runId, text: 'Alt' } as SourceRun, selection: { runId, from: 0, to: 3, text: 'Alt' }, text })
+const FRAGMENT = keyOf('p1', 'r')
 
 describe('a Text ändern session', () => {
   test('typing → check starts on leaving → a new key press aborts it → the next check passes → taking over is one command', async () => {
@@ -163,9 +167,9 @@ describe('a Text ändern session', () => {
     const { store, session } = setup()
     store.restore({ overlays: [], pages: [page('p1', 0)], pageSources: [] })
     store.dispatch({ label: 'x', apply() {}, revert() {} })
-    session.setFragmentOpen(true)
+    session.setFragmentOpen(FRAGMENT)
     expect(session.historyTarget(false)).toBeNull()
-    session.setFragmentOpen(false)
+    session.setFragmentOpen(null)
     expect(session.historyTarget(false)).toBe('document')
   })
 
@@ -228,7 +232,7 @@ describe('finishing a session', () => {
     const finished = session.finish()
     await settled()
     await settled()
-    expect(session.state.phase).toEqual({ kind: 'closing' })
+    expect(session.state.phase).toEqual({ kind: 'finishing' })
     expect(log.closed).toBe(0)
     worker.calls[0].answer(new ArrayBuffer(4))
     expect(await finished).toBe(true)
@@ -333,8 +337,6 @@ describe('reading, the fragment check and the glyph search belong to the session
   const setup = (options: { confirm?: boolean } = {}) => setupWith({ ...options, known: false })
   const block = (text: string, baseline: number) => ({ id: text, text, lines: [{ left: 72, baseline }] }) as unknown as EditModel
   const reading = (...blocks: EditModel[]): SourceAnalysis => ({ ...EMPTY_ANALYSIS, digest: 'd', blocks, runs: [{ selection: true } as unknown as SourceRun] })
-  const fragmentRequest = (bytes: ArrayBuffer, text = 'Neu'): FragmentRequest =>
-    ({ pageId: 'p1', bytes, sourceIndex: 0, digest: 'd', run: { id: 'r', text: 'Alt' } as SourceRun, selection: { runId: 'r', from: 0, to: 3, text: 'Alt' }, text })
 
   test('an answer for a page left meanwhile is dropped; the page asked for last is read', async () => {
     const { session, worker } = setup()
@@ -390,7 +392,7 @@ describe('reading, the fragment check and the glyph search belong to the session
     const bytes = session.bytesOf('p1')!
     void session.checkFragment(fragmentRequest(bytes, 'Alt'))
     expect(session.state.fragment.kind).toBe('checking')
-    session.editFragment()
+    session.editFragment(FRAGMENT)
     expect(worker.fragments[0].signal.aborted).toBe(true)
     expect(session.state.fragment).toEqual({ kind: 'editing' })
     worker.fragments[0].answer(new ArrayBuffer(2))
@@ -409,8 +411,8 @@ describe('reading, the fragment check and the glyph search belong to the session
     const problem = new Error('passt nicht')
     worker.fragments[0].fail(problem)
     await checked
-    expect(session.state.fragment).toEqual({ kind: 'failed', problem })
-    session.editFragment()
+    expect(session.state.fragment).toEqual({ kind: 'failed', problem, id: FRAGMENT })
+    session.editFragment(FRAGMENT)
     expect(session.state.fragment).toEqual({ kind: 'editing' })
   })
 
@@ -429,7 +431,7 @@ describe('reading, the fragment check and the glyph search belong to the session
     expect(Object.values(session.state.glyphs.items)).toEqual([{ kind: 'absent' }])
   })
 
-  test('V6: finishing during a read, a fragment check and a glyph search aborts all three', async () => {
+  test('V6: finishing during a read and a glyph search aborts both; a fragment check is waited for (T35.1)', async () => {
     const { session, worker, log } = setup()
     const bytes = session.bytesOf('p1')!
     session.read('p1', bytes, 0)
@@ -440,11 +442,13 @@ describe('reading, the fragment check and the glyph search belong to the session
     session.read('p1', bytes, 0)
     const finished = session.finish()
     await settled()
+    expect(log.closed).toBe(0)
+    expect(worker.fragments[0].signal.aborted).toBe(false)
+    worker.fragments[0].answer(new ArrayBuffer(2))
     expect(await finished).toBe(true)
     expect(log.closed).toBe(1)
-    expect([worker.reads[1].signal.aborted, worker.fragments[0].signal.aborted, worker.searches[0].signal.aborted]).toEqual([true, true, true])
+    expect([worker.reads[1].signal.aborted, worker.searches[0].signal.aborted]).toEqual([true, true])
     worker.reads[1].answer(reading())
-    worker.fragments[0].answer(new ArrayBuffer(2))
     worker.searches[0].answer(new Map([['ß', null]]))
     await settled()
     expect(session.state).toMatchObject({ phase: { kind: 'closed' }, reading: null, fragment: { kind: 'editing' } })
@@ -456,5 +460,102 @@ describe('reading, the fragment check and the glyph search belong to the session
     void session.checkFragment(fragmentRequest(session.bytesOf('p1')!))
     session.detach(screen)
     expect([worker.reads[0].signal.aborted, worker.fragments[0].signal.aborted]).toEqual([true, true])
+  })
+})
+
+describe('T35.1: a changed fragment is open work', () => {
+  const setup = (options: { confirm?: boolean } = {}) => setupWith({ ...options, known: false })
+
+  test('C1: finishing while its check runs waits for it; refused, it asks before the change goes', async () => {
+    const { session, worker, questions, log } = setup({ confirm: false })
+    session.setFragmentOpen(FRAGMENT)
+    void session.checkFragment(fragmentRequest(session.bytesOf('p1')!))
+    const finished = session.finish()
+    await settled()
+    expect(worker.fragments[0].signal.aborted).toBe(false)
+    expect(log.closed).toBe(0)
+    worker.fragments[0].fail(new Error('passt nicht'))
+    expect(await finished).toBe(false)
+    expect(questions).toHaveLength(1)
+    expect(sayText(questions[0].title)).toBe('Offene Änderung verwerfen?')
+    expect(session.state).toMatchObject({ phase: { kind: 'open' }, fragment: { kind: 'failed', id: FRAGMENT } })
+  })
+
+  test('C1: a check that passes while finishing is taken over; nothing is asked', async () => {
+    const { session, worker, questions, log, store } = setup()
+    session.setFragmentOpen(FRAGMENT)
+    void session.checkFragment(fragmentRequest(session.bytesOf('p1')!))
+    const finished = session.finish()
+    await settled()
+    worker.fragments[0].answer(new ArrayBuffer(2))
+    expect(await finished).toBe(true)
+    expect(store.canUndo).toBe(true)
+    expect(questions).toHaveLength(0)
+    expect(log.closed).toBe(1)
+  })
+
+  test('C2: a refused fragment counts at finishing and when the document is left', async () => {
+    const { session, worker, questions } = setup({ confirm: false })
+    const checked = session.checkFragment(fragmentRequest(session.bytesOf('p1')!))
+    worker.fragments[0].fail(new Error('passt nicht'))
+    await checked
+    expect(await session.finish()).toBe(false)
+    expect(await session.mayLeave()).toBe(false)
+    expect(questions).toHaveLength(2)
+  })
+
+  test('a changed fragment that was not checked (empty text) counts too; a fragment and a draft count as two', async () => {
+    const { session, questions } = setup({ confirm: false })
+    session.setFragmentOpen(FRAGMENT)
+    session.edit(KEY, 'Offen', 'Alter Text', { start: 0, end: 0 })
+    expect(await session.finish()).toBe(false)
+    expect(sayText(questions[0].title)).toBe('2 offene Änderungen verwerfen?')
+  })
+
+  test('mayLeave waits for a running fragment check before it lets the document go', async () => {
+    const { session, worker, questions } = setup()
+    void session.checkFragment(fragmentRequest(session.bytesOf('p1')!))
+    const leaving = session.mayLeave()
+    await settled()
+    expect(worker.fragments[0].signal.aborted).toBe(false)
+    worker.fragments[0].fail(new Error('passt nicht'))
+    expect(await leaving).toBe(true)
+    expect(questions).toHaveLength(1)
+  })
+
+  test('C3: opening another fragment does not abort the check of the one left', async () => {
+    const { session, worker } = setup()
+    void session.checkFragment(fragmentRequest(session.bytesOf('p1')!))
+    session.editFragment(keyOf('p1', 'other'))
+    expect(worker.fragments[0].signal.aborted).toBe(false)
+    expect(session.state.fragment).toMatchObject({ kind: 'checking', id: FRAGMENT })
+  })
+
+  test('L1: reading another page leaves a running fragment check alone; the next action does not abort it', async () => {
+    const { session, worker } = setup()
+    void session.checkFragment(fragmentRequest(session.bytesOf('p1')!))
+    session.read('p2', new ArrayBuffer(16), 1)
+    expect(session.state.fragment).toMatchObject({ kind: 'checking', id: FRAGMENT })
+    session.editFragment(keyOf('p2', 'x'))
+    expect(worker.fragments[0].signal.aborted).toBe(false)
+  })
+
+  test('L2: a check whose page changed meanwhile ends refused with a reason, not stuck on checking', async () => {
+    const { session, worker, store } = setup()
+    const checked = session.checkFragment(fragmentRequest(session.bytesOf('p1')!))
+    store.restore({ overlays: [], pages: [{ ...store.state.pages![0], sourceId: 'other' }, store.state.pages![1]], pageSources: [{ id: 'other', bytes: new ArrayBuffer(4) }] } as never)
+    worker.fragments[0].answer(new ArrayBuffer(2))
+    await checked
+    expect(session.state.fragment).toMatchObject({ kind: 'failed', id: FRAGMENT })
+    expect(store.canUndo).toBe(false)
+  })
+
+  test('L4: finishing is marked before the first wait; a second finish (or Esc) does nothing', async () => {
+    const { session, log } = setup()
+    const first = session.finish()
+    expect(session.state.phase).toEqual({ kind: 'finishing' })
+    expect(await session.finish()).toBe(false)
+    expect(await first).toBe(true)
+    expect(log.before).toBe(1)
   })
 })

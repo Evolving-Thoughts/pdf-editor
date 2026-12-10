@@ -14,7 +14,7 @@ import { substituteSuggestion } from '../core/sourceText/substitute'
 import { caretStops, hitOffset, inlineLayout } from '../core/sourceText/inlineLayout'
 import type { InlineView } from '../core/sourceText/inlineLayout'
 import { blockIdentity, limitsOf as limitsWithRoom, pushedLimits, pushInputs, unionBox } from '../core/sourceText/paragraphCheck'
-import { keyOf, splitKey, type ReadingProblem, type SessionScreen, type SourceTextSession, type SourceWorker } from '../core/sourceText/session'
+import { fragmentKey, keyOf, splitKey, type ReadingProblem, type SessionScreen, type SourceTextSession, type SourceWorker } from '../core/sourceText/session'
 import { pushPlan, pushShift } from '../core/sourceText/pushDown'
 import { closeParagraph, cssTime, holdSide, NOT_ZOOMED, openParagraph, paragraphZoomFor, refitParagraph, releaseSide, SIDE_FREE, zoomFlight, type Spot, type ZoomMotion } from '../core/paragraphZoom'
 import type { ParagraphZoom, SideScroll } from '../core/paragraphZoom'
@@ -217,7 +217,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const [text, setText] = useState('')
   // Inline flow: proved paragraphs edited directly on the page, on several pages.
   const { drafts: draft, checks, passed, fragment, reading: analysis } = sessionState
-  const closing = sessionState.phase.kind === 'closing'
+  const closing = sessionState.phase.kind === 'finishing'
   // Missing characters searched in other subsets of the same typeface (T21.8).
   const glyphs = sessionState.glyphs
   const [way, setWay] = useState<WayStep>({ kind: 'closed' })
@@ -340,7 +340,9 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       : inlineLayout(live(model), activeText, pushedLimits(model, current.blocks, current.rects, previewing.moved, previewing.shift, areas))
   }, [model, previewing, current, baseView, live, activeText, limitsOf, areas])
   const fragmentDirty = !!selection && text !== selection.text
-  useEffect(() => { session.setFragmentOpen(fragmentDirty) }, [session, fragmentDirty])
+  /** The fragment in the field: its check and refusal belong to it (T35.1). */
+  const fragmentId = selection ? fragmentKey(pageId, selection.runId) : null
+  useEffect(() => { session.setFragmentOpen(fragmentDirty ? fragmentId : null) }, [session, fragmentDirty, fragmentId])
 
   // The page analysis: the shown page's current bytes, read by the session. Drafts stay when the document changes;
   // drafts of this page are found again by their identity.
@@ -427,7 +429,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     setLockShown(null)
     leaveActive()
     // A changed fragment is checked on leaving; its check must not be dropped by the next one being opened.
-    if (fragmentDirty) void checkFragment(); else session.editFragment()
+    if (fragmentDirty) void checkFragment(); else session.editFragment(fragmentKey(pageId, value.runId))
     setSelection(value); setText(value.text); setRejected(null); session.clearPassed(); setNotice(before => noticeOnOpen(before, value.runId))
   }
   /** `unlocked`: the lock was just lifted (its edit moved aside), before this render knows. */
@@ -504,7 +506,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   /** Before the session finishes: the open paragraph is left, a changed fragment checked. */
   async function beforeFinish() {
     leaveActive()
-    if (fragmentDirty && fragment.kind === 'editing') await checkFragment()
+    // A refusal of this very text stays as it is: finishing counts it and asks (T35.1). A check already running is waited for.
+    if (fragmentDirty && !(fragment.kind === 'failed' && fragment.id === fragmentId)) await checkFragment()
   }
   /** „Als Textfeld darüberlegen“: one command with the cover field and the textbox. */
   function laidOver(stage: Stage) {
@@ -839,7 +842,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       {!active && selection && <div className="source-fragment-edit">
         <label htmlFor="source-replacement">{t.sourceText.replacement} <small>{run ? t.sourceText.fragmentInfo(run.fontName, run.fontSize) : ''}</small></label>
         <textarea ref={textarea} id="source-replacement" maxLength={4096} value={text} disabled={!run || fragment.kind === 'checking'}
-          onChange={event => { session.editFragment(); setText(event.target.value) }}
+          onChange={event => { if (fragmentId) session.editFragment(fragmentId); setText(event.target.value) }}
           onBlur={() => void checkFragment()}
           onKeyDown={event => {
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void checkFragment() }

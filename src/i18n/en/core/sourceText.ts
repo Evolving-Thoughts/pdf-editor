@@ -244,7 +244,7 @@ export const sourceTextCore: typeof De = {
   'sourceText.checkFailed': 'The check failed.',
   'sourceText.finish.title': open => open === 1 ? 'Discard open change?' : `Discard ${open} open changes?`,
   'sourceText.finish.message': open => open === 1
-    ? 'A changed paragraph does not fit into the PDF like this and has not been taken over yet. Finishing loses this change.'
-    : `${open} changed paragraphs do not fit into the PDF like this and have not been taken over yet. Finishing loses these changes.`,
+    ? 'A changed passage does not fit into the PDF like this and has not been taken over yet. Finishing loses this change.'
+    : `${open} changed passages do not fit into the PDF like this and have not been taken over yet. Finishing loses these changes.`,
   'sourceText.finish.confirm': 'Discard and finish',
 }

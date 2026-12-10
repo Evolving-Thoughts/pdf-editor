@@ -12,7 +12,7 @@ import { editAreas, runBox } from './paragraphLocks'
 import { selectedReplacement } from './directSelection'
 import { sourceRevisions, sourceTextBlocker } from './revision'
 import type { PageRect } from '../rects'
-import { msg, type Msg, type Text } from '../../i18n'
+import { MessageError, msg, type Msg, type Text } from '../../i18n'
 import { refusalReason } from './refusal'
 import type { SourceAnalysis, SourceEdit } from './client'
 import type { SourceRun, SourceSelection } from './sourceTypes'
@@ -56,8 +56,11 @@ export interface PageReading { pageId: string; bytes: ArrayBuffer; analysis: Sou
 export type ReadingProblem = { kind: 'noText' } | { kind: 'failed'; problem: unknown }
 export const EMPTY_ANALYSIS: SourceAnalysis = { digest: '', runs: [], blocks: [], fonts: [], rects: [] }
 
-/** The check of a changed fragment: being edited, checked (one run at a time) or refused with its problem. */
-export type FragmentCheck = { kind: 'editing' } | { kind: 'checking'; run: number } | { kind: 'failed'; problem: unknown }
+/** The check of a changed fragment (T35.1): none running, or checked (one run at a time), or refused with its problem.
+ *  A check belongs to its fragment (`id`, see `fragmentKey`): only a change of that fragment drops it. */
+export type FragmentCheck = { kind: 'editing' } | { kind: 'checking'; id: string; run: number } | { kind: 'failed'; id: string; problem: unknown }
+/** A fragment's identity: the page and the run of text it was chosen in. */
+export const fragmentKey = (pageId: string, runId: string) => keyOf(pageId, runId)
 
 /** What the panel says in its head once: drafts dropped after a page changed, a fragment taken into the PDF. */
 export interface SessionNews { dropped: { count: number; at: number } | null; fragmentPassed: number }
@@ -77,7 +80,8 @@ export interface SessionScreen {
   showPage(index: number): void
 }
 
-export type SessionPhase = { kind: 'closed' } | { kind: 'open' } | { kind: 'closing' }
+/** `finishing`: „Beenden“ (or leaving the document) runs, from its first step on: a second one does nothing (T35.1). */
+export type SessionPhase = { kind: 'closed' } | { kind: 'open' } | { kind: 'finishing' }
 
 export interface SessionState {
   phase: SessionPhase
@@ -118,7 +122,8 @@ export class SourceTextSession {
   private glyphRequests = new Set<AbortController>()
   private waiting: (() => void)[] = []
   private screen: SessionScreen | null = null
-  private fragmentOpen = false
+  /** The fragment whose field holds a change not checked yet, as the panel reports it. */
+  private fragmentOpen: string | null = null
   private listeners = new Set<() => void>()
   private version = 0
   private foil: { version: number; pages: unknown; items: FoilItem[] } | null = null
@@ -180,7 +185,7 @@ export class SourceTextSession {
     this.stopWork()
     for (const done of this.waiting.splice(0)) done()
     this.history = emptyHistory()
-    this.fragmentOpen = false
+    this.fragmentOpen = null
     this.current = closed(this.current.pageId)
     this.set({})
   }
@@ -198,7 +203,6 @@ export class SourceTextSession {
   read(pageId: string, bytes: ArrayBuffer | undefined, sourceIndex: number) {
     this.readingRequest?.abort()
     this.readingRequest = null
-    if (this.current.fragment.kind !== 'editing') this.set({ fragment: { kind: 'editing' } })
     const worker = this.screen?.worker
     if (!bytes || !worker) return
     const controller = new AbortController()
@@ -217,23 +221,25 @@ export class SourceTextSession {
     )
   }
 
-  /** The fragment's text changed: a check of the old text is dropped. */
-  editFragment() {
+  /** The text of fragment `id` changed: a check or refusal of its older text is dropped. Another fragment's stays (T35.1). */
+  editFragment(id: string) {
+    const fragment = this.current.fragment
+    if (fragment.kind === 'editing' || fragment.id !== id) return
     this.fragmentRequest?.abort()
     this.fragmentRequest = null
     this.fragmentRun += 1
-    if (this.current.fragment.kind !== 'editing') this.set({ fragment: { kind: 'editing' } })
+    this.set({ fragment: { kind: 'editing' } })
   }
 
   /** A changed fragment, checked and taken into the PDF as one command when it passes; one check at a time. */
   async checkFragment(request: FragmentRequest): Promise<void> {
     const worker = this.screen?.worker
     if (!worker || this.current.fragment.kind === 'checking') return
-    this.fragmentRequest?.abort()
-    const controller = new AbortController(), run = ++this.fragmentRun
+    const { pageId, bytes, sourceIndex, digest, run: chosen, selection, text } = request, id = fragmentKey(pageId, chosen.id)
+    const controller = new AbortController(), run = ++this.fragmentRun, signal = controller.signal
     this.fragmentRequest = controller
-    this.set({ fragment: { kind: 'checking', run } })
-    const { pageId, bytes, sourceIndex, digest, run: chosen, selection, text } = request, signal = controller.signal
+    this.set({ fragment: { kind: 'checking', id, run } })
+    const mine = () => !signal.aborted && this.fragmentRun === run
     try {
       const result = await worker.preview(bytes, { selection: { digest, runId: chosen.id, expectedText: chosen.text }, replacement: selectedReplacement(chosen, selection, text) }, signal)
       await worker.render(result, sourceIndex, signal)
@@ -244,13 +250,17 @@ export class SourceTextSession {
         const same = after.runs.find(r => Math.abs(r.x - chosen.x) < .01 && Math.abs(r.baseline - chosen.baseline) < .01)
         touched = [was, same ? runBox(same) : { ...was, right: Infinity }]
       }
-      if (signal.aborted || this.fragmentRun !== run || this.bytesOf(pageId) !== bytes) return
+      if (!mine()) return
+      // The page changed meanwhile: the fragment's run is gone with it, so it cannot be checked again; said, not dropped.
+      if (this.bytesOf(pageId) !== bytes) { this.set({ fragment: { kind: 'failed', id, problem: new MessageError(msg('sourceText.edit.stale')) } }); return }
       this.store.dispatch(sourceRevisions(this.store.state, [{ pageId, bytes: result, touched }]))
-      this.set({ news: { ...this.current.news, fragmentPassed: this.current.news.fragmentPassed + 1 } })
+      if (this.fragmentOpen === id) this.fragmentOpen = null
+      this.set({ fragment: { kind: 'editing' }, news: { ...this.current.news, fragmentPassed: this.current.news.fragmentPassed + 1 } })
     } catch (problem) {
-      if (!controller.signal.aborted && this.fragmentRun === run) this.set({ fragment: { kind: 'failed', problem } })
+      if (mine()) this.set({ fragment: { kind: 'failed', id, problem } })
     } finally {
       if (this.fragmentRequest === controller) this.fragmentRequest = null
+      this.settle()
     }
   }
 
@@ -379,12 +389,13 @@ export class SourceTextSession {
 
   clearPassed() { if (this.current.passed) this.set({ passed: null }) }
 
-  /** A changed text fragment in its own field counts as unchecked too: the document's undo waits for it. */
-  setFragmentOpen(open: boolean) { this.fragmentOpen = open }
+  /** The fragment whose field holds a change (null: none). It counts as unchecked: the document's undo waits for it, and
+   *  finishing counts it as open work (T35.1). */
+  setFragmentOpen(id: string | null) { this.fragmentOpen = id }
 
   /** Who takes „Rückgängig“ or „Wiederholen“ now: the drafts first, the document only when nothing unchecked is open. */
   historyTarget(redo: boolean): 'draft' | 'document' | null {
-    const unchecked = Object.keys(this.current.drafts.drafts).length > 0 || this.fragmentOpen
+    const unchecked = Object.keys(this.current.drafts.drafts).length > 0 || this.fragmentOpen !== null
     return redo ? historyStep(this.current.canRedo, unchecked, this.store.canRedo) : historyStep(this.current.canUndo, unchecked, this.store.canUndo)
   }
 
@@ -436,15 +447,25 @@ export class SourceTextSession {
     return true
   }
 
-  /** Checks what fits, then asks before open drafts go. 'gone': the panel went away meanwhile. */
+  /** Checks what fits (paragraphs and a changed fragment), then asks before open work goes. 'gone': the panel went away
+   *  meanwhile. `finishing` is set before the first wait, so a second finish (a double click, Esc) does nothing. */
   private async askToEnd(screen: SessionScreen): Promise<'end' | 'kept' | 'gone'> {
+    this.set({ phase: { kind: 'finishing' } })
     await screen.beforeFinish()
-    this.set({ phase: { kind: 'closing' } })
+    if (this.screen !== screen) return 'gone'
     if (this.checking()) await new Promise<void>(done => this.waiting.push(done))
     if (this.screen !== screen) return 'gone'
-    const open = Object.keys(this.current.drafts.drafts).length
+    const open = this.openWork()
     if (open && !await screen.confirm(finishQuestion(open))) { this.set({ phase: { kind: 'open' } }); return 'kept' }
     return 'end'
+  }
+
+  /** What finishing would lose: open drafts, a changed fragment not checked and a refused one (T35.1). */
+  private openWork(): number {
+    const fragments = new Set<string>()
+    if (this.fragmentOpen !== null) fragments.add(this.fragmentOpen)
+    if (this.current.fragment.kind === 'failed') fragments.add(this.current.fragment.id)
+    return Object.keys(this.current.drafts.drafts).length + fragments.size
   }
 
   /** Open drafts for the foil list, in document order. */
@@ -465,16 +486,19 @@ export class SourceTextSession {
   }
 
   private checking() {
-    return Object.values(this.current.checks.items).some(check => check.kind === 'queued' || check.kind === 'checking')
+    return this.current.fragment.kind === 'checking'
+      || Object.values(this.current.checks.items).some(check => check.kind === 'queued' || check.kind === 'checking')
+  }
+
+  /** Nothing is checked any more: whoever waits for it (finishing) goes on. */
+  private settle() {
+    if (!this.checking()) for (const done of this.waiting.splice(0)) done()
   }
 
   /** One check at a time, in the order paragraphs were left. */
   private pump() {
     const key = nextQueued(this.current.checks)
-    if (!key) {
-      if (!this.checking()) for (const done of this.waiting.splice(0)) done()
-      return
-    }
+    if (!key) { this.settle(); return }
     this.step({ type: 'start', key })
     const check = this.current.checks.items[key]
     if (check?.kind === 'checking') void this.run(key, check.run, check.text, check.way).finally(() => this.pump())

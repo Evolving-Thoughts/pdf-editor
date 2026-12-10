@@ -265,7 +265,7 @@ export const sourceTextCore = {
   'sourceText.checkFailed': 'Die Prüfung ist fehlgeschlagen.',
   'sourceText.finish.title': (open: number) => open === 1 ? 'Offene Änderung verwerfen?' : `${open} offene Änderungen verwerfen?`,
   'sourceText.finish.message': (open: number) => open === 1
-    ? 'Ein geänderter Absatz passt so nicht in die PDF und ist noch nicht übernommen. Beim Beenden geht diese Änderung verloren.'
-    : `${open} geänderte Absätze passen so nicht in die PDF und sind noch nicht übernommen. Beim Beenden gehen diese Änderungen verloren.`,
+    ? 'Eine geänderte Textstelle passt so nicht in die PDF und ist noch nicht übernommen. Beim Beenden geht diese Änderung verloren.'
+    : `${open} geänderte Textstellen passen so nicht in die PDF und sind noch nicht übernommen. Beim Beenden gehen diese Änderungen verloren.`,
   'sourceText.finish.confirm': 'Verwerfen und beenden',
 }
