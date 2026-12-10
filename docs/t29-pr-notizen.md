@@ -270,6 +270,10 @@ Fünf Stellen, an denen die UI noch selbst entschied, entscheiden jetzt Module i
   - `useDeviceSave` nimmt die Frage beim ersten Rendern: `askConfirm` ist stabil und `t` liest die aktuelle Sprache. Ein Ref im Initialisierer verbietet die Lint-Regel `react-hooks/refs`.
   - Namen mit „draft“ in `deviceSave.ts`/`useDeviceSave.ts` folgen den bestehenden Persistenz-Typen (`DraftRecord`, `DraftSaver`); eine Umbenennung des Speicherformats gehört nicht zu T34.
   - Abmelden der Kern-Objekte (`EditorMode`, `FoilLift`, `SearchSession`, `SourceTextSession`) beim Abbau: Sie leben so lange wie die App; doppelte Instanzen gibt es nur im StrictMode der Entwicklung.
-- Offen:
-  - Zwei schnelle Öffnungen hintereinander können die Frage zweimal zeigen; die spätere gewinnt.
-  - Ein Fehler eines Halters beim Fragen (außer abgelehntem Speichern) wird als Fehler beim Öffnen der neuen Datei gemeldet.
+- Nachgezogen in 5b15637 (vorher offen). Stand danach: 2256 Tests in 162 Dateien grün, Lint und Build sauber; qa:ci 72 PASS, 0 FAIL, 3 NOT_RUN (echte PDFs), 454 s auf 3 Workern.
+  - Eine Frage zur Zeit: Ist die Frage „Darf das Dokument verlassen werden?“ offen, wartet eine neue Wahl auf dieselbe Antwort, statt erneut zu fragen; die spätere Wahl ersetzt die frühere. Eine Frage aus anderem Grund (Löschen) wartet, bis die offene beantwortet ist. Tests: „two quick choices: one question only…“, angepasst „a newer opening wins over one still asking…“.
+  - Scheitert ein Halter beim Fragen (nicht „Nein“), wirft die Sitzung `LeaveFailedError`; das gezeigte Dokument bleibt, die Meldung lautet „Das offene Dokument konnte nicht sicher verlassen werden. Der bisherige Stand bleibt geöffnet.“ statt die neue Datei zu beschuldigen, auch beim Öffnen aus „Zuletzt bearbeitet“. Tests an DocumentSession und openFailure.
+- Nachgeklickt (5b15637), damit jede Breite beide Sprachen hat:
+  - 375 px DE: gedrehte Form (90°) auf der Seitenzahl → „Überdeckt vorhandene Inhalte auf Seite 1“; Strg+S beim Tippen: Fokus bleibt im Textfeld, der gespeicherte Datensatz enthält den getippten Text.
+  - 375 px EN: Tippen in der Suche lässt „Saved · 14:27“ stehen; „Whole words only“ von 3/3 (Seite 3) aus springt zum ersten Treffer 1/9; Text ändern + Datei öffnen: zweite Wahl während der Frage zeigt keine zweite Frage, Cancel behält „Neu ☺“, Discard öffnet formular.pdf mit leerer Folie; aktives PDF aus „Recent PDFs“ entfernen → Startseite mit Meldung, neues PDF ohne gewähltes Werkzeug.
+  - 1280 px DE: gedrehte Form auf der Seitenzahl, Strg+S beim Tippen, Suche („Gespeichert“ bleibt, Sprung von 3/3 zu 1/9), Text ändern + Datei öffnen (eine Frage, Abbrechen behält, Verwerfen öffnet), aktives PDF entfernen und neues öffnen (Werkzeug zurückgesetzt). Keine Konsolenfehler aus diesen Läufen.
