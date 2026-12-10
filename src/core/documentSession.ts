@@ -48,14 +48,10 @@ export interface Watch {
 }
 export interface Task extends Watch { finish(): void }
 
-interface Replacing {
-  /** Runs right before the new document takes over. */
-  beforeReplace(): void
-}
-export interface FilePorts extends Replacing {
+export interface FilePorts {
   askPassword(fileName: string, problem: string | null): Promise<string | null>
 }
-export interface DraftPorts extends Replacing { read(): Promise<DraftRecord | null> }
+export interface DraftPorts { read(): Promise<DraftRecord | null> }
 
 export interface DeletePorts {
   pauseSaving(): void
@@ -198,7 +194,6 @@ export class DocumentSession implements DocumentSwitch {
         void next.destroy()
         return false
       }
-      ports.beforeReplace()
       this.replace(next, { id: createId(), name: file.name, createdAt: Date.now(), bytes: buffer, asOpened: openedPages(pages) }, { overlays: [], pages })
       return true
     } catch (problem) {
@@ -248,7 +243,6 @@ export class DocumentSession implements DocumentSwitch {
         void next.destroy()
         return 'outdated'
       }
-      ports.beforeReplace()
       this.replace(next, { id: record.id, name: record.name, createdAt: record.createdAt, bytes, ...(asOpened ? { asOpened: openedPages(asOpened) } : {}) }, state)
       return 'opened'
     } catch (problem) {

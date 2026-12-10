@@ -20,10 +20,10 @@ test('plain automatic saving stays quiet', () => {
 })
 
 test('a save the user asked for speaks first', () => {
-  expect(saveStatus({ manual: 'error', auto: { kind: 'failed', draftId: 'a' }, time: null }).problem)
-    .toBe('Der Entwurf konnte nicht gespeichert werden. Bitte erneut versuchen.')
-  expect(saveStatus({ manual: 'saving', auto: { kind: 'failed', draftId: 'a' }, time: null }).text).toBe('Entwurf wird gespeichert …')
-  expect(saveStatus({ manual: 'saved', auto: { kind: 'idle' }, time: '10:42' }).text).toBe('Entwurf gespeichert · 10:42 · nur auf diesem Gerät')
+  expect(saveStatus({ manual: 'failed', auto: { kind: 'failed', draftId: 'a' }, time: null }).problem)
+    .toBe('Konnte nicht gespeichert werden. Bitte erneut versuchen.')
+  expect(saveStatus({ manual: 'saving', auto: { kind: 'failed', draftId: 'a' }, time: null }).text).toBe('Wird gespeichert …')
+  expect(saveStatus({ manual: 'saved', auto: { kind: 'idle' }, time: '10:42' }).text).toBe('Gespeichert · 10:42 · nur auf diesem Gerät')
 })
 
 test('without a change since opening the line does not claim a save', () => {

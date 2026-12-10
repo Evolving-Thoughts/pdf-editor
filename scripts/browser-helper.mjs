@@ -165,7 +165,7 @@ export const draftEntry = (page, name) => listItem(page, name)
 export const draftRows = page => draftLists(page).locator('.draft-open')
 /** The delete button of a draft; names of drafts sharing a file name end in „(2)“, „(3)“ … */
 export const draftDeleteButton = (page, fileName) =>
-  listItem(page, new RegExp(`^Entwurf „${fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(\\d+\\))?“ löschen$`))
+  listItem(page, new RegExp(`^„${fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(\\d+\\))?“ aus „Zuletzt bearbeitet“ entfernen$`))
 /* T21.7 Text ändern: a paragraph is checked when it is left; open changes are asked about on finishing. */
 /** T21.9: names start with their visible text. */
 export const fontSizeButton = scope => scope.getByRole('button', { name: /^Schriftgröße \d/ })
@@ -190,8 +190,8 @@ export const sourceWay = (page, name) => page.locator('.source-ways').getByRole(
 export const substituteWay = page => page.locator('.source-ways').getByRole('button', { name: /statt/ })
 export const previewBar = page => page.locator('.source-preview-bar')
 /** The question before deleting a draft. */
-export const deleteDraftDialog = page => page.getByRole('dialog', { name: 'Entwurf löschen?' })
-export const confirmDeleteDraft = page => deleteDraftDialog(page).getByRole('button', { name: 'Entwurf löschen', exact: true }).click()
+export const deleteDraftDialog = page => page.getByRole('dialog', { name: 'Aus „Zuletzt bearbeitet“ entfernen?' })
+export const confirmDeleteDraft = page => deleteDraftDialog(page).getByRole('button', { name: 'Entfernen', exact: true }).click()
 
 /** Runs an entry of the file menu (the button carrying the file name). */
 export async function fileMenu(page, name) {
@@ -222,7 +222,7 @@ export const signatureObjects = page => page.locator('.pages').getByRole('group'
 export async function openDrafts(page) {
   if (await page.locator('.start').count()) await page.locator('.start .recent[aria-busy="false"]').waitFor()
   else {
-    await fileMenu(page, 'Entwürfe …')
+    await fileMenu(page, 'Zuletzt bearbeitet …')
     await page.locator('.drafts-menu').waitFor()
   }
 }
@@ -236,8 +236,8 @@ export async function openPicker(page, kind) {
 }
 
 /** T22.6: „Speichern“ says what it saves, apart from automatic saving and the export. */
-export const SAVE_DRAFT = 'Entwurf jetzt speichern'
-export const SAVING_DRAFT = 'Entwurf wird gespeichert …'
+export const SAVE_DRAFT = 'Jetzt speichern'
+export const SAVING_DRAFT = 'Wird gespeichert …'
 export const saveDraft = page => fileMenu(page, SAVE_DRAFT)
 export const togglePages = page => fileMenu(page, 'Seiten verwalten')
 export const zoomButton = (page, direction) =>
@@ -246,10 +246,10 @@ export const zoomButton = (page, direction) =>
 /* T21.3: names that changed with the plain-language pass, kept in one place. */
 export const closePages = page => topBar(page).getByRole('button', { name: 'Seitenverwaltung schließen', exact: true }).click()
 export const closeTable = page => page.getByRole('button', { name: 'Tabellenansicht schließen', exact: true }).click()
-/** The footer after a manual save: „Entwurf gespeichert · 10:42 · nur auf diesem Gerät“. Phones show it shorter and read out
+/** The footer after a manual save: „Gespeichert · 10:42 · nur auf diesem Gerät“. Phones show it shorter and read out
  *  this full line (T27.4), so there it is the spoken part. */
 export const savedStatus = page => page.locator('.draft-save-status:not(:has(.save-spoken)), .draft-save-status .save-spoken')
-  .filter({ hasText: /^Entwurf gespeichert · [^·]+ · nur auf diesem Gerät$/ })
+  .filter({ hasText: /^Gespeichert · [^·]+ · nur auf diesem Gerät$/ })
 /** The footer while only automatic saving speaks, before or after its first write. */
 export const AUTO_SAVE_STATUS = /^(Automatisch gespeichert · [^·]+|Automatisches Speichern ist aktiv) · nur auf diesem Gerät$/
 export const confirmRedaction = page => page.getByRole('button', { name: 'Jetzt endgültig schwärzen', exact: true }).click()

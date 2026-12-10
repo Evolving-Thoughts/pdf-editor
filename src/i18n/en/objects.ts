@@ -113,7 +113,7 @@ export const objects: typeof De = {
     ink: 'Ink',
     line: 'Line',
     remember: 'Remember on this device',
-    rememberDetail: sign => `Stored unencrypted in this browser, like drafts. Anyone using this device account can place it. You can delete it at any time from “${sign}”.`,
+    rememberDetail: sign => `Stored unencrypted in this browser, like recent PDFs. Anyone using this device account can place it. You can delete it at any time from “${sign}”.`,
     drawFirst: 'Sign on the area first.',
     typeFirst: 'Type your name first.',
     preparing: 'Preparing …',

@@ -3,7 +3,7 @@ import { t } from '../i18n'
 
 export interface SaveStatusInput {
   /** A save the user asked for, while it is current. */
-  manual: 'saving' | 'saved' | 'error' | null
+  manual: 'saving' | 'saved' | 'failed' | null
   auto: AutoSave
   /** Time of the last stored state, e.g. „10:42“. */
   time: string | null
@@ -31,7 +31,7 @@ const PROBLEM = { text: null, quiet: false, icon: 'device', brief: null, at: nul
 /** The footer line about saving: what the user asked for first, then the automatic save. */
 export function saveStatus({ manual, auto, time }: SaveStatusInput): SaveStatusLine {
   const at = time ? ` · ${time}` : '', words = t.pages.save, where = onDevice()
-  if (manual === 'error') return { ...PROBLEM, problem: words.manualFailed }
+  if (manual === 'failed') return { ...PROBLEM, problem: words.manualFailed }
   if (manual === 'saving') return { text: words.saving, quiet: false, problem: null, icon: 'device', brief: words.savingBrief, at: null }
   if (manual === 'saved') return { text: `${words.saved(at)}${where}`, quiet: false, problem: null, icon: 'check', brief: words.savedBrief, at: time }
   if (auto.kind === 'failed') return { ...PROBLEM, problem: words.autoFailed }

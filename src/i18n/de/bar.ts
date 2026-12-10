@@ -76,9 +76,9 @@ export const bar = {
 
 export const fileMenu = {
   open: 'PDF öffnen …',
-  drafts: 'Entwürfe …',
-  saving: 'Entwurf wird gespeichert …',
-  save: 'Entwurf jetzt speichern',
+  drafts: 'Zuletzt bearbeitet …',
+  saving: 'Wird gespeichert …',
+  save: 'Jetzt speichern',
   saveDetail: 'Geschieht auch automatisch und bleibt auf diesem Gerät. Die PDF-Datei entsteht erst beim Exportieren.',
   saveKeys: 'Strg+S',
   pages: 'Seiten verwalten',

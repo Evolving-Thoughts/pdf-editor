@@ -169,6 +169,6 @@ export const pagesCore = {
   'pages.ocrTimeout': 'Die Erkennung hat zu lange gedauert und wurde beendet.',
 
   // Drafts (core/persistence/*)
-  'pages.draftImageMissing': 'Bilddaten im Entwurf fehlen.',
-  'pages.draftSourceMissing': 'Quelldaten einer Seite im Entwurf fehlen.',
+  'pages.draftImageMissing': 'Im gespeicherten Bearbeitungsstand fehlen Bilddaten.',
+  'pages.draftSourceMissing': 'Im gespeicherten Bearbeitungsstand fehlen die Quelldaten einer Seite.',
 }

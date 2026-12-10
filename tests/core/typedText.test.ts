@@ -15,3 +15,14 @@ test('typing is told to listeners, and ending it removes the text again', () => 
   expect(heard).toHaveBeenCalledTimes(2)
   expect(typed.current.size).toBe(0)
 })
+
+test('committing everything typed runs each view\'s commit once and empties the list (T34.2)', () => {
+  const typed = new TypedText(), commits: string[] = []
+  typed.set('t1', 'Ma', () => commits.push('t1'))
+  typed.set('t2', 'Lu', () => commits.push('t2'))
+  typed.set('t1', 'Max')
+  typed.commitAll()
+  typed.commitAll()
+  expect(commits).toEqual(['t1', 't2'])
+  expect(typed.current.size).toBe(0)
+})

@@ -1,7 +1,7 @@
 // T30.2 English: a browser that speaks English gets the English interface; the switch DE | EN changes it and is kept.
 // - Start page in English: <html lang="en">, title, heading, „Open PDF“, the switch shows EN.
 // - With a document: the bar in English (tasks, „More“, „Export“), no German left in it; the file menu's drafts and the
-//   dialog „Delete draft?“ in English.
+//   dialog „Remove from Recent PDFs?“ in English.
 // - The switch in the help changes to German at once (bar, <html lang>), and the choice outlives a reload.
 // - Phone (390, touch): English start page and tabs without horizontal overflow.
 // The other smokes run as a German browser (browser-helper launchBrowser).
@@ -33,7 +33,7 @@ try {
   assert.equal(await page.locator('html').getAttribute('lang'), 'en')
   assert.equal(await page.title(), 'PDF Editor')
   await page.getByRole('button', { name: 'Open PDF', exact: true }).waitFor()
-  await page.getByRole('heading', { name: 'Recently edited' }).waitFor()
+  await page.getByRole('heading', { name: 'Recent PDFs' }).waitFor()
   assert.equal(await page.getByRole('group', { name: 'Language' }).getByRole('button', { name: 'English' }).getAttribute('aria-pressed'), 'true')
   assert.doesNotMatch(await page.locator('.start').innerText(), /[äöüß]|Entw|PDF öffnen/)
   await page.screenshot({ path: `${artifacts}/start-desktop.png` })
@@ -51,15 +51,15 @@ try {
   await page.keyboard.press('Escape')
   await page.screenshot({ path: `${artifacts}/editor-desktop.png` })
 
-  // File menu, drafts, and the dialog „Delete draft?“
+  // File menu, recent PDFs, and the dialog „Remove from Recent PDFs?“
   await bar.getByRole('button', { name: /lease\.pdf/ }).click()
-  await page.getByRole('menuitem', { name: 'Drafts …' }).click()
-  await page.getByRole('menu', { name: 'Saved drafts' }).waitFor()
-  await page.getByRole('menuitem', { name: /^Delete draft “lease\.pdf( \(\d+\))?”$/ }).first().click()
-  const dialog = page.getByRole('dialog', { name: 'Delete draft?' })
+  await page.getByRole('menuitem', { name: 'Recent PDFs …' }).click()
+  await page.getByRole('menu', { name: 'Recent PDFs' }).waitFor()
+  await page.getByRole('menuitem', { name: /^Remove “lease\.pdf( \(\d+\))?” from Recent PDFs$/ }).first().click()
+  const dialog = page.getByRole('dialog', { name: 'Remove from Recent PDFs?' })
   await dialog.waitFor()
   assert.match(await dialog.innerText(), /This cannot be undone\./)
-  await dialog.getByRole('button', { name: 'Delete draft', exact: true }).waitFor()
+  await dialog.getByRole('button', { name: 'Remove', exact: true }).waitFor()
   await page.screenshot({ path: `${artifacts}/dialog-desktop.png` })
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })

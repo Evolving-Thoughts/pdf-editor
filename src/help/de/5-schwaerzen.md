@@ -8,4 +8,4 @@ Ziehe mit „{tool:redact}“ aus „Mehr“ Bereiche über das, was niemand seh
 - Versteht die App eine Seite nicht ganz sicher, wird nur diese Seite zum Bild. Der Dialog sagt das vorher; ihr Text ist danach nicht mehr markier- oder durchsuchbar.
 - Eine Gegenprüfung liest das Ergebnis noch einmal. Findet sie Reste, wird die Seite zum Bild; hilft auch das nicht, wird nichts angewendet.
 - Lage und Größe der Balken bleiben sichtbar. Entfernt wird nur, was unter einem Bereich liegt: Dieselbe Angabe an anderer Stelle bleibt stehen.
-- Originaldatei, Entwürfe und Verlauf auf diesem Gerät enthalten weiter alles. Gib nur die exportierte PDF weiter.
+- Originaldatei, zuletzt bearbeitete PDFs und Verlauf auf diesem Gerät enthalten weiter alles. Gib nur die exportierte PDF weiter.

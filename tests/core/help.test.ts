@@ -117,7 +117,7 @@ describe('the help files in the repository', () => {
   test('the redaction guide names what is removed, when a page becomes an image and what stays on the device', () => {
     const redaction = helpSections(files).find(item => item.id === 'schwaerzen')!
     const text = `${redaction.body} ${redaction.points.join(' ')}`
-    for (const word of ['Text', 'Bilder', 'unsichtbar', 'Gegenprüfung', 'zum Bild', 'nichts angewendet', 'Entwürfe', 'Originaldatei', 'Lage und Größe'])
+    for (const word of ['Text', 'Bilder', 'unsichtbar', 'Gegenprüfung', 'zum Bild', 'nichts angewendet', 'zuletzt bearbeitete PDFs', 'Originaldatei', 'Lage und Größe'])
       expect(text, word).toContain(word)
   })
 })

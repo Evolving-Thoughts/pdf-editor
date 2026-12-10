@@ -269,7 +269,6 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
   const placement: Placement = { x: box.x, y: box.y, rotation: box.rotation ?? 0 }
   const objects = usePageObjects(), settle = useSettle()
   const typing = focused && box.font !== 'zapfdingbats' && draft !== box.text
-  useTypedPreview(store, box.id, typing, draft)
   const drag = useObjectDrag<Gesture, Placement>({
     id: box.id,
     // Moving works with every tool, also while typing: the box stays editable while it is chosen.
@@ -429,6 +428,11 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
     if (draft === beforeEdit.current) return
     store.dispatch(updateOverlay(box.id, { text: beforeEdit.current }, { text: draft }, msg('objects.undo.text')))
   }
+  // Saving takes the typed text in like leaving the field, and typing goes on from there (T34.2).
+  useTypedPreview(store, box.id, typing, draft, () => {
+    commitText(false)
+    beforeEdit.current = draft
+  })
 
   const rotation = position.rotation
   const glyphs = useMemo(() => text?.map(g => textRectToScreen(g, zoom)) ?? null, [text, zoom])

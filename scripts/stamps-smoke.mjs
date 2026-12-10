@@ -89,7 +89,7 @@ await page.getByRole('button', { name: 'Stempel Bezahlt', exact: true }).waitFor
 await page.keyboard.press('Escape')
 
 await saveDraft(page)
-await page.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
+await page.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Gespeichert ·'))
 await page.reload()
 await openDrafts(page)
 await draftEntry(page, /stempel\.pdf/).first().click()

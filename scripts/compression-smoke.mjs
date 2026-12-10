@@ -55,7 +55,7 @@ async function draft() {
   await p.waitForFunction(() =>
     document
       .querySelector('.draft-save-status')
-      ?.textContent.includes('Entwurf gespeichert'),
+      ?.textContent.includes('Gespeichert ·'),
   )
   return p.evaluate(async () => {
     const request = indexedDB.open('pdf-editor-drafts'),

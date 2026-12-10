@@ -158,7 +158,7 @@ export const pages = {
     modified: 'Geändert am',
     notGiven: 'Nicht angegeben',
     removedOnExport: 'Technische Angaben werden beim Export entfernt.',
-    removalNote: 'Das Entfernen gilt für die exportierte Kopie und ist keine vollständige Anonymisierung. Sichtbare Inhalte, Anhänge, versteckte Texte und lokale Entwürfe bleiben bestehen.',
+    removalNote: 'Das Entfernen gilt für die exportierte Kopie und ist keine vollständige Anonymisierung. Sichtbare Inhalte, Anhänge, versteckte Texte und zuletzt bearbeitete PDFs in diesem Browser bleiben bestehen.',
     confirmRemoval: 'Entfernen bestätigen',
     removeQuestion: 'Titel, Autor, Betreff, Schlagwörter und alle technischen Angaben entfernen?',
     removeNow: 'Jetzt alle entfernen',
@@ -171,7 +171,7 @@ export const pages = {
     needs: (name: string) => `„${name}“ benötigt ein Passwort.`,
     needsKept: (name: string) => `„${name}“ benötigt ein Passwort. Der bisherige Stand bleibt bei Abbruch oder falschem Passwort geöffnet.`,
     /** The warning around its one strong word. */
-    warningBefore: 'Nur die lokale Arbeitskopie wird entschlüsselt. Automatische Entwürfe bleiben ',
+    warningBefore: 'Nur die lokale Arbeitskopie wird entschlüsselt. Zuletzt bearbeitete PDFs bleiben ',
     warningStrong: 'unverschlüsselt',
     warningAfter: '. Der normale Export ist ebenfalls unverschlüsselt; „Mit Passwort schützen“ im Exportdialog schützt die Ausgabe. Die Originaldatei bleibt unverändert. Das Passwort wird nicht gespeichert.',
     label: 'PDF-Passwort',
@@ -302,21 +302,21 @@ export const pages = {
     failed: 'Das Formularfeld konnte nicht geändert werden.',
     title: (label: string, readOnly: boolean) => `${label} · PDF-Formularfeld${readOnly ? ' · schreibgeschützt' : ''}`,
   },
-  /** Storing drafts. */
+  /** Storing „Zuletzt bearbeitet“ in this browser. */
   drafts: {
-    saveFailedRetry: 'Der Entwurf konnte nicht gespeichert werden. Bitte erneut versuchen.',
-    saveFailed: 'Der Entwurf konnte nicht gespeichert werden.',
-    unavailable: 'Gespeicherte Entwürfe sind auf diesem Gerät nicht verfügbar.',
-    listFailed: 'Die Entwurfsliste konnte nicht aktualisiert werden.',
+    saveFailedRetry: 'Konnte nicht in diesem Browser gespeichert werden. Bitte erneut versuchen.',
+    saveFailed: 'Konnte nicht in diesem Browser gespeichert werden.',
+    unavailable: 'Zuletzt bearbeitete PDFs sind in diesem Browser nicht verfügbar.',
+    listFailed: 'Die Liste „Zuletzt bearbeitet“ konnte nicht aktualisiert werden.',
   },
   /** The save line in the footer. `at` is „ · 10:42“ or empty. */
   save: {
     onDevice: 'nur auf diesem Gerät',
-    autoFailed: 'Nicht gespeichert – dieser Browser nimmt den Entwurf gerade nicht an. Neuer Versuch bei der nächsten Änderung.',
-    manualFailed: 'Der Entwurf konnte nicht gespeichert werden. Bitte erneut versuchen.',
-    saving: 'Entwurf wird gespeichert …',
+    autoFailed: 'Nicht gespeichert – dieser Browser nimmt die Änderungen gerade nicht an. Neuer Versuch bei der nächsten Änderung.',
+    manualFailed: 'Konnte nicht gespeichert werden. Bitte erneut versuchen.',
+    saving: 'Wird gespeichert …',
     savingBrief: 'Speichert …',
-    saved: (at: string) => `Entwurf gespeichert${at}`,
+    saved: (at: string) => `Gespeichert${at}`,
     savedBrief: 'Gespeichert',
     recovered: (at: string) => `Wieder gespeichert${at}`,
     auto: (at: string) => `Automatisch gespeichert${at}`,

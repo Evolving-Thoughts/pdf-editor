@@ -63,7 +63,7 @@ try {
   await p.waitForFunction(() => { const canvas = document.querySelector('.page-manager-row:last-child .page-miniature canvas'); if (!(canvas?.width > 5)) return false; const [red, green, blue] = canvas.getContext('2d').getImageData(5, 5, 1, 1).data; return red === 0 && green === 0 && blue === 255 })
   const bounds = await rows().last().locator('.page-miniature canvas').boundingBox(); assert.ok(bounds.width > bounds.height, 'Landscape thumbnail must keep its aspect ratio')
   await rows().last().locator('.page-manager-select').click(); await ready()
-  await saveDraft(p); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
+  await saveDraft(p); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Gespeichert ·'))
   await p.reload(); await openDrafts(p); await p.locator('.draft-open').first().click(); await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
   await togglePages(p); await ready(); text = await exportOrder('reopened.pdf'); assert.deepEqual(text.slice(0, 3).map(s => /Fixture \d+/.exec(s)[0]), ['Fixture 2', 'Fixture 3', 'Fixture 1']); assert.match(text[2], /Overlay on original page one/); assert.match(text[79], /Fixture 80\b/)
   await p.screenshot({ path: join(out, 'desktop.png') })

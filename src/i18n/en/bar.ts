@@ -76,9 +76,9 @@ export const bar: typeof De.bar = {
 
 export const fileMenu: typeof De.fileMenu = {
   open: 'Open PDF …',
-  drafts: 'Drafts …',
-  saving: 'Saving draft …',
-  save: 'Save draft now',
+  drafts: 'Recent PDFs …',
+  saving: 'Saving …',
+  save: 'Save now',
   saveDetail: 'Also happens automatically and stays on this device. The PDF file is only made when you export.',
   saveKeys: 'Ctrl+S',
   pages: 'Manage pages',

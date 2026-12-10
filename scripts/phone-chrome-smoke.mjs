@@ -213,7 +213,7 @@ async function phone(width, height) {
     }
     await details.tap()
     await note.waitFor()
-    assert.match(await note.textContent(), /^Zuletzt gespeichert: \d{1,2}:\d{2}\. Entwürfe liegen/, 'the time stands behind ⓘ')
+    assert.match(await note.textContent(), /^Zuletzt gespeichert: \d{1,2}:\d{2}\. Zuletzt bearbeitete PDFs liegen/, 'the time stands behind ⓘ')
     await page.screenshot({ path: `${artifacts}/saved-details-${width}.png` })
     await details.tap()
     await note.waitFor({ state: 'hidden' })

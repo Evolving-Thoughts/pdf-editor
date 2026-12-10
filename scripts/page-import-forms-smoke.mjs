@@ -64,7 +64,7 @@ try {
   assert.match(drawing, /144 0 0 72 0 0 cm/)
   assert.match(drawing, /0\.866025/)
   await saveDraft(p)
-  await p.waitForFunction(() => document.querySelector('.draft-save-status').textContent.includes('Entwurf gespeichert'))
+  await p.waitForFunction(() => document.querySelector('.draft-save-status').textContent.includes('Gespeichert ·'))
   await p.reload(); await openDrafts(p); await p.locator('.draft-open').first().click()
   // The image sits on page 4, which only mounts near the view (T20).
   await p.locator('.page[data-page-index="3"]').scrollIntoViewIfNeeded()

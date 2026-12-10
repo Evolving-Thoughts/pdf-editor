@@ -49,7 +49,7 @@ export const exportingCore: typeof De = {
   'export.changedSinceCheck': 'The document has changed since the check. Please open the export again.',
   'export.changedDuring': 'The document changed during the export. Please export again.',
   'export.fieldUnsupported': name => `The form field “${name}” is not supported yet.`,
-  'export.fieldFont': 'A form value cannot be shown in the supported standard PDF font. Please check for special characters; the draft is kept.',
+  'export.fieldFont': 'A form value cannot be shown in the supported standard PDF font. Please check for special characters; your changes are kept.',
   'export.formSource': 'The form’s source data is missing.',
   'export.xfaForm': 'XFA form',
   'export.clipInvalid': 'A cropped annotation has no valid appearance.',

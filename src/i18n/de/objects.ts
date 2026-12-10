@@ -115,7 +115,7 @@ export const objects = {
     ink: 'Tinte',
     line: 'Strich',
     remember: 'Auf diesem Gerät merken',
-    rememberDetail: (sign: string) => `Unverschlüsselt in diesem Browser gespeichert, wie Entwürfe. Wer dieses Gerätekonto nutzt, kann sie setzen. Löschen geht jederzeit über „${sign}“.`,
+    rememberDetail: (sign: string) => `Unverschlüsselt in diesem Browser gespeichert, wie zuletzt bearbeitete PDFs. Wer dieses Gerätekonto nutzt, kann sie setzen. Löschen geht jederzeit über „${sign}“.`,
     drawFirst: 'Erst auf der Fläche unterschreiben.',
     typeFirst: 'Erst deinen Namen tippen.',
     preparing: 'Wird vorbereitet …',

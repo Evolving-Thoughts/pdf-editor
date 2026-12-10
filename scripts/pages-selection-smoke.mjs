@@ -140,7 +140,7 @@ try {
   assert.equal(await btn('Exportieren').isDisabled(), true); assert.equal(await btn('Alle auswählen').isDisabled(), true)
   await btn('Rückgängig').click(); await ready(); assert.equal((await checked()).length, 32)
   output = await download('Exportieren', 'before-save.pdf'); const rotations = output.getPages().map(page => page.getRotation().angle)
-  await saveDraft(p); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
+  await saveDraft(p); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Gespeichert ·'))
   await p.reload(); await openDrafts(p); await p.locator('.draft-open').first().click(); await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
   await togglePages(p); await ready(); output = await download('Exportieren', 'restored.pdf')
   assert.deepEqual(output.getPages().map(page => page.getRotation().angle), rotations); assert.equal(output.getForm().getTextField('shared').getText(), 'Ada')

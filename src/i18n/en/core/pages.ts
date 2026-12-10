@@ -155,6 +155,6 @@ export const pagesCore: typeof De = {
   'pages.ocrModelDamaged': 'The language model is damaged and was not used.',
   'pages.ocrTimeout': 'Recognition took too long and was stopped.',
 
-  'pages.draftImageMissing': 'Image data is missing from the draft.',
-  'pages.draftSourceMissing': 'The source data of a page is missing from the draft.',
+  'pages.draftImageMissing': 'Image data is missing from the saved state.',
+  'pages.draftSourceMissing': 'The source data of a page is missing from the saved state.',
 }

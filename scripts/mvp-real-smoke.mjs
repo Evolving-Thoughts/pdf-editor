@@ -146,7 +146,7 @@ try {
     await p.waitForFunction(() =>
       document
         .querySelector('.draft-save-status')
-        ?.textContent.includes('Entwurf gespeichert'),
+        ?.textContent.includes('Gespeichert ·'),
     )
     // Close the actual tab, retaining only browser storage. No React/store memory survives.
     await p.close()

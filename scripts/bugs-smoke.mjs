@@ -104,7 +104,7 @@ try {
   assert.ok(Math.abs((await p.locator('.page-preview-paper').boundingBox()).height - before.height) < 1)
   await button('Wiederholen').click(); await ready()
   await saveDraft(p)
-  await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
+  await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Gespeichert ·'))
   await p.reload(); await openDrafts(p)
   await p.locator('.draft-open').first().click()
   await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)

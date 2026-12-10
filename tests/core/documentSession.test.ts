@@ -26,7 +26,7 @@ const file = async (name: string) => new File([(await pdfBytes()).slice()], name
 const box = (pageId: string): Textbox => ({ id: 't', pageId, x: 1, y: 1, text: 'x', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false })
 
 let store: EditorStore, handles: ReturnType<typeof handle>[], session: DocumentSession
-const ports = (extra: Partial<FilePorts> = {}): FilePorts => ({ beforeReplace: () => undefined, askPassword: async () => null, ...extra })
+const ports = (extra: Partial<FilePorts> = {}): FilePorts => ({ askPassword: async () => null, ...extra })
 /** While set, each load waits until the test lets it through (or fails it). */
 let gated = false
 const gates: { pass(): void; fail(problem: Error): void }[] = []
@@ -120,10 +120,11 @@ test('a failure of an outdated opening is not reported', async () => {
   expect(await old).toBe(false)
 })
 
-test('saving is paused before the new document enters the store', async () => {
+test('the signal comes once the new document is in the store, so its holders see it', async () => {
   const seen: unknown[] = []
-  await session.openFile(await file('a.pdf'), ports({ beforeReplace: () => seen.push(store.state.pages) }))
-  expect(seen).toEqual([undefined])
+  session.onDocument(() => seen.push([session.draft?.name, store.state.pages?.length]))
+  await session.openFile(await file('a.pdf'), ports())
+  expect(seen).toEqual([['a.pdf', 2]])
 })
 
 test('an activity notices when the document or its state moved on', async () => {
@@ -228,7 +229,7 @@ test('a snapshot copies the state and needs an open document', async () => {
 })
 
 test('opening a draft reports a missing one and an outdated one', async () => {
-  const draftPorts = (read: DraftPorts['read']): DraftPorts => ({ beforeReplace: () => undefined, read })
+  const draftPorts = (read: DraftPorts['read']): DraftPorts => ({ read })
   expect(await session.openDraft('weg', draftPorts(async () => null))).toBe('missing')
   expect(session.loadingDraftId).toBeNull()
   const bytes = await pdfBytes()
@@ -248,7 +249,7 @@ test('opening a draft reports a missing one and an outdated one', async () => {
 test('a restored draft knows the pages as the file had them, so turning or removing one counts as a change (T26.14)', async () => {
   const bytes = await pdfBytes(3), pages = await inspectPages(bytes, 'd.pdf')
   const record: DraftRecord = { id: 'd', name: 'd.pdf', createdAt: 1, updatedAt: 2, overlays: [], pages: [{ ...pages[0], rotation: 90 }, pages[1]], pageSources: [], pdfBytes: bytes.slice().buffer as ArrayBuffer }
-  expect(await session.openDraft('d', { beforeReplace: () => undefined, read: async () => record })).toBe('opened')
+  expect(await session.openDraft('d', { read: async () => record })).toBe('opened')
   expect(session.draft?.asOpened?.map(page => page.rotation)).toEqual([0, 0, 0])
   expect(exportChange(store.state, store.canUndo)).toBe('unchanged')
   expect(exportChange(store.state, store.canUndo, session.draft?.asOpened)).toBe('edited')
@@ -261,7 +262,7 @@ test('a draft stays closed when the current document may not be left (its save f
   const before = session.draft
   const read = vi.fn(async () => null)
   session.guard({ mayLeave: async () => false })
-  expect(await session.openDraft('d', { beforeReplace: () => undefined, read })).toBe('kept')
+  expect(await session.openDraft('d', { read })).toBe('kept')
   expect(read).not.toHaveBeenCalled()
   expect(session.draft).toBe(before)
   expect(session.loadingDraftId).toBeNull()
@@ -333,7 +334,7 @@ describe('Dokument wechseln (T34.1)', () => {
   test('a draft from „Zuletzt bearbeitet“ asks the same, and cancel keeps the shown one', async () => {
     await session.openFile(await file('a.pdf'), ports())
     const sourceText = fakeSourceText(false), read = vi.fn(async () => null)
-    expect(await session.openDraft('d', { beforeReplace: () => undefined, read })).toBe('kept')
+    expect(await session.openDraft('d', { read })).toBe('kept')
     expect(sourceText.asked).toEqual(['switch'])
     expect(read).not.toHaveBeenCalled()
     expect(session.draft?.name).toBe('a.pdf')

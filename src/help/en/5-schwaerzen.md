@@ -8,4 +8,4 @@ With “{tool:redact}” from “More”, drag areas over whatever no one should
 - If the app does not understand a page with full certainty, only that page becomes an image. The dialog says so beforehand; afterwards its text can no longer be selected or searched.
 - A cross-check reads the result once more. If it finds leftovers, the page becomes an image; if that does not help either, nothing is applied.
 - The position and size of the bars stay visible. Only what lies under an area is removed: the same detail elsewhere stays.
-- The original file, drafts and history on this device still contain everything. Only pass on the exported PDF.
+- The original file, recent PDFs and history on this device still contain everything. Only pass on the exported PDF.

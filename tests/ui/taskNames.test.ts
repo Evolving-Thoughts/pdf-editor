@@ -58,7 +58,7 @@ describe('the help files, worded for each device', () => {
 
   test('wide screens keep the full names, the clicks and the keys', () => {
     const sections = wordedSections(raw, desktop)
-    expect(sections.map(item => item.title)).toEqual(['Ausfüllen', 'Unterschreiben', 'Kommentieren', 'Text ändern', 'Sicher schwärzen', 'Exportieren', 'Entwürfe & Datenschutz', 'Tastenkürzel'])
+    expect(sections.map(item => item.title)).toEqual(['Ausfüllen', 'Unterschreiben', 'Kommentieren', 'Text ändern', 'Sicher schwärzen', 'Exportieren', 'Zuletzt bearbeitet & Datenschutz', 'Tastenkürzel'])
     const words = text(desktop)
     expect(words).toContain('Wähle „Unterschreiben“')
     expect(words).toContain('Wähle „Kommentieren“ und klicke')

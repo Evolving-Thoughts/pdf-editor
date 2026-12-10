@@ -1,0 +1,138 @@
+import 'fake-indexeddb/auto'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { addOverlay, updateOverlay } from '../../../src/core/commands'
+import type { DocumentSwitch, LeaveGuard } from '../../../src/core/documentSwitch'
+import { EditorStore } from '../../../src/core/editorStore'
+import type { Textbox } from '../../../src/core/model'
+import { DeviceSave, manualFor, type RecentProblem } from '../../../src/core/persistence/deviceSave'
+import { deleteDraft, listDrafts, loadDraft, openDraftDb } from '../../../src/core/persistence/drafts'
+import { msg } from '../../../src/i18n'
+
+type Draft = { id: string; name: string; createdAt: number; bytes: ArrayBuffer }
+const draftOf = (id: string): Draft => ({ id, name: `${id}.pdf`, createdAt: 1, bytes: new Uint8Array([1, 2, 3]).buffer })
+const box: Textbox = { id: 't', pageId: 'p', x: 1, y: 1, text: 'alt', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false }
+
+let store: EditorStore, draft: Draft | null, db: IDBDatabase | undefined, device: DeviceSave
+let answerUnsaved = false, warned: RecentProblem[], disconnect: () => void
+/** The document session as the holder sees it: a guard list and the signal. */
+const documents = { guards: [] as LeaveGuard[], listeners: new Set<() => void>(), takeOver(next: Draft | null) {
+  draft = next
+  documents.listeners.forEach(listener => listener())
+} }
+const documentSwitch: DocumentSwitch = {
+  guard: guard => { documents.guards.push(guard); return () => { documents.guards = documents.guards.filter(other => other !== guard) } },
+  onDocument: listener => { documents.listeners.add(listener); return () => { documents.listeners.delete(listener) } },
+}
+/** A textbox being typed into, as TextboxView reports it: its commit writes the text as one command. */
+function typeInto(text: string) {
+  store.typed.set(box.id, text, () => store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text }, msg('objects.undo.text'))))
+}
+
+/** Holds the save queue until the returned release is called. */
+async function holdQueue() {
+  let release: (() => void) | null = null
+  void device.saver.queue(() => new Promise<void>(resolve => { release = resolve }))
+  await vi.waitFor(() => expect(release).not.toBeNull())
+  return release!
+}
+
+beforeEach(async () => {
+  store = new EditorStore()
+  store.dispatch(addOverlay(box))
+  draft = draftOf('a')
+  warned = []
+  answerUnsaved = false
+  documents.guards = []
+  documents.listeners.clear()
+  device = new DeviceSave({
+    open: async () => (db = await openDraftDb()), store, draft: () => draft,
+    confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) },
+  })
+  await device.saver.queue(async open => { for (const { id } of await listDrafts(open)) await deleteDraft(open, id) })
+  disconnect = device.connect(documentSwitch)
+  await vi.waitFor(() => expect(device.state.loaded).toBe(true))
+})
+afterEach(() => { disconnect(); db?.close() })
+
+describe('Speichern auf dem Gerät (T34.2)', () => {
+  test('Strg+S while typing saves the typed text, without leaving the field', async () => {
+    typeInto('neu getippt')
+    await device.saveNow()
+    expect((await device.saver.queue(open => loadDraft(open, 'a')))!.overlays).toMatchObject([{ id: 't', text: 'neu getippt' }])
+    expect(store.typed.current.size).toBe(0)
+    expect(manualFor(device.state.manual, 'a')).toMatchObject({ kind: 'saved' })
+    expect(device.state.recent.map(item => item.id)).toEqual(['a'])
+  })
+
+  test('a save that finishes after Dokument wechseln is ignored', async () => {
+    const release = await holdQueue()
+    const saving = device.saveNow()
+    expect(device.state.manual).toMatchObject({ kind: 'saving', draftId: 'a' })
+    documents.takeOver(draftOf('b'))
+    release()
+    await saving
+    expect(device.state.manual).toEqual({ kind: 'none' })
+    expect(manualFor(device.state.manual, 'b').kind).toBe('none')
+    expect(await device.saver.queue(open => loadDraft(open, 'a'))).toBeNull()
+  })
+
+  test('typing in the search leaves „Gespeichert“; typed text in the document or an edit ends it', async () => {
+    await device.saveNow()
+    expect(device.state.manual.kind).toBe('saved')
+    // The search (or a checkbox in the footer) neither changes the document nor types into it: nothing reaches the holder.
+    expect(device.state.manual.kind).toBe('saved')
+    typeInto('x')
+    expect(device.state.manual.kind).toBe('none')
+    store.typed.clear(box.id)
+    await device.saveNow()
+    store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'neu' }, msg('objects.undo.text')))
+    expect(device.state.manual.kind).toBe('none')
+  })
+
+  test('typing during the save: the result is not called saved', async () => {
+    const release = await holdQueue()
+    const saving = device.saveNow()
+    typeInto('später')
+    release()
+    await saving
+    expect(device.state.manual.kind).toBe('none')
+  })
+
+  test('a failed manual save says so and names the draft', async () => {
+    vi.spyOn(device.saver, 'save').mockRejectedValueOnce(new Error('voll'))
+    await device.saveNow()
+    expect(device.state.manual).toEqual({ kind: 'failed', draftId: 'a' })
+    expect(device.state.auto).toEqual({ kind: 'failed', draftId: 'a' })
+    expect(warned).toEqual(['saveFailedRetry'])
+  })
+
+  test('leaving saves first, with what is being typed', async () => {
+    typeInto('vor dem Wechsel')
+    expect(await documents.guards[0].mayLeave('switch')).toBe(true)
+    expect((await device.saver.queue(open => loadDraft(open, 'a')))!.overlays).toMatchObject([{ text: 'vor dem Wechsel' }])
+  })
+
+  test('leaving after a failed save asks; kept, the document stays', async () => {
+    vi.spyOn(device.saver, 'save').mockRejectedValue(new Error('voll'))
+    expect(await documents.guards[0].mayLeave('switch')).toBe(false)
+    expect(warned).toEqual(['previousNotSaved'])
+    answerUnsaved = true
+    expect(await documents.guards[0].mayLeave('switch')).toBe(true)
+  })
+
+  test('deleting the shown draft needs no save', async () => {
+    const save = vi.spyOn(device.saver, 'save')
+    expect(await documents.guards[0].mayLeave('delete')).toBe(true)
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  test('every change saves soon; Dokument wechseln drops what waits for the old one and saves the new one', async () => {
+    vi.useFakeTimers()
+    try {
+      store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'bald' }, msg('objects.undo.text')))
+      documents.takeOver(draftOf('b'))
+      await vi.advanceTimersByTimeAsync(1000)
+    } finally { vi.useRealTimers() }
+    expect((await device.saver.queue(listDrafts)).map(({ id }) => id)).toEqual(['b'])
+  })
+})

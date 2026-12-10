@@ -1,7 +1,7 @@
 import { SourceTextPanel } from './SourceTextPanel'
 import { SourceTextSession } from '../core/sourceText/session'
 import { ExportDialog } from './ExportDialog'
-import { useDraftPersistence } from './useDraftPersistence'
+import { useDeviceSave } from './useDeviceSave'
 import { useExportFlow } from './useExportFlow'
 import { ExportButton, ToolTabs, TopBar, ViewControls, type BarDocument } from './TopBar'
 import type { FileMenuItem } from './FileMenu'
@@ -102,6 +102,7 @@ import { ConfirmDialog, type ConfirmQuestion, type ConfirmRequest } from './Conf
 import { draftDetails, draftNames } from './draftLabels'
 import { onDevice, onDeviceWords, saveStatus, type SaveStatusLine } from './saveStatus'
 import { autoSaveFor } from '../core/persistence/autoSave'
+import { manualFor } from '../core/persistence/deviceSave'
 import { SignatureMemory } from '../core/signatureMemory'
 import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/persistence/signatureStore'
 import type { Signature } from '../core/signature'
@@ -356,9 +357,9 @@ export default function App() {
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const sizeWarning = (originalBytes?.byteLength ?? 0) > DRAFT_SIZE_WARN_BYTES
   const {
-    drafts, draftsError, draftsLoaded, manualSave, autoSave, saver, forgetDraft, noteInput,
+    drafts, draftsError, draftsLoaded, manual, autoSave, saver, forgetDraft,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave, onDraftsMenuOpen,
-  } = useDraftPersistence(store, session, () => askConfirm({
+  } = useDeviceSave(store, session, () => askConfirm({
     title: t.app.main.unsavedTitle,
     message: t.app.main.unsavedMessage,
     confirmLabel: t.app.main.unsavedConfirm,
@@ -525,18 +526,13 @@ export default function App() {
       setError(null)
       setNotice(null)
       try {
-        if (!await session.openFile(file, { beforeReplace: pauseSaving, askPassword })) return
-        void persistActiveDraft().catch((problem) =>
-          reportDraftProblem(
-            problem,
-            t.app.main.newDraftNotSaved,
-          ),
-        )
+        if (!await session.openFile(file, { askPassword })) return
+        void persistActiveDraft().catch((problem) => reportDraftProblem(problem, 'newNotSaved'))
       } catch (problem) {
         setError(openFailure(file.name, problem, session.draft !== null))
       }
     },
-    [askPassword, pauseSaving, persistActiveDraft, reportDraftProblem, session],
+    [askPassword, persistActiveDraft, reportDraftProblem, session],
   )
 
   const onOpenDraft = useCallback(
@@ -547,7 +543,6 @@ export default function App() {
       try {
         const outcome = await session.openDraft(id, {
           read: () => saver.queue(db => loadDraft(db, id)),
-          beforeReplace: pauseSaving,
         })
         if (outcome === 'missing') {
           forgetDraft(id)
@@ -557,7 +552,7 @@ export default function App() {
         setError(t.app.main.draftNotOpened)
       }
     },
-    [forgetDraft, pauseSaving, saver, session],
+    [forgetDraft, saver, session],
   )
 
   const onDeleteDraft = useCallback(
@@ -581,7 +576,7 @@ export default function App() {
             remove,
             // Keeps edits made during the confirmation/DB round trip.
             save: () => void persistActiveDraft().catch((saveProblem) =>
-              reportDraftProblem(saveProblem, t.app.main.draftNotSaved),
+              reportDraftProblem(saveProblem, 'notSaved'),
             ),
           })
           if (!closed) return false
@@ -592,7 +587,7 @@ export default function App() {
         if (isActive) setFocusRecent(count => count + 1)
         return true
       } catch (problem) {
-        reportDraftProblem(problem, t.app.main.draftNotDeleted)
+        reportDraftProblem(problem, 'notDeleted')
         return false
       }
     },
@@ -875,11 +870,8 @@ export default function App() {
       event.preventDefault()
       if (event.repeat) return
       if (action.type === 'save') {
-        // Like clicking „Speichern“: leaving the field commits the text being typed, then editing continues.
-        const editing = target?.closest('textarea, input')
-        if (editing instanceof HTMLElement) editing.blur()
+        // The text being typed is saved with the rest (TypedText, T34.2); the field keeps the focus.
         void onManualSave()
-        if (editing instanceof HTMLElement) requestAnimationFrame(() => { if (editing.isConnected) editing.focus() })
       } else if (action.type === 'help') openHelp(action.topic)
       else if (action.type === 'place') void placeByKey(target)
       else {
@@ -1171,11 +1163,10 @@ export default function App() {
     else if (outcome.kind === 'failed' && session.draft === draft) setError(outcome.message ? plainProblem(outcome.message, t.app.main.nothingRedacted).text : t.app.main.redactionFailed)
   }
 
-  const visibleSave = manualSave?.draftId === activeDraftId &&
-    (manualSave.status !== 'saved' || manualSave.version === store.getVersion()) ? manualSave : null
+  const visibleSave = manualFor(manual, activeDraftId)
   const lastSavedAt = drafts.find(draft => draft.id === activeDraftId)?.updatedAt
   const savedTime = lastSavedAt === undefined ? null : saveTime(lastSavedAt)
-  const saveLine = saveStatus({ manual: visibleSave?.status ?? null, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime })
+  const saveLine = saveStatus({ manual: visibleSave.kind === 'none' ? null : visibleSave.kind, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime })
 
   const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
   const widestPage = documentPages?.length ? Math.max(...documentPages.map(page => pageSize(page).width)) * zoom : 0
@@ -1194,7 +1185,7 @@ export default function App() {
   const fileItems: FileMenuItem[] = [
     { label: t.fileMenu.open, onSelect: () => fileInputRef.current?.click() },
     { label: t.fileMenu.drafts, onSelect: () => {}, drafts: true },
-    { label: visibleSave?.status === 'saving' ? t.fileMenu.saving : t.fileMenu.save, onSelect: () => void onManualSave(), disabled: visibleSave?.status === 'saving',
+    { label: visibleSave.kind === 'saving' ? t.fileMenu.saving : t.fileMenu.save, onSelect: () => void onManualSave(), disabled: visibleSave.kind === 'saving',
       detail: t.fileMenu.saveDetail, ...(showsKeys ? { keys: { shown: t.fileMenu.saveKeys, aria: 'Control+S' } } : {}) },
     { label: t.fileMenu.pages, checked: pageManagerOpen, lock: lock('managePages'),
       onSelect: () => mode.togglePages() },
@@ -1313,10 +1304,7 @@ export default function App() {
         if(busy||pageBusy||cropActive)return
         if(files.length!==1||pdfFiles.length!==1){setError(t.app.main.dropOnePdf);return}
         void onOpenFile(pdfFiles[0])
-      }} onChange={event => {
-      if ((event.target as HTMLElement).closest('.export-dialog')) return
-      noteInput()
-    }}>
+      }}>
       {pdf && <div className="skip-links" inert={exportDialogOpen || busy}>
         {/* On phones the panel is a sheet: the link goes to its counter. */}
         {foilShown && <a href="#foil-panel" onClick={skipTo({ kind: 'foilPanel' })}>{t.app.main.skipFoil}</a>}
