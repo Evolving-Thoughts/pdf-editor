@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { filterFoil, foilFilters, foilItems, shownFilter, type FoilField, type FoilFilter, type FoilItem, type FoilKind } from '../core/foil'
 import { sayText, t } from '../i18n'
@@ -48,6 +48,20 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, chosenKeys, li
     changed.current = true
     onOpenChange(next)
   }
+  // Removing from the list keeps the focus in it: on the next entry's remove button, else the last one, else the toggle.
+  const removedAt = useRef<{ panel: Element; index: number } | null>(null)
+  useLayoutEffect(() => {
+    const at = removedAt.current
+    removedAt.current = null
+    if (!at || (document.activeElement && document.activeElement !== document.body && at.panel.contains(document.activeElement))) return
+    const buttons = [...at.panel.querySelectorAll<HTMLButtonElement>('.foil-remove:not(:disabled)')]
+    ;(buttons[Math.min(at.index, buttons.length - 1)] ?? toggleRef.current)?.focus({ preventScroll: true })
+  }, [items])
+  const removeFromList = (item: FoilItem, button: HTMLButtonElement) => {
+    const panel = button.closest('.foil-panel')
+    if (panel) removedAt.current = { panel, index: [...panel.querySelectorAll('.foil-remove:not(:disabled)')].indexOf(button) }
+    onRemove(item)
+  }
 
   // Narrowed to one kind of edit (T26.14); a category whose last entry went shows everything again.
   const [chosenFilter, setFilter] = useState<FoilFilter>('all')
@@ -69,7 +83,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, chosenKeys, li
               <span className="foil-text"><span className="foil-title" data-whole={item.whole ? '' : undefined}>{sayText(item.whole ?? item.title)}</span><small>{sayText(item.detail)}</small></span>
             </button>
             {remove && <button type="button" className="foil-remove" aria-label={remove} data-tip={t.pages.foil.removeTip(remove)}
-              disabled={lifted} onClick={() => onRemove(item)}><Icon name="trash" size={18} /></button>}
+              disabled={lifted} onClick={event => removeFromList(item, event.currentTarget)}><Icon name="trash" size={18} /></button>}
           </li>
         )
       })}
