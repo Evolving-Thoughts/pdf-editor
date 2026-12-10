@@ -1372,7 +1372,7 @@ export default function App() {
       )}
       {pdf && pageState.kind === 'failed' && (
         <p role="alert" className="error pages-failed">
-          {errorText(pageState.problem, t.app.main.pagesNotUpdated)} {t.app.main.pagesFailedHelp}
+          {t.app.main.pagesNotUpdated} {t.app.main.pagesFailedHelp}
           <button type="button" onClick={() => session.retryPages()}>{t.app.main.retryPages}</button>
         </p>
       )}

@@ -34,7 +34,7 @@ try {
   await failNext()
   await button('Seite 2 nach oben').click()
   await failed.waitFor()
-  assert.match(await failed.textContent(), /Erneut versuchen oder die letzte Änderung rückgängig machen/)
+  assert.match(await failed.textContent(), /^Die Seiten konnten nicht aktualisiert werden\. Erneut versuchen oder die letzte Änderung rückgängig machen\./, "the message is the fixed sentence, never the raw engine error")
   assert.match(await page.locator('.page-manager-message').textContent(), /konnten nicht aktualisiert werden/)
   await page.screenshot({ path: artifacts + '/failed-in-manager.png' })
   const undo = button('Rückgängig')
