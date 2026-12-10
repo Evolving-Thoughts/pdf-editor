@@ -62,7 +62,7 @@ Ein Kürzel aus einer Taste ohne Strg/Alt, das ein Werkzeug wählt. Ab Werk aus.
 _Avoid_: Hotkey
 
 **Gesperrt / nicht da** (EN: locked / absent):
-Die eine Antwort, ob Werkzeuge gerade nutzbar sind. *Gesperrt* heißt: Knopf und Einzeltaste sagen, warum (Folie abgehoben, Seiten werden aktualisiert, vorgemerkte Schwärzung vor einer anderen Ansicht). *Nicht da* heißt: Es gibt gerade keine Werkzeuge (kein Dokument, Seitenverwaltung); Tasten bleiben dann stumm.
+Die eine Antwort, ob Werkzeuge gerade nutzbar sind. *Gesperrt* heißt: Knopf und Einzeltaste sagen, warum (Folie abgehoben, Seiten werden aktualisiert, vorgemerkte Schwärzung vor einer anderen Ansicht). Konnten die Seiten nicht aktualisiert werden, bleiben nur Rückgängig und Wiederholen frei. *Nicht da* heißt: Es gibt gerade keine Werkzeuge (kein Dokument, Seitenverwaltung); Tasten bleiben dann stumm.
 
 **Wartende Buchstaben** (EN: held letters):
 Kurz nach einem Druck auf die Seite wechseln Buchstaben kein Werkzeug, weil gleich ein Feld den Fokus bekommen kann. Weitertippen hält sie, eine Pause, Esc, Tab oder ein Druck daneben gibt sie frei.
@@ -115,7 +115,7 @@ _Avoid_: Draft, offene Änderung; Entwurf für gespeicherte PDFs, siehe Zuletzt 
 Der automatische Test, ob ein Entwurf in den Absatz passt („Geprüft · passt“ oder „Passt nicht“).
 
 **Text-ändern-Sitzung** (EN: Edit text session):
-Alles, was vom Öffnen bis zum Beenden von Text ändern gilt: die Entwürfe mit ihrem eigenen Rückgängig, die Prüfungen der Reihe nach (eine zur Zeit), die gezeigte Seite mit ihrer Analyse, die Prüfung eines Fragments und die Suche nach fehlenden Schriftzeichen. Beenden fragt, bevor ein Entwurf verloren geht, und bricht dann alles ab, was noch läuft; erst eine bestandene Prüfung ändert das Dokument.
+Alles, was vom Öffnen bis zum Beenden von Text ändern gilt: die Entwürfe mit ihrem eigenen Rückgängig, die Prüfungen der Reihe nach (eine zur Zeit), die gezeigte Seite mit ihrer Analyse, die Prüfung eines Fragments und die Suche nach fehlenden Schriftzeichen. Beenden wartet auf laufende Prüfungen, fragt, bevor ein Entwurf oder ein geändertes Fragment verloren geht, und bricht dann alles ab, was noch läuft; erst eine bestandene Prüfung ändert das Dokument.
 
 **Fragment** (EN: fragment):
 Text ohne nachgewiesenen Absatz. Er wird im Seitenfeld geändert und beim Verlassen in einer Kopie der Seite geprüft.
