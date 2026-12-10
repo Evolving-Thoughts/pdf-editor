@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { fileUse, markOf, OBJECTS_TYPE, ObjectClipboard, pasteContent, pastedObjects, pastedText, pasteSpot, PasteSteps, pdfGap, plainTextOf, type Copied } from '../../src/core/clipboard'
 import { EditorStore } from '../../src/core/editorStore'
-import { imageLanding, InOrder } from '../../src/core/images/arrivals'
+import { imageLanding, InOrder, pdfLanding, whenLanded } from '../../src/core/images/arrivals'
 import type { CommentOverlay, ImageOverlay, Overlay, ShapeOverlay, Textbox } from '../../src/core/model'
 import { estimatedLineWidth } from '../../src/core/objectGeometry'
 import { PageObjects } from '../../src/core/objectActions'
@@ -172,7 +172,7 @@ describe('pasted text becomes a textbox', () => {
 })
 
 describe('a picture on its way (read first, then decided with the state of that moment)', () => {
-  const now = { sameDocument: true, pageThere: true }
+  const now = { sameDocument: true, working: false, pageThere: true }
   test('set, after laying a lifted foil back; a lock that came meanwhile is said', () => {
     expect(imageLanding(now, { kind: 'place' })).toEqual({ kind: 'set', landed: false })
     expect(imageLanding(now, { kind: 'land' })).toEqual({ kind: 'set', landed: true })
@@ -183,6 +183,57 @@ describe('a picture on its way (read first, then decided with the state of that 
     expect(imageLanding(now, { kind: 'absent' })).toEqual({ kind: 'dropped', why: 'noPage' })
     expect(imageLanding({ ...now, pageThere: false }, { kind: 'place' })).toEqual({ kind: 'dropped', why: 'pageGone' })
   })
+  test('read during an export or a redaction it is held; a document gone meanwhile still drops it at once', () => {
+    expect(imageLanding({ ...now, working: true }, { kind: 'absent' })).toEqual({ kind: 'held' })
+    expect(imageLanding({ ...now, working: true, sameDocument: false }, { kind: 'absent' })).toEqual({ kind: 'dropped', why: 'otherDocument' })
+  })
+
+  test('a held one waits until free, then is decided with the state of that moment', async () => {
+    let working = true, arrival: Parameters<typeof imageLanding>[1] = { kind: 'absent' }, sameDocument = true
+    let release!: () => void
+    const free = () => new Promise<void>(resolve => { release = resolve })
+    const decide = () => imageLanding({ sameDocument, working, pageThere: true }, arrival)
+    // Ends well: set.
+    let landed = whenLanded(decide, free)
+    await Promise.resolve()
+    working = false; arrival = { kind: 'place' }; release()
+    expect(await landed).toEqual({ kind: 'set', landed: false })
+    // Ends with another lock (the export failed and the pages could not be drawn): the reason.
+    working = true; arrival = { kind: 'absent' }
+    landed = whenLanded(decide, free)
+    await Promise.resolve()
+    working = false; arrival = { kind: 'locked', reason: msg('lock.pagesFailed') }; release()
+    expect(await landed).toEqual({ kind: 'refused', reason: msg('lock.pagesFailed') })
+    // Another document was opened meanwhile: dropped in silence.
+    working = true
+    landed = whenLanded(decide, free)
+    await Promise.resolve()
+    working = false; sameDocument = false; arrival = { kind: 'place' }; release()
+    expect(await landed).toEqual({ kind: 'dropped', why: 'otherDocument' })
+  })
+
+  test('the one behind a held one waits in its turn: the order of the queue stays', async () => {
+    const order = new InOrder(), done: string[] = []
+    let working = true
+    let release!: () => void
+    const free = () => new Promise<void>(resolve => { release = resolve })
+    const first = order.run(async () => { await whenLanded(() => working ? { kind: 'held' } : { kind: 'set' }, free); done.push('first') })
+    const second = order.run(async () => { done.push('second') })
+    await new Promise(resolve => setTimeout(resolve, 10))
+    expect(done).toEqual([])
+    working = false; release()
+    await Promise.all([first, second])
+    expect(done).toEqual(['first', 'second'])
+  })
+
+  test('a pasted PDF: held while working, dropped for another document, refused for a lock of „Seiten einfügen“, else inserted', () => {
+    const at = { sameDocument: true, working: false }
+    expect(pdfLanding({ ...at, working: true }, null)).toEqual({ kind: 'held' })
+    expect(pdfLanding({ ...at, sameDocument: false }, null)).toEqual({ kind: 'dropped', why: 'otherDocument' })
+    expect(pdfLanding(at, msg('lock.pageBusy'))).toEqual({ kind: 'refused', reason: msg('lock.pageBusy') })
+    expect(pdfLanding(at, null)).toEqual({ kind: 'insert' })
+  })
+
   test('two quick ones are both set, in order, even when the first reads slower; a failed one holds nothing up', async () => {
     const order = new InOrder(), done: string[] = []
     const slow = order.run(async () => { await new Promise(resolve => setTimeout(resolve, 20)); done.push('first') })

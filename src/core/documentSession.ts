@@ -149,6 +149,17 @@ export class DocumentSession implements DocumentSwitch {
   }
 
   get busy(): boolean { return this.activities.size > 0 }
+  /** No export or redaction runs and no page rebuild after one: what arrived meanwhile may be decided (T36). */
+  get free(): boolean { return !this.running('exporting') && !this.running('redacting') && this.pageView.kind !== 'building' }
+  /** Resolves once `free`, at once if it is. */
+  whenFree(): Promise<void> {
+    return new Promise(resolve => {
+      const stop = () => { offSession(); offStore() }
+      const check = () => { if (this.free) { stop(); resolve() } }
+      const offSession = this.subscribe(check), offStore = this.store.subscribe(check)
+      check()
+    })
+  }
   running(activity: Activity): boolean { return this.activities.has(activity) }
   get loadingDraftId(): string | null { return this.activities.get('loadingDraft')?.draftId ?? null }
   /** The viewer does not show the current page set: it is being rebuilt, or that failed. */

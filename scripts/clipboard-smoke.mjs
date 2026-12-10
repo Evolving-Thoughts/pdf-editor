@@ -7,12 +7,31 @@
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/clipboard-smoke.mjs
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
-import { chooseTool, closePages, collectErrors, launchBrowser, liftSwitch, openFoil, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
+import { chooseTool, clickExport, closePages, collectErrors, exportDialog, frameDrawn, launchBrowser, liftSwitch, openFoil, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
 
 const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
 const browser = await launchBrowser()
 const p = await browser.newPage({ viewport: { width: 1280, height: 900 } }), errors = []
 collectErrors(p, errors)
+
+// Holds, while the test asks: the reading of a picture (createImageBitmap) and the export worker's job, each until released.
+await p.addInitScript(() => {
+  const read = window.createImageBitmap.bind(window)
+  window.createImageBitmap = (...args) => {
+    if (!window.__holdRead) return read(...args)
+    return new Promise(resolve => { window.__releaseRead = () => { window.__holdRead = false; resolve() } })
+      .then(() => read(...args)).finally(() => { window.__readDone = true })
+  }
+  const Base = window.Worker
+  window.Worker = class extends Base {
+    constructor(url, options) { super(url, options); this.exportJob = String(url).includes('export.worker') }
+    postMessage(...args) {
+      if (!this.exportJob || !window.__holdExport) return super.postMessage(...args)
+      window.__exportHeld = true
+      window.__releaseExport = () => { window.__holdExport = false; super.postMessage(...args) }
+    }
+  }
+})
 
 const attachment = await PDFDocument.create()
 attachment.addPage([600, 800])
@@ -233,8 +252,30 @@ try {
   assert.equal((await clipboard('paste', { entries: { 'text/plain': 'In die Notiz' } })).taken, false, 'A note’s field keeps the browser’s paste')
   assert.equal(await count('.textbox'), before, 'No textbox from a paste into a note')
 
+  // 13. A picture read while an export runs waits for its end, then is set (T36): not dropped, no error.
+  await p.keyboard.press('Escape')
+  const pictures = await count('.image-overlay')
+  await p.evaluate(() => { window.__holdRead = true })
+  await clipboard('paste', { files: ['shot.png'] })
+  await p.waitForFunction(() => typeof window.__releaseRead === 'function')
+  await clickExport(p)
+  await exportDialog(p).locator('.export-check .export-detail').first().waitFor()
+  await p.evaluate(() => { window.__holdExport = true })
+  await exportDialog(p).locator('.export-primary').click()
+  await p.waitForFunction(() => window.__exportHeld === true)
+  await p.evaluate(() => window.__releaseRead())
+  await p.waitForFunction(() => window.__readDone === true)
+  await frameDrawn(p)
+  assert.equal(await count('.image-overlay'), pictures, 'Held while the export runs')
+  await noError('picture held during export')
+  await p.evaluate(() => window.__releaseExport())
+  await p.waitForFunction(n => document.querySelectorAll('.pages .image-overlay').length === n + 1, pictures)
+  await noError('picture set after the export')
+  await p.keyboard.press('Escape')
+  await exportDialog(p).waitFor({ state: 'detached' })
+
   assert.deepEqual(errors, [])
-  console.log('PASS paste at the middle, under the mouse and at the chosen spot (stepping aside when repeated), copied objects onto another page, newer clipboard wins, cut and undo, unusable content, PDF pages and undo, real keys, marked page text, lifted foil laid back, note field keeps the browser paste.')
+  console.log('PASS paste at the middle, under the mouse and at the chosen spot (stepping aside when repeated), copied objects onto another page, newer clipboard wins, cut and undo, unusable content, PDF pages and undo, real keys, marked page text, lifted foil laid back, note field keeps the browser paste, a picture read during an export waits and is set after it.')
 } finally {
   await browser.close()
 }

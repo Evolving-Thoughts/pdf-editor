@@ -78,7 +78,7 @@ const NO_HOVER = '(hover: none)'
 import { deleteDraft, DRAFT_SIZE_WARN_BYTES, loadDraft } from '../core/persistence/drafts'
 import { loadPdf, type PdfHandle } from '../core/pdf/loadPdf'
 import { importImage } from '../core/images/importImage'
-import { imageLanding, InOrder } from '../core/images/arrivals'
+import { imageLanding, InOrder, pdfLanding, whenLanded } from '../core/images/arrivals'
 import { fileUse, ObjectClipboard, pastedText, pasteSpot, PasteSteps, pdfGap, type PageAt } from '../core/clipboard'
 import { PagesSession, type PagesOutcome, type PagesScreen } from '../core/pagesSession'
 import { pagesPorts, saidOf } from './pagesFlow'
@@ -278,6 +278,8 @@ export default function App() {
   const foilButtonRef = useRef<HTMLButtonElement>(null)
   /** What Strg+C or Strg+X took (T36): in this tab's memory only, across documents. */
   const objectClipboard = useMemo(() => new ObjectClipboard(), [])
+  /** An export or a redaction runs: pictures and PDFs that arrive meanwhile wait for its end (T36). */
+  const working = useCallback(() => session.running('exporting') || session.running('redacting'), [session])
   /** Pictures and pasted PDFs arrive one after another, so two quick ones are both set, in order. */
   const arrivalOrder = useMemo(() => new InOrder(), [])
   /** Pastes onto the same point step aside. */
@@ -674,7 +676,8 @@ export default function App() {
     return arrivalOrder.run(async () => {
       try {
         const source = await importImage(file)
-        const way = imageLanding({ sameDocument: sameDocument(), pageThere: !!store.state.pages?.some(candidate => candidate.id === page.id) }, mode.objectArrival())
+        // Read during an export or a redaction it waits for the end and is decided then (T36).
+        const way = await whenLanded(() => imageLanding({ sameDocument: sameDocument(), working: working(), pageThere: !!store.state.pages?.some(candidate => candidate.id === page.id) }, mode.objectArrival()), () => session.whenFree())
         if (way.kind === 'refused') problem(say(way.reason))
         if (way.kind !== 'set') return
         if (way.landed) lift.land()
@@ -684,7 +687,7 @@ export default function App() {
         if (sameDocument()) problem(errorText(failure, t.app.main.imageNotLoaded))
       }
     })
-  }, [addProblem, arrivalOrder, lift, mode, pageElement, place, scrollerBox, session, store, visiblePageIndex, zoom])
+  }, [addProblem, arrivalOrder, lift, mode, pageElement, place, scrollerBox, session, store, visiblePageIndex, working, zoom])
 
   /** The page and page point under a client point, if it lies on a page. */
   const pageAt = (x: number, y: number): PageAt | null => {
@@ -722,11 +725,17 @@ export default function App() {
         if (target) void onImportImage(file, spot.pageIndex, pasteSteps.next(target.id, spot.point), true)
         continue
       }
+      const watch = session.watch()
       void arrivalOrder.run(async () => {
-        // The locks of „Seiten einfügen“; a lifted foil is laid back, as for everything that arrives.
-        const reason = lockReason({ pages: pageState.kind, pendingPageChange, redactionsPending: redactions.length > 0, pagesOpen: false, hasPages: true, lifted: false }, 'managePages')
-        if (reason) { addProblem(`${file.name}: ${say(reason)}`); return }
-        if (lifted) lift.land()
+        // The locks of „Seiten einfügen“, with the state when its turn comes (after an export or a redaction it waited for);
+        // a lifted foil is laid back, as for everything that arrives.
+        const way = await whenLanded(() => pdfLanding({ sameDocument: watch.sameDocument(), working: working() }, lockReason({
+          pages: session.pageView.kind, pendingPageChange: mode.state.pageChange, redactionsPending: (store.state.redactions?.length ?? 0) > 0,
+          pagesOpen: false, hasPages: true, lifted: false,
+        }, 'managePages')), () => session.whenFree())
+        if (way.kind === 'refused') addProblem(`${file.name}: ${say(way.reason)}`)
+        if (way.kind !== 'insert') return
+        if (isLifted(lift.state)) lift.land()
         const before = store.state.pages?.length ?? 0
         pdfPasteRef.current = file.name
         try {

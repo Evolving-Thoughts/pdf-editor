@@ -172,6 +172,30 @@ test('an abandoned page rebuild does not reach the viewer', async () => {
   expect(session.pagesStale).toBe(true)
 })
 
+describe('T36: free for what arrived meanwhile', () => {
+  test('free once no export or redaction runs and the pages are drawn; whenFree waits for that', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    expect(session.free).toBe(true)
+    await session.whenFree()
+    const exporting = session.begin('exporting')
+    expect(session.free).toBe(false)
+    let freed = false
+    const waiting = session.whenFree().then(() => { freed = true })
+    await flush()
+    expect(freed).toBe(false)
+    // The redaction's pages are drawn anew after it: still not free while they build.
+    store.dispatch(movePage(store.state, store.state.pages![1].id, 0))
+    gated = true
+    session.refreshPages(() => undefined)
+    exporting.finish()
+    await flush()
+    expect(freed).toBe(false)
+    ;(await gate()).pass()
+    await waiting
+    expect(session.free).toBe(true)
+  })
+})
+
 describe('T35.2: the page view as one state', () => {
   const locks = (pages: 'shown' | 'building' | 'failed') => ({ pages, pendingPageChange: null, redactionsPending: false, pagesOpen: false, hasPages: true, lifted: false })
 
