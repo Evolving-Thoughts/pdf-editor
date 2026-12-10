@@ -178,6 +178,12 @@ try{
   await btn('Schwärzung anwenden …').click();await dialog.locator('.redaction-cut').waitFor();await confirmRedaction(p);await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages[data-rebuilding]'))
   await btn('Exportieren').click();const cut=p.locator('.export-cut');await cut.waitFor();assert.match(await cut.innerText(),/1 Bereich auf Seite 1 schneidet ein Wort an\./)
   assert.ok(!(await p.locator('.export-check').innerText()).includes('Kein Schwärzungsbereich'),'Never „nichts angeschnitten“ while a word rest stays')
+  // T35.3: nothing starts while the cut word waits for a decision: not Enter in the name field (the browser sends no form past a
+  // locked default button), and not a submit that bypasses the button (the dialog checks the open point itself).
+  await exportName(p).press('Enter');await exportDialog(p).locator('form').evaluate(form=>form.requestSubmit())
+  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
+  assert.equal(await p.locator('.export-check .export-confirm input').first().isDisabled(),false,'Neither Enter nor a direct submit started the export past the open check')
+  assert.equal(await exportName(p).isDisabled(),false,'The dialog still waits in its settings')
   await p.screenshot({path:join(out,'word-export.png')})
   await btn('Schwärzen rückgängig machen und Text ganz abdecken').click();await p.locator('.export-dialog').waitFor({state:'detached'})
   await p.locator('.redaction-overlay[data-cover="full"]').waitFor();assert.ok(await right()>=groupEnd-1,'The repair covers the whole number group')

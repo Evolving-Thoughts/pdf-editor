@@ -6,6 +6,7 @@ import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { confirmExportRisks } from './export-smoke-helper.mjs'
 import { chooseTool, clickExport, collectErrors, DOWNLOAD, exportDialog, exportDone, exportName, foilGrip, frameDrawn, launchBrowser, liftSwitch, openFoil, pageReady, pdfInput, returnToSelection, topBar } from './browser-helper.mjs'
+const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
 
 const browser = await launchBrowser()
 const p = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }), errors = []
@@ -72,6 +73,11 @@ try {
   assert.equal(await tool.getAttribute('aria-disabled'), 'true', 'Tools are locked while lifted')
   const reason = await tool.evaluate(el => document.getElementById(el.getAttribute('aria-describedby').split(' ')[0])?.textContent)
   assert.match(reason ?? '', /Folie ist abgehoben/, 'The lock says why')
+  // T35.3: an image that arrives while lifted (chosen before, or dropped) is not set on the original: said, nothing added.
+  const images = await p.locator('.image-overlay').count()
+  await p.locator('input[accept="image/png,image/jpeg"]').setInputFiles({ name: 'bild.png', mimeType: 'image/png', buffer: Buffer.from(TINY_PNG, 'base64') })
+  await p.locator('p.error').filter({ hasText: 'Die Folie ist abgehoben.' }).waitFor()
+  assert.equal(await p.locator('.image-overlay').count(), images, 'No image was set while lifted')
   // T26.13: on the desktop too the focus moves to the way back, and „Mehr“ is locked like the tools.
   await p.waitForFunction(() => document.activeElement?.closest('.lift-banner') && document.activeElement.textContent === 'Folie wieder auflegen')
   const more = topBar(p).getByRole('button', { name: 'Mehr', exact: true })
