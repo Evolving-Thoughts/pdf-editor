@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest'
-import { besideParagraph, editAreas, editName, editsNamed, freeByMoving, limitsWithEdits, pageLockSummary, paragraphBoxes, paragraphLock, pushBlockers } from '../../src/core/sourceText/paragraphLocks'
+import { besideParagraph, editAreas, editName, editsNamed, freeByMoving, limitsWithEdits, LOCK_MARGIN, lockArea, pageLockSummary, paragraphBoxes, paragraphLock, pushBlockers } from '../../src/core/sourceText/paragraphLocks'
+import { areaOf } from '../../src/core/objectGeometry'
+import type { PageRect } from '../../src/core/rects'
 import { EditorStore } from '../../src/core/editorStore'
 const createEditorStore = (s: EditorState) => { const store = new EditorStore(); store.restore(s); return store }
 import { sourceRevisions, sourceTextRefusal } from '../../src/core/sourceText/revision'
@@ -22,6 +24,9 @@ const state = (overlays: Overlay[] = [], extra: Partial<EditorState> = {}, first
   ({ overlays, pages: [{ ...page, ...first }, other], pageSources: [], ...extra })
 /** A paragraph from x 50 to 300 between two heights (page space, y up). */
 const para = (bottom: number, top: number): Box => ({ left: 50, right: 300, bottom, top })
+/** An area with the lock's margin around it. */
+const grown = (box: PageRect): PageRect =>
+  ({ left: box.left - LOCK_MARGIN, right: box.right + LOCK_MARGIN, bottom: box.bottom - LOCK_MARGIN, top: box.top + LOCK_MARGIN })
 const comment = (x: number, y: number, pageId = 'p'): Overlay => ({ kind: 'comment', id: `c${x}${y}`, pageId, x, y, note: 'Hier', createdAt: 0 })
 
 test('only the paragraph an edit lies on is locked, the others stay free', () => {
@@ -39,7 +44,7 @@ test('an edit on another page locks nothing here', () => {
 
 test('the visible page box is the origin of edits: they are moved into source space', () => {
   const areas = editAreas(state([comment(100, 712)], {}, { box: { x: 30, y: 40, width: 595, height: 842 } }), 'p')
-  expect(areas[0].box).toEqual({ left: 130, right: 150, bottom: 732, top: 752 })
+  expect(areas[0].box).toEqual(grown({ left: 130, right: 150, bottom: 732, top: 752 }))
   expect(lockOf(areas, para(690, 712))).toBeNull()
   expect(lockOf(areas, para(730, 750))).not.toBeNull()
 })
@@ -238,10 +243,10 @@ test('a signature over the first of two paragraphs locks only that one, though i
 
 test('a signature’s box already holds its line width: its area is that box, not wider (T28.4)', () => {
   const signature: Overlay = { kind: 'shape', shape: 'signature', id: 'u', pageId: 'p', x: 65, y: 670, width: 170, height: 40, rotation: 0, fill: null, strokeColor: '#1f3c8a', strokeWidth: 1.3, signature: { kind: 'strokes', strokes: [] } }
-  expect(editAreas(state([signature]), 'p')[0].box).toEqual({ left: 65, right: 235, bottom: 670, top: 710 })
+  expect(editAreas(state([signature]), 'p')[0].box).toEqual(grown({ left: 65, right: 235, bottom: 670, top: 710 }))
   // A drawn rectangle's stroke lies on its edge, half of it outside.
   const rect: Overlay = { kind: 'shape', shape: 'rect', id: 'r', pageId: 'p', x: 60, y: 300, width: 40, height: 20, rotation: 0, fill: null, strokeColor: '#000000', strokeWidth: 2 }
-  expect(editAreas(state([rect]), 'p')[0].box).toEqual({ left: 59, right: 101, bottom: 299, top: 321 })
+  expect(editAreas(state([rect]), 'p')[0].box).toEqual(grown({ left: 59, right: 101, bottom: 299, top: 321 }))
 })
 
 test('an edit locks a paragraph only where it reaches more than a small tolerance into it (T28.4)', () => {
@@ -255,4 +260,22 @@ test('an edit locks a paragraph only where it reaches more than a small toleranc
   expect(lockOf(editAreas(state([box(709, 740)]), 'p'), paragraph)).not.toBeNull()
   // A thin line across the middle of the paragraph covers it, however thin.
   expect(lockOf(editAreas(state([box(700, 700.5)]), 'p'), paragraph)).not.toBeNull()
+})
+
+test('the lock is at least as large as the area, for every kind and turned ones too (E3)', () => {
+  const overlays: Overlay[] = [
+    comment(100, 712),
+    { id: 't', pageId: 'p', x: 60, y: 600, text: 'Name\nStraße 1', font: 'helvetica', fontSize: 10, bold: true, italic: false, underline: false, rotation: 30 },
+    { id: 's', pageId: 'p', points: [{ x: 60, y: 400 }, { x: 120, y: 410 }], color: '#111111', width: 2 },
+    { kind: 'shape', shape: 'rect', id: 'r', pageId: 'p', x: 60, y: 300, width: 40, height: 20, rotation: 45, fill: null, strokeColor: '#000000', strokeWidth: 2 },
+    { kind: 'image', id: 'i', pageId: 'p', x: 60, y: 200, width: 40, height: 20, rotation: 120, lockAspectRatio: true, name: 'Bild', pixelWidth: 4, pixelHeight: 2, dataUrl: 'data:' },
+  ]
+  for (const overlay of overlays) {
+    const area = areaOf(overlay)!, lock = lockArea(overlay)!
+    expect(LOCK_MARGIN).toBeGreaterThan(0)
+    expect(lock.left).toBeLessThanOrEqual(area.left)
+    expect(lock.bottom).toBeLessThanOrEqual(area.bottom)
+    expect(lock.right).toBeGreaterThanOrEqual(area.right)
+    expect(lock.top).toBeGreaterThanOrEqual(area.top)
+  }
 })

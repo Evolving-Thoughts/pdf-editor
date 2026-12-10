@@ -2,16 +2,13 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Icon } from './Icon'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import {
-  visibleFragments,
   searchDocument,
   type SearchGroup,
   type SearchHit,
-  type SearchFragment,
 } from '../core/search'
-import { isTextbox, type Overlay } from '../core/model'
-import { resolvedOverlayClips } from '../core/overlayClipping'
+import type { Overlay } from '../core/model'
+import { textboxGroups, type MeasureLine } from '../core/foilSearch'
 import type { DocumentPage } from '../core/pages'
-import { TEXT_LINE_HEIGHT } from '../core/textLayout'
 import { FONT_CSS } from './fontStacks'
 import { LockableButton } from './Lockable'
 import { t, type Text } from '../i18n'
@@ -23,63 +20,14 @@ import { loadWholeWords, saveWholeWords } from './searchPreference'
 import { textOf } from '../core/textCache'
 import { KEY_ORDER, useKeys } from './keyRouter'
 
-// Browser font measurement follows the editor fonts. PDF substring advances
-// are font-measured estimates (PDF.js does not expose individual glyph advances).
-function overlayGroups(
-  overlays: Overlay[],
-  sizes: { width: number; height: number }[],
-  pages: readonly DocumentPage[],
-): SearchGroup[] {
+// Browser font measurement follows the editor fonts, so a hit in a textbox lies on its letters.
+function measureLine(): MeasureLine | undefined {
   const context = document.createElement('canvas').getContext('2d')
-  return overlays.filter(isTextbox).flatMap((box) => {
-    const pageIndex = pages.findIndex((page) => page.id === box.pageId)
-    const size = sizes[pageIndex]
-    if (!size || !context) return []
+  if (!context) return undefined
+  return (text, box) => {
     context.font = `${box.italic ? 'italic' : 'normal'} ${box.bold ? 'bold' : 'normal'} ${box.fontSize}px ${FONT_CSS[box.font]}`
-    const angle = ((box.rotation ?? 0) * Math.PI) / 180,
-      cos = Math.cos(angle),
-      sin = Math.sin(angle)
-    const point = (x: number, y: number) => ({
-      x: box.x + cos * x - sin * y,
-      y: size.height - box.y + sin * x + cos * y,
-    })
-    const fragments: SearchFragment[] = box.text
-      .split('\n')
-      .map((text, line) => {
-        const width = context.measureText(text).width,
-          top = line * box.fontSize * TEXT_LINE_HEIGHT - box.fontSize * 0.85,
-          bottom = top + box.fontSize
-        const advances =
-          width > 0
-            ? Array.from(
-                { length: text.length + 1 },
-                (_, i) => context.measureText(text.slice(0, i)).width / width,
-              )
-            : undefined
-        return {
-          text,
-          breakAfter: true,
-          advances,
-          quad: [
-            point(0, top),
-            point(width, top),
-            point(width, bottom),
-            point(0, bottom),
-          ],
-        }
-      })
-    // Fully outside a cropped page/clip contributes no hidden text to search.
-    const clips = resolvedOverlayClips(box).map((p) =>
-      p.map((v) => ({ x: v.x, y: size.height - v.y })),
-    )
-    return [
-      {
-        pageIndex,
-        fragments: visibleFragments(fragments, size, clips),
-        textbox: true,
-      },
-    ]
-  })
+    return context.measureText(text).width
+  }
 }
 
 export function SearchWindow({
@@ -149,7 +97,7 @@ export function SearchWindow({
     () =>
       ready
         ? searchDocument(
-            [...data.groups, ...overlayGroups(overlays, data.sizes, pages)],
+            [...data.groups, ...textboxGroups(overlays, data.sizes, pages, measureLine())],
             query,
             { wholeWords },
           )

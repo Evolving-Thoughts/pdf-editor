@@ -1,13 +1,14 @@
 // What every kind of page object is in space (T32.2, T33.3): one entry per kind – its box, how it moves while staying on its
 // page, how it is carried with a scale onto another page, how a corner resizes it and what a change of its place writes.
 // Moving, carrying and arranging groups are written once over these entries. Foil and pending areas alike; framework-free (ADR-004).
-import { cloneOverlay, isComment, isImage, isMarker, isShape, isStroke, isTextbox, type CommentOverlay, type ImageOverlay, type Overlay, type ShapeOverlay, type Stroke, type StrokePoint, type Textbox } from './model'
+import { cloneOverlay, isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type CommentOverlay, type ImageOverlay, type Overlay, type ShapeOverlay, type Stroke, type StrokePoint, type Textbox } from './model'
 import { moveRedaction, resizeRedaction, type Redaction } from './redactions'
 import { imageBounds, imageGeometry, moveImage, resizeImage, type Bounds, type Corner } from './images/geometry'
 import { moveShape, resizeShape, shapeGeometry } from './shapes'
 import { COMMENT_PIN_SIZE, moveComment } from './comments'
 import { strokeBox } from './foil'
 import { pageRectOf, type PageRect } from './rects'
+import { TEXT_LINE_HEIGHT } from './textLayout'
 
 export interface Step { dx: number; dy: number }
 export interface Delta extends Step { id: string }
@@ -26,6 +27,9 @@ export interface CarryPlace { scale: number; point(p: StrokePoint): StrokePoint;
  *  `changesPage`: whether it may go to another page. */
 export interface Kind<T> {
   box(item: T, measured?: PageRect): PageRect
+  /** Its area (Fläche, E3): what it covers on its page as drawn, with its turn and a shape's line; a textbox's text estimated
+   *  generously. Null when it covers nothing. The lock in „Text ändern“, page labels and the search ask this. */
+  area(item: T): PageRect | null
   move(item: T, step: Step, page: Bounds): T
   carry(item: T, to: string, place: CarryPlace): T
   resize?(item: T, corner: Corner, step: Step, page: Bounds): T
@@ -58,8 +62,43 @@ function carryFrame<T extends ImageOverlay | ShapeOverlay>(item: T, to: string, 
   return { ...copy(item), pageId: to, x: centre.x - width / 2, y: centre.y - height / 2, width, height }
 }
 
+/** Average advance of a character as a share of the font size, generous so a textbox is never thought narrower than it is. */
+const CHAR_WIDTH = 0.62, BOLD_CHAR_WIDTH = 0.68
+/** How wide a line of a textbox is estimated, where no font is measured. */
+export const estimatedLineWidth = (line: string, box: Pick<Textbox, 'fontSize' | 'bold'>) =>
+  line.length * box.fontSize * (box.bold ? BOLD_CHAR_WIDTH : CHAR_WIDTH)
+
+/** A point of a textbox's text, `along` its first line and `below` its baseline, turned with the box around its anchor (page
+ *  points, y up). The view turns the box clockwise on screen around the start of its baseline. */
+export function textPoint(box: Pick<Textbox, 'x' | 'y' | 'rotation'>, along: number, below: number) {
+  const turn = ((box.rotation ?? 0) * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn)
+  return { x: box.x + cos * along - sin * below, y: box.y - sin * along - cos * below }
+}
+
+const bounds = (points: readonly { x: number; y: number }[]): PageRect => ({
+  left: Math.min(...points.map(p => p.x)), right: Math.max(...points.map(p => p.x)),
+  bottom: Math.min(...points.map(p => p.y)), top: Math.max(...points.map(p => p.y)),
+})
+
+function textboxArea(box: Textbox): PageRect | null {
+  if (!box.text.trim()) return null
+  const size = box.fontSize, lines = box.text.split('\n')
+  const width = Math.max(...lines.map(line => estimatedLineWidth(line, box)))
+  const above = size, below = (lines.length - 1) * size * TEXT_LINE_HEIGHT + size * 0.3
+  return bounds([textPoint(box, 0, -above), textPoint(box, width, -above), textPoint(box, width, below), textPoint(box, 0, below)])
+}
+
+/** The turned frame's footprint around its centre; a drawn shape's line lies on its edge, half of it outside. A signature's box
+ *  holds its lines already (T28.4). */
+function frameArea(item: ImageOverlay | ShapeOverlay): PageRect {
+  const footprint = imageBounds({ ...item, lockAspectRatio: false })
+  const pad = isShape(item) && item.strokeColor && !isSignature(item) ? item.strokeWidth / 2 : 0
+  return { left: footprint.left - pad, right: footprint.right + pad, bottom: footprint.bottom - pad, top: footprint.top + pad }
+}
+
 const stroke: Kind<Stroke> = {
   box: (item, measured) => measured ?? strokeBox(item),
+  area: item => item.points.length ? strokeBox(item) : null,
   /** As far as the outline stays on the page; a line already over the edge does not go further out. Its clips go along. */
   move(item, { dx, dy }, page) {
     if (!item.points.length) return item
@@ -79,6 +118,7 @@ const stroke: Kind<Stroke> = {
 
 const image: Kind<ImageOverlay> = {
   box: (item, measured) => measured ?? imageBounds({ ...item, lockAspectRatio: false }),
+  area: frameArea,
   move: (item, { dx, dy }, page) => ({ ...item, ...moveImage(imageGeometry(item), dx, dy, page) }),
   carry: carryFrame,
   resize: (item, corner, { dx, dy }, page) => ({ ...item, ...resizeImage(imageGeometry(item), corner, dx, dy, page) }),
@@ -89,6 +129,7 @@ const image: Kind<ImageOverlay> = {
 
 const shape: Kind<ShapeOverlay> = {
   box: (item, measured) => measured ?? imageBounds({ ...item, lockAspectRatio: false }),
+  area: frameArea,
   move: (item, { dx, dy }, page) => ({ ...item, ...moveShape(shapeGeometry(item), dx, dy, page) }),
   carry(item, to, place) {
     const moved = carryFrame(item, to, place)
@@ -102,8 +143,10 @@ const shape: Kind<ShapeOverlay> = {
   changesPage: item => !isMarker(item),
 }
 
+const pinArea = (item: CommentOverlay): PageRect => ({ left: item.x, top: item.y, right: item.x + COMMENT_PIN_SIZE, bottom: item.y - COMMENT_PIN_SIZE })
 const comment: Kind<CommentOverlay> = {
-  box: (item, measured) => measured ?? { left: item.x, top: item.y, right: item.x + COMMENT_PIN_SIZE, bottom: item.y - COMMENT_PIN_SIZE },
+  box: (item, measured) => measured ?? pinArea(item),
+  area: pinArea,
   move: (item, { dx, dy }, page) => ({ ...item, ...moveComment(item, dx, dy, page) }),
   carry: (item, to, { point }) => ({ ...copy(item), pageId: to, ...point(item) }),
   changes: item => ({ x: item.x, y: item.y }),
@@ -113,6 +156,7 @@ const comment: Kind<CommentOverlay> = {
 
 const textbox: Kind<Textbox> = {
   box: (item, measured) => measured ?? textboxBox(item),
+  area: textboxArea,
   move: (item, { dx, dy }, page) => ({ ...item, ...moveTextbox(item, dx, dy, page) }),
   carry: (item, to, { point, scale }) => ({ ...copy(item), pageId: to, ...point(item), fontSize: item.fontSize * scale }),
   changes: item => ({ x: item.x, y: item.y }),
@@ -123,6 +167,7 @@ const textbox: Kind<Textbox> = {
 
 const redaction: Kind<Redaction> = {
   box: (item, measured) => measured ?? pageRectOf(item),
+  area: pageRectOf,
   move: (item, { dx, dy }, page) => moveRedaction(item, dx, dy, page),
   carry(item, to, { point, scale }) {
     const corner = point(item)
@@ -155,6 +200,8 @@ const kind = <T extends PageThing>(item: T) => KINDS[kindOf(item)] as unknown as
 
 /** The box it covers on its page; `measured`: boxes the view knows better (a textbox's text). */
 export const boxOf = (item: PageThing, measured?: ReadonlyMap<string, PageRect>) => kind(item).box(item, measured?.get(item.id))
+/** Its area (E3): what it covers as drawn, with its turn; null when nothing. */
+export const areaOf = (item: PageThing): PageRect | null => kind(item).area(item)
 /** Moved by a step, kept on its page like a move by hand. */
 export const moved = <T extends PageThing>(item: T, step: Step, page: Bounds): T => kind(item).move(item, step, page)
 /** By a corner; the same object back for a kind without corners. */

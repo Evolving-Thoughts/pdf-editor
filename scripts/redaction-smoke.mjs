@@ -79,7 +79,7 @@ try{
  assert.equal(await redactAllHitsButton(p).textContent(),'Alle Treffer schwärzen (0)');assert.equal(await redactHitButton(p).getAttribute('aria-disabled'),'true')
  await btn('Rückgängig').click();assert.equal(await pendingRedactions(p),0,'One undo step removes all marks of one action');await btn('Wiederholen').click();assert.equal(await pendingRedactions(p),2)
  await p.keyboard.press('Escape');await btn('Schwärzung anwenden …').click();await p.getByRole('dialog').waitFor()
- assert.equal(await p.evaluate(()=>document.activeElement?.textContent),'Abbrechen','Focus starts on „Abbrechen“');assert.ok(await btn('Jetzt endgültig schwärzen').isVisible());assert.match(await p.locator('.redaction-confirm .redaction-warning').textContent(),/Originaldatei und lokale Entwürfe/)
+ assert.equal(await p.evaluate(()=>document.activeElement?.textContent),'Abbrechen','Focus starts on „Abbrechen“');assert.ok(await btn('Jetzt endgültig schwärzen').isVisible());assert.match(await p.locator('.redaction-confirm .redaction-warning').textContent(),/Originaldatei und zuletzt bearbeitete PDFs/)
  await p.keyboard.press('Enter');await p.getByRole('dialog').waitFor({state:'detached'});assert.equal(await pendingRedactions(p),2,'Enter does not apply by accident')
  await btn('Schwärzung anwenden …').click();await confirmRedaction(p);await p.waitForFunction(()=>!document.querySelector('.redaction-overlay')&&!document.querySelector('.pages')?.textContent.includes('aktualisiert'))
  const searchEvent=p.waitForEvent('download');await btn('Exportieren').click();await p.locator('.export-confidential').filter({hasText:'Originaldatei und zuletzt bearbeitete PDFs'}).waitFor();await confirmDefaultExport(p);await (await searchEvent).saveAs(join(out,'search.pdf'))

@@ -1,7 +1,8 @@
 // Repeating text on chosen pages (T22). Labels are ordinary textboxes, so they stay
 // editable, undoable and real PDF text. Geometry is in displayed page points.
 import { labelText } from './labelNumbers'
-import { createId, isImage, isShape, isTextbox, type Overlay, type OverlayFont, type Textbox } from './model'
+import { createId, isTextbox, type Overlay, type OverlayFont, type Textbox } from './model'
+import { areaOf } from './objectGeometry'
 import { TEXT_LINE_HEIGHT } from './textLayout'
 import type { DocumentPage } from './pages'
 import { pageSize } from './pages'
@@ -81,17 +82,7 @@ export function labelBox(label: PlannedLabel, fontSize: number): PageRect {
 
 const overlap = (a: PageRect, b: PageRect) => a.left < b.right && b.left < a.right && a.bottom < b.top && b.bottom < a.top
 
-function overlayBox(overlay: Overlay): PageRect | null {
-  if (isTextbox(overlay)) {
-    if (!overlay.text.trim()) return null
-    const lines = overlay.text.split('\n'), longest = Math.max(...lines.map(line => line.length))
-    return { left: overlay.x, right: overlay.x + longest * overlay.fontSize * 0.55, bottom: overlay.y - (lines.length - 1) * overlay.fontSize * TEXT_LINE_HEIGHT - overlay.fontSize * 0.25, top: overlay.y + overlay.fontSize }
-  }
-  if (isImage(overlay) || isShape(overlay)) return { left: overlay.x, right: overlay.x + overlay.width, bottom: overlay.y, top: overlay.y + overlay.height }
-  return null
-}
-
-/** Pages (0-based) where a label would cover page text or an overlay. Images and
+/** Pages (0-based) where a label would cover page text or the area of an overlay (E3: turned too, pins and drawings). Images and
  * drawings inside the PDF itself are not detectable this way; the preview shows them. */
 export function labelCollisions(labels: PlannedLabel[], fontSize: number, pages: DocumentPage[], overlays: Overlay[], pageText: Map<number, SearchFragment[]>): number[] {
   return labels.filter(label => {
@@ -103,7 +94,7 @@ export function labelCollisions(labels: PlannedLabel[], fontSize: number, pages:
     })
     const hitsOverlay = overlays.some(overlay => {
       if (overlay.pageId !== label.pageId) return false
-      const other = overlayBox(overlay)
+      const other = areaOf(overlay)
       return !!other && overlap(box, other)
     })
     return hitsText || hitsOverlay

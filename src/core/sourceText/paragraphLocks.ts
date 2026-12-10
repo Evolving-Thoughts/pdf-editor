@@ -6,8 +6,8 @@ import { swapOverlays, type Command } from '../commands'
 import { COMMENT_PIN_SIZE, documentComments, labelExcerpt } from '../comments'
 import { msg, type Msg } from '../../i18n'
 import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type EditorState, type Overlay } from '../model'
+import { areaOf } from '../objectGeometry'
 import { STAMP_NAME_PREFIX } from '../stamps'
-import { TEXT_LINE_HEIGHT } from '../textLayout'
 import type { BlockLimits } from './inlineLayout'
 import { overlap } from './space'
 import type { PageRect } from '../rects'
@@ -18,8 +18,6 @@ export type EditAreaKind = 'comment' | 'textbox' | 'symbol' | 'label' | 'ink' | 
 export interface EditName { kind: EditAreaKind; number?: number; excerpt?: string }
 export interface EditArea { id: string; kind: EditAreaKind; box: PageRect; name: EditName }
 
-/** Average advance of a character as a share of the font size, generous so a textbox is never thought narrower than it is. */
-const CHAR_WIDTH = 0.62, BOLD_CHAR_WIDTH = 0.68
 /** Edits closer than this (pt) to a paragraph touch it: a pin moved beside one keeps clear of it. */
 const TOUCH = 1
 /**
@@ -29,15 +27,9 @@ const TOUCH = 1
 const COVER = 2
 /** Distance new lines keep to an edit below them, like to other content. */
 const GAP = 3
-
-type Shown = { x: number; y: number; width: number; height: number }
-const rect = (x: number, y: number, width: number, height: number): Shown => ({ x, y, width, height })
-function pointsBox(points: readonly { x: number; y: number }[], pad: number): Shown | null {
-  if (!points.length) return null
-  const xs = points.map(p => p.x), ys = points.map(p => p.y)
-  const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad
-  return rect(x, y, Math.max(...xs) + pad - x, Math.max(...ys) + pad - y)
-}
+/** The lock's own safety margin (pt, E3): an edit locks a little more than its area, so an estimate a hair too small
+ *  (a textbox's text) never lets a paragraph grow under it. */
+export const LOCK_MARGIN = 1
 
 function nameOf(overlay: Overlay, kind: EditAreaKind, number: number | undefined): EditName {
   if (isComment(overlay)) return { kind, number: number ?? 0, excerpt: labelExcerpt(overlay.note) || undefined }
@@ -45,28 +37,10 @@ function nameOf(overlay: Overlay, kind: EditAreaKind, number: number | undefined
   return { kind, excerpt: labelExcerpt(own) || undefined }
 }
 
-/** Where an edit lies on the shown page (page points, y up). */
-function shownArea(overlay: Overlay): Shown | null {
-  if (isComment(overlay)) return rect(overlay.x, overlay.y - COMMENT_PIN_SIZE, COMMENT_PIN_SIZE, COMMENT_PIN_SIZE)
-  if (isStroke(overlay)) return pointsBox(overlay.points, overlay.width / 2)
-  if (isTextbox(overlay)) {
-    const size = overlay.fontSize, lines = overlay.text.split('\n')
-    const width = Math.max(1, ...lines.map(line => line.length)) * size * (overlay.bold ? BOLD_CHAR_WIDTH : CHAR_WIDTH)
-    const top = size, bottom = (lines.length - 1) * size * TEXT_LINE_HEIGHT + size * 0.3
-    if (!overlay.rotation) return rect(overlay.x, overlay.y - bottom, width, top + bottom)
-    // Turned text: every place it can reach around its starting point.
-    const reach = Math.hypot(width, Math.max(top, bottom))
-    return rect(overlay.x - reach, overlay.y - reach, 2 * reach, 2 * reach)
-  }
-  if (isShape(overlay) || isImage(overlay)) {
-    // The turned rectangle's footprint around its centre.
-    const turn = (overlay.rotation ?? 0) * Math.PI / 180, cos = Math.abs(Math.cos(turn)), sin = Math.abs(Math.sin(turn))
-    // A stroke lies on the edge of a drawn shape, half of it outside; a signature's box holds its lines already (T28.4).
-    const pad = isShape(overlay) && overlay.strokeColor && !isSignature(overlay) ? overlay.strokeWidth / 2 : 0
-    const width = cos * overlay.width + sin * overlay.height + 2 * pad, height = sin * overlay.width + cos * overlay.height + 2 * pad
-    return rect(overlay.x + overlay.width / 2 - width / 2, overlay.y + overlay.height / 2 - height / 2, width, height)
-  }
-  return null
+/** What an edit locks on the shown page (page points, y up): its area and the lock's margin around it. */
+export function lockArea(overlay: Overlay): PageRect | null {
+  const area = areaOf(overlay)
+  return area && { left: area.left - LOCK_MARGIN, right: area.right + LOCK_MARGIN, bottom: area.bottom - LOCK_MARGIN, top: area.top + LOCK_MARGIN }
 }
 function kindOf(overlay: Overlay): EditAreaKind {
   if (isComment(overlay)) return 'comment'
@@ -81,16 +55,16 @@ function kindOf(overlay: Overlay): EditAreaKind {
 export function editAreas(state: EditorState, pageId: string): EditArea[] {
   const page = state.pages?.find(value => value.id === pageId)
   if (!page) return []
-  const toSource = (a: Shown): PageRect => ({ left: a.x + page.box.x, right: a.x + a.width + page.box.x, bottom: a.y + page.box.y, top: a.y + a.height + page.box.y })
+  const toSource = (a: PageRect): PageRect => ({ left: a.left + page.box.x, right: a.right + page.box.x, bottom: a.bottom + page.box.y, top: a.top + page.box.y })
   const numbers = new Map(documentComments(state).map((comment, index) => [comment.id, index + 1]))
   const areas: EditArea[] = []
   for (const overlay of state.overlays) {
     if (overlay.pageId !== pageId) continue
-    const shown = shownArea(overlay), kind = kindOf(overlay)
+    const shown = lockArea(overlay), kind = kindOf(overlay)
     if (shown) areas.push({ id: overlay.id, kind, box: toSource(shown), name: nameOf(overlay, kind, numbers.get(overlay.id)) })
   }
   for (const mark of state.redactions ?? [])
-    if (mark.pageId === pageId) areas.push({ id: mark.id, kind: 'redaction', box: toSource(mark), name: { kind: 'redaction' } })
+    if (mark.pageId === pageId) areas.push({ id: mark.id, kind: 'redaction', box: toSource(areaOf(mark)!), name: { kind: 'redaction' } })
   return areas
 }
 
@@ -115,7 +89,8 @@ export const editName = (area: EditArea): Msg => msg('sourceText.editName', area
 
 /** Why the paragraph at `box` (a single text fragment: `fragment`) is locked; null when nothing covers it. */
 export function paragraphLock(areas: readonly EditArea[], box: PageRect, fragment = false): ParagraphLock | null {
-  const on = areas.filter(area => overlap(area.box, box, -COVER))
+  // The tolerance counts from the edit's area, not from the lock's margin around it.
+  const on = areas.filter(area => overlap(area.box, box, -(COVER + (area.kind === 'redaction' ? 0 : LOCK_MARGIN))))
   if (!on.length) return null
   const kinds = [...new Set(on.map(area => area.kind))], names = on.map(area => area.name)
   const why = kinds.every(kind => kind === 'redaction') ? msg('sourceText.lockWhy.redaction') : msg('sourceText.lockWhy.edits')

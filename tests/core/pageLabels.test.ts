@@ -5,7 +5,7 @@ import { CommandStack, replaceOverlays } from '../../src/core/commands'
 import { labelCollisions, labelOverlays, labelPosition, labelText, parsePageRange, planLabels, withoutLabelGroup, type LabelConfig, type MeasureText } from '../../src/core/pageLabels'
 import { exportPageDocument, inspectPages } from '../../src/core/pdf/pageOperations'
 import { cropPage, deletePages, movePage, rotatePages, type DocumentPage } from '../../src/core/pages'
-import { overlayPageIndex, type EditorState, type Textbox } from '../../src/core/model'
+import { overlayPageIndex, type CommentOverlay, type EditorState, type ShapeOverlay, type Stroke, type Textbox } from '../../src/core/model'
 
 const fixedWidth: MeasureText = text => text.length * 6
 const config = (overrides: Partial<LabelConfig> = {}): LabelConfig => ({ template: 'Seite {n} von {gesamt}', range: '', start: 1, position: 'bottom-center', margin: 30, font: 'helvetica', fontSize: 10, ...overrides })
@@ -71,6 +71,27 @@ test('a label over page text or an overlay is reported with its page', () => {
   const fragments = new Map([[0, [{ text: 'Fußnote', quad: [{ x: 250, y: 760 }, { x: 350, y: 760 }, { x: 350, y: 775 }, { x: 250, y: 775 }] }]]])
   const shape: Textbox = { id: 'o', pageId: 'b', x: 280, y: 30, text: 'Bestand', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false }
   expect(labelCollisions(labels, 10, pages, [shape], fragments)).toEqual([0, 1])
+})
+
+test('a turned shape blocks a page label (E3)', () => {
+  const pages = [page('a')], labels = planLabels(pages, config({ template: 'xxxxxxxx' }), fixedWidth)
+  // A long thin bar above the label: lying flat it stays clear, turned upright it reaches down into it.
+  const bar: ShapeOverlay = { kind: 'shape', shape: 'rect', id: 'bar', pageId: 'a', x: 200, y: 115, width: 200, height: 10, rotation: 0, fill: '#000000', strokeColor: null, strokeWidth: 0 }
+  expect(labelCollisions(labels, 10, pages, [bar], new Map())).toEqual([])
+  expect(labelCollisions(labels, 10, pages, [{ ...bar, rotation: 90 }], new Map())).toEqual([0])
+})
+
+test('a comment pin blocks a page label (E3)', () => {
+  const pages = [page('a')], labels = planLabels(pages, config({ template: 'xxxxxxxx' }), fixedWidth)
+  const pin: CommentOverlay = { kind: 'comment', id: 'c', pageId: 'a', x: 290, y: 45, note: 'Hier', createdAt: 0 }
+  expect(labelCollisions(labels, 10, pages, [pin], new Map())).toEqual([0])
+  expect(labelCollisions(labels, 10, pages, [{ ...pin, y: 200 }], new Map())).toEqual([])
+})
+
+test('a drawing blocks a page label (E3)', () => {
+  const pages = [page('a')], labels = planLabels(pages, config({ template: 'xxxxxxxx' }), fixedWidth)
+  const ink: Stroke = { id: 's', pageId: 'a', points: [{ x: 280, y: 25 }, { x: 320, y: 35 }], color: '#111111', width: 2 }
+  expect(labelCollisions(labels, 10, pages, [ink], new Map())).toEqual([0])
 })
 
 test('text elsewhere on the page is no collision', () => {

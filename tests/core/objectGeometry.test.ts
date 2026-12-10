@@ -3,7 +3,7 @@ import type { CommentOverlay, ImageOverlay, ShapeOverlay, Stroke, Textbox } from
 import type { Redaction } from '../../src/core/redactions'
 import type { PageRect } from '../../src/core/rects'
 import {
-  boxOf, carried, carryPlace, changesOf, changesPage, groupStep, KINDS, kindOf, moved, resized, type KindName, type PageThing,
+  areaOf, boxOf, carried, carryPlace, changesOf, changesPage, groupStep, KINDS, kindOf, moved, resized, type KindName, type PageThing,
 } from '../../src/core/objectGeometry'
 
 const page = { width: 600, height: 800 }
@@ -38,6 +38,27 @@ describe('every kind in space keeps the same rules (T33.3)', () => {
       expect(changesOf(there)).not.toEqual(changesOf(item))
       expect(changesOf(moved(there, { dx: -30, dy: 20 }, page))).toEqual(changesOf(item))
       near(boxOf(moved(there, { dx: -30, dy: 20 }, page)), boxOf(item))
+    })
+
+    it('its area holds its box: what it covers is never less than what is moved (E3)', () => {
+      const box = boxOf(item), area = areaOf(item)!
+      expect(area.left).toBeLessThanOrEqual(box.left + 1e-9)
+      expect(area.bottom).toBeLessThanOrEqual(box.bottom + 1e-9)
+      expect(area.right).toBeGreaterThanOrEqual(box.right - 1e-9)
+      expect(area.top).toBeGreaterThanOrEqual(box.top - 1e-9)
+    })
+
+    it('a step the area takes whole: the area moves by it (E3)', () => {
+      const before = areaOf(item)!, after = areaOf(moved(item, { dx: 30, dy: -20 }, page))!
+      near(after, { left: before.left + 30, right: before.right + 30, top: before.top - 20, bottom: before.bottom - 20 })
+    })
+
+    it('a half turn keeps the area where the kind turns; a quarter turn swaps its sides (E3)', () => {
+      if (!('rotation' in item) && name !== 'textbox' && name !== 'image') return
+      const area = areaOf(item)!, half = areaOf({ ...item, rotation: 180 } as PageThing)!, quarter = areaOf({ ...item, rotation: 90 } as PageThing)!
+      expect(width(half)).toBeCloseTo(width(area))
+      expect(width(quarter)).toBeCloseTo(area.top - area.bottom)
+      expect(quarter.top - quarter.bottom).toBeCloseTo(width(area))
     })
 
     it('a step the box takes whole: the box moves by it', () => {
