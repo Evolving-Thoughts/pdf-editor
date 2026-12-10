@@ -107,6 +107,7 @@ export const pagesCore: typeof De = {
   'pages.notPdf': 'The file is not a PDF.',
   'pages.openFailed': (fileName: string) => `“${fileName}” could not be opened.`,
   'pages.openKept': 'What you had open stays open.',
+  'pages.leaveFailed': 'The open document could not be left safely.',
   'pages.passwordRequired': 'This PDF needs a password.',
   'pages.passwordWrong': 'The password is wrong. Try again or cancel.',
   'pages.decryptFailed': 'This PDF could not be decrypted. The file is damaged or uses a protection method that is not supported.',

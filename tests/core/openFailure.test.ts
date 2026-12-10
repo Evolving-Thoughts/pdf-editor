@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { assertFileBudget, DocumentProblem, MAX_PDF_BYTES } from '../../src/core/pdf/documentBudget'
 import { IncorrectPasswordError } from '../../src/core/pdf/unlockPdf'
 import { openFailure, unreadableReason as reasonOf } from '../../src/core/pdf/openFailure'
+import { LeaveFailedError } from '../../src/core/documentSwitch'
 import { say, setLocale } from '../../src/i18n'
 
 const unreadableReason = (input: Uint8Array) => say(reasonOf(input))
@@ -44,4 +45,10 @@ test('in English the sentence names the same file, cause and size', () => {
   } finally {
     setLocale('de')
   }
+})
+
+test('a document that could not be left is named as such, not the file that was to open (T34)', () => {
+  const said = openFailure('neu.pdf', new LeaveFailedError(new Error('weg')), true)
+  expect(said).toBe('Das offene Dokument konnte nicht sicher verlassen werden. Der bisherige Stand bleibt geöffnet.')
+  expect(said).not.toMatch(/neu\.pdf/)
 })

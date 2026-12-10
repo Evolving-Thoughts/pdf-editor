@@ -11,7 +11,7 @@ import type { PdfHandle } from './pdf/loadPdf'
 import { inspectPages } from './pdf/pageOperations'
 import { IncorrectPasswordError, PasswordRequiredError, preparePdf, unlockPdf } from './pdf/unlockPdf'
 import type { DraftRecord } from './persistence/drafts'
-import type { DocumentSwitch, LeaveGuard, LeaveReason } from './documentSwitch'
+import { LeaveFailedError, type DocumentSwitch, type LeaveGuard, type LeaveReason } from './documentSwitch'
 import { unreadableReason } from './pdf/openFailure'
 import { MessageError, msg, say } from '../i18n'
 
@@ -77,6 +77,8 @@ export class DocumentSession implements DocumentSwitch {
   private documentListeners = new Set<() => void>()
   /** Rises with every opening that was asked for: one asked for later wins over one still asking. */
   private openings = 0
+  /** The one question „may the shown document be left?“ while it is open: a later choice waits for it instead of asking again. */
+  private asking: { why: LeaveReason; answer: Promise<boolean> } | null = null
   /** Rises each time another document takes over or the shown one closes. */
   generation = 0
   private store: EditorStore
@@ -106,11 +108,25 @@ export class DocumentSession implements DocumentSwitch {
     return () => { this.documentListeners.delete(listener) }
   }
 
-  /** „Darf das Dokument verlassen werden?“: each holder of unsaved work answers in turn; the first no keeps it. */
-  async mayLeave(why: LeaveReason): Promise<boolean> {
-    if (!this.draft && !this.pdf) return true
-    for (const guard of this.guards) if (!await guard.mayLeave(why)) return false
-    return true
+  /** „Darf das Dokument verlassen werden?“: each holder of unsaved work answers in turn; the first no keeps it. Only one
+   *  such question runs: asked again meanwhile, the same answer counts. A holder that fails throws `LeaveFailedError`. */
+  mayLeave(why: LeaveReason): Promise<boolean> {
+    if (!this.draft && !this.pdf) return Promise.resolve(true)
+    const open = this.asking
+    if (open?.why === why) return open.answer
+    const answer = (open ? open.answer.catch(() => false).then(() => this.askGuards(why)) : this.askGuards(why))
+      .finally(() => { if (this.asking?.answer === answer) this.asking = null })
+    this.asking = { why, answer }
+    return answer
+  }
+
+  private async askGuards(why: LeaveReason): Promise<boolean> {
+    try {
+      for (const guard of this.guards) if (!await guard.mayLeave(why)) return false
+      return true
+    } catch (problem) {
+      throw new LeaveFailedError(problem)
+    }
   }
 
   /** Everything per document starts over. */

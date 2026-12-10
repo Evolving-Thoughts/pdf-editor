@@ -28,7 +28,8 @@ import { TooltipLayer } from './TooltipLayer'
 import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
 import { inspectStructures, type TextIssue } from '../core/pdf/preflight'
 import { setMetadataCommand } from '../core/pdf/metadata'
-import { openFailure } from '../core/pdf/openFailure'
+import { leaveFailure, openFailure } from '../core/pdf/openFailure'
+import { LeaveFailedError } from '../core/documentSwitch'
 import { PasswordDialog, type PasswordRequest } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
 import { measureLine } from './measureLine'
@@ -555,8 +556,8 @@ export default function App() {
           forgetDraft(id)
           setError(t.app.main.draftMissing)
         }
-      } catch {
-        setError(t.app.main.draftNotOpened)
+      } catch (problem) {
+        setError(problem instanceof LeaveFailedError ? leaveFailure() : t.app.main.draftNotOpened)
       }
     },
     [forgetDraft, saver, session],

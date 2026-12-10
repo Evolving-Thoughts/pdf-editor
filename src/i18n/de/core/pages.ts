@@ -116,6 +116,7 @@ export const pagesCore = {
   'pages.notPdf': 'Die Datei ist kein PDF.',
   'pages.openFailed': (fileName: string) => `„${fileName}“ konnte nicht geöffnet werden.`,
   'pages.openKept': 'Der bisherige Stand bleibt geöffnet.',
+  'pages.leaveFailed': 'Das offene Dokument konnte nicht sicher verlassen werden.',
   'pages.passwordRequired': 'Dieses PDF benötigt ein Passwort.',
   'pages.passwordWrong': 'Das Passwort ist falsch. Erneut versuchen oder abbrechen.',
   'pages.decryptFailed': 'Dieses PDF konnte nicht entschlüsselt werden. Die Datei ist beschädigt oder verwendet ein nicht unterstütztes Schutzverfahren.',

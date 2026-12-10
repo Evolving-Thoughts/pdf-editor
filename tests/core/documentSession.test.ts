@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { PDFDocument } from 'pdf-lib'
 import { addOverlay } from '../../src/core/commands'
 import { DocumentSession, type DraftPorts, type FilePorts } from '../../src/core/documentSession'
-import type { LeaveReason } from '../../src/core/documentSwitch'
+import { LeaveFailedError, type LeaveReason } from '../../src/core/documentSwitch'
 import { EditorMode } from '../../src/core/editorMode'
 import { EditorViews } from '../../src/core/editorViews'
 import { FoilLift, isLifted } from '../../src/core/foilLift'
@@ -81,9 +81,11 @@ test('a newer opening wins over one still asking whether the document may be lef
   let release = () => {}, asked = 0
   session.guard({ mayLeave: () => ++asked === 1 ? new Promise<boolean>(resolve => { release = () => resolve(true) }) : Promise.resolve(true) })
   const slow = session.openFile(await file('slow.pdf'), ports())
-  expect(await session.openFile(await file('fast.pdf'), ports())).toBe(true)
+  const fast = session.openFile(await file('fast.pdf'), ports())
   release()
+  expect(await fast).toBe(true)
   expect(await slow).toBe(false)
+  expect(asked).toBe(1)
   expect(session.draft?.name).toBe('fast.pdf')
 })
 
@@ -338,6 +340,36 @@ describe('Dokument wechseln (T34.1)', () => {
     expect(sourceText.drafts).toEqual(['p1:absatz'])
     expect(session.draft).toBe(shown)
     expect(seen.count).toBe(0)
+  })
+
+  test('two quick choices: one question only, and the later choice replaces the earlier one', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    let questions = 0, answer!: (yes: boolean) => void
+    session.guard({ mayLeave: () => { questions += 1; return new Promise<boolean>(done => { answer = done }) } })
+    const seen = takeovers()
+    const first = session.openFile(await file('b.pdf'), ports())
+    const second = session.openFile(await file('c.pdf'), ports())
+    await Promise.resolve()
+    expect(questions).toBe(1)
+    answer(true)
+    expect(await first).toBe(false)
+    expect(await second).toBe(true)
+    expect(questions).toBe(1)
+    expect(session.draft?.name).toBe('c.pdf')
+    expect(seen.count).toBe(1)
+    expect(session.busy).toBe(false)
+  })
+
+  test('a holder that fails while asked: the shown document stays and the error says it could not be left', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    const shown = session.draft, seen = takeovers(), running = session.watch()
+    session.guard({ mayLeave: async () => { throw new Error('IndexedDB weg') } })
+    await expect(session.openFile(await file('b.pdf'), ports())).rejects.toBeInstanceOf(LeaveFailedError)
+    await expect(session.openDraft('x', { read: async () => null })).rejects.toBeInstanceOf(LeaveFailedError)
+    expect(session.draft).toBe(shown)
+    expect(running.sameDocument()).toBe(true)
+    expect(seen.count).toBe(0)
+    expect(session.busy).toBe(false)
   })
 
   test('a draft from „Zuletzt bearbeitet“ asks the same, and cancel keeps the shown one', async () => {

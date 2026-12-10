@@ -9,6 +9,15 @@ export interface LeaveGuard {
   mayLeave(why: LeaveReason): Promise<boolean>
 }
 
+/** A holder could not answer whether the document may be left (not a „no“): the shown document stays as it was. */
+export class LeaveFailedError extends Error {
+  readonly problem: unknown
+  constructor(problem: unknown) {
+    super('The shown document could not be left', { cause: problem })
+    this.problem = problem
+  }
+}
+
 /** What a holder of unsaved work or of state per document needs from the document session. */
 export interface DocumentSwitch {
   /** Asked before the document is left, in the order the guards came. Returns how to stop asking. */
