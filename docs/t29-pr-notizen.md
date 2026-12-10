@@ -1,4 +1,4 @@
-# PR-Notizen T29, T30.1, T32 und T33
+# PR-Notizen T29, T30.1, T32, T33 und T34
 
 Bausteine für die eine PR-Beschreibung (T29, T30.1, T30.2). T30.2 ergänzt seinen eigenen Abschnitt. Die Zeile 🤖 am Ende kommt erst in die PR-Beschreibung.
 
@@ -238,3 +238,38 @@ Fünf Stellen, an denen die UI noch selbst entschied, entscheiden jetzt Module i
 - Offen:
   - Das Projekt hat noch keinen `verify`-Skill; die Klickliste oben ist seine Vorlage.
   - Sichtbare Folge von T33.2 und E3, durch Smokes gedeckt: Gezeichnete Formen, Textmarker und Bereiche bekommen nach dem Setzen den Fokus; ein per Zeiger gelöschter Kommentar gibt ihn an die Seite.
+
+## T34 Dokument wechseln (Spec `docs/t34-dokumentwechsel.md`)
+
+**`src/ui/App.tsx`: 1568 → 1545 Zeilen.** Commits: c8c35be (T34.0), 8c93858 (T34.1), 7e9b789 (T34.2), 6e285a5 (T34.3), f7c8cc4 (T34.4), 7e84078 und c18b50a (T34.5).
+
+### Was wohin gewandert ist
+- **T34.1 Dokument wechseln** (8c93858): `src/core/documentSwitch.ts` mit `LeaveGuard` und dem Signal „neues Dokument übernommen“ (`onDocument`, `generation`). `DocumentSession` fragt alle Halter vor Datei öffnen, Ablegen, Öffnen aus „Zuletzt bearbeitet“ und Löschen des gezeigten PDFs; eine spätere Öffnung gewinnt. Text ändern, Werkzeug-Modus, Anheben und die Werte pro Dokument (`useDocumentState`/`useDocumentRef`: Textstil, Quelle, Schwärzungsfarbe, Seite, Ablage, Sperr-Hinweis, Formular- und Signatur-Info) setzen sich am Signal selbst zurück. `resetView` entfällt.
+- **T34.2 Speichern auf dem Gerät** (7e9b789): `src/core/persistence/deviceSave.ts` hält Liste, automatisches und manuelles Speichern (`ManualSave` als Typ) und Probleme; `useDraftPersistence` entfällt, `useDeviceSave` ist die Hülle.
+- **T34.3 Fläche je Objektart** (6e285a5): `KINDS[*].area` und `areaOf` in `objectGeometry.ts`, auch gedreht. Sperre (`lockArea` = Fläche + `LOCK_MARGIN`), Seitenzahlen und Suche fragen sie; `shownArea` und `overlayBox` entfallen. Die Suche misst Textfelder weiter mit der Schrift (Port `measureLine`), der Grund steht im Testnamen.
+- **T34.4 Suche als Sitzung** (f7c8cc4): `src/core/searchSession.ts` mit Index als Zustandstyp (none/loading/ready/failed), Begriff, ganzen Wörtern, Treffern, aktivem Treffer, Sprungregel und offenem Schwärzen. `SearchWindow` zeichnet nur, `searchResult` in App entfällt. Eine Regel „Suche öffnen“: Text ändern wird erst verlassen.
+
+### Verhaltensänderungen (E1–E4, entschieden)
+- E1: Datei öffnen während Text ändern mit offenen Entwürfen fragt „Verwerfen“/„Abbrechen“; Abbrechen lässt alles, wie es war. Löschen des gezeigten PDFs setzt alles pro Dokument zurück.
+- E2: „Zuletzt bearbeitet“ / „Recent PDFs“ statt „Entwürfe“ in UI, Hilfe, Tests und Smokes.
+- E3: gedrehte Formen, Striche und Kommentar-Nadeln sperren Seitenzahlen über ihre Fläche.
+- E4: Tippen außerhalb des Dokuments (z. B. in der Suche) lässt „Gespeichert“ stehen; Umschalten von „Nur ganze Wörter“ springt immer zum ersten Treffer.
+
+### Prüfung T34
+- Stand c18b50a: 2253 Tests in 162 Dateien grün, Lint und Build sauber; qa:ci 72 PASS, 0 FAIL, 3 NOT_RUN (echte PDFs), 557 s auf 3 Workern.
+- qa:ci auf 7e84078: 72 PASS, 0 FAIL, 3 NOT_RUN (echte PDFs), 538 s auf 3 Workern. Der erste Lauf (vor 7e84078) hatte 1 FAIL in `preflight-smoke`: Er tippte nach dem Doppelklick, bevor das Textfeld den Fokus hatte; einzeln und unter Last je 3 von 3 grün. Jetzt wartet der Smoke auf den Fokus statt auf Zeit.
+- Durchgeklickt bei 1280 px (EN) und 375 px (DE): Datei öffnen während Text ändern (Abbrechen behält, Verwerfen öffnet), gezeigtes PDF aus „Zuletzt bearbeitet“ löschen und ein neues öffnen (Werkzeug zurückgesetzt), Tippen in der Suche („Gespeichert“ bleibt), „Nur ganze Wörter“ umschalten (Sprung zum ersten Treffer). Nur bei 1280 px: Strg+S beim Tippen (getippter Text gespeichert, Fokus bleibt) und gedrehte Form (89°) auf der Seitenzahl. Keine Konsolenfehler.
+- Frischer Review in zwei Achsen (`/code-review`, Subagents ohne Verlauf). Behoben in c18b50a:
+  - Abbrechen konnte Text-ändern-Entwürfe verlieren: Text ändern leerte sich beim Ja, bevor das Speichern gefragt war; scheiterte das und brach die Person ab, waren die Entwürfe weg. Jetzt leert erst das Signal; Test mit zwei Haltern, der zweite sagt Nein. Dasselbe behebt den Verlust bei einem gescheiterten Öffnen.
+  - Die Suche indexierte bei jedem Öffnen des Fensters neu; die Textquelle wird jetzt je PDF gemerkt.
+  - Der Hinweis „unterschriebenes Dokument“ konnte nach einem Wechsel für das neue PDF erscheinen; er zählt nur noch für die Generation, für die er geprüft wurde.
+- Begründet nicht geändert:
+  - Der Sicherheitsrand der Sperre ändert nicht, welche Absätze sperren: Die T28.4-Toleranz zählt bewusst ab der Fläche, damit die bestehenden Prüfungen gleich bleiben. Der Rand wirkt auf den Abstand neuer Zeilen und ist als `LOCK_MARGIN` benannt, wie die Spec verlangt. Leere Textfelder sperren nichts mehr (keine Fläche), gedrehte sperren ihre geschätzte gedrehte Box statt eines Kreises.
+  - Die Suche fragt für Textfelder `textPoint`/`estimatedLineWidth` aus der Geometrie, misst aber die Breite mit der Schrift; nur so liegt ein Treffer auf seinen Buchstaben (Testname in `foilSearch.test.ts`).
+  - PageView bekommt Treffer als Props aus `search.state`; einen Spiegel in App gibt es nicht mehr.
+  - `useDeviceSave` nimmt die Frage beim ersten Rendern: `askConfirm` ist stabil und `t` liest die aktuelle Sprache. Ein Ref im Initialisierer verbietet die Lint-Regel `react-hooks/refs`.
+  - Namen mit „draft“ in `deviceSave.ts`/`useDeviceSave.ts` folgen den bestehenden Persistenz-Typen (`DraftRecord`, `DraftSaver`); eine Umbenennung des Speicherformats gehört nicht zu T34.
+  - Abmelden der Kern-Objekte (`EditorMode`, `FoilLift`, `SearchSession`, `SourceTextSession`) beim Abbau: Sie leben so lange wie die App; doppelte Instanzen gibt es nur im StrictMode der Entwicklung.
+- Offen:
+  - Zwei schnelle Öffnungen hintereinander können die Frage zweimal zeigen; die spätere gewinnt.
+  - Ein Fehler eines Halters beim Fragen (außer abgelehntem Speichern) wird als Fehler beim Öffnen der neuen Datei gemeldet.
