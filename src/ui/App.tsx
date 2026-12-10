@@ -740,12 +740,13 @@ export default function App() {
       }
       if (owner.kind === 'field') return
       if (event.key === 'Escape') {
-        // A grip or group frame goes with the selection: the focus stays on the page (T28.1).
+        // A grip or group frame goes with the selection: the focus stays on the page (T28.1). What stays drawn, a pin
+        // or the object itself, keeps it.
         const page = reachesChosen(owner, selectedIds(selection)) ? target.closest('.pages .page') : null
         // The page's focus anchor depends on the tool, so the switch is drawn before the focus moves.
         flushSync(() => mode.settle('select', { select: null }))
         window.getSelection()?.removeAllRanges()
-        if (page) keepFocusOnPage(page)
+        if (page && !(target.isConnected && target === document.activeElement)) keepFocusOnPage(page)
         return
       }
       // Arrows, Delete and Alt+Bild↓/Bild↑ reach what is chosen while it, or its group's frame, has the focus: one intent each (T32.2).
