@@ -97,6 +97,7 @@ try {
     'smoke',
     'textbox-focus-smoke',
     'textbox-tools-comments-smoke',
+    'clipboard-smoke',
     'foil-smoke',
     'source-text-smoke',
     'source-text-mixed-smoke',

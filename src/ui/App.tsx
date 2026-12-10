@@ -42,8 +42,8 @@ import { PendingRedactionsContext } from './pendingRedactionsContext'
 import { measuredBoxes, PageCarryContext, type PageCarry } from './carryDrag'
 import { PageObjects, type ActionResult } from '../core/objectActions'
 import { keyRouter, KEY_ORDER, useKeys } from './keyRouter'
-import { reachesChosen } from '../core/keyOwner'
-import { EDITABLE } from './focusPlace'
+import { keyOwner, reachesChosen, type KeyOwner } from '../core/keyOwner'
+import { EDITABLE, focusFacts } from './focusPlace'
 import { prepareRedaction } from '../core/pdf/redactDocument'
 import { browserRedactionEnv } from '../core/pdf/redactionEnv'
 import { redactedPageItems, redactedPagesSummary, redactionCheck } from '../core/redactionImpact'
@@ -58,9 +58,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { clearDrawing } from '../core/commands'
 import { EditorStore } from '../core/editorStore'
 import { DocumentSession } from '../core/documentSession'
-import { cloneOverlay, createId, isComment, isMarker, isShape, isSignature, isStroke, isTextbox, type ShapeOverlay, type StrokePoint, type Textbox } from '../core/model'
+import { createId, isComment, isMarker, isShape, isSignature, isStroke, isTextbox, type ShapeOverlay, type StrokePoint } from '../core/model'
 import { documentComments } from '../core/comments'
-import { DEFAULT_TEXT_STYLE, newTextStyle, pastedTextbox, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
+import { DEFAULT_TEXT_STYLE, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel, TypedFoilPanel } from './FoilPanel'
 import { editHeights, foilItems, foilSummary, openDraftsNote, type FoilItem } from '../core/foil'
 import { FoilLift, isLifted } from '../core/foilLift'
@@ -78,6 +78,8 @@ const NO_HOVER = '(hover: none)'
 import { deleteDraft, DRAFT_SIZE_WARN_BYTES, loadDraft } from '../core/persistence/drafts'
 import { loadPdf } from '../core/pdf/loadPdf'
 import { importImage } from '../core/images/importImage'
+import { imageLanding, InOrder } from '../core/images/arrivals'
+import { ObjectClipboard, pastedText } from '../core/clipboard'
 import { initialImageGeometry } from '../core/images/geometry'
 import type { ShapeStyle } from '../core/shapes'
 import { ShapeToolbar, type ShapeBarSubject } from './ShapeToolbar'
@@ -122,7 +124,7 @@ import { lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
 import { LockNote } from './LockNote'
 import { errorText, getLocale, intlLocale, MessageError, msg, say, sayText, t } from '../i18n'
 import { useLocale } from './useLocale'
-import { useDocumentRef, useDocumentState } from './useDocumentState'
+import { useDocumentState } from './useDocumentState'
 import './app.css'
 
 const SAVE_TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
@@ -270,11 +272,12 @@ export default function App() {
   // Crossing the phone width starts the panel over: a sheet starts closed, a desktop panel as remembered.
   const foilOpen = foilPanelOpen(foilChoice, phoneLayout, browserStorage(), window.innerWidth)
   const foilButtonRef = useRef<HTMLButtonElement>(null)
-  /** In-app clipboard for Strg+C / Strg+V of textboxes. */
-  const textboxClipboardRef = useDocumentRef<Textbox | null>(session, null)
+  /** What Strg+C or Strg+X took (T36): in this tab's memory only, across documents. */
+  const objectClipboard = useMemo(() => new ObjectClipboard(), [])
+  /** Pictures are read one after another, so two quick ones are both set, in order. */
+  const imageOrder = useMemo(() => new InOrder(), [])
   const fileInputRef = useRef<HTMLInputElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
-  const imageImportRef = useRef(0)
   const workspaceRef = useRef<HTMLDivElement>(null)
   const steadyPages = useSteadyContent()
   const [measurePages, pagesWidth] = useClientWidth()
@@ -637,36 +640,95 @@ export default function App() {
     return result
   }, [markerStyle, mode, objects, readySignature, redactionFill, settle, shapeStyle, stamp, store, symbol, textStyle, zoom])
 
-  const onImportImage = useCallback(async (file: File, targetPage?: number, dropPoint?: { x: number; y: number }) => {
+  /** A picture picked, dropped or pasted: read in turn with the others, then decided anew with the state of that moment (a
+   *  lifted foil is laid back, a lock is said, a document or page gone away meanwhile drops it in silence). */
+  const onImportImage = useCallback((file: File, targetPage?: number, dropPoint?: { x: number; y: number }): Promise<void> => {
     const handle = session.pdf
-    if (!handle) return
+    const pageIndex = targetPage ?? visiblePageIndex()
+    const page = store.state.pages?.[pageIndex]
+    if (!handle || !page) return Promise.resolve()
     const watch = session.watch()
-    const request = ++imageImportRef.current
-    const stillCurrent = () => session.pdf === handle && watch.sameDocument() && imageImportRef.current === request
+    const sameDocument = () => session.pdf === handle && watch.sameDocument()
+    // Where it goes is taken at the press: the page with the largest visible area, the middle of what is seen of it.
+    const size = pageSize(page)
+    const rect = pageElement(pageIndex)?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
+    const center = dropPoint ?? (rect && view ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 })
     setError(null)
-    try {
-      // Pick the page with the largest visible area, not always page one.
-      const pageIndex = targetPage ?? visiblePageIndex()
-      const pageId = store.state.pages![pageIndex].id
-      const rect = pageElement(pageIndex)?.getBoundingClientRect()
-      const view = scrollerBox()?.getBoundingClientRect()
-      const source = await importImage(file)
-      if (!stillCurrent()) return
-      const pageSize = await handle.getPageSize(pageIndex + 1)
-      if (!stillCurrent()) return
-      const center = dropPoint ?? (rect && view ? visibleCenter(rect, view, zoom, pageSize.height) : { x: pageSize.width / 2, y: pageSize.height / 2 })
-      const image = { ...source, ...initialImageGeometry(source.pixelWidth, source.pixelHeight, pageSize, center),
-        kind: 'image' as const, id: createId(), pageId }
-      // Meanwhile the pages may be rebuilt (T35.3): then the image is not set. A lifted foil is laid back first, the way
-      // „Folie wieder auflegen“ does, and the image is set as usual.
-      const arrival = mode.imageArrival()
-      if (arrival.kind === 'locked') { setError(say(arrival.reason)); return }
-      if (arrival.kind === 'land') lift.land()
-      place('image', { made: { kind: 'overlay', overlays: [image] } })
-    } catch (problem) {
-      if (stillCurrent()) setError(errorText(problem, t.app.main.imageNotLoaded))
+    return imageOrder.run(async () => {
+      try {
+        const source = await importImage(file)
+        const way = imageLanding({ sameDocument: sameDocument(), pageThere: !!store.state.pages?.some(candidate => candidate.id === page.id) }, mode.objectArrival())
+        if (way.kind === 'refused') setError(say(way.reason))
+        if (way.kind !== 'set') return
+        if (way.landed) lift.land()
+        const image = { ...source, ...initialImageGeometry(source.pixelWidth, source.pixelHeight, size, center), kind: 'image' as const, id: createId(), pageId: page.id }
+        place('image', { made: { kind: 'overlay', overlays: [image] } })
+      } catch (problem) {
+        if (sameDocument()) setError(errorText(problem, t.app.main.imageNotLoaded))
+      }
+    })
+  }, [imageOrder, lift, mode, pageElement, place, scrollerBox, session, store, visiblePageIndex, zoom])
+
+  /** Strg+V (T36): our objects, a picture or text onto the page in view; fields, notes, dialogs and Text ändern keep the
+   *  browser's own paste. */
+  const pasteFrom = (event: ClipboardEvent, data: DataTransfer, owner: KeyOwner) => {
+    if (owner.kind === 'dialog' || owner.kind === 'field' || owner.kind === 'sourceText' || sourceTextOpen) return
+    const content = objectClipboard.read(data, Array.from(data.files))
+    event.preventDefault()
+    if (content.kind === 'none') { setNotice(t.app.main.nothingToPaste); return }
+    const arrival = mode.objectArrival()
+    if (arrival.kind === 'absent') return
+    if (arrival.kind === 'locked') { setError(say(arrival.reason)); return }
+    // A picture is read first and decided again then.
+    if (content.kind === 'image') { void onImportImage(content.file); return }
+    const index = visiblePageIndex(), page = store.state.pages?.[index]
+    if (!page) return
+    if (arrival.kind === 'land') lift.land()
+    const size = pageSize(page)
+    if (content.kind === 'objects') {
+      const pasted = objectClipboard.paste({ pageId: page.id, page: size })
+      if (pasted.kind === 'bound') { setNotice(t.app.main.pasteStaysOnPage); return }
+      place('paste', { made: { kind: 'overlay', overlays: pasted.overlays } })
+      return
     }
-  }, [lift, mode, pageElement, place, scrollerBox, session, store, visiblePageIndex, zoom])
+    const rect = pageElement(index)?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
+    const centre = rect && view && visibleArea(rect, view) > 0 ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 }
+    place('paste', { made: { kind: 'overlay', overlays: [pastedText(content.text, { pageId: page.id, page: size, centre }, textStyle)] } })
+  }
+
+  /** Strg+C and Strg+X on chosen foil objects (pending areas stay out, as with Duplizieren). Marked text, fields and dialogs
+   *  keep the browser's copy; in a chosen textbox's own field a caret alone copies the box. */
+  const copyFrom = (event: ClipboardEvent, data: DataTransfer, owner: KeyOwner, target: Element | null) => {
+    if (owner.kind === 'dialog' || owner.kind === 'sourceText' || sourceTextOpen) return
+    const cut = event.type === 'cut'
+    const chosen = selectedIds(selection)
+    const field = target instanceof HTMLTextAreaElement && target.closest('.textbox') && target.selectionStart === target.selectionEnd ? target : null
+    if (owner.kind === 'field' && (cut || !field || chosen.length !== 1)) return
+    if (owner.kind !== 'object' && owner.kind !== 'field' && !(window.getSelection()?.isCollapsed ?? true)) return
+    if (!chosen.length || objects.layerOf(chosen) !== 'overlay') return
+    const items = store.state.overlays.filter(item => chosen.includes(item.id)).map(item => field && isTextbox(item) ? { ...item, text: field.value } : item)
+    if (cut) {
+      const reason = reasonOf(mode.availability())
+      if (reason) { event.preventDefault(); setError(say(reason)); return }
+    }
+    event.preventDefault()
+    objectClipboard.copy(items, items[0].pageId, cut, data)
+    if (cut) settle(objects.remove(chosen, 'cut'), 'key')
+  }
+
+  useEffect(() => {
+    const onClipboard = (event: ClipboardEvent) => {
+      const data = event.clipboardData
+      if (!data || !pdf || event.defaultPrevented) return
+      const target = event.target instanceof Element ? event.target : document.activeElement
+      const owner = keyOwner(focusFacts(target))
+      if (event.type === 'paste') pasteFrom(event, data, owner)
+      else copyFrom(event, data, owner, target)
+    }
+    const kinds = ['copy', 'cut', 'paste'] as const
+    for (const kind of kinds) document.addEventListener(kind, onClipboard)
+    return () => { for (const kind of kinds) document.removeEventListener(kind, onClipboard) }
+  })
 
   // Global shortcuts. While a textarea is focused, it keeps its own editing
   // keys (Escape goes to the box's grip there, see TextboxView).
@@ -711,29 +773,6 @@ export default function App() {
         const layer = marksOnly || (selectionLayer(store, selection) === 'redaction' && selection.kind !== 'none') ? 'redaction' : 'overlay'
         mode.settle('select', { keep: layer === 'redaction' ? 'redact' : undefined })
         setSelection(selectAll(items, page.id, layer))
-        return
-      }
-      if (shortcut === 'c' && selectedId) {
-        const box = store.state.overlays.find(o => o.id === selectedId)
-        // Inside the box's own text field, a text selection keeps the normal text copy.
-        const field = target instanceof HTMLTextAreaElement && target.closest('.textbox') ? target : null
-        if (box && isTextbox(box) && (owner.kind !== 'field' || (field && field.selectionStart === field.selectionEnd))) {
-          event.preventDefault()
-          textboxClipboardRef.current = { ...(cloneOverlay(box) as Textbox), text: field ? field.value : box.text }
-          return
-        }
-      }
-      if (shortcut === 'v' && textboxClipboardRef.current && owner.kind !== 'field') {
-        const copied = textboxClipboardRef.current
-        const pages = store.state.pages ?? []
-        const page = pages.find(candidate => candidate.id === copied.pageId) ?? pages[visiblePageIndex()]
-        if (page) {
-          event.preventDefault()
-          const pasted = pastedTextbox(copied, pageSize(page), page.id)
-          place('paste', { made: { kind: 'overlay', overlays: [pasted] } })
-          // The next paste lands one step further, not on top of this copy.
-          textboxClipboardRef.current = pasted
-        }
         return
       }
       if (owner.kind === 'field') return

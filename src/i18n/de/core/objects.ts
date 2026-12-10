@@ -35,7 +35,8 @@ export const objectsCore = {
   'objects.undo.placeSignature': 'Unterschrift setzen',
   'objects.undo.draw': 'Zeichnen',
   'objects.undo.placeImage': 'Bild einfügen',
-  'objects.undo.paste': 'Textfeld einfügen',
+  'objects.undo.paste': 'Einfügen',
+  'objects.undo.cut': 'Ausschneiden',
   'objects.undo.placeShape': 'Form zeichnen',
   'objects.undo.placeShapes': 'Formen zeichnen',
 

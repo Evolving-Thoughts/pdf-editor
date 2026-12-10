@@ -62,7 +62,7 @@ Ein Kürzel aus einer Taste ohne Strg/Alt, das ein Werkzeug wählt. Ab Werk aus.
 _Avoid_: Hotkey
 
 **Gesperrt / nicht da** (EN: locked / absent):
-Die eine Antwort, ob Werkzeuge gerade nutzbar sind. *Gesperrt* heißt: Knopf und Einzeltaste sagen, warum (Folie abgehoben, Seiten werden aktualisiert, vorgemerkte Schwärzung vor einer anderen Ansicht). Konnten die Seiten nicht aktualisiert werden, bleiben nur Rückgängig und Wiederholen frei. Ein Bild, das bei abgehobener Folie ankommt (gewählt oder hineingezogen), legt die Folie wieder auf und wird gesetzt; andere Sperren gelten auch für Bilder. *Nicht da* heißt: Es gibt gerade keine Werkzeuge (kein Dokument, Seitenverwaltung); Tasten bleiben dann stumm.
+Die eine Antwort, ob Werkzeuge gerade nutzbar sind. *Gesperrt* heißt: Knopf und Einzeltaste sagen, warum (Folie abgehoben, Seiten werden aktualisiert, vorgemerkte Schwärzung vor einer anderen Ansicht). Konnten die Seiten nicht aktualisiert werden, bleiben nur Rückgängig und Wiederholen frei. Was bei abgehobener Folie ankommt (ein Bild gewählt oder hineingezogen, alles Eingefügte), legt die Folie wieder auf und wird gesetzt; andere Sperren gelten auch dafür, ebenso die offene Seitenverwaltung und ein Dokument ohne Seiten, und sie sagen ihren Grund. *Nicht da* heißt: Es gibt gerade keine Werkzeuge (kein Dokument, Seitenverwaltung); Tasten bleiben dann stumm.
 
 **Wartende Buchstaben** (EN: held letters):
 Kurz nach einem Druck auf die Seite wechseln Buchstaben kein Werkzeug, weil gleich ein Feld den Fokus bekommen kann. Weitertippen hält sie, eine Pause, Esc, Tab oder ein Druck daneben gibt sie frei.

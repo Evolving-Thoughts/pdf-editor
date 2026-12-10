@@ -32,8 +32,10 @@ export interface ActionResult { done: boolean; after: AfterAction }
 const UNCHANGED: ActionResult = { done: false, after: { kind: 'same' } }
 const same = (done: boolean): ActionResult => ({ done, after: { kind: 'same' } })
 
-/** Where a removal was asked for: on the page (its bar, Delete) or in the foil panel's list. */
-export type RemoveFrom = 'page' | 'foilPanel'
+/** Where a removal was asked for: on the page (its bar, Delete), in the foil panel's list, or by Strg+X (T36). */
+export type RemoveFrom = 'page' | 'foilPanel' | 'cut'
+
+const REMOVE_LABEL = { page: undefined, foilPanel: 'objects.undo.removeFromFoil', cut: 'objects.undo.cut' } as const
 
 /** How a resize comes: a drag on a grip (one step), or arrow keys on it (quick repeats merge into one step). */
 export type ResizeBy = 'drag' | 'keys'
@@ -132,9 +134,11 @@ export class PageObjects {
     const removed = picked.items.map(item => item.id)
     const comment = picked.layer === 'overlay' && picked.items.length === 1 && isComment(picked.items[0])
     if (picked.layer === 'redaction') this.pending.remove(removed)
-    else if (picked.items.length === 1 && !isStroke(picked.items[0]))
-      this.store.dispatch(removeOverlay(picked.items[0], msg(from === 'foilPanel' ? 'objects.undo.removeFromFoil' : 'objects.undo.remove')))
-    else this.store.dispatch(removeGroup(this.store.state.overlays, removed, from === 'foilPanel' ? msg('objects.undo.removeFromFoil') : undefined))
+    else {
+      const named = REMOVE_LABEL[from]
+      if (picked.items.length === 1 && !isStroke(picked.items[0])) this.store.dispatch(removeOverlay(picked.items[0], msg(named ?? 'objects.undo.remove')))
+      else this.store.dispatch(removeGroup(this.store.state.overlays, removed, named ? msg(named) : undefined))
+    }
     return { done: true, after: { kind: 'none', ...(pageIndex < 0 ? {} : { pageIndex }), removed, ...(comment ? { comment } : {}) } }
   }
 

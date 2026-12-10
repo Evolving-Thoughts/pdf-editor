@@ -1,7 +1,7 @@
 import { msg } from '../../src/i18n'
 import { describe, expect, test } from 'vitest'
 import {
-  availability, COMMAND_TOOL, EditorMode, imageArrival, KEY_HOLD_MS, keyWhileHeld, holdAfterPagePress, KEYS_FREE, MORE_COMMANDS,
+  availability, COMMAND_TOOL, EditorMode, objectArrival, KEY_HOLD_MS, keyWhileHeld, holdAfterPagePress, KEYS_FREE, MORE_COMMANDS,
   type BarCommand, type ModeFacts, type ModeView, type RecentToolId,
 } from '../../src/core/editorMode'
 import { EditorViews } from '../../src/core/editorViews'
@@ -320,20 +320,25 @@ describe('transitions without a command', () => {
   })
 })
 
-describe('an image that arrives (picked, dropped)', () => {
+describe('an object that arrives (picked, dropped, pasted)', () => {
   const lifted: ModeView = { kind: 'lifted' }, shown: ModeView = { kind: 'document' }
   test('on the document it is set', () => {
-    expect(imageArrival(shown, FREE)).toEqual({ kind: 'place' })
+    expect(objectArrival(shown, FREE)).toEqual({ kind: 'place' })
   })
   test('while the foil is only lifted, the foil is laid back first and the image set, without a lock', () => {
-    expect(imageArrival(lifted, { ...FREE, lifted: true })).toEqual({ kind: 'land' })
+    expect(objectArrival(lifted, { ...FREE, lifted: true })).toEqual({ kind: 'land' })
   })
   test('other locks stay, lifted or not: a running or failed rebuild says its reason', () => {
-    expect(imageArrival(lifted, { ...FREE, lifted: true, pages: 'building' })).toEqual({ kind: 'locked', reason: msg('lock.pageBusy') })
-    expect(imageArrival(shown, { ...FREE, pages: 'failed' })).toEqual({ kind: 'locked', reason: msg('lock.pagesFailed') })
+    expect(objectArrival(lifted, { ...FREE, lifted: true, pages: 'building' })).toEqual({ kind: 'locked', reason: msg('lock.pageBusy') })
+    expect(objectArrival(shown, { ...FREE, pages: 'failed' })).toEqual({ kind: 'locked', reason: msg('lock.pagesFailed') })
   })
-  test('the page manager has no tools: nothing to say, as before', () => {
-    expect(imageArrival({ kind: 'pages', change: null }, FREE)).toEqual({ kind: 'absent' })
+  test('the page manager and a document without pages say why nothing is set', () => {
+    expect(objectArrival({ kind: 'pages', change: null }, FREE)).toEqual({ kind: 'locked', reason: msg('lock.pagesOpen') })
+    expect(objectArrival(shown, { ...FREE, hasPages: false })).toEqual({ kind: 'locked', reason: msg('lock.noPages') })
+  })
+  test('without a document to set it in, or while one opens, there is nothing to say', () => {
+    expect(objectArrival(shown, { ...FREE, document: false })).toEqual({ kind: 'absent' })
+    expect(objectArrival(shown, { ...FREE, busy: true })).toEqual({ kind: 'absent' })
   })
 })
 

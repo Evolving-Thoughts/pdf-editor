@@ -95,6 +95,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     { keys: [ctrl(), 'S'], label: words().save },
     { keys: [ctrl(), 'F'], label: words().search },
     { keys: [ctrl(), 'C'], label: words().copy },
+    { keys: [ctrl(), 'X'], label: words().cut },
     { keys: [ctrl(), 'V'], label: words().paste },
   ]),
   group(() => words().helpTitle, () => [

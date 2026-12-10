@@ -1,5 +1,4 @@
 // Textbox rules shared by the views: creation style, rotation and copy/paste. Framework-free.
-import type { Bounds } from './images/geometry'
 import { createId, type OverlayFont, type StrokePoint, type Textbox } from './model'
 import type { GlyphBox } from './textCover'
 
@@ -109,17 +108,3 @@ export function rotateTextbox(angle: number, snap = false): number {
 
 /** Offset of a pasted copy, so it never hides exactly behind its original. */
 export const PASTE_OFFSET = 12
-
-/**
- * A pasted copy of a box: new id, shifted down-right and kept on the page.
- * It is plain text again: page-label links and crop clips stay with the original.
- */
-export function pastedTextbox(box: Textbox, page: Bounds, pageId = box.pageId, offset = PASTE_OFFSET, id = createId()): Textbox {
-  const copy: Textbox = { ...box, id, pageId }
-  delete copy.label
-  delete copy.labelGroup
-  delete copy.clips
-  copy.x = Math.max(0, Math.min(page.width, box.x + offset))
-  copy.y = Math.max(0, Math.min(page.height, box.y - offset))
-  return copy
-}

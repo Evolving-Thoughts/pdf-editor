@@ -36,7 +36,8 @@ export const objectsCore: typeof De = {
   'objects.undo.placeSignature': 'Place signature',
   'objects.undo.draw': 'Draw',
   'objects.undo.placeImage': 'Insert image',
-  'objects.undo.paste': 'Paste text box',
+  'objects.undo.paste': 'Paste',
+  'objects.undo.cut': 'Cut',
   'objects.undo.placeShape': 'Draw shape',
   'objects.undo.placeShapes': 'Draw shapes',
 
