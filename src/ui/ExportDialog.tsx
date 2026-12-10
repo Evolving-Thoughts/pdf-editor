@@ -8,7 +8,8 @@ import { Icon } from './Icon'
 import { MoreAbout } from './MoreAbout'
 import { plainProblem } from '../core/plainProblem'
 import { appliedCheckLines, redactionCheckLines, type RedactionCheck } from '../core/redactionImpact'
-import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport, type TextIssue } from '../core/pdf/preflight'
+import type { PreflightReport, TextIssue } from '../core/pdf/preflight'
+import { exportBlocked, exportClearance, FAILED_CHECK, type ClearancePoint } from '../core/exportClearance'
 import { getLocale, intlLocale, MessageError, msg, say, sayText, t, type Text } from '../i18n'
 export type { PreparedExport }
 type SizeMode = ExportSize['mode']
@@ -102,15 +103,19 @@ export function ExportDialog({
   const progressShare = step.kind === 'preparing' ? step.share : null
   // Absent while the check runs; the export stays locked until it reports.
   const [report, setReport] = useState<PreflightReport | null>(null)
-  const [confirmed, setConfirmed] = useState<ReadonlySet<Assessment['kind']>>(new Set())
-  const [textConfirmed, setTextConfirmed] = useState(false)
-  const [cutConfirmed, setCutConfirmed] = useState(false)
-  const [residueConfirmed, setResidueConfirmed] = useState(false)
+  // The points confirmed so far; what is open and whether the export waits is the core's decision (T33.6).
+  const [confirmed, setConfirmed] = useState<ReadonlySet<ClearancePoint>>(new Set())
+  const confirm = (point: ClearancePoint, yes: boolean) => setConfirmed(current => {
+    const next = new Set(current)
+    if (yes) next.add(point)
+    else next.delete(point)
+    return next
+  })
   const redactionLines = redaction ? redactionCheckLines(redaction) : null
   useEffect(() => {
     const controller = new AbortController()
     void onCheck(controller.signal).then(result => { if (!controller.signal.aborted) setReport(result) }).catch(() => {
-      if (!controller.signal.aborted) setReport({ rebuilt: true, textIssues: [], xmpDropped: false, assessments: [{ kind: 'signature', state: 'unknown', decision: 'confirm', message: CHECK_INCOMPLETE }] })
+      if (!controller.signal.aborted) setReport(FAILED_CHECK)
     })
     return () => controller.abort()
   }, [onCheck])
@@ -202,14 +207,11 @@ export function ExportDialog({
       if (!signal.aborted) finished(file.name)
     })
   }
-  const rejected = report ? rejection(report) : undefined
-  const clean = !!report && !report.xmpDropped && report.assessments.every(item => item.decision === 'ok') && !report.textIssues.length
-  const open = report?.assessments.filter(item => item.decision === 'confirm' && !confirmed.has(item.kind)) ?? []
-  const textOpen = !!report?.textIssues.length && !textConfirmed
-  const cutOpen = !!redactionLines?.cut && !cutConfirmed
+  const clearance = exportClearance(report, redaction, confirmed)
+  const checked = clearance.kind === 'checked' ? clearance : null
+  const clean = !!checked?.clean
   const applied = appliedCheckLines(report?.redaction)
-  const residueOpen = !!applied.residue && !residueConfirmed
-  const checkPending = !report || !!rejected || open.length > 0 || textOpen || cutOpen || residueOpen
+  const checkPending = exportBlocked(clearance)
   const stats = prepared?.compression
   const saved = prepared && output ? prepared.original.length - output.length : 0
   const outcomeNote = saved > 0
@@ -282,12 +284,7 @@ export function ExportDialog({
             {report?.assessments.filter(item => item.decision === 'reject').map(item => <Fragment key={item.kind}><p role="alert" className="export-error">{say(item.message)}</p><MoreAbout help="exportieren">{item.more && say(item.more)}</MoreAbout></Fragment>)}
             {report?.assessments.filter(item => item.decision === 'confirm').map(item => (<Fragment key={item.kind}>
               <label className="export-confirm">
-                <input type="checkbox" disabled={busy} checked={confirmed.has(item.kind)} onChange={event => setConfirmed(current => {
-                  const next = new Set(current)
-                  if (event.target.checked) next.add(item.kind)
-                  else next.delete(item.kind)
-                  return next
-                })} />
+                <input type="checkbox" disabled={busy} checked={confirmed.has(`structure:${item.kind}`)} onChange={event => confirm(`structure:${item.kind}`, event.target.checked)} />
                 <span>{say(item.message)}</span>
               </label>
               <MoreAbout help="exportieren">{item.more && say(item.more)}</MoreAbout>
@@ -304,24 +301,24 @@ export function ExportDialog({
               </ul>
               {report.textIssues.length > VISIBLE_TEXT_ISSUES && <p className="export-detail">{t.exporting.check.moreIssues(report.textIssues.length - VISIBLE_TEXT_ISSUES)}</p>}
               <label className="export-confirm">
-                <input type="checkbox" disabled={busy} checked={textConfirmed} onChange={event => setTextConfirmed(event.target.checked)} />
+                <input type="checkbox" disabled={busy} checked={confirmed.has('text')} onChange={event => confirm('text', event.target.checked)} />
                 <span>{t.exporting.check.replaceCharacters}</span>
               </label>
             </div>}
-            {report && redactionLines?.cut && <div className="export-cut">
-              <p><strong>{say(redactionLines.cut)}</strong>{t.exporting.check.cutRest}</p>
+            {checked?.cut && <div className="export-cut">
+              <p><strong>{say(checked.cut)}</strong>{t.exporting.check.cutRest}</p>
               {onRepairRedaction
                 ? <button type="button" className="export-repair" disabled={busy} onClick={onRepairRedaction}>{t.exporting.check.repair}</button>
                 : <p>{t.exporting.check.repairByUndo}</p>}
               <label className="export-confirm">
-                <input type="checkbox" disabled={busy} checked={cutConfirmed} onChange={event => setCutConfirmed(event.target.checked)} />
+                <input type="checkbox" disabled={busy} checked={confirmed.has('cut')} onChange={event => confirm('cut', event.target.checked)} />
                 <span>{t.exporting.check.exportAnyway}</span>
               </label>
             </div>}
-            {report && applied.residue && <div className="export-cut">
-              <p><strong>{say(applied.residue)}</strong>{t.exporting.check.residueWhy}</p>
+            {checked?.residue && <div className="export-cut">
+              <p><strong>{say(checked.residue)}</strong>{t.exporting.check.residueWhy}</p>
               <label className="export-confirm">
-                <input type="checkbox" disabled={busy} checked={residueConfirmed} onChange={event => setResidueConfirmed(event.target.checked)} />
+                <input type="checkbox" disabled={busy} checked={confirmed.has('residue')} onChange={event => confirm('residue', event.target.checked)} />
                 <span>{t.exporting.check.exportAnyway}</span>
               </label>
             </div>}
