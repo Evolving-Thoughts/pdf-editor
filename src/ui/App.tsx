@@ -278,8 +278,9 @@ export default function App() {
   const foilButtonRef = useRef<HTMLButtonElement>(null)
   /** What Strg+C or Strg+X took (T36): in this tab's memory only, across documents. */
   const objectClipboard = useMemo(() => new ObjectClipboard(), [])
-  /** An export or a redaction runs: pictures and PDFs that arrive meanwhile wait for its end (T36). */
-  const working = useCallback(() => session.running('exporting') || session.running('redacting'), [session])
+  /** An export, a redaction or a page rebuild runs (one that a pasted PDF before it started, say): pictures and PDFs that
+   *  arrive meanwhile wait for its end (T36). */
+  const working = useCallback(() => !session.free, [session])
   /** Pictures and pasted PDFs arrive one after another, so two quick ones are both set, in order. */
   const arrivalOrder = useMemo(() => new InOrder(), [])
   /** Pastes onto the same point step aside. */
@@ -661,12 +662,11 @@ export default function App() {
 
   /** `among`: one of several pasted files; its problem is added to the others' and names it. */
   const onImportImage = useCallback((file: File, targetPage?: number, dropPoint?: { x: number; y: number }, among = false): Promise<void> => {
-    const handle = session.pdf
     const pageIndex = targetPage ?? visiblePageIndex()
     const page = store.state.pages?.[pageIndex]
-    if (!handle || !page) return Promise.resolve()
-    const watch = session.watch()
-    const sameDocument = () => session.pdf === handle && watch.sameDocument()
+    if (!session.pdf || !page) return Promise.resolve()
+    // The document, not its view: applying a redaction and redrawing pages swap the view of the same document.
+    const { sameDocument } = session.watch()
     // Where it goes is taken at the press: the page with the largest visible area, the middle of what is seen of it.
     const size = pageSize(page)
     const rect = pageElement(pageIndex)?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()

@@ -149,7 +149,7 @@ export class DocumentSession implements DocumentSwitch {
   }
 
   get busy(): boolean { return this.activities.size > 0 }
-  /** No export or redaction runs and no page rebuild after one: what arrived meanwhile may be decided (T36). */
+  /** No export, redaction or page rebuild runs: what arrived meanwhile may be decided (T36). */
   get free(): boolean { return !this.running('exporting') && !this.running('redacting') && this.pageView.kind !== 'building' }
   /** Resolves once `free`, at once if it is. */
   whenFree(): Promise<void> {

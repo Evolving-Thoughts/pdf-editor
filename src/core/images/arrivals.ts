@@ -4,8 +4,8 @@ import type { ObjectArrival } from '../editorMode'
 import type { Msg } from '../../i18n'
 
 /** Where a picture stands between the press and the page. It waits for the one before it, is read, and then, decided anew
- *  with the state of that moment (not of the press): held while an export or a redaction runs (and the pages that follow it are
- *  drawn), then decided again; set (a lifted foil laid back first), refused with a reason, or dropped in silence when its
+ *  with the state of that moment (not of the press): held while an export, a redaction or a page rebuild runs, then decided
+ *  again; set (a lifted foil laid back first), refused with a reason, or dropped in silence when its
  *  document or its page went away meanwhile, or no page is shown (Text ändern, the table view). */
 export type ImageWay =
   | { kind: 'waiting' }
@@ -16,7 +16,8 @@ export type ImageWay =
   | { kind: 'dropped'; why: 'otherDocument' | 'noPage' | 'pageGone' }
   | { kind: 'failed'; problem: unknown }
 
-/** How things stand when something arrives. `working`: an export or a redaction runs; what arrives then waits for its end. */
+/** How things stand when something arrives. `working`: an export, a redaction or a page rebuild runs; what arrives then waits
+ *  for its end. */
 export interface ArrivalNow {
   sameDocument: boolean
   working: boolean

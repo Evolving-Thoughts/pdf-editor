@@ -7,14 +7,15 @@
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/clipboard-smoke.mjs
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
-import { chooseTool, clickExport, closePages, collectErrors, exportDialog, frameDrawn, launchBrowser, liftSwitch, openFoil, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
+import { chooseTool, clickExport, returnToSelection, closePages, collectErrors, exportDialog, frameDrawn, launchBrowser, liftSwitch, openFoil, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
 
 const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
 const browser = await launchBrowser()
 const p = await browser.newPage({ viewport: { width: 1280, height: 900 } }), errors = []
 collectErrors(p, errors)
 
-// Holds, while the test asks: the reading of a picture (createImageBitmap) and the export worker's job, each until released.
+// Holds, while the test asks: the reading of a picture (createImageBitmap), and every message to the workers whose script
+// name contains `__holdWorkers` (the export worker, PDF.js), each until released; held messages then go in their order.
 await p.addInitScript(() => {
   const read = window.createImageBitmap.bind(window)
   window.createImageBitmap = (...args) => {
@@ -22,13 +23,14 @@ await p.addInitScript(() => {
     return new Promise(resolve => { window.__releaseRead = () => { window.__holdRead = false; resolve() } })
       .then(() => read(...args)).finally(() => { window.__readDone = true })
   }
-  const Base = window.Worker
+  const Base = window.Worker, held = []
+  window.__releaseWorkers = () => { window.__holdWorkers = null; for (const send of held.splice(0)) send() }
   window.Worker = class extends Base {
-    constructor(url, options) { super(url, options); this.exportJob = String(url).includes('export.worker') }
+    constructor(url, options) { super(url, options); this.script = String(url) }
     postMessage(...args) {
-      if (!this.exportJob || !window.__holdExport) return super.postMessage(...args)
-      window.__exportHeld = true
-      window.__releaseExport = () => { window.__holdExport = false; super.postMessage(...args) }
+      if (!window.__holdWorkers || !this.script.includes(window.__holdWorkers)) return super.postMessage(...args)
+      window.__workersHeld = true
+      held.push(() => super.postMessage(...args))
     }
   }
 })
@@ -260,22 +262,63 @@ try {
   await p.waitForFunction(() => typeof window.__releaseRead === 'function')
   await clickExport(p)
   await exportDialog(p).locator('.export-check .export-detail').first().waitFor()
-  await p.evaluate(() => { window.__holdExport = true })
+  await p.evaluate(() => { window.__holdWorkers = 'export.worker'; window.__workersHeld = false })
   await exportDialog(p).locator('.export-primary').click()
-  await p.waitForFunction(() => window.__exportHeld === true)
+  await p.waitForFunction(() => window.__workersHeld === true)
   await p.evaluate(() => window.__releaseRead())
   await p.waitForFunction(() => window.__readDone === true)
   await frameDrawn(p)
   assert.equal(await count('.image-overlay'), pictures, 'Held while the export runs')
   await noError('picture held during export')
-  await p.evaluate(() => window.__releaseExport())
+  await p.evaluate(() => window.__releaseWorkers())
   await p.waitForFunction(n => document.querySelectorAll('.pages .image-overlay').length === n + 1, pictures)
   await noError('picture set after the export')
   await p.keyboard.press('Escape')
   await exportDialog(p).waitFor({ state: 'detached' })
 
+  // 14. The same while a redaction is applied: it ends with a new view of the same document, and the picture is set after it.
+  await p.keyboard.press('Escape')
+  await returnToSelection(p)
+  await showPage(1)
+  await chooseTool(p, 'Schwärzen')
+  const area = await onPage(1, 350, 450)
+  await p.mouse.move(area.x, area.y)
+  await p.mouse.down()
+  await p.mouse.move(area.x + 120, area.y + 40, { steps: 4 })
+  await p.mouse.up()
+  await p.locator('.pages .redaction-overlay.selected').waitFor()
+  await p.keyboard.press('Escape')
+  const heldBefore = await count('.image-overlay')
+  await p.evaluate(() => { window.__holdRead = true; window.__readDone = false })
+  await clipboard('paste', { files: ['shot.png'] })
+  await p.waitForFunction(() => window.__holdRead && typeof window.__releaseRead === 'function')
+  await p.getByRole('button', { name: 'Schwärzung anwenden …', exact: true }).click()
+  // The dry run is ready once the button may be pressed; from then on PDF.js only loads the redacted document.
+  const confirm = p.getByRole('button', { name: 'Jetzt endgültig schwärzen', exact: true })
+  await p.waitForFunction(() => [...document.querySelectorAll('button')].some(el => el.textContent.trim() === 'Jetzt endgültig schwärzen' && !el.disabled && el.getAttribute('aria-disabled') !== 'true'))
+  await p.evaluate(() => { window.__holdWorkers = 'pdf.worker'; window.__workersHeld = false })
+  await confirm.click()
+  await p.waitForFunction(() => window.__workersHeld === true)
+  await p.evaluate(() => window.__releaseRead())
+  await p.waitForFunction(() => window.__readDone === true)
+  await frameDrawn(p)
+  assert.equal(await count('.image-overlay'), heldBefore, 'Held while the redaction runs')
+  await p.evaluate(() => window.__releaseWorkers())
+  await p.waitForFunction(() => !document.querySelector('.pages .redaction-overlay'))
+  await p.waitForFunction(n => document.querySelectorAll('.pages .image-overlay').length === n + 1, heldBefore)
+  await noError('picture set after the redaction')
+
+  // 15. A PDF and a picture in one paste: the PDF's pages are drawn anew, and the picture still arrives after them.
+  await pageReady(p)
+  const pagesBefore = await pageCount(), picturesBefore = await count('.image-overlay')
+  await mouseAway()
+  await clipboard('paste', { files: ['anlage.pdf', 'shot.png'] })
+  await p.waitForFunction(n => document.querySelectorAll('.pages .page[data-page-index]').length === n + 1, pagesBefore)
+  await p.waitForFunction(n => document.querySelectorAll('.pages .image-overlay').length === n + 1, picturesBefore)
+  await noError('PDF and picture in one paste')
+
   assert.deepEqual(errors, [])
-  console.log('PASS paste at the middle, under the mouse and at the chosen spot (stepping aside when repeated), copied objects onto another page, newer clipboard wins, cut and undo, unusable content, PDF pages and undo, real keys, marked page text, lifted foil laid back, note field keeps the browser paste, a picture read during an export waits and is set after it.')
+  console.log('PASS paste at the middle, under the mouse and at the chosen spot (stepping aside when repeated), copied objects onto another page, newer clipboard wins, cut and undo, unusable content, PDF pages and undo, real keys, marked page text, lifted foil laid back, note field keeps the browser paste, a picture read during an export or a redaction waits and is set after it, a PDF and a picture in one paste both arrive.')
 } finally {
   await browser.close()
 }

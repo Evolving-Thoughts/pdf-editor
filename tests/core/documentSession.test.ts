@@ -173,6 +173,19 @@ test('an abandoned page rebuild does not reach the viewer', async () => {
 })
 
 describe('T36: free for what arrived meanwhile', () => {
+  test('a page rebuild alone (after a pasted PDF) is not free either', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    store.dispatch(movePage(store.state, store.state.pages![1].id, 0))
+    expect(session.free).toBe(false)
+    const watch = session.watch()
+    gated = true
+    session.refreshPages(() => undefined)
+    ;(await gate()).pass()
+    await session.whenFree()
+    // Drawing the pages anew swaps the view, not the document.
+    expect(watch.sameDocument()).toBe(true)
+  })
+
   test('free once no export or redaction runs and the pages are drawn; whenFree waits for that', async () => {
     await session.openFile(await file('a.pdf'), ports())
     expect(session.free).toBe(true)
