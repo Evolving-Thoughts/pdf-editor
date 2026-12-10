@@ -23,6 +23,11 @@ describe('a focus request after an action (T37)', () => {
     expect(run(askedIfLost, { kind: 'person', how: 'key' }, { kind: 'frame', found: true, lost: false })).toEqual({ kind: 'dropped', why: 'notLost' })
   })
 
+  test('a key that moves the focus before the frame ends it (Tab away), a focus moved without a key does not (a dialog gives it back)', () => {
+    expect(run(asked, { kind: 'person', how: 'key' }, { kind: 'moved' }, { kind: 'frame', found: true, lost: false })).toEqual({ kind: 'dropped', why: 'key' })
+    expect(run(asked, { kind: 'moved' }, { kind: 'frame', found: true, lost: false })).toEqual({ kind: 'focused' })
+  })
+
   test('a press or a key ends the wait for an element still coming, and so does the next request', () => {
     const waiting = run(asked, { kind: 'frame', found: false, lost: true })
     expect(run(waiting, { kind: 'person', how: 'press' }, { kind: 'shown', lost: true })).toEqual({ kind: 'dropped', why: 'press' })

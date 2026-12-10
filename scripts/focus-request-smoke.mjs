@@ -1,6 +1,7 @@
-// T37: a focus asked for after an action (a closed dialog gives the focus back to „Exportieren“ after the next frame) yields
-// to what the person did meanwhile: a double click into a textbox right after „Abbrechen“ keeps its field. The frames are
-// held by the test: one frame runs, then the double click, then the rest, so it lands in the same place every time.
+// T37: a focus asked for after an action (a closed dialog gives the focus back to „Exportieren“, a drawn redaction area takes
+// it, after the next frame) yields to what the person did meanwhile: a double click into a textbox right after „Abbrechen“
+// keeps its field, Tab right after drawing keeps where it went. The frames are held by the test (for the dialog: one frame
+// runs, then the double click, then the rest), so each lands in the same place every time.
 // Usage: SMOKE_URL=http://localhost:5199 node scripts/focus-request-smoke.mjs
 import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
@@ -60,8 +61,21 @@ try {
     await page.keyboard.press('Escape')
   }
 
+  // Drawing a redaction area asks for the focus on it; Tab before the frame takes the focus elsewhere, and there it stays.
+  await chooseTool(page, 'Schwärzen')
+  const sheet = await page.locator('.pages .page').first().boundingBox()
+  await page.evaluate(() => { window.__holdFrames = true })
+  await page.mouse.move(sheet.x + 60, sheet.y + 300); await page.mouse.down()
+  await page.mouse.move(sheet.x + 220, sheet.y + 350, { steps: 4 }); await page.mouse.up()
+  await page.locator('.pages .redaction-overlay').waitFor()
+  await page.keyboard.press('Tab')
+  assert.ok(await page.evaluate(() => { const el = document.activeElement; if (!el || el === document.body) return false; el.dataset.tabbed = ''; return true }), 'Tab moved the focus')
+  await page.evaluate(() => window.__releaseFrames())
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  assert.ok(await page.evaluate(() => document.activeElement?.hasAttribute('data-tabbed')), 'tab: the focus stays where Tab took it after the frame')
+
   assert.deepEqual(errors, [])
-  console.log('PASS a focus asked for after closing the export dialog yields to a double click or Enter into a textbox made meanwhile.')
+  console.log('PASS a focus asked for after an action yields to a double click, Enter or Tab made before its frame.')
 } finally {
   await browser.close()
 }
