@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   mvp-qa:
-    runs-on: ubuntu-latest
+    # Fixed, not ubuntu-latest: Playwright 1.64 installs WebKit's system packages for Ubuntu 24.04; on 26.04 they are missing.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
