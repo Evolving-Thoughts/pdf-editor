@@ -1,4 +1,4 @@
-# PR-Notizen T29, T30.1 und T32
+# PR-Notizen T29, T30.1, T32 und T33
 
 Bausteine für die eine PR-Beschreibung (T29, T30.1, T30.2). T30.2 ergänzt seinen eigenen Abschnitt. Die Zeile 🤖 am Ende kommt erst in die PR-Beschreibung.
 
@@ -188,3 +188,53 @@ Ihre Übergänge sind schon rein im Kern (`selection.ts` mit `selectionAfter`), 
   - Das Ziehen eines Kommentar-Pins (`CommentView`, wegen `clearOfPins`) und das Drehen eines Textfelds schreiben noch selbst fest statt über `PageObjects`.
   - „Weg“ und „Passt“-Anzeigen (`way`, `fits`) bleiben im Panel; die Spec nennt kein Ziel dafür.
   - V3 und V4 sind sichtbare Änderungen und nur durch Smokes geprüft, wie die Spec es erlaubt.
+
+## T33 Vertiefen (Spec `docs/t33-vertiefen.md`)
+
+Fünf Stellen, an denen die UI noch selbst entschied, entscheiden jetzt Module im Kern; die UI zeichnet und schickt Absichten. Keine neuen Abhängigkeiten, kein neuer Test-Stack, `src/core/redaction/*` unberührt.
+
+**Zeilen:** `App.tsx` 1583 → 1568, `PagesManager.tsx` 686 → 604, `SourceTextPanel.tsx` 950 → 888.
+
+### Was wohin gewandert ist
+- **T33.1 Entfernen und Umgestalten** (952bcc4): Formleiste, Kommentare, leere Kommentare und das Folien-Panel löschen über `objects.remove`/`settle`. Jeder Befehl trägt einen eigenen Rückgängig-Namen (DE und EN); `replaceOverlays` benutzt nur noch der Radierer, ein Test hält das fest. Löschen eines Kommentars per Tastatur gibt den Fokus an das nächste Tab-Element (E3, benannter Fall `tabAfter` in `focusGoal`).
+- **T33.2 Setzen** (3179fa2, 2b3fe7d): `src/core/placing.ts` mit `placementAt`, `placeLabel`, `toolAfterPlacing`; `objects.placeAt`/`place` schicken einen benannten Befehl und liefern ein AfterAction über `settle`. Zeiger und Tastatur gehen über dieselbe Aktion. Ein per Klick gesetzter Stempel ist gewählt, hat den Fokus, das Werkzeug bleibt (E1). Pins halten per Klick und Enter denselben Abstand nach sichtbarer Größe (E2, `seenPin`).
+- **T33.3 Geometrie je Art** (849c945): `objectGeometry.ts` hält eine Tabelle `KINDS` (Strich, Bild, Form, Kommentar, Textfeld, Schwärzung) mit Box, Verschieben, Tragen, Größe, Änderungen und Seitenwechsel. `pageCarry.ts` entfällt, `groupEdit.ts` trägt über dieselbe Tabelle. 51 Invarianten-Tests über alle Arten.
+- **T33.4 Absatzprüfung** (e350288): Die Session findet den Absatz über seine Identität (`blockIdentity`, eine Stelle), plant das Nachrücken, lässt die Seite als Vorschau bauen, rendert einmal, liest bei Bearbeitungen auf der Seite das Ergebnis für die Schutzprüfung und vergibt verschobenen Absätzen ihre neue Identität. Der Port schrumpft auf `inspect`, `preview`, `render`, `glyphs`. `leave` entscheidet selbst, ob ein Entwurf passt (`draftFit`), das Panel reicht keinen Grund mehr. Tests mit echten PDFs (pdf-lib) für passt nicht, Absatz fehlt, verschobene Entwürfe, Schutzprüfung.
+- **T33.5 Seitenverwaltung** (3916615): `src/core/pagesSession.ts` mit einem Zustandstyp (frei, zuschneiden, A4 vorbereiten oder Vorschau, Löschen bestätigen, Auszug prüfen/bestätigen/speichern, einfügen), Ports für A4, Vorschau, Vorprüfung, Auszug und Import und einem Bildschirm (`attach`/`detach`) wie bei der Text-Session. Eine Regel für alle Abläufe, auch Einfügen: Abgebrochenes oder Ersetztes wird still verworfen, eine Antwort nach einer Dokumentänderung lehnt ab. „Gesperrt“ und die laufende Seitenänderung kommen aus dem Zustand; `PendingPageChange` kennt jetzt auch `extract` und `insert` (neue Sperrtexte DE/EN).
+- **T33.6 Export-Freigabe** (e26d728): `src/core/exportClearance.ts` nimmt Bericht, Gegenprüfung und bestätigte Punkte und liefert die offenen und ob der Export wartet. `ExportDialog` hält nur noch eine Menge bestätigter Punkte. Tabellentests über alle Kombinationen.
+
+### Weitere Änderungen, die man sehen kann
+- Escape beendet die Wahl und lässt den Fokus auf dem, was sichtbar bleibt (Kommentar-Nadel, Objekt); nur was mit der Wahl verschwindet (Griffe, Gruppenrahmen), gibt ihn an die Seite (277bafb). Ursache für das zeitweise Scheitern von `comments-touch-smoke` (1 von 3 bis 1 von 6 Läufen).
+- Folien-Panel: Nach dem Entfernen eines Eintrags liegt der Fokus auf dem Entfernen-Knopf des nächsten Eintrags statt am Seitenanfang (0e0dceb).
+- Seitenverwaltung: Kommentar-Nadeln in Liste und Vorschau zeigen ihre Nummern statt „0“ (17dcb8c).
+- Sperrtexte für laufendes Speichern gewählter Seiten und laufendes Einfügen.
+
+### Prüfung T33
+- Nach jedem Ticket `npm test`, `npm run lint`, `npm run build`, `npm run qa:ci` (Smokes in Edge). Stand 8c06e24: 2198 Tests in 159 Dateien grün, Lint und Build sauber; qa:ci 71 PASS, 0 FAIL, 3 NOT_RUN (echte PDFs), 472 s auf 3 Workern.
+- qa:ci auf 277bafb, 3916615 und 0e0dceb je 71 PASS, 0 FAIL, 3 NOT_RUN (echte PDFs).
+- `comments-touch-smoke` fiel auf T33.3 in 1 von 3 Läufen an „Enter on the pin opens the note for typing“. Ursache: Escape setzte den Fokus immer auf die Seite, auch wenn die Nadel ihn behalten sollte; je nach Zeitpunkt landete er in der Textebene. Behoben in 277bafb, danach 6 von 6 grün, ohne Wiederholen oder Warten.
+- Im Browser durchgeklickt (1280 und 375 px):
+  - Stempel per Klick: gewählt, mit Fokus, das Werkzeug bleibt gedrückt; Pfeil rechts verschiebt um 1 pt.
+  - Pins bei 25 %: ein Klick daneben überdeckt nicht; zweimal Enter gibt Pins mit gleichem Abstand; bei 375 px halten Tippen und Enter beide 32 px.
+  - Folien-Panel: Entfernen lässt den Fokus auf dem nächsten Entfernen-Knopf, Enter wiederholt.
+  - Formleiste löschen: Fokus auf der Seite, Strg+Z stellt wieder her.
+  - Seitenverwaltung: Zuschneiden, Löschen und A4 abbrechen mit der richtigen Meldung; Export nur gesperrt, solange etwas offen ist; Textseite einfügen; Nadeln mit Nummern.
+  - Text ändern mit Nachrücken: „Absätze darunter nach unten“ → Vorschau → „Geprüft · passt“.
+  - Export mit nicht darstellbaren Zeichen: „Herunterladen“ bleibt gesperrt, bis bestätigt.
+- Frischer Review in zwei Achsen (`/code-review`, Subagents ohne Verlauf). Behoben in 8c06e24:
+  - E4 war unvollständig: Kommentartext, Textfeld-Text und -Schrift und das Anpassen von Bild oder Form liefen unter „Objekt ändern“. Jetzt verlangen `addOverlay`, `updateOverlay` und `removeOverlay` einen Namen, der Typprüfer erzwingt E4. „Neuer Kommentar daneben“ läuft über Setzen.
+  - Die Absatz-Identität entstand in der Session noch an zwei weiteren Stellen; jetzt nur über `blockIdentity`/`identityAfter`.
+  - Die Regel für veraltete Antworten stand sechsmal in `pagesSession.ts`; jetzt einmal (`stillValid`).
+  - Einfügen ohne Seiten landete erst auf dem Stapel und meldete dann einen Fehler; jetzt abgelehnt, bevor etwas geschieht. Esc meldet sich im Ergebnis statt über eine Flagge im Panel, die bei einem Wettlauf stehen bleiben konnte. `File | null` liegt nicht mehr im Kern.
+  - Die Pin-Größe folgt einem Wechsel über 640 px; das Folien-Panel zog nach einem wirkungslosen Entfernen bei der nächsten fremden Änderung den Fokus an sich.
+  - `removeGroup` nimmt seinen Namen als Parameter statt ihn von außen zu überschreiben; Alias-Namen im Panel entfernt; Meldungen der Seitenverwaltung aus einer Tabelle.
+- Begründet nicht geändert:
+  - Der Stift fehlt in der Tabelle Werkzeug × Enter, weil er keinen Weg per Enter hat; sein gezeichneter Strich hat einen eigenen Test („Zeichnen“, nichts gewählt).
+  - Die Tests der Absatzprüfung nutzen die echten `inspect`/`preview` auf kleinen pdf-lib-PDFs statt erfundener Antworten: so prüfen sie, dass Session und Worker dieselbe Identität und dasselbe Nachrücken sehen (der Review nannte genau diese mögliche Abweichung). Die Session-Tests mit gespieltem Worker bleiben daneben.
+  - Der offene Einfügen-Dialog bleibt React-Zustand: Er hält nur Eingaben (Quelle, Text, Datei, Stelle); laufend und veraltet entscheidet die Session.
+  - Schwärzen aus einer Textauswahl (`redactSelection`) bleibt beim eigenen Weg; die Spec nennt „Markierungen aus einer Textauswahl“ (Textmarker), und das Schwärzen aus einer Auswahl hat seine Regeln aus T31.1.
+  - Die Fokusregel des Folien-Panels bleibt im Panel: Die Liste ist kein Seitenobjekt, `focusGoal` kennt nur Seite, Objekt und Tab-Nachbar.
+  - `<P extends PreviewDocument>` in der Seiten-Session bleibt, damit der Kern PDF.js nicht kennt; die Casts in `objectActions` und die fehlende Art-Marke an `Redaction` sind älter als T33.
+- Offen:
+  - Das Projekt hat noch keinen `verify`-Skill; die Klickliste oben ist seine Vorlage.
+  - Sichtbare Folge von T33.2 und E3, durch Smokes gedeckt: Gezeichnete Formen, Textmarker und Bereiche bekommen nach dem Setzen den Fokus; ein per Zeiger gelöschter Kommentar gibt ihn an die Seite.
