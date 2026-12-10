@@ -1,3 +1,4 @@
+import type { ScreenRect } from '../core/rects'
 /**
  * Tooltips of the app's own (T26.12): on hover after a short wait, at once on keyboard focus, on touch by a long press.
  * One tooltip at a time, for one control; the state says which and why it shows, so hover, focus and touch cannot mix.
@@ -100,7 +101,6 @@ export function tipTimer<T>(state: TipState<T>): number | null {
   return null
 }
 
-export interface Box { left: number; top: number; right: number; bottom: number }
 export interface TipPlace {
   left: number
   top: number
@@ -120,8 +120,8 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
  * keeps the tip outside the bar (`clear`), so it never covers the bar's other controls; in a menu or the page rail it stands
  * beside them (`beside`), at the height of the entry, else above or below the menu.
  */
-export function placeTip(anchor: Box, size: { width: number; height: number }, view: { width: number; height: number },
-  options: { clear?: Box; beside?: boolean } = {}): TipPlace {
+export function placeTip(anchor: ScreenRect, size: { width: number; height: number }, view: { width: number; height: number },
+  options: { clear?: ScreenRect; beside?: boolean } = {}): TipPlace {
   const room = options.clear ?? anchor
   if (options.beside) {
     const top = clamp((anchor.top + anchor.bottom) / 2 - size.height / 2, EDGE, view.height - EDGE - size.height)

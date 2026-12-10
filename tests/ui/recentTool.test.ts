@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { loadRecentTool, RECENT_TOOL_KEY, saveRecentTool, takesRecentSlot } from '../../src/ui/recentTool'
+import { takesRecentSlot } from '../../src/core/editorMode'
+import { loadRecentTool, RECENT_TOOL_KEY, saveRecentTool } from '../../src/ui/recentTool'
 
 const memory = () => {
   const values = new Map<string, string>()

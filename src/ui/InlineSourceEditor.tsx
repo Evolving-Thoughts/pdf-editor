@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
@@ -8,7 +9,7 @@ import type { InlineView } from '../core/sourceText/inlineLayout'
 import { pageBackground } from './pageBackground'
 import { caretScroll } from '../core/paragraphZoom'
 import { overflowCover } from '../core/sourceText/overflowCover'
-import type { Box } from '../core/sourceText/space'
+import type { PageRect } from '../core/rects'
 
 export interface TextRange { start: number; end: number; backward?: boolean }
 interface Props {
@@ -32,7 +33,7 @@ interface Props {
   note?: string
   onActivate?: (at?: { x: number; y: number }) => void
   /** Other text on the page: lines that overflow into it cover it as far as it reaches. */
-  beneath?: readonly Box[]
+  beneath?: readonly PageRect[]
 }
 const weight = (name: string) => (/bold|black|heavy|semibold|demi/i.test(name) ? 'bold' : 'normal')
 const slant = (name: string) => (/italic|oblique/i.test(name) ? 'italic' : 'normal')
@@ -45,8 +46,8 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
   const area = useRef<HTMLTextAreaElement>(null), svg = useRef<SVGSVGElement>(null)
   const hatch = `source-hatch-${useId().replace(/:/g, '')}`
   const goal = useRef<number | null>(null), drag = useRef<number | null>(null)
-  const t = size.sourceTransform
-  const X = (x: number) => x + t[4], Y = (y: number) => t[5] - y
+  const transform = size.sourceTransform
+  const X = (x: number) => x + transform[4], Y = (y: number) => transform[5] - y
   const fill = useMemo(() => pageBackground(canvas, model.slots, size), [canvas, model.slots, size])
   const stops = useMemo(() => (view ? caretStops(view) : null), [view])
   const focus = range.backward ? range.start : range.end
@@ -61,7 +62,7 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
   /** Lines beyond the room: hatched and faded, the edge of the room marked. */
   const over = view ? [...view.overflow].sort((a, b) => a - b) : []
   const lastBaseline = lines.at(-1)?.baseline ?? model.lines.at(-1)!.baseline
-  const frame: Box = {
+  const frame: PageRect = {
     left: Math.min(...model.slots.map(s => s.left), ...lines.map(l => l.left)) - 2,
     right: Math.max(...model.slots.map(s => s.right), model.right, ...lines.map(l => l.extent)) + 2,
     bottom: Math.min(...model.slots.map(s => s.bottom), lastBaseline - 0.3 * model.size) - 2,
@@ -69,7 +70,7 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
   }
   const pagePoint = (event: { clientX: number; clientY: number }) => {
     const r = svg.current!.getBoundingClientRect()
-    return { x: ((event.clientX - r.left) / r.width) * size.width - t[4], y: t[5] - ((event.clientY - r.top) / r.height) * size.height }
+    return { x: ((event.clientX - r.left) / r.width) * size.width - transform[4], y: transform[5] - ((event.clientY - r.top) / r.height) * size.height }
   }
   function down(event: ReactPointerEvent<SVGRectElement>) {
     if (!view || !stops || disabled) return
@@ -131,7 +132,7 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
   }, [text, focus])
   const textareaAt = caretLine ? { left: X(caret.x), top: Y(caretLine.baseline + model.size) } : { left: X(frame.left), top: Y(frame.top) }
   const pct = (v: number, axis: 'x' | 'y') => `${(v / (axis === 'x' ? size.width : size.height)) * 100}%`
-  const box = (b: Box) => ({ left: pct(X(b.left), 'x'), top: pct(Y(b.top), 'y'), width: pct(b.right - b.left, 'x'), height: pct(b.top - b.bottom, 'y') })
+  const box = (b: PageRect) => ({ left: pct(X(b.left), 'x'), top: pct(Y(b.top), 'y'), width: pct(b.right - b.left, 'x'), height: pct(b.top - b.bottom, 'y') })
   return <div className={`source-inline${passive ? ' source-inline-passive' : ''}`} data-block-id={model.id}>
     <svg ref={svg} className="source-inline-svg" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true">
       {model.slots.map((s, i) => <rect key={i} x={X(s.left) - 0.6} y={Y(s.top) - 0.6} width={s.right - s.left + 1.2} height={s.top - s.bottom + 1.2} fill={fill} />)}
@@ -156,9 +157,9 @@ export function InlineSourceEditor({ model, view, text, range, size, canvas, dis
         ? <rect className="source-inline-frame source-inline-draft" x={X(frame.left)} y={Y(frame.top)} width={frame.right - frame.left} height={frame.top - frame.bottom} />
         : <rect className="source-inline-frame" x={X(frame.left)} y={Y(frame.top)} width={frame.right - frame.left} height={frame.top - frame.bottom} onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }} />}
     </svg>
-    {passive && <button type="button" className="source-inline-open" style={box(frame)} disabled={disabled} aria-label={`Geänderten Absatz bearbeiten: ${text.slice(0, 80)}`} title={note ?? 'Geänderter Absatz · noch nicht in der PDF geprüft'}
+    {passive && <button type="button" className="source-inline-open" style={box(frame)} disabled={disabled} aria-label={t.sourceText.inline.editDraft(text.slice(0, 80))} title={note ?? t.sourceText.inline.draftTitle}
       onClick={event => onActivate?.(event.detail ? pagePoint(event) : undefined)} />}
-    {!passive && <textarea ref={area} className="source-inline-input" aria-label={`Absatz bearbeiten: ${model.text.slice(0, 80)}`} aria-describedby="source-fit" spellCheck={false} autoCapitalize="off" autoComplete="off" maxLength={4096} disabled={disabled} value={text} style={{ left: pct(textareaAt.left, 'x'), top: pct(textareaAt.top, 'y') }}
+    {!passive && <textarea ref={area} className="source-inline-input" aria-label={t.sourceText.inline.edit(model.text.slice(0, 80))} aria-describedby="source-fit" spellCheck={false} autoCapitalize="off" autoComplete="off" maxLength={4096} disabled={disabled} value={text} style={{ left: pct(textareaAt.left, 'x'), top: pct(textareaAt.top, 'y') }}
       onChange={event => {
         const a = event.currentTarget, value = a.value.replace(/[\r\n\t]/g, ' ')
         goal.current = null

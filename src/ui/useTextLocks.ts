@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import type { EditorState } from '../core/model'
 import { cachedInspection } from '../core/sourceText/client'
 import { editAreas, pageLockSummary, paragraphBoxes } from '../core/sourceText/paragraphLocks'
-import { sourceTextRefusal } from '../core/sourceText/revision'
+import { refusalText, sourceTextRefusal, type RefusalReason } from '../core/sourceText/revision'
+import { sayText, t, type Text } from '../i18n'
 
 /** What „Text ändern“ can do on a page: nothing at all (with the reason), or all but some locked paragraphs. */
 export type PageTextLock =
-  | { kind: 'page'; text: string }
+  | { kind: 'page'; text: Text; reason?: RefusalReason }
   | { kind: 'paragraphs'; locked: number; total: number }
 export type TextLocks = ReadonlyMap<string, PageTextLock>
 
@@ -31,7 +32,7 @@ export function useTextLocks(state: EditorState, original: ArrayBuffer | null, v
       for (const page of pages) {
         if (controller.signal.aborted) return
         const refusal = sourceTextRefusal(state, page.id)
-        if (refusal) { locks.set(page.id, { kind: 'page', text: refusal.text }); continue }
+        if (refusal) { locks.set(page.id, { kind: 'page', text: refusal.text, reason: refusal.reason }); continue }
         const areas = editAreas(state, page.id)
         if (!areas.length || analysed >= MAX_PAGES) continue
         const bytes = page.sourceId === 'original' ? original : sources.find(source => source.id === page.sourceId)?.bytes
@@ -56,17 +57,14 @@ export function useTextLocks(state: EditorState, original: ArrayBuffer | null, v
 /** The sentence the „Text ändern“ button adds when nothing on the shown page can be changed; empty otherwise. */
 export function textLockNote(lock: PageTextLock | undefined, pageNumber: number): string {
   if (!lock) return ''
-  if (lock.kind === 'page') return lock.text.replace('Auf dieser Seite', `Auf Seite ${pageNumber}`)
+  if (lock.kind === 'page') return lock.reason ? sayText(refusalText(lock.reason, pageNumber)) : sayText(lock.text)
   if (lock.locked < lock.total) return ''
-  return lock.total === 1
-    ? `Auf Seite ${pageNumber} liegt auf dem einzigen Absatz eine Ergänzung. Text ändern kann ihn nicht ändern; andere Seiten schon.`
-    : `Auf Seite ${pageNumber} liegen auf allen Absätzen Ergänzungen. Text ändern kann dort nichts ändern; andere Seiten schon.`
+  return lock.total === 1 ? t.sourceText.pageLock.onlyParagraph(pageNumber) : t.sourceText.pageLock.allParagraphs(pageNumber)
 }
 
 /** What the page rail says about a page for „Text ändern“, for screen readers and the tooltip; empty when nothing is locked. */
 export function textLockLabel(lock: PageTextLock | undefined): string {
   if (!lock) return ''
-  if (lock.kind === 'page') return 'Text ändern: auf dieser Seite nicht möglich'
-  const which = lock.locked >= lock.total ? 'alle Absätze' : lock.locked === 1 ? '1 Absatz' : `${lock.locked} Absätze`
-  return `Text ändern: ${which} gesperrt, weil darauf etwas ergänzt ist`
+  if (lock.kind === 'page') return t.sourceText.pageLock.page
+  return t.sourceText.pageLock.paragraphs(lock.locked, lock.total)
 }

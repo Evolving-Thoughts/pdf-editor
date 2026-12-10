@@ -13,8 +13,9 @@ import { composePages, exportPageDocument } from './pageOperations'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
 import { exportPdf } from './exportPdf'
 import { writeRasterSource } from './rasterSource'
+import { MessageError, msg } from '../../i18n'
 
-export const MIXED_OVERLAP = 'Ein schwarzer und ein weißer Bereich überdecken sich. Bitte so verschieben, dass sie sich nicht überdecken, oder beiden dieselbe Füllung geben.'
+export const MIXED_OVERLAP = msg('export.mixedOverlap')
 
 export interface ComposedRedaction {
   /** All pages, with the additions that reach into an area drawn into the page. */
@@ -64,7 +65,7 @@ export async function composeRedaction({ original, state }: DocumentSnapshot): P
   const pages = state.pages ?? [], marks = state.redactions ?? [], pageIds = pages.map(p => p.id)
   validateRedactions(marks, pages)
   const areas: RemovalArea[] = marks.map(m => ({ pageIndex: pageIds.indexOf(m.pageId), x: m.x, y: m.y, width: m.width, height: m.height, fill: m.fill }))
-  if (areas.some((a, n) => areas.some((b, m) => m > n && a.fill !== b.fill && overlapping(a, b)))) throw new Error(MIXED_OVERLAP)
+  if (areas.some((a, n) => areas.some((b, m) => m > n && a.fill !== b.fill && overlapping(a, b)))) throw new MessageError(MIXED_OVERLAP)
   const affected = new Set(marks.map(m => m.pageId)), frames = await skeleton(pages), burned: Overlay[] = []
   for (const overlay of state.overlays) {
     if (isComment(overlay) || !affected.has(overlay.pageId)) continue
@@ -115,13 +116,13 @@ export async function finishRedaction({ removed, pages, rasters, areas, canaries
   return { kind: 'done', bytes, findings: report.findings }
 }
 
-export const KEPT_ORIGINAL = 'Ein Bild oder Formular unter einem Schwärzungsbereich wird auch an einer anderen Stelle des Dokuments gezeigt, und seine Seite lässt sich nur als Bild schwärzen. Es wurde nichts angewendet.'
+export const KEPT_ORIGINAL = msg('export.keptOriginal')
 /** An original under an area must not survive through another drawing of it (a clip there may hide the redacted part). */
 async function refuseKept(bytes: Uint8Array, vanish: readonly Uint8Array[]) {
   if (!vanish.length) return
   const doc = await PDFDocument.load(bytes, { updateMetadata: false })
   const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i])
-  for (const [, object] of doc.context.enumerateIndirectObjects()) if (object instanceof PDFRawStream && vanish.some(v => same(v, object.contents))) throw new Error(KEPT_ORIGINAL)
+  for (const [, object] of doc.context.enumerateIndirectObjects()) if (object instanceof PDFRawStream && vanish.some(v => same(v, object.contents))) throw new MessageError(KEPT_ORIGINAL)
 }
 
 const squeeze = (text: string) => text.replace(/\s+/g, '').toLocaleLowerCase('de')

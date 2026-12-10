@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDismiss, useFocusBack } from './useDismiss'
-import { customStamp, loadCustomStamps, saveCustomStamps, STAMP_COLORS, STAMP_TEMPLATES, stampLines, todayValue, type StampDesign } from '../core/stamps'
+import { customStamp, loadCustomStamps, saveCustomStamps, STAMP_COLORS, STAMP_TEMPLATES, stampLines, todayValue, type ChosenStamp, type StampDesign } from '../core/stamps'
 import { Icon } from './Icon'
 import { barItem } from './tools'
 import { useHelpWording } from './device'
 import { wordHelp } from '../core/help'
-
-export interface ChosenStamp { design: StampDesign; lines: string[] }
+import { errorText, say, t } from '../i18n'
 
 const browserStorage = () => {
   try { return window.localStorage } catch { return undefined }
@@ -41,12 +40,12 @@ export function StampPicker({ active, open, onOpenChange, onPick, singleKeys = f
       focusBack()
       setProblem('')
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : 'Dieser Stempel ist nicht verfügbar.')
+      setProblem(errorText(error, t.objects.stamp.unavailable))
     }
   }
   const store = (next: StampDesign[]) => {
     setCustom(next)
-    if (!saveCustomStamps(browserStorage(), next)) setProblem('Eigene Stempel konnten nicht gespeichert werden und gelten nur bis zum Neuladen.')
+    if (!saveCustomStamps(browserStorage(), next)) setProblem(t.objects.stamp.notSaved)
   }
   const create = () => {
     try {
@@ -56,39 +55,39 @@ export function StampPicker({ active, open, onOpenChange, onPick, singleKeys = f
       setText('')
       setProblem('')
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : 'Dieser Stempel ist nicht möglich.')
+      setProblem(errorText(error, t.objects.stamp.impossible))
     }
   }
 
   return (
     <span className="symbol-picker stamp-picker" ref={wrapRef} onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false); focusBack() } }}>
-      <button ref={buttonRef} type="button" className="bar-task" aria-label="Zuletzt: Stempel auswählen" aria-expanded={open} aria-pressed={active} aria-keyshortcuts={singleKeys ? barItem('stamp').key : undefined} aria-description={barItem('stamp').place} data-tip={wordHelp('Stempel auswählen und per {Klick|Tipp} platzieren', wording)} data-tip-key={singleKeys ? barItem('stamp').key : undefined} onClick={() => setOpen(!open)}>
-        <Icon name="stamp" /><span className="bar-label">Stempel</span>
+      <button ref={buttonRef} type="button" className="bar-task" aria-label={t.bar.recentNamed(t.objects.stamp.choose)} aria-expanded={open} aria-pressed={active} aria-keyshortcuts={singleKeys ? barItem('stamp').key : undefined} aria-description={barItem('stamp').place} data-tip={wordHelp(t.objects.stamp.chooseTip, wording)} data-tip-key={singleKeys ? barItem('stamp').key : undefined} onClick={() => setOpen(!open)}>
+        <Icon name="stamp" /><span className="bar-label">{t.objects.stamp.label}</span>
         <Icon name="chevron-down" size={16} className="bar-chevron" />
       </button>
       {open && (
         <span className="symbol-popover stamp-popover" ref={popoverRef}>
-          {[...STAMP_TEMPLATES, ...custom].map(design => (
+          {[...STAMP_TEMPLATES.map(template => ({ ...template, text: say(template.text) })), ...custom].map(design => (
             <span key={design.id} className="stamp-row">
-              <button type="button" aria-label={`Stempel ${design.text}`} onClick={() => choose(design)}><StampChip design={design} /></button>
-              {custom.includes(design) && <button type="button" aria-label={`Stempel ${design.text} löschen`} onClick={() => store(custom.filter(item => item !== design))}><Icon name="close" size={16} /></button>}
+              <button type="button" aria-label={t.objects.stamp.named(design.text)} onClick={() => choose(design)}><StampChip design={design} /></button>
+              {custom.includes(design) && <button type="button" aria-label={t.objects.stamp.delete(design.text)} onClick={() => store(custom.filter(item => item !== design))}><Icon name="close" size={16} /></button>}
             </span>
           ))}
-          <label className="stamp-date">Datum für Datumsstempel
+          <label className="stamp-date">{t.objects.stamp.date}
             <input type="date" value={date} onChange={event => setDate(event.target.value)} />
           </label>
           {creating ? (
             <span className="stamp-form">
-              <label>Text<input type="text" value={text} maxLength={40} onChange={event => setText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); create() } }} /></label>
-              <span className="stamp-colors" role="radiogroup" aria-label="Farbe">
-                {STAMP_COLORS.map(value => <button key={value} type="button" role="radio" aria-checked={color === value} aria-label={`Farbe ${value}`} style={{ background: value }} onClick={() => setColor(value)} />)}
+              <label>{t.objects.stamp.text}<input type="text" value={text} maxLength={40} onChange={event => setText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); create() } }} /></label>
+              <span className="stamp-colors" role="radiogroup" aria-label={t.objects.stamp.color}>
+                {STAMP_COLORS.map(value => <button key={value} type="button" role="radio" aria-checked={color === value} aria-label={t.objects.stamp.colorNamed(value)} style={{ background: value }} onClick={() => setColor(value)} />)}
               </span>
-              <label className="stamp-check"><input type="checkbox" checked={dated} onChange={event => setDated(event.target.checked)} />Mit Datum</label>
-              <span className="stamp-actions"><button type="button" onClick={() => setCreating(false)}>Abbrechen</button><button type="button" onClick={create}>Speichern</button></span>
+              <label className="stamp-check"><input type="checkbox" checked={dated} onChange={event => setDated(event.target.checked)} />{t.objects.stamp.dated}</label>
+              <span className="stamp-actions"><button type="button" onClick={() => setCreating(false)}>{t.common.cancel}</button><button type="button" onClick={create}>{t.objects.stamp.save}</button></span>
             </span>
-          ) : <button type="button" onClick={() => setCreating(true)}>Eigener Stempel …</button>}
+          ) : <button type="button" onClick={() => setCreating(true)}>{t.objects.stamp.create}</button>}
           {problem && <span role="alert" className="export-error">{problem}</span>}
-          <small>Stempel sind Bilder, keine digitale Signatur, und sagen nichts über die Identität aus.</small>
+          <small>{t.objects.stamp.note}</small>
         </span>
       )}
     </span>

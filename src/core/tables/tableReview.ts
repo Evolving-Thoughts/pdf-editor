@@ -2,11 +2,13 @@
 // cells passes through here, so each one withdraws the confirmation and keeps corrections reachable.
 import { buildTable, detectColumns, keepCrossing, mergeRows, reclassifyRows, wordsInRegion, type TableRegion, type TableWord } from './extract'
 import { asNumberCell, asTextCell, classifyCell, type NumberLocale, type TableCell } from './values'
+import { MessageError, msg, type Text } from '../../i18n'
 
 interface TableSnapshot { pageIndex: number; region: TableRegion | null; lines: number[]; rows: TableCell[][]; locale: NumberLocale }
 
 export interface TableReview extends TableSnapshot {
-  problem: string
+  /** Empty while there is none. */
+  problem: Text
   reviewed: boolean
   edited: boolean
   /** A rebuilt table starts over, so the corrections stay one click away. */
@@ -29,7 +31,7 @@ function rebuilt(state: TableReview, words: Words, region: TableRegion | null, l
   const next = { ...state, region, lines, rows: [], problem: words ? '' : state.problem, reviewed: false, edited: false }
   if (!region || !words) return next
   try { return { ...next, rows: buildTable(wordsInRegion(words, region), lines, state.locale).rows } }
-  catch (error) { return { ...next, problem: error instanceof Error ? error.message : 'Die Tabelle konnte nicht erzeugt werden.' } }
+  catch (error) { return { ...next, problem: error instanceof MessageError ? error.msg : msg('pages.tableFailed') } }
 }
 
 export function chooseRegion(state: TableReview, words: Words, region: TableRegion): TableReview {

@@ -6,17 +6,18 @@ import { cloneOverlay, isComment, isShape, isStroke, isTextbox } from '../model'
 import { capturePageClip } from '../overlayClipping'
 import { clipAnnotation } from './clipAnnotation'
 import { carriesXfa } from './acroForm'
+import { MessageError } from '../../i18n'
 import { composePages, preparePages } from './pageOperations'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
 
 /** Normalize a derived source, never the user's original bytes or live state. */
 export async function normalizeA4({ original, state }: DocumentSnapshot) {
   const pages = state.pages ?? [], overlays = state.overlays
-  if (pages.some(page => page.hasXfa)) throw new Error(XFA_UNSUPPORTED)
+  if (pages.some(page => page.hasXfa)) throw new MessageError(XFA_UNSUPPORTED)
   const bytes = await composePages(original, state.pageSources ?? [], pages, { formValues: state.formValues, secure: isSecure(state) })
   const doc = await PDFDocument.load(bytes)
   if (carriesXfa(doc))
-    throw new Error(XFA_UNSUPPORTED)
+    throw new MessageError(XFA_UNSUPPORTED)
   const factors = new Map<PDFDict, number>()
   const mapped = overlays.map(cloneOverlay)
   for (let index = 0; index < pages.length; index++) {

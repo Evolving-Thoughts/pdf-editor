@@ -1,3 +1,4 @@
+import { MessageError, msg } from '../../i18n'
 import type { SourceRun } from './sourceTypes'
 
 export interface DirectSelection {
@@ -20,6 +21,6 @@ export function directSelection(run: SourceRun | undefined, from = 0, to = run?.
 
 /** Rebuild the proved source unit, changing only the selected substring. */
 export function selectedReplacement(run: SourceRun, selection: DirectSelection, draft: string) {
-  if (run.id !== selection.runId) throw new Error('Die Auswahl gehört nicht zu dieser Textstelle.')
+  if (run.id !== selection.runId) throw new MessageError(msg('sourceText.edit.otherRun'))
   return run.text.slice(0, selection.from) + draft + run.text.slice(selection.to)
 }

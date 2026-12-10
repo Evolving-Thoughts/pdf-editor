@@ -1308,7 +1308,7 @@
 .text-more-word { font-weight: 400; font-style: normal; text-decoration: none; }
 @keyframes text-sheet-in { from { translate: 0 12px; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .minibar[data-docked] { animation-name: foil-panel-in; } }
-body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { visibility: hidden; }
+body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock, .export-button) { visibility: hidden; }
 
 .font-size-picker {
   position: relative;
@@ -1454,9 +1454,6 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .image-handle.se { right: -22px; bottom: -22px; cursor: nwse-resize; }
 .image-handle:focus-visible { outline: 2px solid var(--accent); border-radius: var(--radius-xs); }
 .image-options {
-  position: fixed;
-  visibility: hidden;
-  z-index: 20;
   width: 510px;
   box-sizing: border-box;
   display: flex;
@@ -1541,6 +1538,14 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
   .image-options label { min-width: 76px; }
   .image-actions { flex-basis: 100%; justify-content: flex-end; }
 }
+/* V4 (T32.4): on phones the picture's bar is a sheet over the tab bar like the text bar's, in two rows: sizes, then actions. */
+.image-options[data-docked] {
+  left: env(safe-area-inset-left); right: env(safe-area-inset-right); top: auto; width: auto;
+  bottom: max(calc(var(--tabbar-h, 56px) + env(safe-area-inset-bottom)), var(--keyboard-inset, 0px));
+  padding: 6px 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: var(--shadow-sheet);
+  animation: text-sheet-in var(--dur) var(--ease);
+}
+@media (prefers-reduced-motion: reduce) { .image-options[data-docked] { animation-name: foil-panel-in; } }
 
 /* T5: local vector paint order is unchanged; selected frames never raise the source. */
 .shape-overlay { position:absolute; cursor:grab; touch-action:none; user-select:none; transform-origin:center; }
@@ -1669,7 +1674,7 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .native-highlight-toggle input { width:18px; height:18px; accent-color:var(--accent); }
 
 /* T10: pending regions are visibly distinct from ordinary opaque rectangles. */
-.redaction-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:8px 12px;background:var(--paper);border-bottom:1px solid var(--line);flex-shrink:0}
+.redaction-bar{position:relative;z-index:10;display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:8px 12px;background:var(--paper);border-bottom:1px solid var(--line);flex-shrink:0}
 .redaction-state{flex:1 1 280px;display:flex;align-items:center;gap:10px;min-width:0}
 .redaction-state p{margin:0;font-size:var(--text-label);color:var(--ink)}.redaction-state strong{font-weight:600}
 .redaction-bar small{display:block;font-size:var(--text-xs);color:var(--ink2)}
@@ -1774,12 +1779,15 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
   .redaction-bar .redaction-state small { font-size: var(--text-xs); }
   .redaction-bar button { flex: 1 1 auto; padding-inline: 10px; }
   .redaction-bar .redaction-remove { flex: none; }
+  .redaction-state:has(+ .redaction-carry) { flex-basis: calc(100% - 50px); }
+  .redaction-bar .redaction-carry { margin-block: -6px; }
 }
 /* T28.5: at 320 the second row held only three of four controls, a third row took the page's height (51 %). Below 384 px the bin
    stands beside the sentence (first in the DOM there too), the swatch gives way, and fill, „Verwerfen“, „Anwenden …“ share one row. */
 @media (max-width: 383px) {
   .redaction-bar { gap: 6px; padding: 6px 8px; }
   .redaction-state { flex: 1 1 calc(100% - 56px); min-width: 0; }
+  .redaction-state:has(+ .redaction-carry) { flex-basis: calc(100% - 106px); }
   .redaction-state .redaction-swatch { display: none; }
   .redaction-bar button { padding-inline: 8px; }
 }
@@ -2328,6 +2336,21 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .start-note details[open] summary .icon { transform: rotate(180deg); }
 .start-note details p { margin: 2px 0 0; max-width: 48ch; }
 
+/* Wide screens (T30.1): the drop area and the drafts come to the content instead of a narrow strip at the right edge;
+   both columns stand centred as one group and the open column becomes a card. */
+@media (min-width: 1440px) {
+  .start { grid-template-columns: minmax(0, 720px) minmax(520px, 600px); grid-template-rows: auto auto; justify-content: center; align-content: center; column-gap: clamp(56px, 5vw, 120px); padding: 56px 48px; }
+  .start-title { align-self: end; padding: 0; }
+  .start-explain { padding: 16px 0 0; }
+  .start-open { align-self: center; padding: 40px; border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); }
+  .drop { height: 340px; gap: var(--space-4); }
+  .start-open[data-empty] > .drop { min-height: 380px; }
+}
+@media (min-width: 2200px) {
+  .start { grid-template-columns: minmax(0, 800px) minmax(600px, 720px); }
+  .start-title { font-size: 52px; }
+  .drop { height: 440px; }
+}
 @media (max-width: 1180px) {
   .start { grid-template-columns: minmax(0, 1fr) 400px; }
   .start-title { padding: 64px 40px 0 48px; font-size: 40px; }
@@ -2747,8 +2770,8 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
 .signature-ghost { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .signature-ghost path { opacity: .55; }
 .signature-ghost rect { fill: none; stroke: var(--acc); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
-.signature-memory-problem { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.signature-memory-problem button { margin-left: auto; min-height: 36px; }
+:is(.signature-memory-problem, .pages-failed) { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+:is(.signature-memory-problem, .pages-failed) button { margin-left: auto; min-height: 36px; }
 
 .signature-dialog { width: min(640px, calc(100vw - 24px)); max-height: 92svh; overflow: auto; overscroll-behavior: contain; box-sizing: border-box; padding: 24px 26px 20px; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--paper); color: var(--ink2); box-shadow: var(--shadow-dialog); text-align: left; }
 .signature-dialog::backdrop { background: var(--scrim); }
@@ -2992,3 +3015,40 @@ body:has(.minibar[data-docked]) .app-footer :is(.view-dock, .export-button) { vi
   .help-body { padding-inline: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .help-panel { animation-name: foil-panel-in; } }
+
+/* DE | EN (T30.2): each language named in its own words. Chosen once, so it stays quiet: a small segment like the task group,
+   on the shell in the start bar and on paper in the help. */
+.language-switch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--radius-lg); background: var(--line2); }
+.language-switch button { min-width: 40px; min-height: 38px; padding: 0 8px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink2);
+  font: inherit; font-size: var(--text-sm); font-weight: 600; letter-spacing: .03em; cursor: pointer; touch-action: manipulation;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+.language-switch button:hover:not([aria-pressed="true"]) { background: var(--paper); }
+.language-switch button[aria-pressed="true"] { background: var(--paper); color: var(--acc-ink); box-shadow: var(--shadow-1); }
+.toolbar .language-switch { background: var(--shell3); }
+.toolbar .language-switch button { color: var(--on2); }
+.toolbar .language-switch button:hover:not([aria-pressed="true"]) { background: var(--shell2); color: var(--on); }
+.toolbar .language-switch button[aria-pressed="true"] { background: var(--wash); color: var(--shell); box-shadow: none; }
+@media (prefers-color-scheme: dark) { .toolbar .language-switch button[aria-pressed="true"] { background: var(--select); color: var(--ink); } }
+.toolbar .bar-end-start { gap: var(--space-2); }
+.help-language { margin-left: auto; }
+.help-language + .help-close { margin-left: 0; }
+@media (pointer: coarse) { .language-switch button { min-width: 44px; min-height: 44px; } }
+
+/* T31.2: an object dragged over another page. The target page is outlined, a dashed box shows where the object lands. */
+.pages .page.carry-target { outline: 2px solid var(--acc); outline-offset: 3px; }
+.carry-ghost {
+  position: fixed; z-index: 60; pointer-events: none; box-sizing: border-box;
+  border: 2px dashed var(--acc); border-radius: 3px; background: color-mix(in srgb, var(--acc) 10%, transparent);
+}
+/* „Auf Seite verschieben“: page number and one button, in any object's bar. */
+.page-move-popover { min-width: 200px; }
+.page-move-popover form { display: flex; flex-direction: column; gap: 4px; }
+.page-move-popover input { width: 6em; min-height: 36px; font: inherit; }
+.group-popover.page-move-popover .page-move-go {
+  min-height: 40px; margin: 2px 4px 4px; border: 0; border-radius: var(--radius-sm);
+  background: var(--acc-btn); color: var(--on-acc, #fff); font-size: var(--text-sm);
+}
+.group-popover.page-move-popover .page-move-go:hover:not(:disabled) { background: var(--acc-btn-hover); }
+.group-popover.page-move-popover .page-move-go:disabled { opacity: .5; }
+.text-more-list .page-move { display: flex; width: 100%; }
+.group-popover.page-move-popover .page-move-go { justify-content: center; }

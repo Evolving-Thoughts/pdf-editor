@@ -130,7 +130,7 @@ try {
     window.holdWrites = true
   })
   await saveDraft(page)
-  await page.getByText('Entwurf wird gespeichert …', { exact: true }).waitFor()
+  await page.getByText('Wird gespeichert …', { exact: true }).waitFor()
   assert.equal(await saveEnabled(SAVING_DRAFT), false)
   await text.click() // Enter editing through a real focus/click before replacing text.
   await text.fill('Neue Eingabe während der Speicherung')

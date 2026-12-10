@@ -1,17 +1,20 @@
 // Repeating text on chosen pages (T22). Labels are ordinary textboxes, so they stay
 // editable, undoable and real PDF text. Geometry is in displayed page points.
 import { labelText } from './labelNumbers'
-import { createId, isImage, isShape, isTextbox, type Overlay, type OverlayFont, type Textbox } from './model'
+import { createId, isTextbox, type Overlay, type OverlayFont, type Textbox } from './model'
+import { areaOf } from './objectGeometry'
 import { TEXT_LINE_HEIGHT } from './textLayout'
 import type { DocumentPage } from './pages'
 import { pageSize } from './pages'
 import type { SearchFragment } from './search'
+import type { PageRect } from './rects'
+import { MessageError, msg } from '../i18n'
 
 export const LABEL_POSITIONS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'] as const
 export type LabelPosition = (typeof LABEL_POSITIONS)[number]
 
 export interface LabelConfig {
-  /** {n} is the running number, {gesamt} the last number. */
+  /** {n} is the running number, {gesamt} (or {total}) the last number. */
   template: string
   /** Empty means all pages, otherwise like "2-5, 9". */
   range: string
@@ -22,7 +25,6 @@ export interface LabelConfig {
   fontSize: number
 }
 
-export interface Box { left: number; right: number; bottom: number; top: number }
 export type MeasureText = (text: string, font: LabelConfig['font'], fontSize: number) => number
 export interface PlannedLabel { pageIndex: number; pageId: string; number: number; text: string; x: number; y: number; width: number }
 
@@ -32,9 +34,9 @@ export function parsePageRange(text: string, total: number): number[] {
   const pages = new Set<number>()
   for (const part of text.split(/[,;]/)) {
     const match = /^\s*(\d+)\s*(?:[-–]\s*(\d+)\s*)?$/.exec(part)
-    if (!match) throw new Error(`Der Seitenbereich „${part.trim()}“ ist nicht lesbar. Beispiel: 2-5, 9`)
+    if (!match) throw new MessageError(msg('pages.rangeUnreadable', part.trim()))
     const from = Number(match[1]), to = Number(match[2] ?? match[1])
-    if (from < 1 || to > total || from > to) throw new Error(`Der Seitenbereich „${part.trim()}“ liegt außerhalb von 1 bis ${total}.`)
+    if (from < 1 || to > total || from > to) throw new MessageError(msg('pages.rangeOutside', part.trim(), total))
     for (let page = from; page <= to; page++) pages.add(page - 1)
   }
   return [...pages].sort((a, b) => a - b)
@@ -51,17 +53,17 @@ export function labelPosition(size: { width: number; height: number }, width: nu
 }
 
 export function planLabels(pages: DocumentPage[], config: LabelConfig, measure: MeasureText): PlannedLabel[] {
-  if (!config.template.trim()) throw new Error('Bitte einen Text eingeben.')
-  if (!Number.isInteger(config.start) || config.start < 0) throw new Error('Die erste Nummer muss eine ganze Zahl ab 0 sein.')
-  if (!(config.fontSize >= 4 && config.fontSize <= 72)) throw new Error('Die Schriftgröße muss zwischen 4 und 72 pt liegen.')
-  if (!(config.margin >= 0)) throw new Error('Der Abstand zum Rand darf nicht negativ sein.')
+  if (!config.template.trim()) throw new MessageError(msg('pages.labelTextMissing'))
+  if (!Number.isInteger(config.start) || config.start < 0) throw new MessageError(msg('pages.labelStart'))
+  if (!(config.fontSize >= 4 && config.fontSize <= 72)) throw new MessageError(msg('pages.labelFontSize'))
+  if (!(config.margin >= 0)) throw new MessageError(msg('pages.labelMargin'))
   const chosen = parsePageRange(config.range, pages.length), last = config.start + chosen.length - 1
   return chosen.map((pageIndex, offset) => {
     const number = config.start + offset, text = labelText(config.template, number, last)
     const width = measure(text, config.font, config.fontSize), size = pageSize(pages[pageIndex])
     const { x, y } = labelPosition(size, width, config)
     if (x < 0 || x + width > size.width || y < 0 || y + config.fontSize > size.height)
-      throw new Error(`Der Text passt auf Seite ${pageIndex + 1} nicht zwischen die Ränder.`)
+      throw new MessageError(msg('pages.labelTooWide', pageIndex + 1))
     return { pageIndex, pageId: pages[pageIndex].id, number, text, x, y, width }
   })
 }
@@ -74,23 +76,13 @@ export function labelOverlays(labels: PlannedLabel[], config: LabelConfig): Text
   }))
 }
 
-export function labelBox(label: PlannedLabel, fontSize: number): Box {
+export function labelBox(label: PlannedLabel, fontSize: number): PageRect {
   return { left: label.x, right: label.x + label.width, bottom: label.y - fontSize * 0.25, top: label.y + fontSize * TEXT_LINE_HEIGHT * 0.8 }
 }
 
-const overlap = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.bottom < b.top && b.bottom < a.top
+const overlap = (a: PageRect, b: PageRect) => a.left < b.right && b.left < a.right && a.bottom < b.top && b.bottom < a.top
 
-function overlayBox(overlay: Overlay): Box | null {
-  if (isTextbox(overlay)) {
-    if (!overlay.text.trim()) return null
-    const lines = overlay.text.split('\n'), longest = Math.max(...lines.map(line => line.length))
-    return { left: overlay.x, right: overlay.x + longest * overlay.fontSize * 0.55, bottom: overlay.y - (lines.length - 1) * overlay.fontSize * TEXT_LINE_HEIGHT - overlay.fontSize * 0.25, top: overlay.y + overlay.fontSize }
-  }
-  if (isImage(overlay) || isShape(overlay)) return { left: overlay.x, right: overlay.x + overlay.width, bottom: overlay.y, top: overlay.y + overlay.height }
-  return null
-}
-
-/** Pages (0-based) where a label would cover page text or an overlay. Images and
+/** Pages (0-based) where a label would cover page text or the area of an overlay (E3: turned too, pins and drawings). Images and
  * drawings inside the PDF itself are not detectable this way; the preview shows them. */
 export function labelCollisions(labels: PlannedLabel[], fontSize: number, pages: DocumentPage[], overlays: Overlay[], pageText: Map<number, SearchFragment[]>): number[] {
   return labels.filter(label => {
@@ -102,7 +94,7 @@ export function labelCollisions(labels: PlannedLabel[], fontSize: number, pages:
     })
     const hitsOverlay = overlays.some(overlay => {
       if (overlay.pageId !== label.pageId) return false
-      const other = overlayBox(overlay)
+      const other = areaOf(overlay)
       return !!other && overlap(box, other)
     })
     return hitsText || hitsOverlay

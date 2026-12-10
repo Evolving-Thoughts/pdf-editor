@@ -1,19 +1,22 @@
 import { Icon } from './Icon'
 import type { Bounds } from '../core/images/geometry'
-import { placeChips, type Band, type Chip, type PageMargin, type Rect } from '../core/pageMargin'
+import { placeChips, type Band, type Chip, type PageMargin } from '../core/pageMargin'
+import { pageRectOf, type ScreenRect } from '../core/rects'
 import type { Redaction } from '../core/redactions'
 import type { GlyphBox } from '../core/textCover'
-import type { AreaText } from './usePageText'
+import type { AreaText } from '../core/pendingRedactions'
 import { textWidth } from './labelSize'
 import { CUT_WARNING } from '../core/redactionImpact'
+import { pageRectToScreen, textRectToScreen } from '../core/viewport'
+import { say } from '../i18n'
 
 /** Badge: 12 px text at weight 600, icon 14, gap 4, padding 6 each side, 1 px ring. */
 const BADGE_HEIGHT = 22
 const badgeWidth = (words: string) => Math.ceil(textWidth(words, 12, 600)) + 34
 
-const screenBox = (area: Pick<Redaction, 'x' | 'y' | 'width' | 'height'>, zoom: number, pageHeight: number, out = 0): Rect => {
-  const left = area.x * zoom - out, top = (pageHeight - area.y - area.height) * zoom - out
-  return { left, top, right: left + area.width * zoom, bottom: top + area.height * zoom }
+const screenBox = (area: Pick<Redaction, 'x' | 'y' | 'width' | 'height'>, zoom: number, pageHeight: number, out = 0): ScreenRect => {
+  const box = pageRectToScreen(pageRectOf(area), pageHeight, zoom)
+  return { left: box.left - out, top: box.top - out, right: box.right - out, bottom: box.bottom - out }
 }
 
 /**
@@ -39,14 +42,14 @@ export function RedactionLabels({ marks, text, zoom, pageSize, margin, words, ta
   const labels = marks.flatMap(mark => {
     const under = text(mark.id)
     if (under.kind !== 'measured' || under.cover !== 'partial' || mark.id === moving) return []
-    const label = CUT_WARNING
+    const label = say(CUT_WARNING)
     return [{ id: mark.id, label, reach: screenBox(under.snapped, zoom, pageSize.height, 1.5), width: badgeWidth(label) }]
   })
   if (!labels.length) return null
   const width = pageSize.width * zoom, height = pageSize.height * zoom
   const column = margin.kind === 'column' && labels.every(label => label.width <= margin.width) ? margin : { kind: 'none' as const }
-  const obstacles: Rect[] = [
-    ...words.map(word => ({ left: word.left * zoom - 1, top: word.top * zoom - 2, right: word.right * zoom + 1, bottom: word.bottom * zoom + 2 })),
+  const obstacles: ScreenRect[] = [
+    ...words.map(word => { const at = textRectToScreen(word, zoom); return { left: at.left - 1, top: at.top - 2, right: at.right + 1, bottom: at.bottom + 2 } }),
     ...marks.map(mark => screenBox(mark, zoom, pageSize.height, 1)),
     ...labels.map(label => label.reach),
   ]

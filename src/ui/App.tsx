@@ -1,7 +1,7 @@
 import { SourceTextPanel } from './SourceTextPanel'
-import type { SourceControls, SourceHistory } from './SourceTextPanel'
+import { SourceTextSession } from '../core/sourceText/session'
 import { ExportDialog } from './ExportDialog'
-import { useDraftPersistence } from './useDraftPersistence'
+import { useDeviceSave } from './useDeviceSave'
 import { useExportFlow } from './useExportFlow'
 import { ExportButton, ToolTabs, TopBar, ViewControls, type BarDocument } from './TopBar'
 import type { FileMenuItem } from './FileMenu'
@@ -9,46 +9,58 @@ import { PageRail, type RailNote } from './PageRail'
 import { textLockNote, useTextLocks, type TextLocks } from './useTextLocks'
 import { pageMark } from './pageMarks'
 import { resolveShortcut } from './shortcuts'
+import { EditorMode, reasonOf, type ObjectArrival, TOOL_HINT_MS, type BarCommand, type CommandOutcome } from '../core/editorMode'
 import { loadSingleKeys, saveSingleKeys, SINGLE_KEYS_KEY, type SingleKeySetting } from './shortcutPreference'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { HelpPanel, type HelpRequest } from './HelpPanel'
 import { HelpLink } from './HelpLink'
 import { OpenHelpContext } from './helpContext'
 import type { HelpTopic } from '../core/help'
-import { isPlaceableTool, placeAt, textSpot, textSpotNotice } from '../core/keyboardPlacement'
-import { focusObject, holdsChosen, holdTextSelection, keepFocusOnPage, selectedTextEnd, type HeldSelection } from './objectFocus'
-import { lockReason, type LockedAction, type PendingPageChange } from './locks'
+import { isPlaceableTool, textSpot, textSpotNotice } from '../core/keyboardPlacement'
+import { toolAfterPlacing, type Made, type PlaceSettings, type PlaceSpot, type PlaceTool } from '../core/placing'
+import { seenPin } from '../core/commentPins'
+import { flushSync } from 'react-dom'
+import { holdTextSelection, keepFocusOnPage, selectedTextEnd, type HeldSelection } from './objectFocus'
+import { lockReason, type LockedAction, type PendingPageChange } from '../core/locks'
 import { useLockHint } from './useLockHint'
 import { ToolSwitchNote } from './ToolSwitchNote'
 import { TooltipLayer } from './TooltipLayer'
-import { KEYS_FREE, holdAfterPagePress, keyWhileHeld, NO_HINT, switchedHint, TOOL_HINT_MS, undoSwitch, type KeyHold, type ToolKeyHint } from './toolKeyHint'
-import { browserStorage, loadRecentTool, saveRecentTool, takesRecentSlot, type RecentToolId } from './recentTool'
+import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
 import { inspectStructures, type TextIssue } from '../core/pdf/preflight'
 import { setMetadataCommand } from '../core/pdf/metadata'
-import { openFailure } from '../core/pdf/openFailure'
-import { historyStep } from '../core/sourceText/draftHistory'
+import { leaveFailure, openFailure } from '../core/pdf/openFailure'
+import { LeaveFailedError } from '../core/documentSwitch'
 import { PasswordDialog, type PasswordRequest } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
+import { measureLine } from './measureLine'
+import { SearchSession } from '../core/searchSession'
+import { loadWholeWords, saveWholeWords } from './searchPreference'
 import type { SearchHit } from '../core/search'
-import { APPLY_REDACTION,applyRedactionResult,replaceRedactions,type Redaction } from '../core/redactions'
-import { publishable } from '../core/redactionRun'
-import { useRedactionRun } from './useRedactionRun'
-import { redactedPageItems, redactedPagesSummary, redactionCheck, redactionImpact, redactionImpactLines, redactionPlanLines } from '../core/redactionImpact'
-import { coverLines } from '../core/textCover'
-import { measureMarks, useAreaText, usePageText, type PageText } from './usePageText'
-import { redactionMarks, selectionPolygons, type RedactionTarget } from '../core/textRedaction'
+import type { Redaction } from '../core/redactions'
+import { PendingRedactions } from '../core/pendingRedactions'
+import { PendingRedactionsContext } from './pendingRedactionsContext'
+import { measuredBoxes, PageCarryContext, type PageCarry } from './carryDrag'
+import { PageObjects, type ActionResult } from '../core/objectActions'
+import { keyRouter, KEY_ORDER, useKeys } from './keyRouter'
+import { keyOwner, reachesChosen, type KeyOwner } from '../core/keyOwner'
+import { EDITABLE, focusFacts, pressOf } from './focusPlace'
+import { prepareRedaction } from '../core/pdf/redactDocument'
+import { browserRedactionEnv } from '../core/pdf/redactionEnv'
+import { redactedPageItems, redactedPagesSummary, redactionCheck } from '../core/redactionImpact'
+import { NO_TEXT as NO_DOCUMENT_TEXT, textOf } from '../core/textCache'
+import { selectionPolygons, type RedactionTarget } from '../core/textRedaction'
 import { bandMarkers, selectionBands } from '../core/textHighlight'
 import { selectedTextParts } from './textSelection'
 import { RedactionBar } from './RedactionBar'
 import type { NativeWidget } from '../core/forms'
 import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroForm'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type SetStateAction } from 'react'
-import { addOverlay, clearDrawing, removeOverlay, replaceOverlays } from '../core/commands'
+import { clearDrawing } from '../core/commands'
 import { EditorStore } from '../core/editorStore'
 import { DocumentSession } from '../core/documentSession'
-import { cloneOverlay, createId, isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type ShapeOverlay, type StrokePoint, type Textbox } from '../core/model'
+import { createId, isComment, isMarker, isShape, isSignature, isStroke, isTextbox, type ShapeOverlay, type StrokePoint } from '../core/model'
 import { documentComments } from '../core/comments'
-import { DEFAULT_TEXT_STYLE, newTextStyle, pastedTextbox, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
+import { DEFAULT_TEXT_STYLE, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel, TypedFoilPanel } from './FoilPanel'
 import { editHeights, foilItems, foilSummary, openDraftsNote, type FoilItem } from '../core/foil'
 import { FoilLift, isLifted } from '../core/foilLift'
@@ -57,21 +69,23 @@ import { isSecure } from '../core/pdf/documentOutput'
 import { exportChange } from '../core/exportName'
 import { plainProblem } from '../core/plainProblem'
 import { foilPanelOpen, initialFoilPanel, PHONE_WIDTH, saveFoilPanel, type FoilPanelChoice } from './foilPanelPreference'
-import { isPhoneLayout, useKeysAtHand, usePhoneLayout } from './device'
+import { isPhoneLayout, touchPins, useKeysAtHand, usePhoneLayout } from './device'
 
 /** Where the page rail gives its room to the open foil panel (app.css). */
 const RAIL_YIELDS = '(min-width: 641px) and (max-width: 1023px)'
 /** Touch screens: nothing hovers, so nothing follows a pointer. */
 const NO_HOVER = '(hover: none)'
 import { deleteDraft, DRAFT_SIZE_WARN_BYTES, loadDraft } from '../core/persistence/drafts'
-import { loadPdf } from '../core/pdf/loadPdf'
+import { loadPdf, type PdfHandle } from '../core/pdf/loadPdf'
 import { importImage } from '../core/images/importImage'
+import { imageLanding, InOrder, pdfLanding, whenLanded } from '../core/images/arrivals'
+import { fileUse, ObjectClipboard, pastedText, pasteSpot, PasteSteps, pdfGap, type PageAt } from '../core/clipboard'
+import { PagesSession, type PagesOutcome, type PagesScreen } from '../core/pagesSession'
+import { pagesPorts, saidOf } from './pagesFlow'
 import { initialImageGeometry } from '../core/images/geometry'
 import type { ShapeStyle } from '../core/shapes'
 import { ShapeToolbar, type ShapeBarSubject } from './ShapeToolbar'
-import { barItem, COMMAND_TOOL, commandForTool, isMoreItem, isShapeTool, SIGNATURE_INK, type BarCommand } from './tools'
-import { fitWidthZoom, zoomIn, zoomOut } from '../core/viewerState'
-import { FREE, OPENED, WIDTH, zoomAfterResize, zoomForLoadedPdf, type ZoomFit } from '../core/zoomFit'
+import { barItem, commandForTool, isShapeTool, SIGNATURE_INK } from './tools'
 import { DocumentInfoDialog } from './DocumentInfoDialog'
 import { PageLabelsDialog } from './PageLabelsDialog'
 import { OcrDialog } from './OcrDialog'
@@ -80,63 +94,63 @@ import { DrawingToolbar } from './DrawingToolbar'
 import { scrollSteadily, useSteadyContent } from './useSteadyContent'
 import { PageView } from './PageView'
 import { VirtualPage } from './VirtualPage'
+import { withDevHooks } from './devHooks'
 import { EditorViews } from '../core/editorViews'
 import { placePageTop } from '../core/steadyScroll'
-import { saveBeforeLeaving, UnsavedDraftError } from '../core/persistence/draftSaver'
-import { handedPage, pageView, polygonCenter, scrollToPoint, visibleArea, visibleCenter } from '../core/pageViewport'
-import { arrowStep, nudgeCommand } from '../core/overlayGesture'
+import { pageToText, pageView, polygonCenter, screenToPagePoint, visibleArea, visibleCenter, Viewport, type ParagraphRefit, type ScrollerMeasure } from '../core/viewport'
+import { screenRectOf } from '../core/rects'
+import { arrowStep } from '../core/overlayGesture'
 import { PagesManager } from './PagesManager'
 import { pageSize, type DocumentPage } from '../core/pages'
-import type { ChosenStamp } from './StampPicker'
 import { renderStampImage } from './stampImage'
-import { stampOverlay } from '../core/stamps'
-import type { Tool } from './tools'
-import { focusWhenShown } from './focusWhenShown'
+import { focusIfLost, focusOn, goalElement } from './focusGoal'
+import { focusGoalOf, type ActionVia, type FocusGoal } from '../core/focusGoal'
 import { Icon } from './Icon'
 import { StartPage } from './StartPage'
 import { ConfirmDialog, type ConfirmQuestion, type ConfirmRequest } from './ConfirmDialog'
 import { draftDetails, draftNames } from './draftLabels'
-import { ON_DEVICE, ON_DEVICE_WORDS, saveStatus, type SaveStatusLine } from './saveStatus'
+import { onDevice, onDeviceWords, saveStatus, type SaveStatusLine } from './saveStatus'
 import { autoSaveFor } from '../core/persistence/autoSave'
+import { manualFor } from '../core/persistence/deviceSave'
 import { SignatureMemory } from '../core/signatureMemory'
 import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/persistence/signatureStore'
-import { placeSignature, type Signature } from '../core/signature'
+import type { Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useClientWidth } from './useClientWidth'
-import { isSelected, NO_SELECTION, NOT_PICKING, type Picking, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectionUnits, selectOne, showsGroup, soleId, type Selection } from '../core/selection'
-import { moveGroup, moveRedactionGroup, removeGroup, removeRedactionGroup } from '../core/groupEdit'
+import { isSelected, NO_SELECTION, NOT_PICKING, type Picking, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectionAfter, selectionUnits, selectOne, showsGroup, soleId, type Selection } from '../core/selection'
 import { groupName, selectionLayer } from './usePageSelection'
 import { centeredGutter, pageMargin } from '../core/pageMargin'
 import { noteLine, notePlace } from '../core/notePlace'
 import { usePageShift } from './usePageShift'
-import { LOCKS_UNSEEN, lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
+import { lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
 import { LockNote } from './LockNote'
+import { errorText, getLocale, intlLocale, MessageError, msg, say, sayText, t } from '../i18n'
+import { useLocale } from './useLocale'
+import { useDocumentState } from './useDocumentState'
 import './app.css'
 
-const SAVE_TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
-const SAVE_DAY_TIME = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-/** „10:42“ for today, with the day for an older draft. */
-const saveTime = (at: number) => (new Date(at).toDateString() === new Date().toDateString() ? SAVE_TIME : SAVE_DAY_TIME).format(at)
-
-/** The export's way back to a redaction that cut text: idle, undone and waiting for the restored pages, or covered. */
-type RedactionRepair =
-  | { step: 'idle' }
-  | { step: 'waiting' }
-  | { step: 'covered'; marks: readonly Redaction[]; grown: number }
-const repairSentence = (grown: number) => grown === 0 ? 'Schwärzen rückgängig gemacht. Prüfe die Bereiche und wende sie erneut an.'
-  : `Schwärzen rückgängig gemacht, ${grown === 1 ? 'der Bereich deckt' : `${grown} Bereiche decken`} jetzt ganze Wörter ab. Wende die Schwärzung erneut an.`
+const SAVE_TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
+const SAVE_DAY_TIME: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+/** „10:42“ for today, with the day for an older draft; in the chosen language. */
+const saveTime = (at: number) =>
+  new Intl.DateTimeFormat(intlLocale(getLocale()), new Date(at).toDateString() === new Date().toDateString() ? SAVE_TIME : SAVE_DAY_TIME).format(at)
 
 /** After laying the foil back: the focus goes to the foil's switch, else the phone's counter, else the collapsed panel's tab. */
 /** No page text to place a textbox by (other tools, or the text cannot be read). */
 const NO_TEXT = { glyphs: [], lines: [] }
 /** How long the hint after the first lock stays when left alone (T28.4); a close button and „Mehr dazu“ end it sooner. */
 const LOCK_NOTE_MS = 12000
-const focusLiftAgain = (counter: HTMLElement | null) => requestAnimationFrame(() =>
-  [document.querySelector<HTMLElement>('.foil-panel .foil-lift'), counter, document.querySelector<HTMLElement>('.foil-panel .foil-expand')]
-    .find(element => element?.offsetParent)?.focus())
+/** The page scroller as the viewport measures it. */
+const measureScroller = (scroller: HTMLElement | null): ScrollerMeasure | null => scroller && {
+  box: screenRectOf(scroller.getBoundingClientRect()), width: scroller.clientWidth, height: scroller.clientHeight,
+  get padding() { const style = getComputedStyle(scroller); return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) },
+  left: scroller.scrollLeft, top: scroller.scrollTop,
+}
+const focusLiftAgain = (counter: HTMLElement | null) => focusOn({ kind: 'foilLift' }, counter, { kind: 'foilPanel' })
 
 function SaveText({ text }: { text: string }) {
-  return text.endsWith(ON_DEVICE) ? <>{text.slice(0, -ON_DEVICE.length)}<span className="save-where">{ON_DEVICE}</span></> : text
+  const where = onDevice()
+  return text.endsWith(where) ? <>{text.slice(0, -where.length)}<span className="save-where">{where}</span></> : text
 }
 
 /** Phones (T27.4): short and whole, „Gespeichert · nur auf diesem Gerät“, the time behind ⓘ; below 384 px the word gives way
@@ -146,7 +160,7 @@ function PhoneSaveText({ line }: { line: SaveStatusLine }) {
   return <>
     <span className="save-spoken">{line.text}</span>
     <span className="save-brief" aria-hidden="true">
-      {line.brief && <span className="save-brief-word">{line.brief}{' · '}</span>}<span className="save-brief-where">{ON_DEVICE_WORDS}</span>
+      {line.brief && <span className="save-brief-word">{line.brief}{' · '}</span>}<span className="save-brief-where">{onDeviceWords()}</span>
     </span>
   </>
 }
@@ -154,27 +168,29 @@ function PhoneSaveText({ line }: { line: SaveStatusLine }) {
 const NO_KEYS: ReadonlySet<string> = new Set()
 
 export default function App() {
+  // The whole interface draws again in the chosen language; no component keeps a text across renders.
+  useLocale()
   const [views] = useState(() => new EditorViews())
   useSyncExternalStore(views.subscribe, views.getVersion)
+  // Editor state lives in the framework-free store (ADR-002/ADR-004);
+  // React re-renders on store notifications.
+  const [store] = useState(() => new EditorStore())
+  const storeVersion = useSyncExternalStore(store.subscribe, store.getVersion)
+  const [session] = useState(() => new DocumentSession(store, withDevHooks(loadPdf)))
+  /** The page flows (T33.5) for the whole app: the open page manager talks to them, else they report here (a pasted PDF, T36). */
+  const [pagesSession] = useState(() => new PagesSession<PdfHandle>(store, pagesPorts(() => session.original?.byteLength ?? 0)))
+  useSyncExternalStore(session.subscribe, session.getVersion)
+  // Everything per document below is useDocumentState or follows the session's signal (T34.1): nothing lists it for a reset.
   const { dialog: documentDialog, searchOpen } = views
   const pageManagerOpen = views.main === 'pages', sourceTextOpen = views.main === 'sourceText', tableOpen = views.main === 'table'
-  // Unchecked inline drafts of the correction panel come before document history.
-  const [sourceHistory, setSourceHistory] = useState<SourceHistory | null>(null)
-  const [sourceDrafts, setSourceDrafts] = useState<FoilItem[]>([])
-  /** „Text ändern“ shows one page at a time; the page rail and the bar talk to it through its controls. */
-  const sourceControls = useRef<SourceControls | null>(null)
-  const onSourceControls = useCallback((controls: SourceControls | null) => { sourceControls.current = controls }, [])
   const [sourcePage, setSourcePage] = useState(0)
-  /** Leaves „Text ändern“ the way its finish button does (checks first, asks before dropping open changes). */
-  const leaveSource = useCallback(async () => (sourceControls.current ? sourceControls.current.finish() : true), [])
-  /** What continues once „Text ändern“ has ended (always the latest version, after the view changed). */
-  const afterSource = useRef<{ command: (command: BarCommand, via: 'pointer' | 'key') => void; jump: (item: FoilItem) => void } | null>(null)
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
-  const [signedDocument, setSignedDocument] = useState<ArrayBuffer | null>(null)
-  const [searchResult, setSearchResult] = useState<{
-    hits: SearchHit[]
-    active: number
-  }>({ hits: [], active: 0 })
+  const [signedDocument, setSignedDocument] = useDocumentState(session, false)
+  const [search] = useState(() => new SearchSession({
+    store, measure: measureLine(), documents: session,
+    wholeWords: { load: () => loadWholeWords(browserStorage()), save: on => saveWholeWords(browserStorage(), on) },
+  }))
+  useSyncExternalStore(search.subscribe, search.getVersion)
   const [passwordRequest, setPasswordRequest] = useState<PasswordRequest | null>(
     null,
   )
@@ -195,31 +211,17 @@ export default function App() {
   const [focusRecent, setFocusRecent] = useState(0)
   const [passwordEpoch, setPasswordEpoch] = useState(0)
   const searchButtonRef = useRef<HTMLButtonElement>(null)
-  const onSearchHits = useCallback(
-    (hits: SearchHit[], active: number) => setSearchResult({ hits, active }),
-    [],
-  )
   const closeSearch = useCallback(() => {
     views.closeSearch()
-    requestAnimationFrame(() => searchButtonRef.current?.focus())
+    focusOn(searchButtonRef.current)
   }, [views])
 
-  const [redactionFill,setRedactionFill]=useState<Redaction['fill']>('black')
+  const [redactionFill, setRedactionFill] = useDocumentState<Redaction['fill']>(session, 'black')
   const [highlightFields, setHighlightFields] = useState(true)
-  const [formInfo, setFormInfo] = useState<{ pages: DocumentPage[]; widgets: NativeWidget[]; unsupported: string[] } | null>(null)
-  const [pendingPageChange, setPendingPageChange] = useState<PendingPageChange | null>(null)
-  const cropActive = pendingPageChange !== null
-  const [zoom, setZoom] = useState(1)
-  /** Whether the zoom follows the room (fitted) or was set by hand; read only in handlers and effects. */
-  const zoomFit = useRef<ZoomFit>(OPENED)
-  const zoomRef = useRef(zoom)
-  useLayoutEffect(() => { zoomRef.current = zoom })
-  const [tool, setTool] = useState<Tool>('select')
+  const [formInfo, setFormInfo] = useDocumentState<{ pages: DocumentPage[]; widgets: NativeWidget[]; unsupported: string[] } | null>(session, null)
   const [symbol, setSymbol] = useState('✓')
-  const [stamp, setStamp] = useState<ChosenStamp | null>(null)
   const [strokeColor, setStrokeColor] = useState(SIGNATURE_INK.color)
   const [strokeWidth, setStrokeWidth] = useState(SIGNATURE_INK.width)
-  const [recentTool, setRecentTool] = useState<RecentToolId | null>(() => loadRecentTool(browserStorage()))
   const [singleKeys, setSingleKeys] = useState<SingleKeySetting>(() => loadSingleKeys(browserStorage()))
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   /** The help (T26.17): closed, or open at its start or at one section. Where the focus was before goes back there on close. */
@@ -232,27 +234,15 @@ export default function App() {
   }, [])
   const closeHelp = useCallback(() => {
     setHelp({ kind: 'closed' })
-    requestAnimationFrame(() => {
-      const opener = helpOpener.current
-      const shown = (element: HTMLElement | null) => element && element.isConnected && element.getClientRects().length > 0 && !element.closest('[inert]') ? element : null
-      // Gone (a dialog that was cancelled for the help, a menu entry): back to where the help is opened from.
-      ;(shown(opener) ?? shown(document.querySelector<HTMLElement>('.toolbar .more-menu > button, .toolbar .bar-help')))?.focus()
-    })
+    // Gone (a dialog that was cancelled for the help, a menu entry): back to where the help is opened from.
+    focusOn(helpOpener.current, { kind: 'helpOpener' })
   }, [])
-  const [toolHint, setToolHint] = useState<ToolKeyHint>(NO_HINT)
-  /** Letters wait right after a press on the page (T26.5); read only in handlers. */
-  const keyHold = useRef<KeyHold>(KEYS_FREE)
-  /** A text selected before „Ausfüllen“ took the text layer away: Enter sets the textbox after it (T28.1). A press or Esc drops it. */
-  const heldSelection = useRef<HeldSelection | null>(null)
-  const [picker, setPicker] = useState<'symbol' | 'stamp' | null>(null)
-  // The remembered signature of this browser, and the way to a signature: its menu, its pad, or one ready to be set (tool 'signature').
+  // The remembered signature of this browser.
   const [signatureMemory] = useState(() => new SignatureMemory(indexedDbSignatureStorage(), broadcastSignatureSignal()))
   useSyncExternalStore(signatureMemory.subscribe, signatureMemory.getVersion)
   useEffect(() => { void signatureMemory.load() }, [signatureMemory])
   useEffect(() => signatureMemory.connect(), [signatureMemory])
-  const [signFlow, setSignFlow] = useState<'idle' | 'menu' | 'pad'>('idle')
-  const [readySignature, setReadySignature] = useState<Signature | null>(null)
-  const [currentPage, setCurrentPage] = useState(0)
+  const [currentPage, setCurrentPage] = useDocumentState(session, 0)
   const [shapeStyle,setShapeStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#2455c7',strokeWidth:3})
   const [markerStyle,setMarkerStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#ffe34d',strokeWidth:24})
   const [eraserRadius, setEraserRadius] = useState(8)
@@ -270,13 +260,13 @@ export default function App() {
     })
   }, [])
   // The next textbox takes over the settings last chosen in this document.
-  const [textStyle, setTextStyle] = useState<TextStyle>(DEFAULT_TEXT_STYLE)
+  const [textStyle, setTextStyle] = useDocumentState<TextStyle>(session, DEFAULT_TEXT_STYLE)
   // Its size (T25.5) and font (T26.14) follow the text around it until chosen by hand.
-  const [textSource, setTextSource] = useState<TextSource>(SURROUNDING)
+  const [textSource, setTextSource] = useDocumentState<TextSource>(session, SURROUNDING)
   const takeTextStyle = useCallback((style: TextStyle, chosen: { size: boolean; font: boolean }) => {
     setTextStyle(style)
     if (chosen.size || chosen.font) setTextSource(source => ({ size: chosen.size ? 'chosen' : source.size, font: chosen.font ? 'chosen' : source.font }))
-  }, [])
+  }, [setTextSource, setTextStyle])
   // Text ändern opened by its key starts on the page's first paragraph (T25.5).
   const [sourceByKey, setSourceByKey] = useState(false)
   const phoneLayout = usePhoneLayout()
@@ -286,11 +276,23 @@ export default function App() {
   // Crossing the phone width starts the panel over: a sheet starts closed, a desktop panel as remembered.
   const foilOpen = foilPanelOpen(foilChoice, phoneLayout, browserStorage(), window.innerWidth)
   const foilButtonRef = useRef<HTMLButtonElement>(null)
-  /** In-app clipboard for Strg+C / Strg+V of textboxes. */
-  const textboxClipboard = useRef<Textbox | null>(null)
+  /** What Strg+C or Strg+X took (T36): in this tab's memory only, across documents. */
+  const objectClipboard = useMemo(() => new ObjectClipboard(), [])
+  /** An export, a redaction or a page rebuild runs (one that a pasted PDF before it started, say): pictures and PDFs that
+   *  arrive meanwhile wait for its end (T36). */
+  const working = useCallback(() => !session.free, [session])
+  /** Pictures and pasted PDFs arrive one after another, so two quick ones are both set, in order. */
+  const arrivalOrder = useMemo(() => new InOrder(), [])
+  /** Pastes onto the same point step aside. */
+  const pasteSteps = useMemo(() => new PasteSteps(), [])
+  /** The mouse over the window (client point; null once it left or for touch) and the spot last chosen on free paper. */
+  const pointerRef = useRef<{ x: number; y: number } | null>(null)
+  const chosenSpotRef = useRef<{ pageId: string; point: StrokePoint; sameDocument: () => boolean } | null>(null)
+  /** The pasted PDF being inserted, named in its problem; the first new page, shown once the pages are drawn. */
+  const pdfPasteRef = useRef<string | null>(null)
+  const revealPageRef = useRef<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
-  const imageImportRef = useRef(0)
   const workspaceRef = useRef<HTMLDivElement>(null)
   const steadyPages = useSteadyContent()
   const [measurePages, pagesWidth] = useClientWidth()
@@ -301,46 +303,93 @@ export default function App() {
     setPagesElement(element)
     return () => { steady?.(); measured?.(); setPagesElement(null) }
   }, [steadyPages, measurePages])
-  // Editor state lives in the framework-free store (ADR-002/ADR-004);
-  // React re-renders on store notifications.
-  const [store] = useState(() => new EditorStore())
-  const storeVersion = useSyncExternalStore(store.subscribe, store.getVersion)
-  const undoStep = historyStep(!!sourceHistory?.canUndo, !!sourceHistory?.dirty, store.canUndo)
-  const redoStep = historyStep(!!sourceHistory?.canRedo, !!sourceHistory?.dirty, store.canRedo)
-  const [session] = useState(() => new DocumentSession(store, loadPdf))
-  useSyncExternalStore(session.subscribe, session.getVersion)
+  // „Text ändern“ (T29.5): its drafts and their checks; unchecked drafts come before the document's history.
+  const [sourceSession] = useState(() => new SourceTextSession(store, { original: () => session.original, now: () => Date.now(), documents: session }))
+  useSyncExternalStore(sourceSession.subscribe, sourceSession.getVersion)
+  const sourceDrafts = sourceSession.foilItems()
+  const undoStep = sourceSession.historyTarget(false), redoStep = sourceSession.historyTarget(true)
+  /** Leaves „Text ändern“ the way its finish button does (checks first, asks before dropping open changes). */
+  const leaveSource = useCallback(() => sourceSession.finish(), [sourceSession])
   // „Folie abheben“ shows changed pages as they were before: composed from their earlier source.
   const [lift] = useState(() => new FoilLift(async pages => {
     const original = session.original
-    if (!original) throw new Error('Es ist kein Dokument geöffnet.')
+    if (!original) throw new MessageError(msg('app.noDocument'))
     const bytes = await composePages(new Uint8Array(original), store.state.pageSources ?? [], pages, { secure: isSecure(store.state) })
     return loadPdf(session.draft?.name ?? 'Original', bytes)
-  }))
+  }, session))
   useSyncExternalStore(lift.subscribe, lift.getVersion)
   const lifted = isLifted(lift.state)
   // „Text ändern“ shows its page in its own scroller with the same padding, so „Breite“ fits it alike.
   const scrollerBox = useCallback(() => workspaceRef.current?.querySelector<HTMLElement>('.pages, .source-scroller') ?? null, [])
   const pageElement = useCallback((index: number) => scrollerBox()?.querySelector<HTMLElement>(`.page[data-page-index="${index}"]`) ?? null, [scrollerBox])
+  // The view onto the pages (T29.6): the zoom and its fit, the reading position, jumps to a place on a page.
+  const [viewport] = useState(() => new Viewport())
+  useLayoutEffect(() => viewport.connect({
+    scroller: () => measureScroller(scrollerBox()),
+    page: index => { const page = pageElement(index); return page?.offsetHeight ? screenRectOf(page.getBoundingClientRect()) : null },
+    pages: () => Array.from(scrollerBox()?.querySelectorAll<HTMLElement>('.page[data-page-index]') ?? [], page =>
+      ({ index: Number(page.dataset.pageIndex), box: screenRectOf(page.getBoundingClientRect()) })),
+    viewedPage: () => views.viewedPage,
+    pageWidths: () => (store.state.pages ?? []).map(page => pageSize(page).width),
+    scrollTo: (left, top) => scrollerBox()?.scrollTo({ left, top }),
+    scrollSteadily: top => { const scroller = scrollerBox(); if (scroller) scrollSteadily(scroller, top) },
+    placeTop: (wanted, now) => {
+      const scroller = scrollerBox()
+      return scroller ? placePageTop(wanted, now, { top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight }).top : 0
+    },
+    reveal: (index, block) => pageElement(index)?.scrollIntoView({ block }),
+    frame: run => { const frame = requestAnimationFrame(run); return () => cancelAnimationFrame(frame) },
+  }), [pageElement, scrollerBox, store, viewport, views])
+  const zoom = useSyncExternalStore(viewport.subscribe, viewport.getZoom)
   /** The page the reader sees most of and where its top edge stands on screen (T27.3). */
-  const pageInView = useCallback(() => {
-    const scroller = scrollerBox()
-    if (!scroller) return { index: views.viewedPage, top: undefined }
-    const pages = Array.from(scroller.querySelectorAll<HTMLElement>('.page[data-page-index]'), page =>
-      ({ index: Number(page.dataset.pageIndex), box: page.getBoundingClientRect() }))
-    return handedPage(pages, scroller.getBoundingClientRect(), views.viewedPage)
-  }, [scrollerBox, views])
+  const pageInView = useCallback(() => viewport.pageInView(), [viewport])
   const visiblePageIndex = useCallback(() => pageInView().index, [pageInView])
+  /** „Suche öffnen“ (T34.4), the one rule: Text ändern ends first, with its own questions; the search starts at the page in view. */
+  const openSearch = useCallback(() => {
+    if (views.main === 'sourceText') { void leaveSource().then(left => { if (left) views.openSearch(views.viewedPage) }); return }
+    views.openSearch(visiblePageIndex()); selectSingle(null)
+  }, [leaveSource, selectSingle, views, visiblePageIndex])
+  // The editor mode (T29.4): tool, picker or signing step, ready stamp or signature, the tool keys' hint and hold.
+  const [mode] = useState(() => new EditorMode<HeldSelection>({
+    views,
+    facts: () => ({
+      document: !!session.pdf, busy: session.busy, pages: session.pageView.kind, lifted: isLifted(lift.state),
+      redactionsPending: (store.state.redactions?.length ?? 0) > 0, hasPages: !!store.state.pages?.length,
+    }),
+    select: id => selectSingle(id),
+    pageInView,
+    holdTextSelection: () => holdTextSelection(viewport.zoom),
+    savedSignature: () => !!signatureMemory.saved,
+    pickImage: () => imageInputRef.current?.click(),
+    leaveSourceText: leaveSource,
+    settings: { loadRecent: () => loadRecentTool(browserStorage()), saveRecent: id => { saveRecentTool(browserStorage(), id) } },
+    now: () => performance.now(),
+    documents: session,
+  }))
+  const { tool, panel, stamp, signature: readySignature, pageChange: pendingPageChange, hint: toolHint, recent: recentTool } =
+    useSyncExternalStore(mode.subscribe, () => mode.state)
+  const picker = panel.kind === 'picker' ? panel.picker : null
+  const signFlow = panel.kind === 'signing' ? panel.step : 'idle'
+  const cropActive = pendingPageChange !== null
+  /** Stable: the page manager reports its open crop from an effect that depends on this callback. */
+  const onPageChange = useCallback((change: PendingPageChange | null) => mode.pageChange(change), [mode])
   const takeSnapshot = useCallback(() => session.snapshot(), [session])
   const onViewedPage = useCallback((index: number) => { views.rememberPage(index) }, [views])
   const onSourcePage = useCallback((index: number) => { views.rememberPage(index); setSourcePage(index) }, [views])
+  const closeSource = useCallback((top?: number) => views.closeMain(top), [views])
 
-  const { pdf, activeDraftId, loadingDraftId, busy, pagesStale: pageBusy, original: originalBytes } = session
+  const { pdf, activeDraftId, loadingDraftId, busy, pagesStale: pageBusy, pageView: pageState, original: originalBytes } = session
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const sizeWarning = (originalBytes?.byteLength ?? 0) > DRAFT_SIZE_WARN_BYTES
   const {
-    drafts, draftsError, draftsLoaded, manualSave, autoSave, saver, forgetDraft, noteInput,
+    drafts, draftsError, draftsLoaded, manual, autoSave, heldForPages, saver, forgetDraft,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave, onDraftsMenuOpen,
-  } = useDraftPersistence(store, session)
+  } = useDeviceSave(store, session, () => askConfirm({
+    title: t.app.main.unsavedTitle,
+    message: t.app.main.unsavedMessage,
+    confirmLabel: t.app.main.unsavedConfirm,
+    danger: true,
+  }))
   const redactions = useMemo(() => store.state.redactions ?? [], [store.state.redactions])
   const overlays = store.state.overlays
   const selection = useMemo(() => {
@@ -364,25 +413,64 @@ export default function App() {
     let cancelled = false
     void inspectNativeForms(new Uint8Array(originalBytes), documentSources ?? [], documentPages).then(result => {
       if (!cancelled) setFormInfo({ pages: documentPages, ...result })
-    }).catch(problem => { if (!cancelled) setError(problem instanceof Error ? problem.message : 'Formularfelder konnten nicht erkannt werden.') })
+    }).catch(problem => { if (!cancelled) setError(errorText(problem, t.app.main.formsUnreadable)) })
     return () => { cancelled = true }
-  }, [originalBytes, documentPages, documentSources])
+  }, [originalBytes, documentPages, documentSources, setFormInfo])
   useEffect(() => {
     if (!originalBytes) return
+    // An answer for the document before a switch does not count for the next one.
     let cancelled = false
+    const generation = session.generation
     void inspectStructures(new Uint8Array(originalBytes)).then(findings => {
-      if (!cancelled) setSignedDocument(findings.some(item => item.kind === 'signature' && item.state === 'present') ? originalBytes : null)
+      if (!cancelled && session.generation === generation) setSignedDocument(findings.some(item => item.kind === 'signature' && item.state === 'present'))
     })
     return () => { cancelled = true }
-  }, [originalBytes])
+  }, [originalBytes, session, setSignedDocument])
   const { checkExport, prepareExport, downloadExport } = useExportFlow(store, session, pageBusy)
-  const loadText = usePageText(pdf)
-  const areaText = useAreaText(redactions, documentPages, loadText)
-  const cutTexts = redactions.flatMap(mark => { const text = areaText(mark.id); return text.kind === 'measured' && text.cut ? [text.cut] : [] })
-  const cutAreas = cutTexts.length, cutKind = cutTexts.every(cut => cut === 'word') ? 'word' : 'line'
-  useEffect(() => session.refreshPages(problem => {
-    setError(problem instanceof Error ? problem.message : 'Die Seiten konnten nicht aktualisiert werden.')
-  }), [documentPages, session])
+  const loadText = useMemo(() => pdf ? textOf(pdf).text : NO_DOCUMENT_TEXT, [pdf])
+  // The pending redactions own every edit of the areas, their measurement, the dry run, applying and the repair (T29.2).
+  const [pending] = useState(() => new PendingRedactions(store, {
+    prepare: (state, signal, onStep) => session.draft ? prepareRedaction(new Uint8Array(session.draft.bytes), state, browserRedactionEnv({ signal }), onStep) : null,
+    begin: () => session.begin('redacting'),
+    applyWithView: (command, still) => session.applyWithView(command, still),
+    documents: session,
+  }))
+  /** What page objects can do (T32.2): every move, nudge, delete and carry goes through here, foil and pending areas alike. */
+  const [objects] = useState(() => new PageObjects(store, pending))
+  /** What is chosen after an action (T32.3), taken over here and nowhere else. „Auswählen“ belongs to one page: it ends when the choice moves on. */
+  const settle = useCallback(({ after }: ActionResult, via?: ActionVia) => {
+    if (after.kind === 'same') return
+    const onPage = after.kind === 'chosen' ? store.state.pages?.[after.pageIndex]?.id : undefined
+    // A removal from a page ends it; an empty textbox or note that takes itself away does not (it names no page).
+    const removedFromPage = after.kind === 'none' && (after.pageIndex !== undefined || !after.removed)
+    const placed = after.kind === 'chosen' && !!after.placed
+    setPicking(current => current.kind === 'on' && (removedFromPage || placed || (onPage !== undefined && current.pageId !== onPage)) ? NOT_PICKING : current)
+    setSelection(current => selectionAfter(current, after))
+    focusOn(focusGoalOf({ kind: 'action', after, via }, store.state.overlays))
+  }, [store])
+  /** Objects onto another page (T31.2): one step, then chosen on the target page with the focus, like a jump from the foil list. */
+  const pageCarry = useMemo<PageCarry>(() => ({
+    store,
+    objects,
+    settle,
+    carry(ids, pageIndex, options = {}) {
+      const page = store.state.pages?.[pageIndex], layer = objects.layerOf(ids)
+      if (!page || !layer) return false
+      const result = objects.carry(ids, pageIndex, { at: options.at, measured: options.measured ?? measuredBoxes(store, ids, viewport.getZoom()) })
+      if (result.after.kind !== 'chosen') return false
+      settle(result)
+      const size = pageSize(page), moved = result.after.ids
+      const box = options.reveal ? objects.boxOf(moved) : null
+      if (box) viewport.showPoint(pageIndex, pageToText({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }, size.height))
+      return true
+    },
+  }), [store, objects, settle, viewport])
+  useSyncExternalStore(pending.subscribe, pending.getVersion)
+  useEffect(() => pending.connect(), [pending])
+  useEffect(() => { pending.showText(pdf ? loadText : null) }, [pending, pdf, loadText])
+  const redaction = pending.snapshot
+  // A failure stays as the page view (T35.2): said with „Erneut versuchen“, and undo leads back.
+  useEffect(() => session.refreshPages(problem => console.warn(t.app.main.pagesNotUpdated, problem)), [documentPages, session])
   /** One shape, or a group of shapes of one kind (the lines of one Textmarker): the shape bar edits them together. */
   const chosenShapes = useMemo(() => {
     const ids = selectedIds(selection), shapes = overlays.filter((o): o is ShapeOverlay => ids.includes(o.id) && isShape(o))
@@ -406,25 +494,19 @@ export default function App() {
       : item.target.type === 'overlay' && item.target.ids.some(id => ids.has(id))).map(item => item.key))
   }, [foil, selection])
   const foilPages = useMemo(() => new Set(foil.map(item => item.pageIndex)), [foil])
-  const draftBytes = useCallback(() => session.draft ? new Uint8Array(session.draft.bytes) : null, [session])
-  const { confirming: redactionConfirming, setConfirming: setRedactionConfirming, run: redactionRunState } = useRedactionRun(store, storeVersion, draftBytes)
-  const dryRun = redactionRunState.phase === 'ready' ? redactionRunState.result : null
-  const redactionLines = useMemo(() => marks?.length && dryRun ? redactionImpactLines(redactionImpact({ overlays, pages: documentPages, redactions: marks }, new Set(dryRun.burned))) : [],
-    [overlays, documentPages, marks, dryRun])
-  const redactionPlan = useMemo(() => dryRun ? redactionPlanLines(dryRun.plans, (documentPages ?? []).map(page => page.id)) : [], [dryRun, documentPages])
   const { locks: textLocks, known: textLocksKnown } = useTextLocks(store.state, originalBytes, storeVersion)
   // T28.4: the first edit that locks a paragraph in this document is said once, quietly.
-  const [lockWatch, setLockWatch] = useState<{ original: ArrayBuffer | null; locks: TextLocks | null; state: LockNotice; shown: boolean }>({ original: null, locks: null, state: LOCKS_UNSEEN, shown: false })
+  // `state` null: nothing seen yet in this document; the first locks seen decide where the watch starts.
+  const [lockWatch, setLockWatch] = useDocumentState<{ locks: TextLocks | null; state: LockNotice | null; shown: boolean }>(session, { locks: null, state: null, shown: false })
   const seenLocks = textLocksKnown ? textLocks : null
-  if (lockWatch.original !== originalBytes || lockWatch.locks !== seenLocks) {
-    const same = lockWatch.original === originalBytes
-    const next = watchLocks(same ? lockWatch.state : lockNoticeFor(store.state.overlays.length > 0 || !!store.state.redactions?.length), seenLocks)
-    setLockWatch({ original: originalBytes, locks: seenLocks, state: next.state, shown: (same && lockWatch.shown) || next.page !== null })
+  if (lockWatch.locks !== seenLocks) {
+    const next = watchLocks(lockWatch.state ?? lockNoticeFor(store.state.overlays.length > 0 || !!store.state.redactions?.length), seenLocks)
+    setLockWatch({ locks: seenLocks, state: next.state, shown: lockWatch.shown || next.page !== null })
   }
   // „Text ändern“ shows the locks itself: opening it ends the note.
   if (sourceTextOpen && lockWatch.shown) setLockWatch(watch => ({ ...watch, shown: false }))
   const lockNoteShown = lockWatch.shown
-  const closeLockNote = useCallback(() => setLockWatch(watch => ({ ...watch, shown: false })), [])
+  const closeLockNote = useCallback(() => setLockWatch(watch => ({ ...watch, shown: false })), [setLockWatch])
   useEffect(() => {
     if (!lockNoteShown) return
     const timer = window.setTimeout(closeLockNote, LOCK_NOTE_MS)
@@ -454,22 +536,6 @@ export default function App() {
       ? { kind: 'shape', shape: selectedShape, pageSize: pageSize(shapePage), others: chosenShapes.slice(1) }
       : isShapeTool(tool) ? { kind: 'next', tool, style: tool === 'marker' ? markerStyle : shapeStyle } : null
 
-  const resetView = useCallback(() => {
-    views.reset()
-    selectSingle(null)
-    setTool('select')
-    setTextStyle(DEFAULT_TEXT_STYLE)
-    setTextSource(SURROUNDING)
-    textboxClipboard.current = null
-    setRedactionFill('black')
-    setPendingPageChange(null)
-    setPicker(null)
-    setSignFlow('idle')
-    setReadySignature(null)
-    setCurrentPage(0)
-    lift.reset()
-  }, [selectSingle, lift, views])
-
   const askPassword = useCallback((fileName: string, problem: string | null) => new Promise<string | null>((resolve) => {
     const finish = (value: string | null) => {
       passwordPending.current = null
@@ -481,36 +547,19 @@ export default function App() {
     setPasswordRequest({ fileName, error: problem, resolve: finish })
   }), [])
 
-  const saveCurrentDraft = useCallback(() => saveBeforeLeaving(persistActiveDraft, (problem) => {
-    reportDraftProblem(problem, 'Der bisherige Entwurf konnte nicht gespeichert werden.')
-    return askConfirm({
-      title: 'Bisherigen Entwurf nicht gespeichert',
-      message: 'Der bisherige Entwurf konnte nicht gespeichert werden, zum Beispiel weil der Speicher voll ist. Ungespeicherte Änderungen verwerfen und trotzdem öffnen?',
-      confirmLabel: 'Verwerfen und öffnen',
-      danger: true,
-    })
-  }), [askConfirm, persistActiveDraft, reportDraftProblem])
-
   const onOpenFile = useCallback(
     async (file: File) => {
       passwordPending.current?.(null)
       setError(null)
       setNotice(null)
       try {
-        if (!await session.openFile(file, { save: saveCurrentDraft, beforeReplace: pauseSaving, askPassword })) return
-        resetView()
-        void persistActiveDraft().catch((problem) =>
-          reportDraftProblem(
-            problem,
-            'Der neue Entwurf konnte nicht gespeichert werden.',
-          ),
-        )
+        if (!await session.openFile(file, { askPassword })) return
+        void persistActiveDraft().catch((problem) => reportDraftProblem(problem, 'newNotSaved'))
       } catch (problem) {
-        if (problem instanceof UnsavedDraftError) return
         setError(openFailure(file.name, problem, session.draft !== null))
       }
     },
-    [askPassword, pauseSaving, persistActiveDraft, reportDraftProblem, resetView, saveCurrentDraft, session],
+    [askPassword, persistActiveDraft, reportDraftProblem, session],
   )
 
   const onOpenDraft = useCallback(
@@ -520,114 +569,336 @@ export default function App() {
       setNotice(null)
       try {
         const outcome = await session.openDraft(id, {
-          save: saveCurrentDraft,
           read: () => saver.queue(db => loadDraft(db, id)),
-          beforeReplace: pauseSaving,
         })
-        if (outcome === 'opened') resetView()
         if (outcome === 'missing') {
           forgetDraft(id)
-          setError('Dieser Entwurf ist nicht mehr vorhanden.')
+          setError(t.app.main.draftMissing)
         }
       } catch (problem) {
-        if (!(problem instanceof UnsavedDraftError)) setError('Der Entwurf konnte nicht geöffnet werden.')
+        setError(problem instanceof LeaveFailedError ? leaveFailure() : t.app.main.draftNotOpened)
       }
     },
-    [forgetDraft, pauseSaving, resetView, saveCurrentDraft, saver, session],
+    [forgetDraft, saver, session],
   )
 
   const onDeleteDraft = useCallback(
     async (id: string) => {
       const draft = drafts.find((item) => item.id === id)
-      const name = draftNames(drafts).get(id) ?? draft?.name ?? 'Entwurf'
+      const name = draftNames(drafts).get(id) ?? draft?.name ?? t.confirm.draftFallbackName
       const closes = id === session.activeDraftId
       if (draft && !await askConfirm({
-        title: 'Entwurf löschen?',
-        subject: `„${name}“ · ${draftDetails(draft)}`,
-        message: `${closes ? 'Der Entwurf wird mit allen Änderungen von diesem Gerät gelöscht und das Dokument geschlossen.' : 'Der Entwurf wird mit allen Änderungen von diesem Gerät gelöscht.'} Das kann nicht rückgängig gemacht werden. Deine PDF-Datei selbst bleibt unberührt.`,
-        confirmLabel: 'Entwurf löschen',
+        title: t.confirm.deleteDraftTitle,
+        subject: t.confirm.deleteDraftSubject(name, draftDetails(draft)),
+        message: t.confirm.deleteDraftMessage(closes),
+        confirmLabel: t.confirm.deleteDraftConfirm,
         danger: true,
       })) return false
       const isActive = id === session.activeDraftId
       const remove = () => saver.queue(db => deleteDraft(db, id))
       try {
         if (isActive) {
-          await session.deleteDraft({
+          const closed = await session.deleteDraft({
             pauseSaving,
             remove,
             // Keeps edits made during the confirmation/DB round trip.
             save: () => void persistActiveDraft().catch((saveProblem) =>
-              reportDraftProblem(saveProblem, 'Der Entwurf konnte nicht gespeichert werden.'),
+              reportDraftProblem(saveProblem, 'notSaved'),
             ),
           })
-          selectSingle(null)
+          if (!closed) return false
         } else await remove()
         forgetDraft(id)
-        setNotice(`Entwurf „${name}“ gelöscht.`)
+        setNotice(t.app.main.draftDeleted(name))
         // The document is closed: land on the start page's list of drafts.
         if (isActive) setFocusRecent(count => count + 1)
         return true
       } catch (problem) {
-        reportDraftProblem(problem, 'Der Entwurf konnte nicht gelöscht werden.')
+        reportDraftProblem(problem, 'notDeleted')
         return false
       }
     },
-    [selectSingle, askConfirm, drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session],
+    [askConfirm, drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session],
   )
 
-  useEffect(() => { document.title = pdf ? `${pdf.fileName} – PDF-Editor` : 'PDF-Editor' }, [pdf])
+  const appTitle = t.meta.title
+  useEffect(() => { document.title = pdf ? `${pdf.fileName} – ${appTitle}` : appTitle }, [pdf, appTitle])
 
   // Release the worker document when the app unmounts.
   useEffect(() => () => { passwordPending.current?.(null); session.dispose() }, [session])
 
-  const onImportImage = useCallback(async (file: File, targetPage?: number, dropPoint?: { x: number; y: number }) => {
-    const handle = session.pdf
-    if (!handle) return
-    const watch = session.watch()
-    const request = ++imageImportRef.current
-    const stillCurrent = () => session.pdf === handle && watch.sameDocument() && imageImportRef.current === request
-    setError(null)
-    try {
-      // Pick the page with the largest visible area, not always page one.
-      const pageIndex = targetPage ?? visiblePageIndex()
-      const pageId = store.state.pages![pageIndex].id
-      const rect = pageElement(pageIndex)?.getBoundingClientRect()
-      const view = scrollerBox()?.getBoundingClientRect()
-      const source = await importImage(file)
-      if (!stillCurrent()) return
-      const pageSize = await handle.getPageSize(pageIndex + 1)
-      if (!stillCurrent()) return
-      const center = dropPoint ?? (rect && view ? visibleCenter(rect, view, zoom, pageSize.height) : { x: pageSize.width / 2, y: pageSize.height / 2 })
-      const image = { ...source, ...initialImageGeometry(source.pixelWidth, source.pixelHeight, pageSize, center),
-        kind: 'image' as const, id: createId(), pageId }
-      store.dispatch(addOverlay(image))
-      setTool('select')
-      selectSingle(image.id)
-      focusObject(image.id)
-    } catch (problem) {
-      if (stillCurrent()) setError(problem instanceof Error ? problem.message : 'Das Bild konnte nicht geladen werden.')
+  /** Setzen (T33.2): with the active tool at a spot, or what a gesture, a picture or a paste made, as one named step. The tool
+   *  hands over as it should (E1); what was set is chosen and takes the focus. */
+  const place = useCallback((tool: PlaceTool, what: { at: PlaceSpot; settings?: Partial<PlaceSettings> } | { made: Made }): ActionResult => {
+    let result: ActionResult
+    if ('made' in what) result = objects.place(tool, what.made)
+    else {
+      const pins = store.state.overlays.filter(isComment).filter(comment => comment.pageId === what.at.pageId)
+      try {
+        const armed = tool === 'stamp' && stamp ? { picture: renderStampImage(stamp.lines, stamp.design.color), text: stamp.design.text } : undefined
+        result = objects.placeAt(tool, what.at, {
+          textStyle, symbol, shapeStyle, markerStyle, redactionFill, pins, seen: seenPin(zoom, touchPins()),
+          stamp: armed, signature: readySignature ?? undefined, ...what.settings,
+        })
+      } catch (problem) {
+        if (tool !== 'stamp') throw problem
+        setError(errorText(problem, t.app.main.stampNotPlaced))
+        return { done: false, after: { kind: 'same' } }
+      }
     }
-  }, [selectSingle, pageElement, scrollerBox, session, store, visiblePageIndex, zoom])
+    if (!result.done) return result
+    const next = toolAfterPlacing(tool)
+    if (next) mode.settle(next.tool, { keep: next.keep })
+    settle(result)
+    if (tool === 'signature') setNotice(t.app.main.signaturePlaced)
+    else if (tool === 'symbol' && 'at' in what && what.at.via === 'key') setNotice(t.app.main.symbolPlaced)
+    return result
+  }, [markerStyle, mode, objects, readySignature, redactionFill, settle, shapeStyle, stamp, store, symbol, textStyle, zoom])
+
+  /** A picture picked, dropped or pasted: read in turn with the others, then decided anew with the state of that moment (a
+   *  lifted foil is laid back, a lock is said, a document or page gone away meanwhile drops it in silence). */
+  /** One more problem in the line, after those already said (several pasted files each say theirs). */
+  const addProblem = useCallback((text: string) => setError(before => before ? `${before} ${text}` : text), [])
+
+  /** `among`: one of several pasted files; its problem is added to the others' and names it. */
+  const onImportImage = useCallback((file: File, targetPage?: number, dropPoint?: { x: number; y: number }, among = false): Promise<void> => {
+    const pageIndex = targetPage ?? visiblePageIndex()
+    const page = store.state.pages?.[pageIndex]
+    if (!session.pdf || !page) return Promise.resolve()
+    // The document, not its view: applying a redaction and redrawing pages swap the view of the same document.
+    const { sameDocument } = session.watch()
+    // Where it goes is taken at the press: the page with the largest visible area, the middle of what is seen of it.
+    const size = pageSize(page)
+    const rect = pageElement(pageIndex)?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
+    const center = dropPoint ?? (rect && view ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 })
+    if (!among) setError(null)
+    const problem = (text: string) => among ? addProblem(`${file.name}: ${text}`) : setError(text)
+    return arrivalOrder.run(async () => {
+      try {
+        const source = await importImage(file)
+        // Read during an export or a redaction it waits for the end and is decided then (T36).
+        const way = await whenLanded(() => imageLanding({ sameDocument: sameDocument(), working: working(), pageThere: !!store.state.pages?.some(candidate => candidate.id === page.id) }, mode.objectArrival()), () => session.whenFree())
+        if (way.kind === 'refused') problem(say(way.reason))
+        if (way.kind !== 'set') return
+        if (way.landed) lift.land()
+        const image = { ...source, ...initialImageGeometry(source.pixelWidth, source.pixelHeight, size, center), kind: 'image' as const, id: createId(), pageId: page.id }
+        place('image', { made: { kind: 'overlay', overlays: [image] } })
+      } catch (failure) {
+        if (sameDocument()) problem(errorText(failure, t.app.main.imageNotLoaded))
+      }
+    })
+  }, [addProblem, arrivalOrder, lift, mode, pageElement, place, scrollerBox, session, store, visiblePageIndex, working, zoom])
+
+  /** The page and page point under a client point, if it lies on a page. */
+  const pageAt = (x: number, y: number): PageAt | null => {
+    const element = document.elementFromPoint(x, y)?.closest<HTMLElement>('.pages .page[data-page-index]')
+    const pageIndex = element ? Number(element.dataset.pageIndex) : -1
+    const page = store.state.pages?.[pageIndex], rect = pageElement(pageIndex)?.getBoundingClientRect()
+    if (!page || !rect) return null
+    return { pageIndex, point: screenToPagePoint(x - rect.left, y - rect.top, pageSize(page).height, zoom) }
+  }
+
+  /** Where a paste goes (T36): under the mouse, else the spot chosen last, else the middle of what is seen of the page in view. */
+  const currentPasteSpot = () => {
+    const pages = store.state.pages ?? []
+    const index = visiblePageIndex(), page = pages[index]
+    const rect = pageElement(index)?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
+    const size = page ? pageSize(page) : { width: 0, height: 0 }
+    const middle = rect && view && visibleArea(rect, view) > 0 ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 }
+    const pointer = pointerRef.current ? pageAt(pointerRef.current.x, pointerRef.current.y) : null
+    const chosen = chosenSpotRef.current
+    return pasteSpot(pointer, chosen && { pageId: chosen.pageId, point: chosen.point, sameDocument: chosen.sameDocument() }, pages.map(item => item.id), { pageIndex: index, point: middle })
+  }
+
+  /** Pasted files in their order: pictures onto the page, PDFs as pages after the page of the spot (with the page manager
+   *  open after the page chosen there), the same way as „Seiten einfügen“. Each one that fails says so; the rest come. */
+  const pasteFiles = (files: readonly File[], arrival: ObjectArrival) => {
+    setError(null)
+    const spot = currentPasteSpot()
+    const pages = store.state.pages ?? [], target = pages[spot.pageIndex]
+    let gap = pdfGap(spot.pageIndex, pageManagerOpen ? { open: true, chosen: views.viewedPage ?? null } : { open: false }, pages.length)
+    for (const file of files) {
+      const use = fileUse(file)
+      if (use === 'none') { addProblem(`${file.name}: ${t.app.main.nothingToPaste}`); continue }
+      if (use === 'image') {
+        if (arrival.kind === 'locked') { addProblem(`${file.name}: ${say(arrival.reason)}`); continue }
+        if (target) void onImportImage(file, spot.pageIndex, pasteSteps.next(target.id, spot.point), true)
+        continue
+      }
+      const watch = session.watch()
+      void arrivalOrder.run(async () => {
+        // The locks of „Seiten einfügen“, with the state when its turn comes (after an export or a redaction it waited for);
+        // a lifted foil is laid back, as for everything that arrives.
+        const way = await whenLanded(() => pdfLanding({ sameDocument: watch.sameDocument(), working: working() }, lockReason({
+          pages: session.pageView.kind, pendingPageChange: mode.state.pageChange, redactionsPending: (store.state.redactions?.length ?? 0) > 0,
+          pagesOpen: false, hasPages: true, lifted: false,
+        }, 'managePages')), () => session.whenFree())
+        if (way.kind === 'refused') addProblem(`${file.name}: ${say(way.reason)}`)
+        if (way.kind !== 'insert') return
+        if (isLifted(lift.state)) lift.land()
+        const before = store.state.pages?.length ?? 0
+        pdfPasteRef.current = file.name
+        try {
+          if (await pagesSession.insert({ kind: 'file', file }, gap)) gap += (store.state.pages?.length ?? 0) - before
+        } finally { pdfPasteRef.current = null }
+      })
+    }
+  }
+
+  const pasteTaken = (owner: KeyOwner) => owner.kind !== 'dialog' && owner.kind !== 'field' && owner.kind !== 'sourceText' && mode.objectArrival().kind !== 'absent'
+
+  /** Strg+V (T36): our objects, files (pictures, PDFs) or text at the paste spot; fields, notes, dialogs, menus, Text ändern
+   *  and the table view keep the browser's own paste. */
+  const pasteFrom = (event: ClipboardEvent, data: DataTransfer, owner: KeyOwner) => {
+    if (!pasteTaken(owner)) return
+    const arrival = mode.objectArrival()
+    const content = objectClipboard.read(data, Array.from(data.files))
+    event.preventDefault()
+    setNotice(null)
+    // PDFs are pages: they may come with the page manager open; everything else meets the lock first.
+    if (content.kind === 'files') { pasteFiles(content.files, arrival); return }
+    if (arrival.kind === 'locked') { setError(say(arrival.reason)); return }
+    if (content.kind === 'none') { queueMicrotask(() => setNotice(t.app.main.nothingToPaste)); return }
+    const spot = currentPasteSpot()
+    const page = store.state.pages?.[spot.pageIndex]
+    if (!page) return
+    const target = { pageId: page.id, page: pageSize(page), centre: pasteSteps.next(page.id, spot.point) }
+    const made = content.kind === 'objects' ? objectClipboard.paste(target) : { kind: 'placed' as const, overlays: [pastedText(content.text, target, textStyle)], left: 0 }
+    if (made.kind === 'bound') { queueMicrotask(() => setNotice(t.app.main.pasteStaysOnPage)); return }
+    if (arrival.kind === 'land') lift.land()
+    place('paste', { made: { kind: 'overlay', overlays: made.overlays } })
+    if (made.left) queueMicrotask(() => setNotice(t.app.main.pasteStaysOnPage))
+  }
+
+  /** Strg+C and Strg+X on chosen foil objects (pending areas stay out, as with Duplizieren). Marked text, fields and dialogs
+   *  keep the browser's copy; in a chosen textbox's own field a caret alone copies the box. */
+  const copied = (owner: KeyOwner, target: Element | null, cut: boolean) => {
+    if (owner.kind === 'dialog' || owner.kind === 'sourceText' || sourceTextOpen) return null
+    const chosen = selectedIds(selection)
+    const field = target instanceof HTMLTextAreaElement && target.closest('.textbox') && target.selectionStart === target.selectionEnd ? target : null
+    if (owner.kind === 'field' && (cut || !field || chosen.length !== 1)) return null
+    if (owner.kind !== 'object' && owner.kind !== 'field' && !(window.getSelection()?.isCollapsed ?? true)) return null
+    if (!chosen.length || objects.layerOf(chosen) !== 'overlay') return null
+    return { chosen, items: store.state.overlays.filter(item => chosen.includes(item.id)).map(item => field && isTextbox(item) ? { ...item, text: field.value } : item) }
+  }
+  const copyFrom = (event: ClipboardEvent, data: DataTransfer, owner: KeyOwner, target: Element | null) => {
+    const cut = event.type === 'cut'
+    const what = copied(owner, target, cut)
+    if (!what) return
+    const { chosen, items } = what
+    if (cut) {
+      // Strg+X deletes: only where Delete may, else the reason (or nothing, where there are no tools at all).
+      const answer = mode.availability()
+      if (answer.kind !== 'available' || busy || pageBusy) {
+        event.preventDefault()
+        if (answer.kind === 'locked') setError(say(answer.reason))
+        return
+      }
+    }
+    event.preventDefault()
+    objectClipboard.copy(items, items[0].pageId, data)
+    if (cut) settle(objects.remove(chosen, 'cut'), 'key')
+  }
+
+  useEffect(() => {
+    // The focus decides, as for keys; a key's clipboard event may be sent to the body or a text selection instead.
+    const ownerOf = (event: Event) => {
+      const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : event.target instanceof Element ? event.target : null
+      return { target, owner: keyOwner(focusFacts(target)) }
+    }
+    const onClipboard = (event: ClipboardEvent) => {
+      const data = event.clipboardData
+      if (!data || !pdf || event.defaultPrevented) return
+      const { target, owner } = ownerOf(event)
+      if (event.type === 'paste') pasteFrom(event, data, owner)
+      else copyFrom(event, data, owner, target)
+    }
+    // Safari offers Cmd+C, Cmd+X and Cmd+V outside a text field only when the page says it takes them, in these events
+    // (Chromium sends them for its context menu only). Said only where the copy, cut or paste that follows is the app's.
+    const offer = (event: Event) => {
+      if (!pdf || event.defaultPrevented) return
+      const { target, owner } = ownerOf(event)
+      if (event.type === 'beforepaste' ? pasteTaken(owner) : copied(owner, target, event.type === 'beforecut')) event.preventDefault()
+    }
+    const kinds = ['copy', 'cut', 'paste'] as const, offers = ['beforecopy', 'beforecut', 'beforepaste'] as const
+    for (const kind of kinds) document.addEventListener(kind, onClipboard)
+    for (const kind of offers) document.addEventListener(kind, offer)
+    return () => {
+      for (const kind of kinds) document.removeEventListener(kind, onClipboard)
+      for (const kind of offers) document.removeEventListener(kind, offer)
+    }
+  })
+
+  // Where the mouse is, and the spot last chosen by a press on free paper (T36).
+  useEffect(() => {
+    const moved = (event: PointerEvent) => { pointerRef.current = event.pointerType === 'touch' ? null : { x: event.clientX, y: event.clientY } }
+    const left = (event: PointerEvent) => { if (!event.relatedTarget) pointerRef.current = null }
+    const pressed = (event: PointerEvent) => {
+      if (!event.isPrimary || event.button !== 0 || pressOf(event, { tool }).kind !== 'paper') return
+      const at = pageAt(event.clientX, event.clientY), page = at && store.state.pages?.[at.pageIndex]
+      if (at && page) chosenSpotRef.current = { pageId: page.id, point: at.point, sameDocument: session.watch().sameDocument }
+    }
+    document.addEventListener('pointermove', moved, true)
+    document.addEventListener('pointerdown', pressed, true)
+    document.addEventListener('pointerout', left, true)
+    return () => {
+      document.removeEventListener('pointermove', moved, true)
+      document.removeEventListener('pointerdown', pressed, true)
+      document.removeEventListener('pointerout', left, true)
+    }
+  })
+
+  // The page flows report here while the page manager is closed (a pasted PDF, T36); the open manager takes them over.
+  const pagesTold = useRef<(outcome: PagesOutcome) => void>(() => undefined)
+  useEffect(() => {
+    pagesTold.current = outcome => {
+      const said = saidOf(outcome)
+      if (outcome.kind === 'done' && outcome.what === 'insert') {
+        setNotice(said.text)
+        revealPageRef.current = outcome.first ?? null
+        return
+      }
+      if (!said.problem) return
+      const text = outcome.kind === 'failed' ? errorText(outcome.error, said.text) : said.text
+      addProblem(pdfPasteRef.current ? `${pdfPasteRef.current}: ${text}` : text)
+    }
+  })
+  useLayoutEffect(() => {
+    if (pageManagerOpen) return
+    const screen: PagesScreen = {
+      snapshot: () => session.snapshot(),
+      download: () => undefined,
+      pending: change => mode.pageChange(change),
+      told: outcome => pagesTold.current(outcome),
+    }
+    pagesSession.attach(screen)
+    return () => pagesSession.detach(screen)
+  }, [mode, pageManagerOpen, pagesSession, session])
 
   // Global shortcuts. While a textarea is focused, it keeps its own editing
   // keys (Escape goes to the box's grip there, see TextboxView).
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
+  useKeys('late', KEY_ORDER.editor, (event, owner) => {
       const target = event.target as HTMLElement
-      if (target.closest('dialog')) return
+      if (owner.kind === 'dialog') return
       // In Text ändern, Strg+F searches like in the editor: the mode ends first (with its own questions).
       if (sourceTextOpen && pdf && !busy && !pageBusy && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault()
-        void leaveSource().then(left => { if (left) views.openSearch(views.viewedPage) })
+        openSearch()
+        return
+      }
+      // Pages that could not be rebuilt: undo and redo stay, they lead back (T35.2).
+      if (pageState.kind === 'failed' && !sourceTextOpen && !busy && owner.kind !== 'field' && (event.ctrlKey || event.metaKey) && !event.altKey) {
+        const key = event.key.toLowerCase()
+        if (key === 'z' || key === 'y') { event.preventDefault(); if (key === 'y' || event.shiftKey) store.redo(); else store.undo() }
         return
       }
       if (sourceTextOpen || busy || pageBusy || (pageManagerOpen && cropActive)) return
       if (pdf && (event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='f') {
-        event.preventDefault();views.openSearch(visiblePageIndex());selectSingle(null);return
+        event.preventDefault();openSearch();return
       }
       // A lifted foil is only looked at: Escape lays it back, nothing else edits.
       if (lifted) {
-        if (event.key === 'Escape' && !target.closest('input, textarea, select')) {
+        if (event.key === 'Escape' && owner.kind !== 'field') {
           event.preventDefault()
           lift.land()
           // The banner goes with its button: the focus goes back to the way the foil was lifted.
@@ -637,7 +908,7 @@ export default function App() {
       }
       const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey ? event.key.toLowerCase() : null
       // Strg+A selects everything on the page (T26.16); in the page's text it still selects the text.
-      if (shortcut === 'a' && !target.closest('textarea, input, select, [contenteditable], .textLayer, [role="toolbar"]')) {
+      if (shortcut === 'a' && owner.kind !== 'field' && !target.closest('.textLayer, [role="toolbar"]')) {
         const own = target.closest<HTMLElement>('.pages .page[data-page-index]')
         const page = store.state.pages?.[own ? Number(own.dataset.pageIndex) : visiblePageIndex()]
         if (!page) return
@@ -645,88 +916,42 @@ export default function App() {
         const items = selectableItems(store.state.overlays, store.state.redactions)
         const marksOnly = !items.some(item => item.pageId === page.id && item.layer === 'overlay')
         const layer = marksOnly || (selectionLayer(store, selection) === 'redaction' && selection.kind !== 'none') ? 'redaction' : 'overlay'
-        if (layer === 'overlay' || tool !== 'redact') setTool('select')
+        mode.settle('select', { keep: layer === 'redaction' ? 'redact' : undefined })
         setSelection(selectAll(items, page.id, layer))
         return
       }
-      if (shortcut === 'c' && selectedId) {
-        const box = store.state.overlays.find(o => o.id === selectedId)
-        // Inside the box's own text field, a text selection keeps the normal text copy.
-        const field = target instanceof HTMLTextAreaElement && target.closest('.textbox') ? target : null
-        if (box && isTextbox(box) && (!target.closest('textarea, input, select, [contenteditable]') || (field && field.selectionStart === field.selectionEnd))) {
-          event.preventDefault()
-          textboxClipboard.current = { ...(cloneOverlay(box) as Textbox), text: field ? field.value : box.text }
-          return
-        }
-      }
-      if (shortcut === 'v' && textboxClipboard.current && !target.closest('textarea, input, select, [contenteditable]')) {
-        const copied = textboxClipboard.current
-        const pages = store.state.pages ?? []
-        const page = pages.find(candidate => candidate.id === copied.pageId) ?? pages[visiblePageIndex()]
-        if (page) {
-          event.preventDefault()
-          const pasted = pastedTextbox(copied, pageSize(page), page.id)
-          store.dispatch(addOverlay(pasted))
-          // The next paste lands one step further, not on top of this copy.
-          textboxClipboard.current = pasted
-          setTool(current => current === 'text' ? current : 'select')
-          selectSingle(pasted.id)
-          focusObject(pasted.id)
-        }
-        return
-      }
-      if (target.closest('textarea, input, select, [contenteditable]')) return
+      if (owner.kind === 'field') return
       if (event.key === 'Escape') {
-        selectSingle(null)
-        setPicking(NOT_PICKING)
-        setTool('select')
+        // A grip or group frame goes with the selection: the focus stays on the page (T28.1). What stays drawn, a pin
+        // or the object itself, keeps it.
+        const page = reachesChosen(owner, selectedIds(selection)) ? target.closest('.pages .page') : null
+        // The page's focus anchor depends on the tool, so the switch is drawn before the focus moves.
+        flushSync(() => mode.settle('select', { select: null }))
         window.getSelection()?.removeAllRanges()
-        // A grip or group frame goes with the selection: the focus stays on the page (T28.1).
-        if (holdsChosen(target, selectedIds(selection))) keepFocusOnPage(target.closest('.pages .page'))
+        if (page && !(target.isConnected && target === document.activeElement)) keepFocusOnPage(page)
         return
       }
-      if (showsGroup(selection, store.state.overlays)) {
-        const marks = selectionLayer(store, selection) === 'redaction'
-        const remove = event.key === 'Delete' || event.key === 'Backspace'
-        const groupStep = arrowStep(event)
-        const ids = selectedIds(selection)
-        if (remove && holdsChosen(target, ids)) {
+      // Arrows, Delete and Alt+Bild↓/Bild↑ reach what is chosen while it, or its group's frame, has the focus: one intent each (T32.2).
+      const chosenIds = selectedIds(selection)
+      if (chosenIds.length && reachesChosen(owner, chosenIds)) {
+        if (event.altKey && (event.key === 'PageDown' || event.key === 'PageUp')) {
           event.preventDefault()
-          store.dispatch(marks ? removeRedactionGroup(store.state, ids) : removeGroup(store.state.overlays, ids))
-          setSelection(NO_SELECTION)
+          const next = objects.pageIndexOf(chosenIds) + (event.key === 'PageDown' ? 1 : -1)
+          if (next >= 0 && next < (store.state.pages?.length ?? 0)) pageCarry.carry(chosenIds, next, { reveal: true })
           return
         }
-        const anchor = [...store.state.overlays, ...store.state.redactions ?? []].find(item => item.id === ids[0])
-        const page = anchor && store.state.pages?.find(candidate => candidate.id === anchor.pageId)
-        if (groupStep && page && holdsChosen(target, ids)) {
+        if (event.key === 'Delete' || event.key === 'Backspace') {
           event.preventDefault()
-          const command = marks ? moveRedactionGroup(store.state, ids, groupStep, pageSize(page))
-            : moveGroup(store.state.overlays, ids, groupStep, pageSize(page), true)
-          if (command) store.dispatch(command)
+          settle(objects.remove(chosenIds), 'key')
           return
         }
-      }
-      if (event.key === 'Delete' || event.key === 'Backspace') {
-        if (!selectedId || !holdsChosen(target, [selectedId])) return
-        const mark=store.state.redactions?.find(m=>m.id===selectedId)
-        if(mark){event.preventDefault();store.dispatch(replaceRedactions(store.state,store.state.redactions!.filter(m=>m.id!==mark.id)));selectSingle(null);return}
-        const box = store.state.overlays.find((o) => o.id === selectedId)
-        if (box && (isTextbox(box) || isImage(box) || isShape(box) || isComment(box))) {
+        // Pending areas keep Ctrl/⌘ + arrow for the browser, as they did before T32.2.
+        const step = objects.layerOf(chosenIds) === 'redaction' && (event.ctrlKey || event.metaKey) ? null : arrowStep(event)
+        if (step) {
           event.preventDefault()
-          store.dispatch(removeOverlay(box))
-          selectSingle(null)
+          objects.nudge(chosenIds, step)
+          return
         }
-        return
-      }
-      const step = selectedId && holdsChosen(target, [selectedId]) ? arrowStep(event) : null
-      if (step) {
-        const box = store.state.overlays.find((o) => o.id === selectedId)
-        if (!box || isStroke(box)) return
-        event.preventDefault()
-        const page = store.state.pages?.find((candidate) => candidate.id === box.pageId)
-        const command = page && nudgeCommand(box, step, pageSize(page))
-        if (command) store.dispatch(command)
-        return
       }
       if (!(event.ctrlKey || event.metaKey)) return
       const key = event.key.toLowerCase()
@@ -740,115 +965,44 @@ export default function App() {
         event.preventDefault()
         store.redo()
       }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [selectSingle, sourceTextOpen, store, selectedId, selection, tool, pageBusy, pageManagerOpen, cropActive, busy, pdf, views, visiblePageIndex, lifted, lift, leaveSource])
+  })
 
   const lock = (action: LockedAction) => lockReason({
-    pageBusy, pendingPageChange, redactionsPending: redactions.length > 0, pagesOpen: pageManagerOpen, hasPages: !!documentPages?.length, lifted,
+    pages: pageState.kind, pendingPageChange, redactionsPending: redactions.length > 0, pagesOpen: pageManagerOpen, hasPages: !!documentPages?.length, lifted,
   }, action)
-  const viewLock = lock('otherView')
-  const toolsLock = lock('tools')
-  const commandLock = useCallback((command: BarCommand) =>
-    command === 'sourceText' || command === 'table' || command === 'ocr' ? viewLock : toolsLock, [viewLock, toolsLock])
-  const commandDisabled = useCallback((command: BarCommand) =>
-    (command === 'sourceText' || command === 'table' || command === 'ocr') && viewLock !== null, [viewLock])
+  const commandLock = (command: BarCommand) => reasonOf(mode.availability(command))
 
-  /** One path for bar clicks, „Mehr“ and single keys, so all three behave alike. Returns the tool switch it made, if any. */
-  const runCommand = useCallback((command: BarCommand, via: 'pointer' | 'key', sourceLeft = false): { from: Tool; to: Tool } | null => {
-    if (!pdf || busy || pageBusy || cropActive || pageManagerOpen || lifted || commandDisabled(command)) return null
+  /** One path for bar clicks, „Mehr“ and single keys, so all three behave alike; the mode makes the switch. */
+  const runCommand = useCallback((command: BarCommand, via: 'pointer' | 'key'): CommandOutcome => {
+    const outcome = mode.command(command, via)
+    if (outcome.kind === 'absent' || outcome.kind === 'locked') return outcome
     // Another tab or tool puts the phone's foil sheet away (T25.4); a focus inside the sheet goes to the chosen tab.
     if (phoneLayout && foilOpen) {
       setFoilChoice({ open: false, phone: true })
-      if (document.activeElement?.closest('#foil-panel')) requestAnimationFrame(() =>
-        [document.querySelector<HTMLElement>(`.bar-tasks [data-command="${command}"]`), foilButtonRef.current].find(element => element?.offsetParent)?.focus())
+      if (document.activeElement?.closest('#foil-panel')) focusOn({ kind: 'command', command }, foilButtonRef.current)
     }
-    // Leaving Text ändern by a tool or its own button ends it like „Text ändern beenden“: nothing open is dropped unasked.
-    if (sourceTextOpen && !sourceLeft) {
-      void leaveSource().then(left => { if (left && command !== 'sourceText') afterSource.current?.command(command, via) })
-      return null
-    }
-    if (isMoreItem(command) && takesRecentSlot(command)) {
-      setRecentTool(command)
-      saveRecentTool(browserStorage(), command)
-    }
-    const seen = pageInView(), page = seen.index
-    const otherView = sourceTextOpen || tableOpen
-    if (command === 'sourceText') { setSourceByKey(via === 'key'); views.toggleSourceText(page, seen.top); selectSingle(null); setTool('select'); setPicker(null); return null }
-    if (command === 'table') {
-      if (tableOpen) views.closeMain()
-      else { views.openTable(page); selectSingle(null); setTool('select') }
-      setPicker(null)
-      return null
-    }
-    if (command === 'ocr') { views.openDialog('ocr', page); return null }
-    if (otherView) views.closeMain()
-    if (command === 'image') { imageInputRef.current?.click(); return null }
-    if (command === 'sign') {
-      setPicker(null)
-      selectSingle(null)
-      // Pressed again: a ready signature or the open menu is put away.
-      if (tool === 'signature' || signFlow === 'menu') { setTool('select'); setSignFlow('idle'); return null }
-      setTool('select')
-      setSignFlow(signatureMemory.saved ? 'menu' : 'pad')
-      return null
-    }
-    const next = COMMAND_TOOL[command]!
-    const picks = command === 'symbol' || command === 'stamp'
-    if (!otherView && tool === next && !(picks && via === 'pointer')) { setTool('select'); setPicker(null); return { from: tool, to: 'select' } }
-    if (command !== 'text') selectSingle(null)
-    if (command === 'stamp' && !stamp) { setPicker('stamp'); return null }
-    heldSelection.current = next === 'text' ? holdTextSelection(zoom) : null
-    setTool(next)
-    setPicker(picks && via === 'pointer' ? command : null)
-    return { from: tool, to: next }
-  }, [selectSingle, busy, commandDisabled, cropActive, foilOpen, leaveSource, lifted, pageBusy, pageInView, pageManagerOpen, pdf, phoneLayout, signFlow, signatureMemory, sourceTextOpen, stamp, tableOpen, tool, views, zoom])
-
-  const placeStamp = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
-    if (!stamp) return null
-    try {
-      const overlay = stampOverlay(renderStampImage(stamp.lines, stamp.design.color), stamp.design.text, pageId, point, page)
-      store.dispatch(addOverlay(overlay))
-      return overlay.id
-    } catch (problem) {
-      setError(problem instanceof Error ? problem.message : 'Der Stempel konnte nicht platziert werden.')
-      return null
-    }
-  }, [stamp, store])
+    if (outcome.kind === 'opened') setSourceByKey(outcome.byKey)
+    return outcome
+  }, [foilOpen, mode, phoneLayout])
 
   /** A signature from the pad or the memory waits for a click on a page or Enter. */
   const armSignature = useCallback((signature: Signature) => {
-    setSignFlow('idle')
-    selectSingle(null)
-    setPicker(null)
-    setReadySignature(signature)
-    setTool('signature')
-    setNotice('Unterschrift bereit. Klicke auf die Seite, wo sie stehen soll, oder drücke Enter für die Mitte der sichtbaren Seite.')
-  }, [selectSingle, ])
-  const placeReadySignature = useCallback((pageId: string, point: { x: number; y: number }, page: { width: number; height: number }) => {
-    if (!readySignature) return null
-    const shape = placeSignature(readySignature, pageId, point, page)
-    store.dispatch(addOverlay(shape))
-    setTool('select')
-    selectSingle(shape.id)
-    setNotice('Unterschrift gesetzt. Pfeiltasten verschieben sie, die Eck-Griffe ändern die Größe.')
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-shape-id="${shape.id}"]`)?.focus({ preventScroll: true }))
-    return shape.id
-  }, [selectSingle, readySignature, store])
+    mode.armSignature(signature)
+    setNotice(t.app.main.signatureReady)
+  }, [mode])
   const deleteSavedSignature = useCallback(async () => {
-    setSignFlow('idle')
+    mode.signStep(null)
     if (!await askConfirm({
-      title: 'Gespeicherte Unterschrift löschen?',
-      message: 'Die Unterschrift wird aus diesem Browser gelöscht. Schon gesetzte Unterschriften bleiben im Dokument. Das kann nicht rückgängig gemacht werden.',
-      confirmLabel: 'Unterschrift löschen',
+      title: t.app.main.deleteSignatureTitle,
+      message: t.app.main.deleteSignatureMessage,
+      confirmLabel: t.app.main.deleteSignatureConfirm,
       danger: true,
     })) return
     await signatureMemory.remove()
-    if (signatureMemory.state.kind === 'none') setNotice('Gespeicherte Unterschrift gelöscht.')
-  }, [askConfirm, signatureMemory])
+    if (signatureMemory.state.kind === 'none') setNotice(t.app.main.signatureDeleted)
+  }, [askConfirm, mode, signatureMemory])
 
-  const placingTool = !pageManagerOpen && !sourceTextOpen && !tableOpen && !lifted && (isPlaceableTool(tool) || (tool === 'stamp' && !!stamp) || (tool === 'signature' && !!readySignature))
+  const placingTool = mode.placing
   const placeHint = placingTool ? barItem(commandForTool(tool)!).place : undefined
   /** Enter with a tool that sets something: the object lands in the middle of what is visible of the page, selected and focused.
    * A textbox goes after a selected text or onto a fill line in sight first, and says where it stands (T28.1). */
@@ -865,36 +1019,23 @@ export default function App() {
     const element = pageElement(index), rect = element?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
     const seen = !!rect && !!view && visibleArea(rect, view) > 0
     const center = seen ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 }
-    if (tool === 'signature') {
-      placeReadySignature(page.id, center, size)
+    if (tool === 'signature' || tool === 'stamp') {
+      place(tool, { at: { pageId: page.id, page: size, point: center, via: 'key' } })
       return
     }
-    if (tool === 'stamp') {
-      const id = placeStamp(page.id, center, size)
-      if (id) { selectSingle(id); focusObject(id) }
-      return
-    }
-    const pins = store.state.overlays.filter(isComment).filter(comment => comment.pageId === page.id)
+    if (!isPlaceableTool(tool)) return
+    const held = mode.takeHeldSelection()
     const spot = tool === 'text' ? textSpot({
       middle: center, pageSize: size, glyphs, lines,
       view: seen ? pageView(rect, view, zoom) : { left: 0, top: 0, right: size.width, bottom: size.height },
-      selection: (element && rect ? selectedTextEnd(element, rect, zoom) : null) ?? (heldSelection.current?.pageIndex === index ? heldSelection.current.end : null),
+      selection: (element && rect ? selectedTextEnd(element, rect, zoom) : null) ?? (held?.pageIndex === index ? held.end : null),
     }) : null
-    heldSelection.current = null
     const point = spot?.point ?? center
     // Like a click (T26.14): a new textbox takes the size and font of the text around the spot it lands on.
     const style = newTextStyle(textStyle, textSource, surroundingStyle(glyphs, { x: point.x, y: size.height - point.y }))
-    const placed = placeAt(tool, page.id, point, size, { textStyle: style, symbol, shapeStyle, markerStyle, redactionFill, pins })
-    if (!placed) return
-    const id = placed.kind === 'redaction' ? placed.mark.id : placed.overlay.id
-    if (placed.kind === 'redaction') store.dispatch(replaceRedactions(store.state, [...(store.state.redactions ?? []), placed.mark]))
-    else store.dispatch(addOverlay(placed.overlay))
-    if (spot) { window.getSelection()?.removeAllRanges(); setNotice(textSpotNotice(spot.at, index + 1)) }
-    if (placed.kind === 'overlay' && isTextbox(placed.overlay) && tool === 'symbol') setNotice('Symbol gesetzt. Pfeiltasten verschieben es.')
-    selectSingle(id)
-    // A textbox and a comment focus their own field; everything else takes the focus for the arrow keys.
-    if (tool !== 'text' && tool !== 'comment') focusObject(id)
-  }, [selectSingle, loadText, markerStyle, pageElement, placeReadySignature, placeStamp, redactionFill, scrollerBox, shapeStyle, store, symbol, textSource, textStyle, tool, visiblePageIndex, zoom])
+    const { done } = place(tool, { at: { pageId: page.id, page: size, point, via: 'key' }, settings: { textStyle: style } })
+    if (done && spot) { window.getSelection()?.removeAllRanges(); setNotice(say(textSpotNotice(spot.at, index + 1))) }
+  }, [loadText, mode, pageElement, place, scrollerBox, store, textSource, textStyle, tool, visiblePageIndex, zoom])
 
   const keyHint = useLockHint()
   const { show: showKeyHint } = keyHint
@@ -907,17 +1048,16 @@ export default function App() {
     if (place) showKeyHint(place, reason)
   }, [showKeyHint])
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
+  useKeys('late', KEY_ORDER.shortcuts, (event, owner) => {
       const target = event.target instanceof HTMLElement ? event.target : null
       // The page, an object on it without its own controls (a shape just set), or the active tool's button.
       const onPlace = !target || target === document.body || target.matches('.toolbar .bar-tasks [aria-pressed="true"]') ||
-        (!!target.closest('.pages') && !target.closest('button, a[href], input, textarea, select, [contenteditable]'))
+        (!!target.closest('.pages') && !target.closest(`button, a[href], ${EDITABLE}`))
       const action = resolveShortcut(event, {
         documentOpen: !!pdf && !busy,
-        toolsAvailable: !!pdf && !busy && !pageBusy && !cropActive && !pageManagerOpen,
-        typing: !!target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'),
-        blocked: !!target?.closest('dialog, [role="menu"]') || !!document.querySelector('dialog[open]'),
+        tools: mode.availability().kind,
+        typing: owner.kind === 'field',
+        blocked: owner.kind === 'dialog',
         modal: !!document.querySelector('dialog:modal'),
         textBoxSelected: !!selectedId && store.state.overlays.some(overlay => overlay.id === selectedId && isTextbox(overlay)),
         singleKeys: singleKeys.on,
@@ -926,59 +1066,39 @@ export default function App() {
       if (!action) return
       // A letter or „?“ right after a press on the page is text that found no field; F1 is never text.
       if (action.type === 'command' || (action.type === 'help' && event.key !== 'F1')) {
-        const held = keyWhileHeld(keyHold.current, performance.now())
-        keyHold.current = held.hold
-        if (held.suppress) {
+        if (mode.letterPressed() === 'held') {
           event.preventDefault()
-          setToolHint({ kind: 'held' })
           return
         }
       }
       event.preventDefault()
       if (event.repeat) return
       if (action.type === 'save') {
-        // Like clicking „Speichern“: leaving the field commits the text being typed, then editing continues.
-        const editing = target?.closest('textarea, input')
-        if (editing instanceof HTMLElement) editing.blur()
+        // The text being typed is saved with the rest (TypedText, T34.2); the field keeps the focus.
         void onManualSave()
-        if (editing instanceof HTMLElement) requestAnimationFrame(() => { if (editing.isConnected) editing.focus() })
       } else if (action.type === 'help') openHelp(action.topic)
       else if (action.type === 'place') void placeByKey(target)
       else {
-        const reason = commandLock(action.command)
-        if (reason) explainLockedKey(action.command, reason)
-        else {
-          const change = runCommand(action.command, 'key')
-          if (change) setToolHint(switchedHint(change.from, change.to, phoneLayout))
-        }
+        const outcome = runCommand(action.command, 'key')
+        if (outcome.kind === 'locked') explainLockedKey(action.command, say(outcome.reason))
       }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [busy, commandLock, cropActive, explainLockedKey, onManualSave, openHelp, pageBusy, pageManagerOpen, pdf, phoneLayout, placeByKey, placingTool, runCommand, selectedId, singleKeys.on, store])
+  })
   // A press on the page may be meant to open a field or a note: letters typed next are not tool keys. Esc, Tab or a press elsewhere free them.
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target instanceof Element ? event.target : null
       if (target?.closest('.tool-switch-note')) return
-      keyHold.current = target?.closest('.pages') ? holdAfterPagePress(performance.now()) : KEYS_FREE
-      heldSelection.current = null
-      setToolHint(NO_HINT)
+      mode.pressed(!!target?.closest('.pages'))
     }
-    const onKeyDown = (event: KeyboardEvent) => {
-      // Typing on keeps the hold, so a word typed after the click never turns into tools; a pause ends it.
-      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) keyHold.current = keyWhileHeld(keyHold.current, performance.now()).hold
-      if (event.key !== 'Escape' && event.key !== 'Tab') return
-      keyHold.current = KEYS_FREE
-      if (event.key === 'Escape') { setToolHint(NO_HINT); heldSelection.current = null }
-    }
+    // Typing on keeps the hold, so a word typed after the click never turns into tools; a pause ends it.
+    const onKeyDown = (event: KeyboardEvent): void => mode.keyTyped(event.key, !event.ctrlKey && !event.metaKey && !event.altKey)
     window.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('keydown', onKeyDown, true)
+    const stopKeys = keyRouter.add({ phase: 'early', order: KEY_ORDER.hold, handle: onKeyDown })
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('keydown', onKeyDown, true)
+      stopKeys()
     }
-  }, [])
+  }, [mode])
   // The hint goes after a few seconds, but not while the pointer rests on it or its button has the focus.
   useEffect(() => {
     if (toolHint.kind === 'none') return
@@ -986,21 +1106,16 @@ export default function App() {
     const later = () => {
       timer = window.setTimeout(() => {
         if (document.querySelector('.tool-switch-note:is(:hover, :focus-within)')) later()
-        else setToolHint(NO_HINT)
+        else mode.clearHint()
       }, TOOL_HINT_MS)
     }
     later()
     return () => window.clearTimeout(timer)
-  }, [toolHint])
+  }, [mode, toolHint])
   const undoToolKey = useCallback(() => {
-    const back = undoSwitch(toolHint, tool)
-    setToolHint(NO_HINT)
-    if (!back || !pdf || busy || pageBusy || cropActive || pageManagerOpen || lifted || sourceTextOpen || tableOpen) return
-    if ((back === 'signature' && !readySignature) || (back === 'stamp' && !stamp)) return
-    setTool(back)
-    setPicker(null)
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.toolbar .bar-tasks [aria-pressed="true"]')?.focus({ preventScroll: true }))
-  }, [busy, cropActive, lifted, pageBusy, pageManagerOpen, pdf, readySignature, stamp, sourceTextOpen, tableOpen, tool, toolHint])
+    if (mode.undoSwitch())
+      focusOn(focusGoalOf({ kind: 'switchUndone' }, []))
+  }, [mode])
   // Another tab of this browser changed the setting: follow it.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => { if (event.key === SINGLE_KEYS_KEY) setSingleKeys(loadSingleKeys(browserStorage())) }
@@ -1009,12 +1124,16 @@ export default function App() {
   }, [])
 
   const jumpToPage = useCallback((index: number) => {
-    const scroller = scrollerBox()
-    const page = pageElement(index)
-    if (!scroller || !page) return
-    scroller.scrollTop += page.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 12
-    setCurrentPage(index)
-  }, [pageElement, scrollerBox])
+    if (viewport.jumpToPage(index)) setCurrentPage(index)
+  }, [setCurrentPage, viewport])
+  // The first pasted page is shown once the pages are drawn anew.
+  useEffect(() => {
+    const id = revealPageRef.current
+    const index = id && pageState.kind === 'shown' ? documentPages?.findIndex(page => page.id === id) ?? -1 : -1
+    if (index < 0) return
+    revealPageRef.current = null
+    jumpToPage(index)
+  }, [documentPages, jumpToPage, pageState.kind])
 
   /** Touch has no pointer to follow: the ready signature rests faint where Enter would set it, a tap sets it where tapped (T23.6). */
   const [restingGhost, setRestingGhost] = useState<{ index: number; point: StrokePoint } | null>(null)
@@ -1038,73 +1157,24 @@ export default function App() {
       setCurrentPage(visiblePageIndex())
       if (ghostResting && window.matchMedia(NO_HOVER).matches) restGhost()
     })
-  }, [ghostResting, restGhost, visiblePageIndex])
+  }, [ghostResting, restGhost, setCurrentPage, visiblePageIndex])
   useEffect(() => () => cancelAnimationFrame(scrollFrame.current), [])
 
-  /** `narrower`: room the scroller is about to lose (an opening panel). */
-  const widthZoom = useCallback((narrower = 0) => {
-    const scroller = scrollerBox()
-    if (!scroller || !documentPages?.length) return null
-    const padding = parseFloat(getComputedStyle(scroller).paddingLeft) + parseFloat(getComputedStyle(scroller).paddingRight)
-    return fitWidthZoom(scroller.clientWidth - padding - narrower, documentPages.map(page => pageSize(page).width))
-  }, [documentPages, scrollerBox])
-  /** A zoom that keeps the reading place: the same spot of the same page stays at the top of the view. */
-  const readingPlace = useRef<{ index: number; ratio: number } | null>(null)
-  const zoomKeepingPlace = useCallback((next: number) => {
-    const scroller = scrollerBox(), index = visiblePageIndex(), page = pageElement(index)
-    if (scroller && page) {
-      const view = scroller.getBoundingClientRect(), box = page.getBoundingClientRect()
-      readingPlace.current = { index, ratio: (view.top - box.top) / box.height }
-    }
-    setZoom(next)
-  }, [pageElement, scrollerBox, visiblePageIndex])
-  useLayoutEffect(() => {
-    const place = readingPlace.current
-    readingPlace.current = null
-    const scroller = scrollerBox(), page = place && pageElement(place.index)
-    if (!place || !scroller || !page) return
-    const view = scroller.getBoundingClientRect(), box = page.getBoundingClientRect()
-    scroller.scrollTop += box.top + place.ratio * box.height - view.top
-  }, [zoom, pageElement, scrollerBox])
+  // Pages laid out at a new zoom: the reading place held for it goes back to the top of the view.
+  useLayoutEffect(() => viewport.drawn(), [viewport, zoom])
   /** Opening the foil panel on a narrow desktop fits the page into the room left, unless it was zoomed in past the width on purpose; closing gives that zoom back. */
-  const panelFit = useRef<{ from: number; to: number } | null>(null)
-  const fitForPanel = useCallback((open: boolean) => {
-    const fitted = panelFit.current
-    panelFit.current = null
-    if (!open) {
-      if (fitted && fitted.to === zoom) zoomKeepingPlace(fitted.from)
-      return
-    }
-    const panel = document.querySelector<HTMLElement>('.editor-body > .foil-panel'), fits = widthZoom()
-    if (!panel?.parentElement || fits === null || (fits < zoom && zoom > 1)) return
+  const fitForPanel = useCallback((open: boolean) => viewport.panel(open, () => {
+    const panel = document.querySelector<HTMLElement>('.editor-body > .foil-panel')
+    if (!panel?.parentElement) return null
     // Below 1024 px the page rail gives its room to the open panel (app.css).
     const rail = panel.parentElement.querySelector<HTMLElement>(':scope > .page-rail')
     const railRoom = rail && window.matchMedia(RAIL_YIELDS).matches ? rail.offsetWidth : 0
-    const next = widthZoom(parseFloat(getComputedStyle(panel.parentElement).getPropertyValue('--foil-panel-w')) - panel.offsetWidth - railRoom)
-    if (next === null || next >= zoom) return
-    panelFit.current = { from: zoom, to: next }
-    zoomKeepingPlace(next)
-  }, [widthZoom, zoom, zoomKeepingPlace])
-  const fitWidth = useCallback(() => {
-    const next = widthZoom()
-    zoomFit.current = WIDTH
-    if (next) setZoom(next)
-  }, [widthZoom])
-  // A newly opened document that is wider than the screen (phones) starts fitted to its width.
-  // The same document loaded again (text taken over, pages edited) keeps its fit: it may land while a refit for a new width is pending.
-  const fittedPdf = useRef<{ pdf: unknown; draftId: string | null }>({ pdf: null, draftId: null })
-  useLayoutEffect(() => {
-    if (!pdf) fittedPdf.current = { pdf: null, draftId: null }
-    if (!pdf || !documentPages?.length || fittedPdf.current.pdf === pdf) return
-    const next = widthZoom()
-    if (next === null) return
-    const loaded = activeDraftId !== null && fittedPdf.current.draftId === activeDraftId ? 'same' : 'new'
-    fittedPdf.current = { pdf, draftId: activeDraftId }
-    const opened = zoomForLoadedPdf(loaded, zoomFit.current, zoomRef.current, next)
-    zoomFit.current = opened.fit
-    // Measured from the laid-out scroller, before the first page paints at the wrong size.
-    setZoom(opened.zoom)
-  }, [activeDraftId, documentPages, pdf, widthZoom])
+    return parseFloat(getComputedStyle(panel.parentElement).getPropertyValue('--foil-panel-w')) - panel.offsetWidth - railRoom
+  }), [viewport])
+  const fitWidth = useCallback(() => viewport.fitWidth(), [viewport])
+  // A newly opened document that is wider than the screen (phones) starts fitted to its width, measured from the laid-out
+  // scroller before the first page paints at the wrong size. The same document loaded again keeps its fit.
+  useLayoutEffect(() => viewport.loaded(pdf ?? null, activeDraftId), [activeDraftId, documentPages, pdf, viewport])
 
   // Crossing the phone width fits the page again: narrower only shrinks, wider undoes a phone fit.
   useEffect(() => {
@@ -1112,25 +1182,20 @@ export default function App() {
     let frame = 0
     const change = () => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        const next = widthZoom()
-        if (next !== null && zoomFit.current.kind === 'free') setZoom(current => phone.matches ? Math.min(current, next) : current < 1 ? Math.min(1, next) : current)
-      })
+      frame = requestAnimationFrame(() => viewport.phoneChanged(phone.matches))
     }
     phone.addEventListener('change', change)
     return () => { phone.removeEventListener('change', change); cancelAnimationFrame(frame) }
-  }, [widthZoom])
+  }, [viewport])
 
   // A fitted page is fitted again when its room changes (window, panel, rail), in „Text ändern“ too; a zoom set by hand stays (T23.6).
   const refit = useRef(() => {})
-  const sourceRefit = useRef<((pageFit: (before: number) => number) => boolean) | null>(null)
+  const sourceRefit = useRef<ParagraphRefit | null>(null)
   useLayoutEffect(() => {
     refit.current = () => {
       if (pageManagerOpen || tableOpen) return
       // A paragraph zoomed in „Text ändern“ stays zoomed, fitted to the new width (T26.14).
-      if (sourceTextOpen && sourceRefit.current?.(before => zoomAfterResize(zoomFit.current, before, widthZoom()))) return
-      const next = zoomAfterResize(zoomFit.current, zoom, widthZoom())
-      if (next !== zoom) zoomKeepingPlace(next)
+      viewport.roomChanged(sourceTextOpen ? sourceRefit.current : null)
     }
   })
   // Keyed to whether a document is open, not to its PDF: a changed PDF arriving mid-resize must not drop the pending refit.
@@ -1151,149 +1216,101 @@ export default function App() {
   }, [documentShown])
 
 
-  const onSearchJump = useCallback(
-    (hit: SearchHit) => {
-      const scroller = scrollerBox()
-      const page = pageElement(hit.pageIndex)
-      if (!scroller || !page || !hit.polygons[0]?.length) return
-      const panel = workspaceRef.current?.querySelector<HTMLElement>('.search-window')?.getBoundingClientRect()
-      const distance = scrollToPoint(polygonCenter(hit.polygons[0]), page.getBoundingClientRect(), scroller.getBoundingClientRect(), zoom,
-        { width: scroller.clientWidth, height: scroller.clientHeight }, panel)
-      scroller.scrollTo({ left: scroller.scrollLeft + distance.left, top: scroller.scrollTop + distance.top })
-    },
-    [pageElement, scrollerBox, zoom],
-  )
+  const onSearchJump = useCallback((hit: SearchHit) => {
+    if (!hit.polygons[0]?.length) return
+    const panel = workspaceRef.current?.querySelector<HTMLElement>('.search-window')?.getBoundingClientRect()
+    viewport.showPoint(hit.pageIndex, polygonCenter(hit.polygons[0]), { panel: panel && screenRectOf(panel), start: 'now' })
+  }, [viewport])
 
   // Before the first frame where possible: back from Text ändern the page stands where that view left it (T26.9).
   useLayoutEffect(() => {
-    const index = views.returnPage, handed = views.handedTop
+    const index = views.returnPage
     if (index === null || pageManagerOpen || sourceTextOpen || tableOpen || pageBusy || !pdf) return
-    let frame = 0, tries = 0
-    // Page boxes get their size once the page geometry is known: retry briefly.
-    const scroll = () => {
-      const scroller = scrollerBox()
-      const page = pageElement(index)
-      if (scroller && page && page.offsetHeight > 0) {
-        const top = page.getBoundingClientRect().top
-        scrollSteadily(scroller, handed.kind === 'at'
-          ? placePageTop(handed.top, top, { top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight }).top
-          : scroller.scrollTop + top - scroller.getBoundingClientRect().top - 12)
-        views.returned()
-        if (tries++ < 3) frame = requestAnimationFrame(scroll)
-        else return
-      } else if (tries++ < 30) frame = requestAnimationFrame(scroll)
-    }
-    scroll()
-    return () => cancelAnimationFrame(frame)
-  }, [pageElement, pageManagerOpen, scrollerBox, sourceTextOpen, tableOpen, pageBusy, pdf, views])
+    return viewport.returnTo(index, views.handedTop, () => views.returned())
+  }, [pageManagerOpen, sourceTextOpen, tableOpen, pageBusy, pdf, viewport, views])
 
   const jumpToIssue = useCallback((issue: TextIssue) => {
     setExportDialogOpen(false)
     views.showDocument()
-    setTool('select')
-    selectSingle(issue.overlayId)
-    requestAnimationFrame(() => pageElement(issue.pageIndex)?.scrollIntoView({ block: 'center' }))
-  }, [selectSingle, pageElement, views])
-  /** From the foil list to the edit: selects what the page can select and brings its place into view. */
-  const jumpToItem = useCallback((item: FoilItem, sourceLeft = false) => {
-    if (item.target.type === 'draft') { sourceControls.current?.openDraft(item.target.key); return }
-    if (sourceTextOpen && !sourceLeft) { void leaveSource().then(left => { if (left) afterSource.current?.jump(item) }); return }
+    mode.settle('select', { select: issue.overlayId })
+    viewport.revealPage(issue.pageIndex, 'center')
+  }, [mode, viewport, views])
+  /** Selects what the page can select and brings its place into view. It reads the pages and zoom as they are now,
+   *  so it can go on after Text ändern has ended. */
+  const showItem = useCallback((item: FoilItem) => {
     lift.land()
-    const page = documentPages?.[item.pageIndex]
+    const page = store.state.pages?.[item.pageIndex]
     if (!page) return
     const selectable = item.target.type === 'redaction' ? item.target.id
       : item.target.type === 'overlay' && item.target.ids.length === 1 ? item.target.ids[0] : null
-    setTool(current => current === 'comment' && item.kind === 'comment' ? current : 'select')
-    setPicker(null)
     // A drawing is chosen as a whole, like a press on one of its lines (T27.7).
-    if (item.kind === 'ink' && item.target.type === 'overlay') { setPicking(NOT_PICKING); setSelection(selectIds(item.target.ids)) }
-    else selectSingle(selectable)
+    const drawing = item.kind === 'ink' && item.target.type === 'overlay' ? item.target.ids : null
+    mode.settle('select', { keep: item.kind === 'comment' ? 'comment' : undefined, ...(drawing ? {} : { select: selectable }) })
+    if (drawing) { setPicking(NOT_PICKING); setSelection(selectIds(drawing)) }
     // The focus goes along to the object, so the arrow keys move it (T28.1); a comment opens its note, the phone's sheet keeps it.
-    if (!isPhoneLayout() && item.kind !== 'comment') {
-      if (item.kind === 'ink') focusWhenShown(() => pageElement(item.pageIndex)?.querySelector<HTMLElement>('.group-frame:not([hidden])') ?? null, { preventScroll: true })
-      else if (selectable) focusObject(selectable)
-    }
-    const point = { x: item.at.x, y: pageSize(page).height - item.at.y }
-    const scroll = (tries: number) => {
-      const scroller = scrollerBox(), element = pageElement(item.pageIndex)
-      if (!scroller || !element || !element.offsetHeight) {
-        if (tries < 20) requestAnimationFrame(() => scroll(tries + 1))
-        return
-      }
-      const distance = scrollToPoint(point, element.getBoundingClientRect(), scroller.getBoundingClientRect(), zoom,
-        { width: scroller.clientWidth, height: scroller.clientHeight })
-      scroller.scrollTo({ left: scroller.scrollLeft + distance.left, top: scroller.scrollTop + distance.top })
-    }
-    requestAnimationFrame(() => scroll(0))
-  }, [selectSingle, documentPages, leaveSource, lift, pageElement, scrollerBox, sourceTextOpen, zoom])
-  useLayoutEffect(() => { afterSource.current = { command: (command, via) => runCommand(command, via, true), jump: item => jumpToItem(item, true) } })
+    focusOn(focusGoalOf({ kind: 'jumped', what: item.kind === 'ink' ? 'ink' : item.kind === 'comment' ? 'comment' : 'other', id: selectable, pageIndex: item.pageIndex, phone: isPhoneLayout() }, store.state.overlays))
+    viewport.showPoint(item.pageIndex, pageToText(item.at, pageSize(page).height))
+  }, [lift, mode, store, viewport])
+  /** From the foil list to the edit; from Text ändern only once it has ended. */
+  const jumpToItem = useCallback((item: FoilItem) => {
+    if (item.target.type === 'draft') { sourceSession.openDraft(item.target.key); return }
+    if (views.main !== 'sourceText') { showItem(item); return }
+    void leaveSource().then(left => { if (left && views.main !== 'sourceText') showItem(item) })
+  }, [leaveSource, showItem, sourceSession, views])
   /** „Als Textfeld darüberlegen“ from Text ändern: the new textbox, selected in the document. */
-  const laidOver = useCallback((id: string) => { views.closeMain(); setPicker(null); setTool('select'); selectSingle(id) }, [selectSingle, views])
+  const laidOver = useCallback((id: string) => mode.backToDocument('select', id), [mode])
   /** „Kommentar #2 zeigen“ from Text ändern (which has ended): the edit selected in the document, a comment with its note open and its pin focused. */
   const showEdit = useCallback((id: string) => {
     const item = foil.find(entry => entry.target.type === 'redaction' ? entry.target.id === id : entry.target.type === 'overlay' && entry.target.ids.includes(id))
     if (!item) return
-    afterSource.current?.jump(item)
+    jumpToItem(item)
     if (item.kind !== 'comment') return
     // The pin comes with its page, which waits for the PDF worker after the view switch.
-    focusWhenShown(() => document.querySelector<HTMLElement>(`.pages .comment-pin[data-comment-id="${CSS.escape(id)}"]`), { preventScroll: true })
-  }, [foil])
+    focusOn({ kind: 'object', id })
+  }, [foil, jumpToItem])
   /** A page Text ändern cannot change: continue with the text tool on it. */
   const textToolOn = useCallback((pageIndex: number) => {
-    views.closeMain(); setPicker(null); selectSingle(null); setTool('text')
-    requestAnimationFrame(() => pageElement(pageIndex)?.scrollIntoView({ block: 'start' }))
-  }, [selectSingle, pageElement, views])
+    mode.backToDocument('text', null)
+    viewport.revealPage(pageIndex, 'start')
+  }, [mode, viewport])
   const removeLabel = useCallback((item: FoilItem): string | null => {
-    if (item.kind === 'comment') return `Kommentar ${item.number} löschen`
+    if (item.kind === 'comment') return t.app.main.removeComment(item.number ?? 0)
     // „Zeichnung löschen“ is the drawing bar's button for all drawings; the panel removes this one (T28.3).
-    if (item.kind === 'ink') return 'Diese Zeichnung löschen'
-    if (item.target.type === 'overlay' || item.target.type === 'redaction') return `${item.title} löschen`
+    if (item.kind === 'ink') return t.app.main.removeDrawing
+    if (item.target.type === 'overlay' || item.target.type === 'redaction') return t.app.main.removeNamed(sayText(item.title))
     return null
   }, [])
   const removeItem = useCallback((item: FoilItem) => {
     if (lift.state.kind !== 'laid') return
-    if (item.target.type === 'redaction') {
-      const id = item.target.id
-      store.dispatch(replaceRedactions(store.state, (store.state.redactions ?? []).filter(mark => mark.id !== id)))
-    } else if (item.target.type === 'overlay') {
-      const ids = new Set(item.target.ids), before = store.state.overlays
-      const single = ids.size === 1 ? before.find(overlay => ids.has(overlay.id)) : undefined
-      store.dispatch(single ? removeOverlay(single) : replaceOverlays(before, before.filter(overlay => !ids.has(overlay.id))))
-    } else return
-    selectSingle(current => current && (item.target.type === 'redaction' ? item.target.id === current : item.target.type === 'overlay' && item.target.ids.includes(current)) ? null : current)
-  }, [selectSingle, lift, store])
+    const ids = item.target.type === 'redaction' ? [item.target.id] : item.target.type === 'overlay' ? item.target.ids : null
+    if (ids) settle(objects.remove(ids, 'foilPanel'), 'list')
+  }, [lift, objects, settle])
   const toggleFoil = useCallback((open: boolean) => {
     setFoilChoice({ open, phone: isPhoneLayout() })
     if (!isPhoneLayout()) fitForPanel(open)
     if (window.innerWidth > PHONE_WIDTH) saveFoilPanel(browserStorage(), open)
     // A phone sheet takes the focus while open and gives it back to its counter.
-    else requestAnimationFrame(() => (open ? document.querySelector<HTMLElement>('.foil-panel .foil-collapse') : foilButtonRef.current)?.focus())
+    else focusOn(open ? { kind: 'foilSheet' } : foilButtonRef.current)
   }, [fitForPanel])
   const toggleLift = useCallback(() => {
     if (lift.state.kind !== 'laid') { lift.land(); return }
-    selectSingle(null)
-    setTool('select')
-    setPicker(null)
+    mode.settle('select', { select: null })
     window.getSelection()?.removeAllRanges()
     lift.lift(store.state.pages, session.original)
     // A phone sheet would hide the original and the way back (T25.4): it closes. On every width the banner takes the focus (T26.13).
     if (phoneLayout && foilOpen) setFoilChoice({ open: false, phone: true })
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.lift-banner:not(.signature-ready) button')?.focus())
-  }, [selectSingle, foilOpen, lift, phoneLayout, session, store])
+    focusOn(focusGoalOf({ kind: 'lifted' }, []))
+  }, [foilOpen, lift, mode, phoneLayout, session, store])
   /** „Folie wieder auflegen“ in the banner: the banner goes, the focus goes back to the foil's switch or counter. */
   const landFromBanner = useCallback(() => {
     lift.land()
     focusLiftAgain(foilButtonRef.current)
   }, [lift])
-  useEffect(() => { if (!pdf) lift.reset() }, [lift, pdf])
   useEffect(() => () => lift.reset(), [lift])
   /** Text from search or a selection becomes pending areas: one command, nothing applied yet. */
-  const textRedactLock = toolsLock ?? (redactionBusy ? 'Die Schwärzung wird gerade angewendet.' : null)
-  const markText = useCallback((targets: RedactionTarget[]) => {
-    const added = redactionMarks(store.state.redactions ?? [], targets, redactionFill)
-    if (added.length) store.dispatch(replaceRedactions(store.state, [...(store.state.redactions ?? []), ...added]))
-    return added
-  }, [store, redactionFill])
+  const toolsLock = reasonOf(mode.availability())
+  const textRedactLock = toolsLock ?? (redactionBusy ? t.app.main.redactionRunning : null)
+  const markText = useCallback((targets: RedactionTarget[]) => pending.markText(targets, redactionFill), [pending, redactionFill])
   const addTextRedactions = useCallback((targets: RedactionTarget[]) => markText(targets).length, [markText])
   /** The selected text, page by page; undefined without a selection. Resolves to nothing when the pages changed meanwhile. */
   const selectedTargets = useCallback((): Promise<RedactionTarget[] | null> | undefined => {
@@ -1301,15 +1318,15 @@ export default function App() {
     if (!pdf || !pages || !selection?.rangeCount || selection.isCollapsed) return
     const chosen = selectedTextParts(selection.getRangeAt(0), document)
     return Promise.all(chosen.map(async ({ pageIndex, parts }) => {
-      const [fragments, text] = await Promise.all([pdf.getSearchText(pageIndex + 1), loadText(pageIndex)])
-      return { pageId: pages[pageIndex].id, size: text.size, polygons: selectionPolygons(fragments, parts), glyphs: text.glyphs }
+      const text = await loadText(pageIndex)
+      return { pageId: pages[pageIndex].id, size: text.size, polygons: selectionPolygons(text.fragments, parts), glyphs: text.glyphs }
     })).then(targets => store.state.pages === pages ? targets : null)
   }, [pdf, store, loadText])
   /** What was made from a selection is chosen together, as far as it lies on its first page; the focus moves on to the first. */
-  const chooseMade = useCallback((made: readonly { id: string; pageId: string }[], attribute: string) => {
+  const chooseMade = useCallback((made: readonly { id: string; pageId: string }[]) => {
     if (!made[0]) return
     setSelection(selectIds(made.filter(item => item.pageId === made[0].pageId).map(item => item.id)))
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[${attribute}="${made[0].id}"]`)?.focus({ preventScroll: true }))
+    focusOn(focusGoalOf({ kind: 'made', ids: made.map(item => item.id) }, []))
   }, [])
   const redactSelection = useCallback(() => {
     void selectedTargets()?.then(targets => {
@@ -1317,11 +1334,11 @@ export default function App() {
       const marks = markText(targets), added = marks.length
       window.getSelection()?.removeAllRanges()
       // The button goes with the selection: the areas are chosen, so a fill reaches all of them.
-      chooseMade(marks, 'data-redaction-id')
+      chooseMade(marks)
       setNotice(added
-        ? `${added} ${added === 1 ? 'Bereich' : 'Bereiche'} zum Schwärzen vorgemerkt. Angewendet wird erst über „Schwärzung anwenden …“.`
-        : 'Die Auswahl ist schon zum Schwärzen vorgemerkt.')
-    }).catch(() => setError('Die Auswahl ließ sich nicht vormerken. Bitte einen Bereich aufziehen.'))
+        ? t.app.main.marked(added)
+        : t.app.main.alreadyMarked)
+    }).catch(() => setError(t.app.main.selectionNotMarked))
   }, [markText, selectedTargets, chooseMade])
   /** „Markieren“ at a selection: one Textmarker per selected line, as one command. */
   const markSelection = useCallback(() => {
@@ -1330,64 +1347,38 @@ export default function App() {
       const markers = targets.flatMap(target => bandMarkers(selectionBands(target.polygons), target.pageId, target.size.height, markerStyle))
       window.getSelection()?.removeAllRanges()
       if (!markers.length) return
-      store.dispatch(replaceOverlays(store.state.overlays, [...store.state.overlays, ...markers]))
-      chooseMade(markers, 'data-shape-id')
-    }).catch(() => setError('Die Auswahl ließ sich nicht markieren. Bitte mit dem Textmarker darüberziehen.'))
-  }, [selectedTargets, chooseMade, markerStyle, store])
-  /** „Zeile/Wort ganz abdecken“: every area that cuts text grows over its lines and words, as one command. Resolves to how many grew. */
+      place('markText', { made: { kind: 'overlay', overlays: markers } })
+    }).catch(() => setError(t.app.main.selectionNotHighlighted))
+  }, [selectedTargets, markerStyle, place])
+  /** „Zeile/Wort ganz abdecken“: every area that cuts text grows over its lines and words, as one command. */
   const coverCutLines = useCallback(() => {
-    const marks = store.state.redactions ?? [], pages = store.state.pages ?? []
-    const pageIds = [...new Set(marks.map(mark => mark.pageId))]
-    return Promise.all(pageIds.map(async id => [id, await loadText(pages.findIndex(page => page.id === id))] as const)).then(texts => {
-      if (store.state.redactions !== marks) return 0
-      const next = coverLines(marks, new Map<string, PageText>(texts)), grown = marks.filter(mark => !next.includes(mark)).length
-      if (grown) store.dispatch(replaceRedactions(store.state, next))
-      return grown
-    }).catch(() => { setError('Der Text der Seite ließ sich nicht lesen. Bitte den Bereich von Hand über die ganzen Wörter ziehen.'); return 0 })
-  }, [loadText, store])
-  // From the export: undo the redaction just applied, wait for the view of the restored pages, then cover the cut words in one more step.
-  const [repair, setRepair] = useState<RedactionRepair>({ step: 'idle' })
+    void pending.cover().catch(() => setError(t.app.main.pageTextUnreadable))
+  }, [pending])
+  // From the export: undo the redaction just applied; the module covers the cut words once the restored pages show.
   const repairRedaction = useCallback(() => {
-    if (store.undoLabel !== APPLY_REDACTION) return
     setExportDialogOpen(false)
-    store.undo()
-    setRepair({ step: 'waiting' })
-  }, [store])
+    pending.repair()
+  }, [pending])
+  const repaired = redaction.phase.kind === 'repaired'
   useEffect(() => {
-    if (repair.step !== 'waiting' || pageBusy || !pdf) return
-    let cancelled = false
-    void coverCutLines().then(grown => {
-      if (cancelled) return
-      setRepair({ step: 'covered', marks: store.state.redactions ?? [], grown })
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('.redaction-primary')?.focus())
-    })
-    return () => { cancelled = true }
-  }, [repair, pageBusy, pdf, coverCutLines, store])
-  const repairNotice = repair.step === 'covered' && repair.marks === redactions ? repairSentence(repair.grown) : undefined
+    if (repaired) focusOn(focusGoalOf({ kind: 'repaired' }, []))
+  }, [repaired])
   const onApplyRedactions = async () => {
-    const draft=session.draft, result=publishable(redactionRunState, store.getVersion())
-    if(!draft||!result||redactionBusy||pageBusy)return
-    setRedactionConfirming(false)
+    const draft = session.draft
+    if (!draft || redactionBusy || pageBusy) return
     setError(null)
-    const task=session.begin('redacting')
-    try {
-      // Measured before the text is gone: the export check later names the areas that cut text.
-      const marks=store.state.redactions??[],measured=await measureMarks(marks,store.state.pages??[],loadText),cutByPage=new Map<string,number>()
-      for(const mark of marks){const text=measured.get(mark.id);if(text?.kind==='measured')cutByPage.set(mark.pageId,(cutByPage.get(mark.pageId)??0)+(text.cover==='partial'?1:0))}
-      for(const mark of marks)if(measured.get(mark.id)?.kind!=='measured')cutByPage.delete(mark.pageId)
-      if(!task.sameState())throw new Error('Der Stand hat sich geändert. Schwärzung bitte erneut prüfen und anwenden.')
-      // The old pages stay on screen, pale, until the rebuilt ones are ready; state and view change in one step.
-      await session.applyWithView(applyRedactionResult(store.state,result,cutByPage),task.sameState)
-      selectSingle(result.newText[0]?.id??null);setTool(result.newText.length?'text':'select')
-    } catch(problem) {if(session.draft===draft)setError(problem instanceof Error?plainProblem(problem.message,'Es wurde nichts geschwärzt.').text:'Die Schwärzung konnte nicht angewendet werden. Der Stand bleibt unverändert.')}
-    finally {task.finish()}
+    const outcome = await pending.apply()
+    if (outcome.kind === 'applied') {
+      mode.settle(outcome.newText.length ? 'text' : 'select', { select: outcome.newText[0]?.id ?? null })
+      focusOn(focusGoalOf({ kind: 'applied', ids: outcome.newText.map(item => item.id) }, store.state.overlays))
+    }
+    else if (outcome.kind === 'failed' && session.draft === draft) setError(outcome.message ? plainProblem(outcome.message, t.app.main.nothingRedacted).text : t.app.main.redactionFailed)
   }
 
-  const visibleSave = manualSave?.draftId === activeDraftId &&
-    (manualSave.status !== 'saved' || manualSave.version === store.getVersion()) ? manualSave : null
+  const visibleSave = manualFor(manual, activeDraftId)
   const lastSavedAt = drafts.find(draft => draft.id === activeDraftId)?.updatedAt
   const savedTime = lastSavedAt === undefined ? null : saveTime(lastSavedAt)
-  const saveLine = saveStatus({ manual: visibleSave?.status ?? null, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime })
+  const saveLine = saveStatus({ manual: visibleSave.kind === 'none' ? null : visibleSave.kind, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime, heldForPages })
 
   const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
   const widestPage = documentPages?.length ? Math.max(...documentPages.map(page => pageSize(page).width)) * zoom : 0
@@ -1404,17 +1395,17 @@ export default function App() {
   const showsKeys = keysAtHand
   const highlightToggle = documentView && !pageBusy && nativeWidgets.length > 0
   const fileItems: FileMenuItem[] = [
-    { label: 'PDF öffnen …', onSelect: () => fileInputRef.current?.click() },
-    { label: 'Entwürfe …', onSelect: () => {}, drafts: true },
-    { label: visibleSave?.status === 'saving' ? 'Entwurf wird gespeichert …' : 'Entwurf jetzt speichern', onSelect: () => void onManualSave(), disabled: visibleSave?.status === 'saving',
-      detail: 'Geschieht auch automatisch und bleibt auf diesem Gerät. Die PDF-Datei entsteht erst beim Exportieren.', ...(showsKeys ? { keys: { shown: 'Strg+S', aria: 'Control+S' } } : {}) },
-    { label: 'Seiten verwalten', checked: pageManagerOpen, lock: lock('managePages'),
-      onSelect: () => { views.togglePages(visiblePageIndex()); selectSingle(null); setPendingPageChange(null); setPicker(null) } },
-    { label: 'Dokumentinfo …', lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },
-    { label: 'Seitenzahlen, Kopf- und Fußzeile …', lock: lock('documentDialog'), onSelect: () => views.openDialog('labels', visiblePageIndex()) },
-    ...(showsKeys ? [{ label: 'Tastenkürzel …', onSelect: () => setShortcutsOpen(true) }] : []),
+    { label: t.fileMenu.open, onSelect: () => fileInputRef.current?.click() },
+    { label: t.fileMenu.drafts, onSelect: () => {}, drafts: true },
+    { label: visibleSave.kind === 'saving' ? t.fileMenu.saving : t.fileMenu.save, onSelect: () => void onManualSave(), disabled: visibleSave.kind === 'saving',
+      detail: t.fileMenu.saveDetail, ...(showsKeys ? { keys: { shown: t.fileMenu.saveKeys, aria: 'Control+S' } } : {}) },
+    { label: t.fileMenu.pages, checked: pageManagerOpen, lock: lock('managePages'),
+      onSelect: () => mode.togglePages() },
+    { label: t.fileMenu.info, lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },
+    { label: t.fileMenu.labels, lock: lock('documentDialog'), onSelect: () => views.openDialog('labels', visiblePageIndex()) },
+    ...(showsKeys ? [{ label: t.fileMenu.shortcuts, onSelect: () => setShortcutsOpen(true) }] : []),
     // Phones (T28.6): no row of its own over the tabs, so at most two bars stand at the bottom with form fields too.
-    ...(highlightToggle && phoneLayout ? [{ label: 'Felder hervorheben', checked: highlightFields, detail: 'Füllbare Felder des PDFs farbig hinterlegen',
+    ...(highlightToggle && phoneLayout ? [{ label: t.fileMenu.highlightFields, checked: highlightFields, detail: t.fileMenu.highlightFieldsDetail,
       lock: lock('highlightFields'), onSelect: () => setHighlightFields(on => !on) }] : []),
   ]
   const barDocument: BarDocument | null = pdf ? {
@@ -1429,27 +1420,27 @@ export default function App() {
       ? pageMark(documentPages[currentPage], undefined, 'edit', currentPage + 1)!.text
       : textLockNote(textLocks.get(documentPages?.[currentPage]?.id ?? ''), currentPage + 1),
     onCommand: command => runCommand(command, 'pointer'),
-    onBackToDocument: () => { views.togglePages(visiblePageIndex()); selectSingle(null); setPendingPageChange(null) },
+    onBackToDocument: () => mode.togglePages(),
     backLock: lock('leavePages'),
     picker,
-    onPicker: setPicker,
+    onPicker: next => mode.openPicker(next),
     symbol,
-    onSymbol: next => { setSymbol(next); selectSingle(null); setTool('symbol') },
-    onStamp: chosen => { selectSingle(null); setStamp(chosen); setTool('stamp') },
+    onSymbol: next => { setSymbol(next); mode.takeSymbol() },
+    onStamp: chosen => mode.takeStamp(chosen),
     search: {
       open: searchOpen, lock: lock('search'),
       onToggle: () => {
-        if (sourceTextOpen) { void leaveSource().then(left => { if (left) views.openSearch(views.viewedPage) }); return }
+        if (!searchOpen || sourceTextOpen) { openSearch(); return }
         views.toggleSearch(visiblePageIndex()); selectSingle(null)
       },
     },
-    zoom: { value: zoom, visible: documentView || sourceTextOpen, onOut: () => { zoomFit.current = FREE; setZoom(z => zoomOut(z)) }, onIn: () => { zoomFit.current = FREE; setZoom(z => zoomIn(z)) }, onFit: fitWidth },
+    zoom: { value: zoom, visible: documentView || sourceTextOpen, onOut: () => viewport.zoomOut(), onIn: () => viewport.zoomIn(), onFit: fitWidth },
     history: {
       undoDisabled: !undoStep,
       redoDisabled: !redoStep,
       lock: lock('history'),
-      onUndo: () => { if (undoStep === 'draft') sourceHistory?.undo(); else if (undoStep === 'document') store.undo() },
-      onRedo: () => { if (redoStep === 'draft') sourceHistory?.redo(); else if (redoStep === 'document') store.redo() },
+      onUndo: () => sourceSession.stepHistory(false),
+      onRedo: () => sourceSession.stepHistory(true),
     },
     exportLock: lock('export'),
     // Lifted, the way back („Folie wieder auflegen“) is the main action; the export holds the foil the person cannot see right now.
@@ -1462,16 +1453,16 @@ export default function App() {
       saved: signatureMemory.saved,
       menuOpen: signFlow === 'menu',
       onMenuClose: restore => {
-        setSignFlow('idle')
-        if (restore) requestAnimationFrame(() => document.querySelector<HTMLElement>('.toolbar [data-command="sign"]')?.focus())
+        mode.signStep(null)
+        if (restore) focusOn(focusGoalOf({ kind: 'signing' }, []))
       },
       onSetSaved: () => {
         if (!signatureMemory.saved) return
         armSignature(signatureMemory.saved)
         // The menu is gone: back on „Unterschreiben“, where Enter sets the signature.
-        requestAnimationFrame(() => document.querySelector<HTMLElement>('.toolbar [data-command="sign"]')?.focus())
+        focusOn(focusGoalOf({ kind: 'signing' }, []))
       },
-      onNew: () => setSignFlow('pad'),
+      onNew: () => mode.signStep('pad'),
       onDelete: () => void deleteSavedSignature(),
     },
     onHelp: () => openHelp(null),
@@ -1479,9 +1470,9 @@ export default function App() {
 
   const foilShown = (documentView && !pageBusy) || (!!pdf && sourceTextOpen)
   /** Skip links for long documents: every page is a stop, so the panel and the status line would come far behind. */
-  const skipTo = (selectors: string[]) => (event: MouseEvent) => {
+  const skipTo = (goal: FocusGoal) => (event: MouseEvent) => {
     event.preventDefault()
-    const target = selectors.map(selector => document.querySelector<HTMLElement>(selector)).find(element => element && element.getClientRects().length > 0)
+    const target = goalElement(goal)
     target?.focus()
     target?.scrollIntoView({ block: 'nearest' })
   }
@@ -1496,11 +1487,12 @@ export default function App() {
       {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
       <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off">{lineText}</span> : lineText)}</span>
       <span role="alert">{saveLine.problem}</span>
-      {saveLine.problem && <button type="button" className="save-retry" onClick={() => void onManualSave()}>Erneut versuchen</button>}
+      {saveLine.problem && <button type="button" className="save-retry"
+        onClick={() => { if (heldForPages) session.retryPages(); else void onManualSave() }}>{t.app.main.retry}</button>}
     </p>
     <details className="save-details">
-      <summary data-tip="Wo deine Entwürfe liegen"><span className="save-details-label">Details</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
-      <p>{phoneLayout && saveLine.at && <span className="save-details-time">Zuletzt gespeichert: {saveLine.at}. </span>}Entwürfe liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.
+      <summary data-tip={t.app.main.saveDetailsTip}><span className="save-details-label">{t.app.main.saveDetails}</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
+      <p>{phoneLayout && saveLine.at && <span className="save-details-time">{t.app.main.lastSaved(saveLine.at)}</span>}{t.app.main.draftsUnencrypted}
         {/* Phones: the note stands under the head, the link with it (in the head row it lay over the file name). */}
         {phoneLayout && <span className="save-details-more"><HelpLink topic="datenschutz" /></span>}</p>
       {!phoneLayout && <HelpLink topic="datenschutz" />}
@@ -1512,6 +1504,8 @@ export default function App() {
 
   return (
     <OpenHelpContext.Provider value={openHelp}>
+    <PendingRedactionsContext.Provider value={pending}>
+    <PageCarryContext.Provider value={pageCarry}>
     <div className="app" onDragOverCapture={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy'}}}
       onDropCapture={event=>{
         const files=Array.from(event.dataTransfer.files)
@@ -1521,16 +1515,13 @@ export default function App() {
         if(!pdfFiles.length && (event.target as HTMLElement).closest('.page') && files.every(file=>/^image\/(png|jpeg)$/.test(file.type)))return
         event.preventDefault();event.stopPropagation()
         if(busy||pageBusy||cropActive)return
-        if(files.length!==1||pdfFiles.length!==1){setError('Bitte genau eine PDF-Datei zum Öffnen ziehen. Bilder auf einer Dokumentseite ablegen.');return}
+        if(files.length!==1||pdfFiles.length!==1){setError(t.app.main.dropOnePdf);return}
         void onOpenFile(pdfFiles[0])
-      }} onChange={event => {
-      if ((event.target as HTMLElement).closest('.export-dialog')) return
-      noteInput()
-    }}>
+      }}>
       {pdf && <div className="skip-links" inert={exportDialogOpen || busy}>
         {/* On phones the panel is a sheet: the link goes to its counter. */}
-        {foilShown && <a href="#foil-panel" onClick={skipTo(['#foil-title', '.foil-panel .foil-expand', '.view-dock .bar-foil'])}>Zum Folien-Panel springen</a>}
-        <a href="#draft-save-status" onClick={skipTo(['#draft-save-status'])}>Zur Statuszeile springen</a>
+        {foilShown && <a href="#foil-panel" onClick={skipTo({ kind: 'foilPanel' })}>{t.app.main.skipFoil}</a>}
+        <a href="#draft-save-status" onClick={skipTo({ kind: 'saveStatus' })}>{t.app.main.skipStatus}</a>
       </div>}
       <TopBar inert={exportDialogOpen || busy} document={barDocument} help={{ open: helpOpen, onOpen: () => { if (helpOpen) closeHelp(); else openHelp(null) } }} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef}
         saveStatus={phoneLayout ? saveStatusLine : undefined}
@@ -1567,26 +1558,32 @@ export default function App() {
           />
         </>}
       />
-      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);if(chosenMarks.some(m=>m.fill!==fill))store.dispatch(replaceRedactions(store.state,redactions.map(m=>chosenMarks.includes(m)?{...m,fill}:m)))}} selected={chosenMarks.length>0} onRemove={()=>{store.dispatch(replaceRedactions(store.state,redactions.filter(m=>!chosenMarks.includes(m))));selectSingle(null)}} onClear={()=>{store.dispatch(replaceRedactions(store.state,[]));selectSingle(null);setTool('select')}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redactionConfirming} onConfirming={setRedactionConfirming} run={redactionRunState} plan={redactionPlan} impact={redactionLines} cut={cutAreas} cutKind={cutKind} onCoverLines={() => void coverCutLines()} notice={repairNotice}/>}
-      {redactionBusy&&<p role="status" className="redaction-notice">Schwärzung wird angewendet …</p>}
+      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);pending.recolor(chosenMarks.map(m=>m.id),fill)}} selected={chosenMarks.length>0} chosen={chosenMarks.map(m=>m.id)} onRemove={()=>settle(objects.remove(chosenMarks.map(m=>m.id)))} onClear={()=>{pending.clear();mode.settle('select',{select:null})}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redaction.phase.kind==='confirming'} onConfirming={open=>pending.confirm(open)} run={redaction.run} plan={redaction.plan} impact={redaction.impact} cut={redaction.cut.count} cutKind={redaction.cut.kind} onCoverLines={coverCutLines} notice={redaction.notice}/>}
+      {redactionBusy&&<p role="status" className="redaction-notice">{t.app.main.redactionApplying}</p>}
       {pdf && error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
+      {pdf && pageState.kind === 'failed' && (
+        <p role="alert" className="error pages-failed">
+          {t.app.main.pagesNotUpdated} {t.app.main.pagesFailedHelp}
+          <button type="button" onClick={() => session.retryPages()}>{t.app.main.retryPages}</button>
+        </p>
+      )}
       {pdf && signatureMemory.state.kind === 'failed' && signatureMemory.state.action !== 'load' && (
         <p role="alert" className="error signature-memory-problem">
-          {signatureMemory.state.message}
-          <button type="button" onClick={() => signatureMemory.acknowledge()}>Verstanden</button>
+          {say(signatureMemory.state.message)}
+          <button type="button" onClick={() => signatureMemory.acknowledge()}>{t.app.main.understood}</button>
         </p>
       )}
-      {signedDocument === originalBytes && originalBytes && <p role="status" className="hint">Dieses PDF ist digital signiert. Jede Änderung macht die Signatur ungültig.</p>}
+      {signedDocument && <p role="status" className="hint">{t.app.main.signedDocument}</p>}
       {sizeWarning && !error && (
         <p role="status" className="hint">
-          <Icon name="warning" size={18} className="status-icon" />Große Datei (über 50 MB) – automatisches Speichern und Exportieren können träge werden.
+          <Icon name="warning" size={18} className="status-icon" />{t.app.main.largeFile}
         </p>
       )}
-      {pdf && openingFile && <p role="status" className="hint">PDF wird geöffnet …</p>}
+      {pdf && openingFile && <p role="status" className="hint">{t.start.opening}</p>}
       <p className="visually-hidden" role="status">{notice}</p>
       <p className="visually-hidden selection-announcement" aria-live="polite">{announced}</p>
       {keyHint.region}
@@ -1603,16 +1600,16 @@ export default function App() {
       {pdf && documentView && !pageBusy && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(currentPage, pageCount - 1)}
         sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={jumpToPage} notes={railNotes} />}
       {pdf && sourceTextOpen && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(sourcePage, pageCount - 1)}
-        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={index => sourceControls.current?.showPage(index)} notes={railNotes} />}
+        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={index => sourceSession.showPageAt(index)} notes={railNotes} />}
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
-        {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}
-          marks={redactions} redactLock={textRedactLock} onRedact={addTextRedactions}/>}
-        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={setPendingPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
-        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} onZoom={setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={top => views.closeMain(top)} onHistory={setSourceHistory}
-          confirm={askConfirm} onDrafts={setSourceDrafts} onControls={onSourceControls} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
-        {pdf && tableOpen && documentPages && <TablePanel key={activeDraftId} pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
+        {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} session={search} onClose={closeSearch} onJump={onSearchJump}
+          redactLock={textRedactLock} onRedact={addTextRedactions}/>}
+        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} pdf={pdf} store={store} session={pagesSession} snapshot={takeSnapshot} busy={pageBusy} failed={pageState.kind === 'failed'} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
+        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel store={store} original={originalBytes} zoom={zoom} onZoom={viewport.setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={closeSource}
+          session={sourceSession} confirm={askConfirm} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
+        {pdf && tableOpen && documentPages && <TablePanel pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
-        {pageBusy && <p role="status" className="hint">Seitenansicht wird aktualisiert …</p>}
+        {pageState.kind === 'building' && <p role="status" className="hint">{t.app.main.pagesUpdating}</p>}
         {pdf && !pageBusy && (
           <DrawingToolbar workspaceRef={workspaceRef} tool={tool} color={strokeColor} width={strokeWidth}
             eraserRadius={eraserRadius} onColor={setStrokeColor} onWidth={setStrokeWidth} onEraserRadius={setEraserRadius}
@@ -1620,20 +1617,20 @@ export default function App() {
             onClear={() => { if (store.state.overlays.some(o => isStroke(o) || isMarker(o))) store.dispatch(clearDrawing(store.state.overlays)) }} />
         )}
         {pdf && !pageBusy && shapeBarSubject && <ShapeToolbar
-          key={activeDraftId} workspaceRef={workspaceRef} subject={shapeBarSubject} store={store} onSelect={selectSingle}
+          workspaceRef={workspaceRef} subject={shapeBarSubject}
           onStyle={(kind, next) => { if (kind === 'marker') setMarkerStyle(next); else setShapeStyle(next) }} />}
-        {formInfo?.pages === documentPages && !!formInfo?.unsupported.length && <p className="hint" role="status">Nicht unterstützte Formularfelder bleiben unverändert: {formInfo.unsupported.join(', ')}. Signaturen, XFA und PDF-JavaScript werden nicht ausgeführt oder neu erstellt.</p>}
+        {formInfo?.pages === documentPages && !!formInfo?.unsupported.length && <p className="hint" role="status">{t.app.main.unsupportedFields(formInfo.unsupported.join(', '))}</p>}
         {tool === 'signature' && readySignature && !lifted && <div className="lift-banner signature-ready">
           <SignaturePreview signature={readySignature} height={24} />
-          <span><span className="on-pointer">Klicke auf die Seite, wo die Unterschrift stehen soll.</span><span className="on-touch">Tippe auf die Seite, wo die Unterschrift stehen soll.</span>
-            <small>Enter setzt sie in die Mitte der sichtbaren Seite.</small></span>
-          <button type="button" onClick={() => setTool('select')}>Abbrechen</button>
+          <span><span className="on-pointer">{t.app.main.signatureClick}</span><span className="on-touch">{t.app.main.signatureTap}</span>
+            <small>{t.app.main.signatureEnter}</small></span>
+          <button type="button" onClick={() => mode.settle('select')}>{t.common.cancel}</button>
         </div>}
         {lifted && <div className="lift-banner" role="status">
           <Icon name="eye" size={18} />
-          <span>{lift.state.kind === 'lifting' ? 'Original wird geladen …' : 'Du siehst das Original. Bearbeiten ist aus.'}
-            {lift.state.kind === 'lifted' && lift.state.problem && <small>{lift.state.problem}</small>}</span>
-          <button type="button" onClick={landFromBanner}>Folie wieder auflegen</button>
+          <span>{lift.state.kind === 'lifting' ? t.app.main.originalLoading : t.app.main.originalShown}
+            {lift.state.kind === 'lifted' && lift.state.problem && <small>{say(lift.state.problem)}</small>}</span>
+          <button type="button" onClick={landFromBanner}>{t.app.main.layFoilBack}</button>
         </div>}
         <div className="pages" ref={pagesRef} onScroll={onPagesScroll} data-rebuilding={redactionBusy || undefined} aria-busy={redactionBusy || undefined}>
         {pdf && !pageBusy &&
@@ -1658,8 +1655,8 @@ export default function App() {
               onFoil={foilPages.has(index)}
               labelMargin={documentPages ? labelsOf(pageSize(documentPages[index])) : undefined}
               inkBounds={foil.flatMap(item => item.kind === 'ink' && item.pageIndex === index && item.bounds ? [item.bounds] : [])}
-              searchHits={searchOpen?searchResult.hits.filter(hit=>hit.pageIndex===index):[]}
-              activeSearchHit={searchOpen?searchResult.hits[searchResult.active]:undefined}
+              searchHits={searchOpen?search.state.hits.filter(hit=>hit.pageIndex===index):[]}
+              activeSearchHit={searchOpen?search.activeHit:undefined}
               redactionFill={redactionFill}
               nativeWidgets={nativeWidgets}
               highlightFields={highlightFields}
@@ -1668,7 +1665,6 @@ export default function App() {
               pageId={page.id}
               zoom={zoom}
               tool={tool}
-              symbol={symbol}
               strokeColor={strokeColor}
               strokeWidth={strokeWidth}
               eraserRadius={eraserRadius}
@@ -1682,8 +1678,7 @@ export default function App() {
               onPicking={setPicking}
               onSelect={selectSingle}
               onImageDrop={(file, pageIndex, point) => void onImportImage(file, pageIndex, point)}
-              onPlaceStamp={placeStamp}
-              onPlaceSignature={placeReadySignature}
+              onPlace={place}
               readySignature={tool === 'signature' ? readySignature : null}
               restingGhost={restingGhost?.index === index ? restingGhost.point : undefined}
               textStyle={textStyle}
@@ -1695,7 +1690,7 @@ export default function App() {
               onRedactSelection={textRedactLock ? undefined : redactSelection}
               onMarkSelection={toolsLock ? undefined : markSelection}
               loadText={loadText}
-              areaText={areaText}
+              areaText={redaction.area}
             />
             </VirtualPage>
           )})}
@@ -1708,8 +1703,8 @@ export default function App() {
         chosenKeys={chosenFoil}
         lifted={lifted} onLift={toggleLift} onJump={jumpToItem} removeLabel={removeLabel} onRemove={removeItem} redacted={redactedItems} />}
       {!helpOpen && pdf && sourceTextOpen && <FoilPanel items={[...sourceDrafts, ...foil]} open={foilOpen} onOpenChange={toggleFoil} chosenKeys={NO_KEYS}
-        lifted={false} onJump={jumpToItem} removeLabel={item => (item.target.type === 'draft' ? `Änderung verwerfen: ${item.detail}` : null)}
-        onRemove={item => { if (item.target.type === 'draft') sourceControls.current?.discard(item.target.key) }} />}
+        lifted={false} onJump={jumpToItem} removeLabel={item => (item.target.type === 'draft' ? t.app.main.discardDraft(sayText(item.detail)) : null)}
+        onRemove={item => { if (item.target.type === 'draft') sourceSession.discard(item.target.key) }} />}
       </div>}
       {pdf && (
         <footer className="app-footer">
@@ -1723,7 +1718,7 @@ export default function App() {
                   checked={highlightFields}
                   onChange={(event) => setHighlightFields(event.target.checked)}
                 />{' '}
-                Felder hervorheben
+                {t.fileMenu.highlightFields}
               </label>
             </div>
           )}
@@ -1740,14 +1735,14 @@ export default function App() {
         if (helpOpen) closeHelp()
         else if (foilOpen) toggleFoil(false)
       }} />}
-      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? 'Dokument.pdf'} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={store.undoLabel === APPLY_REDACTION ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);requestAnimationFrame(()=>{ if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.export-button')?.focus() })}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
+      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? t.app.main.exportFallback} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={pending.canRepair ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);focusIfLost(focusGoalOf({ kind: 'exportClosed' }, []))}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}
       {passwordRequest && <PasswordDialog key={passwordEpoch} request={passwordRequest} documentOpen={!!pdf}/>}
       {signFlow === 'pad' && pdf && <SignatureDialog
         loadProblem={signatureMemory.state.kind === 'failed' && signatureMemory.state.action === 'load' ? signatureMemory.state.message : null}
-        onClose={() => setSignFlow('idle')}
+        onClose={() => mode.signStep(null)}
         onSet={(signature, remember) => {
           if (remember) void signatureMemory.save(signature)
           armSignature(signature)
@@ -1755,6 +1750,8 @@ export default function App() {
       {confirmRequest && <ConfirmDialog request={confirmRequest} />}
       {shortcutsOpen && <ShortcutsDialog setting={singleKeys} onSingleKeys={on => setSingleKeys(saveSingleKeys(browserStorage(), on))} onClose={() => setShortcutsOpen(false)} />}
     </div>
+    </PageCarryContext.Provider>
+    </PendingRedactionsContext.Provider>
     </OpenHelpContext.Provider>
   )
 }

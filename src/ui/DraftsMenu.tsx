@@ -4,6 +4,7 @@ import { Icon } from './Icon'
 import { draftDetails, draftNames } from './draftLabels'
 import { focusAfterRemoval } from './draftFocus'
 import { menuKeys } from './menuKeys'
+import { t } from '../i18n'
 
 function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -11,7 +12,7 @@ function formatSize(bytes: number): string {
 }
 
 function formatDraftMeta(draft: DraftSummary): string {
-  const changes = draft.overlayCount === 1 ? '1 Änderung' : `${draft.overlayCount} Änderungen`
+  const changes = t.drafts.changes(draft.overlayCount)
   return `${draftDetails(draft)} · ${formatSize(draft.sizeBytes)} · ${changes}`
 }
 
@@ -35,14 +36,14 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
   useEffect(() => { ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus() }, [])
   const names = draftNames(drafts)
   return (
-    <div ref={ref} className="drafts-menu" role="menu" aria-label={!error && drafts.length === 0 ? 'Gespeicherte Entwürfe · keine vorhanden' : 'Gespeicherte Entwürfe'}
+    <div ref={ref} className="drafts-menu" role="menu" aria-label={!error && drafts.length === 0 ? t.drafts.menuEmpty : t.drafts.menu}
       onKeyDown={event => menuKeys(ref.current, onClose)(event)}>
       {error && (
         <p className="draft-menu-message" role="status">
           {error}
         </p>
       )}
-      {!error && drafts.length === 0 && <p className="draft-menu-message">Keine Entwürfe vorhanden.</p>}
+      {!error && drafts.length === 0 && <p className="draft-menu-message">{t.drafts.none}</p>}
       {!error &&
         drafts.map((draft, index) => {
           const name = names.get(draft.id) ?? draft.name
@@ -62,8 +63,8 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
               >
                 <span className="draft-name">
                   {name}
-                  {active && <span className="draft-badge">Aktiv</span>}
-                  {loading && <span className="draft-badge">Öffnet…</span>}
+                  {active && <span className="draft-badge">{t.drafts.active}</span>}
+                  {loading && <span className="draft-badge">{t.drafts.opening}</span>}
                 </span>
                 <span className="draft-meta">{formatDraftMeta(draft)}</span>
               </button>
@@ -71,8 +72,8 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
                 type="button"
                 role="menuitem"
                 className="draft-delete"
-                data-tip="Entwurf löschen"
-                aria-label={`Entwurf „${name}“ löschen`}
+                data-tip={t.start.deleteDraft}
+                aria-label={t.start.deleteDraftNamed(name)}
                 onClick={(event) => {
                   event.stopPropagation()
                   const row = event.currentTarget.parentElement
@@ -92,7 +93,7 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
           onNewPdf()
         }}
       >
-        <Icon name="plus" size={18} className="tool-icon" />Neue PDF öffnen…
+        <Icon name="plus" size={18} className="tool-icon" />{t.drafts.openNew}
       </button>
     </div>
   )

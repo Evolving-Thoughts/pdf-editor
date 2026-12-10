@@ -2,12 +2,13 @@
 // starts only through createOcrEngine, and that is reached only from the dialog's button.
 import { gunzipSync } from 'fflate'
 import assets from './ocrAssets.json'
+import { MessageError, msg, type Msg } from '../../i18n'
 
 export type OcrLanguage = keyof typeof assets.models
-export const OCR_LANGUAGES: { value: OcrLanguage[]; label: string }[] = [
-  { value: ['deu'], label: 'Deutsch' },
-  { value: ['eng'], label: 'Englisch' },
-  { value: ['deu', 'eng'], label: 'Deutsch und Englisch' },
+export const OCR_LANGUAGES: { value: OcrLanguage[]; label: Msg }[] = [
+  { value: ['deu'], label: msg('pages.ocrGerman') },
+  { value: ['eng'], label: msg('pages.ocrEnglish') },
+  { value: ['deu', 'eng'], label: msg('pages.ocrBoth') },
 ]
 export const OCR_PAGE_TIMEOUT_MS = 3 * 60 * 1000
 export const UNCERTAIN_CONFIDENCE = 60
@@ -38,8 +39,8 @@ export async function verifyModel(language: OcrLanguage, baseUrl: string, load: 
   let response: Response
   // Revalidates, so a damaged copy in the HTTP cache cannot fail every later attempt.
   try { response = await load(`${baseUrl}${model.target}`, { cache: 'no-cache' }) }
-  catch { throw new Error('Das Sprachmodell konnte nicht geladen werden. Bitte die Verbindung zur App prüfen.') }
-  if (!response.ok) throw new Error('Das Sprachmodell konnte nicht geladen werden. Bitte die Verbindung zur App prüfen.')
+  catch { throw new MessageError(msg('pages.ocrModelUnavailable')) }
+  if (!response.ok) throw new MessageError(msg('pages.ocrModelUnavailable'))
   // Servers differ: some send the .gz as it is, others mark it as encoded and the
   // browser unpacks it on the way. The unpacked content is the same in both cases.
   const received = new Uint8Array(await response.arrayBuffer())
@@ -47,7 +48,7 @@ export async function verifyModel(language: OcrLanguage, baseUrl: string, load: 
   try { content = received[0] === 0x1f && received[1] === 0x8b ? gunzipSync(received) : received }
   catch { content = received }
   if (hex(await crypto.subtle.digest('SHA-256', new Uint8Array(content))) !== model.contentSha256)
-    throw new Error('Das Sprachmodell ist beschädigt und wurde nicht verwendet.')
+    throw new MessageError(msg('pages.ocrModelDamaged'))
 }
 
 /** Everything comes from this app's own address; tesseract's CDN defaults are all overridden. */
@@ -77,7 +78,7 @@ export function withTimeout<T>(work: Promise<T>, milliseconds: number, onTimeout
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       onTimeout()
-      reject(new Error('Die Erkennung hat zu lange gedauert und wurde beendet.'))
+      reject(new MessageError(msg('pages.ocrTimeout')))
     }, milliseconds)
     work.then(resolve, reject).finally(() => clearTimeout(timer))
   })

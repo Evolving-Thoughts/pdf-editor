@@ -1,13 +1,16 @@
 import { describe, expect, test } from 'vitest'
-import { fillLines, isPlaceableTool, placeAt, textSpot, textSpotNotice, type PlacementSettings } from '../../src/core/keyboardPlacement'
+import { fillLines, isPlaceableTool, textSpot, textSpotNotice } from '../../src/core/keyboardPlacement'
+import { placementAt, type PlaceSettings } from '../../src/core/placing'
+import type { StrokePoint } from '../../src/core/model'
 import type { SearchFragment } from '../../src/core/search'
 import type { GlyphBox } from '../../src/core/textCover'
 import { COMMENT_PIN_SIZE } from '../../src/core/comments'
 import { DEFAULT_TEXT_STYLE } from '../../src/core/textboxes'
 import { isComment, isShape, isTextbox } from '../../src/core/model'
+import { say } from '../../src/i18n'
 
 const page = { width: 595, height: 842 }
-const settings: PlacementSettings = {
+const settings: PlaceSettings = {
   textStyle: DEFAULT_TEXT_STYLE,
   symbol: '✓',
   shapeStyle: { fill: null, strokeColor: '#2455c7', strokeWidth: 3 },
@@ -15,6 +18,11 @@ const settings: PlacementSettings = {
   redactionFill: 'black',
 }
 const center = { x: 300, y: 400 }
+/** Enter with the tool: the first object it sets (Setzen, T33.2). */
+function placeAt(tool: string, pageId: string, point: StrokePoint, size: { width: number; height: number }, given: PlaceSettings) {
+  const made = isPlaceableTool(tool) ? placementAt(tool, { pageId, page: size, point, via: 'key' }, given) : null
+  return made && (made.kind === 'overlay' ? { kind: 'overlay' as const, overlay: made.overlays[0] } : { kind: 'redaction' as const, mark: made.marks[0] })
+}
 const middle = (box: { x: number; y: number; width: number; height: number }) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
 
 describe('placing by keyboard', () => {
@@ -120,7 +128,7 @@ describe('where Enter sets a textbox (T28.1)', () => {
   test('without a selection or a line in sight, the middle stays and the notice says so', () => {
     const spot = textSpot({ middle, pageSize: page, view, glyphs, lines: [], selection: null })
     expect(spot).toEqual({ at: 'middle', point: middle })
-    expect(textSpotNotice(spot.at, 2)).toBe('Textfeld auf Seite 2 gesetzt, in der Mitte des sichtbaren Bereichs.')
+    expect(say(textSpotNotice(spot.at, 2))).toBe('Textfeld auf Seite 2 gesetzt, in der Mitte des sichtbaren Bereichs.')
   })
 
   test('a selected text in sight: the box starts right after it, on its baseline', () => {
@@ -129,7 +137,7 @@ describe('where Enter sets a textbox (T28.1)', () => {
     expect(spot.point.x).toBeGreaterThan(110)
     expect(spot.point.x).toBeLessThan(118)
     expect(spot.point.y).toBeCloseTo(842 - 209.6)
-    expect(textSpotNotice('selection', 1)).toBe('Textfeld auf Seite 1 gesetzt, hinter dem markierten Text.')
+    expect(say(textSpotNotice('selection', 1))).toBe('Textfeld auf Seite 1 gesetzt, hinter dem markierten Text.')
   })
 
   test('a selection out of sight counts for nothing', () => {
@@ -143,7 +151,8 @@ describe('where Enter sets a textbox (T28.1)', () => {
     expect(spot.at).toBe('line')
     expect(spot.point.x).toBeCloseTo(121)
     expect(spot.point.y).toBeCloseTo(842 - (310 + 12 * 0.8))
-    expect(textSpotNotice('line', 1)).toBe('Textfeld auf Seite 1 gesetzt, auf der Linie zum Ausfüllen.')
+    expect(say(textSpotNotice('line', 1))).toBe('Textfeld auf Seite 1 gesetzt, auf der Linie zum Ausfüllen.')
+    expect(say(textSpotNotice('line', 1), 'en')).toBe('Text box placed on page 1, on the line to fill in.')
   })
 
   test('a line out of sight leaves the middle; a selection goes before a line', () => {

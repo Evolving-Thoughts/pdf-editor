@@ -97,6 +97,8 @@ try {
     'smoke',
     'textbox-focus-smoke',
     'textbox-tools-comments-smoke',
+    'clipboard-smoke',
+    'clipboard-webkit-smoke',
     'foil-smoke',
     'source-text-smoke',
     'source-text-mixed-smoke',
@@ -122,6 +124,7 @@ try {
     'phone-chrome-smoke',
     'tooltip-smoke',
     'help-smoke',
+    'en-smoke',
     'field-edge-smoke',
     'bars-layout-smoke',
     'signature-smoke',
@@ -130,8 +133,10 @@ try {
     'shapes-smoke',
     'shapes-repeat-smoke',
     'multi-select-smoke',
+    'page-carry-smoke',
     ...Object.keys(textboxSuites),
     'manual-save-smoke',
+    'document-switch-smoke',
     'status-language-smoke',
     'a4-smoke',
     'page-import-forms-smoke',
@@ -139,6 +144,7 @@ try {
     'bugs-smoke',
     'pages-selection-smoke',
     'pages-smoke',
+    'page-rebuild-smoke',
     'thumbnails-smoke',
     'acroform-smoke',
     'redaction-smoke',
@@ -162,12 +168,15 @@ try {
     const out = join(root, name)
     mkdirSync(out, { recursive: true })
     const fontGroup = textboxSuites[name]
-    const script = fontGroup ? 'textbox-export-position-smoke' : name
+    // The clipboard in WebKit, the engine of Safari (T36): the same smoke in Playwright's WebKit build.
+    const webkit = name === 'clipboard-webkit-smoke'
+    const script = fontGroup ? 'textbox-export-position-smoke' : webkit ? 'clipboard-smoke' : name
     return run(name, process.execPath, [`scripts/${script}.mjs`], {
       TEXTBOX_FONT_GROUP: fontGroup ?? 'all',
       SMOKE_URL: url,
       CHROMIUM_PATH: browser,
       SMOKE_ARTIFACT_DIR: out,
+      ...(webkit ? { SMOKE_BROWSER: 'webkit' } : {}),
     }, fontGroup ? 420000 : undefined)
   }
   const steps = Object.fromEntries(scripts.map((name) => [name, smoke(name)]))

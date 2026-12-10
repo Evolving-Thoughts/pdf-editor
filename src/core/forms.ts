@@ -1,5 +1,6 @@
 import type { Command } from './commands'
 import type { EditorState } from './model'
+import { MessageError, msg } from '../i18n'
 export type NativeFieldValue = string | boolean | string[]
 export type FormValues = Record<string, NativeFieldValue>
 export interface NativeWidget {
@@ -20,14 +21,14 @@ export interface NativeWidget {
 }
 export const formKey = (source: string, name: string) => JSON.stringify([source, name])
 export function validateFieldValue(field: Pick<NativeWidget, 'kind' | 'readOnly' | 'maxLength' | 'options' | 'editable' | 'multiple'>, value: NativeFieldValue) {
-  if (field.readOnly) throw new Error('Dieses PDF-Feld ist schreibgeschützt.')
+  if (field.readOnly) throw new MessageError(msg('pages.fieldReadOnly'))
   if (field.kind === 'checkbox') {
-    if (typeof value !== 'boolean') throw new Error('Ungültiger Checkbox-Wert.')
+    if (typeof value !== 'boolean') throw new MessageError(msg('pages.badCheckbox'))
   } else if (field.kind === 'text') {
-    if (typeof value !== 'string' || (field.maxLength !== undefined && value.length > field.maxLength)) throw new Error('Der Text überschreitet die zulässige Feldlänge.')
+    if (typeof value !== 'string' || (field.maxLength !== undefined && value.length > field.maxLength)) throw new MessageError(msg('pages.fieldTooLong'))
   } else {
     const selected = typeof value === 'string' ? value ? [value] : [] : Array.isArray(value) ? value : null
-    if (!selected || (!field.multiple && selected.length > 1) || (!field.editable && selected.some(v => !field.options?.includes(v)))) throw new Error('Ungültige Formularauswahl.')
+    if (!selected || (!field.multiple && selected.length > 1) || (!field.editable && selected.some(v => !field.options?.includes(v)))) throw new MessageError(msg('pages.badChoice'))
   }
 }
 interface FieldCommand extends Command { edit: { key: string; session?: string; before: FormValues | undefined } }

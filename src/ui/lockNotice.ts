@@ -1,4 +1,5 @@
 import type { TextLocks } from './useTextLocks'
+import { t } from '../i18n'
 
 /**
  * The first time in a document an edit locks a paragraph for „Text ändern“, a quiet hint says so, once (T28.4).
@@ -25,4 +26,4 @@ export function watchLocks(state: LockNotice, locks: TextLocks | null): { state:
 }
 
 /** The hint's sentence; „Mehr dazu“ follows it. */
-export const LOCK_NOTICE_TEXT = 'Das liegt auf Text: Diesen Absatz kann „Text ändern“ nicht mehr ändern, solange die Ergänzung darauf liegt.'
+export const lockNoticeText = (): string => t.app.lockNote.text

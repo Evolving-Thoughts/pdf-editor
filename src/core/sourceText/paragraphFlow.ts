@@ -2,6 +2,7 @@
  * with one transition function. Leaving a paragraph queues its check; checks
  * run one at a time; a result is only taken over while it is current (same run,
  * same text). A refused paragraph stays as an open draft with its reason. */
+import type { Text } from '../../i18n'
 
 /** How a paragraph is fitted: as typed, a little tighter, or with the following paragraphs moved down. */
 export type Way = { kind: 'plain' } | { kind: 'tighten'; percent: number } | { kind: 'push'; shift: number }
@@ -9,7 +10,7 @@ export type ParagraphCheck =
   | { kind: 'draft' }
   | { kind: 'queued'; text: string; way: Way }
   | { kind: 'checking'; run: number; text: string; way: Way }
-  | { kind: 'open'; text: string; reason: string }
+  | { kind: 'open'; text: string; reason: Text }
 export interface Checks {
   items: Readonly<Record<string, ParagraphCheck>>
   /** Last run token handed out. */
@@ -19,11 +20,11 @@ export interface Checks {
 }
 export type CheckEvent =
   | { type: 'edit'; key: string }
-  | { type: 'leave'; key: string; text: string; problem?: string }
+  | { type: 'leave'; key: string; text: string; problem?: Text }
   | { type: 'choose'; key: string; text: string; way: Way }
   | { type: 'start'; key: string }
   | { type: 'passed'; key: string; run: number }
-  | { type: 'refused'; key: string; run: number; reason: string }
+  | { type: 'refused'; key: string; run: number; reason: Text }
   | { type: 'stale'; key: string; run: number }
   | { type: 'discard'; key: string }
   | { type: 'rename'; from: string; to: string }

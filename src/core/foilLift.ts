@@ -1,7 +1,9 @@
 // „Folie abheben“: a pure view of the original under the foil (framework-free, ADR-004).
 // One explicit state instead of loose flags; nothing here edits the document.
 import type { DocumentPage } from './pages'
+import type { DocumentSwitch } from './documentSwitch'
 import type { PdfHandle } from './pdf/loadPdf'
+import { msg, type Msg } from '../i18n'
 
 /** The original of pages whose text was changed, as a document of its own. */
 export interface OriginalPages {
@@ -15,7 +17,7 @@ export type LiftState =
   /** Edits are hidden; the original of changed pages is still being prepared. */
   | { kind: 'lifting' }
   /** `original` is null when no text was changed, or when it could not be prepared (`problem`). */
-  | { kind: 'lifted'; original: OriginalPages | null; problem: string | null }
+  | { kind: 'lifted'; original: OriginalPages | null; problem: Msg | null }
 
 export const isLifted = (state: LiftState) => state.kind !== 'laid'
 
@@ -29,9 +31,10 @@ export class FoilLift {
   /** Bumped by every new preparation and by reset: an older answer no longer counts. */
   private run = 0
 
-  /** `prepare` composes the given pages into a document to look at. */
-  constructor(prepare: (pages: DocumentPage[]) => Promise<PdfHandle>) {
+  /** `prepare` composes the given pages into a document to look at. With `documents`, Dokument wechseln resets it. */
+  constructor(prepare: (pages: DocumentPage[]) => Promise<PdfHandle>, documents?: Pick<DocumentSwitch, 'onDocument'>) {
     this.prepare = prepare
+    documents?.onDocument(() => this.reset())
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -75,7 +78,7 @@ export class FoilLift {
       if (this.state.kind === 'lifting') this.set({ kind: 'lifted', original, problem: null })
     }, () => {
       if (run === this.run && this.state.kind === 'lifting')
-        this.set({ kind: 'lifted', original: null, problem: 'Der alte Stand der geänderten Seiten konnte nicht geladen werden. Sie zeigen den aktuellen Text.' })
+        this.set({ kind: 'lifted', original: null, problem: msg('pages.liftFailed') })
     })
   }
 

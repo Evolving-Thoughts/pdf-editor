@@ -1,13 +1,13 @@
 import 'fake-indexeddb/auto'
 import { expect, test } from 'vitest'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString } from 'pdf-lib'
-import { addOverlay, CommandStack, removeOverlay, updateOverlay } from '../../src/core/commands'
-import { COMMENT_PIN_SIZE, commentExcerpt, createComment, documentComments, moveComment, placeComment } from '../../src/core/comments'
+import { addOverlay, CommandStack, nudgeOverlay, removeOverlay, updateOverlay } from '../../src/core/commands'
+import { COMMENT_PIN_SIZE, commentExcerpt, commentLabel, commentName, createComment, documentComments, moveComment, placeComment } from '../../src/core/comments'
 import { copyEditorState, type CommentOverlay, type EditorState, type Overlay } from '../../src/core/model'
-import { nudgeCommand } from '../../src/core/overlayGesture'
 import { rotatePages } from '../../src/core/pages'
 import { loadDraft, openDraftDb, saveDraft } from '../../src/core/persistence/drafts'
 import { exportPdf } from './exportFixture'
+import { say } from '../../src/i18n'
 
 const page = { width: 600, height: 800 }
 
@@ -27,7 +27,7 @@ test('adding, editing, moving and deleting comments are undoable steps', () => {
   const stack = new CommandStack(state)
   stack.execute(addOverlay(comment({ note: '' })))
   stack.execute(updateOverlay('c1', { note: '' }, { note: 'Neu' }))
-  stack.execute(nudgeCommand(state.overlays[0], { dx: 1, dy: 0 }, page)!)
+  stack.execute(nudgeOverlay('c1', { x: 100, y: 700 }, moveComment(state.overlays[0] as CommentOverlay, 1, 0, page)))
   expect(state.overlays[0]).toMatchObject({ note: 'Neu', x: 101 })
   stack.execute(removeOverlay(state.overlays[0]))
   expect(state.overlays).toEqual([])
@@ -97,4 +97,11 @@ test('on a rotated page the annotation sits where the pin was shown', async () =
   const rect = (note.get(PDFName.of('Rect')) as PDFArray).asArray().map(n => (n as PDFNumber).asNumber())
   // Displayed (x, y) maps to PDF (width - y, x) for a 90° page.
   expect(rect).toEqual([100, 100, 120, 120])
+})
+
+test('a comment is named by its number and the start of its note, in either language (T30.2)', () => {
+  expect(commentLabel(2, 'Bitte prüfen, ob der Betrag stimmt')).toBe('Kommentar #2 „Bitte prüfen, ob der Be…“')
+  expect(commentLabel(2, '  ')).toBe('Kommentar #2')
+  expect(say(commentName(2, 'Check the amount'), 'en')).toBe('Comment #2 “Check the amount”')
+  expect(commentLabel(3, '', 'en')).toBe('Comment #3')
 })

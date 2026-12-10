@@ -3,6 +3,7 @@
 // A removal only counts as done when neither copy still holds the value.
 import { decodePDFRawStream, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFRef, PDFString } from 'pdf-lib'
 import { dropUnreachableObjects } from './optimizePdf'
+import { msg } from '../../i18n'
 
 export const METADATA_FIELDS = ['title', 'author', 'subject', 'keywords'] as const
 export type MetadataField = (typeof METADATA_FIELDS)[number]
@@ -175,7 +176,7 @@ export async function applyMetadata(bytes: Uint8Array, edit: MetadataEdit): Prom
 export function setMetadataCommand(before: MetadataEdit | undefined, after: MetadataEdit | undefined) {
   const from = before ? structuredClone(before) : undefined, to = after ? structuredClone(after) : undefined
   return {
-    label: 'Edit document info',
+    label: msg('export.undo.documentInfo'),
     apply: (state: { metadata?: MetadataEdit }) => { state.metadata = to ? structuredClone(to) : undefined },
     revert: (state: { metadata?: MetadataEdit }) => { state.metadata = from ? structuredClone(from) : undefined },
   }

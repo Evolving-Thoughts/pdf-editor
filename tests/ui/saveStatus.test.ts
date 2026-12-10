@@ -1,5 +1,15 @@
 import { expect, test } from 'vitest'
-import { ON_DEVICE, ON_DEVICE_WORDS, saveStatus } from '../../src/ui/saveStatus'
+import { setLocale } from '../../src/i18n'
+import { onDevice, onDeviceWords, saveStatus } from '../../src/ui/saveStatus'
+
+test('a save held back by pages that could not be built says so honestly, before anything else (T35)', () => {
+  const line = saveStatus({ manual: null, auto: { kind: 'saved', draftId: 'a', recovered: false }, time: '10:42', heldForPages: true })
+  expect(line).toMatchObject({ text: null, problem: 'Nicht gespeichert – die Seiten müssen erst neu aufgebaut werden.', brief: null, at: null })
+  setLocale('en')
+  try {
+    expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: null, heldForPages: true }).problem).toBe('Not saved – the pages have to be rebuilt first.')
+  } finally { setLocale('de') }
+})
 
 test('a failed automatic save reads as not saved instead of the old time', () => {
   const line = saveStatus({ manual: null, auto: { kind: 'failed', draftId: 'a' }, time: '10:42' })
@@ -19,10 +29,10 @@ test('plain automatic saving stays quiet', () => {
 })
 
 test('a save the user asked for speaks first', () => {
-  expect(saveStatus({ manual: 'error', auto: { kind: 'failed', draftId: 'a' }, time: null }).problem)
-    .toBe('Der Entwurf konnte nicht gespeichert werden. Bitte erneut versuchen.')
-  expect(saveStatus({ manual: 'saving', auto: { kind: 'failed', draftId: 'a' }, time: null }).text).toBe('Entwurf wird gespeichert …')
-  expect(saveStatus({ manual: 'saved', auto: { kind: 'idle' }, time: '10:42' }).text).toBe('Entwurf gespeichert · 10:42 · nur auf diesem Gerät')
+  expect(saveStatus({ manual: 'failed', auto: { kind: 'failed', draftId: 'a' }, time: null }).problem)
+    .toBe('Konnte nicht gespeichert werden. Bitte erneut versuchen.')
+  expect(saveStatus({ manual: 'saving', auto: { kind: 'failed', draftId: 'a' }, time: null }).text).toBe('Wird gespeichert …')
+  expect(saveStatus({ manual: 'saved', auto: { kind: 'idle' }, time: '10:42' }).text).toBe('Gespeichert · 10:42 · nur auf diesem Gerät')
 })
 
 test('without a change since opening the line does not claim a save', () => {
@@ -37,5 +47,15 @@ test('phones say it short and whole: a word before „nur auf diesem Gerät“, 
   // T28.6: before the first change a state, not a command („Speichern an“ read like one); short enough for 384 px.
   expect(brief({ manual: null, auto: { kind: 'idle' }, time: '10:42' })).toEqual(['Unverändert', null])
   expect(brief({ manual: null, auto: { kind: 'failed', draftId: 'a' }, time: '10:42' })).toEqual([null, null])
-  expect(ON_DEVICE).toBe(` · ${ON_DEVICE_WORDS}`)
+  expect(onDevice()).toBe(` · ${onDeviceWords()}`)
+})
+
+test('in English the line keeps its shape and still ends with where the draft lies', () => {
+  setLocale('en')
+  try {
+    expect(saveStatus({ manual: null, auto: { kind: 'saved', draftId: 'a', recovered: false }, time: '10:42' }).text).toBe('Saved automatically · 10:42 · only on this device')
+    expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: null }).text?.endsWith(onDevice())).toBe(true)
+  } finally {
+    setLocale('de')
+  }
 })

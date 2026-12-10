@@ -4,10 +4,8 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { addOverlay, CommandStack, updateOverlay } from '../../src/core/commands'
 import { floatingBarPosition } from '../../src/core/barPosition'
 import type { EditorState, Textbox } from '../../src/core/model'
-import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, PASTE_OFFSET, pastedTextbox, rotateTextbox, textStyleOf } from '../../src/core/textboxes'
+import { createSymbolBox, createTextbox, DEFAULT_TEXT_STYLE, rotateTextbox, textStyleOf } from '../../src/core/textboxes'
 import { exportPdf } from './exportFixture'
-
-const page = { width: 600, height: 800 }
 
 function box(overrides: Partial<Textbox> = {}): Textbox {
   return { id: 'b', pageId: 'p0', x: 100, y: 700, text: 'Hallo', font: 'times', fontSize: 18, bold: true, italic: true, underline: false, ...overrides }
@@ -40,16 +38,6 @@ test('rotating a textbox is one undo step', () => {
   expect((state.overlays[0] as Textbox).rotation).toBe(45)
   stack.undo()
   expect((state.overlays[0] as Textbox).rotation).toBeUndefined()
-})
-
-test('a pasted copy gets a new id, moves down-right and stays plain text on the page', () => {
-  const original = box({ rotation: 30, labelGroup: 'bottom-center', label: { kind: 'number' } as never, clips: [[{ x: 0, y: 0 }]] })
-  const copy = pastedTextbox(original, page, 'p0', PASTE_OFFSET, 'copy')
-  expect(copy).toEqual({ ...box({ rotation: 30 }), id: 'copy', x: 100 + PASTE_OFFSET, y: 700 - PASTE_OFFSET })
-  expect(original.labelGroup).toBe('bottom-center')
-  const atEdge = pastedTextbox(box({ x: 595, y: 5 }), page, 'p1')
-  expect(atEdge).toMatchObject({ x: 600, y: 0, pageId: 'p1' })
-  expect(atEdge.id).not.toBe('b')
 })
 
 test('a rotated textbox exports with the same rotation', async () => {

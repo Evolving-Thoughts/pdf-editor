@@ -1,11 +1,13 @@
+import { MessageError, msg } from '../../i18n'
+
 /** Read only PNG/JPEG metadata before decoding potentially huge pixel buffers. */
 export function inspectImage(bytes: Uint8Array): { width: number; height: number } {
   if ([137, 80, 78, 71, 13, 10, 26, 10].every((value, i) => bytes[i] === value)) {
-    if (bytes.length < 24 || String.fromCharCode(...bytes.slice(12, 16)) !== 'IHDR') throw new Error('Beschädigtes PNG-Bild.')
+    if (bytes.length < 24 || String.fromCharCode(...bytes.slice(12, 16)) !== 'IHDR') throw new MessageError(msg('pages.damagedPng'))
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     return validSize(view.getUint32(16), view.getUint32(20))
   }
-  if (bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255) throw new Error('Bitte wähle ein PNG- oder JPG-Bild.')
+  if (bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255) throw new MessageError(msg('pages.notPngJpg'))
   let offset = 2
   while (offset < bytes.length) {
     if (bytes[offset++] !== 255) break
@@ -23,9 +25,9 @@ export function inspectImage(bytes: Uint8Array): { width: number; height: number
     }
     offset += length
   }
-  throw new Error('Beschädigtes JPG-Bild.')
+  throw new MessageError(msg('pages.damagedJpg'))
 }
 function validSize(width: number, height: number) {
-  if (!width || !height) throw new Error('Das Bild hat keine gültige Größe.')
+  if (!width || !height) throw new MessageError(msg('pages.imageNoSize'))
   return { width, height }
 }

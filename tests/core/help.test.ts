@@ -93,9 +93,13 @@ describe('search over the guides', () => {
   })
 })
 
+const helpFiles = (language: string) => {
+  const dir = new URL(`../../src/help/${language}/`, import.meta.url)
+  return Object.fromEntries(readdirSync(fileURLToPath(dir)).filter(name => name.endsWith('.md')).map(name => [name, readFileSync(new URL(name, dir), 'utf8')]))
+}
+
 describe('the help files in the repository', () => {
-  const dir = new URL('../../src/help/', import.meta.url)
-  const files = Object.fromEntries(readdirSync(fileURLToPath(dir)).filter(name => name.endsWith('.md')).map(name => [name, readFileSync(new URL(name, dir), 'utf8')]))
+  const files = helpFiles('de')
 
   test('one file per topic, all readable', () => {
     expect(helpSections(files).map(item => item.id)).toEqual([...HELP_TOPICS])
@@ -113,8 +117,32 @@ describe('the help files in the repository', () => {
   test('the redaction guide names what is removed, when a page becomes an image and what stays on the device', () => {
     const redaction = helpSections(files).find(item => item.id === 'schwaerzen')!
     const text = `${redaction.body} ${redaction.points.join(' ')}`
-    for (const word of ['Text', 'Bilder', 'unsichtbar', 'Gegenprüfung', 'zum Bild', 'nichts angewendet', 'Entwürfe', 'Originaldatei', 'Lage und Größe'])
+    for (const word of ['Text', 'Bilder', 'unsichtbar', 'Gegenprüfung', 'zum Bild', 'nichts angewendet', 'zuletzt bearbeitete PDFs', 'Originaldatei', 'Lage und Größe'])
       expect(text, word).toContain(word)
+  })
+})
+
+describe('the English help (T30.2)', () => {
+  const german = helpSections(helpFiles('de')), english = helpSections(helpFiles('en'))
+  const anyName: HelpWording = { phone: false, keys: true, name: tool => tool }
+
+  test('both languages have the same sections, files and extras', () => {
+    expect(Object.keys(helpFiles('en')).sort()).toEqual(Object.keys(helpFiles('de')).sort())
+    expect(english.map(item => item.id)).toEqual(german.map(item => item.id))
+    expect(english.map(item => item.extra)).toEqual(german.map(item => item.extra))
+    expect(english.map(item => item.points.length)).toEqual(german.map(item => item.points.length))
+  })
+
+  test('the English guides are as short and resolve on every device, in English words', () => {
+    for (const item of english) {
+      expect(item.body.length, item.id).toBeGreaterThan(80)
+      expect(item.body.length, item.id).toBeLessThan(800)
+      expect(item.points.length, item.id).toBeLessThanOrEqual(4)
+    }
+    for (const wording of [anyName, { ...anyName, phone: true, keys: false }]) {
+      const text = wordedSections(english, wording).map(item => [item.title, item.body, ...item.points].join(' ')).join(' ')
+      expect(text).not.toMatch(/[{}„]|[äöüß]|\b(klicke|tippe|Strg)\b/)
+    }
   })
 })
 

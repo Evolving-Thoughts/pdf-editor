@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { coverLines, glyphCover, markCover, markCoverage, pageGlyphs, snapAreas, snapMark, snapMarks, snapToText, textCoverage, type GlyphBox } from '../../src/core/textCover'
 import { redactionMarks } from '../../src/core/textRedaction'
 import { CUT_WARNING, cutAreasSentence, redactionCheck, redactionCheckLines } from '../../src/core/redactionImpact'
+import { say } from '../../src/i18n'
+
+const checkLines = (check: Parameters<typeof redactionCheckLines>[0]) => {
+  const lines = redactionCheckLines(check)
+  return { cut: lines.cut && say(lines.cut), checked: lines.checked.map(line => say(line)).join(' ') }
+}
 import type { Redaction } from '../../src/core/redactions'
 import type { DocumentPage } from '../../src/core/pages'
 import type { SearchFragment } from '../../src/core/search'
@@ -138,27 +144,27 @@ describe('the export check after redacting', () => {
   })
 
   it('says what was checked and what not, and never that there are no problems', () => {
-    const none = redactionCheckLines({ pages: 1, cut: [], unknown: [] })
+    const none = checkLines({ pages: 1, cut: [], unknown: [] })
     expect(none.cut).toBeNull()
     expect(none.checked).toBe('Geprüft: Kein Schwärzungsbereich schneidet ein erkanntes Wort an. Nicht prüfen lässt sich Text in Bildern und eingescannten Seiten. Sieh dir die geschwärzten Seiten im Export an.')
-    expect(redactionCheckLines({ pages: 1, cut: [{ pageIndex: 0, areas: 1 }], unknown: [] }).cut).toBe('1 Bereich auf Seite 1 schneidet ein Wort an.')
-    expect(redactionCheckLines({ pages: 1, cut: [{ pageIndex: 1, areas: 2 }], unknown: [] }).cut).toBe('2 Bereiche auf Seite 2 schneiden ein Wort an.')
-    const many = redactionCheckLines({ pages: 3, cut: [{ pageIndex: 0, areas: 1 }, { pageIndex: 2, areas: 1 }], unknown: [4] })
+    expect(checkLines({ pages: 1, cut: [{ pageIndex: 0, areas: 1 }], unknown: [] }).cut).toBe('1 Bereich auf Seite 1 schneidet ein Wort an.')
+    expect(checkLines({ pages: 1, cut: [{ pageIndex: 1, areas: 2 }], unknown: [] }).cut).toBe('2 Bereiche auf Seite 2 schneiden ein Wort an.')
+    const many = checkLines({ pages: 3, cut: [{ pageIndex: 0, areas: 1 }, { pageIndex: 2, areas: 1 }], unknown: [4] })
     expect(many.cut).toBe('2 Bereiche auf Seite 1 und 3 schneiden ein Wort an.')
     expect(many.checked).toBe('Für Seite 5 ist nicht bekannt, ob ein Bereich ein Wort anschneidet. Nicht prüfen lässt sich Text in Bildern und eingescannten Seiten. Sieh dir die geschwärzten Seiten im Export an.')
-    expect(redactionCheckLines({ pages: 2, cut: [], unknown: [0, 1] }).checked).toMatch(/^Für Seite 1 und 2 ist nicht bekannt/)
+    expect(checkLines({ pages: 2, cut: [], unknown: [0, 1] }).checked).toMatch(/^Für Seite 1 und 2 ist nicht bekannt/)
     for (const lines of [none, many]) expect(JSON.stringify(lines)).not.toMatch(/keine Probleme/)
     // Pages measured as cut also count areas that only ended inside a word: never „nichts angeschnitten“ then.
-    expect(redactionCheckLines({ pages: 1, cut: [{ pageIndex: 0, areas: 1 }], unknown: [] }).checked).not.toMatch(/Kein Schwärzungsbereich/)
+    expect(checkLines({ pages: 1, cut: [{ pageIndex: 0, areas: 1 }], unknown: [] }).checked).not.toMatch(/Kein Schwärzungsbereich/)
   })
 
   it('uses one wording for a cut word everywhere: at the area, in the dialog, in the bar and in the export (T26.13)', () => {
-    expect(CUT_WARNING).toBe('Schneidet ein Wort an')
-    expect(cutAreasSentence(1)).toBe('1 Bereich schneidet ein Wort an.')
-    expect(cutAreasSentence(3)).toBe('3 Bereiche schneiden ein Wort an.')
-    const export1 = redactionCheckLines({ pages: 1, cut: [{ pageIndex: 0, areas: 1 }], unknown: [] }).cut!
-    expect(export1.toLowerCase()).toContain(CUT_WARNING.toLowerCase().replace('schneidet', ''))
-    for (const text of [export1, cutAreasSentence(2)]) expect(text).not.toMatch(/mitten|Text an|angeschnitten/)
+    expect(say(CUT_WARNING)).toBe('Schneidet ein Wort an')
+    expect(say(cutAreasSentence(1))).toBe('1 Bereich schneidet ein Wort an.')
+    expect(say(cutAreasSentence(3))).toBe('3 Bereiche schneiden ein Wort an.')
+    const export1 = checkLines({ pages: 1, cut: [{ pageIndex: 0, areas: 1 }], unknown: [] }).cut!
+    expect(export1.toLowerCase()).toContain(say(CUT_WARNING).toLowerCase().replace('schneidet', ''))
+    for (const text of [export1, say(cutAreasSentence(2))]) expect(text).not.toMatch(/mitten|Text an|angeschnitten/)
   })
 })
 

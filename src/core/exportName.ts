@@ -3,17 +3,23 @@
 import type { EditorState } from './model'
 import type { DocumentPage } from './pages'
 import { isSecure } from './pdf/documentOutput'
+import type { Locale } from '../i18n/locale'
 
 /** What the export holds compared to the opened file. */
 export type ExportChange = 'redacted' | 'edited' | 'unchanged'
 
 export const MAX_NAME_LENGTH = 120
-const FALLBACK = 'Dokument'
+const FALLBACK: Record<Locale, string> = { de: 'Dokument', en: 'Document' }
 const EXTENSION = /\.pdf$/i
-const SUFFIX: Record<Exclude<ExportChange, 'unchanged'>, { add: string; present: RegExp }> = {
-  // Spelled as everywhere in the app: file systems, browsers and mail keep „ä“; the older „ae“ is still recognised.
-  redacted: { add: '-geschwärzt', present: /[-_ ]geschw(ae|ä)rzt$/i },
-  edited: { add: '-bearbeitet', present: /[-_ ]bearbeitet$/i },
+// Spelled as everywhere in the app: file systems, browsers and mail keep „ä“; the older „ae“ is still recognised. Either
+// language's ending counts as there (T30.2), so a German export opened in English never ends in „-geschwärzt-redacted“.
+const ADD: Record<Locale, Record<Exclude<ExportChange, 'unchanged'>, string>> = {
+  de: { redacted: '-geschwärzt', edited: '-bearbeitet' },
+  en: { redacted: '-redacted', edited: '-edited' },
+}
+const PRESENT: Record<Exclude<ExportChange, 'unchanged'>, RegExp> = {
+  redacted: /[-_ ](?:geschw(?:ae|ä)rzt|redacted)$/i,
+  edited: /[-_ ](?:bearbeitet|edited)$/i,
 }
 // eslint-disable-next-line no-control-regex
 const REFUSED = /[\\/:*?"<>|\u0000-\u001f\u007f]/g
@@ -37,14 +43,14 @@ const clip = (base: string, room: number) => Array.from(base).slice(0, room).joi
 const meaningful = (base: string) => /[^\s.\-_]/.test(base)
 
 /**
- * „Mietvertrag-geschwaerzt.pdf“ after a redaction, „Mietvertrag-bearbeitet.pdf“ after other edits.
- * Without edits the export carries the same content, so it keeps the original name.
+ * „Mietvertrag-geschwärzt.pdf“ after a redaction, „Mietvertrag-bearbeitet.pdf“ after other edits; in English „-redacted“
+ * and „-edited“. Without edits the export carries the same content, so it keeps the original name.
  */
-export function suggestExportName(original: string, change: ExportChange): string {
+export function suggestExportName(original: string, change: ExportChange, locale: Locale): string {
   let base = baseName(original)
-  if (!meaningful(base)) base = FALLBACK
-  if (change === 'redacted') base = base.replace(SUFFIX.edited.present, '')
-  if (change !== 'unchanged' && !SUFFIX[change].present.test(base)) base += SUFFIX[change].add
+  if (!meaningful(base)) base = FALLBACK[locale]
+  if (change === 'redacted') base = base.replace(PRESENT.edited, '')
+  if (change !== 'unchanged' && !PRESENT[change].test(base)) base += ADD[locale][change]
   return `${clip(base, MAX_NAME_LENGTH - 4)}.pdf`
 }
 

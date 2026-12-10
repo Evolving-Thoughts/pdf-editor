@@ -2,10 +2,8 @@ import { describe, expect, test } from 'vitest'
 import { EditorStore } from '../../src/core/editorStore'
 import type { CommentOverlay, ImageOverlay, Overlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { Redaction } from '../../src/core/redactions'
-import {
-  alignDeltas, distributeDeltas, duplicateGroup, groupStyle, moveGroup, moveRedactionGroup, removeGroup, removeRedactionGroup,
-  restyleGroup, shiftGroup, unitDeltas,
-} from '../../src/core/groupEdit'
+import { duplicateGroup, groupStyle, moveGroup, removeGroup, restyleGroup, shiftGroup } from '../../src/core/groupEdit'
+import { alignDeltas, distributeDeltas, unitDeltas } from '../../src/core/objectGeometry'
 
 const page = { width: 200, height: 300 }
 const text = (id: string, x: number, y: number, extra: Partial<Textbox> = {}): Textbox =>
@@ -75,9 +73,9 @@ describe('removing and duplicating', () => {
 
 describe('aligning and distributing', () => {
   const boxes = [
-    { id: 'a', box: { x: 10, y: 10, width: 20, height: 10 } },
-    { id: 'b', box: { x: 50, y: 40, width: 40, height: 20 } },
-    { id: 'c', box: { x: 100, y: 0, width: 10, height: 30 } },
+    { id: 'a', box: { left: 10, bottom: 10, right: 30, top: 20 } },
+    { id: 'b', box: { left: 50, bottom: 40, right: 90, top: 60 } },
+    { id: 'c', box: { left: 100, bottom: 0, right: 110, top: 30 } },
   ]
   test('to the edges and the middle of the group', () => {
     expect(alignDeltas(boxes, 'left')).toEqual([{ id: 'b', dx: -40, dy: 0 }, { id: 'c', dx: -90, dy: 0 }])
@@ -90,9 +88,9 @@ describe('aligning and distributing', () => {
   test('evenly spread from three on: equal gaps, the outer two stay', () => {
     expect(distributeDeltas(boxes, 'horizontal')).toEqual([{ id: 'b', dx: -5, dy: 0 }])
     const tall = [
-      { id: 'a', box: { x: 0, y: 0, width: 10, height: 10 } },
-      { id: 'b', box: { x: 0, y: 15, width: 10, height: 10 } },
-      { id: 'c', box: { x: 0, y: 100, width: 10, height: 10 } },
+      { id: 'a', box: { left: 0, bottom: 0, right: 10, top: 10 } },
+      { id: 'b', box: { left: 0, bottom: 15, right: 10, top: 25 } },
+      { id: 'c', box: { left: 0, bottom: 100, right: 10, top: 110 } },
     ]
     expect(distributeDeltas(tall, 'vertical')).toEqual([{ id: 'b', dx: 0, dy: 35 }])
     expect(distributeDeltas(boxes.slice(0, 2), 'horizontal')).toEqual([])
@@ -125,19 +123,6 @@ describe('shared formatting', () => {
     store.undo(); store.undo()
     expect(store.state.overlays.map(o => (o as Textbox).fontSize)).toEqual([12, 20, undefined])
     expect(restyleGroup(store.state.overlays, ['a'], { fontSize: 12 })).toBeNull()
-  })
-})
-
-describe('pending redaction areas', () => {
-  const mark = (id: string, x: number): Redaction => ({ id, pageId: 'p', x, y: 10, width: 20, height: 10, fill: 'black' })
-  test('move together, stop together at the edge, and go together, each in one step', () => {
-    const store = storeWith([], [mark('r1', 10), mark('r2', 150), mark('r3', 60)])
-    store.dispatch(moveRedactionGroup(store.state, ['r1', 'r2'], { dx: 50, dy: 0 }, page)!)
-    expect(store.state.redactions!.map(m => m.x)).toEqual([40, 180, 60])
-    store.dispatch(removeRedactionGroup(store.state, ['r1', 'r3']))
-    expect(store.state.redactions!.map(m => m.id)).toEqual(['r2'])
-    store.undo(); store.undo()
-    expect(store.state.redactions!.map(m => m.x)).toEqual([10, 150, 60])
   })
 })
 

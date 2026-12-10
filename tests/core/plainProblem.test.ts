@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { plainProblem } from '../../src/core/plainProblem'
+import { msg, setLocale } from '../../src/i18n'
 
 describe('plainProblem (T26.14)', () => {
   const after = 'Es wurde nichts geschwärzt.'
@@ -23,5 +24,13 @@ describe('plainProblem (T26.14)', () => {
   })
   test('an empty reason says what happened anyway', () => {
     expect(plainProblem('', after)).toEqual({ text: 'Etwas Unerwartetes ist passiert. Es wurde nichts geschwärzt.', more: null })
+  })
+  test('a core text is sorted by its German wording and said in the chosen language', () => {
+    expect(plainProblem(msg('export.mixedOverlap'), after).text).toMatch(/^Ein schwarzer und ein weißer Bereich/)
+    setLocale('en')
+    try {
+      expect(plainProblem(msg('export.mixedOverlap'), 'Nothing was redacted.')).toEqual({ text: 'A black and a white area overlap. Please move them so they do not overlap, or give both the same fill.', more: null })
+      expect(plainProblem('Type3-Schrift ohne CharProcs.', 'Nothing was redacted.').text).toBe('A font in this PDF is built in a way the app cannot process safely. Nothing was redacted.')
+    } finally { setLocale('de') }
   })
 })

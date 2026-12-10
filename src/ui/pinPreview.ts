@@ -1,4 +1,4 @@
-import type { Step } from '../core/groupEdit'
+import type { Step } from '../core/objectGeometry'
 
 /**
  * Where pins stand while they are dragged, before anything reaches the store (page points, y upwards): the notes beside the page

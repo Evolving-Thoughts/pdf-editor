@@ -3,9 +3,10 @@
  * runs the same layout code (`layoutEdit`) for a live preview. Only the
  * worker's preview of the real PDF authorizes a change. */
 import { noCodec, sourceFontCodec } from './encoding'
-import type { BlockRect, SourceBlock } from './mixedBlocks'
+import type { SourceBlock } from './mixedBlocks'
 import type { SourceFont } from './sourceTypes'
-import type { BlockSpace, Box } from './space'
+import type { BlockSpace } from './space'
+import type { PageRect } from '../rects'
 
 /** Per-block inputs of the shared free-space rules; `own` lists the page
  * rectangles (see `rects` of the analysis) that belong to the block itself. */
@@ -45,13 +46,13 @@ export interface EditModel {
   /** Rightmost page x a line may reach. */
   limit: number
   /** Original line slots (page space) covered by the editor. */
-  slots: BlockRect[]
+  slots: PageRect[]
   /** Original glyph indices under links/highlights; they must not move. */
   pinned: number[]
   space: ModelSpace
 }
 /** The shared free-space rules for a block from the page rectangles. */
-export function modelSpace(model: EditModel, rects: readonly Box[]): BlockSpace {
+export function modelSpace(model: EditModel, rects: readonly PageRect[]): BlockSpace {
   const own = new Set(model.space.own)
   const { limits, clip, whole, leading, bandBottom, bandTop } = model.space
   return { limits, clip, whole, leading, bandBottom, bandTop, others: rects.filter((_, i) => !own.has(i)) }
@@ -61,12 +62,12 @@ export function modelSpace(model: EditModel, rects: readonly Box[]): BlockSpace 
  * drafts: their original rectangles (`removed`, indices into `rects`) give way
  * to the boxes of their edited lines (`extra`). The worker checks a batch the
  * same way, against the real result of the previous paragraphs. */
-export function draftSpace(model: EditModel, rects: readonly Box[], removed: ReadonlySet<number>, extra: readonly Box[]): BlockSpace {
-  const base = modelSpace(model, rects.map((r, i) => (removed.has(i) && !model.space.own.includes(i) ? undefined : r)) as Box[])
+export function draftSpace(model: EditModel, rects: readonly PageRect[], removed: ReadonlySet<number>, extra: readonly PageRect[]): BlockSpace {
+  const base = modelSpace(model, rects.map((r, i) => (removed.has(i) && !model.space.own.includes(i) ? undefined : r)) as PageRect[])
   return { ...base, others: [...base.others.filter(Boolean), ...extra] }
 }
 
-export function editModels(items: { block: SourceBlock; runId: string; expectedText: string; room: number; limit: number; slots: BlockRect[]; pinned: number[]; space: ModelSpace }[]) {
+export function editModels(items: { block: SourceBlock; runId: string; expectedText: string; room: number; limit: number; slots: PageRect[]; pinned: number[]; space: ModelSpace }[]) {
   const fonts: EditFont[] = [], ids = new Map<SourceFont, number>()
   const fontId = (font: SourceFont) => {
     let id = ids.get(font)

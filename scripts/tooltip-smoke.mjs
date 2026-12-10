@@ -181,7 +181,7 @@ try {
     const info = page.locator('header .save-details summary'), infoBox = await info.boundingBox()
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: infoBox.x + infoBox.width / 2, y: infoBox.y + infoBox.height / 2 }] })
     await tipShown(page).waitFor({ timeout: 1500 })
-    assert.equal(await tip(page).innerText(), 'Wo deine Entwürfe liegen')
+    assert.equal(await tip(page).innerText(), 'Wo deine zuletzt bearbeiteten PDFs liegen')
     const infoTip = await tip(page).boundingBox()
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await page.waitForTimeout(200)

@@ -5,10 +5,11 @@ import type { NativeFieldValue, NativeWidget } from './forms'
 import { pageSize } from './pages'
 import { STAMP_NAME_PREFIX } from './stamps'
 import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type EditorState, type ShapeKind, type Stroke, type StrokePoint } from './model'
+import type { PageRect } from './rects'
+import { msg, say, type Msg, type Text } from '../i18n'
 
 export type FoilKind = 'textbox' | 'symbol' | 'label' | 'field' | 'ink' | 'signature' | 'comment' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction' | 'retext' | 'draft'
 
-export interface Box { x: number; y: number; width: number; height: number }
 
 export type FoilTarget =
   | { type: 'overlay'; ids: string[] }
@@ -27,45 +28,43 @@ export interface FoilItem {
   pageIndex: number
   /** Top-left of the edit in page points (y upwards): where a jump lands. */
   at: StrokePoint
-  title: string
-  detail: string
+  title: Text
+  detail: Text
   target: FoilTarget
   /** Freehand only: the area its strokes cover, in page points (y upwards). */
-  bounds?: Box
+  bounds?: PageRect
   /** Comments only: the number its pin shows. */
   number?: number
   /** Comments only, when the title shortens the note: the whole note, its lines joined. */
-  whole?: string
+  whole?: Text
 }
 
 const excerpt = (text: string, length = 40) => {
   const line = text.trim().split('\n')[0]?.trim() ?? ''
   return line.length > length ? `${line.slice(0, length - 1)}…` : line
 }
-const quoted = (text: string) => `„${excerpt(text)}“`
+type NamedKey = 'pages.foilTextbox' | 'pages.foilStamp' | 'pages.foilImage'
 /** „Textfeld „Max““, or „Textfeld ohne Text“ – never empty quotes. */
-const named = (kind: string, text: string, empty = kind) => excerpt(text) ? `${kind} ${quoted(text)}` : empty
-const onPage = (index: number) => `Seite ${index + 1}`
-const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rechteck', ellipse: 'Ellipse', line: 'Linie', arrow: 'Pfeil', marker: 'Markierung', signature: 'Unterschrift' }
-/** What a shape is called, on the foil and for screen readers. */
-export const shapeName = (kind: ShapeKind) => SHAPE_NAMES[kind]
+const named = (key: NamedKey, text: string, empty: Msg): Msg => excerpt(text) ? msg(key, excerpt(text)) : empty
+const onPage = (index: number) => msg('pages.foilPage', index + 1)
+const shapeMsg = (kind: ShapeKind) => msg('pages.shape', kind)
+/** What a shape is called, on the foil and for screen readers, in the current language. */
+export const shapeName = (kind: ShapeKind) => say(shapeMsg(kind))
 /** Strokes closer than this (page points) belong to one drawing. */
 const INK_GAP = 24
 
 /** A stroke's outline in page points, with half its width around the line. */
-export const strokeBox = (stroke: Stroke): Box => {
+export const strokeBox = (stroke: Stroke): PageRect => {
   const xs = stroke.points.map(point => point.x), ys = stroke.points.map(point => point.y), pad = stroke.width / 2
-  const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad
-  return { x, y, width: Math.max(...xs) + pad - x, height: Math.max(...ys) + pad - y }
+  return { left: Math.min(...xs) - pad, bottom: Math.min(...ys) - pad, right: Math.max(...xs) + pad, top: Math.max(...ys) + pad }
 }
-const near = (a: Box, b: Box) => a.x - INK_GAP <= b.x + b.width && b.x - INK_GAP <= a.x + a.width && a.y - INK_GAP <= b.y + b.height && b.y - INK_GAP <= a.y + a.height
-const union = (a: Box, b: Box): Box => {
-  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y)
-  return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y }
-}
+const near = (a: PageRect, b: PageRect) =>
+  a.left - INK_GAP <= b.right && b.left - INK_GAP <= a.right && a.bottom - INK_GAP <= b.top && b.bottom - INK_GAP <= a.top
+const union = (a: PageRect, b: PageRect): PageRect =>
+  ({ left: Math.min(a.left, b.left), bottom: Math.min(a.bottom, b.bottom), right: Math.max(a.right, b.right), top: Math.max(a.top, b.top) })
 
 /** Groups one page's strokes into drawings: strokes written close together. A signature comes from the pad, never from the pen (T28.3). */
-export function inkGroups(strokes: Stroke[]): { ids: string[]; bounds: Box }[] {
+export function inkGroups(strokes: Stroke[]): { ids: string[]; bounds: PageRect }[] {
   const groups = strokes.filter(stroke => stroke.points.length).map(stroke => ({ ids: [stroke.id], bounds: strokeBox(stroke) }))
   for (let merged = true; merged;) {
     merged = false
@@ -80,8 +79,9 @@ export function inkGroups(strokes: Stroke[]): { ids: string[]; bounds: Box }[] {
   return groups
 }
 
+/** A ticked box stays true or false: the language says it. */
 const fieldValue = (value: NativeFieldValue) =>
-  typeof value === 'boolean' ? (value ? 'angekreuzt' : 'nicht angekreuzt') : excerpt(Array.isArray(value) ? value.join(', ') : value)
+  typeof value === 'boolean' ? value : excerpt(Array.isArray(value) ? value.join(', ') : value)
 const sameValue = (a: NativeFieldValue, b: NativeFieldValue) => JSON.stringify(a) === JSON.stringify(b)
 
 /** All edits in reading order: by page, then top to bottom, then left to right.
@@ -99,8 +99,8 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
       const note = typed.get(overlay.id) ?? overlay.note, text = excerpt(note), number = commentNumber.get(overlay.id)
       const joined = note.trim().split(/\s+/).join(' ')
       items.push({ key: overlay.id, kind: 'comment', pageIndex, at: { x: overlay.x, y: overlay.y }, target, number,
-        title: text ? `Kommentar ${quoted(text)}` : 'Kommentar ohne Text', detail: `#${number} · ${onPage(pageIndex)}`,
-        ...(text && joined !== text ? { whole: `Kommentar „${joined}“` } : {}) })
+        title: text ? msg('pages.foilComment', text) : msg('pages.foilCommentEmpty'), detail: msg('pages.foilCommentDetail', number ?? 0, pageIndex + 1),
+        ...(text && joined !== text ? { whole: msg('pages.foilComment', joined) } : {}) })
     } else if (isStroke(overlay)) {
       strokes.set(pageIndex, [...strokes.get(pageIndex) ?? [], overlay])
     } else if (isTextbox(overlay) && overlay.labelGroup) {
@@ -112,23 +112,23 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
     } else if (isTextbox(overlay)) {
       const symbol = overlay.font === 'zapfdingbats', text = typed.get(overlay.id) ?? overlay.text
       items.push({ key: overlay.id, kind: symbol ? 'symbol' : 'textbox', pageIndex, at: { x: overlay.x, y: overlay.y + overlay.fontSize }, target,
-        title: symbol ? (excerpt(text) ? `Symbol ${excerpt(text)}` : 'Symbol') : named('Textfeld', text, 'Textfeld ohne Text'), detail: onPage(pageIndex) })
+        title: symbol ? (excerpt(text) ? msg('pages.foilSymbol', excerpt(text)) : msg('pages.foilSymbolEmpty')) : named('pages.foilTextbox', text, msg('pages.foilTextboxEmpty')), detail: onPage(pageIndex) })
     } else if (isShape(overlay) || isImage(overlay)) {
       const at = { x: overlay.x, y: overlay.y + overlay.height }, detail = onPage(pageIndex)
-      if (isShape(overlay)) items.push({ key: overlay.id, kind: isSignature(overlay) ? 'signature' : isMarker(overlay) ? 'marker' : 'shape', pageIndex, at, target, title: shapeName(overlay.shape), detail })
+      if (isShape(overlay)) items.push({ key: overlay.id, kind: isSignature(overlay) ? 'signature' : isMarker(overlay) ? 'marker' : 'shape', pageIndex, at, target, title: shapeMsg(overlay.shape), detail })
       else if (overlay.name.startsWith(STAMP_NAME_PREFIX))
-        items.push({ key: overlay.id, kind: 'stamp', pageIndex, at, target, title: named('Stempel', overlay.name.slice(STAMP_NAME_PREFIX.length)), detail })
-      else items.push({ key: overlay.id, kind: 'image', pageIndex, at, target, title: named('Bild', overlay.name), detail })
+        items.push({ key: overlay.id, kind: 'stamp', pageIndex, at, target, title: named('pages.foilStamp', overlay.name.slice(STAMP_NAME_PREFIX.length), msg('pages.foilStampEmpty')), detail })
+      else items.push({ key: overlay.id, kind: 'image', pageIndex, at, target, title: named('pages.foilImage', overlay.name, msg('pages.foilImageEmpty')), detail })
     }
   }
   for (const mark of state.redactions ?? []) {
     const pageIndex = pageOf.get(mark.pageId)
     if (pageIndex !== undefined) items.push({ key: mark.id, kind: 'redaction', pageIndex, at: { x: mark.x, y: mark.y + mark.height },
-      target: { type: 'redaction', id: mark.id }, title: 'Schwärzung vorgemerkt', detail: onPage(pageIndex) })
+      target: { type: 'redaction', id: mark.id }, title: msg('pages.foilRedaction'), detail: onPage(pageIndex) })
   }
   state.pages?.forEach((page, pageIndex) => {
     if (page.revisionOf) items.push({ key: `retext-${page.id}`, kind: 'retext', pageIndex, at: { x: 0, y: pageSize(page).height },
-      target: { type: 'page', id: page.id }, title: 'Originaltext geändert', detail: onPage(pageIndex) })
+      target: { type: 'page', id: page.id }, title: msg('pages.foilRetext'), detail: onPage(pageIndex) })
   })
   const listed = new Set<string>()
   for (const field of fields) {
@@ -137,65 +137,47 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
     listed.add(field.key)
     const shown = fieldValue(value)
     items.push({ key: `field-${field.key}`, kind: 'field', pageIndex: field.pageIndex, at: { x: field.x, y: pageSize(page).height - field.y },
-      target: { type: 'field', key: field.key }, title: excerpt(field.label) ? `${quoted(field.label)} ausgefüllt` : 'Feld ausgefüllt', detail: shown ? `${onPage(field.pageIndex)} · ${shown}` : onPage(field.pageIndex) })
+      target: { type: 'field', key: field.key }, title: excerpt(field.label) ? msg('pages.foilField', excerpt(field.label)) : msg('pages.foilFieldEmpty'),
+      detail: shown === '' ? onPage(field.pageIndex) : msg('pages.foilFieldDetail', field.pageIndex + 1, shown) })
   }
   for (const [pageIndex, page] of strokes)
     for (const group of inkGroups(page))
-      items.push({ key: group.ids[0], kind: 'ink', pageIndex, at: { x: group.bounds.x, y: group.bounds.y + group.bounds.height }, bounds: group.bounds,
-        target: { type: 'overlay', ids: group.ids }, title: 'Zeichnung', detail: onPage(pageIndex) })
+      items.push({ key: group.ids[0], kind: 'ink', pageIndex, at: { x: group.bounds.left, y: group.bounds.top }, bounds: group.bounds,
+        target: { type: 'overlay', ids: group.ids }, title: msg('pages.foilInk'), detail: onPage(pageIndex) })
   for (const [group, { ids, pages, at, pageIndex }] of labels)
-    items.push({ key: group, kind: 'label', pageIndex, at, target: { type: 'overlay', ids }, title: 'Seitenzahlen, Kopf- und Fußzeile',
-      detail: pages.size > 1 ? `Auf ${pages.size} Seiten` : onPage(pageIndex) })
+    items.push({ key: group, kind: 'label', pageIndex, at, target: { type: 'overlay', ids }, title: msg('pages.foilLabel'),
+      detail: pages.size > 1 ? msg('pages.foilLabelPages', pages.size) : onPage(pageIndex) })
   return items.sort((a, b) => a.pageIndex - b.pageIndex || b.at.y - a.at.y || a.at.x - b.at.x)
 }
 
 /** A paragraph change of „Text ändern“ that is not in the PDF yet: being typed, being checked, or open. */
 export function draftFoilItem(draft: { key: string; pageIndex: number; at: StrokePoint; text: string; status: { kind: 'editing' | 'checking' | 'open' } }): FoilItem {
-  const titles = { editing: 'Originaltext · wird geändert', checking: 'Originaltext · wird geprüft', open: 'Originaltext · offen' }
+  const titles = { editing: msg('pages.foilDraftEditing'), checking: msg('pages.foilDraftChecking'), open: msg('pages.foilDraftOpen') }
   return {
     key: `draft-${draft.key}`, kind: 'draft', pageIndex: draft.pageIndex, at: draft.at, target: { type: 'draft', key: draft.key },
     title: titles[draft.status.kind],
     // Which paragraph, not why: the reason stands beside the paragraph, once.
-    detail: `${onPage(draft.pageIndex)} · ${quoted(draft.text)}`,
+    detail: msg('pages.foilDraftDetail', draft.pageIndex + 1, excerpt(draft.text)),
   }
 }
 
-/** Open changes of „Text ändern“ are not written into the export: said plainly in the export dialog. */
+/** Open changes of „Text ändern“ are not written into the export: said plainly in the export dialog, in the current language. */
 export function openDraftsNote(count: number): string {
-  if (!count) return ''
-  return count === 1
-    ? '1 offene Änderung aus „Text ändern“ ist noch nicht in der PDF und kommt nicht in den Export.'
-    : `${count} offene Änderungen aus „Text ändern“ sind noch nicht in der PDF und kommen nicht in den Export.`
+  return count ? say(msg('pages.openDrafts', count)) : ''
 }
 
-/** Singular and plural, in the order the summary names them. */
-const SUMMARY: [FoilKind, string, string][] = [
-  ['field', 'Feld ausgefüllt', 'Felder ausgefüllt'],
-  ['textbox', 'Textfeld', 'Textfelder'],
-  ['signature', 'Unterschrift', 'Unterschriften'],
-  ['ink', 'Zeichnung', 'Zeichnungen'],
-  ['comment', 'Kommentar', 'Kommentare'],
-  ['retext', 'Originaltext geändert', 'Originaltexte geändert'],
-  ['symbol', 'Symbol', 'Symbole'],
-  ['shape', 'Form', 'Formen'],
-  ['marker', 'Markierung', 'Markierungen'],
-  ['image', 'Bild', 'Bilder'],
-  ['stamp', 'Stempel', 'Stempel'],
-  ['label', 'Seitenbeschriftung', 'Seitenbeschriftungen'],
-  ['redaction', 'Schwärzung vorgemerkt', 'Schwärzungen vorgemerkt'],
-]
+/** The order the summary names the kinds in. */
+const SUMMARY = ['field', 'textbox', 'signature', 'ink', 'comment', 'retext', 'symbol', 'shape', 'marker', 'image', 'stamp', 'label', 'redaction'] as const
 
-/** „1 Feld ausgefüllt · 2 Kommentare“; empty when nothing lies on the foil. */
+/** „1 Feld ausgefüllt · 2 Kommentare“ in the current language; empty when nothing lies on the foil. */
 export function foilSummary(items: readonly FoilItem[]): string {
-  return SUMMARY.flatMap(([kind, one, many]) => {
+  return SUMMARY.flatMap(kind => {
     const count = items.filter(item => item.kind === kind).length
-    return count ? [`${count} ${count === 1 ? one : many}`] : []
+    return count ? [say(msg('pages.foilSummary', kind, count))] : []
   }).join(' · ')
 }
 
 /** „1 Bearbeitung“, „4 Bearbeitungen“. */
-export const editCount = (count: number) => (count === 1 ? '1 Bearbeitung' : `${count} Bearbeitungen`)
-
 /** Marks closer than this share one mark in the rail (part of the page's height). */
 const RAIL_APART = 0.03
 /** How far down its page each edit lies (0 top, 1 bottom), by page index: the rail marks the places (T25.3). */
@@ -225,7 +207,7 @@ const CATEGORY: Record<FoilKind, FoilCategory> = {
   shape: 'shape', marker: 'shape', image: 'shape', stamp: 'shape',
   redaction: 'redaction', comment: 'comment',
 }
-const CATEGORY_LABELS: [FoilCategory, string][] = [['text', 'Text'], ['signature', 'Unterschrift'], ['drawing', 'Zeichnung'], ['shape', 'Form'], ['redaction', 'Schwärzung'], ['comment', 'Kommentar']]
+const CATEGORY_ORDER: readonly FoilCategory[] = ['text', 'signature', 'drawing', 'shape', 'redaction', 'comment']
 
 export interface FoilFilterOption { category: FoilCategory; label: string; count: number }
 
@@ -233,9 +215,9 @@ export interface FoilFilterOption { category: FoilCategory; label: string; count
  * `redacted`: the redacted pages, listed as redactions. */
 export function foilFilters(items: readonly FoilItem[], redacted: readonly FoilItem[] = []): FoilFilterOption[] {
   const all = [...items, ...redacted]
-  const options = CATEGORY_LABELS.flatMap(([category, label]) => {
+  const options = CATEGORY_ORDER.flatMap(category => {
     const count = all.filter(item => CATEGORY[item.kind] === category).length
-    return count ? [{ category, label, count }] : []
+    return count ? [{ category, label: say(msg('pages.foilCategory', category)), count }] : []
   })
   return options.length > 1 ? options : []
 }

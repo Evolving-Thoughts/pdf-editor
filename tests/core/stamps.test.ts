@@ -5,6 +5,7 @@ import { exportPdf } from './exportFixture'
 import { customStamp, formatStampDate, loadCustomStamps, saveCustomStamps, STAMP_TEMPLATES, stampGeometry, stampLines, stampOverlay, todayValue } from '../../src/core/stamps'
 import type { EditorState } from '../../src/core/model'
 import { PNG_DATA_URL } from '../imageFixtures.js'
+import { say } from '../../src/i18n'
 
 const picture = { dataUrl: PNG_DATA_URL, pixelWidth: 400, pixelHeight: 120 }
 
@@ -14,18 +15,21 @@ function memoryStorage() {
 }
 
 test('the start set holds the agreed stamps and one dated stamp', () => {
-  expect(STAMP_TEMPLATES.map(stamp => stamp.text)).toEqual(expect.arrayContaining(['ERLEDIGT', 'GEPRÜFT', 'ENTWURF', 'VERTRAULICH', 'KOPIE']))
+  expect(STAMP_TEMPLATES.map(stamp => say(stamp.text))).toEqual(expect.arrayContaining(['ERLEDIGT', 'GEPRÜFT', 'ENTWURF', 'VERTRAULICH', 'KOPIE']))
+  expect(STAMP_TEMPLATES.map(stamp => say(stamp.text, 'en'))).toEqual(expect.arrayContaining(['COMPLETED', 'CHECKED', 'DRAFT', 'CONFIDENTIAL', 'COPY']))
   expect(STAMP_TEMPLATES.filter(stamp => stamp.dated)).toHaveLength(1)
 })
 
 test('a dated stamp shows the chosen date and not today', () => {
-  const dated = STAMP_TEMPLATES.find(stamp => stamp.dated)!
-  expect(stampLines(dated, '2026-03-05')).toEqual([dated.text, '05.03.2026'])
+  const template = STAMP_TEMPLATES.find(stamp => stamp.dated)!, dated = { ...template, text: say(template.text) }
+  expect(stampLines(dated, '2026-03-05')).toEqual(['ERLEDIGT AM', '05.03.2026'])
+  expect(stampLines({ ...template, text: say(template.text, 'en') }, '2026-03-05', 'en')).toEqual(['COMPLETED ON', '05/03/2026'])
 })
 
 test('the date comes straight from the input, without a time zone shift', () => {
   expect(formatStampDate('2026-01-01')).toBe('01.01.2026')
   expect(formatStampDate('2026-12-31')).toBe('31.12.2026')
+  expect(formatStampDate('2026-12-31', 'en')).toBe('31/12/2026')
   expect(() => formatStampDate('')).toThrow(/gültiges Datum/)
 })
 
@@ -34,7 +38,7 @@ test('today is the local date in the format of a date input', () => {
 })
 
 test('a stamp without a date needs none', () => {
-  expect(stampLines(STAMP_TEMPLATES[0], '')).toEqual(['ERLEDIGT'])
+  expect(stampLines({ ...STAMP_TEMPLATES[0], text: say(STAMP_TEMPLATES[0].text) }, '')).toEqual(['ERLEDIGT'])
 })
 
 test('own stamps are cleaned up and checked', () => {

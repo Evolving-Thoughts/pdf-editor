@@ -4,6 +4,10 @@ import { buildTable, COLUMN_CROSSING, detectColumns, groupRows, mergeRows, recla
 import { asNumberCell, classifyCell, parseNumber } from '../../src/core/tables/values'
 import { buildOds, buildXlsx } from '../../src/core/tables/workbook'
 import type { TableCell } from '../../src/core/tables/values'
+import { say } from '../../src/i18n'
+
+/** A cell's note as people read it (German in tests). */
+const noteOf = (cell: TableCell) => cell.note && say(cell.note)
 
 const word = (text: string, left: number, top: number, width = text.length * 6, height = 10): TableWord => ({ text, left, right: left + width, top, bottom: top + height })
 const number = (text: string): TableCell => ({ text, type: 'number' })
@@ -31,22 +35,22 @@ test('1.234 and 1,234 stay text in both locales, because they read differently',
   for (const locale of ['de', 'en'] as const) for (const text of ['1.234', '1,234']) {
     const cell = classifyCell(text, locale)
     expect(cell.type).toBe('text')
-    expect(cell.note).toMatch(/Unklar/)
+    expect(noteOf(cell)).toMatch(/Unklar/)
   }
 })
 
 test('leading zeros and long reference numbers never become numbers', () => {
-  expect(classifyCell('0042', 'de')).toMatchObject({ type: 'text', note: expect.stringMatching(/Führende Null/) })
-  expect(classifyCell('4012345678901234', 'de')).toMatchObject({ type: 'text', note: expect.stringMatching(/Kennnummer/) })
+  expect([classifyCell('0042', 'de').type, noteOf(classifyCell('0042', 'de'))]).toEqual(['text', expect.stringMatching(/Führende Null/)])
+  expect([classifyCell('4012345678901234', 'de').type, noteOf(classifyCell('4012345678901234', 'de'))]).toEqual(['text', expect.stringMatching(/Kennnummer/)])
   expect(classifyCell('0,5', 'de').type).toBe('number')
 })
 
 test('a value in the wrong format is marked, not converted', () => {
-  expect(classifyCell('12.5', 'de')).toMatchObject({ type: 'text', note: expect.stringMatching(/Zahlenformat/) })
+  expect([classifyCell('12.5', 'de').type, noteOf(classifyCell('12.5', 'de'))]).toEqual(['text', expect.stringMatching(/Zahlenformat/)])
 })
 
 test('formula-like text stays text and is marked', () => {
-  for (const text of ['=SUM(A1:A9)', '+cmd|calc', '@foo', '-A1']) expect(classifyCell(text, 'de')).toMatchObject({ type: 'text', note: expect.stringMatching(/Formel/) })
+  for (const text of ['=SUM(A1:A9)', '+cmd|calc', '@foo', '-A1']) expect([classifyCell(text, 'de').type, noteOf(classifyCell(text, 'de'))]).toEqual(['text', expect.stringMatching(/Formel/)])
 })
 
 test('dates, units and words stay plain text', () => {
@@ -55,7 +59,7 @@ test('dates, units and words stay plain text', () => {
 
 test('a person can turn a clear value into a number, but not a word', () => {
   expect(asNumberCell(plain('1.234'), 'de')).toEqual({ text: '1.234', type: 'number' })
-  expect(asNumberCell(plain('Papier'), 'de')).toMatchObject({ type: 'text', note: expect.stringMatching(/Zahlenformat/) })
+  expect([asNumberCell(plain('Papier'), 'de').type, noteOf(asNumberCell(plain('Papier'), 'de'))]).toEqual(['text', expect.stringMatching(/Zahlenformat/)])
 })
 
 test('fragments split into words with their own position', () => {
@@ -87,7 +91,7 @@ test('column lines fall into the gaps', () => {
 
 test('a wrong column assignment is marked: a word over the line gets a note', () => {
   const { rows } = buildTable([word('Langer', 10, 10, 90), word('x', 200, 10)], [50], 'de')
-  expect(rows[0][1].note).toMatch(/Spaltengrenze/)
+  expect(noteOf(rows[0][1])).toMatch(/Spaltengrenze/)
 })
 
 test('builds a table in reading order and keeps empty cells', () => {

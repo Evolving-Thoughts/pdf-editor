@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { initialPad, padReducer, padStatus, type PadEvent, type PadState } from '../../src/core/signaturePad'
+import { msg } from '../../src/i18n'
 
 const run = (events: PadEvent[], state: PadState = initialPad()) => events.reduce(padReducer, state)
 const stroke: PadEvent[] = [
@@ -68,9 +69,10 @@ test('setting: preparing takes no edits and no second start; a failure is said a
   expect(padReducer(preparing, { type: 'prepare' })).toBe(preparing)
   expect(padReducer(preparing, { type: 'name', name: 'x' })).toBe(preparing)
   expect(padReducer(preparing, { type: 'tab', tab: 'draw' })).toBe(preparing)
-  const failed = padReducer(preparing, { type: 'failed', message: 'Diese Zeichen gibt es nicht' })
+  const problem = msg('objects.signature.missingGlyphs', 'Ł')
+  const failed = padReducer(preparing, { type: 'failed', message: problem })
   expect(padStatus(failed)).toBe('failed')
-  expect(failed.phase).toEqual({ kind: 'failed', message: 'Diese Zeichen gibt es nicht' })
+  expect(failed.phase).toEqual({ kind: 'failed', message: problem })
   const fixed = padReducer(failed, { type: 'name', name: 'Lukasz' })
   expect(padStatus(fixed)).toBe('typed')
 })
@@ -83,5 +85,5 @@ test('nothing to set: an empty pad does not start preparing', () => {
 
 test('a stray failure while editing changes nothing', () => {
   const pad = run(stroke)
-  expect(padReducer(pad, { type: 'failed', message: 'x' })).toBe(pad)
+  expect(padReducer(pad, { type: 'failed', message: msg('objects.signature.fontFailed') })).toBe(pad)
 })

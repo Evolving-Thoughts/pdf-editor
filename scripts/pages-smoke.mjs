@@ -163,7 +163,7 @@ try {
   assert((await parsed(all))[0].text.some((x) => x.str === 'Notizen zum Antrag'))
   await saveDraft(p)
   await p.waitForFunction(() =>
-    document.querySelector('.draft-save-status').textContent.includes('Entwurf gespeichert'),
+    document.querySelector('.draft-save-status').textContent.includes('Gespeichert ·'),
   )
   await p.reload()
   await openDrafts(p)

@@ -1,24 +1,19 @@
 import { wordHelp, type HelpWording } from '../core/help'
 import type { ShapeKind } from '../core/model'
 import type { IconName } from './Icon'
-
-/** 'signature': a signature from the pad waits to be set by a click on a page or by Enter. */
-export type Tool = 'redact' | 'select' | 'text' | 'comment' | 'symbol' | 'stamp' | 'pen' | 'eraser' | ShapeKind
+import { t } from '../i18n'
+import type { BarCommand, MoreItemId, TaskId, Tool } from '../core/editorMode'
+export type { BarCommand, MoreItemId, TaskId, Tool } from '../core/editorMode'
+export { COMMAND_TOOL, commandForTool, isMoreItem } from '../core/editorMode'
 export const SHAPE_TOOLS: { tool: ShapeKind; label: string; path: string }[] = [
-  { tool: 'rect', label: 'Rechteck', path: 'M 4 5 H 20 V 19 H 4 Z' },
-  { tool: 'ellipse', label: 'Ellipse', path: 'M 21 12 A 9 7 0 1 1 3 12 A 9 7 0 1 1 21 12' },
-  { tool: 'line', label: 'Linie', path: 'M 4 20 L 20 4' },
-  { tool: 'arrow', label: 'Pfeil', path: 'M 4 20 L 20 4 M 8 4 H 20 V 16' },
-  { tool: 'marker', label: 'Textmarker', path: 'M 5 14 L 14 4 L 21 11 L 12 21 H 7 Z M 4 22 H 12' },
+  { tool: 'rect', get label() { return t.shapeTools.rect }, path: 'M 4 5 H 20 V 19 H 4 Z' },
+  { tool: 'ellipse', get label() { return t.shapeTools.ellipse }, path: 'M 21 12 A 9 7 0 1 1 3 12 A 9 7 0 1 1 21 12' },
+  { tool: 'line', get label() { return t.shapeTools.line }, path: 'M 4 20 L 20 4' },
+  { tool: 'arrow', get label() { return t.shapeTools.arrow }, path: 'M 4 20 L 20 4 M 8 4 H 20 V 16' },
+  { tool: 'marker', get label() { return t.shapeTools.marker }, path: 'M 5 14 L 14 4 L 21 11 L 12 21 H 7 Z M 4 22 H 12' },
 ]
 export const isShapeTool = (tool: Tool): tool is Exclude<ShapeKind, 'signature'> =>
   SHAPE_TOOLS.some((option) => option.tool === tool)
-
-/** The three tasks and „Text ändern“ always stand in the bar. */
-export type TaskId = 'text' | 'sign' | 'comment' | 'sourceText'
-/** Everything else waits in „Mehr“; the last one used gets its own button. */
-export type MoreItemId = 'rect' | 'ellipse' | 'line' | 'arrow' | 'image' | 'symbol' | 'stamp' | 'marker' | 'pen' | 'eraser' | 'redact' | 'table' | 'ocr'
-export type BarCommand = TaskId | MoreItemId
 
 export interface BarItem<Id extends string> {
   id: Id
@@ -36,33 +31,33 @@ export interface BarItem<Id extends string> {
 }
 
 export const TASKS: BarItem<TaskId>[] = [
-  { id: 'text', label: 'Ausfüllen', key: 'T', icon: 'type', hint: 'Text auf die Seite schreiben, zum Beispiel in ein Formularfeld', place: 'Ist das Werkzeug an, setzt Enter ein Textfeld in die Mitte der sichtbaren Seite.' },
-  { id: 'sign', label: 'Unterschreiben', short: 'Signieren', key: 'U', icon: 'sign', hint: 'Unterschrift zeichnen oder tippen, merken und auf die Seite setzen', place: 'Ist eine Unterschrift bereit, setzt Enter sie in die Mitte der sichtbaren Seite.' },
-  { id: 'comment', label: 'Kommentieren', short: 'Notiz', key: 'K', icon: 'comment', hint: '{Klick|Tipp} auf die Seite setzt eine Notiz', place: 'Ist das Werkzeug an, setzt Enter eine Notiz in die Mitte der sichtbaren Seite.' },
-  { id: 'sourceText', label: 'Text ändern', key: 'E', icon: 'retext', hint: 'Vorhandenen Text in derselben Schrift ändern' },
+  { id: 'text', get label() { return t.tools.text.label }, key: 'T', icon: 'type', get hint() { return t.tools.text.hint }, get place() { return t.tools.text.place } },
+  { id: 'sign', get label() { return t.tools.sign.label }, get short() { return t.tools.sign.short }, key: 'U', icon: 'sign', get hint() { return t.tools.sign.hint }, get place() { return t.tools.sign.place } },
+  { id: 'comment', get label() { return t.tools.comment.label }, get short() { return t.tools.comment.short }, key: 'K', icon: 'comment', get hint() { return t.tools.comment.hint }, get place() { return t.tools.comment.place } },
+  { id: 'sourceText', get label() { return t.tools.sourceText.label }, key: 'E', icon: 'retext', get hint() { return t.tools.sourceText.hint } },
 ]
 
 export const MORE_ITEMS: BarItem<MoreItemId>[] = [
-  { id: 'rect', label: 'Rechteck', key: 'R', icon: 'rect', hint: 'Rechteck aufziehen', place: 'Ist das Werkzeug an, setzt Enter ein Rechteck in die Mitte der sichtbaren Seite.' },
-  { id: 'ellipse', label: 'Ellipse', key: 'O', icon: 'ellipse', hint: 'Ellipse aufziehen', place: 'Ist das Werkzeug an, setzt Enter eine Ellipse in die Mitte der sichtbaren Seite.' },
-  { id: 'line', label: 'Linie', key: 'L', icon: 'line', hint: 'Linie ziehen', place: 'Ist das Werkzeug an, setzt Enter eine Linie in die Mitte der sichtbaren Seite.' },
-  { id: 'arrow', label: 'Pfeil', key: 'P', icon: 'arrow', hint: 'Pfeil ziehen', place: 'Ist das Werkzeug an, setzt Enter einen Pfeil in die Mitte der sichtbaren Seite.' },
-  { id: 'image', label: 'Bild einfügen', key: 'B', icon: 'image', hint: 'PNG- oder JPG-Bild einfügen{ · auch per Drag & Drop|}' },
-  { id: 'symbol', label: 'Symbol', key: 'H', icon: 'symbol', hint: 'Häkchen oder anderes Symbol per {Klick|Tipp} setzen', place: 'Ist das Werkzeug an, setzt Enter das Symbol in die Mitte der sichtbaren Seite.' },
-  { id: 'stamp', label: 'Stempel', key: 'G', icon: 'stamp', hint: 'Stempel auswählen und per {Klick|Tipp} setzen', place: 'Ist das Werkzeug an, setzt Enter den Stempel in die Mitte der sichtbaren Seite.' },
-  { id: 'marker', label: 'Markieren', key: 'M', icon: 'marker', hint: 'Textmarker über Text ziehen', place: 'Ist das Werkzeug an, setzt Enter eine Markierung in die Mitte der sichtbaren Seite.' },
-  { id: 'pen', label: 'Stift', key: 'Z', icon: 'pen', hint: 'Frei zeichnen, mit dem Finger oder der Maus' },
-  { id: 'eraser', label: 'Radierer', key: 'W', icon: 'eraser', hint: 'Freihandstriche wegradieren' },
-  { id: 'redact', label: 'Schwärzen', key: 'S', icon: 'redact', hint: 'Bereiche zum Schwärzen vormerken', place: 'Ist das Werkzeug an, setzt Enter einen Schwärzungsbereich in die Mitte der sichtbaren Seite.' },
-  { id: 'table', label: 'Tabelle exportieren', key: 'X', icon: 'table', hint: 'Tabelle von einer Seite als XLSX oder ODS speichern' },
-  { id: 'ocr', label: 'Text erkennen', key: 'D', icon: 'ocr', hint: 'Text in gescannten Seiten erkennen (OCR)' },
+  { id: 'rect', get label() { return t.tools.rect.label }, key: 'R', icon: 'rect', get hint() { return t.tools.rect.hint }, get place() { return t.tools.rect.place } },
+  { id: 'ellipse', get label() { return t.tools.ellipse.label }, key: 'O', icon: 'ellipse', get hint() { return t.tools.ellipse.hint }, get place() { return t.tools.ellipse.place } },
+  { id: 'line', get label() { return t.tools.line.label }, key: 'L', icon: 'line', get hint() { return t.tools.line.hint }, get place() { return t.tools.line.place } },
+  { id: 'arrow', get label() { return t.tools.arrow.label }, key: 'P', icon: 'arrow', get hint() { return t.tools.arrow.hint }, get place() { return t.tools.arrow.place } },
+  { id: 'image', get label() { return t.tools.image.label }, key: 'B', icon: 'image', get hint() { return t.tools.image.hint } },
+  { id: 'symbol', get label() { return t.tools.symbol.label }, key: 'H', icon: 'symbol', get hint() { return t.tools.symbol.hint }, get place() { return t.tools.symbol.place } },
+  { id: 'stamp', get label() { return t.tools.stamp.label }, key: 'G', icon: 'stamp', get hint() { return t.tools.stamp.hint }, get place() { return t.tools.stamp.place } },
+  { id: 'marker', get label() { return t.tools.marker.label }, key: 'M', icon: 'marker', get hint() { return t.tools.marker.hint }, get place() { return t.tools.marker.place } },
+  { id: 'pen', get label() { return t.tools.pen.label }, key: 'Z', icon: 'pen', get hint() { return t.tools.pen.hint } },
+  { id: 'eraser', get label() { return t.tools.eraser.label }, key: 'W', icon: 'eraser', get hint() { return t.tools.eraser.hint } },
+  { id: 'redact', get label() { return t.tools.redact.label }, key: 'S', icon: 'redact', get hint() { return t.tools.redact.hint }, get place() { return t.tools.redact.place } },
+  { id: 'table', get label() { return t.tools.table.label }, key: 'X', icon: 'table', get hint() { return t.tools.table.hint } },
+  { id: 'ocr', get label() { return t.tools.ocr.label }, key: 'D', icon: 'ocr', get hint() { return t.tools.ocr.hint } },
 ]
 
 /** Entries in „Mehr“ that open something instead of switching a tool (T26.17): never a bar command, never „Zuletzt“.
  *  Their key works whether single keys are on or not. */
 export type MoreActionId = 'help'
 export const MORE_ACTIONS: BarItem<MoreActionId>[] = [
-  { id: 'help', label: 'Hilfe', key: 'F1', icon: 'help', hint: 'Kurze Anleitungen zu jeder Aufgabe, vom Ausfüllen bis zum Exportieren, mit Suche' },
+  { id: 'help', get label() { return t.tools.help.label }, key: 'F1', icon: 'help', get hint() { return t.tools.help.hint } },
 ]
 export type MoreEntryId = MoreItemId | MoreActionId
 export const isMoreAction = (id: MoreEntryId): id is MoreActionId => MORE_ACTIONS.some(item => item.id === id)
@@ -72,11 +67,11 @@ export const isMoreAction = (id: MoreEntryId): id is MoreActionId => MORE_ACTION
  *  phones) brings its own entries the same way. */
 export type MoreGroupId = 'shapes' | 'insert' | 'draw' | 'content' | 'help'
 export const MORE_GROUPS: { id: MoreGroupId; label: string; heading: boolean; items: MoreEntryId[] }[] = [
-  { id: 'shapes', label: 'Formen', heading: true, items: ['rect', 'ellipse', 'line', 'arrow'] },
-  { id: 'insert', label: 'Einfügen', heading: true, items: ['image', 'symbol', 'stamp'] },
-  { id: 'draw', label: 'Zeichnen', heading: true, items: ['marker', 'pen', 'eraser'] },
-  { id: 'content', label: 'Seiteninhalt', heading: true, items: ['redact', 'table', 'ocr'] },
-  { id: 'help', label: 'Hilfe', heading: false, items: ['help'] },
+  { id: 'shapes', get label() { return t.moreGroups.shapes }, heading: true, items: ['rect', 'ellipse', 'line', 'arrow'] },
+  { id: 'insert', get label() { return t.moreGroups.insert }, heading: true, items: ['image', 'symbol', 'stamp'] },
+  { id: 'draw', get label() { return t.moreGroups.draw }, heading: true, items: ['marker', 'pen', 'eraser'] },
+  { id: 'content', get label() { return t.moreGroups.content }, heading: true, items: ['redact', 'table', 'ocr'] },
+  { id: 'help', get label() { return t.moreGroups.help }, heading: false, items: ['help'] },
 ]
 export const MORE_ENTRIES: BarItem<MoreEntryId>[] = [...MORE_ITEMS, ...MORE_ACTIONS]
 export const moreGroups = (): { id: MoreGroupId; label: string; heading: boolean; entries: BarItem<MoreEntryId>[] }[] =>
@@ -85,6 +80,8 @@ export const moreGroups = (): { id: MoreGroupId; label: string; heading: boolean
 /** The one source of task names (T27.4): phones show a tab's short word, wider screens the full name. Every text that names a
  *  task (help, dialogs, hints) takes it from here, so it never points to a name the device does not show. */
 export const visibleName = (item: BarItem<string>, phone: boolean): string => (phone && item.short) || item.label
+/** A short word that is the full name already (English „Sign“) is no short word. */
+const shortWord = (item: BarItem<string>): string | undefined => (item.short && item.short !== item.label ? item.short : undefined)
 
 /** The tooltip in the device's words: „Tipp“ on phones, no drag and drop there. */
 export const visibleHint = (item: BarItem<string>, wording: HelpWording): string => wordHelp(item.hint, wording, `Tooltip ${item.id}`)
@@ -95,25 +92,13 @@ export const isNamedTask = (id: string): id is NamedTask => NAMED.some(item => i
 export const taskName = (id: NamedTask, phone: boolean): string => visibleName(NAMED.find(item => item.id === id)!, phone)
 
 /** The name of a phone tab with a short word: the full name, then the word that is seen, so voice control finds it (WCAG 2.5.3). */
-export const phoneTabName = (item: BarItem<BarCommand>): string | undefined =>
-  item.short ? `${item.label} (${item.short})` : undefined
-
-export const isMoreItem = (value: unknown): value is MoreItemId =>
-  MORE_ITEMS.some(item => item.id === value)
+export const phoneTabName = (item: BarItem<BarCommand>): string | undefined => {
+  const short = shortWord(item)
+  return short ? `${item.label} (${short})` : undefined
+}
 
 export const barItem = (id: BarCommand): BarItem<BarCommand> =>
   [...TASKS, ...MORE_ITEMS].find(item => item.id === id)!
-
-/** Commands that switch a placement tool; the rest open a view, dialog or file chooser. */
-export const COMMAND_TOOL: Partial<Record<BarCommand, Tool>> = {
-  text: 'text', sign: 'signature', pen: 'pen', comment: 'comment', rect: 'rect', ellipse: 'ellipse', line: 'line', arrow: 'arrow',
-  symbol: 'symbol', stamp: 'stamp', marker: 'marker', eraser: 'eraser', redact: 'redact',
-}
-
-export function commandForTool(tool: Tool): BarCommand | null {
-  const entry = Object.entries(COMMAND_TOOL).find(([, value]) => value === tool)
-  return entry ? entry[0] as BarCommand : null
-}
 
 /** The pen starts with the signature's dark blue ink at a medium width, still changeable in the drawing bar. */
 export const SIGNATURE_INK = { color: '#1f3c8a', width: 2 }

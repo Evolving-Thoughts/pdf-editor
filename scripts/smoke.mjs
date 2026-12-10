@@ -1,19 +1,16 @@
 import { fileURLToPath } from 'node:url'
-import { chooseTool, chromiumPath, collectErrors, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, lateCommits, openDrafts, openPicker, pdfInput, topBar, fontSizeButton } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, lateCommits, openDrafts, openPicker, pdfInput, topBar, fontSizeButton } from './browser-helper.mjs'
 // Dev-server smoke test: exercises the full textbox interaction flow in a
 // real browser. Usage:
 //   npm run dev -- --port 5199 --strictPort
 //   node scripts/smoke.mjs
 // Env: SMOKE_URL (default http://localhost:5199), CHROMIUM_PATH (system
 // Chromium instead of the Playwright-downloaded browser).
-import { chromium } from 'playwright'
 
 const results = []
 const check = (name, ok) => results.push(`${ok ? 'PASS' : 'FAIL'} ${name}`)
 
-const browser = await chromium.launch(
-  { executablePath: chromiumPath(), args: ['--no-sandbox'] },
-)
+const browser = await launchBrowser()
 const page = await browser.newPage()
 const errors = []
 collectErrors(page, errors)
@@ -288,7 +285,7 @@ await page.waitForFunction(() => !document.querySelector('canvas'))
 check('Aktiven Entwurf löschen schließt Dokument', (await page.locator('canvas').count()) === 0)
 await page.locator('.start').waitFor()
 check('Danach Startseite mit „Zuletzt bearbeitet“ und Fokus dort', await page.waitForFunction(() => document.activeElement?.id === 'recent-title', null, { timeout: 3000 }).then(() => true, () => false))
-check('Statusmeldung „Entwurf gelöscht“', /Entwurf „zweiseitig\.pdf“ gelöscht\./.test(await page.locator('[role="status"].visually-hidden').innerText()))
+check('Statusmeldung „Entwurf gelöscht“', /„zweiseitig\.pdf“ aus „Zuletzt bearbeitet“ entfernt\./.test(await page.locator('[role="status"].visually-hidden').innerText()))
 check('Seitentitel ohne PDF', (await page.title()) === 'PDF-Editor')
 await openDrafts(page)
 check('Ein Entwurf bleibt nach dem Löschen übrig', (await draftRows(page).count()) === 1)
@@ -298,7 +295,7 @@ await page.keyboard.press('Enter')
 await confirmDeleteDraft(page)
 await page.waitForFunction(() => document.querySelectorAll('.start .draft-open').length === 0)
 check('Letzten Entwurf per Enter löschen leert die Liste', (await draftRows(page).count()) === 0)
-check('Leerzustand auf der Startseite', await page.getByText('Noch keine Entwürfe.', { exact: false }).isVisible())
+check('Leerzustand auf der Startseite', await page.getByText('Noch nichts bearbeitet.', { exact: false }).isVisible())
 check('Fokus nach dem letzten Entwurf auf der Überschrift', await page.waitForFunction(() => document.activeElement?.id === 'recent-title', null, { timeout: 3000 }).then(() => true, () => false))
 
 check('Keine Konsolen-/Seitenfehler', errors.length === 0)

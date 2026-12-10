@@ -4,6 +4,7 @@ import {
   COMPRESSION_PRESETS,
   type ImageEncoder,
 } from '../pdf/compressPdf'
+import { MessageError, msg } from '../../i18n'
 
 /** Local adapter for window and worker. Opaque images only; no upload, no PDF-page rastering. */
 export const encodeCompressedImage: ImageEncoder = async (
@@ -19,16 +20,14 @@ export const encodeCompressedImage: ImageEncoder = async (
   try {
     const ctx = source.getContext('2d')
     if (!ctx)
-      throw new Error(
-        'Bildkomprimierung ist in diesem Browser nicht verfügbar.',
-      )
+      throw new MessageError(msg('pages.compressUnavailableHere'))
     if (image.kind === 'jpeg') {
       bitmap = await createImageBitmap(
         new Blob([new Uint8Array(image.bytes)], { type: 'image/jpeg' }),
         { imageOrientation: 'none' },
       )
       if (bitmap.width !== image.width || bitmap.height !== image.height)
-        throw new Error('Ungültige Bildabmessungen.')
+        throw new MessageError(msg('pages.badImageDimensions'))
       ctx.drawImage(bitmap, 0, 0)
     } else {
       const pixels = ctx.createImageData(image.width, image.height)
@@ -49,7 +48,7 @@ export const encodeCompressedImage: ImageEncoder = async (
     }
     checkExportAbort(signal)
     const target = output.getContext('2d', { willReadFrequently: true })
-    if (!target) throw new Error('Bildkomprimierung ist nicht verfügbar.')
+    if (!target) throw new MessageError(msg('pages.compressUnavailable'))
     target.imageSmoothingEnabled = true
     target.imageSmoothingQuality = 'high'
     target.drawImage(source, 0, 0, size.width, size.height)
@@ -61,7 +60,7 @@ export const encodeCompressedImage: ImageEncoder = async (
       rgb[p + 2] = rgba[i + 2]
     }
     const blob = await output.convertToBlob({ type: 'image/jpeg', quality: COMPRESSION_PRESETS[preset].jpegQuality })
-    if (blob.type !== 'image/jpeg') throw new Error('JPEG-Komprimierung fehlgeschlagen.')
+    if (blob.type !== 'image/jpeg') throw new MessageError(msg('pages.compressJpegFailed'))
     checkExportAbort(signal)
     return { ...size, rgb, jpeg: new Uint8Array(await blob.arrayBuffer()) }
   } finally {

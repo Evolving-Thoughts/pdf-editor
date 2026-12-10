@@ -7,8 +7,11 @@ import { directSelection } from '../core/sourceText/directSelection'
 import { touchReach } from '../core/touchTargets'
 import type { DirectSelection } from '../core/sourceText/directSelection'
 import { Icon } from './Icon'
-import { besideText, type Rect, type StateColumn } from '../core/pageMargin'
+import { besideText, type StateColumn } from '../core/pageMargin'
+import type { PageTextRect, ScreenRect } from '../core/rects'
 import { textWidth } from './labelSize'
+import { textRectToScreen } from '../core/viewport'
+import { t } from '../i18n'
 
 /** Screen pixels a paragraph target on touch should be high at least. */
 const TOUCH_TARGET = 44
@@ -72,10 +75,10 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
   /** A label at a paragraph never lies on text: in the column beside the page when there is one; else a lock label right of
    * the paragraph's first line when the paper has room there (or not at all: the lock and a click explain it), a hint on
    * hover beside the lines near the paragraph's first line (T26.8), or none when no paper is free close by (the title says it). */
-  const tagPlace = (line: Rect, text: string, lock: boolean): { style: CSSProperties; place: string } | null => {
+  const tagPlace = (line: PageTextRect, text: string, lock: boolean): { style: CSSProperties; place: string } | null => {
     if (column) return { style: { ...(column.side === 'right' ? { left: column.left } : { right: size.width * scale - column.left - column.width }), top: percent(line.top, 'y') }, place: 'margin' }
     if (!lock) {
-      const px = (box: Rect): Rect => ({ left: box.left * scale, top: box.top * scale, right: box.right * scale, bottom: box.bottom * scale })
+      const px = (box: PageTextRect): ScreenRect => textRectToScreen(box, scale)
       const spot = besideText(px(line), { width: Math.ceil(textWidth(text, 12)) + 18, height: 22 }, words.map(px), { width: size.width * scale, height: size.height * scale }, HINT_REACH)
       return spot && { style: { left: percent(spot.left / scale), top: percent(spot.top / scale, 'y') }, place: 'beside' }
     }
@@ -98,7 +101,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     const left = Math.min(0, ...chars.map(c => c.offset)), right = Math.max(run.width, ...chars.map(c => c.offset + c.width))
     return { run, x: p.x + left, y: p.y - run.fontSize * .95, width: right - left, height: run.fontSize * 1.25 }
   })
-  const words: Rect[] = [...boxes.map(b => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height })),
+  const words: PageTextRect[] = [...boxes.map(b => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height })),
     ...fragments.map(f => ({ left: Math.min(...f.quad.map(p => p.x)), top: Math.min(...f.quad.map(p => p.y)), right: Math.max(...f.quad.map(p => p.x)), bottom: Math.max(...f.quad.map(p => p.y)) }))]
   // On touch a line's target grows towards 44 px into free paper, never onto a neighbour (T25.4, T26.10).
   const reaches = touchReach(boxes.map(b => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height })), TOUCH_TARGET / scale, { top: 0, bottom: size.height, left: 0, right: size.width }, boxes.map(b => b.run.selection?.groupId))
@@ -141,7 +144,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     }
     if (!start || !end) {
       native.removeAllRanges()
-      onReject('Bitte nur innerhalb eines unterstützten Bereichs markieren. Nicht unterstützte und unabhängige Textfragmente dürfen nicht gemeinsam geändert werden.')
+      onReject(t.sourceText.selection.rejectRange)
       return
     }
     const offset = (el: HTMLElement, node: Node, n: number) => {
@@ -152,7 +155,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     const value = start === end ? directSelection(selectable.find(run => run.id === start.dataset.sourceId), offset(start, range.startContainer, range.startOffset), offset(end, range.endContainer, range.endOffset)) : null
     native.removeAllRanges()
     if (value) onSelect(value)
-    else onReject('Diese Auswahl überschreitet unabhängig positionierte oder nicht unterstützte Textbereiche. Bitte eine einzelne unterstützte Stelle markieren.')
+    else onReject(t.sourceText.selection.rejectMixed)
   }
   return <div ref={layer} className="source-selection-layer" data-analysis-state={fresh ? 'ready' : 'stale'} data-column={column?.side} onPointerDown={event => { downAt.current = pagePoint(event) }} onPointerUp={event => { lastUp.current = pagePoint(event); finish() }}>
     <svg className="source-support-mask" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true">
@@ -165,12 +168,12 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
     {unknown.map((f, i) => {
       const x = Math.min(...f.quad.map(p => p.x)), y = Math.min(...f.quad.map(p => p.y))
       const w = Math.max(...f.quad.map(p => p.x)) - x, h = Math.max(...f.quad.map(p => p.y)) - y
-      return <button key={i} className="source-unknown-hit" style={{ left: percent(x), top: percent(y, 'y'), width: percent(w), height: percent(h, 'y') }} aria-label={`Unterstützung nicht nachgewiesen: ${f.text.slice(0, 80)}`} onClick={() => onReject('Dieser Bereich ist nicht als sicher markierbarer Originaltext nachgewiesen. Schriftkodierung, Ligaturen, Textstruktur oder das Markierungslimit können die Ursache sein. Er bleibt unverändert.')} />
+      return <button key={i} className="source-unknown-hit" style={{ left: percent(x), top: percent(y, 'y'), width: percent(w), height: percent(h, 'y') }} aria-label={t.sourceText.selection.unknown(f.text.slice(0, 80))} onClick={() => onReject(t.sourceText.selection.unknownWhy)} />
     })}
     {order.map(first => {
       const id = first.run.selection?.groupId
       if (!id) {
-        const lock = locked?.get(first.run.id), text = lock ? `Gesperrt · ${lock}` : 'Nur diese Textstelle änderbar'
+        const lock = locked?.get(first.run.id), text = lock ? t.sourceText.locked(lock) : t.sourceText.selection.fragmentOnly
         const place = lock && lockTagsInMargin ? null : tagPlace({ left: first.x, top: first.y, right: first.x + first.width, bottom: first.y + first.height }, text, !!lock)
         return <Fragment key={first.run.id}>{hit(first, true)}{place && <span className={`source-tag${lock ? ' source-tag-locked' : ''}`} data-place={place.place} aria-hidden="true" style={place.style}>{text}</span>}{lock && lockBadge(first.x, first.y)}</Fragment>
       }
@@ -179,7 +182,7 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
       const x = Math.min(...members.map(b => b.x)), y = Math.min(...members.map(b => b.y))
       const width = Math.max(...members.map(b => b.x + b.width)) - x, height = Math.max(...members.map(b => b.y + b.height)) - y
       const lock = locked?.get(id), many = members[0].run.paragraph!.lineCount > 1
-      const text = lock ? `Gesperrt · ${lock}` : many ? 'Absatz · anklicken und tippen' : 'Zeile · anklicken und tippen'
+      const text = lock ? t.sourceText.locked(lock) : many ? t.sourceText.selection.paragraphHint : t.sourceText.selection.lineHint
       const firstLine = members.filter(b => Math.abs(b.y - y) < 1)
       const line = { left: x, top: y, right: Math.max(...firstLine.map(b => b.x + b.width)), bottom: Math.max(...firstLine.map(b => b.y + b.height)) }
       const place = (lock && lockTagsInMargin) || tagless?.has(id) ? null : tagPlace(line, text, !!lock)
@@ -202,10 +205,10 @@ export function SourceTextSelection({ runs, size, fragments, selection, onSelect
   function hit(b: typeof boxes[number], primary: boolean) {
     const run = b.run, active = selection?.runId === run.id
     const grouped = !!run.selection?.groupId, lock = locked?.get(grouped ? run.selection!.groupId! : run.id)
-    const noun = grouped ? (run.paragraph!.lineCount > 1 ? 'Absatz' : 'Zeile') : 'Textstelle'
-    const label = lock ? `${noun} gesperrt, ${lock}: ${(grouped ? run.paragraph!.text : run.text).slice(0, 120)}`
-      : grouped ? `${noun} auswählen: ${run.paragraph!.text.slice(0, 120)}` : `Textstelle auswählen: ${run.text}`
-    const title = lock ? `Gesperrt · ${lock} · klicken nennt den Grund` : grouped ? 'Zusammenhängender Absatz · klicken öffnet ihn zum Bearbeiten' : 'Nur dieses Textfragment unterstützt · markieren oder mit Enter auswählen'
+    const words = t.sourceText.selection, noun = grouped ? (run.paragraph!.lineCount > 1 ? 'paragraph' : 'line') : 'fragment'
+    const label = lock ? words.lockedLabel(noun, lock, (grouped ? run.paragraph!.text : run.text).slice(0, 120))
+      : grouped ? words.select(noun, run.paragraph!.text.slice(0, 120)) : words.select('fragment', run.text)
+    const title = lock ? words.lockedTitle(lock) : grouped ? words.paragraphTitle : words.fragmentTitle
     const focusable = !grouped || primary
     return <div key={run.id} className={`source-run-hit ${grouped ? 'source-member' : ''} ${grouped ? 'source-paragraph' : 'source-fragment'} ${!grouped && active ? 'source-picked' : ''}`} data-source-id={run.id} role={focusable ? 'button' : undefined} aria-hidden={focusable ? undefined : true} tabIndex={focusable ? 0 : -1} aria-label={focusable ? label : undefined} title={title} style={{ left: percent(b.x), top: percent(b.y, 'y'), width: percent(b.width), height: percent(b.height, 'y'), ...reachStyle(b) }} onKeyDown={event => {
       if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(run) }

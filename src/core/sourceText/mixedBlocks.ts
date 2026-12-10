@@ -11,8 +11,8 @@
  * exactly. Line breaks without a space glyph get an inferred word space; a
  * line-end hyphen between lowercase letters is treated as a hyphenation point. */
 import { baseFontName, type SourceFont } from './sourceTypes'
+import type { PageRect } from '../rects'
 
-export interface BlockRect { left: number; right: number; bottom: number; top: number }
 export interface BlockInput {
   index: number
   codes: number[]
@@ -267,7 +267,7 @@ function settle(inputs: readonly BlockInput[], lines: number[][], pageIndex: num
 
 /** `barriers` are painted rules, images and annotations: content lying
  * strictly between two lines separates them (e.g. table rows). */
-export function buildBlocks(inputs: readonly BlockInput[], pageIndex: number, barriers: readonly BlockRect[] = []): SourceBlock[] {
+export function buildBlocks(inputs: readonly BlockInput[], pageIndex: number, barriers: readonly PageRect[] = []): SourceBlock[] {
   const groups: number[][][] = []
   let lines: number[][] | null = null, leading = 0
   const close = () => {
@@ -442,8 +442,8 @@ export function glyphBox(g: Pick<BlockGlyph, 'font' | 'code' | 'size'>, x: numbe
   const b = g.font.boxes?.get(g.code) ?? g.font.bbox
   return { left: x + (b[0] * g.size) / 1000, right: x + (b[2] * g.size) / 1000, bottom: baseline + (b[1] * g.size) / 1000, top: baseline + (b[3] * g.size) / 1000 }
 }
-export function inkBox(glyphs: readonly BlockGlyph[], line: PlacedLine): BlockRect | undefined {
-  let r: BlockRect | undefined
+export function inkBox(glyphs: readonly BlockGlyph[], line: PlacedLine): PageRect | undefined {
+  let r: PageRect | undefined
   for (let k = line.from; k < line.to; k++) {
     const g = glyphs[k]
     if (!g.char.trim() || hidden(glyphs, k, line.to)) continue

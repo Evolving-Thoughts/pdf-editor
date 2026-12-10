@@ -1,3 +1,4 @@
+import { say } from '../../src/i18n'
 import { expect, test } from 'vitest'
 import { pushPlan, pushShift } from '../../src/core/sourceText/pushDown'
 
@@ -23,7 +24,7 @@ test('not enough room at the bottom of the page: refused with the room there is'
   const plan = pushPlan({ ...base, limits: [box(0, 590, 600, 800)] })
   expect(plan.ok).toBe(false)
   expect(plan.room).toBeCloseTo(10, 6)
-  if (!plan.ok) expect(plan.reason).toMatch(/nicht genug Platz/)
+  if (!plan.ok) expect(say(plan.reason)).toMatch(/nicht genug Platz/)
 })
 
 test('a footer far below stays and is the floor', () => {
@@ -37,7 +38,7 @@ test('a footer far below stays and is the floor', () => {
 test('something that cannot move between the paragraphs (image, line, unproved text) refuses', () => {
   const plan = pushPlan({ ...base, fixed: [box(60, 643, 280, 647)] })
   expect(plan.ok).toBe(false)
-  if (!plan.ok) expect(plan.reason).toMatch(/nicht mitrücken/)
+  if (!plan.ok) expect(say(plan.reason)).toMatch(/nicht mitrücken/)
 })
 
 test('the paragraph right below moves after a wider gap when the grown text reaches it; a footer after it stays', () => {
@@ -50,7 +51,7 @@ test('the paragraph right below moves after a wider gap when the grown text reac
 test('nothing below the paragraph: nothing can move up the room', () => {
   const plan = pushPlan({ ...base, items: [] })
   expect(plan.ok).toBe(false)
-  if (!plan.ok) expect(plan.reason).toMatch(/kein Absatz/)
+  if (!plan.ok) expect(say(plan.reason)).toMatch(/kein Absatz/)
 })
 
 test('a neighbouring column neither moves nor blocks', () => {

@@ -1,6 +1,7 @@
 // The signature remembered in this browser (T22.5): one explicit state, and one queue so that saving,
 // deleting and loading never overtake each other. Framework-free (ADR-004); the storage is a port.
 import { MAX_SIGNATURE_BYTES, parseSignature, serializeSignature, type Signature } from './signature'
+import { msg, type Msg } from '../i18n'
 
 export interface SignatureStorage {
   read(): Promise<string | null>
@@ -19,12 +20,12 @@ export type MemoryState =
   | { kind: 'none' }
   | { kind: 'present'; signature: Signature }
   /** `signature` is what is still stored (null when unknown after a failed load). */
-  | { kind: 'failed'; action: 'load' | 'save' | 'delete'; message: string; signature: Signature | null }
+  | { kind: 'failed'; action: 'load' | 'save' | 'delete'; message: Msg; signature: Signature | null }
 
 const MESSAGES = {
-  load: 'Die gespeicherte Unterschrift ließ sich in diesem Browser nicht lesen.',
-  save: 'Die Unterschrift ist gesetzt, wurde aber nicht gespeichert: Dieser Browser hat das Speichern abgelehnt, zum Beispiel weil der Speicher voll ist oder privates Surfen aktiv ist.',
-  delete: 'Die gespeicherte Unterschrift ließ sich nicht löschen. Sie liegt weiter in diesem Browser.',
+  load: msg('objects.signature.loadFailed'),
+  save: msg('objects.signature.saveFailed'),
+  delete: msg('objects.signature.deleteFailed'),
 }
 
 export class SignatureMemory {

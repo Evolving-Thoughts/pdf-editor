@@ -9,7 +9,8 @@ export interface LabelSource { template: string; start: number; text: string }
 const DIGIT_WIDTH: Partial<Record<OverlayFont, number>> = { helvetica: 0.556, times: 0.5, courier: 0.6 }
 
 export function labelText(template: string, number: number, last: number): string {
-  return template.replace(/\{n\}/g, String(number)).replace(/\{gesamt\}/g, String(last))
+  // {total} is the English name of {gesamt} (T30.2); both work in either language.
+  return template.replace(/\{n\}/g, String(number)).replace(/\{(?:gesamt|total)\}/g, String(last))
 }
 
 const digits = (text: string) => (text.match(/\d/g) ?? []).length

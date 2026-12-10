@@ -1,40 +1,77 @@
 import type { SourceRun, SourceSelection } from './sourceTypes'
 import type { EditFont, EditModel } from './editModel'
-import type { Box } from './space'
+import type { PageRect } from '../rects'
 import type { EditWay } from './mixedPdf'
-export interface SourceAnalysis { digest: string; runs: SourceRun[]; blocks: EditModel[]; fonts: EditFont[]; rects: Box[] }
+import { receivedFailure } from './refusal'
+import { MessageError, msg } from '../../i18n'
+export interface SourceAnalysis { digest: string; runs: SourceRun[]; blocks: EditModel[]; fonts: EditFont[]; rects: PageRect[] }
 export interface SourceEdit { selection: SourceSelection; replacement: string; way?: EditWay }
 interface Request { action: 'inspect' | 'preview' | 'glyphs'; chars?: string[]; bytes: ArrayBuffer; selection?: SourceSelection; replacement?: string; edits?: SourceEdit[]; pageIndex?: number }
 const spawn = () => new Worker(new URL('./sourceText.worker.ts', import.meta.url), { type: 'module' })
-/** Idle workers of the default factory. Workers keep no state between
- * requests; reusing one only saves module start-up. Aborted or timed-out
- * workers are always terminated, never reused. */
-const idle: Worker[] = []
+/** What an ErrorEvent of a worker said; empty fields when its module did not load. */
+export interface WorkerFailure { message: string; filename: string; lineno: number; colno: number }
+const failureOf = (event: Event): WorkerFailure => {
+  const e = event as Partial<ErrorEvent>
+  return { message: e.message ?? '', filename: e.filename ?? '', lineno: e.lineno ?? 0, colno: e.colno ?? 0 }
+}
+/** Said in the console so a failed analysis names its cause (smokes collect this line). */
+export const WORKER_FAILED = 'Source text worker failed'
 const IDLE_LIMIT = 2
-/** Start a worker ahead of the first request (e.g. when the panel opens). */
+/**
+ * Workers of one factory. A worker is watched from its start: a module that fails to load while the worker waits in the
+ * pool fires its error before any request has a handler on it. Such a worker is dropped, never handed out, so the next
+ * request does not wait for an answer that cannot come. Workers keep no state between requests; reusing one only saves
+ * module start-up. Aborted, timed-out or failed workers are always terminated, never reused.
+ */
+export function sourceWorkerPool(create: () => Worker, limit = IDLE_LIMIT, report: (failure: WorkerFailure) => void = failure => console.error(WORKER_FAILED, failure)) {
+  const idle: Worker[] = [], failed = new WeakMap<Worker, WorkerFailure>()
+  const start = () => {
+    const worker = create()
+    worker.addEventListener('error', event => {
+      const failure = failureOf(event)
+      failed.set(worker, failure)
+      report(failure)
+      const at = idle.indexOf(worker)
+      if (at >= 0) { idle.splice(at, 1); worker.terminate() }
+    })
+    return worker
+  }
+  return {
+    /** Start workers ahead of the first request (e.g. when the panel opens). */
+    warm(count = 1) { while (idle.length < Math.min(count, limit)) idle.push(start()) },
+    take: () => idle.pop() ?? start(),
+    /** After an answer: kept for the next request while the pool has room and the worker never failed. */
+    give(worker: Worker) { if (idle.length < limit && !failed.has(worker)) idle.push(worker); else worker.terminate() },
+    get idle() { return idle.length },
+  }
+}
+type Pool = ReturnType<typeof sourceWorkerPool>
+let pool: Pool | undefined
+const defaultPool = () => (pool ??= sourceWorkerPool(spawn))
 export function warmSourceWorkers(count = 1) {
   if (typeof Worker === 'undefined') return
-  while (idle.length < Math.min(count, IDLE_LIMIT)) idle.push(spawn())
+  defaultPool().warm(count)
 }
 /** One worker per request at a time. Termination covers parser/font code too,
- * not just cooperative cancellation after an expensive operation completes. */
-export function sourceTextRequest<T>(request: Request, signal: AbortSignal, create?: () => Worker, timeoutMs = 30000): Promise<T> {
+ * not just cooperative cancellation after an expensive operation completes.
+ * `create` runs one request on its own worker; `from` takes it from a pool. */
+export function sourceTextRequest<T>(request: Request, signal: AbortSignal, create?: () => Worker, timeoutMs = 30000, from: Pool | undefined = create ? undefined : defaultPool()): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) { reject(new DOMException('Abgebrochen', 'AbortError')); return }
-    const pooled = !create, worker = pooled ? (idle.pop() ?? spawn()) : create()
+    const worker = from ? from.take() : create!()
     const finish = (error?: Error, value?: T, reusable = false) => {
       clearTimeout(timer); signal.removeEventListener('abort', abort)
       worker.onmessage = worker.onerror = worker.onmessageerror = null
-      if (pooled && reusable && idle.length < IDLE_LIMIT) idle.push(worker); else worker.terminate()
+      if (from && reusable) from.give(worker); else worker.terminate()
       if (error) reject(error); else resolve(value!)
     }
     const abort = () => finish(new DOMException('Abgebrochen', 'AbortError'))
-    const timer = setTimeout(() => finish(new Error('Die Textanalyse hat zu lange gedauert und wurde beendet. Es wurde nichts verändert.')), timeoutMs)
+    const timer = setTimeout(() => finish(new MessageError(msg('sourceText.unchanged', msg('sourceText.worker.timeout')))), timeoutMs)
     signal.addEventListener('abort', abort, { once: true })
-    worker.onmessage = event => event.data.error ? finish(new Error(event.data.error), undefined, true) : finish(undefined, event.data.value, true)
-    worker.onerror = () => finish(new Error('Die isolierte Textanalyse ist fehlgeschlagen. Es wurde nichts verändert.'))
-    worker.onmessageerror = () => finish(new Error('Die Antwort der Textanalyse konnte nicht gelesen werden.'))
-    try { const bytes = request.bytes.slice(0); worker.postMessage({ ...request, bytes }, [bytes]) } catch (error) { finish(error instanceof Error ? error : new Error('Textanalyse konnte nicht gestartet werden.')) }
+    worker.onmessage = event => event.data.error ? finish(receivedFailure(event.data), undefined, true) : finish(undefined, event.data.value, true)
+    worker.onerror = () => finish(new MessageError(msg('sourceText.unchanged', msg('sourceText.worker.crashed'))))
+    worker.onmessageerror = () => finish(new MessageError(msg('sourceText.worker.unreadable')))
+    try { const bytes = request.bytes.slice(0); worker.postMessage({ ...request, bytes }, [bytes]) } catch (error) { finish(error instanceof Error ? error : new MessageError(msg('sourceText.worker.notStarted'))) }
   })
 }
 export const inspectSource = (bytes: ArrayBuffer, signal: AbortSignal, pageIndex?: number) => sourceTextRequest<SourceAnalysis>({ action: 'inspect', bytes, pageIndex }, signal)

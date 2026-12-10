@@ -1,4 +1,5 @@
 // Where a movable toolbar may sit inside the workspace. Screen pixels, y downwards.
+import type { ScreenRect } from './rects'
 export interface BarPosition { x: number; y: number }
 interface Size { width: number; height: number }
 
@@ -64,7 +65,6 @@ export function barKeyTarget({ key, shiftKey }: { key: string; shiftKey: boolean
   return null
 }
 
-export interface Rect { left: number; top: number; right: number; bottom: number }
 const GAP = 6
 /** Never flush with the edge: on phones the page reaches the screen edge. */
 const EDGE_INSET = 8
@@ -74,7 +74,7 @@ const EDGE_INSET = 8
  * no room above, always inside the visible area. Hidden once the element has
  * left that area, so the bar never floats over unrelated content.
  */
-export function floatingBarPosition(element: Rect, bar: Size, area: Rect): { left: number; top: number; hidden: boolean } {
+export function floatingBarPosition(element: ScreenRect, bar: Size, area: ScreenRect): { left: number; top: number; hidden: boolean } {
   const hidden = element.bottom < area.top || element.top > area.bottom || element.right < area.left || element.left > area.right
   let top = element.top - bar.height - GAP
   if (top < area.top) top = element.bottom + GAP

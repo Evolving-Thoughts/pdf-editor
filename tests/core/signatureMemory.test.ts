@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 import { SignatureMemory, type SignatureStorage } from '../../src/core/signatureMemory'
 import { indexedDbSignatureStorage } from '../../src/core/persistence/signatureStore'
 import { serializeSignature, type Signature } from '../../src/core/signature'
+import { say } from '../../src/i18n'
 
 const signature: Signature = { ink: { kind: 'strokes', strokes: [[{ x: 0, y: 0 }, { x: 1, y: 1 }]] }, color: '#1f3c8a', aspect: 3, lineWidth: 0.02 }
 const other: Signature = { ...signature, color: '#111111' }
@@ -69,7 +70,7 @@ test('a refused save keeps the signature saved before and says so until acknowle
   await memory.save(signature)
   expect(memory.state).toMatchObject({ kind: 'failed', action: 'save', signature: other })
   expect(memory.saved).toEqual(other)
-  expect(memory.state.kind === 'failed' && memory.state.message).toMatch(/nicht gespeichert/)
+  expect(memory.state.kind === 'failed' && say(memory.state.message)).toMatch(/nicht gespeichert/)
   memory.acknowledge()
   expect(memory.state).toEqual({ kind: 'present', signature: other })
 })

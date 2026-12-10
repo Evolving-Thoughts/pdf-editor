@@ -6,6 +6,7 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { Redaction } from '../redactions'
 import { MAX_RENDER_PIXELS, renderPlan, validatePageSize } from './renderBudget'
 import { RenderQueue } from './renderQueue'
+import { MessageError, msg } from '../../i18n'
 import type { SearchFragment } from '../search'
 import { maskPixels } from './rasterMask'
 import { replacementsFor, searchFragments, type Replacement } from './pageText'
@@ -109,7 +110,7 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
       canvas.height = Math.ceil(viewport.height)
       try {
         await page.render({ canvas, viewport, background: 'rgb(255,255,255)' }).promise
-        const image = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Die Seite konnte nicht für die Erkennung vorbereitet werden.')), 'image/png'))
+        const image = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new MessageError(msg('pages.ocrPrepareFailed'))), 'image/png'))
         return { image, scale }
       } finally { canvas.width = 1; canvas.height = 1; page.cleanup() }
     }),
@@ -165,11 +166,11 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
     async rasterizePage(pageNumber, marks) {
       const page=await pdfDocument.getPage(pageNumber),view=page.getViewport({scale:1}),scale=300/72
       const viewport=page.getViewport({scale}),width=Math.ceil(viewport.width),height=Math.ceil(viewport.height)
-      if(!Number.isFinite(width*height)||width*height>32_000_000)throw new Error('Die Seite ist zu groß, um sie sicher als Bild (300 dpi) neu aufzubauen. Der Stand bleibt unverändert.')
-      if(!marks.length||marks.some(mark=>![mark.x,mark.y,mark.width,mark.height].every(Number.isFinite)||mark.x<0||mark.y<0||mark.width<2||mark.height<2||mark.x+mark.width>view.width+1e-6||mark.y+mark.height>view.height+1e-6||!['black','white'].includes(mark.fill)))throw new Error('Ungültiger Schwärzungsbereich.')
+      if(!Number.isFinite(width*height)||width*height>32_000_000)throw new MessageError(msg('pages.rasterTooLarge'))
+      if(!marks.length||marks.some(mark=>![mark.x,mark.y,mark.width,mark.height].every(Number.isFinite)||mark.x<0||mark.y<0||mark.width<2||mark.height<2||mark.x+mark.width>view.width+1e-6||mark.y+mark.height>view.height+1e-6||!['black','white'].includes(mark.fill)))throw new MessageError(msg('pages.badRedactionArea'))
       const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height
       const context=canvas.getContext('2d',{alpha:false})
-      if(!context)throw new Error('Die Seite konnte nicht als Bild aufgebaut werden.')
+      if(!context)throw new MessageError(msg('pages.rasterFailed'))
       try {
         await page.render({canvas,viewport,background:'rgb(255,255,255)'}).promise
         // Masks must be opaque regardless of the renderer's last graphics state.
@@ -179,7 +180,7 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
           context.fillStyle=mark.fill==='white'?'#ffffff':'#000000';context.fillRect(px.left,px.top,px.width,px.height)
         }
         const replacements=marks.some(mark=>mark.fill==='white')?replacementsFor(await page.getTextContent(),view,page.userUnit,marks):[]
-        const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Die Rasterseite konnte nicht gespeichert werden.')),'image/png'))
+        const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new MessageError(msg('pages.rasterSaveFailed'))),'image/png'))
         return {png:new Uint8Array(await blob.arrayBuffer()),replacements}
       } finally {canvas.width=1;canvas.height=1;page.cleanup()}
     },

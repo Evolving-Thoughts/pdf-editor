@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { t } from '../i18n'
 
 export interface ConfirmQuestion {
   title: string
@@ -35,7 +36,7 @@ export function ConfirmDialog({ request }: { request: ConfirmRequest }) {
       {request.subject && <p className="confirm-subject">{request.subject}</p>}
       <p id="confirm-message">{request.message}</p>
       <div className="confirm-actions">
-        <button ref={cancel} type="button" onClick={() => request.resolve(false)}>Abbrechen</button>
+        <button ref={cancel} type="button" onClick={() => request.resolve(false)}>{t.common.cancel}</button>
         <button type="button" className={request.danger ? 'confirm-danger' : 'confirm-primary'} onClick={() => request.resolve(true)}>
           {request.confirmLabel}
         </button>

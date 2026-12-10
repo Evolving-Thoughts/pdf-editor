@@ -4,6 +4,7 @@
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import { TABLE_LIMITS } from './extract'
 import { parseNumber, type NumberLocale, type TableCell } from './values'
+import { MessageError, msg } from '../../i18n'
 
 const SHEET_NAME = 'Tabelle1'
 
@@ -21,7 +22,7 @@ function columnName(index: number): string {
 const numberOf = (cell: TableCell, locale: NumberLocale) => (cell.type === 'number' ? parseNumber(cell.text, locale) : null)
 
 function finished(bytes: Uint8Array): Uint8Array {
-  if (bytes.length > TABLE_LIMITS.outputBytes) throw new Error('Die Tabelle ist für den Export zu groß. Bitte einen kleineren Bereich wählen.')
+  if (bytes.length > TABLE_LIMITS.outputBytes) throw new MessageError(msg('pages.tableTooLarge'))
   return bytes
 }
 
