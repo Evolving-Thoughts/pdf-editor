@@ -338,8 +338,10 @@ export class Viewport {
       if (settled++ < SETTLE_FRAMES) frame = this.ports.frame(() => { if (!stopped) wait = this.whenMeasured(index, 'now', place) })
     }
     let wait = this.whenMeasured(index, 'now', place)
-    const stop = () => { stopped = true; wait(); frame(); if (this.returning === stop) this.returning = null }
-    this.returning = stop
+    const stop = () => { stopped = true; wait(); frame(); if (this.returning === interrupt) this.returning = null }
+    // Cut short by another jump: the return is over, so it is not started again later.
+    const interrupt = () => { if (!stopped) { stop(); returned() } }
+    this.returning = interrupt
     return stop
   }
 

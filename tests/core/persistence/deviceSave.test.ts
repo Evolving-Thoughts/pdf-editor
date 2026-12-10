@@ -138,20 +138,41 @@ describe('Speichern auf dem Gerät (T34.2)', () => {
 })
 
 describe('T35.2: a page state that was never shown is not saved', () => {
-  test('while the pages are not shown nothing is written; once they are shown, the state is saved', async () => {
+  test('leaving while the pages are still being built waits for them, then saves (review T35)', async () => {
     disconnect()
-    let shown = false
+    let view: 'shown' | 'building' | 'failed' = 'building'
     const pageListeners = new Set<() => void>()
     device = new DeviceSave({
       open: async () => (db = await openDraftDb()), store, draft: () => draft,
       confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) },
-      pages: { shown: () => shown, subscribe: listener => { pageListeners.add(listener); return () => { pageListeners.delete(listener) } } },
+      pages: { view: () => view, subscribe: listener => { pageListeners.add(listener); return () => { pageListeners.delete(listener) } } },
+    })
+    disconnect = device.connect(documentSwitch)
+    let left = false
+    const leaving = device.mayLeave('switch').then(answer => { left = answer })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(left).toBe(false)
+    view = 'shown'
+    pageListeners.forEach(listener => listener())
+    await leaving
+    expect(left).toBe(true)
+    expect(await device.saver.queue(open => loadDraft(open, 'a'))).not.toBeNull()
+  })
+
+  test('while the pages are not shown nothing is written; once they are shown, the state is saved', async () => {
+    disconnect()
+    let view: 'shown' | 'building' | 'failed' = 'failed'
+    const pageListeners = new Set<() => void>()
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft,
+      confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) },
+      pages: { view: () => view, subscribe: listener => { pageListeners.add(listener); return () => { pageListeners.delete(listener) } } },
     })
     disconnect = device.connect(documentSwitch)
     expect(await device.persist()).toBeNull()
     expect(await device.mayLeave('switch')).toBe(true)
     expect(await device.saver.queue(open => loadDraft(open, 'a'))).toBeNull()
-    shown = true
+    view = 'shown'
     pageListeners.forEach(listener => listener())
     await vi.waitFor(async () => expect(await device.saver.queue(open => loadDraft(open, 'a'))).not.toBeNull(), { timeout: 3000 })
   })

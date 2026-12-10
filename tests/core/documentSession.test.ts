@@ -208,6 +208,23 @@ describe('T35.2: the page view as one state', () => {
     expect(store.state.pages!.map(page => page.id)).toEqual(before)
   })
 
+  test('a retry overtaken by undo never shows its pages: the view follows the store (review T35)', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    store.dispatch(movePage(store.state, store.state.pages![1].id, 0))
+    gated = true
+    session.refreshPages(() => undefined)
+    ;(await gate()).fail(new Error('kaputt'))
+    await vi.waitFor(() => expect(session.pageView.kind).toBe('failed'))
+    session.retryPages()
+    const retry = await gate(2)
+    const shown = session.pdf
+    store.undo()
+    retry.pass()
+    await flush()
+    expect(session.pdf).toBe(shown)
+    expect(session.pageView.kind).toBe('building')
+  })
+
   test('a rebuild that is abandoned for a newer page state does not count as failed', async () => {
     await session.openFile(await file('a.pdf'), ports())
     store.dispatch(movePage(store.state, store.state.pages![1].id, 0))

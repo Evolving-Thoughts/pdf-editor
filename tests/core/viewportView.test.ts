@@ -149,8 +149,18 @@ describe('Leseposition', () => {
       const after = w.scrollTop
       for (let i = 0; i < 5; i++) w.frame()
       expect(w.scrollTop).toBe(after)
-      expect(returned).toBe(1)
+      // Placed once, then ended by the jump: the return counts as done (review T35).
+      expect(returned).toBe(2)
     }
+  })
+
+  test('a return cut short by another jump counts as done, so it never starts again later (review T35)', () => {
+    const w = world([A4, A4, A4])
+    let returned = 0
+    w.viewport.returnTo(2, { kind: 'page-start' }, () => { returned += 1 })
+    const before = returned
+    w.viewport.jumpToPage(0)
+    expect(returned).toBe(before + 1)
   })
 
   test('a page handed from its start comes back just below the top of the view', () => {

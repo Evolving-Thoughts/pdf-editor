@@ -342,6 +342,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const fragmentDirty = !!selection && text !== selection.text
   /** The fragment in the field: its check and refusal belong to it (T35.1). */
   const fragmentId = selection ? fragmentKey(pageId, selection.runId) : null
+  /** The refusal of the fragment in the field; another fragment's is not said here. */
+  const refused = fragment.kind === 'failed' && fragment.id === fragmentId ? fragment : null
   useEffect(() => { session.setFragmentOpen(fragmentDirty ? fragmentId : null) }, [session, fragmentDirty, fragmentId])
 
   // The page analysis: the shown page's current bytes, read by the session. Drafts stay when the document changes;
@@ -507,7 +509,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   async function beforeFinish() {
     leaveActive()
     // A refusal of this very text stays as it is: finishing counts it and asks (T35.1). A check already running is waited for.
-    if (fragmentDirty && !(fragment.kind === 'failed' && fragment.id === fragmentId)) await checkFragment()
+    if (fragmentDirty && !refused) await checkFragment()
   }
   /** „Als Textfeld darüberlegen“: one command with the cover field and the textbox. */
   function laidOver(stage: Stage) {
@@ -853,8 +855,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       </div>}
     </header>
     <div ref={scrollerRef} className="source-scroller">
-      {(fragment.kind === 'failed' || readingError || (previewError?.pageId === pageId)) && <div className="source-alerts">
-        {fragment.kind === 'failed' && <p role="alert" className="source-alert">{errorText(fragment.problem, t.sourceText.correctionFailed)}</p>}
+      {(refused || readingError || (previewError?.pageId === pageId)) && <div className="source-alerts">
+        {refused && <p role="alert" className="source-alert">{errorText(refused.problem, t.sourceText.correctionFailed)}</p>}
         {readingError && <p role="alert" className="source-alert">{readingError}</p>}
         {previewError?.pageId === pageId && <p role="alert" className="source-alert">{previewError.text}</p>}
       </div>}

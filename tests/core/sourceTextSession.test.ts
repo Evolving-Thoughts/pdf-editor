@@ -496,12 +496,24 @@ describe('T35.1: a changed fragment is open work', () => {
 
   test('C2: a refused fragment counts at finishing and when the document is left', async () => {
     const { session, worker, questions } = setup({ confirm: false })
+    session.setFragmentOpen(FRAGMENT)
     const checked = session.checkFragment(fragmentRequest(session.bytesOf('p1')!))
     worker.fragments[0].fail(new Error('passt nicht'))
     await checked
     expect(await session.finish()).toBe(false)
     expect(await session.mayLeave()).toBe(false)
     expect(questions).toHaveLength(2)
+  })
+
+  test('a refusal whose text has left the field (another fragment chosen) is not asked about (review T35)', async () => {
+    const { session, worker, questions } = setup({ confirm: false })
+    session.setFragmentOpen(FRAGMENT)
+    const checked = session.checkFragment(fragmentRequest(session.bytesOf('p1')!))
+    worker.fragments[0].fail(new Error('passt nicht'))
+    await checked
+    session.setFragmentOpen(null)
+    expect(await session.finish()).toBe(true)
+    expect(questions).toHaveLength(0)
   })
 
   test('a changed fragment that was not checked (empty text) counts too; a fragment and a draft count as two', async () => {
@@ -514,6 +526,7 @@ describe('T35.1: a changed fragment is open work', () => {
 
   test('mayLeave waits for a running fragment check before it lets the document go', async () => {
     const { session, worker, questions } = setup()
+    session.setFragmentOpen(FRAGMENT)
     void session.checkFragment(fragmentRequest(session.bytesOf('p1')!))
     const leaving = session.mayLeave()
     await settled()

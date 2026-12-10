@@ -314,7 +314,8 @@ export class DocumentSession implements DocumentSwitch {
     }
     const entry = { pages, onProblem }
     this.rebuild = entry
-    const mine = () => this.rebuild === entry && this.draft === draft
+    // Only the newest rebuild of the page state the store still holds reaches the viewer (a retry has no one to cancel it).
+    const mine = () => this.rebuild === entry && this.draft === draft && this.store.state.pages === pages
     void previewDocument(this.snapshot()).then(bytes => this.load(draft.name, bytes)).then(next => {
       if (!mine()) {
         void next.destroy()

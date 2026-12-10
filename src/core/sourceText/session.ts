@@ -460,12 +460,10 @@ export class SourceTextSession {
     return 'end'
   }
 
-  /** What finishing would lose: open drafts, a changed fragment not checked and a refused one (T35.1). */
+  /** What finishing would lose: open drafts and the changed fragment in its field, checked or refused (T35.1). A refusal
+   *  whose text has left the field is lost already and not asked about. */
   private openWork(): number {
-    const fragments = new Set<string>()
-    if (this.fragmentOpen !== null) fragments.add(this.fragmentOpen)
-    if (this.current.fragment.kind === 'failed') fragments.add(this.current.fragment.id)
-    return Object.keys(this.current.drafts.drafts).length + fragments.size
+    return Object.keys(this.current.drafts.drafts).length + (this.fragmentOpen !== null ? 1 : 0)
   }
 
   /** Open drafts for the foil list, in document order. */

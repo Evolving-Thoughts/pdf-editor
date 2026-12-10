@@ -2,6 +2,7 @@
 // manual saving, „Jetzt speichern“, and the answer whether the shown document may be left. What is typed but not yet in
 // the document comes from TypedText, which can also commit it; nothing is guessed from blur or input events.
 import type { DocumentSwitch, LeaveGuard, LeaveReason } from '../documentSwitch'
+import type { PageViewKind } from '../locks'
 import type { EditorStore } from '../editorStore'
 import { autoSaveStep, NO_AUTO_SAVE, type AutoSave, type AutoSaveEvent } from './autoSave'
 import { DraftSaver, saveBeforeLeaving, UnsavedDraftError } from './draftSaver'
@@ -39,9 +40,10 @@ export interface DeviceSavePorts {
   /** Asked when the document is left although its last save failed: true loses the changes. */
   confirmUnsaved(): Promise<boolean>
   warn(problem: unknown, kind: RecentProblem): void
-  /** Whether the viewer shows the current pages (T35.2). A page state that was never shown is not saved: if its pages cannot be
-   *  built, „Zuletzt bearbeitet“ keeps the last state that could, so the entry still opens. Saved once the pages show. */
-  pages?: { shown(): boolean; subscribe(listener: () => void): () => void }
+  /** What the viewer shows of the pages (T35.2). A page state that was never shown is not saved: if its pages cannot be
+   *  built, „Zuletzt bearbeitet“ keeps the last state that could, so the entry still opens. Saved once the pages show;
+   *  leaving the document waits while they are still being built. */
+  pages?: { view(): PageViewKind; subscribe(listener: () => void): () => void }
 }
 
 const NO_MANUAL: ManualSave = { kind: 'none' }
@@ -120,8 +122,19 @@ export class DeviceSave implements LeaveGuard {
     if (this.ports.draft()) this.saver.saveSoon(() => void this.persist().catch(problem => this.report(problem, 'saveFailed')))
   }
 
+  private pagesShown() { return (this.ports.pages?.view() ?? 'shown') === 'shown' }
+
+  /** Resolves once the pages are no longer being built: shown (then saved) or failed (then the last good save stays). */
+  private pagesBuilt(): Promise<void> {
+    const pages = this.ports.pages
+    if (!pages || pages.view() !== 'building') return Promise.resolve()
+    return new Promise(done => {
+      const stop = pages.subscribe(() => { if (pages.view() !== 'building') { stop(); done() } })
+    })
+  }
+
   private pagesChanged() {
-    if (this.waitingForPages && this.ports.pages?.shown() !== false) { this.waitingForPages = false; this.saveSoon() }
+    if (this.waitingForPages && this.pagesShown()) { this.waitingForPages = false; this.saveSoon() }
   }
 
   private storeChanged() {
@@ -169,7 +182,7 @@ export class DeviceSave implements LeaveGuard {
   /** The automatic write of the shown draft. Throws when it fails; the outcome line says so either way. Null while the pages
    *  are not shown (T35.2): the last save that had its pages stays. */
   async persist(): Promise<DraftRecord | null> {
-    if (this.ports.pages?.shown() === false) { this.waitingForPages = true; return null }
+    if (!this.pagesShown()) { this.waitingForPages = true; return null }
     const draftId = this.ports.draft()?.id
     // Opening starts with an empty history: anything in it is a change the person made since.
     const changed = this.ports.store.canUndo || this.ports.store.canRedo
@@ -223,6 +236,7 @@ export class DeviceSave implements LeaveGuard {
   async mayLeave(why: LeaveReason): Promise<boolean> {
     if (why === 'delete') return true
     this.ports.store.typed.commitAll()
+    await this.pagesBuilt()
     try {
       await saveBeforeLeaving(() => this.persist(), problem => {
         this.report(problem, 'previousNotSaved')

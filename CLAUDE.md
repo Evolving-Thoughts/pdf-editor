@@ -24,4 +24,4 @@ Smokes brauchen unter Windows Edge: `$env:CHROMIUM_PATH = "C:\Program Files (x86
 - **Unumkehrbare Aktionen** (Export, Löschen, unverschlüsselte Daten im Browser, Merge nach `main`): `docs/unumkehrbare-aktionen.md`. Änderungen daran brauchen einen Test und den Blick des Nutzers.
 - Ein Merge nach `main` veröffentlicht sofort auf GitHub Pages. Nicht mergen.
 - `src/core/redaction/*` nur mit ausdrücklichem Auftrag ändern.
-- Testhaken nur im Dev-Server: `window.__failPageBuilds = n` lässt die nächsten n Seitenaufbauten scheitern (`src/ui/devHooks.ts`).
+- Testhaken nur im Dev-Server: `window.__failPageBuilds = n` lässt die nächsten n PDF-Ladevorgänge scheitern, also Seitenaufbauten, aber auch das Öffnen (`src/ui/devHooks.ts`). Erst nach dem Öffnen setzen.
