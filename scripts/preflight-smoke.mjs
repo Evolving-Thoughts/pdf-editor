@@ -37,7 +37,9 @@ const open = async bytes => {
 const dialog = () => exportDialog(page)
 const exportButton = () => dialog().locator('.export-primary')
 // Typing starts only once the field has the focus: under load the keys otherwise go to the page (seen once in qa:ci, T34.5).
+// The export dialog is modal: while it still closes, the page is inert and the double click goes nowhere (qa:ci, T35.2).
 const editTextbox = async () => {
+  await dialog().waitFor({ state: 'detached' })
   await page.locator('.textbox .drag-surface').dblclick({ force: true })
   await page.waitForFunction(() => document.activeElement?.matches('.textbox textarea'))
 }
