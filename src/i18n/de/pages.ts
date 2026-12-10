@@ -314,6 +314,7 @@ export const pages = {
     onDevice: 'nur auf diesem Gerät',
     autoFailed: 'Nicht gespeichert – dieser Browser nimmt die Änderungen gerade nicht an. Neuer Versuch bei der nächsten Änderung.',
     manualFailed: 'Konnte nicht gespeichert werden. Bitte erneut versuchen.',
+    heldForPages: 'Nicht gespeichert – die Seiten müssen erst neu aufgebaut werden.',
     saving: 'Wird gespeichert …',
     savingBrief: 'Speichert …',
     saved: (at: string) => `Gespeichert${at}`,

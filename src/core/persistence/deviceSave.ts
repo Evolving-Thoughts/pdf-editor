@@ -31,6 +31,8 @@ export interface DeviceSaveState {
   problem: RecentProblem | null
   auto: AutoSave
   manual: ManualSave
+  /** A save is held back because the pages could not be built (T35): the footer says so instead of an old time. */
+  heldForPages: boolean
 }
 
 export interface DeviceSavePorts {
@@ -61,7 +63,7 @@ export const manualFor = (manual: ManualSave, draftId: string | null): ManualSav
 
 export class DeviceSave implements LeaveGuard {
   readonly saver: DraftSaver
-  state: DeviceSaveState = { recent: [], loaded: false, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL }
+  state: DeviceSaveState = { recent: [], loaded: false, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false }
   /** Rises with every manual save and every pause: an answer for an older one no longer counts. */
   private request = 0
   /** A save was left out while the pages were not shown: it follows once they are. */
@@ -134,6 +136,7 @@ export class DeviceSave implements LeaveGuard {
   }
 
   private pagesChanged() {
+    if (this.state.heldForPages && this.ports.pages?.view() !== 'failed') this.set({ heldForPages: false })
     if (this.waitingForPages && this.pagesShown()) { this.waitingForPages = false; this.saveSoon() }
   }
 
@@ -161,6 +164,7 @@ export class DeviceSave implements LeaveGuard {
   pause() {
     this.request += 1
     this.waitingForPages = false
+    if (this.state.heldForPages) this.set({ heldForPages: false })
     this.saver.pause()
     if (this.state.auto !== NO_AUTO_SAVE || this.state.manual !== NO_MANUAL) this.set({ auto: NO_AUTO_SAVE, manual: NO_MANUAL })
   }
@@ -182,7 +186,11 @@ export class DeviceSave implements LeaveGuard {
   /** The automatic write of the shown draft. Throws when it fails; the outcome line says so either way. Null while the pages
    *  are not shown (T35.2): the last save that had its pages stays. */
   async persist(): Promise<DraftRecord | null> {
-    if (!this.pagesShown()) { this.waitingForPages = true; return null }
+    if (!this.pagesShown()) {
+      this.waitingForPages = true
+      if (this.ports.pages?.view() === 'failed' && !this.state.heldForPages) this.set({ heldForPages: true })
+      return null
+    }
     const draftId = this.ports.draft()?.id
     // Opening starts with an empty history: anything in it is a change the person made since.
     const changed = this.ports.store.canUndo || this.ports.store.canRedo

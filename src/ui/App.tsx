@@ -364,7 +364,7 @@ export default function App() {
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const sizeWarning = (originalBytes?.byteLength ?? 0) > DRAFT_SIZE_WARN_BYTES
   const {
-    drafts, draftsError, draftsLoaded, manual, autoSave, saver, forgetDraft,
+    drafts, draftsError, draftsLoaded, manual, autoSave, heldForPages, saver, forgetDraft,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave, onDraftsMenuOpen,
   } = useDeviceSave(store, session, () => askConfirm({
     title: t.app.main.unsavedTitle,
@@ -1184,7 +1184,7 @@ export default function App() {
   const visibleSave = manualFor(manual, activeDraftId)
   const lastSavedAt = drafts.find(draft => draft.id === activeDraftId)?.updatedAt
   const savedTime = lastSavedAt === undefined ? null : saveTime(lastSavedAt)
-  const saveLine = saveStatus({ manual: visibleSave.kind === 'none' ? null : visibleSave.kind, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime })
+  const saveLine = saveStatus({ manual: visibleSave.kind === 'none' ? null : visibleSave.kind, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime, heldForPages })
 
   const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
   const widestPage = documentPages?.length ? Math.max(...documentPages.map(page => pageSize(page).width)) * zoom : 0
@@ -1293,7 +1293,8 @@ export default function App() {
       {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
       <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off">{lineText}</span> : lineText)}</span>
       <span role="alert">{saveLine.problem}</span>
-      {saveLine.problem && <button type="button" className="save-retry" onClick={() => void onManualSave()}>{t.app.main.retry}</button>}
+      {saveLine.problem && <button type="button" className="save-retry"
+        onClick={() => { if (heldForPages) session.retryPages(); else void onManualSave() }}>{t.app.main.retry}</button>}
     </p>
     <details className="save-details">
       <summary data-tip={t.app.main.saveDetailsTip}><span className="save-details-label">{t.app.main.saveDetails}</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>

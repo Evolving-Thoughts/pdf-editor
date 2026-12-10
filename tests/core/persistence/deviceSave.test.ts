@@ -138,6 +138,39 @@ describe('Speichern auf dem Gerät (T34.2)', () => {
 })
 
 describe('T35.2: a page state that was never shown is not saved', () => {
+  test('a save held back by pages that failed is said, a manual save too; once the pages show it is saved and no longer said', async () => {
+    disconnect()
+    let view: 'shown' | 'building' | 'failed' = 'failed'
+    const pageListeners = new Set<() => void>()
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft,
+      confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) },
+      pages: { view: () => view, subscribe: listener => { pageListeners.add(listener); return () => { pageListeners.delete(listener) } } },
+    })
+    disconnect = device.connect(documentSwitch)
+    expect(device.state.heldForPages).toBe(false)
+    await device.saveNow()
+    expect(device.state.heldForPages).toBe(true)
+    expect(device.state.manual).toEqual({ kind: 'none' })
+    expect(await device.saver.queue(open => loadDraft(open, 'a'))).toBeNull()
+    view = 'shown'
+    pageListeners.forEach(listener => listener())
+    expect(device.state.heldForPages).toBe(false)
+    await vi.waitFor(async () => expect(await device.saver.queue(open => loadDraft(open, 'a'))).not.toBeNull(), { timeout: 3000 })
+  })
+
+  test('a rebuild that is only running is not said as held back', async () => {
+    disconnect()
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft,
+      confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) },
+      pages: { view: () => 'building', subscribe: () => () => undefined },
+    })
+    disconnect = device.connect(documentSwitch)
+    expect(await device.persist()).toBeNull()
+    expect(device.state.heldForPages).toBe(false)
+  })
+
   test('leaving while the pages are still being built waits for them, then saves (review T35)', async () => {
     disconnect()
     let view: 'shown' | 'building' | 'failed' = 'building'

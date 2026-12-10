@@ -30,10 +30,10 @@ export function useDeviceSave(store: EditorStore, session: DocumentSession, conf
   }))
   useSyncExternalStore(device.subscribe, device.getVersion)
   useEffect(() => device.connect(session), [device, session])
-  const { recent, loaded, problem, auto, manual } = device.state
+  const { recent, loaded, problem, auto, manual, heldForPages } = device.state
   return {
     device,
-    drafts: recent, draftsLoaded: loaded, draftsError: problem && recentProblemText(problem), manual, autoSave: auto,
+    drafts: recent, draftsLoaded: loaded, draftsError: problem && recentProblemText(problem), manual, autoSave: auto, heldForPages,
     saver: device.saver,
     forgetDraft: useCallback((id: string) => device.forget(id), [device]),
     pauseSaving: useCallback(() => device.pause(), [device]),

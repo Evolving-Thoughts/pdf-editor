@@ -294,6 +294,7 @@ export const pages: typeof De = {
     onDevice: 'only on this device',
     autoFailed: 'Not saved – this browser is not accepting the changes right now. It tries again with your next change.',
     manualFailed: 'Could not save. Please try again.',
+    heldForPages: 'Not saved – the pages have to be rebuilt first.',
     saving: 'Saving …',
     savingBrief: 'Saving …',
     saved: (at: string) => `Saved${at}`,

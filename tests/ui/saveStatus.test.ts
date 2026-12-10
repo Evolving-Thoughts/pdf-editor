@@ -2,6 +2,15 @@ import { expect, test } from 'vitest'
 import { setLocale } from '../../src/i18n'
 import { onDevice, onDeviceWords, saveStatus } from '../../src/ui/saveStatus'
 
+test('a save held back by pages that could not be built says so honestly, before anything else (T35)', () => {
+  const line = saveStatus({ manual: null, auto: { kind: 'saved', draftId: 'a', recovered: false }, time: '10:42', heldForPages: true })
+  expect(line).toMatchObject({ text: null, problem: 'Nicht gespeichert – die Seiten müssen erst neu aufgebaut werden.', brief: null, at: null })
+  setLocale('en')
+  try {
+    expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: null, heldForPages: true }).problem).toBe('Not saved – the pages have to be rebuilt first.')
+  } finally { setLocale('de') }
+})
+
 test('a failed automatic save reads as not saved instead of the old time', () => {
   const line = saveStatus({ manual: null, auto: { kind: 'failed', draftId: 'a' }, time: '10:42' })
   expect(line.problem).toMatch(/^Nicht gespeichert – /)
