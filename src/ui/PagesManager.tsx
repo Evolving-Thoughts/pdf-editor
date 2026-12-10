@@ -1,4 +1,5 @@
 import { NO_SELECTION } from '../core/selection'
+import { documentComments } from '../core/comments'
 import type { NativeWidget } from '../core/forms'
 import { selectPages, type PageSelectionGesture } from '../core/pageSelection'
 import { downloadPdf } from '../core/pdf/downloadPdf'
@@ -200,8 +201,11 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
     }
     setMessage(activeCrop ? t.pages.manager.cropDiscarded : a4Open ? t.pages.manager.a4Preview : gesture.range || gesture.toggle || gesture.checked !== undefined ? t.pages.manager.selectionUpdated : t.pages.manager.pageChosen)
   }
+  // The pins carry the same numbers as in the editor.
+  const commentNumbers = new Map(documentComments({ overlays: store.state.overlays, pages }).map((comment, index) => [comment.id, index + 1]))
   const pageProps = {
     nativeWidgets,
+    commentNumbers,
     pdf,
     store,
     overlays: store.state.overlays,
