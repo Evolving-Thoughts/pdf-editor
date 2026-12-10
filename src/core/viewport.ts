@@ -302,6 +302,7 @@ export class Viewport {
 
   /** Shows a text point of a page in the middle of what no panel covers, once the page has a size. */
   showPoint(index: number, point: PagePoint, options: { panel?: ScreenRect; start?: 'now' | 'frame' } = {}): () => void {
+    this.stopReturn()
     return this.whenMeasured(index, options.start ?? 'frame', (page, scroller) => {
       const distance = scrollToPoint(point, page, scroller.box, this.current, { width: scroller.width, height: scroller.height }, options.panel)
       this.ports.scrollTo(scroller.left + distance.left, scroller.top + distance.top)
@@ -310,6 +311,7 @@ export class Viewport {
 
   /** Puts a page's top edge just below the top of the view, at once (the page rail). False when the page is not there. */
   jumpToPage(index: number): boolean {
+    this.stopReturn()
     const scroller = this.ports.scroller(), page = this.ports.page(index)
     if (!scroller || !page) return false
     this.ports.scrollTo(scroller.left, scroller.top + page.top - scroller.box.top - PAGE_GAP)
@@ -318,6 +320,7 @@ export class Viewport {
 
   /** Brings a page into view the browser's way, once it has a size. */
   revealPage(index: number, block: 'start' | 'center'): () => void {
+    this.stopReturn()
     return this.whenMeasured(index, 'frame', () => this.ports.reveal(index, block))
   }
 
@@ -326,6 +329,7 @@ export class Viewport {
    * Set again for a few frames while the layout settles; `returned` is told each time it was set.
    */
   returnTo(index: number, handed: PageTop, returned: () => void): () => void {
+    this.stopReturn()
     let stopped = false, settled = 0, frame = () => {}
     const place = (page: ScreenRect, scroller: ScrollerMeasure) => {
       if (stopped) return
@@ -334,7 +338,13 @@ export class Viewport {
       if (settled++ < SETTLE_FRAMES) frame = this.ports.frame(() => { if (!stopped) wait = this.whenMeasured(index, 'now', place) })
     }
     let wait = this.whenMeasured(index, 'now', place)
-    return () => { stopped = true; wait(); frame() }
+    const stop = () => { stopped = true; wait(); frame(); if (this.returning === stop) this.returning = null }
+    this.returning = stop
+    return stop
   }
+
+  /** The return still setting the page for a few frames; any other jump ends it (L3, T35.3). */
+  private returning: (() => void) | null = null
+  private stopReturn() { this.returning?.() }
 
 }

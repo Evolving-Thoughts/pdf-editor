@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useReducer, useRef, useState } from 'react'
 import { COMPRESSION_PRESETS, type CompressionPreset } from '../core/pdf/compressPdf'
 import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
-import { exportStep, START, working, type PreparedExport } from '../core/exportFlow'
+import { exportStep, mayStart, START, working, type PreparedExport } from '../core/exportFlow'
 import { checkExportName, suggestExportName, type ExportChange } from '../core/exportName'
 import { nameNotice, type NameCheck } from './exportNameNotice'
 import { Icon } from './Icon'
@@ -168,7 +168,11 @@ export function ExportDialog({
       if (operation.current === controller) operation.current = null
     }
   }
+  const clearance = exportClearance(report, redaction, confirmed)
+  const checkPending = exportBlocked(clearance)
   const prepare = (withoutCompression = false) => {
+    // The buttons are locked meanwhile; Enter in a field or a late click must not get past the check either (T35.3).
+    if (!mayStart(step, checkPending)) return
     const refused = passwordProblem()
     if (refused) { send({ type: 'refuse', problem: refused }); return }
     if (operation.current) return
@@ -197,7 +201,7 @@ export function ExportDialog({
   }
   const output = prepared?.optimization?.bytes ?? prepared?.compression?.bytes ?? prepared?.original
   const save = (original = false) => {
-    if (step.kind !== 'prepared' || !output || operation.current) return
+    if (!mayStart(step, checkPending) || step.kind !== 'prepared' || !output || operation.current) return
     const refused = passwordProblem()
     if (refused) { send({ type: 'refuse', problem: refused }); return }
     const file = step.result
@@ -207,11 +211,9 @@ export function ExportDialog({
       if (!signal.aborted) finished(file.name)
     })
   }
-  const clearance = exportClearance(report, redaction, confirmed)
   const checked = clearance.kind === 'checked' ? clearance : null
   const clean = !!checked?.clean
   const applied = appliedCheckLines(report?.redaction)
-  const checkPending = exportBlocked(clearance)
   const stats = prepared?.compression
   const saved = prepared && output ? prepared.original.length - output.length : 0
   const outcomeNote = saved > 0

@@ -363,3 +363,13 @@ describe('views send intents instead of writing themselves (T33.1)', () => {
     expect(typed.objects.discardEmpty('note', '  ').done).toBe(true)
   })
 })
+
+describe('placing needs the page (T35.3)', () => {
+  it('an object made for a page that is gone meanwhile is not placed', () => {
+    const { store, objects } = setUp()
+    const result = objects.place('image', { kind: 'overlay', overlays: [{ ...image, pageId: 'gone' }] })
+    expect(result).toEqual({ done: false, after: { kind: 'same' } })
+    expect(store.state.overlays).toEqual([])
+    expect(store.canUndo).toBe(false)
+  })
+})

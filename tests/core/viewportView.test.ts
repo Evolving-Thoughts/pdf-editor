@@ -136,6 +136,23 @@ describe('Leseposition', () => {
     expect(w.pending()).toBe(0)
   })
 
+  test('L3 (T35.3): another jump during the return ends it; the return does not pull the view back', () => {
+    for (const jump of [
+      (w: ReturnType<typeof world>) => { w.viewport.showPoint(2, { x: 300, y: 400 }, { start: 'now' }) },
+      (w: ReturnType<typeof world>) => { w.viewport.jumpToPage(2) },
+      (w: ReturnType<typeof world>) => { w.viewport.revealPage(2, 'start'); w.frame() },
+    ]) {
+      const w = world([A4, A4, A4])
+      let returned = 0
+      w.viewport.returnTo(0, { kind: 'page-start' }, () => { returned += 1 })
+      jump(w)
+      const after = w.scrollTop
+      for (let i = 0; i < 5; i++) w.frame()
+      expect(w.scrollTop).toBe(after)
+      expect(returned).toBe(1)
+    }
+  })
+
   test('a page handed from its start comes back just below the top of the view', () => {
     const w = world([A4, A4, A4])
     w.viewport.returnTo(2, { kind: 'page-start' }, () => {})

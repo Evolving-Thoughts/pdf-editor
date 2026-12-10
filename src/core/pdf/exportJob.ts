@@ -73,8 +73,13 @@ function runJob<T>(job: ExportJob, { signal, timeoutMs = EXPORT_TIMEOUT_MS, onPr
       else if (data.type === 'error') fail(data.message)
       else finish(() => resolve(data.result as T))
     }
-    // Structured clone copies the buffers, so the editor's own bytes stay usable.
-    worker.postMessage(job)
+    // Structured clone copies the buffers, so the editor's own bytes stay usable. A job that cannot be cloned ends here, with
+    // its timer, listener and worker (T35.3).
+    try {
+      worker.postMessage(job)
+    } catch (problem) {
+      finish(() => reject(problem))
+    }
   })
 }
 

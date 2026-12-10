@@ -184,7 +184,9 @@ export class PageObjects {
    *  what lies on its first page is chosen; a line of the pen chooses nothing, so drawing goes on. */
   place(tool: PlaceTool, made: Made): ActionResult {
     const items: readonly { id: string; pageId: string }[] = made.kind === 'overlay' ? made.overlays : made.marks
-    if (!items.length) return UNCHANGED
+    // Made while its page went away (an image still loading, T35.3): nothing is placed on a page that is not there.
+    const pages = new Set(this.store.state.pages?.map(page => page.id))
+    if (!items.length || items.some(item => !pages.has(item.pageId))) return UNCHANGED
     if (made.kind === 'redaction') this.pending.add(made.marks)
     else {
       const label = placeLabel(tool, made.overlays.length)

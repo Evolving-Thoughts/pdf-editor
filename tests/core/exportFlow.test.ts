@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { msg, say } from '../../src/i18n'
-import { exportStep, START, working, type ExportStep } from '../../src/core/exportFlow'
+import { exportStep, mayStart, START, working, type ExportStep } from '../../src/core/exportFlow'
 
 const result = { name: 'a.pdf', original: new Uint8Array(10) }
 
@@ -44,4 +44,12 @@ test('a finished download ends in „done“ with the file name; nothing else mo
   expect(exportStep(START, { type: 'saved', name: 'a.pdf' })).toBe(START)
   expect(exportStep({ kind: 'prepared', result, problem: null }, { type: 'saved', name: 'a.pdf' })).toEqual({ kind: 'prepared', result, problem: null })
   expect(working(done)).toBe(false)
+})
+
+test('T35.3: preparing never starts while the export check waits or refuses, also not by Enter; a prepared file can be saved', () => {
+  expect(mayStart(START, true)).toBe(false)
+  expect(mayStart(START, false)).toBe(true)
+  expect(mayStart({ kind: 'prepared', result, problem: null }, true)).toBe(true)
+  expect(mayStart(exportStep(START, { type: 'prepare' }), false)).toBe(false)
+  expect(mayStart({ kind: 'done', name: 'a.pdf' }, false)).toBe(false)
 })

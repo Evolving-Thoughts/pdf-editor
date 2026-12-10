@@ -657,11 +657,14 @@ export default function App() {
       const center = dropPoint ?? (rect && view ? visibleCenter(rect, view, zoom, pageSize.height) : { x: pageSize.width / 2, y: pageSize.height / 2 })
       const image = { ...source, ...initialImageGeometry(source.pixelWidth, source.pixelHeight, pageSize, center),
         kind: 'image' as const, id: createId(), pageId }
+      // Meanwhile the foil may have been lifted or the pages rebuilt (T35.3): the image waits for nothing and is not set.
+      const locked = reasonOf(mode.availability('image'))
+      if (locked) { setError(say(locked)); return }
       place('image', { made: { kind: 'overlay', overlays: [image] } })
     } catch (problem) {
       if (stillCurrent()) setError(errorText(problem, t.app.main.imageNotLoaded))
     }
-  }, [pageElement, place, scrollerBox, session, store, visiblePageIndex, zoom])
+  }, [mode, pageElement, place, scrollerBox, session, store, visiblePageIndex, zoom])
 
   // Global shortcuts. While a textarea is focused, it keeps its own editing
   // keys (Escape goes to the box's grip there, see TextboxView).

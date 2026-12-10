@@ -62,3 +62,7 @@ export function exportStep(step: ExportStep, event: ExportEvent): ExportStep {
 }
 
 export const working = (step: ExportStep) => step.kind === 'preparing' || step.kind === 'saving'
+
+/** Whether „Vorbereiten“ or „Herunterladen“ may start now (T35.3): never while working or done, and preparing never while the
+ *  export check waits or refuses (`blocked`), however it is asked for (a click, Enter in a field). */
+export const mayStart = (step: ExportStep, blocked: boolean) => step.kind === 'prepared' || (step.kind === 'settings' && !blocked)

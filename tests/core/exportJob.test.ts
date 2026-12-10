@@ -42,6 +42,19 @@ test('aborting ends the worker at once and later messages change nothing', async
   expect(worker.onmessage).toBe(null)
 })
 
+test('T35.3: a job that cannot be sent (clone error) ends the worker, its timer and its listener', async () => {
+  vi.useFakeTimers()
+  const worker = new FakeWorker(), controller = new AbortController()
+  worker.postMessage = () => { throw new DOMException('could not be cloned', 'DataCloneError') }
+  const run = exportInWorker(request, { spawn: () => worker, signal: controller.signal, timeoutMs: 1000 })
+  await expect(run).rejects.toMatchObject({ name: 'DataCloneError' })
+  expect(worker.terminated).toBe(1)
+  expect(worker.onmessage).toBe(null)
+  expect(vi.getTimerCount()).toBe(0)
+  controller.abort()
+  expect(worker.terminated).toBe(1)
+})
+
 test('an already aborted job starts no worker', async () => {
   const controller = new AbortController(), spawn = vi.fn(() => new FakeWorker())
   controller.abort()
