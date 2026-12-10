@@ -2,17 +2,12 @@ import { NO_SELECTION } from '../core/selection'
 import type { NativeWidget } from '../core/forms'
 import { selectPages, type PageSelectionGesture } from '../core/pageSelection'
 import { downloadPdf } from '../core/pdf/downloadPdf'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Icon } from './Icon'
 import { EditorStore } from '../core/editorStore'
 import {
   a4Size,
   commonPreviewScale,
-  replacePageDocument,
-  cropPage,
-  deletePages,
-  insertPages,
-  insertionPageSize,
   movePage,
   pageSize,
   pagePreviewSize,
@@ -21,10 +16,10 @@ import {
 import type { PendingPageChange } from '../core/locks'
 import { importPageFile, preparePages, textPageBytes } from '../core/pdf/pageOperations'
 import { extractInWorker, preflightInWorker } from '../core/pdf/exportJob'
-import { selectDocument, type DocumentSnapshot } from '../core/pdf/documentOutput'
-import { reviewExtraction } from '../core/pdf/preflight'
+import type { DocumentSnapshot } from '../core/pdf/documentOutput'
 import { loadPdf, type PdfHandle } from '../core/pdf/loadPdf'
 import { normalizeA4 } from '../core/pdf/normalizeA4'
+import { isLocked, isWorking, PagesSession, type PagesOutcome, type PagesPorts, type PagesScreen } from '../core/pagesSession'
 import { PageView } from './PageView'
 import { PageThumbnail } from './PageThumbnail'
 import { KEY_ORDER, useKeys } from './keyRouter'
@@ -52,13 +47,27 @@ function RotateIcon({ clockwise }: { clockwise: boolean }) {
 }
 const defaultStyle = { fill: null, strokeColor: '#2455c7', strokeWidth: 3 }
 
+/** The page manager's workers and files (T33.5). */
+const portsOf = (originalBytes: number): PagesPorts<PdfHandle> => ({
+  normalizeA4: snapshot => normalizeA4(snapshot),
+  loadPreview: bytes => loadPdf(t.pages.manager.a4PreviewName, bytes),
+  preflight: snapshot => preflightInWorker(snapshot),
+  extract: (snapshot, ids) => extractInWorker(snapshot, ids),
+  importPages: async (from, size) => {
+    if (from.kind === 'text') return preparePages(await textPageBytes(from.text, size), t.pages.manager.textPageName)
+    if (!from.file) throw new Error(t.pages.manager.chooseFile)
+    return importPageFile(from.file, size)
+  },
+  originalBytes,
+})
+
 interface Props {
   nativeWidgets?: NativeWidget[]
   pdf: PdfHandle
   store: EditorStore
   original: ArrayBuffer
   busy: boolean
-  /** An open crop, A4 preview or delete question that blocks the rest of the app. */
+  /** The running page change (crop, A4, delete, extract, insert) that blocks the rest of the app. */
   onPendingChange: (pending: PendingPageChange | null) => void
   /** Page index shown first (the page viewed before opening). */
   initialPage?: number
@@ -73,7 +82,6 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
   const anchor = useRef<string | null>(first?.id ?? null)
   const checked = new Set(checkedIds)
   const selection = pages.filter(page => checked.has(page.id)).map(page => page.id)
-  const [deletePending, setDeletePending] = useState<{ ids: string[]; version: number } | null>(null)
   const page = pages.find((p) => p.id === selected) ?? pages[0]
   const listRef = useRef<HTMLDivElement>(null)
   const pageIndex = pages.findIndex((p) => p.id === page?.id)
@@ -81,10 +89,6 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
   // Open at the page viewed before: show its row in the list.
   useEffect(() => { listRef.current?.querySelector<HTMLElement>('.page-manager-row.previewed')?.scrollIntoView({ block: 'nearest' }) }, [])
   const index = page ? pages.indexOf(page) : -1
-  const [crop, setCrop] = useState<{ id: string; margins: CropMargins } | null>(null)
-  const [a4Open, setA4Open] = useState(false)
-  const [a4Preview, setA4Preview] = useState<{ pdf: PdfHandle; prepared: Awaited<ReturnType<typeof normalizeA4>>; store: EditorStore; version: number } | null>(null)
-  const activeCrop = crop?.id === page?.id ? crop : null
   // null: the opening hint, said in the current language.
   const [message, setMessage] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -93,30 +97,69 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
   const [position, setPosition] = useState(0)
   const [file, setFile] = useState<File | null>(null)
   const [text, setText] = useState('')
-  const [working, setWorking] = useState(false)
-  const [extractCheck, setExtractCheck] = useState<{ ids: string[]; version: number; messages: string[] } | null>(null)
+  // The flows that wait on something (T33.5): one session per open manager, its state drawn here.
+  const cancelByKey = useRef(false)
+  const tell = (outcome: PagesOutcome) => {
+    const m = t.pages.manager
+    if (outcome.kind === 'failed') {
+      setProblem(errorText(outcome.error, outcome.what === 'a4' ? m.a4Failed : outcome.what === 'insert' ? m.insertFailed : outcome.what === 'extract' ? m.extractFailed : m.failed))
+      return
+    }
+    if (outcome.kind === 'rejected') { setProblem(say(outcome.reason)); return }
+    if (outcome.kind === 'changed') { setProblem(outcome.what === 'a4' ? m.changedReopen : outcome.what === 'insert' ? m.pagesChanged : m.changedChoose); return }
+    setProblem(null)
+    if (outcome.kind === 'ready') setMessage(outcome.what === 'a4' ? m.a4Preview : m.cropEditing)
+    else if (outcome.kind === 'cancelled') {
+      if (outcome.what === 'insert') return
+      const byKey = cancelByKey.current
+      cancelByKey.current = false
+      setMessage({ crop: byKey ? m.cropCancelledKept : m.cropCancelled, a4: m.a4Cancelled, delete: m.deleteCancelled, extract: m.extractCancelled }[outcome.what])
+    } else {
+      const { what, count, first } = outcome
+      if (what === 'insert' && first) { setSelected(first); setCheckedIds([first]); anchor.current = first; setInserting(false); setFile(null); setText('') }
+      setMessage({ crop: m.cropDone, a4: m.a4Done, delete: m.deleted(count), extract: m.extracted(count), insert: m.inserted(count) }[what])
+    }
+  }
+  const [session] = useState(() => new PagesSession<PdfHandle>(store, portsOf(original.byteLength)))
+  // The session reaches the manager through its screen, always with the latest render's callbacks.
+  const latest = useRef({ snapshot, onPendingChange, pages, tell })
+  useLayoutEffect(() => { latest.current = { snapshot, onPendingChange, pages, tell } })
+  useLayoutEffect(() => {
+    const screen: PagesScreen = {
+      snapshot: () => latest.current.snapshot(),
+      download: (bytes, ids) => {
+        const all = latest.current.pages
+        downloadPdf(bytes, ids.length === 1 ? t.pages.manager.extractName(all.findIndex(p => p.id === ids[0]) + 1) : t.pages.manager.extractNameMany(ids.length))
+      },
+      pending: change => latest.current.onPendingChange(change),
+      told: outcome => latest.current.tell(outcome),
+    }
+    session.attach(screen)
+    return () => session.detach(screen)
+  }, [session])
+  const flow = useSyncExternalStore(session.subscribe, session.getState)
+  const working = isWorking(flow)
+  const a4Open = flow.kind === 'a4'
+  const a4Preview = flow.kind === 'a4' && flow.step === 'preview' ? flow.preview : null
+  const a4Store = useMemo(() => {
+    if (!a4Preview) return null
+    const preview = new EditorStore()
+    preview.restore({ overlays: a4Preview.prepared.overlays, pages: a4Preview.prepared.pages, pageSources: [a4Preview.prepared.source] })
+    return preview
+  }, [a4Preview])
+  const activeCrop = flow.kind === 'crop' && flow.id === page?.id ? flow : null
+  const deletePending = flow.kind === 'delete' ? flow : null
+  const extractCheck = flow.kind === 'extract' && flow.step === 'confirm' ? flow : null
   const dialogRef = useRef<HTMLDialogElement>(null)
   const previewRef = useRef<HTMLDivElement>(null)
   const [available, setAvailable] = useState({ width: 600, height: 700 })
-  const request = useRef(0)
   const dragId = useRef<string | null>(null)
   const size = page ? pageSize(page) : { width: 595, height: 842 }
   // A common scale makes physical dimensions comparable between selections.
   const shownSize = a4Open ? a4Size(size) : size
   const scale = commonPreviewScale(pages.map(p => a4Open ? a4Size(pageSize(p)) : pagePreviewSize(p)), available)
   const frameMargins = activeCrop && cropFits(size, activeCrop.margins) ? activeCrop.margins : zero()
-  const locked = busy || working || !!activeCrop || a4Open || !!deletePending || !!extractCheck
-  useEffect(() => {
-    onPendingChange(activeCrop ? 'crop' : a4Open ? 'a4' : deletePending ? 'delete' : null)
-    return () => onPendingChange(null)
-  }, [activeCrop, a4Open, deletePending, onPendingChange])
-  useEffect(() => () => { void a4Preview?.pdf.destroy().catch(() => {}) }, [a4Preview])
-  useEffect(
-    () => () => {
-      request.current++
-    },
-    [],
-  )
+  const locked = busy || isLocked(flow)
   useEffect(() => {
     if (inserting) dialogRef.current?.showModal()
   }, [inserting])
@@ -132,11 +175,8 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
   }, [])
   useKeys('late', KEY_ORDER.panelEscape, e => {
       if (e.key === 'Escape') {
-        setCrop(null)
-        setDeletePending(null)
-        request.current++
-        setA4Open(false); setA4Preview(null); setWorking(false)
-        setMessage(deletePending ? t.pages.manager.deleteCancelled : a4Open ? t.pages.manager.a4Cancelled : t.pages.manager.cropCancelledKept)
+        cancelByKey.current = true
+        session.cancel()
       }
   }, { on: !!activeCrop || a4Open || !!deletePending })
   function run(work: () => void, message: string) {
@@ -151,7 +191,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
   function choosePage(id: string, gesture: PageSelectionGesture = {}) {
     if (busy || working || deletePending) return
     setSelected(id)
-    setCrop(null)
+    session.dropCrop()
     setProblem(null)
     if (!locked) {
       const next = selectPages(pages.map(p => p.id), selection, anchor.current, id, gesture)
@@ -175,108 +215,6 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
     markerStyle: defaultStyle,
     readOnly: true,
   }
-  async function openA4() {
-    if (locked || !pages.length) return
-    const token = ++request.current, version = store.getVersion()
-    setA4Open(true); setWorking(true); setProblem(null)
-    try {
-      const prepared = await normalizeA4(snapshot())
-      if (request.current !== token) return
-      const previewPdf = await loadPdf(t.pages.manager.a4PreviewName, new Uint8Array(prepared.source.bytes))
-      if (request.current !== token) { await previewPdf.destroy(); return }
-      if (store.getVersion() !== version) { await previewPdf.destroy(); throw new Error(t.pages.manager.changedReopen) }
-      const previewStore = new EditorStore()
-      previewStore.restore({ overlays: prepared.overlays, pages: prepared.pages, pageSources: [prepared.source] })
-      setA4Preview({ pdf: previewPdf, prepared, store: previewStore, version })
-      setMessage(t.pages.manager.a4Preview)
-    } catch (error) {
-      if (request.current === token) {
-        setProblem(errorText(error, t.pages.manager.a4Failed))
-        setA4Open(false)
-      }
-    } finally { if (request.current === token) setWorking(false) }
-  }
-  function cancelA4() {
-    request.current++; setA4Open(false); setA4Preview(null); setWorking(false); setProblem(null)
-    setMessage(t.pages.manager.a4Cancelled)
-  }
-  async function insert() {
-    if (working) return
-    const token = ++request.current,
-      before = store.state.pages,
-      gap = position
-    setWorking(true)
-    setProblem(null)
-    try {
-      if (source === 'file' && !file) throw new Error(t.pages.manager.chooseFile)
-      // Match the preceding displayed page; before the first page use that page.
-      // Empty documents start at A4. Native attached PDFs retain their own size.
-      const sheetSize = insertionPageSize(before ?? [], gap)
-      const imported =
-        source === 'text'
-          ? await preparePages(await textPageBytes(text, sheetSize), t.pages.manager.textPageName)
-          : await importPageFile(file!, sheetSize)
-      if (request.current !== token) return
-      if (store.state.pages !== before)
-        throw new Error(t.pages.manager.pagesChanged)
-      store.dispatch(insertPages(store.state, gap, imported.pages, imported.source, imported.overlays, original.byteLength))
-      setSelected(imported.pages[0].id)
-      setCheckedIds([imported.pages[0].id]); anchor.current = imported.pages[0].id
-      setInserting(false)
-      setFile(null)
-      setText('')
-      setMessage(t.pages.manager.inserted(imported.pages.length))
-    } catch (e) {
-      if (request.current === token)
-        setProblem(errorText(e, t.pages.manager.insertFailed))
-    } finally {
-      if (request.current === token) setWorking(false)
-    }
-  }
-  async function extract() {
-    if (!selection.length || locked) return
-    const ids = [...selection], version = store.getVersion()
-    const token = ++request.current
-    setWorking(true)
-    setProblem(null)
-    let messages: string[]
-    try {
-      const report = await preflightInWorker(selectDocument(snapshot(), ids))
-      if (token !== request.current) return
-      const review = reviewExtraction(report)
-      if (review.rejected) {
-        setProblem(say(review.rejected))
-        setWorking(false)
-        return
-      }
-      messages = review.confirm.map(item => say(item))
-    } catch {
-      if (token !== request.current) return
-      messages = reviewExtraction(null).confirm.map(item => say(item))
-    }
-    if (messages.length) {
-      setExtractCheck({ ids, version, messages })
-      setWorking(false)
-    } else await saveExtract(ids, version)
-  }
-  async function saveExtract(ids: string[], version: number) {
-    setExtractCheck(null)
-    const token = ++request.current
-    setWorking(true)
-    setProblem(null)
-    try {
-      if (store.getVersion() !== version) throw new Error(t.pages.manager.changedChoose)
-      const bytes = await extractInWorker(snapshot(), ids)
-      if (token !== request.current) return
-      downloadPdf(bytes, ids.length === 1 ? t.pages.manager.extractName(pages.findIndex(p => p.id === ids[0]) + 1) : t.pages.manager.extractNameMany(ids.length))
-      setMessage(t.pages.manager.extracted(ids.length))
-    } catch (e) {
-      if (token === request.current)
-        setProblem(errorText(e, t.pages.manager.extractFailed))
-    } finally {
-      if (token === request.current) setWorking(false)
-    }
-  }
   function cropDrag(event: React.PointerEvent<HTMLButtonElement>, corner: string) {
     if (!activeCrop || !event.isPrimary || event.button !== 0) return
     event.preventDefault()
@@ -286,7 +224,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
     el.setPointerCapture(event.pointerId)
     const move = (ev: PointerEvent) => {
       const point = { x: ((ev.clientX - rect.left) / rect.width) * size.width, y: ((ev.clientY - rect.top) / rect.height) * size.height }
-      setCrop({ id: page!.id, margins: dragCropCorner(initial, size, corner, point) })
+      session.cropMargins(dragCropCorner(initial, size, corner, point))
     }
     const end = () => {
       el.removeEventListener('pointermove', move)
@@ -317,22 +255,18 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
         )}
         {extractCheck ? (
           <div className="page-delete-confirm" role="group" aria-label={t.pages.manager.confirmExtract}>
-            {extractCheck.messages.map(message => <p key={message}>{message}</p>)}
+            {extractCheck.messages.map(item => say(item)).map(message => <p key={message}>{message}</p>)}
             <div className="page-manager-actions">
-              <button onClick={() => { setExtractCheck(null); setMessage(t.pages.manager.extractCancelled) }}>{t.common.cancel}</button>
-              <button onClick={() => void saveExtract(extractCheck.ids, extractCheck.version)}>{t.pages.manager.saveAnyway}</button>
+              <button onClick={() => session.cancel()}>{t.common.cancel}</button>
+              <button onClick={() => void session.confirmExtract()}>{t.pages.manager.saveAnyway}</button>
             </div>
           </div>
         ) : deletePending ? (
           <div className="page-delete-confirm">
             <p>{t.pages.manager.deleteQuestion(deletePending.ids.length)}</p>
             <div className="page-manager-actions">
-              <button onClick={() => { setDeletePending(null); setMessage(t.pages.manager.deleteCancelled) }}>{t.common.cancel}</button>
-              <button onClick={() => run(() => {
-                if (store.getVersion() !== deletePending.version) throw new Error(t.pages.manager.changedChoose)
-                store.dispatch(deletePages(store.state, deletePending.ids))
-                setDeletePending(null)
-              }, t.pages.manager.deleted(deletePending.ids.length))}>{t.pages.manager.deleteCount(deletePending.ids.length)}</button>
+              <button onClick={() => session.cancel()}>{t.common.cancel}</button>
+              <button onClick={() => session.confirmDelete()}>{t.pages.manager.deleteCount(deletePending.ids.length)}</button>
             </div>
           </div>
         ) : a4Open ? (
@@ -342,12 +276,8 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
             <p>{t.pages.manager.a4Portrait}<br />{t.pages.manager.a4Landscape}</p>
             <p>{t.pages.manager.a4Fit}</p>
             <div className="page-manager-actions">
-              <button onClick={cancelA4}>{t.common.cancel}</button>
-              <button disabled={working || !a4Preview} onClick={() => run(() => {
-                if (!a4Preview || store.getVersion() !== a4Preview.version) throw new Error(t.pages.manager.changedReopen)
-                store.dispatch(replacePageDocument(store.state, a4Preview.prepared.pages, a4Preview.prepared.source, a4Preview.prepared.overlays))
-                setA4Open(false); setA4Preview(null)
-              }, t.pages.manager.a4Done)}>{t.pages.manager.a4Apply(pages.length)}</button>
+              <button onClick={() => session.cancel()}>{t.common.cancel}</button>
+              <button disabled={working || !a4Preview} onClick={() => session.applyA4()}>{t.pages.manager.a4Apply(pages.length)}</button>
             </div>
             <small>{t.pages.manager.a4Note}</small>
           </div>
@@ -369,13 +299,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
                         : ''
                     }
                     onChange={(e) =>
-                      setCrop({
-                        id: page!.id,
-                        margins: {
-                          ...activeCrop.margins,
-                          [key]: e.target.value === '' ? NaN : Number(e.target.value) * MM,
-                        },
-                      })
+                      session.cropMargins({ ...activeCrop.margins, [key]: e.target.value === '' ? NaN : Number(e.target.value) * MM })
                     }
                   />
                 </label>
@@ -383,21 +307,12 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
             </div>
             <div className="page-manager-actions">
               <button
-                onClick={() => {
-                  setCrop(null)
-                  setProblem(null)
-                  setMessage(t.pages.manager.cropCancelled)
-                }}
+                onClick={() => session.cancel()}
               >
                 {t.common.cancel}
               </button>
               <button
-                onClick={() =>
-                  run(() => {
-                    store.dispatch(cropPage(store.state, page!.id, activeCrop.margins))
-                    setCrop(null)
-                  }, t.pages.manager.cropDone)
-                }
+                onClick={() => session.applyCrop()}
               >
                 {t.pages.manager.cropApply}
               </button>
@@ -441,21 +356,19 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
               disabled={selection.length !== 1 || locked}
               onClick={() => {
                 setSelected(selection[0])
-                setProblem(null)
-                setMessage(t.pages.manager.cropEditing)
-                setCrop({ id: selection[0], margins: zero() })
+                session.crop(selection[0])
               }}
             >
               {t.pages.manager.crop}
             </button>
-            <button disabled={!selection.length || locked} onClick={() => void extract()}>
+            <button disabled={!selection.length || locked} onClick={() => void session.extract(selection)}>
               {t.pages.manager.extract}
             </button>
             <button
               disabled={!selection.length || locked}
               onClick={() => {
                 setProblem(null)
-                setDeletePending({ ids: [...selection], version: store.getVersion() })
+                session.askDelete(selection)
               }}
             >
               {selection.length === 1 ? t.pages.manager.deleteOne : selection.length ? t.pages.manager.deleteCount(selection.length) : t.pages.manager.deleteNone}
@@ -464,7 +377,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
         )}
         {!a4Open && !activeCrop && !deletePending && <div className="page-a4-global">
           <h3>{t.pages.manager.allPages}</h3>
-          <button disabled={locked || !pages.length} onClick={() => void openA4()}>{t.pages.manager.a4Open}</button>
+          <button disabled={locked || !pages.length} onClick={() => { setProblem(null); void session.openA4() }}>{t.pages.manager.a4Open}</button>
           <small>{t.pages.manager.a4Optional}</small>
         </div>}
         {problem && (
@@ -565,7 +478,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
               className="page-preview-paper"
               style={{ width: shownSize.width * scale, height: shownSize.height * scale }}
             >
-              <PageView {...pageProps} nativeWidgets={a4Preview ? [] : nativeWidgets} pdf={a4Preview?.pdf ?? pdf} store={a4Preview?.store ?? store} overlays={a4Preview?.prepared.overlays ?? store.state.overlays} pageIndex={index} pageId={pages[index].id} zoom={scale} />
+              <PageView {...pageProps} nativeWidgets={a4Preview ? [] : nativeWidgets} pdf={a4Preview?.pdf ?? pdf} store={a4Store ?? store} overlays={a4Preview?.prepared.overlays ?? store.state.overlays} pageIndex={index} pageId={pages[index].id} zoom={scale} />
               {activeCrop && (
                 <div className="page-crop-layer">
                   <div
@@ -603,8 +516,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
           className="page-insert-dialog"
           onCancel={(e) => {
             e.preventDefault()
-            request.current++
-            setWorking(false)
+            if (flow.kind === 'insert') session.cancel()
             setInserting(false)
           }}
         >
@@ -667,15 +579,14 @@ export function PagesManager({ nativeWidgets = [], pdf, store, original, snapsho
           <div className="page-manager-actions">
             <button
               onClick={() => {
-                request.current++
-                setWorking(false)
+                if (flow.kind === 'insert') session.cancel()
                 setInserting(false)
                 setProblem(null)
               }}
             >
               {t.common.cancel}
             </button>
-            <button disabled={working} onClick={() => void insert()}>
+            <button disabled={working} onClick={() => { setProblem(null); void session.insert(source === 'text' ? { kind: 'text', text } : { kind: 'file', file }, position) }}>
               {working ? t.pages.manager.inserting : t.pages.manager.insertButton}
             </button>
           </div>

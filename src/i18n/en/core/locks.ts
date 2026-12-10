@@ -6,6 +6,8 @@ export const locks: typeof De = {
   'lock.crop': 'Apply or cancel the crop first.',
   'lock.a4': 'Apply or cancel the change to A4 first.',
   'lock.delete': 'Confirm or cancel the deletion first.',
+  'lock.extract': 'Finish or cancel saving the chosen pages first.',
+  'lock.insert': 'Pages are being inserted. Available again in a moment.',
   'lock.redactionBeforeExport': 'To export, apply or discard the redaction first.',
   'lock.redactionPending': 'Apply or discard the pending redaction first.',
   'lock.pagesOpen': 'Close page management first.',

@@ -1,7 +1,7 @@
 import { msg, type Msg } from '../i18n'
 
-/** An unfinished change in the page manager that has to be applied or cancelled first. */
-export type PendingPageChange = 'crop' | 'a4' | 'delete'
+/** An unfinished change in the page manager that has to be applied, cancelled or waited for first. */
+export type PendingPageChange = 'crop' | 'a4' | 'delete' | 'extract' | 'insert'
 
 export interface LockState {
   /** Pages are being rebuilt after a page operation. */
@@ -24,6 +24,8 @@ const PENDING: Record<PendingPageChange, Msg> = {
   crop: msg('lock.crop'),
   a4: msg('lock.a4'),
   delete: msg('lock.delete'),
+  extract: msg('lock.extract'),
+  insert: msg('lock.insert'),
 }
 
 const BLOCKED_BY_PENDING = new Set<LockedAction>(['export', 'documentDialog', 'otherView', 'search', 'history'])
