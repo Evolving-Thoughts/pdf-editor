@@ -9,34 +9,46 @@ const opened = (extra: Partial<EditorState> = {}): EditorState => ({ overlays: [
 
 describe('suggestExportName', () => {
   test('a redacted export says so, spelled as the dialog says it', () => {
-    expect(suggestExportName('Mietvertrag.pdf', 'redacted')).toBe('Mietvertrag-geschwärzt.pdf')
-    expect(suggestExportName('Mietvertrag Weiß.pdf', 'redacted')).toBe('Mietvertrag Weiß-geschwärzt.pdf')
+    expect(suggestExportName('Mietvertrag.pdf', 'redacted', 'de')).toBe('Mietvertrag-geschwärzt.pdf')
+    expect(suggestExportName('Mietvertrag Weiß.pdf', 'redacted', 'de')).toBe('Mietvertrag Weiß-geschwärzt.pdf')
   })
   test('an edited export says so', () => {
-    expect(suggestExportName('Mietvertrag.pdf', 'edited')).toBe('Mietvertrag-bearbeitet.pdf')
+    expect(suggestExportName('Mietvertrag.pdf', 'edited', 'de')).toBe('Mietvertrag-bearbeitet.pdf')
   })
   test('without changes the export keeps the original name', () => {
-    expect(suggestExportName('Mietvertrag.pdf', 'unchanged')).toBe('Mietvertrag.pdf')
+    expect(suggestExportName('Mietvertrag.pdf', 'unchanged', 'de')).toBe('Mietvertrag.pdf')
   })
   test('the extension is recognised in any case and added when missing', () => {
-    expect(suggestExportName('SCAN.PDF', 'edited')).toBe('SCAN-bearbeitet.pdf')
-    expect(suggestExportName('scan', 'unchanged')).toBe('scan.pdf')
+    expect(suggestExportName('SCAN.PDF', 'edited', 'de')).toBe('SCAN-bearbeitet.pdf')
+    expect(suggestExportName('scan', 'unchanged', 'de')).toBe('scan.pdf')
   })
   test('a name that already ends with the suffix gets it only once', () => {
-    expect(suggestExportName('Vertrag-geschwaerzt.pdf', 'redacted')).toBe('Vertrag-geschwaerzt.pdf')
-    expect(suggestExportName('Vertrag-geschwärzt.pdf', 'redacted')).toBe('Vertrag-geschwärzt.pdf')
-    expect(suggestExportName('Vertrag_Bearbeitet.pdf', 'edited')).toBe('Vertrag_Bearbeitet.pdf')
+    expect(suggestExportName('Vertrag-geschwaerzt.pdf', 'redacted', 'de')).toBe('Vertrag-geschwaerzt.pdf')
+    expect(suggestExportName('Vertrag-geschwärzt.pdf', 'redacted', 'de')).toBe('Vertrag-geschwärzt.pdf')
+    expect(suggestExportName('Vertrag_Bearbeitet.pdf', 'edited', 'de')).toBe('Vertrag_Bearbeitet.pdf')
   })
   test('redacting an edited export names the redaction instead of piling up suffixes', () => {
-    expect(suggestExportName('Vertrag-bearbeitet.pdf', 'redacted')).toBe('Vertrag-geschwärzt.pdf')
+    expect(suggestExportName('Vertrag-bearbeitet.pdf', 'redacted', 'de')).toBe('Vertrag-geschwärzt.pdf')
   })
   test('editing a redacted export adds what happened now', () => {
-    expect(suggestExportName('Vertrag-geschwaerzt.pdf', 'edited')).toBe('Vertrag-geschwaerzt-bearbeitet.pdf')
-    expect(suggestExportName('Vertrag-geschwärzt.pdf', 'edited')).toBe('Vertrag-geschwärzt-bearbeitet.pdf')
+    expect(suggestExportName('Vertrag-geschwaerzt.pdf', 'edited', 'de')).toBe('Vertrag-geschwaerzt-bearbeitet.pdf')
+    expect(suggestExportName('Vertrag-geschwärzt.pdf', 'edited', 'de')).toBe('Vertrag-geschwärzt-bearbeitet.pdf')
   })
   test('an empty or unusable original still gives a name', () => {
-    expect(suggestExportName('', 'edited')).toBe('Dokument-bearbeitet.pdf')
-    expect(suggestExportName('.pdf', 'unchanged')).toBe('Dokument.pdf')
+    expect(suggestExportName('', 'edited', 'de')).toBe('Dokument-bearbeitet.pdf')
+    expect(suggestExportName('.pdf', 'unchanged', 'de')).toBe('Dokument.pdf')
+  })
+  test('in English the name says „-redacted“ and „-edited“ (T30.2)', () => {
+    expect(suggestExportName('Lease.pdf', 'redacted', 'en')).toBe('Lease-redacted.pdf')
+    expect(suggestExportName('Lease.pdf', 'edited', 'en')).toBe('Lease-edited.pdf')
+    expect(suggestExportName('', 'edited', 'en')).toBe('Document-edited.pdf')
+    expect(suggestExportName('Lease-edited.pdf', 'redacted', 'en')).toBe('Lease-redacted.pdf')
+    expect(suggestExportName('Lease-redacted.pdf', 'edited', 'en')).toBe('Lease-redacted-edited.pdf')
+  })
+  test('an ending in the other language counts as there', () => {
+    expect(suggestExportName('Vertrag-geschwärzt.pdf', 'redacted', 'en')).toBe('Vertrag-geschwärzt.pdf')
+    expect(suggestExportName('Lease-redacted.pdf', 'redacted', 'de')).toBe('Lease-redacted.pdf')
+    expect(suggestExportName('Vertrag-bearbeitet.pdf', 'redacted', 'en')).toBe('Vertrag-redacted.pdf')
   })
 })
 
@@ -69,7 +81,7 @@ describe('checkExportName: the name', () => {
     expect(exportFileName('Weber-Hoffmann', suggestion)).toBe('Weber-Hoffmann.pdf')
   })
   test('a suggestion from such an original is tidy as well', () => {
-    expect(suggestExportName('Mietvertrag- Weber-Hoffmann -final--.pdf', 'edited')).toBe('Mietvertrag Weber-Hoffmann final-bearbeitet.pdf')
+    expect(suggestExportName('Mietvertrag- Weber-Hoffmann -final--.pdf', 'edited', 'de')).toBe('Mietvertrag Weber-Hoffmann final-bearbeitet.pdf')
   })
   test('a name made only of refused characters falls back to the suggestion', () => {
     expect(exportFileName('/', suggestion)).toBe(suggestion)

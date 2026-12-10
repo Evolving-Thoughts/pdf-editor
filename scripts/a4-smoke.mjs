@@ -82,7 +82,7 @@ try {
   const text = p.locator('.textbox').first()
   assert.equal(await text.locator('textarea').inputValue(), 'Editable A4 text')
   await text.click(); await text.focus(); await p.keyboard.press('ArrowRight')
-  await saveDraft(p); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
+  await saveDraft(p); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Gespeichert ·'))
   await p.reload(); await openDrafts(p); await p.locator('.draft-open').first().click()
   await revealInPages(p, '.pages .image-overlay'); assert.equal(await p.locator('.pages .image-overlay').evaluate(el => el.style.left), imagePosition)
   await togglePages(p); await ready(); await expectSizes(await download('Exportieren', 'restored.pdf'), true)

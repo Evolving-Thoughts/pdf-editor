@@ -1,7 +1,9 @@
+import { MessageError, msg } from '../i18n'
+
 /** Draws a stamp as a transparent PNG. High resolution, because it may be scaled up. */
 export function renderStampImage(lines: string[], color: string) {
   const canvas = document.createElement('canvas'), context = canvas.getContext('2d')
-  if (!context) throw new Error('Stempel lassen sich in diesem Browser nicht erzeugen.')
+  if (!context) throw new MessageError(msg('objects.stamp.noCanvas'))
   const fontSize = 72, lineHeight = fontSize * 1.2, padding = 40, border = 8
   const font = `bold ${fontSize}px Helvetica, Arial, sans-serif`
   context.font = font

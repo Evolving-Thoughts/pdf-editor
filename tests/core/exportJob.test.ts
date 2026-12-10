@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { errorText, MessageError, msg, say } from '../../src/i18n'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { encryptInWorker, exportInWorker, type ExportJob, type ExportJobMessage, type JobWorker } from '../../src/core/pdf/exportJob'
@@ -41,6 +42,19 @@ test('aborting ends the worker at once and later messages change nothing', async
   expect(worker.onmessage).toBe(null)
 })
 
+test('T35.3: a job that cannot be sent (clone error) ends the worker, its timer and its listener', async () => {
+  vi.useFakeTimers()
+  const worker = new FakeWorker(), controller = new AbortController()
+  worker.postMessage = () => { throw new DOMException('could not be cloned', 'DataCloneError') }
+  const run = exportInWorker(request, { spawn: () => worker, signal: controller.signal, timeoutMs: 1000 })
+  await expect(run).rejects.toMatchObject({ name: 'DataCloneError' })
+  expect(worker.terminated).toBe(1)
+  expect(worker.onmessage).toBe(null)
+  expect(vi.getTimerCount()).toBe(0)
+  controller.abort()
+  expect(worker.terminated).toBe(1)
+})
+
 test('an already aborted job starts no worker', async () => {
   const controller = new AbortController(), spawn = vi.fn(() => new FakeWorker())
   controller.abort()
@@ -71,6 +85,16 @@ test('an error reported by the worker reaches the caller', async () => {
   const run = exportInWorker(request, { spawn: () => worker })
   worker.emit({ jobId: worker.posted[0].jobId, type: 'error', message: 'Kaputte Seite.' })
   await expect(run).rejects.toThrow('Kaputte Seite.')
+})
+
+test('a core text from the worker arrives as a plain object and is said in the chosen language', async () => {
+  const worker = new FakeWorker()
+  const run = exportInWorker(request, { spawn: () => worker })
+  worker.emit({ jobId: worker.posted[0].jobId, type: 'error', message: structuredClone(msg('export.fieldUnsupported', 'Name')) })
+  const problem = await run.catch((error: unknown) => error)
+  expect(problem).toBeInstanceOf(MessageError)
+  expect(errorText(problem, '')).toBe('Das Formularfeld „Name“ wird noch nicht unterstützt.')
+  expect(say((problem as MessageError).msg, 'en')).toBe('The form field “Name” is not supported yet.')
 })
 
 test('messages of another job are ignored', async () => {

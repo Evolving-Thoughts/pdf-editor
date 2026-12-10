@@ -1,11 +1,28 @@
 // Shared by smoke tests: supports Windows and Playwright-installed browsers.
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 
 /** Everything a browser test does the same way, so a change in the app lands here once. */
-export const launchBrowser = () => chromium.launch({ executablePath: chromiumPath(), args: ['--no-sandbox'] })
-export const collectErrors = (page, errors) => page.on('pageerror', error => errors.push(String(error)))
+/**
+ * The smokes read the German interface (T30.2): the app speaks the browser's language, so every context starts as a German
+ * browser unless a test asks for another `locale` (en-smoke). `newPage` goes through `newContext`.
+ */
+export async function launchBrowser() {
+  // SMOKE_BROWSER=webkit runs a smoke in WebKit, the engine of Safari (T36): Playwright's WebKit build, not Safari itself.
+  const browser = process.env.SMOKE_BROWSER === 'webkit'
+    ? await webkit.launch({ executablePath: webkitPath() })
+    : await chromium.launch({ executablePath: chromiumPath(), args: ['--no-sandbox', '--lang=de-DE'] })
+  const newContext = browser.newContext.bind(browser)
+  browser.newContext = (options = {}) => newContext({ locale: 'de-DE', ...options })
+  return browser
+}
+/** A text-analysis worker that failed (the pool drops it) is written to the log with its ErrorEvent, without failing the smoke. */
+export const collectErrors = (page, errors) => {
+  page.on('pageerror', error => errors.push(String(error)))
+  page.on('console', message => { if (message.text().startsWith('Source text worker failed')) console.log(`worker failure: ${message.text()}`) })
+}
 export const pdfInput = page => page.locator('input[accept="application/pdf"]')
 /**
  * Resolves once the page has drawn a frame since the call (T26.14). A new viewport is laid out at once, but resize observers
@@ -152,7 +169,7 @@ export const draftEntry = (page, name) => listItem(page, name)
 export const draftRows = page => draftLists(page).locator('.draft-open')
 /** The delete button of a draft; names of drafts sharing a file name end in „(2)“, „(3)“ … */
 export const draftDeleteButton = (page, fileName) =>
-  listItem(page, new RegExp(`^Entwurf „${fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(\\d+\\))?“ löschen$`))
+  listItem(page, new RegExp(`^„${fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(\\d+\\))?“ aus „Zuletzt bearbeitet“ entfernen$`))
 /* T21.7 Text ändern: a paragraph is checked when it is left; open changes are asked about on finishing. */
 /** T21.9: names start with their visible text. */
 export const fontSizeButton = scope => scope.getByRole('button', { name: /^Schriftgröße \d/ })
@@ -177,8 +194,8 @@ export const sourceWay = (page, name) => page.locator('.source-ways').getByRole(
 export const substituteWay = page => page.locator('.source-ways').getByRole('button', { name: /statt/ })
 export const previewBar = page => page.locator('.source-preview-bar')
 /** The question before deleting a draft. */
-export const deleteDraftDialog = page => page.getByRole('dialog', { name: 'Entwurf löschen?' })
-export const confirmDeleteDraft = page => deleteDraftDialog(page).getByRole('button', { name: 'Entwurf löschen', exact: true }).click()
+export const deleteDraftDialog = page => page.getByRole('dialog', { name: 'Aus „Zuletzt bearbeitet“ entfernen?' })
+export const confirmDeleteDraft = page => deleteDraftDialog(page).getByRole('button', { name: 'Entfernen', exact: true }).click()
 
 /** Runs an entry of the file menu (the button carrying the file name). */
 export async function fileMenu(page, name) {
@@ -209,7 +226,7 @@ export const signatureObjects = page => page.locator('.pages').getByRole('group'
 export async function openDrafts(page) {
   if (await page.locator('.start').count()) await page.locator('.start .recent[aria-busy="false"]').waitFor()
   else {
-    await fileMenu(page, 'Entwürfe …')
+    await fileMenu(page, 'Zuletzt bearbeitet …')
     await page.locator('.drafts-menu').waitFor()
   }
 }
@@ -223,8 +240,8 @@ export async function openPicker(page, kind) {
 }
 
 /** T22.6: „Speichern“ says what it saves, apart from automatic saving and the export. */
-export const SAVE_DRAFT = 'Entwurf jetzt speichern'
-export const SAVING_DRAFT = 'Entwurf wird gespeichert …'
+export const SAVE_DRAFT = 'Jetzt speichern'
+export const SAVING_DRAFT = 'Wird gespeichert …'
 export const saveDraft = page => fileMenu(page, SAVE_DRAFT)
 export const togglePages = page => fileMenu(page, 'Seiten verwalten')
 export const zoomButton = (page, direction) =>
@@ -233,10 +250,10 @@ export const zoomButton = (page, direction) =>
 /* T21.3: names that changed with the plain-language pass, kept in one place. */
 export const closePages = page => topBar(page).getByRole('button', { name: 'Seitenverwaltung schließen', exact: true }).click()
 export const closeTable = page => page.getByRole('button', { name: 'Tabellenansicht schließen', exact: true }).click()
-/** The footer after a manual save: „Entwurf gespeichert · 10:42 · nur auf diesem Gerät“. Phones show it shorter and read out
+/** The footer after a manual save: „Gespeichert · 10:42 · nur auf diesem Gerät“. Phones show it shorter and read out
  *  this full line (T27.4), so there it is the spoken part. */
 export const savedStatus = page => page.locator('.draft-save-status:not(:has(.save-spoken)), .draft-save-status .save-spoken')
-  .filter({ hasText: /^Entwurf gespeichert · [^·]+ · nur auf diesem Gerät$/ })
+  .filter({ hasText: /^Gespeichert · [^·]+ · nur auf diesem Gerät$/ })
 /** The footer while only automatic saving speaks, before or after its first write. */
 export const AUTO_SAVE_STATUS = /^(Automatisch gespeichert · [^·]+|Automatisches Speichern ist aktiv) · nur auf diesem Gerät$/
 export const confirmRedaction = page => page.getByRole('button', { name: 'Jetzt endgültig schwärzen', exact: true }).click()
@@ -280,6 +297,23 @@ export async function revealInPages(page, selector) {
     if (await page.locator(selector).count()) break
   }
   await page.locator(selector).first().waitFor()
+}
+
+/** WEBKIT_PATH, else Playwright's own WebKit build; else the newest installed one of another Playwright release, which this
+ *  Playwright still drives as long as it is the same WebKit version (checked in T36: 2359 and 2388 are WebKit 27.2 like 2370). */
+export function webkitPath() {
+  if (process.env.WEBKIT_PATH) {
+    if (!existsSync(process.env.WEBKIT_PATH)) throw new Error(`WEBKIT_PATH does not exist: ${process.env.WEBKIT_PATH}`)
+    return process.env.WEBKIT_PATH
+  }
+  if (existsSync(webkit.executablePath())) return webkit.executablePath()
+  const home = join(webkit.executablePath(), '..', '..')
+  const installed = existsSync(home) ? readdirSync(home).filter(name => /^webkit-\d+$/.test(name)).sort((a, b) => Number(b.slice(7)) - Number(a.slice(7))) : []
+  for (const name of installed) {
+    const path = join(home, name, process.platform === 'win32' ? 'Playwright.exe' : 'pw_run.sh')
+    if (existsSync(path)) return path
+  }
+  throw new Error('WebKit missing. Run npx playwright install webkit or set WEBKIT_PATH.')
 }
 
 export function chromiumPath() {

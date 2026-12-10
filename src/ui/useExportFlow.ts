@@ -5,6 +5,7 @@ import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/expor
 import { downloadPdf } from '../core/pdf/downloadPdf'
 import type { DocumentSession } from '../core/documentSession'
 import type { EditorStore } from '../core/editorStore'
+import { MessageError, msg } from '../i18n'
 
 /** The export dialog's three steps. Each runs in a worker and refuses an outdated state. */
 export function useExportFlow(store: EditorStore, session: DocumentSession, pageBusy: boolean) {
@@ -12,7 +13,7 @@ export function useExportFlow(store: EditorStore, session: DocumentSession, page
   const checkedVersionRef = useRef<number | null>(null)
 
   const checkExport = useCallback(async (signal: AbortSignal) => {
-    if (!session.draft || !store.state.pages?.length) throw new Error('Der Export ist gerade nicht verfügbar.')
+    if (!session.draft || !store.state.pages?.length) throw new MessageError(msg('export.unavailable'))
     const version = store.getVersion()
     try {
       return await preflightInWorker(session.snapshot(), { signal })
@@ -25,19 +26,19 @@ export function useExportFlow(store: EditorStore, session: DocumentSession, page
   const prepareExport = useCallback(
     async (size: ExportSize, signal: AbortSignal, onProgress: (progress: ExportProgress) => void): Promise<ExportResult> => {
       if (!session.draft || !store.state.pages?.length || pageBusy || session.running('exporting'))
-        throw new Error('Der Export ist gerade nicht verfügbar.')
+        throw new MessageError(msg('export.unavailable'))
       const task = session.begin('exporting')
       try {
         checkExportAbort(signal)
         if (store.state.redactions?.length)
-          throw new Error('Vorgemerkte Schwärzungen zuerst anwenden oder verwerfen; sie sind noch nicht sicher entfernt.')
+          throw new MessageError(msg('export.redactionsPending'))
         if (checkedVersionRef.current !== store.getVersion())
-          throw new Error('Der Stand hat sich seit der Prüfung geändert. Bitte den Export neu öffnen.')
+          throw new MessageError(msg('export.changedSinceCheck'))
         const result = await exportInWorker({ ...session.snapshot(), size }, { signal, onProgress })
         checkExportAbort(signal)
         // An outdated result is thrown away, whatever changed in the meantime.
         if (!task.sameState())
-          throw new Error('Das Dokument hat sich während des Exports geändert. Bitte erneut exportieren.')
+          throw new MessageError(msg('export.changedDuring'))
         return result
       } finally {
         task.finish()

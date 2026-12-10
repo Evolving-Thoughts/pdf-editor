@@ -67,13 +67,13 @@ describe('selection', () => {
 
   test('a drawn frame catches what it touches, in the order given', () => {
     const boxes = [
-      { id: 'a', box: { x: 10, y: 10, width: 20, height: 20 } },
-      { id: 'b', box: { x: 50, y: 10, width: 20, height: 20 } },
-      { id: 'c', box: { x: 10, y: 80, width: 20, height: 20 } },
+      { id: 'a', box: { left: 10, top: 10, right: 30, bottom: 30 } },
+      { id: 'b', box: { left: 50, top: 10, right: 70, bottom: 30 } },
+      { id: 'c', box: { left: 10, top: 80, right: 30, bottom: 100 } },
     ]
-    expect(bandHits(boxes, { x: 0, y: 0, width: 60, height: 40 })).toEqual(['a', 'b'])
-    expect(bandHits(boxes, { x: 31, y: 0, width: 10, height: 100 })).toEqual([])
-    expect(bandHits(boxes, { x: 25, y: 25, width: 30, height: 60 })).toEqual(['a', 'b', 'c'])
+    expect(bandHits(boxes, { left: 0, top: 0, right: 60, bottom: 40 })).toEqual(['a', 'b'])
+    expect(bandHits(boxes, { left: 31, top: 0, right: 41, bottom: 100 })).toEqual([])
+    expect(bandHits(boxes, { left: 25, top: 25, right: 55, bottom: 85 })).toEqual(['a', 'b', 'c'])
   })
 
   test('freehand lines can be selected like the rest; pending areas are their own layer', () => {
@@ -125,7 +125,7 @@ describe('freehand drawings', () => {
     expect(units.map(unit => unit.ids)).toEqual([['t'], ['s1', 's2'], ['s3']])
     expect(units[0].box).toBeUndefined()
     // Points 100…110 × 100…106, widened by half the line width.
-    expect(units[1].box).toEqual({ x: 99, y: 99, width: 12, height: 8 })
+    expect(units[1].box).toEqual({ left: 99, bottom: 99, right: 111, top: 107 })
     expect(units.map(unit => unit.key)).toEqual(['t', 's1', 's3'])
   })
 

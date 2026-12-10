@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { helpSections, wordedSections, wordHelp, type HelpWording } from '../../src/core/help'
 import { helpWording } from '../../src/ui/helpContent'
 import { MORE_ACTIONS, MORE_ITEMS, phoneTabName, TASKS, taskName, visibleHint, visibleName } from '../../src/ui/tools'
-import { SOURCE_KEYS_LINE } from '../../src/ui/sourceWording'
+import { sourceWording } from '../../src/ui/sourceWording'
 
 describe('one name per task and device (T27.4)', () => {
   test('phones show the tab’s short word, wider screens the full name', () => {
@@ -28,7 +28,7 @@ describe('one name per task and device (T27.4)', () => {
 })
 
 describe('the help files, worded for each device', () => {
-  const dir = new URL('../../src/help/', import.meta.url)
+  const dir = new URL('../../src/help/de/', import.meta.url)
   const files = Object.fromEntries(readdirSync(fileURLToPath(dir)).filter(name => name.endsWith('.md')).map(name => [name, readFileSync(new URL(name, dir), 'utf8')]))
   const raw = helpSections(files)
   const desktop = helpWording(false, true), phone = helpWording(true, false), phoneWithKeys = helpWording(true, true)
@@ -58,7 +58,7 @@ describe('the help files, worded for each device', () => {
 
   test('wide screens keep the full names, the clicks and the keys', () => {
     const sections = wordedSections(raw, desktop)
-    expect(sections.map(item => item.title)).toEqual(['Ausfüllen', 'Unterschreiben', 'Kommentieren', 'Text ändern', 'Sicher schwärzen', 'Exportieren', 'Entwürfe & Datenschutz', 'Tastenkürzel'])
+    expect(sections.map(item => item.title)).toEqual(['Ausfüllen', 'Unterschreiben', 'Kommentieren', 'Text ändern', 'Sicher schwärzen', 'Exportieren', 'Zuletzt bearbeitet & Datenschutz', 'Tastenkürzel'])
     const words = text(desktop)
     expect(words).toContain('Wähle „Unterschreiben“')
     expect(words).toContain('Wähle „Kommentieren“ und klicke')
@@ -88,8 +88,8 @@ describe('tooltips in the device’s words (T27.4b)', () => {
   })
 
   test('„Mehr dazu“ in „Text ändern“ names the undo button where there are no keys', () => {
-    expect(wordHelp(SOURCE_KEYS_LINE, phone)).not.toMatch(/\b(Strg|Esc|Enter|Tab|Pos1)\b/)
-    expect(wordHelp(SOURCE_KEYS_LINE, phone)).toContain('„Rückgängig“')
-    expect(wordHelp(SOURCE_KEYS_LINE, desktop)).toContain('Strg+Z nimmt Eingaben zurück.')
+    expect(wordHelp(sourceWording().keysLine, phone)).not.toMatch(/\b(Strg|Esc|Enter|Tab|Pos1)\b/)
+    expect(wordHelp(sourceWording().keysLine, phone)).toContain('„Rückgängig“')
+    expect(wordHelp(sourceWording().keysLine, desktop)).toContain('Strg+Z nimmt Eingaben zurück.')
   })
 })

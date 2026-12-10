@@ -3,30 +3,31 @@
  * preview and the worker, so both decide alike; the worker still checks the
  * real PDF afterwards. All boxes are page space, y up. */
 import { overlap } from './space'
-import type { Box } from './space'
+import type { PageRect } from '../rects'
+import { msg, type Msg } from '../../i18n'
 
-export interface PushItem { id: string; box: Box; clip?: Box }
+export interface PushItem { id: string; box: PageRect; clip?: PageRect }
 export interface PushInput {
   /** The edited paragraph as it is now in the PDF. */
-  block: Box
+  block: PageRect
   leading: number
   /** How far the following paragraphs move down (pt). */
   shift: number
   /** Paragraphs that can move as a whole. */
   items: readonly PushItem[]
   /** Everything else on the page: text that is no paragraph, images, graphics, annotations. */
-  fixed: readonly Box[]
+  fixed: readonly PageRect[]
   /** MediaBox and CropBox. */
-  limits: readonly Box[]
+  limits: readonly PageRect[]
 }
 export type PushPlan =
   | { ok: true; moved: string[]; shift: number; room: number }
-  | { ok: false; reason: string; room: number }
+  | { ok: false; reason: Msg; room: number }
 
 /** Distance kept to content that does not move. */
 export const PUSH_GAP = 3
 const EPS = 1e-6
-const across = (a: Box, b: Box, gap = 0) => a.left < b.right + gap && a.right + gap > b.left
+const across = (a: PageRect, b: PageRect, gap = 0) => a.left < b.right + gap && a.right + gap > b.left
 
 export function pushPlan(input: PushInput): PushPlan {
   const { block, leading, shift } = input
@@ -42,16 +43,16 @@ export function pushPlan(input: PushInput): PushPlan {
     moved.push(item)
     bottom = Math.min(bottom, item.box.bottom)
   }
-  if (!moved.length) return { ok: false, reason: 'Unter dem Absatz folgt kein Absatz, der nachrücken kann.', room: 0 }
+  if (!moved.length) return { ok: false, reason: msg('sourceText.push.nothingBelow'), room: 0 }
   const ids = new Set(moved.map(m => m.id))
   const still = [...input.fixed, ...input.items.filter(i => !ids.has(i.id)).map(i => i.box)]
-  const span: Box = {
+  const span: PageRect = {
     left: Math.min(block.left, ...moved.map(m => m.box.left)),
     right: Math.max(block.right, ...moved.map(m => m.box.right)),
     bottom, top: block.bottom,
   }
   if (still.some(o => overlap(span, o)))
-    return { ok: false, reason: 'Zwischen den folgenden Absätzen liegt etwas, das nicht mitrücken kann (Bild, Linie, Feld oder Text, der kein Absatz ist).', room: 0 }
+    return { ok: false, reason: msg('sourceText.push.blocked'), room: 0 }
   let room = Infinity
   for (const { box, clip } of moved) {
     for (const l of [...input.limits, ...(clip ? [clip] : [])]) room = Math.min(room, box.bottom - l.bottom)
@@ -59,7 +60,7 @@ export function pushPlan(input: PushInput): PushPlan {
   }
   room = Math.max(0, room)
   if (shift > room + EPS)
-    return { ok: false, reason: 'Unten auf der Seite ist nicht genug Platz, um die folgenden Absätze nachrücken zu lassen.', room }
+    return { ok: false, reason: msg('sourceText.push.noRoom'), room }
   return { ok: true, moved: moved.map(m => m.id), shift, room }
 }
 

@@ -3,10 +3,11 @@
 // Framework-free (ADR-004).
 import { createId, type OutlineCommand, type ShapeOverlay, type SignatureInk, type StrokePoint } from './model'
 import type { Bounds } from './images/geometry'
+import { MessageError, msg } from '../i18n'
 
 export const SIGNATURE_INKS = [
-  { color: '#1f3c8a', label: 'Dunkelblau' },
-  { color: '#111111', label: 'Schwarz' },
+  { color: '#1f3c8a', label: msg('objects.signature.darkBlue') },
+  { color: '#111111', label: msg('objects.signature.black') },
 ] as const
 
 export interface Signature {
@@ -19,7 +20,7 @@ export interface Signature {
 }
 
 /** Something the signature cannot be made from, said in a sentence for the person signing. */
-export class SignatureProblem extends Error {}
+export class SignatureProblem extends MessageError {}
 
 export const MAX_NAME_LENGTH = 60
 export const MAX_SIGNATURE_POINTS = 3000
@@ -74,10 +75,10 @@ const OPS: Record<string, OutlineCommand['op']> = { moveTo: 'M', lineTo: 'L', qu
 /** A typed name as the filled outline of a handwriting font. Throws a `SignatureProblem` it cannot write. */
 export function typedSignature(font: GlyphFont, name: string, color: string): Signature {
   const text = name.trim().replace(/\s+/g, ' ')
-  if (!text) throw new SignatureProblem('Bitte einen Namen eingeben.')
-  if ([...text].length > MAX_NAME_LENGTH) throw new SignatureProblem(`Ein Name darf höchstens ${MAX_NAME_LENGTH} Zeichen haben.`)
+  if (!text) throw new SignatureProblem(msg('objects.signature.noName'))
+  if ([...text].length > MAX_NAME_LENGTH) throw new SignatureProblem(msg('objects.signature.nameTooLong', MAX_NAME_LENGTH))
   const missing = [...new Set([...text].filter(char => char !== ' ' && font.glyphForCodePoint(char.codePointAt(0)!).id === 0))]
-  if (missing.length) throw new SignatureProblem(`Diese Zeichen gibt es in der Schreibschrift nicht: ${missing.join(' ')}. Bitte zeichnen statt tippen.`)
+  if (missing.length) throw new SignatureProblem(msg('objects.signature.missingGlyphs', missing.join(' ')))
   const run = font.layout(text)
   const raw: OutlineCommand[] = []
   let pen = 0
@@ -93,7 +94,7 @@ export function typedSignature(font: GlyphFont, name: string, color: string): Si
     pen += position.xAdvance
   })
   const points = raw.flatMap(command => command.points)
-  if (!points.length) throw new SignatureProblem('Bitte einen Namen eingeben.')
+  if (!points.length) throw new SignatureProblem(msg('objects.signature.noName'))
   const left = Math.min(...points.map(point => point.x)), bottom = Math.min(...points.map(point => point.y))
   const width = Math.max(...points.map(point => point.x)) - left, height = Math.max(...points.map(point => point.y)) - bottom
   return {

@@ -1,0 +1,44 @@
+// Export-Freigabe (T33.6, CONTEXT.md): whether the file may go out after the structure check, the redaction and its cross-check,
+// and what must still be confirmed first. One pure decision; the export dialog only keeps the confirmed points and shows the open
+// ones. Framework-free (ADR-004).
+import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport } from './pdf/preflight'
+import { appliedCheckLines, redactionCheckLines, type RedactionCheck } from './redactionImpact'
+import type { Msg } from '../i18n'
+
+/** One thing the person confirms: a finding of the structure check, the text problems, the cut areas, what the cross-check found. */
+export type ClearancePoint = `structure:${Assessment['kind']}` | 'text' | 'cut' | 'residue'
+
+/** What is known before the file may go out. */
+export type ExportClearance =
+  /** The check still runs: nothing goes out yet. */
+  | { kind: 'checking' }
+  /** The check refuses the file outright. */
+  | { kind: 'rejected'; reason: Msg }
+  /** `asked`: every point that needs a confirmation, in the order shown; `open`: those not yet confirmed. `clean`: nothing found
+   *  at all. The export is blocked while `open` is not empty. */
+  | { kind: 'checked'; asked: readonly ClearancePoint[]; open: readonly ClearancePoint[]; clean: boolean; cut: Msg | null; residue: Msg | null }
+
+/** The report that stands in for a check that failed: the file is not known, so it must be confirmed (never „keine Probleme“). */
+export const FAILED_CHECK: PreflightReport = {
+  rebuilt: true, textIssues: [], xmpDropped: false, assessments: [{ kind: 'signature', state: 'unknown', decision: 'confirm', message: CHECK_INCOMPLETE }],
+}
+
+/** The decision: the report (null while checking), the redaction as measured when applied, and the points confirmed so far. */
+export function exportClearance(report: PreflightReport | null, redaction: RedactionCheck | null, confirmed: ReadonlySet<ClearancePoint>): ExportClearance {
+  if (!report) return { kind: 'checking' }
+  const refused = rejection(report)
+  if (refused) return { kind: 'rejected', reason: refused.message }
+  const cut = redaction ? redactionCheckLines(redaction).cut : null
+  const residue = appliedCheckLines(report.redaction).residue
+  const asked: ClearancePoint[] = [
+    ...report.assessments.filter(item => item.decision === 'confirm').map(item => `structure:${item.kind}` as const),
+    ...(report.textIssues.length ? ['text' as const] : []),
+    ...(cut ? ['cut' as const] : []),
+    ...(residue ? ['residue' as const] : []),
+  ]
+  const clean = !report.xmpDropped && report.assessments.every(item => item.decision === 'ok') && !report.textIssues.length
+  return { kind: 'checked', asked, open: asked.filter(point => !confirmed.has(point)), clean, cut, residue }
+}
+
+/** Whether the export waits: while checking, when refused, and while a point is open. */
+export const exportBlocked = (clearance: ExportClearance) => clearance.kind !== 'checked' || clearance.open.length > 0

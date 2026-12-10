@@ -69,7 +69,7 @@ await page.getByRole('button', { name: 'Wiederholen', exact: true }).click()
 
 // The decision survives a reload through the draft.
 await saveDraft(page)
-await page.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
+await page.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Gespeichert ·'))
 await page.reload()
 await openDrafts(page)
 await draftEntry(page, /info\.pdf/).first().click()

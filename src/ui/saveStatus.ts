@@ -1,11 +1,14 @@
 import type { AutoSave } from '../core/persistence/autoSave'
+import { t } from '../i18n'
 
 export interface SaveStatusInput {
   /** A save the user asked for, while it is current. */
-  manual: 'saving' | 'saved' | 'error' | null
+  manual: 'saving' | 'saved' | 'failed' | null
   auto: AutoSave
   /** Time of the last stored state, e.g. „10:42“. */
   time: string | null
+  /** Saving waits for pages that could not be built (T35). */
+  heldForPages?: boolean
 }
 
 export interface SaveStatusLine {
@@ -21,23 +24,21 @@ export interface SaveStatusLine {
   at: string | null
 }
 
-export const ON_DEVICE_WORDS = 'nur auf diesem Gerät'
+export const onDeviceWords = () => t.pages.save.onDevice
 /** Ends every line about a stored state; phones always show it, after a shorter word (T27.4). */
-export const ON_DEVICE = ` · ${ON_DEVICE_WORDS}`
-
-export const AUTO_SAVE_FAILED = 'Nicht gespeichert – dieser Browser nimmt den Entwurf gerade nicht an. Neuer Versuch bei der nächsten Änderung.'
-export const MANUAL_SAVE_FAILED = 'Der Entwurf konnte nicht gespeichert werden. Bitte erneut versuchen.'
+export const onDevice = () => ` · ${onDeviceWords()}`
 
 const PROBLEM = { text: null, quiet: false, icon: 'device', brief: null, at: null } as const
 
 /** The footer line about saving: what the user asked for first, then the automatic save. */
-export function saveStatus({ manual, auto, time }: SaveStatusInput): SaveStatusLine {
-  const at = time ? ` · ${time}` : ''
-  if (manual === 'error') return { ...PROBLEM, problem: MANUAL_SAVE_FAILED }
-  if (manual === 'saving') return { text: 'Entwurf wird gespeichert …', quiet: false, problem: null, icon: 'device', brief: 'Speichert …', at: null }
-  if (manual === 'saved') return { text: `Entwurf gespeichert${at}${ON_DEVICE}`, quiet: false, problem: null, icon: 'check', brief: 'Gespeichert', at: time }
-  if (auto.kind === 'failed') return { ...PROBLEM, problem: AUTO_SAVE_FAILED }
-  if (auto.kind === 'saved' && auto.recovered) return { text: `Wieder gespeichert${at}${ON_DEVICE}`, quiet: false, problem: null, icon: 'check', brief: 'Gespeichert', at: time }
-  if (auto.kind === 'saved' && time) return { text: `Automatisch gespeichert${at}${ON_DEVICE}`, quiet: true, problem: null, icon: 'device', brief: 'Gespeichert', at: time }
-  return { text: `Automatisches Speichern ist aktiv${ON_DEVICE}`, quiet: true, problem: null, icon: 'device', brief: 'Unverändert', at: null }
+export function saveStatus({ manual, auto, time, heldForPages = false }: SaveStatusInput): SaveStatusLine {
+  const at = time ? ` · ${time}` : '', words = t.pages.save, where = onDevice()
+  if (heldForPages) return { ...PROBLEM, problem: words.heldForPages }
+  if (manual === 'failed') return { ...PROBLEM, problem: words.manualFailed }
+  if (manual === 'saving') return { text: words.saving, quiet: false, problem: null, icon: 'device', brief: words.savingBrief, at: null }
+  if (manual === 'saved') return { text: `${words.saved(at)}${where}`, quiet: false, problem: null, icon: 'check', brief: words.savedBrief, at: time }
+  if (auto.kind === 'failed') return { ...PROBLEM, problem: words.autoFailed }
+  if (auto.kind === 'saved' && auto.recovered) return { text: `${words.recovered(at)}${where}`, quiet: false, problem: null, icon: 'check', brief: words.savedBrief, at: time }
+  if (auto.kind === 'saved' && time) return { text: `${words.auto(at)}${where}`, quiet: true, problem: null, icon: 'device', brief: words.savedBrief, at: time }
+  return { text: `${words.active}${where}`, quiet: true, problem: null, icon: 'device', brief: words.unchanged, at: null }
 }

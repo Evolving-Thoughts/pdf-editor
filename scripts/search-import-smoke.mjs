@@ -287,7 +287,7 @@ try {
   await p.waitForFunction(() =>
     document
       .querySelector('.draft-save-status')
-      ?.textContent.includes('Entwurf gespeichert'),
+      ?.textContent.includes('Gespeichert ·'),
   )
   await p.reload()
   await openDrafts(p)
@@ -439,7 +439,7 @@ try {
   await p.waitForFunction(() =>
     document
       .querySelector('.draft-save-status')
-      ?.textContent.includes('Entwurf gespeichert'),
+      ?.textContent.includes('Gespeichert ·'),
   )
   const stored = await p.evaluate(async () => {
     const open = indexedDB.open('pdf-editor-drafts')

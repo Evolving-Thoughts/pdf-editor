@@ -140,7 +140,7 @@ await page.waitForFunction(() => !document.querySelector('.ocr-dialog'))
 // The drafted text survives a reload.
 await page.waitForTimeout(800)
 await saveDraft(page)
-await page.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Entwurf gespeichert'))
+await page.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Gespeichert ·'))
 await page.reload()
 await openDrafts(page)
 await draftEntry(page, /scan\.pdf/).first().click()

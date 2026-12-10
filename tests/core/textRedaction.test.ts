@@ -59,6 +59,41 @@ describe('text redaction marks', () => {
     }
   })
 
+  it('never covers the unmarked part of a partly selected first or last line, however many full lines lie between', () => {
+    // Lines 100–500 wide, 12 high, 14 apart: the padded boxes of neighbouring lines touch.
+    const selection = (lines: number, firstFrom: number, lastTo: number) => Array.from({ length: lines }, (_, i) => {
+      const left = i === 0 ? firstFrom : 100, right = i === lines - 1 ? lastTo : 500
+      return quad(left, 100 + i * 14, right - left, 12)
+    })
+    for (const [lines, firstFrom, lastTo] of [[4, 200, 400], [6, 300, 300], [8, 300, 300]]) {
+      const marks = redactionMarks([], [target(selection(lines, firstFrom, lastTo))], 'black')
+      const top = (mark: Redaction) => 800 - mark.y - mark.height, bottom = (mark: Redaction) => 800 - mark.y
+      const over = (mark: Redaction, lineTop: number, from: number, to: number) =>
+        top(mark) < lineTop + 12 - 1 && bottom(mark) > lineTop + 1 && mark.x < to - 3 && mark.x + mark.width > from + 3
+      const lastTop = 100 + (lines - 1) * 14
+      expect(marks.filter(mark => over(mark, 100, 100, firstFrom))).toEqual([])
+      expect(marks.filter(mark => over(mark, lastTop, lastTo, 500))).toEqual([])
+      // Every selected line is still covered.
+      for (let i = 0; i < lines; i++) expect(marks.some(mark => top(mark) <= 100 + i * 14 && bottom(mark) >= 112 + i * 14)).toBe(true)
+    }
+  })
+
+  it('snaps a partly selected line to the words it cuts, not to the whole line', () => {
+    // Words 40 wide, 10 apart, from x 100 on; the selection starts and ends inside a word.
+    let word = 0
+    const glyphs = [0, 1, 2, 3].flatMap(line => Array.from({ length: 8 }, (_, i) => ({ left: 100 + i * 50, right: 140 + i * 50, top: 100 + line * 14, bottom: 112 + line * 14, word: word++ })))
+    const polygons = [quad(270, 100, 230, 12), quad(100, 114, 400, 12), quad(100, 128, 400, 12), quad(100, 142, 220, 12)]
+    const marks = redactionMarks([], [{ ...target(polygons), glyphs }], 'black')
+    const first = marks.filter(mark => 800 - mark.y - mark.height < 105)
+    const last = marks.filter(mark => 800 - mark.y > 150)
+    // „Word“ at 250–290 is cut at the start and grows in full; 200–240 stays uncovered.
+    expect(Math.min(...first.map(mark => mark.x))).toBeGreaterThan(240)
+    expect(Math.min(...first.map(mark => mark.x))).toBeLessThanOrEqual(250)
+    // The word at 300–340 is cut at the end and grows; 350–390 stays uncovered.
+    expect(Math.max(...last.map(mark => mark.x + mark.width))).toBeGreaterThanOrEqual(340)
+    expect(Math.max(...last.map(mark => mark.x + mark.width))).toBeLessThan(350)
+  })
+
   it('drops text that lies entirely off the page', () => {
     expect(redactionMarks([], [target([quad(700, 100, 40, 12)])], 'black')).toEqual([])
   })

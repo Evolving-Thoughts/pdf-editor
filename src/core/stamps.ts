@@ -2,21 +2,24 @@
 // moves, scales, rotates, exports and persists like every other image. Its date is
 // part of the picture and can never change later. It proves nothing about identity.
 import { createId, type ImageOverlay } from './model'
+import { getLocale, intlLocale, MessageError, msg, type Locale, type Msg } from '../i18n'
 
 export interface StampDesign { id: string; text: string; color: string; dated: boolean }
+/** A ready-made stamp: its text is said in the language of the moment it is chosen, so a placed stamp keeps its words. */
+export interface StampTemplate { id: string; text: Msg; color: string; dated: boolean }
 
-/** Image name of a placed stamp, followed by its text. */
+/** Image name of a placed stamp, followed by its text. It marks the image as a stamp, so it stays the same in every language. */
 export const STAMP_NAME_PREFIX = 'Stempel: '
 
 export const STAMP_COLORS = ['#b3261e', '#1f6a3a', '#2455c7', '#333333']
 
-export const STAMP_TEMPLATES: StampDesign[] = [
-  { id: 'erledigt', text: 'ERLEDIGT', color: '#1f6a3a', dated: false },
-  { id: 'geprueft', text: 'GEPRÜFT', color: '#2455c7', dated: false },
-  { id: 'entwurf', text: 'ENTWURF', color: '#b3261e', dated: false },
-  { id: 'vertraulich', text: 'VERTRAULICH', color: '#b3261e', dated: false },
-  { id: 'kopie', text: 'KOPIE', color: '#333333', dated: false },
-  { id: 'datum', text: 'ERLEDIGT AM', color: '#333333', dated: true },
+export const STAMP_TEMPLATES: StampTemplate[] = [
+  { id: 'erledigt', text: msg('objects.stamp.done'), color: '#1f6a3a', dated: false },
+  { id: 'geprueft', text: msg('objects.stamp.checked'), color: '#2455c7', dated: false },
+  { id: 'entwurf', text: msg('objects.stamp.draft'), color: '#b3261e', dated: false },
+  { id: 'vertraulich', text: msg('objects.stamp.confidential'), color: '#b3261e', dated: false },
+  { id: 'kopie', text: msg('objects.stamp.copy'), color: '#333333', dated: false },
+  { id: 'datum', text: msg('objects.stamp.doneOn'), color: '#333333', dated: true },
 ]
 
 const MAX_CUSTOM_STAMPS = 20
@@ -24,27 +27,28 @@ const MAX_STAMP_TEXT = 40
 const STORAGE_KEY = 'pdf-editor-stamps'
 const isoDate = /^(\d{4})-(\d{2})-(\d{2})$/
 
-/** From a date input's yyyy-mm-dd. Parsing by hand avoids any time zone shift. */
-export function formatStampDate(value: string): string {
+/** From a date input's yyyy-mm-dd, written as the language writes dates. Parsing by hand and formatting in UTC avoid any time zone shift. */
+export function formatStampDate(value: string, locale: Locale = getLocale()): string {
   const match = isoDate.exec(value)
-  if (!match) throw new Error('Bitte ein gültiges Datum wählen.')
-  return `${match[3]}.${match[2]}.${match[1]}`
+  if (!match) throw new MessageError(msg('objects.stamp.badDate'))
+  const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  return new Intl.DateTimeFormat(intlLocale(locale), { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(day)
 }
 
 export function todayValue(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 
-export function stampLines(design: StampDesign, date: string): string[] {
-  return design.dated ? [design.text, formatStampDate(date)] : [design.text]
+export function stampLines(design: StampDesign, date: string, locale: Locale = getLocale()): string[] {
+  return design.dated ? [design.text, formatStampDate(date, locale)] : [design.text]
 }
 
 /** One stamp text, ready to draw. Refuses what would make an unusable stamp. */
 export function customStamp(text: string, color: string, dated: boolean): StampDesign {
   const clean = text.trim().replace(/\s+/g, ' ')
-  if (!clean) throw new Error('Bitte einen Stempeltext eingeben.')
-  if (clean.length > MAX_STAMP_TEXT) throw new Error(`Ein Stempel darf höchstens ${MAX_STAMP_TEXT} Zeichen haben.`)
-  if (!STAMP_COLORS.includes(color)) throw new Error('Diese Farbe steht nicht zur Auswahl.')
+  if (!clean) throw new MessageError(msg('objects.stamp.noText'))
+  if (clean.length > MAX_STAMP_TEXT) throw new MessageError(msg('objects.stamp.tooLong', MAX_STAMP_TEXT))
+  if (!STAMP_COLORS.includes(color)) throw new MessageError(msg('objects.stamp.badColor'))
   return { id: createId(), text: clean, color, dated }
 }
 
@@ -91,3 +95,6 @@ export function stampOverlay(picture: { dataUrl: string; pixelWidth: number; pix
     ...picture, ...stampGeometry(picture.pixelWidth, picture.pixelHeight, point, page),
   }
 }
+
+/** A stamp chosen in the picker: its design and the lines it shows (the date filled in). */
+export interface ChosenStamp { design: StampDesign; lines: string[] }

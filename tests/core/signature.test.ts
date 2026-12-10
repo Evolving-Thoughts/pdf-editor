@@ -9,6 +9,7 @@ import {
 import { resizeShape, shapeGeometry, shapeToSvgPath } from '../../src/core/shapes'
 import { cloneOverlay, isSignature } from '../../src/core/model'
 import { foilItems, foilSummary } from '../../src/core/foil'
+import { say, sayText } from '../../src/i18n'
 
 const INK = SIGNATURE_INKS[0].color
 const page = { width: 595, height: 842 }
@@ -65,6 +66,8 @@ test('a typed name refuses what the handwriting font cannot write, honestly', ()
   expect(() => typedSignature(caveat(), '   ', INK)).toThrow(SignatureProblem)
   expect(() => typedSignature(caveat(), 'Łukasz', INK)).toThrow('Diese Zeichen gibt es in der Schreibschrift nicht: Ł')
   expect(() => typedSignature(caveat(), 'x'.repeat(61), INK)).toThrow('höchstens 60 Zeichen')
+  const refused = (() => { try { typedSignature(caveat(), 'Łukasz', INK) } catch (problem) { return problem as SignatureProblem } })()
+  expect(refused && say(refused.msg, 'en')).toBe('The handwriting font does not have these characters: Ł. Please draw instead of typing.')
 })
 
 test('a signature starts at the size of a signature line and never larger than the page', () => {
@@ -131,7 +134,8 @@ test('a copied signature does not share its lines with the original', () => {
 test('on the foil it is called „Unterschrift“', () => {
   const shape = placeSignature(drawnSignature([[{ x: 0, y: 0 }, { x: 10, y: 10 }]], 2, INK)!, 'p1', { x: 300, y: 400 }, page)
   const items = foilItems({ overlays: [shape], pages: [{ id: 'p1', name: 'p1', sourceId: 's', sourceIndex: 0, box: { x: 0, y: 0, width: 595, height: 842 }, unit: 1, rotation: 0 }] })
-  expect(items).toMatchObject([{ kind: 'signature', title: 'Unterschrift', detail: 'Seite 1', target: { type: 'overlay', ids: [shape.id] } }])
+  expect(items).toMatchObject([{ kind: 'signature', target: { type: 'overlay', ids: [shape.id] } }])
+  expect([sayText(items[0].title), sayText(items[0].detail)]).toEqual(['Unterschrift', 'Seite 1'])
   expect(foilSummary(items)).toBe('1 Unterschrift')
 })
 

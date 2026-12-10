@@ -3,6 +3,7 @@
 // says which result belongs to which document state. Framework-free (ADR-004).
 import type { PagePlan } from './redaction/removePlan'
 import type { PreparedRedaction } from './pdf/redactDocument'
+import type { Text } from '../i18n'
 
 /** What the dialog says while the dry run works. */
 export type RedactionStep = 'reading' | 'images' | 'checking'
@@ -14,13 +15,13 @@ export type RedactionRun =
   /** The finished result, verified; published only while the document stays at `version`. */
   | { phase: 'ready'; runId: string; version: number; plans: PagePlan[]; result: PreparedRedaction }
   /** Nothing applied. */
-  | { phase: 'failed'; runId: string; version: number; message: string }
+  | { phase: 'failed'; runId: string; version: number; message: Text }
 
 export type RedactionRunEvent =
   | { type: 'start'; runId: string; version: number }
   | { type: 'step'; runId: string; step: RedactionStep }
   | { type: 'ready'; runId: string; result: PreparedRedaction }
-  | { type: 'fail'; runId: string; message: string }
+  | { type: 'fail'; runId: string; message: Text }
   /** The document changed: a result for the old state expires. */
   | { type: 'changed'; version: number }
   | { type: 'close' }

@@ -1,4 +1,6 @@
-import type { Rect } from '../core/pageMargin'
+import type { ScreenRect } from '../core/rects'
+
+
 
 /** Darker than this (0–255, per channel average) counts as ink: text, form lines, drawings. */
 const INK = 150
@@ -9,7 +11,7 @@ const INK_PIXELS = 3
  * Whether the drawn page shows ink inside `spot` (CSS pixels relative to the page). Reads the page's own canvas, so form lines
  * and drawings count, which the text layer does not know (T26.10). Unreadable canvases count as free.
  */
-export function pageInk(canvas: HTMLCanvasElement | null): (spot: Rect) => boolean {
+export function pageInk(canvas: HTMLCanvasElement | null): (spot: ScreenRect) => boolean {
   const context = canvas?.getContext('2d', { willReadFrequently: true })
   if (!canvas || !context || !canvas.clientWidth) return () => false
   const scale = canvas.width / canvas.clientWidth

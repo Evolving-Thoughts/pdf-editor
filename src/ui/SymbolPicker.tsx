@@ -4,6 +4,7 @@ import { barItem } from './tools'
 import { useHelpWording } from './device'
 import { wordHelp } from '../core/help'
 import { useDismiss, useFocusBack } from './useDismiss'
+import { t } from '../i18n'
 
 // Verified against pdf-lib's ZapfDingbats encoding (scripts: dingbats check).
 const SYMBOLS = [
@@ -57,15 +58,15 @@ export function SymbolPicker({ value, active, open, onOpenChange, onPick, single
         ref={buttonRef}
         type="button"
         className="bar-task"
-        aria-label="Zuletzt: Symbol auswählen"
+        aria-label={t.bar.recentNamed(t.objects.symbol.choose)}
         aria-expanded={open}
         aria-pressed={active}
         aria-keyshortcuts={singleKeys ? barItem('symbol').key : undefined}
         aria-description={barItem('symbol').place}
-        data-tip={wordHelp('Symbol auswählen und per {Klick|Tipp} platzieren', wording)} data-tip-key={singleKeys ? barItem('symbol').key : undefined}
+        data-tip={wordHelp(t.objects.symbol.chooseTip, wording)} data-tip-key={singleKeys ? barItem('symbol').key : undefined}
         onClick={() => onOpenChange(!open)}
       >
-        <Icon name="symbol" /><span className="bar-label"><span aria-hidden="true">{value}</span> Symbol</span>
+        <Icon name="symbol" /><span className="bar-label"><span aria-hidden="true">{value}</span> {t.objects.symbol.label}</span>
         <Icon name="chevron-down" size={16} className="bar-chevron" />
       </button>
       {open && (
@@ -74,7 +75,7 @@ export function SymbolPicker({ value, active, open, onOpenChange, onPick, single
             <button
               key={symbol}
               type="button"
-              aria-label={`Symbol ${symbol}`}
+              aria-label={t.objects.symbol.named(symbol)}
               onPointerDown={(event) => {
                 event.preventDefault()
                 pick(symbol)

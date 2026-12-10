@@ -5,6 +5,8 @@ import { setPageOcr, type DocumentPage, type OcrSourceWord } from '../core/pages
 import { toSourceWords } from '../core/ocr/ocrLayer'
 import type { EditorStore } from '../core/editorStore'
 import type { PdfHandle } from '../core/pdf/loadPdf'
+import { textOf } from '../core/textCache'
+import { errorText, say, t } from '../i18n'
 
 interface PageResult extends OcrRecognition {
   page: DocumentPage
@@ -53,29 +55,29 @@ export function OcrDialog({ pdf, store, initialPage, onClose }: { pdf: PdfHandle
     setSkipped([])
     let chosen: number[]
     try { chosen = parsePageRange(range, pages.length) } catch (error) {
-      setProblem(error instanceof Error ? error.message : 'Der Seitenbereich ist ungültig.')
+      setProblem(errorText(error, t.pages.ocr.invalidRange))
       return
     }
     const run: { engine?: OcrEngine; stopped: boolean } = { stopped: false }
     let timedOut = false
     session.current = run
     setPhase('running')
-    setProgress({ label: 'Seiten werden geprüft …', share: 0 })
+    setProgress({ label: t.pages.ocr.checking, share: 0 })
     try {
       const scans: number[] = [], withText: number[] = []
       for (const index of chosen) {
-        const fragments = await pdf.getSearchText(index + 1)
+        const text = await textOf(pdf).text(index)
         if (run.stopped) return
-        ;(fragments.some(fragment => fragment.text.trim()) ? withText : scans).push(index)
+        ;(text.hasText ? withText : scans).push(index)
       }
       setSkipped(withText)
       if (!scans.length) {
         stop()
         setPhase('setup')
-        setProblem('Die gewählten Seiten sind bereits durchsuchbar. Es gibt nichts zu erkennen.')
+        setProblem(t.pages.ocr.nothing)
         return
       }
-      setProgress({ label: 'Texterkennung wird geladen …', share: 0 })
+      setProgress({ label: t.pages.ocr.loading, share: 0 })
       let finished = 0
       run.engine = await createOcrEngine(OCR_LANGUAGES[language].value, `${import.meta.env.BASE_URL}ocr/`, share => {
         if (!run.stopped) setProgress(value => ({ ...value, share: (finished + share) / scans.length }))
@@ -83,7 +85,7 @@ export function OcrDialog({ pdf, store, initialPage, onClose }: { pdf: PdfHandle
       if (run.stopped) { void run.engine.terminate(); return }
       for (const [position, index] of scans.entries()) {
         finished = position
-        setProgress({ label: `Seite ${index + 1} wird erkannt (${position + 1} von ${scans.length}) …`, share: position / scans.length })
+        setProgress({ label: t.pages.ocr.recognizing(index + 1, position + 1, scans.length), share: position / scans.length })
         const picture = await pdf.renderForOcr(index + 1)
         if (run.stopped) return
         const recognition = await withTimeout(run.engine.recognize(picture.image, picture.scale), OCR_PAGE_TIMEOUT_MS, () => { timedOut = true; stop() })
@@ -99,7 +101,7 @@ export function OcrDialog({ pdf, store, initialPage, onClose }: { pdf: PdfHandle
       stop()
       release()
       setPhase('setup')
-      setProblem(error instanceof Error ? error.message : 'Die Erkennung ist fehlgeschlagen. Das Dokument bleibt unverändert.')
+      setProblem(errorText(error, t.pages.ocr.failed))
     }
   }
 
@@ -118,54 +120,54 @@ export function OcrDialog({ pdf, store, initialPage, onClose }: { pdf: PdfHandle
 
   return (
     <dialog ref={dialog} className="password-dialog ocr-dialog" aria-labelledby="ocr-title" onCancel={event => { event.preventDefault(); onClose() }}>
-      <h2 id="ocr-title">Text erkennen</h2>
+      <h2 id="ocr-title">{t.pages.ocr.title}</h2>
       {phase === 'setup' && <>
-        <p>Macht Scan-Seiten durchsuchbar und kopierbar. Das sichtbare Bild bleibt unverändert, der Text liegt unsichtbar darüber. Die Erkennung läuft nur auf diesem Gerät.</p>
-        <label>Seiten
+        <p>{t.pages.ocr.intro}</p>
+        <label>{t.pages.ocr.pages}
           <input type="text" value={range} autoFocus onChange={event => setRange(event.target.value)} />
         </label>
-        <label>Sprache
+        <label>{t.pages.ocr.language}
           <select value={language} onChange={event => setLanguage(Number(event.target.value))}>
-            {OCR_LANGUAGES.map((option, index) => <option key={option.label} value={index}>{option.label}</option>)}
+            {OCR_LANGUAGES.map((option, index) => <option key={option.label.key} value={index}>{say(option.label)}</option>)}
           </select>
         </label>
-        <p className="export-detail">Beim ersten Start lädt die App die Erkennung und das Sprachmodell von ihrer eigenen Adresse, das sind wenige MB. Die Erkennung kann Fehler enthalten.</p>
+        <p className="export-detail">{t.pages.ocr.firstRun}</p>
         {problem && <p role="alert" className="export-error">{problem}</p>}
         <div className="password-actions">
-          <button type="button" onClick={onClose}>Abbrechen</button>
-          <button type="button" className="export-primary" onClick={() => void start()}>Erkennung starten</button>
+          <button type="button" onClick={onClose}>{t.common.cancel}</button>
+          <button type="button" className="export-primary" onClick={() => void start()}>{t.pages.ocr.start}</button>
         </div>
       </>}
       {phase === 'running' && <div className="export-progress">
         <p role="status" aria-live="polite">{progress.label}</p>
-        <progress aria-label="Fortschritt der Erkennung" value={progress.share} max={1} />
-        <div className="password-actions"><button type="button" onClick={cancel}>Abbrechen</button></div>
+        <progress aria-label={t.pages.ocr.progress} value={progress.share} max={1} />
+        <div className="password-actions"><button type="button" onClick={cancel}>{t.common.cancel}</button></div>
       </div>}
       {phase === 'review' && <>
-        {!!skipped.length && <p className="export-detail">Bereits durchsuchbar und übersprungen: Seite {skipped.map(index => index + 1).join(', ')}.</p>}
+        {!!skipped.length && <p className="export-detail">{t.pages.ocr.skipped(skipped.map(index => index + 1).join(', '))}</p>}
         <div className="ocr-review">
           {reviewed.map((item, position) => {
             const uncertain = item.words.filter(word => word.confidence < UNCERTAIN_CONFIDENCE)
             return (
-              <section key={item.page.id} aria-label={`Ergebnis Seite ${item.pageIndex + 1}`}>
+              <section key={item.page.id} aria-label={t.pages.ocr.result(item.pageIndex + 1)}>
                 <label className="export-confirm">
                   <input type="checkbox" checked={item.keep} disabled={!item.words.length} onChange={event => setReviewed(list => list.map((entry, index) => index === position ? { ...entry, keep: event.target.checked } : entry))} />
-                  <span><strong>Seite {item.pageIndex + 1}</strong> · {item.words.length} Wörter{uncertain.length ? ` · ${uncertain.length} unsicher` : ''}</span>
+                  <span><strong>{t.pages.ocr.resultPage(item.pageIndex + 1)}</strong>{t.pages.ocr.words(item.words.length, uncertain.length)}</span>
                 </label>
-                {!item.words.length && <p className="password-warning">Auf dieser Seite wurde kein Text erkannt.</p>}
+                {!item.words.length && <p className="password-warning">{t.pages.ocr.noText}</p>}
                 <div className="ocr-compare">
-                  <img src={item.imageUrl} alt={`Scan von Seite ${item.pageIndex + 1}`} />
-                  <textarea readOnly aria-label={`Erkannter Text von Seite ${item.pageIndex + 1}`} value={item.text} />
+                  <img src={item.imageUrl} alt={t.pages.ocr.scanOf(item.pageIndex + 1)} />
+                  <textarea readOnly aria-label={t.pages.ocr.recognized(item.pageIndex + 1)} value={item.text} />
                 </div>
-                {!!uncertain.length && <p className="export-detail">Unsicher: {uncertain.slice(0, 12).map(word => word.text).join(', ')}{uncertain.length > 12 ? ' …' : ''}</p>}
+                {!!uncertain.length && <p className="export-detail">{t.pages.ocr.uncertain(uncertain.slice(0, 12).map(word => word.text).join(', '), uncertain.length > 12)}</p>}
               </section>
             )
           })}
         </div>
-        <p className="export-detail">Bitte den Text prüfen. Der Export enthält ihn unsichtbar, das Bild der Seite ändert sich nicht.</p>
+        <p className="export-detail">{t.pages.ocr.check}</p>
         <div className="password-actions">
-          <button type="button" onClick={onClose}>Verwerfen</button>
-          <button type="button" className="export-primary" disabled={!reviewed.some(item => item.keep && item.words.length)} onClick={apply}>Übernehmen</button>
+          <button type="button" onClick={onClose}>{t.pages.ocr.discard}</button>
+          <button type="button" className="export-primary" disabled={!reviewed.some(item => item.keep && item.words.length)} onClick={apply}>{t.pages.ocr.apply}</button>
         </div>
       </>}
     </dialog>

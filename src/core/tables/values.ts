@@ -1,20 +1,22 @@
 // Cell values for table export (T26). A value only becomes a number when its
 // spelling leaves no doubt. Everything else stays text and is marked for review.
+import { msg, type Msg } from '../../i18n'
+
 export type NumberLocale = 'de' | 'en'
 export interface TableCell {
   text: string
   type: 'text' | 'number'
   /** Why a person should look at this cell. */
-  note?: string
+  note?: Msg
   /** A person chose text: another number format leaves the cell alone. */
   chosenText?: boolean
 }
 
-const AMBIGUOUS = 'Unklar: Dezimaltrennzeichen oder Tausenderpunkt?'
-const WRONG_FORMAT = 'Passt nicht zum gewählten Zahlenformat.'
-const LONG_NUMBER = 'Lange Kennnummer bleibt Text.'
-const LEADING_ZERO = 'Führende Null bleibt Text.'
-const FORMULA_LIKE = 'Sieht aus wie eine Formel und bleibt Text.'
+const AMBIGUOUS = msg('pages.cellAmbiguous')
+const WRONG_FORMAT = msg('pages.cellWrongFormat')
+const LONG_NUMBER = msg('pages.cellLongNumber')
+const LEADING_ZERO = msg('pages.cellLeadingZero')
+const FORMULA_LIKE = msg('pages.cellFormula')
 /** Beyond this, spreadsheets round silently. */
 const MAX_DIGITS = 15
 

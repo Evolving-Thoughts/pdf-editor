@@ -112,6 +112,9 @@ try {
   await expectFocus(note, 'and Tab in again')
   await page.keyboard.press('Tab')
   await expectFocus(popover.getByRole('button', { name: 'Neuer Kommentar daneben', exact: true }), 'Tab goes from the text to „Neuer Kommentar daneben“ (T26.6)')
+  // T31.2: „Auf Seite verschieben“ stands before „Kommentar löschen“.
+  await page.keyboard.press('Tab')
+  await expectFocus(popover.getByRole('button', { name: 'Auf Seite verschieben', exact: true }), 'Tab reaches „Auf Seite verschieben“')
   await page.keyboard.press('Tab'); await page.keyboard.press('Tab')
   await expectFocus(popover.getByRole('button', { name: 'Fertig', exact: true }), 'Tab reaches „Fertig“')
   await page.keyboard.press('Tab')
@@ -123,7 +126,7 @@ try {
   // T23.7: and back: Shift+Tab from there opens the note again at its end, then on through it to the pin.
   await page.keyboard.press('Shift+Tab')
   await expectFocus(popover.getByRole('button', { name: 'Fertig', exact: true }), 'Shift+Tab from after the pin lands at the end of the open note')
-  for (let step = 0; step < 4; step++) await page.keyboard.press('Shift+Tab')
+  for (let step = 0; step < 5; step++) await page.keyboard.press('Shift+Tab')
   await expectFocus(pin, 'and Shift+Tab through the note reaches the pin')
   // Escape in the note returns to the pin; Enter on the pin opens the note for typing.
   await pin.focus()
@@ -202,7 +205,7 @@ try {
   await phonePin.focus()
   await small.keyboard.press('Tab')
   await expectFocus(small.getByRole('textbox', { name: 'Kommentartext' }), 'on the phone too, Tab from the pin goes into the note')
-  for (let step = 0; step < 4; step++) await small.keyboard.press('Tab')
+  for (let step = 0; step < 5; step++) await small.keyboard.press('Tab')
   assert.equal(await small.evaluate(() => {
     const exportButton = document.querySelector('.app-footer .export-button'), active = document.activeElement
     return !active.closest('.comment-popover') && !!(active.compareDocumentPosition(exportButton) & Node.DOCUMENT_POSITION_FOLLOWING)

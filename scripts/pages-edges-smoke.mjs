@@ -37,7 +37,7 @@ try {
   await p.waitForSelector('.page-manager-empty')
   await saveDraft(p)
   await p.waitForFunction(() =>
-    document.querySelector('.draft-save-status').textContent.includes('Entwurf gespeichert'),
+    document.querySelector('.draft-save-status').textContent.includes('Gespeichert ·'),
   )
   await p.reload()
   await openDrafts(p)

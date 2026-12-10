@@ -1,3 +1,4 @@
+import { msg, type Msg } from '../../i18n'
 /** How much more text a paragraph can take, as an honest estimate for the
  * person typing: free lines below the block (see `room` of the block model)
  * plus the rest of the current last line, in characters of this paragraph. */
@@ -27,8 +28,5 @@ export function roomLeft(input: RoomInput): Room {
 /** Larger counts are rounded down to fives: it is an estimate, not a promise. */
 const about = (chars: number) => (chars < 20 ? chars : chars - (chars % 5))
 
-export function roomMessage({ lines, chars }: Room) {
-  if (!lines && !chars) return 'Kein Platz mehr frei'
-  if (!lines) return `Keine Zeile mehr frei · ca. ${about(chars)} Zeichen`
-  return `Noch etwa ${lines} ${lines === 1 ? 'Zeile' : 'Zeilen'} Platz · ca. ${about(chars)} Zeichen`
-}
+/** „Noch etwa 2 Zeilen Platz · ca. 40 Zeichen“. */
+export const roomMessage = ({ lines, chars }: Room): Msg => msg('sourceText.room', lines, about(chars))

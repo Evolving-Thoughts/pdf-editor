@@ -8,13 +8,14 @@ import { keepsPageTree, tagsSurvive } from './pageOperations'
 import { applyMetadata, hasMetadataEdit } from './metadata'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
 import { checkAppliedRedactions, type AppliedCheck } from './redactionPipeline'
+import { msg, type Msg } from '../../i18n'
 
 export type StructureKind = 'signature' | 'activeContent' | 'attachments' | 'xfa' | 'forms' | 'outline' | 'tags'
 export type StructureState = 'none' | 'present' | 'unknown'
 export interface StructureFinding { kind: StructureKind; state: StructureState; count: number }
 export type Decision = 'ok' | 'confirm' | 'reject'
-/** `message` in everyday words; `more`: what it is technically, for „Mehr dazu“ (T26.14). */
-export interface Assessment { kind: StructureKind; state: StructureState; decision: Decision; message: string; more?: string }
+/** `message` in everyday words; `more`: what it is technically, for „Mehr dazu“ (T26.14). Both cross the worker as plain objects. */
+export interface Assessment { kind: StructureKind; state: StructureState; decision: Decision; message: Msg; more?: Msg }
 export interface TextIssue { overlayId: string; pageIndex: number; characters: string[]; font: string; excerpt: string }
 export interface PreflightReport {
   rebuilt: boolean
@@ -144,58 +145,31 @@ export async function inspectStructures(bytes: Uint8Array): Promise<StructureFin
   ]
 }
 
-const LABELS: Record<StructureKind, string> = {
-  signature: 'Digitale Signatur',
-  activeContent: 'Eingebaute Abläufe',
-  attachments: 'Angehängte Dateien',
-  xfa: 'Besonderes Formular',
-  forms: 'Formularfelder',
-  outline: 'Lesezeichen',
-  tags: 'Vorlesehilfe',
-}
-
-/** What each structure is, technically and in a few words: shown under „Mehr dazu“. */
-const ABOUT: Record<StructureKind, string> = {
-  signature: 'Eine digitale Signatur ist ein Echtheitssiegel in der Datei. Es bestätigt, dass seit der Signatur nichts geändert wurde, und wird durch jede Änderung ungültig. Sichtbare Unterschriften auf der Seite bleiben.',
-  activeContent: 'Eingebaute Abläufe sind kleine Programme in der PDF (JavaScript, Start- und Medienaktionen), etwa Knöpfe, die rechnen oder etwas abschicken. Der Editor führt sie nie aus.',
-  attachments: 'In einer PDF können andere Dateien stecken, etwa eine Tabelle oder ein Bild (eingebettete Dateien).',
-  xfa: 'Es ist ein XFA-Formular, eine ältere Formularart. Manche Programme zeigen statt der Seiten nur dieses Formular. Die App kann es nicht bearbeiten; ohne Änderungen an den Seiten (drehen, löschen, einfügen, zuschneiden, schwärzen) bleibt es erhalten.',
-  forms: 'Formularfelder sind die Felder zum Ausfüllen und Ankreuzen (AcroForm).',
-  outline: 'Lesezeichen sind das Inhaltsverzeichnis, das PDF-Programme am Rand zeigen.',
-  tags: 'Die Vorlesehilfe (Tags) sagt Screenreadern, in welcher Reihenfolge Überschriften, Absätze und Tabellen zu lesen sind.',
-}
-
 /** What exporting does to one structure. Rebuilt documents get a new page tree (T7),
  * so structures that hang off the old catalog do not arrive unless the code copies them. */
 export function assessExport(finding: StructureFinding, rebuilt: boolean, kept: { outline?: boolean; tags?: boolean } = {}): Assessment {
-  const label = LABELS[finding.kind]
-  const assessed = (decision: Decision, message: string): Assessment =>
-    ({ kind: finding.kind, state: finding.state, decision, message, ...(decision === 'ok' ? {} : { more: ABOUT[finding.kind] }) })
-  if (finding.state === 'unknown') return assessed('confirm', `${label}: Das ließ sich nicht sicher prüfen. Sieh dir die neue Datei an, bevor du sie weitergibst.`)
-  if (finding.state === 'none') return assessed('ok', `${label}: keine gefunden.`)
-  switch (finding.kind) {
+  const kind = finding.kind
+  const assessed = (decision: Decision, message: Msg): Assessment =>
+    ({ kind, state: finding.state, decision, message, ...(decision === 'ok' ? {} : { more: msg('export.check.about', kind) }) })
+  if (finding.state === 'unknown') return assessed('confirm', msg('export.check.unknown', kind))
+  if (finding.state === 'none') return assessed('ok', msg('export.check.none', kind))
+  switch (kind) {
     case 'signature':
-      return assessed('confirm', 'Digitale Signatur: Der Export verändert die Datei, die Signatur wird dadurch ungültig.')
+      return assessed('confirm', msg('export.check.signature'))
     case 'xfa':
-      return rebuilt
-        ? assessed('reject', 'Diese PDF enthält ein besonderes Formular, das beim Ändern der Seiten verloren ginge. Der Export ist deshalb nicht möglich.')
-        : assessed('confirm', 'Diese PDF enthält ein besonderes Formular. Manche Programme zeigen nur dieses Formular und nicht, was du hinzugefügt hast.')
+      return rebuilt ? assessed('reject', msg('export.check.xfaRejected')) : assessed('confirm', msg('export.check.xfa'))
     case 'forms':
-      return assessed('ok', 'Formularfelder: bleiben erhalten.')
+      return assessed('ok', msg('export.check.formsKept'))
     case 'activeContent':
-      return rebuilt
-        ? assessed('confirm', 'Eingebaute Abläufe, etwa Knöpfe, die rechnen oder etwas abschicken, fallen weg, weil sich Seiten geändert haben.')
-        : assessed('ok', 'Eingebaute Abläufe (JavaScript): bleiben in der Datei. Der Editor führt sie nicht aus.')
+      return rebuilt ? assessed('confirm', msg('export.check.activeDropped')) : assessed('ok', msg('export.check.activeKept'))
     case 'outline':
-      if (rebuilt && kept.outline) return assessed('ok', 'Lesezeichen: bleiben erhalten, soweit ihre Zielseiten im Dokument bleiben.')
-      return rebuilt ? assessed('confirm', 'Lesezeichen gehen verloren, weil sich Seiten geändert haben.') : assessed('ok', 'Lesezeichen: bleiben erhalten.')
+      if (rebuilt && kept.outline) return assessed('ok', msg('export.check.outlineKeptWhere'))
+      return rebuilt ? assessed('confirm', msg('export.check.outlineLost')) : assessed('ok', msg('export.check.outlineKept'))
     case 'tags':
-      if (rebuilt && !kept.tags) return assessed('confirm', 'Die Vorlesehilfe für Screenreader geht verloren, weil sich Seiten geändert haben.')
-      return assessed('ok', 'Vorlesehilfe (Tags): bleibt erhalten.')
+      if (rebuilt && !kept.tags) return assessed('confirm', msg('export.check.tagsLost'))
+      return assessed('ok', msg('export.check.tagsKept'))
     default:
-      return rebuilt
-        ? assessed('confirm', `${label} gehen verloren, weil sich Seiten geändert haben.`)
-        : assessed('ok', `${label}: bleiben erhalten.`)
+      return rebuilt ? assessed('confirm', msg('export.check.lost', kind)) : assessed('ok', msg('export.check.kept', kind))
   }
 }
 
@@ -240,16 +214,16 @@ export async function preflightExport({ original, state }: DocumentSnapshot): Pr
   return { rebuilt, assessments: findings.map(finding => assessExport(finding, rebuilt, kept)), textIssues: await findTextIssues(overlays, pages), xmpDropped, redaction: await checkAppliedRedactions({ original, state }) }
 }
 
-export const CHECK_INCOMPLETE = 'Die Prüfung konnte nicht abgeschlossen werden. Bitte das Ergebnis selbst kontrollieren.'
+export const CHECK_INCOMPLETE = msg('export.check.incomplete')
 export const needsConfirmation = (report: PreflightReport) => report.assessments.filter(item => item.decision === 'confirm')
 export const rejection = (report: PreflightReport) => report.assessments.find(item => item.decision === 'reject')
 
 /** What extracting pages takes: a refusal, or what the user must confirm first. Null means the check failed. */
-export function reviewExtraction(report: PreflightReport | null): { rejected?: string; confirm: string[] } {
+export function reviewExtraction(report: PreflightReport | null): { rejected?: Msg; confirm: Msg[] } {
   if (!report) return { confirm: [CHECK_INCOMPLETE] }
   const rejected = rejection(report)
   if (rejected) return { rejected: rejected.message, confirm: [] }
   const confirm = needsConfirmation(report).map(item => item.message)
-  if (report.textIssues.length) confirm.push('Nicht darstellbare Zeichen werden durch „?“ ersetzt.')
+  if (report.textIssues.length) confirm.push(msg('export.check.unrenderable'))
   return { confirm }
 }

@@ -1,5 +1,5 @@
 // The open document's lifecycle (framework-free, ADR-004): which file is open, which
-// long activity holds it, and whether a running activity still belongs to it.
+// long activity holds it, whether a running activity still belongs to it, and Dokument wechseln (T34.1).
 import type { EditorStore } from './editorStore'
 import type { Command } from './commands'
 import { copyEditorState, createId, type EditorState } from './model'
@@ -11,7 +11,9 @@ import type { PdfHandle } from './pdf/loadPdf'
 import { inspectPages } from './pdf/pageOperations'
 import { IncorrectPasswordError, PasswordRequiredError, preparePdf, unlockPdf } from './pdf/unlockPdf'
 import type { DraftRecord } from './persistence/drafts'
+import { LeaveFailedError, type DocumentSwitch, type LeaveGuard, type LeaveReason } from './documentSwitch'
 import { unreadableReason } from './pdf/openFailure'
+import { MessageError, msg, say } from '../i18n'
 
 /** Reading the file: a failure without a known reason gets the one cause that fits these bytes. */
 async function readable<T>(input: Uint8Array, read: () => Promise<T>): Promise<T> {
@@ -46,16 +48,10 @@ export interface Watch {
 }
 export interface Task extends Watch { finish(): void }
 
-interface Replacing {
-  /** Saves the current document first. A failure ends the opening. */
-  save(): Promise<unknown>
-  /** Runs right before the new document takes over. */
-  beforeReplace(): void
-}
-export interface FilePorts extends Replacing {
+export interface FilePorts {
   askPassword(fileName: string, problem: string | null): Promise<string | null>
 }
-export interface DraftPorts extends Replacing { read(): Promise<DraftRecord | null> }
+export interface DraftPorts { read(): Promise<DraftRecord | null> }
 
 export interface DeletePorts {
   pauseSaving(): void
@@ -66,17 +62,33 @@ export interface DeletePorts {
 
 type LoadPdf = (name: string, bytes: Uint8Array) => Promise<PdfHandle>
 
-export class DocumentSession {
+/** What the viewer shows of the page set (T35.2). `building`: a page change waits for its pages; `failed`: they could not be
+ *  built, said with its problem until undo leads back or a retry succeeds. */
+export type PageView = { kind: 'shown' } | { kind: 'building' } | { kind: 'failed'; problem: unknown }
+const SHOWN: PageView = { kind: 'shown' }, BUILDING: PageView = { kind: 'building' }
+
+export class DocumentSession implements DocumentSwitch {
   pdf: PdfHandle | null = null
   draft: ActiveDraft | null = null
   /** Stays while the draft is being deleted; only closing ends the document. */
   activeDraftId: string | null = null
   original: ArrayBuffer | null = null
   private renderedPages: DocumentPage[] | undefined
+  /** The one rebuild that may still reach the viewer, and the page state whose rebuild failed. */
+  private rebuild: { pages: DocumentPage[]; onProblem: (problem: unknown) => void } | null = null
+  private failedPages: { pages: DocumentPage[]; view: PageView; onProblem: (problem: unknown) => void } | null = null
   private activities = new Map<Activity, { draftId?: string }>()
   private epoch = 0
   private listeners = new Set<() => void>()
   private version = 0
+  private guards: LeaveGuard[] = []
+  private documentListeners = new Set<() => void>()
+  /** Rises with every opening that was asked for: one asked for later wins over one still asking. */
+  private openings = 0
+  /** The one question „may the shown document be left?“ while it is open: a later choice waits for it instead of asking again. */
+  private asking: { why: LeaveReason; answer: Promise<boolean> } | null = null
+  /** Rises each time another document takes over or the shown one closes. */
+  generation = 0
   private store: EditorStore
   private load: LoadPdf
 
@@ -94,19 +106,70 @@ export class DocumentSession {
 
   getVersion = (): number => this.version
 
+  guard = (guard: LeaveGuard): (() => void) => {
+    this.guards = [...this.guards, guard]
+    return () => { this.guards = this.guards.filter(other => other !== guard) }
+  }
+
+  onDocument = (listener: () => void): (() => void) => {
+    this.documentListeners.add(listener)
+    return () => { this.documentListeners.delete(listener) }
+  }
+
+  /** „Darf das Dokument verlassen werden?“: each holder of unsaved work answers in turn; the first no keeps it. Only one
+   *  such question runs: asked again meanwhile, the same answer counts. A holder that fails throws `LeaveFailedError`. */
+  mayLeave(why: LeaveReason): Promise<boolean> {
+    if (!this.draft && !this.pdf) return Promise.resolve(true)
+    const open = this.asking
+    if (open?.why === why) return open.answer
+    const answer = (open ? open.answer.catch(() => false).then(() => this.askGuards(why)) : this.askGuards(why))
+      .finally(() => { if (this.asking?.answer === answer) this.asking = null })
+    this.asking = { why, answer }
+    return answer
+  }
+
+  private async askGuards(why: LeaveReason): Promise<boolean> {
+    try {
+      for (const guard of this.guards) if (!await guard.mayLeave(why)) return false
+      return true
+    } catch (problem) {
+      throw new LeaveFailedError(problem)
+    }
+  }
+
+  /** Everything per document starts over. */
+  private tookOver() {
+    this.generation += 1
+    this.documentListeners.forEach(listener => listener())
+  }
+
   private changed() {
     this.version += 1
     this.listeners.forEach(listener => listener())
   }
 
   get busy(): boolean { return this.activities.size > 0 }
+  /** No export, redaction or page rebuild runs: what arrived meanwhile may be decided (T36). */
+  get free(): boolean { return !this.running('exporting') && !this.running('redacting') && this.pageView.kind !== 'building' }
+  /** Resolves once `free`, at once if it is. */
+  whenFree(): Promise<void> {
+    return new Promise(resolve => {
+      const stop = () => { offSession(); offStore() }
+      const check = () => { if (this.free) { stop(); resolve() } }
+      const offSession = this.subscribe(check), offStore = this.store.subscribe(check)
+      check()
+    })
+  }
   running(activity: Activity): boolean { return this.activities.has(activity) }
   get loadingDraftId(): string | null { return this.activities.get('loadingDraft')?.draftId ?? null }
-  /** The viewer still shows an older page set. */
-  get pagesStale(): boolean {
+  /** The viewer does not show the current page set: it is being rebuilt, or that failed. */
+  get pagesStale(): boolean { return this.pageView.kind !== 'shown' }
+  get pageView(): PageView {
     const pages = this.store.state.pages
-    return !!pages?.length && this.renderedPages !== pages
+    if (!pages?.length || this.renderedPages === pages) return SHOWN
+    return this.failedPages?.pages === pages ? this.failedPages.view : BUILDING
   }
+  get pagesFailed(): boolean { return this.pageView.kind === 'failed' }
 
   watch(): Watch {
     const { epoch, draft } = this, version = this.store.getVersion()
@@ -117,25 +180,43 @@ export class DocumentSession {
   /** Opening or loading replaces the document, so everything running before is outdated. */
   begin(activity: Activity, draftId?: string): Task {
     if (activity === 'opening' || activity === 'loadingDraft') this.epoch += 1
-    const entry = { draftId }, watch = this.watch()
+    const finish = this.hold(activity, draftId)
+    return { ...this.watch(), finish }
+  }
+
+  private hold(activity: Activity, draftId?: string): () => void {
+    const entry = { draftId }
     this.activities.set(activity, entry)
     this.changed()
-    return {
-      ...watch,
-      finish: () => {
-        if (this.activities.get(activity) !== entry) return
-        this.activities.delete(activity)
-        this.changed()
-      },
+    return () => {
+      if (this.activities.get(activity) !== entry) return
+      this.activities.delete(activity)
+      this.changed()
     }
+  }
+
+  /** Dokument wechseln: the activity shows at once, but the document only counts as replaced once every holder of unsaved
+   *  work agreed, so a „no“ leaves everything running as it was. 'kept': the document stays; 'outdated': a later opening took over. */
+  private async replacing(activity: 'opening' | 'loadingDraft', draftId?: string): Promise<Task | 'kept' | 'outdated'> {
+    const opening = ++this.openings
+    const finish = this.hold(activity, draftId)
+    let answer: 'left' | 'kept' | 'outdated' = 'kept'
+    try {
+      const left = await this.mayLeave('switch')
+      answer = opening !== this.openings ? 'outdated' : left ? 'left' : 'kept'
+    } finally {
+      if (answer !== 'left') finish()
+    }
+    if (answer !== 'left') return answer
+    this.epoch += 1
+    return { ...this.watch(), finish }
   }
 
   /** Returns whether the file is now open. Throws only while the opening still counts. */
   async openFile(file: File, ports: FilePorts): Promise<boolean> {
-    const task = this.begin('opening')
+    const task = await this.replacing('opening')
+    if (typeof task === 'string') return false
     try {
-      // Do not discard the current document if its last save failed.
-      await ports.save()
       assertFileBudget(file.size)
       const input = new Uint8Array(await file.arrayBuffer())
       if (!task.sameDocument()) return false
@@ -151,7 +232,6 @@ export class DocumentSession {
         void next.destroy()
         return false
       }
-      ports.beforeReplace()
       this.replace(next, { id: createId(), name: file.name, createdAt: Date.now(), bytes: buffer, asOpened: openedPages(pages) }, { overlays: [], pages })
       return true
     } catch (problem) {
@@ -177,16 +257,16 @@ export class DocumentSession {
         return await unlockPdf(input, password)
       } catch (error) {
         if (!(error instanceof IncorrectPasswordError)) throw error
-        message = error.message
+        message = say(error.msg)
       }
     }
   }
 
-  /** 'outdated' means another document took over meanwhile. */
-  async openDraft(id: string, ports: DraftPorts): Promise<'opened' | 'missing' | 'outdated'> {
-    const task = this.begin('loadingDraft', id)
+  /** 'outdated' means another document took over meanwhile; 'kept': the shown document may not be left. */
+  async openDraft(id: string, ports: DraftPorts): Promise<'opened' | 'missing' | 'outdated' | 'kept'> {
+    const task = await this.replacing('loadingDraft', id)
+    if (typeof task === 'string') return task
     try {
-      await ports.save()
       const record = await ports.read()
       if (!task.sameDocument()) return 'outdated'
       if (!record) return 'missing'
@@ -201,7 +281,6 @@ export class DocumentSession {
         void next.destroy()
         return 'outdated'
       }
-      ports.beforeReplace()
       this.replace(next, { id: record.id, name: record.name, createdAt: record.createdAt, bytes, ...(asOpened ? { asOpened: openedPages(asOpened) } : {}) }, state)
       return 'opened'
     } catch (problem) {
@@ -221,66 +300,90 @@ export class DocumentSession {
     this.original = draft.bytes
     this.store.restore(state)
     this.renderedPages = this.store.state.pages
+    this.rebuild = null
+    this.failedPages = null
     void previous?.destroy()
+    this.tookOver()
     this.changed()
   }
 
   /** The document as it is right now, for everything that leaves the editor. */
   snapshot(): DocumentSnapshot {
-    if (!this.original) throw new Error('Es ist kein Dokument geöffnet.')
+    if (!this.original) throw new MessageError(msg('pages.noDocument'))
     return snapshotDocument(new Uint8Array(this.original), this.store.state)
   }
 
-  /** Rebuilds the viewer after a page change. Returns how to abandon that rebuild. */
+  /** Rebuilds the viewer after a page change. Returns how to abandon that rebuild. A failure is kept as the page view
+   *  (`failed`) until undo leads to other pages or `retryPages` succeeds; undo stays possible meanwhile (T35.2). */
   refreshPages(onProblem: (problem: unknown) => void): () => void {
     const pages = this.store.state.pages, draft = this.draft
+    if (this.failedPages && this.failedPages.pages !== pages) this.failedPages = null
     if (!pages || !draft || this.renderedPages === pages) return () => undefined
     if (!pages.length) {
       this.renderedPages = pages
       return () => undefined
     }
-    let cancelled = false
+    const entry = { pages, onProblem }
+    this.rebuild = entry
+    // Only the newest rebuild of the page state the store still holds reaches the viewer (a retry has no one to cancel it).
+    const mine = () => this.rebuild === entry && this.draft === draft && this.store.state.pages === pages
     void previewDocument(this.snapshot()).then(bytes => this.load(draft.name, bytes)).then(next => {
-      if (cancelled || this.draft !== draft) {
+      if (!mine()) {
         void next.destroy()
         return
       }
+      this.rebuild = null
       const old = this.pdf
       this.pdf = next
       this.renderedPages = pages
       void old?.destroy()
       this.changed()
     }).catch(problem => {
-      if (!cancelled) onProblem(problem)
+      if (!mine()) return
+      this.rebuild = null
+      this.failedPages = { pages, view: { kind: 'failed', problem }, onProblem }
+      this.changed()
+      onProblem(problem)
     })
     return () => {
-      cancelled = true
+      if (this.rebuild === entry) this.rebuild = null
     }
+  }
+
+  /** „Erneut versuchen“ after a failed rebuild: the same page state is built once more. */
+  retryPages(): void {
+    const failed = this.failedPages, pages = this.store.state.pages
+    if (!failed || failed.pages !== pages || failed.view.kind !== 'failed') return
+    this.failedPages = null
+    this.changed()
+    this.refreshPages(failed.onProblem)
   }
 
   /** Applies a page change together with the view that shows it: the old pages stay on screen until the new
    * ones are ready, and the document never shows a state without its pages. `still` re-checks the moment. */
   async applyWithView(command: Command, still: () => boolean): Promise<void> {
     const draft = this.draft
-    if (!draft || !this.original) throw new Error('Es ist kein Dokument geöffnet.')
+    if (!draft || !this.original) throw new MessageError(msg('pages.noDocument'))
     const next = copyEditorState(this.store.state)
     command.apply(next)
     const view = await this.load(draft.name, await previewDocument(snapshotDocument(new Uint8Array(this.original), next)))
     if (!still() || this.draft !== draft) {
       void view.destroy()
-      throw new Error('Der Stand hat sich geändert. Bitte erneut versuchen.')
+      throw new MessageError(msg('pages.stateChanged'))
     }
     const old = this.pdf
     this.store.dispatch(command)
     this.pdf = view
     this.renderedPages = this.store.state.pages
+    this.failedPages = null
     void old?.destroy()
     this.changed()
   }
 
-  /** Saving is off while the open draft is deleted, and the view stays. If that fails,
-   * the same draft continues; otherwise the document closes. */
-  async deleteDraft(ports: DeletePorts) {
+  /** Asks first like every Dokument wechseln; false when the document stays. Saving is off while the open draft is
+   * deleted, and the view stays. If that fails, the same draft continues; otherwise the document closes. */
+  async deleteDraft(ports: DeletePorts): Promise<boolean> {
+    if (!await this.mayLeave('delete')) return false
     const draft = this.draft
     this.epoch += 1
     this.draft = null
@@ -293,6 +396,7 @@ export class DocumentSession {
       throw problem
     }
     this.close()
+    return true
   }
 
   close() {
@@ -302,8 +406,11 @@ export class DocumentSession {
     this.activeDraftId = null
     this.original = null
     this.renderedPages = undefined
+    this.rebuild = null
+    this.failedPages = null
     this.store.reset()
     void previous?.destroy()
+    this.tookOver()
     this.changed()
   }
 

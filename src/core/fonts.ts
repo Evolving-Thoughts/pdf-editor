@@ -1,4 +1,5 @@
 import type { OverlayFont, Textbox } from './model'
+import { MessageError, msg } from '../i18n'
 import noto_sans_plain from '@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff?url'
 import noto_sans_bold from '@fontsource/noto-sans/files/noto-sans-latin-700-normal.woff?url'
 import noto_sans_italic from '@fontsource/noto-sans/files/noto-sans-latin-400-italic.woff?url'
@@ -43,7 +44,7 @@ export function isBundledFont(font: OverlayFont): font is BundledFont {
 /** Caveat has no native italic; never synthesize a style that the PDF cannot reproduce. */
 export function fontSupportsItalic(font: OverlayFont) { return font !== 'caveat' }
 export function bundledFontUrl(box: Pick<Textbox, 'font' | 'bold' | 'italic'>) {
-  if (!isBundledFont(box.font)) throw new Error('Keine gebündelte Schriftart.')
+  if (!isBundledFont(box.font)) throw new MessageError(msg('export.fontNotBundled'))
   const italic = box.italic && fontSupportsItalic(box.font)
   const variant = box.bold ? (italic ? 'boldItalic' : 'bold') : (italic ? 'italic' : 'plain')
   return assets[box.font][variant]
@@ -53,7 +54,7 @@ export function loadBundledFont(url: string): Promise<Uint8Array> {
   let pending = bytes.get(url)
   if (!pending) {
     pending = fetch(url).then(async response => {
-      if (!response.ok) throw new Error('Schriftart konnte nicht geladen werden. Bitte erneut versuchen.')
+      if (!response.ok) throw new MessageError(msg('export.fontLoad'))
       return new Uint8Array(await response.arrayBuffer())
     }).catch(error => { bytes.delete(url); throw error })
     bytes.set(url, pending)

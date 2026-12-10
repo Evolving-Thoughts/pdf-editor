@@ -5,9 +5,10 @@ import { fileNameParts, shortenName, type ShownName } from './fileNameParts'
 import type { DraftSummary } from '../core/persistence/drafts'
 import { Icon } from './Icon'
 import { LockableButton } from './Lockable'
-import type { LockReason } from './locks'
+import type { LockReason } from '../core/locks'
 import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
+import { t } from '../i18n'
 
 export interface FileMenuItem {
   label: string
@@ -77,7 +78,7 @@ export function FileMenu({ fileName, pageCount, items, drafts }: {
         <Icon name="chevron-down" size={16} className="bar-chevron" />
       </button>
       {open === 'menu' && (
-        <MenuPopover label="Datei" className="file-menu-popover" onClose={close}>
+        <MenuPopover label={t.bar.file} className="file-menu-popover" onClose={close}>
           {items.map(item => (
             <LockableButton key={item.label} role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
               aria-checked={item.checked} disabled={item.disabled} reason={item.lock ?? null}

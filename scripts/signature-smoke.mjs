@@ -72,7 +72,7 @@ try {
   const dialog = signatureDialog(page)
   await dialog.waitFor()
   assert.equal(await rememberSignature(page).isChecked(), false, 'Remembering is off until chosen')
-  assert.match(await dialog.textContent(), /Unverschlüsselt in diesem Browser gespeichert, wie Entwürfe/)
+  assert.match(await dialog.textContent(), /Unverschlüsselt in diesem Browser gespeichert, wie zuletzt bearbeitete PDFs/)
   assert.equal(await dialog.getByRole('radio', { name: 'Dunkelblau' }).isChecked(), true, 'Dark blue ink first')
   // Setzen before anything is drawn says why instead of doing nothing.
   await setSignature(page).click({ force: true })

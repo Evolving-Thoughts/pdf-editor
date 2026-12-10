@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { wordsFromFragments, type TableRegion, type TableWord } from '../core/tables/extract'
+import { type TableRegion, type TableWord } from '../core/tables/extract'
 import { changeLines, changeLocale, changePage, chooseRegion, deleteRow, editCell, mergeWithNext, restoreCorrections, setColumnType, startReview, wordsLoaded } from '../core/tables/tableReview'
 import type { NumberLocale } from '../core/tables/values'
 import { buildOds, buildXlsx } from '../core/tables/workbook'
@@ -7,6 +7,8 @@ import { downloadFile } from '../core/pdf/downloadPdf'
 import { pageSize, type DocumentPage } from '../core/pages'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import { Icon } from './Icon'
+import { textOf } from '../core/textCache'
+import { MessageError, say, sayText, t, type Text } from '../i18n'
 
 const STAGE_WIDTH = 460
 const MIN_DRAG = 6
@@ -26,7 +28,7 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
   const { pageIndex, region, locale, rows, problem, reviewed, replaced } = review
   const lines = dragged ?? review.lines
 
-  const showProblem = (text: string) => setReview(state => ({ ...state, problem: text }))
+  const showProblem = (text: Text) => setReview(state => ({ ...state, problem: text }))
   const size = pageSize(pages[pageIndex])
   const scale = Math.min(1.2, STAGE_WIDTH / size.width)
 
@@ -38,12 +40,12 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
 
   useEffect(() => {
     let current = true
-    void pdf.getSearchText(pageIndex + 1).then(fragments => {
+    void textOf(pdf).text(pageIndex).then(text => {
       if (!current) return
-      const loaded = wordsFromFragments(fragments)
+      const loaded = text.words
       setWords({ pageIndex, words: loaded })
       setReview(state => wordsLoaded(state, loaded))
-    }).catch(() => { if (current) showProblem('Der Text dieser Seite konnte nicht gelesen werden.') })
+    }).catch(() => { if (current) showProblem(t.pages.table.readFailed) })
     return () => { current = false }
   }, [pdf, pageIndex])
 
@@ -89,9 +91,9 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
   const save = (format: 'xlsx' | 'ods') => {
     try {
       const bytes = format === 'xlsx' ? buildXlsx(rows, locale) : buildOds(rows, locale)
-      downloadFile(bytes, `${fileName.replace(/\.pdf$/i, '')}-tabelle.${format}`, format === 'xlsx' ? XLSX_TYPE : ODS_TYPE)
+      downloadFile(bytes, t.pages.table.fileName(fileName.replace(/\.pdf$/i, ''), format), format === 'xlsx' ? XLSX_TYPE : ODS_TYPE)
     } catch (error) {
-      showProblem(error instanceof Error ? error.message : 'Der Export ist fehlgeschlagen.')
+      showProblem(error instanceof MessageError ? error.msg : t.pages.table.exportFailed)
     }
   }
 
@@ -101,13 +103,13 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
   const columns = rows[0]?.length ?? 0
 
   return (
-    <section className="table-panel" aria-label="Tabelle exportieren">
+    <section className="table-panel" aria-label={t.pages.table.label}>
       <div className="table-source">
         <div className="table-source-bar">
-          <button type="button" aria-label="Vorherige Seite" disabled={pageIndex === 0} onClick={() => setReview(state => changePage(state, pageIndex - 1))}>‹</button>
-          <span>Seite {pageIndex + 1} von {pages.length}</span>
-          <button type="button" aria-label="Nächste Seite" disabled={pageIndex === pages.length - 1} onClick={() => setReview(state => changePage(state, pageIndex + 1))}>›</button>
-          <button type="button" disabled={!pageWords} onClick={() => setReview(state => chooseRegion(state, pageWords, { left: 0, right: size.width, top: 0, bottom: size.height }))}>Ganze Seite</button>
+          <button type="button" aria-label={t.pages.table.previous} disabled={pageIndex === 0} onClick={() => setReview(state => changePage(state, pageIndex - 1))}>‹</button>
+          <span>{t.pages.table.pageOf(pageIndex + 1, pages.length)}</span>
+          <button type="button" aria-label={t.pages.table.next} disabled={pageIndex === pages.length - 1} onClick={() => setReview(state => changePage(state, pageIndex + 1))}>›</button>
+          <button type="button" disabled={!pageWords} onClick={() => setReview(state => chooseRegion(state, pageWords, { left: 0, right: size.width, top: 0, bottom: size.height }))}>{t.pages.table.wholePage}</button>
         </div>
         <div ref={stage} className="table-stage" style={{ width: size.width * scale, height: size.height * scale }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { gesture.current = null; setDraft(null); setDragged(null) }}>
           <canvas ref={canvas} />
@@ -118,7 +120,7 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
               type="button"
               className="table-line"
               data-line={index}
-              aria-label={`Spaltengrenze ${index + 1}`}
+              aria-label={t.pages.table.boundary(index + 1)}
               style={{ left: line * scale, top: region.top * scale, height: (region.bottom - region.top) * scale }}
               onKeyDown={event => {
                 if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -132,36 +134,36 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
             />
           ))}
         </div>
-        <p className="table-hint">Tabellenbereich mit der Maus aufziehen. Ein Klick in den Bereich setzt eine Spaltengrenze. Grenzen lassen sich ziehen, mit den Pfeiltasten verschieben und mit Entf löschen.</p>
+        <p className="table-hint">{t.pages.table.hint}</p>
       </div>
       <div className="table-review">
         <div className="table-review-bar">
-          <h2>Tabelle prüfen</h2>
-          <label>Zahlenformat
+          <h2>{t.pages.table.title}</h2>
+          <label>{t.pages.table.numberFormat}
             <select value={locale} onChange={event => { const next = event.target.value as NumberLocale; setReview(state => changeLocale(state, next)) }}>
-              <option value="de">Deutsch (1.234,50)</option>
-              <option value="en">Englisch (1,234.50)</option>
+              <option value="de">{t.pages.table.german}</option>
+              <option value="en">{t.pages.table.english}</option>
             </select>
           </label>
-          <button type="button" onClick={onClose}>Tabellenansicht schließen</button>
+          <button type="button" onClick={onClose}>{t.pages.table.close}</button>
         </div>
-        {problem && <p role="alert" className="export-error">{problem}</p>}
-        {replaced && <p role="status" className="password-warning">Die Tabelle wurde neu aufgebaut, frühere Korrekturen sind darin nicht enthalten. <button type="button" onClick={() => setReview(restoreCorrections)}>Korrekturen wiederherstellen</button></p>}
-        {!rows.length && !problem && <p className="table-hint">{pageWords && !pageWords.length ? 'Diese Seite hat keine Textebene. Bei einem Scan zuerst „Text erkennen“ unter „Mehr“ nutzen, dann lässt sich die Tabelle hier übernehmen.' : 'Noch kein Bereich gewählt.'}</p>}
+        {problem && <p role="alert" className="export-error">{sayText(problem)}</p>}
+        {replaced && <p role="status" className="password-warning">{t.pages.table.replaced} <button type="button" onClick={() => setReview(restoreCorrections)}>{t.pages.table.restore}</button></p>}
+        {!rows.length && !problem && <p className="table-hint">{pageWords && !pageWords.length ? t.pages.table.noTextLayer : t.pages.table.noRegion}</p>}
         {!!rows.length && <>
-          {recognized && <p className="password-warning">Diese Seite ist ein Scan. Der Text stammt aus der Texterkennung, Ziffern und Trennzeichen können falsch sein. Bitte Werte besonders mit dem Scan vergleichen.</p>}
-          <p className="table-hint">{rows.length} Zeilen, {columns} Spalten. Die Zuordnung ist aus den Textpositionen geschätzt und muss geprüft werden.{uncertain ? ` ${uncertain} Zellen sind markiert.` : ''}</p>
+          {recognized && <p className="password-warning">{t.pages.table.scan}</p>}
+          <p className="table-hint">{t.pages.table.summary(rows.length, columns, uncertain)}</p>
           <div className="table-grid-wrap">
             <table className="table-grid">
               <thead>
                 <tr>
-                  <th aria-label="Zeilenaktionen" />
+                  <th aria-label={t.pages.table.rowActions} />
                   {Array.from({ length: columns }, (_, index) => (
                     <th key={index}>
-                      <select aria-label={`Spalte ${index + 1} als`} defaultValue="" onChange={event => { const value = event.target.value as 'number' | 'text' | ''; if (value) setReview(state => setColumnType(state, index, value)); event.target.value = '' }}>
-                        <option value="">Spalte {index + 1}</option>
-                        <option value="number">Alles als Zahl</option>
-                        <option value="text">Alles als Text</option>
+                      <select aria-label={t.pages.table.columnAs(index + 1)} defaultValue="" onChange={event => { const value = event.target.value as 'number' | 'text' | ''; if (value) setReview(state => setColumnType(state, index, value)); event.target.value = '' }}>
+                        <option value="">{t.pages.table.column(index + 1)}</option>
+                        <option value="number">{t.pages.table.allNumber}</option>
+                        <option value="text">{t.pages.table.allText}</option>
                       </select>
                     </th>
                   ))}
@@ -171,12 +173,12 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
                 {rows.map((row, rowIndex) => (
                   <tr key={rowIndex}>
                     <td className="table-row-actions">
-                      <button type="button" aria-label={`Zeile ${rowIndex + 1} löschen`} onClick={() => setReview(state => deleteRow(state, rowIndex))}><Icon name="close" size={16} /></button>
-                      <button type="button" aria-label={`Zeile ${rowIndex + 1} mit nächster verbinden`} disabled={rowIndex === rows.length - 1} onClick={() => setReview(state => mergeWithNext(state, rowIndex))}>↓</button>
+                      <button type="button" aria-label={t.pages.table.deleteRow(rowIndex + 1)} onClick={() => setReview(state => deleteRow(state, rowIndex))}><Icon name="close" size={16} /></button>
+                      <button type="button" aria-label={t.pages.table.mergeRow(rowIndex + 1)} disabled={rowIndex === rows.length - 1} onClick={() => setReview(state => mergeWithNext(state, rowIndex))}>↓</button>
                     </td>
                     {row.map((cell, columnIndex) => (
                       <td key={columnIndex} className={`${cell.note ? 'table-cell-note' : ''}${cell.type === 'number' ? ' table-cell-number' : ''}`}>
-                        <input aria-label={`Zeile ${rowIndex + 1}, Spalte ${columnIndex + 1}`} title={cell.note} value={cell.text} onChange={event => { const { value } = event.target; setReview(state => editCell(state, rowIndex, columnIndex, value)) }} />
+                        <input aria-label={t.pages.table.cell(rowIndex + 1, columnIndex + 1)} title={cell.note && say(cell.note)} value={cell.text} onChange={event => { const { value } = event.target; setReview(state => editCell(state, rowIndex, columnIndex, value)) }} />
                       </td>
                     ))}
                   </tr>
@@ -186,11 +188,11 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
           </div>
           <label className="export-confirm">
             <input type="checkbox" checked={reviewed} onChange={event => { const { checked } = event.target; setReview(state => ({ ...state, reviewed: checked })) }} />
-            <span>Ich habe Werte, Zahlen und Spalten geprüft. Jede Änderung hebt diese Bestätigung auf.</span>
+            <span>{t.pages.table.confirm}</span>
           </label>
           <div className="table-export">
-            <button type="button" className="export-primary" disabled={!reviewed} onClick={() => save('xlsx')}>Als XLSX speichern</button>
-            <button type="button" className="export-primary" disabled={!reviewed} onClick={() => save('ods')}>Als ODS speichern</button>
+            <button type="button" className="export-primary" disabled={!reviewed} onClick={() => save('xlsx')}>{t.pages.table.saveXlsx}</button>
+            <button type="button" className="export-primary" disabled={!reviewed} onClick={() => save('ods')}>{t.pages.table.saveOds}</button>
           </div>
         </>}
       </div>

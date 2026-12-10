@@ -19,7 +19,7 @@ const base = process.env.SMOKE_URL ?? 'http://localhost:5199'
 const artifacts = process.env.SMOKE_ARTIFACT_DIR ?? 'qa-artifacts/help-smoke'
 mkdirSync(artifacts, { recursive: true })
 
-const TITLES = ['Ausfüllen', 'Unterschreiben', 'Kommentieren', 'Text ändern', 'Sicher schwärzen', 'Exportieren', 'Entwürfe & Datenschutz', 'Tastenkürzel']
+const TITLES = ['Ausfüllen', 'Unterschreiben', 'Kommentieren', 'Text ändern', 'Sicher schwärzen', 'Exportieren', 'Zuletzt bearbeitet & Datenschutz', 'Tastenkürzel']
 
 /** Every help anchor named in the source: what a „Mehr dazu“ link can jump to. */
 function anchorsInCode() {
@@ -127,7 +127,7 @@ try {
   // Search.
   const search = panel(page).getByRole('searchbox', { name: 'In der Hilfe suchen' })
   await search.fill('Passwort')
-  assert.deepEqual(await panel(page).getByRole('heading', { level: 3 }).allInnerTexts(), ['Exportieren', 'Entwürfe & Datenschutz'])
+  assert.deepEqual(await panel(page).getByRole('heading', { level: 3 }).allInnerTexts(), ['Exportieren', 'Zuletzt bearbeitet & Datenschutz'])
   assert.equal(await panel(page).locator('.help-found').innerText(), '2 Abschnitte passen.')
   await search.fill('strg rückgängig')
   assert.deepEqual(await panel(page).getByRole('heading', { level: 3 }).allInnerTexts(), ['Tastenkürzel'], 'the key list is searched too')
@@ -142,12 +142,12 @@ try {
 
   // „Mehr dazu“ on the start page.
   await page.locator('.start-note summary').click()
-  const startLink = page.locator('.start-note').getByRole('button', { name: 'Mehr in der Hilfe: Entwürfe & Datenschutz', exact: true })
+  const startLink = page.locator('.start-note').getByRole('button', { name: 'Mehr in der Hilfe: Zuletzt bearbeitet & Datenschutz', exact: true })
   await startLink.click()
   await expectFocus(page, 'help-datenschutz-title', '„Mehr dazu“ lands on its section')
   assert.ok(await inView(page, '#help-datenschutz'))
   await page.keyboard.press('Escape')
-  await expectFocus(page, 'Mehr in der Hilfe: Entwürfe & Datenschutz', 'and Esc goes back to the link')
+  await expectFocus(page, 'Mehr in der Hilfe: Zuletzt bearbeitet & Datenschutz', 'and Esc goes back to the link')
 
   // Editor.
   await pdfInput(page).setInputFiles({ name: 'hilfe.pdf', mimeType: 'application/pdf', buffer: pdf })

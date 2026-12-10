@@ -3,6 +3,7 @@
 // reopening restores everything. Multiple drafts live side by side.
 import { isImage, type EditorState, type ImageOverlay, type Overlay } from '../model'
 import { migratePages } from '../pages'
+import { MessageError, msg } from '../../i18n'
 
 export interface DraftRecord extends EditorState {
   id: string
@@ -150,10 +151,10 @@ export async function loadDraft(db: IDBDatabase, id: string): Promise<DraftRecor
         return
       }
       if (stored.overlays.some((overlay) => isStoredImage(overlay) && !assetRequests.get(overlay.id)?.result)) {
-        reject(new Error('Bilddaten im Entwurf fehlen.'))
+        reject(new MessageError(msg('pages.draftImageMissing')))
         return
       }
-      if([...sourceRequests.values()].some(r=>!r.result)) { reject(new Error('Quelldaten einer Seite im Entwurf fehlen.'));return }
+      if([...sourceRequests.values()].some(r=>!r.result)) { reject(new MessageError(msg('pages.draftSourceMissing')));return }
       const overlays: Overlay[] = stored.overlays.map((overlay) => {
         if (!isStoredImage(overlay)) return overlay
         const { imageAssetKey, ...imageMetadata } = overlay

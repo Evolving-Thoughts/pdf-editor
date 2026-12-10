@@ -6,6 +6,7 @@ import { preflightExport } from './preflight'
 import { composeRedaction, finishRedaction } from './redactionPipeline'
 import { encodeCompressedImage } from '../images/compressImage'
 import { encryptPdf } from './unlockPdf'
+import { MessageError, msg } from '../../i18n'
 
 const buffersOf = (result: JobResult): ArrayBuffer[] => {
   if ('assessments' in result) return []
@@ -16,8 +17,6 @@ const buffersOf = (result: JobResult): ArrayBuffer[] => {
   const buffers = new Set(views.flatMap(view => (view ? [view.buffer as ArrayBuffer] : [])))
   return [...buffers]
 }
-
-const REDACTION_FAILED = 'Die Schwärzung ist fehlgeschlagen. Es wurde nichts angewendet.'
 
 export async function executeJob(job: ExportJob, post: (message: ExportJobMessage, transfer?: ArrayBuffer[]) => void): Promise<void> {
   const { jobId } = job
@@ -35,7 +34,8 @@ export async function executeJob(job: ExportJob, post: (message: ExportJobMessag
           : await runExport(job.request, encodeCompressedImage, { onProgress: progress => post({ jobId, type: 'progress', progress }) })
     post({ jobId, type: 'done', result }, buffersOf(result))
   } catch (problem) {
-    const fallback = job.kind === 'redact-compose' || job.kind === 'redact-finish' ? REDACTION_FAILED : 'Der Export ist fehlgeschlagen. Es wurde keine Datei gespeichert.'
-    post({ jobId, type: 'error', message: problem instanceof Error && problem.message ? problem.message : fallback })
+    const fallback = job.kind === 'redact-compose' || job.kind === 'redact-finish' ? msg('export.redactionFailed') : msg('export.failed')
+    const message = problem instanceof MessageError ? problem.msg : problem instanceof Error && problem.message ? problem.message : fallback
+    post({ jobId, type: 'error', message })
   }
 }

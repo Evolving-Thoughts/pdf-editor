@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { addOverlay, updateOverlay } from '../../src/core/commands'
 import { EditorStore } from '../../src/core/editorStore'
 import type { Textbox } from '../../src/core/model'
+import { msg } from '../../src/i18n'
 
 function makeBox(id: string, text = ''): Textbox {
   return { id, pageId: 'p0', x: 50, y: 700, text, font: 'helvetica', fontSize: 14, bold: false, italic: false, underline: false }
@@ -78,8 +79,8 @@ test('restore deep-copies so later draft edits cannot mutate the store', () => {
 test('names the step Rückgängig would undo next, so the export can offer to undo the redaction it just applied', () => {
   const store = new EditorStore()
   expect(store.undoLabel).toBeNull()
-  store.dispatch(addOverlay(makeBox('a')))
-  expect(store.undoLabel).toBe('Add overlay')
+  store.dispatch(addOverlay(makeBox('a'), msg('objects.undo.placeText')))
+  expect(store.undoLabel).toBe(msg('objects.undo.placeText'))
   store.undo()
   expect(store.undoLabel).toBeNull()
 })

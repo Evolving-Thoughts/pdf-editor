@@ -196,11 +196,11 @@ async function phone(width, height) {
     await problem.waitFor({ state: 'detached' })
 
     // Saved: still short and whole; the time waits behind ⓘ (T27.4).
-    await page.waitForFunction(() => /gespeichert · \d/.test(document.querySelector('header .save-spoken')?.textContent ?? ''))
+    await page.waitForFunction(() => /[Gg]espeichert · \d/.test(document.querySelector('header .save-spoken')?.textContent ?? ''))
     const saved = await saveLine(page)
     assert.equal(saved.seen, width >= 384 ? 'Gespeichert · nur auf diesem Gerät' : 'nur auf diesem Gerät', `saved at ${width} (${JSON.stringify(saved)})`)
     assert.ok(saved.whole && saved.where, `the saved line stands whole at ${width} (${JSON.stringify(saved)})`)
-    assert.match(saved.spoken, /gespeichert · \d{1,2}:\d{2} · nur auf diesem Gerät$/, 'a screen reader hears the time')
+    assert.match(saved.spoken, /[Gg]espeichert · \d{1,2}:\d{2} · nur auf diesem Gerät$/, 'a screen reader hears the time')
     if (width < 384) {
       assert.deepEqual(saved.iconWord, ['Gespeichert', 'Gespeichert', 'img'], `T28.6: at ${width} the check says „Gespeichert“ to a screen reader and as its tip (${JSON.stringify(saved.iconWord)})`)
       const check = page.locator('header #draft-save-status .status-icon')
@@ -213,7 +213,7 @@ async function phone(width, height) {
     }
     await details.tap()
     await note.waitFor()
-    assert.match(await note.textContent(), /^Zuletzt gespeichert: \d{1,2}:\d{2}\. Entwürfe liegen/, 'the time stands behind ⓘ')
+    assert.match(await note.textContent(), /^Zuletzt gespeichert: \d{1,2}:\d{2}\. Zuletzt bearbeitete PDFs liegen/, 'the time stands behind ⓘ')
     await page.screenshot({ path: `${artifacts}/saved-details-${width}.png` })
     await details.tap()
     await note.waitFor({ state: 'hidden' })
@@ -283,8 +283,11 @@ async function narrowBars() {
     await page.keyboard.press('Enter')
     await list.waitFor()
     assert.equal(await focusedName(), 'Kursiv', 'opened from the keyboard, the list takes the focus')
+    // T31.2: „Auf Seite verschieben“ is the list's last entry.
     await page.keyboard.press('ArrowUp')
-    assert.equal(await focusedName(), 'Drehung zurücksetzen', 'arrows walk the list round to „Drehung zurücksetzen“')
+    assert.equal(await focusedName(), 'Auf Seite verschieben', 'arrows walk the list round to its end, „Auf Seite verschieben“')
+    await page.keyboard.press('ArrowUp')
+    assert.equal(await focusedName(), 'Drehung zurücksetzen', 'and on up to „Drehung zurücksetzen“')
     await page.keyboard.press('Enter')
     await bar.getByRole('button', { name: 'Drehung zurücksetzen' }).waitFor({ state: 'detached' })
     await page.keyboard.press('Escape')
@@ -314,7 +317,13 @@ async function narrowBars() {
     await page.mouse.up()
     await page.locator('.redaction-state p', { hasText: '1 Bereich vorgemerkt' }).waitFor()
     assert.equal(await clamped(page.locator('.redaction-state p')), false, `with an area the sentence stands whole (${await page.locator('.redaction-state p').textContent()})`)
-    assert.deepEqual((await rows()).map(c => Math.round(c.y)), empty.map(c => Math.round(c.y)), 'the first area leaves the rows as they were')
+    // V3 (T32.2): the chosen area's „Auf Seite verschieben“ stands beside the sentence; at 320 px that takes the sentence a third
+    // line, so the rows keep their order and only move down by it.
+    const rowsOf = list => list.map(c => [...new Set(list.map(d => Math.round(d.y)))].indexOf(Math.round(c.y)))
+    const withArea = await rows()
+    assert.deepEqual(rowsOf(withArea), rowsOf(empty), 'the first area leaves the rows as they were')
+    assert.ok(withArea.every((c, i) => c.y - empty[i].y <= 12), `the third line moves them down by one line at most (${JSON.stringify(withArea)})`)
+    await redaction.locator('.redaction-carry').waitFor()
     assert.deepEqual(await barsOutside(page), [], 'Schwärzen with an area: no bar reaches over the edge')
     await page.screenshot({ path: `${artifacts}/narrow-redaction-320.png` })
     await redaction.getByRole('button', { name: 'Vormerkungen verwerfen', exact: true }).tap()

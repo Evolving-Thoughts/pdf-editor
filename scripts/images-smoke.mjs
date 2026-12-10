@@ -26,7 +26,7 @@ async function openPdf(page) {
 async function importFile(page, file) {
   await page.locator('input[accept="image/png,image/jpeg"]').setInputFiles(file)
   await page.waitForSelector('.image-overlay.selected')
-  await page.waitForFunction(() => document.querySelector('.image-options')?.style.visibility === 'visible')
+  await page.waitForFunction(() => { const bar = document.querySelector('.image-options'); return !!bar && getComputedStyle(bar).visibility === 'visible' && getComputedStyle(bar).opacity !== '0' })
 }
 async function imageRect(page, index = 0) {
   return page.locator('.image-overlay').nth(index).evaluate(el => ({ x: parseFloat(el.style.left), y: parseFloat(el.style.top), w: parseFloat(el.style.width), h: parseFloat(el.style.height) }))
@@ -53,6 +53,11 @@ const near = (a, b, tolerance = .1) => assert.ok(Math.abs(a - b) < tolerance, `$
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } }); watch(page)
   await openPdf(page); await importFile(page, png)
+  // V4 (T32.4): the picture's bar floats clear of its turning grip.
+  const apart = (a, b) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+  const desktopBar = await page.locator('.image-options').boundingBox(), turnGrip = await page.locator('.image-rotate-handle').boundingBox()
+  assert.ok(apart(desktopBar, turnGrip), `The bar does not cover the turning grip: ${JSON.stringify({ desktopBar, turnGrip })}`)
+  assert.equal(await page.locator('.image-options').getAttribute('data-docked'), null, 'On the desktop the bar floats')
   assert.equal(await page.locator('.image-handle').count(), 4)
   assert.equal(await page.getByRole('toolbar', { name: /Bildoptionen/ }).count(), 1)
   const original = await imageRect(page)
@@ -76,7 +81,7 @@ try {
   await height.fill('25.4'); await height.press('Enter'); near((await imageRect(page)).h, 72)
   await page.locator('.image-overlay').focus(); const beforeNudge = await imageRect(page)
   await page.keyboard.press('Shift+ArrowRight'); near((await imageRect(page)).x, beforeNudge.x + 10)
-  console.log('PASS PNG import, floating A controls, drag/undo, resize, mm fields and keyboard')
+  console.log('PASS PNG import, bar clear of the turning grip (V4), floating A controls, drag/undo, resize, mm fields and keyboard')
 
   // Pointer cancellation leaves both state and history unchanged.
   const beforeCancel = await imageRect(page)
@@ -205,8 +210,13 @@ try {
 
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); watch(mobile)
   await openPdf(mobile); await importFile(mobile, png)
+  await mobile.locator('.image-options').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
   const options = await mobile.locator('.image-options').boundingBox()
   assert.ok(options.x >= 0 && options.x + options.width <= 390)
+  assert.equal(await mobile.locator('.image-options').getAttribute('data-docked'), 'true', 'On a phone the picture’s bar is docked (V4)')
+  const tabs = await mobile.locator('.bar-tasks').boundingBox()
+  assert.ok(options.x <= 1 && options.x + options.width >= 389, `Docked across the width: ${JSON.stringify(options)}`)
+  assert.ok(Math.abs(options.y + options.height - tabs.y) <= 1, `Docked on the tab bar: ${JSON.stringify({ options, tabs })}`)
   const mobileBefore = await imageRect(mobile)
   const rect = await mobile.locator('.image-overlay').boundingBox()
   const hit = await mobile.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('.image-overlay')),
@@ -220,7 +230,7 @@ try {
   await mobile.screenshot({ path: join(artifacts, 'mobile-selected.png') })
   await mobile.emulateMedia({ colorScheme: 'dark' }); await mobile.screenshot({ path: join(artifacts, 'mobile-dark.png') })
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
-  console.log('PASS responsive A toolbar and real touch drag')
+  console.log('PASS docked picture bar on a phone (V4), responsive A toolbar and real touch drag')
   assert.deepEqual(errors, [])
   console.log('PASS no uncaught browser errors; artifacts:', artifacts)
 } finally { await browser.close() }

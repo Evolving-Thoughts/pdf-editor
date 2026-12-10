@@ -1,8 +1,8 @@
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
-import type { Box } from '../core/sourceText/space'
+import type { PageRect } from '../core/rects'
 
 /** Most frequent colour inside page rectangles of the rendered canvas. */
-export function pageBackground(canvas: HTMLCanvasElement | null, rects: readonly Box[], size: SourcePageGeometry) {
+export function pageBackground(canvas: HTMLCanvasElement | null, rects: readonly PageRect[], size: SourcePageGeometry) {
   const ctx = canvas?.getContext('2d', { willReadFrequently: true })
   if (!canvas || !ctx || !canvas.width) return '#fff'
   const t = size.sourceTransform, sx = canvas.width / size.width, sy = canvas.height / size.height

@@ -17,22 +17,22 @@ Ein PDF-Editor, der PDFs vollständig im Browser bearbeitet: Text, Formen, Bilde
 
 ## Positioning
 
-- **Alles bleibt lokal**: kein Upload-Dienst, kein Konto. PDFs, Bearbeitungen und Entwürfe bleiben im Browser auf diesem Gerät.
+- **Alles bleibt lokal**: kein Upload-Dienst, kein Konto. PDFs und ihr Bearbeitungsstand („Zuletzt bearbeitet“) bleiben im Browser auf diesem Gerät.
 - **Originaltext ändern**: Der vorhandene Text im PDF wird wirklich korrigiert, statt ihn nur mit einer neuen Textbox zu überdecken.
 
 ## Operating Context
 
 - Statische Web-App, veröffentlicht auf GitHub Pages; kein Server.
 - Echte, oft fremde PDFs: Formulare, gescannte Dokumente, große Dateien, verschlüsselte PDFs.
-- Entwürfe werden lokal gespeichert. Sie sind **unverschlüsselt**, auch wenn das Original passwortgeschützt ist.
-- Eine Unterschrift kann man auf Wunsch in diesem Browser merken (getrennt von den Entwürfen, ebenso **unverschlüsselt**, jederzeit löschbar); ohne Häkchen wird nichts gespeichert. Sie ist ein Bild der Unterschrift, keine digitale Signatur.
+- Bearbeitete PDFs werden unter „Zuletzt bearbeitet“ lokal gespeichert. Sie sind **unverschlüsselt**, auch wenn das Original passwortgeschützt ist.
+- Eine Unterschrift kann man auf Wunsch in diesem Browser merken (getrennt von „Zuletzt bearbeitet“, ebenso **unverschlüsselt**, jederzeit löschbar); ohne Häkchen wird nichts gespeichert. Sie ist ein Bild der Unterschrift, keine digitale Signatur.
 
 ## Capabilities and Constraints
 
 - Werkzeuge: Textboxen (verschieben, kopieren, drehen), Formen, Bilder, Kommentare, Schwärzen, Suche, Seitenverwaltung, Zuschnitt, Komprimierung, Tabellenexport, Originaltext-Korrektur, Passwortschutz.
 - Die Originaltext-Korrektur lehnt Seiten ab, die sie nicht sicher ändern kann (z. B. Formular-PDFs, gedrehte oder zugeschnittene Seiten), und sagt warum.
 - Technik: React, TypeScript, Vite, PDF.js, pdf-lib. Der Kern bleibt framework-frei (ADR-004), alle Änderungen laufen über den Befehlsstapel (ADR-002).
-- **Offen:** Die Oberfläche ist derzeit nur deutsch. Englisch ist gefordert, eine Übersetzungsschicht gibt es noch nicht.
+- Die Oberfläche gibt es auf Deutsch und Englisch (seit T30); sie folgt der Sprache des Browsers und lässt sich umschalten.
 
 ## Evidence on Hand
 
@@ -48,6 +48,6 @@ Ein PDF-Editor, der PDFs vollständig im Browser bearbeitet: Text, Formen, Bilde
 
 ## Accessibility & Inclusion
 
-- Sprachen: Deutsch und Englisch sind gefordert; derzeit gibt es nur Deutsch (siehe „Capabilities and Constraints“).
+- Sprachen: Deutsch und Englisch.
 - Muss auf dem Handy nutzbar sein (bis 390 px Breite).
 - Tastaturbedienung und Screenreader-Unterstützung sind Pflicht.

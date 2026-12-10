@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { FoilLift } from '../../src/core/foilLift'
+import { msg } from '../../src/i18n'
 import type { DocumentPage } from '../../src/core/pages'
 import type { PdfHandle } from '../../src/core/pdf/loadPdf'
 
@@ -71,5 +72,5 @@ test('landing while preparing stays landed; a failed preparation still lifts, an
   lift.reset()
   expect(ready.destroy).toHaveBeenCalled()
   lift.lift(pages, doc)
-  await vi.waitFor(() => expect(lift.state).toEqual({ kind: 'lifted', original: null, problem: expect.stringContaining('konnte nicht geladen werden') }))
+  await vi.waitFor(() => expect(lift.state).toEqual({ kind: 'lifted', original: null, problem: msg('pages.liftFailed') }))
 })

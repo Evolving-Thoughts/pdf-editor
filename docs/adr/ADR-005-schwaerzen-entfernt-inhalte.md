@@ -2,7 +2,7 @@
 
 Status: angenommen (2026-12-06, T26.1). Ersetzt den Ansatz aus `docs/t10-redaction.md` als Regelfall; das Seitenbild bleibt als Rückfall bestehen.
 
-Hinweis zur Ablage: ADR-001, ADR-002 und ADR-004 werden in Code und Specs zitiert, liegen aber nicht als Datei im Repo. Dies ist das erste ADR unter `docs/adr/`; die Nummer 005 vermeidet eine Kollision mit den zitierten.
+Hinweis zur Ablage: ADR-001, ADR-002 und ADR-004 wurden am 2026-12-08 als Dateien nachgetragen (T29). ADR-003 ist nicht vergeben.
 
 ## Kontext
 

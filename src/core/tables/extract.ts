@@ -2,8 +2,9 @@
 // alone never prove which column a value belongs to, so a person reviews every table.
 import { fragmentRange, type SearchFragment } from '../search'
 import { asTextCell, classifyCell, type NumberLocale, type TableCell } from './values'
+import { MessageError, msg } from '../../i18n'
 
-export const COLUMN_CROSSING = 'Ein Wort liegt über einer Spaltengrenze.'
+export const COLUMN_CROSSING = msg('pages.columnCrossing')
 
 export const TABLE_LIMITS = { words: 8000, rows: 400, columns: 30, cells: 12000, outputBytes: 10 * 1024 * 1024 }
 
@@ -63,13 +64,13 @@ export function detectColumns(words: TableWord[]): number[] {
 export interface ExtractedTable { rows: TableCell[][] }
 
 export function buildTable(words: TableWord[], columnLines: number[], locale: NumberLocale): ExtractedTable {
-  if (!words.length) throw new Error('In diesem Bereich liegt kein auswählbarer Text. Bei Scans zuerst die Texterkennung nutzen.')
-  if (words.length > TABLE_LIMITS.words) throw new Error(`Der Bereich enthält ${words.length} Wörter. Möglich sind ${TABLE_LIMITS.words}. Bitte einen kleineren Bereich wählen.`)
+  if (!words.length) throw new MessageError(msg('pages.tableNoText'))
+  if (words.length > TABLE_LIMITS.words) throw new MessageError(msg('pages.tableTooManyWords', words.length, TABLE_LIMITS.words))
   const lines = [...columnLines].sort((a, b) => a - b), columns = lines.length + 1
   const grouped = groupRows(words)
-  if (columns > TABLE_LIMITS.columns) throw new Error(`Die Tabelle hätte ${columns} Spalten. Möglich sind ${TABLE_LIMITS.columns}.`)
-  if (grouped.length > TABLE_LIMITS.rows) throw new Error(`Die Tabelle hätte ${grouped.length} Zeilen. Möglich sind ${TABLE_LIMITS.rows}.`)
-  if (grouped.length * columns > TABLE_LIMITS.cells) throw new Error(`Die Tabelle hätte ${grouped.length * columns} Zellen. Möglich sind ${TABLE_LIMITS.cells}.`)
+  if (columns > TABLE_LIMITS.columns) throw new MessageError(msg('pages.tableColumns', columns, TABLE_LIMITS.columns))
+  if (grouped.length > TABLE_LIMITS.rows) throw new MessageError(msg('pages.tableRows', grouped.length, TABLE_LIMITS.rows))
+  if (grouped.length * columns > TABLE_LIMITS.cells) throw new MessageError(msg('pages.tableCells', grouped.length * columns, TABLE_LIMITS.cells))
   const rows = grouped.map(row => {
     const cells: TableWord[][] = Array.from({ length: columns }, () => [])
     const crossing = new Set<number>()

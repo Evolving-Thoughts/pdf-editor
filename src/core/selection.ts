@@ -1,8 +1,10 @@
 // What is selected on the page (T26.16), framework-free (ADR-004). A group lies on one page and in one layer:
 // additions and pending redaction areas are never selected together.
-import { inkGroups, type Box } from './foil'
+import { inkGroups } from './foil'
+import type { PageRect, ScreenRect } from './rects'
 import { isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type Stroke } from './model'
 import type { Redaction } from './redactions'
+import type { AfterAction } from './objectActions'
 
 export type Selection =
   | { kind: 'none' }
@@ -66,10 +68,10 @@ export function pruneSelection(selection: Selection, exists: (id: string) => boo
   return live.length === ids.length ? selection : fromIds(live)
 }
 
-const touches = (a: Box, b: Box) => a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height
+const touches = (a: ScreenRect, b: ScreenRect) => a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom
 
 /** A frame drawn over the page catches every box it touches. */
-export const bandHits = (boxes: readonly { id: string; box: Box }[], band: Box): string[] =>
+export const bandHits = (boxes: readonly { id: string; box: ScreenRect }[], band: ScreenRect): string[] =>
   boxes.filter(({ box }) => touches(box, band)).map(({ id }) => id)
 
 /** What can be selected: textboxes, images, shapes (with signatures), freehand strokes and comments, and pending redaction areas apart. */
@@ -82,7 +84,7 @@ export function selectableItems(overlays: readonly Overlay[], redactions: readon
 }
 
 /** One thing to the person: an object, or a freehand drawing made of strokes written close together (as on the foil, T27.7). */
-export interface SelectionUnit { key: string; ids: string[]; box?: Box }
+export interface SelectionUnit { key: string; ids: string[]; box?: PageRect }
 
 const drawingsOf = (strokes: readonly Stroke[]) => inkGroups([...strokes])
 
@@ -124,3 +126,13 @@ export function selectionUnits(overlays: readonly Overlay[], ids: readonly strin
 /** The group frame stands for two or more, and for any drawing: a freehand line has no view of its own to show it is chosen. */
 export const showsGroup = (selection: Selection, overlays: readonly Overlay[]) =>
   selection.kind === 'many' || (selection.kind === 'one' && overlays.some(overlay => overlay.id === selection.id && isStroke(overlay)))
+
+/** What is chosen once an action is done (T32.3): the same, what it named (one, or a group of several), or – after a removal –
+ *  what is left of the choice once the removed are gone (nothing, when the choice was what went). */
+export function selectionAfter(current: Selection, after: AfterAction): Selection {
+  if (after.kind === 'same') return current
+  if (after.kind === 'chosen') return selectIds(after.ids)
+  if (!after.removed) return NO_SELECTION
+  const gone = new Set(after.removed)
+  return pruneSelection(current, id => !gone.has(id))
+}

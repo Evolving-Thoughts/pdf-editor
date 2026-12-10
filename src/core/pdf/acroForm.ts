@@ -1,6 +1,7 @@
 import { PDFCheckBox, PDFDict, PDFDocument, PDFString, PDFHexString, layoutMultilineText, layoutSinglelineText, layoutCombedText, TextAlignment, type PDFFont, PDFDropdown, PDFName, PDFOptionList, PDFRadioGroup, PDFTextField, StandardFonts, type PDFField } from 'pdf-lib'
 import { formKey, validateFieldValue, type FormValues, type NativeFieldValue, type NativeWidget } from '../forms'
 import { pageSize, type DocumentPage, type PageSource } from '../pages'
+import { MessageError, msg, say } from '../../i18n'
 let metricFont: PDFFont | undefined
 let metricPromise: Promise<PDFFont> | undefined
 async function ensureMetrics() {
@@ -33,7 +34,7 @@ export function applyFormValues(doc: PDFDocument, sourceId: string, values: Form
     const key = formKey(sourceId, field.getName())
     if (!Object.hasOwn(values, key)) continue
     const info = fieldInfo(field)
-    if (!info) throw new Error(`Das Formularfeld „${field.getName()}“ wird noch nicht unterstützt.`)
+    if (!info) throw new MessageError(msg('export.fieldUnsupported', field.getName()))
     const value = values[key]; validateFieldValue(info, value)
     if (field instanceof PDFTextField) field.setText(value as string)
     else if (field instanceof PDFCheckBox) { if (value) field.check(); else field.uncheck() }
@@ -45,7 +46,7 @@ export function applyFormValues(doc: PDFDocument, sourceId: string, values: Form
 }
 export async function updateFormAppearances(doc: PDFDocument) {
   try { doc.getForm().updateFieldAppearances(await doc.embedFont(StandardFonts.Helvetica)) }
-  catch { throw new Error('Ein Formularwert kann mit der unterstützten PDF-Standardschrift nicht dargestellt werden. Bitte Sonderzeichen prüfen; der Entwurf bleibt erhalten.') }
+  catch { throw new MessageError(msg('export.fieldFont')) }
 }
 function point(page: DocumentPage, x: number, y: number) {
   x = (x - page.box.x) * page.unit; y = (y - page.box.y) * page.unit
@@ -64,9 +65,9 @@ export async function inspectNativeForms(original: Uint8Array, sources: PageSour
   const widgets: NativeWidget[] = [], unsupported: string[] = []
   for (const sourceId of sourceIds) {
     const bytes = sourceId === 'original' ? original : sources.find(s => s.id === sourceId)?.bytes
-    if (!bytes) throw new Error('Formular-Quelldaten fehlen.')
+    if (!bytes) throw new MessageError(msg('export.formSource'))
     const doc = await PDFDocument.load(bytes)
-    if (carriesXfa(doc)) { unsupported.push('XFA-Formular'); continue }
+    if (carriesXfa(doc)) { unsupported.push(say(msg('export.xfaForm'))); continue }
     for (const field of doc.getForm().getFields()) {
       let info: ReturnType<typeof fieldInfo>
       try { info = fieldInfo(field) } catch { info = null }

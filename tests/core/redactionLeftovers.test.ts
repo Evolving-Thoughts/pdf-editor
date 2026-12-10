@@ -2,6 +2,7 @@
 // Each case failed before its fix; every new check of the verifier has a counter-test
 // that plants exactly the leftover it must find.
 import { describe, expect, test } from 'vitest'
+import { say } from '../../src/i18n'
 import { PDFDict, PDFDocument, PDFName, PDFString, StandardFonts, type PDFFont } from 'pdf-lib'
 import { removeUnderAreas } from '../../src/core/redaction/remove'
 import { verifyRedaction, type VerifyArea } from '../../src/core/redaction/verify'
@@ -275,7 +276,7 @@ describe('finding 6: an image or form redacted on one page is not kept as origin
     const removed = await removeUnderAreas(bytes, [leftHalf])
     expect(removed.vanish.length).toBe(1)
     // As if the copy had not reached page 2: the original page is used unchanged.
-    await expect(finishRedaction({ removed: bytes, pages: list as never, rasters: [], areas: [leftHalf], canaries: [], vanish: removed.vanish })).rejects.toThrow(KEPT_ORIGINAL)
+    await expect(finishRedaction({ removed: bytes, pages: list as never, rasters: [], areas: [leftHalf], canaries: [], vanish: removed.vanish })).rejects.toThrow(say(KEPT_ORIGINAL))
     expect(await finishRedaction({ removed: removed.bytes, pages: list as never, rasters: [], areas: [leftHalf], canaries: [], vanish: removed.vanish })).toMatchObject({ kind: 'done', findings: [] })
   })
 })

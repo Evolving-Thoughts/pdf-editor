@@ -1,0 +1,259 @@
+// Speichern auf dem Gerät (T34.2, framework-free, ADR-004): the list „Zuletzt bearbeitet“, the outcome of automatic and
+// manual saving, „Jetzt speichern“, and the answer whether the shown document may be left. What is typed but not yet in
+// the document comes from TypedText, which can also commit it; nothing is guessed from blur or input events.
+import type { DocumentSwitch, LeaveGuard, LeaveReason } from '../documentSwitch'
+import type { PageViewKind } from '../locks'
+import type { EditorStore } from '../editorStore'
+import { autoSaveStep, NO_AUTO_SAVE, type AutoSave, type AutoSaveEvent } from './autoSave'
+import { DraftSaver, saveBeforeLeaving, UnsavedDraftError } from './draftSaver'
+import { draftSizeBytes, listDrafts, type DraftRecord, type DraftSummary } from './drafts'
+
+interface OpenDraft { id: string; name: string; createdAt: number; bytes: ArrayBuffer }
+
+/** The save the person asked for, as long as it concerns the draft it was asked for. */
+export type ManualSave =
+  | { kind: 'none' }
+  | { kind: 'saving'; draftId: string }
+  /** Shown while the document and the typed text stay as they were saved. */
+  | { kind: 'saved'; draftId: string; version: number }
+  | { kind: 'failed'; draftId: string }
+
+/** What went wrong with the list or a save, for the line the person reads. */
+export type RecentProblem =
+  | 'unavailable' | 'listFailed' | 'saveFailed' | 'saveFailedRetry'
+  | 'previousNotSaved' | 'newNotSaved' | 'notSaved' | 'notDeleted'
+
+export interface DeviceSaveState {
+  /** „Zuletzt bearbeitet“, newest first. */
+  recent: DraftSummary[]
+  /** The first list from the database has arrived (or failed), so an empty list really is empty. */
+  loaded: boolean
+  problem: RecentProblem | null
+  auto: AutoSave
+  manual: ManualSave
+  /** A save is held back because the pages could not be built (T35): the footer says so instead of an old time. */
+  heldForPages: boolean
+}
+
+export interface DeviceSavePorts {
+  open(): Promise<IDBDatabase>
+  store: Pick<EditorStore, 'state' | 'getVersion' | 'subscribe' | 'canUndo' | 'canRedo' | 'typed'>
+  draft(): OpenDraft | null
+  /** Asked when the document is left although its last save failed: true loses the changes. */
+  confirmUnsaved(): Promise<boolean>
+  warn(problem: unknown, kind: RecentProblem): void
+  /** What the viewer shows of the pages (T35.2). A page state that was never shown is not saved: if its pages cannot be
+   *  built, „Zuletzt bearbeitet“ keeps the last state that could, so the entry still opens. Saved once the pages show;
+   *  leaving the document waits while they are still being built. */
+  pages?: { view(): PageViewKind; subscribe(listener: () => void): () => void }
+}
+
+const NO_MANUAL: ManualSave = { kind: 'none' }
+
+export function draftSummary(record: DraftRecord): DraftSummary {
+  return {
+    id: record.id, name: record.name, createdAt: record.createdAt, updatedAt: record.updatedAt,
+    sizeBytes: draftSizeBytes(record), overlayCount: record.overlays.length, pageCount: record.pages?.length,
+  }
+}
+
+/** The manual save as far as it concerns the shown draft. */
+export const manualFor = (manual: ManualSave, draftId: string | null): ManualSave =>
+  manual.kind !== 'none' && manual.draftId === draftId ? manual : NO_MANUAL
+
+export class DeviceSave implements LeaveGuard {
+  readonly saver: DraftSaver
+  state: DeviceSaveState = { recent: [], loaded: false, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false }
+  /** Rises with every manual save and every pause: an answer for an older one no longer counts. */
+  private request = 0
+  /** A save was left out while the pages were not shown: it follows once they are. */
+  private waitingForPages = false
+  private listeners = new Set<() => void>()
+  private version = 0
+  private readonly ports: DeviceSavePorts
+
+  constructor(ports: DeviceSavePorts) {
+    this.ports = ports
+    this.saver = new DraftSaver(ports.open, () => ports.store.state, ports.draft, ports.store.getVersion)
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  getVersion = (): number => this.version
+
+  private set(next: Partial<DeviceSaveState>) {
+    this.state = { ...this.state, ...next }
+    this.version += 1
+    this.listeners.forEach(listener => listener())
+  }
+
+  private autoStep(event: AutoSaveEvent) {
+    const auto = autoSaveStep(this.state.auto, event)
+    if (auto !== this.state.auto) this.set({ auto })
+  }
+
+  /** Follows the document: every change is saved soon, typed text ends „Gespeichert“, Dokument wechseln pauses, and
+   *  leaving asks this holder. Loads the list once. Returns how to let go. */
+  connect(documents: DocumentSwitch): () => void {
+    const { store } = this.ports
+    const stops = [
+      store.subscribe(() => this.storeChanged()),
+      store.typed.subscribe(() => { if (store.typed.current.size) this.outdated() }),
+      this.ports.pages?.subscribe(() => this.pagesChanged()) ?? (() => undefined),
+      documents.onDocument(() => this.tookOver()),
+      documents.guard(this),
+    ]
+    void this.load()
+    return () => {
+      stops.forEach(stop => stop())
+      this.saver.stop()
+    }
+  }
+
+  /** What waited for the old document is dropped; the new one is saved soon, so it leads „Zuletzt bearbeitet“. */
+  private tookOver() {
+    this.pause()
+    this.saveSoon()
+  }
+
+  private saveSoon() {
+    // Persistence must never break editing (e.g. private browsing).
+    if (this.ports.draft()) this.saver.saveSoon(() => void this.persist().catch(problem => this.report(problem, 'saveFailed')))
+  }
+
+  private pagesShown() { return (this.ports.pages?.view() ?? 'shown') === 'shown' }
+
+  /** Resolves once the pages are no longer being built: shown (then saved) or failed (then the last good save stays). */
+  private pagesBuilt(): Promise<void> {
+    const pages = this.ports.pages
+    if (!pages || pages.view() !== 'building') return Promise.resolve()
+    return new Promise(done => {
+      const stop = pages.subscribe(() => { if (pages.view() !== 'building') { stop(); done() } })
+    })
+  }
+
+  private pagesChanged() {
+    if (this.state.heldForPages && this.ports.pages?.view() !== 'failed') this.set({ heldForPages: false })
+    if (this.waitingForPages && this.pagesShown()) { this.waitingForPages = false; this.saveSoon() }
+  }
+
+  private storeChanged() {
+    if (this.state.manual.kind === 'saved' && this.state.manual.version !== this.ports.store.getVersion()) this.outdated()
+    this.saveSoon()
+  }
+
+  /** „Gespeichert“ no longer describes what is on screen. */
+  private outdated() {
+    if (this.state.manual.kind === 'saved') this.set({ manual: NO_MANUAL })
+  }
+
+  async load(): Promise<void> {
+    try {
+      this.set({ recent: await this.saver.queue(listDrafts) })
+    } catch (problem) {
+      this.report(problem, 'unavailable')
+    } finally {
+      if (!this.state.loaded) this.set({ loaded: true })
+    }
+  }
+
+  /** Saves still waiting for the shown draft will not happen anymore, and its outcome is forgotten. */
+  pause() {
+    this.request += 1
+    this.waitingForPages = false
+    if (this.state.heldForPages) this.set({ heldForPages: false })
+    this.saver.pause()
+    if (this.state.auto !== NO_AUTO_SAVE || this.state.manual !== NO_MANUAL) this.set({ auto: NO_AUTO_SAVE, manual: NO_MANUAL })
+  }
+
+  report(problem: unknown, kind: RecentProblem) {
+    this.ports.warn(problem, kind)
+    this.set({ problem: kind })
+  }
+
+  remember(record: DraftRecord) {
+    const summary = draftSummary(record)
+    this.set({ recent: [summary, ...this.state.recent.filter(item => item.id !== summary.id)].sort((a, b) => b.updatedAt - a.updatedAt), problem: null })
+  }
+
+  forget(id: string) {
+    this.set({ recent: this.state.recent.filter(item => item.id !== id), problem: null })
+  }
+
+  /** The automatic write of the shown draft. Throws when it fails; the outcome line says so either way. Null while the pages
+   *  are not shown (T35.2): the last save that had its pages stays. */
+  async persist(): Promise<DraftRecord | null> {
+    if (!this.pagesShown()) {
+      this.waitingForPages = true
+      if (this.ports.pages?.view() === 'failed' && !this.state.heldForPages) this.set({ heldForPages: true })
+      return null
+    }
+    const draftId = this.ports.draft()?.id
+    // Opening starts with an empty history: anything in it is a change the person made since.
+    const changed = this.ports.store.canUndo || this.ports.store.canRedo
+    let record: DraftRecord | null
+    try {
+      record = await this.saver.save()
+    } catch (problem) {
+      if (draftId) this.autoStep({ type: 'failed', draftId })
+      throw problem
+    }
+    if (record) {
+      this.remember(record)
+      this.autoStep({ type: 'saved', draftId: record.id, changed })
+    }
+    return record
+  }
+
+  /** „Jetzt speichern“ and Strg+S: what is being typed is committed first and saved with the rest. */
+  async saveNow(): Promise<void> {
+    const draft = this.ports.draft()
+    if (!draft || manualFor(this.state.manual, draft.id).kind === 'saving') return
+    const { store } = this.ports
+    store.typed.commitAll()
+    const request = ++this.request, generation = this.saver.generation, version = store.getVersion()
+    const current = () => request === this.request && this.ports.draft()?.id === draft.id && this.saver.generation === generation
+    this.set({ manual: { kind: 'saving', draftId: draft.id } })
+    try {
+      const record = await this.persist()
+      if (!current()) return
+      const unchanged = store.getVersion() === version && store.typed.current.size === 0
+      this.set({ manual: record && unchanged ? { kind: 'saved', draftId: draft.id, version } : NO_MANUAL })
+    } catch (problem) {
+      if (!current()) return
+      this.report(problem, 'saveFailedRetry')
+      this.set({ manual: { kind: 'failed', draftId: draft.id } })
+    }
+  }
+
+  /** The list for the menu: the shown draft is saved first, so it stands there as it is now. */
+  async refresh(): Promise<void> {
+    try {
+      await this.persist()
+      this.set({ recent: await this.saver.queue(listDrafts), problem: null })
+    } catch (problem) {
+      this.report(problem, 'listFailed')
+    }
+  }
+
+  /** Dokument wechseln: the shown draft is saved first, with what is being typed. If that fails, only the person can decide to
+   *  lose the changes. A draft being deleted is gone anyway. */
+  async mayLeave(why: LeaveReason): Promise<boolean> {
+    if (why === 'delete') return true
+    this.ports.store.typed.commitAll()
+    await this.pagesBuilt()
+    try {
+      await saveBeforeLeaving(() => this.persist(), problem => {
+        this.report(problem, 'previousNotSaved')
+        return this.ports.confirmUnsaved()
+      })
+      return true
+    } catch (problem) {
+      if (problem instanceof UnsavedDraftError) return false
+      throw problem
+    }
+  }
+}

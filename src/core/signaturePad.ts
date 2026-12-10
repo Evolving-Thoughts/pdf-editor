@@ -2,20 +2,21 @@
 // and one phase, so that preparing never takes a second start or a stray edit. Framework-free (ADR-004).
 import type { StrokePoint } from './model'
 import { SIGNATURE_INKS } from './signature'
+import { msg, type Msg } from '../i18n'
 
 export type PadTab = 'draw' | 'type'
 /** Two stroke widths for drawing; the width travels inside the signature (`lineWidth`). */
 export type PadLine = 'fine' | 'bold'
-export const PAD_LINES: { id: PadLine; label: string; units: number }[] = [
-  { id: 'fine', label: 'Fein', units: 4 },
-  { id: 'bold', label: 'Kräftig', units: 7 },
+export const PAD_LINES: { id: PadLine; label: Msg; units: number }[] = [
+  { id: 'fine', label: msg('objects.signature.fine'), units: 4 },
+  { id: 'bold', label: msg('objects.signature.bold'), units: 7 },
 ]
 export type PadPhase =
   | { kind: 'editing' }
   | { kind: 'drawing'; pointerId: number; points: StrokePoint[] }
   /** „Setzen“ was pressed: the signature is being made (a typed name needs its font). */
   | { kind: 'preparing' }
-  | { kind: 'failed'; message: string }
+  | { kind: 'failed'; message: Msg }
 
 export interface PadState {
   tab: PadTab
@@ -41,7 +42,7 @@ export type PadEvent =
   | { type: 'line'; line: PadLine }
   | { type: 'remember'; remember: boolean }
   | { type: 'prepare' }
-  | { type: 'failed'; message: string }
+  | { type: 'failed'; message: Msg }
 
 export type PadStatus = 'empty' | 'drawing' | 'drawn' | 'typed' | 'preparing' | 'failed'
 

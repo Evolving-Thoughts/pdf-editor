@@ -1,15 +1,16 @@
+import { MessageError, msg } from '../../i18n'
 import { DocumentProblem } from './documentBudget'
 import { PDFDocument } from 'pdf-lib'
 
-export class PasswordRequiredError extends Error {
+export class PasswordRequiredError extends MessageError {
   constructor() {
-    super('Dieses PDF benötigt ein Passwort.')
+    super(msg('pages.passwordRequired'))
     this.name = 'PasswordRequiredError'
   }
 }
-export class IncorrectPasswordError extends Error {
+export class IncorrectPasswordError extends MessageError {
   constructor() {
-    super('Das Passwort ist falsch. Erneut versuchen oder abbrechen.')
+    super(msg('pages.passwordWrong'))
     this.name = 'IncorrectPasswordError'
   }
 }
@@ -54,10 +55,7 @@ export async function unlockPdf(
       /password incorrect|needs password/i.test(error.message)
     )
       throw new IncorrectPasswordError()
-    throw new DocumentProblem(
-      'Dieses PDF konnte nicht entschlüsselt werden. Die Datei ist beschädigt oder verwendet ein nicht unterstütztes Schutzverfahren.',
-      { cause: error },
-    )
+    throw new DocumentProblem(msg('pages.decryptFailed'), { cause: error })
   }
 }
 
@@ -67,7 +65,7 @@ export async function encryptPdf(
   password: string,
 ): Promise<Uint8Array> {
   if (!password.length)
-    throw new Error('Bitte ein nicht leeres Export-Passwort eingeben.')
+    throw new MessageError(msg('pages.exportPasswordEmpty'))
   try {
     const { PDFDocument: EncryptDocument } = await import('@cantoo/pdf-lib')
     const doc = await EncryptDocument.load(bytes.slice(), {
@@ -90,9 +88,8 @@ export async function encryptPdf(
     })
     return await doc.save({ updateFieldAppearances: false })
   } catch (error) {
-    throw new Error(
-      'Der passwortgeschützte Export ist fehlgeschlagen. Es wurde keine Datei heruntergeladen. PDF/A-Dateien erlauben keine Verschlüsselung.',
-      { cause: error },
-    )
+    const failed = new MessageError(msg('pages.encryptFailed'))
+    failed.cause = error
+    throw failed
   }
 }

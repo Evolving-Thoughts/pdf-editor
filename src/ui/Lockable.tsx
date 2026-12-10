@@ -1,5 +1,5 @@
 import { useEffect, useId, type ButtonHTMLAttributes, type MouseEvent, type Ref } from 'react'
-import type { LockReason } from './locks'
+import { sayText, type Msg } from '../i18n'
 import { tapped, useLockHint } from './useLockHint'
 
 /**
@@ -8,10 +8,11 @@ import { tapped, useLockHint } from './useLockHint'
  * `explain`: a limit it acts despite (the lock at „Text ändern“), said in the same hint when it is tapped (T28.4).
  */
 export function LockableButton({ reason, explain, onClick, onBlur, onKeyDown, ref, children, ...props }:
-  ButtonHTMLAttributes<HTMLButtonElement> & { reason: LockReason; explain?: string; ref?: Ref<HTMLButtonElement> }) {
+  ButtonHTMLAttributes<HTMLButtonElement> & { reason: string | Msg | null; explain?: string; ref?: Ref<HTMLButtonElement> }) {
   const id = useId()
   const hint = useLockHint()
   const { hide } = hint
+  const said = reason === null ? null : sayText(reason)
   useEffect(() => { if (!reason) hide() }, [reason, hide])
   return (
     <>
@@ -24,7 +25,7 @@ export function LockableButton({ reason, explain, onClick, onBlur, onKeyDown, re
             return
           }
           event.preventDefault()
-          hint.show(event.currentTarget, reason)
+          hint.show(event.currentTarget, said!)
         }}
         onBlur={event => { hint.hide(); onBlur?.(event) }}
         onKeyDown={event => {
@@ -34,7 +35,7 @@ export function LockableButton({ reason, explain, onClick, onBlur, onKeyDown, re
         }}>
         {children}
       </button>
-      {reason && <span id={`${id}-reason`} className="visually-hidden">{reason}</span>}
+      {said && <span id={`${id}-reason`} className="visually-hidden">{said}</span>}
       {hint.region}
     </>
   )

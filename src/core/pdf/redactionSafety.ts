@@ -1,8 +1,9 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, type PDFObject, PDFRawStream, PDFString, decodePDFRawStream } from 'pdf-lib'
 import { inlineImage, type ContentToken } from '../sourceText/contentTokens'
+import { MessageError, msg } from '../../i18n'
 
 const name = PDFName.of
-const unsafe = () => new Error('Dieses PDF enthält Bestandteile, die für einen sicheren Schwärzungs-Export nicht unterstützt werden. Es wurde nichts angewendet.')
+const unsafe = () => new MessageError(msg('export.unsafe'))
 const categories: Record<string, [string, number]> = {
   Tf: ['Font', -2], Do: ['XObject', -1], gs: ['ExtGState', -1], CS: ['ColorSpace', -1], cs: ['ColorSpace', -1],
   SCN: ['Pattern', -1], scn: ['Pattern', -1], sh: ['Shading', -1], BDC: ['Properties', -1], DP: ['Properties', -1],
@@ -138,7 +139,7 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>) {
     return result
   }
   const cleanStream = (stream: PDFRawStream, inherited?: PDFDict) => {
-    if (omitted.has(stream)) throw new Error('Gemeinsam genutzte Originalbilder oder Formobjekte sind bei der sicheren Schwärzung noch nicht unterstützt. Es wurde nichts angewendet.')
+    if (omitted.has(stream)) throw new MessageError(msg('export.sharedObjects'))
     if (seen.has(stream)) return
     seen.add(stream)
     const dict = stream.dict

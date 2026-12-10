@@ -5,13 +5,15 @@
 import { draftSpace, modelSpace, type EditModel } from './editModel'
 import { SOFT_HYPHEN, glyphBox, hidden, inkBox, layoutEdit, placeLine } from './mixedBlocks'
 import { blockedBy, slotBox, union } from './space'
-import type { BlockSpace, Box } from './space'
+import type { BlockSpace } from './space'
+import type { PageRect } from '../rects'
 import type { BlockGlyph, PlacedLine, SourceBlock } from './mixedBlocks'
 import { supportedSourceText } from './encoding'
+import type { Msg } from '../../i18n'
 
 export type FitStatus =
   | { kind: 'same' | 'ok'; before: number; after: number }
-  | { kind: 'overflow' | 'limit'; before: number; after: number; room: number; reason: string }
+  | { kind: 'overflow' | 'limit'; before: number; after: number; room: number; reason: Msg }
   | { kind: 'wide' | 'missing' | 'pinned' | 'invalid'; before: number; after: number; chars?: string[] }
 
 export interface InlineView {
@@ -25,7 +27,7 @@ export interface InlineView {
   overflow: Set<number>
   status: FitStatus
 }
-export interface BlockLimits { room: number; pinned: readonly number[]; slots: readonly Box[]; space: BlockSpace }
+export interface BlockLimits { room: number; pinned: readonly number[]; slots: readonly PageRect[]; space: BlockSpace }
 
 /** A character already present in the block (always encodable). */
 function placeholder(block: SourceBlock) {
@@ -60,7 +62,7 @@ export function inlineLayout(block: SourceBlock, text: string, limits: BlockLimi
     glyphs.forEach((_, k) => { if (work.slice(offsets[k], offsets[k + 1]) !== text.slice(offsets[k], offsets[k + 1])) missing.add(k) })
   // The worker's free-space rules, line by line (same code, same inputs).
   const overflow = new Set<number>()
-  let problem: { line: number; reason: string } | undefined
+  let problem: { line: number; reason: Msg } | undefined
   lines.forEach((line, i) => {
     const ink = inkBox(glyphs, line)
     if (!ink) return
@@ -173,12 +175,12 @@ export function selectionRects(view: InlineView, stops: ReturnType<typeof caretS
   return rects
 }
 
-export const modelLimits = (m: EditModel, rects: readonly Box[]): BlockLimits =>
+export const modelLimits = (m: EditModel, rects: readonly PageRect[]): BlockLimits =>
   ({ room: m.room, pinned: m.pinned, slots: m.slots, space: modelSpace(m, rects) })
 
 /** Ink of a laid-out paragraph per line, as the worker sees it after the edit. */
-export function lineBoxes(view: InlineView): Box[] {
-  const out = new Map<number, Box>()
+export function lineBoxes(view: InlineView): PageRect[] {
+  const out = new Map<number, PageRect>()
   for (const p of paintedGlyphs(view)) {
     if (!p.glyph.char.trim()) continue
     const box = glyphBox(p.glyph, p.x, p.baseline), line = out.get(p.line)
@@ -192,7 +194,7 @@ export function draftLayouts(
   shown: Iterable<string>,
   drafted: readonly string[],
   of: (id: string) => { model: EditModel; block: SourceBlock; text: string },
-  rects: readonly Box[],
+  rects: readonly PageRect[],
 ) {
   const alone = (id: string) => { const { model, block, text } = of(id); return inlineLayout(block, text, modelLimits(model, rects)) }
   const base = new Map(drafted.map(id => [id, alone(id)]))

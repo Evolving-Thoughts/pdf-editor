@@ -7,10 +7,12 @@ import { strokeToSvgPath } from '../core/drawing'
 import { LockableButton } from './Lockable'
 import type { StrokePoint } from '../core/model'
 import { useTaskName } from './device'
+import { msg, say, t, type Msg } from '../i18n'
 
 /** Pad units: 600 wide, a 3:1 field on wide screens (on phones as tall as the sheet allows); the line width comes from `PAD_LINES`. */
 const PAD = { width: 600, height: 200 }
-const TABS: { id: PadTab; label: string }[] = [{ id: 'draw', label: 'Zeichnen' }, { id: 'type', label: 'Tippen' }]
+const TABS: PadTab[] = ['draw', 'type']
+const tabLabel = (tab: PadTab) => (tab === 'draw' ? t.objects.signature.draw : t.objects.signature.type)
 
 /** A remembered signature as a small picture, e.g. in the menu. */
 export function SignaturePreview({ signature, height = 28 }: { signature: Signature; height?: number }) {
@@ -29,7 +31,7 @@ export function SignaturePreview({ signature, height = 28 }: { signature: Signat
 /** The signature pad (T22.5): draw or type, choose the ink, remember it on this device if wanted, then set it. */
 export function SignatureDialog({ loadProblem, onSet, onClose }: {
   /** The remembered signature could not be read; said here, where it matters. */
-  loadProblem: string | null
+  loadProblem: Msg | null
   onSet: (signature: Signature, remember: boolean) => void
   onClose: () => void
 }) {
@@ -94,11 +96,11 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
     else tabRefs.current[tab]?.focus()
   }
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const index = TABS.findIndex(tab => tab.id === pad.tab)
+    const index = TABS.indexOf(pad.tab)
     const next = event.key === 'ArrowRight' ? index + 1 : event.key === 'ArrowLeft' ? index - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : null
     if (next === null) return
     event.preventDefault()
-    chooseTab(TABS[(next + TABS.length) % TABS.length].id, 'arrow')
+    chooseTab(TABS[(next + TABS.length) % TABS.length], 'arrow')
   }
 
   const canSet = status === 'drawn' || status === 'typed' || (status === 'failed' && (pad.tab === 'draw' ? pad.strokes.length > 0 : pad.name.trim().length > 0))
@@ -107,10 +109,10 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
     dispatch({ type: 'prepare' })
     try {
       const signature = pad.tab === 'draw' ? drawnSignature(pad.strokes, lineUnits, pad.color) : await typedSignatureInCaveat(pad.name, pad.color)
-      if (!signature) throw new SignatureProblem('Bitte zuerst unterschreiben.')
+      if (!signature) throw new SignatureProblem(msg('objects.signature.signFirst'))
       onSet(signature, pad.remember)
     } catch (problem) {
-      dispatch({ type: 'failed', message: problem instanceof SignatureProblem ? problem.message : 'Die Schreibschrift ließ sich nicht laden. Bitte erneut versuchen oder die Unterschrift zeichnen.' })
+      dispatch({ type: 'failed', message: problem instanceof SignatureProblem ? problem.msg : msg('objects.signature.fontFailed') })
       if (pad.tab === 'type') nameRef.current?.focus()
     }
   }
@@ -120,21 +122,21 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
   return (
     <dialog ref={dialog} className="signature-dialog" data-state={status} aria-labelledby="signature-title" aria-describedby="signature-intro"
       onCancel={event => { event.preventDefault(); if (pad.phase.kind !== 'preparing') onClose() }}>
-      <h2 id="signature-title">Unterschrift</h2>
-      <p id="signature-intro">Zeichne mit Maus, Finger oder Stift – oder tippe deinen Namen.</p>
-      {loadProblem && <p className="signature-note">{loadProblem}</p>}
-      <div className="signature-tabs" role="tablist" aria-label="Art der Unterschrift">
+      <h2 id="signature-title">{t.objects.signature.title}</h2>
+      <p id="signature-intro">{t.objects.signature.intro}</p>
+      {loadProblem && <p className="signature-note">{say(loadProblem)}</p>}
+      <div className="signature-tabs" role="tablist" aria-label={t.objects.signature.kind}>
         {TABS.map(tab => (
-          <button key={tab.id} ref={element => { tabRefs.current[tab.id] = element }} type="button" role="tab" id={`signature-tab-${tab.id}`}
-            aria-selected={pad.tab === tab.id} aria-controls={`signature-panel-${tab.id}`} tabIndex={pad.tab === tab.id ? 0 : -1}
-            onClick={() => chooseTab(tab.id, 'press')} onKeyDown={onTabKey}>{tab.label}</button>
+          <button key={tab} ref={element => { tabRefs.current[tab] = element }} type="button" role="tab" id={`signature-tab-${tab}`}
+            aria-selected={pad.tab === tab} aria-controls={`signature-panel-${tab}`} tabIndex={pad.tab === tab ? 0 : -1}
+            onClick={() => chooseTab(tab, 'press')} onKeyDown={onTabKey}>{tabLabel(tab)}</button>
         ))}
       </div>
       <div className="signature-panel" role="tabpanel" id={`signature-panel-${pad.tab}`} aria-labelledby={`signature-tab-${pad.tab}`}>
         {pad.tab === 'draw' ? (
           <div className="signature-pad">
             <svg ref={surface} className="signature-surface" viewBox={`0 0 ${PAD.width} ${height}`} role="img"
-              aria-label={pad.strokes.length ? 'Unterschriftsfläche mit deiner Unterschrift' : 'Unterschriftsfläche, leer. Ohne Maus oder Stift: Tab „Tippen“.'}
+              aria-label={pad.strokes.length ? t.objects.signature.surfaceSigned : t.objects.signature.surfaceEmpty}
               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd}
               onPointerCancel={event => dispatch({ type: 'cancel', pointerId: event.pointerId })}
               onLostPointerCapture={onPointerEnd}>
@@ -144,53 +146,53 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
                   strokeWidth={lineUnits} strokeLinecap="round" strokeLinejoin="round" />
               ))}
             </svg>
-            {!pad.strokes.length && !drawing && <span className="signature-placeholder" aria-hidden="true">Hier unterschreiben</span>}
-            <p className="signature-turn">Mehr Platz: Handy quer halten.</p>
-            <button type="button" className="signature-clear" disabled={!pad.strokes.length || pad.phase.kind === 'preparing'} onClick={() => dispatch({ type: 'clear' })}>Löschen</button>
+            {!pad.strokes.length && !drawing && <span className="signature-placeholder" aria-hidden="true">{t.objects.signature.here}</span>}
+            <p className="signature-turn">{t.objects.signature.turn}</p>
+            <button type="button" className="signature-clear" disabled={!pad.strokes.length || pad.phase.kind === 'preparing'} onClick={() => dispatch({ type: 'clear' })}>{t.objects.signature.clear}</button>
           </div>
         ) : (
           <form className="signature-type" onSubmit={event => { event.preventDefault(); void set() }}>
-            <label>Name
+            <label>{t.objects.signature.name}
               <input ref={nameRef} type="text" value={pad.name} maxLength={80} autoComplete="name" spellCheck={false}
                 onChange={event => dispatch({ type: 'name', name: event.target.value })} />
             </label>
-            <p className="signature-typed" style={{ color: pad.color }} aria-hidden="true">{pad.name.trim() || 'Dein Name'}</p>
+            <p className="signature-typed" style={{ color: pad.color }} aria-hidden="true">{pad.name.trim() || t.objects.signature.yourName}</p>
           </form>
         )}
       </div>
       <div className="signature-choices">
       <fieldset className="signature-inks">
-        <legend>Tinte</legend>
+        <legend>{t.objects.signature.ink}</legend>
         {SIGNATURE_INKS.map(ink => (
           <label key={ink.color}>
             <input type="radio" name="signature-ink" value={ink.color} checked={pad.color === ink.color} onChange={() => dispatch({ type: 'color', color: ink.color })} />
-            <span className="signature-ink-dot" style={{ background: ink.color }} aria-hidden="true" />{ink.label}
+            <span className="signature-ink-dot" style={{ background: ink.color }} aria-hidden="true" />{say(ink.label)}
           </label>
         ))}
       </fieldset>
       {/* Typed names have no stroke; the choice keeps its place, so the dialog does not change height. */}
       <fieldset className="signature-inks signature-lines" inert={pad.tab !== 'draw'}>
-        <legend>Strich</legend>
+        <legend>{t.objects.signature.line}</legend>
         {PAD_LINES.map(line => (
           <label key={line.id}>
             <input type="radio" name="signature-line" value={line.id} checked={pad.line === line.id} onChange={() => dispatch({ type: 'line', line: line.id })} />
-            <span className="signature-line-sample" data-line={line.id} style={{ background: pad.color }} aria-hidden="true" />{line.label}
+            <span className="signature-line-sample" data-line={line.id} style={{ background: pad.color }} aria-hidden="true" />{say(line.label)}
           </label>
         ))}
       </fieldset>
       </div>
       <label className="signature-remember">
         <input type="checkbox" checked={pad.remember} onChange={event => dispatch({ type: 'remember', remember: event.target.checked })} />
-        <span>Auf diesem Gerät merken
-          <small>Unverschlüsselt in diesem Browser gespeichert, wie Entwürfe. Wer dieses Gerätekonto nutzt, kann sie setzen. Löschen geht jederzeit über „{name('sign')}“.</small>
+        <span>{t.objects.signature.remember}
+          <small>{t.objects.signature.rememberDetail(name('sign'))}</small>
         </span>
       </label>
-      <p className="signature-problem" role="alert">{pad.phase.kind === 'failed' ? pad.phase.message : ''}</p>
+      <p className="signature-problem" role="alert">{pad.phase.kind === 'failed' ? say(pad.phase.message) : ''}</p>
       <div className="confirm-actions">
-        <button type="button" disabled={pad.phase.kind === 'preparing'} onClick={onClose}>Abbrechen</button>
+        <button type="button" disabled={pad.phase.kind === 'preparing'} onClick={onClose}>{t.common.cancel}</button>
         <LockableButton className="confirm-primary signature-set" disabled={pad.phase.kind === 'preparing'}
-          reason={canSet || pad.phase.kind === 'preparing' ? null : pad.tab === 'draw' ? 'Erst auf der Fläche unterschreiben.' : 'Erst deinen Namen tippen.'}
-          onClick={() => void set()}>{pad.phase.kind === 'preparing' ? 'Wird vorbereitet …' : 'Setzen'}</LockableButton>
+          reason={canSet || pad.phase.kind === 'preparing' ? null : pad.tab === 'draw' ? t.objects.signature.drawFirst : t.objects.signature.typeFirst}
+          onClick={() => void set()}>{pad.phase.kind === 'preparing' ? t.objects.signature.preparing : t.objects.signature.set}</LockableButton>
       </div>
     </dialog>
   )

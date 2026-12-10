@@ -1,6 +1,7 @@
 // T26.4: the precise redaction end to end (compose → remove → images → fonts → verifier
 // and pdf.js), R25–R28, the fallback after a failed verification and the dialog sentences.
 import { describe, expect, test } from 'vitest'
+import { say } from '../../src/i18n'
 import { PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib'
 import { EditorStore } from '../../src/core/editorStore'
 import type { EditorState, Overlay } from '../../src/core/model'
@@ -116,7 +117,7 @@ describe('precise redaction end to end', () => {
   test('a black and a white area that overlap are refused before anything runs', async () => {
     const f = await fixture('R1'), a = f.areas[0]
     const state = await stateOf(f.bytes, [a, { ...a, x: a.x + 4, fill: 'white' }])
-    await expect(prepareRedaction(f.bytes, state, nodeEnv())).rejects.toThrow(MIXED_OVERLAP)
+    await expect(prepareRedaction(f.bytes, state, nodeEnv())).rejects.toThrow(say(MIXED_OVERLAP))
   })
 })
 
@@ -136,7 +137,7 @@ describe('the verification decides (Teil A step 6)', () => {
   test('a residue that the image fallback cannot remove: nothing is applied', async () => {
     const f = await fixture('R1'), state = await stateOf(f.bytes, f.areas), base = nodeEnv()
     const env = nodeEnv(100, { finish: async input => { const out = await base.finish(input); return out.kind === 'done' ? { ...out, findings: [{ kind: 'canary', object: 'Trailer', canary: 0 }] } : out } })
-    await expect(prepareRedaction(f.bytes, state, env)).rejects.toThrow(VERIFICATION_FAILED)
+    await expect(prepareRedaction(f.bytes, state, env)).rejects.toThrow(say(VERIFICATION_FAILED))
   })
   test('text that also stands outside the areas is no canary, so a repeated word does not fail the run', async () => {
     const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica)

@@ -4,6 +4,7 @@ import { focusAfterRemoval } from './draftFocus'
 import { draftDetails, draftNames } from './draftLabels'
 import { HelpLink } from './HelpLink'
 import { Icon } from './Icon'
+import { t } from '../i18n'
 
 interface StartPageProps {
   drafts: DraftSummary[]
@@ -34,25 +35,25 @@ export function StartPage({
 
   return (
     <main className="start" aria-labelledby="start-title">
-      <h1 id="start-title" className="start-title">Deine PDF verlässt dieses Gerät nicht.</h1>
+      <h1 id="start-title" className="start-title">{t.start.title}</h1>
 
-      <section className="start-open" aria-label="PDF öffnen und Entwürfe" data-empty={noDrafts || undefined}>
+      <section className="start-open" aria-label={t.start.openRegion} data-empty={noDrafts || undefined}>
         {/* Dropping works anywhere in the app; this area says so and opens the file picker. */}
         <div className="drop" data-dragging={dragging || undefined} onClick={event => { if (event.target === event.currentTarget) onOpenPdf() }}>
           <span className="drop-icon" aria-hidden="true"><Icon name="upload" size={24} /></span>
-          <p className="drop-big">{dragging ? 'Loslassen zum Öffnen' : 'PDF hierher ziehen'}</p>
-          <p className="drop-or">oder</p>
-          <button type="button" className="drop-button" onClick={onOpenPdf}><Icon name="file" />PDF öffnen</button>
+          <p className="drop-big">{dragging ? t.start.dropRelease : t.start.dropHere}</p>
+          <p className="drop-or">{t.start.or}</p>
+          <button type="button" className="drop-button" onClick={onOpenPdf}><Icon name="file" />{t.start.open}</button>
         </div>
-        {openingFile && <p role="status" className="start-status">PDF wird geöffnet …</p>}
+        {openingFile && <p role="status" className="start-status">{t.start.opening}</p>}
         {problem && <p role="alert" className="error start-error">{problem}</p>}
 
-        <h2 id="recent-title" ref={recentTitle} tabIndex={-1} className="recent-title">Zuletzt bearbeitet</h2>
+        <h2 id="recent-title" ref={recentTitle} tabIndex={-1} className="recent-title">{t.start.recent}</h2>
         {notice && <p className="recent-notice"><Icon name="check" size={16} />{notice}</p>}
         <div className="recent" aria-busy={!draftsLoaded}>
           {draftsError && <p className="recent-empty" role="status">{draftsError}</p>}
           {!draftsError && draftsLoaded && drafts.length === 0 && (
-            <p className="recent-empty">Noch keine Entwürfe. Sobald du eine PDF bearbeitest, wird sie hier automatisch als Entwurf gespeichert.</p>
+            <p className="recent-empty">{t.start.noDrafts}</p>
           )}
           {!draftsError && drafts.length > 0 && (
             <ul ref={list} className="recent-list" aria-labelledby="recent-title">
@@ -64,11 +65,11 @@ export function StartPage({
                       <span className="recent-sheet" aria-hidden="true"><Icon name="file" /></span>
                       <span className="recent-text">
                         <span className="recent-name">{name}</span>
-                        <span className="recent-meta">{draftDetails(draft)}{draft.id === loadingDraftId && ' · wird geöffnet …'}</span>
+                        <span className="recent-meta">{draftDetails(draft)}{draft.id === loadingDraftId && t.start.draftOpening}</span>
                       </span>
-                      <span className="recent-go" aria-hidden="true">Weiter</span>
+                      <span className="recent-go" aria-hidden="true">{t.start.draftGo}</span>
                     </button>
-                    <button type="button" className="draft-delete recent-delete" data-tip="Entwurf löschen" aria-label={`Entwurf „${name}“ löschen`}
+                    <button type="button" className="draft-delete recent-delete" data-tip={t.start.deleteDraft} aria-label={t.start.deleteDraftNamed(name)}
                       onClick={event => {
                         const row = event.currentTarget.closest('li')
                         void onDeleteDraft(draft.id).then(deleted => { if (deleted) focusAfterRemoval(list.current, row, index, () => recentTitle.current) })
@@ -84,10 +85,10 @@ export function StartPage({
         <div className="start-note">
           <Icon name="device" size={18} />
           <div>
-            Entwürfe liegen nur in diesem Browser.
+            {t.start.draftsHere}
             <details>
-              <summary>Mehr dazu<Icon name="chevron-down" size={16} /></summary>
-              <p>Sie liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.</p>
+              <summary>{t.common.moreAbout}<Icon name="chevron-down" size={16} /></summary>
+              <p>{t.start.draftsMore}</p>
               <HelpLink topic="datenschutz" />
             </details>
           </div>
@@ -95,22 +96,22 @@ export function StartPage({
       </section>
 
       <div className="start-explain">
-        <p className="start-lede">Du bearbeitest auf einer Folie über dem Original. Beim Export entsteht daraus ein echtes PDF mit deinen Änderungen.</p>
+        <p className="start-lede">{t.start.lede}</p>
         <figure className="steps">
           <StepsDrawing />
           <ol className="steps-caps">
-            <li><b>Original</b>bleibt unverändert</li>
-            <li><b>Folie mit deinen Änderungen</b>jederzeit rückgängig zu machen</li>
-            <li><b>Fertiges PDF</b>Änderungen fest eingeschrieben</li>
+            <li><b>{t.start.stepOriginal}</b>{t.start.stepOriginalNote}</li>
+            <li><b>{t.start.stepFoil}</b>{t.start.stepFoilNote}</li>
+            <li><b>{t.start.stepFinal}</b>{t.start.stepFinalNote}</li>
           </ol>
         </figure>
         <section className="usp" aria-labelledby="usp-title">
           <div>
-            <h2 id="usp-title">Vorhandenen Text wirklich ändern – nicht nur überdecken.</h2>
-            <p>Wo das nicht sicher geht, zum Beispiel bei Formular-PDFs oder gedrehten Seiten, sagen wir dir, warum.</p>
+            <h2 id="usp-title">{t.start.uspTitle}</h2>
+            <p>{t.start.uspNote}</p>
           </div>
-          <p className="demo" role="img" aria-label="Beispiel: Aus „Die Miete beträgt 850 Euro“ wird „Die Miete beträgt 870 Euro“.">
-            Die Miete beträgt <del>850</del> <ins>870</ins> Euro.
+          <p className="demo" role="img" aria-label={t.start.demoLabel}>
+            {t.start.demoBefore}<del>{t.start.demoOld}</del> <ins>{t.start.demoNew}</ins>{t.start.demoAfter}
           </p>
         </section>
       </div>

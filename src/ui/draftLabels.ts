@@ -1,20 +1,22 @@
 import type { DraftSummary } from '../core/persistence/drafts'
+import { getLocale, intlLocale, t } from '../i18n'
 
-export const pageCountText = (count: number) => `${count} ${count === 1 ? 'Seite' : 'Seiten'}`
+export const pageCountText = (count: number) => t.common.pages(count)
 
-const TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
-const DAY = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short' })
-const DAY_YEAR = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })
+const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(intlLocale(getLocale()), options)
+const TIME = { hour: '2-digit', minute: '2-digit' } as const
+const DAY = { day: 'numeric', month: 'short' } as const
+const DAY_YEAR = { day: 'numeric', month: 'short', year: 'numeric' } as const
 const startOfDay = (at: number) => new Date(at).setHours(0, 0, 0, 0)
 
 /** „heute, 10:42“, „gestern, 10:42“, „3. Dez., 10:42“, and the year once it is not this year. */
 export function draftTime(at: number, now = Date.now()): string {
   const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000)
-  const time = TIME.format(at)
-  if (days === 0) return `heute, ${time}`
-  if (days === 1) return `gestern, ${time}`
+  const time = format(TIME).format(at)
+  if (days === 0) return t.drafts.today(time)
+  if (days === 1) return t.drafts.yesterday(time)
   const day = new Date(at).getFullYear() === new Date(now).getFullYear() ? DAY : DAY_YEAR
-  return `${day.format(at)}, ${time}`
+  return `${format(day).format(at)}, ${time}`
 }
 
 /**
