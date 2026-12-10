@@ -292,7 +292,7 @@ Fünf Stellen, an denen die UI noch selbst entschied, entscheiden jetzt Module i
 - Eine Rückkehr, die ein anderer Sprung beendet, blieb als offen gemerkt und startete später von selbst wieder; jetzt gilt sie als erledigt.
 - Die Ablehnung einer Textstelle stand auch unter einer anderen Textstelle und blieb beim Seitenwechsel stehen; beim Beenden zählt nur die Textstelle, die noch im Feld steht.
 - Ein Dokumentwechsel während des kurzen Seitenaufbaus verlor die letzte Seitenänderung; er wartet jetzt auf die Seiten und speichert dann.
-- Prüfung: volles `npm run qa` mit echten PDFs auf 9a8c6b7: 76 PASS, 0 FAIL, 0 NOT_RUN (674 s auf 3 Workern). qa:ci auf 2e9e417: 73 PASS, 0 FAIL, 3 NOT_RUN. Nach den Review-Fixes: 2282 Tests in 162 Dateien grün, Lint und Typecheck sauber, betroffene Smokes einzeln grün.
+- Prüfung: volles `npm run qa` mit echten PDFs auf 9a8c6b7: 76 PASS, 0 FAIL, 0 NOT_RUN (674 s auf 3 Workern). qa:ci auf 2e9e417: 73 PASS, 0 FAIL, 3 NOT_RUN. Nach den Review-Fixes: 2282 Tests in 162 Dateien grün, Lint und Typecheck sauber, betroffene Smokes einzeln grün; qa:ci auf 4c3834e: 73 PASS, 0 FAIL, 3 NOT_RUN (551 s).
 - Begründet offen: Manuelles „Speichern“ bei gescheitertem Aufbau tut nichts und sagt nicht warum. Die Meldung „Die Seiten konnten nicht aktualisiert werden“ steht dabei schon oben; ein eigener Text dafür wäre eine neue Entscheidung zur Oberfläche.
 - Bewusst so: Bei gescheitertem Aufbau bleibt die Seitenfläche leer (wie schon während des Aufbaus), damit keine veralteten Seiten bearbeitbar wirken.
 - Ohne UI-Test (keine React-Testbibliothek): die Sperren im ExportDialog und beim Bildimport; getestet ist die Logik im Kern (`mayStart`, `place`).
