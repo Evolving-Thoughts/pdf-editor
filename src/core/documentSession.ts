@@ -1,5 +1,5 @@
 // The open document's lifecycle (framework-free, ADR-004): which file is open, which
-// long activity holds it, and whether a running activity still belongs to it.
+// long activity holds it, whether a running activity still belongs to it, and Dokument wechseln (T34.1).
 import type { EditorStore } from './editorStore'
 import type { Command } from './commands'
 import { copyEditorState, createId, type EditorState } from './model'
@@ -11,6 +11,7 @@ import type { PdfHandle } from './pdf/loadPdf'
 import { inspectPages } from './pdf/pageOperations'
 import { IncorrectPasswordError, PasswordRequiredError, preparePdf, unlockPdf } from './pdf/unlockPdf'
 import type { DraftRecord } from './persistence/drafts'
+import type { DocumentSwitch, LeaveGuard, LeaveReason } from './documentSwitch'
 import { unreadableReason } from './pdf/openFailure'
 import { MessageError, msg, say } from '../i18n'
 
@@ -48,8 +49,6 @@ export interface Watch {
 export interface Task extends Watch { finish(): void }
 
 interface Replacing {
-  /** Saves the current document first. A failure ends the opening. */
-  save(): Promise<unknown>
   /** Runs right before the new document takes over. */
   beforeReplace(): void
 }
@@ -67,7 +66,7 @@ export interface DeletePorts {
 
 type LoadPdf = (name: string, bytes: Uint8Array) => Promise<PdfHandle>
 
-export class DocumentSession {
+export class DocumentSession implements DocumentSwitch {
   pdf: PdfHandle | null = null
   draft: ActiveDraft | null = null
   /** Stays while the draft is being deleted; only closing ends the document. */
@@ -78,6 +77,12 @@ export class DocumentSession {
   private epoch = 0
   private listeners = new Set<() => void>()
   private version = 0
+  private guards: LeaveGuard[] = []
+  private documentListeners = new Set<() => void>()
+  /** Rises with every opening that was asked for: one asked for later wins over one still asking. */
+  private openings = 0
+  /** Rises each time another document takes over or the shown one closes. */
+  generation = 0
   private store: EditorStore
   private load: LoadPdf
 
@@ -94,6 +99,29 @@ export class DocumentSession {
   }
 
   getVersion = (): number => this.version
+
+  guard = (guard: LeaveGuard): (() => void) => {
+    this.guards = [...this.guards, guard]
+    return () => { this.guards = this.guards.filter(other => other !== guard) }
+  }
+
+  onDocument = (listener: () => void): (() => void) => {
+    this.documentListeners.add(listener)
+    return () => { this.documentListeners.delete(listener) }
+  }
+
+  /** „Darf das Dokument verlassen werden?“: each holder of unsaved work answers in turn; the first no keeps it. */
+  async mayLeave(why: LeaveReason): Promise<boolean> {
+    if (!this.draft && !this.pdf) return true
+    for (const guard of this.guards) if (!await guard.mayLeave(why)) return false
+    return true
+  }
+
+  /** Everything per document starts over. */
+  private tookOver() {
+    this.generation += 1
+    this.documentListeners.forEach(listener => listener())
+  }
 
   private changed() {
     this.version += 1
@@ -118,25 +146,43 @@ export class DocumentSession {
   /** Opening or loading replaces the document, so everything running before is outdated. */
   begin(activity: Activity, draftId?: string): Task {
     if (activity === 'opening' || activity === 'loadingDraft') this.epoch += 1
-    const entry = { draftId }, watch = this.watch()
+    const finish = this.hold(activity, draftId)
+    return { ...this.watch(), finish }
+  }
+
+  private hold(activity: Activity, draftId?: string): () => void {
+    const entry = { draftId }
     this.activities.set(activity, entry)
     this.changed()
-    return {
-      ...watch,
-      finish: () => {
-        if (this.activities.get(activity) !== entry) return
-        this.activities.delete(activity)
-        this.changed()
-      },
+    return () => {
+      if (this.activities.get(activity) !== entry) return
+      this.activities.delete(activity)
+      this.changed()
     }
+  }
+
+  /** Dokument wechseln: the activity shows at once, but the document only counts as replaced once every holder of unsaved
+   *  work agreed, so a „no“ leaves everything running as it was. 'kept': the document stays; 'outdated': a later opening took over. */
+  private async replacing(activity: 'opening' | 'loadingDraft', draftId?: string): Promise<Task | 'kept' | 'outdated'> {
+    const opening = ++this.openings
+    const finish = this.hold(activity, draftId)
+    let answer: 'left' | 'kept' | 'outdated' = 'kept'
+    try {
+      const left = await this.mayLeave('switch')
+      answer = opening !== this.openings ? 'outdated' : left ? 'left' : 'kept'
+    } finally {
+      if (answer !== 'left') finish()
+    }
+    if (answer !== 'left') return answer
+    this.epoch += 1
+    return { ...this.watch(), finish }
   }
 
   /** Returns whether the file is now open. Throws only while the opening still counts. */
   async openFile(file: File, ports: FilePorts): Promise<boolean> {
-    const task = this.begin('opening')
+    const task = await this.replacing('opening')
+    if (typeof task === 'string') return false
     try {
-      // Do not discard the current document if its last save failed.
-      await ports.save()
       assertFileBudget(file.size)
       const input = new Uint8Array(await file.arrayBuffer())
       if (!task.sameDocument()) return false
@@ -183,11 +229,11 @@ export class DocumentSession {
     }
   }
 
-  /** 'outdated' means another document took over meanwhile. */
-  async openDraft(id: string, ports: DraftPorts): Promise<'opened' | 'missing' | 'outdated'> {
-    const task = this.begin('loadingDraft', id)
+  /** 'outdated' means another document took over meanwhile; 'kept': the shown document may not be left. */
+  async openDraft(id: string, ports: DraftPorts): Promise<'opened' | 'missing' | 'outdated' | 'kept'> {
+    const task = await this.replacing('loadingDraft', id)
+    if (typeof task === 'string') return task
     try {
-      await ports.save()
       const record = await ports.read()
       if (!task.sameDocument()) return 'outdated'
       if (!record) return 'missing'
@@ -223,6 +269,7 @@ export class DocumentSession {
     this.store.restore(state)
     this.renderedPages = this.store.state.pages
     void previous?.destroy()
+    this.tookOver()
     this.changed()
   }
 
@@ -279,9 +326,10 @@ export class DocumentSession {
     this.changed()
   }
 
-  /** Saving is off while the open draft is deleted, and the view stays. If that fails,
-   * the same draft continues; otherwise the document closes. */
-  async deleteDraft(ports: DeletePorts) {
+  /** Asks first like every Dokument wechseln; false when the document stays. Saving is off while the open draft is
+   * deleted, and the view stays. If that fails, the same draft continues; otherwise the document closes. */
+  async deleteDraft(ports: DeletePorts): Promise<boolean> {
+    if (!await this.mayLeave('delete')) return false
     const draft = this.draft
     this.epoch += 1
     this.draft = null
@@ -294,6 +342,7 @@ export class DocumentSession {
       throw problem
     }
     this.close()
+    return true
   }
 
   close() {
@@ -305,6 +354,7 @@ export class DocumentSession {
     this.renderedPages = undefined
     this.store.reset()
     void previous?.destroy()
+    this.tookOver()
     this.changed()
   }
 

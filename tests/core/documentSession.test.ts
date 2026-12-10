@@ -1,7 +1,12 @@
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { PDFDocument } from 'pdf-lib'
 import { addOverlay } from '../../src/core/commands'
 import { DocumentSession, type DraftPorts, type FilePorts } from '../../src/core/documentSession'
+import type { LeaveReason } from '../../src/core/documentSwitch'
+import { EditorMode } from '../../src/core/editorMode'
+import { EditorViews } from '../../src/core/editorViews'
+import { FoilLift, isLifted } from '../../src/core/foilLift'
+import type { Signature } from '../../src/core/signature'
 import { EditorStore } from '../../src/core/editorStore'
 import { exportChange } from '../../src/core/exportName'
 import { movePage } from '../../src/core/pages'
@@ -21,18 +26,29 @@ const file = async (name: string) => new File([(await pdfBytes()).slice()], name
 const box = (pageId: string): Textbox => ({ id: 't', pageId, x: 1, y: 1, text: 'x', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false })
 
 let store: EditorStore, handles: ReturnType<typeof handle>[], session: DocumentSession
-const ports = (extra: Partial<FilePorts> = {}): FilePorts => ({ save: async () => undefined, beforeReplace: () => undefined, askPassword: async () => null, ...extra })
+const ports = (extra: Partial<FilePorts> = {}): FilePorts => ({ beforeReplace: () => undefined, askPassword: async () => null, ...extra })
+/** While set, each load waits until the test lets it through (or fails it). */
+let gated = false
+const gates: { pass(): void; fail(problem: Error): void }[] = []
 const flush = () => new Promise(resolve => setTimeout(resolve, 20))
 
 beforeEach(() => {
   store = new EditorStore()
   handles = []
+  gated = false
+  gates.length = 0
   session = new DocumentSession(store, async () => {
+    if (gated) await new Promise<void>((pass, fail) => { gates.push({ pass, fail }) })
     const next = handle()
     handles.push(next)
     return next
   })
 })
+/** Waits until a gated load is waiting. */
+async function gate(count = 1) {
+  for (let tries = 0; gates.length < count && tries < 100; tries++) await flush()
+  return gates[count - 1]
+}
 
 test('opening a file publishes it and releases the previous document once', async () => {
   expect(await session.openFile(await file('a.pdf'), ports())).toBe(true)
@@ -48,25 +64,40 @@ test('opening a file publishes it and releases the previous document once', asyn
 })
 
 test('a newer opening wins, and the older one leaves nothing behind', async () => {
-  let release = () => {}
-  const slow = session.openFile(await file('slow.pdf'), ports({ save: () => new Promise<void>(resolve => { release = resolve }) }))
-  const fast = await file('fast.pdf')
-  expect(await session.openFile(fast, ports())).toBe(true)
-  release()
+  gated = true
+  const slow = session.openFile(await file('slow.pdf'), ports())
+  const late = await gate()
+  gated = false
+  expect(await session.openFile(await file('fast.pdf'), ports())).toBe(true)
+  late.pass()
   expect(await slow).toBe(false)
   expect(session.draft?.name).toBe('fast.pdf')
   expect(session.busy).toBe(false)
-  expect(handles).toHaveLength(1)
+  expect(handles.map(item => item.destroy.mock.calls.length)).toEqual([0, 1])
+})
+
+test('a newer opening wins over one still asking whether the document may be left', async () => {
+  await session.openFile(await file('a.pdf'), ports())
+  let release = () => {}, asked = 0
+  session.guard({ mayLeave: () => ++asked === 1 ? new Promise<boolean>(resolve => { release = () => resolve(true) }) : Promise.resolve(true) })
+  const slow = session.openFile(await file('slow.pdf'), ports())
+  expect(await session.openFile(await file('fast.pdf'), ports())).toBe(true)
+  release()
+  expect(await slow).toBe(false)
+  expect(session.draft?.name).toBe('fast.pdf')
 })
 
 test('the lock holds until the last opening is done', async () => {
-  let release = () => {}
-  const first = session.openFile(await file('a.pdf'), ports({ save: () => new Promise<void>(resolve => { release = resolve }) }))
+  gated = true
+  const first = session.openFile(await file('a.pdf'), ports())
+  await gate()
   expect(session.running('opening')).toBe(true)
-  const second = session.openFile(await file('b.pdf'), ports({ save: async () => { await flush() } }))
-  release()
+  const second = session.openFile(await file('b.pdf'), ports())
+  await gate(2)
+  gates[0].pass()
   await first
   expect(session.running('opening')).toBe(true)
+  gates[1].pass()
   await second
   expect(session.running('opening')).toBe(false)
 })
@@ -77,15 +108,15 @@ test('a failed opening keeps the open document and reports the problem', async (
   await expect(session.openFile(new File([new Uint8Array([1, 2, 3])], 'kaputt.pdf'), ports())).rejects.toThrow()
   expect(session.draft).toBe(before)
   expect(session.busy).toBe(false)
-  await expect(session.openFile(await file('c.pdf'), ports({ save: async () => { throw new Error('voll') } }))).rejects.toThrow('voll')
-  expect(session.draft).toBe(before)
 })
 
 test('a failure of an outdated opening is not reported', async () => {
-  let fail: (problem: Error) => void = () => {}
-  const old = session.openFile(await file('a.pdf'), ports({ save: () => new Promise<void>((_, reject) => { fail = reject }) }))
+  gated = true
+  const old = session.openFile(await file('a.pdf'), ports())
+  const late = await gate()
+  gated = false
   await session.openFile(await file('b.pdf'), ports())
-  fail(new Error('zu spät'))
+  late.fail(new Error('zu spät'))
   expect(await old).toBe(false)
 })
 
@@ -197,7 +228,7 @@ test('a snapshot copies the state and needs an open document', async () => {
 })
 
 test('opening a draft reports a missing one and an outdated one', async () => {
-  const draftPorts = (read: DraftPorts['read']): DraftPorts => ({ save: async () => undefined, beforeReplace: () => undefined, read })
+  const draftPorts = (read: DraftPorts['read']): DraftPorts => ({ beforeReplace: () => undefined, read })
   expect(await session.openDraft('weg', draftPorts(async () => null))).toBe('missing')
   expect(session.loadingDraftId).toBeNull()
   const bytes = await pdfBytes()
@@ -217,7 +248,7 @@ test('opening a draft reports a missing one and an outdated one', async () => {
 test('a restored draft knows the pages as the file had them, so turning or removing one counts as a change (T26.14)', async () => {
   const bytes = await pdfBytes(3), pages = await inspectPages(bytes, 'd.pdf')
   const record: DraftRecord = { id: 'd', name: 'd.pdf', createdAt: 1, updatedAt: 2, overlays: [], pages: [{ ...pages[0], rotation: 90 }, pages[1]], pageSources: [], pdfBytes: bytes.slice().buffer as ArrayBuffer }
-  expect(await session.openDraft('d', { save: async () => undefined, beforeReplace: () => undefined, read: async () => record })).toBe('opened')
+  expect(await session.openDraft('d', { beforeReplace: () => undefined, read: async () => record })).toBe('opened')
   expect(session.draft?.asOpened?.map(page => page.rotation)).toEqual([0, 0, 0])
   expect(exportChange(store.state, store.canUndo)).toBe('unchanged')
   expect(exportChange(store.state, store.canUndo, session.draft?.asOpened)).toBe('edited')
@@ -225,11 +256,12 @@ test('a restored draft knows the pages as the file had them, so turning or remov
   expect(exportChange(store.state, store.canUndo, session.draft?.asOpened)).toBe('unchanged')
 })
 
-test('a draft stays closed when the current one cannot be saved', async () => {
+test('a draft stays closed when the current document may not be left (its save failed and the person kept it)', async () => {
   await session.openFile(await file('a.pdf'), ports())
   const before = session.draft
   const read = vi.fn(async () => null)
-  await expect(session.openDraft('d', { save: async () => { throw new Error('voll') }, beforeReplace: () => undefined, read })).rejects.toThrow('voll')
+  session.guard({ mayLeave: async () => false })
+  expect(await session.openDraft('d', { beforeReplace: () => undefined, read })).toBe('kept')
   expect(read).not.toHaveBeenCalled()
   expect(session.draft).toBe(before)
   expect(session.loadingDraftId).toBeNull()
@@ -237,10 +269,11 @@ test('a draft stays closed when the current one cannot be saved', async () => {
 
 test('after disposal nothing publishes, and the document is released', async () => {
   await session.openFile(await file('a.pdf'), ports())
-  let release = () => {}
-  const opening = session.openFile(await file('b.pdf'), ports({ save: () => new Promise<void>(resolve => { release = resolve }) }))
+  gated = true
+  const opening = session.openFile(await file('b.pdf'), ports())
+  const late = await gate()
   session.dispose()
-  release()
+  late.pass()
   expect(await opening).toBe(false)
   expect(handles[0].destroy).toHaveBeenCalledOnce()
   expect(session.draft?.name).toBe('a.pdf')
@@ -251,4 +284,103 @@ test('a file that is no PDF says so, without guessing at other causes', async ()
     .rejects.toMatchObject({ reason: msg('pages.notPdf') })
   await expect(session.openFile(new File([new TextEncoder().encode('%PDF-1.7 kaputt')], 'kaputt.pdf'), ports()))
     .rejects.toMatchObject({ reason: msg('pages.pdfDamaged') })
+})
+
+describe('Dokument wechseln (T34.1)', () => {
+  /** A Text ändern session with open drafts: asks like finishing; on yes it is empty. */
+  function fakeSourceText(answer: boolean) {
+    const fake = {
+      drafts: ['p1:absatz'], asked: [] as LeaveReason[],
+      async mayLeave(why: LeaveReason) {
+        fake.asked.push(why)
+        if (!answer) return false
+        fake.drafts = []
+        return true
+      },
+    }
+    session.guard(fake)
+    return fake
+  }
+  const takeovers = () => {
+    const seen = { count: 0 }
+    session.onDocument(() => { seen.count += 1 })
+    return seen
+  }
+  const deletePorts = { pauseSaving: () => undefined, remove: async () => undefined, save: () => undefined }
+
+  test('opening with open drafts asks; cancel keeps the document, the drafts and everything running', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    const sourceText = fakeSourceText(false), seen = takeovers(), running = session.watch(), shown = session.draft
+    expect(await session.openFile(await file('b.pdf'), ports())).toBe(false)
+    expect(sourceText.asked).toEqual(['switch'])
+    expect(sourceText.drafts).toEqual(['p1:absatz'])
+    expect(session.draft).toBe(shown)
+    expect(running.sameDocument()).toBe(true)
+    expect(seen.count).toBe(0)
+    expect(session.busy).toBe(false)
+    expect(handles).toHaveLength(1)
+  })
+
+  test('Verwerfen opens the file, and the session is empty', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    const sourceText = fakeSourceText(true), seen = takeovers()
+    expect(await session.openFile(await file('b.pdf'), ports())).toBe(true)
+    expect(sourceText.drafts).toEqual([])
+    expect(session.draft?.name).toBe('b.pdf')
+    expect(seen.count).toBe(1)
+  })
+
+  test('a draft from „Zuletzt bearbeitet“ asks the same, and cancel keeps the shown one', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    const sourceText = fakeSourceText(false), read = vi.fn(async () => null)
+    expect(await session.openDraft('d', { beforeReplace: () => undefined, read })).toBe('kept')
+    expect(sourceText.asked).toEqual(['switch'])
+    expect(read).not.toHaveBeenCalled()
+    expect(session.draft?.name).toBe('a.pdf')
+  })
+
+  test('deleting the shown document asks first; cancel keeps it and nothing is removed', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    const sourceText = fakeSourceText(false), remove = vi.fn(async () => undefined)
+    expect(await session.deleteDraft({ ...deletePorts, remove })).toBe(false)
+    expect(sourceText.asked).toEqual(['delete'])
+    expect(remove).not.toHaveBeenCalled()
+    expect(session.draft?.name).toBe('a.pdf')
+  })
+
+  test('the holders answer in turn: the first no ends the asking', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    const asked: string[] = []
+    session.guard({ mayLeave: async () => { asked.push('Text ändern'); return false } })
+    session.guard({ mayLeave: async () => { asked.push('Speichern'); return true } })
+    expect(await session.openFile(await file('b.pdf'), ports())).toBe(false)
+    expect(asked).toEqual(['Text ändern'])
+  })
+
+  test('with no document open nobody is asked', async () => {
+    const sourceText = fakeSourceText(false)
+    expect(await session.openFile(await file('a.pdf'), ports())).toBe(true)
+    expect(sourceText.asked).toEqual([])
+  })
+
+  test('deleting and then opening resets the tool, the ready signature and the lifted foil', async () => {
+    const views = new EditorViews()
+    const mode = new EditorMode({
+      views, facts: () => ({ document: true, busy: false, pageBusy: false, lifted: false, redactionsPending: false, hasPages: true }),
+      select: () => undefined, pageInView: () => ({ index: 0 }), holdTextSelection: () => null, savedSignature: () => true,
+      pickImage: () => undefined, leaveSourceText: async () => true, settings: { loadRecent: () => null, saveRecent: () => undefined },
+      now: () => 0, documents: session,
+    })
+    const lift = new FoilLift(async () => handle(), session)
+    await session.openFile(await file('a.pdf'), ports())
+    mode.armSignature({ aspect: 3 } as Signature)
+    views.openSearch(0)
+    lift.lift(store.state.pages, session.pdf)
+    expect([mode.state.tool, isLifted(lift.state)]).toEqual(['signature', true])
+    expect(await session.deleteDraft(deletePorts)).toBe(true)
+    expect([mode.state.tool, mode.state.signature, isLifted(lift.state), views.searchOpen]).toEqual(['select', null, false, false])
+    mode.command('redact', 'pointer')
+    await session.openFile(await file('b.pdf'), ports())
+    expect(mode.state.tool).toBe('select')
+  })
 })

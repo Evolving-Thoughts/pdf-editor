@@ -88,7 +88,6 @@ import { PageView } from './PageView'
 import { VirtualPage } from './VirtualPage'
 import { EditorViews } from '../core/editorViews'
 import { placePageTop } from '../core/steadyScroll'
-import { saveBeforeLeaving, UnsavedDraftError } from '../core/persistence/draftSaver'
 import { pageToText, pageView, polygonCenter, visibleArea, visibleCenter, Viewport, type ParagraphRefit, type ScrollerMeasure } from '../core/viewport'
 import { screenRectOf } from '../core/rects'
 import { arrowStep } from '../core/overlayGesture'
@@ -113,10 +112,11 @@ import { groupName, selectionLayer } from './usePageSelection'
 import { centeredGutter, pageMargin } from '../core/pageMargin'
 import { noteLine, notePlace } from '../core/notePlace'
 import { usePageShift } from './usePageShift'
-import { LOCKS_UNSEEN, lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
+import { lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
 import { LockNote } from './LockNote'
 import { errorText, getLocale, intlLocale, MessageError, msg, say, sayText, t } from '../i18n'
 import { useLocale } from './useLocale'
+import { useDocumentRef, useDocumentState } from './useDocumentState'
 import './app.css'
 
 const SAVE_TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
@@ -162,11 +162,18 @@ export default function App() {
   useLocale()
   const [views] = useState(() => new EditorViews())
   useSyncExternalStore(views.subscribe, views.getVersion)
+  // Editor state lives in the framework-free store (ADR-002/ADR-004);
+  // React re-renders on store notifications.
+  const [store] = useState(() => new EditorStore())
+  const storeVersion = useSyncExternalStore(store.subscribe, store.getVersion)
+  const [session] = useState(() => new DocumentSession(store, loadPdf))
+  useSyncExternalStore(session.subscribe, session.getVersion)
+  // Everything per document below is useDocumentState or follows the session's signal (T34.1): nothing lists it for a reset.
   const { dialog: documentDialog, searchOpen } = views
   const pageManagerOpen = views.main === 'pages', sourceTextOpen = views.main === 'sourceText', tableOpen = views.main === 'table'
   const [sourcePage, setSourcePage] = useState(0)
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
-  const [signedDocument, setSignedDocument] = useState<ArrayBuffer | null>(null)
+  const [signedDocument, setSignedDocument] = useDocumentState(session, false)
   const [searchResult, setSearchResult] = useState<{
     hits: SearchHit[]
     active: number
@@ -200,9 +207,9 @@ export default function App() {
     focusOn(searchButtonRef.current)
   }, [views])
 
-  const [redactionFill,setRedactionFill]=useState<Redaction['fill']>('black')
+  const [redactionFill, setRedactionFill] = useDocumentState<Redaction['fill']>(session, 'black')
   const [highlightFields, setHighlightFields] = useState(true)
-  const [formInfo, setFormInfo] = useState<{ pages: DocumentPage[]; widgets: NativeWidget[]; unsupported: string[] } | null>(null)
+  const [formInfo, setFormInfo] = useDocumentState<{ pages: DocumentPage[]; widgets: NativeWidget[]; unsupported: string[] } | null>(session, null)
   const [symbol, setSymbol] = useState('✓')
   const [strokeColor, setStrokeColor] = useState(SIGNATURE_INK.color)
   const [strokeWidth, setStrokeWidth] = useState(SIGNATURE_INK.width)
@@ -226,7 +233,7 @@ export default function App() {
   useSyncExternalStore(signatureMemory.subscribe, signatureMemory.getVersion)
   useEffect(() => { void signatureMemory.load() }, [signatureMemory])
   useEffect(() => signatureMemory.connect(), [signatureMemory])
-  const [currentPage, setCurrentPage] = useState(0)
+  const [currentPage, setCurrentPage] = useDocumentState(session, 0)
   const [shapeStyle,setShapeStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#2455c7',strokeWidth:3})
   const [markerStyle,setMarkerStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#ffe34d',strokeWidth:24})
   const [eraserRadius, setEraserRadius] = useState(8)
@@ -244,13 +251,13 @@ export default function App() {
     })
   }, [])
   // The next textbox takes over the settings last chosen in this document.
-  const [textStyle, setTextStyle] = useState<TextStyle>(DEFAULT_TEXT_STYLE)
+  const [textStyle, setTextStyle] = useDocumentState<TextStyle>(session, DEFAULT_TEXT_STYLE)
   // Its size (T25.5) and font (T26.14) follow the text around it until chosen by hand.
-  const [textSource, setTextSource] = useState<TextSource>(SURROUNDING)
+  const [textSource, setTextSource] = useDocumentState<TextSource>(session, SURROUNDING)
   const takeTextStyle = useCallback((style: TextStyle, chosen: { size: boolean; font: boolean }) => {
     setTextStyle(style)
     if (chosen.size || chosen.font) setTextSource(source => ({ size: chosen.size ? 'chosen' : source.size, font: chosen.font ? 'chosen' : source.font }))
-  }, [])
+  }, [setTextSource, setTextStyle])
   // Text ändern opened by its key starts on the page's first paragraph (T25.5).
   const [sourceByKey, setSourceByKey] = useState(false)
   const phoneLayout = usePhoneLayout()
@@ -261,7 +268,7 @@ export default function App() {
   const foilOpen = foilPanelOpen(foilChoice, phoneLayout, browserStorage(), window.innerWidth)
   const foilButtonRef = useRef<HTMLButtonElement>(null)
   /** In-app clipboard for Strg+C / Strg+V of textboxes. */
-  const textboxClipboard = useRef<Textbox | null>(null)
+  const textboxClipboardRef = useDocumentRef<Textbox | null>(session, null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const imageImportRef = useRef(0)
@@ -275,14 +282,8 @@ export default function App() {
     setPagesElement(element)
     return () => { steady?.(); measured?.(); setPagesElement(null) }
   }, [steadyPages, measurePages])
-  // Editor state lives in the framework-free store (ADR-002/ADR-004);
-  // React re-renders on store notifications.
-  const [store] = useState(() => new EditorStore())
-  const storeVersion = useSyncExternalStore(store.subscribe, store.getVersion)
-  const [session] = useState(() => new DocumentSession(store, loadPdf))
-  useSyncExternalStore(session.subscribe, session.getVersion)
   // „Text ändern“ (T29.5): its drafts and their checks; unchecked drafts come before the document's history.
-  const [sourceSession] = useState(() => new SourceTextSession(store, { original: () => session.original, now: () => Date.now() }))
+  const [sourceSession] = useState(() => new SourceTextSession(store, { original: () => session.original, now: () => Date.now(), documents: session }))
   useSyncExternalStore(sourceSession.subscribe, sourceSession.getVersion)
   const sourceDrafts = sourceSession.foilItems()
   const undoStep = sourceSession.historyTarget(false), redoStep = sourceSession.historyTarget(true)
@@ -294,7 +295,7 @@ export default function App() {
     if (!original) throw new MessageError(msg('app.noDocument'))
     const bytes = await composePages(new Uint8Array(original), store.state.pageSources ?? [], pages, { secure: isSecure(store.state) })
     return loadPdf(session.draft?.name ?? 'Original', bytes)
-  }))
+  }, session))
   useSyncExternalStore(lift.subscribe, lift.getVersion)
   const lifted = isLifted(lift.state)
   // „Text ändern“ shows its page in its own scroller with the same padding, so „Breite“ fits it alike.
@@ -337,6 +338,7 @@ export default function App() {
     leaveSourceText: leaveSource,
     settings: { loadRecent: () => loadRecentTool(browserStorage()), saveRecent: id => { saveRecentTool(browserStorage(), id) } },
     now: () => performance.now(),
+    documents: session,
   }))
   const { tool, panel, stamp, signature: readySignature, pageChange: pendingPageChange, hint: toolHint, recent: recentTool } =
     useSyncExternalStore(mode.subscribe, () => mode.state)
@@ -356,7 +358,12 @@ export default function App() {
   const {
     drafts, draftsError, draftsLoaded, manualSave, autoSave, saver, forgetDraft, noteInput,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave, onDraftsMenuOpen,
-  } = useDraftPersistence(store, session)
+  } = useDraftPersistence(store, session, () => askConfirm({
+    title: t.app.main.unsavedTitle,
+    message: t.app.main.unsavedMessage,
+    confirmLabel: t.app.main.unsavedConfirm,
+    danger: true,
+  }))
   const redactions = useMemo(() => store.state.redactions ?? [], [store.state.redactions])
   const overlays = store.state.overlays
   const selection = useMemo(() => {
@@ -382,15 +389,15 @@ export default function App() {
       if (!cancelled) setFormInfo({ pages: documentPages, ...result })
     }).catch(problem => { if (!cancelled) setError(errorText(problem, t.app.main.formsUnreadable)) })
     return () => { cancelled = true }
-  }, [originalBytes, documentPages, documentSources])
+  }, [originalBytes, documentPages, documentSources, setFormInfo])
   useEffect(() => {
     if (!originalBytes) return
     let cancelled = false
     void inspectStructures(new Uint8Array(originalBytes)).then(findings => {
-      if (!cancelled) setSignedDocument(findings.some(item => item.kind === 'signature' && item.state === 'present') ? originalBytes : null)
+      if (!cancelled) setSignedDocument(findings.some(item => item.kind === 'signature' && item.state === 'present'))
     })
     return () => { cancelled = true }
-  }, [originalBytes])
+  }, [originalBytes, setSignedDocument])
   const { checkExport, prepareExport, downloadExport } = useExportFlow(store, session, pageBusy)
   const loadText = useMemo(() => pdf ? textOf(pdf).text : NO_DOCUMENT_TEXT, [pdf])
   // The pending redactions own every edit of the areas, their measurement, the dry run, applying and the repair (T29.2).
@@ -461,17 +468,17 @@ export default function App() {
   const foilPages = useMemo(() => new Set(foil.map(item => item.pageIndex)), [foil])
   const { locks: textLocks, known: textLocksKnown } = useTextLocks(store.state, originalBytes, storeVersion)
   // T28.4: the first edit that locks a paragraph in this document is said once, quietly.
-  const [lockWatch, setLockWatch] = useState<{ original: ArrayBuffer | null; locks: TextLocks | null; state: LockNotice; shown: boolean }>({ original: null, locks: null, state: LOCKS_UNSEEN, shown: false })
+  // `state` null: nothing seen yet in this document; the first locks seen decide where the watch starts.
+  const [lockWatch, setLockWatch] = useDocumentState<{ locks: TextLocks | null; state: LockNotice | null; shown: boolean }>(session, { locks: null, state: null, shown: false })
   const seenLocks = textLocksKnown ? textLocks : null
-  if (lockWatch.original !== originalBytes || lockWatch.locks !== seenLocks) {
-    const same = lockWatch.original === originalBytes
-    const next = watchLocks(same ? lockWatch.state : lockNoticeFor(store.state.overlays.length > 0 || !!store.state.redactions?.length), seenLocks)
-    setLockWatch({ original: originalBytes, locks: seenLocks, state: next.state, shown: (same && lockWatch.shown) || next.page !== null })
+  if (lockWatch.locks !== seenLocks) {
+    const next = watchLocks(lockWatch.state ?? lockNoticeFor(store.state.overlays.length > 0 || !!store.state.redactions?.length), seenLocks)
+    setLockWatch({ locks: seenLocks, state: next.state, shown: lockWatch.shown || next.page !== null })
   }
   // „Text ändern“ shows the locks itself: opening it ends the note.
   if (sourceTextOpen && lockWatch.shown) setLockWatch(watch => ({ ...watch, shown: false }))
   const lockNoteShown = lockWatch.shown
-  const closeLockNote = useCallback(() => setLockWatch(watch => ({ ...watch, shown: false })), [])
+  const closeLockNote = useCallback(() => setLockWatch(watch => ({ ...watch, shown: false })), [setLockWatch])
   useEffect(() => {
     if (!lockNoteShown) return
     const timer = window.setTimeout(closeLockNote, LOCK_NOTE_MS)
@@ -501,16 +508,6 @@ export default function App() {
       ? { kind: 'shape', shape: selectedShape, pageSize: pageSize(shapePage), others: chosenShapes.slice(1) }
       : isShapeTool(tool) ? { kind: 'next', tool, style: tool === 'marker' ? markerStyle : shapeStyle } : null
 
-  const resetView = useCallback(() => {
-    mode.reset()
-    setTextStyle(DEFAULT_TEXT_STYLE)
-    setTextSource(SURROUNDING)
-    textboxClipboard.current = null
-    setRedactionFill('black')
-    setCurrentPage(0)
-    lift.reset()
-  }, [lift, mode])
-
   const askPassword = useCallback((fileName: string, problem: string | null) => new Promise<string | null>((resolve) => {
     const finish = (value: string | null) => {
       passwordPending.current = null
@@ -522,24 +519,13 @@ export default function App() {
     setPasswordRequest({ fileName, error: problem, resolve: finish })
   }), [])
 
-  const saveCurrentDraft = useCallback(() => saveBeforeLeaving(persistActiveDraft, (problem) => {
-    reportDraftProblem(problem, t.app.main.previousDraftNotSaved)
-    return askConfirm({
-      title: t.app.main.unsavedTitle,
-      message: t.app.main.unsavedMessage,
-      confirmLabel: t.app.main.unsavedConfirm,
-      danger: true,
-    })
-  }), [askConfirm, persistActiveDraft, reportDraftProblem])
-
   const onOpenFile = useCallback(
     async (file: File) => {
       passwordPending.current?.(null)
       setError(null)
       setNotice(null)
       try {
-        if (!await session.openFile(file, { save: saveCurrentDraft, beforeReplace: pauseSaving, askPassword })) return
-        resetView()
+        if (!await session.openFile(file, { beforeReplace: pauseSaving, askPassword })) return
         void persistActiveDraft().catch((problem) =>
           reportDraftProblem(
             problem,
@@ -547,11 +533,10 @@ export default function App() {
           ),
         )
       } catch (problem) {
-        if (problem instanceof UnsavedDraftError) return
         setError(openFailure(file.name, problem, session.draft !== null))
       }
     },
-    [askPassword, pauseSaving, persistActiveDraft, reportDraftProblem, resetView, saveCurrentDraft, session],
+    [askPassword, pauseSaving, persistActiveDraft, reportDraftProblem, session],
   )
 
   const onOpenDraft = useCallback(
@@ -561,20 +546,18 @@ export default function App() {
       setNotice(null)
       try {
         const outcome = await session.openDraft(id, {
-          save: saveCurrentDraft,
           read: () => saver.queue(db => loadDraft(db, id)),
           beforeReplace: pauseSaving,
         })
-        if (outcome === 'opened') resetView()
         if (outcome === 'missing') {
           forgetDraft(id)
           setError(t.app.main.draftMissing)
         }
-      } catch (problem) {
-        if (!(problem instanceof UnsavedDraftError)) setError(t.app.main.draftNotOpened)
+      } catch {
+        setError(t.app.main.draftNotOpened)
       }
     },
-    [forgetDraft, pauseSaving, resetView, saveCurrentDraft, saver, session],
+    [forgetDraft, pauseSaving, saver, session],
   )
 
   const onDeleteDraft = useCallback(
@@ -593,7 +576,7 @@ export default function App() {
       const remove = () => saver.queue(db => deleteDraft(db, id))
       try {
         if (isActive) {
-          await session.deleteDraft({
+          const closed = await session.deleteDraft({
             pauseSaving,
             remove,
             // Keeps edits made during the confirmation/DB round trip.
@@ -601,7 +584,7 @@ export default function App() {
               reportDraftProblem(saveProblem, t.app.main.draftNotSaved),
             ),
           })
-          selectSingle(null)
+          if (!closed) return false
         } else await remove()
         forgetDraft(id)
         setNotice(t.app.main.draftDeleted(name))
@@ -613,7 +596,7 @@ export default function App() {
         return false
       }
     },
-    [selectSingle, askConfirm, drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session],
+    [askConfirm, drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session],
   )
 
   const appTitle = t.meta.title
@@ -721,12 +704,12 @@ export default function App() {
         const field = target instanceof HTMLTextAreaElement && target.closest('.textbox') ? target : null
         if (box && isTextbox(box) && (owner.kind !== 'field' || (field && field.selectionStart === field.selectionEnd))) {
           event.preventDefault()
-          textboxClipboard.current = { ...(cloneOverlay(box) as Textbox), text: field ? field.value : box.text }
+          textboxClipboardRef.current = { ...(cloneOverlay(box) as Textbox), text: field ? field.value : box.text }
           return
         }
       }
-      if (shortcut === 'v' && textboxClipboard.current && owner.kind !== 'field') {
-        const copied = textboxClipboard.current
+      if (shortcut === 'v' && textboxClipboardRef.current && owner.kind !== 'field') {
+        const copied = textboxClipboardRef.current
         const pages = store.state.pages ?? []
         const page = pages.find(candidate => candidate.id === copied.pageId) ?? pages[visiblePageIndex()]
         if (page) {
@@ -734,7 +717,7 @@ export default function App() {
           const pasted = pastedTextbox(copied, pageSize(page), page.id)
           place('paste', { made: { kind: 'overlay', overlays: [pasted] } })
           // The next paste lands one step further, not on top of this copy.
-          textboxClipboard.current = pasted
+          textboxClipboardRef.current = pasted
         }
         return
       }
@@ -946,7 +929,7 @@ export default function App() {
 
   const jumpToPage = useCallback((index: number) => {
     if (viewport.jumpToPage(index)) setCurrentPage(index)
-  }, [viewport])
+  }, [setCurrentPage, viewport])
 
   /** Touch has no pointer to follow: the ready signature rests faint where Enter would set it, a tap sets it where tapped (T23.6). */
   const [restingGhost, setRestingGhost] = useState<{ index: number; point: StrokePoint } | null>(null)
@@ -970,7 +953,7 @@ export default function App() {
       setCurrentPage(visiblePageIndex())
       if (ghostResting && window.matchMedia(NO_HOVER).matches) restGhost()
     })
-  }, [ghostResting, restGhost, visiblePageIndex])
+  }, [ghostResting, restGhost, setCurrentPage, visiblePageIndex])
   useEffect(() => () => cancelAnimationFrame(scrollFrame.current), [])
 
   // Pages laid out at a new zoom: the reading place held for it goes back to the top of the view.
@@ -1119,7 +1102,6 @@ export default function App() {
     lift.land()
     focusLiftAgain(foilButtonRef.current)
   }, [lift])
-  useEffect(() => { if (!pdf) lift.reset() }, [lift, pdf])
   useEffect(() => () => lift.reset(), [lift])
   /** Text from search or a selection becomes pending areas: one command, nothing applied yet. */
   const toolsLock = reasonOf(mode.availability())
@@ -1388,7 +1370,7 @@ export default function App() {
           <button type="button" onClick={() => signatureMemory.acknowledge()}>{t.app.main.understood}</button>
         </p>
       )}
-      {signedDocument === originalBytes && originalBytes && <p role="status" className="hint">{t.app.main.signedDocument}</p>}
+      {signedDocument && <p role="status" className="hint">{t.app.main.signedDocument}</p>}
       {sizeWarning && !error && (
         <p role="status" className="hint">
           <Icon name="warning" size={18} className="status-icon" />{t.app.main.largeFile}
@@ -1415,10 +1397,10 @@ export default function App() {
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} overlays={overlays} pages={documentPages ?? []} onClose={closeSearch} onHits={onSearchHits} onJump={onSearchJump}
           marks={redactions} redactLock={textRedactLock} onRedact={addTextRedactions}/>}
-        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} key={activeDraftId} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
-        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel key={activeDraftId} store={store} original={originalBytes} zoom={zoom} onZoom={viewport.setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={closeSource}
+        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} pdf={pdf} store={store} original={originalBytes} snapshot={takeSnapshot} busy={pageBusy} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
+        {pdf && sourceTextOpen && originalBytes && <SourceTextPanel store={store} original={originalBytes} zoom={zoom} onZoom={viewport.setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={closeSource}
           session={sourceSession} confirm={askConfirm} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
-        {pdf && tableOpen && documentPages && <TablePanel key={activeDraftId} pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
+        {pdf && tableOpen && documentPages && <TablePanel pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
         {pageBusy && <p role="status" className="hint">{t.app.main.pagesUpdating}</p>}
         {pdf && !pageBusy && (
@@ -1428,7 +1410,7 @@ export default function App() {
             onClear={() => { if (store.state.overlays.some(o => isStroke(o) || isMarker(o))) store.dispatch(clearDrawing(store.state.overlays)) }} />
         )}
         {pdf && !pageBusy && shapeBarSubject && <ShapeToolbar
-          key={activeDraftId} workspaceRef={workspaceRef} subject={shapeBarSubject}
+          workspaceRef={workspaceRef} subject={shapeBarSubject}
           onStyle={(kind, next) => { if (kind === 'marker') setMarkerStyle(next); else setShapeStyle(next) }} />}
         {formInfo?.pages === documentPages && !!formInfo?.unsupported.length && <p className="hint" role="status">{t.app.main.unsupportedFields(formInfo.unsupported.join(', '))}</p>}
         {tool === 'signature' && readySignature && !lifted && <div className="lift-banner signature-ready">

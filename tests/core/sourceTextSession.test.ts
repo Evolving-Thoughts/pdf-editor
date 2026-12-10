@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { EditorStore } from '../../src/core/editorStore'
+import type { LeaveGuard } from '../../src/core/documentSwitch'
 import type { DocumentPage } from '../../src/core/pages'
 import { sayText } from '../../src/i18n'
 import { paragraphIdentity } from '../../src/core/sourceText/paragraphFlow'
@@ -253,6 +254,41 @@ describe('finishing a session', () => {
     expect(await session.finish()).toBe(false)
     worker.calls[0].fail(new Error('Nein'))
     await first
+  })
+})
+
+describe('Dokument wechseln (T34.1)', () => {
+  test('with an open draft it asks the question of finishing; kept, the draft stays and the panel stays open', async () => {
+    const { session, questions, log } = setup({ confirm: false })
+    session.edit(KEY, 'Offen', 'Alter Text', { start: 0, end: 0 })
+    expect(await session.mayLeave()).toBe(false)
+    expect(sayText(questions[0].title)).toBe('Offene Änderung verwerfen?')
+    expect(log).toMatchObject({ before: 1, closed: 0 })
+    expect(session.state).toMatchObject({ phase: { kind: 'open' }, drafts: { drafts: { [KEY]: 'Offen' } } })
+  })
+
+  test('confirmed, the session is empty but the panel stays until the next document takes over', async () => {
+    const { session, log } = setup()
+    session.edit(KEY, 'Offen', 'Alter Text', { start: 0, end: 0 })
+    expect(await session.mayLeave()).toBe(true)
+    expect(log.closed).toBe(0)
+    expect(session.state).toMatchObject({ phase: { kind: 'open' }, drafts: { drafts: {}, active: null }, canUndo: false })
+  })
+
+  test('nothing open or no panel: it lets the document go without asking', async () => {
+    const { session, questions, screen } = setup()
+    expect(await session.mayLeave()).toBe(true)
+    session.detach(screen)
+    expect(await session.mayLeave()).toBe(true)
+    expect(questions).toHaveLength(0)
+  })
+
+  test('it answers the document session itself', async () => {
+    const guards: LeaveGuard[] = []
+    const store = new EditorStore()
+    new SourceTextSession(store, { original: () => null, now: () => 0, documents: { guard: guard => { guards.push(guard); return () => undefined } } })
+    expect(guards).toHaveLength(1)
+    expect(await guards[0].mayLeave('switch')).toBe(true)
   })
 })
 

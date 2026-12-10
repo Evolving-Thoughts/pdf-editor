@@ -1,6 +1,7 @@
 // „Folie abheben“: a pure view of the original under the foil (framework-free, ADR-004).
 // One explicit state instead of loose flags; nothing here edits the document.
 import type { DocumentPage } from './pages'
+import type { DocumentSwitch } from './documentSwitch'
 import type { PdfHandle } from './pdf/loadPdf'
 import { msg, type Msg } from '../i18n'
 
@@ -30,9 +31,10 @@ export class FoilLift {
   /** Bumped by every new preparation and by reset: an older answer no longer counts. */
   private run = 0
 
-  /** `prepare` composes the given pages into a document to look at. */
-  constructor(prepare: (pages: DocumentPage[]) => Promise<PdfHandle>) {
+  /** `prepare` composes the given pages into a document to look at. With `documents`, Dokument wechseln resets it. */
+  constructor(prepare: (pages: DocumentPage[]) => Promise<PdfHandle>, documents?: Pick<DocumentSwitch, 'onDocument'>) {
     this.prepare = prepare
+    documents?.onDocument(() => this.reset())
   }
 
   subscribe = (listener: () => void): (() => void) => {

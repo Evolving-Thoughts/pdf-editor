@@ -1,4 +1,5 @@
 import type { EditorStore } from '../editorStore'
+import type { DocumentSwitch } from '../documentSwitch'
 import { draftFoilItem, type FoilItem } from '../foil'
 import {
   compactHistory, emptyHistory, historyStep, mapDraftKeys, mapDraftState, recordEdit, recordStep, redoDraft, undoDraft, withDraft,
@@ -99,6 +100,8 @@ export interface SessionState {
 export interface SessionPorts {
   original(): ArrayBuffer | null
   now(): number
+  /** Dokument wechseln (T34.1): the session answers whether its drafts may go with the document. */
+  documents?: Pick<DocumentSwitch, 'guard'>
 }
 
 /** „Text ändern“ as one session (T29.5): open drafts with their history, the check queue (one check at a time, abortable),
@@ -125,6 +128,7 @@ export class SourceTextSession {
   constructor(store: EditorStore, ports: SessionPorts) {
     this.store = store
     this.ports = ports
+    ports.documents?.guard({ mayLeave: () => this.mayLeave() })
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -413,15 +417,33 @@ export class SourceTextSession {
     const screen = this.screen
     if (!screen) return true
     if (this.current.phase.kind !== 'open') return false
-    await screen.beforeFinish()
-    this.set({ phase: { kind: 'closing' } })
-    if (this.checking()) await new Promise<void>(done => this.waiting.push(done))
-    if (this.screen !== screen) return false
-    const open = Object.keys(this.current.drafts.drafts).length
-    if (open && !await screen.confirm(finishQuestion(open))) { this.set({ phase: { kind: 'open' } }); return false }
+    if (await this.askToEnd(screen) !== 'end') return false
     this.stopWork()
     screen.close()
     return true
+  }
+
+  /** Dokument wechseln (T34.1): asked like finishing, with the same question. On yes the session is empty; the view stays
+   *  until the next document takes over (an opening that fails later leaves Text ändern open without drafts). */
+  async mayLeave(): Promise<boolean> {
+    const screen = this.screen
+    if (!screen) return true
+    if (this.current.phase.kind !== 'open') return false
+    const answer = await this.askToEnd(screen)
+    if (answer === 'kept') return false
+    if (answer === 'end') this.open(this.current.pageId, screen)
+    return true
+  }
+
+  /** Checks what fits, then asks before open drafts go. 'gone': the panel went away meanwhile. */
+  private async askToEnd(screen: SessionScreen): Promise<'end' | 'kept' | 'gone'> {
+    await screen.beforeFinish()
+    this.set({ phase: { kind: 'closing' } })
+    if (this.checking()) await new Promise<void>(done => this.waiting.push(done))
+    if (this.screen !== screen) return 'gone'
+    const open = Object.keys(this.current.drafts.drafts).length
+    if (open && !await screen.confirm(finishQuestion(open))) { this.set({ phase: { kind: 'open' } }); return 'kept' }
+    return 'end'
   }
 
   /** Open drafts for the foil list, in document order. */

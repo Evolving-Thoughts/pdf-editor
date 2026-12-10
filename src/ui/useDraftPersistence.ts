@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
 import type { DocumentSession } from '../core/documentSession'
 import type { EditorStore } from '../core/editorStore'
-import { DraftSaver } from '../core/persistence/draftSaver'
+import { DraftSaver, saveBeforeLeaving, UnsavedDraftError } from '../core/persistence/draftSaver'
 import { autoSaveStep, NO_AUTO_SAVE, type AutoSave, type AutoSaveEvent } from '../core/persistence/autoSave'
 import {
   draftSizeBytes,
@@ -30,8 +30,9 @@ function draftSummary(record: DraftRecord): DraftSummary {
   }
 }
 
-/** Auto-save, manual save and the draft list for the view. */
-export function useDraftPersistence(store: EditorStore, session: DocumentSession) {
+/** Auto-save, manual save and the draft list for the view. `confirmUnsaved` asks whether a document whose save failed may be
+ *  left anyway (Dokument wechseln, T34.1). */
+export function useDraftPersistence(store: EditorStore, session: DocumentSession, confirmUnsaved: () => Promise<boolean>) {
   const [drafts, setDrafts] = useState<DraftSummary[]>([])
   const [draftsError, setDraftsError] = useState<string | null>(null)
   /** The first list from the database has arrived (or failed), so an empty list really is empty. */
@@ -96,6 +97,25 @@ export function useDraftPersistence(store: EditorStore, session: DocumentSession
     }
     return record
   }, [autoSaveDispatch, rememberDraft, saver, session, store])
+
+  // Leaving the document saves it first; if that fails, only the person can decide to lose the changes. A deleted one is gone anyway.
+  const confirmRef = useRef(confirmUnsaved)
+  useEffect(() => { confirmRef.current = confirmUnsaved })
+  useEffect(() => session.guard({
+    mayLeave: async why => {
+      if (why === 'delete') return true
+      try {
+        await saveBeforeLeaving(persistActiveDraft, problem => {
+          reportDraftProblem(problem, t.app.main.previousDraftNotSaved)
+          return confirmRef.current()
+        })
+        return true
+      } catch (problem) {
+        if (problem instanceof UnsavedDraftError) return false
+        throw problem
+      }
+    },
+  }), [persistActiveDraft, reportDraftProblem, session])
 
   const onManualSave = useCallback(async () => {
     const draft = session.draft

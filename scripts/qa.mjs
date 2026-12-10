@@ -134,6 +134,7 @@ try {
     'page-carry-smoke',
     ...Object.keys(textboxSuites),
     'manual-save-smoke',
+    'document-switch-smoke',
     'status-language-smoke',
     'a4-smoke',
     'page-import-forms-smoke',

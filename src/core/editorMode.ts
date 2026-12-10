@@ -1,4 +1,5 @@
 import type { EditorViews, MainView } from './editorViews'
+import type { DocumentSwitch } from './documentSwitch'
 import { isPlaceableTool } from './keyboardPlacement'
 import { lockReason, type LockReason, type PendingPageChange } from './locks'
 import type { Msg } from '../i18n'
@@ -149,6 +150,8 @@ export interface ModePorts<Held> {
   leaveSourceText(): Promise<boolean>
   settings: ModeSettings
   now(): number
+  /** Dokument wechseln (T34.1): the mode starts over with every document. */
+  documents?: Pick<DocumentSwitch, 'onDocument'>
 }
 
 /** The editor mode (T29.4): the active tool, what stands open beside it and the rules of the tool keys.
@@ -168,6 +171,7 @@ export class EditorMode<Held = unknown> {
       tool: 'select', panel: NO_PANEL, stamp: null, signature: null, pageChange: null, hint: NO_HINT,
       recent: ports.settings.loadRecent(),
     }
+    ports.documents?.onDocument(() => this.reset())
   }
 
   subscribe = (listener: () => void): (() => void) => {
