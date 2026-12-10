@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { t } from '../i18n'
+import { useModalDialog } from './useModalDialog'
 export interface PasswordRequest {
   fileName: string
   error: string | null
@@ -9,11 +10,7 @@ export interface PasswordRequest {
 export function PasswordDialog({ request, documentOpen }: { request: PasswordRequest; documentOpen: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [password, setPassword] = useState('')
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
+  useModalDialog(dialog)
   return (
     <dialog
       ref={dialog}

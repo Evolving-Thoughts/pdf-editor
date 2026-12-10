@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Redaction } from '../core/redactions'
 import type { RedactionRun } from '../core/redactionRun'
 import type { Cut } from '../core/textCover'
@@ -39,7 +39,8 @@ export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRem
   const texts = t.exporting.redaction, words = texts.cut[cutKind], emptyHint = texts.emptyHint
   const narrow = useNarrowPhone(), phone = usePhoneLayout()
   const dialog = useRef<HTMLDialogElement>(null), cancel = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
+  // Opened and closed in the commit that shows or ends the question, not a task later (T37, as useModalDialog).
+  useLayoutEffect(() => {
     const element = dialog.current
     if (confirming && !element?.open) { element?.showModal(); cancel.current?.focus() }
     if (!confirming && element?.open) element.close()

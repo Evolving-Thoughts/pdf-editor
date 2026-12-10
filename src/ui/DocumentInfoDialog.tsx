@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { effectiveField, METADATA_FIELDS, readMetadata, type DocumentMetadata, type MetadataEdit, type MetadataField } from '../core/pdf/metadata'
 import { t } from '../i18n'
+import { useModalDialog } from './useModalDialog'
 
 function shownValues(metadata: DocumentMetadata, edit: MetadataEdit | undefined) {
   return Object.fromEntries(METADATA_FIELDS.map(field => {
@@ -28,11 +29,7 @@ export function DocumentInfoDialog({ original, edit, onApply, onClose }: {
   const [failed, setFailed] = useState(false)
   const [confirmRemoval, setConfirmRemoval] = useState(false)
 
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
+  useModalDialog(dialog)
   useEffect(() => {
     let current = true
     void readMetadata(new Uint8Array(original)).then(result => {
