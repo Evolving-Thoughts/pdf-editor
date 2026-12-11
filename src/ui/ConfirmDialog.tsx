@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { t } from '../i18n'
+import { useModalDialog } from './useModalDialog'
 
 export interface ConfirmQuestion {
   title: string
@@ -19,16 +20,7 @@ export interface ConfirmRequest extends ConfirmQuestion {
 export function ConfirmDialog({ request }: { request: ConfirmRequest }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    const element = dialog.current
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    element?.showModal()
-    cancel.current?.focus()
-    return () => {
-      element?.close()
-      if (opener?.isConnected) opener.focus()
-    }
-  }, [])
+  useModalDialog(dialog, { first: () => cancel.current?.focus(), back: opener => opener })
   return (
     <dialog ref={dialog} className="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message"
       onCancel={event => { event.preventDefault(); request.resolve(false) }}>

@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { ShortcutTables } from './ShortcutTables'
 import type { SingleKeySetting } from './shortcutPreference'
 import { t } from '../i18n'
+import { useModalDialog } from './useModalDialog'
 
 /** „Tastenkürzel“: every key in one table, and the switch for single-letter keys. Focus returns to where it was. */
 export function ShortcutsDialog({ setting, onSingleKeys, onClose }: {
@@ -11,16 +12,7 @@ export function ShortcutsDialog({ setting, onSingleKeys, onClose }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    const element = dialog.current
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    element?.showModal()
-    toggle.current?.focus()
-    return () => {
-      element?.close()
-      if (opener?.isConnected) opener.focus()
-    }
-  }, [])
+  useModalDialog(dialog, { first: () => toggle.current?.focus(), back: opener => opener })
   return (
     <dialog ref={dialog} className="shortcuts-dialog" aria-labelledby="shortcuts-title" aria-describedby="shortcuts-intro"
       onCancel={event => { event.preventDefault(); onClose() }}>

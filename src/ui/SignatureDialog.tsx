@@ -8,6 +8,7 @@ import { LockableButton } from './Lockable'
 import type { StrokePoint } from '../core/model'
 import { useTaskName } from './device'
 import { msg, say, t, type Msg } from '../i18n'
+import { useModalDialog } from './useModalDialog'
 
 /** Pad units: 600 wide, a 3:1 field on wide screens (on phones as tall as the sheet allows); the line width comes from `PAD_LINES`. */
 const PAD = { width: 600, height: 200 }
@@ -55,18 +56,11 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
     return () => observer.disconnect()
   }, [pad.tab])
 
-  useEffect(() => {
-    const element = dialog.current
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    element?.showModal()
-    tabRefs.current.draw?.focus()
-    return () => {
-      element?.close()
-      // From the menu, the opener is gone: the focus goes to „Unterschreiben“, where Enter sets a ready signature.
-      const back = opener?.isConnected ? opener : document.querySelector<HTMLElement>('.toolbar [data-command="sign"]')
-      back?.focus()
-    }
-  }, [])
+  useModalDialog(dialog, {
+    first: () => tabRefs.current.draw?.focus(),
+    // From the menu, the opener is gone: the focus goes to „Unterschreiben“, where Enter sets a ready signature.
+    back: opener => opener ?? document.querySelector<HTMLElement>('.toolbar [data-command="sign"]'),
+  })
 
   const point = (clientX: number, clientY: number): StrokePoint => {
     const box = surface.current!.getBoundingClientRect()

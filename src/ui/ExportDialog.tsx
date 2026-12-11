@@ -11,6 +11,7 @@ import { appliedCheckLines, redactionCheckLines, type RedactionCheck } from '../
 import type { PreflightReport, TextIssue } from '../core/pdf/preflight'
 import { exportBlocked, exportClearance, FAILED_CHECK, type ClearancePoint } from '../core/exportClearance'
 import { getLocale, intlLocale, MessageError, msg, say, sayText, t, type Text } from '../i18n'
+import { useModalDialog } from './useModalDialog'
 export type { PreparedExport }
 type SizeMode = ExportSize['mode']
 function formatSize(bytes: number) {
@@ -119,22 +120,19 @@ export function ExportDialog({
     })
     return () => controller.abort()
   }, [onCheck])
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    // With a keyboard the name and the check come first, in reading order; on phones the first size choice, so no keyboard pops up.
-    const name = nameRef.current
-    if (name && !window.matchMedia(TOUCH_LAYOUT).matches) {
-      name.focus()
-      name.setSelectionRange(name.value.length, name.value.length)
-    } else element?.querySelector<HTMLElement>('input[name="export-size"]')?.focus()
-    // A narrow field shows the end of the name: what changed („-geschwärzt.pdf“), not the known start.
-    if (name) name.scrollLeft = name.scrollWidth
-    return () => {
-      operation.current?.abort()
-      element?.close()
-    }
-  }, [])
+  useModalDialog(dialog, {
+    first: element => {
+      // With a keyboard the name and the check come first, in reading order; on phones the first size choice, so no keyboard pops up.
+      const name = nameRef.current
+      if (name && !window.matchMedia(TOUCH_LAYOUT).matches) {
+        name.focus()
+        name.setSelectionRange(name.value.length, name.value.length)
+      } else element.querySelector<HTMLElement>('input[name="export-size"]')?.focus()
+      // A narrow field shows the end of the name: what changed („-geschwärzt.pdf“), not the known start.
+      if (name) name.scrollLeft = name.scrollWidth
+    },
+  })
+  useEffect(() => () => operation.current?.abort(), [])
   useEffect(() => {
     if (step.kind === 'prepared') actionRef.current?.focus()
     if (step.kind === 'done') doneRef.current?.focus()

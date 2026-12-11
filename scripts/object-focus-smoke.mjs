@@ -196,6 +196,8 @@ try {
     await p.mouse.move(sheet.x + 300 * scale, sheet.y + (top + 60) * scale, { steps: 4 }); await p.mouse.up()
   }
   await p.waitForFunction(() => document.querySelectorAll('.pages .redaction-overlay').length === 2)
+  // The new area takes the focus a frame after drawing; the test moves it on only then (a script focus is no person's key).
+  await p.waitForFunction(() => document.activeElement?.matches('.pages .redaction-overlay'))
   const bar = p.getByRole('region', { name: 'Schwärzung vormerken und anwenden' })
   await bar.getByRole('button', { name: 'Vormerkungen verwerfen', exact: true }).focus()
   await p.keyboard.press('Delete'); await p.keyboard.press('Backspace')

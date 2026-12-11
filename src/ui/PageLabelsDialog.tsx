@@ -8,6 +8,7 @@ import type { PdfHandle } from '../core/pdf/loadPdf'
 import type { SearchFragment } from '../core/search'
 import { textOf } from '../core/textCache'
 import { errorText, msg, t } from '../i18n'
+import { useModalDialog } from './useModalDialog'
 
 const CSS_FONT: Record<LabelConfig['font'], string> = { helvetica: 'Helvetica, Arial, sans-serif', times: "'Times New Roman', Times, serif", courier: "'Courier New', Courier, monospace" }
 const PREVIEW_HEIGHT = 340
@@ -23,11 +24,7 @@ export function PageLabelsDialog({ pdf, store, onClose }: { pdf: PdfHandle; stor
   // The dialog is modal, so the document cannot change while it is open.
   const [pages] = useState(() => store.state.pages ?? [])
 
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
+  useModalDialog(dialog)
   useEffect(() => { void createLabelMeasure().then(value => setMeasure(() => value)) }, [])
 
   const plan = useMemo(() => {

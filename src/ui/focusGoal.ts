@@ -45,19 +45,19 @@ const elementOf = (choice: FocusChoice) => !choice ? null : choice instanceof HT
 
 /**
  * Focuses the first of the choices that is shown, after the render that follows the action; one still coming (a page the PDF
- * worker draws) is waited for until the next press or key. Never scrolls: the page stays where the person reads (V5).
+ * worker draws) is waited for. The person's next press or key ends it (focusWhenShown). Never scrolls: the page stays where
+ * the person reads (V5).
  */
 export function focusOn(...given: FocusChoice[]) {
   if (!given.some(Boolean)) return
   // What follows an object is found now, while the object is still drawn: the render after its removal takes it away.
   const choices = given.map(choice => choice && !(choice instanceof HTMLElement) && choice.kind === 'tabAfter' ? goalElement(choice) : choice)
-  requestAnimationFrame(() => focusWhenShown(() => choices.map(elementOf).find(Boolean) ?? null, { preventScroll: true }))
+  focusWhenShown(() => choices.map(elementOf).find(Boolean) ?? null, { preventScroll: true })
 }
 
-/** Like focusOn, but only when the focus has fallen to the page body after the render (a closed dialog that kept no place). */
-export function focusIfLost(...choices: FocusChoice[]) {
-  requestAnimationFrame(() => {
-    const active = document.activeElement
-    if (!active || active === document.body) focusOn(...choices)
-  })
+/** Like focusOn, but only when the focus lies on the page body when it would move (a closed dialog that kept no place); a
+ *  press or key of the person meanwhile ends it, as every focus request (T37). */
+export function focusIfLost(...given: FocusChoice[]) {
+  if (!given.some(Boolean)) return
+  focusWhenShown(() => given.map(elementOf).find(Boolean) ?? null, { preventScroll: true }, true)
 }

@@ -7,6 +7,7 @@ import type { EditorStore } from '../core/editorStore'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import { textOf } from '../core/textCache'
 import { errorText, say, t } from '../i18n'
+import { useModalDialog } from './useModalDialog'
 
 interface PageResult extends OcrRecognition {
   page: DocumentPage
@@ -40,14 +41,10 @@ export function OcrDialog({ pdf, store, initialPage, onClose }: { pdf: PdfHandle
   }
   const release = () => { for (const item of results.current) URL.revokeObjectURL(item.imageUrl); results.current = [] }
 
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => {
-      stop()
-      release()
-      element?.close()
-    }
+  useModalDialog(dialog)
+  useEffect(() => () => {
+    stop()
+    release()
   }, [])
 
   const start = async () => {
