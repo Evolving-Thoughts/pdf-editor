@@ -28,6 +28,17 @@ describe('a focus request after an action (T37)', () => {
     expect(run(asked, { kind: 'moved' }, { kind: 'frame', found: true, lost: false })).toEqual({ kind: 'focused' })
   })
 
+  test('while waiting, any move of the focus ends it: a screen reader or a later step of the app moved it without a key', () => {
+    const waiting = run(asked, { kind: 'frame', found: false, lost: true })
+    expect(run(waiting, { kind: 'moved' }, { kind: 'shown', lost: false })).toEqual({ kind: 'dropped', why: 'moved' })
+  })
+
+  test('a new document ends it, before the frame or while waiting: its element belonged to the old one', () => {
+    expect(run(asked, { kind: 'document' }, { kind: 'frame', found: true, lost: true })).toEqual({ kind: 'dropped', why: 'document' })
+    const waiting = run(asked, { kind: 'frame', found: false, lost: true })
+    expect(run(waiting, { kind: 'document' }, { kind: 'shown', lost: true })).toEqual({ kind: 'dropped', why: 'document' })
+  })
+
   test('a press or a key ends the wait for an element still coming, and so does the next request', () => {
     const waiting = run(asked, { kind: 'frame', found: false, lost: true })
     expect(run(waiting, { kind: 'person', how: 'press' }, { kind: 'shown', lost: true })).toEqual({ kind: 'dropped', why: 'press' })
