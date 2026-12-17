@@ -4,6 +4,16 @@ import { addOverlays, type Command } from '../commands'
 import { createId, isField, type EditorState, type FieldKind, type FieldOverlay } from '../model'
 import { msg, say, type Msg } from '../../i18n'
 
+/**
+ * Why no form field may be added: a signed document (a new field invalidates the signature) or an XFA form (its own form
+ * engine ignores AcroForm fields). The one answer for the tool „Formularfeld“ and for the suggestions; null: fields may come.
+ */
+export function fieldsRefusal(document: { signed: boolean; xfa: boolean }): Msg | null {
+  if (document.signed) return msg('fields.refusal.signed')
+  if (document.xfa) return msg('fields.refusal.xfa')
+  return null
+}
+
 /** Smallest field, in points: a box one can still tick, a line one can still write on. */
 export const MIN_FIELD = { checkbox: 6, text: { width: 20, height: 8 } }
 /** Text size in a field: from its height, never larger than ordinary form text. */

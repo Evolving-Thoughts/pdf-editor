@@ -8,4 +8,6 @@ export const fieldsCore: typeof De = {
   'fields.undo.type': 'Fill in form field',
   'fields.undo.tick': 'Change checkbox',
   'fields.undo.rename': 'Name form field',
+  'fields.refusal.signed': 'The PDF is signed: a new form field would invalidate the signature.',
+  'fields.refusal.xfa': 'This is an XFA form: new form fields would not work in it.',
 }

@@ -78,6 +78,8 @@ export interface ModeFacts {
   lifted: boolean
   redactionsPending: boolean
   hasPages: boolean
+  /** Why the tool „Formularfeld“ may not add fields to this document (`fieldsRefusal`: signed, XFA); absent or null: it may. */
+  fieldsRefused?: Msg | null
 }
 
 /** One answer for every tool control and key: `absent` means there are no tools to speak of (no document, the page manager),
@@ -99,7 +101,9 @@ export function availability(view: ModeView, facts: ModeFacts, command?: BarComm
     pages: facts.pages, pendingPageChange: null, redactionsPending: facts.redactionsPending, pagesOpen: false,
     hasPages: facts.hasPages, lifted: view.kind === 'lifted',
   }, command && opensView(command) ? 'otherView' : 'tools')
-  return reason ? { kind: 'locked', reason } : AVAILABLE
+  if (reason) return { kind: 'locked', reason }
+  if (command === 'field' && facts.fieldsRefused) return { kind: 'locked', reason: facts.fieldsRefused }
+  return AVAILABLE
 }
 
 export const reasonOf = (answer: Availability): LockReason => answer.kind === 'locked' ? answer.reason : null

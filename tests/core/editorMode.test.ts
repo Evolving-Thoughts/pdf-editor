@@ -1,4 +1,5 @@
-import { msg } from '../../src/i18n'
+import { msg, say } from '../../src/i18n'
+import { fieldsRefusal } from '../../src/core/formFields/fields'
 import { describe, expect, test } from 'vitest'
 import {
   availability, COMMAND_TOOL, EditorMode, objectArrival, KEY_HOLD_MS, keyWhileHeld, holdAfterPagePress, KEYS_FREE, MORE_COMMANDS,
@@ -342,3 +343,27 @@ describe('an object that arrives (picked, dropped, pasted)', () => {
   })
 })
 
+
+describe('T39.4: „Formularfeld“ on signed and XFA documents', () => {
+  test('the tool is locked with the reason of the one refusal; the other tools stay free', () => {
+    const view: ModeView = { kind: 'document' }
+    for (const document of [{ signed: true, xfa: false }, { signed: false, xfa: true }]) {
+      const reason = fieldsRefusal(document)!
+      const facts = { ...FREE, fieldsRefused: reason }
+      expect(availability(view, facts, 'field')).toEqual({ kind: 'locked', reason })
+      expect(availability(view, facts, 'rect')).toEqual({ kind: 'available' })
+      expect(availability(view, facts)).toEqual({ kind: 'available' })
+    }
+    expect(availability(view, { ...FREE, fieldsRefused: null }, 'field')).toEqual({ kind: 'available' })
+  })
+
+  test('choosing it is refused and says why; the tool stays as it was', () => {
+    const reason = fieldsRefusal({ signed: true, xfa: false })!
+    const { mode } = setup({ facts: { fieldsRefused: reason } })
+    expect(mode.command('field', 'pointer')).toEqual({ kind: 'locked', reason })
+    expect(mode.state.tool).toBe('select')
+    expect(say(reason)).toBe('Das PDF ist signiert: Ein neues Formularfeld würde die Signatur ungültig machen.')
+    expect(say(fieldsRefusal({ signed: false, xfa: true })!)).toBe('Das ist ein XFA-Formular: Neue Formularfelder würden darin nicht wirken.')
+    expect(fieldsRefusal({ signed: false, xfa: false })).toBeNull()
+  })
+})

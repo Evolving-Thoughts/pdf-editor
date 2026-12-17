@@ -112,6 +112,8 @@ import { documentReplaced } from './focusWhenShown'
 import { focusGoalOf, type ActionVia, type FocusGoal } from '../core/focusGoal'
 import { Icon } from './Icon'
 import { FieldBanner } from './FieldView'
+import { Latest } from './latest'
+import { fieldsRefusal } from '../core/formFields/fields'
 import { useFieldSuggestions } from './useFieldSuggestions'
 import type { FieldKind } from '../core/model'
 import { StartPage } from './StartPage'
@@ -194,6 +196,10 @@ export default function App() {
   const [sourcePage, setSourcePage] = useState(0)
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
   const [signedDocument, setSignedDocument] = useDocumentState(session, false)
+  // Signed or XFA: no new form fields (T39.4), for the tool and the suggestions alike.
+  const fieldsRefused = fieldsRefusal({ signed: signedDocument, xfa: !!store.state.pages?.some(page => page.hasXfa) })
+  const [refusedFields] = useState(() => new Latest(fieldsRefused))
+  useEffect(() => refusedFields.set(fieldsRefused))
   const [search] = useState(() => new SearchSession({
     store, measure: measureLine(), documents: session,
     wholeWords: { load: () => loadWholeWords(browserStorage()), save: on => saveWholeWords(browserStorage(), on) },
@@ -370,6 +376,7 @@ export default function App() {
     facts: () => ({
       document: !!session.pdf, busy: session.busy, pages: session.pageView.kind, lifted: isLifted(lift.state),
       redactionsPending: (store.state.redactions?.length ?? 0) > 0, hasPages: !!store.state.pages?.length,
+      fieldsRefused: refusedFields.value,
     }),
     select: id => selectSingle(id),
     pageInView,
@@ -383,6 +390,8 @@ export default function App() {
   }))
   const { tool, panel, stamp, signature: readySignature, pageChange: pendingPageChange, hint: toolHint, recent: recentTool } =
     useSyncExternalStore(mode.subscribe, () => mode.state)
+  // A document found signed after its tool was chosen: „Formularfeld“ hands over to „Auswählen“.
+  useEffect(() => { if (tool === 'field' && fieldsRefused) mode.settle('select') }, [fieldsRefused, mode, tool])
   const picker = panel.kind === 'picker' ? panel.picker : null
   const signFlow = panel.kind === 'signing' ? panel.step : 'idle'
   const cropActive = pendingPageChange !== null

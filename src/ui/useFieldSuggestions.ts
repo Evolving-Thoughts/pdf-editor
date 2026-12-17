@@ -6,10 +6,12 @@ import { PDFDocument } from 'pdf-lib'
 import type { EditorStore } from '../core/editorStore'
 import type { NativeWidget } from '../core/forms'
 import { FieldSuggestions } from '../core/formFields/suggestionSession'
+import { fieldsRefusal } from '../core/formFields/fields'
 import { suggestForDigitalPage, suggestForPicture } from '../core/formFields/pageInput'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import { grayOf, shrink, type Gray } from '../core/scan/raster'
 import { textOf } from '../core/textCache'
+import { Latest } from './latest'
 
 /** What a page needs: the session, and whether (and as what) it is searched now; null: no suggestions on this page. */
 export interface FieldSuggestionPort {
@@ -51,13 +53,6 @@ interface Inputs {
   signed: boolean
 }
 
-/** What the search reads when it runs: the inputs of the last render. */
-class Latest<T> {
-  value: T
-  constructor(value: T) { this.value = value }
-  set(value: T) { this.value = value }
-}
-
 export function useFieldSuggestions(inputs: Inputs): FieldSuggestionPort {
   const [latest] = useState(() => new Latest(inputs))
   useEffect(() => latest.set(inputs))
@@ -88,9 +83,9 @@ export function useFieldSuggestions(inputs: Inputs): FieldSuggestionPort {
   return {
     session,
     keyFor(pageId) {
-      if (!pdf || signed || !formsKnown) return null
+      if (!pdf || !formsKnown) return null
       const pages = store.state.pages ?? [], index = pages.findIndex(page => page.id === pageId), page = pages[index]
-      if (!page || page.hasXfa || nativeWidgets.some(widget => widget.pageIndex === index)) return null
+      if (!page || fieldsRefusal({ signed, xfa: pages.some(other => other.hasXfa) }) || nativeWidgets.some(widget => widget.pageIndex === index)) return null
       return `${handleKey(pdf)}`
     },
   }

@@ -7,4 +7,6 @@ export const fieldsCore = {
   'fields.undo.type': 'Formularfeld ausfüllen',
   'fields.undo.tick': 'Ankreuzfeld ändern',
   'fields.undo.rename': 'Formularfeld benennen',
+  'fields.refusal.signed': 'Das PDF ist signiert: Ein neues Formularfeld würde die Signatur ungültig machen.',
+  'fields.refusal.xfa': 'Das ist ein XFA-Formular: Neue Formularfelder würden darin nicht wirken.',
 }
