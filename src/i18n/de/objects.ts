@@ -75,6 +75,28 @@ export const objects = {
     delete: 'Bild löschen',
     deleteTip: 'Bild löschen (Entf)',
   },
+  field: {
+    named: (name: string) => `Formularfeld: ${name}`,
+    scale: (corner: string) => `Formularfeld skalieren: ${corner}`,
+    options: (name: string) => `Formularfeld: ${name}`,
+    name: 'Name',
+    nameHint: 'So heißt das Feld im exportierten PDF.',
+    delete: 'Formularfeld löschen',
+    deleteTip: 'Formularfeld löschen (Entf)',
+    kind: 'Neues Feld',
+    text: 'Text',
+    checkbox: 'Ankreuzfeld',
+    draw: 'Feld auf der Seite aufziehen',
+    suggestion: (name: string) => `Vorgeschlagenes Feld: ${name}`,
+    accept: (name: string) => `„${name}“ als Feld übernehmen`,
+    dismiss: (name: string) => `Vorschlag „${name}“ verwerfen`,
+    found: (count: number, page: number) => count === 1
+      ? `Seite ${page}: 1 Feld vorgeschlagen – bitte prüfen, ob es passt.`
+      : `Seite ${page}: ${count} Felder vorgeschlagen – bitte prüfen, ob sie passen.`,
+    typeToAccept: 'Hineinschreiben oder Ankreuzen macht einen Vorschlag zum Feld.',
+    acceptAll: 'Alle übernehmen',
+    dismissAll: 'Alle verwerfen',
+  },
   symbol: {
     label: 'Symbol',
     choose: 'Symbol auswählen',

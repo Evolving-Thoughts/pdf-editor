@@ -2,7 +2,9 @@ import { describe, expect, test } from 'vitest'
 import { PDFDocument, PDFTextField, PDFCheckBox, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { CommandStack } from '../../src/core/commands'
-import { addFields, fieldNameFrom, makeField, renameField, setFieldValue } from '../../src/core/formFields/fields'
+import { addFields, drawnField, FIELD_SIZE, fieldNameFrom, makeField, renameField, setFieldValue, uncovered } from '../../src/core/formFields/fields'
+import { placeLabel, placementAt } from '../../src/core/placing'
+import { say } from '../../src/i18n'
 import { uniqueFieldName } from '../../src/core/pdf/addedFields'
 import { runExport } from '../../src/core/pdf/exportPipeline'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
@@ -136,5 +138,31 @@ describe('T39.4: export writes real fields', () => {
     const widget = doc.getForm().getField('Name').acroField.getWidgets()[0]
     expect(widget.getRectangle()).toMatchObject({ x: expect.closeTo(100, 1), y: expect.closeTo(698, 1), width: expect.closeTo(200, 1), height: expect.closeTo(16, 1) })
     expect(widget.getAppearanceCharacteristics()?.getRotation()).toBe(90)
+  })
+})
+
+describe('T39.4: the tool „Formularfeld“ and covered suggestions', () => {
+  const page = { width: 595, height: 842 }
+  test('a drag gives the box between its ends, a checkbox square; a click and Enter the starting size, on the page', () => {
+    const drawn = drawnField('text', 'p', [{ x: 300, y: 500 }, { x: 100, y: 480 }], page)
+    expect([drawn.x, drawn.y, drawn.width, drawn.height]).toEqual([100, 480, 200, 20])
+    const box = drawnField('checkbox', 'p', [{ x: 10, y: 10 }, { x: 18, y: 24 }], page)
+    expect([box.width, box.height]).toEqual([14, 14])
+    const clicked = drawnField('text', 'p', [{ x: 590, y: 5 }], page)
+    expect([clicked.width, clicked.height]).toEqual([FIELD_SIZE.text.width, FIELD_SIZE.text.height])
+    expect(clicked.x + clicked.width).toBeLessThanOrEqual(page.width)
+    expect(clicked.y).toBeGreaterThanOrEqual(0)
+    const made = placementAt('field', { pageId: 'p', page, point: { x: 300, y: 400 }, via: 'key' }, { fieldKind: 'checkbox' } as never)
+    expect(made?.kind).toBe('overlay')
+    const field = made?.kind === 'overlay' ? made.overlays[0] as FieldOverlay : null
+    expect(field).toMatchObject({ kind: 'field', field: 'checkbox', x: 294, y: 394, width: 12, height: 12, value: false })
+    expect(say(placeLabel('field', 1))).toBe('Formularfeld setzen')
+  })
+
+  test('a field over a suggestion covers it; one beside it does not', () => {
+    const suggestion = (left: number) => ({ id: String(left), rect: { left, top: 100, right: left + 200, bottom: 118 } })
+    const field = makeField({ field: 'text', pageId: 'p', x: 110, y: 842 - 120, width: 190, height: 20 })
+    expect(uncovered([suggestion(100), suggestion(350)], [field], 'p', 842).map(s => s.id)).toEqual(['350'])
+    expect(uncovered([suggestion(100)], [field], 'other', 842)).toHaveLength(1)
   })
 })

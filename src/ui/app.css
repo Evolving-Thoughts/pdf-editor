@@ -1670,6 +1670,34 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
 .native-widget input[type=checkbox], .native-widget input[type=radio] { padding:0; accent-color:var(--acc-btn); cursor:pointer; }
 .native-form-layer.highlighted .native-widget input, .native-form-layer.highlighted .native-widget select, .native-form-layer.highlighted .native-widget textarea { background:var(--on-page-wash); border-color:var(--on-page-edge); }
 .native-widget :focus-visible { outline:2px solid var(--on-page-acc); outline-offset:-2px; }
+/* T39.4: form fields of the foil and suggestions. Fields lie on the foil (its tint and edge); a suggestion is dashed until it is taken. */
+.field-overlay { position:absolute; box-sizing:border-box; border:1px solid var(--on-page-foil-edge); background:var(--on-page-tint); }
+.field-overlay :is(input[type=text], textarea), .field-suggestion input[type=text] { display:block; width:100%; height:100%; min-height:0; margin:0; padding:0 2px; box-sizing:border-box; border:0; border-radius:0; background:transparent; color:#111; font-family:Helvetica,Arial,sans-serif; line-height:1.15; resize:none; }
+.field-overlay input[type=checkbox], .field-suggestion input[type=checkbox] { display:block; width:100%; height:100%; margin:0; accent-color:var(--acc-btn); cursor:pointer; }
+.field-overlay :focus-visible, .field-suggestion input:focus-visible { outline:2px solid var(--on-page-acc); outline-offset:-2px; }
+.field-overlay.editing { cursor:grab; touch-action:none; user-select:none; border-color:var(--on-page-acc); outline:none; }
+.field-overlay.editing:active { cursor:grabbing; }
+.field-overlay.editing.selected { outline:2px solid var(--on-page-acc-strong); }
+.field-overlay.editing:focus-visible { outline:2px dashed var(--on-page-acc); outline-offset:3px; }
+.field-name { position:absolute; left:2px; top:50%; translate:0 -50%; max-width:calc(100% - 4px); overflow:hidden; color:var(--on-page-mut); white-space:nowrap; text-overflow:ellipsis; pointer-events:none; }
+.field-suggestion { position:absolute; box-sizing:border-box; border:1px dashed var(--on-page-acc); border-radius:2px; background:var(--on-page-tint); }
+.field-suggestion input[type=checkbox] { opacity:.55; }
+.field-suggestion-actions { position:absolute; left:100%; top:50%; z-index:3; display:flex; gap:2px; translate:4px -50%; opacity:0; transition:opacity var(--dur-short) var(--ease); }
+.field-suggestion:is(:hover, :focus-within) .field-suggestion-actions { opacity:1; }
+@media (hover: none) { .field-suggestion-actions { opacity:1; } }
+.field-suggestion-actions button { display:grid; place-items:center; width:28px; height:28px; padding:0; border:1px solid var(--on-page-edge); border-radius:6px; background:#fff; color:var(--on-page-acc-strong); box-shadow:var(--shadow-1); cursor:pointer; }
+.field-suggestion-actions button:hover { border-color:var(--on-page-acc); }
+.field-suggestion-actions button:focus-visible { outline:2px solid var(--on-page-acc); outline-offset:2px; }
+@media (pointer: coarse) { .field-suggestion-actions button { width:40px; height:40px; } }
+.field-preview { position:absolute; box-sizing:border-box; border:1px dashed var(--on-page-acc); background:var(--on-page-tint); pointer-events:none; }
+.field-preview[data-field=checkbox] { border-style:solid; }
+.field-banner .field-kinds { display:flex; flex:none; gap:2px; padding:2px; border-radius:18px; background:var(--surf); }
+.lift-banner.field-banner .field-kinds button { min-height:32px; padding:0 12px; background:transparent; color:var(--ink2); font-weight:500; }
+.lift-banner.field-banner .field-kinds button[aria-pressed=true] { background:var(--wash); color:var(--acc-ink); box-shadow:inset 0 0 0 1px var(--edge); }
+.lift-banner.field-banner .field-dismiss-all { background:transparent; color:var(--ink2); box-shadow:inset 0 0 0 1px var(--line-strong); }
+.field-banner > span { min-width:0; }
+.field-rename { display:flex; align-items:center; gap:6px; font-size:var(--text-sm); }
+.field-rename input { width:16ch; }
 .native-highlight-toggle { display:flex; align-items:center; gap:6px; font-size:var(--text-sm); white-space:nowrap; }
 .native-highlight-toggle input { width:18px; height:18px; accent-color:var(--accent); }
 

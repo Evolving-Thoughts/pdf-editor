@@ -8,20 +8,20 @@ import type { Signature } from './signature'
 import type { ChosenStamp } from './stamps'
 
 /** 'signature': a signature from the pad waits to be set by a click on a page or by Enter. */
-export type Tool = 'redact' | 'select' | 'text' | 'comment' | 'symbol' | 'stamp' | 'pen' | 'eraser' | ShapeKind
+export type Tool = 'redact' | 'select' | 'text' | 'comment' | 'symbol' | 'stamp' | 'pen' | 'eraser' | 'field' | ShapeKind
 /** The three tasks and „Text ändern“ always stand in the bar. */
 export type TaskId = 'text' | 'sign' | 'comment' | 'sourceText'
 /** Everything else waits in „Mehr“; the last one used gets its own button. */
-export type MoreItemId = 'rect' | 'ellipse' | 'line' | 'arrow' | 'image' | 'symbol' | 'stamp' | 'marker' | 'pen' | 'eraser' | 'redact' | 'table' | 'ocr'
+export type MoreItemId = 'rect' | 'ellipse' | 'line' | 'arrow' | 'image' | 'symbol' | 'stamp' | 'field' | 'marker' | 'pen' | 'eraser' | 'redact' | 'table' | 'ocr'
 export type BarCommand = TaskId | MoreItemId
 
-export const MORE_COMMANDS: readonly MoreItemId[] = ['rect', 'ellipse', 'line', 'arrow', 'image', 'symbol', 'stamp', 'marker', 'pen', 'eraser', 'redact', 'table', 'ocr']
+export const MORE_COMMANDS: readonly MoreItemId[] = ['rect', 'ellipse', 'line', 'arrow', 'image', 'symbol', 'stamp', 'field', 'marker', 'pen', 'eraser', 'redact', 'table', 'ocr']
 export const isMoreItem = (value: unknown): value is MoreItemId => MORE_COMMANDS.includes(value as MoreItemId)
 
 /** Commands that switch a placement tool; the rest open a view, dialog or file chooser. */
 export const COMMAND_TOOL: Partial<Record<BarCommand, Tool>> = {
   text: 'text', sign: 'signature', pen: 'pen', comment: 'comment', rect: 'rect', ellipse: 'ellipse', line: 'line', arrow: 'arrow',
-  symbol: 'symbol', stamp: 'stamp', marker: 'marker', eraser: 'eraser', redact: 'redact',
+  symbol: 'symbol', stamp: 'stamp', field: 'field', marker: 'marker', eraser: 'eraser', redact: 'redact',
 }
 
 export function commandForTool(tool: Tool): BarCommand | null {

@@ -14,6 +14,7 @@ export const tools = {
   image: { label: 'Bild einfügen', hint: 'PNG- oder JPG-Bild einfügen{ · auch per Drag & Drop|}' },
   symbol: { label: 'Symbol', hint: 'Häkchen oder anderes Symbol per {Klick|Tipp} setzen', place: place('das Symbol') },
   stamp: { label: 'Stempel', hint: 'Stempel auswählen und per {Klick|Tipp} setzen', place: place('den Stempel') },
+  field: { label: 'Formularfeld', hint: 'Textfeld oder Ankreuzfeld aufziehen, verschieben und benennen; Vorschläge prüfen' },
   marker: { label: 'Markieren', hint: 'Textmarker über Text ziehen', place: place('eine Markierung') },
   pen: { label: 'Stift', hint: 'Frei zeichnen, mit dem Finger oder der Maus' },
   eraser: { label: 'Radierer', hint: 'Freihandstriche wegradieren' },

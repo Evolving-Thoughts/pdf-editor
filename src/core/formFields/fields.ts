@@ -75,3 +75,36 @@ export function fieldFromSuggestion(suggestion: { field: FieldKind; name: string
   const field = makeField({ field: suggestion.field, pageId, x: rect.left, y: pageHeight - rect.bottom, width: rect.right - rect.left, height: rect.bottom - rect.top, name: suggestion.name })
   return value === undefined ? field : { ...field, value }
 }
+
+/** A field set by a click or by Enter, in points: a line for a name, a box to tick. */
+export const FIELD_SIZE = { text: { width: 150, height: 18 }, checkbox: { width: 12, height: 12 } }
+
+/**
+ * A field drawn with the tool (page points, y up): the box between the first and the last point, a checkbox square. A click
+ * (no way to speak of) sets the starting size with the press at its left middle; `centered` (Enter) around the point.
+ */
+export function drawnField(field: FieldKind, pageId: string, points: readonly { x: number; y: number }[], page: { width: number; height: number }, centered = false): FieldOverlay {
+  const a = points[0], b = points[points.length - 1]
+  let x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), width = Math.abs(b.x - a.x), height = Math.abs(b.y - a.y)
+  if (width < 4 && height < 4) {
+    ({ width, height } = FIELD_SIZE[field])
+    x = centered ? a.x - width / 2 : a.x
+    y = a.y - height / 2
+  } else if (field === 'checkbox') width = height = Math.max(width, height)
+  width = Math.min(page.width, Math.max(width, field === 'checkbox' ? MIN_FIELD.checkbox : MIN_FIELD.text.width))
+  height = Math.min(page.height, Math.max(height, field === 'checkbox' ? MIN_FIELD.checkbox : MIN_FIELD.text.height))
+  x = Math.max(0, Math.min(page.width - width, x))
+  y = Math.max(0, Math.min(page.height - height, y))
+  return makeField({ field, pageId, x, y, width, height })
+}
+
+/** The suggestions no field covers yet (more than half of the smaller one): a field drawn by hand over one replaces it. */
+export function uncovered<S extends { rect: { left: number; top: number; right: number; bottom: number } }>(suggestions: readonly S[], overlays: EditorState['overlays'], pageId: string, pageHeight: number): S[] {
+  const fields = overlays.filter((overlay): overlay is FieldOverlay => isField(overlay) && overlay.pageId === pageId)
+    .map(field => ({ left: field.x, top: pageHeight - field.y - field.height, right: field.x + field.width, bottom: pageHeight - field.y }))
+  const area = (r: { left: number; top: number; right: number; bottom: number }) => (r.right - r.left) * (r.bottom - r.top)
+  return suggestions.filter(({ rect }) => !fields.some(field => {
+    const x = Math.min(rect.right, field.right) - Math.max(rect.left, field.left), y = Math.min(rect.bottom, field.bottom) - Math.max(rect.top, field.top)
+    return x > 0 && y > 0 && x * y > 0.5 * Math.min(area(rect), area(field))
+  }))
+}

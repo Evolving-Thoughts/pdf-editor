@@ -73,6 +73,28 @@ export const objects: typeof De = {
     delete: 'Delete image',
     deleteTip: 'Delete image (Del)',
   },
+  field: {
+    named: (name: string) => `Form field: ${name}`,
+    scale: (corner: string) => `Resize form field: ${corner}`,
+    options: (name: string) => `Form field: ${name}`,
+    name: 'Name',
+    nameHint: 'The field has this name in the exported PDF.',
+    delete: 'Delete form field',
+    deleteTip: 'Delete form field (Del)',
+    kind: 'New field',
+    text: 'Text',
+    checkbox: 'Checkbox',
+    draw: 'Drag out a field on the page',
+    suggestion: (name: string) => `Suggested field: ${name}`,
+    accept: (name: string) => `Accept “${name}” as a field`,
+    dismiss: (name: string) => `Dismiss suggestion “${name}”`,
+    found: (count: number, page: number) => count === 1
+      ? `Page ${page}: 1 field suggested – please check that it fits.`
+      : `Page ${page}: ${count} fields suggested – please check that they fit.`,
+    typeToAccept: 'Typing or ticking turns a suggestion into a field.',
+    acceptAll: 'Accept all',
+    dismissAll: 'Dismiss all',
+  },
   symbol: {
     label: 'Symbol',
     choose: 'Choose symbol',

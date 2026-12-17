@@ -48,6 +48,7 @@ const ICONS = {
   symbol: <><rect x="4" y="4" width="16" height="16" rx="2.5" /><path d="M8 12.5l2.8 2.8L16 9.5" /></>,
   stamp: <path d="M9.5 4.5h5l-.8 6.5H20v4.5H4V11h6.3zM5.5 19.5h13" />,
   table: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 9.5h17M3.5 14.5h17M10 9.5v10" /></>,
+  field: <path d="M3.5 7.5h17v9h-17zM7 10.5v3M14 18.5h6.5M17.5 5.5v13" />,
   ocr: <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 9h8M12 9v7" />,
   back: <path d="M10 6l-6 6 6 6M4 12h16" />,
   'to-page': <><path d="M13 3.5H6.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2H9" /><path d="M13 3.5l4.5 4.5V11" /><path d="M12 17.5h8.5M17.5 14.5l3 3-3 3" /></>,

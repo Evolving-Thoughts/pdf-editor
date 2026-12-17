@@ -111,6 +111,9 @@ import { focusIfLost, focusOn, goalElement } from './focusGoal'
 import { documentReplaced } from './focusWhenShown'
 import { focusGoalOf, type ActionVia, type FocusGoal } from '../core/focusGoal'
 import { Icon } from './Icon'
+import { FieldBanner } from './FieldView'
+import { useFieldSuggestions } from './useFieldSuggestions'
+import type { FieldKind } from '../core/model'
 import { StartPage } from './StartPage'
 import { ConfirmDialog, type ConfirmQuestion, type ConfirmRequest } from './ConfirmDialog'
 import { draftDetails, draftNames } from './draftLabels'
@@ -440,6 +443,9 @@ export default function App() {
   }, [originalBytes, session, setSignedDocument])
   const { checkExport, prepareExport, prepareImages, deliverExport, canShare } = useExportFlow(store, session, pageBusy)
   const loadText = useMemo(() => pdf ? textOf(pdf).text : NO_DOCUMENT_TEXT, [pdf])
+  const [fieldKind, setFieldKind] = useState<FieldKind>('text')
+  const fieldSuggestions = useFieldSuggestions({ store, pdf: pdf ?? null, original: originalBytes, nativeWidgets, signed: signedDocument,
+    formsKnown: !documentPages?.some(needsNativeFormInspection) || formInfo?.pages === documentPages })
   // The pending redactions own every edit of the areas, their measurement, the dry run, applying and the repair (T29.2).
   const [pending] = useState(() => new PendingRedactions(store, {
     prepare: (state, signal, onStep) => session.draft ? prepareRedaction(new Uint8Array(session.draft.bytes), state, browserRedactionEnv({ signal }), onStep) : null,
@@ -681,7 +687,7 @@ export default function App() {
         const armed = tool === 'stamp' && stamp ? { picture: renderStampImage(stamp.lines, stamp.design.color), text: stamp.design.text } : undefined
         result = objects.placeAt(tool, what.at, {
           textStyle, symbol, shapeStyle, markerStyle, redactionFill, pins, seen: seenPin(zoom, touchPins()),
-          stamp: armed, signature: readySignature ?? undefined, ...what.settings,
+          stamp: armed, signature: readySignature ?? undefined, fieldKind, ...what.settings,
         })
       } catch (problem) {
         if (tool !== 'stamp') throw problem
@@ -696,7 +702,7 @@ export default function App() {
     if (tool === 'signature') setNotice(t.app.main.signaturePlaced)
     else if (tool === 'symbol' && 'at' in what && what.at.via === 'key') setNotice(t.app.main.symbolPlaced)
     return result
-  }, [markerStyle, mode, objects, readySignature, redactionFill, settle, shapeStyle, stamp, store, symbol, textStyle, zoom])
+  }, [fieldKind, markerStyle, mode, objects, readySignature, redactionFill, settle, shapeStyle, stamp, store, symbol, textStyle, zoom])
 
   /** A picture picked, dropped or pasted: read in turn with the others, then decided anew with the state of that moment (a
    *  lifted foil is laid back, a lock is said, a document or page gone away meanwhile drops it in silence). */
@@ -1682,6 +1688,9 @@ export default function App() {
             <small>{t.app.main.signatureEnter}</small></span>
           <button type="button" onClick={() => mode.settle('select')}>{t.common.cancel}</button>
         </div>}
+        {pdf && !pageBusy && !lifted && documentPages && tool !== 'signature' && <FieldBanner session={fieldSuggestions.session} store={store} tool={tool}
+          pageId={documentPages[currentPage]?.id} pageIndex={currentPage} pageHeight={documentPages[currentPage] ? pageSize(documentPages[currentPage]).height : 0}
+          kind={fieldKind} onKind={setFieldKind} />}
         {lifted && <div className="lift-banner" role="status">
           <Icon name="eye" size={18} />
           <span>{lift.state.kind === 'lifting' ? t.app.main.originalLoading : t.app.main.originalShown}
@@ -1747,6 +1756,8 @@ export default function App() {
               onMarkSelection={toolsLock ? undefined : markSelection}
               loadText={loadText}
               areaText={redaction.area}
+              fieldKind={fieldKind}
+              fieldSuggestions={fieldSuggestions}
             />
             </VirtualPage>
           )})}
