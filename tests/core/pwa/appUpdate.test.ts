@@ -18,6 +18,18 @@ describe('T39.2: a new version takes over only without an open document or with 
     expect(ports.activate).toHaveBeenCalledTimes(1)
   })
 
+  it('a document opened before the new version took over is not reloaded away; it waits for consent (Review Codex 10)', async () => {
+    const { ports, update, found } = setup(false)
+    found()
+    expect(update.state.kind).toBe('applying')
+    update.documentShown(true)
+    expect(update.state.kind).toBe('ready')
+    expect(update.reloadOnTakeover).toBe(false)
+    expect(await update.apply()).toBe(true)
+    expect(ports.mayLeave).toHaveBeenCalledTimes(1)
+    expect(update.reloadOnTakeover).toBe(true)
+  })
+
   it('with an open document it waits, and nothing is activated', () => {
     const { ports, update, found } = setup(true)
     found()
