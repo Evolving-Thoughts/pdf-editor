@@ -46,7 +46,6 @@ const BECAUSE: Record<RefusalReason, string> = {
   missing: 'it no longer exists',
   form: 'it belongs to an XFA form',
   rotated: 'it is rotated',
-  cropped: 'it is cropped',
   scaled: 'its size has been changed',
   redacted: 'it has been redacted',
 }
@@ -207,7 +206,6 @@ export const sourceTextCore: typeof De = {
   'sourceText.refusalWhy.missing': 'The page was removed or replaced.',
   'sourceText.refusalWhy.form': 'An XFA form describes fields and content outside the pages. This app cannot write that safely. Ordinary form fields are no obstacle: text beside them can be changed.',
   'sourceText.refusalWhy.rotated': 'Text is only set anew on pages that are not rotated, so every line stays exactly where it belongs.',
-  'sourceText.refusalWhy.cropped': 'After cropping it can no longer be checked safely whether new text still fits on the visible page.',
   'sourceText.refusalWhy.scaled': 'On scaled pages the position of each line cannot be proved safely.',
   'sourceText.refusalWhy.redactedImage': 'The redaction rewrote the page as an image. Text on it can no longer be changed after that.',
   'sourceText.undo': 'Correct the original text',

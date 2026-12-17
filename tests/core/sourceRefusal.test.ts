@@ -27,7 +27,7 @@ test('each reason is said as one sentence, with why in a second one', () => {
   expect(sourceTextRefusal(state({ hasXfa: true }), 'p')?.reason).toBe('form')
   expect(text(sourceTextRefusal(state({ hasXfa: true }), 'p')?.text)).toBe('Auf dieser Seite kannst du den Originaltext nicht ändern, weil sie zu einem XFA-Formular gehört.')
   expect(text(sourceTextRefusal(state({ rotation: 90 }), 'p')?.text)).toMatch(/weil sie gedreht ist/)
-  expect(text(sourceTextRefusal(state({ cropped: true }), 'p')?.text)).toMatch(/weil sie zugeschnitten ist/)
+  expect(sourceTextRefusal(state({ cropped: true }), 'p')).toBeNull() // the visible box is a limit for the worker (T38)
   const redacted = sourceTextRefusal(state({ redacted: true }), 'p')
   expect(text(redacted?.text)).toMatch(/weil sie geschwärzt wurde/)
   expect(text(redacted?.why).length).toBeGreaterThan(20)

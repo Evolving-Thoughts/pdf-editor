@@ -52,7 +52,6 @@ const BECAUSE: Record<RefusalReason, string> = {
   missing: 'sie nicht mehr da ist',
   form: 'sie zu einem XFA-Formular gehört',
   rotated: 'sie gedreht ist',
-  cropped: 'sie zugeschnitten ist',
   scaled: 'sie in ihrer Größe verändert wurde',
   redacted: 'sie geschwärzt wurde',
 }
@@ -223,7 +222,6 @@ export const sourceTextCore = {
   'sourceText.refusalWhy.missing': 'Die Seite wurde entfernt oder ersetzt.',
   'sourceText.refusalWhy.form': 'Ein XFA-Formular beschreibt Felder und Inhalt außerhalb der Seiten. Das kann diese App nicht sicher mitschreiben. Normale Formularfelder sind kein Hindernis: Text daneben lässt sich ändern.',
   'sourceText.refusalWhy.rotated': 'Der Text wird nur auf ungedrehten Seiten neu gesetzt, damit jede Zeile genau dort bleibt, wo sie hingehört.',
-  'sourceText.refusalWhy.cropped': 'Nach dem Zuschneiden lässt sich nicht mehr sicher prüfen, ob neuer Text noch auf die sichtbare Seite passt.',
   'sourceText.refusalWhy.scaled': 'Auf skalierten Seiten lässt sich die Lage jeder Zeile nicht sicher nachweisen.',
   'sourceText.refusalWhy.redactedImage': 'Die Schwärzung hat die Seite als Bild neu geschrieben. Text darin lässt sich danach nicht mehr ändern.',
   'sourceText.undo': 'Originaltext korrigieren',
