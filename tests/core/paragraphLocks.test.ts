@@ -110,12 +110,12 @@ test('growth stops before an edit below the paragraph: it is an obstacle and the
   expect(limitsWithEdits(limits, block, [])).toBe(limits)
 })
 
-test('edits on a page no longer refuse the whole page; a redacted page still does', () => {
+test('edits on a page no longer refuse the whole page; a page redacted as an image still does', () => {
   expect(sourceTextRefusal(state([comment(100, 712)]), 'p')).toBeNull()
   expect(sourceTextRefusal(state([], { redactions: [{ id: 'm', pageId: 'p', x: 0, y: 0, width: 5, height: 5, fill: 'black' }] }), 'p')).toBeNull()
   const refusal = sourceTextRefusal(state([], {}, { redacted: true }), 'p')
   expect(refusal?.reason).toBe('redacted')
-  expect(say(refusal!.text)).toBe('Auf dieser Seite kannst du den Originaltext nicht ändern, weil sie geschwärzt wurde.')
+  expect(say(refusal!.text)).toBe('Auf dieser Seite kannst du den Originaltext nicht ändern, weil sie als Bild geschwärzt wurde.')
 })
 
 test('a revision on a page with edits must say what it touched, and must not touch an edit', () => {

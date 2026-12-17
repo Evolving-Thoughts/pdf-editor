@@ -10,7 +10,7 @@ const text = (message: Msg | undefined) => (message ? say(message) : '')
 test('a page named by its number, and in English its own sentence', () => {
   expect(say(refusalText('form', 3))).toBe('Auf Seite 3 kannst du den Originaltext nicht ändern, weil sie zu einem XFA-Formular gehört.')
   expect(say(refusalText('form'), 'en')).toBe('On this page you cannot change the original text because it belongs to an XFA form.')
-  expect(say(refusalText('redacted', 2), 'en')).toBe('On page 2 you cannot change the original text because it has been redacted.')
+  expect(say(refusalText('redacted', 2), 'en')).toBe('On page 2 you cannot change the original text because it was redacted as an image.')
 })
 
 const page: DocumentPage = { id: 'p', name: '1', sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 595, height: 842 }, unit: 1, rotation: 0 }
@@ -30,7 +30,7 @@ test('each reason is said as one sentence, with why in a second one', () => {
   expect(sourceTextRefusal(state({ rotation: 90, unit: 2 }), 'p')).toBeNull()
   expect(sourceTextRefusal(state({ cropped: true }), 'p')).toBeNull() // the visible box is a limit for the worker (T38)
   const redacted = sourceTextRefusal(state({ redacted: true }), 'p')
-  expect(text(redacted?.text)).toMatch(/weil sie geschwärzt wurde/)
+  expect(text(redacted?.text)).toMatch(/weil sie als Bild geschwärzt wurde/)
   expect(text(redacted?.why).length).toBeGreaterThan(20)
   // Pending redactions and edits lock single paragraphs, not the page (paragraphLocks.test.ts).
   expect(sourceTextRefusal(state({}, { redactions: [{ id: 'r', pageId: 'p', x: 0, y: 0, width: 1, height: 1, fill: 'black' }] }), 'p')).toBeNull()

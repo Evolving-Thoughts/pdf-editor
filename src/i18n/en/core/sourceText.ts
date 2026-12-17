@@ -45,7 +45,7 @@ const kindsOf = (edits: readonly EditName[]) => new Set(edits.map(edit => edit.k
 const BECAUSE: Record<RefusalReason, string> = {
   missing: 'it no longer exists',
   form: 'it belongs to an XFA form',
-  redacted: 'it has been redacted',
+  redacted: 'it was redacted as an image',
 }
 
 export const sourceTextCore: typeof De = {
