@@ -39,6 +39,7 @@ export const exporting: typeof De = {
     progressLabel: 'Export progress',
     progressNote: 'Editing waits until the export is finished. “Cancel” stops it at once.',
     images: (done, total) => `Shrinking images: ${done} / ${total}`,
+    targetAttempt: (attempt, done, total) => `Target size, attempt ${attempt}: shrinking images ${done} / ${total}`,
     tidying: 'Tidying up the file …',
     encrypting: 'Encrypting PDF …',
     saving: 'Saving PDF …',
@@ -76,6 +77,7 @@ export const exporting: typeof De = {
   more: {
     toggle: 'More settings',
     sizeSummary: { none: 'Not optimised', structure: 'Made smaller without quality loss', images: 'Images shrunk' },
+    targetSummary: size => `At most ${size}`,
     withPassword: 'with password',
     withoutPassword: 'without password',
     size: 'File size',
@@ -83,6 +85,14 @@ export const exporting: typeof De = {
       none: { title: 'Do not optimise', detail: 'The file is written as it is.' },
       structure: { title: 'Make smaller without quality loss', detail: 'Tidies up the inside of the file. Text, images and graphics stay exactly the same. How much it saves depends on the PDF, sometimes nothing.' },
       images: { title: 'Shrink images', detail: 'Smaller file; images may become less sharp. Mostly affects scanned and redacted pages that are stored as images.' },
+      target: { title: 'Fit a target size', detail: 'For portals with an upload limit. Images are shrunk only as far as needed, never so far that text becomes illegible.' },
+    },
+    target: {
+      legend: 'At most',
+      custom: 'Other size',
+      customLabel: 'Target size in MB',
+      customHint: 'Between 0.1 and 1000 MB, e.g. 2.5.',
+      invalid: 'Please enter a target size between 0.1 and 1000 MB, e.g. 2.5.',
     },
     quality: 'Image quality',
     maxEdge: pixels => `Images are shrunk to at most ${pixels} pixels on their longest side. Smaller images stay as they are.`,
@@ -109,6 +119,14 @@ export const exporting: typeof De = {
     images: (optimized, unchanged, failed) =>
       `${optimized} images shrunk · ${unchanged} unchanged${failed ? ` · ${failed} could not be shrunk and stay unchanged` : ''}.`,
     note: 'Actual file sizes before optional password protection. Please check legibility and redactions in the saved PDF.',
+    target: {
+      already: target => `The file is already smaller than ${target} and stays unchanged.`,
+      fits: (target, pixels) => `Fits under ${target}. Images are at most ${pixels} pixels on their longest side; nothing was shrunk further.`,
+      unreachable: (target, smallest) => `${target} cannot be reached. The smallest the file gets without text becoming illegible is ${smallest}.`,
+      images: 'Smaller images would be hard to read. The file only gets smaller with fewer pages: extract parts as separate PDFs in Manage pages.',
+      content: 'It consists mostly of text, fonts or kinds of image the app does not shrink. It only gets smaller with fewer pages: extract parts as separate PDFs in Manage pages.',
+      saveAnyway: 'You can still download the smallest version.',
+    },
   },
   redaction: {
     label: 'Mark and apply redaction',

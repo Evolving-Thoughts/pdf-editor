@@ -114,6 +114,8 @@ Treffer werden **vorgemerkte Schwärzungen, an Text gebunden**, nach Art gruppie
 
 **Fertig, wenn**: Test mit einem großen Scan-PDF erreicht die Zielgröße; Test, bei dem sie unerreichbar ist, bekommt die ehrliche Meldung; Dauer bleibt mit Fortschritt und Abbrechen bedienbar.
 
+**Umgesetzt** (`src/core/pdf/targetSize.ts`, Größe „Auf eine Zielgröße bringen“ im Export-Dialog, `tests/core/targetSize.test.ts`): Fünf Stufen von 2400 px/0,9 bis zur Lesbarkeitsgrenze 1200 px/0,6 (ein A4-Scan behält etwa 100 dpi). Zuerst die Grenze: passt selbst sie nicht, sagt der Dialog die kleinste Größe und warum (Bilder schon an der Grenze, oder Inhalt, den die App nicht verkleinert) und dass nur weniger Seiten helfen; die kleinste Fassung lässt sich trotzdem herunterladen. Sonst sucht er binär die mildeste passende Stufe, höchstens vier Durchläufe, im Export-Worker mit Fortschritt pro Durchlauf und Abbrechen. MB heißt hier 1 000 000 Byte wie bei Portalen; der Export-Dialog zeigt Größen deshalb jetzt in MB/kB statt MiB/KiB. Abweichung: Als Ausweg nennt der Dialog weniger Seiten (Extrahieren), nicht „Seiten als Bild“, weil Bilder einer Seite meist größer sind als ihr Text.
+
 ## T39.7 Teilen statt Herunterladen
 
 **Verhalten**: Wo der Browser Dateien teilen kann (Web Share API mit Dateien), bietet der Export „Teilen …“ neben „Herunterladen“; sonst nur Herunterladen. Dieselbe Export-Freigabe wie beim Herunterladen (Schwärzen, Passwort).

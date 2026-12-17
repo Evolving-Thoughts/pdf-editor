@@ -40,6 +40,7 @@ export const exporting = {
     progressLabel: 'Exportfortschritt',
     progressNote: 'Die Bearbeitung wartet, bis der Export fertig ist. „Abbrechen“ beendet ihn sofort.',
     images: (done: number, total: number) => `Bilder verkleinern: ${done} / ${total}`,
+    targetAttempt: (attempt: number, done: number, total: number) => `Zielgröße, Versuch ${attempt}: Bilder verkleinern ${done} / ${total}`,
     tidying: 'Datei wird aufgeräumt …',
     encrypting: 'PDF wird verschlüsselt …',
     saving: 'PDF wird gespeichert …',
@@ -77,6 +78,7 @@ export const exporting = {
   more: {
     toggle: 'Weitere Einstellungen',
     sizeSummary: { none: 'Nicht optimiert', structure: 'Ohne Qualitätsverlust verkleinert', images: 'Bilder verkleinert' },
+    targetSummary: (size: string) => `Höchstens ${size}`,
     withPassword: 'mit Passwort',
     withoutPassword: 'ohne Passwort',
     size: 'Dateigröße',
@@ -84,6 +86,14 @@ export const exporting = {
       none: { title: 'Nicht optimieren', detail: 'Die Datei wird so geschrieben, wie sie ist.' },
       structure: { title: 'Ohne Qualitätsverlust verkleinern', detail: 'Räumt die Datei innen auf. Text, Bilder und Grafiken bleiben genau gleich. Wie viel das spart, hängt vom PDF ab, manchmal nichts.' },
       images: { title: 'Bilder verkleinern', detail: 'Kleinere Datei, Bilder können unschärfer werden. Betrifft vor allem eingescannte und geschwärzte Seiten, die als Bild gespeichert sind.' },
+      target: { title: 'Auf eine Zielgröße bringen', detail: 'Für Portale mit Upload-Grenze. Bilder werden nur so weit verkleinert wie nötig, nie so weit, dass Schrift unlesbar wird.' },
+    },
+    target: {
+      legend: 'Höchstens',
+      custom: 'Eigener Wert',
+      customLabel: 'Eigene Zielgröße in MB',
+      customHint: 'Zwischen 0,1 und 1000 MB, z. B. 2,5.',
+      invalid: 'Bitte eine Zielgröße zwischen 0,1 und 1000 MB eingeben, z. B. 2,5.',
     },
     quality: 'Bildqualität',
     maxEdge: (pixels: number) => `Bilder werden an der längsten Seite auf höchstens ${pixels} Pixel verkleinert. Kleinere Bilder bleiben, wie sie sind.`,
@@ -110,6 +120,14 @@ export const exporting = {
     images: (optimized: number, unchanged: number, failed: number) =>
       `${optimized} Bilder verkleinert · ${unchanged} unverändert${failed ? ` · ${failed} konnten nicht verkleinert werden und bleiben unverändert` : ''}.`,
     note: 'Tatsächliche Dateigrößen vor einem optionalen Passwortschutz. Bitte Lesbarkeit und Schwärzungen im gespeicherten PDF prüfen.',
+    target: {
+      already: (target: string) => `Die Datei ist schon kleiner als ${target} und bleibt unverändert.`,
+      fits: (target: string, pixels: number) => `Passt unter ${target}. Bilder sind an der längsten Seite höchstens ${pixels} Pixel groß, mehr wurde nicht verkleinert.`,
+      unreachable: (target: string, smallest: string) => `${target} sind nicht erreichbar. Am kleinsten wird die Datei mit ${smallest}, ohne dass Schrift unlesbar wird.`,
+      images: 'Noch kleinere Bilder wären schwer lesbar. Kleiner wird die Datei nur mit weniger Seiten: Extrahiere in der Seitenverwaltung Teile als eigene PDFs.',
+      content: 'Sie besteht vor allem aus Text, Schriften oder Bildarten, die die App nicht verkleinert. Kleiner wird sie nur mit weniger Seiten: Extrahiere in der Seitenverwaltung Teile als eigene PDFs.',
+      saveAnyway: 'Du kannst die kleinste Fassung trotzdem herunterladen.',
+    },
   },
   redaction: {
     label: 'Schwärzung vormerken und anwenden',
