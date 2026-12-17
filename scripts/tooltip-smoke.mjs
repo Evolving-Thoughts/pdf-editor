@@ -95,7 +95,7 @@ try {
       [...group.querySelectorAll('[role="menuitem"] .menu-label')].map(label => label.textContent)]))
     assert.deepEqual(groups, [
       ['Formen', ['Rechteck', 'Ellipse', 'Linie', 'Pfeil']],
-      ['Einfügen', ['Bild einfügen', 'Symbol', 'Stempel']],
+      ['Einfügen', ['Bild einfügen', 'Symbol', 'Stempel', 'Formularfeld']],
       ['Zeichnen', ['Markieren', 'Stift', 'Radierer']],
       ['Seiteninhalt', ['Schwärzen', 'Tabelle exportieren', 'Text erkennen']],
       [null, ['Hilfe']],
@@ -103,7 +103,7 @@ try {
     assert.equal(await menu.getByRole('group', { name: 'Hilfe', exact: true }).count(), 1, 'the help group is named without a heading (T26.17)')
     assert.equal(await menu.getByRole('group', { name: 'Formen', exact: true }).count(), 1, 'a group is named by its heading')
     assert.equal(await menu.getByRole('separator').count(), 4)
-    assert.equal(await menu.getByRole('menuitem').count(), 14, 'nothing removed, „Hilfe“ added')
+    assert.equal(await menu.getByRole('menuitem').count(), 15, 'nothing removed, „Hilfe“ and „Formularfeld“ (T39.4) added')
     await page.screenshot({ path: join(artifacts, 'menu-1440.png') })
     await page.keyboard.press('Escape')
     await context.close()

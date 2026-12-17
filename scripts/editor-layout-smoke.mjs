@@ -46,7 +46,7 @@ try {
   await more.click()
   const menu = page.getByRole('menu', { name: 'Weitere Werkzeuge' })
   const items = menu.getByRole('menuitem')
-  const expectedItems = ['Rechteck', 'Ellipse', 'Linie', 'Pfeil', 'Bild einfügen', 'Symbol', 'Stempel', 'Markieren', 'Stift', 'Radierer', 'Schwärzen', 'Tabelle exportieren', 'Text erkennen', 'Hilfe']
+  const expectedItems = ['Rechteck', 'Ellipse', 'Linie', 'Pfeil', 'Bild einfügen', 'Symbol', 'Stempel', 'Formularfeld', 'Markieren', 'Stift', 'Radierer', 'Schwärzen', 'Tabelle exportieren', 'Text erkennen', 'Hilfe']
   assert.deepEqual(await items.evaluateAll(list => list.map(item => item.querySelector('.menu-label').textContent)), expectedItems)
   const keys = await items.evaluateAll(list => list.map(item => [item.getAttribute('aria-keyshortcuts'), item.querySelector('kbd')?.textContent]))
   for (const [aria, shown] of keys) assert.ok(aria && aria === shown, 'Every entry shows its key')
