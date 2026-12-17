@@ -11,6 +11,8 @@ export interface SaveStatusInput {
   heldForPages?: boolean
   /** No open vault (T39.1): nothing is saved. `none` without a vault, `locked` with a locked one. */
   vault?: 'open' | 'none' | 'locked'
+  /** The document differs from the file as opened (a reopened draft with edits, too): phones then do not say „Unverändert“. */
+  edited?: boolean
 }
 
 export interface SaveStatusLine {
@@ -33,7 +35,7 @@ export const onDevice = () => ` · ${onDeviceWords()}`
 const PROBLEM = { text: null, quiet: false, icon: 'device', brief: null, at: null } as const
 
 /** The footer line about saving: what the user asked for first, then the automatic save. */
-export function saveStatus({ manual, auto, time, heldForPages = false, vault = 'open' }: SaveStatusInput): SaveStatusLine {
+export function saveStatus({ manual, auto, time, heldForPages = false, vault = 'open', edited = false }: SaveStatusInput): SaveStatusLine {
   // Said in the line, not as an alert: it is the chosen state, not a failure.
   if (vault !== 'open') return { text: vault === 'none' ? t.vault.lineNone : t.vault.lineLocked, quiet: true, problem: null, icon: 'lock', brief: t.vault.lineBriefNone, at: null }
   const at = time ? ` · ${time}` : '', words = t.pages.save, where = onDevice()
@@ -44,5 +46,5 @@ export function saveStatus({ manual, auto, time, heldForPages = false, vault = '
   if (auto.kind === 'failed') return { ...PROBLEM, problem: words.autoFailed }
   if (auto.kind === 'saved' && auto.recovered) return { text: `${words.recovered(at)}${where}`, quiet: false, problem: null, icon: 'check', brief: words.savedBrief, at: time }
   if (auto.kind === 'saved' && time) return { text: `${words.auto(at)}${where}`, quiet: true, problem: null, icon: 'device', brief: words.savedBrief, at: time }
-  return { text: `${words.active}${where}`, quiet: true, problem: null, icon: 'device', brief: words.unchanged, at: null }
+  return { text: `${words.active}${where}`, quiet: true, problem: null, icon: 'device', brief: edited ? words.edited : words.unchanged, at: null }
 }

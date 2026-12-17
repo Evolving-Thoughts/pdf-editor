@@ -395,5 +395,6 @@ export const pages = {
     auto: (at: string) => `Automatisch gespeichert${at}`,
     active: 'Automatisches Speichern ist aktiv',
     unchanged: 'Unverändert',
+    edited: 'Bearbeitet',
   },
 }

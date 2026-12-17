@@ -1511,7 +1511,8 @@ export default function App() {
   const lastSavedAt = drafts.find(draft => draft.id === activeDraftId)?.updatedAt
   const savedTime = lastSavedAt === undefined ? null : saveTime(lastSavedAt)
   const vaultLine = vaultKind === 'open' ? 'open' : vaultKind === 'none' || (vault.state.kind === 'failed' && !vault.state.method) ? 'none' : 'locked'
-  const saveLine = saveStatus({ manual: visibleSave.kind === 'none' ? null : visibleSave.kind, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime, heldForPages, vault: vaultLine })
+  const saveLine = saveStatus({ manual: visibleSave.kind === 'none' ? null : visibleSave.kind, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime, heldForPages, vault: vaultLine,
+    edited: exportChange(store.state, store.canUndo, session.draft?.asOpened) !== 'unchanged' })
 
   const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
   const widestPage = documentPages?.length ? Math.max(...documentPages.map(page => pageSize(page).width)) * zoom : 0

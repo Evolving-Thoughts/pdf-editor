@@ -372,5 +372,6 @@ export const pages: typeof De = {
     auto: (at: string) => `Saved automatically${at}`,
     active: 'Automatic saving is on',
     unchanged: 'Unchanged',
+    edited: 'Edited',
   },
 }

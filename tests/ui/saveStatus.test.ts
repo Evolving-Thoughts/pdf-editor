@@ -65,3 +65,10 @@ test('without an open vault the line says that nothing is saved, as a state and 
   expect(none).toMatchObject({ text: 'Nicht gespeichert – ohne Tresor merkt sich die App nichts', problem: null, icon: 'lock', at: null })
   expect(saveStatus({ manual: 'saved', auto: { kind: 'idle' }, time: '10:42', vault: 'locked' }).text).toBe('Nicht gespeichert – der Tresor ist gesperrt')
 })
+
+test('a reopened draft with edits is not called unchanged on phones, before anything was saved in this visit', () => {
+  expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: '10:42', edited: true }).brief).toBe('Bearbeitet')
+  expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: null, edited: false }).brief).toBe('Unverändert')
+  setLocale('en')
+  try { expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: null, edited: true }).brief).toBe('Edited') } finally { setLocale('de') }
+})
