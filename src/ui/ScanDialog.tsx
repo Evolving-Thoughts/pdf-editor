@@ -45,7 +45,10 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
 
   useModalDialog(dialog)
   useEffect(() => camera.attach(videoElement), [camera, videoElement])
-  useEffect(() => () => { session.close(); analyst.close() }, [session, analyst])
+  useEffect(() => {
+    session.open()
+    return () => { session.close(); analyst.close() }
+  }, [session, analyst])
 
   const leave = async () => {
     if (session.state.pages.length && !await confirm({ title: words.discardTitle, message: words.discardMessage(session.state.pages.length), confirmLabel: words.discard, danger: true })) return
@@ -61,12 +64,14 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
     try { await session.took(await shotFromFile(file), 'file') }
     catch (error) { session.unreadable(problemOf(error, msg('pages.imageUnreadable'))) }
   }
-  const finish = (how: 'new' | 'insert') => void session.finish(async taken => {
+  const finish = async (how: 'new' | 'insert') => {
+    if (await session.finish(async taken => {
     const bytes = await scanPdfBytes(taken)
     const date = new Intl.DateTimeFormat(intlLocale(getLocale()), { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
     const file = new File([bytes as BlobPart], words.fileName(date), { type: 'application/pdf' })
     await onDeliver({ file, how, count: taken.length, recognize })
-  })
+  })) onClose()
+  }
 
   const working = step.kind === 'analysing' || step.kind === 'straightening' || step.kind === 'finishing' || step.kind === 'opening'
   const canChooseFile = step.kind === 'choose' || step.kind === 'camera'
@@ -129,9 +134,9 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
       </div>
       {finishing && (
         <div className="password-actions scan-finish">
-          {target.kind !== 'insert' && <button type="button" className={target.kind === 'new' ? 'export-primary' : undefined} disabled={working} onClick={() => finish('new')}>{words.openAsPdf(pages.length)}</button>}
-          {target.kind === 'insert' && <button type="button" className="export-primary" disabled={working} onClick={() => finish('insert')}>{words.insert(pages.length)}</button>}
-          {target.kind === 'either' && <button type="button" className="export-primary" disabled={working} onClick={() => finish('insert')}>{words.insertAfter(pages.length, gap)}</button>}
+          {target.kind !== 'insert' && <button type="button" className={target.kind === 'new' ? 'export-primary' : undefined} disabled={working} onClick={() => void finish('new')}>{words.openAsPdf(pages.length)}</button>}
+          {target.kind === 'insert' && <button type="button" className="export-primary" disabled={working} onClick={() => void finish('insert')}>{words.insert(pages.length)}</button>}
+          {target.kind === 'either' && <button type="button" className="export-primary" disabled={working} onClick={() => void finish('insert')}>{words.insertAfter(pages.length, gap)}</button>}
         </div>
       )}
     </dialog>

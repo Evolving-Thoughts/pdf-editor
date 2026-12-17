@@ -32,18 +32,18 @@ function setup({ camera = 'works' as 'works' | Error } = {}) {
     closeCamera: () => { cameraOpen = false },
     guess: () => { const d = deferred<CornerGuess>(); guesses.push(d); return d.promise },
     straighten: () => { const d = deferred<string>(); straightened.push(d); return d.promise },
-    deliver: pages => { delivered.push([...pages]); return deliver() },
     releaseShot: shot => { released.push(`shot ${shot.name}`) },
     releasePage: page => { released.push(`page ${page}`) },
     cameraProblem: error => cameraProblemOf(error, { secure: true, supported: true }),
   }
   const session = new ScanSession(ports)
-  return { session, released, delivered, guesses, straightened, cameraOpen: () => cameraOpen, failDelivery: (error: unknown) => { deliver = () => Promise.reject(error) } }
+  const finish = () => session.finish(pages => { delivered.push([...pages]); return deliver() })
+  return { session, finish, released, delivered, guesses, straightened, cameraOpen: () => cameraOpen, failDelivery: (error: unknown) => { deliver = () => Promise.reject(error) } }
 }
 
 describe('the scan flow (T39.10)', () => {
   test('camera, sheet found, corners nudged, two pages taken, then handed on in order; the camera stops at the end', async () => {
-    const { session, guesses, straightened, delivered, cameraOpen, released } = setup()
+    const { session, finish, guesses, straightened, delivered, cameraOpen, released } = setup()
     await session.startCamera()
     expect(session.state.step.kind).toBe('camera')
     expect(cameraOpen()).toBe(true)
@@ -73,7 +73,7 @@ describe('the scan flow (T39.10)', () => {
     straightened[1].answer('page 2')
     await settled()
 
-    expect(await session.finish()).toBe(true)
+    expect(await finish()).toBe(true)
     expect(delivered).toEqual([['page 1', 'page 2']])
     expect(session.state.step.kind).toBe('closed')
     expect(cameraOpen()).toBe(false)
@@ -133,7 +133,7 @@ describe('the scan flow (T39.10)', () => {
   })
 
   test('a failed hand-over keeps the pages and says so; a picture still being set straight must be decided first', async () => {
-    const { session, guesses, straightened, failDelivery } = setup()
+    const { session, finish, guesses, straightened, failDelivery } = setup()
     await session.startCamera()
     void session.took(SHOT, 'camera')
     guesses[0].answer({ kind: 'sheet', quad: SHEET })
@@ -144,11 +144,11 @@ describe('the scan flow (T39.10)', () => {
     void session.took({ ...SHOT, name: 'b' }, 'camera')
     guesses[1].answer({ kind: 'sheet', quad: SHEET })
     await settled()
-    expect(await session.finish()).toBe(false)
+    expect(await finish()).toBe(false)
     expect(session.state.problem?.key).toBe('scan.pendingShot')
     session.retake()
     failDelivery(new Error('disk full'))
-    expect(await session.finish()).toBe(false)
+    expect(await finish()).toBe(false)
     expect(session.state.pages).toEqual(['page 1'])
     expect(session.state.problem?.key).toBe('scan.finishFailed')
   })
@@ -218,4 +218,15 @@ describe('the scan worker (T39.10)', () => {
     silent.crash()
     await expect(waiting).rejects.toThrow('scan worker failed')
   })
+})
+
+test('a flow closed when its dialog went away starts over empty when the dialog is shown again (React StrictMode)', async () => {
+  const { session, guesses } = setup()
+  await session.startCamera()
+  session.close()
+  session.open()
+  expect(session.state).toMatchObject({ step: { kind: 'choose' }, pages: [], problem: null, cameraProblem: null })
+  await session.startCamera()
+  expect(session.state.step.kind).toBe('camera')
+  expect(guesses).toHaveLength(0)
 })

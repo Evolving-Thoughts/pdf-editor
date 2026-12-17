@@ -174,6 +174,13 @@ export class ScanSession<S extends Shot, P> {
     }
   }
 
+  /** The dialog is shown (again): a closed flow starts over, empty. */
+  open() {
+    if (this.current.step.kind !== 'closed') return
+    this.current = { step: { kind: 'choose' }, pages: [], source: 'camera', problem: null, cameraProblem: null }
+    for (const listener of this.listeners) listener()
+  }
+
   /** The dialog goes: the camera stops and every picture is let go. */
   close() {
     if (this.current.step.kind === 'closed') return
