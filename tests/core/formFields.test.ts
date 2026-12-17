@@ -7,6 +7,7 @@ import { placeLabel, placementAt } from '../../src/core/placing'
 import { msg, say } from '../../src/i18n'
 import { uniqueFieldName } from '../../src/core/pdf/addedFields'
 import { runExport } from '../../src/core/pdf/exportPipeline'
+import { outputSignature } from '../../src/core/pdf/signedSources'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
 import { inspectNativeForms } from '../../src/core/pdf/acroForm'
 import { rotatePage } from '../../src/core/pages'
@@ -150,6 +151,34 @@ describe('T39.4: export writes real fields', () => {
     await expect(exported(state, original)).rejects.toThrow(say(msg('fields.refusal.signed')))
     // Without the foil nothing is added, and the export goes through.
     await expect(runExport({ original, state, size: { mode: 'none' }, foil: false }, encodeImage)).resolves.toBeTruthy()
+  })
+
+  test('one rule for the whole output: a signed source anywhere in it refuses new fields, on any page (Review Codex r2 6)', async () => {
+    const signedDoc = await PDFDocument.load(await plainForm())
+    const signature = signedDoc.context.register(signedDoc.context.obj({ Type: 'Sig', Filter: 'Adobe.PPKLite', Contents: PDFHexString.of('00') }))
+    const sig = signedDoc.context.register(signedDoc.context.obj({ FT: 'Sig', T: PDFString.of('Unterschrift'), V: signature }))
+    signedDoc.catalog.set(PDFName.of('AcroForm'), signedDoc.context.obj({ Fields: [sig], SigFlags: 3 }))
+    const signed = await signedDoc.save(), unsigned = await plainForm()
+    // Signed original with an unsigned page appended; the field lies on the appended page.
+    const state = await stateFor(signed)
+    const appended = (await inspectPages(unsigned, 'Beilage.pdf', 'beilage'))[0]
+    state.pages = [...state.pages!, appended]
+    state.pageSources = [{ id: 'beilage', bytes: unsigned.slice().buffer }]
+    state.overlays = [{ ...makeField({ pageId: appended.id, x: 100, y: 698, width: 200, height: 16, field: 'text', name: 'Name' }), value: 'X' }]
+    expect(await outputSignature(signed, state.pageSources, state.pages)).toBe('signed')
+    await expect(exported(state, signed)).rejects.toThrow(say(msg('fields.refusal.signed')))
+    // The other way round: unsigned original, signed page inserted, field on the original.
+    const other = await stateFor(unsigned)
+    const inserted = (await inspectPages(signed, 'Signiert.pdf', 'signiert'))[0]
+    other.pages = [...other.pages!, inserted]
+    other.pageSources = [{ id: 'signiert', bytes: signed.slice().buffer }]
+    other.overlays = [{ ...field(other, { field: 'text', name: 'Name' }), value: 'X' }]
+    await expect(exported(other, unsigned)).rejects.toThrow(say(msg('fields.refusal.signed')))
+    // A corrected page counts with the source it came from.
+    const corrected = await stateFor(unsigned)
+    corrected.pages = [{ ...corrected.pages![0], revisionOf: 'signiert' }]
+    expect(await outputSignature(unsigned, [{ id: 'signiert', bytes: signed.slice().buffer }], corrected.pages)).toBe('signed')
+    expect(await outputSignature(unsigned, [], (await stateFor(unsigned)).pages!)).toBe('unsigned')
   })
 
   test('on a turned page the field lies where it is seen and its text stands upright', async () => {

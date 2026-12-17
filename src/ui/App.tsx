@@ -26,7 +26,8 @@ import { useLockHint } from './useLockHint'
 import { ToolSwitchNote } from './ToolSwitchNote'
 import { TooltipLayer } from './TooltipLayer'
 import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
-import { inspectStructures, type TextIssue } from '../core/pdf/preflight'
+import type { TextIssue } from '../core/pdf/preflight'
+import { outputSignature } from '../core/pdf/signedSources'
 import { setMetadataCommand } from '../core/pdf/metadata'
 import { leaveFailure, openFailure } from '../core/pdf/openFailure'
 import { LeaveFailedError } from '../core/documentSwitch'
@@ -476,19 +477,16 @@ export default function App() {
     return () => { cancelled = true }
   }, [originalBytes, documentPages, documentSources, setFormInfo])
   useEffect(() => {
-    if (!originalBytes) return
+    if (!originalBytes || !documentPages?.length) return
     // An answer for the document before a switch does not count for the next one.
     let cancelled = false
     const generation = session.generation
-    setSignatureCheck('pending')
-    void inspectStructures(new Uint8Array(originalBytes)).then(findings => {
-      const state = findings.find(item => item.kind === 'signature')?.state
-      return state === 'none' ? 'unsigned' : state === 'present' ? 'signed' : 'unknown'
-    }, () => 'unknown' as const).then(answer => {
+    // Every file of the document counts, as in the export (outputSignature); asked again when pages come or go.
+    void outputSignature(originalBytes, documentSources ?? [], documentPages).then(answer => {
       if (!cancelled && session.generation === generation) setSignatureCheck(answer)
     })
     return () => { cancelled = true }
-  }, [originalBytes, session, setSignatureCheck])
+  }, [originalBytes, documentSources, documentPages, session, setSignatureCheck])
   const { checkExport, prepareExport, prepareImages, deliverExport, canShare } = useExportFlow(store, session, pageBusy)
   const loadText = useMemo(() => pdf ? textOf(pdf).text : NO_DOCUMENT_TEXT, [pdf])
   const [fieldKind, setFieldKind] = useState<FieldKind>('text')

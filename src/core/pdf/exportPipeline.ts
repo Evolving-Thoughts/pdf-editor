@@ -7,7 +7,7 @@ import { applyMetadata, effectiveField, hasMetadataEdit, METADATA_FIELDS, readMe
 import { exportPageDocument, keepsPageTree } from './pageOperations'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
 import { cleanMetadata, reduceForms } from './exportCleanup'
-import { inspectStructures } from './preflight'
+import { outputSignature } from './signedSources'
 import { isField, type Overlay } from '../model'
 import type { DocumentPage, PageSource } from '../pages'
 import { MessageError, msg } from '../../i18n'
@@ -61,26 +61,22 @@ async function finalMetadata({ original, state }: DocumentSnapshot, output: Uint
 
 /** Chosen pages as their own file. Info is not carried over, but a decision about it holds here too. */
 export async function extractPages({ original, state }: DocumentSnapshot, ids: readonly string[]): Promise<Uint8Array> {
-  const chosen = new Set(ids)
-  await refuseFieldsInSigned(original, state.pageSources ?? [], state.pages ?? [], state.overlays.filter(overlay => chosen.has(overlay.pageId)))
+  const chosen = new Set(ids), pages = (state.pages ?? []).filter(page => chosen.has(page.id))
+  await refuseFieldsInSigned(original, state.pageSources ?? [], pages, state.overlays.filter(overlay => chosen.has(overlay.pageId)))
   const bytes = await exportPageDocument(original, state.pageSources ?? [], state.pages ?? [], state.overlays, { pageId: ids, formValues: state.formValues, secure: isSecure(state) })
   return hasMetadataEdit(state.metadata) ? (await applyMetadata(bytes, state.metadata!)).bytes : bytes
 }
 
 /**
  * New form fields never go into a signed document (T39.4): the tool refuses them, and the export checks again, so a field
- * set while the check was still running, or kept in a draft, cannot slip through. A document that cannot be checked counts
- * as signed.
+ * set while the check was still running, or kept in a draft, cannot slip through. The same rule as the tool: every file of
+ * the output counts, and one that cannot be checked counts as signed (`outputSignature`, Review Codex r2 6).
  */
 async function refuseFieldsInSigned(original: Uint8Array, sources: readonly PageSource[], pages: readonly DocumentPage[], overlays: readonly Overlay[]) {
-  const withFields = new Set(overlays.filter(isField).map(field => field.pageId))
-  if (!withFields.size) return
-  const used = new Set(pages.filter(page => withFields.has(page.id)).map(page => page.sourceId))
-  const inputs = [...(used.has('original') ? [original] : []), ...sources.filter(source => used.has(source.id)).map(source => new Uint8Array(source.bytes))]
-  for (const input of inputs) {
-    const signature = (await inspectStructures(input)).find(finding => finding.kind === 'signature')
-    if (signature?.state !== 'none') throw new MessageError(msg('fields.refusal.signed'))
-  }
+  if (!overlays.some(isField)) return
+  const answer = await outputSignature(original, sources, pages)
+  if (answer === 'signed') throw new MessageError(msg('fields.refusal.signed'))
+  if (answer === 'unknown') throw new MessageError(msg('fields.refusal.unknown'))
 }
 
 export async function runExport(
