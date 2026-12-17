@@ -39,7 +39,19 @@ _Avoid_: Textebene (das ist die markierbare Schicht über der Seite)
 Ein Fehler: Die Leseposition springt, ohne dass der Nutzer gescrollt hat.
 
 **Seitenverwaltung** (EN: manage pages):
-Seiten zuschneiden, auf A4 bringen, löschen, auszugsweise speichern und einfügen.
+Seiten zuschneiden, auf A4 bringen, gerade rücken, löschen, auszugsweise speichern und einfügen.
+
+**Scannen** (EN: scan):
+Papier mit der Kamera (oder als Foto) aufnehmen, die Blattkanten finden, das Blatt gerade rücken und die Seiten als neues PDF öffnen oder einfügen. Kamerabilder bleiben im Arbeitsspeicher; gespeichert werden sie nur als Seiten des Dokuments.
+_Avoid_: Import, Fotografieren
+
+**Ecken** (EN: corners):
+Die vier Punkte eines Blatts im Bild (oben links, oben rechts, unten rechts, unten links), die die App findet und die man nachzieht; aus ihnen entsteht die gerade Seite.
+_Avoid_: Eckpunkte, Kanten (Kanten sind die Seiten des Blatts zwischen den Ecken)
+
+**Gerade rücken** (EN: straighten):
+Ein Bild perspektivisch so umrechnen, dass das Blatt zwischen seinen Ecken eine gerade, rechteckige Seite wird. Für eine Seite im Dokument ein Befehl mit einem Rückgängig-Schritt; die Seite wird dabei ein Bild, ihr erkannter Text fällt weg.
+_Avoid_: Entzerren, Deskew
 
 **Zuletzt bearbeitet** (EN: recent PDFs):
 Die automatisch in diesem Browser gespeicherten PDFs mit ihrem Bearbeitungsstand.

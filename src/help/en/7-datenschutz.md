@@ -7,4 +7,5 @@ Your PDF never leaves this device: there is no upload and no account, the app wo
 
 - Recent PDFs are stored unencrypted in the browser, even if the original has a password. Anyone who uses this device account can open them.
 - A remembered signature is stored separately, also unencrypted.
+- When you scan, the camera picture stays in memory; it is only stored as a page of the PDF, like everything else under “Recent PDFs”.
 - {keys:Settings such as the single-key shortcuts|Settings of this app} apply to this browser only.

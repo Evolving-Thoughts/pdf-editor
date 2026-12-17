@@ -7,4 +7,5 @@ Deine PDF verlässt dieses Gerät nicht: Es gibt keinen Upload und kein Konto, d
 
 - Zuletzt bearbeitete PDFs liegen unverschlüsselt im Browser, auch wenn das Original ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.
 - Eine gemerkte Unterschrift liegt getrennt davon, ebenso unverschlüsselt.
+- Beim Scannen bleibt das Kamerabild im Arbeitsspeicher; gespeichert wird es nur als Seite des PDFs, wie alles andere unter „Zuletzt bearbeitet“.
 - {keys:Einstellungen wie die Einzeltasten-Kürzel|Einstellungen dieser App} gelten nur für diesen Browser.
