@@ -277,6 +277,28 @@ export function replacePageDocument(state: EditorState, pages: DocumentPage[], s
     next.overlays = overlays.map(cloneOverlay)
   })
 }
+/**
+ * „Gerade rücken“ (T39.10): one page becomes its straightened picture, at its place, with its objects; one undo step.
+ * Redacted pages and pages with form fields stay as they are: the picture would lose the fields, and a redacted page is not
+ * redrawn. Recognized text of the page goes, because it no longer lies where the words are.
+ */
+export function straightenPage(
+  state: EditorState,
+  id: string,
+  made: { page: DocumentPage; source: PageSource },
+  { pageHasFields, originalBytes = 0 }: { pageHasFields: boolean; originalBytes?: number },
+): Command {
+  const index = state.pages?.findIndex(p => p.id === id) ?? -1
+  if (index < 0) throw new MessageError(msg('pages.notFound'))
+  const old = state.pages![index]
+  if (old.redacted) throw new MessageError(msg('scan.redactedPage'))
+  if (pageHasFields) throw new MessageError(msg('scan.formPage'))
+  assertSourceBudget((state.pageSources ?? []).reduce((total, existing) => total + existing.bytes.byteLength, originalBytes), made.source.bytes.byteLength)
+  return pageCommand(state, 'Straighten page', next => {
+    next.pages[index] = { ...structuredClone(made.page), id, name: old.name }
+    next.pageSources!.push(made.source)
+  })
+}
 export function a4Size(size: { width: number; height: number }) {
   return size.width > size.height ? { width: A4_HEIGHT, height: A4_WIDTH } : { width: A4_WIDTH, height: A4_HEIGHT }
 }

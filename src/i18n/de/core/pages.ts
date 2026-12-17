@@ -183,4 +183,13 @@ export const pagesCore = {
   // Drafts (core/persistence/*)
   'pages.draftImageMissing': 'Im gespeicherten Bearbeitungsstand fehlen Bilddaten.',
   'pages.draftSourceMissing': 'Im gespeicherten Bearbeitungsstand fehlen die Quelldaten einer Seite.',
+
+  // Scanning (core/scan/*, T39.10)
+  'scan.cornersCrossed': 'Die Ecken überkreuzen sich. Bitte zieh sie an die vier Ecken des Blatts.',
+  'scan.straightenFailed': 'Das Bild ließ sich nicht gerade rücken. Bitte versuch es noch einmal.',
+  'scan.pendingShot': 'Bitte übernimm das aktuelle Bild zuerst oder nimm es neu auf.',
+  'scan.finishFailed': 'Die gescannten Seiten konnten nicht übernommen werden. Sie sind noch hier.',
+  'scan.redactedPage': 'Eine geschwärzte Seite wird nicht gerade gerückt, damit die Schwärzung unverändert bleibt.',
+  'scan.formPage': 'Seiten mit Formularfeldern werden nicht gerade gerückt: Die Felder gingen dabei verloren.',
+  'scan.pageChanged': 'Die Seite hat sich inzwischen geändert. Bitte noch einmal „Gerade rücken“ wählen.',
 }

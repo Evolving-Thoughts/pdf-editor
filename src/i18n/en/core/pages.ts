@@ -168,4 +168,13 @@ export const pagesCore: typeof De = {
 
   'pages.draftImageMissing': 'Image data is missing from the saved state.',
   'pages.draftSourceMissing': 'The source data of a page is missing from the saved state.',
+
+  // Scanning (core/scan/*, T39.10)
+  'scan.cornersCrossed': 'The corners cross each other. Please drag them to the four corners of the sheet.',
+  'scan.straightenFailed': 'The picture could not be straightened. Please try again.',
+  'scan.pendingShot': 'Please add the current picture first or take it again.',
+  'scan.finishFailed': 'The scanned pages could not be added. They are still here.',
+  'scan.redactedPage': 'A redacted page is not straightened, so the redaction stays exactly as it is.',
+  'scan.formPage': 'Pages with form fields are not straightened: the fields would be lost.',
+  'scan.pageChanged': 'The page has changed in the meantime. Please choose “Straighten” again.',
 }
