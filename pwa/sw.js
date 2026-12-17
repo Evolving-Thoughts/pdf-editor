@@ -49,5 +49,17 @@ self.addEventListener('fetch', event => {
     }))
     return
   }
-  event.respondWith(caches.match(request).then(kept => kept ?? fetch(request)))
+  event.respondWith(ownMatch(request).then(kept => kept ?? fetch(request)))
 })
+
+/** Only the app's own caches: `caches.match` would search every cache of the origin, other projects on it included.
+ *  The current version first, then the one before (a tab still on it loads its lazy parts from there). */
+async function ownMatch(request) {
+  const names = (await caches.keys()).filter(name => name.startsWith(APP_PREFIX))
+    .sort((a, b) => (b === APP) - (a === APP) || Number(b.slice(APP_PREFIX.length)) - Number(a.slice(APP_PREFIX.length)))
+  for (const name of names) {
+    const kept = await (await caches.open(name)).match(request)
+    if (kept) return kept
+  }
+  return undefined
+}
