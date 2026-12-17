@@ -101,6 +101,45 @@ export const app = {
       : `${count} Seiten haben keinen lesbaren Text, vermutlich gescannte Seiten. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar.`,
   },
 
+
+  /** T39.12: how words from search, „Sensible Daten finden“ and a text selection are redacted. */
+  wordKeep: {
+    label: 'Wörter schwärzen',
+    whole: 'ganzes Wort',
+    initials: 'Anfangsbuchstaben stehen lassen',
+    note: 'Der Anfangsbuchstabe bleibt stehen, bei Doppelnamen je Teil („M.-L.“). Die Länge des Balkens verrät weiter, wie lang der Name ist.',
+  },
+
+  /** T39.5 „Sensible Daten finden“. */
+  sensitive: {
+    findGroup: 'Text zum Schwärzen finden',
+    findWordsShort: 'Suchen …',
+    openShort: 'Sensible Daten …',
+    findWords: 'Wörter suchen und schwärzen …',
+    open: 'Sensible Daten finden …',
+    title: 'Sensible Daten finden',
+    intro: 'Die App durchsucht den Text aller Seiten auf diesem Gerät, ohne KI. Sie sucht nach:',
+    searched: 'IBAN, Kreditkarten-, Steuer-, Sozialversicherungs-, Ausweis- und Passnummern (nur mit stimmender Prüfziffer), E-Mail-Adressen, Telefonnummern, BIC, Postleitzahlen mit Ort, Straßen mit Hausnummer, Datumsangaben und Angaben neben Beschriftungen wie „Name:“, „geb.“ oder „Kundennummer:“.',
+    namesLabel: 'Namen, durch Komma getrennt',
+    namesHint: 'Namen findet die App nur, wenn du sie hier angibst. Dann sucht sie jedes Vorkommen, auch jeden Teil eines Namens einzeln („Mustermann“ in „Herr Mustermann“).',
+    start: 'Suchen',
+    searching: 'Seiten werden durchsucht …',
+    failed: 'Der Text der Seiten ließ sich nicht lesen.',
+    nothing: 'Nichts gefunden. Die Suche kann Angaben übersehen, sieh das Dokument trotzdem durch.',
+    found: (count: number) => count === 1 ? '1 Treffer. Prüfe ihn, bevor du ihn vormerkst.' : `${count} Treffer. Prüfe die Liste: Die Suche kann Angaben übersehen oder zu viel finden.`,
+    results: 'Treffer',
+    group: (kind: string, count: number) => `${kind} (${count})`,
+    hit: (page: number, text: string) => `S. ${page}: ${text}`,
+    kinds: {
+      name: 'Namen', iban: 'IBAN', card: 'Kreditkartennummern', taxId: 'Steuer-IDs', socialSecurity: 'Sozialversicherungsnummern',
+      idNumber: 'Ausweis- und Passnummern', email: 'E-Mail-Adressen', phone: 'Telefonnummern', bic: 'BIC', date: 'Datumsangaben',
+      street: 'Straßen mit Hausnummer', postcode: 'Postleitzahlen mit Ort', labeled: 'Angaben neben Beschriftungen',
+    },
+    back: 'Zurück',
+    mark: (count: number) => count === 1 ? '1 Treffer zum Schwärzen vormerken' : `${count} Treffer zum Schwärzen vormerken`,
+    noText: 'Das Dokument hat keinen lesbaren Text, vermutlich sind es gescannte Seiten. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar; danach findet die App auch dort etwas.',
+    blankPages: (pages: string) => `Ohne lesbaren Text, vermutlich gescannt: Seite ${pages}. „Text erkennen“ unter „Mehr“ macht sie durchsuchbar; danach findet die App auch dort etwas.`,
+  },
   help: {
     title: 'Hilfe',
     close: 'Hilfe schließen',

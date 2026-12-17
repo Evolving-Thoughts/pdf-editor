@@ -35,6 +35,8 @@ import { SearchWindow } from './SearchWindow'
 import { measureLine } from './measureLine'
 import { SearchSession } from '../core/searchSession'
 import { loadWholeWords, saveWholeWords } from './searchPreference'
+import { loadWordKeep, saveWordKeep } from './wordKeepPreference'
+import { SensitiveDialog } from './SensitiveDialog'
 import type { SearchHit } from '../core/search'
 import type { Redaction } from '../core/redactions'
 import { PendingRedactions } from '../core/pendingRedactions'
@@ -218,6 +220,9 @@ export default function App() {
   }, [views])
 
   const [redactionFill, setRedactionFill] = useDocumentState<Redaction['fill']>(session, 'black')
+  // T39.12: a setting of this browser, not of the document.
+  const [wordKeep, setWordKeepState] = useState(() => loadWordKeep(browserStorage()))
+  const setWordKeep = useCallback((keep: typeof wordKeep) => setWordKeepState(saveWordKeep(browserStorage(), keep)), [])
   const [highlightFields, setHighlightFields] = useState(true)
   const [formInfo, setFormInfo] = useDocumentState<{ pages: DocumentPage[]; widgets: NativeWidget[]; unsupported: string[] } | null>(session, null)
   const [symbol, setSymbol] = useState('✓')
@@ -1348,7 +1353,7 @@ export default function App() {
   const redactSelection = useCallback(() => {
     void selectedTargets()?.then(targets => {
       if (!targets) return
-      const marks = markText(targets), added = marks.length
+      const marks = markText(targets.map(target => wordKeep === 'initials' ? { ...target, keep: wordKeep } : target)), added = marks.length
       window.getSelection()?.removeAllRanges()
       // The button goes with the selection: the areas are chosen, so a fill reaches all of them.
       chooseMade(marks)
@@ -1356,7 +1361,7 @@ export default function App() {
         ? t.app.main.marked(added)
         : t.app.main.alreadyMarked)
     }).catch(() => setError(t.app.main.selectionNotMarked))
-  }, [markText, selectedTargets, chooseMade])
+  }, [markText, selectedTargets, chooseMade, wordKeep])
   /** „Markieren“ at a selection: one Textmarker per selected line, as one command. */
   const markSelection = useCallback(() => {
     void selectedTargets()?.then(targets => {
@@ -1575,7 +1580,8 @@ export default function App() {
           />
         </>}
       />
-      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);pending.recolor(chosenMarks.map(m=>m.id),fill)}} selected={chosenMarks.length>0} chosen={chosenMarks.map(m=>m.id)} onRemove={()=>settle(objects.remove(chosenMarks.map(m=>m.id)))} onClear={()=>{pending.clear();mode.settle('select',{select:null})}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redaction.phase.kind==='confirming'} onConfirming={open=>pending.confirm(open)} run={redaction.run} plan={redaction.plan} impact={redaction.impact} cut={redaction.cut.count} cutKind={redaction.cut.kind} onCoverLines={coverCutLines} notice={redaction.notice}/>}
+      {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);pending.recolor(chosenMarks.map(m=>m.id),fill)}} selected={chosenMarks.length>0} chosen={chosenMarks.map(m=>m.id)} onRemove={()=>settle(objects.remove(chosenMarks.map(m=>m.id)))} onClear={()=>{pending.clear();mode.settle('select',{select:null})}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redaction.phase.kind==='confirming'} onConfirming={open=>pending.confirm(open)} run={redaction.run} plan={redaction.plan} impact={redaction.impact} cut={redaction.cut.count} cutKind={redaction.cut.kind} onCoverLines={coverCutLines} notice={redaction.notice}
+        onFindWords={() => { if (!searchOpen) openSearch() }} onFindSensitive={() => views.openDialog('sensitive', visiblePageIndex())} wordKeep={wordKeep} onWordKeep={setWordKeep}/>}
       {redactionBusy&&<p role="status" className="redaction-notice">{t.app.main.redactionApplying}</p>}
       {pdf && error && (
         <p role="alert" className="error">
@@ -1620,7 +1626,7 @@ export default function App() {
         sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={index => sourceSession.showPageAt(index)} notes={railNotes} />}
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} session={search} onClose={closeSearch} onJump={onSearchJump}
-          redactLock={textRedactLock} onRedact={addTextRedactions}/>}
+          redactLock={textRedactLock} onRedact={addTextRedactions} wordKeep={wordKeep} onWordKeep={setWordKeep}/>}
         {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} pdf={pdf} store={store} session={pagesSession} snapshot={takeSnapshot} busy={pageBusy} failed={pageState.kind === 'failed'} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
         {pdf && sourceTextOpen && originalBytes && <SourceTextPanel store={store} original={originalBytes} zoom={zoom} onZoom={viewport.setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={closeSource}
           session={sourceSession} confirm={askConfirm} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
@@ -1755,6 +1761,8 @@ export default function App() {
       {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? t.app.main.exportFallback} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={pending.canRepair ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);focusIfLost(focusGoalOf({ kind: 'exportClosed' }, []))}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
+      {documentDialog === 'sensitive' && pdf && documentPages && <SensitiveDialog pdf={pdf} pages={documentPages} wordKeep={wordKeep} onWordKeep={setWordKeep} lock={textRedactLock}
+        onMark={targets => { const added = addTextRedactions(targets); setNotice(added ? t.app.main.marked(added) : t.app.main.alreadyMarked); return added }} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}
       {passwordRequest && <PasswordDialog key={passwordEpoch} request={passwordRequest} documentOpen={!!pdf}/>}
       {signFlow === 'pad' && pdf && <SignatureDialog

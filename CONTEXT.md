@@ -148,6 +148,12 @@ _Avoid_: Entwurf, offene Schwärzungen
 **Anschnitt** (EN: partly covered, “cuts into a word”):
 Ein Schwärzungsbereich deckt ein Wort oder eine Zeile nur teilweise ab („schneidet ein Wort an“).
 
+**Sensible Daten finden** (EN: find sensitive data):
+Ohne KI im Seitentext nach Nummern mit Prüfziffer, festen Formaten, Werten neben Beschriftungen und angegebenen Namen suchen; die gewählten Treffer werden in einem Schritt vorgemerkte Schwärzungen, an Text gebunden.
+
+**Anfangsbuchstaben stehen lassen** (EN: keep first letter):
+Ein Wort aus Suche, „Sensible Daten finden“ oder Textauswahl wird bis auf seinen ersten Buchstaben geschwärzt, bei Bindestrich-Namen je Teil. Die gewollte Grenze im Wort ist kein Anschnitt.
+
 **Abdecken** (EN: cover whole words):
 Einen angeschnittenen Bereich auf ganze Wörter oder Zeilen erweitern („Wort ganz abdecken“).
 

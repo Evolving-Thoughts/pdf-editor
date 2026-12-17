@@ -11,6 +11,8 @@ import { MoreAbout } from './MoreAbout'
 import { HelpLink } from './HelpLink'
 import { plainProblem } from '../core/plainProblem'
 import { say, t, type Msg } from '../i18n'
+import type { WordKeep } from '../core/initials'
+import { WordKeepChoice } from './WordKeepChoice'
 interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: boolean
   /** The chosen areas; one alone can go onto another page from here (a group from its own bar). */
   chosen?: readonly string[]; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean
@@ -29,11 +31,17 @@ interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Re
   cutKind?: Cut
   onCoverLines?: () => void
   /** Said in place of the hint once, e.g. after the export undid the redaction and covered the words. */
-  notice?: Msg }
+  notice?: Msg
+  /** T39.5: the two ways to find text to redact, the search and „Sensible Daten finden“. */
+  onFindWords?: () => void
+  onFindSensitive?: () => void
+  /** T39.12: whether words are redacted whole or keep their initials. */
+  wordKeep?: WordKeep
+  onWordKeep?: (keep: WordKeep) => void }
 /** The buttons that resolve a pending redaction; a lock hint elsewhere never covers them. */
 const solves = { [KEEP_CLEAR]: '' }
 
-export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRemove, onClear, onApply, busy, confirming, onConfirming, run, plan = [], impact = [], cut = 0, cutKind = 'line', onCoverLines, notice }: Props) {
+export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRemove, onClear, onApply, busy, confirming, onConfirming, run, plan = [], impact = [], cut = 0, cutKind = 'line', onCoverLines, notice, onFindWords, onFindSensitive, wordKeep = 'whole', onWordKeep }: Props) {
   // Said once after „Zeile/Wort ganz abdecken“ while the dialog stays open; cleared when it opens again.
   const [covered, setCovered] = useState<{ count: number; kind: Cut } | null>(null)
   const texts = t.exporting.redaction, words = texts.cut[cutKind], emptyHint = texts.emptyHint
@@ -70,6 +78,11 @@ export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRem
     <label><span className="redaction-fill-label">{texts.fill}</span> <select value={fill} disabled={busy} onChange={e => onFill(e.target.value as Redaction['fill'])}><option value="black">{texts.black}</option><option value="white">{texts.white}</option></select></label>
     {!phone && carry}
     {!narrow && remove}
+    {(onFindWords || onFindSensitive) && <div className="redaction-find" role="group" aria-label={t.app.sensitive.findGroup}>
+      {onFindWords && <button type="button" className="redaction-find-words" disabled={busy} onClick={onFindWords}><span className="redaction-short" aria-hidden="true">{t.app.sensitive.findWordsShort}</span><span className="redaction-long">{t.app.sensitive.findWords}</span></button>}
+      {onFindSensitive && <button type="button" className="redaction-find-sensitive" disabled={busy} onClick={onFindSensitive}><span className="redaction-short" aria-hidden="true">{t.app.sensitive.openShort}</span><span className="redaction-long">{t.app.sensitive.open}</span></button>}
+      {onWordKeep && <WordKeepChoice value={wordKeep} onChange={onWordKeep} disabled={busy} compact />}
+    </div>}
     <button {...solves} disabled={busy || !marks.length} onClick={onClear}><span className="redaction-short" aria-hidden="true">{texts.discardShort}</span><span className="redaction-long">{texts.discard}</span></button>
     <button {...solves} className="redaction-primary" disabled={busy || !marks.length} onClick={() => { setCovered(null); onConfirming(true) }}><span className="redaction-short" aria-hidden="true">{texts.applyShort}</span><span className="redaction-long">{texts.apply}</span></button>
     {/* The dry run starts when it opens; the red button waits for its result. Focus starts on „Abbrechen“. */}

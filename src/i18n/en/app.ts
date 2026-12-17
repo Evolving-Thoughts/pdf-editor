@@ -99,6 +99,43 @@ export const app: typeof De = {
       : `${count} pages have no readable text; they are probably scanned. “Recognize text” under “More” makes them searchable.`,
   },
 
+
+  wordKeep: {
+    label: 'Redact words',
+    whole: 'whole word',
+    initials: 'keep first letter',
+    note: 'The first letter stays, for double-barrelled names one per part (“M.-L.”). The length of the bar still shows how long the name is.',
+  },
+
+  sensitive: {
+    findGroup: 'Find text to redact',
+    findWordsShort: 'Search …',
+    openShort: 'Sensitive data …',
+    findWords: 'Search words and redact …',
+    open: 'Find sensitive data …',
+    title: 'Find sensitive data',
+    intro: 'The app searches the text of all pages on this device, without AI. It looks for:',
+    searched: 'IBANs, card, tax ID, social security, ID card and passport numbers (only with a matching check digit), email addresses, phone numbers, BICs, postcodes with town, streets with house number, dates and values next to labels such as “Name:”, “Date of birth:” or “Customer number:”.',
+    namesLabel: 'Names, separated by commas',
+    namesHint: 'The app only finds names you enter here. It then finds every occurrence, and each part of a name on its own (“Smith” in “Mr Smith”).',
+    start: 'Search',
+    searching: 'Searching the pages …',
+    failed: 'The text of the pages could not be read.',
+    nothing: 'Nothing found. The search can miss things, so look through the document anyway.',
+    found: count => count === 1 ? '1 hit. Check it before you mark it.' : `${count} hits. Check the list: the search can miss things or find too much.`,
+    results: 'Hits',
+    group: (kind, count) => `${kind} (${count})`,
+    hit: (page, text) => `p. ${page}: ${text}`,
+    kinds: {
+      name: 'Names', iban: 'IBANs', card: 'Card numbers', taxId: 'Tax IDs', socialSecurity: 'Social security numbers',
+      idNumber: 'ID card and passport numbers', email: 'Email addresses', phone: 'Phone numbers', bic: 'BICs', date: 'Dates',
+      street: 'Streets with house number', postcode: 'Postcodes with town', labeled: 'Values next to labels',
+    },
+    back: 'Back',
+    mark: count => count === 1 ? 'Mark 1 hit for redaction' : `Mark ${count} hits for redaction`,
+    noText: 'The document has no readable text; the pages are probably scanned. “Recognize text” under “More” makes them searchable; then the app finds things there too.',
+    blankPages: pages => `No readable text, probably scanned: page ${pages}. “Recognize text” under “More” makes them searchable; then the app finds things there too.`,
+  },
   help: {
     title: 'Help',
     close: 'Close help',
