@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { listDrafts, loadDraft } from '../../../src/core/persistence/drafts'
-import { readItem } from '../../../src/core/vault/items'
+import { readItem, writeItem } from '../../../src/core/vault/items'
 import { LeftoverSession } from '../../../src/core/vault/leftovers'
 import { LEGACY_DRAFTS_DB, LEGACY_SIGNATURE_DB, LEGACY_STAMPS_KEY, type LegacyPorts } from '../../../src/core/vault/legacy'
 import { closeTestVaults, deleteDatabase, mapStorage, openTestVault, plaintextFound } from './testVault'
@@ -134,5 +134,29 @@ test('drafts from before page identity (version 3) are named but not moved', asy
   expect(leftovers.state).toMatchObject({ kind: 'present', failed: ['Uralt.pdf'] })
   expect(await listDrafts(vault)).toEqual([])
   expect(await leftovers.deleteAll()).toBe(true)
+  expect(leftovers.state).toEqual({ kind: 'none' })
+})
+
+test('a signature already in the vault is not overwritten by the old one; the old one stays and is named (Review E)', async () => {
+  await writeOldData([])
+  const vault = await openTestVault()
+  const newer = '{"v":1,"ink":{"kind":"strokes","strokes":[[{"x":0.123456,"y":0.5}]]}}'
+  await writeItem(vault, 'signature', newer)
+  const leftovers = new LeftoverSession(ports)
+  await leftovers.check()
+  await leftovers.encrypt(vault)
+  expect(await readItem(vault, 'signature')).toBe(newer)
+  expect(leftovers.state).toMatchObject({ kind: 'present', failed: ['signature'], leftover: { signature: true } })
+  expect(await plaintextFound(['0.987654'], local)).toEqual(['0.987654'])
+})
+
+test('the same signature already in the vault (a move that stopped after writing): the plaintext goes (Review E)', async () => {
+  await writeOldData([])
+  const vault = await openTestVault()
+  await writeItem(vault, 'signature', SIGNATURE)
+  const leftovers = new LeftoverSession(ports)
+  await leftovers.check()
+  await leftovers.encrypt(vault)
+  expect(await readItem(vault, 'signature')).toBe(SIGNATURE)
   expect(leftovers.state).toEqual({ kind: 'none' })
 })

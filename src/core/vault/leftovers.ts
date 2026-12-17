@@ -85,7 +85,11 @@ export class LeftoverSession {
       try {
         const text = await readLegacySignature(this.ports)
         if (text !== null) {
-          await writeItem(vault, 'signature', text)
+          // A signature remembered in the vault is newer than the old one: it is never replaced. The old one then stays
+          // unencrypted and named, until „Löschen …“ removes it after asking; the same one means an earlier move was done.
+          const stored = await readItem(vault, 'signature')
+          if (stored !== null && stored !== text) throw new Error('another signature is in the vault')
+          if (stored === null) await writeItem(vault, 'signature', text)
           if (await readItem(vault, 'signature') !== text) throw new Error('read back differs')
         }
         await deleteLegacySignature(this.ports)
