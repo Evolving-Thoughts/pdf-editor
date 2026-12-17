@@ -30,6 +30,7 @@ import type { PageRect } from '../core/rects'
 import { union } from '../core/sourceText/space'
 import { fitMessage, overflowTitle } from './sourceFit'
 import { sourceTextBlocker, sourceTextRefusal } from '../core/sourceText/revision'
+import { sourceBounds } from '../core/sourceText/pageBounds'
 import { editAreas, editName, editsNamed, freeByMoving, paragraphBoxes, paragraphLock, pushBlockers, runBox } from '../core/sourceText/paragraphLocks'
 import type { ParagraphLock } from '../core/sourceText/paragraphLocks'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
@@ -358,20 +359,20 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   useEffect(() => {
     if (!current) return
     const all = store.state.pages ?? [], at = all.findIndex(value => value.id === pageId)
-    for (const next of [all[at + 1], all[at - 1]]) { const b = next && !sourceTextBlocker(store.state, next.id) ? sourceOf(next.id) : undefined; if (b) prefetchInspection(b, next.sourceIndex) }
+    for (const next of [all[at + 1], all[at - 1]]) { const b = next && !sourceTextBlocker(store.state, next.id) ? sourceOf(next.id) : undefined; if (b) prefetchInspection(b, next.sourceIndex, sourceBounds(store.state, next.id)) }
   }, [current, pageId, store, sourceOf])
   // Focus after React enables the textarea, including after a mouse selection.
   useEffect(() => { if (selection) { textarea.current?.focus({ preventScroll: true }); if (window.matchMedia('(max-width:760px)').matches) textarea.current?.scrollIntoView({ block: 'center' }) } }, [selection])
 
   /** What the session asks outside itself: reading a page, the page as an edit would make it, and rendering that once. */
   const worker = useMemo((): SourceWorker => ({
-    inspect: (bytes, sourceIndex, signal) => cachedInspection(bytes, sourceIndex, signal),
-    preview: (bytes, edit, signal) => 'selection' in edit ? previewSource(bytes, edit.selection, edit.replacement, signal) : previewSources(bytes, [...edit], signal),
+    inspect: (bytes, sourceIndex, signal, bounds) => cachedInspection(bytes, sourceIndex, signal, bounds),
+    preview: (bytes, edit, signal, bounds) => 'selection' in edit ? previewSource(bytes, edit.selection, edit.replacement, signal, bounds) : previewSources(bytes, [...edit], signal, bounds),
     async render(bytes, sourceIndex) {
       const pdf = await docs.get(bytes); await pdf.renderPage(sourceIndex + 1, document.createElement('canvas'), .25)
       docs.drop(bytes); stages.drop(bytes)
     },
-    glyphs: (bytes, selection, chars, signal) => glyphSources(bytes, selection, chars, signal),
+    glyphs: (bytes, selection, chars, signal, bounds) => glyphSources(bytes, selection, chars, signal, bounds),
   }), [docs, stages])
   // A passed check says so in the head; an undo or redo of the drafts (also from the bar) ends a preview.
   useEffect(() => {

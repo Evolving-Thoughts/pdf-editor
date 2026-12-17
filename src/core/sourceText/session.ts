@@ -11,6 +11,8 @@ import { pushPlan } from './pushDown'
 import { editAreas, runBox } from './paragraphLocks'
 import { selectedReplacement } from './directSelection'
 import { sourceRevisions, sourceTextBlocker } from './revision'
+import { sourceBounds } from './pageBounds'
+import type { PageBounds } from './mixedPdf'
 import type { PageRect } from '../rects'
 import { MessageError, msg, type Msg, type Text } from '../../i18n'
 import { refusalReason } from './refusal'
@@ -43,12 +45,13 @@ export interface FragmentRequest { pageId: string; bytes: ArrayBuffer; sourceInd
 /** What „Text ändern“ asks outside itself (T33.4): reading a page, the page as an edit would make it, rendering that once as
  *  proof, and looking for glyphs. Finding the paragraph, the push plan, what was touched and the new identities are the session's. */
 export interface SourceWorker {
-  inspect(bytes: ArrayBuffer, sourceIndex: number, signal: AbortSignal): Promise<SourceAnalysis>
+  /** `bounds`: what the app adds to the page's own limits (`sourceBounds`: its visible part, applied redactions). */
+  inspect(bytes: ArrayBuffer, sourceIndex: number, signal: AbortSignal, bounds?: PageBounds): Promise<SourceAnalysis>
   /** One edit (a fragment) or the paragraphs of one page together. */
-  preview(bytes: ArrayBuffer, edit: SourceEdit | readonly SourceEdit[], signal: AbortSignal): Promise<ArrayBuffer>
+  preview(bytes: ArrayBuffer, edit: SourceEdit | readonly SourceEdit[], signal: AbortSignal, bounds?: PageBounds): Promise<ArrayBuffer>
   /** The result page must render before it can be taken over. */
   render(bytes: ArrayBuffer, sourceIndex: number, signal: AbortSignal): Promise<void>
-  glyphs(bytes: ArrayBuffer, selection: SourceSelection, chars: readonly string[], signal: AbortSignal): Promise<ReadonlyMap<string, EditFont | null>>
+  glyphs(bytes: ArrayBuffer, selection: SourceSelection, chars: readonly string[], signal: AbortSignal, bounds?: PageBounds): Promise<ReadonlyMap<string, EditFont | null>>
 }
 
 /** The page as read for editing; the last one stays while the next is read, so an open paragraph keeps its editor. */
@@ -215,7 +218,7 @@ export class SourceTextSession {
       const news = lost ? { ...this.current.news, dropped: { count: lost, at: this.version } } : this.current.news
       this.set({ reading: { pageId, bytes, analysis, problem }, glyphs: glyphStep(this.current.glyphs, { type: 'scope', scope: bytes }), news })
     }
-    worker.inspect(bytes, sourceIndex, controller.signal).then(
+    worker.inspect(bytes, sourceIndex, controller.signal, sourceBounds(this.store.state, pageId)).then(
       analysis => done(analysis, analysis.runs.some(run => run.selection) ? null : { kind: 'noText' }),
       problem => done(EMPTY_ANALYSIS, { kind: 'failed', problem }),
     )
@@ -235,18 +238,18 @@ export class SourceTextSession {
   async checkFragment(request: FragmentRequest): Promise<void> {
     const worker = this.screen?.worker
     if (!worker || this.current.fragment.kind === 'checking') return
-    const { pageId, bytes, sourceIndex, digest, run: chosen, selection, text } = request, id = fragmentKey(pageId, chosen.id)
+    const { pageId, bytes, sourceIndex, digest, run: chosen, selection, text } = request, id = fragmentKey(pageId, chosen.id), bounds = sourceBounds(this.store.state, pageId)
     const controller = new AbortController(), run = ++this.fragmentRun, signal = controller.signal
     this.fragmentRequest = controller
     this.set({ fragment: { kind: 'checking', id, run } })
     const mine = () => !signal.aborted && this.fragmentRun === run
     try {
-      const result = await worker.preview(bytes, { selection: { digest, runId: chosen.id, expectedText: chosen.text }, replacement: selectedReplacement(chosen, selection, text) }, signal)
+      const result = await worker.preview(bytes, { selection: { digest, runId: chosen.id, expectedText: chosen.text }, replacement: selectedReplacement(chosen, selection, text) }, signal, bounds)
       await worker.render(result, sourceIndex, signal)
       // With edits on the page, what the change touched goes along: the guard compares it with every edit.
       let touched: PageRect[] | undefined
       if (editAreas(this.store.state, pageId).length) {
-        const after = await worker.inspect(result, sourceIndex, signal), was = runBox(chosen)
+        const after = await worker.inspect(result, sourceIndex, signal, bounds), was = runBox(chosen)
         const same = after.runs.find(r => Math.abs(r.x - chosen.x) < .01 && Math.abs(r.baseline - chosen.baseline) < .01)
         touched = [was, same ? runBox(same) : { ...was, right: Infinity }]
       }
@@ -266,12 +269,12 @@ export class SourceTextSession {
 
   /** Missing characters of a paragraph, looked for in the typeface's other subsets on the page read (T21.8). */
   searchGlyphs(block: string, chars: readonly string[], selection: SourceSelection) {
-    const worker = this.screen?.worker, scope = this.current.glyphs.scope, bytes = this.current.reading?.bytes
-    if (!worker || !chars.length || !bytes || scope !== bytes) return
+    const worker = this.screen?.worker, scope = this.current.glyphs.scope, reading = this.current.reading, bytes = reading?.bytes
+    if (!worker || !chars.length || !reading || !bytes || scope !== bytes) return
     this.glyph({ type: 'search', scope, block, chars })
     const run = this.current.glyphs.run, controller = new AbortController()
     this.glyphRequests.add(controller)
-    worker.glyphs(bytes, selection, chars, controller.signal).then(
+    worker.glyphs(bytes, selection, chars, controller.signal, sourceBounds(this.store.state, reading.pageId)).then(
       fonts => { if (!controller.signal.aborted) this.glyph({ type: 'answer', scope, run, block, fonts }) },
       () => { if (!controller.signal.aborted) this.glyph({ type: 'failed', scope, run, block, chars }) },
     ).finally(() => this.glyphRequests.delete(controller))
@@ -510,24 +513,24 @@ export class SourceTextSession {
     const blocker = sourceTextBlocker(this.store.state, pageId)
     const worker = this.screen?.worker
     if (!page || !bytes || blocker || !worker) { this.step({ type: 'refused', key, run, reason: blocker ?? msg('sourceText.pageGone') }); return }
-    const controller = new AbortController(), signal = controller.signal
+    const controller = new AbortController(), signal = controller.signal, bounds = sourceBounds(this.store.state, pageId)
     this.abort(key)
     this.requests.set(key, controller)
     const current = () => !signal.aborted && isCurrent(this.current.checks, key, run, text)
     try {
       const read = this.current.reading
-      const found = read?.bytes === bytes && !read.problem ? read.analysis : await worker.inspect(bytes, page.sourceIndex, signal)
+      const found = read?.bytes === bytes && !read.problem ? read.analysis : await worker.inspect(bytes, page.sourceIndex, signal, bounds)
       if (!current()) return
       const model = this.found(found, ident)
       if (!model) { this.step({ type: 'refused', key, run, reason: msg('sourceText.paragraphGone') }); return }
       const selection: SourceSelection = { digest: found.digest, runId: model.runId, expectedText: model.expectedText, scope: 'paragraph' }
-      const result = await worker.preview(bytes, [{ selection, replacement: text, way: wayEdit(way) }], signal)
+      const result = await worker.preview(bytes, [{ selection, replacement: text, way: wayEdit(way) }], signal, bounds)
       await worker.render(result, page.sourceIndex, signal)
       const areas = editAreas(this.store.state, pageId), shift = way.kind === 'push' ? way.shift : 0
       const input = way.kind === 'push' ? pushInputs(model, found.blocks, found.rects, shift, areas) : null
       const plan = input ? pushPlan(input) : null
       const moved = plan?.ok ? found.blocks.filter(block => plan.moved.includes(block.id)) : []
-      const touched = areas.length ? touchedBy(model, await worker.inspect(result, page.sourceIndex, signal), moved, shift) : undefined
+      const touched = areas.length ? touchedBy(model, await worker.inspect(result, page.sourceIndex, signal, bounds), moved, shift) : undefined
       if (!current()) return
       if (this.bytesOf(pageId) !== bytes) { this.step({ type: 'stale', key, run }); return }
       this.store.dispatch(sourceRevisions(this.store.state, [{ pageId, bytes: result, touched }]))

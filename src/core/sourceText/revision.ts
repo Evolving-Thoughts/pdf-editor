@@ -27,7 +27,8 @@ export function sourceTextRefusal(state: EditorState, pageId: string): { reason:
   if (page.rotation !== 0) return say('rotated', msg('sourceText.refusalWhy.rotated'))
   if (page.cropped) return say('cropped', msg('sourceText.refusalWhy.cropped'))
   if (page.unit !== 1) return say('scaled', msg('sourceText.refusalWhy.scaled'))
-  if (page.redacted) return say('redacted', page.redaction?.as === 'precise' ? msg('sourceText.refusalWhy.redactedPrecise') : msg('sourceText.refusalWhy.redactedImage'))
+  // A precise redaction leaves text; its areas are hard limits for the worker (`sourceBounds`). An image has no text.
+  if (page.redacted && page.redaction?.as !== 'precise') return say('redacted', msg('sourceText.refusalWhy.redactedImage'))
   return null
 }
 /** The refusal as one sentence, or null. */

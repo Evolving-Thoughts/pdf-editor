@@ -177,6 +177,8 @@ export const sourceTextCore: typeof De = {
   'sourceText.edit.wordWide': 'A word is wider than the paragraph. It is not made smaller, squeezed or hyphenated anew.',
   'sourceText.edit.pinnedMoves': 'Text under a background, an underline or a link would move. These places stay fixed; please only change text that does not move them.',
   'sourceText.edit.intoDecoration': 'Text would run into a background, an underline or a link.',
+  'sourceText.edit.intoRedaction': 'Text would run into a redacted area. Nothing new may stand there.',
+  'sourceText.edit.redactionMoves': 'Text at a redacted area would move. Only change text that does not touch it.',
   'sourceText.edit.donorGone': 'The font for a missing character can no longer be found.',
 
   'sourceText.batch.samePage': 'Several paragraphs can only be checked together when they are proved paragraphs of the same page.',
@@ -207,7 +209,6 @@ export const sourceTextCore: typeof De = {
   'sourceText.refusalWhy.rotated': 'Text is only set anew on pages that are not rotated, so every line stays exactly where it belongs.',
   'sourceText.refusalWhy.cropped': 'After cropping it can no longer be checked safely whether new text still fits on the visible page.',
   'sourceText.refusalWhy.scaled': 'On scaled pages the position of each line cannot be proved safely.',
-  'sourceText.refusalWhy.redactedPrecise': 'The redaction is fixed in the page: what lay under the bars is removed. After that, “Edit text” can no longer set the remaining text anew.',
   'sourceText.refusalWhy.redactedImage': 'The redaction rewrote the page as an image. Text on it can no longer be changed after that.',
   'sourceText.undo': 'Correct the original text',
   'sourceText.revisionInvalid': 'Invalid correction of the original text.',

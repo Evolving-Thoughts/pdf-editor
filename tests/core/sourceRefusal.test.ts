@@ -37,9 +37,9 @@ test('each reason is said as one sentence, with why in a second one', () => {
   expect(sourceTextBlocker(state({ hasXfa: true }), 'p')).toEqual(sourceTextRefusal(state({ hasXfa: true }), 'p')!.text)
 })
 
-test('a redacted page says how it was redacted, not always „als Bild“ (T26.12)', () => {
+test('a precisely redacted page can be changed, one redacted as an image says so (T26.12, T38)', () => {
   const frame = { box: page.box, unit: 1, rotation: 0 }
-  expect(text(sourceTextRefusal(state({ redacted: true, redaction: { as: 'precise', areas: [], frame } }), 'p')?.why)).not.toMatch(/Bild/)
+  expect(sourceTextRefusal(state({ redacted: true, redaction: { as: 'precise', areas: [], frame } }), 'p')).toBeNull()
   expect(text(sourceTextRefusal(state({ redacted: true, redaction: { as: 'raster', reason: 'image-filter', areas: [], frame } }), 'p')?.why)).toMatch(/Bild/)
   expect(text(sourceTextRefusal(state({ redacted: true }), 'p')?.why)).toMatch(/Bild/)
 })

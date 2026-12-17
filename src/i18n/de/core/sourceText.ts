@@ -188,6 +188,8 @@ export const sourceTextCore = {
   'sourceText.edit.wordWide': 'Ein Wort ist breiter als der Absatz. Es wird nicht verkleinert, gestaucht oder neu getrennt.',
   'sourceText.edit.pinnedMoves': 'Text unter einer Hinterlegung, Unterstreichung oder einem Link würde sich verschieben. Diese Stellen bleiben fest; bitte nur Text ändern, der sie nicht verschiebt.',
   'sourceText.edit.intoDecoration': 'Text würde in eine Hinterlegung, Unterstreichung oder einen Link hineinlaufen.',
+  'sourceText.edit.intoRedaction': 'Text würde in einen geschwärzten Bereich laufen. Dort darf nichts Neues stehen.',
+  'sourceText.edit.redactionMoves': 'Text an einem geschwärzten Bereich würde sich verschieben. Ändere nur Text, der ihn nicht berührt.',
   'sourceText.edit.donorGone': 'Die Schrift für ein fehlendes Zeichen ist nicht mehr auffindbar.',
 
   // Several paragraphs of one page checked together.
@@ -223,7 +225,6 @@ export const sourceTextCore = {
   'sourceText.refusalWhy.rotated': 'Der Text wird nur auf ungedrehten Seiten neu gesetzt, damit jede Zeile genau dort bleibt, wo sie hingehört.',
   'sourceText.refusalWhy.cropped': 'Nach dem Zuschneiden lässt sich nicht mehr sicher prüfen, ob neuer Text noch auf die sichtbare Seite passt.',
   'sourceText.refusalWhy.scaled': 'Auf skalierten Seiten lässt sich die Lage jeder Zeile nicht sicher nachweisen.',
-  'sourceText.refusalWhy.redactedPrecise': 'Die Schwärzung steht fest in der Seite: Was unter den Balken stand, ist entfernt. Den übrigen Text kann Text ändern danach nicht mehr neu setzen.',
   'sourceText.refusalWhy.redactedImage': 'Die Schwärzung hat die Seite als Bild neu geschrieben. Text darin lässt sich danach nicht mehr ändern.',
   'sourceText.undo': 'Originaltext korrigieren',
   'sourceText.revisionInvalid': 'Ungültige Originaltext-Korrektur.',
