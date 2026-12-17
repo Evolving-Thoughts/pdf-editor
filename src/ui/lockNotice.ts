@@ -25,5 +25,12 @@ export function watchLocks(state: LockNotice, locks: TextLocks | null): { state:
   return page === null ? { state: { kind: 'watching', locked }, page } : { state: { kind: 'said' }, page }
 }
 
+/** Whether the hint shows: from the edit that said it (`page`) until it is closed, or until no edit lies on a paragraph any more
+ *  (undone, moved away, burned in by „Jetzt endgültig schwärzen“). Locks still being worked out change nothing. */
+export function keepsLockNote(shown: boolean, page: string | null, locks: TextLocks | null): boolean {
+  if (!shown && page === null) return false
+  return locks === null || [...locks.values()].some(lock => lock.kind === 'paragraphs' && lock.locked > 0)
+}
+
 /** The hint's sentence; „Mehr dazu“ follows it. */
 export const lockNoticeText = (): string => t.app.lockNote.text

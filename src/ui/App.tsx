@@ -139,7 +139,7 @@ import { groupName, selectionLayer } from './usePageSelection'
 import { centeredGutter, pageMargin } from '../core/pageMargin'
 import { noteLine, notePlace } from '../core/notePlace'
 import { usePageShift } from './usePageShift'
-import { lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
+import { keepsLockNote, lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
 import { LockNote } from './LockNote'
 import { errorText, getLocale, intlLocale, MessageError, msg, say, sayText, t } from '../i18n'
 import { useLocale } from './useLocale'
@@ -563,7 +563,7 @@ export default function App() {
   const seenLocks = textLocksKnown ? textLocks : null
   if (lockWatch.locks !== seenLocks) {
     const next = watchLocks(lockWatch.state ?? lockNoticeFor(store.state.overlays.length > 0 || !!store.state.redactions?.length), seenLocks)
-    setLockWatch({ locks: seenLocks, state: next.state, shown: lockWatch.shown || next.page !== null })
+    setLockWatch({ locks: seenLocks, state: next.state, shown: keepsLockNote(lockWatch.shown, next.page, seenLocks) })
   }
   // „Text ändern“ shows the locks itself: opening it ends the note.
   if (sourceTextOpen && lockWatch.shown) setLockWatch(watch => ({ ...watch, shown: false }))
