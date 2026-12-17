@@ -22,6 +22,7 @@ const SUMMARY: Record<SummaryKind, [string, string]> = {
   image: ['image', 'images'],
   stamp: ['stamp', 'stamps'],
   label: ['page label', 'page labels'],
+  watermark: ['watermark', 'watermarks'],
   redaction: ['pending redaction', 'pending redactions'],
 }
 const CATEGORIES: Record<FoilCategory, string> = { text: 'Text', signature: 'Signature', drawing: 'Drawing', shape: 'Shape', redaction: 'Redaction', comment: 'Comment' }
@@ -53,6 +54,13 @@ export const pagesCore: typeof De = {
   'pages.labelFontSize': 'The font size must be between 4 and 72 pt.',
   'pages.labelMargin': 'The distance from the edge cannot be negative.',
   'pages.labelTooWide': (page: number) => `On page ${page} the text does not fit between the margins.`,
+
+  'pages.watermarkFontSize': (min: number, max: number) => `The size must be between ${min} and ${max} pt.`,
+  'pages.watermarkOpacity': 'The opacity must be between 5 and 100 %.',
+  'pages.watermarkAngle': 'The slant must be between -90° and 90°.',
+  'pages.watermarkColor': 'Please choose a colour.',
+  'pages.watermarkTooBig': (page: number) => `The watermark does not fit on page ${page}. Please choose a smaller size or a shorter text.`,
+  'pages.foilWatermark': 'Watermark',
 
   'pages.foilPage': (page: number) => `Page ${page}`,
   'pages.foilCommentDetail': (pin: number, page: number) => `#${pin} · Page ${page}`,

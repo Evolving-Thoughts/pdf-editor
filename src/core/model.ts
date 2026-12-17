@@ -30,6 +30,23 @@ export interface Textbox extends OverlayClipping {
   labelGroup?: string
   /** Set on page labels: lets the number follow the page order. */
   label?: LabelSource
+  /** Hex color such as #c0392b; absent means black. */
+  color?: string
+  /** 0…1; absent means opaque. */
+  opacity?: number
+  /** Set on watermarks (T39.8): what the dialog shows again. A watermark lies over everything and is changed only there. */
+  watermark?: WatermarkSource
+}
+
+/** The settings a watermark was made with, so its dialog opens with them. */
+export interface WatermarkSource {
+  /** The text without the date. */
+  text: string
+  withDate: boolean
+  /** Empty means all pages, otherwise like "2-5, 9". */
+  range: string
+  /** Degrees counter-clockwise on the page as seen; the box's rotation also follows later page turns. */
+  angle: number
 }
 
 export interface StrokePoint {
@@ -148,11 +165,18 @@ export function isTextbox(overlay: Overlay): overlay is Textbox {
   return 'text' in overlay
 }
 
+export type WatermarkOverlay = Textbox & { watermark: WatermarkSource }
+
+export function isWatermark(overlay: Overlay): overlay is WatermarkOverlay {
+  return isTextbox(overlay) && !!overlay.watermark
+}
+
 export function cloneOverlay(overlay: Overlay): Overlay {
   if (overlay.clips) overlay = { ...overlay, clips: overlay.clips.map(polygon => polygon.map(point => ({ ...point }))) }
   if (isShape(overlay) && overlay.signature) return { ...overlay, signature: structuredClone(overlay.signature) }
   if (isShape(overlay) && overlay.markerPoints) return { ...overlay, markerPoints: overlay.markerPoints.map(point => ({ ...point })) }
   if (isStroke(overlay)) return { ...overlay, points: overlay.points.map((point) => ({ ...point })) }
+  if (isTextbox(overlay) && overlay.watermark) return { ...overlay, watermark: { ...overlay.watermark } }
   return { ...overlay }
 }
 

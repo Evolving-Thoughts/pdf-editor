@@ -4,11 +4,11 @@ import { documentComments } from './comments'
 import type { NativeFieldValue, NativeWidget } from './forms'
 import { pageSize } from './pages'
 import { STAMP_NAME_PREFIX } from './stamps'
-import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type EditorState, type ShapeKind, type Stroke, type StrokePoint } from './model'
+import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, isWatermark, type EditorState, type ShapeKind, type Stroke, type StrokePoint } from './model'
 import type { PageRect } from './rects'
 import { msg, say, type Msg, type Text } from '../i18n'
 
-export type FoilKind = 'textbox' | 'symbol' | 'label' | 'field' | 'ink' | 'signature' | 'comment' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction' | 'retext' | 'draft'
+export type FoilKind = 'textbox' | 'symbol' | 'label' | 'field' | 'ink' | 'signature' | 'comment' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction' | 'retext' | 'draft' | 'watermark'
 
 
 export type FoilTarget =
@@ -91,6 +91,8 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
   const commentNumber = new Map(documentComments(state).map((comment, index) => [comment.id, index + 1]))
   const items: FoilItem[] = []
   const strokes = new Map<number, Stroke[]>(), labels = new Map<string, { ids: string[]; pages: Set<number>; at: StrokePoint; pageIndex: number }>()
+  // The watermark is one thing on the foil, however many pages carry it.
+  const watermark = { ids: [] as string[], pages: new Set<number>() }
   for (const overlay of state.overlays) {
     const pageIndex = pageOf.get(overlay.pageId)
     if (pageIndex === undefined) continue
@@ -103,6 +105,9 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
         ...(text && joined !== text ? { whole: msg('pages.foilComment', joined) } : {}) })
     } else if (isStroke(overlay)) {
       strokes.set(pageIndex, [...strokes.get(pageIndex) ?? [], overlay])
+    } else if (isWatermark(overlay)) {
+      watermark.ids.push(overlay.id)
+      watermark.pages.add(pageIndex)
     } else if (isTextbox(overlay) && overlay.labelGroup) {
       const group = labels.get(overlay.labelGroup) ?? { ids: [], pages: new Set<number>(), at: { x: overlay.x, y: overlay.y + overlay.fontSize }, pageIndex }
       group.ids.push(overlay.id)
@@ -147,6 +152,11 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
   for (const [group, { ids, pages, at, pageIndex }] of labels)
     items.push({ key: group, kind: 'label', pageIndex, at, target: { type: 'overlay', ids }, title: msg('pages.foilLabel'),
       detail: pages.size > 1 ? msg('pages.foilLabelPages', pages.size) : onPage(pageIndex) })
+  if (watermark.ids.length) {
+    const pageIndex = Math.min(...watermark.pages), page = state.pages![pageIndex]
+    items.push({ key: 'watermark', kind: 'watermark', pageIndex, at: { x: 0, y: pageSize(page).height / 2 }, target: { type: 'overlay', ids: watermark.ids },
+      title: msg('pages.foilWatermark'), detail: watermark.pages.size > 1 ? msg('pages.foilLabelPages', watermark.pages.size) : onPage(pageIndex) })
+  }
   return items.sort((a, b) => a.pageIndex - b.pageIndex || b.at.y - a.at.y || a.at.x - b.at.x)
 }
 
@@ -167,7 +177,7 @@ export function openDraftsNote(count: number): string {
 }
 
 /** The order the summary names the kinds in. */
-const SUMMARY = ['field', 'textbox', 'signature', 'ink', 'comment', 'retext', 'symbol', 'shape', 'marker', 'image', 'stamp', 'label', 'redaction'] as const
+const SUMMARY = ['field', 'textbox', 'signature', 'ink', 'comment', 'retext', 'symbol', 'shape', 'marker', 'image', 'stamp', 'label', 'watermark', 'redaction'] as const
 
 /** „1 Feld ausgefüllt · 2 Kommentare“ in the current language; empty when nothing lies on the foil. */
 export function foilSummary(items: readonly FoilItem[]): string {
@@ -202,7 +212,7 @@ export type FoilCategory = 'text' | 'signature' | 'drawing' | 'shape' | 'redacti
 export type FoilFilter = 'all' | FoilCategory
 
 const CATEGORY: Record<FoilKind, FoilCategory> = {
-  textbox: 'text', symbol: 'text', label: 'text', field: 'text', retext: 'text', draft: 'text',
+  textbox: 'text', symbol: 'text', label: 'text', field: 'text', retext: 'text', draft: 'text', watermark: 'text',
   signature: 'signature', ink: 'drawing',
   shape: 'shape', marker: 'shape', image: 'shape', stamp: 'shape',
   redaction: 'redaction', comment: 'comment',

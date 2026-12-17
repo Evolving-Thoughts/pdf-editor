@@ -1,7 +1,7 @@
 // Texts the core names by key for this area (ADR-004, T30.2): pages, document, files and drafts.
 
 type ShapeKind = 'rect' | 'ellipse' | 'line' | 'arrow' | 'marker' | 'signature'
-type SummaryKind = 'field' | 'textbox' | 'signature' | 'ink' | 'comment' | 'retext' | 'symbol' | 'shape' | 'marker' | 'image' | 'stamp' | 'label' | 'redaction'
+type SummaryKind = 'field' | 'textbox' | 'signature' | 'ink' | 'comment' | 'retext' | 'symbol' | 'shape' | 'marker' | 'image' | 'stamp' | 'label' | 'watermark' | 'redaction'
 type FoilCategory = 'text' | 'signature' | 'drawing' | 'shape' | 'redaction' | 'comment'
 
 const number = (value: number) => new Intl.NumberFormat('de-DE').format(value)
@@ -24,6 +24,7 @@ const SUMMARY: Record<SummaryKind, [string, string]> = {
   image: ['Bild', 'Bilder'],
   stamp: ['Stempel', 'Stempel'],
   label: ['Seitenbeschriftung', 'Seitenbeschriftungen'],
+  watermark: ['Wasserzeichen', 'Wasserzeichen'],
   redaction: ['Schwärzung vorgemerkt', 'Schwärzungen vorgemerkt'],
 }
 const CATEGORIES: Record<FoilCategory, string> = { text: 'Text', signature: 'Unterschrift', drawing: 'Zeichnung', shape: 'Form', redaction: 'Schwärzung', comment: 'Kommentar' }
@@ -57,6 +58,14 @@ export const pagesCore = {
   'pages.labelFontSize': 'Die Schriftgröße muss zwischen 4 und 72 pt liegen.',
   'pages.labelMargin': 'Der Abstand zum Rand darf nicht negativ sein.',
   'pages.labelTooWide': (page: number) => `Der Text passt auf Seite ${page} nicht zwischen die Ränder.`,
+
+  // Watermark (core/watermark.ts)
+  'pages.watermarkFontSize': (min: number, max: number) => `Die Größe muss zwischen ${min} und ${max} pt liegen.`,
+  'pages.watermarkOpacity': 'Die Deckkraft muss zwischen 5 und 100 % liegen.',
+  'pages.watermarkAngle': 'Die Schrägstellung muss zwischen -90° und 90° liegen.',
+  'pages.watermarkColor': 'Bitte eine Farbe wählen.',
+  'pages.watermarkTooBig': (page: number) => `Das Wasserzeichen passt auf Seite ${page} nicht. Bitte eine kleinere Größe oder einen kürzeren Text wählen.`,
+  'pages.foilWatermark': 'Wasserzeichen',
 
   // On the foil (core/foil.ts); texts arrive shortened, the quotes are the language's.
   'pages.foilPage': (page: number) => `Seite ${page}`,

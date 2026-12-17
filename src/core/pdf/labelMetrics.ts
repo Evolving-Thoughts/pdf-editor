@@ -9,8 +9,13 @@ export async function createLabelMeasure(): Promise<MeasureText> {
     times: await doc.embedFont(StandardFonts.TimesRoman),
     courier: await doc.embedFont(StandardFonts.Courier),
   }
-  return (text, font, size) => {
+  const bold = {
+    helvetica: await doc.embedFont(StandardFonts.HelveticaBold),
+    times: await doc.embedFont(StandardFonts.TimesRomanBold),
+    courier: await doc.embedFont(StandardFonts.CourierBold),
+  }
+  return (text, font, size, heavy = false) => {
     // A character outside the font still needs a width; the preflight reports it at export.
-    try { return fonts[font].widthOfTextAtSize(text, size) } catch { return text.length * size * 0.6 }
+    try { return (heavy ? bold : fonts)[font].widthOfTextAtSize(text, size) } catch { return text.length * size * 0.6 }
   }
 }

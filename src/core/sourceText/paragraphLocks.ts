@@ -5,7 +5,7 @@
 import { swapOverlays, type Command } from '../commands'
 import { COMMENT_PIN_SIZE, documentComments, labelExcerpt } from '../comments'
 import { msg, type Msg } from '../../i18n'
-import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type EditorState, type Overlay } from '../model'
+import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, isWatermark, type EditorState, type Overlay } from '../model'
 import { areaOf } from '../objectGeometry'
 import { STAMP_NAME_PREFIX } from '../stamps'
 import type { BlockLimits } from './inlineLayout'
@@ -59,7 +59,8 @@ export function editAreas(state: EditorState, pageId: string): EditArea[] {
   const numbers = new Map(documentComments(state).map((comment, index) => [comment.id, index + 1]))
   const areas: EditArea[] = []
   for (const overlay of state.overlays) {
-    if (overlay.pageId !== pageId) continue
+    // A watermark lies over everything and stays where it is when text changes under it: it locks nothing (T39.8).
+    if (overlay.pageId !== pageId || isWatermark(overlay)) continue
     const shown = lockArea(overlay), kind = kindOf(overlay)
     if (shown) areas.push({ id: overlay.id, kind, box: toSource(shown), name: nameOf(overlay, kind, numbers.get(overlay.id)) })
   }

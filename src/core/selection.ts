@@ -2,7 +2,7 @@
 // additions and pending redaction areas are never selected together.
 import { inkGroups } from './foil'
 import type { PageRect, ScreenRect } from './rects'
-import { isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type Stroke } from './model'
+import { isComment, isImage, isShape, isStroke, isTextbox, isWatermark, type Overlay, type Stroke } from './model'
 import type { Redaction } from './redactions'
 import type { AfterAction } from './objectActions'
 
@@ -74,10 +74,11 @@ const touches = (a: ScreenRect, b: ScreenRect) => a.left <= b.right && b.left <=
 export const bandHits = (boxes: readonly { id: string; box: ScreenRect }[], band: ScreenRect): string[] =>
   boxes.filter(({ box }) => touches(box, band)).map(({ id }) => id)
 
-/** What can be selected: textboxes, images, shapes (with signatures), freehand strokes and comments, and pending redaction areas apart. */
+/** What can be selected: textboxes, images, shapes (with signatures), freehand strokes and comments, and pending redaction areas apart.
+ *  A watermark is changed in its dialog only (T39.8). */
 export function selectableItems(overlays: readonly Overlay[], redactions: readonly Redaction[] = []): Selectable[] {
   return [
-    ...overlays.filter(overlay => isTextbox(overlay) || isImage(overlay) || isShape(overlay) || isStroke(overlay) || isComment(overlay))
+    ...overlays.filter(overlay => (isTextbox(overlay) && !isWatermark(overlay)) || isImage(overlay) || isShape(overlay) || isStroke(overlay) || isComment(overlay))
       .map(overlay => ({ id: overlay.id, pageId: overlay.pageId, layer: 'overlay' as const })),
     ...redactions.map(mark => ({ id: mark.id, pageId: mark.pageId, layer: 'redaction' as const })),
   ]

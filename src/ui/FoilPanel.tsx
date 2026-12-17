@@ -7,7 +7,7 @@ import { chosenWord } from './usePageSelection'
 
 const KIND_ICON: Record<FoilKind, IconName> = {
   textbox: 'type', symbol: 'symbol', label: 'file', field: 'type', ink: 'pen', signature: 'sign', comment: 'comment',
-  shape: 'rect', marker: 'marker', image: 'image', stamp: 'stamp', redaction: 'redact', retext: 'retext', draft: 'retext',
+  shape: 'rect', marker: 'marker', image: 'image', stamp: 'stamp', redaction: 'redact', retext: 'retext', draft: 'retext', watermark: 'file',
 }
 
 interface Props {

@@ -18,6 +18,7 @@ const BURNED: Record<BurnedKind, [string, string]> = {
   image: ['image', 'images'],
   stamp: ['stamp', 'stamps'],
   label: ['page label', 'page labels'],
+  watermark: ['watermark', 'watermarks'],
 }
 
 const LABELS: Record<StructureKind, string> = {

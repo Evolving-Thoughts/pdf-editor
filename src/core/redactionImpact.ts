@@ -48,7 +48,7 @@ export function redactionImpact(state: EditorState, burned?: ReadonlySet<string>
 }
 
 /** The additions applying can draw into the pages, in the order the foil names them. */
-const BURNED: readonly BurnedKind[] = ['textbox', 'signature', 'ink', 'symbol', 'shape', 'marker', 'image', 'stamp', 'label']
+const BURNED: readonly BurnedKind[] = ['textbox', 'signature', 'ink', 'symbol', 'shape', 'marker', 'image', 'stamp', 'label', 'watermark']
 
 /** One whole sentence per consequence, for the confirmation; empty when the pages carry no edits. */
 export function redactionImpactLines(impact: RedactionImpact): Msg[] {

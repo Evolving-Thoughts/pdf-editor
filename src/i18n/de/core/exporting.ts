@@ -7,7 +7,7 @@ const numbers = (pages: readonly number[]) => listed(pages.map(String))
 const pagesNamed = (pages: readonly number[]) => `${pages.length === 1 ? 'Seite' : 'Seiten'} ${numbers(pages)}`
 
 /** What applying draws into the pages, singular and plural. */
-export type BurnedKind = 'textbox' | 'signature' | 'ink' | 'symbol' | 'shape' | 'marker' | 'image' | 'stamp' | 'label'
+export type BurnedKind = 'textbox' | 'signature' | 'ink' | 'symbol' | 'shape' | 'marker' | 'image' | 'stamp' | 'label' | 'watermark'
 const BURNED: Record<BurnedKind, [string, string]> = {
   textbox: ['Textfeld', 'Textfelder'],
   signature: ['Unterschrift', 'Unterschriften'],
@@ -18,6 +18,7 @@ const BURNED: Record<BurnedKind, [string, string]> = {
   image: ['Bild', 'Bilder'],
   stamp: ['Stempel', 'Stempel'],
   label: ['Seitenbeschriftung', 'Seitenbeschriftungen'],
+  watermark: ['Wasserzeichen', 'Wasserzeichen'],
 }
 
 const LABELS: Record<StructureKind, string> = {

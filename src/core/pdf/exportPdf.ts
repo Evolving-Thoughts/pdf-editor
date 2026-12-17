@@ -153,6 +153,8 @@ export async function exportPdf(bytes: Uint8Array, overlays: Overlay[], pageIds:
         lineHeight: overlay.fontSize * TEXT_LINE_HEIGHT / space.unit,
         rotate: degrees(space.rotation - (overlay.rotation ?? 0)),
         font,
+        ...(overlay.color ? { color: colorFromHex(overlay.color) } : {}),
+        ...(overlay.opacity !== undefined && overlay.opacity < 1 ? { opacity: overlay.opacity } : {}),
       })
       if (overlay.underline && overlay.font !== 'zapfdingbats') {
         const underlineFont = font
