@@ -9,7 +9,8 @@ import type { Redaction } from '../redactions'
 import type { SearchFragment } from '../search'
 import { canaryTexts, textInAreas } from '../redaction/areaText'
 import { initialsLeaks, widenLeaks } from '../initialsCheck'
-import { markArea, pageGlyphs, type GlyphBox } from '../textCover'
+import { glyphCover, markArea, pageGlyphs, type GlyphBox } from '../textCover'
+import { wordUnits } from '../initials'
 import type { FontCleanFailure } from '../redaction/fontClean'
 import type { PagePlan, RemovalArea } from '../redaction/remove'
 import type { RedactionStep } from '../redactionRun'
@@ -91,6 +92,10 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
     const wordsBefore = new Map(affected.filter(index => initialsOn(index).length).map(index => [index, pageGlyphs(read[index].fragments, read[index].size)]))
     for (let round = 0; ; round++) {
       const rasterPages = affected.filter(index => planOf(index).kind === 'raster'), rasters: RasterRow[] = [], replacements: { index: number; at: Replacement }[] = []
+      // A page image cannot be read again, so the estimated boundary after an initial is not checked there (Review Codex 4):
+      // such words are redacted whole before painting. Each run has fewer initials areas, so this ends.
+      const guessed = rasterPages.filter(index => initialsOn(index).length)
+      if (guessed.length) return prepareRedaction(original, { ...state, redactions: wholeWords(marks, guessed.map(index => ({ index, pageId: pages[index].id, ...read[index] }))) }, env, onStep, widened)
       if (rasterPages.length) onStep?.('images')
       for (const index of rasterPages) {
         const image = await view.rasterize(index, marksOn(index))
@@ -134,6 +139,22 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       for (const index of switching) plans.set(pages[index].id, { kind: 'raster', pageId: pages[index].id, reason: 'verification-failed' })
     }
   } finally { await view.destroy() }
+}
+
+/** The marks with every word an initials area touches on these pages redacted whole, and no initials kept there. */
+function wholeWords(marks: readonly Redaction[], onPages: readonly { pageId: string; fragments: SearchFragment[]; size: { width: number; height: number } }[]): Redaction[] {
+  const leaks = onPages.map(({ pageId, fragments, size }) => {
+    const areas = marks.filter(mark => mark.pageId === pageId && mark.keep === 'initials').map(mark => markArea(mark, size.height))
+    const units = wordUnits(pageGlyphs(fragments, size)).filter(unit => unit.some(glyph => areas.some(area => glyphCover(area, glyph) !== 'none')))
+    return { pageId, height: size.height, units }
+  })
+  const pageIds = new Set(onPages.map(page => page.pageId))
+  return widenLeaks(marks, leaks).map(mark => {
+    if (!pageIds.has(mark.pageId) || mark.keep !== 'initials') return mark
+    const { keep, ...whole } = mark
+    void keep
+    return whole
+  })
 }
 
 function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, PagePlan>, affected: readonly number[], areasOn: (index: number) => RemovalArea[], bytes: Uint8Array, replacements: readonly { index: number; at: Replacement }[], burned: string[]): PreparedRedaction {

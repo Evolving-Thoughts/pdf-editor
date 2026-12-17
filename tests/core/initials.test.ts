@@ -12,6 +12,7 @@ import { markCoverage, pageGlyphs, type GlyphBox } from '../../src/core/textCove
 import { redactionMarks } from '../../src/core/textRedaction'
 import { CLEARANCE, keptGlyphs, wordUnits } from '../../src/core/initials'
 import { nodeEnv, openView } from './redactionEnv'
+import { composeRedaction } from '../../src/core/pdf/redactionPipeline'
 
 /** What must not be left anywhere in the file: the text, and its bytes as the standard font draws them (WinAnsi). */
 const canaries = (...texts: string[]) => ({ texts, codes: texts.map(text => Uint8Array.from([...text].map(char => char.charCodeAt(0)))) })
@@ -132,6 +133,30 @@ describe('exported file (precise redaction and cross-check)', () => {
       expect((await verifyRedaction(output, areas, canaries(word.slice(1)))).findings).toEqual([])
     })
   }
+
+  test('a page that falls back to its image keeps no estimated boundary: the whole word is black in the image (Review Codex 4)', async () => {
+    const bytes = await namePdf(['Herr Willi kommt.']), pages = await inspectPages(bytes, 'fixture')
+    const { marks, glyphs } = await marksFor(bytes, 'Willi', 'initials', pages[0].id)
+    const unit = wordUnits(glyphs).find(u => u.map(g => g.char).join('') === 'Willi')!
+    // As if the boundary had been estimated one glyph too late, on a page that can only be redacted as an image.
+    const late = marks.map(mark => ({ ...mark, x: (unit[1].right + unit[2].left) / 2 + CLEARANCE, width: mark.x + mark.width - ((unit[1].right + unit[2].left) / 2 + CLEARANCE) }))
+    const painted: Redaction[][] = []
+    const env = nodeEnv(100, {
+      compose: async snapshot => {
+        const composed = await composeRedaction(snapshot)
+        return { ...composed, plans: composed.plans.map(plan => ({ kind: 'raster' as const, pageId: plan.pageId, reason: 'inline-image' as const })) }
+      },
+      open: async bytes => {
+        const view = await openView(bytes)
+        return { ...view, rasterize: (index, given) => { painted.push(given); return view.rasterize(index, given) } }
+      },
+    })
+    const prepared = await prepareRedaction(bytes, { pages, pageSources: [], overlays: [], redactions: late }, env)
+    expect(prepared.plans[0].kind).toBe('raster')
+    const height = (await textOf(bytes)).size.height
+    const covers = (glyph: GlyphBox) => painted.at(-1)!.some(mark => mark.x <= glyph.left && mark.x + mark.width >= glyph.right && height - mark.y - mark.height <= glyph.top && height - mark.y >= glyph.bottom)
+    expect(unit.every(covers)).toBe(true)
+  })
 
   test('when the area still leaves a letter after the initial readable, the whole word is redacted instead (Review A)', async () => {
     const bytes = await namePdf(['Herr Willi kommt.']), pages = await inspectPages(bytes, 'fixture')
