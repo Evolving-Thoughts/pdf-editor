@@ -8,7 +8,7 @@ import { say, type Msg } from '../../src/i18n'
 const text = (message: Msg | undefined) => (message ? say(message) : '')
 
 test('a page named by its number, and in English its own sentence', () => {
-  expect(say(refusalText('form', 3))).toBe('Auf Seite 3 kannst du den Originaltext nicht ändern, weil sie ein ausfüllbares Formular ist.')
+  expect(say(refusalText('form', 3))).toBe('Auf Seite 3 kannst du den Originaltext nicht ändern, weil sie zu einem XFA-Formular gehört.')
   expect(say(refusalText('rotated'), 'en')).toBe('On this page you cannot change the original text because it is rotated.')
   expect(say(refusalText('redacted', 2), 'en')).toBe('On page 2 you cannot change the original text because it has been redacted.')
 })
@@ -22,8 +22,10 @@ test('a plain page can be changed', () => {
 })
 
 test('each reason is said as one sentence, with why in a second one', () => {
-  expect(sourceTextRefusal(state({ hasForms: true }), 'p')?.reason).toBe('form')
-  expect(text(sourceTextRefusal(state({ hasForms: true }), 'p')?.text)).toBe('Auf dieser Seite kannst du den Originaltext nicht ändern, weil sie ein ausfüllbares Formular ist.')
+  // Ordinary form fields are obstacles, not a reason (T38); XFA is.
+  expect(sourceTextRefusal(state({ hasForms: true }), 'p')).toBeNull()
+  expect(sourceTextRefusal(state({ hasXfa: true }), 'p')?.reason).toBe('form')
+  expect(text(sourceTextRefusal(state({ hasXfa: true }), 'p')?.text)).toBe('Auf dieser Seite kannst du den Originaltext nicht ändern, weil sie zu einem XFA-Formular gehört.')
   expect(text(sourceTextRefusal(state({ rotation: 90 }), 'p')?.text)).toMatch(/weil sie gedreht ist/)
   expect(text(sourceTextRefusal(state({ cropped: true }), 'p')?.text)).toMatch(/weil sie zugeschnitten ist/)
   const redacted = sourceTextRefusal(state({ redacted: true }), 'p')
@@ -32,7 +34,7 @@ test('each reason is said as one sentence, with why in a second one', () => {
   // Pending redactions and edits lock single paragraphs, not the page (paragraphLocks.test.ts).
   expect(sourceTextRefusal(state({}, { redactions: [{ id: 'r', pageId: 'p', x: 0, y: 0, width: 1, height: 1, fill: 'black' }] }), 'p')).toBeNull()
   expect(sourceTextRefusal(state({}, { overlays: [{ id: 'c', kind: 'comment', pageId: 'p', x: 1, y: 1, note: '', createdAt: 0 }] }), 'p')).toBeNull()
-  expect(sourceTextBlocker(state({ hasForms: true }), 'p')).toEqual(sourceTextRefusal(state({ hasForms: true }), 'p')!.text)
+  expect(sourceTextBlocker(state({ hasXfa: true }), 'p')).toEqual(sourceTextRefusal(state({ hasXfa: true }), 'p')!.text)
 })
 
 test('a redacted page says how it was redacted, not always „als Bild“ (T26.12)', () => {

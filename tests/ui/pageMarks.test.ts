@@ -9,7 +9,7 @@ const frame = { box: page().box, unit: 1, rotation: 0 }
 
 const precise = page({ redacted: true, redaction: { as: 'precise', areas: [], frame } })
 const one = { kind: 'paragraphs', locked: 1, total: 3 } as const
-const form = { kind: 'page', text: 'Auf dieser Seite kannst du den Originaltext nicht ändern, weil sie ein ausfüllbares Formular ist.' } as const
+const form = { kind: 'page', text: 'Auf dieser Seite kannst du den Originaltext nicht ändern, weil sie zu einem XFA-Formular gehört.' } as const
 
 describe('the lock at a page says why, in a word and a sentence', () => {
   test('a precisely redacted page', () => {
@@ -44,7 +44,7 @@ describe('„gesperrt“ only in „Text ändern“ (T27.6)', () => {
     expect(pageMark(page(), one, 'sourceText')).toEqual({ word: 'gesperrt', text: 'Text ändern: 1 Absatz gesperrt, weil darauf etwas ergänzt ist' })
     expect(pageMark(page(), { kind: 'paragraphs', locked: 2, total: 3 }, 'sourceText')?.text).toBe('Text ändern: 2 Absätze gesperrt, weil darauf etwas ergänzt ist')
     expect(pageMark(page(), { kind: 'paragraphs', locked: 3, total: 3 }, 'sourceText')?.text).toBe('Text ändern: alle Absätze gesperrt, weil darauf etwas ergänzt ist')
-    expect(pageMark(page({ hasForms: true }), form, 'sourceText')).toEqual({ word: 'gesperrt', text: 'Text ändern: auf dieser Seite nicht möglich' })
+    expect(pageMark(page({ hasXfa: true }), form, 'sourceText')).toEqual({ word: 'gesperrt', text: 'Text ändern: auf dieser Seite nicht möglich' })
   })
 
   test('while editing, locked paragraphs are a sign without a word; the sentence stays for the tooltip', () => {
@@ -52,7 +52,7 @@ describe('„gesperrt“ only in „Text ändern“ (T27.6)', () => {
   })
 
   test('while editing, a page „Text ändern“ cannot touch at all has no mark (a form PDF would carry it on every page)', () => {
-    expect(pageMark(page({ hasForms: true }), form, 'edit')).toBeNull()
+    expect(pageMark(page({ hasXfa: true }), form, 'edit')).toBeNull()
   })
 
   test('no lock in any count says „gesperrt“ outside „Text ändern“, and „geschwärzt“ is said in both', () => {

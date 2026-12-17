@@ -177,12 +177,12 @@ test('a removed page cannot return through the tag tree', async () => {
   expect(streams.length).toBeLessThanOrEqual(2)
 })
 
-test('the check and the export agree after a text correction', async () => {
+test('the check and the export agree after a text correction: the document is kept, not rebuilt (T38)', async () => {
   const { bytes, pages, state } = await fixture()
   sourceRevision(state, pages[0].id, bytes.slice().buffer).apply(state)
   const input = { original: bytes, state: { pageSources: state.pageSources!, pages: state.pages!, overlays: [] } }
   const report = await preflightExport(input)
-  expect(report.rebuilt).toBe(true)
+  expect(report.rebuilt).toBe(false)
   expect(report.assessments.filter(item => item.decision !== 'ok')).toEqual([])
   const output = await inspectStructures(await exportPageDocument(bytes, state.pageSources!, state.pages! as DocumentPage[], []))
   for (const kind of ['outline', 'tags'] as const) expect(output.find(item => item.kind === kind)?.state).toBe('present')

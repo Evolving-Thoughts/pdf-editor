@@ -1,6 +1,7 @@
 import { PDFCheckBox, PDFDict, PDFDocument, PDFString, PDFHexString, layoutMultilineText, layoutSinglelineText, layoutCombedText, TextAlignment, type PDFFont, PDFDropdown, PDFName, PDFOptionList, PDFRadioGroup, PDFTextField, StandardFonts, type PDFField } from 'pdf-lib'
 import { formKey, validateFieldValue, type FormValues, type NativeFieldValue, type NativeWidget } from '../forms'
 import { pageSize, type DocumentPage, type PageSource } from '../pages'
+import { pageOrigin } from './preserveStructure'
 import { MessageError, msg, say } from '../../i18n'
 let metricFont: PDFFont | undefined
 let metricPromise: Promise<PDFFont> | undefined
@@ -57,7 +58,8 @@ function point(page: DocumentPage, x: number, y: number) {
 export const carriesXfa = (doc: PDFDocument) => !!doc.catalog.lookupMaybe(PDFName.of('AcroForm'), PDFDict)?.has(PDFName.of('XFA'))
 
 export const needsNativeFormInspection = (page: DocumentPage) => page.hasForms !== false || page.hasXfa === true
-/** Source keys never depend on document order or collision-renamed export field names. */
+/** Source keys never depend on document order or collision-renamed export field names. A corrected page keys its
+ * fields by its origin (`pageOrigin`): a text correction must not drop what was entered. */
 export async function inspectNativeForms(original: Uint8Array, sources: PageSource[], pages: DocumentPage[]): Promise<{ widgets: NativeWidget[]; unsupported: string[] }> {
   const sourceIds = new Set(pages.filter(needsNativeFormInspection).map(page => page.sourceId))
   if (!sourceIds.size) return { widgets: [], unsupported: [] }
@@ -95,7 +97,7 @@ export async function inspectNativeForms(original: Uint8Array, sources: PageSour
           if (![0, 90, 180, 270].includes(own)) { unsupported.push(field.getName()); continue }
           const alignment = field instanceof PDFTextField ? ['left', 'center', 'right'][field.getAlignment()] as 'left' | 'center' | 'right' : 'left'
           widgets.push({ ...info, value: structuredClone(info.value) as NativeFieldValue,
-            id: `${formKey(sourceId, info.name)}:${wi}:${plan.id}`, key: formKey(sourceId, info.name), label, pageIndex,
+            id: `${formKey(pageOrigin(plan), info.name)}:${wi}:${plan.id}`, key: formKey(pageOrigin(plan), info.name), label, pageIndex,
             x: minX, y: pageSize(plan).height - maxY, width: maxX - minX, height: maxY - minY,
             inputWidth: (own % 180 ? r.height : r.width) * plan.unit, inputHeight: (own % 180 ? r.width : r.height) * plan.unit,
             rotation: (plan.rotation + own) % 360,

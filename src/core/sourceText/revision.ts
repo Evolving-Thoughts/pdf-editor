@@ -22,7 +22,8 @@ export function sourceTextRefusal(state: EditorState, pageId: string): { reason:
   const page = state.pages?.find(value => value.id === pageId)
   const say = (reason: RefusalReason, why: Msg) => ({ reason, text: refusalText(reason), why })
   if (!page) return say('missing', msg('sourceText.refusalWhy.missing'))
-  if (page.hasForms || page.hasXfa) return say('form', msg('sourceText.refusalWhy.form'))
+  // Ordinary form fields are obstacles in the worker and keep their values (T38). XFA lives outside the pages.
+  if (page.hasXfa) return say('form', msg('sourceText.refusalWhy.form'))
   if (page.rotation !== 0) return say('rotated', msg('sourceText.refusalWhy.rotated'))
   if (page.cropped) return say('cropped', msg('sourceText.refusalWhy.cropped'))
   if (page.unit !== 1) return say('scaled', msg('sourceText.refusalWhy.scaled'))
