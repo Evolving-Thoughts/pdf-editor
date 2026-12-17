@@ -99,6 +99,12 @@ export async function steadyBox(locator, frames = 10) {
   }), frames)
 }
 export const pageReady = page => page.locator('.page canvas[data-render-state="ready"]').first().waitFor()
+/** T39.4 suggests form fields on lines like the one after „Name:“; a smoke that sets its own textbox there lets them go first. */
+export async function dismissFieldSuggestions(page, act = 'click') {
+  const banner = page.locator('.field-banner')
+  await banner.getByRole('button', { name: 'Alle verwerfen', exact: true })[act]()
+  await page.locator('.field-suggestion').first().waitFor({ state: 'detached' })
+}
 export const clickExport = page => page.getByRole('button', { name: 'Exportieren', exact: true }).click()
 /* T21.6 export dialog: „Änderungen ins PDF schreiben“, main button „PDF herunterladen“ (direct, protected or prepared; T24.2: the name is the field „Dateiname“). */
 export const EXPORT_TITLE = 'Änderungen ins PDF schreiben'

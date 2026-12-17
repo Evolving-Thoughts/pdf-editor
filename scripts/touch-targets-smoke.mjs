@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
-import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput, withSingleKeys } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, dismissFieldSuggestions, pageReady, pdfInput, withSingleKeys } from './browser-helper.mjs'
 
 const base = process.env.SMOKE_URL ?? 'http://localhost:5199'
 const artifacts = process.env.SMOKE_ARTIFACT_DIR ?? 'qa-artifacts/touch-targets-smoke'
@@ -58,6 +58,7 @@ try {
   await pageReady(page)
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.bar-tasks')).position === 'fixed')
   await page.waitForFunction(() => document.querySelectorAll('.textLayer span').length > 5)
+  await dismissFieldSuggestions(page, 'tap')
 
   // Chrome of the phone: bar, zoom row, tabs, footer.
   assert.deepEqual(await smallControls('header.toolbar, .tab-dock .bar-tasks, .app-footer'), [], 'every control of the bars is 44 px on touch')
