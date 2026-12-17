@@ -54,8 +54,15 @@ Ein Bild perspektivisch so umrechnen, dass das Blatt zwischen seinen Ecken eine 
 _Avoid_: Entzerren, Deskew
 
 **Zuletzt bearbeitet** (EN: recent PDFs):
-Die automatisch in diesem Browser gespeicherten PDFs mit ihrem Bearbeitungsstand.
+Die automatisch in diesem Browser gespeicherten PDFs mit ihrem Bearbeitungsstand, nur im Tresor.
 _Avoid_: Entwurf
+
+**Tresor** (EN: vault):
+Der verschlüsselte Speicher dieses Browsers: Alles, was die App sich merkt (Zuletzt bearbeitet, gemerkte Unterschrift, eigene Stempel, eigene Angaben), liegt nur in ihm. Der Schlüssel kommt aus einem Passkey, nur wo das nicht geht aus einem Passwort; er bleibt im Speicher des Tabs. Zustände: kein Tresor, gesperrt, wird entsperrt, offen, gescheitert. Nach dem Neuladen gesperrt. „Tresor zurücksetzen“ löscht alles darin.
+_Avoid_: Safe, verschlüsselter Speicher, Schlüsselbund
+
+**Altdaten** (EN: unencrypted data from an earlier version):
+Was eine Version vor dem Tresor unverschlüsselt gespeichert hat. Die Startseite nennt es; es wird in den Tresor gelegt (Eintrag für Eintrag, Klartext erst danach gelöscht) oder auf Wunsch gelöscht, nie still.
 
 **Dokument wechseln** (EN: switch document):
 Ein anderes PDF öffnen oder das gezeigte schließen. Vorher wird gefragt, ob ungesicherte Arbeit verloren gehen darf. Danach beginnt alles, was zu einem Dokument gehört, neu.

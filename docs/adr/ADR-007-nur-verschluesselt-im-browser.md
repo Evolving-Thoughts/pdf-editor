@@ -1,0 +1,17 @@
+# ADR-007: Im Browser liegt Inhalt nur verschlüsselt, mit einem Schlüssel aus dem Passkey
+
+Status: angenommen (2026-12-17, T39.1). Entscheidung des Nutzers.
+
+Bis T39 lagen „Zuletzt bearbeitet“ und die gemerkte Unterschrift im Klartext in IndexedDB. Wer das Gerätekonto nutzt, konnte Steuerbescheide und Unterschriften lesen. Jetzt liegt alles, was Inhalt ist, nur versiegelt im Tresor (`src/core/vault/`); ohne Tresor speichert die App nichts.
+
+- **Schlüssel aus einem Passkey (WebAuthn-PRF).** Ein Passkey geht selten verloren, weil Google, Apple, Microsoft und Passwortmanager ihn synchronisieren, und es gibt kein zusätzliches Pflichtpasswort. Ein Passwort (PBKDF2 aus WebCrypto, keine WASM-Bibliothek, damit es auch offline ohne zusätzlichen Download geht) nur, wo der Browser aus einem Passkey keinen Schlüssel machen kann. Ein Tresor hat genau einen Weg; ein Passwort als zweiter Rückfall neben dem Passkey wurde nicht gebaut, weil es wieder ein Passwort wäre, das man verlieren kann.
+- **Kein Server.** Die WebAuthn-Challenge wird nicht geprüft: Der Passkey schützt keine Anmeldung, er gibt nur nach Fingerabdruck, Gesicht oder PIN das Geheimnis für den Schlüssel heraus.
+- **Der Schlüssel lebt nur im Tab** und ist nicht exportierbar. Nach dem Neuladen ist der Tresor gesperrt, die App aber sofort nutzbar.
+- **Verlust ist hinnehmbar**, Klartext nicht: Geht der Passkey verloren, löscht „Tresor zurücksetzen“ alles, und man gibt seine Angaben neu ein.
+- **Eingerichtet wird auf Anfrage, nicht erzwungen.** Die Startseite, das Dateimenü und die Speicherzeile bieten es an, „Jetzt speichern“ und „Unterschrift merken“ fragen danach. Ein Dialog beim Öffnen jedes PDFs hätte die Arbeit unterbrochen.
+
+## Folgen
+
+- Jeder neue dauerhafte Speicher geht über den Tresor (`items.ts` für kleine Einträge). Unverschlüsselt bleiben nur Bedien-Einstellungen ohne Inhalt (Liste in `docs/unumkehrbare-aktionen.md`, Punkt 4).
+- Ein Passkey braucht einen Hostnamen: Unter einer IP-Adresse (`http://127.0.0.1`) gibt es keinen Passkey, dort bleibt nur das Passwort. Die Smokes rufen den Dev-Server deshalb als `localhost` auf.
+- Speichern ist asynchron verschlüsselt; eine IndexedDB-Transaktion endet am ersten `await`. Deshalb wird erst gelesen, was schon liegt, dann versiegelt und dann in einer Transaktion geschrieben.
