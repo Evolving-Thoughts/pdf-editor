@@ -28,7 +28,8 @@ const CORNERS = [[230, 60], [600, 90], [640, 650], [170, 620]]
 
 /** A camera played by a canvas: `getUserMedia` answers with its stream, or refuses like a person who said no. */
 const fakeCamera = allowed => `${DRAW_SHEET}
-  navigator.mediaDevices ??= {}
+  window.__engineCamera = !!navigator.mediaDevices?.getUserMedia
+  if (window.__engineCamera)
   navigator.mediaDevices.getUserMedia = async constraints => {
     window.__cameraAsked = constraints
     if (!${allowed}) throw new DOMException('Permission denied', 'NotAllowedError')
@@ -53,12 +54,28 @@ try {
   await page.getByRole('button', { name: 'Mit der Kamera scannen', exact: true }).click()
   await dialog.waitFor()
   assert.equal(await page.evaluate(() => window.__cameraAsked ?? null), null, 'no camera before the person asks for it')
-  await btn('Kamera verwenden').click()
-  await dialog.locator('video').waitFor()
-  assert.deepEqual(await page.evaluate(() => window.__cameraAsked.video.facingMode), { ideal: 'environment' })
-
+  // Playwright's WebKit for Windows has no camera at all (no navigator.mediaDevices): there the dialog must say so at once and
+  // the same flow runs with picture files.
+  const engineCamera = await page.evaluate(() => window.__engineCamera)
+  const photo = Buffer.from((await page.evaluate(corners => {
+    const canvas = document.createElement('canvas'); canvas.width = 800; canvas.height = 700
+    window.__drawSheet(canvas, corners)
+    return canvas.toDataURL('image/png')
+  }, CORNERS)).split(',')[1], 'base64')
+  if (engineCamera) {
+    await btn('Kamera verwenden').click()
+    await dialog.locator('video').waitFor()
+    assert.deepEqual(await page.evaluate(() => window.__cameraAsked.video.facingMode), { ideal: 'environment' })
+  } else {
+    await dialog.getByRole('alert').filter({ hasText: 'Dieser Browser gibt die Kamera nicht frei' }).waitFor()
+    assert.equal(await btn('Kamera verwenden').count(), 0)
+  }
   const takeOne = async () => {
-    await btn('Aufnehmen').click({ timeout: 10_000 })
+    if (engineCamera) await btn('Aufnehmen').click({ timeout: 10_000 })
+    else {
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), btn('Foto oder Bild wählen …').click()])
+      await chooser.setFiles({ name: 'foto.png', mimeType: 'image/png', buffer: photo })
+    }
     await dialog.getByText('Blattkanten erkannt.', { exact: false }).waitFor({ timeout: 20_000 })
   }
   await takeOne()
@@ -85,7 +102,7 @@ try {
   const ocr = page.getByRole('dialog', { name: 'Text erkennen', exact: true })
   await ocr.waitFor({ timeout: 20_000 })
   assert.equal(await ocr.getByRole('textbox').first().inputValue(), '1-2')
-  assert.equal(await dialog.count(), 0, 'the scan dialog is closed')
+  await dialog.waitFor({ state: 'detached' })
   assert.equal(await page.evaluate(() => document.querySelector('video')?.srcObject ?? null), null)
   await ocr.getByRole('button', { name: 'Abbrechen', exact: true }).click()
   await pageReady(page)
@@ -99,19 +116,16 @@ try {
   collectErrors(denied, errors)
   await denied.addInitScript(fakeCamera(false))
   await denied.goto(url)
-  const photo = Buffer.from((await denied.evaluate(corners => {
-    const canvas = document.createElement('canvas'); canvas.width = 800; canvas.height = 700
-    window.__drawSheet(canvas, corners)
-    return canvas.toDataURL('image/png')
-  }, CORNERS)).split(',')[1], 'base64')
   await denied.locator('input[accept="application/pdf"]').setInputFiles({ name: 'zwei.pdf', mimeType: 'application/pdf',
     buffer: Buffer.from(await twoPages()) })
   await pageReady(denied)
   await fileMenu(denied, 'Scannen …')
   const scan = denied.getByRole('dialog', { name: 'Scannen', exact: true })
-  await scan.getByRole('button', { name: 'Kamera verwenden', exact: true }).click()
-  await scan.getByRole('alert').filter({ hasText: 'nicht erlaubt' }).waitFor()
-  assert.equal(await scan.getByRole('button', { name: 'Kamera verwenden', exact: true }).count(), 0, 'no second ask after a no')
+  if (engineCamera) {
+    await scan.getByRole('button', { name: 'Kamera verwenden', exact: true }).click()
+    await scan.getByRole('alert').filter({ hasText: 'nicht erlaubt' }).waitFor()
+    assert.equal(await scan.getByRole('button', { name: 'Kamera verwenden', exact: true }).count(), 0, 'no second ask after a no')
+  }
   const [chooser] = await Promise.all([denied.waitForEvent('filechooser'), scan.getByRole('button', { name: 'Foto oder Bild wählen …', exact: true }).click()])
   await chooser.setFiles({ name: 'foto.png', mimeType: 'image/png', buffer: photo })
   await scan.getByText('Blattkanten erkannt.', { exact: false }).waitFor({ timeout: 20_000 })
@@ -139,7 +153,7 @@ try {
   await denied.screenshot({ path: process.env.SMOKE_ARTIFACT_DIR ? `${process.env.SMOKE_ARTIFACT_DIR}/scan-straightened.png` : 'scan-straightened.png' })
 
   assert.deepEqual(errors, [])
-  console.log(`PASS scan (${process.env.SMOKE_BROWSER ?? 'chromium'}): Kamera erst auf Wunsch, Kanten gefunden, Ecke per Taste, zwei Seiten als neues PDF mit Texterkennung, ohne Erlaubnis Foto als Rückfall, Einfügen mit Rückgängig, Gerade rücken`)
+  console.log(`PASS scan (${process.env.SMOKE_BROWSER ?? 'chromium'}${engineCamera ? '' : ', ohne Kamera im Browser: Fotos statt Aufnahmen'}): Kamera erst auf Wunsch, Kanten gefunden, Ecke per Taste, zwei Seiten als neues PDF mit Texterkennung, ohne Erlaubnis Foto als Rückfall, Einfügen mit Rückgängig, Gerade rücken`)
 } finally {
   await browser.close()
 }

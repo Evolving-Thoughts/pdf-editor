@@ -73,6 +73,8 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
   })) onClose()
   }
 
+  // Without a camera in this browser the dialog says so at once instead of offering a button that cannot work.
+  const cameraProblem = state.cameraProblem ?? (cameraSupported() ? null : window.isSecureContext ? 'unsupported' : 'insecure')
   const working = step.kind === 'analysing' || step.kind === 'straightening' || step.kind === 'finishing' || step.kind === 'opening'
   const canChooseFile = step.kind === 'choose' || step.kind === 'camera'
   const status = step.kind === 'opening' ? words.opening : step.kind === 'analysing' ? words.analysing
@@ -84,7 +86,7 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
     <dialog ref={dialog} className="password-dialog scan-dialog" aria-labelledby="scan-title" onCancel={event => { event.preventDefault(); void leave() }}>
       <h2 id="scan-title">{words.title}</h2>
       {step.kind === 'choose' && <p>{words.intro}</p>}
-      {state.cameraProblem && step.kind === 'choose' && <p role="alert" className="scan-problem"><Icon name="warning" size={18} />{words.camera[state.cameraProblem]}</p>}
+      {cameraProblem && step.kind === 'choose' && <p role="alert" className="scan-problem"><Icon name="warning" size={18} />{words.camera[cameraProblem]}</p>}
       {state.problem && <p role="alert" className="scan-problem"><Icon name="warning" size={18} />{say(state.problem)}</p>}
       {status && <p role="status" className="scan-status">{status}</p>}
 
@@ -124,7 +126,7 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
       <div className="password-actions scan-actions">
         <button type="button" onClick={() => void leave()} disabled={step.kind === 'finishing'}>{t.common.cancel}</button>
         {canChooseFile && <button type="button" disabled={working} onClick={() => fileInput.current?.click()}>{words.chooseFile}</button>}
-        {step.kind === 'choose' && !state.cameraProblem && cameraSupported() &&
+        {step.kind === 'choose' && !cameraProblem &&
           <button type="button" className="export-primary" autoFocus onClick={() => void session.startCamera()}><Icon name="camera" size={18} />{words.useCamera}</button>}
         {step.kind === 'camera' && <button type="button" className="export-primary" disabled={!videoReady} onClick={() => void take()}><Icon name="camera" size={18} />{words.take}</button>}
         {step.kind === 'corners' && <>
