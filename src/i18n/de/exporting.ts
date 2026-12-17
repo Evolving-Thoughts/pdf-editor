@@ -137,7 +137,7 @@ export const exporting = {
     qualityWarning: 'Bilder können unschärfer werden. Prüfe kleine Schrift und Details. Text, Linien und Formularfelder bleiben scharf, sie werden nicht in Bilder umgewandelt. Transparente oder nicht unterstützte Bildarten bleiben unverändert.',
     protect: 'Mit Passwort schützen',
     protectNote: 'Starke Verschlüsselung (AES-256), mit jeder Dateigröße kombinierbar.',
-    passwordWarning: 'Zum Öffnen wird dieses Passwort benötigt. Bitte sicher aufbewahren – wir speichern es nicht. Die lokale Arbeitskopie und automatisch gespeicherte Bearbeitungsstände bleiben unverschlüsselt.',
+    passwordWarning: 'Zum Öffnen wird dieses Passwort benötigt. Bitte sicher aufbewahren – wir speichern es nicht. Bearbeitungsstände in diesem Browser liegen weiter im Tresor, verschlüsselt mit dessen Schlüssel statt mit diesem Passwort; ohne Tresor wird nichts gespeichert.',
     password: 'Export-Passwort',
     repeat: 'Passwort wiederholen',
     passwordMissing: 'Bitte ein Export-Passwort eingeben.',

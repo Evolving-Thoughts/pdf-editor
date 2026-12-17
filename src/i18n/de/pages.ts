@@ -243,9 +243,9 @@ export const pages = {
     needs: (name: string) => `„${name}“ benötigt ein Passwort.`,
     needsKept: (name: string) => `„${name}“ benötigt ein Passwort. Der bisherige Stand bleibt bei Abbruch oder falschem Passwort geöffnet.`,
     /** The warning around its one strong word. */
-    warningBefore: 'Nur die lokale Arbeitskopie wird entschlüsselt. Zuletzt bearbeitete PDFs bleiben ',
+    warningBefore: 'Entschlüsselt wird nur die Arbeitskopie in diesem Tab. Gespeichert wird sie nur verschlüsselt im Tresor, ohne Tresor gar nicht. Der normale Export ist aber ',
     warningStrong: 'unverschlüsselt',
-    warningAfter: '. Der normale Export ist ebenfalls unverschlüsselt; „Mit Passwort schützen“ im Exportdialog schützt die Ausgabe. Die Originaldatei bleibt unverändert. Das Passwort wird nicht gespeichert.',
+    warningAfter: '; „Mit Passwort schützen“ im Exportdialog schützt die Ausgabe. Die Originaldatei bleibt unverändert. Das Passwort wird nicht gespeichert.',
     label: 'PDF-Passwort',
     open: 'PDF öffnen',
   },

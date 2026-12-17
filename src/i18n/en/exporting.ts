@@ -134,7 +134,7 @@ export const exporting: typeof De = {
     qualityWarning: 'Images may become less sharp. Check small print and details. Text, lines and form fields stay sharp; they are not turned into images. Transparent or unsupported kinds of image stay unchanged.',
     protect: 'Protect with a password',
     protectNote: 'Strong encryption (AES-256), works with any file size.',
-    passwordWarning: 'This password is needed to open the file. Keep it safe – we do not store it. The local working copy and recent PDFs in this browser stay unencrypted.',
+    passwordWarning: 'This password is needed to open the file. Keep it safe – we do not store it. Recent PDFs in this browser stay in the vault, encrypted with its key rather than this password; without a vault nothing is saved.',
     password: 'Export password',
     repeat: 'Repeat password',
     passwordMissing: 'Please enter an export password.',
