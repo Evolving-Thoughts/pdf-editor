@@ -81,6 +81,27 @@ T39.1 betrifft eine unumkehrbare Aktion und T39.3 baut darauf. Annahme bis zur K
 
 **Fertig, wenn**: Für mindestens drei echte starre Formulare (darunter ein Scan) werden die Felder in Tests gefunden (Trefferquote festhalten); exportierte Felder lassen sich in einem zweiten Programm (pdf.js-Formularansicht im Test) ausfüllen; „Text ändern“ bleibt auf diesen Seiten nutzbar (T38).
 
+**Umgesetzt** (`src/core/formFields/*`, `src/core/pdf/addedFields.ts`, `FieldView`, `useFieldSuggestions`, `form-fields-smoke`):
+- Formularfelder sind ein eigenes Seitenobjekt (`FieldOverlay`, Art `field`): verschieben, Größe ändern, über Seiten tragen, eine Vierteldrehung der Seite tauscht die Seiten und lässt das Feld aufrecht. Jede Änderung ist ein Befehl, Tippen während eines Besuchs im Feld ist ein Schritt. Der Export schreibt echte AcroForm-Felder mit Darstellung (Helvetica, Drehung der Seite, Namen eindeutig: „Name 2“). `tests/core/formFields.test.ts` füllt sie mit pdf-lib aus, liest die Widgets mit pdf.js und öffnet die Datei wieder als Formular-PDF.
+- Suche ohne Bibliothek, mit eigenem Code wie in T39.10: Digitale Seiten liefern ihre Linien und Rechtecke aus den Zeichenbefehlen, einschließlich Form-XObjects (`vectors.ts`). Bei Scans mit erkanntem Text liefert das Seitenbild nach einer Otsu-Schwelle die waagerechten und senkrechten Linien; Textzeilen fallen über die Dicke heraus (`maskFromPicture`). Aus der Linienmaske werden geschlossene Flächen (Kästchen, Zellen) und Schreiblinien. Die Beschriftung links, darüber oder im Zellkopf gibt den Namen. Dazu kommen Unterstrich- und Punktreihen aus dem Seitentext, Inhaltsverzeichnis-Punkte ausgenommen.
+- Vorschlags-Sitzung als ausdrücklicher Zustand je Seite (`searching | ready | failed`, `suggestionSession.ts`): Gesucht wird, sobald eine Seite zu sehen ist. Eine späte Antwort für ein anderes Dokument oder einen alten Stand wird verworfen, Verworfenes kommt nicht wieder. Eine neue Fassung der Seite (Text erkannt, Text geändert) sucht neu.
+- Trefferquote (`tests/core/formFieldRecall.test.ts`, Felder der echten Formulare entfernt und wiedergefunden; als Untergrenze im Test):
+
+| Formular | gefunden | Vorschläge richtig |
+|---|---|---|
+| kg1 (Kindergeld, digital) | 69/92 (75 %) | 63/68 (93 %) |
+| dod_character (große freie Felder) | 6/12 (50 %) | 2/5 (40 %) |
+| fw9 (IRS W-9) | 12/23 (52 %) | 12/16 (75 %) |
+| kg1 als Scan (150 dpi, verrauscht) | 67/92 (73 %) | 61/76 (80 %) |
+
+**Abweichungen und offen**:
+- Den Scan-Fall belegt kg1 als gerendertes, verrauschtes Bild (plus ein synthetischer 200-dpi-Scan in `formFieldSuggestions.test.ts`). Ein echt fotografiertes Formular liegt nicht unter den Fixtures.
+- Einen Vorschlag „korrigiert“ man, indem man ihn übernimmt und das Feld dann mit dem Werkzeug verschiebt oder seine Größe ändert. Nach Rückgängig kommt der übernommene Vorschlag nicht zurück.
+- Nur Text und Ankreuzfeld, kein Datumsfeld. Große freie Flächen ohne Linien (dod_character) werden kaum vorgeschlagen.
+- Zeichen außerhalb der Standardschrift werden im exportierten Feld zu „?“, ohne Hinweis vorab. Die Liste der Schwärzen-Folgen nennt Felder nicht, die ein angewendeter Bereich entfernt.
+- Die Suche läuft im Hauptthread (pro Seite meist unter 100 ms, Scans auf etwa 150 dpi verkleinert). In signierten Dokumenten und auf Seiten mit eigenen Feldern oder XFA gibt es keine Vorschläge; das Werkzeug selbst bleibt dort wie die anderen nutzbar.
+- Taste N statt F, weil F frei bleiben soll (`tests/ui/shortcuts.test.ts`).
+
 ## T39.5 Sensible Daten zum Schwärzen vorschlagen
 
 **Verhalten**: „Sensible Daten finden“ im Schwärzen-Werkzeug durchsucht das Dokument ohne KI nach:

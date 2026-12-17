@@ -76,6 +76,13 @@ _Avoid_: Hotkey
 **Gesperrt / nicht da** (EN: locked / absent):
 Die eine Antwort, ob Werkzeuge gerade nutzbar sind. *Gesperrt* heißt: Knopf und Einzeltaste sagen, warum (Folie abgehoben, Seiten werden aktualisiert, vorgemerkte Schwärzung vor einer anderen Ansicht). Konnten die Seiten nicht aktualisiert werden, bleiben nur Rückgängig und Wiederholen frei. Was bei abgehobener Folie ankommt (ein Bild gewählt oder hineingezogen, alles Eingefügte), legt die Folie wieder auf und wird gesetzt; andere Sperren gelten auch dafür, ebenso die offene Seitenverwaltung und ein Dokument ohne Seiten, und sie sagen ihren Grund. *Nicht da* heißt: Es gibt gerade keine Werkzeuge (kein Dokument, Seitenverwaltung); Tasten bleiben dann stumm.
 
+**Formularfeld** (EN: form field):
+Ein Feld zum Ausfüllen, das auf der Folie liegt, bis der Export es als echtes AcroForm-Feld schreibt: Textfeld oder Ankreuzfeld, mit einem Namen aus seiner Beschriftung. Gesetzt mit dem Werkzeug „Formularfeld“ oder aus einem Feldvorschlag. Die eigenen Felder einer Formular-PDF heißen ebenso; sie liegen nicht auf der Folie.
+_Avoid_: Textfeld (das ist der Text auf der Folie)
+
+**Feldvorschlag** (EN: field suggestion):
+Eine Stelle, an der die App auf einer Seite ohne eigene Felder ein Formularfeld vermutet (Linie neben einer Beschriftung, Kästchen, leere Tabellenzelle, „Name: ____“). Gestrichelt gezeigt und noch keine Änderung am Dokument; erst Hineinschreiben, Ankreuzen oder Übernehmen macht daraus ein Formularfeld (ein Rückgängig-Schritt). Verworfene kommen auf der Seite nicht wieder.
+
 **Wartende Buchstaben** (EN: held letters):
 Kurz nach einem Druck auf die Seite wechseln Buchstaben kein Werkzeug, weil gleich ein Feld den Fokus bekommen kann. Weitertippen hält sie, eine Pause, Esc, Tab oder ein Druck daneben gibt sie frei.
 
