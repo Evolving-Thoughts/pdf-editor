@@ -301,3 +301,24 @@ test('stamps another tab saves into the vault while the old ones move are kept, 
   expect(leftovers.state).toEqual({ kind: 'none' })
   expect(JSON.parse((await readItem(vault, 'stamps'))!).map((s: { text: string }) => s.text).sort()).toEqual(['Aus dem anderen Tab', 'Geprüft J. Mustermann'])
 })
+
+test('a move stopped again and again after keeping the old version beside the vault one makes that copy only once (Review Codex r2 9)', async () => {
+  await writeOldData([{ id: 'a', name: 'Rechnung.pdf' }])
+  const vault = await openTestVault()
+  await saveDraft(vault, (await readLegacyDraft(ports, 'a'))!.record)
+  const edited = (await loadDraft(vault, 'a'))!
+  await saveDraft(vault, { ...edited, overlays: [{ ...edited.overlays[0], text: 'Neu im Tresor' } as never], updatedAt: 99 })
+  // Opened to check, to read, then to delete: the third open fails, as if the tab closed right before deleting.
+  for (let run = 0; run < 2; run++) {
+    const stopping = portsWithOldTab(LEGACY_DRAFTS_DB, 3, () => { throw new Error('tab closed') })
+    const leftovers = new LeftoverSession(stopping)
+    await leftovers.check()
+    await leftovers.encrypt(vault)
+    expect(leftovers.state).toMatchObject({ kind: 'present', failed: ['Rechnung.pdf'] })
+  }
+  const leftovers = new LeftoverSession(ports)
+  await leftovers.check()
+  await leftovers.encrypt(vault)
+  expect(leftovers.state).toEqual({ kind: 'none' })
+  expect((await listDrafts(vault)).length).toBe(2)
+})

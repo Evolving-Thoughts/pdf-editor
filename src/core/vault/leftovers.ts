@@ -1,7 +1,7 @@
 // Unencrypted data from earlier versions (T39.1, framework-free, ADR-004): found once, then moved into the vault entry by entry
 // (each one read, sealed, read back, and only then deleted), or deleted when the person asks. Never deleted silently.
 import { createId } from '../model'
-import { loadDraft, saveDraft, usedSources, type DraftRecord } from '../persistence/drafts'
+import { listDrafts, loadDraft, saveDraft, usedSources, type DraftRecord } from '../persistence/drafts'
 import { ItemChangedError, readItem, readItemForChange, replaceItem } from './items'
 import {
   canonical, deleteAllLeftovers, deleteLegacyDraft, deleteLegacySignature, deleteLegacyStamps, dropEmptyLegacyDrafts, findLeftovers,
@@ -41,6 +41,22 @@ async function saveAsNew(vault: VaultHandle, record: DraftRecord) {
   await saveDraft(vault, record, { onlyNew: true })
   const back = await loadDraft(vault, record.id)
   if (!back || !sameDraft(back, record)) throw new Error('read back differs')
+}
+
+/**
+ * Keeps the old version beside a different vault draft, unless an earlier move kept it already: a move stopped again and
+ * again after saving the copy makes it only once (Review Codex r2 9). The copy is found by its content, never by an id
+ * made from it, so nothing readable in the vault depends on the content.
+ */
+async function keepBeside(vault: VaultHandle, record: DraftRecord) {
+  const alike = (await listDrafts(vault)).filter(draft => draft.id !== record.id && draft.name === record.name && draft.createdAt === record.createdAt && draft.updatedAt === record.updatedAt)
+  for (const { id } of alike) {
+    try {
+      const there = await loadDraft(vault, id)
+      if (there && sameDraft(there, record)) return
+    } catch { /* a damaged entry is no copy of it */ }
+  }
+  await saveAsNew(vault, { ...record, id: createId() })
 }
 
 /** Another tab changed what this move read; what it changed stays, for the next move. */
@@ -95,7 +111,7 @@ export class LeftoverSession {
         let kept: DraftRecord | null | 'unreadable'
         try { kept = await loadDraft(vault, id) } catch { kept = 'unreadable' }
         if (kept === null) await saveAsNew(vault, record)
-        else if (kept === 'unreadable' || !sameDraft(kept, record)) await saveAsNew(vault, { ...record, id: createId() })
+        else if (kept === 'unreadable' || !sameDraft(kept, record)) await keepBeside(vault, record)
         if (!await deleteLegacyDraft(this.ports, id, stamp)) throw changedMeanwhile()
       } catch (problem) {
         console.warn('Draft not moved into the vault', problem)
