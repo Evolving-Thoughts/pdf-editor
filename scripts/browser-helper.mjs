@@ -15,7 +15,13 @@ export async function launchBrowser() {
     ? await webkit.launch({ executablePath: webkitPath() })
     : await chromium.launch({ executablePath: chromiumPath(), args: ['--no-sandbox', '--lang=de-DE'] })
   const newContext = browser.newContext.bind(browser)
-  browser.newContext = (options = {}) => newContext({ locale: 'de-DE', ...options })
+  // T39.1: smokes keep drafts in a password vault (no authenticator in a headless browser); `passkeys: true` keeps the
+  // browser's own answer for vault-smoke, which brings a virtual authenticator.
+  browser.newContext = async ({ passkeys = false, ...options } = {}) => {
+    const context = await newContext({ locale: 'de-DE', ...options })
+    if (!passkeys) await withPasswordVault(context)
+    return context
+  }
   return browser
 }
 /** A text-analysis worker that failed (the pool drops it) is written to the log with its ErrorEvent, without failing the smoke. */
@@ -222,13 +228,70 @@ export const signatureMenu = page => page.getByRole('menu', { name: 'Unterschrei
 export const deleteSignatureDialog = page => page.getByRole('dialog', { name: 'Gespeicherte Unterschrift löschen?', exact: true })
 export const signatureObjects = page => page.locator('.pages').getByRole('group', { name: 'Unterschrift', exact: true })
 
-/** Shows the drafts list: on the start page it is already there once loaded, with a document through the file menu. */
+/** Shows the drafts list: on the start page it is already there once loaded (after the vault is open), with a document
+ *  through the file menu. */
 export async function openDrafts(page) {
-  if (await page.locator('.start').count()) await page.locator('.start .recent[aria-busy="false"]').waitFor()
-  else {
+  if (await page.locator('.start').count()) {
+    await vaultReady(page)
+    await page.locator('.start .recent[aria-busy="false"]').waitFor()
+  } else {
     await fileMenu(page, 'Zuletzt bearbeitet …')
-    await page.locator('.drafts-menu').waitFor()
+    const menu = page.locator('.drafts-menu')
+    await menu.waitFor()
+    const open = menu.getByRole('menuitem', { name: /^(Entsperren|Tresor einrichten)$/ })
+    if (await open.count()) {
+      const setUp = (await open.textContent()).includes('einrichten')
+      await open.click()
+      await fillVaultDialog(page, setUp)
+      await fileMenu(page, 'Zuletzt bearbeitet …')
+      await menu.waitFor()
+    }
   }
+}
+
+/* T39.1 Tresor: everything kept in the browser lies encrypted in it, and nothing is saved without it. Smokes that keep
+   something set it up with a password (no authenticator needed); vault-smoke covers the passkey. */
+export const VAULT_DB = 'pdf-editor-vault'
+export const VAULT_PASSWORD = 'smoke-tresor-1'
+export const vaultDialog = page => page.getByRole('dialog', { name: /^Tresor (einrichten|entsperren)$/ })
+/** Call before the app loads: the browser says a passkey cannot give a key here, so the vault asks for a password. */
+export const withPasswordVault = target => target.addInitScript(() => {
+  if (globalThis.PublicKeyCredential) PublicKeyCredential.getClientCapabilities = async () => ({ 'extension:prf': false })
+})
+/** The button that sets up or unlocks: on the start page, or in the save line of an open document. */
+export const vaultButton = page => page.locator('.start .vault-state .vault-go, .draft-save-status .vault-open').first()
+async function fillVaultDialog(page, setUp, password = VAULT_PASSWORD) {
+  const dialog = vaultDialog(page)
+  await dialog.getByLabel('Passwort für den Tresor').fill(password)
+  if (setUp) await dialog.getByLabel('Passwort wiederholen').fill(password)
+  await dialog.getByRole('button', { name: setUp ? 'Mit Passwort einrichten' : 'Entsperren', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+}
+/** On the start page or with a document: sets the vault up the first time, unlocks it after a reload; nothing if it is open.
+ *  Call it before editing when a later reload should find the draft. */
+export async function vaultReady(page, password = VAULT_PASSWORD) {
+  const start = page.locator('.start')
+  if (await start.count()) await start.locator('.vault-state .vault-go, .recent').first().waitFor()
+  const button = vaultButton(page)
+  if (!await button.count()) return
+  const setUp = /einrichten/.test(await button.textContent())
+  await button.click()
+  await fillVaultDialog(page, setUp, password)
+}
+export async function setUpVault(page, password = VAULT_PASSWORD) {
+  await vaultButton(page).click()
+  const dialog = vaultDialog(page)
+  await dialog.getByLabel('Passwort für den Tresor').fill(password)
+  await dialog.getByLabel('Passwort wiederholen').fill(password)
+  await dialog.getByRole('button', { name: 'Mit Passwort einrichten', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+}
+export async function unlockVault(page, password = VAULT_PASSWORD) {
+  await vaultButton(page).click()
+  const dialog = vaultDialog(page)
+  await dialog.getByLabel('Passwort für den Tresor').fill(password)
+  await dialog.getByRole('button', { name: 'Entsperren', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
 }
 
 /** Opens the symbol or stamp picker, through „Mehr“ until it has its own button (phones always go through „Mehr“). */
@@ -242,7 +305,13 @@ export async function openPicker(page, kind) {
 /** T22.6: „Speichern“ says what it saves, apart from automatic saving and the export. */
 export const SAVE_DRAFT = 'Jetzt speichern'
 export const SAVING_DRAFT = 'Wird gespeichert …'
-export const saveDraft = page => fileMenu(page, SAVE_DRAFT)
+/** „Jetzt speichern“; without an open vault it asks for one first (T39.1), and the smoke's password opens it. */
+export async function saveDraft(page) {
+  const closed = await page.locator('.draft-save-status .vault-open').count()
+  const setUp = closed && /einrichten/.test(await page.locator('.draft-save-status .vault-open').first().textContent())
+  await fileMenu(page, SAVE_DRAFT)
+  if (closed) await fillVaultDialog(page, setUp)
+}
 export const togglePages = page => fileMenu(page, 'Seiten verwalten')
 export const zoomButton = (page, direction) =>
   topBar(page).getByRole('button', { name: direction === 'in' ? 'Vergrößern' : 'Verkleinern', exact: true })

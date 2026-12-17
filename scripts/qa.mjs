@@ -130,6 +130,7 @@ try {
     'field-edge-smoke',
     'bars-layout-smoke',
     'signature-smoke',
+    'vault-smoke',
     'images-smoke',
     'image-rotation-smoke',
     'shapes-smoke',
