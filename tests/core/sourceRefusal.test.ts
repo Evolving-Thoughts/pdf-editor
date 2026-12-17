@@ -9,7 +9,7 @@ const text = (message: Msg | undefined) => (message ? say(message) : '')
 
 test('a page named by its number, and in English its own sentence', () => {
   expect(say(refusalText('form', 3))).toBe('Auf Seite 3 kannst du den Originaltext nicht ändern, weil sie zu einem XFA-Formular gehört.')
-  expect(say(refusalText('rotated'), 'en')).toBe('On this page you cannot change the original text because it is rotated.')
+  expect(say(refusalText('form'), 'en')).toBe('On this page you cannot change the original text because it belongs to an XFA form.')
   expect(say(refusalText('redacted', 2), 'en')).toBe('On page 2 you cannot change the original text because it has been redacted.')
 })
 
@@ -26,7 +26,8 @@ test('each reason is said as one sentence, with why in a second one', () => {
   expect(sourceTextRefusal(state({ hasForms: true }), 'p')).toBeNull()
   expect(sourceTextRefusal(state({ hasXfa: true }), 'p')?.reason).toBe('form')
   expect(text(sourceTextRefusal(state({ hasXfa: true }), 'p')?.text)).toBe('Auf dieser Seite kannst du den Originaltext nicht ändern, weil sie zu einem XFA-Formular gehört.')
-  expect(text(sourceTextRefusal(state({ rotation: 90 }), 'p')?.text)).toMatch(/weil sie gedreht ist/)
+  // Turned, scaled and cropped pages are read in source space with the shown part as a limit (T38).
+  expect(sourceTextRefusal(state({ rotation: 90, unit: 2 }), 'p')).toBeNull()
   expect(sourceTextRefusal(state({ cropped: true }), 'p')).toBeNull() // the visible box is a limit for the worker (T38)
   const redacted = sourceTextRefusal(state({ redacted: true }), 'p')
   expect(text(redacted?.text)).toMatch(/weil sie geschwärzt wurde/)

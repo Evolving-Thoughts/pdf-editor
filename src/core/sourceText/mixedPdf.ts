@@ -372,13 +372,8 @@ export async function analyze(input: Uint8Array, pageIndex: number, given?: Page
     walk(value.get(n('K')), lock, at, depth + 1, ++elements)
   }
   if (tree instanceof PDFDict) walk(tree.get(n('K')), false, undefined)
-  if (
-    page.getRotation().angle !== 0 ||
-    (page.node.lookupMaybe(n('UserUnit'), PDFNumber)?.asNumber() ?? 1) !== 1
-  )
-    fail(
-      msg('sourceText.pdf.rotation'),
-    )
+  // /Rotate and UserUnit only change how the page is shown: the analysis runs in its unturned user space (T38).
+  // Text drawn turned stays a protected obstacle like any rotated text.
   const resources = page.node.Resources(),
     objects = resources?.lookupMaybe(n('XObject'), PDFDict),
     obstacles: Rect[] = [],

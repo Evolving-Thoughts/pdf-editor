@@ -45,8 +45,6 @@ const kindsOf = (edits: readonly EditName[]) => new Set(edits.map(edit => edit.k
 const BECAUSE: Record<RefusalReason, string> = {
   missing: 'it no longer exists',
   form: 'it belongs to an XFA form',
-  rotated: 'it is rotated',
-  scaled: 'its size has been changed',
   redacted: 'it has been redacted',
 }
 
@@ -73,7 +71,6 @@ export const sourceTextCore: typeof De = {
   'sourceText.pdf.formTooLarge': 'The form is too large to rule out signatures safely.',
   'sourceText.pdf.signed': 'Signed PDFs cannot be rewritten as original text.',
   'sourceText.pdf.noPage': 'The chosen page does not exist or the document has more than 2000 pages.',
-  'sourceText.pdf.rotation': 'The chosen page has a rotation or UserUnit scaling that is not supported yet.',
   'sourceText.pdf.annotationBounds': 'An annotation has no safe bounds.',
   'sourceText.pdf.annotationArea': 'An annotation area is invalid.',
   'sourceText.pdf.tooManyStreams': 'The page has too many content streams.',
@@ -205,8 +202,6 @@ export const sourceTextCore: typeof De = {
   'sourceText.refusal': (reason, page) => `${page ? `On page ${page}` : 'On this page'} you cannot change the original text because ${BECAUSE[reason]}.`,
   'sourceText.refusalWhy.missing': 'The page was removed or replaced.',
   'sourceText.refusalWhy.form': 'An XFA form describes fields and content outside the pages. This app cannot write that safely. Ordinary form fields are no obstacle: text beside them can be changed.',
-  'sourceText.refusalWhy.rotated': 'Text is only set anew on pages that are not rotated, so every line stays exactly where it belongs.',
-  'sourceText.refusalWhy.scaled': 'On scaled pages the position of each line cannot be proved safely.',
   'sourceText.refusalWhy.redactedImage': 'The redaction rewrote the page as an image. Text on it can no longer be changed after that.',
   'sourceText.undo': 'Correct the original text',
   'sourceText.revisionInvalid': 'Invalid correction of the original text.',

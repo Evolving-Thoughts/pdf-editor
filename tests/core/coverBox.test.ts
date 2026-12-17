@@ -16,11 +16,11 @@ test('canvas colours become hex, unknown ones none', () => {
   expect(hexColor('papayawhip')).toBeNull()
 })
 
-// A page with a native CropBox origin at (20, 30): displayed = source − origin, y flipped in the transform.
-const transform = [1, 0, 0, -1, -20, 30 + 720], height = 720
+// A page shown from (20, 30) on (a CropBox or a crop in the app): shown = source − origin.
+const frame = { box: { x: 20, y: 30, width: 540, height: 720 }, unit: 1, rotation: 0 }
 const input = {
   pageId: 'p1', lines: ['Die Miete beträgt', '870 Euro.'], size: 12, fontName: 'Helvetica',
-  left: 70, firstBaseline: 700, area: { left: 70, right: 300, bottom: 680, top: 712 }, transform, height, fill: '#ffffff',
+  left: 70, firstBaseline: 700, area: { left: 70, right: 300, bottom: 680, top: 712 }, frame, fill: '#ffffff',
 }
 
 test('a white field covers the old paragraph and the new text lies on it at the first baseline', () => {
@@ -40,4 +40,15 @@ test('without a plain background nothing is covered, only the text is laid over'
   const out = coverOverlays({ ...input, fill: null })
   expect(out).toHaveLength(1)
   expect(isTextbox(out[0])).toBe(true)
+})
+
+test('on a turned and scaled page the box turns with the page and grows with its scale (T38)', () => {
+  const [cover, box] = coverOverlays({ ...input, frame: { ...frame, unit: 2, rotation: 90 } })
+  if (!isShape(cover) || !isTextbox(box)) throw new Error('kinds')
+  // Source y runs along the shown x, source x from the shown top down (clockwise turn), doubled by the scale.
+  expect(box).toMatchObject({ rotation: 90, fontSize: 24 })
+  expect(box.x).toBeCloseTo((700 - 30) * 2, 6)
+  expect(box.y).toBeCloseTo((20 + 540 - 70) * 2, 6)
+  expect(cover.width).toBeCloseTo((712 - 680) * 2 + 2, 6)
+  expect(cover.height).toBeCloseTo((300 - 70) * 2 + 2, 6)
 })

@@ -12,7 +12,7 @@ import { MessageError, msg, type Msg } from '../../i18n'
 export function sourceRevision(state: EditorState, pageId: string, bytes: ArrayBuffer, touched?: readonly PageRect[]): Command {
   return sourceRevisions(state, [{ pageId, bytes, touched }])
 }
-export type RefusalReason = 'form' | 'rotated' | 'scaled' | 'redacted' | 'missing'
+export type RefusalReason = 'form' | 'redacted' | 'missing'
 /** The refusal as one sentence; `pageNumber` names the page instead of „dieser Seite“. */
 export const refusalText = (reason: RefusalReason, pageNumber?: number): Msg => pageNumber === undefined ? msg('sourceText.refusal', reason) : msg('sourceText.refusal', reason, pageNumber)
 /** Why this page's original text cannot be changed at all right now: one sentence
@@ -24,8 +24,6 @@ export function sourceTextRefusal(state: EditorState, pageId: string): { reason:
   if (!page) return say('missing', msg('sourceText.refusalWhy.missing'))
   // Ordinary form fields are obstacles in the worker and keep their values (T38). XFA lives outside the pages.
   if (page.hasXfa) return say('form', msg('sourceText.refusalWhy.form'))
-  if (page.rotation !== 0) return say('rotated', msg('sourceText.refusalWhy.rotated'))
-  if (page.unit !== 1) return say('scaled', msg('sourceText.refusalWhy.scaled'))
   // A precise redaction leaves text; its areas are hard limits for the worker (`sourceBounds`). An image has no text.
   if (page.redacted && page.redaction?.as !== 'precise') return say('redacted', msg('sourceText.refusalWhy.redactedImage'))
   return null

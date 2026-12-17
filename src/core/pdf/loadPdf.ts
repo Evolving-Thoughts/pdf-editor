@@ -19,8 +19,10 @@ export interface PageSize {
   height: number
 }
 export interface SourcePageGeometry extends PageSize {
-  /** Source-PDF to displayed page coordinates, including native CropBox. */
+  /** Source-PDF user space to the page drawn plain (`renderPage` with `'plain'`): unturned, unscaled by UserUnit, from its CropBox corner. */
   sourceTransform: number[]
+  /** Source-PDF user space to the page as PDF.js shows it at scale 1 (with /Rotate and UserUnit), as `getSearchText` measures. */
+  shownTransform: number[]
 }
 
 export interface RasterizedPage { png: Uint8Array; replacements: Replacement[] }
@@ -28,7 +30,7 @@ export interface PdfHandle {
   readonly fileName: string
   readonly pageCount: number
   /** Renders a page (1-based) into the canvas. Per canvas in order; all canvases share a parallelism limit. */
-  renderPage(pageNumber: number, canvas: HTMLCanvasElement, zoom: number, signal?: AbortSignal): Promise<void>
+  renderPage(pageNumber: number, canvas: HTMLCanvasElement, zoom: number, signal?: AbortSignal, view?: 'plain'): Promise<void>
   /** Page size in PDF points (1-based page number), cached after first call. */
   getPageSize(pageNumber: number): Promise<PageSize>
   /** Opt-in source mapping; keep the existing size-only contract unchanged. */
@@ -76,14 +78,16 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
     fileName,
     pageCount: pdfDocument.numPages,
 
-    renderPage(pageNumber, canvas, zoom, signal) {
+    renderPage(pageNumber, canvas, zoom, signal, view) {
       canvas.dataset.renderState = 'loading'
       const queued = renderQueues.get(canvas) ?? Promise.resolve()
       const run = queued.catch(() => undefined).then(() => queue.run(async active => {
         const page = await pdfDocument.getPage(pageNumber)
-        const base = page.getViewport({ scale: 1 })
+        // Plain: unturned and without UserUnit, as „Text ändern“ works on the source (T38).
+        const plain = view === 'plain' ? { unit: 1 / (page.userUnit || 1), rotation: 0 } : { unit: 1, rotation: undefined }
+        const base = page.getViewport({ scale: plain.unit, rotation: plain.rotation })
         const plan = renderPlan(base.width, base.height, zoom, window.devicePixelRatio ?? 1)
-        const viewport = page.getViewport({ scale: plan.scale })
+        const viewport = page.getViewport({ scale: plan.scale * plain.unit, rotation: plain.rotation })
         canvas.width = Math.max(1, Math.floor(viewport.width + 1e-6))
         canvas.height = Math.max(1, Math.floor(viewport.height + 1e-6))
         canvas.style.width = `${Math.floor(plan.cssWidth + 1e-6)}px`
@@ -145,9 +149,9 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
 
     async getPageGeometry(pageNumber) {
       const page = await pdfDocument.getPage(pageNumber)
-      const viewport = page.getViewport({ scale: 1 })
+      const viewport = page.getViewport({ scale: 1 / (page.userUnit || 1), rotation: 0 })
       validatePageSize(viewport.width, viewport.height)
-      return { width: viewport.width, height: viewport.height, sourceTransform: [...viewport.transform] }
+      return { width: viewport.width, height: viewport.height, sourceTransform: [...viewport.transform], shownTransform: [...page.getViewport({ scale: 1 }).transform] }
     },
 
     async getSearchText(pageNumber) {

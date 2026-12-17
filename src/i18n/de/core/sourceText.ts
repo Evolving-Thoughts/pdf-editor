@@ -51,8 +51,6 @@ const kindsOf = (edits: readonly EditName[]) => new Set(edits.map(edit => edit.k
 const BECAUSE: Record<RefusalReason, string> = {
   missing: 'sie nicht mehr da ist',
   form: 'sie zu einem XFA-Formular gehört',
-  rotated: 'sie gedreht ist',
-  scaled: 'sie in ihrer Größe verändert wurde',
   redacted: 'sie geschwärzt wurde',
 }
 
@@ -81,7 +79,6 @@ export const sourceTextCore = {
   'sourceText.pdf.formTooLarge': 'Das Formular ist zu umfangreich, um Signaturen sicher auszuschließen.',
   'sourceText.pdf.signed': 'Signierte PDFs können nicht als Originaltext umgeschrieben werden.',
   'sourceText.pdf.noPage': 'Die gewählte Seite ist nicht vorhanden oder das Dokument überschreitet 2000 Seiten.',
-  'sourceText.pdf.rotation': 'Die gewählte Seite hat eine noch nicht unterstützte Drehung oder UserUnit-Skalierung.',
   'sourceText.pdf.annotationBounds': 'Eine Anmerkung hat keine sicheren Bereichsgrenzen.',
   'sourceText.pdf.annotationArea': 'Ein Anmerkungsbereich ist ungültig.',
   'sourceText.pdf.tooManyStreams': 'Die Seite enthält zu viele Inhaltsstreams.',
@@ -221,8 +218,6 @@ export const sourceTextCore = {
   'sourceText.refusal': (reason: RefusalReason, page?: number) => `${page ? `Auf Seite ${page}` : 'Auf dieser Seite'} kannst du den Originaltext nicht ändern, weil ${BECAUSE[reason]}.`,
   'sourceText.refusalWhy.missing': 'Die Seite wurde entfernt oder ersetzt.',
   'sourceText.refusalWhy.form': 'Ein XFA-Formular beschreibt Felder und Inhalt außerhalb der Seiten. Das kann diese App nicht sicher mitschreiben. Normale Formularfelder sind kein Hindernis: Text daneben lässt sich ändern.',
-  'sourceText.refusalWhy.rotated': 'Der Text wird nur auf ungedrehten Seiten neu gesetzt, damit jede Zeile genau dort bleibt, wo sie hingehört.',
-  'sourceText.refusalWhy.scaled': 'Auf skalierten Seiten lässt sich die Lage jeder Zeile nicht sicher nachweisen.',
   'sourceText.refusalWhy.redactedImage': 'Die Schwärzung hat die Seite als Bild neu geschrieben. Text darin lässt sich danach nicht mehr ändern.',
   'sourceText.undo': 'Originaltext korrigieren',
   'sourceText.revisionInvalid': 'Ungültige Originaltext-Korrektur.',

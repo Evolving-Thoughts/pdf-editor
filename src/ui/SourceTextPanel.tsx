@@ -72,8 +72,9 @@ function stageCache(limit = 5) {
         if (hit) { stages.delete(k); stages.set(k, hit); return hit.promise }
         const canvas = document.createElement('canvas')
         // Extraction only dims unproved regions. It never authorizes an edit.
-        const promise = Promise.all([pdf.renderPage(pageNumber, canvas, scale), textOf(pdf).text(pageNumber - 1).then(text => text.fragments, () => [])])
-          .then(([, fragments]) => ({ bytes, pageNumber, size, fragments, width: size.width * scale, height: size.height * scale, canvas }))
+        // Drawn plain (unturned, without UserUnit) like the worker reads it; the shown page only turns in the document (T38).
+        const promise = Promise.all([pdf.renderPage(pageNumber, canvas, scale, undefined, 'plain'), textOf(pdf).text(pageNumber - 1).then(text => text.fragments, () => [])])
+          .then(([, fragments]) => ({ bytes, pageNumber, size, fragments: plainFragments(fragments, size), width: size.width * scale, height: size.height * scale, canvas }))
         stages.set(k, { bytes, promise })
         promise.catch(() => stages.delete(k))
         while (stages.size > limit) stages.delete(stages.keys().next().value!)
@@ -134,6 +135,16 @@ type WayStep =
   | { kind: 'tighten'; key: string; text: string; percent: number }
   | { kind: 'push'; key: string; text: string; shift: number; moved: string[] }
 
+/** Search fragments are measured on the page as shown (turned, scaled); the stage draws it plain. */
+function plainFragments(fragments: SearchFragment[], size: SourcePageGeometry): SearchFragment[] {
+  const [a, b, c, d, e, f] = size.shownTransform, t = size.sourceTransform, det = a * d - b * c
+  if (size.shownTransform.every((v, i) => Math.abs(v - t[i]) < 1e-9) || !det) return fragments
+  const plain = (p: { x: number; y: number }) => {
+    const x = p.x - e, y = p.y - f, u = (d * x - c * y) / det, v = (-b * x + a * y) / det
+    return { x: t[0] * u + t[2] * v + t[4], y: t[1] * u + t[3] * v + t[5] }
+  }
+  return fragments.map(fragment => ({ ...fragment, quad: fragment.quad.map(plain), clips: fragment.clips?.map(clip => clip.map(plain)) }))
+}
 /** Page-space box → its place on the stage, in pixels. */
 function stageBox(stage: Stage, box: PageRect) {
   const t = stage.size.sourceTransform, k = stage.width / stage.size.width
@@ -518,7 +529,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     const area = unionBox(model.space.own.map(i => current.rects[i])) ?? unionBox(model.slots)!
     const lines = baseView.lines.map(l => baseView.glyphs.slice(l.from, l.to).map((g, k) => (g.char === '­' ? (k === l.to - l.from - 1 ? '-' : '') : g.char)).join('').trimEnd())
     const fontName = baseView.glyphs.find(g => g.char.trim())?.font.name ?? ''
-    const overlays = coverOverlays({ pageId, lines, size: model.size, fontName, left: baseView.lines[0].left, firstBaseline: baseView.lines[0].baseline, area, transform: stage.size.sourceTransform, height: stage.size.height, fill: hexColor(pageBackground(stage.canvas, model.slots, stage.size)) })
+    const overlays = coverOverlays({ pageId, lines, size: model.size, fontName, left: baseView.lines[0].left, firstBaseline: baseView.lines[0].baseline, area, frame: page, fill: hexColor(pageBackground(stage.canvas, model.slots, stage.size)) })
     const key = active.key
     store.dispatch(addOverlays(overlays, msg('objects.undo.layOver')))
     session.rekey(new Map([[key, null]]))

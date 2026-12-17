@@ -41,3 +41,16 @@ Lage und Ausfüllbarkeit der Felder blieben im Versuch erhalten. „Verrutschen�
 - Die Vorschau in Text ändern zeichnet die Quell-Bytes mit PDF.js: App-Drehung fehlt dort ohnehin (ungedreht), `/Rotate` und `UserUnit` stecken in `sourceTransform`. Editor, Auswahl und Abdeckung rechnen aber mit `x + t[4]`, `t[5] - y`, also nur ohne Drehung und mit Maßstab 1. Die Vorschau muss die Seite daher ungedreht und ohne `UserUnit` zeichnen.
 - `editAreas` (Sperren durch Folie und vorgemerkte Schwärzungen) rechnet Anzeige- in Quellkoordinaten nur mit einer Verschiebung um. Für gedrehte oder skalierte Seiten muss es die Drehung und den Maßstab mitnehmen (wie `exportPdf`/`userBox`).
 - Export: Der Neubau setzt Drehung, Zuschnitt und `UserUnit` pro Seite; die Revision ändert nur Inhalt im Nutzerraum. Passt.
+
+## Umgesetzt
+
+- **Formulare:** `sourceTextRefusal` sperrt nur noch XFA; signierte und verschlüsselte PDFs lehnt weiter der Worker ab. Der Export setzt den geänderten Inhalt einer Seite in ihre Ursprungsdatei zurück (`src/core/pdf/revisedContent.ts`: Inhaltsströme neu, unveränderte Ressourcen geteilt, der alte Inhaltsstrom wird entfernt, wenn ihn nichts mehr nutzt). Nur wenn dieselbe Ursprungsseite im Export auch in einem anderen Stand vorkommt (ungeänderte Kopie), bleibt die Revision eine eigene Datei. Feldwerte hängen an `pageOrigin`. Tests: `tests/core/sourceTextForms.test.ts`.
+- **Seitengrenzen:** `PageBounds` (`mixedPdf.ts`) geht mit jeder Anfrage an den Worker (`sourceBounds` in `pageBounds.ts`): der sichtbare Ausschnitt als zusätzliche Grenze neben MediaBox und CropBox, die Bereiche einer genauen Schwärzung als geschützte Flächen wie Anmerkungen (eigene Meldungen `sourceText.edit.intoRedaction`/`redactionMoves`). Analysen sind pro Grenzen gecacht.
+- **Geschwärzte Seiten:** genau geschwärzt bearbeitbar, als Bild geschwärzt gesperrt. Die Export-Prüfung `checkAppliedRedactions` läuft unverändert auf der geänderten Seite. Tests: `tests/core/sourceTextRedacted.test.ts`.
+- **Zuschnitt:** bearbeitbar innerhalb des Ausschnitts; die Ansicht blendet den weggeschnittenen Teil ab. Test: `tests/core/sourceTextFrame.test.ts`.
+- **Drehung und UserUnit:** Der Worker liest `/Rotate`- und `UserUnit`-Seiten ungedreht im Nutzerraum. Text ändern zeichnet die Seite „plain“ (ungedreht, ohne UserUnit, `renderPage(…, 'plain')`), die Suchfragmente werden auf diese Ansicht umgerechnet. Sperren durch Folie (`editAreas`) und „Als Textfeld darüberlegen“ (`coverOverlays`) rechnen durch Rahmen, Drehung und Maßstab der Seite. Kommentare beiseiteschieben bietet die App auf gedrehten oder skalierten Seiten nicht an (Pins behalten ihre Bildschirmgröße), dort verschiebt man sie von Hand.
+
+## Offen
+
+- Eine Kopie derselben Ursprungsseite in einem anderen Stand im selben Export baut die Revision weiter als eigene Datei ein; ein Feld auf genau dieser Seite wird dann wie bisher beim Zusammenführen umbenannt.
+- Kein Browser-Smoke für gedrehte, zugeschnittene, geschwärzte und Formularseiten in Text ändern; die Ansicht ist nur über Unit-Tests der Abbildungen abgedeckt.

@@ -126,6 +126,9 @@ Text ohne nachgewiesenen Absatz. Er wird im Seitenfeld geändert und beim Verlas
 **Sperre** (EN: lock):
 Ein Absatz ist gesperrt, wenn ein Seitenobjekt ihn überdeckt. Text ändern bietet ihn dann nicht an.
 
+**Seitengrenzen** (EN: page bounds):
+Was die App zu den Grenzen der PDF selbst hinzufügt, wenn Text ändern prüft: der sichtbare Ausschnitt einer zugeschnittenen Seite und die angewendeten Schwärzungsbereiche einer genau geschwärzten Seite. Neuer Text bleibt im Ausschnitt und läuft nicht in einen Bereich, wie bei Formularfeldern und Links. Ganz gesperrt bleiben nur signierte und verschlüsselte PDFs, XFA-Formulare und als Bild geschwärzte Seiten.
+
 ## Schwärzen
 
 **Schwärzungsbereich** (EN: redaction area):

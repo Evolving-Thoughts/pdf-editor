@@ -119,10 +119,13 @@ test('text-only obstruction and crop edge both refuse horizontal growth', async 
   await expect(previewEdit(cropped, await selection(cropped), 'This replacement reaches beyond the cropped page.')).rejects.toThrow()
 })
 
-test('rotated pages fail closed, and a stream shared with another page stays intact there', async () => {
+test('a page turned by /Rotate or scaled by UserUnit is read unturned (T38), and a stream shared with another page stays intact there', async () => {
   const input = await fixture()
-  const rotated = await mutate(input, doc => doc.getPages()[0].node.set(n('Rotate'), doc.context.obj(90)))
-  await expect(inspectPage(rotated)).rejects.toThrow()
+  const rotated = await mutate(input, doc => { doc.getPages()[0].node.set(n('Rotate'), doc.context.obj(90)); doc.getPages()[0].node.set(n('UserUnit'), doc.context.obj(2)) })
+  const plain = await inspectPage(input), turned = await inspectPage(rotated)
+  expect(turned.runs.map(r => [r.text, r.x, r.baseline])).toEqual(plain.runs.map(r => [r.text, r.x, r.baseline]))
+  const changed = await previewEdit(rotated, await selection(rotated), 'Fixed.')
+  expect((await inspectPage(changed)).runs.map(r => r.text)).toContain('Fixed.')
   const shared = await mutate(input, doc => {
     doc.addPage([595, 842]).node.set(n('Contents'), doc.getPages()[0].node.get(n('Contents'))!)
   })
