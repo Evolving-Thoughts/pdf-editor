@@ -1,0 +1,235 @@
+// The vault (Tresor, T39.1): one explicit state instead of loose flags (framework-free, ADR-004). Saving is only possible while
+// it is open; every other state answers with a reason. The key lives only in memory of this tab and only in `open`.
+import { keyFromPassword, keyFromSecret, PASSWORD_ROUNDS, randomBytes } from './sealing'
+import { createVault, keyFits, readConfig, wipeVault, type VaultConfig, type VaultHandle, type VaultMethod } from './vaultDb'
+
+export type { VaultMethod } from './vaultDb'
+
+/** Why the vault did not open or could not be set up. */
+export type VaultProblem =
+  /** The person closed the passkey dialog. */
+  | 'cancelled'
+  /** Wrong password, or a passkey that is not the one of this vault. */
+  | 'wrongKey'
+  /** The passkey was made, but this browser or authenticator gives no key from it (WebAuthn PRF): the password is the way. */
+  | 'noPrf'
+  /** No passkeys in this browser at all. */
+  | 'unsupported'
+  /** The browser refuses its storage (private mode, full disk). */
+  | 'storage'
+
+export type Vault =
+  /** Reading whether a vault exists. */
+  | { kind: 'checking' }
+  /** No vault in this browser: nothing is saved. */
+  | { kind: 'none' }
+  | { kind: 'locked'; method: VaultMethod }
+  /** Waiting for the passkey or deriving the key. `setup`: a new vault is being made. */
+  | { kind: 'unlocking'; method: VaultMethod; setup: boolean }
+  | { kind: 'open'; method: VaultMethod; handle: VaultHandle }
+  /** `method` is null when there is no vault yet (setup failed); acknowledging goes back to none or locked. */
+  | { kind: 'failed'; reason: VaultProblem; method: VaultMethod | null }
+
+/** Why a save did not happen: the vault is not open. */
+export type Closed = Exclude<Vault['kind'], 'open'>
+
+export class VaultClosedError extends Error {
+  readonly state: Closed
+  constructor(state: Closed) { super(`vault ${state}`); this.state = state }
+}
+
+export class KeyProblem extends Error {
+  readonly reason: VaultProblem
+  constructor(reason: VaultProblem) { super(reason); this.reason = reason }
+}
+
+/** The passkey side (WebAuthn), a port so the core runs without a browser. Throws KeyProblem. */
+export interface PasskeyPort {
+  /** Makes a passkey for this vault and returns the secret it gives for `prfSalt`. */
+  create(prfSalt: Uint8Array<ArrayBuffer>): Promise<{ credentialId: Uint8Array<ArrayBuffer>; secret: ArrayBuffer }>
+  /** The secret the vault's passkey gives for `prfSalt`. */
+  secret(credentialId: Uint8Array<ArrayBuffer>, prfSalt: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer>
+}
+
+/** Other tabs of this browser hear that the vault was set up or reset (no key, no content). */
+export interface VaultSignal {
+  announce(): void
+  listen(onChange: () => void): () => void
+}
+
+export interface VaultPorts {
+  open(): Promise<IDBDatabase>
+  passkey: PasskeyPort
+  signal?: VaultSignal
+  /** Rounds for a new password vault; tests use few. */
+  rounds?: number
+}
+
+const problemOf = (error: unknown): VaultProblem => error instanceof KeyProblem ? error.reason : 'storage'
+
+export class VaultSession {
+  state: Vault = { kind: 'checking' }
+  private readonly ports: VaultPorts
+  private db: IDBDatabase | null = null
+  /** Rises with every start, lock and reset: an unlock that ends after one of them does not open anything. */
+  private attempt = 0
+  private listeners = new Set<() => void>()
+  private version = 0
+
+  constructor(ports: VaultPorts) {
+    this.ports = ports
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  getVersion = (): number => this.version
+
+  private set(state: Vault) {
+    this.state = state
+    this.version += 1
+    this.listeners.forEach(listener => listener())
+  }
+
+  /** The open vault, or null. */
+  get handle(): VaultHandle | null {
+    return this.state.kind === 'open' ? this.state.handle : null
+  }
+
+  /** The open vault for a save; any other state throws with its reason. */
+  require(): VaultHandle {
+    if (this.state.kind !== 'open') throw new VaultClosedError(this.state.kind)
+    return this.state.handle
+  }
+
+  private async database(): Promise<IDBDatabase> {
+    return this.db ??= await this.ports.open()
+  }
+
+  private async config(): Promise<VaultConfig | null> {
+    try {
+      return await readConfig(await this.database())
+    } catch (problem) {
+      // A connection closed by another tab's reset: open once more.
+      this.db = null
+      if (problem instanceof DOMException && problem.name === 'InvalidStateError') return readConfig(await this.database())
+      throw problem
+    }
+  }
+
+  /** Reads whether a vault exists; it starts locked. Follows setups and resets in other tabs. */
+  async start(): Promise<void> {
+    const attempt = ++this.attempt
+    this.set({ kind: 'checking' })
+    try {
+      const config = await this.config()
+      if (attempt !== this.attempt) return
+      this.set(config ? { kind: 'locked', method: config.method } : { kind: 'none' })
+    } catch {
+      if (attempt === this.attempt) this.set({ kind: 'failed', reason: 'storage', method: null })
+    }
+  }
+
+  connect(): () => void {
+    return this.ports.signal?.listen(() => { this.db?.close(); this.db = null; void this.start() }) ?? (() => {})
+  }
+
+  private mayBegin(setup: boolean): boolean {
+    const { state } = this
+    if (setup) return state.kind === 'none' || (state.kind === 'failed' && state.method === null)
+    return state.kind === 'locked' || (state.kind === 'failed' && state.method !== null)
+  }
+
+  private async run(method: VaultMethod, setup: boolean, work: (db: IDBDatabase) => Promise<VaultHandle>): Promise<boolean> {
+    if (!this.mayBegin(setup)) return false
+    const attempt = ++this.attempt
+    this.set({ kind: 'unlocking', method, setup })
+    try {
+      const handle = await work(await this.database())
+      if (attempt !== this.attempt) return false
+      this.set({ kind: 'open', method, handle })
+      if (setup) this.ports.signal?.announce()
+      return true
+    } catch (problem) {
+      if (attempt !== this.attempt) return false
+      this.set({ kind: 'failed', reason: problemOf(problem), method: setup ? null : method })
+      return false
+    }
+  }
+
+  setUpWithPasskey(): Promise<boolean> {
+    return this.run('passkey', true, async db => {
+      const prfSalt = randomBytes(32), salt = randomBytes(32)
+      const { credentialId, secret } = await this.ports.passkey.create(prfSalt)
+      return createVault(db, await keyFromSecret(secret, salt), { method: 'passkey', credentialId, prfSalt, salt })
+    })
+  }
+
+  setUpWithPassword(password: string): Promise<boolean> {
+    return this.run('password', true, async db => {
+      if (!password) throw new KeyProblem('wrongKey')
+      const salt = randomBytes(32), rounds = this.ports.rounds ?? PASSWORD_ROUNDS
+      return createVault(db, await keyFromPassword(password, salt, rounds), { method: 'password', rounds, salt })
+    })
+  }
+
+  /** The passkey or the password of this vault. A wrong one opens nothing. */
+  unlock(password?: string): Promise<boolean> {
+    const method = this.state.kind === 'locked' || this.state.kind === 'failed' ? this.state.method : null
+    if (!method) return Promise.resolve(false)
+    return this.run(method, false, async db => {
+      const config = await readConfig(db)
+      if (!config) throw new KeyProblem('wrongKey')
+      const key = config.method === 'passkey'
+        ? await keyFromSecret(await this.ports.passkey.secret(config.credentialId, config.prfSalt), config.salt)
+        : await keyFromPassword(password ?? '', config.salt, config.rounds)
+      if (!await keyFits(config, key)) throw new KeyProblem('wrongKey')
+      return { db, key, id: config.id }
+    })
+  }
+
+  /** „Sperren“: the key is dropped from memory. An unlock still running opens nothing. */
+  lock() {
+    const { state } = this
+    if (state.kind !== 'open' && state.kind !== 'unlocking') return
+    this.attempt += 1
+    if (state.kind === 'unlocking' && state.setup) this.set({ kind: 'none' })
+    else this.set({ kind: 'locked', method: state.method })
+  }
+
+  /** The message was seen: back to what is stored. */
+  acknowledge() {
+    if (this.state.kind !== 'failed') return
+    if (this.state.method) this.set({ kind: 'locked', method: this.state.method })
+    else void this.start()
+  }
+
+  /** „Tresor zurücksetzen“: every encrypted entry is deleted, then there is no vault. Cannot be undone; the caller has asked. */
+  async reset(): Promise<boolean> {
+    this.attempt += 1
+    try {
+      await wipeVault(await this.database())
+    } catch {
+      this.set({ kind: 'failed', reason: 'storage', method: this.state.kind === 'open' || this.state.kind === 'locked' ? this.state.method : null })
+      return false
+    }
+    this.set({ kind: 'none' })
+    this.ports.signal?.announce()
+    return true
+  }
+}
+
+/** Other tabs hear setups and resets. */
+export function broadcastVaultSignal(): VaultSignal {
+  if (typeof BroadcastChannel === 'undefined') return { announce: () => {}, listen: () => () => {} }
+  const channel = new BroadcastChannel('pdf-editor-vault')
+  return {
+    announce: () => channel.postMessage('changed'),
+    listen: onChange => {
+      channel.addEventListener('message', onChange)
+      return () => channel.removeEventListener('message', onChange)
+    },
+  }
+}
