@@ -89,5 +89,5 @@ test('after a change the export check still runs on the page and finds nothing u
   sourceRevision(state, 'p', after.slice().buffer as ArrayBuffer).apply(state)
   expect(state.pages![0]).toMatchObject({ redacted: true, revisionOf: 'redacted' })
   const check = await checkAppliedRedactions({ original: bytes, state })
-  expect(check).toMatchObject({ checked: [0], skipped: [], residue: [] })
+  expect(check).toMatchObject({ checked: [0], residue: [] })
 })

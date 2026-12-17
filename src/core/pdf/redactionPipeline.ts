@@ -13,6 +13,7 @@ import { composePages, exportPageDocument } from './pageOperations'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
 import { exportPdf } from './exportPdf'
 import { writeRasterSource } from './rasterSource'
+import { reframeArea } from '../sourceText/pageBounds'
 import { MessageError, msg } from '../../i18n'
 
 export const MIXED_OVERLAP = msg('export.mixedOverlap')
@@ -153,31 +154,26 @@ async function structuralText(bytes: Uint8Array): Promise<Set<string>> {
 export interface AppliedCheck {
   /** Redacted pages verified again (page indices). */
   checked: number[]
-  /** Redacted pages turned, cropped or resized since: their stored areas no longer fit. */
-  skipped: number[]
   /** Checked pages with something under an area again. */
   residue: number[]
   /** Redacted pages that became a page image. */
   raster: number[]
 }
 
-const sameFrame = (page: DocumentPage, frame: NonNullable<DocumentPage['redaction']>['frame']) =>
-  page.unit === frame.unit && page.rotation === frame.rotation && (['x', 'y', 'width', 'height'] as const).every(k => Math.abs(page.box[k] - frame.box[k]) < 1e-6)
-
 /**
  * The export check (Teil B): the verifier of the redaction on the pages as they are now,
  * without additions (they may lie anywhere after the redaction). Fonts are not judged here:
- * pages added later bring their own. Null without redacted pages.
+ * pages added later bring their own. Areas are stored in the frame of the run that applied
+ * them; a page turned, cropped or scaled since is checked with them mapped into its frame now.
+ * Null without redacted pages.
  */
 export async function checkAppliedRedactions({ original, state }: DocumentSnapshot): Promise<AppliedCheck | null> {
   const pages = state.pages ?? []
   const redacted = pages.flatMap((page, index) => page.redaction ? [{ page, index, redaction: page.redaction }] : [])
   if (!redacted.length) return null
-  const fits = redacted.filter(r => sameFrame(r.page, r.redaction.frame))
-  const result: AppliedCheck = { checked: fits.map(r => r.index), skipped: redacted.filter(r => !fits.includes(r)).map(r => r.index), residue: [], raster: redacted.filter(r => r.redaction.as === 'raster').map(r => r.index) }
-  if (!fits.length) return result
+  const result: AppliedCheck = { checked: redacted.map(r => r.index), residue: [], raster: redacted.filter(r => r.redaction.as === 'raster').map(r => r.index) }
   const base = await exportPageDocument(original, state.pageSources ?? [], pages, [], { formValues: state.formValues, secure: isSecure(state) })
-  const areas: RemovalArea[] = fits.flatMap(r => r.redaction.areas.map(a => ({ ...a, pageIndex: r.index })))
+  const areas: RemovalArea[] = redacted.flatMap(r => r.redaction.areas.map(a => ({ ...reframeArea(a, r.redaction.frame, r.page), pageIndex: r.index })))
   const report = await verifyRedaction(base, areas, { texts: [] })
   const residue = new Set<number>()
   for (const finding of report.findings) {

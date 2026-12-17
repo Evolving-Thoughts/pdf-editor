@@ -130,10 +130,7 @@ export function appliedCheckLines(check: AppliedCheck | null | undefined): { ras
   const raster = check.raster.length ? msg('export.applied.raster', numbered(check.raster)) : null
   const residue = check.residue.length ? msg('export.applied.residue', numbered(check.residue)) : null
   const clean = check.checked.filter(index => !check.residue.includes(index))
-  const checked = [
-    ...(clean.length ? [msg('export.applied.clean', numbered(clean))] : []),
-    ...(check.skipped.length ? [msg('export.applied.skipped', numbered(check.skipped))] : []),
-  ]
+  const checked = clean.length ? [msg('export.applied.clean', numbered(clean))] : []
   return { raster, residue, checked }
 }
 

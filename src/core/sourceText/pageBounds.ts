@@ -45,6 +45,13 @@ export const shownToSource = (frame: PageFrame, r: PageRect): PageRect =>
 export const sourceToShown = (frame: PageFrame, r: PageRect): PageRect =>
   around([sourcePointToShown(frame, r.left, r.bottom), sourcePointToShown(frame, r.right, r.top)])
 
+type Area = { x: number; y: number; width: number; height: number }
+/** An area of the page shown in `from` as the same spot of the page shown in `to` (both frames of one source user space). */
+export function reframeArea<T extends Area>(area: T, from: PageFrame, to: PageFrame): T {
+  const r = sourceToShown(to, shownToSource(from, { left: area.x, right: area.x + area.width, bottom: area.y, top: area.y + area.height }))
+  return { ...area, x: r.left, y: r.bottom, width: r.right - r.left, height: r.top - r.bottom }
+}
+
 /**
  * What the worker must respect on this page besides the PDF's own boxes: the part the app shows (a crop
  * lives only in the app, not in the source), and the areas of an applied precise redaction. Those are

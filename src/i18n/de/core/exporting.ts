@@ -165,6 +165,4 @@ export const exportingCore = {
   'export.applied.residue': (pages: readonly number[]) =>
     `Die Gegenprüfung findet auf ${pagesNamed(pages)} wieder Inhalte unter ${pages.length === 1 ? 'einem geschwärzten Bereich' : 'geschwärzten Bereichen'}.`,
   'export.applied.clean': (pages: readonly number[]) => `Gegenprüfung: Unter den geschwärzten Bereichen auf ${pagesNamed(pages)} steht nichts mehr.`,
-  'export.applied.skipped': (pages: readonly number[]) =>
-    `${pagesNamed(pages)} ${pages.length === 1 ? 'wurde' : 'wurden'} nach dem Schwärzen gedreht oder zugeschnitten, dort ließ sich die Gegenprüfung nicht wiederholen.`,
 }

@@ -153,6 +153,4 @@ export const exportingCore: typeof De = {
   'export.applied.residue': pages =>
     `The cross-check finds content again under ${pages.length === 1 ? 'a redacted area' : 'redacted areas'} on ${pagesNamed(pages)}.`,
   'export.applied.clean': pages => `Cross-check: nothing is left under the redacted areas on ${pagesNamed(pages)}.`,
-  'export.applied.skipped': pages =>
-    `${Pages(pages)} ${pages.length === 1 ? 'was' : 'were'} rotated or cropped after redacting, so the cross-check could not be repeated there.`,
 }
