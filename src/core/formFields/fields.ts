@@ -67,3 +67,11 @@ export function renameField(state: EditorState, id: string, name: string): Comma
 /** The fields of a page, for the suggestions to keep clear of. */
 export const pageFields = (state: EditorState, pageId: string) =>
   state.overlays.filter((overlay): overlay is FieldOverlay => isField(overlay) && overlay.pageId === pageId)
+
+/** The field a suggestion becomes (its rectangle in text points, y down, turned into page points, y up), with what was typed. */
+export function fieldFromSuggestion(suggestion: { field: FieldKind; name: string; rect: { left: number; top: number; right: number; bottom: number } },
+  pageId: string, pageHeight: number, value?: string | boolean): FieldOverlay {
+  const { rect } = suggestion
+  const field = makeField({ field: suggestion.field, pageId, x: rect.left, y: pageHeight - rect.bottom, width: rect.right - rect.left, height: rect.bottom - rect.top, name: suggestion.name })
+  return value === undefined ? field : { ...field, value }
+}
