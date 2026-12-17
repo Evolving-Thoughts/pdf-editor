@@ -12,6 +12,7 @@ import type { FontCleanFailure } from '../redaction/fontClean'
 import type { PagePlan, RemovalArea } from '../redaction/remove'
 import type { RedactionStep } from '../redactionRun'
 import { snapshotDocument, type DocumentSnapshot } from './documentOutput'
+import { shownToSource, sourceToShown } from '../sourceText/pageBounds'
 import type { RasterizedPage } from './loadPdf'
 import type { Replacement } from './pageText'
 import type { ComposedRedaction, FinishInput, FinishOutput, RasterRow } from './redactionPipeline'
@@ -53,12 +54,25 @@ export function fontFailureMessage(failures: readonly FontCleanFailure[]): Msg {
   return msg('export.fontsFailed', fonts.map(f => ({ name: f.font.replace(/^[A-Z]{6}\+/, ''), pages: pages(f.pageIndices) })), content.map(f => pages(f.pageIndices)))
 }
 
-function pageRedaction(before: PageRedaction | undefined, plan: PagePlan, areas: readonly RemovalArea[], frame: PageRedaction['frame']): PageRedaction {
+type Frame = PageRedaction['frame']
+type Area = PageRedaction['areas'][number]
+/** An area stored in `from` as the same spot of the page in `to` (both frames of the same source user space). */
+function reframe(area: Area, from: Frame, to: Frame): Area {
+  const r = sourceToShown(to, shownToSource(from, { left: area.x, right: area.x + area.width, bottom: area.y, top: area.y + area.height }))
+  return { x: r.left, y: r.bottom, width: r.right - r.left, height: r.top - r.bottom, fill: area.fill }
+}
+
+/**
+ * The page's redaction after this run. The new areas are in the frame the page has now (`current`);
+ * areas of an earlier run were stored in the frame of that run and are mapped into it first, so all
+ * areas share one frame. A page image is the page as shown now, so `current` coordinates stay valid in `frame`.
+ */
+function pageRedaction(before: PageRedaction | undefined, plan: PagePlan, areas: readonly RemovalArea[], current: Frame, frame: Frame): PageRedaction {
   const raster = plan.kind === 'raster' || before?.as === 'raster'
   return {
     as: raster ? 'raster' : 'precise',
     ...(plan.kind === 'raster' ? { reason: plan.reason } : before?.reason ? { reason: before.reason } : {}),
-    areas: [...(before?.areas ?? []), ...areas.map(({ x, y, width, height, fill }) => ({ x, y, width, height, fill }))],
+    areas: [...(before?.areas ?? []).map(area => reframe(area, before!.frame, current)), ...areas.map(({ x, y, width, height, fill }) => ({ x, y, width, height, fill }))],
     frame,
   }
 }
@@ -120,7 +134,7 @@ function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, Pag
       ? { box: { x: 0, y: 0, ...pageSize(page) }, unit: 1, rotation: 0, cropped: false, previewBox: undefined, hasForms: false, hasXfa: false }
       : { box: page.box, unit: page.unit, rotation: page.rotation }
     const next: DocumentPage = { ...page, ...geometry, sourceId: source.id, sourceIndex: index, ocr: undefined, revisionOf: undefined }
-    if (plan) Object.assign(next, { redacted: true, redaction: pageRedaction(page.redaction, plan, areasOn(index), { box: next.box, unit: next.unit, rotation: next.rotation }) })
+    if (plan) Object.assign(next, { redacted: true, redaction: pageRedaction(page.redaction, plan, areasOn(index), { box: page.box, unit: page.unit, rotation: page.rotation }, { box: next.box, unit: next.unit, rotation: next.rotation }) })
     return next
   })
   const newText: Textbox[] = replacements.map(({ index, at }) => ({ id: createId(), pageId: pages[index].id, x: at.x, y: at.y, text: '', font: at.font, fontSize: at.fontSize, rotation: at.rotation, bold: false, italic: false, underline: false }))
