@@ -16,8 +16,8 @@ import { nodeEnv, openView } from './redactionEnv'
 /** What must not be left anywhere in the file: the text, and its bytes as the standard font draws them (WinAnsi). */
 const canaries = (...texts: string[]) => ({ texts, codes: texts.map(text => Uint8Array.from([...text].map(char => char.charCodeAt(0)))) })
 
-async function namePdf(lines: string[]) {
-  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), page = doc.addPage([595, 842])
+async function namePdf(lines: string[], standard: StandardFonts = StandardFonts.Helvetica) {
+  const doc = await PDFDocument.create(), font = await doc.embedFont(standard), page = doc.addPage([595, 842])
   lines.forEach((line, index) => page.drawText(line, { x: 72, y: 700 - index * 30, size: 14, font }))
   return doc.save()
 }
@@ -92,8 +92,8 @@ describe('initials areas', () => {
 })
 
 describe('exported file (precise redaction and cross-check)', () => {
-  async function exported(lines: string[], query: string) {
-    const bytes = await namePdf(lines), pages = await inspectPages(bytes, 'fixture')
+  async function exported(lines: string[], query: string, standard?: StandardFonts) {
+    const bytes = await namePdf(lines, standard), pages = await inspectPages(bytes, 'fixture')
     const { marks } = await marksFor(bytes, query, 'initials', pages[0].id)
     const state: EditorState = { pages, pageSources: [], overlays: [], redactions: marks }
     const prepared = await prepareRedaction(bytes, state, nodeEnv())
@@ -116,5 +116,33 @@ describe('exported file (precise redaction and cross-check)', () => {
     expect(text).toMatch(/Frau M\s*-\s*L/)
     expect(text).not.toMatch(/üller|üdenscheidt/)
     expect((await verifyRedaction(output, areas, canaries('üller', 'üdenscheidt'))).findings).toEqual([])
+  })
+
+  // Review A: the boundary after the initial must come from the glyphs as the file draws them, not from the measuring font.
+  // Courier draws every letter equally wide; measured in a proportional font, „W“ reaches far into „i“.
+  for (const [label, standard, word, rest] of [
+    ['a monospace font (Courier)', StandardFonts.Courier, 'Willi', /Willi|illi|ill|Wi\b/],
+    ['a monospace font (Courier), a narrow initial', StandardFonts.Courier, 'Imkerei', /mkerei|Im\b/],
+    ['a proportional font (Times)', StandardFonts.TimesRoman, 'Willi', /Willi|illi|ill|Wi\b/],
+  ] as const) {
+    test(`${label}: of „${word}“ only the initial is left to read`, async () => {
+      const { output, areas, text } = await exported([`Herr ${word} kommt.`], word, standard)
+      expect(text).toMatch(new RegExp(`Herr ${word[0]}\\s+kommt`))
+      expect(text).not.toMatch(rest)
+      expect((await verifyRedaction(output, areas, canaries(word.slice(1)))).findings).toEqual([])
+    })
+  }
+
+  test('when the area still leaves a letter after the initial readable, the whole word is redacted instead (Review A)', async () => {
+    const bytes = await namePdf(['Herr Willi kommt.']), pages = await inspectPages(bytes, 'fixture')
+    const { marks, glyphs } = await marksFor(bytes, 'Willi', 'initials', pages[0].id)
+    // As if the measuring font had put the boundary after „i“: the area starts one glyph too late.
+    const unit = wordUnits(glyphs).find(u => u.map(g => g.char).join('') === 'Willi')!
+    const late = marks.map(mark => ({ ...mark, x: (unit[1].right + unit[2].left) / 2 + CLEARANCE, width: mark.x + mark.width - ((unit[1].right + unit[2].left) / 2 + CLEARANCE) }))
+    const prepared = await prepareRedaction(bytes, { pages, pageSources: [], overlays: [], redactions: late }, nodeEnv())
+    const output = new Uint8Array(prepared.source.bytes)
+    const text = (await textOf(output)).plain
+    expect(text).toMatch(/Herr\s+kommt/)
+    expect(text).not.toMatch(/Wi|illi|lli/)
   })
 })

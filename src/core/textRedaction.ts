@@ -113,7 +113,7 @@ const covers = (outer: Redaction, inner: Omit<Redaction, 'id' | 'fill'>) => oute
 export const lineBoxes = (polygons: readonly SearchPoint[][]): PageTextRect[] =>
   joinLines(polygons.map(paddedBox).filter((box): box is LineBox => !!box)).map(({ left, top, right, bottom }) => ({ left, top, right, bottom }))
 
-const INITIALS_PADDING = { along: (height: number) => Math.max(MIN_PAD, height * ALONG), across: (height: number) => Math.max(MIN_PAD, height * ACROSS) }
+export const INITIALS_PADDING = { along: (height: number) => Math.max(MIN_PAD, height * ALONG), across: (height: number) => Math.max(MIN_PAD, height * ACROSS) }
 
 /** The whole-word areas of one line again, each word but its initials (T39.12). Null when that cannot be done cleanly for
  *  every word they cover (a glyph without a known character, a word only partly under them, text not running left to right):

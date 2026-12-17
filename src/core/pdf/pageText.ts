@@ -27,7 +27,10 @@ export function searchFragments(content: TextContent, viewport: PageViewport, me
     const style = content.styles[item.fontName]
     const ascent = Math.min(MAX_ASCENT, finite(style?.ascent) ?? .8), descent = Math.max(-MAX_DESCENT, finite(style?.descent) ?? -.2)
     let advances: number[] | undefined
-    if (measure && item.str.length) {
+    // A fixed-pitch font (Courier) draws every glyph equally wide: that is exact, where a measuring font only estimates and
+    // a boundary inside a word (initials, T39.12) could land a glyph off (Review A).
+    if (style?.fontFamily === 'monospace' && item.str.length > 1) advances = Array.from({ length: item.str.length + 1 }, (_, i) => i / item.str.length)
+    else if (measure && item.str.length) {
       const font = `${Math.hypot(c, d) || item.height || 12}px ${style?.fontFamily ?? 'sans-serif'}`
       const width = measure(font, item.str)
       if (width > 0) advances = Array.from({ length: item.str.length + 1 }, (_, i) => measure(font, item.str.slice(0, i)) / width)

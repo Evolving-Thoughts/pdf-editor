@@ -10,7 +10,7 @@ Die Datei verlässt den Browser. Was unter einem Bereich übrig bleibt, ist dana
 
 - **Gegenprüfung:** Sie prüft die fertige Datei unabhängig. Bleibt unter einem Bereich etwas übrig, wird nicht angewendet (ADR-005, `src/core/redaction/`).
 - **Export-Freigabe:** Erst nach der Gegenprüfung darf die Datei hinaus. Rückfall aufs Bild, Anschnitt und Reste muss man vorher bestätigen (`src/core/exportClearance.ts`). Der Export-Dialog fragt das selbst, nicht nur über gesperrte Knöpfe (`mayStart`, T35.3).
-- **Tests:** `tests/core/exportClearance.test.ts`, `redactionVerify`, `redactionLeftovers`, `redactionRemove*`, `redactionFont*`, `redaction-export`, `redactionApply`, `pendingRedactions` (auch: eine Reparatur schreibt nie in ein anderes Dokument, T35.2). `initials` (T39.12: von „Mustermann“ bleibt im Export nur „M“, die gewollte Grenze ist kein Anschnitt, gezogene Bereiche mitten im Wort warnen weiter). Smokes: `redaction-smoke`, `precise-redaction-smoke`, `redaction-geometry-smoke`, `sensitive-redaction-smoke`.
+- **Tests:** `tests/core/exportClearance.test.ts`, `redactionVerify`, `redactionLeftovers`, `redactionRemove*`, `redactionFont*`, `redaction-export`, `redactionApply`, `pendingRedactions` (auch: eine Reparatur schreibt nie in ein anderes Dokument, T35.2). `initials` (T39.12: von „Mustermann“ bleibt im Export nur „M“, die gewollte Grenze ist kein Anschnitt, gezogene Bereiche mitten im Wort warnen weiter; nach dem Anwenden wird jedes solche Wort neu gelesen, und zeigt es mehr als seine Anfangsbuchstaben, wird es ganz geschwärzt, `src/core/initialsCheck.ts`, Tests mit Courier und Times). Smokes: `redaction-smoke`, `precise-redaction-smoke`, `redaction-geometry-smoke`, `sensitive-redaction-smoke`.
 
 ## 1a. Teilen statt Herunterladen (T39.7)
 

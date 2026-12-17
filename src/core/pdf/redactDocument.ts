@@ -8,6 +8,8 @@ import { pageSize, type DocumentPage, type PageRedaction, type PageSource } from
 import type { Redaction } from '../redactions'
 import type { SearchFragment } from '../search'
 import { canaryTexts, textInAreas } from '../redaction/areaText'
+import { initialsLeaks, widenLeaks } from '../initialsCheck'
+import { markArea, pageGlyphs, type GlyphBox } from '../textCover'
 import type { FontCleanFailure } from '../redaction/fontClean'
 import type { PagePlan, RemovalArea } from '../redaction/remove'
 import type { RedactionStep } from '../redactionRun'
@@ -70,7 +72,8 @@ function pageRedaction(before: PageRedaction | undefined, plan: PagePlan, areas:
   }
 }
 
-export async function prepareRedaction(original: Uint8Array, state: EditorState, env: RedactionEnv, onStep?: (step: RedactionStep) => void): Promise<PreparedRedaction> {
+/** `widened`: the run again after words that showed more than their initials were made whole (Review A); once only. */
+export async function prepareRedaction(original: Uint8Array, state: EditorState, env: RedactionEnv, onStep?: (step: RedactionStep) => void, widened = false): Promise<PreparedRedaction> {
   const snapshot = snapshotDocument(original, state), pages = snapshot.state.pages ?? [], marks = snapshot.state.redactions ?? []
   onStep?.('reading')
   const composed = await env.compose(snapshot)
@@ -82,7 +85,10 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
   const view = await env.open(composed.composite)
   try {
     // Read before anything is removed; text that stays visible elsewhere is no canary.
-    const canaries = canaryTexts(await Promise.all(pages.map(async (_, index) => ({ fragments: await view.text(index), height: (await view.size(index)).height, areas: areasOn(index) }))))
+    const read = await Promise.all(pages.map(async (_, index) => ({ fragments: await view.text(index), size: await view.size(index) })))
+    const canaries = canaryTexts(read.map(({ fragments, size }, index) => ({ fragments, height: size.height, areas: areasOn(index) })))
+    const initialsOn = (index: number) => marksOn(index).filter(mark => mark.keep === 'initials')
+    const wordsBefore = new Map(affected.filter(index => initialsOn(index).length).map(index => [index, pageGlyphs(read[index].fragments, read[index].size)]))
     for (let round = 0; ; round++) {
       const rasterPages = affected.filter(index => planOf(index).kind === 'raster'), rasters: RasterRow[] = [], replacements: { index: number; at: Replacement }[] = []
       if (rasterPages.length) onStep?.('images')
@@ -99,11 +105,22 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       for (const finding of finished.findings) { if ('pageIndex' in finding) failing.add(finding.pageIndex); else anywhere = true }
       // pdf.js reads the finished pages anew: no text element with a box in an area.
       const result = await env.open(finished.bytes)
+      const leaks: { pageId: string; height: number; units: GlyphBox[][] }[] = []
       try {
         for (const index of affected) {
-          if (textInAreas({ fragments: await result.text(index), height: (await result.size(index)).height, areas: areasOn(index) }).length) failing.add(index)
+          const fragments = await result.text(index), size = await result.size(index)
+          if (textInAreas({ fragments, height: size.height, areas: areasOn(index) }).length) failing.add(index)
+          // Initials kept on purpose: the word must show nothing but them, wherever the boundary was estimated (Review A).
+          const before = wordsBefore.get(index)
+          if (!before || planOf(index).kind !== 'precise') continue
+          const units = initialsLeaks(before, pageGlyphs(fragments, size), initialsOn(index).map(mark => markArea(mark, size.height)))
+          if (units.length) leaks.push({ pageId: pages[index].id, height: size.height, units })
         }
       } finally { await result.destroy() }
+      if (leaks.length && !failing.size && !anywhere) {
+        if (widened) throw new MessageError(VERIFICATION_FAILED)
+        return prepareRedaction(original, { ...state, redactions: widenLeaks(marks, leaks) }, env, onStep, true)
+      }
       if (!failing.size && !anywhere) {
         for (const index of affected) if (planOf(index).kind === 'precise' && marksOn(index).some(m => m.fill === 'white'))
           replacements.push(...(await view.suggest(index, marksOn(index))).map(at => ({ index, at })))
