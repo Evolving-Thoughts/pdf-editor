@@ -40,7 +40,7 @@ const WORD_CHAR = /[\p{L}\p{N}]/u
 export const WORD_GAP = 0.15
 
 /** Where an item starts at a visible distance from the one before it: a word boundary although no space is in the text. */
-function gapBefore(previous: SearchFragment, next: SearchFragment): boolean {
+export function gapBefore(previous: SearchFragment, next: SearchFragment): boolean {
   const [, tr] = previous.quad, [tl, , , bl] = next.quad
   const height = Math.hypot(bl.x - tl.x, bl.y - tl.y)
   return Math.hypot(tl.x - tr.x, tl.y - tr.y) > height * WORD_GAP
