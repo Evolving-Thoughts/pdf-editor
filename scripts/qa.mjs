@@ -162,6 +162,7 @@ try {
     'export-worker-smoke',
     'metadata-smoke',
     'page-labels-smoke',
+    'watermark-smoke',
     'stamps-smoke',
     'ocr-smoke',
     'table-smoke',

@@ -3088,3 +3088,12 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
 .group-popover.page-move-popover .page-move-go:disabled { opacity: .5; }
 .text-more-list .page-move { display: flex; width: 100%; }
 .group-popover.page-move-popover .page-move-go { justify-content: center; }
+
+/* T39.8: the watermark dialog builds on the page labels dialog. */
+.watermark-dialog .page-labels-fields label.watermark-date { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.watermark-dialog .watermark-date input { flex: 0 0 18px; width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--accent); }
+.watermark-dialog .watermark-row { grid-template-columns: 1fr 1fr; }
+.watermark-dialog input[type=color] { height: 40px; padding: 2px; cursor: pointer; }
+.watermark-dialog .page-labels-fields > small { margin-top: -6px; }
+.watermark-dialog .password-actions { flex-wrap: wrap; }
+.watermark-preview { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

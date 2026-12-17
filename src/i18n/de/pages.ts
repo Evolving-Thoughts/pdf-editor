@@ -141,6 +141,26 @@ export const pages = {
     applyOn: (count: number) => `Auf ${pageCount(count)} anwenden`,
     apply: 'Anwenden',
   },
+  /** Wasserzeichen (T39.8). */
+  watermark: {
+    title: 'Wasserzeichen',
+    /** The text a new watermark starts with. */
+    template: 'Nur zur Vorlage bei …',
+    text: 'Text',
+    withDate: (date: string) => `Datum anfügen (${date})`,
+    pages: 'Seiten',
+    angle: 'Schrägstellung (°)',
+    angleHelp: '45 steigt nach rechts an, 0 liegt waagerecht.',
+    size: 'Größe (pt)',
+    color: 'Farbe',
+    opacity: 'Deckkraft (%)',
+    note: 'Das Wasserzeichen liegt mittig über jeder gewählten Seite und wird beim Export fest in die Seiten geschrieben. Es sperrt keinen Text: Text ändern bleibt darunter möglich.',
+    removable: 'Ein Wasserzeichen lässt sich mit etwas Aufwand wieder entfernen. Was darunter niemand lesen soll, schwärzt du besser.',
+    applyOn: (count: number) => `Auf ${pageCount(count)} setzen`,
+    changeOn: (count: number) => `Auf ${pageCount(count)} ändern`,
+    apply: 'Setzen',
+    remove: 'Wasserzeichen entfernen',
+  },
   /** Dokumentinfo. */
   info: {
     title: 'Dokumentinfo',

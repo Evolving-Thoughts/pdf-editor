@@ -9,7 +9,7 @@ import { resolvedOverlayClips } from '../core/overlayClipping'
 import { replaceOverlays } from '../core/commands'
 import { eraseStrokes, strokeToSvgPath } from '../core/drawing'
 import type { EditorStore } from '../core/editorStore'
-import { createId, isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type ShapeOverlay, type StrokePoint } from '../core/model'
+import { createId, isComment, isImage, isShape, isStroke, isTextbox, isWatermark, type Overlay, type ShapeOverlay, type StrokePoint } from '../core/model'
 import { pinSpots, seenPin, type PinSpot } from '../core/commentPins'
 import { useTouchPins } from './device'
 import type { Made, PlaceSettings, PlaceSpot, PlaceTool } from '../core/placing'
@@ -31,6 +31,7 @@ import { createShape, MARKER_OPACITY, shapeToSvgPath, type ShapeStyle } from '..
 import { ShapeView } from './ShapeView'
 import { isShapeTool } from './tools'
 import { TextboxView } from './TextboxView'
+import { WatermarkView } from './WatermarkView'
 import type { Tool } from './tools'
 import { boxStyle, pageRectOf, type PageRect } from '../core/rects'
 import { pageRectToScreen } from '../core/viewport'
@@ -520,6 +521,8 @@ export function PageView({
             <CommentView key={overlay.id} comment={overlay} number={commentNumbers?.get(overlay.id) ?? 0} zoom={zoom} pageSize={pageSize}
               selected={overlay.id === selectedId} grouped={grouped(overlay.id)} tool={tool} store={store} onSelect={onSelect} inMargin={notes?.kind === 'column'}
               spot={pins.get(overlay.id)} pins={pageComments} seen={seen} link={link} onLink={setLink} words={words} preview={pinPreview} />
+          ) : isWatermark(overlay) ? (
+            <WatermarkView key={overlay.id} mark={overlay} pageSize={pageSize} />
           ) : (
             <TextboxView key={overlay.id} box={overlay} zoom={zoom} pageSize={pageSize}
               selected={overlay.id === selectedId} grouped={grouped(overlay.id)} tool={tool} store={store} onSelect={onSelect} onStyle={onTextStyle} text={overlay.id === selectedId ? glyphs : null} />

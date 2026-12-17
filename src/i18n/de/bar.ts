@@ -84,6 +84,7 @@ export const fileMenu = {
   pages: 'Seiten verwalten',
   info: 'Dokumentinfo …',
   labels: 'Seitenzahlen, Kopf- und Fußzeile …',
+  watermark: 'Wasserzeichen …',
   shortcuts: 'Tastenkürzel …',
   highlightFields: 'Felder hervorheben',
   highlightFieldsDetail: 'Füllbare Felder des PDFs farbig hinterlegen',

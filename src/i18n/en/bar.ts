@@ -84,6 +84,7 @@ export const fileMenu: typeof De.fileMenu = {
   pages: 'Manage pages',
   info: 'Document info …',
   labels: 'Page numbers, header and footer …',
+  watermark: 'Watermark …',
   shortcuts: 'Keyboard shortcuts …',
   highlightFields: 'Highlight fields',
   highlightFieldsDetail: 'Give the PDF’s fillable fields a coloured background',

@@ -2,7 +2,7 @@
 // Every way between the views passes through here, so they all treat the page the same.
 
 export type MainView = 'document' | 'pages' | 'sourceText' | 'table'
-export type DocumentDialog = 'info' | 'labels' | 'ocr' | 'sensitive'
+export type DocumentDialog = 'info' | 'labels' | 'watermark' | 'ocr' | 'sensitive'
 /** Where the viewed page's top edge stood on screen (px from the window top) in the view that was left (T26.9). */
 export type PageTop = { kind: 'page-start' } | { kind: 'at'; top: number }
 export const PAGE_START: PageTop = { kind: 'page-start' }

@@ -90,6 +90,7 @@ import { ShapeToolbar, type ShapeBarSubject } from './ShapeToolbar'
 import { barItem, commandForTool, isShapeTool, SIGNATURE_INK } from './tools'
 import { DocumentInfoDialog } from './DocumentInfoDialog'
 import { PageLabelsDialog } from './PageLabelsDialog'
+import { WatermarkDialog } from './WatermarkDialog'
 import { OcrDialog } from './OcrDialog'
 import { TablePanel } from './TablePanel'
 import { DrawingToolbar } from './DrawingToolbar'
@@ -1264,7 +1265,7 @@ export default function App() {
     const page = store.state.pages?.[item.pageIndex]
     if (!page) return
     const selectable = item.target.type === 'redaction' ? item.target.id
-      : item.target.type === 'overlay' && item.target.ids.length === 1 ? item.target.ids[0] : null
+      : item.target.type === 'overlay' && item.target.ids.length === 1 && item.kind !== 'watermark' ? item.target.ids[0] : null
     // A drawing is chosen as a whole, like a press on one of its lines (T27.7).
     const drawing = item.kind === 'ink' && item.target.type === 'overlay' ? item.target.ids : null
     mode.settle('select', { keep: item.kind === 'comment' ? 'comment' : undefined, ...(drawing ? {} : { select: selectable }) })
@@ -1276,9 +1277,10 @@ export default function App() {
   /** From the foil list to the edit; from Text ändern only once it has ended. */
   const jumpToItem = useCallback((item: FoilItem) => {
     if (item.target.type === 'draft') { sourceSession.openDraft(item.target.key); return }
+    if (item.kind === 'watermark' && views.main !== 'sourceText') { lift.land(); views.openDialog('watermark', item.pageIndex); return }
     if (views.main !== 'sourceText') { showItem(item); return }
     void leaveSource().then(left => { if (left && views.main !== 'sourceText') showItem(item) })
-  }, [leaveSource, showItem, sourceSession, views])
+  }, [leaveSource, lift, showItem, sourceSession, views])
   /** „Als Textfeld darüberlegen“ from Text ändern: the new textbox, selected in the document. */
   const laidOver = useCallback((id: string) => mode.backToDocument('select', id), [mode])
   /** „Kommentar #2 zeigen“ from Text ändern (which has ended): the edit selected in the document, a comment with its note open and its pin focused. */
@@ -1425,6 +1427,7 @@ export default function App() {
       onSelect: () => mode.togglePages() },
     { label: t.fileMenu.info, lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },
     { label: t.fileMenu.labels, lock: lock('documentDialog'), onSelect: () => views.openDialog('labels', visiblePageIndex()) },
+    { label: t.fileMenu.watermark, lock: lock('documentDialog'), onSelect: () => views.openDialog('watermark', visiblePageIndex()) },
     ...(showsKeys ? [{ label: t.fileMenu.shortcuts, onSelect: () => setShortcutsOpen(true) }] : []),
     // Phones (T28.6): no row of its own over the tabs, so at most two bars stand at the bottom with form fields too.
     ...(highlightToggle && phoneLayout ? [{ label: t.fileMenu.highlightFields, checked: highlightFields, detail: t.fileMenu.highlightFieldsDetail,
@@ -1761,6 +1764,7 @@ export default function App() {
       {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? t.app.main.exportFallback} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={pending.canRepair ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);focusIfLost(focusGoalOf({ kind: 'exportClosed' }, []))}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onDownload={downloadExport}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
+      {documentDialog === 'watermark' && pdf && <WatermarkDialog pdf={pdf} store={store} startPage={views.viewedPage} onClose={() => views.closeDialog()} />}
       {documentDialog === 'sensitive' && pdf && documentPages && <SensitiveDialog pdf={pdf} pages={documentPages} wordKeep={wordKeep} onWordKeep={setWordKeep} lock={textRedactLock}
         onMark={targets => { const added = addTextRedactions(targets); setNotice(added ? t.app.main.marked(added) : t.app.main.alreadyMarked); return added }} onClose={() => views.closeDialog()} />}
       {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}
