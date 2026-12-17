@@ -44,12 +44,19 @@ export const exporting: typeof De = {
     encrypting: 'Encrypting PDF …',
     saving: 'Saving PDF …',
   },
+  share: {
+    button: 'Share …',
+    opening: 'Opening the share sheet …',
+    again: 'The file is ready. The browser only opens sharing after one more tap: tap “Share …” again.',
+  },
   done: {
     title: 'Done – saved as ',
     redacted: original => `The original “${original}” stays unchanged and still contains the redacted content. Only pass on the new file.`,
     edited: original => `The original “${original}” stays unchanged; your changes are only in the new file.`,
     unchanged: original => `The original “${original}” stays unchanged.`,
-    where: protectedFile => `Wherever your browser puts downloads${protectedFile ? ', protected with a password' : ''}. Nothing was uploaded.`,
+    where: (protectedFile, shared = false) => shared
+      ? `Handed to the app you chose${protectedFile ? ', protected with a password' : ''}. This app uploaded nothing; what the chosen app does with it is up to that app.`
+      : `Wherever your browser puts downloads${protectedFile ? ', protected with a password' : ''}. Nothing was uploaded.`,
     close: 'Close',
   },
   check: {

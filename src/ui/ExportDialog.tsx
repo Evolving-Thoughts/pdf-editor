@@ -2,7 +2,8 @@ import { Fragment, useEffect, useReducer, useRef, useState } from 'react'
 import { COMPRESSION_PRESETS, type CompressionPreset } from '../core/pdf/compressPdf'
 import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
 import { MB, parseTargetMb, TARGET_SUGGESTIONS_MB } from '../core/pdf/targetSize'
-import { exportStep, mayStart, START, working, type PreparedExport } from '../core/exportFlow'
+import { exportStep, requestStart, START, working, type PreparedExport } from '../core/exportFlow'
+import type { Delivery, DeliveryOutcome } from '../core/exportDelivery'
 import { checkExportName, suggestExportName, type ExportChange } from '../core/exportName'
 import { nameNotice, type NameCheck } from './exportNameNotice'
 import { Icon } from './Icon'
@@ -42,7 +43,8 @@ export function ExportDialog({
   onCheck,
   onJump,
   onPrepare,
-  onDownload,
+  onDeliver,
+  canShare = false,
 }: {
   /** The opened file's name; the export is named after it. */
   originalName: string
@@ -66,12 +68,16 @@ export function ExportDialog({
     signal: AbortSignal,
     onProgress: (progress: ExportProgress) => void,
   ) => Promise<ExportResult>
-  onDownload: (
+  /** Encrypts if asked and hands the file over: to the browser's downloads or its share sheet (T39.7). */
+  onDeliver: (
     bytes: Uint8Array,
     name: string,
     password: string | undefined,
+    way: Delivery,
     signal: AbortSignal,
-  ) => Promise<void>
+  ) => Promise<DeliveryOutcome>
+  /** The browser can share PDF files: „Teilen …“ stands next to „PDF herunterladen“. */
+  canShare?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const operation = useRef<AbortController | null>(null)
@@ -176,17 +182,37 @@ export function ExportDialog({
   }
   const clearance = exportClearance(report, redaction, confirmed)
   const checkPending = exportBlocked(clearance)
-  const prepare = (withoutCompression = false) => {
-    // The buttons are locked meanwhile; Enter in a field or a late click must not get past the check either (T35.3).
-    if (!mayStart(step, checkPending)) return
-    const refused = (sizeMode === 'target' && !withoutCompression && targetBytes === null ? t.exporting.more.target.invalid : null) ?? passwordProblem()
-    if (refused) { send({ type: 'refuse', problem: refused }); return }
-    if (operation.current) return
-    send({ type: 'prepare' })
+  const output = prepared?.target?.bytes ?? prepared?.optimization?.bytes ?? prepared?.compression?.bytes ?? prepared?.original
+  /** Hands the file over; a closed share sheet keeps it ready here instead of failing. */
+  const deliver = async (file: PreparedExport, bytes: Uint8Array, way: Delivery, signal: AbortSignal) => {
+    const outcome = await onDeliver(bytes, file.name, protect ? password : undefined, way, signal)
+    if (signal.aborted) return
+    if (outcome === 'delivered') finished(file.name)
+    else send({ type: 'held', result: file, notice: outcome === 'needs-gesture' ? t.exporting.share.again : null })
+  }
+  /** Every way out starts here (T35.3, T39.7): download, share, Enter and „ohne Optimierung“ pass the same gate. */
+  const start = (way: Delivery, plain = false) => {
+    // The buttons are locked meanwhile; Enter in a field or a late click must not get past the check either.
+    const decision = requestStart(step, {
+      blocked: checkPending,
+      way,
+      refusal: (step.kind === 'settings' && sizeMode === 'target' && !plain && targetBytes === null ? t.exporting.more.target.invalid : null) ?? passwordProblem(),
+    })
+    if (!decision || operation.current) return
+    if ('refuse' in decision) { send({ type: 'refuse', problem: decision.refuse }); return }
+    const progressText = way === 'share' ? t.exporting.share.opening : saving
+    if (decision.start === 'save') {
+      if (step.kind !== 'prepared' || !output) return
+      const file = step.result
+      send({ type: 'save', progress: progressText, way })
+      void run(signal => deliver(file, plain ? file.original : output, way, signal))
+      return
+    }
+    send({ type: 'prepare', way })
     const name = settleName(nameInput)
     void run(async (signal) => {
       const result: PreparedExport = { name, ...await onPrepare(
-        withoutCompression || sizeMode === 'none' ? { mode: 'none' } : sizeMode === 'structure' ? { mode: 'structure' }
+        plain || sizeMode === 'none' ? { mode: 'none' } : sizeMode === 'structure' ? { mode: 'structure' }
           : sizeMode === 'target' ? { mode: 'target', bytes: targetBytes! } : { mode: 'images', preset },
         signal,
         (stage) => {
@@ -201,25 +227,14 @@ export function ExportDialog({
         },
       ) }
       if (signal.aborted) return
-      if (sizeMode !== 'none' && !withoutCompression) { send({ type: 'ready', result }); return }
-      send({ type: 'save', progress: saving })
-      await onDownload(result.original, result.name, protect ? password : undefined, signal)
-      if (!signal.aborted) finished(result.name)
-    })
-  }
-  const output = prepared?.target?.bytes ?? prepared?.optimization?.bytes ?? prepared?.compression?.bytes ?? prepared?.original
-  const save = (original = false) => {
-    if (!mayStart(step, checkPending) || step.kind !== 'prepared' || !output || operation.current) return
-    const refused = passwordProblem()
-    if (refused) { send({ type: 'refuse', problem: refused }); return }
-    const file = step.result
-    send({ type: 'save', progress: saving })
-    void run(async (signal) => {
-      await onDownload(original ? file.original : output, file.name, protect ? password : undefined, signal)
-      if (!signal.aborted) finished(file.name)
+      if (sizeMode !== 'none' && !plain) { send({ type: 'ready', result }); return }
+      send({ type: 'save', progress: progressText, way })
+      await deliver(result, result.original, way, signal)
     })
   }
   const checked = clearance.kind === 'checked' ? clearance : null
+  /** A file prepared to be made smaller; a plain one that waits after a closed share sheet has no sizes to compare. */
+  const sized = !!(prepared && (prepared.compression || prepared.optimization || prepared.target))
   const clean = !!checked?.clean
   const applied = appliedCheckLines(report?.redaction)
   const stats = prepared?.compression
@@ -253,7 +268,7 @@ export function ExportDialog({
             <h2 id="export-title">{t.exporting.done.title}<span className="export-done-name">{step.name}</span></h2>
             <p className="export-core">{difference(change, originalName)}</p>
           </div>
-          <p className="export-detail export-done-file"><Icon name="file" size={16} /><span>{t.exporting.done.where(protect)}</span></p>
+          <p className="export-detail export-done-file"><Icon name="file" size={16} /><span>{t.exporting.done.where(protect, step.way === 'share')}</span></p>
           <div className="password-actions">
             <button ref={doneRef} type="button" className="export-primary" onClick={close}>{t.exporting.done.close}</button>
           </div>
@@ -261,8 +276,7 @@ export function ExportDialog({
       ) : <form
         onSubmit={(event) => {
           event.preventDefault()
-          if (prepared) save()
-          else prepare()
+          start('download')
         }}
       >
         <h2 id="export-title">
@@ -494,6 +508,8 @@ export function ExportDialog({
               {prepared.name} ·{' '}
               {protect ? t.exporting.outcome.withProtection : t.exporting.outcome.withoutProtection}
             </p>
+            {step.kind === 'prepared' && step.notice && <p className="export-open" role="status"><Icon name="info" size={18} /><span>{sayText(step.notice)}</span></p>}
+            {sized && <>
             <dl className="export-sizes">
               <div>
                 <dt>{t.exporting.outcome.plain}</dt>
@@ -509,6 +525,7 @@ export function ExportDialog({
               <p className="export-detail">{t.exporting.outcome.images(stats.optimizedImages, stats.unchangedImages, stats.failedImages)}</p>
             )}
             <p className="export-detail">{t.exporting.outcome.note}</p>
+            </>}
           </section>
         )}
         {problem && (<>
@@ -541,13 +558,23 @@ export function ExportDialog({
           >
             {prepared || sizeMode === 'none' ? <><Icon name="download" size={18} />{download}</> : t.exporting.dialog.prepare}
           </button>
+          {canShare && (prepared || sizeMode === 'none') && (
+            <button
+              type="button"
+              className="export-share"
+              disabled={busy || (!prepared && checkPending)}
+              onClick={() => start('share')}
+            >
+              <Icon name="share" size={18} />{t.exporting.share.button}
+            </button>
+          )}
         </div>
         {fallback && (
           <button
             className="export-fallback"
             type="button"
             disabled={busy || (!prepared && checkPending)}
-            onClick={() => (prepared ? save(true) : prepare(true))}
+            onClick={() => start('download', true)}
           >
             {t.exporting.dialog.plainInstead}
           </button>

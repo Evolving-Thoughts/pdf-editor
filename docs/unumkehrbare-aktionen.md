@@ -12,6 +12,13 @@ Die Datei verlässt den Browser. Was unter einem Bereich übrig bleibt, ist dana
 - **Export-Freigabe:** Erst nach der Gegenprüfung darf die Datei hinaus. Rückfall aufs Bild, Anschnitt und Reste muss man vorher bestätigen (`src/core/exportClearance.ts`). Der Export-Dialog fragt das selbst, nicht nur über gesperrte Knöpfe (`mayStart`, T35.3).
 - **Tests:** `tests/core/exportClearance.test.ts`, `redactionVerify`, `redactionLeftovers`, `redactionRemove*`, `redactionFont*`, `redaction-export`, `redactionApply`, `pendingRedactions` (auch: eine Reparatur schreibt nie in ein anderes Dokument, T35.2). `initials` (T39.12: von „Mustermann“ bleibt im Export nur „M“, die gewollte Grenze ist kein Anschnitt, gezogene Bereiche mitten im Wort warnen weiter). Smokes: `redaction-smoke`, `precise-redaction-smoke`, `redaction-geometry-smoke`, `sensitive-redaction-smoke`.
 
+## 1a. Teilen statt Herunterladen (T39.7)
+
+Die Datei geht über das Teilen-Menü des Browsers direkt an eine andere App (Mail, Messenger, Cloud). Was diese App damit tut, liegt nicht mehr bei uns.
+
+- **Absicherung:** Teilen hat keinen eigenen Weg an der Export-Freigabe vorbei: Herunterladen, Teilen und Enter fragen dasselbe Tor (`requestStart` in `src/core/exportFlow.ts`), die Arbeit beginnt hinter derselben Sperre (`exportGate` in `src/core/exportClearance.ts`: vorgemerkte Schwärzungen, geänderter Stand), verschlüsselt wird wie beim Herunterladen (`deliverExport`, `src/core/exportDelivery.ts`). Vorgemerkte Schwärzungen sperren „Exportieren“ ohnehin. Ein geschlossenes Teilen-Menü ist kein Fehler; die Datei bleibt im Dialog bereit.
+- **Tests:** `tests/core/exportDelivery.test.ts` („every way gets the same answer from the one gate“, „pending redactions never get out by sharing“, „a share encrypts exactly like a download“, „closing the share sheet is no failure“). Smoke: `share-smoke` (nachgebildetes `navigator.share`: Schwärzungen sperren, offener Prüfpunkt und fehlendes Passwort halten auf, geteilt wird der verschlüsselte Export).
+
 ## 2. Export mit Passwort
 
 Wer das Passwort vergisst, kommt an die exportierte Datei nicht mehr heran. Die App merkt sich das Passwort nicht.

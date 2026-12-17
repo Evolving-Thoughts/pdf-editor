@@ -158,6 +158,7 @@ try {
     'text-selection-smoke',
     'preflight-smoke',
     'compression-smoke',
+    'share-smoke',
     'structure-optimization-smoke',
     'export-worker-smoke',
     'metadata-smoke',

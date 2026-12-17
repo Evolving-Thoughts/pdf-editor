@@ -1,8 +1,10 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { checkExportAbort } from '../core/pdf/compressPdf'
 import { encryptInWorker, exportInWorker, preflightInWorker } from '../core/pdf/exportJob'
 import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
-import { downloadPdf } from '../core/pdf/downloadPdf'
+import { downloadFile } from '../core/pdf/downloadPdf'
+import { deliverExport as deliver, sharePort, type Delivery } from '../core/exportDelivery'
+import { exportGate } from '../core/exportClearance'
 import type { DocumentSession } from '../core/documentSession'
 import type { EditorStore } from '../core/editorStore'
 import { MessageError, msg } from '../i18n'
@@ -30,10 +32,8 @@ export function useExportFlow(store: EditorStore, session: DocumentSession, page
       const task = session.begin('exporting')
       try {
         checkExportAbort(signal)
-        if (store.state.redactions?.length)
-          throw new MessageError(msg('export.redactionsPending'))
-        if (checkedVersionRef.current !== store.getVersion())
-          throw new MessageError(msg('export.changedSinceCheck'))
+        const refused = exportGate({ redactionsPending: !!store.state.redactions?.length, checkedVersion: checkedVersionRef.current, version: store.getVersion() })
+        if (refused) throw new MessageError(refused)
         const result = await exportInWorker({ ...session.snapshot(), size }, { signal, onProgress })
         checkExportAbort(signal)
         // An outdated result is thrown away, whatever changed in the meantime.
@@ -45,17 +45,21 @@ export function useExportFlow(store: EditorStore, session: DocumentSession, page
       }
     }, [store, pageBusy, session],
   )
-  const downloadExport = useCallback(async (bytes: Uint8Array, name: string, password: string | undefined, signal: AbortSignal) => {
+  // Asked once: whether the browser can share files does not change while the editor is open.
+  const [share] = useState(() => sharePort(typeof navigator === 'undefined' ? undefined : navigator))
+  /** The same hand-over for both ways: encrypted in the worker, then downloaded or shared (T39.7). */
+  const deliverExport = useCallback(async (bytes: Uint8Array, name: string, password: string | undefined, way: Delivery, signal: AbortSignal) => {
     const task = session.begin('exporting')
     try {
-      checkExportAbort(signal)
-      const output = password === undefined ? bytes : await encryptInWorker(bytes, password, { signal })
-      checkExportAbort(signal)
-      downloadPdf(output, name)
+      return await deliver({ bytes, name, type: 'application/pdf' }, { password, way, signal }, {
+        encrypt: (input, secret, abort) => encryptInWorker(input, secret, { signal: abort }),
+        download: file => downloadFile(file.bytes, file.name, file.type),
+        share,
+      })
     } finally {
       task.finish()
     }
-  }, [session])
+  }, [session, share])
 
-  return { checkExport, prepareExport, downloadExport }
+  return { checkExport, prepareExport, deliverExport, canShare: !!share }
 }

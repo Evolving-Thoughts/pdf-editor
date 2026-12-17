@@ -174,7 +174,10 @@ Aus dem Export heraus: das gerade angewendete Schwärzen zurücknehmen und die a
 Die unabhängige Prüfung der fertigen Datei, ob unter den Bereichen nichts übrig ist. Sie entscheidet, ob angewendet wird.
 
 **Export-Freigabe** (EN: export clearance):
-Ob die Datei nach Schwärzen und Gegenprüfung hinaus darf. Dazu gehört, was vor dem Export noch bestätigt werden muss.
+Ob die Datei nach Schwärzen und Gegenprüfung hinaus darf. Dazu gehört, was vor dem Export noch bestätigt werden muss. Sie gilt für jeden Weg hinaus gleich: Herunterladen, Teilen und Seiten als Bild.
+
+**Teilen** (EN: share):
+Die fertige Export-Datei über das Teilen-Menü des Browsers an eine App geben statt herunterzuladen; nur, wo der Browser Dateien teilen kann. Ein geschlossenes Teilen-Menü ist kein Fehler, die Datei bleibt bereit.
 
 **Rückfall aufs Bild** (EN: falls back to an image):
 Eine Seite, die die App nicht sicher genug versteht, wird als Bild geschrieben statt teilweise entfernt.

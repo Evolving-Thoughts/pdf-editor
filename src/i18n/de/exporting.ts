@@ -45,12 +45,20 @@ export const exporting = {
     encrypting: 'PDF wird verschlüsselt …',
     saving: 'PDF wird gespeichert …',
   },
+  /** Passing the file on through the browser's share sheet (T39.7). */
+  share: {
+    button: 'Teilen …',
+    opening: 'Teilen wird geöffnet …',
+    again: 'Die Datei ist fertig. Der Browser öffnet das Teilen erst nach einem weiteren Tippen: Tippe noch einmal auf „Teilen …“.',
+  },
   done: {
     title: 'Fertig – gespeichert als ',
     redacted: (original: string) => `Das Original „${original}“ bleibt unverändert und enthält die geschwärzten Inhalte noch. Gib nur die neue Datei weiter.`,
     edited: (original: string) => `Das Original „${original}“ bleibt unverändert, deine Änderungen stehen nur in der neuen Datei.`,
     unchanged: (original: string) => `Das Original „${original}“ bleibt unverändert.`,
-    where: (protectedFile: boolean) => `Dort, wo dein Browser Downloads ablegt${protectedFile ? ', mit Passwort geschützt' : ''}. Nichts wurde hochgeladen.`,
+    where: (protectedFile: boolean, shared = false) => shared
+      ? `An die gewählte App übergeben${protectedFile ? ', mit Passwort geschützt' : ''}. Die App hier hat nichts hochgeladen; was die gewählte App damit tut, entscheidet sie.`
+      : `Dort, wo dein Browser Downloads ablegt${protectedFile ? ', mit Passwort geschützt' : ''}. Nichts wurde hochgeladen.`,
     close: 'Schließen',
   },
   check: {

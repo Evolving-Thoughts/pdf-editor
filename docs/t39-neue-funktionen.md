@@ -122,6 +122,8 @@ Treffer werden **vorgemerkte Schwärzungen, an Text gebunden**, nach Art gruppie
 
 **Fertig, wenn**: Der Teilen-Weg ruft die Freigabe genauso auf wie der Download (Test); Smoke mit nachgebildetem `navigator.share`.
 
+**Umgesetzt** (`src/core/exportDelivery.ts`, `requestStart` in `exportFlow.ts`, `exportGate` in `exportClearance.ts`, `tests/core/exportDelivery.test.ts`, `share-smoke`): „Teilen …“ steht neben „PDF herunterladen“, wo `navigator.canShare({ files })` eine PDF annimmt, und nur dort, wo der Hauptknopf herunterlädt (ohne Optimierung oder nach dem Vorbereiten). Beide Knöpfe gehen durch dieselbe Funktion. Ein geschlossenes Teilen-Menü (`AbortError`) lässt die Datei vorbereitet im Dialog, ohne Fehler. Hat das Vorbereiten so lange gedauert, dass der Browser das Teilen ohne neuen Tipp ablehnt (`NotAllowedError`), wartet die Datei ebenso und der Dialog bittet um einen weiteren Tipp.
+
 ## T39.8 Wasserzeichen
 
 **Verhalten**: Text (z. B. „Nur zur Vorlage bei …“, mit Datum auf Wunsch), Schrägstellung, Größe, Farbe, Deckkraft; alle oder gewählte Seiten. Liegt bis zum Export als Teil der Folie (wie Seitenzahlen, Kopf- und Fußzeile), beim Export fest in die Seiten geschrieben. Hinweis, dass ein Wasserzeichen sich mit Aufwand entfernen lässt; wer das verhindern will, exportiert die Seiten als Bild.
