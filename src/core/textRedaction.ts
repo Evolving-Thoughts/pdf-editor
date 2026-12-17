@@ -3,7 +3,8 @@
 import { createId } from './model'
 import type { Redaction } from './redactions'
 import { fragmentRange, type SearchFragment, type SearchPoint } from './search'
-import { snapAreas, type GlyphBox } from './textCover'
+import { glyphCover, snapAreas, type GlyphBox } from './textCover'
+import { initialsAreas, wordUnits, type WordKeep } from './initials'
 import type { PageTextRect } from './rects'
 
 /** Text on one page: polygons in displayed page points with the origin at the top left, as search delivers them. */
@@ -13,6 +14,8 @@ export interface RedactionTarget {
   polygons: SearchPoint[][]
   /** The page's glyphs (pageGlyphs): an area that would cut one grows over it, so only whole glyphs are covered. */
   glyphs?: readonly GlyphBox[]
+  /** `initials` (T39.12): every covered word keeps its first letter, per part of a hyphenated name. Needs `glyphs`. */
+  keep?: WordKeep
 }
 
 /** Selected characters `[from, to)` of one search fragment (a PDF.js text item). */
@@ -110,6 +113,24 @@ const covers = (outer: Redaction, inner: Omit<Redaction, 'id' | 'fill'>) => oute
 export const lineBoxes = (polygons: readonly SearchPoint[][]): PageTextRect[] =>
   joinLines(polygons.map(paddedBox).filter((box): box is LineBox => !!box)).map(({ left, top, right, bottom }) => ({ left, top, right, bottom }))
 
+const INITIALS_PADDING = { along: (height: number) => Math.max(MIN_PAD, height * ALONG), across: (height: number) => Math.max(MIN_PAD, height * ACROSS) }
+
+/** The whole-word areas of one line again, each word but its initials (T39.12). Null when that cannot be done cleanly for
+ *  every word they cover (a glyph without a known character, a word only partly under them, text not running left to right):
+ *  the words are then covered whole. */
+function withInitials(whole: readonly PageTextRect[], glyphs: readonly GlyphBox[]): PageTextRect[] | null {
+  const covered = (glyph: GlyphBox) => whole.some(area => glyphCover(area, glyph) === 'full')
+  const touched = wordUnits(glyphs).filter(unit => unit.some(glyph => whole.some(area => glyphCover(area, glyph) !== 'none')))
+  if (!touched.length || touched.some(unit => !unit.every(covered))) return null
+  const areas: PageTextRect[] = []
+  for (const unit of touched) {
+    const own = initialsAreas(unit, INITIALS_PADDING)
+    if (!own) return null
+    areas.push(...own)
+  }
+  return areas
+}
+
 /** New pending areas for the text, in page points with the origin at the bottom; areas already covered are left out. */
 export function redactionMarks(existing: readonly Redaction[], targets: readonly RedactionTarget[], fill: Redaction['fill']): Redaction[] {
   const known = [...existing], added: Redaction[] = []
@@ -119,11 +140,13 @@ export function redactionMarks(existing: readonly Redaction[], targets: readonly
       const placed = onPage(raw, target.size)
       if (!placed) continue
       // A hit in one half of a word divided at a line end also covers the other half, with its own area.
-      const areas = target.glyphs ? snapAreas(placed, target.glyphs).map(area => onPage(area, target.size)!) : [placed]
+      const whole = target.glyphs ? snapAreas(placed, target.glyphs).map(area => onPage(area, target.size)!) : [placed]
+      const initials = target.keep === 'initials' && target.glyphs ? withInitials(whole, target.glyphs) : null
+      const areas = initials ? initials.flatMap(area => onPage(area, target.size) ?? []) : whole
       for (const box of areas) {
         const place = { pageId: target.pageId, x: box.left, y: target.size.height - box.bottom, width: box.right - box.left, height: box.bottom - box.top }
         if (known.some(mark => covers(mark, place))) continue
-        const mark: Redaction = { id: createId(), ...place, fill, origin: 'text' }
+        const mark: Redaction = { id: createId(), ...place, fill, origin: 'text', ...(initials ? { keep: 'initials' as const } : {}) }
         known.push(mark)
         added.push(mark)
       }

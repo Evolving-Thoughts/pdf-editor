@@ -6,6 +6,7 @@ import { createId } from './model'
 import type { PageText as FullPageText } from './textCache'
 import { fragmentRange, HYPHEN, visibleFragments, WORD_GAP, type SearchFragment } from './search'
 import type { PageTextRect } from './rects'
+import { initialGlyphs, wordUnits } from './initials'
 
 /** A drawn character's box, or an area, in displayed page points with the origin at the top left (like search geometry). */
 export interface GlyphBox extends PageTextRect {
@@ -19,6 +20,8 @@ export interface GlyphBox extends PageTextRect {
   baseline?: number
   /** The nearest of the three fonts a new textbox can take, where the PDF says its family. */
   font?: StandardFont
+  /** The character drawn, where the page text says it. */
+  char?: string
 }
 
 /** How much of a glyph, or of the text under an area, is covered. */
@@ -80,8 +83,9 @@ function dividedWords(glyphs: readonly GlyphBox[]): GlyphBox[][] {
   return [...pieces.values()].map(word => [...word.values()])
 }
 
-/** `others`: the page's other areas; a piece of a divided word under one of them counts as covered. */
-export function textCoverage(area: GlyphBox, glyphs: readonly GlyphBox[], others: readonly GlyphBox[] = []): TextCoverage {
+/** `others`: the page's other areas; a piece of a divided word under one of them counts as covered. `keepsInitials` (T39.12):
+ *  the area leaves initials standing on purpose, so a word it covers but for them is no cut (`initialsCut`). */
+export function textCoverage(area: GlyphBox, glyphs: readonly GlyphBox[], others: readonly GlyphBox[] = [], keepsInitials = false): TextCoverage {
   let full = 0, partial = 0, line = false
   for (const glyph of glyphs) {
     const cover = glyphCover(area, glyph)
@@ -92,10 +96,21 @@ export function textCoverage(area: GlyphBox, glyphs: readonly GlyphBox[], others
     }
   }
   const covered = (piece: GlyphBox) => glyphCover(area, piece) === 'full' || others.some(other => glyphCover(other, piece) === 'full')
-  const word = wordBoxes(glyphs).some(unit => glyphCover(area, unit) === 'partial') ||
-    dividedWords(glyphs).some(pieces => pieces.some(piece => glyphCover(area, piece) !== 'none') && !pieces.every(covered))
+  const word = (wordBoxes(glyphs).some(unit => glyphCover(area, unit) === 'partial') ||
+    dividedWords(glyphs).some(pieces => pieces.some(piece => glyphCover(area, piece) !== 'none') && !pieces.every(covered))) &&
+    (!keepsInitials || initialsCut(area, glyphs, others))
   const cut: Cut | null = line ? 'line' : partial || word ? 'word' : null
   return { cover: cut ? 'partial' : full ? 'full' : 'none', full, partial, cut }
+}
+
+/** For an area that keeps initials: whether it still cuts a word. It does not only when every word it touches is, but for
+ *  its initials, covered whole by it or the page's other areas, and it touches none of those initials. Cutting a glyph
+ *  itself is counted apart (`partial`) and stays a cut. */
+function initialsCut(area: GlyphBox, glyphs: readonly GlyphBox[], others: readonly GlyphBox[]): boolean {
+  const initials = initialGlyphs(glyphs)
+  const covered = (glyph: GlyphBox) => glyphCover(area, glyph) === 'full' || others.some(other => glyphCover(other, glyph) === 'full')
+  return wordUnits(glyphs).some(unit => unit.some(glyph => glyphCover(area, glyph) !== 'none') &&
+    !unit.every(glyph => initials.has(glyph) ? glyphCover(area, glyph) === 'none' : covered(glyph)))
 }
 
 /** A word that reaches out over the start of the frame and lies in it by less than half stays outside: the start moves in
@@ -199,6 +214,7 @@ export function pageGlyphs(fragments: readonly SearchFragment[], size: PageText[
         const quad = fragmentRange(fragment, i, i + char.length), xs = quad.map(p => p.x), ys = quad.map(p => p.y)
         const box: GlyphBox = { left: Math.max(0, Math.min(...xs)), top: Math.max(0, Math.min(...ys)), right: Math.min(size.width, Math.max(...xs)), bottom: Math.min(size.height, Math.max(...ys)) }
         if ([box.left, box.top, box.right, box.bottom].every(Number.isFinite) && box.right > box.left && box.bottom > box.top) {
+          box.char = char
           if (fragment.size) box.size = fragment.size
           if (fragment.font) box.font = fragment.font
           if (fragment.baseline !== undefined) box.baseline = box.top + (box.bottom - box.top) * fragment.baseline
@@ -220,7 +236,7 @@ export const markArea = (mark: Pick<Redaction, 'x' | 'y' | 'width' | 'height'>, 
 
 /** `others`: the other marks of the same page, which may cover the rest of a word divided at a line end. */
 export const markCoverage = (mark: Redaction, glyphs: readonly GlyphBox[], pageHeight: number, others: readonly Redaction[] = []): TextCoverage =>
-  textCoverage(markArea(mark, pageHeight), glyphs, others.filter(other => other.pageId === mark.pageId && other !== mark).map(other => markArea(other, pageHeight)))
+  textCoverage(markArea(mark, pageHeight), glyphs, others.filter(other => other.pageId === mark.pageId && other !== mark).map(other => markArea(other, pageHeight)), mark.keep === 'initials')
 export const markCover = (mark: Redaction, glyphs: readonly GlyphBox[], pageHeight: number, others: readonly Redaction[] = []): Cover => markCoverage(mark, glyphs, pageHeight, others).cover
 
 function placeMark<T extends Pick<Redaction, 'x' | 'y' | 'width' | 'height'>>(mark: T, area: GlyphBox, size: PageText['size']): T {

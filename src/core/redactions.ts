@@ -5,7 +5,9 @@ import { knownCut, pageSize, type DocumentPage, type PageSource } from './pages'
 import { MessageError, msg, type Msg } from '../i18n'
 /** Where a pending area comes from (V2): `text` from a text selection or a search hit, `drawn` with the tool Schwärzen. Missing: drawn. */
 export type RedactionOrigin = 'text' | 'drawn'
-export interface Redaction { id: string; pageId: string; x: number; y: number; width: number; height: number; fill: 'black' | 'white'; origin?: RedactionOrigin }
+/** `initials` (T39.12): the area leaves the first letter of a name standing on purpose; its edge in the word is no cut. */
+export type RedactionKeep = 'initials'
+export interface Redaction { id: string; pageId: string; x: number; y: number; width: number; height: number; fill: 'black' | 'white'; origin?: RedactionOrigin; keep?: RedactionKeep }
 export function createRedaction(pageId: string, start: StrokePoint, end: StrokePoint, size: { width: number; height: number }, fill: Redaction['fill']): Redaction | null {
   const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value))
   const x1 = clamp(start.x, size.width), x2 = clamp(end.x, size.width), y1 = clamp(start.y, size.height), y2 = clamp(end.y, size.height)

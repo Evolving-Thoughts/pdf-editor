@@ -1,0 +1,120 @@
+// T39.12: Anfangsbuchstaben stehen lassen. The areas leave the first letter (per part of a hyphenated name), the cut warning
+// stays away for them and stays for a frame drawn into a word, and the exported file keeps only the initials.
+import { describe, expect, test } from 'vitest'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { inspectPages } from '../../src/core/pdf/pageOperations'
+import { prepareRedaction } from '../../src/core/pdf/redactDocument'
+import { verifyRedaction } from '../../src/core/redaction/verify'
+import type { EditorState } from '../../src/core/model'
+import type { Redaction } from '../../src/core/redactions'
+import { searchDocument } from '../../src/core/search'
+import { markCoverage, pageGlyphs, type GlyphBox } from '../../src/core/textCover'
+import { redactionMarks } from '../../src/core/textRedaction'
+import { CLEARANCE, keptGlyphs, wordUnits } from '../../src/core/initials'
+import { nodeEnv, openView } from './redactionEnv'
+
+/** What must not be left anywhere in the file: the text, and its bytes as the standard font draws them (WinAnsi). */
+const canaries = (...texts: string[]) => ({ texts, codes: texts.map(text => Uint8Array.from([...text].map(char => char.charCodeAt(0)))) })
+
+async function namePdf(lines: string[]) {
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), page = doc.addPage([595, 842])
+  lines.forEach((line, index) => page.drawText(line, { x: 72, y: 700 - index * 30, size: 14, font }))
+  return doc.save()
+}
+
+async function textOf(bytes: Uint8Array) {
+  const view = await openView(bytes)
+  try {
+    const fragments = await view.text(0), size = await view.size(0)
+    return { fragments, size, glyphs: pageGlyphs(fragments, size), plain: fragments.map(f => f.text).join(' ').replace(/\s+/g, ' ') }
+  } finally { await view.destroy() }
+}
+
+async function marksFor(bytes: Uint8Array, query: string, keep: 'whole' | 'initials', pageId = 'p') {
+  const { fragments, size, glyphs } = await textOf(bytes)
+  const hits = searchDocument([{ pageIndex: 0, fragments }], query)
+  return { marks: redactionMarks([], hits.map(hit => ({ pageId, size, polygons: hit.polygons, glyphs, keep })), 'black'), glyphs, size }
+}
+
+const kept = (word: string) => {
+  const glyphs: GlyphBox[] = [...word].map((char, index) => ({ left: index * 6, right: index * 6 + 6, top: 0, bottom: 10, word: 0, char }))
+  return keptGlyphs(wordUnits(glyphs)[0])!.map((stays, index) => stays ? word[index] : '·').join('')
+}
+
+describe('which letters stay', () => {
+  test('the first letter, per part of a hyphenated name, with what stands before it', () => {
+    expect(kept('Mustermann')).toBe('M·········')
+    expect(kept('Müller-Lüdenscheidt')).toBe('M·····-L···········')
+    expect(kept('(Mustermann),')).toBe('(M···········')
+    expect(kept('Anna-')).toBe('A····')
+  })
+})
+
+describe('initials areas', () => {
+  test('„Mustermann“: the area begins exactly at the boundary after „M“, covers the rest, and is no cut', async () => {
+    const bytes = await namePdf(['Herr Mustermann kommt.'])
+    const { marks, glyphs, size } = await marksFor(bytes, 'Mustermann', 'initials')
+    expect(marks).toHaveLength(1)
+    expect(marks[0].keep).toBe('initials')
+    const unit = wordUnits(glyphs).find(u => u.map(g => g.char).join('') === 'Mustermann')!
+    expect(marks[0].x).toBeCloseTo((unit[0].right + unit[1].left) / 2 + CLEARANCE, 6)
+    expect(marks[0].x + marks[0].width).toBeGreaterThan(unit[unit.length - 1].right)
+    expect(markCoverage(marks[0], glyphs, size.height)).toMatchObject({ cover: 'full', cut: null })
+  })
+
+  test('„Müller-Lüdenscheidt“: one area per part, each keeps its first letter, together no cut', async () => {
+    const bytes = await namePdf(['Frau Müller-Lüdenscheidt kommt.'])
+    const { marks, glyphs, size } = await marksFor(bytes, 'Müller-Lüdenscheidt', 'initials')
+    expect(marks).toHaveLength(2)
+    for (const mark of marks) expect(markCoverage(mark, glyphs, size.height, marks)).toMatchObject({ cut: null })
+    // Alone, the first part leaves the second uncovered: that is a cut.
+    expect(markCoverage(marks[0], glyphs, size.height, [])).toMatchObject({ cut: 'word' })
+  })
+
+  test('the whole word is the default and stays as before', async () => {
+    const bytes = await namePdf(['Herr Mustermann kommt.'])
+    const { marks, glyphs, size } = await marksFor(bytes, 'Mustermann', 'whole')
+    expect(marks).toHaveLength(1)
+    expect(marks[0].keep).toBeUndefined()
+    expect(markCoverage(marks[0], glyphs, size.height)).toMatchObject({ cover: 'full', cut: null })
+  })
+
+  test('a frame drawn into the middle of a word still warns, the same frame from a name does too once it is moved', async () => {
+    const bytes = await namePdf(['Herr Mustermann kommt.'])
+    const { marks, glyphs, size } = await marksFor(bytes, 'Mustermann', 'initials')
+    const drawn: Redaction = { ...marks[0], id: 'drawn', origin: 'drawn', keep: undefined }
+    expect(markCoverage(drawn, glyphs, size.height)).toMatchObject({ cover: 'partial', cut: 'word' })
+    const moved: Redaction = { ...marks[0], x: marks[0].x - 3 }
+    expect(markCoverage(moved, glyphs, size.height).cut).not.toBeNull()
+    const short: Redaction = { ...marks[0], width: marks[0].width / 2 }
+    expect(markCoverage(short, glyphs, size.height).cut).toBe('word')
+  })
+})
+
+describe('exported file (precise redaction and cross-check)', () => {
+  async function exported(lines: string[], query: string) {
+    const bytes = await namePdf(lines), pages = await inspectPages(bytes, 'fixture')
+    const { marks } = await marksFor(bytes, query, 'initials', pages[0].id)
+    const state: EditorState = { pages, pageSources: [], overlays: [], redactions: marks }
+    const prepared = await prepareRedaction(bytes, state, nodeEnv())
+    const output = new Uint8Array(prepared.source.bytes)
+    const areas = marks.map(mark => ({ pageIndex: 0, x: mark.x, y: mark.y, width: mark.width, height: mark.height, fill: mark.fill }))
+    return { prepared, output, areas, text: (await textOf(output)).plain }
+  }
+
+  test('„Mustermann“ keeps only „M“: nothing else of the name is in the file, the cross-check finds nothing under the area', async () => {
+    const { prepared, output, areas, text } = await exported(['Herr Mustermann kommt.'], 'Mustermann')
+    expect(prepared.plans[0].kind).toBe('precise')
+    expect(text).toContain('Herr M')
+    expect(text).toContain('kommt.')
+    expect(text).not.toMatch(/ustermann|uster|mann/)
+    expect((await verifyRedaction(output, areas, canaries('ustermann'))).findings).toEqual([])
+  })
+
+  test('„Müller-Lüdenscheidt“ keeps „M-L“', async () => {
+    const { output, areas, text } = await exported(['Frau Müller-Lüdenscheidt kommt.'], 'Müller-Lüdenscheidt')
+    expect(text).toMatch(/Frau M\s*-\s*L/)
+    expect(text).not.toMatch(/üller|üdenscheidt/)
+    expect((await verifyRedaction(output, areas, canaries('üller', 'üdenscheidt'))).findings).toEqual([])
+  })
+})
