@@ -11,7 +11,7 @@ const added: StampDesign = { id: 'b', text: 'Erledigt', color: '#1f6a3a', dated:
 
 afterEach(closeTestVaults)
 
-describe('Eigene Stempel im Tresor (T39.1, Review C)', () => {
+describe('Eigene Stempel im Tresor (T39.1, Review C/D)', () => {
   test('a list that cannot be read is not overwritten by storing a new one', async () => {
     const vault = await openTestVault()
     await writeItem(vault, 'stamps', JSON.stringify([kept]))
@@ -34,6 +34,16 @@ describe('Eigene Stempel im Tresor (T39.1, Review C)', () => {
     expect(stamps.stamps).toEqual([kept])
     expect(await stamps.store([added, ...stamps.stamps])).toBe('kept')
     expect(JSON.parse((await readItem(vault, 'stamps'))!)).toEqual([added, kept])
+  })
+
+  test('locking the vault hides its stamps', async () => {
+    const vault = await openTestVault()
+    await writeItem(vault, 'stamps', JSON.stringify([kept]))
+    const stamps = new CustomStamps()
+    await stamps.refresh(vault)
+    expect(stamps.stamps).toEqual([kept])
+    await stamps.refresh(null)
+    expect(stamps.stamps).toEqual([])
   })
 
   test('without a vault, stamps last for the visit', async () => {

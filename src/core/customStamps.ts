@@ -23,11 +23,14 @@ export class CustomStamps {
   }
   getStamps = (): StampDesign[] => this.stamps
 
-  /** The vault opened, closed or got moved entries: read the list again. */
+  /** The vault opened, closed or got moved entries: read the list again. Closing hides the vault's stamps. */
   async refresh(handle: VaultHandle | null): Promise<void> {
     this.handle = handle
     const attempt = ++this.reading
-    if (!handle) { this.phase = 'visit'; return }
+    if (!handle) {
+      if (this.phase !== 'visit') this.set('visit', [])
+      return
+    }
     this.set('reading', this.phase === 'ready' ? this.stamps : [])
     try {
       const text = await readItem(handle, 'stamps')
