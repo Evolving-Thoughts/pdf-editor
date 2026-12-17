@@ -73,8 +73,22 @@ async function storedKeys(vault: VaultHandle, id: string) {
   }
 }
 
+/** Another tab deleted what this save took as already stored; written now, the draft would lack it. */
+class StoredPartGone extends Error {}
+
 export async function saveDraft(vault: VaultHandle, draft: Omit<DraftRecord, 'updatedAt'> & { updatedAt?: number }): Promise<DraftRecord> {
   const record: DraftRecord = { ...draft, updatedAt: draft.updatedAt ?? Date.now() }
+  try {
+    await writeDraft(vault, record)
+  } catch (problem) {
+    if (!(problem instanceof StoredPartGone)) throw problem
+    // Once more, sealing everything that is gone now; a second loss in the same moment fails the save.
+    await writeDraft(vault, record)
+  }
+  return record
+}
+
+async function writeDraft(vault: VaultHandle, record: DraftRecord): Promise<void> {
   const { pdfBytes, overlays, pageSources, ...metadata } = record
   const existing = await storedKeys(vault, record.id)
   const newAssets: StoredAsset[] = []
@@ -102,6 +116,15 @@ export async function saveDraft(vault: VaultHandle, draft: Omit<DraftRecord, 'up
   guard(transaction, vault.id)
   transaction.objectStore(DRAFTS).put(sealedMeta, record.id)
   const bytesStore = transaction.objectStore(BYTES), assets = transaction.objectStore(ASSETS)
+  // What was taken as stored must still be there when this writes, or the draft would point at nothing (Review F).
+  let gone = false
+  const mustExist = (store: IDBObjectStore, key: IDBValidKey) => {
+    const check = store.getKey(key)
+    check.onsuccess = () => { if (check.result === undefined && !gone) { gone = true; transaction.abort() } }
+  }
+  if (existing.main) mustExist(bytesStore, record.id)
+  for (const source of activeSources) if (existing.sources.has(source.id)) mustExist(bytesStore, [record.id, source.id])
+  for (const overlay of overlays) if (isImage(overlay) && existing.assets.has(overlay.id)) mustExist(assets, [record.id, overlay.id])
   for (const [key, sealed] of newBytes) bytesStore.put(sealed, key)
   for (const asset of newAssets) assets.put(asset)
   // Prune only this draft, atomically with its new metadata. Key cursors avoid reading sealed pictures just to decide.
@@ -120,8 +143,11 @@ export async function saveDraft(vault: VaultHandle, draft: Omit<DraftRecord, 'up
     if (!activeSources.some(s => s.id === (cursor.primaryKey as string[])[1])) bytesStore.delete(cursor.primaryKey)
     cursor.continue()
   }
-  await done(transaction)
-  return record
+  try {
+    await done(transaction)
+  } catch (problem) {
+    throw gone ? new StoredPartGone() : problem
+  }
 }
 
 export async function loadDraft(vault: VaultHandle, id: string): Promise<DraftRecord | null> {
@@ -151,6 +177,7 @@ export async function loadDraft(vault: VaultHandle, id: string): Promise<DraftRe
     pageSources.push({ id: source, bytes: await unseal(vault.key, bytesPlace(vault, [id, source]), sources.get(source)!) })
   }
   const sealedBytes = bytesRequest.result as Sealed | undefined
+  if (!sealedBytes) throw new MessageError(msg('pages.draftPdfMissing'))
   return {
     id: stored.id,
     name: stored.name,
@@ -163,7 +190,7 @@ export async function loadDraft(vault: VaultHandle, id: string): Promise<DraftRe
     pages: stored.pages && migratePages(stored.pages),
     metadata: stored.metadata,
     pageSources,
-    pdfBytes: sealedBytes ? await unseal(vault.key, bytesPlace(vault, id), sealedBytes) : new ArrayBuffer(0),
+    pdfBytes: await unseal(vault.key, bytesPlace(vault, id), sealedBytes),
   }
 }
 
@@ -189,7 +216,8 @@ export async function listDrafts(vault: VaultHandle): Promise<DraftSummary[]> {
 }
 
 export async function deleteDraft(vault: VaultHandle, id: string): Promise<void> {
-  const transaction = vault.db.transaction([DRAFTS, BYTES, ASSETS], 'readwrite')
+  const transaction = vault.db.transaction([META, DRAFTS, BYTES, ASSETS], 'readwrite')
+  guard(transaction, vault.id)
   transaction.objectStore(DRAFTS).delete(id)
   transaction.objectStore(BYTES).delete(id)
   transaction.objectStore(BYTES).delete(IDBKeyRange.bound([id], [id, []]))

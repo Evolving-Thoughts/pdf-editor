@@ -174,5 +174,8 @@ describe('Tresor (T39.1)', () => {
     await expect(saveDraft(stale, { id: 'x', name: NAME, createdAt: 1, pdfBytes: PDF.slice().buffer, overlays: [] })).rejects.toBeInstanceOf(VaultChangedError)
     expect(await listDrafts(second.require())).toEqual([])
     await deleteDraft(second.require(), 'x')
+    await saveDraft(second.require(), { id: 'y', name: NAME, createdAt: 1, pdfBytes: PDF.slice().buffer, overlays: [] })
+    await expect(deleteDraft(stale, 'y')).rejects.toBeInstanceOf(VaultChangedError)
+    expect((await listDrafts(second.require())).map(draft => draft.id)).toEqual(['y'])
   })
 })

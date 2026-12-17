@@ -342,3 +342,35 @@ test('a cut count that is not a number never reads as „nothing cut“', () => 
   const page = { id: 'p', name: 'p', sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 10, height: 20 }, unit: 1, rotation: 0, redacted: true }
   expect(redactionCheck([{ ...page, cut: null as unknown as number }])).toEqual({ pages: 1, cut: [], unknown: [0] })
 })
+
+test('a draft another tab deletes while it is being saved comes back whole, never as a name without its PDF (Review F)', async () => {
+  const db = await openDb()
+  await saveDraft(db, { ...sampleDraft('one'), overlays: [...sampleOverlays(), image], pages: fullState().pages, pageSources: fullState().pageSources })
+  // Another tab deletes the draft right after this save looked at what is already stored.
+  let deleting: Promise<void> | null = null
+  const racing: VaultHandle = { ...db, db: new Proxy(db.db, {
+    get(target, property) {
+      if (property !== 'transaction') return Reflect.get(target, property, target)
+      return (stores: string | string[], mode?: IDBTransactionMode) => {
+        const transaction = target.transaction(stores, mode)
+        if (!deleting && mode !== 'readwrite') deleting = deleteDraft(db, 'one')
+        return transaction
+      }
+    },
+  }) }
+  await saveDraft(racing, { ...sampleDraft('one'), overlays: [...sampleOverlays(), image], pages: fullState().pages, pageSources: fullState().pageSources })
+  await deleting
+  const loaded = (await loadDraft(db, 'one'))!
+  expect(new TextDecoder().decode(loaded.pdfBytes)).toBe('%PDF-fake-one')
+  expect(loaded.pageSources).toHaveLength(1)
+  expect(loaded.overlays).toHaveLength(3)
+})
+
+test('a stored draft whose PDF bytes are gone does not open as an empty file (Review F)', async () => {
+  const db = await openDb()
+  await saveDraft(db, sampleDraft('one'))
+  const transaction = db.db.transaction('draft-bytes', 'readwrite')
+  transaction.objectStore('draft-bytes').delete('one')
+  await new Promise(resolve => { transaction.oncomplete = resolve })
+  await expect(loadDraft(db, 'one')).rejects.toThrow()
+})

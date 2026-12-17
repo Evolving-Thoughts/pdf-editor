@@ -184,6 +184,7 @@ export const pagesCore = {
   // Drafts (core/persistence/*)
   'pages.draftImageMissing': 'Im gespeicherten Bearbeitungsstand fehlen Bilddaten.',
   'pages.draftSourceMissing': 'Im gespeicherten Bearbeitungsstand fehlen die Quelldaten einer Seite.',
+  'pages.draftPdfMissing': 'Im gespeicherten Bearbeitungsstand fehlt die PDF-Datei.',
 
   // Scanning (core/scan/*, T39.10)
   'scan.cornersCrossed': 'Die Ecken überkreuzen sich. Bitte zieh sie an die vier Ecken des Blatts.',
