@@ -1,0 +1,116 @@
+// Core module: two clean-ups the person chooses in the export (T39.9). Both run on the finished export, before any size step,
+// so every output (plain, smaller, shared, encrypted) carries them.
+// - Reduce forms: what the fields show becomes fixed page content; the fields go.
+// - Clean metadata: the information about the file goes (info dictionary, XMP, document ID, page-level metadata).
+import {
+  concatTransformationMatrix, drawObject, PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFStream,
+  popGraphicsState, pushGraphicsState, type PDFPage,
+} from 'pdf-lib'
+import { updateFormAppearances } from './acroForm'
+import { dropUnreachableObjects } from './optimizePdf'
+
+const key = PDFName.of
+/** Widget flags that keep a field off the page: Hidden (2) and NoView (32). Such a field leaves no trace. */
+const INVISIBLE = 2 | 32
+
+export interface ReducedForms { bytes: Uint8Array; fields: number }
+
+function numbers(value: unknown, length: number): number[] | null {
+  if (!(value instanceof PDFArray) || value.size() !== length) return null
+  const list = value.asArray().map(item => (item instanceof PDFNumber ? item.asNumber() : NaN))
+  return list.every(Number.isFinite) ? list : null
+}
+
+/** The widget's normal appearance as shown now: a stream, or the state its /AS names (check boxes, radio buttons). */
+function shownAppearance(doc: PDFDocument, widget: PDFDict): { ref: PDFRef; stream: PDFStream } | null {
+  const appearances = widget.lookupMaybe(key('AP'), PDFDict)
+  let normal = appearances?.get(key('N'))
+  let resolved = doc.context.lookup(normal)
+  if (resolved instanceof PDFDict && !(resolved instanceof PDFStream)) {
+    const state = widget.get(key('AS'))
+    if (!(state instanceof PDFName)) return null
+    normal = resolved.get(state)
+    resolved = doc.context.lookup(normal)
+  }
+  if (!(resolved instanceof PDFStream)) return null
+  const ref = normal instanceof PDFRef ? normal : doc.context.register(resolved)
+  return { ref, stream: resolved }
+}
+
+/** PDF 32000 12.5.5: the appearance's box, turned by its matrix, is fitted onto the widget's rectangle. */
+function placement(stream: PDFStream, rect: number[]): number[] | null {
+  const box = numbers(stream.dict.lookup(key('BBox')), 4)
+  if (!box) return null
+  const [a, b, c, d, e, f] = numbers(stream.dict.lookup(key('Matrix')), 6) ?? [1, 0, 0, 1, 0, 0]
+  const corners = [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]].map(([x, y]) => [a * x + c * y + e, b * x + d * y + f])
+  const xs = corners.map(point => point[0]), ys = corners.map(point => point[1])
+  const minX = Math.min(...xs), minY = Math.min(...ys), width = Math.max(...xs) - minX, height = Math.max(...ys) - minY
+  const [x1, y1, x2, y2] = [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])]
+  if (width <= 0 || height <= 0) return null
+  const sx = (x2 - x1) / width, sy = (y2 - y1) / height
+  return [sx, 0, 0, sy, x1 - minX * sx, y1 - minY * sy]
+}
+
+function widgetsOf(doc: PDFDocument, page: PDFPage): { ref: PDFRef | undefined; dict: PDFDict }[] {
+  const annots = page.node.Annots()
+  if (!annots) return []
+  return annots.asArray().flatMap(item => {
+    const dict = doc.context.lookup(item)
+    return dict instanceof PDFDict && dict.get(key('Subtype')) === key('Widget') ? [{ ref: item instanceof PDFRef ? item : undefined, dict }] : []
+  })
+}
+
+/** Every visible field is drawn into its page as it looks now, then all fields and the form go. */
+export async function reduceForms(bytes: Uint8Array): Promise<ReducedForms> {
+  const doc = await PDFDocument.load(bytes.slice(), { updateMetadata: false })
+  const hasForm = doc.catalog.has(key('AcroForm'))
+  const pages = doc.getPages()
+  if (!hasForm && !pages.some(page => widgetsOf(doc, page).length)) return { bytes, fields: 0 }
+  const fields = hasForm ? doc.getForm().getFields().length : 0
+  // Fields without an appearance (or with values the export entered) get one first, the same way the export draws them.
+  if (fields) await updateFormAppearances(doc)
+  for (const page of pages) {
+    const widgets = widgetsOf(doc, page)
+    if (!widgets.length) continue
+    for (const { ref, dict } of widgets) {
+      const flags = dict.lookupMaybe(key('F'), PDFNumber)?.asNumber() ?? 0
+      const rect = numbers(dict.lookup(key('Rect')), 4)
+      const appearance = flags & INVISIBLE || !rect ? null : shownAppearance(doc, dict)
+      const matrix = appearance && rect ? placement(appearance.stream, rect) : null
+      if (appearance && matrix) {
+        const name = page.node.newXObject('Field', appearance.ref)
+        page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...(matrix as [number, number, number, number, number, number])), drawObject(name), popGraphicsState())
+      }
+      if (ref) page.node.removeAnnot(ref)
+      else {
+        const annots = page.node.Annots()!
+        const index = annots.asArray().indexOf(dict)
+        if (index >= 0) annots.remove(index)
+      }
+    }
+  }
+  doc.catalog.delete(key('AcroForm'))
+  dropUnreachableObjects(doc)
+  return { bytes: await doc.save({ updateFieldAppearances: false, addDefaultPage: false }), fields }
+}
+
+/** What „Angaben zur Datei entfernen“ removes, in the order the dialog names it. */
+export const CLEANED_METADATA = ['author', 'creator', 'producer', 'dates', 'title', 'xmp', 'documentId'] as const
+
+/** Removes the info dictionary (title, author, subject, keywords, creator, producer, dates), the XMP packet, the document ID and
+ *  metadata hung on pages, images or fonts. What stays: page content, comments, bookmarks, attachments, form fields and the file name. */
+export async function cleanMetadata(bytes: Uint8Array): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes.slice(), { updateMetadata: false })
+  const trailer = doc.context.trailerInfo
+  trailer.Info = undefined
+  trailer.ID = undefined
+  for (const name of ['Metadata', 'PieceInfo']) doc.catalog.delete(key(name))
+  for (const page of doc.getPages()) for (const name of ['Metadata', 'PieceInfo', 'LastModified']) page.node.delete(key(name))
+  // Images, fonts and forms may carry their own XMP packet (often with author and tool): it goes too.
+  for (const [, object] of doc.context.enumerateIndirectObjects()) {
+    const dict = object instanceof PDFStream ? object.dict : object instanceof PDFDict ? object : null
+    if (dict && dict.get(key('Type')) !== key('Metadata')) for (const name of ['Metadata', 'PieceInfo', 'LastModified']) dict.delete(key(name))
+  }
+  dropUnreachableObjects(doc)
+  return doc.save({ updateFieldAppearances: false, addDefaultPage: false })
+}

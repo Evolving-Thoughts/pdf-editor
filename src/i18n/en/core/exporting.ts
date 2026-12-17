@@ -70,6 +70,8 @@ export const exportingCore: typeof De = {
   'export.check.xfaRejected': 'This PDF contains a special form that would be lost when the pages change. That is why it cannot be exported.',
   'export.check.xfa': 'This PDF contains a special form. Some programs show only this form and not what you added.',
   'export.check.formsKept': 'Form fields: kept.',
+  'export.check.formsReduced': 'Form fields: become fixed page content (reduce forms). What they show stays visible; nothing can be filled in afterwards.',
+  'export.check.metadataCleaned': (formsStay, password) => `Information about the file: author, creator, producing program, creation and modification date, title, subject, keywords, XMP metadata and document ID are removed, including what was entered under “Document info”. What stays: page content, comments (those from the original with their authors’ names), bookmarks, attachments${formsStay ? ', form fields' : ''} and the file name.${password ? ' With a password the file gets a new document ID, because encryption needs one.' : ''}`,
   'export.check.activeDropped': 'Built-in actions, such as buttons that calculate or send something, are dropped because pages have changed.',
   'export.check.activeKept': 'Built-in actions (JavaScript): stay in the file. The editor does not run them.',
   'export.check.outlineKeptWhere': 'Bookmarks: kept as long as their target pages stay in the document.',

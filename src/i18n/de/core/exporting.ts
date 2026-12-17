@@ -75,6 +75,8 @@ export const exportingCore = {
   'export.check.xfaRejected': 'Diese PDF enthält ein besonderes Formular, das beim Ändern der Seiten verloren ginge. Der Export ist deshalb nicht möglich.',
   'export.check.xfa': 'Diese PDF enthält ein besonderes Formular. Manche Programme zeigen nur dieses Formular und nicht, was du hinzugefügt hast.',
   'export.check.formsKept': 'Formularfelder: bleiben erhalten.',
+  'export.check.formsReduced': 'Formularfelder: werden zu festem Seiteninhalt (Formulare reduzieren). Was darin steht, bleibt sichtbar; ausfüllen lässt sich danach nichts mehr.',
+  'export.check.metadataCleaned': (formsStay: boolean, password: boolean) => `Angaben zur Datei: Autor, Ersteller, Programm, Erstell- und Änderungsdatum, Titel, Betreff, Stichwörter, XMP-Metadaten und Dokument-ID werden entfernt, auch was unter „Dokumentinfo“ eingetragen ist. Es bleiben Seiteninhalt, Kommentare (aus dem Original auch mit den Namen ihrer Verfasser), Lesezeichen, Anhänge${formsStay ? ', Formularfelder' : ''} und der Dateiname.${password ? ' Mit Passwort bekommt die Datei eine neue Dokument-ID, weil die Verschlüsselung eine braucht.' : ''}`,
   'export.check.activeDropped': 'Eingebaute Abläufe, etwa Knöpfe, die rechnen oder etwas abschicken, fallen weg, weil sich Seiten geändert haben.',
   'export.check.activeKept': 'Eingebaute Abläufe (JavaScript): bleiben in der Datei. Der Editor führt sie nicht aus.',
   'export.check.outlineKeptWhere': 'Lesezeichen: bleiben erhalten, soweit ihre Zielseiten im Dokument bleiben.',

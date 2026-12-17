@@ -6,13 +6,19 @@ import { compressToTarget, type TargetOutcome } from './targetSize'
 import { applyMetadata, effectiveField, hasMetadataEdit, METADATA_FIELDS, readMetadata, type MetadataEdit } from './metadata'
 import { exportPageDocument, keepsPageTree } from './pageOperations'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
+import { cleanMetadata, reduceForms } from './exportCleanup'
 
 /** `target`: at most this many bytes, as mild as possible and never below the readability floor (T39.6). */
 export type ExportSize = { mode: 'none' } | { mode: 'structure' } | { mode: 'images'; preset: CompressionPreset } | { mode: 'target'; bytes: number }
 
-export interface ExportRequest extends DocumentSnapshot {
+/** What the person chose in the export dialog. `reduceForms` and `cleanMetadata` (T39.9) change every output. */
+export interface ExportChoices {
   size: ExportSize
+  reduceForms?: boolean
+  cleanMetadata?: boolean
 }
+
+export interface ExportRequest extends DocumentSnapshot, ExportChoices {}
 
 export interface ExportResult {
   original: Uint8Array
@@ -23,6 +29,8 @@ export interface ExportResult {
 
 export type ExportProgress =
   | { stage: 'compose' }
+  /** Fields become page content, or the information about the file goes (T39.9). */
+  | { stage: 'cleanup' }
   | { stage: 'structure' }
   | { stage: 'images'; done: number; total: number }
   /** One pass of the search for the target size: which pass, and its images. */
@@ -63,7 +71,12 @@ export async function runExport(
   const keptTree = await keepsPageTree(input, pages, secure)
   const exported = await exportPageDocument(input, state.pageSources ?? [], pages, state.overlays, { formValues: state.formValues, secure, keptTree })
   checkExportAbort(signal)
-  const original = await finalMetadata(request, exported, !keptTree)
+  let original = await finalMetadata(request, exported, !keptTree)
+  checkExportAbort(signal)
+  if (request.reduceForms || request.cleanMetadata) onProgress?.({ stage: 'cleanup' })
+  if (request.reduceForms) original = (await reduceForms(original)).bytes
+  checkExportAbort(signal)
+  if (request.cleanMetadata) original = await cleanMetadata(original)
   checkExportAbort(signal)
   if (request.size.mode === 'structure') {
     onProgress?.({ stage: 'structure' })
