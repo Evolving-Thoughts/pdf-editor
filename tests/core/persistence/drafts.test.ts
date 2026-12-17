@@ -315,6 +315,17 @@ test('page order, crop, rotation and inserted PDF sources survive saving and reo
  await deleteDraft(db,'pages');expect(await loadDraft(db,'pages')).toBeNull()
 })
 
+test('the source corrected pages stem from survives saving, even when no page shows it any more (T38)', async () => {
+  const db = await openDb(), bytes = (n: number) => new Uint8Array([n]).buffer as ArrayBuffer
+  const page = (id: string, index: number, sourceId: string) => ({ id, name: id, sourceId, sourceIndex: index, box: { x: 0, y: 0, width: 10, height: 20 }, unit: 1, rotation: 0, revisionOf: 'inserted' })
+  const pages = [page('one', 0, 'rev-1'), page('two', 1, 'rev-2')]
+  const pageSources = [{ id: 'inserted', bytes: bytes(1) }, { id: 'rev-1', bytes: bytes(2) }, { id: 'rev-2', bytes: bytes(3) }, { id: 'unused', bytes: bytes(4) }]
+  await saveDraft(db, { ...sampleDraft('origin'), pages, pageSources })
+  const loaded = await loadDraft(db, 'origin')
+  expect(loaded!.pageSources!.map(source => source.id).sort()).toEqual(['inserted', 'rev-1', 'rev-2'])
+  expect(loaded!.pages).toEqual(pages)
+})
+
 test('stores native form values and overlays together and reads older drafts without form values', async () => {
   const db = await openDb(), draft = sampleDraft('native-form')
   const values = { '["original","name"]': 'Grace', '["original","agree"]': true, '["original","choice"]': ['Two', 'Three'] }

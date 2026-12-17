@@ -38,7 +38,7 @@ const DB_VERSION = 4
 type StoredImage = Omit<ImageOverlay, 'dataUrl'> & { imageAssetKey: string[] }
 type StoredOverlay = Exclude<Overlay, ImageOverlay> | StoredImage
 const usedSources = ({ pageSources, pages }: Pick<DraftRecord, 'pageSources' | 'pages'>) =>
-  (pageSources ?? []).filter(source => pages?.some(page => page.sourceId === source.id))
+  (pageSources ?? []).filter(source => pages?.some(page => page.sourceId === source.id || page.revisionOf === source.id))
 export const draftSizeBytes = (record: DraftRecord) =>
   record.pdfBytes.byteLength + usedSources(record).reduce((size, source) => size + source.bytes.byteLength, 0)
 
