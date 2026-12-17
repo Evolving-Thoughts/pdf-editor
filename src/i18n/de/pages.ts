@@ -155,7 +155,7 @@ export const pages = {
     color: 'Farbe',
     opacity: 'Deckkraft (%)',
     note: 'Das Wasserzeichen liegt mittig über jeder gewählten Seite und wird beim Export fest in die Seiten geschrieben. Es sperrt keinen Text: Text ändern bleibt darunter möglich.',
-    removable: 'Ein Wasserzeichen lässt sich mit etwas Aufwand wieder entfernen. Was darunter niemand lesen soll, schwärzt du besser.',
+    removable: 'Ein Wasserzeichen lässt sich mit etwas Aufwand wieder entfernen. Wer das verhindern will, speichert die Seiten beim Export als Bilder („Weitere Einstellungen“, „Seiten als Bilder“). Was darunter niemand lesen soll, schwärzt du besser.',
     applyOn: (count: number) => `Auf ${pageCount(count)} setzen`,
     changeOn: (count: number) => `Auf ${pageCount(count)} ändern`,
     apply: 'Setzen',

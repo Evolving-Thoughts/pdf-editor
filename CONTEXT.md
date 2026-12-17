@@ -184,6 +184,10 @@ _Avoid_: Flatten, plätten (in Texten für Nutzer)
 Beim Export Autor, Ersteller, Programm, Erstell- und Änderungsdatum, Titel, Betreff, Stichwörter, XMP-Metadaten und Dokument-ID aus der Datei nehmen. Seiteninhalt, Kommentare, Lesezeichen, Anhänge und Dateiname bleiben.
 _Avoid_: Metadaten bereinigen (in Texten für Nutzer), Dokumentinfo (das ist der Dialog zum Ändern einzelner Angaben)
 
+**Seiten als Bilder** (EN: pages as pictures):
+Ein Export, der die fertige Export-PDF Seite für Seite als PNG oder JPG speichert, mehrere zusammen als ZIP, mit oder ohne Folie. Angewendete Schwärzungen sind immer darin; vorgemerkte sperren ihn wie jeden Export.
+_Avoid_: Rastern, Screenshot
+
 **Teilen** (EN: share):
 Die fertige Export-Datei über das Teilen-Menü des Browsers an eine App geben statt herunterzuladen; nur, wo der Browser Dateien teilen kann. Ein geschlossenes Teilen-Menü ist kein Fehler, die Datei bleibt bereit.
 

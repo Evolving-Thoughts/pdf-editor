@@ -130,7 +130,7 @@ Treffer werden **vorgemerkte Schwärzungen, an Text gebunden**, nach Art gruppie
 
 **Fertig, wenn**: Rückgängig, Export und erneutes Öffnen getestet; Wasserzeichen sperrt Text ändern nicht für die ganze Seite (nur, wo es den Absatz überdeckt, wie andere Folie).
 
-**Umgesetzt** (`src/core/watermark.ts`, `WatermarkDialog`, `tests/core/watermark.test.ts`, `watermark-smoke`): Ein Textfeld pro Seite mit `watermark`, Farbe und Deckkraft, auf dem Weg der Seitenzahlen. Abweichungen: Das Wasserzeichen sperrt *gar keinen* Absatz, weil eine schräge Zeile über die Seitenmitte sonst fast alle sperren würde; es liegt über allem und Text ändern verschiebt es nicht. Auf der Seite ist es nicht wählbar (es läge sonst über Formularfeldern und Text), nur im Dialog. Der Hinweis nennt Schwärzen statt „als Bild exportieren“, solange es T39.11 nicht gibt.
+**Umgesetzt** (`src/core/watermark.ts`, `WatermarkDialog`, `tests/core/watermark.test.ts`, `watermark-smoke`): Ein Textfeld pro Seite mit `watermark`, Farbe und Deckkraft, auf dem Weg der Seitenzahlen. Abweichungen: Das Wasserzeichen sperrt *gar keinen* Absatz, weil eine schräge Zeile über die Seitenmitte sonst fast alle sperren würde; es liegt über allem und Text ändern verschiebt es nicht. Auf der Seite ist es nicht wählbar (es läge sonst über Formularfeldern und Text), nur im Dialog. Der Hinweis nannte Schwärzen statt „als Bild exportieren“, solange es T39.11 nicht gab; seit T39.11 nennt er beides.
 
 ## T39.9 Formulare reduzieren und Metadaten bereinigen
 
@@ -153,6 +153,8 @@ Treffer werden **vorgemerkte Schwärzungen, an Text gebunden**, nach Art gruppie
 **Verhalten**: Export einzelner oder aller Seiten als PNG oder JPG in wählbarer Auflösung; mehrere Seiten als ZIP. Mit Folie oder ohne.
 
 **Fertig, wenn**: Test prüft Bildgröße und Anzahl.
+
+**Umgesetzt** (`src/core/pageImages.ts`, `rasterizeExport` in `loadPdf.ts`, „Speichern als: Seiten als Bilder“ unter „Weitere Einstellungen“, `tests/core/pageImages.test.ts`, `page-images-smoke`): Die Export-PDF entsteht im Export-Worker wie sonst (ohne Folie: ohne Seitenobjekte), PDF.js rendert sie im Hauptfenster Seite für Seite auf weißem Papier; Seiten: alle oder eine Liste wie „1, 3-5“; PNG oder JPG (Qualität 0,92); 72, 150 oder 300 dpi, gedeckelt auf 16 Megapixel und 8192 px Kante. Mehrere Bilder kommen als ZIP über `fflate` (schon im Projekt, `zipSync`, ungepackt gespeichert). Abweichungen: kein Passwort (Bilder haben keins) und kein Teilen für Bilder (ein ZIP nimmt das Teilen-Menü oft nicht an). Der Hinweis beim Wasserzeichen nennt jetzt „Seiten als Bilder“.
 
 ---
 

@@ -26,6 +26,13 @@ Die exportierte Datei hat danach keine ausfüllbaren Felder bzw. keine Angaben z
 - **Absicherung:** Beide Schalter sind beim Öffnen des Dialogs aus und gelten für jede Ausgabe dieses Exports (auch verkleinert, geteilt, verschlüsselt), weil sie vor jedem Größenschritt laufen (`src/core/pdf/exportCleanup.ts`, `runExport`). Die Prüfung vor dem Export nennt beides und was bleibt (`src/core/exportChoices.ts`). Versteckte Felder hinterlassen nichts auf der Seite.
 - **Tests:** `tests/core/exportCleanup.test.ts` („the exported file has no fields after reducing, and the values are visible page content“, „a hidden field leaves no trace on the page“, „none of the removed information is left in the exported file“, „the check names both choices“).
 
+## 1c. Seiten als Bilder (T39.11)
+
+Die Seiten verlassen den Browser als PNG oder JPG (mehrere als ZIP). Was auf einem Bild steht, lässt sich nicht mehr nachträglich entfernen, nur übermalen.
+
+- **Absicherung:** Die Bilder entstehen aus der Export-PDF, nach derselben Freigabe wie der PDF-Export (`requestStart`, `exportGate`, Prüfpunkte); vorgemerkte Schwärzungen sperren „Exportieren“, und `pageImagesOf` (`src/core/pageImages.ts`) lehnt sie selbst noch einmal ab, bevor exportiert oder gerendert wird. Ohne Folie fehlen nur die Seitenobjekte; angewendete Schwärzungen sind Seiteninhalt und bleiben.
+- **Tests:** `tests/core/pageImages.test.ts` („pending redactions are never exported as a mere box over readable text“, „all pages: one picture per page in a ZIP …“, „with or without the foil …“). Smoke: `page-images-smoke` (Schwärzung sperrt, angewendete Schwärzung schwarz im Bild, ZIP mit PNG in Seitengröße, einzelne Seite als JPG).
+
 ## 2. Export mit Passwort
 
 Wer das Passwort vergisst, kommt an die exportierte Datei nicht mehr heran. Die App merkt sich das Passwort nicht.

@@ -147,7 +147,7 @@ export const pages: typeof De = {
     color: 'Colour',
     opacity: 'Opacity (%)',
     note: 'The watermark lies across the middle of every chosen page and is written into the pages when you export. It locks no text: Edit text still works underneath.',
-    removable: 'A watermark can be removed again with some effort. Redact whatever nobody should be able to read underneath.',
+    removable: 'A watermark can be removed again with some effort. To prevent that, save the pages as pictures when exporting (“More settings”, “Pages as pictures”). Redact whatever nobody should be able to read underneath.',
     applyOn: (count: number) => `Set on ${pageCount(count)}`,
     changeOn: (count: number) => `Change on ${pageCount(count)}`,
     apply: 'Set',

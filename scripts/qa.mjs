@@ -159,6 +159,7 @@ try {
     'preflight-smoke',
     'compression-smoke',
     'share-smoke',
+    'page-images-smoke',
     'structure-optimization-smoke',
     'export-worker-smoke',
     'metadata-smoke',
