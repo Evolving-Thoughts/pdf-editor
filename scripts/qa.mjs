@@ -160,6 +160,7 @@ try {
     'compression-smoke',
     'share-smoke',
     'page-images-smoke',
+    'scan-smoke',
     'structure-optimization-smoke',
     'export-worker-smoke',
     'metadata-smoke',
