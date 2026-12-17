@@ -146,7 +146,7 @@ try {
   await context.close()
 
   // 4. No key from a passkey here: the password protects the vault; a wrong one opens nothing.
-  const passwordContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const passwordContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, vault: false })
   await withPasswordVault(passwordContext)
   const second = await passwordContext.newPage()
   collectErrors(second, errors)
@@ -176,7 +176,7 @@ try {
   await passwordContext.close()
 
   // 5. Without a vault: the app works, the footer says nothing is saved, and nothing is written.
-  const plain = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const plain = await browser.newContext({ viewport: { width: 1440, height: 900 }, vault: false })
   const third = await plain.newPage()
   collectErrors(third, errors)
   await third.goto(baseUrl)

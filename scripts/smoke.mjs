@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { chooseTool, collectErrors, launchBrowser, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, lateCommits, openDrafts, openPicker, pdfInput, topBar, fontSizeButton } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, lateCommits, openDrafts, openPicker, pdfInput, topBar, fontSizeButton, savedDrafts } from './browser-helper.mjs'
 // Dev-server smoke test: exercises the full textbox interaction flow in a
 // real browser. Usage:
 //   npm run dev -- --port 5199 --strictPort
@@ -52,25 +52,7 @@ check('Textbox erstellt', await page.locator('.textbox').count() === 1)
 
 // 1b. Auto-save: after the debounce the draft must be in IndexedDB
 await page.waitForTimeout(900)
-const saved = await page.evaluate(async () => {
-  const db = await new Promise((resolve, reject) => {
-    const r = indexedDB.open('pdf-editor-drafts')
-    r.onsuccess = () => resolve(r.result)
-    r.onerror = () => reject(r.error)
-  })
-  const all = await new Promise((resolve, reject) => {
-    const r = db.transaction('drafts', 'readonly').objectStore('drafts').getAll()
-    r.onsuccess = () => resolve(r.result)
-    r.onerror = () => reject(r.error)
-  })
-  const bytes = await new Promise((resolve, reject) => {
-    const r = db.transaction('draft-bytes', 'readonly').objectStore('draft-bytes').getAll()
-    r.onsuccess = () => resolve(r.result)
-    r.onerror = () => reject(r.error)
-  })
-  db.close()
-  return all.map((d, index) => ({ name: d.name, texts: d.overlays.map((o) => o.text), bytes: bytes[index].byteLength }))
-})
+const saved = (await savedDrafts(page)).map(d => ({ name: d.name, texts: d.overlays.map(o => o.text), bytes: d.pdfBytes }))
 check('Entwurf automatisch in IndexedDB gespeichert', saved.length === 1 && saved[0].texts.includes('Hallo Welt'))
 check('Original-PDF-Bytes im Entwurf enthalten', saved.length === 1 && saved[0].bytes > 1000)
 
@@ -233,20 +215,7 @@ await page.locator('.page').first().click({ position: { x: 220, y: 320 } })
 await page.keyboard.type('Zweiter Entwurf')
 await page.keyboard.press('Escape')
 await page.waitForTimeout(900)
-const draftCount = await page.evaluate(async () => {
-  const db = await new Promise((resolve, reject) => {
-    const r = indexedDB.open('pdf-editor-drafts')
-    r.onsuccess = () => resolve(r.result)
-    r.onerror = () => reject(r.error)
-  })
-  const all = await new Promise((resolve, reject) => {
-    const r = db.transaction('drafts', 'readonly').objectStore('drafts').getAll()
-    r.onsuccess = () => resolve(r.result)
-    r.onerror = () => reject(r.error)
-  })
-  db.close()
-  return all.length
-})
+const draftCount = (await savedDrafts(page)).length
 check('Zwei Entwürfe liegen parallel in IndexedDB', draftCount === 2)
 await openDrafts(page)
 const menuRows = page.locator('.drafts-menu .draft-open')

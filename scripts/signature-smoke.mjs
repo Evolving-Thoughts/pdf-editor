@@ -72,7 +72,7 @@ try {
   const dialog = signatureDialog(page)
   await dialog.waitFor()
   assert.equal(await rememberSignature(page).isChecked(), false, 'Remembering is off until chosen')
-  assert.match(await dialog.textContent(), /Unverschlüsselt in diesem Browser gespeichert, wie zuletzt bearbeitete PDFs/)
+  assert.match(await dialog.textContent(), /Verschlüsselt im Tresor dieses Browsers, wie zuletzt bearbeitete PDFs/)
   assert.equal(await dialog.getByRole('radio', { name: 'Dunkelblau' }).isChecked(), true, 'Dark blue ink first')
   // Setzen before anything is drawn says why instead of doing nothing.
   await setSignature(page).click({ force: true })
@@ -215,7 +215,7 @@ try {
   await refusing.addInitScript(() => {
     const put = IDBObjectStore.prototype.put
     IDBObjectStore.prototype.put = function (...args) {
-      if (this.name === 'signature') throw new DOMException('Speicher voll', 'QuotaExceededError')
+      if (this.name === 'items' && args[1] === 'signature') throw new DOMException('Speicher voll', 'QuotaExceededError')
       return put.apply(this, args)
     }
   })

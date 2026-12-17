@@ -1,4 +1,4 @@
-import { chooseTool, collectErrors, confirmRedaction, DOWNLOAD, exportProtect, exportSizeOption, launchBrowser, pdfInput, saveDraft } from './browser-helper.mjs'
+import { chooseTool, collectErrors, confirmRedaction, DOWNLOAD, exportProtect, exportSizeOption, launchBrowser, pdfInput, saveDraft, savedDrafts } from './browser-helper.mjs'
 import { finishExport } from './export-smoke-helper.mjs'
 // T12 approved A: real image optimization, preservation and combined encryption.
 import { PDFDocument, PDFRawStream, PDFName, PDFNumber } from 'pdf-lib'
@@ -57,33 +57,7 @@ async function draft() {
       .querySelector('.draft-save-status')
       ?.textContent.includes('Gespeichert ·'),
   )
-  return p.evaluate(async () => {
-    const request = indexedDB.open('pdf-editor-drafts'),
-      db = await new Promise((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result)
-        request.onerror = () => reject(request.error)
-      })
-    const tx = db.transaction(
-      ['drafts', 'draft-bytes', 'image-assets'],
-      'readonly',
-    )
-    const requests = ['drafts', 'draft-bytes', 'image-assets'].map((name) =>
-      tx.objectStore(name).getAll(),
-    )
-    await new Promise((resolve, reject) => {
-      tx.oncomplete = resolve
-      tx.onerror = () => reject(tx.error)
-    })
-    const result = JSON.stringify(
-      requests.map((r) => r.result),
-      (key, value) =>
-        value instanceof ArrayBuffer
-          ? Array.from(new Uint8Array(value))
-          : value,
-    )
-    db.close()
-    return result
-  })
+  return JSON.stringify(await savedDrafts(p))
 }
 async function inspect(bytes, password) {
   return p.evaluate(
@@ -227,31 +201,7 @@ try {
   await p.keyboard.press('Escape')
   assert.equal(await dialog().count(), 0)
   // Export settings/passwords cannot change persisted document data.
-  const afterDraft = await p.evaluate(async () => {
-    const request = indexedDB.open('pdf-editor-drafts'),
-      db = await new Promise((resolve) => {
-        request.onsuccess = () => resolve(request.result)
-      }),
-      tx = db.transaction(
-        ['drafts', 'draft-bytes', 'image-assets'],
-        'readonly',
-      ),
-      requests = ['drafts', 'draft-bytes', 'image-assets'].map((name) =>
-        tx.objectStore(name).getAll(),
-      )
-    await new Promise((resolve) => {
-      tx.oncomplete = resolve
-    })
-    const result = JSON.stringify(
-      requests.map((r) => r.result),
-      (key, value) =>
-        value instanceof ArrayBuffer
-          ? Array.from(new Uint8Array(value))
-          : value,
-    )
-    db.close()
-    return result
-  })
+  const afterDraft = JSON.stringify(await savedDrafts(p))
   assert.equal(afterDraft, originalDraft)
   assert.ok(!afterDraft.includes('t12-demo'))
   // Cancel after preparation: no download; next open is defaults-off again.

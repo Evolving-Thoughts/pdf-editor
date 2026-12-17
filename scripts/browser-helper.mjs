@@ -15,11 +15,16 @@ export async function launchBrowser() {
     ? await webkit.launch({ executablePath: webkitPath() })
     : await chromium.launch({ executablePath: chromiumPath(), args: ['--no-sandbox', '--lang=de-DE'] })
   const newContext = browser.newContext.bind(browser)
-  // T39.1: smokes keep drafts in a password vault (no authenticator in a headless browser); `passkeys: true` keeps the
-  // browser's own answer for vault-smoke, which brings a virtual authenticator.
-  browser.newContext = async ({ passkeys = false, ...options } = {}) => {
+  // T39.1: the app remembers nothing without a vault. Smokes keep drafts in a password vault (no authenticator in a headless
+  // browser), set up on the first visit and unlocked after every reload, so a smoke about drafts reads as before.
+  // `vault: false` leaves the vault to the smoke (vault-smoke); `passkeys: true` keeps the browser's own answer about passkeys.
+  browser.newContext = async ({ passkeys = false, vault = !passkeys, ...options } = {}) => {
     const context = await newContext({ locale: 'de-DE', ...options })
     if (!passkeys) await withPasswordVault(context)
+    if (vault) {
+      const newPage = context.newPage.bind(context)
+      context.newPage = async () => keepVaultOpen(await newPage())
+    }
     return context
   }
   return browser
@@ -270,13 +275,25 @@ async function fillVaultDialog(page, setUp, password = VAULT_PASSWORD) {
 /** On the start page or with a document: sets the vault up the first time, unlocks it after a reload; nothing if it is open.
  *  Call it before editing when a later reload should find the draft. */
 export async function vaultReady(page, password = VAULT_PASSWORD) {
-  const start = page.locator('.start')
-  if (await start.count()) await start.locator('.vault-state .vault-go, .recent').first().waitFor()
+  // The app shows the start page, or a document; checking the vault takes a moment.
+  const settled = page.locator('.start .vault-state[aria-busy="false"] .vault-go, .start .recent, header.toolbar .bar-file').first()
+  if (!await settled.waitFor({ timeout: 15000 }).then(() => true, () => false)) return
   const button = vaultButton(page)
   if (!await button.count()) return
   const setUp = /einrichten/.test(await button.textContent())
   await button.click()
   await fillVaultDialog(page, setUp, password)
+}
+function keepVaultOpen(page) {
+  for (const name of ['goto', 'reload']) {
+    const navigate = page[name].bind(page)
+    page[name] = async (...args) => {
+      const response = await navigate(...args)
+      await vaultReady(page)
+      return response
+    }
+  }
+  return page
 }
 export async function setUpVault(page, password = VAULT_PASSWORD) {
   await vaultButton(page).click()
@@ -430,3 +447,5 @@ export async function openShapeMore(page) {
   if (await more.getAttribute('aria-expanded') !== 'true') await more.click()
   return shapeBar(page).getByRole('group', { name: 'Mehr Formoptionen', exact: true })
 }
+/** What „Zuletzt bearbeitet“ holds, opened with this tab's key (dev server only, T39.1): the stores themselves are sealed. */
+export const savedDrafts = page => page.evaluate(() => window.__savedDrafts())

@@ -4,6 +4,7 @@ import { browserLegacyPorts } from '../core/vault/legacy'
 import { browserPasskey, prfSupport } from '../core/vault/passkey'
 import { broadcastVaultSignal, VaultSession } from '../core/vault/vault'
 import { openVaultDb } from '../core/vault/vaultDb'
+import { exposeSavedDrafts } from './devHooks'
 
 /** What the vault dialog is asked for: set up a vault, or open the existing one. */
 export type VaultAsk = { purpose: 'setup' | 'unlock'; resolve: (open: boolean) => void }
@@ -20,7 +21,9 @@ export function useVault() {
     void vault.start()
     void leftovers.check()
     void prfSupport().then(setPasskeyKey)
-    return vault.connect()
+    const stopHook = exposeSavedDrafts(vault)
+    const stop = vault.connect()
+    return () => { stop(); stopHook() }
   }, [vault, leftovers])
 
   // Opened: old unencrypted data moves in, once per opening (a failed entry is named, not tried again and again).
