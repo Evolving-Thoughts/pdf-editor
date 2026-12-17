@@ -31,7 +31,10 @@ try {
   await file.focus(); await p.keyboard.press('Enter')
   await expectFocus(p.getByRole('menuitem', { name: 'PDF öffnen …' }), 'file menu starts on its first item')
   await p.keyboard.press('Escape'); await expectFocus(file, 'Esc returns to the file button')
-  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter')
+  // T39.10: „Scannen …“ stands between „PDF öffnen …“ and „Zuletzt bearbeitet …“.
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown')
+  await expectFocus(p.getByRole('menuitem', { name: /^Zuletzt bearbeitet/ }), 'arrows reach the drafts entry')
+  await p.keyboard.press('Enter')
   await expectFocus(p.locator('.drafts-menu [role="menuitem"]').first(), 'drafts list starts on its first entry')
   await p.keyboard.press('Escape'); await expectFocus(file, 'Esc in the drafts list returns to the file button')
 
