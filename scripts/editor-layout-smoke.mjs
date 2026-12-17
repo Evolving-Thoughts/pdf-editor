@@ -265,10 +265,10 @@ try {
   assert.equal(await bar.getByRole('button', { name: 'Mit Passwort exportieren', exact: false }).count(), 0)
   await bar.getByRole('button', { name: 'Exportieren', exact: true }).click()
   await page.locator('.export-dialog').waitFor({ state: 'visible' })
-  // T26.13: at most three decisions at once – the name, „Weitere Einstellungen“ and the download; size and password wait inside.
+  // T26.13: at most three decisions at once – the name, „Weitere Einstellungen“ and the download (T39.7: „Teilen …“ is the same step by another way); size and password wait inside.
   const choices = await page.locator('.export-dialog form').evaluate(form => [...form.querySelectorAll('input, select, button')].filter(el => el.checkVisibility()).map(el => el.getAttribute('aria-label') || el.textContent.trim() || el.id))
-  assert.equal(await page.locator('.export-size').isVisible(), false, `File size waits under „Weitere Einstellungen“: ${choices}`)
-  assert.ok(choices.filter(name => name !== 'Abbrechen').length <= 3, `At most three decisions: ${JSON.stringify(choices)}`)
+  assert.equal(await page.locator('.export-size:visible').count(), 0, `Output, file size and cleanup wait under „Weitere Einstellungen“: ${choices}`)
+  assert.ok(choices.filter(name => name !== 'Abbrechen' && name !== 'Teilen …').length <= 3, `At most three decisions: ${JSON.stringify(choices)}`)
   assert.match(await page.getByRole('button', { name: /^Weitere Einstellungen/ }).innerText(), /Nicht optimiert · ohne Passwort/)
   assert.equal(await exportSizeOption(page, 'images').isChecked(), false)
   assert.equal(await exportProtect(page).isChecked(), false)
