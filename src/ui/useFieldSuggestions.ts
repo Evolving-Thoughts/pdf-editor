@@ -6,7 +6,7 @@ import { PDFDocument } from 'pdf-lib'
 import type { EditorStore } from '../core/editorStore'
 import type { NativeWidget } from '../core/forms'
 import { FieldSuggestions } from '../core/formFields/suggestionSession'
-import { fieldsRefusal } from '../core/formFields/fields'
+import { fieldsRefusal, type SignatureCheck } from '../core/formFields/fields'
 import { suggestForDigitalPage, suggestForPicture } from '../core/formFields/pageInput'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import { grayOf, shrink, type Gray } from '../core/scan/raster'
@@ -49,8 +49,8 @@ interface Inputs {
   nativeWidgets: readonly NativeWidget[]
   /** The native fields of the document are known (or there are none): a page with its own fields gets no suggestions. */
   formsKnown: boolean
-  /** A signed document is not changed by suggestions. */
-  signed: boolean
+  /** A signed document (or one not yet known unsigned) is not changed by suggestions. */
+  signature: SignatureCheck
 }
 
 export function useFieldSuggestions(inputs: Inputs): FieldSuggestionPort {
@@ -79,13 +79,13 @@ export function useFieldSuggestions(inputs: Inputs): FieldSuggestionPort {
   }))
   // Another document: what was searched or put aside belongs to the one before.
   useEffect(() => () => session.reset(), [inputs.original, session])
-  const { pdf, nativeWidgets, formsKnown, signed, store } = inputs
+  const { pdf, nativeWidgets, formsKnown, signature, store } = inputs
   return {
     session,
     keyFor(pageId) {
       if (!pdf || !formsKnown) return null
       const pages = store.state.pages ?? [], index = pages.findIndex(page => page.id === pageId), page = pages[index]
-      if (!page || fieldsRefusal({ signed, xfa: pages.some(other => other.hasXfa) }) || nativeWidgets.some(widget => widget.pageIndex === index)) return null
+      if (!page || fieldsRefusal({ signature, xfa: pages.some(other => other.hasXfa) }) || nativeWidgets.some(widget => widget.pageIndex === index)) return null
       return `${handleKey(pdf)}`
     },
   }

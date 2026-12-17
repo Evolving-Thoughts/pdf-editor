@@ -7,6 +7,10 @@ import { applyMetadata, effectiveField, hasMetadataEdit, METADATA_FIELDS, readMe
 import { exportPageDocument, keepsPageTree } from './pageOperations'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
 import { cleanMetadata, reduceForms } from './exportCleanup'
+import { inspectStructures } from './preflight'
+import { isField, type Overlay } from '../model'
+import type { DocumentPage, PageSource } from '../pages'
+import { MessageError, msg } from '../../i18n'
 
 /** `target`: at most this many bytes, as mild as possible and never below the readability floor (T39.6). */
 export type ExportSize = { mode: 'none' } | { mode: 'structure' } | { mode: 'images'; preset: CompressionPreset } | { mode: 'target'; bytes: number }
@@ -57,8 +61,26 @@ async function finalMetadata({ original, state }: DocumentSnapshot, output: Uint
 
 /** Chosen pages as their own file. Info is not carried over, but a decision about it holds here too. */
 export async function extractPages({ original, state }: DocumentSnapshot, ids: readonly string[]): Promise<Uint8Array> {
+  const chosen = new Set(ids)
+  await refuseFieldsInSigned(original, state.pageSources ?? [], state.pages ?? [], state.overlays.filter(overlay => chosen.has(overlay.pageId)))
   const bytes = await exportPageDocument(original, state.pageSources ?? [], state.pages ?? [], state.overlays, { pageId: ids, formValues: state.formValues, secure: isSecure(state) })
   return hasMetadataEdit(state.metadata) ? (await applyMetadata(bytes, state.metadata!)).bytes : bytes
+}
+
+/**
+ * New form fields never go into a signed document (T39.4): the tool refuses them, and the export checks again, so a field
+ * set while the check was still running, or kept in a draft, cannot slip through. A document that cannot be checked counts
+ * as signed.
+ */
+async function refuseFieldsInSigned(original: Uint8Array, sources: readonly PageSource[], pages: readonly DocumentPage[], overlays: readonly Overlay[]) {
+  const withFields = new Set(overlays.filter(isField).map(field => field.pageId))
+  if (!withFields.size) return
+  const used = new Set(pages.filter(page => withFields.has(page.id)).map(page => page.sourceId))
+  const inputs = [...(used.has('original') ? [original] : []), ...sources.filter(source => used.has(source.id)).map(source => new Uint8Array(source.bytes))]
+  for (const input of inputs) {
+    const signature = (await inspectStructures(input)).find(finding => finding.kind === 'signature')
+    if (signature?.state !== 'none') throw new MessageError(msg('fields.refusal.signed'))
+  }
 }
 
 export async function runExport(
@@ -72,6 +94,7 @@ export async function runExport(
   const { original: input, state } = request, secure = isSecure(state), pages = state.pages ?? []
   const keptTree = await keepsPageTree(input, pages, secure)
   const overlays = request.foil === false ? [] : state.overlays
+  await refuseFieldsInSigned(input, state.pageSources ?? [], pages, overlays)
   const exported = await exportPageDocument(input, state.pageSources ?? [], pages, overlays, { formValues: state.formValues, secure, keptTree })
   checkExportAbort(signal)
   let original = await finalMetadata(request, exported, !keptTree)

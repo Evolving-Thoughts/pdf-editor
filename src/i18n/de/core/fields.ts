@@ -9,4 +9,6 @@ export const fieldsCore = {
   'fields.undo.rename': 'Formularfeld benennen',
   'fields.refusal.signed': 'Das PDF ist signiert: Ein neues Formularfeld würde die Signatur ungültig machen.',
   'fields.refusal.xfa': 'Das ist ein XFA-Formular: Neue Formularfelder würden darin nicht wirken.',
+  'fields.refusal.checking': 'Das PDF wird noch auf eine Signatur geprüft. Formularfelder gehen gleich.',
+  'fields.refusal.unknown': 'Ob das PDF signiert ist, ließ sich nicht prüfen: Neue Formularfelder bleiben deshalb gesperrt.',
 }

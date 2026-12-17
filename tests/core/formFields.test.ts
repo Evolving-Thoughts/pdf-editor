@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { PDFDocument, PDFTextField, PDFCheckBox, StandardFonts } from 'pdf-lib'
+import { PDFDocument, PDFHexString, PDFName, PDFString, PDFTextField, PDFCheckBox, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { CommandStack } from '../../src/core/commands'
 import { addFields, drawnField, FIELD_SIZE, fieldNameFrom, makeField, renameField, setFieldValue, uncovered } from '../../src/core/formFields/fields'
@@ -138,6 +138,18 @@ describe('T39.4: export writes real fields', () => {
     state.overlays = [{ ...field(state, { field: 'text', name: 'Name' }), value: 'Jürgen Weiß' }]
     const doc = await PDFDocument.load(await exported(state, original))
     expect((doc.getForm().getField('Name') as PDFTextField).getText()).toBe('Jürgen Weiß')
+  })
+
+  test('a field in a signed document is refused by the export itself, not only by the tool (Review Codex 9)', async () => {
+    const doc = await PDFDocument.load(await plainForm())
+    const signature = doc.context.register(doc.context.obj({ Type: 'Sig', Filter: 'Adobe.PPKLite', Contents: PDFHexString.of('00') }))
+    const sig = doc.context.register(doc.context.obj({ FT: 'Sig', T: PDFString.of('Unterschrift'), V: signature }))
+    doc.catalog.set(PDFName.of('AcroForm'), doc.context.obj({ Fields: [sig], SigFlags: 3 }))
+    const original = await doc.save(), state = await stateFor(original)
+    state.overlays = [{ ...field(state, { field: 'text', name: 'Name' }), value: 'X' }]
+    await expect(exported(state, original)).rejects.toThrow(say(msg('fields.refusal.signed')))
+    // Without the foil nothing is added, and the export goes through.
+    await expect(runExport({ original, state, size: { mode: 'none' }, foil: false }, encodeImage)).resolves.toBeTruthy()
   })
 
   test('on a turned page the field lies where it is seen and its text stands upright', async () => {

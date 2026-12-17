@@ -347,7 +347,7 @@ describe('an object that arrives (picked, dropped, pasted)', () => {
 describe('T39.4: „Formularfeld“ on signed and XFA documents', () => {
   test('the tool is locked with the reason of the one refusal; the other tools stay free', () => {
     const view: ModeView = { kind: 'document' }
-    for (const document of [{ signed: true, xfa: false }, { signed: false, xfa: true }]) {
+    for (const document of [{ signature: 'signed', xfa: false }, { signature: 'unsigned', xfa: true }, { signature: 'pending', xfa: false }, { signature: 'unknown', xfa: false }] as const) {
       const reason = fieldsRefusal(document)!
       const facts = { ...FREE, fieldsRefused: reason }
       expect(availability(view, facts, 'field')).toEqual({ kind: 'locked', reason })
@@ -358,12 +358,17 @@ describe('T39.4: „Formularfeld“ on signed and XFA documents', () => {
   })
 
   test('choosing it is refused and says why; the tool stays as it was', () => {
-    const reason = fieldsRefusal({ signed: true, xfa: false })!
+    const reason = fieldsRefusal({ signature: 'signed', xfa: false })!
     const { mode } = setup({ facts: { fieldsRefused: reason } })
     expect(mode.command('field', 'pointer')).toEqual({ kind: 'locked', reason })
     expect(mode.state.tool).toBe('select')
     expect(say(reason)).toBe('Das PDF ist signiert: Ein neues Formularfeld würde die Signatur ungültig machen.')
-    expect(say(fieldsRefusal({ signed: false, xfa: true })!)).toBe('Das ist ein XFA-Formular: Neue Formularfelder würden darin nicht wirken.')
-    expect(fieldsRefusal({ signed: false, xfa: false })).toBeNull()
+    expect(say(fieldsRefusal({ signature: 'unsigned', xfa: true })!)).toBe('Das ist ein XFA-Formular: Neue Formularfelder würden darin nicht wirken.')
+    expect(fieldsRefusal({ signature: 'unsigned', xfa: false })).toBeNull()
+  })
+
+  test('until the signature check has answered „not signed“, no field may be added (Review Codex 9)', () => {
+    expect(say(fieldsRefusal({ signature: 'pending', xfa: false })!)).toBe('Das PDF wird noch auf eine Signatur geprüft. Formularfelder gehen gleich.')
+    expect(say(fieldsRefusal({ signature: 'unknown', xfa: false })!)).toBe('Ob das PDF signiert ist, ließ sich nicht prüfen: Neue Formularfelder bleiben deshalb gesperrt.')
   })
 })

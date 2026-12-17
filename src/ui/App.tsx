@@ -113,7 +113,7 @@ import { focusGoalOf, type ActionVia, type FocusGoal } from '../core/focusGoal'
 import { Icon } from './Icon'
 import { FieldBanner } from './FieldView'
 import { Latest } from './latest'
-import { fieldsRefusal } from '../core/formFields/fields'
+import { fieldsRefusal, type SignatureCheck } from '../core/formFields/fields'
 import { useFieldSuggestions } from './useFieldSuggestions'
 import type { FieldKind } from '../core/model'
 import { StartPage } from './StartPage'
@@ -202,9 +202,9 @@ export default function App() {
   const pageManagerOpen = views.main === 'pages', sourceTextOpen = views.main === 'sourceText', tableOpen = views.main === 'table'
   const [sourcePage, setSourcePage] = useState(0)
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
-  const [signedDocument, setSignedDocument] = useDocumentState(session, false)
-  // Signed or XFA: no new form fields (T39.4), for the tool and the suggestions alike.
-  const fieldsRefused = fieldsRefusal({ signed: signedDocument, xfa: !!store.state.pages?.some(page => page.hasXfa) })
+  const [signatureCheck, setSignatureCheck] = useDocumentState<SignatureCheck>(session, 'pending')
+  // Signed, not yet known unsigned, or XFA: no new form fields (T39.4), for the tool and the suggestions alike.
+  const fieldsRefused = fieldsRefusal({ signature: signatureCheck, xfa: !!store.state.pages?.some(page => page.hasXfa) })
   const [refusedFields] = useState(() => new Latest(fieldsRefused))
   useEffect(() => refusedFields.set(fieldsRefused))
   const [search] = useState(() => new SearchSession({
@@ -480,15 +480,19 @@ export default function App() {
     // An answer for the document before a switch does not count for the next one.
     let cancelled = false
     const generation = session.generation
+    setSignatureCheck('pending')
     void inspectStructures(new Uint8Array(originalBytes)).then(findings => {
-      if (!cancelled && session.generation === generation) setSignedDocument(findings.some(item => item.kind === 'signature' && item.state === 'present'))
+      const state = findings.find(item => item.kind === 'signature')?.state
+      return state === 'none' ? 'unsigned' : state === 'present' ? 'signed' : 'unknown'
+    }, () => 'unknown' as const).then(answer => {
+      if (!cancelled && session.generation === generation) setSignatureCheck(answer)
     })
     return () => { cancelled = true }
-  }, [originalBytes, session, setSignedDocument])
+  }, [originalBytes, session, setSignatureCheck])
   const { checkExport, prepareExport, prepareImages, deliverExport, canShare } = useExportFlow(store, session, pageBusy)
   const loadText = useMemo(() => pdf ? textOf(pdf).text : NO_DOCUMENT_TEXT, [pdf])
   const [fieldKind, setFieldKind] = useState<FieldKind>('text')
-  const fieldSuggestions = useFieldSuggestions({ store, pdf: pdf ?? null, original: originalBytes, nativeWidgets, signed: signedDocument,
+  const fieldSuggestions = useFieldSuggestions({ store, pdf: pdf ?? null, original: originalBytes, nativeWidgets, signature: signatureCheck,
     formsKnown: !documentPages?.some(needsNativeFormInspection) || formInfo?.pages === documentPages })
   // The pending redactions own every edit of the areas, their measurement, the dry run, applying and the repair (T29.2).
   const [pending] = useState(() => new PendingRedactions(store, {
@@ -1724,7 +1728,7 @@ export default function App() {
           <button type="button" onClick={() => signatureMemory.acknowledge()}>{t.app.main.understood}</button>
         </p>
       )}
-      {signedDocument && <p role="status" className="hint">{t.app.main.signedDocument}</p>}
+      {signatureCheck === 'signed' && <p role="status" className="hint">{t.app.main.signedDocument}</p>}
       {sizeWarning && !error && (
         <p role="status" className="hint">
           <Icon name="warning" size={18} className="status-icon" />{t.app.main.largeFile}

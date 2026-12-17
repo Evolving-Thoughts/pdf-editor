@@ -4,12 +4,18 @@ import { addOverlays, type Command } from '../commands'
 import { createId, isField, type EditorState, type FieldKind, type FieldOverlay } from '../model'
 import { msg, say, type Msg } from '../../i18n'
 
+/** Whether the open document is signed: asked after it opens; only `unsigned` lets fields be added (Review Codex 9). */
+export type SignatureCheck = 'pending' | 'unsigned' | 'signed' | 'unknown'
+
 /**
- * Why no form field may be added: a signed document (a new field invalidates the signature) or an XFA form (its own form
- * engine ignores AcroForm fields). The one answer for the tool „Formularfeld“ and for the suggestions; null: fields may come.
+ * Why no form field may be added: a signed document (a new field invalidates the signature), one not yet or not reliably
+ * checked, or an XFA form (its own form engine ignores AcroForm fields). The one answer for the tool „Formularfeld“ and for
+ * the suggestions; null: fields may come.
  */
-export function fieldsRefusal(document: { signed: boolean; xfa: boolean }): Msg | null {
-  if (document.signed) return msg('fields.refusal.signed')
+export function fieldsRefusal(document: { signature: SignatureCheck; xfa: boolean }): Msg | null {
+  if (document.signature === 'signed') return msg('fields.refusal.signed')
+  if (document.signature === 'pending') return msg('fields.refusal.checking')
+  if (document.signature === 'unknown') return msg('fields.refusal.unknown')
   if (document.xfa) return msg('fields.refusal.xfa')
   return null
 }

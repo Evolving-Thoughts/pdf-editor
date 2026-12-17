@@ -10,4 +10,6 @@ export const fieldsCore: typeof De = {
   'fields.undo.rename': 'Name form field',
   'fields.refusal.signed': 'The PDF is signed: a new form field would invalidate the signature.',
   'fields.refusal.xfa': 'This is an XFA form: new form fields would not work in it.',
+  'fields.refusal.checking': 'The PDF is still being checked for a signature. Form fields are available in a moment.',
+  'fields.refusal.unknown': 'Whether the PDF is signed could not be checked, so new form fields stay locked.',
 }
