@@ -1,0 +1,46 @@
+import 'fake-indexeddb/auto'
+import { afterEach, describe, expect, test } from 'vitest'
+import { CustomStamps } from '../../src/core/customStamps'
+import type { StampDesign } from '../../src/core/stamps'
+import { readItem, writeItem } from '../../src/core/vault/items'
+import { keyFromPassword, randomBytes } from '../../src/core/vault/sealing'
+import { closeTestVaults, openTestVault } from './vault/testVault'
+
+const kept: StampDesign = { id: 'a', text: 'Geprüft J. Mustermann', color: '#b3261e', dated: false }
+const added: StampDesign = { id: 'b', text: 'Erledigt', color: '#1f6a3a', dated: true }
+
+afterEach(closeTestVaults)
+
+describe('Eigene Stempel im Tresor (T39.1, Review C)', () => {
+  test('a list that cannot be read is not overwritten by storing a new one', async () => {
+    const vault = await openTestVault()
+    await writeItem(vault, 'stamps', JSON.stringify([kept]))
+    const wrongKey = { ...vault, key: await keyFromPassword('anders', randomBytes(16), 1000) }
+    const stamps = new CustomStamps()
+    await stamps.refresh(wrongKey)
+    expect(await stamps.store([added])).toBe('failed')
+    expect(JSON.parse((await readItem(vault, 'stamps'))!)).toEqual([kept])
+  })
+
+  test('a stamp made before the list was read does not replace the stored list', async () => {
+    const vault = await openTestVault()
+    await writeItem(vault, 'stamps', JSON.stringify([kept]))
+    const stamps = new CustomStamps()
+    const reading = stamps.refresh(vault)
+    const early = await stamps.store([added])
+    await reading
+    expect(early).toBe('failed')
+    expect(JSON.parse((await readItem(vault, 'stamps'))!)).toEqual([kept])
+    expect(stamps.stamps).toEqual([kept])
+    expect(await stamps.store([added, ...stamps.stamps])).toBe('kept')
+    expect(JSON.parse((await readItem(vault, 'stamps'))!)).toEqual([added, kept])
+  })
+
+  test('without a vault, stamps last for the visit', async () => {
+    const stamps = new CustomStamps()
+    await stamps.refresh(null)
+    expect(await stamps.store([added])).toBe('visit')
+    await stamps.refresh(null)
+    expect(stamps.stamps).toEqual([added])
+  })
+})
