@@ -44,7 +44,7 @@ export const app = {
     saveDetailsTip: 'Wo deine zuletzt bearbeiteten PDFs liegen',
     saveDetails: 'Details',
     lastSaved: (time: string) => `Zuletzt gespeichert: ${time}. `,
-    draftsUnencrypted: 'Zuletzt bearbeitete PDFs liegen unverschlüsselt im Browser dieses Geräts, auch wenn das Original-PDF ein Passwort hat. Wer dieses Gerätekonto nutzt, kann sie öffnen.',
+    draftsEncrypted: 'Zuletzt bearbeitete PDFs liegen nur in diesem Browser, verschlüsselt im Tresor. Ohne Passkey oder Passwort des Tresors kann sie niemand öffnen, auch nicht, wer dieses Gerätekonto nutzt.',
     dropOnePdf: 'Bitte genau eine PDF-Datei zum Öffnen ziehen. Bilder auf einer Dokumentseite ablegen.',
     skipFoil: 'Zum Folien-Panel springen',
     skipStatus: 'Zur Statuszeile springen',

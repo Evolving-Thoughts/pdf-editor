@@ -3179,3 +3179,23 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
   .scan-actions, .scan-finish { flex-direction: column-reverse; }
   .scan-actions button, .scan-finish button { width: 100%; min-height: 44px; }
 }
+
+/* Tresor (T39.1): the state of the encrypted storage where „Zuletzt bearbeitet“ stands, old unencrypted data, and the dialog. */
+.vault-state .recent-empty, .vault-leftovers p { display: flex; align-items: flex-start; gap: 6px; }
+.vault-state .recent-empty .icon, .vault-leftovers p .icon { flex: none; margin-top: 2px; color: var(--acc-ink); }
+.vault-leftovers { margin: 0 0 12px; padding: 12px; border-radius: var(--radius-sm); background: var(--accent-bg); font-size: var(--text-sm); }
+.vault-leftovers p { margin: 0 0 8px; }
+.vault-leftovers p .icon { color: var(--ink2); }
+.vault-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.vault-actions button, .vault-reset, .vault-lock { min-height: 40px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
+.vault-actions .vault-go, .vault-dialog .vault-go { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-color: var(--acc-btn); background: var(--acc-btn); color: var(--on-acc); font-weight: 600; }
+.vault-actions button:disabled { opacity: 0.6; cursor: default; }
+.vault-reset, .vault-lock { min-height: 32px; padding: 0; border: 0; background: none; color: var(--acc-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.vault-lock { display: block; margin-top: 4px; }
+.vault-dialog .vault-reset { margin-top: 12px; }
+.vault-dialog h2 { display: flex; align-items: center; gap: 8px; }
+.vault-dialog label + label { margin-top: 12px; }
+.vault-hint { color: var(--ink2); }
+.vault-problem { color: var(--red); }
+.draft-save-status .vault-open { margin-left: 4px; }
+@media (pointer: coarse), (max-width: 640px) { .vault-reset, .vault-lock { min-height: 44px; } }

@@ -123,7 +123,10 @@ import { onDevice, onDeviceWords, saveStatus, type SaveStatusLine } from './save
 import { autoSaveFor } from '../core/persistence/autoSave'
 import { manualFor } from '../core/persistence/deviceSave'
 import { SignatureMemory } from '../core/signatureMemory'
-import { broadcastSignatureSignal, indexedDbSignatureStorage } from '../core/persistence/signatureStore'
+import { broadcastSignatureSignal, vaultSignatureStorage } from '../core/persistence/signatureStore'
+import { useVault } from './useVault'
+import { VaultContext } from './vaultContext'
+import { VaultDialog } from './VaultDialog'
 import type { Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useClientWidth } from './useClientWidth'
@@ -254,10 +257,16 @@ export default function App() {
     // Gone (a dialog that was cancelled for the help, a menu entry): back to where the help is opened from.
     focusOn(helpOpener.current, { kind: 'helpOpener' })
   }, [])
-  // The remembered signature of this browser.
-  const [signatureMemory] = useState(() => new SignatureMemory(indexedDbSignatureStorage(), broadcastSignatureSignal()))
+  // Everything this browser keeps lies encrypted in the vault (T39.1).
+  const { vault, leftovers, ask: vaultAsk, requestVault, passkeyKey } = useVault()
+  const vaultKind = vault.state.kind
+  // The remembered signature of this browser, read again whenever the vault opens or closes.
+  const [signatureMemory] = useState(() => new SignatureMemory(vaultSignatureStorage(vault), broadcastSignatureSignal()))
   useSyncExternalStore(signatureMemory.subscribe, signatureMemory.getVersion)
-  useEffect(() => { void signatureMemory.load() }, [signatureMemory])
+  const vaultOpen = vaultKind === 'open', leftoversKind = leftovers.state.kind
+  const leftoversVersion = leftovers.getVersion()
+  const vaultContext = useMemo(() => ({ vault, moved: leftoversVersion }), [vault, leftoversVersion])
+  useEffect(() => { void signatureMemory.load() }, [signatureMemory, vaultOpen, leftoversKind])
   useEffect(() => signatureMemory.connect(), [signatureMemory])
   const [currentPage, setCurrentPage] = useDocumentState(session, 0)
   const [shapeStyle,setShapeStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#2455c7',strokeWidth:3})
@@ -406,14 +415,23 @@ export default function App() {
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const sizeWarning = (originalBytes?.byteLength ?? 0) > DRAFT_SIZE_WARN_BYTES
   const {
-    drafts, draftsError, draftsLoaded, manual, autoSave, heldForPages, saver, forgetDraft,
-    pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave, onDraftsMenuOpen,
-  } = useDeviceSave(store, session, () => askConfirm({
+    device, drafts, draftsError, draftsLoaded, manual, autoSave, heldForPages, saver, forgetDraft,
+    pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave: saveOnDevice, onDraftsMenuOpen,
+  } = useDeviceSave(store, session, vault, why => askConfirm(why === 'noVault' ? {
+    title: t.vault.unsavedTitle,
+    message: t.vault.unsavedMessage,
+    confirmLabel: t.vault.unsavedConfirm,
+    danger: true,
+  } : {
     title: t.app.main.unsavedTitle,
     message: t.app.main.unsavedMessage,
     confirmLabel: t.app.main.unsavedConfirm,
     danger: true,
   }))
+  /** „Jetzt speichern“ and Strg+S: without an open vault it is set up or unlocked first (T39.1). */
+  const onManualSave = useCallback(async () => { if (await requestVault()) await saveOnDevice() }, [requestVault, saveOnDevice])
+  // Old drafts moved into the vault belong in „Zuletzt bearbeitet“.
+  useEffect(() => { if (vaultOpen && leftoversKind !== 'moving') void device.load() }, [device, vaultOpen, leftoversKind])
   const redactions = useMemo(() => store.state.redactions ?? [], [store.state.redactions])
   const overlays = store.state.overlays
   const selection = useMemo(() => {
@@ -1048,6 +1066,37 @@ export default function App() {
     mode.armSignature(signature)
     setNotice(t.app.main.signatureReady)
   }, [mode])
+  /** „Tresor zurücksetzen …“: everything encrypted in this browser goes, after asking (docs/unumkehrbare-aktionen.md). */
+  const resetVault = useCallback(async () => {
+    if (!await askConfirm({
+      title: t.vault.resetTitle,
+      message: t.vault.resetMessage,
+      confirmLabel: t.vault.resetConfirm,
+      danger: true,
+    })) return
+    if (await vault.reset()) setNotice(t.vault.resetDone)
+  }, [askConfirm, vault])
+  const leftoverWords = useMemo(() => {
+    if (leftovers.state.kind !== 'present' && leftovers.state.kind !== 'moving' && leftovers.state.kind !== 'deleting') return null
+    const { drafts: old, signature, stamps } = leftovers.state.leftover
+    return [old.length ? t.vault.leftoverDrafts(old.length) : null, signature ? t.vault.leftoverSignature : null, stamps ? t.vault.leftoverStamps(stamps) : null]
+      .filter(Boolean).join(', ')
+  }, [leftovers.state])
+  const encryptLeftovers = useCallback(async () => {
+    if (!await requestVault()) return
+    const handle = vault.handle
+    if (handle) await leftovers.encrypt(handle)
+    if (leftovers.state.kind === 'none') setNotice(t.vault.leftoversMoved)
+  }, [leftovers, requestVault, vault])
+  const deleteLeftovers = useCallback(async () => {
+    if (!leftoverWords || !await askConfirm({
+      title: t.vault.deleteLeftoversTitle,
+      message: t.vault.deleteLeftoversMessage(leftoverWords),
+      confirmLabel: t.vault.deleteLeftoversConfirm,
+      danger: true,
+    })) return
+    if (await leftovers.deleteAll()) setNotice(t.vault.leftoversDeleted)
+  }, [askConfirm, leftoverWords, leftovers])
   const deleteSavedSignature = useCallback(async () => {
     mode.signStep(null)
     if (!await askConfirm({
@@ -1444,7 +1493,8 @@ export default function App() {
   const visibleSave = manualFor(manual, activeDraftId)
   const lastSavedAt = drafts.find(draft => draft.id === activeDraftId)?.updatedAt
   const savedTime = lastSavedAt === undefined ? null : saveTime(lastSavedAt)
-  const saveLine = saveStatus({ manual: visibleSave.kind === 'none' ? null : visibleSave.kind, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime, heldForPages })
+  const vaultLine = vaultKind === 'open' ? 'open' : vaultKind === 'none' || (vault.state.kind === 'failed' && !vault.state.method) ? 'none' : 'locked'
+  const saveLine = saveStatus({ manual: visibleSave.kind === 'none' ? null : visibleSave.kind, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime, heldForPages, vault: vaultLine })
 
   const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
   const widestPage = documentPages?.length ? Math.max(...documentPages.map(page => pageSize(page).width)) * zoom : 0
@@ -1557,10 +1607,12 @@ export default function App() {
       <span role="alert">{saveLine.problem}</span>
       {saveLine.problem && <button type="button" className="save-retry"
         onClick={() => { if (heldForPages) session.retryPages(); else void onManualSave() }}>{t.app.main.retry}</button>}
+      {vaultLine !== 'open' && <button type="button" className="save-retry vault-open" onClick={() => void requestVault()}>
+        {vaultLine === 'none' ? t.vault.setUp : t.vault.unlock}</button>}
     </p>
     <details className="save-details">
       <summary data-tip={t.app.main.saveDetailsTip}><span className="save-details-label">{t.app.main.saveDetails}</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
-      <p>{phoneLayout && saveLine.at && <span className="save-details-time">{t.app.main.lastSaved(saveLine.at)}</span>}{t.app.main.draftsUnencrypted}
+      <p>{phoneLayout && saveLine.at && <span className="save-details-time">{t.app.main.lastSaved(saveLine.at)}</span>}{t.app.main.draftsEncrypted}
         {/* Phones: the note stands under the head, the link with it (in the head row it lay over the file name). */}
         {phoneLayout && <span className="save-details-more"><HelpLink topic="datenschutz" /></span>}</p>
       {!phoneLayout && <HelpLink topic="datenschutz" />}
@@ -1572,6 +1624,7 @@ export default function App() {
 
   return (
     <OpenHelpContext.Provider value={openHelp}>
+    <VaultContext.Provider value={vaultContext}>
     <PendingRedactionsContext.Provider value={pending}>
     <PageCarryContext.Provider value={pageCarry}>
     <div className="app" onDragOverCapture={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy'}}}
@@ -1596,6 +1649,8 @@ export default function App() {
         drafts={{
           drafts, activeDraftId, loadingDraftId, error: draftsError, onMenuOpen: onDraftsMenuOpen,
           onOpenDraft: id => void onOpenDraft(id), onDeleteDraft, onNewPdf: () => fileInputRef.current?.click(),
+          vault: vaultLine === 'open' ? undefined : { note: vaultLine === 'none' ? t.vault.noneNote : t.vault.lockedNote,
+            action: vaultLine === 'none' ? t.vault.setUp : t.vault.unlock, onAction: () => void requestVault() },
         }}
         inputs={<>
           <input
@@ -1663,7 +1718,9 @@ export default function App() {
         <StartPage drafts={drafts} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
           openingFile={openingFile} problem={error} notice={notice} focusRecent={focusRecent} onOpenPdf={() => fileInputRef.current?.click()}
           onScan={() => setScanTarget({ kind: 'new' })}
-          onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft} />
+          onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft}
+          vault={vault.state} onVault={() => void requestVault()} onLockVault={() => vault.lock()} onResetVault={() => void resetVault()}
+          leftovers={leftovers.state} leftoverWords={leftoverWords} onEncryptLeftovers={() => void encryptLeftovers()} onDeleteLeftovers={() => void deleteLeftovers()} />
         {helpPanel}
       </div>}
       {pdf && <div className="editor-body">
@@ -1824,14 +1881,17 @@ export default function App() {
         loadProblem={signatureMemory.state.kind === 'failed' && signatureMemory.state.action === 'load' ? signatureMemory.state.message : null}
         onClose={() => mode.signStep(null)}
         onSet={(signature, remember) => {
-          if (remember) void signatureMemory.save(signature)
+          // Remembered only in the vault: set up or unlocked first if needed; without it the save says so.
+          if (remember) void requestVault().then(() => signatureMemory.save(signature))
           armSignature(signature)
         }} />}
+      {vaultAsk && <VaultDialog vault={vault} purpose={vaultAsk.purpose} passkeyKey={passkeyKey} onDone={vaultAsk.resolve} onReset={() => void resetVault()} />}
       {confirmRequest && <ConfirmDialog request={confirmRequest} />}
       {shortcutsOpen && <ShortcutsDialog setting={singleKeys} onSingleKeys={on => setSingleKeys(saveSingleKeys(browserStorage(), on))} onClose={() => setShortcutsOpen(false)} />}
     </div>
     </PageCarryContext.Provider>
     </PendingRedactionsContext.Provider>
+    </VaultContext.Provider>
     </OpenHelpContext.Provider>
   )
 }

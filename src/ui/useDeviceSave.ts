@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import type { DocumentSession } from '../core/documentSession'
 import type { EditorStore } from '../core/editorStore'
 import { DeviceSave, type RecentProblem } from '../core/persistence/deviceSave'
-import { openDraftDb } from '../core/persistence/drafts'
+import type { VaultSession } from '../core/vault/vault'
 
 /** The line for each problem with „Zuletzt bearbeitet“ or a save. */
 export function recentProblemText(kind: RecentProblem): string {
@@ -21,10 +21,11 @@ export function recentProblemText(kind: RecentProblem): string {
 }
 
 /** Speichern auf dem Gerät (T34.2): the framework-free holder, connected to the document session while the app runs.
- *  `confirmUnsaved` asks whether a document whose save failed may be left anyway. */
-export function useDeviceSave(store: EditorStore, session: DocumentSession, confirmUnsaved: () => Promise<boolean>) {
+ *  Saves only into the open vault (T39.1). `confirmUnsaved` asks whether a document with unsaved changes may be left anyway. */
+export function useDeviceSave(store: EditorStore, session: DocumentSession, vault: VaultSession, confirmUnsaved: (why: 'failed' | 'noVault') => Promise<boolean>) {
   const [device] = useState(() => new DeviceSave({
-    open: openDraftDb, store, draft: () => session.draft, confirmUnsaved,
+    open: async () => vault.require(), store, draft: () => session.draft, confirmUnsaved,
+    vault: { isOpen: () => vault.state.kind === 'open', subscribe: vault.subscribe },
     pages: { view: () => session.pageView.kind, subscribe: session.subscribe },
     warn: (problem, kind) => console.warn(recentProblemText(kind), problem),
   }))

@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDismiss, useFocusBack } from './useDismiss'
-import { customStamp, loadCustomStamps, saveCustomStamps, STAMP_COLORS, STAMP_TEMPLATES, stampLines, todayValue, type ChosenStamp, type StampDesign } from '../core/stamps'
+import { customStamp, STAMP_COLORS, STAMP_TEMPLATES, stampLines, todayValue, type ChosenStamp, type StampDesign } from '../core/stamps'
 import { Icon } from './Icon'
+import { useCustomStamps } from './useCustomStamps'
 import { barItem } from './tools'
 import { useHelpWording } from './device'
 import { wordHelp } from '../core/help'
 import { errorText, say, t } from '../i18n'
-
-const browserStorage = () => {
-  try { return window.localStorage } catch { return undefined }
-}
 
 function StampChip({ design }: { design: StampDesign }) {
   return <span className="stamp-chip" style={{ color: design.color, borderColor: design.color }}>{design.text}</span>
@@ -19,7 +16,7 @@ function StampChip({ design }: { design: StampDesign }) {
 export function StampPicker({ active, open, onOpenChange, onPick, singleKeys = false }: { active: boolean; open: boolean; onOpenChange: (open: boolean) => void; onPick: (stamp: ChosenStamp) => void; singleKeys?: boolean }) {
   const setOpen = onOpenChange, wording = useHelpWording()
   const [date, setDate] = useState(() => todayValue())
-  const [custom, setCustom] = useState(() => loadCustomStamps(browserStorage()))
+  const { stamps: custom, store: keep } = useCustomStamps()
   const [creating, setCreating] = useState(false)
   const [text, setText] = useState('')
   const [color, setColor] = useState(STAMP_COLORS[0])
@@ -44,8 +41,7 @@ export function StampPicker({ active, open, onOpenChange, onPick, singleKeys = f
     }
   }
   const store = (next: StampDesign[]) => {
-    setCustom(next)
-    if (!saveCustomStamps(browserStorage(), next)) setProblem(t.objects.stamp.notSaved)
+    void keep(next).then(kept => { if (kept !== 'kept') setProblem(kept === 'visit' ? t.vault.stampsNotKept : t.objects.stamp.notSaved) })
   }
   const create = () => {
     try {

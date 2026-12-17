@@ -25,12 +25,14 @@ interface DraftsPopoverProps {
   /** Resolves true once the draft is gone. */
   onDeleteDraft: (id: string) => Promise<boolean>
   onNewPdf: () => void
+  /** The vault is not open (T39.1): instead of the list, what it is and how to open it. */
+  vault?: { note: string; action: string; onAction: () => void }
   /** restoreFocus: Escape returns to whatever opened the list. */
   onClose: (restoreFocus: boolean) => void
 }
 
 /** The list of locally stored drafts in the file menu; the start page shows the same drafts. */
-export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, onOpenDraft, onDeleteDraft, onNewPdf, onClose }: DraftsPopoverProps) {
+export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, onOpenDraft, onDeleteDraft, onNewPdf, vault, onClose }: DraftsPopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
   const footer = useRef<HTMLButtonElement>(null)
   useEffect(() => { ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus() }, [])
@@ -43,8 +45,14 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
           {error}
         </p>
       )}
-      {!error && drafts.length === 0 && <p className="draft-menu-message">{t.drafts.none}</p>}
-      {!error &&
+      {vault && <>
+        <p className="draft-menu-message">{vault.note}</p>
+        <button type="button" role="menuitem" className="draft-menu-footer" onClick={() => { onClose(false); vault.onAction() }}>
+          <Icon name="lock" size={18} className="tool-icon" />{vault.action}
+        </button>
+      </>}
+      {!vault && !error && drafts.length === 0 && <p className="draft-menu-message">{t.drafts.none}</p>}
+      {!vault && !error &&
         drafts.map((draft, index) => {
           const name = names.get(draft.id) ?? draft.name
           const active = draft.id === activeDraftId

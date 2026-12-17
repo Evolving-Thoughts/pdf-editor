@@ -43,7 +43,7 @@ export const app: typeof De = {
     saveDetailsTip: 'Where your recent PDFs are kept',
     saveDetails: 'Details',
     lastSaved: time => `Last saved: ${time}. `,
-    draftsUnencrypted: 'Recent PDFs are stored unencrypted in this device’s browser, even if the original PDF has a password. Anyone who uses this device account can open them.',
+    draftsEncrypted: 'Recent PDFs stay only in this browser, encrypted in the vault. Without the vault’s passkey or password nobody can open them, not even someone using this device account.',
     dropOnePdf: 'Please drag exactly one PDF file to open it. Drop images on a document page.',
     skipFoil: 'Skip to the foil panel',
     skipStatus: 'Skip to the status line',

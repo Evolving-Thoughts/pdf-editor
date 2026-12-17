@@ -34,6 +34,8 @@ export interface DraftsMenuData {
   onOpenDraft: (id: string) => void
   onDeleteDraft: (id: string) => Promise<boolean>
   onNewPdf: () => void
+  /** The vault is not open (T39.1): the list is sealed; the menu says so and offers to set up or unlock. */
+  vault?: { note: string; action: string; onAction: () => void }
 }
 
 /** File name in the bar; everything about the file as a whole lives behind it. */

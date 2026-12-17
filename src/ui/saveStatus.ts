@@ -9,6 +9,8 @@ export interface SaveStatusInput {
   time: string | null
   /** Saving waits for pages that could not be built (T35). */
   heldForPages?: boolean
+  /** No open vault (T39.1): nothing is saved. `none` without a vault, `locked` with a locked one. */
+  vault?: 'open' | 'none' | 'locked'
 }
 
 export interface SaveStatusLine {
@@ -17,7 +19,7 @@ export interface SaveStatusLine {
   quiet: boolean
   /** Said once as an alert, shown instead of the text. */
   problem: string | null
-  icon: 'check' | 'device'
+  icon: 'check' | 'device' | 'lock'
   /** Phones (T27.4): the word or two before „nur auf diesem Gerät“; null while a problem is shown. */
   brief: string | null
   /** The time the line names, which phones show behind ⓘ instead. */
@@ -31,7 +33,9 @@ export const onDevice = () => ` · ${onDeviceWords()}`
 const PROBLEM = { text: null, quiet: false, icon: 'device', brief: null, at: null } as const
 
 /** The footer line about saving: what the user asked for first, then the automatic save. */
-export function saveStatus({ manual, auto, time, heldForPages = false }: SaveStatusInput): SaveStatusLine {
+export function saveStatus({ manual, auto, time, heldForPages = false, vault = 'open' }: SaveStatusInput): SaveStatusLine {
+  // Said in the line, not as an alert: it is the chosen state, not a failure.
+  if (vault !== 'open') return { text: vault === 'none' ? t.vault.lineNone : t.vault.lineLocked, quiet: true, problem: null, icon: 'lock', brief: t.vault.lineBriefNone, at: null }
   const at = time ? ` · ${time}` : '', words = t.pages.save, where = onDevice()
   if (heldForPages) return { ...PROBLEM, problem: words.heldForPages }
   if (manual === 'failed') return { ...PROBLEM, problem: words.manualFailed }
