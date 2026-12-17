@@ -1,0 +1,178 @@
+import 'fake-indexeddb/auto'
+import { afterEach, describe, expect, test } from 'vitest'
+import { deleteDraft, listDrafts, loadDraft, saveDraft } from '../../../src/core/persistence/drafts'
+import { vaultSignatureStorage } from '../../../src/core/persistence/signatureStore'
+import { SignatureMemory } from '../../../src/core/signatureMemory'
+import { readItem, writeItem } from '../../../src/core/vault/items'
+import { VaultChangedError } from '../../../src/core/vault/vaultDb'
+import { VaultClosedError } from '../../../src/core/vault/vault'
+import type { Signature } from '../../../src/core/signature'
+import type { Textbox } from '../../../src/core/model'
+import { closeTestVaults, fakePasskey, newSession, plaintextFound } from './testVault'
+
+const NAME = 'Steuerbescheid-Mustermann.pdf'
+const TYPED = 'Erika Mustermann, Heidestraße 17'
+const PDF = new TextEncoder().encode('%PDF-1.7 Kontonummer DE02120300000000202051 %%EOF')
+const PICTURE = 'data:image/png;base64,iVBORw0KGgoUNTERSCHRIFTBILD'
+const signature: Signature = { ink: { kind: 'strokes', strokes: [[{ x: 0.123456, y: 0.654321 }, { x: 1, y: 1 }]] }, color: '#1f3c8a', aspect: 3, lineWidth: 0.02 }
+const box: Textbox = { id: 't', pageId: 'p', x: 1, y: 1, text: TYPED, font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false }
+
+const sessions: { lock(): void }[] = []
+const session = (passkey = fakePasskey()) => { const made = newSession(passkey); sessions.push(made); return made }
+afterEach(async () => { sessions.splice(0).forEach(s => s.lock()); await closeTestVaults() })
+
+async function saveEverything(vault: ReturnType<typeof session>) {
+  const handle = vault.require()
+  await saveDraft(handle, {
+    id: 'd1', name: NAME, createdAt: 1, pdfBytes: PDF.slice().buffer, overlays: [box,
+      { id: 'img', pageId: 'p', x: 0, y: 0, width: 10, height: 10, dataUrl: PICTURE, rotation: 0 } as never],
+  })
+  const memory = new SignatureMemory(vaultSignatureStorage(vault))
+  await memory.save(signature)
+  expect(memory.state.kind).toBe('present')
+}
+
+describe('Tresor (T39.1)', () => {
+  test('without a vault nothing can be saved, and the state says why', async () => {
+    const vault = session()
+    await vault.start()
+    expect(vault.state).toEqual({ kind: 'none' })
+    expect(() => vault.require()).toThrow(VaultClosedError)
+    const memory = new SignatureMemory(vaultSignatureStorage(vault))
+    await memory.load()
+    expect(memory.state).toEqual({ kind: 'locked' })
+    await memory.save(signature)
+    expect(memory.state).toMatchObject({ kind: 'failed', action: 'save' })
+    expect(await plaintextFound(['0.123456'])).toEqual([])
+  })
+
+  test('after saving, no plaintext lies in any browser store: name, typed text, PDF bytes, picture, signature', async () => {
+    const vault = session()
+    await vault.start()
+    expect(await vault.setUpWithPassword('ein langes Passwort')).toBe(true)
+    await saveEverything(vault)
+    const needles = [NAME, 'Mustermann', 'Heidestraße', 'DE02120300000000202051', PDF.slice(0, 12), 'UNTERSCHRIFTBILD', '0.123456', '#1f3c8a']
+    expect(await plaintextFound(needles)).toEqual([])
+    // …and it all comes back with the key.
+    const handle = vault.require()
+    expect((await listDrafts(handle)).map(draft => draft.name)).toEqual([NAME])
+    const draft = (await loadDraft(handle, 'd1'))!
+    expect(new Uint8Array(draft.pdfBytes)).toEqual(PDF)
+    expect(draft.overlays).toMatchObject([{ text: TYPED }, { dataUrl: PICTURE }])
+  })
+
+  test('passkey: set up, lock, unlock with the same passkey opens the same data', async () => {
+    const passkey = fakePasskey()
+    const vault = session(passkey)
+    await vault.start()
+    expect(await vault.setUpWithPasskey()).toBe(true)
+    expect(vault.state).toMatchObject({ kind: 'open', method: 'passkey' })
+    await writeItem(vault.require(), 'profile', TYPED)
+    vault.lock()
+    expect(vault.state).toEqual({ kind: 'locked', method: 'passkey' })
+    expect(() => vault.require()).toThrow(VaultClosedError)
+    const later = session(passkey)
+    await later.start()
+    expect(later.state).toEqual({ kind: 'locked', method: 'passkey' })
+    expect(await later.unlock()).toBe(true)
+    expect(await readItem(later.require(), 'profile')).toBe(TYPED)
+  })
+
+  test('a wrong password or another passkey opens nothing', async () => {
+    const vault = session()
+    await vault.start()
+    await vault.setUpWithPassword('richtig')
+    await writeItem(vault.require(), 'profile', TYPED)
+    vault.lock()
+    expect(await vault.unlock('falsch')).toBe(false)
+    expect(vault.state).toEqual({ kind: 'failed', reason: 'wrongKey', method: 'password' })
+    expect(vault.handle).toBeNull()
+    expect(await vault.unlock('richtig')).toBe(true)
+
+    const owner = fakePasskey(), stranger = fakePasskey()
+    const withPasskey = session(owner)
+    await withPasskey.reset()
+    await withPasskey.setUpWithPasskey()
+    await stranger.create(new Uint8Array(32))
+    const other = session(stranger)
+    await other.start()
+    expect(await other.unlock()).toBe(false)
+    expect(other.state).toMatchObject({ kind: 'failed', reason: 'wrongKey' })
+  })
+
+  test('a closed passkey dialog fails with its reason, and acknowledging goes back', async () => {
+    const passkey = fakePasskey()
+    const vault = session(passkey)
+    await vault.start()
+    passkey.cancelNext = true
+    expect(await vault.setUpWithPasskey()).toBe(false)
+    expect(vault.state).toEqual({ kind: 'failed', reason: 'cancelled', method: null })
+    passkey.prf = false
+    expect(await vault.setUpWithPasskey()).toBe(false)
+    expect(vault.state).toEqual({ kind: 'failed', reason: 'noPrf', method: null })
+    vault.acknowledge()
+    await expect.poll(() => vault.state.kind).toBe('none')
+    expect(await vault.setUpWithPassword('Rückfall')).toBe(true)
+  })
+
+  test('locking while the passkey is asked opens nothing afterwards', async () => {
+    const vault = session()
+    await vault.start()
+    await vault.setUpWithPassword('pw')
+    vault.lock()
+    const unlocking = vault.unlock('pw')
+    expect(vault.state.kind).toBe('unlocking')
+    vault.lock()
+    expect(await unlocking).toBe(false)
+    expect(vault.state).toEqual({ kind: 'locked', method: 'password' })
+  })
+
+  test('the key is lost: „Tresor zurücksetzen“ deletes every encrypted entry, then there is no vault', async () => {
+    const passkey = fakePasskey()
+    const vault = session(passkey)
+    await vault.start()
+    await vault.setUpWithPasskey()
+    await saveEverything(vault)
+    vault.lock()
+    passkey.lose()
+    expect(await vault.unlock()).toBe(false)
+    expect(await vault.reset()).toBe(true)
+    expect(vault.state).toEqual({ kind: 'none' })
+    const again = session()
+    await again.start()
+    expect(again.state).toEqual({ kind: 'none' })
+    await again.setUpWithPassword('neu')
+    expect(await listDrafts(again.require())).toEqual([])
+    expect(await readItem(again.require(), 'signature')).toBeNull()
+  })
+
+  test('the signature lives sealed apart from the drafts: deleting drafts keeps it, another instance reads it', async () => {
+    const vault = session()
+    await vault.start()
+    await vault.setUpWithPassword('pw')
+    await saveEverything(vault)
+    await deleteDraft(vault.require(), 'd1')
+    const other = new SignatureMemory(vaultSignatureStorage(vault))
+    await other.load()
+    expect(other.state).toEqual({ kind: 'present', signature })
+    await other.remove()
+    const third = new SignatureMemory(vaultSignatureStorage(vault))
+    await third.load()
+    expect(third.state).toEqual({ kind: 'none' })
+  })
+
+  test('a key from before a reset (another tab) writes nothing into the new vault', async () => {
+    const first = session()
+    await first.start()
+    await first.setUpWithPassword('alt')
+    const stale = first.require()
+    const second = session()
+    await second.start()
+    await second.reset()
+    await second.setUpWithPassword('neu')
+    await expect(writeItem(stale, 'profile', TYPED)).rejects.toBeInstanceOf(VaultChangedError)
+    await expect(saveDraft(stale, { id: 'x', name: NAME, createdAt: 1, pdfBytes: PDF.slice().buffer, overlays: [] })).rejects.toBeInstanceOf(VaultChangedError)
+    expect(await listDrafts(second.require())).toEqual([])
+    await deleteDraft(second.require(), 'x')
+  })
+})

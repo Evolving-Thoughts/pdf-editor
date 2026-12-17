@@ -74,5 +74,6 @@ export const objectsCore: typeof De = {
   'objects.signature.fontFailed': 'The handwriting font could not be loaded. Please try again or draw the signature.',
   'objects.signature.loadFailed': 'The saved signature could not be read in this browser.',
   'objects.signature.saveFailed': 'The signature is placed but was not saved: this browser refused to save it, for example because storage is full or private browsing is on.',
+  'objects.signature.saveNeedsVault': 'The signature is placed but not remembered: it is only remembered in the encrypted storage, which is not open.',
   'objects.signature.deleteFailed': 'The saved signature could not be deleted. It is still in this browser.',
 }

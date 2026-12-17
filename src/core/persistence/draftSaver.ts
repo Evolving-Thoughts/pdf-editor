@@ -1,7 +1,9 @@
-// Saving the open draft (framework-free, ADR-004). IndexedDB work runs strictly in turn,
+// Saving the open draft (framework-free, ADR-004). Vault work runs strictly in turn,
 // so delete-after-autosave and document switches stay deterministic even with a save in flight.
+// Each step asks for the vault again: it may have been locked or reset since the last one (T39.1).
 import { copyEditorState, type EditorState } from '../model'
 import { saveDraft, type DraftRecord } from './drafts'
+import type { VaultHandle } from '../vault/vaultDb'
 
 const SAVE_DELAY_MS = 500
 
@@ -31,10 +33,9 @@ export async function saveBeforeLeaving(save: () => Promise<unknown>, discard: (
 }
 
 export class DraftSaver {
-  private db: IDBDatabase | null = null
   private tail: Promise<unknown> = Promise.resolve()
   private timer: ReturnType<typeof setTimeout> | null = null
-  private open: () => Promise<IDBDatabase>
+  private open: () => Promise<VaultHandle>
   private state: () => EditorState
   private draft: () => OpenDraft | null
   private version: () => number
@@ -42,7 +43,7 @@ export class DraftSaver {
   /** Rises with every pause: a save from before it no longer counts. */
   generation = 0
 
-  constructor(open: () => Promise<IDBDatabase>, state: () => EditorState, draft: () => OpenDraft | null, version: () => number) {
+  constructor(open: () => Promise<VaultHandle>, state: () => EditorState, draft: () => OpenDraft | null, version: () => number) {
     this.open = open
     this.state = state
     this.draft = draft
@@ -51,13 +52,13 @@ export class DraftSaver {
 
   /** Runs after everything queued so far. A failure reaches only this caller. Other work may change
    * what is stored, so the next save writes again. */
-  queue<T>(work: (db: IDBDatabase) => Promise<T>): Promise<T> {
+  queue<T>(work: (vault: VaultHandle) => Promise<T>): Promise<T> {
     this.last = { kind: 'none' }
     return this.enqueue(work)
   }
 
-  private enqueue<T>(work: (db: IDBDatabase) => Promise<T>): Promise<T> {
-    const queued = this.tail.then(async () => work(this.db ??= await this.open()))
+  private enqueue<T>(work: (vault: VaultHandle) => Promise<T>): Promise<T> {
+    const queued = this.tail.then(async () => work(await this.open()))
     this.tail = queued.catch(() => undefined)
     return queued
   }
@@ -89,9 +90,9 @@ export class DraftSaver {
 
   private write(moment: Moment, snapshot: EditorState): Promise<DraftRecord | null> {
     const { draft, generation } = moment
-    const done = this.enqueue(async db => {
+    const done = this.enqueue(async vault => {
       if (generation !== this.generation) return null
-      return saveDraft(db, { id: draft.id, name: draft.name, createdAt: draft.createdAt, pdfBytes: draft.bytes, ...snapshot })
+      return saveDraft(vault, { id: draft.id, name: draft.name, createdAt: draft.createdAt, pdfBytes: draft.bytes, ...snapshot })
     })
     this.last = { kind: 'writing', moment, done }
     done.then(

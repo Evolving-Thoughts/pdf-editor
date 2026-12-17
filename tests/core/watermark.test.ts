@@ -9,10 +9,11 @@ import { isWatermark, type EditorState, type Textbox } from '../../src/core/mode
 import type { MeasureText } from '../../src/core/pageLabels'
 import { exportPageDocument, inspectPages } from '../../src/core/pdf/pageOperations'
 import { cropPage, rotatePages, pageSize, type DocumentPage } from '../../src/core/pages'
-import { loadDraft, openDraftDb, saveDraft } from '../../src/core/persistence/drafts'
+import { loadDraft, saveDraft } from '../../src/core/persistence/drafts'
 import { selectableItems } from '../../src/core/selection'
 import { editAreas, paragraphLock } from '../../src/core/sourceText/paragraphLocks'
 import { currentWatermark, planWatermarks, watermarkArea, watermarkCommand, watermarkMiddle, watermarkOverlays, watermarkText, type WatermarkConfig } from '../../src/core/watermark'
+import { openDraftDb } from './vault/testVault'
 
 const measure: MeasureText = (text, _font, size) => text.length * size * 0.6
 const config = (overrides: Partial<WatermarkConfig> = {}): WatermarkConfig =>
@@ -105,7 +106,7 @@ test('a watermark is not picked on the page and is one thing on the foil', () =>
 })
 
 afterEach(async () => {
-  await new Promise<void>(resolve => { const request = indexedDB.deleteDatabase('pdf-editor-drafts'); request.onsuccess = request.onerror = request.onblocked = () => resolve() })
+  await new Promise<void>(resolve => { const request = indexedDB.deleteDatabase('pdf-editor-vault'); request.onsuccess = request.onerror = request.onblocked = () => resolve() })
 })
 
 test('a saved draft opens again with its watermark, which the dialog can read', async () => {

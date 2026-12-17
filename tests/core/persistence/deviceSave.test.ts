@@ -5,14 +5,15 @@ import type { DocumentSwitch, LeaveGuard } from '../../../src/core/documentSwitc
 import { EditorStore } from '../../../src/core/editorStore'
 import type { Textbox } from '../../../src/core/model'
 import { DeviceSave, manualFor, type RecentProblem } from '../../../src/core/persistence/deviceSave'
-import { deleteDraft, listDrafts, loadDraft, openDraftDb } from '../../../src/core/persistence/drafts'
+import { deleteDraft, listDrafts, loadDraft } from '../../../src/core/persistence/drafts'
 import { msg } from '../../../src/i18n'
+import { openDraftDb } from '../vault/testVault'
 
 type Draft = { id: string; name: string; createdAt: number; bytes: ArrayBuffer }
 const draftOf = (id: string): Draft => ({ id, name: `${id}.pdf`, createdAt: 1, bytes: new Uint8Array([1, 2, 3]).buffer })
 const box: Textbox = { id: 't', pageId: 'p', x: 1, y: 1, text: 'alt', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false }
 
-let store: EditorStore, draft: Draft | null, db: IDBDatabase | undefined, device: DeviceSave
+let store: EditorStore, draft: Draft | null, db: { close(): void } | undefined, device: DeviceSave
 let answerUnsaved = false, warned: RecentProblem[], disconnect: () => void
 /** The document session as the holder sees it: a guard list and the signal. */
 const documents = { guards: [] as LeaveGuard[], listeners: new Set<() => void>(), takeOver(next: Draft | null) {
@@ -208,5 +209,44 @@ describe('T35.2: a page state that was never shown is not saved', () => {
     view = 'shown'
     pageListeners.forEach(listener => listener())
     await vi.waitFor(async () => expect(await device.saver.queue(open => loadDraft(open, 'a'))).not.toBeNull(), { timeout: 3000 })
+  })
+})
+
+describe('T39.1: without an open vault nothing is saved', () => {
+  test('declined or locked: edits write nothing, the list is empty, leaving with changes asks; opening the vault saves', async () => {
+    disconnect()
+    let open = false, asked: string[] = []
+    const vaultListeners = new Set<() => void>()
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft,
+      confirmUnsaved: async why => { asked.push(why); return answerUnsaved }, warn: (_problem, kind) => { warned.push(kind) },
+      vault: { isOpen: () => open, subscribe: listener => { vaultListeners.add(listener); return () => { vaultListeners.delete(listener) } } },
+    })
+    const puts = vi.spyOn(IDBObjectStore.prototype, 'put')
+    disconnect = device.connect(documentSwitch)
+    await vi.waitFor(() => expect(device.state.loaded).toBe(true))
+    expect(device.state.recent).toEqual([])
+    typeInto('nie gespeichert')
+    store.typed.commitAll()
+    await device.saveNow()
+    expect(await device.persist()).toBeNull()
+    await new Promise(resolve => setTimeout(resolve, 700))
+    expect(puts).not.toHaveBeenCalled()
+    expect(device.state.auto).toEqual({ kind: 'idle' })
+    expect(warned).toEqual([])
+    expect(await device.mayLeave('switch')).toBe(false)
+    expect(asked).toEqual(['noVault'])
+    answerUnsaved = true
+    expect(await device.mayLeave('switch')).toBe(true)
+    puts.mockRestore()
+
+    open = true
+    vaultListeners.forEach(listener => listener())
+    await vi.waitFor(async () => expect((await device.saver.queue(o => loadDraft(o, 'a')))?.overlays).toMatchObject([{ text: 'nie gespeichert' }]), { timeout: 3000 })
+    await vi.waitFor(() => expect(device.state.recent.map(d => d.id)).toEqual(['a']))
+    open = false
+    vaultListeners.forEach(listener => listener())
+    expect(device.state.recent).toEqual([])
+    asked = []
   })
 })

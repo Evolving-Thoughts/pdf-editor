@@ -6,6 +6,7 @@ import type { PageViewKind } from '../locks'
 import type { EditorStore } from '../editorStore'
 import { autoSaveStep, NO_AUTO_SAVE, type AutoSave, type AutoSaveEvent } from './autoSave'
 import { DraftSaver, saveBeforeLeaving, UnsavedDraftError } from './draftSaver'
+import type { VaultHandle } from '../vault/vaultDb'
 import { draftSizeBytes, listDrafts, type DraftRecord, type DraftSummary } from './drafts'
 
 interface OpenDraft { id: string; name: string; createdAt: number; bytes: ArrayBuffer }
@@ -36,16 +37,21 @@ export interface DeviceSaveState {
 }
 
 export interface DeviceSavePorts {
-  open(): Promise<IDBDatabase>
+  /** The open vault; throws VaultClosedError while it is not open (T39.1). */
+  open(): Promise<VaultHandle>
   store: Pick<EditorStore, 'state' | 'getVersion' | 'subscribe' | 'canUndo' | 'canRedo' | 'typed'>
   draft(): OpenDraft | null
-  /** Asked when the document is left although its last save failed: true loses the changes. */
-  confirmUnsaved(): Promise<boolean>
+  /** Asked when the document is left with changes that are not saved: its last save failed, or there is no open vault to save
+   *  into (T39.1). True loses the changes. */
+  confirmUnsaved(why: 'failed' | 'noVault'): Promise<boolean>
   warn(problem: unknown, kind: RecentProblem): void
   /** What the viewer shows of the pages (T35.2). A page state that was never shown is not saved: if its pages cannot be
    *  built, „Zuletzt bearbeitet“ keeps the last state that could, so the entry still opens. Saved once the pages show;
    *  leaving the document waits while they are still being built. */
   pages?: { view(): PageViewKind; subscribe(listener: () => void): () => void }
+  /** Whether the vault is open (T39.1). While it is not, nothing is saved and the list is empty; nothing counts as a failure.
+   *  Without this port the vault counts as open. */
+  vault?: { isOpen(): boolean; subscribe(listener: () => void): () => void }
 }
 
 const NO_MANUAL: ManualSave = { kind: 'none' }
@@ -71,9 +77,11 @@ export class DeviceSave implements LeaveGuard {
   private listeners = new Set<() => void>()
   private version = 0
   private readonly ports: DeviceSavePorts
+  private wasOpen: boolean
 
   constructor(ports: DeviceSavePorts) {
     this.ports = ports
+    this.wasOpen = this.vaultOpen()
     this.saver = new DraftSaver(ports.open, () => ports.store.state, ports.draft, ports.store.getVersion)
   }
 
@@ -103,6 +111,7 @@ export class DeviceSave implements LeaveGuard {
       store.subscribe(() => this.storeChanged()),
       store.typed.subscribe(() => { if (store.typed.current.size) this.outdated() }),
       this.ports.pages?.subscribe(() => this.pagesChanged()) ?? (() => undefined),
+      this.ports.vault?.subscribe(() => this.vaultChanged()) ?? (() => undefined),
       documents.onDocument(() => this.tookOver()),
       documents.guard(this),
     ]
@@ -119,8 +128,27 @@ export class DeviceSave implements LeaveGuard {
     this.saveSoon()
   }
 
+  private vaultOpen() { return this.ports.vault?.isOpen() ?? true }
+
+  /** Opened: the list is read and the shown document saved. Locked or reset: what waited is dropped and the list is empty,
+   *  because its names are sealed too. */
+  private vaultChanged() {
+    const open = this.vaultOpen()
+    if (open === this.wasOpen) return
+    this.wasOpen = open
+    if (open) {
+      void this.load()
+      this.saveSoon()
+    } else {
+      this.saver.pause()
+      this.waitingForPages = false
+      this.set({ recent: [], loaded: true, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false })
+    }
+  }
+
   private saveSoon() {
-    // Persistence must never break editing (e.g. private browsing).
+    // Persistence must never break editing (e.g. private browsing). Without an open vault nothing is saved (T39.1).
+    if (!this.vaultOpen()) return
     if (this.ports.draft()) this.saver.saveSoon(() => void this.persist().catch(problem => this.report(problem, 'saveFailed')))
   }
 
@@ -151,6 +179,10 @@ export class DeviceSave implements LeaveGuard {
   }
 
   async load(): Promise<void> {
+    if (!this.vaultOpen()) {
+      if (!this.state.loaded || this.state.recent.length) this.set({ recent: [], loaded: true })
+      return
+    }
     try {
       this.set({ recent: await this.saver.queue(listDrafts) })
     } catch (problem) {
@@ -186,6 +218,7 @@ export class DeviceSave implements LeaveGuard {
   /** The automatic write of the shown draft. Throws when it fails; the outcome line says so either way. Null while the pages
    *  are not shown (T35.2): the last save that had its pages stays. */
   async persist(): Promise<DraftRecord | null> {
+    if (!this.vaultOpen()) return null
     if (!this.pagesShown()) {
       this.waitingForPages = true
       if (this.ports.pages?.view() === 'failed' && !this.state.heldForPages) this.set({ heldForPages: true })
@@ -211,7 +244,7 @@ export class DeviceSave implements LeaveGuard {
   /** „Jetzt speichern“ and Strg+S: what is being typed is committed first and saved with the rest. */
   async saveNow(): Promise<void> {
     const draft = this.ports.draft()
-    if (!draft || manualFor(this.state.manual, draft.id).kind === 'saving') return
+    if (!draft || !this.vaultOpen() || manualFor(this.state.manual, draft.id).kind === 'saving') return
     const { store } = this.ports
     store.typed.commitAll()
     const request = ++this.request, generation = this.saver.generation, version = store.getVersion()
@@ -231,6 +264,7 @@ export class DeviceSave implements LeaveGuard {
 
   /** The list for the menu: the shown draft is saved first, so it stands there as it is now. */
   async refresh(): Promise<void> {
+    if (!this.vaultOpen()) return
     try {
       await this.persist()
       this.set({ recent: await this.saver.queue(listDrafts), problem: null })
@@ -244,11 +278,15 @@ export class DeviceSave implements LeaveGuard {
   async mayLeave(why: LeaveReason): Promise<boolean> {
     if (why === 'delete') return true
     this.ports.store.typed.commitAll()
+    if (!this.vaultOpen()) {
+      const changed = this.ports.store.canUndo || this.ports.store.canRedo
+      return !changed || !this.ports.draft() || this.ports.confirmUnsaved('noVault')
+    }
     await this.pagesBuilt()
     try {
       await saveBeforeLeaving(() => this.persist(), problem => {
         this.report(problem, 'previousNotSaved')
-        return this.ports.confirmUnsaved()
+        return this.ports.confirmUnsaved('failed')
       })
       return true
     } catch (problem) {

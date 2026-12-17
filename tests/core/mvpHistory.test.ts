@@ -11,11 +11,11 @@ import type { Textbox } from '../../src/core/model'
 import { movePage, rotatePage, type DocumentPage } from '../../src/core/pages'
 import { replaceRedactions } from '../../src/core/redactions'
 import {
-  openDraftDb,
   saveDraft,
   loadDraft,
 } from '../../src/core/persistence/drafts'
 import { PNG_DATA_URL } from '../imageFixtures.js'
+import { openDraftDb } from './vault/testVault'
 
 test('40 mixed actions undo and redo every exact state, including page order, forms and marks', async () => {
   const store = new EditorStore()
@@ -172,7 +172,7 @@ test('40 mixed actions undo and redo every exact state, including page order, fo
   } finally {
     db.close()
     await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.deleteDatabase('pdf-editor-drafts')
+      const request = indexedDB.deleteDatabase('pdf-editor-vault')
       request.onsuccess = () => resolve()
       request.onerror = () => reject(request.error)
     })

@@ -5,11 +5,12 @@ import {
   DRAFT_SIZE_WARN_BYTES,
   listDrafts,
   loadDraft,
-  openDraftDb,
   saveDraft,
 } from '../../../src/core/persistence/drafts'
 import { copyEditorState, type EditorState, type Textbox } from '../../../src/core/model'
 import { redactionCheck } from '../../../src/core/redactionImpact'
+import { openDraftDb } from '../vault/testVault'
+import type { VaultHandle } from '../../../src/core/vault/vaultDb'
 
 function sampleOverlays(): Textbox[] {
   return [
@@ -20,9 +21,10 @@ function sampleOverlays(): Textbox[] {
 
 // fake-indexeddb keeps databases across tests in one file: close every
 // handle first, otherwise deleteDatabase blocks forever.
-const openDbs: IDBDatabase[] = []
+type TestDb = VaultHandle & { close(): void }
+const openDbs: TestDb[] = []
 
-async function openDb(): Promise<IDBDatabase> {
+async function openDb(): Promise<TestDb> {
   const db = await openDraftDb()
   openDbs.push(db)
   return db
@@ -32,9 +34,10 @@ afterEach(async () => {
   for (const db of openDbs) db.close()
   openDbs.length = 0
   await new Promise<void>((resolve, reject) => {
-    const request = indexedDB.deleteDatabase('pdf-editor-drafts')
+    const request = indexedDB.deleteDatabase('pdf-editor-vault')
     request.onsuccess = () => resolve()
     request.onerror = () => reject(request.error)
+    request.onblocked = () => resolve()
   })
 })
 
@@ -154,33 +157,6 @@ test('listDrafts names the page count from the stored page list', async () => {
   expect((await listDrafts(db))[0].pageCount).toBe(fullState().pages.length)
 })
 
-test('drafts from before page identity are dropped, and the store works afterwards', async () => {
-  await new Promise<void>((resolve, reject) => {
-    const request = indexedDB.open('pdf-editor-drafts', 3)
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore('drafts', { keyPath: 'id' })
-      request.result.createObjectStore('draft-bytes')
-      request.result.createObjectStore('image-assets', { keyPath: 'key' }).createIndex('draftId', 'draftId')
-    }
-    request.onsuccess = () => {
-      const db = request.result
-      const tx = db.transaction(['drafts', 'draft-bytes'], 'readwrite')
-      const { pdfBytes, ...metadata } = sampleDraft('old')
-      tx.objectStore('drafts').put({ ...metadata, updatedAt: 1, sizeBytes: pdfBytes.byteLength })
-      tx.objectStore('draft-bytes').put(pdfBytes, 'old')
-      tx.oncomplete = () => { db.close(); resolve() }
-      tx.onerror = () => reject(tx.error)
-    }
-    request.onerror = () => reject(request.error)
-  })
-  const db = await openDb()
-  expect(db.version).toBe(4)
-  expect(await listDrafts(db)).toEqual([])
-  expect(await loadDraft(db, 'old')).toBeNull()
-  await saveDraft(db, sampleDraft('new'))
-  expect((await loadDraft(db, 'new'))!.overlays).toEqual(sampleOverlays())
-})
-
 test('loadDraft returns null and deleteDraft removes for unknown ids', async () => {
   const db = await openDb()
   await saveDraft(db, sampleDraft('a'))
@@ -202,7 +178,7 @@ const image: ImageOverlay = { kind: 'image', id: 'image', pageId: 'p1', x: 40, y
 test('image source is stored outside draft listing metadata and restored after reopening', async () => {
   const db = await openDb()
   await saveDraft(db, { ...sampleDraft('images'), overlays: [image] })
-  const transaction = db.transaction('drafts', 'readonly')
+  const transaction = db.db.transaction('drafts', 'readonly')
   const request = transaction.objectStore('drafts').get('images')
   await new Promise<void>((resolve) => { transaction.oncomplete = () => resolve() })
   expect(JSON.stringify(request.result)).not.toContain(PNG_DATA_URL)
@@ -220,12 +196,12 @@ test('deleting one draft deletes only its image assets; missing assets fail rath
   await saveDraft(db, { ...sampleDraft('two'), overlays: [image] })
   await deleteDraft(db, 'one')
   expect((await loadDraft(db, 'two'))!.overlays).toEqual([image])
-  const tx = db.transaction('image-assets', 'readwrite')
+  const tx = db.db.transaction('image-assets', 'readwrite')
   const request = tx.objectStore('image-assets').getAll()
   await new Promise<void>((resolve) => { tx.oncomplete = () => resolve() })
   expect(request.result).toHaveLength(1)
   expect(request.result[0].draftId).toBe('two')
-  const remove = db.transaction('image-assets', 'readwrite')
+  const remove = db.db.transaction('image-assets', 'readwrite')
   remove.objectStore('image-assets').clear()
   await new Promise<void>((resolve) => { remove.oncomplete = () => resolve() })
   await expect(loadDraft(db, 'two')).rejects.toThrow('Bilddaten')
@@ -242,7 +218,7 @@ test('arbitrary image angles survive draft save, reopen and geometry edits', asy
   expect((await loadDraft(reopened, 'angle'))!.overlays).toEqual([{ ...rotated, rotation: 270, x: 150 }])
 })
 
-async function imageAssetKeys(db: IDBDatabase): Promise<IDBValidKey[]> {
+async function imageAssetKeys({ db }: VaultHandle): Promise<IDBValidKey[]> {
   const tx = db.transaction('image-assets', 'readonly')
   const request = tx.objectStore('image-assets').getAllKeys()
   return new Promise((resolve, reject) => {

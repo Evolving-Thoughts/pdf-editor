@@ -2,9 +2,10 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { EditorState } from '../../../src/core/model'
 import { DraftSaver, saveBeforeLeaving, UnsavedDraftError } from '../../../src/core/persistence/draftSaver'
-import { deleteDraft, listDrafts, loadDraft, openDraftDb } from '../../../src/core/persistence/drafts'
+import { deleteDraft, listDrafts, loadDraft } from '../../../src/core/persistence/drafts'
+import { openDraftDb } from '../vault/testVault'
 
-let state: EditorState, version: number, draft: { id: string; name: string; createdAt: number; bytes: ArrayBuffer } | null, saver: DraftSaver, db: IDBDatabase | undefined
+let state: EditorState, version: number, draft: { id: string; name: string; createdAt: number; bytes: ArrayBuffer } | null, saver: DraftSaver, db: { close(): void } | undefined
 
 beforeEach(async () => {
   state = { overlays: [] }
@@ -81,7 +82,8 @@ test('rapid changes end up as one save, and a pause or stop cancels it', () => {
 
 async function writes() {
   const put = vi.spyOn(IDBObjectStore.prototype, 'put')
-  return () => put.mock.calls.filter(([record]) => (record as { id?: string }).id === 'd').length
+  // The sealed draft record itself, not its bytes: one per write.
+  return () => put.mock.calls.filter((call, index) => (put.mock.contexts[index] as IDBObjectStore).name === 'drafts' && call[1] === 'd').length
 }
 
 test('asking again for the same moment while it is being written waits for that write', async () => {
