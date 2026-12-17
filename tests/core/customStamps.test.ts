@@ -53,4 +53,21 @@ describe('Eigene Stempel im Tresor (T39.1, Review C/D)', () => {
     await stamps.refresh(null)
     expect(stamps.stamps).toEqual([added])
   })
+
+  test('a list another tab changed since it was read is merged, never written over (Review Codex r2 3)', async () => {
+    const vault = await openTestVault()
+    await writeItem(vault, 'stamps', JSON.stringify([kept]))
+    const stamps = new CustomStamps()
+    await stamps.refresh(vault)
+    // Another tab (or the move of old stamps) adds one meanwhile.
+    const moved: StampDesign = { id: 'c', text: 'Aus dem alten Speicher', color: '#b3261e', dated: false }
+    await writeItem(vault, 'stamps', JSON.stringify([kept, moved]))
+    expect(await stamps.store([added, kept])).toBe('kept')
+    expect(JSON.parse((await readItem(vault, 'stamps'))!)).toEqual([added, kept, moved])
+    expect(stamps.stamps).toEqual([added, kept, moved])
+    // Deleting is merged the same way: only the one removed here goes.
+    await writeItem(vault, 'stamps', JSON.stringify([added, kept, moved, { ...moved, id: 'd' }]))
+    expect(await stamps.store([added, moved])).toBe('kept')
+    expect(JSON.parse((await readItem(vault, 'stamps'))!)).toEqual([added, moved, { ...moved, id: 'd' }])
+  })
 })

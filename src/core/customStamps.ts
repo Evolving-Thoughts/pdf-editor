@@ -1,6 +1,7 @@
 // Own stamps (T39.1, framework-free, ADR-004): sealed in the vault while it is open; without it they last until the tab closes.
 import { parseCustomStamps, serializeCustomStamps, type StampDesign } from './stamps'
-import { readItem, writeItem } from './vault/items'
+import { ItemChangedError, readItemForChange, replaceItem } from './vault/items'
+import type { Sealed } from './vault/sealing'
 import type { VaultHandle } from './vault/vaultDb'
 
 /** How storing own stamps went: kept in the vault, kept only for this visit (no open vault), or refused. */
@@ -14,6 +15,8 @@ export class CustomStamps {
   stamps: StampDesign[] = []
   phase: StampsPhase = 'visit'
   private handle: VaultHandle | null = null
+  /** The vault's list as read (`stamps` when `ready`) and what lay stored for it: a save writes only over that one. */
+  private base: { stamps: StampDesign[]; sealed: Sealed | null } | null = null
   private reading = 0
   private readonly listeners = new Set<() => void>()
 
@@ -33,8 +36,11 @@ export class CustomStamps {
     }
     this.set('reading', this.phase === 'ready' ? this.stamps : [])
     try {
-      const text = await readItem(handle, 'stamps')
-      if (attempt === this.reading) this.set('ready', parseCustomStamps(text))
+      const { text, sealed } = await readItemForChange(handle, 'stamps')
+      if (attempt !== this.reading) return
+      const stamps = parseCustomStamps(text)
+      this.base = { stamps, sealed }
+      this.set('ready', stamps)
     } catch {
       if (attempt === this.reading) this.set('failed', [])
     }
@@ -45,12 +51,24 @@ export class CustomStamps {
   store = async (next: StampDesign[]): Promise<StampKeep> => {
     const handle = this.handle
     if (!handle) { this.set('visit', next); return 'visit' }
-    if (this.phase !== 'ready') return 'failed'
+    if (this.phase !== 'ready' || !this.base) return 'failed'
+    const base = this.base
     try {
-      await writeItem(handle, 'stamps', serializeCustomStamps(next))
-      // Locked or switched meanwhile: it is kept, but the list shown now is another vault's (or none).
-      if (handle === this.handle) { this.reading++; this.set('ready', next) }
-      return 'kept'
+      // Changed in another tab since it was read (Review Codex r2 3): this change is laid onto that list instead.
+      let list = next, previous = base.sealed
+      for (let round = 0; ; round++) {
+        try {
+          const sealed = await replaceItem(handle, 'stamps', serializeCustomStamps(list), previous)
+          // Locked or switched meanwhile: it is kept, but the list shown now is another vault's (or none).
+          if (handle === this.handle) { this.reading++; this.base = { stamps: list, sealed }; this.set('ready', list) }
+          return 'kept'
+        } catch (problem) {
+          if (!(problem instanceof ItemChangedError) || round >= 2) throw problem
+          const theirs = await readItemForChange(handle, 'stamps')
+          list = mergeStamps(base.stamps, next, parseCustomStamps(theirs.text))
+          previous = theirs.sealed
+        }
+      }
     } catch {
       return 'failed'
     }
@@ -61,4 +79,13 @@ export class CustomStamps {
     this.stamps = stamps
     for (const listener of this.listeners) listener()
   }
+}
+
+/** `next` made from `base`, laid onto `theirs`: what this change added comes first, what it removed goes, the rest is theirs. */
+function mergeStamps(base: readonly StampDesign[], next: readonly StampDesign[], theirs: readonly StampDesign[]): StampDesign[] {
+  const key = (stamp: StampDesign) => JSON.stringify(stamp)
+  const before = new Set(base.map(key)), after = new Set(next.map(key))
+  const added = next.filter(stamp => !before.has(key(stamp))), removed = new Set(base.map(key).filter(item => !after.has(item)))
+  const addedKeys = new Set(added.map(key))
+  return [...added, ...theirs.filter(stamp => !removed.has(key(stamp)) && !addedKeys.has(key(stamp)))]
 }

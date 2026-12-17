@@ -51,8 +51,9 @@ export async function readItemForChange(vault: VaultHandle, name: ItemName): Pro
   return { text: sealed ? await unsealText(vault.key, place(vault, name), sealed) : null, sealed }
 }
 
-/** Writes the entry only if it is still `previous` (null: there was none); otherwise `ItemChangedError` and nothing written. */
-export async function replaceItem(vault: VaultHandle, name: ItemName, text: string, previous: Sealed | null): Promise<void> {
+/** Writes the entry only if it is still `previous` (null: there was none); otherwise `ItemChangedError` and nothing written.
+ *  Returns what now lies stored, for the next `replaceItem`. */
+export async function replaceItem(vault: VaultHandle, name: ItemName, text: string, previous: Sealed | null): Promise<Sealed> {
   const sealed = await sealText(vault.key, place(vault, name), text)
   const transaction = vault.db.transaction([META, ITEMS], 'readwrite')
   guard(transaction, vault.id)
@@ -67,4 +68,5 @@ export async function replaceItem(vault: VaultHandle, name: ItemName, text: stri
   } catch (problem) {
     throw changed ? new ItemChangedError() : problem
   }
+  return sealed
 }
