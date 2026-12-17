@@ -125,6 +125,7 @@ import { manualFor } from '../core/persistence/deviceSave'
 import { SignatureMemory } from '../core/signatureMemory'
 import { broadcastSignatureSignal, vaultSignatureStorage } from '../core/persistence/signatureStore'
 import { useVault } from './useVault'
+import { useAppUpdate } from './useAppUpdate'
 import { VaultContext } from './vaultContext'
 import { VaultDialog } from './VaultDialog'
 import type { Signature } from '../core/signature'
@@ -428,6 +429,7 @@ export default function App() {
     confirmLabel: t.app.main.unsavedConfirm,
     danger: true,
   }))
+  const appUpdate = useAppUpdate(session, !!pdf || !!loadingDraftId)
   /** „Jetzt speichern“ and Strg+S: without an open vault it is set up or unlocked first (T39.1). */
   const onManualSave = useCallback(async () => { if (await requestVault()) await saveOnDevice() }, [requestVault, saveOnDevice])
   // Old drafts moved into the vault belong in „Zuletzt bearbeitet“.
@@ -1626,6 +1628,8 @@ export default function App() {
     <OpenHelpContext.Provider value={openHelp}>
     <VaultContext.Provider value={vaultContext}>
     <PendingRedactionsContext.Provider value={pending}>
+      {appUpdate.state.kind === 'ready' && <span className="app-update">{t.appUpdate.ready}
+        <button type="button" className="save-retry" data-tip={t.appUpdate.reloadTip} onClick={() => void appUpdate.apply()}>{t.appUpdate.reload}</button></span>}
     <PageCarryContext.Provider value={pageCarry}>
     <div className="app" onDragOverCapture={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy'}}}
       onDropCapture={event=>{

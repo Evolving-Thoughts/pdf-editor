@@ -9,11 +9,12 @@ import { objects } from './objects'
 import { app } from './app'
 import { common, drafts, language, meta, start } from './shell'
 import { vault } from './vault'
+import { appUpdate } from './appUpdate'
 
 export const en: Dict = {
   meta, language, common, start, drafts,
   tools, shapeTools, moreGroups, bar, fileMenu,
   confirm,
   sourceText, exporting, pages, objects, app,
-  core, vault,
+  core, vault, appUpdate,
 }

@@ -3199,3 +3199,6 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
 .vault-problem { color: var(--red); }
 .draft-save-status .vault-open { margin-left: 4px; }
 @media (pointer: coarse), (max-width: 640px) { .vault-reset, .vault-lock { min-height: 44px; } }
+
+/* T39.2: a new version waits while a document is open. */
+.app-update { display: inline-flex; align-items: center; gap: var(--space-2); margin-inline-start: var(--space-3); }

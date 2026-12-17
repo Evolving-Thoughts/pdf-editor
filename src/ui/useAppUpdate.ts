@@ -1,0 +1,46 @@
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { AppUpdateSession } from '../core/pwa/appUpdate'
+
+/** T39.2: registers the service worker (production build only) and lets a new version take over only without an open
+ *  document or after „Neu laden“. */
+export function useAppUpdate(documents: { mayLeave(why: 'switch'): Promise<boolean> }, documentOpen: boolean) {
+  const [update] = useState(() => new AppUpdateSession({ mayLeave: () => documents.mayLeave('switch') }))
+  useSyncExternalStore(update.subscribe, update.getState)
+
+  useEffect(() => { update.documentShown(documentOpen) }, [documentOpen, update])
+
+  useEffect(() => {
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
+    const workers = navigator.serviceWorker
+    let registration: ServiceWorkerRegistration | null = null
+    // The first install has no controller yet: that is not a new version.
+    const check = () => {
+      const waiting = registration?.waiting
+      if (waiting && workers.controller) update.found(() => waiting.postMessage('activate'))
+    }
+    // Controlled for the first time (first visit): the app already runs this version.
+    let controlled = !!workers.controller
+    const onTakeover = () => {
+      if (!controlled) { controlled = true; return }
+      if (update.reloadOnTakeover) location.reload()
+      // Another tab let the new version take over: here it is loaded by reloading, with the same consent.
+      else update.found(() => location.reload())
+    }
+    const onVisible = () => { if (document.visibilityState === 'visible') void registration?.update().catch(() => undefined) }
+    workers.addEventListener('controllerchange', onTakeover)
+    document.addEventListener('visibilitychange', onVisible)
+    void workers.register(`${import.meta.env.BASE_URL}sw.js`).then(found => {
+      registration = found
+      check()
+      found.addEventListener('updatefound', () => {
+        const worker = found.installing
+        worker?.addEventListener('statechange', () => { if (worker.state === 'installed') check() })
+      })
+    }, problem => console.warn('Service worker not registered', problem))
+    return () => {
+      workers.removeEventListener('controllerchange', onTakeover)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [update])
+  return update
+}

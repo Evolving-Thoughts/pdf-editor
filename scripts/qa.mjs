@@ -131,6 +131,7 @@ try {
     'bars-layout-smoke',
     'signature-smoke',
     'vault-smoke',
+    'pwa-smoke',
     'images-smoke',
     'image-rotation-smoke',
     'shapes-smoke',
