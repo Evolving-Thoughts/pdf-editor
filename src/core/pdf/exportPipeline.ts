@@ -2,11 +2,13 @@
 // document APIs, so the same code runs in the export worker (T21).
 import { compressPdf, checkExportAbort, type CompressionPreset, type CompressionResult, type ImageEncoder } from './compressPdf'
 import { optimizePdfStructure, type OptimizationResult } from './optimizePdf'
+import { compressToTarget, type TargetOutcome } from './targetSize'
 import { applyMetadata, effectiveField, hasMetadataEdit, METADATA_FIELDS, readMetadata, type MetadataEdit } from './metadata'
 import { exportPageDocument, keepsPageTree } from './pageOperations'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
 
-export type ExportSize = { mode: 'none' } | { mode: 'structure' } | { mode: 'images'; preset: CompressionPreset }
+/** `target`: at most this many bytes, as mild as possible and never below the readability floor (T39.6). */
+export type ExportSize = { mode: 'none' } | { mode: 'structure' } | { mode: 'images'; preset: CompressionPreset } | { mode: 'target'; bytes: number }
 
 export interface ExportRequest extends DocumentSnapshot {
   size: ExportSize
@@ -16,12 +18,15 @@ export interface ExportResult {
   original: Uint8Array
   compression?: CompressionResult
   optimization?: OptimizationResult
+  target?: TargetOutcome
 }
 
 export type ExportProgress =
   | { stage: 'compose' }
   | { stage: 'structure' }
   | { stage: 'images'; done: number; total: number }
+  /** One pass of the search for the target size: which pass, and its images. */
+  | { stage: 'target'; attempt: number; done: number; total: number }
 
 /** A rebuilt document starts empty, so its info is carried over. After a redaction
  * nothing is carried: that info may describe what was blacked out. */
@@ -70,6 +75,13 @@ export async function runExport(
       onProgress: (done, total) => onProgress?.({ stage: 'images', done, total }),
     })
     return { original, compression }
+  }
+  if (request.size.mode === 'target') {
+    const target = await compressToTarget(original, request.size.bytes, encodeImage, {
+      signal,
+      onProgress: ({ attempt, done, total }) => onProgress?.({ stage: 'target', attempt, done, total }),
+    })
+    return { original, target }
   }
   return { original }
 }

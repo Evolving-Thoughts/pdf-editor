@@ -14,6 +14,10 @@ export const COMPRESSION_PRESETS = {
   small: { maxEdge: 1200, jpegQuality: 0.65 },
 } as const
 export type CompressionPreset = keyof typeof COMPRESSION_PRESETS
+/** How far images are reduced: longest edge in pixels and JPEG quality. A preset names one; a target size tries several (T39.6). */
+export interface CompressionLevel { readonly maxEdge: number; readonly jpegQuality: number }
+export const compressionLevel = (level: CompressionPreset | CompressionLevel): CompressionLevel =>
+  typeof level === 'string' ? COMPRESSION_PRESETS[level] : level
 export const MAX_COMPRESSION_PIXELS = 16_000_000
 export type ImageInput = {
   width: number
@@ -28,7 +32,7 @@ export interface EncodedImage {
 }
 export type ImageEncoder = (
   image: ImageInput,
-  preset: CompressionPreset,
+  level: CompressionLevel,
   signal?: AbortSignal,
 ) => Promise<EncodedImage>
 export interface CompressionResult {
@@ -45,11 +49,11 @@ export function checkExportAbort(signal?: AbortSignal) {
 export function compressionDimensions(
   width: number,
   height: number,
-  preset: CompressionPreset,
+  level: CompressionPreset | CompressionLevel,
 ) {
   const scale = Math.min(
     1,
-    COMPRESSION_PRESETS[preset].maxEdge / Math.max(width, height),
+    compressionLevel(level).maxEdge / Math.max(width, height),
   )
   return {
     width: Math.max(1, Math.round(width * scale)),
@@ -91,14 +95,15 @@ function plainJpeg(bytes: Uint8Array, channels: number) {
  * Encoding is injected so the PDF policy is testable without DOM/React. */
 export async function compressPdf(
   bytes: Uint8Array,
-  preset: CompressionPreset,
+  preset: CompressionPreset | CompressionLevel,
   encode: ImageEncoder,
   options: {
     signal?: AbortSignal
     onProgress?: (done: number, total: number) => void
   } = {},
 ): Promise<CompressionResult> {
-  if (!Object.hasOwn(COMPRESSION_PRESETS, preset))
+  const level = typeof preset === 'string' ? (Object.hasOwn(COMPRESSION_PRESETS, preset) ? COMPRESSION_PRESETS[preset] : null) : preset
+  if (!level || !(level.maxEdge >= 1) || !(level.jpegQuality > 0 && level.jpegQuality <= 1))
     throw new Error('Ungültige Komprimierungsstufe.')
   const { signal, onProgress } = options
   checkExportAbort(signal)
@@ -182,9 +187,9 @@ export async function compressPdf(
           bytes: new Uint8Array(pixels),
         }
       }
-      const encoded = await encode(input, preset, signal)
+      const encoded = await encode(input, level, signal)
       checkExportAbort(signal)
-      const target = compressionDimensions(width, height, preset)
+      const target = compressionDimensions(width, height, level)
       if (
         encoded.width !== target.width ||
         encoded.height !== target.height ||

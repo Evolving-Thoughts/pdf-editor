@@ -13,7 +13,7 @@ const buffersOf = (result: JobResult): ArrayBuffer[] => {
   const views = result instanceof Uint8Array ? [result]
     : 'composite' in result ? [result.composite, result.removed]
       : 'kind' in result ? (result.kind === 'done' ? [result.bytes] : [])
-        : [result.original, result.compression?.bytes, result.optimization?.bytes]
+        : [result.original, result.compression?.bytes, result.optimization?.bytes, result.target?.bytes]
   const buffers = new Set(views.flatMap(view => (view ? [view.buffer as ArrayBuffer] : [])))
   return [...buffers]
 }
