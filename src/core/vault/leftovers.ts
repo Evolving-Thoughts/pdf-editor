@@ -1,10 +1,11 @@
 // Unencrypted data from earlier versions (T39.1, framework-free, ADR-004): found once, then moved into the vault entry by entry
 // (each one read, sealed, read back, and only then deleted), or deleted when the person asks. Never deleted silently.
-import { loadDraft, saveDraft } from '../persistence/drafts'
-import { readItem, writeItem } from './items'
+import { createId } from '../model'
+import { loadDraft, saveDraft, usedSources, type DraftRecord } from '../persistence/drafts'
+import { ItemChangedError, readItem, readItemForChange, replaceItem } from './items'
 import {
-  deleteAllLeftovers, deleteLegacyDraft, deleteLegacySignature, deleteLegacyStamps, dropEmptyLegacyDrafts, findLeftovers, isEmpty,
-  readLegacyDraft, readLegacySignature, readLegacyStamps, type Leftover, type LegacyPorts,
+  canonical, deleteAllLeftovers, deleteLegacyDraft, deleteLegacySignature, deleteLegacyStamps, dropEmptyLegacyDrafts, findLeftovers,
+  isEmpty, readLegacyDraft, readLegacySignature, readLegacyStamps, type Leftover, type LegacyPorts,
 } from './legacy'
 import type { VaultHandle } from './vaultDb'
 
@@ -25,6 +26,25 @@ const sameBytes = (a: ArrayBuffer, b: ArrayBuffer) => {
   const x = new Uint8Array(a), y = new Uint8Array(b)
   return x.every((byte, index) => byte === y[index])
 }
+
+/** Whether the vault holds this draft whole as it is: everything a reopened draft shows, bytes included. */
+function sameDraft(a: DraftRecord, b: DraftRecord): boolean {
+  const shown = ({ name, createdAt, updatedAt, overlays, formValues, redactionApplied, redactions, pages, metadata }: DraftRecord) =>
+    canonical({ name, createdAt, updatedAt, overlays, formValues, redactionApplied, redactions, pages, metadata })
+  const sourcesA = usedSources(a), sourcesB = usedSources(b)
+  return shown(a) === shown(b) && sameBytes(a.pdfBytes, b.pdfBytes) && sourcesA.length === sourcesB.length &&
+    sourcesA.every((source, index) => source.id === sourcesB[index].id && sameBytes(source.bytes, sourcesB[index].bytes))
+}
+
+/** Saves a draft under an id the vault does not hold yet and reads it back whole. */
+async function saveAsNew(vault: VaultHandle, record: DraftRecord) {
+  await saveDraft(vault, record, { onlyNew: true })
+  const back = await loadDraft(vault, record.id)
+  if (!back || !sameDraft(back, record)) throw new Error('read back differs')
+}
+
+/** Another tab changed what this move read; what it changed stays, for the next move. */
+const changedMeanwhile = () => new Error('changed meanwhile')
 
 export class LeftoverSession {
   state: Leftovers = { kind: 'checking' }
@@ -67,12 +87,16 @@ export class LeftoverSession {
     const failed: string[] = []
     for (const { id, name } of leftover.drafts) {
       try {
-        const record = await readLegacyDraft(this.ports, id)
-        if (!record) continue
-        await saveDraft(vault, record)
-        const back = await loadDraft(vault, id)
-        if (!back || back.name !== record.name || !sameBytes(back.pdfBytes, record.pdfBytes) || back.overlays.length !== record.overlays.length) throw new Error('read back differs')
-        await deleteLegacyDraft(this.ports, id)
+        const legacy = await readLegacyDraft(this.ports, id)
+        if (!legacy) continue
+        const { record, stamp } = legacy
+        // Never over a draft the vault holds already: an earlier move may have stopped before the plaintext went, and the
+        // draft may have been edited since. The same one: only the plaintext goes. Another one: the old one is kept beside it.
+        let kept: DraftRecord | null | 'unreadable'
+        try { kept = await loadDraft(vault, id) } catch { kept = 'unreadable' }
+        if (kept === null) await saveAsNew(vault, record)
+        else if (kept === 'unreadable' || !sameDraft(kept, record)) await saveAsNew(vault, { ...record, id: createId() })
+        if (!await deleteLegacyDraft(this.ports, id, stamp)) throw changedMeanwhile()
       } catch (problem) {
         console.warn('Draft not moved into the vault', problem)
         failed.push(name)
@@ -87,12 +111,12 @@ export class LeftoverSession {
         if (text !== null) {
           // A signature remembered in the vault is newer than the old one: it is never replaced. The old one then stays
           // unencrypted and named, until „Löschen …“ removes it after asking; the same one means an earlier move was done.
-          const stored = await readItem(vault, 'signature')
-          if (stored !== null && stored !== text) throw new Error('another signature is in the vault')
-          if (stored === null) await writeItem(vault, 'signature', text)
+          const stored = await readItemForChange(vault, 'signature')
+          if (stored.text !== null && stored.text !== text) throw new Error('another signature is in the vault')
+          if (stored.text === null) await replaceItem(vault, 'signature', text, null)
           if (await readItem(vault, 'signature') !== text) throw new Error('read back differs')
+          if (!await deleteLegacySignature(this.ports, text)) throw changedMeanwhile()
         }
-        await deleteLegacySignature(this.ports)
       } catch (problem) {
         console.warn('Signature not moved into the vault', problem)
         failed.push('signature')
@@ -100,14 +124,24 @@ export class LeftoverSession {
     }
     if (leftover.stamps) {
       try {
-        const stored = await readItem(vault, 'stamps')
-        const kept: unknown[] = stored ? JSON.parse(stored) as unknown[] : []
-        // A move that stopped after writing must not double the stamps when it runs again.
-        const merged = [...new Set([...kept, ...readLegacyStamps(this.ports)].map(stamp => JSON.stringify(stamp)))]
-        const text = `[${merged.join(',')}]`
-        await writeItem(vault, 'stamps', text)
+        const { raw, stamps } = readLegacyStamps(this.ports)
+        let text = ''
+        // Stamps another tab saves into the vault meanwhile are merged in, never overwritten.
+        for (let round = 0; ; round++) {
+          const stored = await readItemForChange(vault, 'stamps')
+          const kept: unknown[] = stored.text ? JSON.parse(stored.text) as unknown[] : []
+          // A move that stopped after writing must not double the stamps when it runs again.
+          const merged = [...new Set([...kept, ...stamps].map(stamp => JSON.stringify(stamp)))]
+          text = `[${merged.join(',')}]`
+          try {
+            await replaceItem(vault, 'stamps', text, stored.sealed)
+            break
+          } catch (problem) {
+            if (!(problem instanceof ItemChangedError) || round >= 2) throw problem
+          }
+        }
         if (await readItem(vault, 'stamps') !== text) throw new Error('read back differs')
-        deleteLegacyStamps(this.ports)
+        if (!deleteLegacyStamps(this.ports, raw)) throw changedMeanwhile()
       } catch (problem) {
         console.warn('Stamps not moved into the vault', problem)
         failed.push('stamps')

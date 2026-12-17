@@ -72,14 +72,15 @@ async function withDb<T>(ports: LegacyPorts, name: string, work: (db: IDBDatabas
   try { return await work(db) } finally { db.close() }
 }
 
-function readStamps(ports: LegacyPorts): unknown[] {
+function parseStamps(raw: string | null): unknown[] {
   try {
-    const parsed: unknown = JSON.parse(ports.storage?.getItem(LEGACY_STAMPS_KEY) ?? '[]')
+    const parsed: unknown = JSON.parse(raw ?? '[]')
     return Array.isArray(parsed) ? parsed : []
   } catch {
     return []
   }
 }
+const readStamps = (ports: LegacyPorts) => parseStamps(ports.storage?.getItem(LEGACY_STAMPS_KEY) ?? null)
 
 export async function findLeftovers(ports: LegacyPorts): Promise<Leftover> {
   const drafts = await withDb(ports, LEGACY_DRAFTS_DB, async db => (await all<StoredDraft>(db, STORE)).map(({ id, name }) => ({ id, name })), [])
@@ -89,8 +90,18 @@ export async function findLeftovers(ports: LegacyPorts): Promise<Leftover> {
 
 export const isEmpty = (leftover: Leftover) => !leftover.drafts.length && !leftover.signature && !leftover.stamps
 
-export async function readLegacyDraft(ports: LegacyPorts, id: string): Promise<DraftRecord | null> {
-  return withDb(ports, LEGACY_DRAFTS_DB, db => new Promise<DraftRecord | null>((resolve, reject) => {
+/** The same JSON for the same value, whatever the order of its keys. */
+export function canonical(value: unknown): string {
+  return JSON.stringify(value, (_, inner: unknown) => inner && typeof inner === 'object' && !Array.isArray(inner)
+    ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+    : inner)
+}
+
+/** A plaintext draft as read, with what it was then: an old tab that saves it again changes `stamp` (its time, its objects). */
+export interface LegacyDraft { record: DraftRecord; stamp: string }
+
+export async function readLegacyDraft(ports: LegacyPorts, id: string): Promise<LegacyDraft | null> {
+  return withDb(ports, LEGACY_DRAFTS_DB, db => new Promise<LegacyDraft | null>((resolve, reject) => {
     // Before version 4 objects pointed at page positions; those versions dropped such drafts, so they are not moved.
     if (db.version < 4) { reject(new Error('draft from before page identity')); return }
     const transaction = db.transaction([STORE, BYTES_STORE, ASSETS_STORE], 'readonly')
@@ -118,41 +129,76 @@ export async function readLegacyDraft(ports: LegacyPorts, id: string): Promise<D
         return { ...image, dataUrl: assets.get(overlay.id)!.result!.dataUrl }
       })
       resolve({
-        id: stored.id, name: stored.name, createdAt: stored.createdAt, updatedAt: stored.updatedAt, overlays,
-        formValues: stored.formValues, redactionApplied: stored.redactionApplied, redactions: stored.redactions,
-        pages: stored.pages && migratePages(stored.pages), metadata: stored.metadata,
-        pageSources: [...sources].map(([source, request]) => ({ id: source, bytes: request.result! })), pdfBytes: bytes,
+        stamp: canonical(stored),
+        record: {
+          id: stored.id, name: stored.name, createdAt: stored.createdAt, updatedAt: stored.updatedAt, overlays,
+          formValues: stored.formValues, redactionApplied: stored.redactionApplied, redactions: stored.redactions,
+          pages: stored.pages && migratePages(stored.pages), metadata: stored.metadata,
+          pageSources: [...sources].map(([source, request]) => ({ id: source, bytes: request.result! })), pdfBytes: bytes,
+        },
       })
     }
     transaction.onerror = () => reject(transaction.error)
   }), null)
 }
 
-/** Removes one plaintext draft with its bytes and pictures. */
-export async function deleteLegacyDraft(ports: LegacyPorts, id: string): Promise<void> {
-  await withDb(ports, LEGACY_DRAFTS_DB, db => new Promise<void>((resolve, reject) => {
+/**
+ * Removes one plaintext draft with its bytes and pictures, but only as it was moved (`stamp`): checked and deleted in one
+ * transaction, so a version an old tab saved meanwhile stays (false) and moves the next time. Gone already: true.
+ */
+export async function deleteLegacyDraft(ports: LegacyPorts, id: string, stamp: string): Promise<boolean> {
+  return withDb(ports, LEGACY_DRAFTS_DB, db => new Promise<boolean>((resolve, reject) => {
+    let changed = false
     const transaction = db.transaction([STORE, BYTES_STORE, ASSETS_STORE], 'readwrite')
-    transaction.objectStore(STORE).delete(id)
-    transaction.objectStore(BYTES_STORE).delete(IDBKeyRange.only(id))
-    transaction.objectStore(BYTES_STORE).delete(IDBKeyRange.bound([id], [id, []]))
-    const cursor = transaction.objectStore(ASSETS_STORE).index('draftId').openCursor(IDBKeyRange.only(id))
-    cursor.onsuccess = () => { const c = cursor.result; if (c) { c.delete(); c.continue() } }
-    transaction.oncomplete = () => resolve()
+    const now = transaction.objectStore(STORE).get(id)
+    now.onsuccess = () => {
+      if (now.result === undefined) return
+      if (canonical(now.result) !== stamp) { changed = true; return }
+      transaction.objectStore(STORE).delete(id)
+      transaction.objectStore(BYTES_STORE).delete(IDBKeyRange.only(id))
+      transaction.objectStore(BYTES_STORE).delete(IDBKeyRange.bound([id], [id, []]))
+      const cursor = transaction.objectStore(ASSETS_STORE).index('draftId').openCursor(IDBKeyRange.only(id))
+      cursor.onsuccess = () => { const c = cursor.result; if (c) { c.delete(); c.continue() } }
+    }
+    transaction.oncomplete = () => resolve(!changed)
     transaction.onerror = () => reject(transaction.error)
-  }), undefined)
+  }), true)
 }
 
 export async function readLegacySignature(ports: LegacyPorts): Promise<string | null> {
   return withDb(ports, LEGACY_SIGNATURE_DB, async db => (await all<unknown>(db, SIGNATURE_STORE)).find(value => typeof value === 'string') as string | undefined ?? null, null)
 }
 
-export const readLegacyStamps = (ports: LegacyPorts) => readStamps(ports)
+/** Own stamps as stored (the text, to compare before removing) and as read. */
+export function readLegacyStamps(ports: LegacyPorts): { raw: string | null; stamps: unknown[] } {
+  const raw = ports.storage?.getItem(LEGACY_STAMPS_KEY) ?? null
+  return { raw, stamps: parseStamps(raw) }
+}
 
-/** Removes the plaintext signature database. */
-export const deleteLegacySignature = (ports: LegacyPorts) => deleteDatabase(ports.factory, LEGACY_SIGNATURE_DB)
+/**
+ * Removes the plaintext signature, but only if it is still `text`: checked and removed in one transaction, so one an old tab
+ * remembered meanwhile stays (false). The empty database is left; deleting it would wait for that tab and could take its next save.
+ */
+export async function deleteLegacySignature(ports: LegacyPorts, text: string): Promise<boolean> {
+  return withDb(ports, LEGACY_SIGNATURE_DB, db => new Promise<boolean>((resolve, reject) => {
+    if (!db.objectStoreNames.contains(SIGNATURE_STORE)) { resolve(true); return }
+    let changed = false
+    const transaction = db.transaction(SIGNATURE_STORE, 'readwrite'), store = transaction.objectStore(SIGNATURE_STORE)
+    const keys = store.getAllKeys(), values = store.getAll()
+    values.onsuccess = () => {
+      if (values.result.some(value => typeof value === 'string' && value !== text)) { changed = true; return }
+      for (const key of keys.result) store.delete(key)
+    }
+    transaction.oncomplete = () => resolve(!changed)
+    transaction.onerror = () => reject(transaction.error)
+  }), true)
+}
 
-export function deleteLegacyStamps(ports: LegacyPorts) {
+/** Removes the plaintext stamps if they are still `raw`; changed in an old tab meanwhile, they stay (false). */
+export function deleteLegacyStamps(ports: LegacyPorts, raw?: string | null): boolean {
+  if (raw !== undefined && (ports.storage?.getItem(LEGACY_STAMPS_KEY) ?? null) !== raw) return false
   ports.storage?.removeItem(LEGACY_STAMPS_KEY)
+  return true
 }
 
 /** Once no plaintext draft is left, the empty database goes too. */

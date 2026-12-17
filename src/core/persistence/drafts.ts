@@ -34,7 +34,7 @@ export const DRAFT_SIZE_WARN_BYTES = 50 * 1024 * 1024
 
 type StoredImage = Omit<ImageOverlay, 'dataUrl'> & { imageAssetKey: string[] }
 type StoredOverlay = Exclude<Overlay, ImageOverlay> | StoredImage
-const usedSources = ({ pageSources, pages }: Pick<DraftRecord, 'pageSources' | 'pages'>) =>
+export const usedSources = ({ pageSources, pages }: Pick<DraftRecord, 'pageSources' | 'pages'>) =>
   (pageSources ?? []).filter(source => pages?.some(page => page.sourceId === source.id || page.revisionOf === source.id))
 export const draftSizeBytes = (record: DraftRecord) =>
   record.pdfBytes.byteLength + usedSources(record).reduce((size, source) => size + source.bytes.byteLength, 0)
@@ -76,19 +76,25 @@ async function storedKeys(vault: VaultHandle, id: string) {
 /** Another tab deleted what this save took as already stored; written now, the draft would lack it. */
 class StoredPartGone extends Error {}
 
-export async function saveDraft(vault: VaultHandle, draft: Omit<DraftRecord, 'updatedAt'> & { updatedAt?: number }): Promise<DraftRecord> {
+/** `onlyNew`: a draft with this id is in the vault already; nothing was written. */
+export class DraftExistsError extends Error {
+  constructor() { super('draft exists') }
+}
+
+/** `onlyNew`: writes nothing if a draft with this id is stored already (checked in the writing transaction): `DraftExistsError`. */
+export async function saveDraft(vault: VaultHandle, draft: Omit<DraftRecord, 'updatedAt'> & { updatedAt?: number }, { onlyNew = false } = {}): Promise<DraftRecord> {
   const record: DraftRecord = { ...draft, updatedAt: draft.updatedAt ?? Date.now() }
   try {
-    await writeDraft(vault, record)
+    await writeDraft(vault, record, onlyNew)
   } catch (problem) {
     if (!(problem instanceof StoredPartGone)) throw problem
     // Once more, sealing everything that is gone now; a second loss in the same moment fails the save.
-    await writeDraft(vault, record)
+    await writeDraft(vault, record, onlyNew)
   }
   return record
 }
 
-async function writeDraft(vault: VaultHandle, record: DraftRecord): Promise<void> {
+async function writeDraft(vault: VaultHandle, record: DraftRecord, onlyNew: boolean): Promise<void> {
   const { pdfBytes, overlays, pageSources, ...metadata } = record
   const existing = await storedKeys(vault, record.id)
   const newAssets: StoredAsset[] = []
@@ -114,6 +120,11 @@ async function writeDraft(vault: VaultHandle, record: DraftRecord): Promise<void
 
   const transaction = vault.db.transaction([META, DRAFTS, BYTES, ASSETS], 'readwrite')
   guard(transaction, vault.id)
+  let exists = false
+  if (onlyNew) {
+    const there = transaction.objectStore(DRAFTS).getKey(record.id)
+    there.onsuccess = () => { if (there.result !== undefined && !exists) { exists = true; transaction.abort() } }
+  }
   transaction.objectStore(DRAFTS).put(sealedMeta, record.id)
   const bytesStore = transaction.objectStore(BYTES), assets = transaction.objectStore(ASSETS)
   // What was taken as stored must still be there when this writes, or the draft would point at nothing (Review F).
@@ -146,7 +157,7 @@ async function writeDraft(vault: VaultHandle, record: DraftRecord): Promise<void
   try {
     await done(transaction)
   } catch (problem) {
-    throw gone ? new StoredPartGone() : problem
+    throw exists ? new DraftExistsError() : gone ? new StoredPartGone() : problem
   }
 }
 

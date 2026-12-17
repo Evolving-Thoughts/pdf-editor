@@ -1,9 +1,10 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { listDrafts, loadDraft } from '../../../src/core/persistence/drafts'
+import { listDrafts, loadDraft, saveDraft } from '../../../src/core/persistence/drafts'
 import { readItem, writeItem } from '../../../src/core/vault/items'
+import { sealText } from '../../../src/core/vault/sealing'
 import { LeftoverSession } from '../../../src/core/vault/leftovers'
-import { LEGACY_DRAFTS_DB, LEGACY_SIGNATURE_DB, LEGACY_STAMPS_KEY, type LegacyPorts } from '../../../src/core/vault/legacy'
+import { LEGACY_DRAFTS_DB, LEGACY_SIGNATURE_DB, LEGACY_STAMPS_KEY, readLegacyDraft, type LegacyPorts } from '../../../src/core/vault/legacy'
 import { closeTestVaults, deleteDatabase, mapStorage, openTestVault, plaintextFound } from './testVault'
 
 const PDF = new TextEncoder().encode('%PDF-1.4 Alte Rechnung Mustermann %%EOF')
@@ -159,4 +160,144 @@ test('the same signature already in the vault (a move that stopped after writing
   await leftovers.encrypt(vault)
   expect(await readItem(vault, 'signature')).toBe(SIGNATURE)
   expect(leftovers.state).toEqual({ kind: 'none' })
+})
+
+/** The plaintext draft as the old version stored it, for an old tab that saves it again. */
+const oldDraft = (id: string, name: string, text: string, updatedAt: number) => ({
+  id, name, createdAt: 1, updatedAt, sizeBytes: PDF.length,
+  overlays: [{ id: 't', pageId: 'p', x: 1, y: 1, text, font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false }],
+})
+const openOld = (name: string) => new Promise<IDBDatabase>(resolve => { const r = indexedDB.open(name); r.onsuccess = () => resolve(r.result) })
+
+/** The legacy ports, but `before` runs (once, synchronously) right before the `nth` open or delete of database `name`. */
+function portsWithOldTab(name: string, nth: number, before: () => void): LegacyPorts {
+  let count = 0
+  const touch = () => { if (++count === nth) before() }
+  const factory = new Proxy(indexedDB, {
+    get(target, key) {
+      if (key === 'open') return (db: string, version?: number) => { if (db === name) touch(); return target.open(db, version) }
+      if (key === 'deleteDatabase') return (db: string) => { if (db === name) touch(); return target.deleteDatabase(db) }
+      const value = Reflect.get(target, key)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
+  return { factory, storage: mapStorage(local) }
+}
+
+test('a move that stopped before the plaintext went never overwrites the draft edited in the vault since (Review Codex 2)', async () => {
+  await writeOldData([{ id: 'a', name: 'Rechnung.pdf' }])
+  const vault = await openTestVault()
+  // The earlier move saved the draft, then stopped; the person edited it in the vault afterwards.
+  const first = new LeftoverSession(ports)
+  await first.check()
+  await saveDraft(vault, (await readLegacyDraft(ports, 'a'))!.record)
+  const edited = (await loadDraft(vault, 'a'))!
+  await saveDraft(vault, { ...edited, overlays: [{ ...edited.overlays[0], text: 'Neu im Tresor' } as never], updatedAt: 99 })
+  await first.encrypt(vault)
+  expect(first.state).toEqual({ kind: 'none' })
+  expect((await loadDraft(vault, 'a'))!.overlays).toMatchObject([{ text: 'Neu im Tresor' }])
+  const drafts = await listDrafts(vault)
+  expect(drafts.map(d => d.name)).toEqual(['Rechnung.pdf', 'Rechnung.pdf'])
+  const copy = drafts.find(d => d.id !== 'a')!
+  expect((await loadDraft(vault, copy.id))!.overlays).toMatchObject([{ text: 'Alter Text Heidestraße' }])
+})
+
+test('the same draft already in the vault (a move that stopped after saving): the plaintext goes, no second copy (Review Codex 2)', async () => {
+  await writeOldData([{ id: 'a', name: 'Rechnung.pdf', images: true }])
+  const vault = await openTestVault()
+  const leftovers = new LeftoverSession(ports)
+  await leftovers.check()
+  await leftovers.encrypt(vault)
+  await writeOldData([{ id: 'a', name: 'Rechnung.pdf', images: true }])
+  await leftovers.check()
+  await leftovers.encrypt(vault)
+  expect(leftovers.state).toEqual({ kind: 'none' })
+  expect((await listDrafts(vault)).map(d => d.id)).toEqual(['a'])
+})
+
+test('an old tab saving the plaintext draft while it moves: its new version is not deleted, it moves next time (Review Codex 3)', async () => {
+  await writeOldData([{ id: 'a', name: 'Rechnung.pdf' }])
+  const oldTab = await openOld(LEGACY_DRAFTS_DB)
+  oldTab.onversionchange = () => oldTab.close()
+  const vault = await openTestVault()
+  // Opened to check, to read, then to delete: the old tab saves just before the third.
+  const racing = portsWithOldTab(LEGACY_DRAFTS_DB, 3, () => {
+    oldTab.transaction('drafts', 'readwrite').objectStore('drafts').put(oldDraft('a', 'Rechnung.pdf', 'Später getippt', 9))
+  })
+  const leftovers = new LeftoverSession(racing)
+  await leftovers.check()
+  await leftovers.encrypt(vault)
+  oldTab.close()
+  expect(leftovers.state).toMatchObject({ kind: 'present', failed: ['Rechnung.pdf'], leftover: { drafts: [{ id: 'a' }] } })
+  await leftovers.encrypt(vault)
+  expect(leftovers.state).toEqual({ kind: 'none' })
+  const texts = await Promise.all((await listDrafts(vault)).map(async d => (await loadDraft(vault, d.id))!.overlays[0]))
+  expect(texts.map(o => (o as { text: string }).text).sort()).toEqual(['Alter Text Heidestraße', 'Später getippt'])
+})
+
+test('an old tab remembering another signature while it moves: that one is not deleted (Review Codex 3)', async () => {
+  await writeOldData([])
+  const oldTab = await openOld(LEGACY_SIGNATURE_DB)
+  oldTab.onversionchange = () => oldTab.close()
+  const vault = await openTestVault()
+  const later = '{"v":1,"ink":{"kind":"strokes","strokes":[[{"x":0.555555,"y":0.5}]]}}'
+  const racing = portsWithOldTab(LEGACY_SIGNATURE_DB, 3, () => {
+    oldTab.transaction('signature', 'readwrite').objectStore('signature').put(later, 'saved')
+  })
+  const leftovers = new LeftoverSession(racing)
+  await leftovers.check()
+  await leftovers.encrypt(vault)
+  oldTab.close()
+  expect(await plaintextFound(['0.555555'], local)).toEqual(['0.555555'])
+  expect(leftovers.state).toMatchObject({ kind: 'present', failed: ['signature'], leftover: { signature: true } })
+})
+
+test('own stamps changed in an old tab while they move stay until the next move (Review Codex 3)', async () => {
+  await writeOldData([])
+  const vault = await openTestVault()
+  const changed = '[{"text":"Erledigt E. Musterfrau","color":"#000000","dated":true}]'
+  let reads = 0
+  const storage = {
+    getItem: (key: string) => {
+      const value = local.get(key) ?? null
+      if (key === LEGACY_STAMPS_KEY && ++reads === 2) local.set(key, changed)
+      return value
+    },
+    removeItem: (key: string) => { local.delete(key) },
+  }
+  const leftovers = new LeftoverSession({ factory: indexedDB, storage })
+  await leftovers.check()
+  await leftovers.encrypt(vault)
+  expect(local.get(LEGACY_STAMPS_KEY)).toBe(changed)
+  expect(leftovers.state).toMatchObject({ kind: 'present', failed: ['stamps'] })
+  await leftovers.encrypt(vault)
+  expect(leftovers.state).toEqual({ kind: 'none' })
+  expect(JSON.parse((await readItem(vault, 'stamps'))!).map((s: { text: string }) => s.text).sort()).toEqual(['Erledigt E. Musterfrau', 'Geprüft J. Mustermann'])
+})
+
+test('stamps another tab saves into the vault while the old ones move are kept, not overwritten (Review Codex 7)', async () => {
+  await writeOldData([])
+  await deleteDatabase(LEGACY_SIGNATURE_DB)
+  const vault = await openTestVault()
+  const theirs = '[{"text":"Aus dem anderen Tab","color":"#000000","dated":false}]'
+  const sealed = await sealText(vault.key, `${vault.id}/items/stamps`, theirs)
+  let fired = false
+  const db = new Proxy(vault.db, {
+    get(target, key) {
+      if (key === 'transaction') return (stores: string | string[], mode?: IDBTransactionMode) => {
+        if (!fired && mode === 'readwrite' && [stores].flat().includes('items')) {
+          fired = true
+          target.transaction('items', 'readwrite').objectStore('items').put(sealed, 'stamps')
+        }
+        return target.transaction(stores, mode)
+      }
+      const value = Reflect.get(target, key)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
+  const leftovers = new LeftoverSession(ports)
+  await leftovers.check()
+  await leftovers.encrypt({ ...vault, db })
+  expect(leftovers.state).toEqual({ kind: 'none' })
+  expect(JSON.parse((await readItem(vault, 'stamps'))!).map((s: { text: string }) => s.text).sort()).toEqual(['Aus dem anderen Tab', 'Geprüft J. Mustermann'])
 })
