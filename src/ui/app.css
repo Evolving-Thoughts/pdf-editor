@@ -3202,3 +3202,18 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
 
 /* T39.2: a new version waits while a document is open. */
 .app-update { display: inline-flex; align-items: center; gap: var(--space-2); margin-inline-start: var(--space-3); }
+
+/* T39.3: own details offered under a field while it is filled in. */
+.detail-suggest { position: absolute; top: 100%; left: 0; z-index: 30; display: flex; flex-direction: column; min-width: max(100%, 180px); max-width: 320px; margin-top: 4px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); box-shadow: var(--shadow-dialog); }
+.detail-suggest button { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-size: var(--text-label); text-align: left; cursor: pointer; }
+.detail-suggest button:hover, .detail-suggest button:focus-visible { background: var(--accent-bg); }
+.detail-suggest small { color: var(--ink2); white-space: nowrap; }
+.detail-suggest .detail-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.details-dialog { width: 560px; }
+.details-rows { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
+.details-row { display: flex; gap: 8px; align-items: end; }
+.details-row label { flex: 1; min-width: 0; font-size: var(--text-label); }
+.details-row select { display: block; width: 100%; margin-top: 6px; padding: 9px; font: inherit; }
+.details-remove { flex: none; padding: 9px; border: 0; background: none; color: var(--text); cursor: pointer; }
+.details-add { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.native-widget:has(.detail-suggest) { overflow: visible; z-index: 30; }

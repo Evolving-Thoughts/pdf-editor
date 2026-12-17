@@ -29,6 +29,8 @@ interface StartPageProps {
   /** Set up or unlock. */
   onVault: () => void
   onLockVault: () => void
+  /** „Eigene Angaben …“ (T39.3). */
+  onDetails: () => void
   onResetVault: () => void
   /** Unencrypted data from an earlier version, said with what it is. */
   leftovers: Leftovers
@@ -40,7 +42,7 @@ interface StartPageProps {
 /** Without a document: what the editor promises, a place to drop a PDF, and the drafts on this device. */
 export function StartPage({
   drafts, draftsLoaded, draftsError, loadingDraftId, openingFile, problem, notice, focusRecent, onOpenPdf, onScan, onOpenDraft, onDeleteDraft,
-  vault, onVault, onLockVault, onResetVault, leftovers, leftoverWords, onEncryptLeftovers, onDeleteLeftovers,
+  vault, onVault, onLockVault, onDetails, onResetVault, leftovers, leftoverWords, onEncryptLeftovers, onDeleteLeftovers,
 }: StartPageProps) {
   const open = vault.kind === 'open'
   const noVault = vault.kind === 'none' || (vault.kind === 'failed' && vault.method === null)
@@ -121,6 +123,7 @@ export function StartPage({
           <Icon name="lock" size={18} />
           <div>
             {t.start.draftsHere}
+            {open && <button type="button" className="vault-lock" onClick={onDetails}>{t.details.open}</button>}
             {open && <button type="button" className="vault-lock" onClick={onLockVault}>{t.vault.lock}</button>}
             <details>
               <summary>{t.common.moreAbout}<Icon name="chevron-down" size={16} /></summary>

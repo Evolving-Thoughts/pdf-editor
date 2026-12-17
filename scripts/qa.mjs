@@ -132,6 +132,7 @@ try {
     'signature-smoke',
     'vault-smoke',
     'pwa-smoke',
+    'details-smoke',
     'images-smoke',
     'image-rotation-smoke',
     'shapes-smoke',

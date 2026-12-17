@@ -126,6 +126,9 @@ import { SignatureMemory } from '../core/signatureMemory'
 import { broadcastSignatureSignal, vaultSignatureStorage } from '../core/persistence/signatureStore'
 import { useVault } from './useVault'
 import { useAppUpdate } from './useAppUpdate'
+import { DetailsSession, type Detail } from '../core/profile'
+import { DetailsDialog } from './DetailsDialog'
+import { DetailsContext } from './detailsContext'
 import { VaultContext } from './vaultContext'
 import { VaultDialog } from './VaultDialog'
 import type { Signature } from '../core/signature'
@@ -269,6 +272,18 @@ export default function App() {
   const vaultContext = useMemo(() => ({ vault, moved: leftoversVersion }), [vault, leftoversVersion])
   useEffect(() => { void signatureMemory.load() }, [signatureMemory, vaultOpen, leftoversKind])
   useEffect(() => signatureMemory.connect(), [signatureMemory])
+  // Own details (T39.3): read whenever the vault opens or closes; offered in fields only while it is open.
+  const [ownDetails] = useState(() => new DetailsSession(vault))
+  const detailsState = useSyncExternalStore(ownDetails.subscribe, ownDetails.getState)
+  const vaultId = vault.handle?.id ?? null
+  useEffect(() => { void ownDetails.refresh() }, [ownDetails, vaultId])
+  const detailList: readonly Detail[] = useMemo(() => detailsState.kind === 'ready' ? detailsState.details : [], [detailsState])
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const openDetails = useCallback(async () => {
+    if (!await requestVault()) return
+    await ownDetails.refresh()
+    setDetailsOpen(true)
+  }, [ownDetails, requestVault])
   const [currentPage, setCurrentPage] = useDocumentState(session, 0)
   const [shapeStyle,setShapeStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#2455c7',strokeWidth:3})
   const [markerStyle,setMarkerStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#ffe34d',strokeWidth:24})
@@ -413,6 +428,7 @@ export default function App() {
   const closeSource = useCallback((top?: number) => views.closeMain(top), [views])
 
   const { pdf, activeDraftId, loadingDraftId, busy, pagesStale: pageBusy, pageView: pageState, original: originalBytes } = session
+  const appUpdate = useAppUpdate(session, !!pdf || !!loadingDraftId)
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const sizeWarning = (originalBytes?.byteLength ?? 0) > DRAFT_SIZE_WARN_BYTES
   const {
@@ -429,7 +445,6 @@ export default function App() {
     confirmLabel: t.app.main.unsavedConfirm,
     danger: true,
   }))
-  const appUpdate = useAppUpdate(session, !!pdf || !!loadingDraftId)
   /** „Jetzt speichern“ and Strg+S: without an open vault it is set up or unlocked first (T39.1). */
   const onManualSave = useCallback(async () => { if (await requestVault()) await saveOnDevice() }, [requestVault, saveOnDevice])
   // Old drafts moved into the vault belong in „Zuletzt bearbeitet“.
@@ -1516,6 +1531,7 @@ export default function App() {
     { label: t.fileMenu.open, onSelect: () => fileInputRef.current?.click() },
     { label: t.fileMenu.scan, detail: t.fileMenu.scanDetail, lock: lock('managePages'), onSelect: () => setScanTarget({ kind: 'either', gap: visiblePageIndex() + 1 }) },
     { label: t.fileMenu.drafts, onSelect: () => {}, drafts: true },
+    { label: t.details.open, onSelect: () => void openDetails() },
     { label: visibleSave.kind === 'saving' ? t.fileMenu.saving : t.fileMenu.save, onSelect: () => void onManualSave(), disabled: visibleSave.kind === 'saving',
       detail: t.fileMenu.saveDetail, ...(showsKeys ? { keys: { shown: t.fileMenu.saveKeys, aria: 'Control+S' } } : {}) },
     { label: t.fileMenu.pages, checked: pageManagerOpen, lock: lock('managePages'),
@@ -1611,6 +1627,8 @@ export default function App() {
         onClick={() => { if (heldForPages) session.retryPages(); else void onManualSave() }}>{t.app.main.retry}</button>}
       {vaultLine !== 'open' && <button type="button" className="save-retry vault-open" onClick={() => void requestVault()}>
         {vaultLine === 'none' ? t.vault.setUp : t.vault.unlock}</button>}
+      {appUpdate.state.kind === 'ready' && <span className="app-update">{t.appUpdate.ready}
+        <button type="button" className="save-retry" data-tip={t.appUpdate.reloadTip} onClick={() => void appUpdate.apply()}>{t.appUpdate.reload}</button></span>}
     </p>
     <details className="save-details">
       <summary data-tip={t.app.main.saveDetailsTip}><span className="save-details-label">{t.app.main.saveDetails}</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
@@ -1626,10 +1644,8 @@ export default function App() {
 
   return (
     <OpenHelpContext.Provider value={openHelp}>
-    <VaultContext.Provider value={vaultContext}>
+    <VaultContext.Provider value={vaultContext}><DetailsContext.Provider value={detailList}>
     <PendingRedactionsContext.Provider value={pending}>
-      {appUpdate.state.kind === 'ready' && <span className="app-update">{t.appUpdate.ready}
-        <button type="button" className="save-retry" data-tip={t.appUpdate.reloadTip} onClick={() => void appUpdate.apply()}>{t.appUpdate.reload}</button></span>}
     <PageCarryContext.Provider value={pageCarry}>
     <div className="app" onDragOverCapture={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy'}}}
       onDropCapture={event=>{
@@ -1723,7 +1739,7 @@ export default function App() {
           openingFile={openingFile} problem={error} notice={notice} focusRecent={focusRecent} onOpenPdf={() => fileInputRef.current?.click()}
           onScan={() => setScanTarget({ kind: 'new' })}
           onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft}
-          vault={vault.state} onVault={() => void requestVault()} onLockVault={() => vault.lock()} onResetVault={() => void resetVault()}
+          vault={vault.state} onVault={() => void requestVault()} onLockVault={() => vault.lock()} onDetails={() => void openDetails()} onResetVault={() => void resetVault()}
           leftovers={leftovers.state} leftoverWords={leftoverWords} onEncryptLeftovers={() => void encryptLeftovers()} onDeleteLeftovers={() => void deleteLeftovers()} />
         {helpPanel}
       </div>}
@@ -1889,13 +1905,14 @@ export default function App() {
           if (remember) void requestVault().then(() => signatureMemory.save(signature))
           armSignature(signature)
         }} />}
+      {detailsOpen && <DetailsDialog details={ownDetails} onDone={saved => { setDetailsOpen(false); if (saved) setNotice(t.details.saved) }} />}
       {vaultAsk && <VaultDialog vault={vault} purpose={vaultAsk.purpose} passkeyKey={passkeyKey} onDone={vaultAsk.resolve} onReset={() => void resetVault()} />}
       {confirmRequest && <ConfirmDialog request={confirmRequest} />}
       {shortcutsOpen && <ShortcutsDialog setting={singleKeys} onSingleKeys={on => setSingleKeys(saveSingleKeys(browserStorage(), on))} onClose={() => setShortcutsOpen(false)} />}
     </div>
     </PageCarryContext.Provider>
     </PendingRedactionsContext.Provider>
-    </VaultContext.Provider>
+    </DetailsContext.Provider></VaultContext.Provider>
     </OpenHelpContext.Provider>
   )
 }

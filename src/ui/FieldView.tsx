@@ -19,6 +19,8 @@ import { ObjectGrips } from './ObjectGrips'
 import type { Tool } from './tools'
 import { useObjectDrag } from './useObjectDrag'
 import { usePageSuggestions } from './useFieldSuggestions'
+import { DetailSuggestions } from './DetailSuggestions'
+import { useFocusWithin } from './detailsContext'
 import { t } from '../i18n'
 
 /** Filling in: the tools that write into fields. */
@@ -62,12 +64,13 @@ export function FieldView({ field, zoom, pageSize, selected, tool, store, onSele
     ;(corner ? event.currentTarget : anchor.current)?.focus({ preventScroll: true })
   }
   const write = (value: string | boolean) => store.dispatch(setFieldValue(store.state, field.id, value, typing.current))
+  const [filling, within] = useFocusWithin()
   const font = fieldFontSize(field) * zoom
   const multiline = field.field === 'text' && field.height >= fieldFontSize(field) * 2.4
   const box = boxStyle(pageRectToScreen(pageRectOf(shown), pageSize.height, zoom))
   if (!editing) {
     const fills = fillsFields(tool)
-    return <div className="field-overlay" data-field-id={field.id} data-field={field.field} style={fills ? box : { ...box, pointerEvents: 'none' }} {...(fills ? PRESS_SURFACE : {})}>
+    return <div className="field-overlay" data-field-id={field.id} data-field={field.field} style={fills ? box : { ...box, pointerEvents: 'none' }} {...(fills ? PRESS_SURFACE : {})} {...within}>
       {field.field === 'checkbox'
         ? <input ref={input} type="checkbox" aria-label={field.name} checked={field.value === true} disabled={!fills}
           onFocus={() => { typing.current = createId() }} onChange={event => write(event.currentTarget.checked)} />
@@ -76,6 +79,7 @@ export function FieldView({ field, zoom, pageSize, selected, tool, store, onSele
             onFocus={() => { typing.current = createId() }} onChange={event => write(event.currentTarget.value)} />
           : <input ref={input} type="text" aria-label={field.name} value={String(field.value)} readOnly={!fills} tabIndex={fills ? 0 : -1} style={{ fontSize: font }}
             onFocus={() => { typing.current = createId() }} onChange={event => write(event.currentTarget.value)} />}
+      {fills && filling && field.field === 'text' && field.value === '' && <DetailSuggestions caption={field.name} onPick={value => { write(value); input.current?.focus() }} />}
     </div>
   }
   return <div ref={anchor} className={`field-overlay editing${active ? ' selected' : ''}`} data-field-id={field.id} data-field={field.field}
