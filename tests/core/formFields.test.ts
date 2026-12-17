@@ -4,7 +4,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { CommandStack } from '../../src/core/commands'
 import { addFields, drawnField, FIELD_SIZE, fieldNameFrom, makeField, renameField, setFieldValue, uncovered } from '../../src/core/formFields/fields'
 import { placeLabel, placementAt } from '../../src/core/placing'
-import { say } from '../../src/i18n'
+import { msg, say } from '../../src/i18n'
 import { uniqueFieldName } from '../../src/core/pdf/addedFields'
 import { runExport } from '../../src/core/pdf/exportPipeline'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
@@ -128,6 +128,16 @@ describe('T39.4: export writes real fields', () => {
     const { widgets: native } = await inspectNativeForms(bytes, [], again)
     expect(native.find(w => w.name === 'Name 2')?.value).toBe('Ada Lovelace')
     expect(native.find(w => w.name === 'ja')?.value).toBe(true)
+  })
+
+  test('a value the field font cannot write stops the export with a message, it is never changed to „?“ (Review Codex 8)', async () => {
+    const original = await plainForm(), state = await stateFor(original)
+    state.overlays = [{ ...field(state, { field: 'text', name: 'Name' }), value: 'Łukasz Żółć' }]
+    await expect(exported(state, original)).rejects.toThrow(say(msg('export.fieldFont')))
+    // German umlauts and ß are in the font and stay as typed.
+    state.overlays = [{ ...field(state, { field: 'text', name: 'Name' }), value: 'Jürgen Weiß' }]
+    const doc = await PDFDocument.load(await exported(state, original))
+    expect((doc.getForm().getField('Name') as PDFTextField).getText()).toBe('Jürgen Weiß')
   })
 
   test('on a turned page the field lies where it is seen and its text stands upright', async () => {

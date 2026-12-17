@@ -3,6 +3,7 @@
 import { degrees, StandardFonts, type PDFDocument, type PDFFont, type PDFPage } from 'pdf-lib'
 import type { FieldOverlay } from '../model'
 import { fieldFontSize } from '../formFields/fields'
+import { MessageError, msg } from '../../i18n'
 
 /** PDF field names separate their parts with dots; a caption may hold one („Geb.-Datum“). */
 const plainName = (name: string) => name.replace(/\./g, '_').trim() || 'Feld'
@@ -14,10 +15,12 @@ export function uniqueFieldName(name: string, taken: ReadonlySet<string>): strin
   for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`)) return `${base} ${n}`
 }
 
-/** Keeps what the standard font can write; anything else becomes „?“ rather than failing the export. */
+/** The value as typed, if the field font can write it. A field value is data other programs read: it is never changed, the
+ *  export stops instead, as for the document's own fields (`export.fieldFont`). */
 function writable(font: PDFFont, text: string) {
   const supported = new Set(font.getCharacterSet())
-  return [...text].map(character => character === '\n' || supported.has(character.codePointAt(0)!) ? character : '?').join('')
+  if ([...text].some(character => character !== '\n' && !supported.has(character.codePointAt(0)!))) throw new MessageError(msg('export.fieldFont'))
+  return text
 }
 
 export interface PageSpace { unit: number; rotation: number; toPdf(x: number, y: number): { x: number; y: number } }
