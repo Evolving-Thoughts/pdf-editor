@@ -48,7 +48,7 @@ export const start = {
   stepFinal: 'Fertiges PDF',
   stepFinalNote: 'Änderungen fest eingeschrieben',
   uspTitle: 'Vorhandenen Text wirklich ändern – nicht nur überdecken.',
-  uspNote: 'Wo das nicht sicher geht, zum Beispiel bei Formular-PDFs oder gedrehten Seiten, sagen wir dir, warum.',
+  uspNote: 'Wo das nicht sicher geht, zum Beispiel bei signierten PDFs oder als Bild geschwärzten Seiten, sagen wir dir, warum.',
   demoLabel: 'Beispiel: Aus „Die Miete beträgt 850 Euro“ wird „Die Miete beträgt 870 Euro“.',
   demoBefore: 'Die Miete beträgt ',
   demoOld: '850',

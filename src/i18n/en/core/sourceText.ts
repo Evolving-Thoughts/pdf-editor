@@ -163,7 +163,7 @@ export const sourceTextCore: typeof De = {
   'sourceText.edit.pageEdge': 'The correction would reach beyond the edge of the page.',
   'sourceText.edit.clip': 'The correction would lie outside the original clipping area.',
   'sourceText.edit.overlapsAlready': 'This piece of text already overlaps other content; correct it only within its previous safe area.',
-  'sourceText.edit.gap': 'The correction would come closer than the protected distance to neighbouring text, an image, a link or a graphic.',
+  'sourceText.edit.gap': 'The correction would come closer than the protected distance to neighbouring text, an image, a link, a form field or a graphic.',
   'sourceText.edit.verifyCount': 'The check of the result found an unexpected number of pieces of text.',
   'sourceText.edit.verifyText': 'The check of the result found an unexpected change of text or position.',
   'sourceText.edit.verifyGraphics': 'The check of the result found a change to images, graphics or annotations.',

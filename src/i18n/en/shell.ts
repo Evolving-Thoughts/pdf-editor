@@ -45,7 +45,7 @@ export const start: typeof De.start = {
   stepFinal: 'Finished PDF',
   stepFinalNote: 'changes written in for good',
   uspTitle: 'Really change existing text – not just cover it up.',
-  uspNote: 'Where that is not safe, for example in form PDFs or on rotated pages, we tell you why.',
+  uspNote: 'Where that is not safe, for example in signed PDFs or on pages redacted as an image, we tell you why.',
   demoLabel: 'Example: “The rent is 850 euros” becomes “The rent is 870 euros”.',
   demoBefore: 'The rent is ',
   demoOld: '850',

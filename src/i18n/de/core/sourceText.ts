@@ -174,7 +174,7 @@ export const sourceTextCore = {
   'sourceText.edit.pageEdge': 'Die Korrektur würde über den Seitenrand hinausragen.',
   'sourceText.edit.clip': 'Die Korrektur würde außerhalb der ursprünglichen Clipfläche liegen.',
   'sourceText.edit.overlapsAlready': 'Die Textstelle überlappt bereits andere Inhalte; nur innerhalb der bisherigen sicheren Fläche korrigieren.',
-  'sourceText.edit.gap': 'Die Korrektur würde den geschützten Abstand zu benachbartem Text, Bild, Link oder einer Grafik unterschreiten.',
+  'sourceText.edit.gap': 'Die Korrektur würde den geschützten Abstand zu benachbartem Text, Bild, Link, Formularfeld oder einer Grafik unterschreiten.',
   'sourceText.edit.verifyCount': 'Die Ergebnisprüfung fand eine unerwartete Anzahl von Textstellen.',
   'sourceText.edit.verifyText': 'Die Ergebnisprüfung fand eine unerwartete Text- oder Positionsänderung.',
   'sourceText.edit.verifyGraphics': 'Die Ergebnisprüfung fand eine Veränderung an Bildern, Grafiken oder Anmerkungen.',
