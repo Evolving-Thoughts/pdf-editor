@@ -6,7 +6,8 @@ import { inspectPages } from '../../src/core/pdf/pageOperations'
 import { prepareRedaction } from '../../src/core/pdf/redactDocument'
 import { verifyRedaction } from '../../src/core/redaction/verify'
 import type { EditorState } from '../../src/core/model'
-import type { Redaction } from '../../src/core/redactions'
+import { applyRedactionResult, validateRedactions, type Redaction } from '../../src/core/redactions'
+import { widenLeaks } from '../../src/core/initialsCheck'
 import { searchDocument } from '../../src/core/search'
 import { markCoverage, pageGlyphs, type GlyphBox } from '../../src/core/textCover'
 import { redactionMarks } from '../../src/core/textRedaction'
@@ -156,6 +157,57 @@ describe('exported file (precise redaction and cross-check)', () => {
     const height = (await textOf(bytes)).size.height
     const covers = (glyph: GlyphBox) => painted.at(-1)!.some(mark => mark.x <= glyph.left && mark.x + mark.width >= glyph.right && height - mark.y - mark.height <= glyph.top && height - mark.y >= glyph.bottom)
     expect(unit.every(covers)).toBe(true)
+  })
+
+  /** The page forced onto its image; `painted` collects the areas each picture is painted with. */
+  function rasterEnv(painted: Redaction[][]) {
+    return nodeEnv(100, {
+      compose: async snapshot => {
+        const composed = await composeRedaction(snapshot)
+        return { ...composed, plans: composed.plans.map(plan => ({ kind: 'raster' as const, pageId: plan.pageId, reason: 'inline-image' as const })) }
+      },
+      open: async bytes => {
+        const view = await openView(bytes)
+        return { ...view, rasterize: (index, given) => { painted.push(given); return view.rasterize(index, given) } }
+      },
+    })
+  }
+  const inside = (inner: { x: number; y: number; width: number; height: number }, areas: readonly Redaction[]) =>
+    areas.some(area => area.x <= inner.x + 1e-6 && area.y <= inner.y + 1e-6 && area.x + area.width >= inner.x + inner.width - 1e-6 && area.y + area.height >= inner.y + inner.height - 1e-6)
+
+  test('making a word whole never gives up area the person drew larger by hand (Review Codex r2 1)', async () => {
+    const bytes = await namePdf(['Herr Willi kommt.']), pages = await inspectPages(bytes, 'fixture')
+    const { marks } = await marksFor(bytes, 'Willi', 'initials', pages[0].id)
+    // Pulled far down and to the right over a note under the name.
+    const enlarged = marks.map(mark => ({ ...mark, y: mark.y - 60, width: mark.width + 120, height: mark.height + 60 }))
+    const painted: Redaction[][] = []
+    const prepared = await prepareRedaction(bytes, { pages, pageSources: [], overlays: [], redactions: enlarged }, rasterEnv(painted))
+    for (const mark of enlarged) {
+      expect(inside(mark, painted.at(-1)!)).toBe(true)
+      expect(inside(mark, prepared.marks)).toBe(true)
+    }
+    expect(prepared.marks.some(mark => mark.keep)).toBe(false)
+  })
+
+  test('the final areas come back and decide which fields and comments go (Review Codex r2 2)', async () => {
+    const bytes = await namePdf(['Herr Willi kommt.']), pages = await inspectPages(bytes, 'fixture')
+    const { marks, glyphs, size } = await marksFor(bytes, 'Willi', 'initials', pages[0].id)
+    const initial = wordUnits(glyphs).find(u => u.map(g => g.char).join('') === 'Willi')![0]
+    // A field over the „W“ alone: the initials area leaves it, the whole word does not.
+    const field = { id: 'f', kind: 'field', field: 'text', name: 'Name', value: 'Willi Geheim', pageId: pages[0].id,
+      x: initial.left, y: size.height - initial.bottom, width: initial.right - initial.left - 1, height: initial.bottom - initial.top } as never
+    const state: EditorState = { pages, pageSources: [], overlays: [field], redactions: marks }
+    const prepared = await prepareRedaction(bytes, state, rasterEnv([]))
+    applyRedactionResult(state, prepared).apply(state)
+    expect(state.overlays.map(overlay => overlay.id)).not.toContain('f')
+  })
+
+  test('a whole-word area at the page edge stays on the page (Review Codex r2 5)', () => {
+    const word: GlyphBox[] = [...'Willi'].map((char, index) => ({ left: 0.2 + index * 6, right: 6.2 + index * 6, top: 100, bottom: 112, word: 0, char }))
+    const mark: Redaction = { id: 'm', pageId: 'p', x: 7, y: 842 - 113, width: 24, height: 14, fill: 'black', origin: 'text', keep: 'initials' }
+    const widened = widenLeaks([mark], [{ pageId: 'p', size: { width: 595, height: 842 }, units: [word] }])
+    expect(() => validateRedactions(widened, [{ id: 'p', sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 595, height: 842 }, unit: 1, rotation: 0 } as never])).not.toThrow()
+    expect(inside(mark, widened)).toBe(true)
   })
 
   test('when the area still leaves a letter after the initial readable, the whole word is redacted instead (Review A)', async () => {

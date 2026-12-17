@@ -43,7 +43,11 @@ export function validateRedactions(marks: Redaction[], pages: DocumentPage[]) {
 export const APPLY_REDACTION = msg('export.undo.apply')
 
 /** What a prepared redaction hands over to the editor (PreparedRedaction). */
-export interface RedactionResult { source: PageSource; replacements: DocumentPage[]; newText: Overlay[]; burned?: readonly string[] }
+export interface RedactionResult {
+  source: PageSource; replacements: DocumentPage[]; newText: Overlay[]; burned?: readonly string[]
+  /** The areas as applied (more than the pending ones where words were made whole): which fields and comments go follows these. */
+  marks?: readonly Redaction[]
+}
 
 /** A form field (T39.4) is never drawn into the page: one an area touches goes with what it holds, like a comment. */
 export const fieldInRedaction = (field: FieldOverlay, marks: readonly Redaction[]) => marks.some(m => m.pageId === field.pageId
@@ -53,7 +57,7 @@ export const fieldInRedaction = (field: FieldOverlay, marks: readonly Redaction[
  * touching an area go, the others stay. `cut` counts the areas that cut page text per page (pages missing from it were not measured). */
 export function applyRedactionResult(state: EditorState, result: RedactionResult, cut: ReadonlyMap<string, number> = new Map()): Command {
   const { source, replacements, newText } = result, burned = new Set(result.burned ?? [])
-  const marks = state.redactions ?? [], affected = new Set(marks.map(m => m.pageId)), sizes = new Map((state.pages ?? []).map(p => [p.id, pageSize(p)]))
+  const pending = state.redactions ?? [], marks = result.marks ?? pending, affected = new Set(marks.map(m => m.pageId)), sizes = new Map((state.pages ?? []).map(p => [p.id, pageSize(p)]))
   const stays = (o: Overlay) => !burned.has(o.id) && !(isComment(o) && affected.has(o.pageId) && commentInRedaction(o, marks, sizes.get(o.pageId)!))
     && !(isField(o) && fieldInRedaction(o, marks))
   const burnedOn = new Map<string, number>()
@@ -65,7 +69,7 @@ export function applyRedactionResult(state: EditorState, result: RedactionResult
     return (knownCut(page?.cut) ?? 0) + measured
   }
   const rebuilt = replacements.map(p => affected.has(p.id) ? { ...p, burned: (earlier.get(p.id)?.burned ?? 0) + (burnedOn.get(p.id) ?? 0) || undefined, cut: cutSoFar(p.id) } : p)
-  const before = { applied: state.redactionApplied, pages: structuredClone(state.pages), sources: [...(state.pageSources ?? [])], overlays: state.overlays.map(cloneOverlay), marks: structuredClone(marks) }
+  const before = { applied: state.redactionApplied, pages: structuredClone(state.pages), sources: [...(state.pageSources ?? [])], overlays: state.overlays.map(cloneOverlay), marks: structuredClone(pending) }
   const after = { applied: true, pages: state.pages!.map(p => rebuilt.find(r => r.id === p.id) ?? p), sources: [...before.sources, source], overlays: [...state.overlays.filter(stays).map(cloneOverlay), ...newText.map(cloneOverlay)], marks: [] }
   const assign = (s: EditorState, v: typeof before) => { s.redactionApplied = v.applied; s.pages = structuredClone(v.pages); s.pageSources = [...v.sources]; s.overlays = v.overlays.map(cloneOverlay); s.redactions = structuredClone(v.marks) }
   return { label: APPLY_REDACTION, apply: s => assign(s, after), revert: s => assign(s, before) }

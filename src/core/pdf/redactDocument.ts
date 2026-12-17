@@ -8,7 +8,7 @@ import { pageSize, type DocumentPage, type PageRedaction, type PageSource } from
 import type { Redaction } from '../redactions'
 import type { SearchFragment } from '../search'
 import { canaryTexts, textInAreas } from '../redaction/areaText'
-import { initialsLeaks, widenLeaks } from '../initialsCheck'
+import { initialsLeaks, whole, widenLeaks } from '../initialsCheck'
 import { glyphCover, markArea, pageGlyphs, type GlyphBox } from '../textCover'
 import { wordUnits } from '../initials'
 import type { FontCleanFailure } from '../redaction/fontClean'
@@ -46,6 +46,9 @@ export interface PreparedRedaction {
   plans: PagePlan[]
   /** Additions drawn into the pages because they reach into an area; all others stay additions. */
   burned: string[]
+  /** The areas as applied: the pending ones, or more where words were made whole (Review A, Codex 4). Which fields and
+   *  comments go, and what the confirmation says, follows these (Review Codex r2 2). */
+  marks: Redaction[]
 }
 
 export const VERIFICATION_FAILED = msg('export.verificationFailed')
@@ -110,7 +113,7 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       for (const finding of finished.findings) { if ('pageIndex' in finding) failing.add(finding.pageIndex); else anywhere = true }
       // pdf.js reads the finished pages anew: no text element with a box in an area.
       const result = await env.open(finished.bytes)
-      const leaks: { pageId: string; height: number; units: GlyphBox[][] }[] = []
+      const leaks: { pageId: string; size: { width: number; height: number }; units: GlyphBox[][] }[] = []
       try {
         for (const index of affected) {
           const fragments = await result.text(index), size = await result.size(index)
@@ -119,7 +122,7 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
           const before = wordsBefore.get(index)
           if (!before || planOf(index).kind !== 'precise') continue
           const units = initialsLeaks(before, pageGlyphs(fragments, size), initialsOn(index).map(mark => markArea(mark, size.height)))
-          if (units.length) leaks.push({ pageId: pages[index].id, height: size.height, units })
+          if (units.length) leaks.push({ pageId: pages[index].id, size, units })
         }
       } finally { await result.destroy() }
       if (leaks.length && !failing.size && !anywhere) {
@@ -129,7 +132,7 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       if (!failing.size && !anywhere) {
         for (const index of affected) if (planOf(index).kind === 'precise' && marksOn(index).some(m => m.fill === 'white'))
           replacements.push(...(await view.suggest(index, marksOn(index))).map(at => ({ index, at })))
-        return assemble(pages, plans, affected, areasOn, finished.bytes, replacements, composed.burned)
+        return assemble(pages, plans, affected, areasOn, finished.bytes, replacements, composed.burned, marks)
       }
       // A failing page falls back to its image once; anything else fails the whole run.
       const precise = affected.filter(index => planOf(index).kind === 'precise')
@@ -141,23 +144,18 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
   } finally { await view.destroy() }
 }
 
-/** The marks with every word an initials area touches on these pages redacted whole, and no initials kept there. */
+/** The marks with every word an initials area touches on these pages redacted whole, and no initials kept there; never less area. */
 function wholeWords(marks: readonly Redaction[], onPages: readonly { pageId: string; fragments: SearchFragment[]; size: { width: number; height: number } }[]): Redaction[] {
   const leaks = onPages.map(({ pageId, fragments, size }) => {
     const areas = marks.filter(mark => mark.pageId === pageId && mark.keep === 'initials').map(mark => markArea(mark, size.height))
     const units = wordUnits(pageGlyphs(fragments, size)).filter(unit => unit.some(glyph => areas.some(area => glyphCover(area, glyph) !== 'none')))
-    return { pageId, height: size.height, units }
+    return { pageId, size, units }
   })
   const pageIds = new Set(onPages.map(page => page.pageId))
-  return widenLeaks(marks, leaks).map(mark => {
-    if (!pageIds.has(mark.pageId) || mark.keep !== 'initials') return mark
-    const { keep, ...whole } = mark
-    void keep
-    return whole
-  })
+  return widenLeaks(marks, leaks).map(mark => pageIds.has(mark.pageId) && mark.keep === 'initials' ? whole(mark) : mark)
 }
 
-function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, PagePlan>, affected: readonly number[], areasOn: (index: number) => RemovalArea[], bytes: Uint8Array, replacements: readonly { index: number; at: Replacement }[], burned: string[]): PreparedRedaction {
+function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, PagePlan>, affected: readonly number[], areasOn: (index: number) => RemovalArea[], bytes: Uint8Array, replacements: readonly { index: number; at: Replacement }[], burned: string[], marks: Redaction[]): PreparedRedaction {
   const source: PageSource = { id: `redacted-${createId()}`, bytes: bytes.slice().buffer as ArrayBuffer }
   const rebuilt = pages.map((page, index): DocumentPage => {
     const plan = plans.get(page.id)
@@ -169,5 +167,5 @@ function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, Pag
     return next
   })
   const newText: Textbox[] = replacements.map(({ index, at }) => ({ id: createId(), pageId: pages[index].id, x: at.x, y: at.y, text: '', font: at.font, fontSize: at.fontSize, rotation: at.rotation, bold: false, italic: false, underline: false }))
-  return { source, replacements: rebuilt, newText, plans: affected.map(index => plans.get(pages[index].id)!), burned }
+  return { source, replacements: rebuilt, newText, plans: affected.map(index => plans.get(pages[index].id)!), burned, marks }
 }

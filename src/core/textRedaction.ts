@@ -94,7 +94,8 @@ function joinLines(boxes: LineBox[]): LineBox[] {
   return result
 }
 
-function onPage(box: PageTextRect, size: RedactionTarget['size']): PageTextRect | null {
+/** The box clipped to the page and grown to the smallest area, as every text area is made; null when it lies off the page. */
+export function onPage(box: PageTextRect, size: RedactionTarget['size']): PageTextRect | null {
   const clipped = { left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(size.width, box.right), bottom: Math.min(size.height, box.bottom) }
   if (clipped.right <= clipped.left || clipped.bottom <= clipped.top) return null
   const grow = (low: number, high: number, max: number): [number, number] => {

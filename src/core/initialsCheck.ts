@@ -6,7 +6,7 @@ import { createId } from './model'
 import type { Redaction } from './redactions'
 import { keptGlyphs, wordUnits } from './initials'
 import { glyphCover, markArea, type GlyphBox } from './textCover'
-import { INITIALS_PADDING } from './textRedaction'
+import { INITIALS_PADDING, onPage } from './textRedaction'
 
 /** How far a glyph's middle may lie outside the word's span and still count as part of it, in points. */
 const SLACK = 1
@@ -44,22 +44,32 @@ export function initialsLeaks(before: readonly GlyphBox[], after: readonly Glyph
   })
 }
 
-/** The marks again with the leaking words redacted whole: their initials areas give way to one area per line of the word. */
-export function widenLeaks(marks: readonly Redaction[], leaks: readonly { pageId: string; height: number; units: readonly GlyphBox[][] }[]): Redaction[] {
+/**
+ * The marks again with the leaking words redacted whole. Only ever more area (Review Codex r2 1): an initials area a word
+ * touches stays as it was drawn but keeps no initials any more, and one area per line of the word comes with it, clipped to
+ * the page like every text area (r2 5).
+ */
+export function widenLeaks(marks: readonly Redaction[], leaks: readonly { pageId: string; size: { width: number; height: number }; units: readonly GlyphBox[][] }[]): Redaction[] {
   const next = [...marks]
-  for (const { pageId, height, units } of leaks) {
+  for (const { pageId, size, units } of leaks) {
+    const fill = marks.find(mark => mark.pageId === pageId && mark.keep === 'initials')?.fill ?? 'black'
     for (const unit of units) {
-      for (let i = next.length - 1; i >= 0; i--) {
-        const mark = next[i]
-        if (mark.pageId === pageId && mark.keep === 'initials' && unit.some(glyph => glyphCover(markArea(mark, height), glyph) !== 'none')) next.splice(i, 1)
+      for (const [index, mark] of next.entries()) {
+        if (mark.pageId === pageId && mark.keep === 'initials' && unit.some(glyph => glyphCover(markArea(mark, size.height), glyph) !== 'none')) next[index] = whole(mark)
       }
-      const fill = marks.find(mark => mark.pageId === pageId && mark.keep === 'initials')?.fill ?? 'black'
       for (const piece of pieces(unit)) {
-        const span = box(piece), size = span.bottom - span.top, along = INITIALS_PADDING.along(size), across = INITIALS_PADDING.across(size)
-        const top = span.top - across, bottom = span.bottom + across
-        next.push({ id: createId(), pageId, x: span.left - along, y: height - bottom, width: span.right - span.left + 2 * along, height: bottom - top, fill, origin: 'text' })
+        const span = box(piece), height = span.bottom - span.top, along = INITIALS_PADDING.along(height), across = INITIALS_PADDING.across(height)
+        const placed = onPage({ left: span.left - along, top: span.top - across, right: span.right + along, bottom: span.bottom + across }, size)
+        if (placed) next.push({ id: createId(), pageId, x: placed.left, y: size.height - placed.bottom, width: placed.right - placed.left, height: placed.bottom - placed.top, fill, origin: 'text' })
       }
     }
   }
   return next
+}
+
+/** The same area, no longer leaving initials standing. */
+export function whole(mark: Redaction): Redaction {
+  const { keep, ...rest } = mark
+  void keep
+  return rest
 }
