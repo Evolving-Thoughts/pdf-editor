@@ -126,6 +126,8 @@ Treffer werden **vorgemerkte Schwärzungen, an Text gebunden**, nach Art gruppie
 
 **Fertig, wenn**: Rückgängig, Export und erneutes Öffnen getestet; Wasserzeichen sperrt Text ändern nicht für die ganze Seite (nur, wo es den Absatz überdeckt, wie andere Folie).
 
+**Umgesetzt** (`src/core/watermark.ts`, `WatermarkDialog`, `tests/core/watermark.test.ts`, `watermark-smoke`): Ein Textfeld pro Seite mit `watermark`, Farbe und Deckkraft, auf dem Weg der Seitenzahlen. Abweichungen: Das Wasserzeichen sperrt *gar keinen* Absatz, weil eine schräge Zeile über die Seitenmitte sonst fast alle sperren würde; es liegt über allem und Text ändern verschiebt es nicht. Auf der Seite ist es nicht wählbar (es läge sonst über Formularfeldern und Text), nur im Dialog. Der Hinweis nennt Schwärzen statt „als Bild exportieren“, solange es T39.11 nicht gibt.
+
 ## T39.9 Formulare reduzieren und Metadaten bereinigen
 
 **Verhalten**: Zwei Schalter im Export. *Formulare reduzieren*: Feldinhalte werden fester Seiteninhalt, die Felder verschwinden. *Metadaten bereinigen*: Autor, Programm, Erstell- und Änderungsdatum, XMP und Dokument-ID werden entfernt; was bleibt, zeigt der Dialog. Die Prüfung vor dem Export nennt beides.

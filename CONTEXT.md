@@ -98,6 +98,10 @@ Ein neues Seitenobjekt mit dem aktiven Werkzeug auf einen Seitenpunkt bringen, p
 **Einfügestelle** (EN: paste spot):
 Wohin Strg+V etwas bringt: der Seitenpunkt unter dem Mauszeiger; sonst die *gewählte Stelle*, also der letzte Klick auf freies Papier einer Seite, solange Seite und Dokument dieselben sind; sonst die Mitte des sichtbaren Teils der sichtbaren Seite. Das Eingefügte sitzt mit seiner Mitte dort; wiederholtes Einfügen an dieselbe Stelle rückt jeweils ein Stück weiter. Eine eingefügte PDF-Datei bringt ihre Seiten hinter die Seite der Einfügestelle.
 
+**Wasserzeichen** (EN: watermark):
+Eine Zeile Text (auf Wunsch mit Datum), schräg, farbig und durchscheinend, mittig über allen oder gewählten Seiten, wie sie zu sehen sind. Sie gehört zur Folie und wird beim Export fest in die Seiten geschrieben. Auf der Seite lässt sie sich nicht wählen oder verschieben, nur in ihrem Dialog setzen, ändern und entfernen, je ein Rückgängig-Schritt. Sie liegt über allem und sperrt keinen Absatz für Text ändern.
+_Avoid_: Stempel (das ist ein Bild, das man setzt und verschiebt), Overlay
+
 **Fokusziel** (EN: focus goal):
 Wohin der Fokus nach einer Aktion geht, benannt statt als Element: ein Seitenobjekt, der Gruppenrahmen, ein Befehl der Leiste, der Schwärzen-Hauptknopf, Exportieren, die Seite. Eine Regel ordnet jedem Ergebnis ein Ziel zu; der Fokus scrollt dabei nie (kein Seitensprung).
 
@@ -124,7 +128,7 @@ Alles, was vom Öffnen bis zum Beenden von Text ändern gilt: die Entwürfe mit 
 Text ohne nachgewiesenen Absatz. Er wird im Seitenfeld geändert und beim Verlassen in einer Kopie der Seite geprüft.
 
 **Sperre** (EN: lock):
-Ein Absatz ist gesperrt, wenn ein Seitenobjekt ihn überdeckt. Text ändern bietet ihn dann nicht an.
+Ein Absatz ist gesperrt, wenn ein Seitenobjekt ihn überdeckt. Text ändern bietet ihn dann nicht an. Ein Wasserzeichen sperrt nichts.
 
 **Seitengrenzen** (EN: page bounds):
 Was die App zu den Grenzen der PDF selbst hinzufügt, wenn Text ändern prüft: der sichtbare Ausschnitt einer zugeschnittenen Seite und die angewendeten Schwärzungsbereiche einer genau geschwärzten Seite. Neuer Text bleibt im Ausschnitt und läuft nicht in einen Bereich, wie bei Formularfeldern und Links. Ganz gesperrt bleiben nur signierte und verschlüsselte PDFs, XFA-Formulare und als Bild geschwärzte Seiten.

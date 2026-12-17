@@ -29,7 +29,7 @@ Ein PDF-Editor, der PDFs vollständig im Browser bearbeitet: Text, Formen, Bilde
 
 ## Capabilities and Constraints
 
-- Werkzeuge: Textboxen (verschieben, kopieren, drehen), Formen, Bilder, Kommentare, Schwärzen, Suche, Seitenverwaltung, Zuschnitt, Komprimierung, Tabellenexport, Originaltext-Korrektur, Passwortschutz.
+- Werkzeuge: Textboxen (verschieben, kopieren, drehen), Formen, Bilder, Kommentare, Wasserzeichen, Schwärzen, Suche, Seitenverwaltung, Zuschnitt, Komprimierung, Tabellenexport, Originaltext-Korrektur, Passwortschutz.
 - Die Originaltext-Korrektur lehnt Seiten ab, die sie nicht sicher ändern kann (z. B. Formular-PDFs, gedrehte oder zugeschnittene Seiten), und sagt warum.
 - Technik: React, TypeScript, Vite, PDF.js, pdf-lib. Der Kern bleibt framework-frei (ADR-004), alle Änderungen laufen über den Befehlsstapel (ADR-002).
 - Die Oberfläche gibt es auf Deutsch und Englisch (seit T30); sie folgt der Sprache des Browsers und lässt sich umschalten.
