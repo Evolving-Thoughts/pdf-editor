@@ -161,6 +161,8 @@ export const pagesCore = {
   'pages.compressUnavailable': 'Bildkomprimierung ist nicht verfügbar.',
   'pages.compressJpegFailed': 'JPEG-Komprimierung fehlgeschlagen.',
   'pages.badImageDimensions': 'Ungültige Bildabmessungen.',
+  'pages.imagePagesInvalid': 'Diese Seiten gibt es im Dokument nicht. Bitte Seitenzahlen wie „1, 3-5“ eingeben.',
+  'pages.imageRenderFailed': 'Eine Seite ließ sich nicht als Bild speichern. Es wurde keine Datei gespeichert.',
   'pages.damagedPng': 'Beschädigtes PNG-Bild.',
   'pages.damagedJpg': 'Beschädigtes JPG-Bild.',
   'pages.notPngJpg': 'Bitte wähle ein PNG- oder JPG-Bild.',

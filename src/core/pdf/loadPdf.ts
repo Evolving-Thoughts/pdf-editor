@@ -10,6 +10,7 @@ import { MessageError, msg } from '../../i18n'
 import type { SearchFragment } from '../search'
 import { maskPixels } from './rasterMask'
 import { replacementsFor, searchFragments, type Replacement } from './pageText'
+import { IMAGE_FORMATS, type PageRasterizer } from '../pageImages'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 const OCR_DPI = 300
@@ -193,5 +194,35 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
       queue.clear()
       return loadingTask.destroy()
     },
+  }
+}
+
+/** The export PDF as pictures (T39.11): one page at a time, white paper, encoded by the browser. */
+export const rasterizeExport: PageRasterizer = async (pdf) => {
+  const task = getDocument({ data: pdf.slice(), ...PDFJS_ASSETS })
+  const pdfDocument = await task.promise
+  return {
+    pageCount: pdfDocument.numPages,
+    async pageSize(index) {
+      const viewport = (await pdfDocument.getPage(index + 1)).getViewport({ scale: 1 })
+      return { width: viewport.width, height: viewport.height }
+    },
+    async render(index, scale, format, signal) {
+      const page = await pdfDocument.getPage(index + 1)
+      const viewport = page.getViewport({ scale })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(viewport.width))
+      canvas.height = Math.max(1, Math.round(viewport.height))
+      try {
+        const rendering = page.render({ canvas, viewport, background: 'rgb(255,255,255)' })
+        const cancel = () => rendering.cancel()
+        signal?.addEventListener('abort', cancel, { once: true })
+        try { await rendering.promise } finally { signal?.removeEventListener('abort', cancel) }
+        const { type, quality } = IMAGE_FORMATS[format]
+        const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new MessageError(msg('pages.imageRenderFailed'))), type, quality))
+        return new Uint8Array(await blob.arrayBuffer())
+      } finally { canvas.width = 1; canvas.height = 1; page.cleanup() }
+    },
+    close: () => task.destroy(),
   }
 }

@@ -16,6 +16,8 @@ export interface ExportChoices {
   size: ExportSize
   reduceForms?: boolean
   cleanMetadata?: boolean
+  /** Without the foil: only the pages as they are, for pages as pictures (T39.11). Applied redactions are page content. */
+  foil?: boolean
 }
 
 export interface ExportRequest extends DocumentSnapshot, ExportChoices {}
@@ -69,7 +71,8 @@ export async function runExport(
   onProgress?.({ stage: 'compose' })
   const { original: input, state } = request, secure = isSecure(state), pages = state.pages ?? []
   const keptTree = await keepsPageTree(input, pages, secure)
-  const exported = await exportPageDocument(input, state.pageSources ?? [], pages, state.overlays, { formValues: state.formValues, secure, keptTree })
+  const overlays = request.foil === false ? [] : state.overlays
+  const exported = await exportPageDocument(input, state.pageSources ?? [], pages, overlays, { formValues: state.formValues, secure, keptTree })
   checkExportAbort(signal)
   let original = await finalMetadata(request, exported, !keptTree)
   checkExportAbort(signal)

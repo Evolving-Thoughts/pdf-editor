@@ -148,6 +148,8 @@ export const pagesCore: typeof De = {
   'pages.compressUnavailable': 'Image compression is not available.',
   'pages.compressJpegFailed': 'JPEG compression failed.',
   'pages.badImageDimensions': 'Invalid image dimensions.',
+  'pages.imagePagesInvalid': 'The document has no such pages. Please enter page numbers such as “1, 3-5”.',
+  'pages.imageRenderFailed': 'A page could not be saved as a picture. No file was saved.',
   'pages.damagedPng': 'Damaged PNG image.',
   'pages.damagedJpg': 'Damaged JPG image.',
   'pages.notPngJpg': 'Please choose a PNG or JPG image.',
