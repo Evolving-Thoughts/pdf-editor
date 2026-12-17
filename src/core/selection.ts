@@ -2,7 +2,7 @@
 // additions and pending redaction areas are never selected together.
 import { inkGroups } from './foil'
 import type { PageRect, ScreenRect } from './rects'
-import { isComment, isImage, isShape, isStroke, isTextbox, isWatermark, type Overlay, type Stroke } from './model'
+import { isComment, isField, isImage, isShape, isStroke, isTextbox, isWatermark, type Overlay, type Stroke } from './model'
 import type { Redaction } from './redactions'
 import type { AfterAction } from './objectActions'
 
@@ -78,7 +78,7 @@ export const bandHits = (boxes: readonly { id: string; box: ScreenRect }[], band
  *  A watermark is changed in its dialog only (T39.8). */
 export function selectableItems(overlays: readonly Overlay[], redactions: readonly Redaction[] = []): Selectable[] {
   return [
-    ...overlays.filter(overlay => (isTextbox(overlay) && !isWatermark(overlay)) || isImage(overlay) || isShape(overlay) || isStroke(overlay) || isComment(overlay))
+    ...overlays.filter(overlay => (isTextbox(overlay) && !isWatermark(overlay)) || isImage(overlay) || isShape(overlay) || isStroke(overlay) || isComment(overlay) || isField(overlay))
       .map(overlay => ({ id: overlay.id, pageId: overlay.pageId, layer: 'overlay' as const })),
     ...redactions.map(mark => ({ id: mark.id, pageId: mark.pageId, layer: 'redaction' as const })),
   ]

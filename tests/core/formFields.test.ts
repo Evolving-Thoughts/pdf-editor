@@ -1,0 +1,140 @@
+import { describe, expect, test } from 'vitest'
+import { PDFDocument, PDFTextField, PDFCheckBox, StandardFonts } from 'pdf-lib'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { CommandStack } from '../../src/core/commands'
+import { addFields, fieldNameFrom, makeField, renameField, setFieldValue } from '../../src/core/formFields/fields'
+import { uniqueFieldName } from '../../src/core/pdf/addedFields'
+import { runExport } from '../../src/core/pdf/exportPipeline'
+import { inspectPages } from '../../src/core/pdf/pageOperations'
+import { inspectNativeForms } from '../../src/core/pdf/acroForm'
+import { rotatePage } from '../../src/core/pages'
+import { moved, resized } from '../../src/core/objectGeometry'
+import { editAreas } from '../../src/core/sourceText/paragraphLocks'
+import type { EditorState, FieldOverlay } from '../../src/core/model'
+
+const encodeImage = () => { throw new Error('not used') }
+
+async function plainForm(withField = false) {
+  const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  page.drawText('Name:', { x: 60, y: 700, size: 11, font })
+  page.drawLine({ start: { x: 100, y: 698 }, end: { x: 300, y: 698 }, thickness: 0.8 })
+  page.drawRectangle({ x: 60, y: 650, width: 10, height: 10, borderWidth: 0.8 })
+  if (withField) doc.getForm().createTextField('Name').addToPage(page, { x: 60, y: 500, width: 200, height: 20 })
+  return doc.save()
+}
+
+async function stateFor(bytes: Uint8Array): Promise<EditorState> {
+  return { pages: await inspectPages(bytes, 'original'), overlays: [] }
+}
+
+const field = (state: EditorState, shape: Partial<FieldOverlay> & Pick<FieldOverlay, 'field'>) =>
+  makeField({ pageId: state.pages![0].id, x: 100, y: 698, width: 200, height: 16, ...shape })
+
+describe('T39.4: form fields on the foil', () => {
+  test('the name comes from the caption', () => {
+    expect(fieldNameFrom('Name:')).toBe('Name')
+    expect(fieldNameFrom('Geburtsdatum ______')).toBe('Geburtsdatum')
+    expect(fieldNameFrom('Ort ........')).toBe('Ort')
+    expect(fieldNameFrom('□ ja')).toBe('ja')
+    expect(uniqueFieldName('Name', new Set(['Name', 'Name 2']))).toBe('Name 3')
+    expect(uniqueFieldName('Geb.-Datum', new Set())).toBe('Geb_-Datum')
+  })
+
+  test('placing, typing, renaming and undo: each one step, typing in one visit merges', async () => {
+    const state = await stateFor(await plainForm()), stack = new CommandStack(state)
+    const name = field(state, { field: 'text', name: 'Name' })
+    stack.execute(addFields([name]))
+    stack.execute(setFieldValue(state, name.id, 'A', 'visit-1'))
+    stack.execute(setFieldValue(state, name.id, 'Ad', 'visit-1'))
+    stack.execute(setFieldValue(state, name.id, 'Ada', 'visit-1'))
+    stack.execute(renameField(state, name.id, 'Vorname:')!)
+    const now = () => state.overlays[0] as FieldOverlay
+    expect(now()).toMatchObject({ value: 'Ada', name: 'Vorname' })
+    stack.undo()
+    expect(now().name).toBe('Name')
+    stack.undo()
+    expect(now().value).toBe('')
+    stack.undo()
+    expect(state.overlays).toEqual([])
+    stack.redo(); stack.redo()
+    expect(now().value).toBe('Ada')
+    expect(() => setFieldValue(state, name.id, true, 'x')).toThrow()
+  })
+
+  test('moving and resizing keep it on the page; a page turn keeps it upright and swaps its sides', async () => {
+    const state = await stateFor(await plainForm())
+    const box = field(state, { field: 'checkbox', x: 60, y: 650, width: 10, height: 10 })
+    expect(moved(box, { dx: -100, dy: 0 }, { width: 595, height: 842 }).x).toBe(0)
+    const grown = resized(box, 'ne', { dx: 10, dy: 2 }, { width: 595, height: 842 })
+    expect(grown.width).toBeCloseTo(grown.height)
+    const line = field(state, { field: 'text', x: 100, y: 698, width: 200, height: 16 })
+    state.overlays = [line]
+    const stack = new CommandStack(state)
+    stack.execute(rotatePage(state, state.pages![0].id, true))
+    const turned = state.overlays[0] as FieldOverlay
+    expect(turned).toMatchObject({ width: 16, height: 200 })
+    expect(turned.x + turned.width / 2).toBeCloseTo(698 + 8)
+    expect(turned.y + turned.height / 2).toBeCloseTo(595 - 200)
+  })
+
+  test('„Text ändern“ treats a new field as an edit on the page: it locks what it covers', async () => {
+    const state = await stateFor(await plainForm())
+    state.overlays = [field(state, { field: 'text', name: 'Name' })]
+    const areas = editAreas(state, state.pages![0].id)
+    expect(areas).toHaveLength(1)
+    expect(areas[0]).toMatchObject({ kind: 'field', name: { kind: 'field', excerpt: 'Name' } })
+    expect(areas[0].box.left).toBeLessThanOrEqual(100)
+    expect(areas[0].box.right).toBeGreaterThanOrEqual(300)
+  })
+})
+
+describe('T39.4: export writes real fields', () => {
+  async function exported(state: EditorState, original: Uint8Array) {
+    return (await runExport({ original, state, size: { mode: 'none' } }, encodeImage)).original
+  }
+
+  test('the exported file holds fillable AcroForm fields with names and values; reopened, the editor shows them again', async () => {
+    const original = await plainForm(true), state = await stateFor(original)
+    state.overlays = [
+      { ...field(state, { field: 'text', name: 'Name' }), value: 'Ada Lovelace' },
+      { ...field(state, { field: 'checkbox', name: 'ja', x: 60, y: 650, width: 10, height: 10 }), value: true },
+      field(state, { field: 'text', name: 'Ort', y: 600 }),
+    ]
+    const bytes = await exported(state, original)
+    const doc = await PDFDocument.load(bytes)
+    const fields = doc.getForm().getFields()
+    // The document's own „Name“ stays; the new one gets its own name.
+    expect(fields.map(f => f.getName()).sort()).toEqual(['Name', 'Name 2', 'Ort', 'ja'])
+    const name = doc.getForm().getField('Name 2') as PDFTextField
+    expect(name).toBeInstanceOf(PDFTextField)
+    expect(name.getText()).toBe('Ada Lovelace')
+    expect((doc.getForm().getField('ja') as PDFCheckBox).isChecked()).toBe(true)
+    const rect = name.acroField.getWidgets()[0].getRectangle()
+    expect(rect).toMatchObject({ x: expect.closeTo(100, 1), y: expect.closeTo(698, 1), width: expect.closeTo(200, 1), height: expect.closeTo(16, 1) })
+
+    // A second program: pdf.js sees fillable widgets with an appearance.
+    const task = getDocument({ data: bytes.slice() }), pdf = await task.promise
+    const widgets = (await (await pdf.getPage(1)).getAnnotations()).filter(a => a.subtype === 'Widget')
+    await task.destroy()
+    expect(widgets.map(w => w.fieldName).sort()).toEqual(['Name', 'Name 2', 'Ort', 'ja'])
+    expect(widgets.find(w => w.fieldName === 'Name 2')).toMatchObject({ fieldType: 'Tx', fieldValue: 'Ada Lovelace', readOnly: false, hasAppearance: true })
+    expect(widgets.find(w => w.fieldName === 'ja')).toMatchObject({ fieldType: 'Btn', checkBox: true })
+
+    // Opened again, the fields are native fields of the file and keep their values.
+    const again = await inspectPages(bytes, 'original')
+    const { widgets: native } = await inspectNativeForms(bytes, [], again)
+    expect(native.find(w => w.name === 'Name 2')?.value).toBe('Ada Lovelace')
+    expect(native.find(w => w.name === 'ja')?.value).toBe(true)
+  })
+
+  test('on a turned page the field lies where it is seen and its text stands upright', async () => {
+    const original = await plainForm(), state = await stateFor(original)
+    state.overlays = [{ ...field(state, { field: 'text', name: 'Name' }), value: 'X' }]
+    new CommandStack(state).execute(rotatePage(state, state.pages![0].id, true))
+    const doc = await PDFDocument.load(await exported(state, original))
+    const widget = doc.getForm().getField('Name').acroField.getWidgets()[0]
+    expect(widget.getRectangle()).toMatchObject({ x: expect.closeTo(100, 1), y: expect.closeTo(698, 1), width: expect.closeTo(200, 1), height: expect.closeTo(16, 1) })
+    expect(widget.getAppearanceCharacteristics()?.getRotation()).toBe(90)
+  })
+})

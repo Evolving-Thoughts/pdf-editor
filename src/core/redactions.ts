@@ -1,5 +1,5 @@
 import type { Command } from './commands'
-import { cloneOverlay, createId, isComment, type EditorState, type Overlay, type StrokePoint } from './model'
+import { cloneOverlay, createId, isComment, isField, type EditorState, type FieldOverlay, type Overlay, type StrokePoint } from './model'
 import { commentInRedaction } from './comments'
 import { knownCut, pageSize, type DocumentPage, type PageSource } from './pages'
 import { MessageError, msg, type Msg } from '../i18n'
@@ -45,12 +45,17 @@ export const APPLY_REDACTION = msg('export.undo.apply')
 /** What a prepared redaction hands over to the editor (PreparedRedaction). */
 export interface RedactionResult { source: PageSource; replacements: DocumentPage[]; newText: Overlay[]; burned?: readonly string[] }
 
+/** A form field (T39.4) is never drawn into the page: one an area touches goes with what it holds, like a comment. */
+const fieldInRedaction = (field: FieldOverlay, marks: readonly Redaction[]) => marks.some(m => m.pageId === field.pageId
+  && m.x < field.x + field.width && field.x < m.x + m.width && m.y < field.y + field.height && field.y < m.y + m.height)
+
 /** Additions drawn into the pages (`burned`, they reached into an area) go, all others stay additions; comments
  * touching an area go, the others stay. `cut` counts the areas that cut page text per page (pages missing from it were not measured). */
 export function applyRedactionResult(state: EditorState, result: RedactionResult, cut: ReadonlyMap<string, number> = new Map()): Command {
   const { source, replacements, newText } = result, burned = new Set(result.burned ?? [])
   const marks = state.redactions ?? [], affected = new Set(marks.map(m => m.pageId)), sizes = new Map((state.pages ?? []).map(p => [p.id, pageSize(p)]))
   const stays = (o: Overlay) => !burned.has(o.id) && !(isComment(o) && affected.has(o.pageId) && commentInRedaction(o, marks, sizes.get(o.pageId)!))
+    && !(isField(o) && fieldInRedaction(o, marks))
   const burnedOn = new Map<string, number>()
   for (const o of state.overlays) if (burned.has(o.id)) burnedOn.set(o.pageId, (burnedOn.get(o.pageId) ?? 0) + 1)
   const earlier = new Map((state.pages ?? []).map(p => [p.id, p]))

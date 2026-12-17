@@ -2,7 +2,7 @@
 // Free of UI and browser document APIs, so they run in the export worker; pdf.js
 // (page images, text) stays with the caller. Messages carry bytes and plain data only.
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRawStream, PDFString, degrees, type PDFObject } from 'pdf-lib'
-import { isComment, type Overlay } from '../model'
+import { isComment, isField, type Overlay } from '../model'
 import type { DocumentPage } from '../pages'
 import { validateRedactions } from '../redactions'
 import { FontCleanError, cleanFonts, type FontCleanFailure } from '../redaction/fontClean'
@@ -69,7 +69,7 @@ export async function composeRedaction({ original, state }: DocumentSnapshot): P
   if (areas.some((a, n) => areas.some((b, m) => m > n && a.fill !== b.fill && overlapping(a, b)))) throw new MessageError(MIXED_OVERLAP)
   const affected = new Set(marks.map(m => m.pageId)), frames = await skeleton(pages), burned: Overlay[] = []
   for (const overlay of state.overlays) {
-    if (isComment(overlay) || !affected.has(overlay.pageId)) continue
+    if (isComment(overlay) || isField(overlay) || !affected.has(overlay.pageId)) continue
     if (await touching(overlay, frames, pageIds, areas)) burned.push(overlay)
   }
   const composite = await exportPageDocument(original, state.pageSources ?? [], pages, burned, { formValues: state.formValues, secure: isSecure(state) })

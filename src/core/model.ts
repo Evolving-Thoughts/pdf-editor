@@ -131,10 +131,32 @@ export interface CommentOverlay extends OverlayClipping {
   createdAt: number
 }
 
-export type Overlay = Textbox | Stroke | ImageOverlay | ShapeOverlay | CommentOverlay
+/** A form field the person set or accepted from a suggestion (T39.4); the export writes it as a real AcroForm field.
+ *  Upright in the page as seen (a page turn swaps its sides); displayed page points, bottom-left origin, like images. */
+export interface FieldOverlay extends OverlayClipping {
+  kind: 'field'
+  field: FieldKind
+  id: string
+  pageId: string
+  x: number
+  y: number
+  width: number
+  height: number
+  /** The field's name in the PDF, from its caption („Name“, „Geburtsdatum“); made unique at export. */
+  name: string
+  /** What is typed in or whether it is ticked. */
+  value: string | boolean
+}
+export type FieldKind = 'text' | 'checkbox'
+
+export type Overlay = Textbox | Stroke | ImageOverlay | ShapeOverlay | CommentOverlay | FieldOverlay
 
 export function isComment(overlay: Overlay): overlay is CommentOverlay {
   return 'kind' in overlay && overlay.kind === 'comment'
+}
+
+export function isField(overlay: Overlay): overlay is FieldOverlay {
+  return 'kind' in overlay && overlay.kind === 'field'
 }
 
 export function isShape(overlay: Overlay): overlay is ShapeOverlay {

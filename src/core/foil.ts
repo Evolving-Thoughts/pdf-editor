@@ -4,7 +4,7 @@ import { documentComments } from './comments'
 import type { NativeFieldValue, NativeWidget } from './forms'
 import { pageSize } from './pages'
 import { STAMP_NAME_PREFIX } from './stamps'
-import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, isWatermark, type EditorState, type ShapeKind, type Stroke, type StrokePoint } from './model'
+import { isComment, isField, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, isWatermark, type EditorState, type ShapeKind, type Stroke, type StrokePoint } from './model'
 import type { PageRect } from './rects'
 import { msg, say, type Msg, type Text } from '../i18n'
 
@@ -118,6 +118,9 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
       const symbol = overlay.font === 'zapfdingbats', text = typed.get(overlay.id) ?? overlay.text
       items.push({ key: overlay.id, kind: symbol ? 'symbol' : 'textbox', pageIndex, at: { x: overlay.x, y: overlay.y + overlay.fontSize }, target,
         title: symbol ? (excerpt(text) ? msg('pages.foilSymbol', excerpt(text)) : msg('pages.foilSymbolEmpty')) : named('pages.foilTextbox', text, msg('pages.foilTextboxEmpty')), detail: onPage(pageIndex) })
+    } else if (isField(overlay)) {
+      items.push({ key: overlay.id, kind: 'field', pageIndex, at: { x: overlay.x, y: overlay.y + overlay.height }, target,
+        title: msg('pages.foilNewField', overlay.name), detail: onPage(pageIndex) })
     } else if (isShape(overlay) || isImage(overlay)) {
       const at = { x: overlay.x, y: overlay.y + overlay.height }, detail = onPage(pageIndex)
       if (isShape(overlay)) items.push({ key: overlay.id, kind: isSignature(overlay) ? 'signature' : isMarker(overlay) ? 'marker' : 'shape', pageIndex, at, target, title: shapeMsg(overlay.shape), detail })

@@ -1,6 +1,6 @@
 import type { FallbackReason } from './redaction/removePlan'
 import type { Command } from './commands'
-import { assignEditorState, cloneOverlay, copyEditorState, isComment, isStroke, isTextbox, type Overlay, type EditorState } from './model'
+import { assignEditorState, cloneOverlay, copyEditorState, isComment, isField, isStroke, isTextbox, type Overlay, type EditorState } from './model'
 import { assertPageBudget, assertSourceBudget } from './pdf/documentBudget'
 import { renumberLabels } from './labelNumbers'
 import { MessageError, msg } from '../i18n'
@@ -185,6 +185,13 @@ function transformOverlay(
     return
   }
   const center = point(overlay.x + overlay.width / 2, overlay.y + overlay.height / 2)
+  if (isField(overlay)) {
+    // A form field stays upright on the page as seen: a quarter turn swaps its sides.
+    if (rotation % 180) [overlay.width, overlay.height] = [overlay.height, overlay.width]
+    overlay.x = center.x - overlay.width / 2
+    overlay.y = center.y - overlay.height / 2
+    return
+  }
   overlay.x = center.x - overlay.width / 2
   overlay.y = center.y - overlay.height / 2
   if (rotation) overlay.rotation = ((overlay.rotation ?? 0) + rotation + 360) % 360

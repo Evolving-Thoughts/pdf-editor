@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CommentOverlay, ImageOverlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
+import type { CommentOverlay, FieldOverlay, ImageOverlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { Redaction } from '../../src/core/redactions'
 import type { PageRect } from '../../src/core/rects'
 import {
@@ -13,6 +13,7 @@ const samples: Record<KindName, PageThing> = {
   shape: { kind: 'shape', shape: 'rect', id: 'shape', pageId: 'p1', x: 200, y: 300, width: 80, height: 40, rotation: 0, fill: null, strokeColor: '#2455c7', strokeWidth: 3 } satisfies ShapeOverlay,
   comment: { kind: 'comment', id: 'comment', pageId: 'p1', x: 200, y: 300, note: 'Hallo', createdAt: 1 } satisfies CommentOverlay,
   textbox: { id: 'textbox', pageId: 'p1', x: 200, y: 300, text: 'Name', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false } satisfies Textbox,
+  field: { kind: 'field', field: 'text', id: 'field', pageId: 'p1', x: 200, y: 300, width: 80, height: 16, name: 'Name', value: '' } satisfies FieldOverlay,
   redaction: { id: 'redaction', pageId: 'p1', x: 200, y: 300, width: 80, height: 40, fill: 'black', origin: 'drawn' } satisfies Redaction,
 }
 const kinds = Object.keys(KINDS) as KindName[]
@@ -22,7 +23,7 @@ const on = (box: PageRect) => box.left >= -1e-9 && box.bottom >= -1e-9 && box.ri
 
 describe('every kind in space keeps the same rules (T33.3)', () => {
   it('the table names every kind, and each sample is told as its own kind', () => {
-    expect(kinds).toEqual(['stroke', 'image', 'shape', 'comment', 'textbox', 'redaction'])
+    expect(kinds).toEqual(['stroke', 'image', 'shape', 'comment', 'textbox', 'field', 'redaction'])
     for (const name of kinds) expect(kindOf(samples[name])).toBe(name)
   })
 

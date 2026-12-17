@@ -5,7 +5,7 @@
 import { swapOverlays, type Command } from '../commands'
 import { COMMENT_PIN_SIZE, documentComments, labelExcerpt } from '../comments'
 import { msg, type Msg } from '../../i18n'
-import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, isWatermark, type EditorState, type Overlay } from '../model'
+import { isComment, isField, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, isWatermark, type EditorState, type Overlay } from '../model'
 import { areaOf } from '../objectGeometry'
 import { STAMP_NAME_PREFIX } from '../stamps'
 import type { BlockLimits } from './inlineLayout'
@@ -13,7 +13,7 @@ import { overlap } from './space'
 import { shownToSource } from './pageBounds'
 import type { PageRect } from '../rects'
 
-export type EditAreaKind = 'comment' | 'textbox' | 'symbol' | 'label' | 'ink' | 'signature' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction'
+export type EditAreaKind = 'comment' | 'field' | 'textbox' | 'symbol' | 'label' | 'ink' | 'signature' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction'
 /** What names an edit: its kind, a comment's number, the start of its own text. The dictionary words it alone („Kommentar #2“, for
  *  „… zeigen“) and inside a sentence („Kommentar #2 „Bitte prüfen…““, „eine Zeichnung“). */
 export interface EditName { kind: EditAreaKind; number?: number; excerpt?: string }
@@ -34,7 +34,7 @@ export const LOCK_MARGIN = 1
 
 function nameOf(overlay: Overlay, kind: EditAreaKind, number: number | undefined): EditName {
   if (isComment(overlay)) return { kind, number: number ?? 0, excerpt: labelExcerpt(overlay.note) || undefined }
-  const own = isTextbox(overlay) ? overlay.text : isImage(overlay) ? (kind === 'stamp' ? overlay.name.slice(STAMP_NAME_PREFIX.length) : overlay.name) : ''
+  const own = isTextbox(overlay) ? overlay.text : isField(overlay) ? overlay.name : isImage(overlay) ? (kind === 'stamp' ? overlay.name.slice(STAMP_NAME_PREFIX.length) : overlay.name) : ''
   return { kind, excerpt: labelExcerpt(own) || undefined }
 }
 
@@ -46,6 +46,7 @@ export function lockArea(overlay: Overlay): PageRect | null {
 function kindOf(overlay: Overlay): EditAreaKind {
   if (isComment(overlay)) return 'comment'
   if (isStroke(overlay)) return 'ink'
+  if (isField(overlay)) return 'field'
   if (isTextbox(overlay)) return overlay.labelGroup ? 'label' : overlay.font === 'zapfdingbats' ? 'symbol' : 'textbox'
   if (isShape(overlay)) return isSignature(overlay) ? 'signature' : isMarker(overlay) ? 'marker' : 'shape'
   return isImage(overlay) && overlay.name.startsWith(STAMP_NAME_PREFIX) ? 'stamp' : 'image'

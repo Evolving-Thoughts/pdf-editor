@@ -11,6 +11,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 const NAMES: Record<EditAreaKind, [string, string, string]> = {
   comment: ['comment', 'a comment', 'comments'],
+  field: ['form field', 'a form field', 'form fields'],
   textbox: ['text box', 'a text box', 'text boxes'],
   symbol: ['symbol', 'a symbol', 'symbols'],
   label: ['page label', 'a page label', 'page labels'],
@@ -22,7 +23,7 @@ const NAMES: Record<EditAreaKind, [string, string, string]> = {
   stamp: ['stamp', 'a stamp', 'stamps'],
   redaction: ['redaction', 'a redaction', 'redactions'],
 }
-const NAMED_BY_TEXT: Partial<Record<EditAreaKind, string>> = { textbox: 'the text box', label: 'the page label', image: 'the image', stamp: 'the stamp' }
+const NAMED_BY_TEXT: Partial<Record<EditAreaKind, string>> = { field: 'the form field', textbox: 'the text box', label: 'the page label', image: 'the image', stamp: 'the stamp' }
 const listed = (parts: string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
 const short = (edit: EditName) => edit.kind === 'comment' ? `comment #${edit.number}` : NAMES[edit.kind][0]
 function inSentence(edit: EditName): string {

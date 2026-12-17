@@ -5,9 +5,10 @@ import { exportingCore } from './exporting'
 import { pagesCore } from './pages'
 import { objectsCore } from './objects'
 import { appCore } from './app'
+import { fieldsCore } from './fields'
 
 /** Each part on its own, so a test can see that none hides another's key. */
-export const coreParts = [locks, sourceTextCore, exportingCore, pagesCore, objectsCore, appCore] as const
+export const coreParts = [locks, sourceTextCore, exportingCore, pagesCore, objectsCore, appCore, fieldsCore] as const
 
 export const core = {
   ...locks,
@@ -16,4 +17,5 @@ export const core = {
   ...pagesCore,
   ...objectsCore,
   ...appCore,
+  ...fieldsCore,
 }

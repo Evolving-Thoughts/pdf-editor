@@ -83,6 +83,7 @@ export const pagesCore = {
   'pages.foilRedaction': 'Schwärzung vorgemerkt',
   'pages.foilRetext': 'Originaltext geändert',
   'pages.foilField': (label: string) => `„${label}“ ausgefüllt`,
+  'pages.foilNewField': (name: string) => `Formularfeld „${name}“`,
   'pages.foilFieldEmpty': 'Feld ausgefüllt',
   /** `value`: a ticked box (true or false) or the text, shortened. */
   'pages.foilFieldDetail': (page: number, value: string | boolean) =>

@@ -13,6 +13,7 @@ const word = (inner: Said): string => {
 /** Name, with article, plural: as they read in „weil … darauf liegt/liegen“. */
 const NAMES: Record<EditAreaKind, [string, string, string]> = {
   comment: ['Kommentar', 'ein Kommentar', 'Kommentare'],
+  field: ['Formularfeld', 'ein Formularfeld', 'Formularfelder'],
   textbox: ['Textfeld', 'ein Textfeld', 'Textfelder'],
   symbol: ['Symbol', 'ein Symbol', 'Symbole'],
   label: ['Seitenbeschriftung', 'eine Seitenbeschriftung', 'Seitenbeschriftungen'],
@@ -25,7 +26,7 @@ const NAMES: Record<EditAreaKind, [string, string, string]> = {
   redaction: ['Schwärzung', 'eine Schwärzung', 'Schwärzungen'],
 }
 /** Kinds whose own text names them in a sentence, with the definite article. */
-const NAMED_BY_TEXT: Partial<Record<EditAreaKind, string>> = { textbox: 'das Textfeld', label: 'die Seitenbeschriftung', image: 'das Bild', stamp: 'der Stempel' }
+const NAMED_BY_TEXT: Partial<Record<EditAreaKind, string>> = { field: 'das Formularfeld', textbox: 'das Textfeld', label: 'die Seitenbeschriftung', image: 'das Bild', stamp: 'der Stempel' }
 const listed = (parts: string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
 /** Alone: „Kommentar #2“, „Unterschrift“. */
 const short = (edit: EditName) => edit.kind === 'comment' ? `Kommentar #${edit.number}` : NAMES[edit.kind][0]

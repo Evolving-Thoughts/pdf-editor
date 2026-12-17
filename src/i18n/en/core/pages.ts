@@ -77,6 +77,7 @@ export const pagesCore: typeof De = {
   'pages.foilRedaction': 'Pending redaction',
   'pages.foilRetext': 'Original text edited',
   'pages.foilField': (label: string) => `“${label}” filled in`,
+  'pages.foilNewField': (name: string) => `Form field “${name}”`,
   'pages.foilFieldEmpty': 'Field filled in',
   'pages.foilFieldDetail': (page: number, value: string | boolean) =>
     `Page ${page} · ${value === true ? 'ticked' : value === false ? 'not ticked' : value}`,
