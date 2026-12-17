@@ -37,6 +37,8 @@ export interface FoilItem {
   number?: number
   /** Comments only, when the title shortens the note: the whole note, its lines joined. */
   whole?: Text
+  /** Fields only: a box to tick (or a radio button), not a line to write on. */
+  checkbox?: true
 }
 
 const excerpt = (text: string, length = 40) => {
@@ -120,7 +122,7 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
         title: symbol ? (excerpt(text) ? msg('pages.foilSymbol', excerpt(text)) : msg('pages.foilSymbolEmpty')) : named('pages.foilTextbox', text, msg('pages.foilTextboxEmpty')), detail: onPage(pageIndex) })
     } else if (isField(overlay)) {
       items.push({ key: overlay.id, kind: 'field', pageIndex, at: { x: overlay.x, y: overlay.y + overlay.height }, target,
-        title: msg('pages.foilNewField', overlay.name), detail: onPage(pageIndex) })
+        title: msg('pages.foilNewField', overlay.name), detail: onPage(pageIndex), ...(overlay.field === 'checkbox' ? { checkbox: true as const } : {}) })
     } else if (isShape(overlay) || isImage(overlay)) {
       const at = { x: overlay.x, y: overlay.y + overlay.height }, detail = onPage(pageIndex)
       if (isShape(overlay)) items.push({ key: overlay.id, kind: isSignature(overlay) ? 'signature' : isMarker(overlay) ? 'marker' : 'shape', pageIndex, at, target, title: shapeMsg(overlay.shape), detail })
@@ -146,7 +148,8 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
     const shown = fieldValue(value)
     items.push({ key: `field-${field.key}`, kind: 'field', pageIndex: field.pageIndex, at: { x: field.x, y: pageSize(page).height - field.y },
       target: { type: 'field', key: field.key }, title: excerpt(field.label) ? msg('pages.foilField', excerpt(field.label)) : msg('pages.foilFieldEmpty'),
-      detail: shown === '' ? onPage(field.pageIndex) : msg('pages.foilFieldDetail', field.pageIndex + 1, shown) })
+      detail: shown === '' ? onPage(field.pageIndex) : msg('pages.foilFieldDetail', field.pageIndex + 1, shown),
+      ...(field.kind === 'checkbox' || field.kind === 'radio' ? { checkbox: true as const } : {}) })
   }
   for (const [pageIndex, page] of strokes)
     for (const group of inkGroups(page))

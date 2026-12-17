@@ -81,7 +81,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, chosenKeys, li
               aria-current={chosenKeys.size === 1 && chosenKeys.has(item.key) ? 'true' : undefined}
               aria-description={chosenKeys.size > 1 && chosenKeys.has(item.key) ? chosenWord() : undefined}
               data-tip={t.pages.foil.jump} onClick={() => onJump(item)}>
-              <span className="foil-icon"><Icon name={KIND_ICON[item.kind]} size={18} /></span>
+              <span className="foil-icon"><Icon name={item.checkbox ? 'checkbox' : KIND_ICON[item.kind]} size={18} /></span>
               <span className="foil-text"><span className="foil-title" data-whole={item.whole ? '' : undefined}>{sayText(item.whole ?? item.title)}</span><small>{sayText(item.detail)}</small></span>
             </button>
             {remove && <button type="button" className="foil-remove" aria-label={remove} data-tip={t.pages.foil.removeTip(remove)}
