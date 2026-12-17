@@ -4,7 +4,8 @@ import { deleteDraft, listDrafts, loadDraft, saveDraft } from '../../../src/core
 import { vaultSignatureStorage } from '../../../src/core/persistence/signatureStore'
 import { SignatureMemory } from '../../../src/core/signatureMemory'
 import { readItem, writeItem } from '../../../src/core/vault/items'
-import { VaultChangedError } from '../../../src/core/vault/vaultDb'
+import { createVault, openVaultDb, readConfig, SetupAbandonedError, VaultChangedError } from '../../../src/core/vault/vaultDb'
+import { keyFromPassword, randomBytes } from '../../../src/core/vault/sealing'
 import { VaultClosedError } from '../../../src/core/vault/vault'
 import type { Signature } from '../../../src/core/signature'
 import type { Textbox } from '../../../src/core/model'
@@ -222,5 +223,16 @@ describe('Tresor (T39.1)', () => {
     expect(first.state).toEqual({ kind: 'locked', method: 'password' })
     expect(await first.reset(first.vaultId)).toBe(true)
     expect(first.state).toEqual({ kind: 'none' })
+  })
+
+  test('a setup given up while its write is being queued writes nothing (Review Codex r2 8)', async () => {
+    const db = await openVaultDb()
+    let asked = 0
+    // Still wanted when the write starts, given up before it is enqueued.
+    const wanted = () => ++asked === 1
+    const salt = randomBytes(16)
+    await expect(createVault(db, await keyFromPassword('pw', salt, 1000), { method: 'password', rounds: 1000, salt }, wanted)).rejects.toBeInstanceOf(SetupAbandonedError)
+    expect(await readConfig(db)).toBeNull()
+    db.close()
   })
 })

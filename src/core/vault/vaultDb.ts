@@ -111,11 +111,18 @@ export async function createVault(db: IDBDatabase, key: CryptoKey, settings: Vau
   const config: VaultConfig = { ...settings, id, createdAt: Date.now(), check }
   if (!wanted()) throw new SetupAbandonedError()
   const transaction = db.transaction(STORES, 'readwrite')
+  let abandoned = false
   whenVaultIs(transaction, null, () => {
+    // Asked again right before writing: given up meanwhile (locked, reset), nothing is written (Review Codex r2 8).
+    if (!wanted()) { abandoned = true; transaction.abort(); return }
     for (const name of [DRAFTS, BYTES, ASSETS, ITEMS]) transaction.objectStore(name).clear()
     transaction.objectStore(META).put(config, CONFIG)
   })
-  await done(transaction)
+  try {
+    await done(transaction)
+  } catch (problem) {
+    throw abandoned ? new SetupAbandonedError() : problem
+  }
   return { db, key, id }
 }
 
