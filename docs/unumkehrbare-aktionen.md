@@ -19,6 +19,13 @@ Die Datei geht über das Teilen-Menü des Browsers direkt an eine andere App (Ma
 - **Absicherung:** Teilen hat keinen eigenen Weg an der Export-Freigabe vorbei: Herunterladen, Teilen und Enter fragen dasselbe Tor (`requestStart` in `src/core/exportFlow.ts`), die Arbeit beginnt hinter derselben Sperre (`exportGate` in `src/core/exportClearance.ts`: vorgemerkte Schwärzungen, geänderter Stand), verschlüsselt wird wie beim Herunterladen (`deliverExport`, `src/core/exportDelivery.ts`). Vorgemerkte Schwärzungen sperren „Exportieren“ ohnehin. Ein geschlossenes Teilen-Menü ist kein Fehler; die Datei bleibt im Dialog bereit.
 - **Tests:** `tests/core/exportDelivery.test.ts` („every way gets the same answer from the one gate“, „pending redactions never get out by sharing“, „a share encrypts exactly like a download“, „closing the share sheet is no failure“). Smoke: `share-smoke` (nachgebildetes `navigator.share`: Schwärzungen sperren, offener Prüfpunkt und fehlendes Passwort halten auf, geteilt wird der verschlüsselte Export).
 
+## 1b. Formulare reduzieren und Angaben zur Datei entfernen (T39.9)
+
+Die exportierte Datei hat danach keine ausfüllbaren Felder bzw. keine Angaben zur Datei mehr. Das Original und „Zuletzt bearbeitet“ bleiben, wie sie sind; der Export lässt sich ohne die Schalter wiederholen.
+
+- **Absicherung:** Beide Schalter sind beim Öffnen des Dialogs aus und gelten für jede Ausgabe dieses Exports (auch verkleinert, geteilt, verschlüsselt), weil sie vor jedem Größenschritt laufen (`src/core/pdf/exportCleanup.ts`, `runExport`). Die Prüfung vor dem Export nennt beides und was bleibt (`src/core/exportChoices.ts`). Versteckte Felder hinterlassen nichts auf der Seite.
+- **Tests:** `tests/core/exportCleanup.test.ts` („the exported file has no fields after reducing, and the values are visible page content“, „a hidden field leaves no trace on the page“, „none of the removed information is left in the exported file“, „the check names both choices“).
+
 ## 2. Export mit Passwort
 
 Wer das Passwort vergisst, kommt an die exportierte Datei nicht mehr heran. Die App merkt sich das Passwort nicht.

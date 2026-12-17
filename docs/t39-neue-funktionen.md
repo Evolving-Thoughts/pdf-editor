@@ -138,6 +138,8 @@ Treffer werden **vorgemerkte Schwärzungen, an Text gebunden**, nach Art gruppie
 
 **Fertig, wenn**: Test liest die exportierte Datei und findet keine Felder bzw. keine der entfernten Angaben; Feldwerte sind nach dem Reduzieren sichtbar.
 
+**Umgesetzt** (`src/core/pdf/exportCleanup.ts`, `src/core/exportChoices.ts`, Gruppe „Aufräumen vor dem Weitergeben“ unter „Weitere Einstellungen“, `tests/core/exportCleanup.test.ts`): Reduzieren zeichnet die sichtbare Erscheinung jedes Widgets (bei Kästchen den Zustand aus `/AS`) nach PDF 32000 12.5.5 in die Seite, entfernt die Widgets und das ganze AcroForm (eigene Umsetzung statt `form.flatten()` von pdf-lib, das Widgets auf der Seite stehen lässt und `Matrix`/`BBox` nicht beachtet); Felder ohne Erscheinung bekommen vorher eine wie beim Export. Der Schalter erscheint nur, wenn die Prüfung Felder findet. Bereinigen entfernt Info-Wörterbuch, XMP (auch an Seiten, Bildern, Schriften), `PieceInfo`, `LastModified` und die Dokument-ID. Was bleibt (Seiteninhalt, Kommentare mit Verfassernamen aus dem Original, Lesezeichen, Anhänge, Felder, Dateiname), nennt die Prüfung in einer eigenen Zeile. Abweichung: Mit Passwort schreibt die Verschlüsselung eine neue Dokument-ID; die Prüfung sagt das. Kommentar-Verfasser des Originals bleiben (genannt, nicht entfernt).
+
 ## T39.10 Mit dem Handy scannen
 
 **Verhalten**: „Scannen“ öffnet die Kamera (auf dem Handy die Rückkamera), erkennt die Blattkanten, rückt perspektivisch gerade und lässt die Ecken von Hand nachziehen; mehrere Seiten nacheinander; Ergebnis als neues PDF oder als eingefügte Seiten. Danach wird „Text erkennen“ angeboten (und damit T39.4). Gerade rücken gibt es auch für schon vorhandene schiefe Scan-Seiten.

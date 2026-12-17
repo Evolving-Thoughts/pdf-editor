@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { checkExportAbort } from '../core/pdf/compressPdf'
 import { encryptInWorker, exportInWorker, preflightInWorker } from '../core/pdf/exportJob'
-import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
+import type { ExportChoices, ExportProgress, ExportResult } from '../core/pdf/exportPipeline'
 import { downloadFile } from '../core/pdf/downloadPdf'
 import { deliverExport as deliver, sharePort, type Delivery } from '../core/exportDelivery'
 import { exportGate } from '../core/exportClearance'
@@ -26,7 +26,7 @@ export function useExportFlow(store: EditorStore, session: DocumentSession, page
     }
   }, [store, session])
   const prepareExport = useCallback(
-    async (size: ExportSize, signal: AbortSignal, onProgress: (progress: ExportProgress) => void): Promise<ExportResult> => {
+    async (choices: ExportChoices, signal: AbortSignal, onProgress: (progress: ExportProgress) => void): Promise<ExportResult> => {
       if (!session.draft || !store.state.pages?.length || pageBusy || session.running('exporting'))
         throw new MessageError(msg('export.unavailable'))
       const task = session.begin('exporting')
@@ -34,7 +34,7 @@ export function useExportFlow(store: EditorStore, session: DocumentSession, page
         checkExportAbort(signal)
         const refused = exportGate({ redactionsPending: !!store.state.redactions?.length, checkedVersion: checkedVersionRef.current, version: store.getVersion() })
         if (refused) throw new MessageError(refused)
-        const result = await exportInWorker({ ...session.snapshot(), size }, { signal, onProgress })
+        const result = await exportInWorker({ ...session.snapshot(), ...choices }, { signal, onProgress })
         checkExportAbort(signal)
         // An outdated result is thrown away, whatever changed in the meantime.
         if (!task.sameState())

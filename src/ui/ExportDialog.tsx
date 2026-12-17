@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useReducer, useRef, useState } from 'react'
 import { COMPRESSION_PRESETS, type CompressionPreset } from '../core/pdf/compressPdf'
-import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
+import type { ExportChoices, ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
+import { checkWithChoices, choiceLines, hasForms } from '../core/exportChoices'
 import { MB, parseTargetMb, TARGET_SUGGESTIONS_MB } from '../core/pdf/targetSize'
 import { exportStep, requestStart, START, working, type PreparedExport } from '../core/exportFlow'
 import type { Delivery, DeliveryOutcome } from '../core/exportDelivery'
@@ -64,7 +65,7 @@ export function ExportDialog({
   onCheck: (signal: AbortSignal) => Promise<PreflightReport>
   onJump: (issue: TextIssue) => void
   onPrepare: (
-    size: ExportSize,
+    choices: ExportChoices,
     signal: AbortSignal,
     onProgress: (progress: ExportProgress) => void,
   ) => Promise<ExportResult>
@@ -117,7 +118,13 @@ export function ExportDialog({
   const progress = step.kind === 'preparing' || step.kind === 'saving' ? sayText(step.progress) : ''
   const progressShare = step.kind === 'preparing' ? step.share : null
   // Absent while the check runs; the export stays locked until it reports.
-  const [report, setReport] = useState<PreflightReport | null>(null)
+  const [checkedReport, setReport] = useState<PreflightReport | null>(null)
+  // T39.9: dialog-local like size and password; they change every output of this export.
+  const [reduce, setReduce] = useState(false),
+    [cleanInfo, setCleanInfo] = useState(false)
+  const choices = { reduceForms: reduce && hasForms(checkedReport), cleanMetadata: cleanInfo, password: protect }
+  /** The check as the person reads it with the clean-up choices (reduced forms named as such). */
+  const report = checkedReport && checkWithChoices(checkedReport, choices)
   // The points confirmed so far; what is open and whether the export waits is the core's decision (T33.6).
   const [confirmed, setConfirmed] = useState<ReadonlySet<ClearancePoint>>(new Set())
   const confirm = (point: ClearancePoint, yes: boolean) => setConfirmed(current => {
@@ -211,9 +218,10 @@ export function ExportDialog({
     send({ type: 'prepare', way })
     const name = settleName(nameInput)
     void run(async (signal) => {
+      const size: ExportSize = plain || sizeMode === 'none' ? { mode: 'none' } : sizeMode === 'structure' ? { mode: 'structure' }
+        : sizeMode === 'target' ? { mode: 'target', bytes: targetBytes! } : { mode: 'images', preset }
       const result: PreparedExport = { name, ...await onPrepare(
-        plain || sizeMode === 'none' ? { mode: 'none' } : sizeMode === 'structure' ? { mode: 'structure' }
-          : sizeMode === 'target' ? { mode: 'target', bytes: targetBytes! } : { mode: 'images', preset },
+        { size, reduceForms: choices.reduceForms, cleanMetadata: choices.cleanMetadata },
         signal,
         (stage) => {
           if (signal.aborted) return
@@ -222,7 +230,8 @@ export function ExportDialog({
             share: (stage.stage === 'images' || stage.stage === 'target') && stage.total ? stage.done / stage.total : null,
             progress: stage.stage === 'images' ? t.exporting.dialog.images(stage.done, stage.total)
               : stage.stage === 'target' ? t.exporting.dialog.targetAttempt(stage.attempt, stage.done, stage.total)
-              : stage.stage === 'structure' ? t.exporting.dialog.tidying : msg('export.preparing'),
+              : stage.stage === 'structure' ? t.exporting.dialog.tidying
+              : stage.stage === 'cleanup' ? t.exporting.dialog.cleaning : msg('export.preparing'),
           })
         },
       ) }
@@ -352,6 +361,7 @@ export function ExportDialog({
               </label>
             </div>}
             {report && redactionLines && <p className="export-redaction-checked"><Icon name="info" size={18} /><span>{[...(applied.raster ? [applied.raster] : []), ...applied.checked, ...redactionLines.checked].map(line => say(line)).join(' ')}</span></p>}
+            {report && choiceLines(report, choices).map(line => <p key={line.key} className="export-redaction-checked export-choice-line"><Icon name="info" size={18} /><span>{say(line)}</span></p>)}
             {report?.xmpDropped && <><p className="password-warning">{t.exporting.check.xmp}</p>
               <MoreAbout help="exportieren">{t.exporting.check.xmpMore}</MoreAbout></>}
             {report && <details className="export-detail export-checked">
@@ -373,7 +383,7 @@ export function ExportDialog({
           <fieldset disabled={busy}>
             {/* At most three decisions at once (T26.13): the name and the download; size and password wait here. */}
             <button type="button" className="export-more-toggle" aria-expanded={moreOpen} aria-controls="export-more" onClick={() => setMoreOpen(value => !value)}>
-              <span><strong>{t.exporting.more.toggle}</strong><small>{sizeMode === 'target' ? t.exporting.more.targetSummary(targetBytes === null ? '…' : formatSize(targetBytes)) : t.exporting.more.sizeSummary[sizeMode]} · {protect ? t.exporting.more.withPassword : t.exporting.more.withoutPassword}</small></span>
+              <span><strong>{t.exporting.more.toggle}</strong><small>{sizeMode === 'target' ? t.exporting.more.targetSummary(targetBytes === null ? '…' : formatSize(targetBytes)) : t.exporting.more.sizeSummary[sizeMode]} · {protect ? t.exporting.more.withPassword : t.exporting.more.withoutPassword}{choices.reduceForms ? ` · ${t.exporting.more.reduceSummary}` : ''}{cleanInfo ? ` · ${t.exporting.more.cleanSummary}` : ''}</small></span>
               <Icon name="chevron-down" size={16} />
             </button>
             <div id="export-more" className="export-more" hidden={!moreOpen}>
@@ -457,6 +467,19 @@ export function ExportDialog({
                 <p className="password-warning">{t.exporting.more.qualityWarning}</p>
               </div>
             )}
+            <div role="group" aria-labelledby="export-cleanup-label" className="export-size export-cleanup">
+              <p id="export-cleanup-label">{t.exporting.more.cleanup}</p>
+              {hasForms(checkedReport) && (
+                <label className="export-toggle export-option">
+                  <input type="checkbox" checked={reduce} onChange={event => { setReduce(event.target.checked); send({ type: 'edit' }) }} />
+                  <span><strong>{t.exporting.more.reduce.title}</strong><small>{t.exporting.more.reduce.detail}</small></span>
+                </label>
+              )}
+              <label className="export-toggle export-option">
+                <input type="checkbox" checked={cleanInfo} onChange={event => { setCleanInfo(event.target.checked); send({ type: 'edit' }) }} />
+                <span><strong>{t.exporting.more.clean.title}</strong><small>{t.exporting.more.clean.detail}</small></span>
+              </label>
+            </div>
             <div className="export-protection">
               <label className="export-toggle export-lock">
                 <input

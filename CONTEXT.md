@@ -176,6 +176,14 @@ Die unabhängige Prüfung der fertigen Datei, ob unter den Bereichen nichts übr
 **Export-Freigabe** (EN: export clearance):
 Ob die Datei nach Schwärzen und Gegenprüfung hinaus darf. Dazu gehört, was vor dem Export noch bestätigt werden muss. Sie gilt für jeden Weg hinaus gleich: Herunterladen, Teilen und Seiten als Bild.
 
+**Formulare reduzieren** (EN: reduce forms):
+Beim Export werden Formularfelder mit dem, was sie zeigen, zu festem Seiteninhalt; die Felder verschwinden und lassen sich nicht mehr ausfüllen.
+_Avoid_: Flatten, plätten (in Texten für Nutzer)
+
+**Angaben zur Datei entfernen** (EN: remove information about the file):
+Beim Export Autor, Ersteller, Programm, Erstell- und Änderungsdatum, Titel, Betreff, Stichwörter, XMP-Metadaten und Dokument-ID aus der Datei nehmen. Seiteninhalt, Kommentare, Lesezeichen, Anhänge und Dateiname bleiben.
+_Avoid_: Metadaten bereinigen (in Texten für Nutzer), Dokumentinfo (das ist der Dialog zum Ändern einzelner Angaben)
+
 **Teilen** (EN: share):
 Die fertige Export-Datei über das Teilen-Menü des Browsers an eine App geben statt herunterzuladen; nur, wo der Browser Dateien teilen kann. Ein geschlossenes Teilen-Menü ist kein Fehler, die Datei bleibt bereit.
 
