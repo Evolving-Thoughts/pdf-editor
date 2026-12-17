@@ -264,7 +264,8 @@ export async function openDrafts(page) {
    something set it up with a password (no authenticator needed); vault-smoke covers the passkey. */
 export const VAULT_DB = 'pdf-editor-vault'
 export const VAULT_PASSWORD = 'smoke-tresor-1'
-export const vaultDialog = page => page.getByRole('dialog', { name: /^Tresor (einrichten|entsperren)$/ })
+/** German, or English where a smoke asks for it (en-smoke): the vault is set up on its first visit there too. */
+export const vaultDialog = page => page.getByRole('dialog', { name: /^(Tresor (einrichten|entsperren)|Set up the vault|Unlock the vault)$/ })
 /** Call before the app loads: the browser says a passkey cannot give a key here, so the vault asks for a password. */
 export const withPasswordVault = target => target.addInitScript(() => {
   if (globalThis.PublicKeyCredential) PublicKeyCredential.getClientCapabilities = async () => ({ 'extension:prf': false })
@@ -273,9 +274,9 @@ export const withPasswordVault = target => target.addInitScript(() => {
 export const vaultButton = page => page.locator('.start .vault-state .vault-go, .draft-save-status .vault-open').first()
 async function fillVaultDialog(page, setUp, password = VAULT_PASSWORD) {
   const dialog = vaultDialog(page)
-  await dialog.getByLabel('Passwort für den Tresor').fill(password)
-  if (setUp) await dialog.getByLabel('Passwort wiederholen').fill(password)
-  await dialog.getByRole('button', { name: setUp ? 'Mit Passwort einrichten' : 'Entsperren', exact: true }).click()
+  await dialog.getByLabel(/^(Passwort für den Tresor|Password for the vault)$/).fill(password)
+  if (setUp) await dialog.getByLabel(/^(Passwort wiederholen|Repeat password)$/).fill(password)
+  await dialog.getByRole('button', { name: setUp ? /^(Mit Passwort einrichten|Set up with a password)$/ : /^(Entsperren|Unlock)$/ }).click()
   await dialog.waitFor({ state: 'detached' })
 }
 /** On the start page or with a document: sets the vault up the first time, unlocks it after a reload; nothing if it is open.
@@ -286,7 +287,7 @@ export async function vaultReady(page, password = VAULT_PASSWORD) {
   if (!await settled.waitFor({ timeout: 15000 }).then(() => true, () => false)) return
   const button = vaultButton(page)
   if (!await button.count()) return
-  const setUp = /einrichten/.test(await button.textContent())
+  const setUp = /einrichten|Set up/.test(await button.textContent())
   await button.click()
   await fillVaultDialog(page, setUp, password)
 }
