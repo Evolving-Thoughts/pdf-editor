@@ -101,18 +101,27 @@ function sameness(from: PDFContext, to: PDFContext, known: number, fresh: Readon
   }
 }
 
-/** Removes the replaced content objects that no other object refers to. */
+/**
+ * Removes the replaced content objects that the document no longer reaches. Reachability runs
+ * from the trailer (catalog with every page, info) through every reference, so a /Contents array
+ * or stream another page still shows stays, with everything it refers to.
+ */
 function dropUnused(context: PDFContext, refs: readonly PDFRef[]) {
   if (!refs.length) return
-  const candidates = new Set(refs.map(String)), used = new Set<string>()
-  const visit = (value: PDFObject | undefined, depth = 0) => {
-    if (value === undefined || depth > 64) return
-    if (value instanceof PDFRef) { if (candidates.has(String(value))) used.add(String(value)); return }
-    if (value instanceof PDFDict) for (const [, v] of value.entries()) visit(v, depth + 1)
-    else if (value instanceof PDFArray) for (const v of value.asArray()) visit(v, depth + 1)
-    else if (value instanceof PDFStream) visit(value.dict, depth + 1)
+  const reached = new Set<string>(), stack: PDFObject[] = []
+  const roots = [context.trailerInfo.Root, context.trailerInfo.Info, context.trailerInfo.Encrypt]
+  for (const root of roots) if (root) stack.push(root)
+  while (stack.length) {
+    const value = stack.pop()!
+    if (value instanceof PDFRef) {
+      const key = String(value)
+      if (reached.has(key)) continue
+      reached.add(key)
+      const target = context.lookup(value)
+      if (target) stack.push(target)
+    } else if (value instanceof PDFDict) for (const [, v] of value.entries()) stack.push(v)
+    else if (value instanceof PDFArray) stack.push(...value.asArray())
+    else if (value instanceof PDFStream) stack.push(value.dict)
   }
-  for (const [ref, object] of context.enumerateIndirectObjects()) if (!candidates.has(String(ref))) visit(object)
-  visit(context.trailerInfo.Root); visit(context.trailerInfo.Info)
-  for (const ref of refs) if (!used.has(String(ref))) context.delete(ref)
+  for (const ref of refs) if (!reached.has(String(ref))) context.delete(ref)
 }
