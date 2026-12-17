@@ -61,13 +61,16 @@ const finiteRect = (r: unknown): r is PageRect => {
   const v = r as PageRect
   return !!v && typeof v === 'object' && [v.left, v.right, v.bottom, v.top].every(Number.isFinite) && v.left < v.right && v.bottom < v.top
 }
-/** Bounds as the worker trusts them: plain finite rectangles, at most 1000 areas. */
+/** Keep-out areas per page the worker accepts; 100 000 still analyse in well under a second. */
+export const MAX_KEEP_OUT = 10_000
+/** Bounds as the worker trusts them: plain finite rectangles, at most `MAX_KEEP_OUT` areas. */
 function checkedBounds(given: PageBounds | undefined): PageBounds {
   if (given === undefined) return {}
   const plain = (r: PageRect): PageRect => ({ left: r.left, right: r.right, bottom: r.bottom, top: r.top })
   if (typeof given !== 'object' || given === null || (given.frame !== undefined && !finiteRect(given.frame)) ||
-    (given.keepOut !== undefined && (!Array.isArray(given.keepOut) || given.keepOut.length > 1000 || !given.keepOut.every(finiteRect))))
+    (given.keepOut !== undefined && (!Array.isArray(given.keepOut) || !given.keepOut.every(finiteRect))))
     fail(msg('sourceText.worker.badRequest'))
+  if ((given.keepOut?.length ?? 0) > MAX_KEEP_OUT) fail(msg('sourceText.pdf.tooManyRedactions'))
   return { ...(given.frame ? { frame: plain(given.frame) } : {}), ...(given.keepOut?.length ? { keepOut: given.keepOut.map(plain) } : {}) }
 }
 interface State {

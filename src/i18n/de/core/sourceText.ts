@@ -82,6 +82,7 @@ export const sourceTextCore = {
   'sourceText.pdf.annotationBounds': 'Eine Anmerkung hat keine sicheren Bereichsgrenzen.',
   'sourceText.pdf.annotationArea': 'Ein Anmerkungsbereich ist ungültig.',
   'sourceText.pdf.tooManyStreams': 'Die Seite enthält zu viele Inhaltsstreams.',
+  'sourceText.pdf.tooManyRedactions': 'Auf dieser Seite liegen mehr als 10.000 geschwärzte Bereiche. So viele Grenzen kann „Text ändern“ nicht beachten.',
   'sourceText.pdf.streamReference': 'Ein Seiten-Inhaltsstream ist nicht eindeutig referenziert.',
   'sourceText.pdf.contentLimit': 'Die entpackten Seiteninhalte überschreiten 2 MiB.',
   'sourceText.pdf.tooManyOperands': 'Ein PDF-Operator hat zu viele Argumente.',

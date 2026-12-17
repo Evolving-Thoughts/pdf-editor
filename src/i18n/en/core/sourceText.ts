@@ -74,6 +74,7 @@ export const sourceTextCore: typeof De = {
   'sourceText.pdf.annotationBounds': 'An annotation has no safe bounds.',
   'sourceText.pdf.annotationArea': 'An annotation area is invalid.',
   'sourceText.pdf.tooManyStreams': 'The page has too many content streams.',
+  'sourceText.pdf.tooManyRedactions': 'This page has more than 10,000 redacted areas. “Edit text” cannot respect that many limits.',
   'sourceText.pdf.streamReference': 'A page content stream is not referenced unambiguously.',
   'sourceText.pdf.contentLimit': 'The unpacked page contents exceed 2 MiB.',
   'sourceText.pdf.tooManyOperands': 'A PDF operator has too many operands.',

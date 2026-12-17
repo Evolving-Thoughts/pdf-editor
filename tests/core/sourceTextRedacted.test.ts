@@ -10,7 +10,7 @@ import { sourceRevision, sourceTextRefusal } from '../../src/core/sourceText/rev
 import { checkAppliedRedactions } from '../../src/core/pdf/redactionPipeline'
 import type { EditorState } from '../../src/core/model'
 import type { DocumentPage, PageRedaction } from '../../src/core/pages'
-import { say } from '../../src/i18n'
+import { say, setLocale } from '../../src/i18n'
 
 const BOX = { x: 0, y: 0, width: 595, height: 842 }
 /** Over „is“ in the first line, and below the closing line where pushed text would go. */
@@ -90,4 +90,16 @@ test('after a change the export check still runs on the page and finds nothing u
   expect(state.pages![0]).toMatchObject({ redacted: true, revisionOf: 'redacted' })
   const check = await checkAppliedRedactions({ original: bytes, state })
   expect(check).toMatchObject({ checked: [0], residue: [] })
+})
+
+test('a page with many areas still works; beyond the limit the refusal says why, in German and English', async () => {
+  const bytes = await letter(), grid = (n: number) => Array.from({ length: n }, (_, i) => {
+    const x = 20 + (i % 100) * 5.5, y = 20 + Math.floor(i / 100) % 100 * 5
+    return { left: x, right: x + 3, bottom: y, top: y + 3 }
+  })
+  await expect(inspectPageSource(bytes, 0, { keepOut: grid(5000) })).resolves.toBeTruthy()
+  const tooMany = { keepOut: grid(10_001) }
+  expect(await reason(inspectPageSource(bytes, 0, tooMany))).toMatch(/^Auf dieser Seite liegen mehr als 10\.000 geschwärzte Bereiche\./)
+  setLocale('en')
+  try { expect(await reason(inspectPageSource(bytes, 0, tooMany))).toMatch(/^This page has more than 10,000 redacted areas\./) } finally { setLocale('de') }
 })
