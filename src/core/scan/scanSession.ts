@@ -47,8 +47,6 @@ export interface ScanPorts<S extends Shot, P> {
   closeCamera(): void
   guess(shot: S): Promise<CornerGuess>
   straighten(shot: S, quad: Quad): Promise<P>
-  /** Hands the pages on (new PDF or inserted pages); the flow closes when it resolves. */
-  deliver(pages: readonly P[]): Promise<void>
   releaseShot(shot: S): void
   releasePage(page: P): void
   cameraProblem(error: unknown): CameraProblem
@@ -156,15 +154,15 @@ export class ScanSession<S extends Shot, P> {
     this.set({ pages: this.current.pages.filter((_, i) => i !== index) })
   }
 
-  /** „Fertig“: the pages go on; a failure keeps them here and says so. */
-  async finish(): Promise<boolean> {
+  /** „Fertig“: `deliver` hands the pages on (new PDF or inserted pages); a failure keeps them here and says so. */
+  async finish(deliver: (pages: readonly P[]) => Promise<void>): Promise<boolean> {
     if (!this.current.pages.length || this.busy()) return false
     const before = this.current.step
     if (before.kind === 'corners') { this.set({ problem: msg('scan.pendingShot') }); return false }
     const run = ++this.run
     this.set({ step: { kind: 'finishing' }, problem: null })
     try {
-      await this.ports.deliver(this.current.pages)
+      await deliver(this.current.pages)
       if (run !== this.run) return false
       this.close()
       return true

@@ -76,6 +76,8 @@ export const bar = {
 
 export const fileMenu = {
   open: 'PDF öffnen …',
+  scan: 'Scannen …',
+  scanDetail: 'Papier mit der Kamera aufnehmen, gerade rücken und als Seiten einfügen.',
   drafts: 'Zuletzt bearbeitet …',
   saving: 'Wird gespeichert …',
   save: 'Jetzt speichern',

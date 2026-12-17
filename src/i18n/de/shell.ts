@@ -31,6 +31,7 @@ export const start = {
   dropHere: 'PDF hierher ziehen',
   or: 'oder',
   open: 'PDF öffnen',
+  scan: 'Mit der Kamera scannen',
   opening: 'PDF wird geöffnet …',
   recent: 'Zuletzt bearbeitet',
   noDrafts: 'Noch nichts bearbeitet. Sobald du eine PDF bearbeitest, steht sie hier mit ihrem Bearbeitungsstand, automatisch in diesem Browser gespeichert.',

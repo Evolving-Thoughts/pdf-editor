@@ -76,6 +76,8 @@ export const bar: typeof De.bar = {
 
 export const fileMenu: typeof De.fileMenu = {
   open: 'Open PDF …',
+  scan: 'Scan …',
+  scanDetail: 'Take paper with the camera, straighten it and add it as pages.',
   drafts: 'Recent PDFs …',
   saving: 'Saving …',
   save: 'Save now',

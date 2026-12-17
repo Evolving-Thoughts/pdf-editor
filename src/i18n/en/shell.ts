@@ -28,6 +28,7 @@ export const start: typeof De.start = {
   dropHere: 'Drag a PDF here',
   or: 'or',
   open: 'Open PDF',
+  scan: 'Scan with the camera',
   opening: 'Opening PDF …',
   recent: 'Recent PDFs',
   noDrafts: 'Nothing edited yet. As soon as you edit a PDF, it shows up here with its changes, saved automatically in this browser.',

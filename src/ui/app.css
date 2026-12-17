@@ -3108,3 +3108,44 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
 .watermark-dialog .page-labels-fields > small { margin-top: -6px; }
 .watermark-dialog .password-actions { flex-wrap: wrap; }
 .watermark-preview { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* Scannen und Gerade rücken (T39.10). */
+.password-dialog.scan-dialog { width: 680px; text-align: left; }
+.scan-dialog .scan-problem { display: flex; gap: 8px; align-items: flex-start; color: var(--warn); background: var(--warn-wash); border-radius: var(--radius); padding: 10px 12px; }
+.scan-dialog .scan-problem svg { flex: none; margin-top: 2px; }
+.scan-dialog .scan-status { color: var(--mut); }
+.scan-camera[hidden] { display: none; }
+.scan-video { display: block; width: 100%; max-height: 55svh; object-fit: contain; background: var(--shell3); border-radius: 8px; }
+.scan-dialog .scan-tip { color: var(--mut); margin-bottom: 0; }
+.scan-dialog .export-primary, .scan-dialog .password-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.scan-actions { flex-wrap: wrap; justify-content: flex-end; }
+.scan-actions button, .scan-finish button { flex: 0 1 auto; padding: 8px 14px; }
+.scan-finish { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 12px; }
+.corner-editor { width: 100%; display: flex; justify-content: center; }
+.corner-stage { position: relative; touch-action: none; }
+.corner-picture { display: block; border-radius: 4px; }
+.corner-overlay { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.corner-outside { fill: rgba(13, 40, 46, .55); }
+.corner-edge { fill: none; stroke: var(--select-strong); stroke-width: 2; }
+/* 44 px to tap (iOS), the visible dot smaller so the corner stays visible under it. */
+.corner-handle { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; display: grid; place-items: center; }
+.corner-handle:active { cursor: grabbing; }
+.corner-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--paper); border: 3px solid var(--acc); box-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
+.corner-handle:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.scan-corner-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.scan-corner-actions button { min-height: 44px; padding: 0 12px; font: inherit; }
+.scan-pages h3 { font-size: var(--text-label); margin: 16px 0 8px; }
+.scan-pages ol { display: flex; gap: 10px; overflow-x: auto; list-style: none; margin: 0; padding: 0 0 4px; }
+.scan-pages li { position: relative; flex: none; }
+.scan-pages img { display: block; height: 96px; border: 1px solid var(--paper-edge); background: var(--paper-sheet); }
+.scan-pages .scan-page-remove { position: absolute; top: 2px; right: 2px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
+  border: 0; background: transparent; }
+.scan-pages .scan-page-remove svg { background: var(--paper); border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px; box-sizing: content-box; }
+.password-dialog .scan-ocr { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.password-dialog .scan-ocr input { width: auto; margin: 0; }
+@media (max-width: 640px) {
+  .password-dialog.scan-dialog { width: 100%; max-width: 100%; max-height: 100svh; border-radius: 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .scan-actions, .scan-finish { flex-direction: column-reverse; }
+  .scan-actions button, .scan-finish button { width: 100%; min-height: 44px; }
+}

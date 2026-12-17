@@ -52,6 +52,9 @@ const ICONS = {
   back: <path d="M10 6l-6 6 6 6M4 12h16" />,
   'to-page': <><path d="M13 3.5H6.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2H9" /><path d="M13 3.5l4.5 4.5V11" /><path d="M12 17.5h8.5M17.5 14.5l3 3-3 3" /></>,
   move: <path d="M12 3v18M3 12h18M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5" />,
+  camera: <><path d="M4.5 7.5h3l1.6-2.5h5.8l1.6 2.5h3a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V9a1.5 1.5 0 0 1 1.5-1.5z" /><circle cx="12" cy="13" r="3.5" /></>,
+  /* A sheet set straight: the tilted outline and the upright page (T39.10). */
+  straighten: <><path d="M7.5 3.5l9.8 1.7-2.6 15.3-9.8-1.7z" strokeDasharray="2 2.5" /><rect x="6" y="4" width="12" height="16" rx="1" /></>,
   'fit-width': <path d="M3.5 5v14M20.5 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3" />,
 } satisfies Record<string, ReactNode>
 

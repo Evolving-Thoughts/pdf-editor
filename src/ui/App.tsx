@@ -92,6 +92,7 @@ import { DocumentInfoDialog } from './DocumentInfoDialog'
 import { PageLabelsDialog } from './PageLabelsDialog'
 import { WatermarkDialog } from './WatermarkDialog'
 import { OcrDialog } from './OcrDialog'
+import { ScanDialog, type ScanDelivery, type ScanTarget } from './ScanDialog'
 import { TablePanel } from './TablePanel'
 import { DrawingToolbar } from './DrawingToolbar'
 import { scrollSteadily, useSteadyContent } from './useSteadyContent'
@@ -297,6 +298,10 @@ export default function App() {
   const chosenSpotRef = useRef<{ pageId: string; point: StrokePoint; sameDocument: () => boolean } | null>(null)
   /** The pasted PDF being inserted, named in its problem; the first new page, shown once the pages are drawn. */
   const pdfPasteRef = useRef<string | null>(null)
+  // Scanning (T39.10): where the pages go while the dialog is open, and the recognition to offer once they are drawn.
+  const [scanTarget, setScanTarget] = useState<ScanTarget | null>(null)
+  const [ocrRange, setOcrRange] = useState<string | null>(null)
+  const ocrAfterScan = useRef<{ first: number; count: number; name?: string } | null>(null)
   const revealPageRef = useRef<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
@@ -560,14 +565,29 @@ export default function App() {
       setError(null)
       setNotice(null)
       try {
-        if (!await session.openFile(file, { askPassword })) return
+        if (!await session.openFile(file, { askPassword })) return false
         void persistActiveDraft().catch((problem) => reportDraftProblem(problem, 'newNotSaved'))
+        return true
       } catch (problem) {
         setError(openFailure(file.name, problem, session.draft !== null))
+        return false
       }
     },
     [askPassword, persistActiveDraft, reportDraftProblem, session],
   )
+
+  /** Scanned pages: a new PDF, or inserted pages in one undo step; afterwards text recognition for exactly them, if wanted. */
+  const deliverScan = async ({ file, how, count, recognize }: ScanDelivery) => {
+    const range = (first: number) => count === 1 ? String(first + 1) : `${first + 1}-${first + count}`
+    if (how === 'new') {
+      if (!await onOpenFile(file)) return
+      if (recognize) { setOcrRange(range(0)); ocrAfterScan.current = { first: 0, count, name: file.name } }
+      return
+    }
+    const gap = scanTarget && scanTarget.kind !== 'new' ? scanTarget.gap : store.state.pages?.length ?? 0
+    if (!await pagesSession.insert({ kind: 'file', file }, gap)) throw new MessageError(msg('scan.finishFailed'))
+    if (recognize) { setOcrRange(range(gap)); ocrAfterScan.current = { first: gap, count } }
+  }
 
   const onOpenDraft = useCallback(
     async (id: string) => {
@@ -1149,6 +1169,13 @@ export default function App() {
   const jumpToPage = useCallback((index: number) => {
     if (viewport.jumpToPage(index)) setCurrentPage(index)
   }, [setCurrentPage, viewport])
+  // „Danach Text erkennen“ after a scan (T39.10): the recognition dialog opens once the scanned pages are drawn.
+  useEffect(() => {
+    const wanted = ocrAfterScan.current
+    if (!wanted || !pdf || pageState.kind !== 'shown' || (wanted.name && pdf.fileName !== wanted.name) || (documentPages?.length ?? 0) < wanted.first + wanted.count) return
+    ocrAfterScan.current = null
+    views.openDialog('ocr', wanted.first)
+  })
   // The first pasted page is shown once the pages are drawn anew.
   useEffect(() => {
     const id = revealPageRef.current
@@ -1420,6 +1447,7 @@ export default function App() {
   const highlightToggle = documentView && !pageBusy && nativeWidgets.length > 0
   const fileItems: FileMenuItem[] = [
     { label: t.fileMenu.open, onSelect: () => fileInputRef.current?.click() },
+    { label: t.fileMenu.scan, detail: t.fileMenu.scanDetail, lock: lock('managePages'), onSelect: () => setScanTarget({ kind: 'either', gap: visiblePageIndex() + 1 }) },
     { label: t.fileMenu.drafts, onSelect: () => {}, drafts: true },
     { label: visibleSave.kind === 'saving' ? t.fileMenu.saving : t.fileMenu.save, onSelect: () => void onManualSave(), disabled: visibleSave.kind === 'saving',
       detail: t.fileMenu.saveDetail, ...(showsKeys ? { keys: { shown: t.fileMenu.saveKeys, aria: 'Control+S' } } : {}) },
@@ -1619,6 +1647,7 @@ export default function App() {
       {!pdf && <div className="start-body">
         <StartPage drafts={drafts} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
           openingFile={openingFile} problem={error} notice={notice} focusRecent={focusRecent} onOpenPdf={() => fileInputRef.current?.click()}
+          onScan={() => setScanTarget({ kind: 'new' })}
           onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft} />
         {helpPanel}
       </div>}
@@ -1630,7 +1659,8 @@ export default function App() {
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} session={search} onClose={closeSearch} onJump={onSearchJump}
           redactLock={textRedactLock} onRedact={addTextRedactions} wordKeep={wordKeep} onWordKeep={setWordKeep}/>}
-        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} pdf={pdf} store={store} session={pagesSession} snapshot={takeSnapshot} busy={pageBusy} failed={pageState.kind === 'failed'} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage} />}
+        {pdf && pageManagerOpen && originalBytes && <PagesManager nativeWidgets={nativeWidgets} pdf={pdf} store={store} session={pagesSession} snapshot={takeSnapshot} busy={pageBusy} failed={pageState.kind === 'failed'} onPendingChange={onPageChange} initialPage={views.viewedPage} onPage={onViewedPage}
+          onScan={gap => setScanTarget({ kind: 'insert', gap })} originalSize={originalBytes.byteLength} />}
         {pdf && sourceTextOpen && originalBytes && <SourceTextPanel store={store} original={originalBytes} zoom={zoom} onZoom={viewport.setZoom} refit={sourceRefit} initialPage={views.viewedPage} initialTop={views.handedTop.kind === 'at' ? views.handedTop.top : undefined} onPage={onSourcePage} onClose={closeSource}
           session={sourceSession} confirm={askConfirm} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={showEdit} focusFirst={sourceByKey} />}
         {pdf && tableOpen && documentPages && <TablePanel pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} onClose={() => views.closeMain()} />}
@@ -1767,7 +1797,8 @@ export default function App() {
       {documentDialog === 'watermark' && pdf && <WatermarkDialog pdf={pdf} store={store} startPage={views.viewedPage} onClose={() => views.closeDialog()} />}
       {documentDialog === 'sensitive' && pdf && documentPages && <SensitiveDialog pdf={pdf} pages={documentPages} wordKeep={wordKeep} onWordKeep={setWordKeep} lock={textRedactLock}
         onMark={targets => { const added = addTextRedactions(targets); setNotice(added ? t.app.main.marked(added) : t.app.main.alreadyMarked); return added }} onClose={() => views.closeDialog()} />}
-      {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} onClose={() => views.closeDialog()} />}
+      {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} initialRange={ocrRange ?? undefined} onClose={() => { setOcrRange(null); views.closeDialog() }} />}
+      {scanTarget && <ScanDialog target={scanTarget} onDeliver={deliverScan} confirm={askConfirm} onClose={() => setScanTarget(null)} />}
       {passwordRequest && <PasswordDialog key={passwordEpoch} request={passwordRequest} documentOpen={!!pdf}/>}
       {signFlow === 'pad' && pdf && <SignatureDialog
         loadProblem={signatureMemory.state.kind === 'failed' && signatureMemory.state.action === 'load' ? signatureMemory.state.message : null}

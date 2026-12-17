@@ -18,13 +18,15 @@ interface StartPageProps {
   /** Rises when focus should land on „Zuletzt bearbeitet“, e.g. after the open draft was deleted. */
   focusRecent: number
   onOpenPdf: () => void
+  /** „Mit der Kamera scannen“ (T39.10). */
+  onScan: () => void
   onOpenDraft: (id: string) => void
   onDeleteDraft: (id: string) => Promise<boolean>
 }
 
 /** Without a document: what the editor promises, a place to drop a PDF, and the drafts on this device. */
 export function StartPage({
-  drafts, draftsLoaded, draftsError, loadingDraftId, openingFile, problem, notice, focusRecent, onOpenPdf, onOpenDraft, onDeleteDraft,
+  drafts, draftsLoaded, draftsError, loadingDraftId, openingFile, problem, notice, focusRecent, onOpenPdf, onScan, onOpenDraft, onDeleteDraft,
 }: StartPageProps) {
   const recentTitle = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -44,6 +46,7 @@ export function StartPage({
           <p className="drop-big">{dragging ? t.start.dropRelease : t.start.dropHere}</p>
           <p className="drop-or">{t.start.or}</p>
           <button type="button" className="drop-button" onClick={onOpenPdf}><Icon name="file" />{t.start.open}</button>
+          <button type="button" className="drop-button drop-scan" onClick={onScan}><Icon name="camera" />{t.start.scan}</button>
         </div>
         {openingFile && <p role="status" className="start-status">{t.start.opening}</p>}
         {problem && <p role="alert" className="error start-error">{problem}</p>}

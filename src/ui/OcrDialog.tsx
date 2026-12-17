@@ -18,12 +18,12 @@ interface PageResult extends OcrRecognition {
 type Phase = 'setup' | 'running' | 'review'
 
 /** Recognition starts only from the button here, per chosen page, never on opening. */
-export function OcrDialog({ pdf, store, initialPage, onClose }: { pdf: PdfHandle; store: EditorStore; initialPage: number; onClose: () => void }) {
+export function OcrDialog({ pdf, store, initialPage, initialRange, onClose }: { pdf: PdfHandle; store: EditorStore; initialPage: number; initialRange?: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const session = useRef<{ engine?: OcrEngine; stopped: boolean } | null>(null)
   const results = useRef<PageResult[]>([])
   const [phase, setPhase] = useState<Phase>('setup')
-  const [range, setRange] = useState(String(initialPage + 1))
+  const [range, setRange] = useState(initialRange ?? String(initialPage + 1))
   const [language, setLanguage] = useState(0)
   const [progress, setProgress] = useState({ label: '', share: 0 })
   const [problem, setProblem] = useState('')
