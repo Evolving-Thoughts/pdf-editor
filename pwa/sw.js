@@ -7,6 +7,8 @@ const APP_PREFIX = 'pdf-editor-app-'
 const APP = APP_PREFIX + VERSION
 const scope = new URL(self.registration.scope)
 const at = path => new URL(path, scope).href
+/** The text recognition files of this build: only these are kept, without a query. */
+const OCR_FILES = new Set(self.__OCR_FILES__.map(at))
 
 self.addEventListener('install', event => {
   // No skipWaiting here: the new version waits until the page lets it take over (no open document, or consent).
@@ -39,6 +41,8 @@ self.addEventListener('fetch', event => {
     return
   }
   if (url.pathname.startsWith(scope.pathname + 'ocr/')) {
+    // Anything else under ocr/ (another path, a query) goes to the network as it is and is not kept.
+    if (url.search || !OCR_FILES.has(url.href)) return
     // Text recognition data (16 MB) is kept on first use, not with the app.
     event.respondWith(caches.open(OCR).then(async cache => {
       const kept = await cache.match(request)

@@ -4,14 +4,14 @@ import { describe, expect, it } from 'vitest'
 type Listener = (event: { request: Request; respondWith: (answer: Promise<Response>) => void }) => void
 
 /** Runs pwa/sw.js against an in-memory Cache Storage that also holds caches of other projects on the same origin. */
-function worker(stores: Record<string, Record<string, string>>) {
+function worker(stores: Record<string, Record<string, string>>, ocrFiles: string[] = [], puts: string[] = []) {
   const listeners: Record<string, Listener> = {}
   const cacheOf = (name: string) => ({
     match: async (request: Request | string) => {
       const body = stores[name]?.[typeof request === 'string' ? request : request.url]
       return body === undefined ? undefined : new Response(body)
     },
-    put: async () => {},
+    put: async (request: Request | string) => { puts.push(typeof request === 'string' ? request : request.url) },
     addAll: async () => {},
   })
   const caches = {
@@ -25,7 +25,7 @@ function worker(stores: Record<string, Record<string, string>>) {
     },
   }
   const self = {
-    __VERSION__: '2', __FILES__: ['index.html'], __OCR__: 'pdf-editor-ocr-a',
+    __VERSION__: '2', __FILES__: ['index.html'], __OCR__: 'pdf-editor-ocr-a', __OCR_FILES__: ocrFiles,
     registration: { scope: 'https://someone.github.io/pdf-editor/' },
     addEventListener: (type: string, listener: Listener) => { listeners[type] = listener },
   }
@@ -34,7 +34,7 @@ function worker(stores: Record<string, Record<string, string>>) {
   return async (url: string) => {
     let answer: Promise<Response> | undefined
     listeners.fetch({ request: new Request(url), respondWith: given => { answer = given } })
-    return (await answer!).text()
+    return answer ? (await answer).text() : 'not handled'
   }
 }
 
@@ -50,5 +50,15 @@ describe('T39.2: the service worker answers only from its own caches', () => {
     const fetchFrom = worker({ 'pdf-editor-app-1': { [before]: 'old part', [now]: 'stale' }, 'pdf-editor-app-2': { [now]: 'current' } })
     expect(await fetchFrom(now)).toBe('current')
     expect(await fetchFrom(before)).toBe('old part')
+  })
+
+  it('only the OCR files of the build are kept, never one with a query or another path under ocr/ (Review Codex 11)', async () => {
+    const base = 'https://someone.github.io/pdf-editor/', puts: string[] = []
+    const fetchFrom = worker({ 'pdf-editor-app-2': {} }, ['ocr/lang/deu.traineddata.gz'], puts)
+    expect(await fetchFrom(`${base}ocr/lang/deu.traineddata.gz?cache=bust`)).toBe('not handled')
+    expect(await fetchFrom(`${base}ocr/anything-else.bin`)).toBe('not handled')
+    expect(puts).toEqual([])
+    expect(await fetchFrom(`${base}ocr/lang/deu.traineddata.gz`)).toBe('network')
+    expect(puts).toEqual([`${base}ocr/lang/deu.traineddata.gz`])
   })
 })

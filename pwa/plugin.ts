@@ -27,6 +27,7 @@ export function serviceWorker(): Plugin {
         .replace('self.__VERSION__', JSON.stringify(String(Date.now())))
         .replace('self.__FILES__', JSON.stringify(files))
         .replace('self.__OCR__', JSON.stringify(`pdf-editor-ocr-${ocr}`))
+        .replace('self.__OCR_FILES__', JSON.stringify(ocrFiles))
       writeFileSync(join(out, 'sw.js'), source)
     },
   }
