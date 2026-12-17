@@ -16,6 +16,14 @@ const form = doc.getForm()
 form.createTextField('Vorname').addToPage(sheet, { x: 50, y: 700, width: 220, height: 24 })
 form.createTextField('Bemerkung').addToPage(sheet, { x: 50, y: 640, width: 220, height: 24 })
 const bytes = Buffer.from(await doc.save())
+/** A form without fields: „Vorname:“ before a line becomes a suggested field (T39.4). */
+const emptyForm = await (async () => {
+  const empty = await PDFDocument.create(), page = empty.addPage([595, 842]), font = await empty.embedFont(StandardFonts.Helvetica)
+  page.drawText('Anmeldung', { x: 60, y: 770, size: 18, font })
+  page.drawText('Vorname:', { x: 60, y: 700, size: 11, font })
+  page.drawLine({ start: { x: 120, y: 698 }, end: { x: 400, y: 698 }, thickness: 0.8 })
+  return Buffer.from(await empty.save())
+})()
 
 /** Every string in every IndexedDB database and in localStorage that contains one of the words. */
 const plaintext = (page, words) => page.evaluate(async words => {
@@ -86,6 +94,23 @@ try {
   assert.equal(await page.locator('.textbox textarea').last().inputValue(), 'Mustermann')
   await page.keyboard.press('Escape')
   await page.screenshot({ path: join(out, 'textbox.png') })
+
+  // A suggested field (T39.4) offers the fitting detail before it is a field; putting it in makes the field with the value, one undo step.
+  await pdfInput(page).setInputFiles({ name: 'leer.pdf', mimeType: 'application/pdf', buffer: emptyForm })
+  await pageReady(page)
+  const suggested = page.getByRole('textbox', { name: 'Vorgeschlagenes Feld: Vorname', exact: true })
+  await suggested.click()
+  await offer.waitFor()
+  assert.deepEqual(await offer.getByRole('button').allTextContents(), ['ErikaVorname'], 'a suggested field offers the fitting detail')
+  await page.screenshot({ path: join(out, 'suggestion-offer.png') })
+  await offer.getByRole('button', { name: 'Erika einsetzen (Vorname)' }).click()
+  const made = page.locator('.pages').getByRole('textbox', { name: 'Vorname', exact: true })
+  await made.waitFor()
+  assert.equal(await made.inputValue(), 'Erika')
+  assert.equal(await suggested.count(), 0, 'the suggestion became the field')
+  await page.getByRole('button', { name: 'Rückgängig', exact: true }).click()
+  await made.waitFor({ state: 'detached' })
+  assert.equal(await page.locator('.pages .field-overlay').count(), 0, 'field and value went in one undo step')
 
   // Locked after a reload (the smoke helper unlocks; lock it again): nothing is offered.
   await page.reload()

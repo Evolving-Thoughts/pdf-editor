@@ -130,25 +130,33 @@ export function FieldSuggestionLayer({ session, pageId, pageSize, zoom, tool, st
     if (tool === 'field' && value === undefined) onSelect(made.id)
     else focusWhenShown.add(made.id)
   }
-  return <>{shown.map(suggestion => {
-    const box = boxStyle(textRectToScreen({ left: suggestion.rect.left, top: suggestion.rect.top, right: suggestion.rect.right, bottom: suggestion.rect.bottom }, zoom))
-    return <div key={suggestion.id} className="field-suggestion" data-field={suggestion.field} data-suggestion-id={suggestion.id} style={box} {...PRESS_SURFACE}>
-      {suggestion.field === 'checkbox'
-        ? <input type="checkbox" checked={false} aria-label={t.objects.field.suggestion(suggestion.name)} aria-description={t.objects.field.typeToAccept}
-          onChange={() => accept(suggestion, true)} />
-        : <input type="text" value="" aria-label={t.objects.field.suggestion(suggestion.name)} aria-description={t.objects.field.typeToAccept}
-          style={{ fontSize: fieldFontSize({ height: suggestion.rect.bottom - suggestion.rect.top }) * zoom }}
-          onChange={event => { if (event.currentTarget.value) accept(suggestion, event.currentTarget.value) }} />}
-      <span className="field-suggestion-actions">
-        <button type="button" aria-label={t.objects.field.accept(suggestion.name)} data-tip={t.objects.field.accept(suggestion.name)} onClick={() => accept(suggestion)}>
-          <Icon name="check" size={14} />
-        </button>
-        <button type="button" aria-label={t.objects.field.dismiss(suggestion.name)} data-tip={t.objects.field.dismiss(suggestion.name)} onClick={() => session.dismiss(pageId, [suggestion.id])}>
-          <Icon name="close" size={14} />
-        </button>
-      </span>
-    </div>
-  })}</>
+  return <>{shown.map(suggestion => <SuggestionView key={suggestion.id} suggestion={suggestion} zoom={zoom} fills={fillsFields(tool)}
+    onAccept={value => accept(suggestion, value)} onDismiss={() => session.dismiss(pageId, [suggestion.id])} />)}</>
+}
+
+/** One suggestion. While filling in, a text one offers own details like a field (T39.3); one click takes it with the value. */
+function SuggestionView({ suggestion, zoom, fills, onAccept, onDismiss }: {
+  suggestion: Suggestion; zoom: number; fills: boolean; onAccept: (value?: string | boolean) => void; onDismiss: () => void
+}) {
+  const [focused, within] = useFocusWithin()
+  const box = boxStyle(textRectToScreen({ left: suggestion.rect.left, top: suggestion.rect.top, right: suggestion.rect.right, bottom: suggestion.rect.bottom }, zoom))
+  return <div className="field-suggestion" data-field={suggestion.field} data-suggestion-id={suggestion.id} style={box} {...PRESS_SURFACE} {...within}>
+    {suggestion.field === 'checkbox'
+      ? <input type="checkbox" checked={false} aria-label={t.objects.field.suggestion(suggestion.name)} aria-description={t.objects.field.typeToAccept}
+        onChange={() => onAccept(true)} />
+      : <input type="text" value="" aria-label={t.objects.field.suggestion(suggestion.name)} aria-description={t.objects.field.typeToAccept}
+        style={{ fontSize: fieldFontSize({ height: suggestion.rect.bottom - suggestion.rect.top }) * zoom }}
+        onChange={event => { if (event.currentTarget.value) onAccept(event.currentTarget.value) }} />}
+    <span className="field-suggestion-actions">
+      <button type="button" aria-label={t.objects.field.accept(suggestion.name)} data-tip={t.objects.field.accept(suggestion.name)} onClick={() => onAccept()}>
+        <Icon name="check" size={14} />
+      </button>
+      <button type="button" aria-label={t.objects.field.dismiss(suggestion.name)} data-tip={t.objects.field.dismiss(suggestion.name)} onClick={onDismiss}>
+        <Icon name="close" size={14} />
+      </button>
+    </span>
+    {fills && focused && suggestion.field === 'text' && <DetailSuggestions caption={suggestion.name} onPick={value => onAccept(value)} />}
+  </div>
 }
 
 /**
