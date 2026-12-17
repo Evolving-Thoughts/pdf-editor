@@ -46,7 +46,7 @@ export const APPLY_REDACTION = msg('export.undo.apply')
 export interface RedactionResult { source: PageSource; replacements: DocumentPage[]; newText: Overlay[]; burned?: readonly string[] }
 
 /** A form field (T39.4) is never drawn into the page: one an area touches goes with what it holds, like a comment. */
-const fieldInRedaction = (field: FieldOverlay, marks: readonly Redaction[]) => marks.some(m => m.pageId === field.pageId
+export const fieldInRedaction = (field: FieldOverlay, marks: readonly Redaction[]) => marks.some(m => m.pageId === field.pageId
   && m.x < field.x + field.width && field.x < m.x + m.width && m.y < field.y + field.height && field.y < m.y + m.height)
 
 /** Additions drawn into the pages (`burned`, they reached into an area) go, all others stay additions; comments

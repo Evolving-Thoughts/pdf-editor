@@ -189,3 +189,23 @@ test('in English the same lines read in English, the engine reason too', () => {
     expect(planLines([{ kind: 'raster', pageId: 'p0', reason: 'inline-image' }], ['p0'])[0]).toMatch(/^Page 1 becomes an image: .* Text on this page can no longer be selected or searched afterwards\.$/)
   } finally { setLocale('de') }
 })
+
+test('T39.4: form fields an area touches are named before applying and go; the others stay editable', async () => {
+  const { makeField } = await import('../../src/core/formFields/fields')
+  const field = (name: string, x: number, y: number, pageId = 'p0') => ({ ...makeField({ field: 'text', pageId, x, y, width: 80, height: 18, name }), id: name })
+  const state: EditorState = {
+    pages: [sheet('p0'), sheet('p1')], redactions: [area()],
+    overlays: [field('Name', 150, 450), field('Ort', 120, 700), field('Andere Seite', 150, 450, 'p1')],
+  }
+  const before = redactionImpact(state)
+  expect(before.fields.map(item => item.name)).toEqual(['Name'])
+  expect(impactLines(before)).toEqual(['Das Formularfeld „Name“ liegt im geschwärzten Bereich und entfällt.'])
+  const after = redactionImpact(state, new Set())
+  expect(after.editable.map(item => item.key)).toEqual(['Ort'])
+  expect(impactLines(after)).toEqual(['1 Ergänzung außerhalb der Bereiche bleibt bearbeitbar.', 'Das Formularfeld „Name“ liegt im geschwärzten Bereich und entfällt.'])
+  const many = { ...state, overlays: ['A', 'B', 'C', 'D'].map(name => field(name, 150, 420)) }
+  expect(impactLines(redactionImpact(many))).toEqual(['4 Formularfelder liegen in geschwärzten Bereichen und entfallen.'])
+  expect(impactLines(redactionImpact({ ...state, overlays: many.overlays.slice(0, 2) }))).toEqual(['Die Formularfelder „A“ und „B“ liegen in geschwärzten Bereichen und entfallen.'])
+  setLocale('en')
+  try { expect(impactLines(before)).toEqual(['The form field “Name” lies in the redacted area and is removed.']) } finally { setLocale('de') }
+})

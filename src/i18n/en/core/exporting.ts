@@ -134,6 +134,10 @@ export const exportingCore: typeof De = {
   },
   'export.impact.droppedMany': (pins, areas) =>
     `${pins.length} comments ${areas === 1 ? 'in the redacted area' : 'in redacted areas'} are removed: ${listed(pins.map(pin => `#${pin}`))}.`,
+  'export.impact.fields': names => names.length > 3
+    ? `${names.length} form fields lie in redacted areas and are removed.`
+    : names.length === 1 ? `The form field “${names[0]}” lies in the redacted area and is removed.`
+      : `The form fields ${listed(names.map(name => `“${name}”`))} lie in redacted areas and are removed.`,
   'export.impact.kept': count => count === 1 ? '1 comment stays a comment.' : `${count} comments stay comments.`,
   'export.plan.precise': count => `${count === 1 ? '1 page is' : `${count} pages are`} redacted precisely. Text and images beside the areas are kept.`,
   'export.plan.raster': (pages, reason) => pages.length === 1

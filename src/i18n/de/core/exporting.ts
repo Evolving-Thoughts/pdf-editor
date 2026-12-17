@@ -144,6 +144,11 @@ export const exportingCore = {
   },
   'export.impact.droppedMany': (pins: readonly number[], areas: number) =>
     `${pins.length} Kommentare ${areas === 1 ? 'im geschwärzten Bereich' : 'in geschwärzten Bereichen'} entfallen: ${listed(pins.map(pin => `#${pin}`))}.`,
+  /** `names`: the form fields an area touches; they go with what they hold (T39.4). Up to three by name, more counted. */
+  'export.impact.fields': (names: readonly string[]) => names.length > 3
+    ? `${names.length} Formularfelder liegen in geschwärzten Bereichen und entfallen.`
+    : names.length === 1 ? `Das Formularfeld „${names[0]}“ liegt im geschwärzten Bereich und entfällt.`
+      : `Die Formularfelder ${listed(names.map(name => `„${name}“`))} liegen in geschwärzten Bereichen und entfallen.`,
   'export.impact.kept': (count: number) => count === 1 ? '1 Kommentar bleibt als Kommentar erhalten.' : `${count} Kommentare bleiben als Kommentar erhalten.`,
   'export.plan.precise': (count: number) => `${count === 1 ? '1 Seite wird' : `${count} Seiten werden`} genau geschwärzt. Text und Bilder daneben bleiben erhalten.`,
   /** `reason`: the engine's sentence for why these pages become images. */
