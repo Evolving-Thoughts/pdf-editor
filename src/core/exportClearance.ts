@@ -3,7 +3,7 @@
 // ones. Framework-free (ADR-004).
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport } from './pdf/preflight'
 import { appliedCheckLines, redactionCheckLines, type RedactionCheck } from './redactionImpact'
-import type { Msg } from '../i18n'
+import { msg, type Msg } from '../i18n'
 
 /** One thing the person confirms: a finding of the structure check, the text problems, the cut areas, what the cross-check found. */
 export type ClearancePoint = `structure:${Assessment['kind']}` | 'text' | 'cut' | 'residue'
@@ -42,3 +42,11 @@ export function exportClearance(report: PreflightReport | null, redaction: Redac
 
 /** Whether the export waits: while checking, when refused, and while a point is open. */
 export const exportBlocked = (clearance: ExportClearance) => clearance.kind !== 'checked' || clearance.open.length > 0
+
+/** The last word before any export work starts, whatever comes out (PDF, shared PDF, page images) and wherever it goes: pending
+ *  redactions are not removed yet, and a state that changed since the check is not the one the person confirmed. Null: go. */
+export function exportGate(state: { redactionsPending: boolean; checkedVersion: number | null; version: number }): Msg | null {
+  if (state.redactionsPending) return msg('export.redactionsPending')
+  if (state.checkedVersion !== state.version) return msg('export.changedSinceCheck')
+  return null
+}
