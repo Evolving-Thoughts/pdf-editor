@@ -3,8 +3,9 @@ import { AppUpdateSession } from '../core/pwa/appUpdate'
 
 /** T39.2: registers the service worker (production build only) and lets a new version take over only without an open
  *  document or after „Neu laden“. */
-export function useAppUpdate(documents: { mayLeave(why: 'switch'): Promise<boolean> }, documentOpen: boolean) {
-  const [update] = useState(() => new AppUpdateSession({ mayLeave: () => documents.mayLeave('switch') }))
+/** `stand` reads the shown document and its edit state from stable objects; it is taken once. */
+export function useAppUpdate(documents: { mayLeave(why: 'switch'): Promise<boolean> }, documentOpen: boolean, stand: () => string) {
+  const [update] = useState(() => new AppUpdateSession({ mayLeave: () => documents.mayLeave('switch'), stand }))
   useSyncExternalStore(update.subscribe, update.getState)
 
   useEffect(() => { update.documentShown(documentOpen) }, [documentOpen, update])

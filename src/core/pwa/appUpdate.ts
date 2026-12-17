@@ -2,13 +2,16 @@
 // over only when no document is open, or when the person agrees after their unsaved work has been asked about.
 
 /** current: nothing waits. ready: a new version is installed and waits, because a document is open. applying: it takes
- *  over; the page reloads once it controls it. `consented`: after „Neu laden“; without it, it took over because no document
- *  was open, and a document opened before the takeover sends it back to ready (Review Codex 10). */
-export type AppUpdate = { kind: 'current' } | { kind: 'ready' } | { kind: 'applying'; consented: boolean }
+ *  over; the page reloads once it controls it. `consent`: the document and edit state „Neu laden“ was agreed for (null: it
+ *  took over because no document was open). A document opened, switched or edited before the takeover is asked about again
+ *  (Review Codex 10, r2 7). */
+export type AppUpdate = { kind: 'current' } | { kind: 'ready' } | { kind: 'applying'; consent: string | null }
 
 export interface AppUpdatePorts {
   /** The same question as before another document opens: unsaved work is asked about. */
   mayLeave(): Promise<boolean>
+  /** Which document is shown and how far it was edited; changes with every switch and every edit. */
+  stand(): string
 }
 
 export class AppUpdateSession {
@@ -30,38 +33,45 @@ export class AppUpdateSession {
 
   /** A new version is installed and waits; `activate` lets it take over. */
   found(activate: () => void): void {
-    if (this.state.kind === 'applying') return
+    if (this.state.kind === 'applying' && this.covered()) return
     this.activate = activate
     if (this.open) this.set({ kind: 'ready' })
-    else this.take(false)
+    else this.take(null)
   }
 
   /** Whether a document is shown (or being opened). Once it is closed, a waiting version takes over: nothing is lost. */
   documentShown(open: boolean): void {
     this.open = open
-    if (!open && this.state.kind === 'ready') this.take(false)
+    if (!open && this.state.kind === 'ready') this.take(null)
     // Opened before the new version took over: it waits for consent, the takeover then reloads nothing by itself.
-    else if (open && this.state.kind === 'applying' && !this.state.consented) this.set({ kind: 'ready' })
+    else if (open && this.state.kind === 'applying' && this.state.consent === null) this.set({ kind: 'ready' })
   }
 
   /** „Neu laden“: the person agrees; unsaved work is asked about first. Resolves whether the new version takes over. */
   async apply(): Promise<boolean> {
     if (this.state.kind !== 'ready') return this.state.kind === 'applying'
     if (this.open && !await this.ports.mayLeave()) return false
+    const consent = this.ports.stand()
     // Asking took a moment: another „Neu laden“ or the closed document may have let it take over meanwhile.
     const now = this.getState()
     if (now.kind !== 'ready') return now.kind === 'applying'
-    this.take(true)
+    this.take(consent)
     return true
   }
 
   /** Only a takeover this tab asked for reloads it; one started by another tab waits for this one's consent. */
   get reloadOnTakeover(): boolean {
-    return this.state.kind === 'applying' && (this.state.consented || !this.open)
+    return this.state.kind === 'applying' && this.covered()
   }
 
-  private take(consented: boolean) {
-    this.set({ kind: 'applying', consented })
+  /** Whether reloading now loses nothing that was not agreed to: no document open, or the one and the edits agreed for. */
+  private covered(): boolean {
+    if (this.state.kind !== 'applying') return false
+    return this.state.consent === null ? !this.open : this.state.consent === this.ports.stand()
+  }
+
+  private take(consent: string | null) {
+    this.set({ kind: 'applying', consent })
     this.activate?.()
   }
 

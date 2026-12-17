@@ -429,7 +429,8 @@ export default function App() {
   const closeSource = useCallback((top?: number) => views.closeMain(top), [views])
 
   const { pdf, activeDraftId, loadingDraftId, busy, pagesStale: pageBusy, pageView: pageState, original: originalBytes } = session
-  const appUpdate = useAppUpdate(session, !!pdf || !!loadingDraftId)
+  // Consent to „Neu laden“ covers this document as edited now; a switch or an edit before the takeover is asked about again.
+  const appUpdate = useAppUpdate(session, !!pdf || !!loadingDraftId, () => `${session.generation}:${store.getVersion()}`)
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const sizeWarning = (originalBytes?.byteLength ?? 0) > DRAFT_SIZE_WARN_BYTES
   const {

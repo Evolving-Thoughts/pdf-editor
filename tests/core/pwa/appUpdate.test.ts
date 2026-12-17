@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { AppUpdateSession } from '../../../src/core/pwa/appUpdate'
 
 function setup(open: boolean, leave = true) {
-  const ports = { mayLeave: vi.fn(async () => leave), activate: vi.fn() }
+  let stand = 'A:1'
+  const ports = { mayLeave: vi.fn(async () => leave), activate: vi.fn(), stand: () => stand }
   const update = new AppUpdateSession(ports)
   update.documentShown(open)
   const found = () => update.found(ports.activate)
-  return { ports, update, found, close: () => update.documentShown(false) }
+  return { ports, update, found, close: () => update.documentShown(false), edit: (next: string) => { stand = next } }
 }
 
 describe('T39.2: a new version takes over only without an open document or with consent', () => {
@@ -68,5 +69,21 @@ describe('T39.2: a new version takes over only without an open document or with 
     found()
     found()
     expect(ports.activate).toHaveBeenCalledTimes(1)
+  })
+
+  it('consent covers the document and edits it was given for; another one or a later edit is asked about again (Review Codex r2 7)', async () => {
+    const { ports, update, found, edit } = setup(true)
+    found()
+    expect(await update.apply()).toBe(true)
+    expect(update.reloadOnTakeover).toBe(true)
+    edit('A:2')
+    expect(update.reloadOnTakeover).toBe(false)
+    // The takeover arrives: here it waits again for „Neu laden“.
+    const reload = vi.fn()
+    update.found(reload)
+    expect(update.state.kind).toBe('ready')
+    expect(await update.apply()).toBe(true)
+    expect(ports.mayLeave).toHaveBeenCalledTimes(2)
+    expect(reload).toHaveBeenCalledTimes(1)
   })
 })
