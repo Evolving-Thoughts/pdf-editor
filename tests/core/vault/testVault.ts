@@ -1,6 +1,6 @@
 // Shared by tests that store something: a vault with a known password and few rounds, and a search through every browser store.
 import { keyFromPassword, randomBytes } from '../../../src/core/vault/sealing'
-import { createVault, openVaultDb, readConfig, VAULT_DB, type VaultHandle } from '../../../src/core/vault/vaultDb'
+import { createVault, openVaultDb, readConfig, VAULT_DB, wipeVault, type VaultHandle } from '../../../src/core/vault/vaultDb'
 import { KeyProblem, VaultSession, type PasskeyPort } from '../../../src/core/vault/vault'
 
 const opened: IDBDatabase[] = []
@@ -9,6 +9,7 @@ const opened: IDBDatabase[] = []
 export async function openTestVault(): Promise<VaultHandle> {
   const db = await openVaultDb()
   opened.push(db)
+  await wipeVault(db, (await readConfig(db))?.id ?? null)
   const salt = randomBytes(16)
   return createVault(db, await keyFromPassword('test', salt, 1000), { method: 'password', rounds: 1000, salt })
 }
@@ -30,6 +31,7 @@ export async function openDraftDb(): Promise<VaultHandle & { close(): void }> {
   db.onversionchange = () => { db.close(); if (connection === db) connection = null }
   const config = await readConfig(db)
   if (!kept || config?.id !== kept.id) {
+    await wipeVault(db, config?.id ?? null)
     const salt = randomBytes(16)
     const made = await createVault(db, await keyFromPassword('test', salt, 1000), { method: 'password', rounds: 1000, salt })
     kept = { key: made.key, id: made.id }

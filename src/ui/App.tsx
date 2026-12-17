@@ -1085,13 +1085,15 @@ export default function App() {
   }, [mode])
   /** „Tresor zurücksetzen …“: everything encrypted in this browser goes, after asking (docs/unumkehrbare-aktionen.md). */
   const resetVault = useCallback(async () => {
+    // The vault asked about; one set up meanwhile in another tab is not deleted by this answer.
+    const asked = vault.vaultId
     if (!await askConfirm({
       title: t.vault.resetTitle,
       message: t.vault.resetMessage,
       confirmLabel: t.vault.resetConfirm,
       danger: true,
     })) return
-    if (await vault.reset()) setNotice(t.vault.resetDone)
+    if (await vault.reset(asked)) setNotice(t.vault.resetDone)
   }, [askConfirm, vault])
   const leftoverWords = useMemo(() => {
     if (leftovers.state.kind !== 'present' && leftovers.state.kind !== 'moving' && leftovers.state.kind !== 'deleting') return null

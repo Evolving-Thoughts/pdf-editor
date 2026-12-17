@@ -81,14 +81,40 @@ export function guard(transaction: IDBTransaction, id: string) {
   }
 }
 
-/** A new vault. Whatever lay in the database before is removed in the same step, so no entry of an older vault stays behind. */
-export async function createVault(db: IDBDatabase, key: CryptoKey, settings: VaultSettings): Promise<VaultHandle> {
+/** The setup was given up (locked, reset or another start) before anything was written. */
+export class SetupAbandonedError extends Error {
+  constructor() { super('setup abandoned') }
+}
+
+const STORES = [META, DRAFTS, BYTES, ASSETS, ITEMS]
+
+/**
+ * Inside a write: runs `then` only if the stored vault is `expected` (null: there is none); otherwise aborts the write as
+ * `VaultChangedError`. The check and the write are one transaction, so another tab cannot slip in between.
+ */
+function whenVaultIs(transaction: IDBTransaction, expected: string | null, then: () => void) {
+  const request = transaction.objectStore(META).get(CONFIG)
+  request.onsuccess = () => {
+    if (((request.result as VaultConfig | undefined)?.id ?? null) !== expected) { stopped.add(transaction); transaction.abort() }
+    else then()
+  }
+}
+
+/**
+ * A new vault, only where there is none: if another tab set one up meanwhile, nothing is written (`VaultChangedError`). Entries
+ * without settings (none can open) are removed in the same step. `wanted` is asked right before writing: a setup given up by
+ * then writes nothing (`SetupAbandonedError`).
+ */
+export async function createVault(db: IDBDatabase, key: CryptoKey, settings: VaultSettings, wanted: () => boolean = () => true): Promise<VaultHandle> {
   const id = Array.from(randomBytes(16), byte => byte.toString(16).padStart(2, '0')).join('')
   const check = await sealText(key, `${id}/check`, CHECK_TEXT)
   const config: VaultConfig = { ...settings, id, createdAt: Date.now(), check }
-  const transaction = db.transaction([META, DRAFTS, BYTES, ASSETS, ITEMS], 'readwrite')
-  for (const name of [DRAFTS, BYTES, ASSETS, ITEMS]) transaction.objectStore(name).clear()
-  transaction.objectStore(META).put(config, CONFIG)
+  if (!wanted()) throw new SetupAbandonedError()
+  const transaction = db.transaction(STORES, 'readwrite')
+  whenVaultIs(transaction, null, () => {
+    for (const name of [DRAFTS, BYTES, ASSETS, ITEMS]) transaction.objectStore(name).clear()
+    transaction.objectStore(META).put(config, CONFIG)
+  })
   await done(transaction)
   return { db, key, id }
 }
@@ -102,9 +128,12 @@ export async function keyFits(config: VaultConfig, key: CryptoKey): Promise<bool
   }
 }
 
-/** „Tresor zurücksetzen“: every sealed entry and the settings go. Cannot be undone; the caller has asked first. */
-export async function wipeVault(db: IDBDatabase): Promise<void> {
-  const transaction = db.transaction([META, DRAFTS, BYTES, ASSETS, ITEMS], 'readwrite')
-  for (const name of [META, DRAFTS, BYTES, ASSETS, ITEMS]) transaction.objectStore(name).clear()
+/**
+ * „Tresor zurücksetzen“: every sealed entry and the settings go. Cannot be undone; the caller has asked first, about the vault
+ * `expected`. If another vault lies there by now (set up in another tab meanwhile), nothing is deleted (`VaultChangedError`).
+ */
+export async function wipeVault(db: IDBDatabase, expected: string | null): Promise<void> {
+  const transaction = db.transaction(STORES, 'readwrite')
+  whenVaultIs(transaction, expected, () => { for (const name of STORES) transaction.objectStore(name).clear() })
   await done(transaction)
 }

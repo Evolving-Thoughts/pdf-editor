@@ -1,7 +1,7 @@
 // The vault (Tresor, T39.1): one explicit state instead of loose flags (framework-free, ADR-004). Saving is only possible while
 // it is open; every other state answers with a reason. The key lives only in memory of this tab and only in `open`.
 import { keyFromPassword, keyFromSecret, PASSWORD_ROUNDS, randomBytes } from './sealing'
-import { createVault, keyFits, readConfig, wipeVault, type VaultConfig, type VaultHandle, type VaultMethod } from './vaultDb'
+import { createVault, keyFits, readConfig, VaultChangedError, wipeVault, type VaultConfig, type VaultHandle, type VaultMethod } from './vaultDb'
 
 export type { VaultMethod } from './vaultDb'
 
@@ -75,6 +75,8 @@ export class VaultSession {
   private attempt = 0
   private listeners = new Set<() => void>()
   private version = 0
+  /** The vault this tab last saw (null: none). A reset is asked about this one and deletes only it. */
+  private seen: string | null = null
 
   constructor(ports: VaultPorts) {
     this.ports = ports
@@ -91,6 +93,11 @@ export class VaultSession {
     this.state = state
     this.version += 1
     this.listeners.forEach(listener => listener())
+  }
+
+  /** The vault this tab shows; pass it to `reset` as the one that was asked about. */
+  get vaultId(): string | null {
+    return this.seen
   }
 
   /** The open vault, or null. */
@@ -126,6 +133,7 @@ export class VaultSession {
     try {
       const config = await this.config()
       if (attempt !== this.attempt) return
+      this.seen = config?.id ?? null
       this.set(config ? { kind: 'locked', method: config.method } : { kind: 'none' })
     } catch {
       if (attempt === this.attempt) this.set({ kind: 'failed', reason: 'storage', method: null })
@@ -142,36 +150,45 @@ export class VaultSession {
     return state.kind === 'locked' || (state.kind === 'failed' && state.method !== null)
   }
 
-  private async run(method: VaultMethod, setup: boolean, work: (db: IDBDatabase) => Promise<VaultHandle>): Promise<boolean> {
+  /** `work` gets whether this attempt still counts; a setup asks it right before writing. */
+  private async run(method: VaultMethod, setup: boolean, work: (db: IDBDatabase, current: () => boolean) => Promise<VaultHandle>): Promise<boolean> {
     if (!this.mayBegin(setup)) return false
     const attempt = ++this.attempt
+    const current = () => attempt === this.attempt
     this.set({ kind: 'unlocking', method, setup })
     try {
-      const handle = await work(await this.database())
-      if (attempt !== this.attempt) return false
+      const handle = await work(await this.database(), current)
+      if (!current()) {
+        // Locked or reset while the vault was being written: it exists now, so this tab shows what is stored.
+        if (setup) { this.ports.signal?.announce(); await this.start() }
+        return false
+      }
+      this.seen = handle.id
       this.set({ kind: 'open', method, handle })
       if (setup) this.ports.signal?.announce()
       return true
     } catch (problem) {
-      if (attempt !== this.attempt) return false
+      if (!current()) return false
+      // Another tab set up a vault since this one saw none: nothing was written, its vault is shown.
+      if (problem instanceof VaultChangedError) { await this.start(); return false }
       this.set({ kind: 'failed', reason: problemOf(problem), method: setup ? null : method })
       return false
     }
   }
 
   setUpWithPasskey(): Promise<boolean> {
-    return this.run('passkey', true, async db => {
+    return this.run('passkey', true, async (db, current) => {
       const prfSalt = randomBytes(32), salt = randomBytes(32)
       const { credentialId, secret } = await this.ports.passkey.create(prfSalt)
-      return createVault(db, await keyFromSecret(secret, salt), { method: 'passkey', credentialId, prfSalt, salt })
+      return createVault(db, await keyFromSecret(secret, salt), { method: 'passkey', credentialId, prfSalt, salt }, current)
     })
   }
 
   setUpWithPassword(password: string): Promise<boolean> {
-    return this.run('password', true, async db => {
+    return this.run('password', true, async (db, current) => {
       if (!password) throw new KeyProblem('wrongKey')
       const salt = randomBytes(32), rounds = this.ports.rounds ?? PASSWORD_ROUNDS
-      return createVault(db, await keyFromPassword(password, salt, rounds), { method: 'password', rounds, salt })
+      return createVault(db, await keyFromPassword(password, salt, rounds), { method: 'password', rounds, salt }, current)
     })
   }
 
@@ -206,15 +223,20 @@ export class VaultSession {
     else void this.start()
   }
 
-  /** „Tresor zurücksetzen“: every encrypted entry is deleted, then there is no vault. Cannot be undone; the caller has asked. */
-  async reset(): Promise<boolean> {
+  /**
+   * „Tresor zurücksetzen“: every encrypted entry is deleted, then there is no vault. Cannot be undone; the caller has asked
+   * about the vault `expected` (`vaultId` before asking). Another vault there by now is not touched: this tab shows it instead.
+   */
+  async reset(expected: string | null): Promise<boolean> {
     this.attempt += 1
     try {
-      await wipeVault(await this.database())
-    } catch {
+      await wipeVault(await this.database(), expected)
+    } catch (problem) {
+      if (problem instanceof VaultChangedError) { await this.start(); return false }
       this.set({ kind: 'failed', reason: 'storage', method: this.state.kind === 'open' || this.state.kind === 'locked' ? this.state.method : null })
       return false
     }
+    this.seen = null
     this.set({ kind: 'none' })
     this.ports.signal?.announce()
     return true
