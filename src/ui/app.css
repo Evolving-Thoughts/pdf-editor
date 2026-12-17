@@ -1820,22 +1820,33 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
   .redaction-bar button { padding-inline: 8px; }
 }
 
-/* T39.5/T39.12: the ways to find text to redact and how words are redacted take a row of their own under the bar's row, on
-   every width and with or without areas, so the bar keeps one constant height and its first row stays as it was. */
-.redaction-bar:has(> .redaction-find) { flex-wrap: wrap; }
-/* The sentence gives way instead of pushing a button into a row of its own (as with nowrap before). */
-@media (min-width: 641px) { .redaction-bar:has(> .redaction-find) .redaction-state { flex-basis: 0; min-width: 0; } }
-.redaction-find { display: flex; align-items: center; gap: 8px; flex: 1 0 100%; order: 10; padding-top: 8px; border-top: 1px solid var(--line); }
-.redaction-find .word-keep { margin-left: auto; }
-.redaction-find .word-keep label { white-space: nowrap; }
-.redaction-bar .redaction-find select { width: auto; max-width: 16em; }
-@media (max-width: 1099px) {
-  .redaction-find .word-keep-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
+/* T39.5/T39.12: the ways to find text to redact and how words are redacted wait behind „Text finden“, so the bar keeps its one
+   row on desktops and the page its height on phones. The list opens under the button (above it at the screen's bottom). */
+.redaction-bar .redaction-find { flex: none; }
+.redaction-bar .redaction-find-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.redaction-bar .redaction-find-toggle[aria-expanded="true"] { background: var(--wash); border-color: var(--edge); }
+.redaction-find-popover { min-width: 280px; max-width: min(360px, calc(100vw - 16px)); padding: 6px; gap: 4px; z-index: 30; }
+.redaction-bar .redaction-find-popover > button { justify-content: flex-start; width: 100%; border: 0; background: transparent; text-align: left; white-space: nowrap; }
+.redaction-bar .redaction-find-popover > button:hover { background: var(--wash); }
+.redaction-find-popover .word-keep { display: grid; gap: 4px; padding: 6px 10px 4px; border-top: 1px solid var(--line); }
+.redaction-find-popover .word-keep label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.redaction-bar .redaction-find-popover .word-keep select { min-width: 0; max-width: 60%; }
+@media (max-width: 1099px) { .redaction-bar .redaction-find-toggle { width: 44px; padding: 0; justify-content: center; } }
+/* Phones: the button stands beside the sentence (with the bin below 384 px and an area's „Auf Seite verschieben“). */
 @media (max-width: 640px) {
-  .redaction-find { gap: 6px; flex-wrap: wrap; padding-top: 6px; }
-  .redaction-find .word-keep { flex: 1 1 100%; margin-left: 0; }
-  .redaction-bar .redaction-find select { width: 100%; max-width: none; }
+  .redaction-bar .redaction-find { margin-block: -6px; position: static; }
+  .redaction-state:has(+ .redaction-find) { flex-basis: calc(100% - 50px); }
+  .redaction-state:has(+ .redaction-find + .redaction-carry) { flex-basis: calc(100% - 100px); }
+  .redaction-bar .redaction-find .group-popover { left: 8px; right: 8px; min-width: 0; max-width: none; }
+  .redaction-find-popover .word-keep label { flex-wrap: wrap; }
+  .redaction-bar .redaction-find-popover .word-keep select { flex: 1 1 100%; max-width: none; }
+}
+@media (max-width: 383px) {
+  .redaction-state:has(+ .redaction-find) { flex-basis: calc(100% - 106px); }
+  /* One chosen area brings „Auf Seite verschieben“ beside the sentence; „Text finden“ steps aside until it is let go, so the
+     sentence keeps its width and the rows stay where they were. */
+  .redaction-bar:has(> .redaction-carry) > .redaction-find { display: none; }
+  .redaction-state:has(+ .redaction-find + .redaction-carry) { flex-basis: calc(100% - 106px); }
 }
 .word-keep-note { margin: 4px 0 0; }
 .search-redact .word-keep { display: flex; align-items: center; }

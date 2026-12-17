@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Redaction } from '../core/redactions'
 import type { RedactionRun } from '../core/redactionRun'
 import type { Cut } from '../core/textCover'
@@ -13,6 +13,8 @@ import { plainProblem } from '../core/plainProblem'
 import { say, t, type Msg } from '../i18n'
 import type { WordKeep } from '../core/initials'
 import { WordKeepChoice } from './WordKeepChoice'
+import { usePopoverPlace } from './usePopoverPlace'
+import { useDismiss } from './useDismiss'
 interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: boolean
   /** The chosen areas; one alone can go onto another page from here (a group from its own bar). */
   chosen?: readonly string[]; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean
@@ -64,6 +66,9 @@ export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRem
   // One area drawn by hand goes onto another page from here, on phones too (V3), there beside the sentence so the rows stay; one tied to text has no button (V2).
   const carry = chosen.length === 1 && !busy && <PageMoveButton ids={chosen} className="redaction-carry" />
   const remove = <button className="redaction-remove" disabled={busy || !selected} onClick={onRemove}><Icon name="trash" size={18} className="redaction-short" /><span className="redaction-long">{texts.remove}</span></button>
+  // T39.5/T39.12: the ways to find text and how words are redacted wait behind one button, so the bar keeps its single row
+  // (desktop) and the page its height (phones); on phones the button stands beside the sentence.
+  const find = (onFindWords || onFindSensitive || onWordKeep) && <FindPop busy={busy} onFindWords={onFindWords} onFindSensitive={onFindSensitive} wordKeep={wordKeep} onWordKeep={onWordKeep} />
   const described = ['redaction-core', ready && plan.length && 'redaction-plan', ready && impact.length && 'redaction-impact', run.phase === 'failed' && 'redaction-failed', cut && 'redaction-cut'].filter(Boolean).join(' ')
   return <section className="redaction-bar" aria-label={texts.label}>
     <div className="redaction-state">
@@ -73,16 +78,13 @@ export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRem
         ? <p title={`${title} ${hint}`}><strong>{title}</strong><small role="status" className={warns ? 'redaction-bar-cut' : undefined}>{warns && <Icon name="warning" size={14} />}{hint}</small></p>
         : <p title={`${texts.title}. ${emptyHint}`}><strong>{texts.title}</strong><small>{emptyHint}</small></p>}
     </div>
+    {phone && find}
     {phone && carry}
     {narrow && remove}
     <label><span className="redaction-fill-label">{texts.fill}</span> <select value={fill} disabled={busy} onChange={e => onFill(e.target.value as Redaction['fill'])}><option value="black">{texts.black}</option><option value="white">{texts.white}</option></select></label>
     {!phone && carry}
     {!narrow && remove}
-    {(onFindWords || onFindSensitive) && <div className="redaction-find" role="group" aria-label={t.app.sensitive.findGroup}>
-      {onFindWords && <button type="button" className="redaction-find-words" disabled={busy} onClick={onFindWords}><span className="redaction-short" aria-hidden="true">{t.app.sensitive.findWordsShort}</span><span className="redaction-long">{t.app.sensitive.findWords}</span></button>}
-      {onFindSensitive && <button type="button" className="redaction-find-sensitive" disabled={busy} onClick={onFindSensitive}><span className="redaction-short" aria-hidden="true">{t.app.sensitive.openShort}</span><span className="redaction-long">{t.app.sensitive.open}</span></button>}
-      {onWordKeep && <WordKeepChoice value={wordKeep} onChange={onWordKeep} disabled={busy} compact />}
-    </div>}
+    {!phone && find}
     <button {...solves} disabled={busy || !marks.length} onClick={onClear}><span className="redaction-short" aria-hidden="true">{texts.discardShort}</span><span className="redaction-long">{texts.discard}</span></button>
     <button {...solves} className="redaction-primary" disabled={busy || !marks.length} onClick={() => { setCovered(null); onConfirming(true) }}><span className="redaction-short" aria-hidden="true">{texts.applyShort}</span><span className="redaction-long">{texts.apply}</span></button>
     {/* The dry run starts when it opens; the red button waits for its result. Focus starts on „Abbrechen“. */}
@@ -112,4 +114,36 @@ export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRem
       <div className="redaction-actions"><button ref={cancel} type="button" onClick={() => onConfirming(false)}>{texts.cancel}</button><button type="button" className="redaction-final" disabled={!ready} onClick={onApply}>{texts.final}</button></div>
     </dialog>
   </section>
+}
+
+/** „Text finden“: the search, „Sensible Daten finden“ and „Wörter schwärzen“ as a short list under one button (a group, not a menu:
+ *  the select inside takes the arrow keys). Opening moves the focus to its first choice; Esc, a press outside and a focus leaving the list close it. */
+function FindPop({ busy, onFindWords, onFindSensitive, wordKeep, onWordKeep }: { busy: boolean
+  onFindWords?: () => void; onFindSensitive?: () => void; wordKeep: WordKeep; onWordKeep?: (keep: WordKeep) => void }) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null), wrap = useRef<HTMLDivElement>(null)
+  const popover = usePopoverPlace(open)
+  const dismiss = useCallback(() => setOpen(false), [])
+  useDismiss(open, wrap, dismiss)
+  const id = useId()
+  const texts = t.app.sensitive
+  const close = (focusTrigger: boolean) => { setOpen(false); if (focusTrigger) trigger.current?.focus() }
+  const choose = (action?: () => void) => () => { setOpen(false); action?.() }
+  useEffect(() => { if (open) popover.current?.querySelector<HTMLElement>('button, select')?.focus() }, [open, popover])
+  return <div ref={wrap} className="group-pop redaction-find"
+    onKeyDown={event => { if (open && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true) } }}>
+    <button ref={trigger} type="button" className="redaction-find-toggle" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={texts.findGroup} data-tip={texts.findGroup}
+      disabled={busy} onClick={() => setOpen(!open)}>
+      <Icon name="search" size={18} /><span className="redaction-long" aria-hidden="true">{texts.findToggle}</span>
+    </button>
+    {open && <div ref={popover} id={id} className="group-popover redaction-find-popover" role="group" aria-label={texts.findGroup}
+      onBlur={event => {
+        const next = event.relatedTarget
+        if (next instanceof Node && !event.currentTarget.parentElement?.contains(next)) setOpen(false)
+      }}>
+      {onFindWords && <button type="button" className="group-choice redaction-find-words" onClick={choose(onFindWords)}>{texts.findWords}</button>}
+      {onFindSensitive && <button type="button" className="group-choice redaction-find-sensitive" onClick={choose(onFindSensitive)}>{texts.open}</button>}
+      {onWordKeep && <WordKeepChoice value={wordKeep} onChange={onWordKeep} />}
+    </div>}
+  </div>
 }

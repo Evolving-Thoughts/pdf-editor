@@ -113,6 +113,7 @@ export const app = {
   /** T39.5 „Sensible Daten finden“. */
   sensitive: {
     findGroup: 'Text zum Schwärzen finden',
+    findToggle: 'Text finden',
     findWordsShort: 'Suchen …',
     openShort: 'Sensible Daten …',
     findWords: 'Wörter suchen und schwärzen …',

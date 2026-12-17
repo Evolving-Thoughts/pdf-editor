@@ -109,6 +109,7 @@ export const app: typeof De = {
 
   sensitive: {
     findGroup: 'Find text to redact',
+    findToggle: 'Find text',
     findWordsShort: 'Search …',
     openShort: 'Sensitive data …',
     findWords: 'Search words and redact …',

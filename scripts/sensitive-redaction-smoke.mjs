@@ -25,13 +25,20 @@ try {
   await p.locator('.pages .page canvas[data-render-state="ready"]').first().waitFor()
   await chooseTool(p, 'Schwärzen')
 
-  // „Wörter suchen und schwärzen …“ is the search.
+  // Both ways and „Wörter schwärzen“ wait behind „Text finden“, so the bar keeps one row; „Wörter suchen und schwärzen …“ is the search.
+  const find = btn('Text zum Schwärzen finden')
+  await find.click()
+  assert.equal(await find.getAttribute('aria-expanded'), 'true')
+  await p.getByRole('group', { name: 'Text zum Schwärzen finden' }).getByRole('combobox', { name: 'Wörter schwärzen' }).waitFor()
   await btn('Wörter suchen und schwärzen …').click()
+  assert.equal(await find.getAttribute('aria-expanded'), 'false', 'choosing a way closes the list')
   await p.getByRole('textbox', { name: 'Suchtext', exact: true }).waitFor()
   await p.getByRole('textbox', { name: 'Suchtext', exact: true }).press('Escape')
 
   // „Sensible Daten finden …“: what it looks for is said, names only when given.
-  await btn('Sensible Daten finden …').click()
+  await find.click(); await p.keyboard.press('Escape')
+  assert.equal(await p.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Text zum Schwärzen finden', 'Esc closes the list back to its button')
+  await find.click(); await btn('Sensible Daten finden …').click()
   const dialog = p.getByRole('dialog', { name: 'Sensible Daten finden', exact: true }); await dialog.waitFor()
   assert.match(await dialog.innerText(), /ohne KI/)
   assert.match(await dialog.innerText(), /Namen findet die App nur, wenn du sie hier angibst/)
