@@ -65,12 +65,20 @@ export type DetailsState =
   | { kind: 'ready'; details: Detail[] }
   | { kind: 'failed' }
 
+/** Saving before the stored details were read (still reading, unreadable, another vault): it would overwrite them. */
+export class DetailsNotReadError extends Error {
+  constructor() { super('The own details were not read; saving would overwrite them.') }
+}
+
 /** The own details of this browser, read while the vault is open; saving needs an open vault and never writes elsewhere. */
 export class DetailsSession {
   state: DetailsState = { kind: 'locked' }
   private readonly listeners = new Set<() => void>()
   private readonly vault: Pick<VaultSession, 'handle' | 'require'>
   private reading = 0
+  private latest: Promise<void> = Promise.resolve()
+  /** The vault the `ready` details were read from. */
+  private readFrom: string | null = null
   constructor(vault: Pick<VaultSession, 'handle' | 'require'>) {
     this.vault = vault
   }
@@ -81,30 +89,45 @@ export class DetailsSession {
   }
   getState = (): DetailsState => this.state
 
-  /** The vault opened or closed: read the details again, or forget them. */
-  async refresh(): Promise<void> {
-    const attempt = ++this.reading
+  /** The vault opened or closed: read the details again, or forget them. Ends when the latest read has, so whoever waits
+   *  sees its result and never a read that a newer one replaced. */
+  refresh(): Promise<void> {
+    const run = this.read(++this.reading)
+    this.latest = run
+    return this.settled(run)
+  }
+
+  private async settled(run: Promise<void>): Promise<void> {
+    await run
+    if (this.latest !== run) await this.settled(this.latest)
+  }
+
+  private async read(attempt: number): Promise<void> {
     const handle = this.vault.handle
     if (!handle) { this.set({ kind: 'locked' }); return }
     this.set({ kind: 'checking' })
     try {
       const details = parseDetails(await readItem(handle, 'profile'))
-      if (attempt === this.reading) this.set({ kind: 'ready', details })
+      if (attempt === this.reading) { this.readFrom = handle.id; this.set({ kind: 'ready', details }) }
     } catch {
       if (attempt === this.reading) this.set({ kind: 'failed' })
     }
   }
 
-  /** Stores the list sealed; throws `VaultClosedError` without an open vault, and then nothing is stored. */
+  /** Stores the list sealed; throws `VaultClosedError` without an open vault and `DetailsNotReadError` before the stored
+   *  details of this vault were read, and then nothing is stored. */
   async save(details: readonly Detail[]): Promise<void> {
     const handle = this.vault.require()
+    if (this.state.kind !== 'ready' || this.readFrom !== handle.id) throw new DetailsNotReadError()
     const kept = details.map(({ id, kind, label, value }) => ({ id, kind, label: label.trim(), value: value.trim() })).filter(detail => detail.value)
     await writeItem(handle, 'profile', JSON.stringify(kept))
     this.reading++
+    this.readFrom = handle.id
     this.set({ kind: 'ready', details: kept })
   }
 
   private set(state: DetailsState) {
+    if (state.kind !== 'ready') this.readFrom = null
     this.state = state
     for (const listener of this.listeners) listener()
   }

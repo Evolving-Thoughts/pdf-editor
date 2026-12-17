@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test } from 'vitest'
 import { detailsFor, DetailsSession, kindFor, parseDetails, type Detail } from '../../src/core/profile'
+import { readItem, writeItem } from '../../src/core/vault/items'
+import { keyFromPassword, randomBytes } from '../../src/core/vault/sealing'
 import { VaultClosedError } from '../../src/core/vault/vault'
 import { closeTestVaults, fakePasskey, newSession, plaintextFound } from './vault/testVault'
 
@@ -59,6 +61,7 @@ describe('Eigene Angaben (T39.3)', () => {
     await session.start()
     await session.setUpWithPassword('pw-lang-genug')
     const own = new DetailsSession(session)
+    await own.refresh()
     await own.save(details)
     expect(await plaintextFound(['Mustermann', 'DE02120300000000202051', '12345678901'])).toEqual([])
     session.lock()
@@ -70,5 +73,37 @@ describe('Eigene Angaben (T39.3)', () => {
     await own.save([])
     await own.refresh()
     expect(own.state).toEqual({ kind: 'ready', details: [] })
+  })
+
+  test('overlapping reads: whoever waits for one gets the details, not „checking“ (Review B)', async () => {
+    const session = vault()
+    await session.start()
+    await session.setUpWithPassword('pw-lang-genug')
+    const own = new DetailsSession(session)
+    await own.refresh()
+    await own.save(details)
+    const first = own.refresh(), second = own.refresh()
+    await first
+    expect(own.state).toEqual({ kind: 'ready', details: details.slice(0, 5) })
+    await second
+    expect(own.state).toEqual({ kind: 'ready', details: details.slice(0, 5) })
+  })
+
+  test('saving only after the stored details were read: while reading or after a failed read nothing is overwritten (Review B)', async () => {
+    const session = vault()
+    await session.start()
+    await session.setUpWithPassword('pw-lang-genug')
+    const own = new DetailsSession(session)
+    await expect(own.save([details[0]])).rejects.toThrow()
+    const reading = own.refresh()
+    await expect(own.save([details[0]])).rejects.toThrow()
+    await reading
+    await own.save(details)
+    const other = { ...session.handle!, key: await keyFromPassword('anders', randomBytes(16), 1000) }
+    await writeItem(other, 'profile', 'nicht lesbar mit diesem Schlüssel')
+    await own.refresh()
+    expect(own.state).toEqual({ kind: 'failed' })
+    await expect(own.save([])).rejects.toThrow()
+    expect(await readItem(other, 'profile')).toBe('nicht lesbar mit diesem Schlüssel')
   })
 })
