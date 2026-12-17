@@ -149,6 +149,7 @@ try {
     'page-rebuild-smoke',
     'thumbnails-smoke',
     'acroform-smoke',
+    'form-fields-smoke',
     'redaction-smoke',
     'redaction-geometry-smoke',
     'precise-redaction-smoke',
