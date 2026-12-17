@@ -97,6 +97,27 @@ try {
   const read = await widgets(bytes)
   assert.deepEqual(read.map(widget => widget.name).sort(), ['Name', 'Ort', 'ja'])
   assert.equal(read.find(widget => widget.name === 'Name').value, 'Ada Lovelace')
+
+  // Phone 320 × 640: the sentence over the buttons in the whole width, both buttons in one row, the page keeps well over half
+  // the height above the banner (as phone-chrome for Schwärzen); the hint about writing waits for wide screens.
+  const phone = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true })
+  collectErrors(phone, errors)
+  await phone.goto(process.env.SMOKE_URL ?? 'http://127.0.0.1:5193')
+  await pdfInput(phone).setInputFiles({ name: 'anmeldung.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await emptyForm()) })
+  const banner = phone.locator('.field-banner'); await banner.waitFor(); await phone.waitForTimeout(300)
+  const layout = await banner.evaluate(el => {
+    const box = r => { const { left, top, right, bottom } = r.getBoundingClientRect(); return { left, top, right, bottom } }
+    const pages = document.querySelector('.pages').getBoundingClientRect()
+    return { banner: box(el), text: box(el.querySelector(':scope > span')), buttons: [...el.querySelectorAll(':scope > button')].map(box),
+      share: (el.getBoundingClientRect().top - Math.max(pages.top, 0)) / innerHeight, hint: el.querySelector('small')?.checkVisibility() }
+  })
+  assert.ok(layout.text.right - layout.text.left >= layout.banner.right - layout.banner.left - 30, `phone: the sentence takes the banner's width (${JSON.stringify(layout)})`)
+  assert.ok(layout.buttons.length === 2 && Math.abs(layout.buttons[0].top - layout.buttons[1].top) < 1 && layout.buttons[0].top >= layout.text.bottom, `phone: both buttons in one row under the sentence (${JSON.stringify(layout)})`)
+  assert.ok(layout.share >= 0.56, `phone: the page keeps well over half the height above the banner (${layout.share.toFixed(3)})`)
+  assert.equal(layout.hint, false, 'phone: the hint about writing waits for wide screens')
+  await phone.screenshot({ path: join(out, 'suggestions-320.png') })
+  await phone.close()
+
   assert.deepEqual(errors, [])
   console.log('form-fields-smoke: ok')
 } finally {
