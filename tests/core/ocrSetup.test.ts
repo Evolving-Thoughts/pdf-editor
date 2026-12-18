@@ -6,7 +6,7 @@ import assets from '../../src/core/ocr/ocrAssets.json'
 import { createOcrEngine, OCR_SETUP_TIMEOUT_MS, verifyModel, withTimeout, type Foreground } from '../../src/core/ocr/recognize'
 
 /** The engine as tesseract.js 7 behaves when loading the language fails: the worker exists, the promise never settles. */
-const engine = vi.hoisted(() => ({ mode: 'hang' as 'hang' | 'fail' | 'works', errorHandler: null as ((data: unknown) => void) | null }))
+const engine = vi.hoisted(() => ({ mode: 'hang' as 'hang' | 'fail' | 'works' | 'stuck', errorHandler: null as ((data: unknown) => void) | null }))
 vi.mock('tesseract.js', () => ({
   OEM: { LSTM_ONLY: 1 },
   createWorker: async (_langs: string, _oem: number, options: { errorHandler?: (data: unknown) => void }) => {
@@ -14,6 +14,7 @@ vi.mock('tesseract.js', () => ({
     const worker = new Worker('worker.min.js')
     engine.errorHandler = options.errorHandler ?? null
     if (engine.mode === 'fail') queueMicrotask(() => options.errorHandler?.('loadLanguage failed'))
+    if (engine.mode === 'stuck') return { recognize: () => new Promise(() => undefined), terminate: async () => worker.terminate() }
     if (engine.mode === 'works') return { recognize: async () => ({ data: { blocks: [], text: '' } }), terminate: async () => worker.terminate() }
     return new Promise(() => undefined)
   },
@@ -143,4 +144,13 @@ test('cancelling from outside stops the downloads of this attempt, and a later a
   await vi.waitFor(() => expect(signals).toHaveLength(2))
   expect(signals.map(signal => signal.aborted)).toEqual([true, false])
   second.catch(() => undefined)
+})
+
+test('a worker error while recognizing a page fails that page at once instead of after the page deadline (Gemini 11)', async () => {
+  engine.mode = 'stuck'
+  const ocr = await createOcrEngine(['deu'], '/ocr/', () => undefined, { load: goodLoad })
+  const page = ocr.recognize(new Blob(), 1)
+  engine.errorHandler?.('RuntimeError: memory access out of bounds')
+  await expect(page).rejects.toThrow(/Texterkennung/)
+  await expect(ocr.recognize(new Blob(), 1)).rejects.toThrow(/Texterkennung/)
 })

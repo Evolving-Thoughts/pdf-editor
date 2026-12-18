@@ -81,6 +81,10 @@ export async function createOcrEngine(languages: OcrLanguage[], baseUrl: string,
   }
   let cancel!: (error: unknown) => void
   const cancelled = new Promise<never>((_, reject) => { cancel = reject })
+  // A worker that fails later (out of memory on a phone) ends the page it is on and every later one at once (Gemini 11).
+  let fail!: (error: unknown) => void
+  const failed = new Promise<never>((_, reject) => { fail = reject })
+  failed.catch(() => undefined)
   // This attempt's own: the deadline, a failed model and a cancel from outside all end its downloads (Codex 9).
   const downloads = new AbortController()
   const onAbort = () => { downloads.abort(); cancel(abortError()) }
@@ -101,7 +105,11 @@ export async function createOcrEngine(languages: OcrLanguage[], baseUrl: string,
       cacheMethod: 'none',
       workerBlobURL: false,
       logger: message => { if (message.status === 'recognizing text') onProgress(message.progress) },
-      errorHandler: () => cancel(new MessageError(msg('pages.ocrEngineFailed'))),
+      errorHandler: () => {
+        const error = new MessageError(msg('pages.ocrEngineFailed'))
+        cancel(error)
+        fail(error)
+      },
     }))
     late = starting
     return starting
@@ -110,7 +118,7 @@ export async function createOcrEngine(languages: OcrLanguage[], baseUrl: string,
     const worker = await withTimeout(Promise.race([setup, cancelled]), OCR_SETUP_TIMEOUT_MS, () => undefined, foreground)
     return {
       async recognize(image, scale) {
-        const { data } = await worker.recognize(image, {}, { text: true, blocks: true })
+        const { data } = await Promise.race([worker.recognize(image, {}, { text: true, blocks: true }), failed])
         return { words: wordsFromBlocks(data.blocks as TesseractBlock[] | null, scale), text: data.text ?? '' }
       },
       terminate: async () => { await worker.terminate() },
@@ -121,7 +129,7 @@ export async function createOcrEngine(languages: OcrLanguage[], baseUrl: string,
     throw error
   } finally {
     signal?.removeEventListener('abort', onAbort)
-    // A failure the engine reports later (a page) is the page's: it no longer ends the setup.
+    // A failure the engine reports later belongs to the page (`failed`): it no longer ends the setup.
     cancelled.catch(() => undefined)
     setup.catch(() => undefined)
   }
