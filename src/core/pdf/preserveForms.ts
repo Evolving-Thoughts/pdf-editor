@@ -3,10 +3,11 @@ import {
   PDFRef, PDFString,
 } from 'pdf-lib'
 
-/** Drop only widgets on omitted pages, retaining shared/hierarchical fields. */
-export function retainPageWidgets(source: PDFDocument, indices: Set<number>) {
+/** Drop only widgets on omitted pages, retaining shared/hierarchical fields. Returns the widgets and fields dropped:
+ *  they belong to the left-out pages, so `detachOmittedPages` treats a reference to one like one to those pages. */
+export function retainPageWidgets(source: PDFDocument, indices: Set<number>): Set<PDFDict> {
   const sourcePages = source.getPages()
-  const form = source.getForm()
+  const form = source.getForm(), dropped = new Set<PDFDict>()
   for (const field of form.getFields()) {
     const widgets = field.acroField.getWidgets()
     // Nonvisual value/calculation fields are not deleted just because they have no widget.
@@ -24,11 +25,13 @@ export function retainPageWidgets(source: PDFDocument, indices: Set<number>) {
         widget.dict.set(PDFName.of('P'), sourcePages[pageIndex].ref)
       } else {
         if (ref && pageIndex >= 0) sourcePages[pageIndex].node.removeAnnot(ref)
+        dropped.add(widget.dict)
         field.acroField.removeWidget(i)
       }
     }
-    if (!field.acroField.getWidgets().length) form.acroForm.removeField(field.acroField)
+    if (!field.acroField.getWidgets().length) { dropped.add(field.acroField.dict); form.acroForm.removeField(field.acroField) }
   }
+  return dropped
 }
 
 /** Every source uses its own font/resource names, including default appearances. */

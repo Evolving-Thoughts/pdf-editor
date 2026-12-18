@@ -157,8 +157,7 @@ async function composeBase(
       // Values belong to the source a page stems from, so a correction of its text keeps them.
       if (applyFormValues(doc, pageOrigin(pages.find(p => base(p) === id)!), formValues)) await updateFormAppearances(doc)
       const indices = new Set(pages.filter(p => base(p) === id).map(p => p.sourceIndex))
-      retainPageWidgets(doc, indices)
-      detachOmittedPages(doc, indices)
+      detachOmittedPages(doc, indices, retainPageWidgets(doc, indices))
       if (secure) sanitizeRedactedSource(doc, indices)
       namespaceFormResources(doc, `Source${loaded.size}`)
       source = { doc, copier: PDFObjectCopier.for(doc.context, output.context) }

@@ -79,3 +79,36 @@ test('shared resources and links between chosen pages stay as they are', async (
   expect(fonts[0]).toBe(fonts[1])
   expect(output.getPages().every(page => page.node instanceof PDFPageLeaf)).toBe(true)
 })
+
+/** Page 2 also holds a form field whose value is the secret; `refer` lets page 1 point at its widget. */
+async function fieldDocument(refer: (doc: PDFDocument, pages: PDFPage[], widget: ReturnType<PDFDocument['context']['getObjectRef']>) => void) {
+  return linkedDocument((doc, pages) => {
+    const field = doc.getForm().createTextField('Geheim')
+    field.setText(SECRET); field.addToPage(pages[1], { x: 20, y: 100, width: 200, height: 24 })
+    const kept = doc.getForm().createTextField('Offen')
+    kept.setText('ja'); kept.addToPage(pages[0], { x: 20, y: 100, width: 200, height: 24 })
+    refer(doc, pages, doc.context.getObjectRef(field.acroField.getWidgets()[0].dict))
+  })
+}
+
+test('a kept reply to a left-out page\'s form widget loses that reference: the widget and its value stay behind (Gemini council 5)', async () => {
+  const bytes = await fieldDocument((doc, pages, widget) => {
+    const reply = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [0, 0, 10, 10], Contents: PDFString.of('ok'), IRT: widget, Popup: widget }))
+    pages[0].node.Annots()!.push(reply)
+  })
+  const pages = await inspectPages(bytes, 'base')
+  const saved = await exportPageDocument(bytes, [], pages, [], { pageId: [pages[0].id] })
+  expect(Buffer.from(saved).toString('latin1')).not.toContain(SECRET)
+  const output = await PDFDocument.load(saved)
+  expect(inspect(output)).toEqual({ pageDicts: 1, secret: false })
+  expect(output.getForm().getFields().map(field => field.getName())).toEqual(['Offen'])
+})
+
+test('a kept action that hides a left-out page\'s form widget refuses instead of copying it with its value', async () => {
+  const bytes = await fieldDocument((doc, pages, widget) => {
+    const hide = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 10, 10], A: { S: 'Hide', T: widget } }))
+    pages[0].node.Annots()!.push(hide)
+  })
+  const pages = await inspectPages(bytes, 'base')
+  await expect(exportPageDocument(bytes, [], pages, [], { pageId: [pages[0].id] })).rejects.toThrow(/nicht mitkommt|left out/)
+})
