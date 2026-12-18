@@ -15,9 +15,10 @@ interface OpenDraft { id: string; name: string; createdAt: number; bytes: ArrayB
 export type ManualSave =
   | { kind: 'none' }
   | { kind: 'saving'; draftId: string }
-  /** Shown while the document and the typed text stay as they were saved. */
-  | { kind: 'saved'; draftId: string; version: number }
-  | { kind: 'failed'; draftId: string }
+  /** Shown while the document, the typed text and the „Text ändern“ drafts stay as they were saved (`moment`). */
+  | { kind: 'saved'; draftId: string; moment: number }
+  /** Until a save begun after it (`at`, counted by `persist`) works: that one covers the same state or a newer one. */
+  | { kind: 'failed'; draftId: string; at: number }
 
 /** What went wrong with the list or a save, for the line the person reads. */
 export type RecentProblem =
@@ -53,7 +54,9 @@ export interface DeviceSavePorts {
   pages?: { view(): PageViewKind; subscribe(listener: () => void): () => void }
   /** Whether the vault is open (T39.1). While it is not, nothing is saved and the list is empty; nothing counts as a failure.
    *  Without this port the vault counts as open. */
-  vault?: { isOpen(): boolean; subscribe(listener: () => void): () => void }
+  vault?: { isOpen(): boolean; subscribe(listener: () => void): () => void
+    /** The vault this browser holds, also while locked (null: none, or reset). What was saved into it stays there. */
+    id?(): string | null }
   /** Another tab had saved the open draft since: this tab's state was saved as a new entry, which the document now is. */
   moved?(draft: OpenDraft, id: string): void
   /** The page is put away or left (`visibilitychange` to hidden, `pagehide`): a phone may end the tab without another word. */
@@ -93,6 +96,10 @@ export class DeviceSave implements LeaveGuard {
   private waitingForPages = false
   private listeners = new Set<() => void>()
   private version = 0
+  /** Counts the automatic and manual writes begun. */
+  private persists = 0
+  /** The last state written into the vault, and which vault: closing the tab after locking loses nothing of it. */
+  private saved: { draft: OpenDraft; moment: number; vault: string | null } | null = null
   /** Rises with every change that asks for a save: a write that began before the last one does not end `pending`. */
   private asked = 0
   /** The „Text ändern“ drafts last seen, and how often they changed: part of the moment a save describes. */
@@ -112,7 +119,13 @@ export class DeviceSave implements LeaveGuard {
     // What is typed is saved as typed, without ending the typing: the field and its focus stay (Claude 1, Codex 1, Gemini 1).
     this.sourceDrafts = ports.sourceDrafts?.current()
     this.saver = new DraftSaver(ports.open, () => store.typed.apply(store.state), ports.draft,
-      () => store.getVersion() + store.typed.getVersion() + this.sourceVersion, ports.moved, () => ({ sourceDrafts: ports.sourceDrafts?.current() }))
+      () => this.moment(), ports.moved, () => ({ sourceDrafts: ports.sourceDrafts?.current() }))
+  }
+
+  /** What a save describes: the document, the typed text and the „Text ändern“ drafts. Each only rises, so does the sum. */
+  private moment() {
+    const { store } = this.ports
+    return store.getVersion() + store.typed.getVersion() + this.sourceVersion
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -145,6 +158,9 @@ export class DeviceSave implements LeaveGuard {
       this.ports.sourceDrafts?.subscribe(() => this.sourceDraftsChanged()) ?? (() => undefined),
       this.ports.hidden?.(() => this.flush()) ?? (() => undefined),
       this.subscribe(() => this.review()), store.subscribe(() => this.review()), store.typed.subscribe(() => this.review()),
+      // Also without a vault, where no save follows a change (Codex 5, Gemini 4).
+      this.ports.sourceDrafts?.subscribe(() => this.review()) ?? (() => undefined),
+      this.ports.vault?.subscribe(() => this.review()) ?? (() => undefined),
       documents.onDocument(() => this.review()),
       documents.onDocument(() => this.tookOver()),
       documents.guard(this),
@@ -168,6 +184,7 @@ export class DeviceSave implements LeaveGuard {
   }
 
   private vaultOpen() { return this.ports.vault?.isOpen() ?? true }
+  private vaultId() { return this.ports.vault?.id?.() ?? null }
 
   /** Opened: the list is read and the shown document saved. Locked or reset: what waited is dropped and the list is empty,
    *  because its names are sealed too. */
@@ -201,6 +218,9 @@ export class DeviceSave implements LeaveGuard {
     if (!draft) return false
     const { store } = this.ports, { auto, manual } = this.state
     if (!this.vaultOpen()) {
+      // Saved before the vault was locked, and nothing since: it is all in the vault (Gemini 8.3).
+      const saved = this.saved
+      if (saved && saved.draft === draft && saved.moment === this.moment() && saved.vault !== null && saved.vault === this.vaultId()) return false
       return store.canUndo || store.canRedo || store.typed.current.size > 0 || draftCount(this.ports.sourceDrafts?.current()) > 0 || !!draft.madeHere
     }
     return this.state.pending || this.state.heldForPages || manual.kind === 'saving' || manual.kind === 'failed' || auto.kind === 'failed'
@@ -243,7 +263,7 @@ export class DeviceSave implements LeaveGuard {
   }
 
   private storeChanged() {
-    if (this.state.manual.kind === 'saved' && this.state.manual.version !== this.ports.store.getVersion()) this.outdated()
+    if (this.state.manual.kind === 'saved' && this.state.manual.moment !== this.moment()) this.outdated()
     this.saveSoon()
   }
 
@@ -305,16 +325,20 @@ export class DeviceSave implements LeaveGuard {
   /** The automatic write of the shown draft. Throws when it fails; the outcome line says so either way. Null while the pages
    *  are not shown (T35.2): the last save that had its pages stays. */
   async persist(): Promise<DraftRecord | null> {
+    const started = ++this.persists
     if (!this.vaultOpen()) return null
     if (!this.pagesShown()) {
       this.waitingForPages = true
       if (this.ports.pages?.view() === 'failed' && !this.state.heldForPages) this.set({ heldForPages: true })
       return null
     }
+    // The pages show again, even without a word from them (Gemini 8.2).
+    if (this.state.heldForPages) this.set({ heldForPages: false })
     const draftId = this.ports.draft()?.id, asked = this.asked
     // Opening starts with an empty history: anything in it is a change the person made since, and so is text being typed.
     const { store } = this.ports
     const changed = store.canUndo || store.canRedo || store.typed.current.size > 0 || this.sourceChanged
+    const shown = this.ports.draft(), moment = this.moment(), vault = this.vaultId()
     let record: DraftRecord | null
     try {
       record = await this.saver.save({ unchanged: !changed })
@@ -325,6 +349,10 @@ export class DeviceSave implements LeaveGuard {
     }
     this.settled(asked)
     if (record && this.vaultOpen()) {
+      if (shown) this.saved = { draft: shown, moment, vault }
+      // A failed manual save is covered by this one, begun after it (Codex 7, Gemini 8.1).
+      const { manual } = this.state
+      if (manual.kind === 'failed' && manual.draftId === draftId && started > manual.at) this.set({ manual: NO_MANUAL })
       this.remember(record)
       this.autoStep({ type: 'saved', draftId: record.id, changed })
       if (draftId && record.id !== draftId) this.report(new Error('changed in another tab'), 'keptBeside')
@@ -338,18 +366,21 @@ export class DeviceSave implements LeaveGuard {
     if (!draft || !this.vaultOpen() || manualFor(this.state.manual, draft.id).kind === 'saving') return
     const { store } = this.ports
     store.typed.commitAll()
-    const request = ++this.request, generation = this.saver.generation, version = store.getVersion()
+    const request = ++this.request, generation = this.saver.generation, moment = this.moment()
     const current = () => request === this.request && this.ports.draft()?.id === draft.id && this.saver.generation === generation
     this.set({ manual: { kind: 'saving', draftId: draft.id } })
+    // The number `persist` gives the save it begins now.
+    const at = this.persists + 1
     try {
       const record = await this.persist()
       if (!current()) return
-      const unchanged = store.getVersion() === version && store.typed.current.size === 0
-      this.set({ manual: record && unchanged ? { kind: 'saved', draftId: draft.id, version } : NO_MANUAL })
+      // Anything changed meanwhile, a „Text ändern“ draft too, is not what was saved (Codex 8).
+      const unchanged = this.moment() === moment && store.typed.current.size === 0
+      this.set({ manual: record && unchanged ? { kind: 'saved', draftId: draft.id, moment } : NO_MANUAL })
     } catch (problem) {
       if (!current()) return
       this.report(problem, 'saveFailedRetry')
-      this.set({ manual: { kind: 'failed', draftId: draft.id } })
+      this.set({ manual: { kind: 'failed', draftId: draft.id, at } })
     }
   }
 

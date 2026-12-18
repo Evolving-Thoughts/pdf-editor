@@ -13,10 +13,14 @@ export interface AppUpdatePorts {
   /** Which document is shown and how far it was edited, unsaved work included (`workStand`); changes with every switch,
    *  every edit and every typed letter. */
   stand(): string
-  /** Takes text still being typed into the document, so the question and the save cover it. */
-  settle?(): void
+  /** Takes text still being typed into the document, and a fitting „Text ändern“ paragraph, so the question and the save
+   *  cover it and the leaving itself changes nothing afterwards (Gemini 5). */
+  settle?(): void | Promise<void>
   /** Asking about unsaved work failed (a holder threw): said to the person; the new version keeps waiting (Gemini review 10). */
   failed?(problem: unknown): void
+  /** Leaving was agreed to, but no reload follows (edited meanwhile, the new version went away): the document stays, and work
+   *  agreed to be let go counts again (Codex 4). */
+  stay?(): void
 }
 
 export class AppUpdateSession {
@@ -24,6 +28,7 @@ export class AppUpdateSession {
   private readonly listeners = new Set<() => void>()
   private readonly ports: AppUpdatePorts
   private open = false
+  private asking: Promise<boolean> | null = null
   /** Lets the waiting version take over. */
   private activate: (() => void) | null = null
   constructor(ports: AppUpdatePorts) {
@@ -43,6 +48,7 @@ export class AppUpdateSession {
       if (activate !== this.activate) { this.activate = activate; activate() }
       return
     }
+    this.notReloading()
     this.activate = activate
     if (this.open) this.set({ kind: 'ready' })
     else this.take(null)
@@ -57,10 +63,16 @@ export class AppUpdateSession {
   }
 
   /** „Neu laden“: the person agrees; unsaved work is asked about first. Resolves whether the new version takes over. */
-  async apply(): Promise<boolean> {
+  apply(): Promise<boolean> {
+    // Pressed again while asking: the same answer.
+    this.asking ??= this.ask().finally(() => { this.asking = null })
+    return this.asking
+  }
+
+  private async ask(): Promise<boolean> {
     if (this.state.kind !== 'ready') return this.state.kind === 'applying'
     if (this.open) {
-      this.ports.settle?.()
+      await this.ports.settle?.()
       const asked = this.ports.stand()
       let left: boolean
       try {
@@ -71,7 +83,7 @@ export class AppUpdateSession {
       }
       if (!left) return false
       // Edited while asking or saving (Review Codex r3 2): what was saved is not what is shown; it waits for „Neu laden“.
-      if (this.ports.stand() !== asked) return false
+      if (this.ports.stand() !== asked) { this.ports.stay?.(); return false }
     }
     const consent = this.ports.stand()
     // Asking took a moment: another „Neu laden“ or the closed document may have let it take over meanwhile.
@@ -84,6 +96,7 @@ export class AppUpdateSession {
   /** The waiting version is gone without a newer one (redundant: an install that failed or was replaced): nothing waits any
    *  more, so „Neu laden“ goes and nothing hangs in „applying“ (Claude 8, Gemini 8). */
   lost(): void {
+    this.notReloading()
     this.activate = null
     if (this.state.kind !== 'current') this.set({ kind: 'current' })
   }
@@ -97,6 +110,11 @@ export class AppUpdateSession {
   private covered(): boolean {
     if (this.state.kind !== 'applying') return false
     return this.state.consent === null ? !this.open : this.state.consent === this.ports.stand()
+  }
+
+  /** A reload agreed to will not come: the document stays. */
+  private notReloading() {
+    if (this.state.kind === 'applying' && this.state.consent !== null) this.ports.stay?.()
   }
 
   private take(consent: string | null) {

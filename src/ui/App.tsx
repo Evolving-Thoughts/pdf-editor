@@ -446,7 +446,8 @@ export default function App() {
   useLayoutEffect(() => { currentWork.current = openWork })
   const appUpdate = useAppUpdate(session, workOpen(openWork), {
     stand: () => workStand({ generation: session.generation, store, sourceText: sourceSession, work: currentWork.current }),
-    settle: () => store.typed.commitAll(),
+    // What is typed, and a fitting „Text ändern“ paragraph, goes into the document before asking (Gemini 5).
+    settle: async () => { store.typed.commitAll(); await sourceSession.takeFitting() },
     failed: problem => setError(problem instanceof LeaveFailedError ? leaveFailure() : errorText(problem, t.app.main.draftNotSaved)),
   })
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')

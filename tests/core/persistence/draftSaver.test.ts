@@ -136,6 +136,41 @@ test('when the write it waited for fails, asking again tries once more by itself
   expect(await saver.queue(open => loadDraft(open, 'd'))).not.toBeUndefined()
 })
 
+test('a failed write asked for twice is never tried again behind a newer one: the newer state stays (Codex 3)', async () => {
+  const put = IDBObjectStore.prototype.put
+  let fail = true
+  vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+    if (fail) { fail = false; throw new DOMException('voll', 'QuotaExceededError') }
+    return put.apply(this, args)
+  })
+  let release: (() => void) | null = null
+  void saver.queue(() => new Promise<void>(resolve => { release = resolve }))
+  await vi.waitFor(() => expect(release).not.toBeNull())
+  const auto = saver.save()
+  const flushed = saver.save()
+  state = { overlays: [{ id: 'neu', pageId: 'p', points: [], color: '#000', width: 1 }] }
+  version += 1
+  const newer = saver.save()
+  release!()
+  await expect(auto).rejects.toThrow('voll')
+  await Promise.allSettled([flushed, newer])
+  expect((await newer)!.overlays).toHaveLength(1)
+  expect((await saver.queue(open => loadDraft(open, 'd')))!.overlays).toHaveLength(1)
+})
+
+test('a draft still being read when the vault is locked is not held afterwards (Codex 6, Gemini 3)', async () => {
+  const held = () => [...(saver as unknown as { opened: Map<string, unknown> }).opened.keys()]
+  await saver.save()
+  let release: (() => void) | null = null
+  void saver.queue(() => new Promise<void>(resolve => { release = resolve }))
+  await vi.waitFor(() => expect(release).not.toBeNull())
+  const reading = saver.load('d')
+  saver.forget()
+  release!()
+  expect(await reading).not.toBeNull()
+  expect(held()).toEqual([])
+})
+
 test('leaving saves first and asks nothing when that works', async () => {
   const discard = vi.fn(() => false)
   await saveBeforeLeaving(async () => undefined, discard)

@@ -102,9 +102,51 @@ describe('Speichern auf dem Gerät (T34.2)', () => {
   test('a failed manual save says so and names the draft', async () => {
     vi.spyOn(device.saver, 'save').mockRejectedValueOnce(new Error('voll'))
     await device.saveNow()
-    expect(device.state.manual).toEqual({ kind: 'failed', draftId: 'a' })
+    expect(device.state.manual).toMatchObject({ kind: 'failed', draftId: 'a' })
     expect(device.state.auto).toEqual({ kind: 'failed', draftId: 'a' })
     expect(warned).toEqual(['saveFailedRetry'])
+  })
+
+  test('a failed manual save ends once a later save covers it; one begun before it does not end it (Codex 7, Gemini 8.1)', async () => {
+    const told: boolean[] = []
+    disconnect()
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft,
+      confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) }, unsaved: unsaved => { told.push(unsaved) },
+    })
+    disconnect = device.connect(documentSwitch)
+    store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'früher' }, msg('objects.undo.text')))
+    const release = await holdQueue()
+    const earlier = device.persist()
+    store.dispatch(updateOverlay(box.id, { text: 'früher' }, { text: 'später' }, msg('objects.undo.text')))
+    vi.spyOn(device.saver, 'save').mockRejectedValueOnce(new Error('voll'))
+    await device.saveNow()
+    expect(device.state.manual).toMatchObject({ kind: 'failed', draftId: 'a' })
+    release()
+    await earlier
+    expect(device.state.manual.kind).toBe('failed')
+    expect(told.at(-1)).toBe(true)
+    await device.persist()
+    expect(device.state.manual).toEqual({ kind: 'none' })
+    expect(told.at(-1)).toBe(false)
+  })
+
+  test('a paragraph draft changed while the manual save runs: it is not called saved (Codex 8)', async () => {
+    let drafts: Record<string, string> | undefined = { 'p\u0001x': 'eins' }
+    const listeners = new Set<() => void>()
+    disconnect()
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      sourceDrafts: { current: () => drafts, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener) } } },
+    })
+    disconnect = device.connect(documentSwitch)
+    const release = await holdQueue()
+    const saving = device.saveNow()
+    drafts = { 'p\u0001x': 'zwei' }
+    listeners.forEach(listener => listener())
+    release()
+    await saving
+    expect(device.state.manual.kind).toBe('none')
   })
 
   test('leaving saves first, with what is being typed', async () => {
@@ -240,6 +282,23 @@ describe('T35.2: a page state that was never shown is not saved', () => {
     pageListeners.forEach(listener => listener())
     expect(device.state.heldForPages).toBe(false)
     await vi.waitFor(async () => expect(await device.saver.queue(open => loadDraft(open, 'a'))).not.toBeNull(), { timeout: 3000 })
+  })
+
+  test('pages shown again without a word from them (undo to the pages drawn): the next save ends „held back“ (Gemini 8.2)', async () => {
+    disconnect()
+    let view: 'shown' | 'failed' = 'failed'
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft,
+      confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      pages: { view: () => view, subscribe: () => () => undefined },
+    })
+    disconnect = device.connect(documentSwitch)
+    await device.persist()
+    expect(device.state.heldForPages).toBe(true)
+    view = 'shown'
+    await device.persist()
+    expect(device.state.heldForPages).toBe(false)
+    expect(device.unsaved).toBe(false)
   })
 
   test('a rebuild that is only running is not said as held back', async () => {
@@ -413,6 +472,59 @@ describe('closing the tab asks only while something would be lost (Claude 3)', (
     expect(told).toEqual([true, false, true])
     connect({ ...draftOf('scan'), madeHere: true })
     expect(told).toEqual([true])
+  })
+
+  test('without a vault: a „Text ändern“ draft typed or dropped is asked about, or no longer (Codex 5, Gemini 4)', () => {
+    vaultOpen = false
+    let drafts: Record<string, string> | undefined
+    const listeners = new Set<() => void>()
+    disconnect()
+    told = []
+    store = new EditorStore()
+    draft = draftOf('a')
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      vault: { isOpen: () => vaultOpen, subscribe: () => () => undefined },
+      sourceDrafts: { current: () => drafts, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener) } } },
+      unsaved: unsaved => { told.push(unsaved) },
+    })
+    disconnect = device.connect(documentSwitch)
+    drafts = { 'p\u0001x': 'Absatz' }
+    listeners.forEach(listener => listener())
+    expect(told).toEqual([true])
+    drafts = {}
+    listeners.forEach(listener => listener())
+    expect(told).toEqual([true, false])
+  })
+
+  test('locking after the state was saved asks nothing; an edit after it, or a reset vault, does (Gemini 8.3)', async () => {
+    vaultOpen = true
+    let vaultId: string | null = 'v1'
+    disconnect()
+    told = []
+    store = new EditorStore()
+    draft = draftOf('a')
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      vault: { isOpen: () => vaultOpen, id: () => vaultId, subscribe: listener => { vaultListeners.add(listener); return () => { vaultListeners.delete(listener) } } },
+      unsaved: unsaved => { told.push(unsaved) },
+    })
+    disconnect = device.connect(documentSwitch)
+    await vi.waitFor(() => expect(device.state.loaded).toBe(true))
+    store.dispatch(addOverlay(box))
+    await device.persist()
+    expect(device.unsaved).toBe(false)
+    vaultOpen = false
+    vaultListeners.forEach(listener => listener())
+    expect(device.unsaved).toBe(false)
+    expect(told.at(-1)).toBe(false)
+    vaultId = null
+    vaultListeners.forEach(listener => listener())
+    expect(device.unsaved).toBe(true)
+    vaultId = 'v1'
+    store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'neu' }, msg('objects.undo.text')))
+    expect(device.unsaved).toBe(true)
+    expect(told.at(-1)).toBe(true)
   })
 
   test('with the vault: while a save waits or runs, and after it failed; saved, the tab closes freely', async () => {

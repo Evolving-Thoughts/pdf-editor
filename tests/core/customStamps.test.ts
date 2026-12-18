@@ -4,7 +4,7 @@ import { CustomStamps } from '../../src/core/customStamps'
 import { parseCustomStamps, type StampDesign } from '../../src/core/stamps'
 import { readItem, writeItem } from '../../src/core/vault/items'
 import { keyFromPassword, randomBytes } from '../../src/core/vault/sealing'
-import { closeTestVaults, openTestVault } from './vault/testVault'
+import { closeTestVaults, newSession, openTestVault } from './vault/testVault'
 
 const kept: StampDesign = { id: 'a', text: 'Geprüft J. Mustermann', color: '#b3261e', dated: false }
 const added: StampDesign = { id: 'b', text: 'Erledigt', color: '#1f6a3a', dated: true }
@@ -20,6 +20,22 @@ describe('Eigene Stempel im Tresor (T39.1, Review C/D)', () => {
     await stamps.refresh(wrongKey)
     expect(await stamps.store([added])).toBe('failed')
     expect(JSON.parse((await readItem(vault, 'stamps'))!)).toEqual([kept])
+  })
+
+  test('a connection the browser closed is opened again for reading and storing (Gemini 6)', async () => {
+    const vault = newSession()
+    await vault.start()
+    await vault.setUpWithPassword('ein langes Passwort')
+    await writeItem(vault.require(), 'stamps', JSON.stringify([kept]))
+    const stamps = new CustomStamps(fresh => vault.ready(fresh))
+    vault.require().db.close()
+    await stamps.refresh(vault.require())
+    expect(stamps.phase).toBe('ready')
+    expect(stamps.stamps).toEqual([kept])
+    vault.require().db.close()
+    expect(await stamps.store([added, kept])).toBe('kept')
+    expect(JSON.parse((await readItem(await vault.ready(), 'stamps'))!)).toEqual([added, kept])
+    vault.lock()
   })
 
   test('a stamp made before the list was read does not replace the stored list', async () => {

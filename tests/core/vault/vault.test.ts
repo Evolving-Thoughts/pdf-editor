@@ -262,7 +262,9 @@ describe('Tresor (T39.1)', () => {
 })
 
 test('a reset that fails after a wrong password keeps the way to unlock: the vault is still there (Gemini review 15)', async () => {
-  const vault = session()
+  let storage = true
+  const vault = new VaultSession({ open: () => storage ? openVaultDb() : Promise.reject(new DOMException('gone', 'UnknownError')), passkey: fakePasskey(), rounds: 1000 })
+  sessions.push(vault)
   await vault.start()
   await vault.setUpWithPassword('richtig-lang-genug')
   vault.lock()
@@ -270,6 +272,7 @@ test('a reset that fails after a wrong password keeps the way to unlock: the vau
   expect(vault.state).toMatchObject({ kind: 'failed', reason: 'wrongKey', method: 'password' })
   // The storage gives out during the reset.
   ;(vault as unknown as { db: IDBDatabase }).db.close()
+  storage = false
   expect(await vault.reset(vault.vaultId)).toBe(false)
   expect(vault.state).toMatchObject({ kind: 'failed', reason: 'storage', method: 'password' })
 })
@@ -328,6 +331,29 @@ describe('a connection the browser closes (Claude 4, Codex 13, Gemini 6)', () =>
   })
 })
 
+describe('a connection closed without a word (onversionchange, a phone) is not handed out again (Gemini 6)', () => {
+  test('a reset after the connection was closed works', async () => {
+    const vault = session()
+    await vault.start()
+    await vault.setUpWithPassword('ein langes Passwort')
+    vault.lock()
+    ;(vault as unknown as { db: IDBDatabase }).db.close()
+    expect(await vault.reset(vault.vaultId)).toBe(true)
+    expect(vault.state).toEqual({ kind: 'none' })
+  })
+
+  test('a passkey setup whose dialog took so long that the connection closed meanwhile still sets up the vault', async () => {
+    const passkey = fakePasskey()
+    const vault = session({ ...passkey, create: async (salt: Uint8Array<ArrayBuffer>) => {
+      ;(vault as unknown as { db: IDBDatabase | null }).db?.close()
+      return passkey.create(salt)
+    } })
+    await vault.start()
+    expect(await vault.setUpWithPasskey()).toBe(true)
+    expect(vault.state.kind).toBe('open')
+  })
+})
+
 test('the vault as it is open now: a lock, a reset in another tab or a new unlock ends it; a connection opened again does not (Codex 3)', async () => {
   const vault = session()
   await vault.start()
@@ -383,4 +409,35 @@ test('locking while the passkey dialog asks stops that dialog (Gemini 15)', asyn
   await setting
   vault.lock()
   expect(passkey.cancel).toHaveBeenCalledOnce()
+})
+
+describe('the passkey dialog after a lock, a reset or another tab (Gemini 10)', () => {
+  async function passkeyVault() {
+    const fake = fakePasskey()
+    const passkey = { ...fake, cancel: vi.fn(), secret: vi.fn(fake.secret), asking: null as null | (() => void) }
+    const vault = new VaultSession({ open: () => openVaultDb(), passkey, rounds: 1000 })
+    sessions.push(vault)
+    await vault.start()
+    await vault.setUpWithPasskey()
+    vault.lock()
+    passkey.secret.mockClear()
+    return { vault, passkey }
+  }
+
+  test('locked while the vault is read before asking: no dialog comes up', async () => {
+    const { vault, passkey } = await passkeyVault()
+    const unlocking = vault.unlock()
+    vault.lock()
+    expect(await unlocking).toBe(false)
+    expect(passkey.secret).not.toHaveBeenCalled()
+  })
+
+  test('a reset or a change in another tab stops the dialog that asks', async () => {
+    const { vault, passkey } = await passkeyVault()
+    passkey.secret.mockImplementation(() => new Promise(() => undefined))
+    void vault.unlock()
+    await vi.waitFor(() => expect(passkey.secret).toHaveBeenCalled())
+    await vault.reset(vault.vaultId)
+    expect(passkey.cancel).toHaveBeenCalledOnce()
+  })
 })

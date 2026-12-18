@@ -52,6 +52,9 @@ export class DraftSaver {
   private version: () => number
   private aside: () => Aside
   private last: LastWrite = { kind: 'none' }
+  /** Counts the writes begun, and the last of them. */
+  private started = 0
+  private newest: Promise<DraftRecord | null> = Promise.resolve(null)
   /** The stored state of each draft as this tab last read or wrote it: a save never writes over another tab's newer one. */
   private readonly revisions = new Map<string, DraftRevision>()
   /** The draft as this tab opened it, until it writes it: opening alone writes nothing, so another tab working on the same
@@ -60,6 +63,8 @@ export class DraftSaver {
   private readonly opened = new Map<string, DraftRecord>()
   /** Drafts opened and not written since, also once their record is dropped (a lock): unchanged, they are not written. */
   private readonly untouched = new Set<string>()
+  /** Rises with every lock and reset: a read begun before one keeps nothing. */
+  private forgotten = 0
   /** A save found the draft changed in another tab: this tab's state went into a new entry, and the open draft goes on there. */
   private moved: (draft: OpenDraft, id: string) => void
   /** Rises with every pause: a save from before it no longer counts. */
@@ -77,8 +82,11 @@ export class DraftSaver {
 
   /** Reads a draft to open it, and remembers which stored state it is. */
   load(id: string): Promise<DraftRecord | null> {
+    const forgotten = this.forgotten
     return this.queue(async vault => {
       const record = await loadDraft(vault, id)
+      // Locked or reset while it was read: nothing decrypted is kept (Codex 6, Gemini 3); the opening does not show it.
+      if (forgotten !== this.forgotten) return record
       const revision = record && revisionOf(record)
       if (revision) this.revisions.set(id, revision)
       this.opened.clear()
@@ -137,6 +145,7 @@ export class DraftSaver {
 
   /** The vault was locked or reset: nothing decrypted stays here. */
   forget() {
+    this.forgotten += 1
     this.opened.clear()
   }
 
@@ -156,11 +165,17 @@ export class DraftSaver {
     const last = this.last
     if (last.kind === 'written' && sameMoment(last.moment, moment)) return last.record
     const snapshot = { ...copyEditorState(this.state()), ...asideOf(this.aside()) }
-    if (last.kind === 'writing' && sameMoment(last.moment, moment)) return last.done.catch(() => this.write(moment, snapshot))
+    if (last.kind === 'writing' && sameMoment(last.moment, moment)) {
+      const started = this.started
+      // Tried again only while no newer write began: one queued behind it would be overwritten (Codex 3). That newer write
+      // covers this moment and more, so its outcome is the answer.
+      return last.done.catch(() => started === this.started ? this.write(moment, snapshot) : this.newest)
+    }
     return this.write(moment, snapshot)
   }
 
   private write(moment: Moment, snapshot: EditorState & Aside): Promise<DraftRecord | null> {
+    this.started += 1
     const { draft, generation } = moment
     const done = this.enqueue(async vault => {
       if (generation !== this.generation) return null
@@ -181,6 +196,7 @@ export class DraftSaver {
       return saved
     })
     this.last = { kind: 'writing', moment, done }
+    this.newest = done
     done.then(
       record => { if (this.last.kind === 'writing' && this.last.done === done) this.last = { kind: 'written', moment, record } },
       () => { if (this.last.kind === 'writing' && this.last.done === done) this.last = { kind: 'none' } },

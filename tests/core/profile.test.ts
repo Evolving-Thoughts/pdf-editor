@@ -75,6 +75,21 @@ describe('Eigene Angaben (T39.3)', () => {
     expect(own.state).toEqual({ kind: 'ready', details: [] })
   })
 
+  test('a connection the browser closed is opened again for reading and saving (Gemini 6)', async () => {
+    const session = vault()
+    await session.start()
+    await session.setUpWithPassword('pw-lang-genug')
+    const own = new DetailsSession(session)
+    await own.refresh()
+    await own.save(details)
+    session.require().db.close()
+    await own.refresh()
+    expect(own.state).toEqual({ kind: 'ready', details: details.slice(0, 5) })
+    session.require().db.close()
+    await own.save(details.slice(0, 1))
+    expect(own.state).toEqual({ kind: 'ready', details: details.slice(0, 1) })
+  })
+
   test('overlapping reads: whoever waits for one gets the details, not „checking“ (Review B)', async () => {
     const session = vault()
     await session.start()

@@ -153,7 +153,9 @@ export class VaultSession {
   }
 
   private async database(): Promise<IDBDatabase> {
-    if (this.db) return this.db
+    // Closed without a 'close' event (`onversionchange`, a phone suspending the tab): opened again (Gemini 6).
+    if (this.db && usable(this.db)) return this.db
+    this.db = null
     const db = await this.ports.open()
     // Closed by the browser (not by this tab): the next step opens it again.
     db.addEventListener('close', () => { if (this.db === db) this.db = null })
@@ -220,7 +222,12 @@ export class VaultSession {
   }
 
   connect(): () => void {
-    return this.ports.signal?.listen(() => { this.db?.close(); this.db = null; void this.start() }) ?? (() => {})
+    return this.ports.signal?.listen(() => { this.stopAsking(); this.db?.close(); this.db = null; void this.start() }) ?? (() => {})
+  }
+
+  /** A passkey dialog that still asks for this tab's attempt is of no use any more (Gemini 10). */
+  private stopAsking() {
+    if (this.state.kind === 'unlocking' && this.state.method === 'passkey') this.ports.passkey.cancel?.()
   }
 
   private mayBegin(setup: boolean): boolean {
@@ -229,14 +236,15 @@ export class VaultSession {
     return state.kind === 'locked' || (state.kind === 'failed' && state.method !== null)
   }
 
-  /** `work` gets whether this attempt still counts; a setup asks it right before writing. */
-  private async run(method: VaultMethod, setup: boolean, work: (db: IDBDatabase, current: () => boolean) => Promise<VaultHandle>): Promise<boolean> {
+  /** `work` gets whether this attempt still counts; a setup asks it right before writing. It takes the connection only when it
+   *  writes, after the passkey dialog or the key derivation: a long wait may see it closed (Gemini 6). */
+  private async run(method: VaultMethod, setup: boolean, work: (current: () => boolean) => Promise<VaultHandle>): Promise<boolean> {
     if (!this.mayBegin(setup)) return false
     const attempt = ++this.attempt
     const current = () => attempt === this.attempt
     this.set({ kind: 'unlocking', method, setup })
     try {
-      const handle = await work(await this.database(), current)
+      const handle = await work(current)
       if (!current()) {
         // Locked or reset while the vault was being written: it exists now, so this tab shows what is stored.
         if (setup) { this.ports.signal?.announce(); await this.start() }
@@ -257,18 +265,21 @@ export class VaultSession {
   }
 
   setUpWithPasskey(): Promise<boolean> {
-    return this.run('passkey', true, async (db, current) => {
+    return this.run('passkey', true, async current => {
       const prfSalt = randomBytes(32), salt = randomBytes(32)
+      if (!current()) throw new KeyProblem('cancelled')
       const { credentialId, secret } = await this.ports.passkey.create(prfSalt)
-      return createVault(db, await keyFromSecret(secret, salt), { method: 'passkey', credentialId, prfSalt, salt }, current)
+      const key = await keyFromSecret(secret, salt)
+      return createVault(await this.database(), key, { method: 'passkey', credentialId, prfSalt, salt }, current)
     })
   }
 
   setUpWithPassword(password: string): Promise<boolean> {
-    return this.run('password', true, async (db, current) => {
+    return this.run('password', true, async current => {
       if (!password) throw new KeyProblem('wrongKey')
       const salt = randomBytes(32), rounds = this.ports.rounds ?? PASSWORD_ROUNDS
-      return createVault(db, await keyFromPassword(password, salt, rounds), { method: 'password', rounds, salt }, current)
+      const key = await keyFromPassword(password, salt, rounds)
+      return createVault(await this.database(), key, { method: 'password', rounds, salt }, current)
     })
   }
 
@@ -276,11 +287,13 @@ export class VaultSession {
   unlock(password?: string): Promise<boolean> {
     const method = this.state.kind === 'locked' || this.state.kind === 'failed' ? this.state.method : null
     if (!method) return Promise.resolve(false)
-    return this.run(method, false, async () => {
+    return this.run(method, false, async current => {
       // Reset or replaced in another tab whose message this tab missed: no „wrong key“, this tab shows what is stored now
       // (Gemini review 5). Read through `config()`, which opens again after another tab's reset closed the connection.
       const config = await this.config()
       if (!config || config.id !== this.seen || config.method !== method) throw new VaultChangedError()
+      // Locked while the vault was read: no passkey dialog comes up after it (Gemini 10).
+      if (!current()) throw new KeyProblem('cancelled')
       const key = config.method === 'passkey'
         ? await keyFromSecret(await this.ports.passkey.secret(config.credentialId, config.prfSalt), config.salt)
         : await keyFromPassword(password ?? '', config.salt, config.rounds)
@@ -294,7 +307,7 @@ export class VaultSession {
     const { state } = this
     if (state.kind !== 'open' && state.kind !== 'unlocking') return
     this.attempt += 1
-    if (state.kind === 'unlocking' && state.method === 'passkey') this.ports.passkey.cancel?.()
+    this.stopAsking()
     if (state.kind === 'unlocking' && state.setup) this.set({ kind: 'none' })
     else this.set({ kind: 'locked', method: state.method })
   }
@@ -311,6 +324,7 @@ export class VaultSession {
    * about the vault `expected` (`vaultId` before asking). Another vault there by now is not touched: this tab shows it instead.
    */
   async reset(expected: string | null): Promise<boolean> {
+    this.stopAsking()
     this.attempt += 1
     try {
       await wipeVault(await this.database(), expected)
@@ -324,6 +338,17 @@ export class VaultSession {
     this.set({ kind: 'none' })
     this.ports.signal?.announce()
     return true
+  }
+}
+
+/** Work on the open vault: once more with a connection opened again if the browser closed it meanwhile (a phone suspending
+ *  the tab, Gemini 6). A failed transaction wrote nothing, so trying again writes nothing twice. */
+export async function withConnection<T>(vault: Pick<VaultSession, 'ready'>, work: (handle: VaultHandle) => Promise<T>): Promise<T> {
+  try {
+    return await work(await vault.ready())
+  } catch (problem) {
+    if (!lostConnection(problem)) throw problem
+    return work(await vault.ready(true))
   }
 }
 
