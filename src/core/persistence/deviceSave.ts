@@ -295,9 +295,9 @@ export class DeviceSave implements LeaveGuard {
       throw problem
     }
     if (record || discarded) return true
-    // Nothing was written: the vault was locked or reset (another tab) while leaving waited (Codex review 4).
-    if (!this.vaultOpen()) return this.leaveUnsaved('noVault')
-    return true
+    // Nothing was written: the vault was locked or reset (another tab) while leaving waited (Codex review 4), or the pages could
+    // not be built, so the last good save stays and what came after it would be lost (Codex review 5).
+    return this.leaveUnsaved(this.vaultOpen() ? 'failed' : 'noVault')
   }
 
   /** Leaving with changes that are not saved: only the person can decide to lose them. */

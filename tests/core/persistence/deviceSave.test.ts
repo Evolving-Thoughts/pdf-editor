@@ -204,7 +204,6 @@ describe('T35.2: a page state that was never shown is not saved', () => {
     })
     disconnect = device.connect(documentSwitch)
     expect(await device.persist()).toBeNull()
-    expect(await device.mayLeave('switch')).toBe(true)
     expect(await device.saver.queue(open => loadDraft(open, 'a'))).toBeNull()
     view = 'shown'
     pageListeners.forEach(listener => listener())
@@ -276,5 +275,14 @@ describe('Codex review 4/5: leaving never counts a save that did not happen as d
     pagesChanged()
     expect(await leaving).toBe(false)
     expect(asked).toEqual(['noVault'])
+  })
+
+  test('pages that could not be built: leaving with changes asks, the last good save stays (Codex review 5)', async () => {
+    const { asked } = withPages(() => 'failed')
+    expect(await device.mayLeave('switch')).toBe(false)
+    expect(asked).toEqual(['failed'])
+    answerUnsaved = true
+    expect(await device.mayLeave('switch')).toBe(true)
+    expect(await device.saver.queue(open => loadDraft(open, 'a'))).toBeNull()
   })
 })
