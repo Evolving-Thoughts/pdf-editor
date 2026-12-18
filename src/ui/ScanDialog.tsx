@@ -130,6 +130,7 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
               </li>
             ))}
           </ol>
+          <p className="export-detail scan-only-here">{words.onlyHere}</p>
           <label className="scan-ocr"><input type="checkbox" checked={recognize} onChange={event => setRecognize(event.target.checked)} />{words.ocrAfter}</label>
         </section>
       )}

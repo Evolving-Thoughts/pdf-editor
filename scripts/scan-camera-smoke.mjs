@@ -46,6 +46,8 @@ try {
   await btn('Seite übernehmen').click()
   await dialog.getByRole('heading', { name: 'Gescannt: 1 Seite', exact: true }).waitFor({ timeout: 20_000 })
   await btn('Aufnehmen').waitFor()
+  // Claude 10: the pages are held only in memory; the dialog says so honestly.
+  await dialog.getByText('Die gescannten Seiten liegen nur in diesem Fenster', { exact: false }).waitFor()
 
   // The phone locks, the camera track ends: the dialog says so and keeps the page; the camera starts again.
   await page.evaluate(() => { const track = window.__streams.at(-1).getVideoTracks()[0]; track.stop(); track.dispatchEvent(new Event('ended')) })

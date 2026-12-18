@@ -173,6 +173,7 @@ export const pages = {
     pagesTitle: (count: number) => `Gescannt: ${pageCount(count)}`,
     pageThumb: (page: number) => `Gescannte Seite ${page}`,
     removePage: (page: number) => `Gescannte Seite ${page} entfernen`,
+    onlyHere: 'Die gescannten Seiten liegen nur in diesem Fenster, bis du sie übernimmst. Wechselst du in eine andere App, etwa die Kamera-App, kann der Browser sie verwerfen. Bei vielen Seiten zwischendurch übernehmen.',
     ocrAfter: 'Danach Text erkennen (macht die Seiten durchsuchbar)',
     openAsPdf: (count: number) => `Als PDF öffnen (${pageCount(count)})`,
     insert: (count: number) => `Einfügen (${pageCount(count)})`,
