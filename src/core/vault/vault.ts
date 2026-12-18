@@ -222,7 +222,12 @@ export class VaultSession {
   }
 
   connect(): () => void {
-    return this.ports.signal?.listen(() => { this.db?.close(); this.db = null; void this.start() }) ?? (() => {})
+    return this.ports.signal?.listen(() => { this.stopAsking(); this.db?.close(); this.db = null; void this.start() }) ?? (() => {})
+  }
+
+  /** A passkey dialog that still asks for this tab's attempt is of no use any more (Gemini 10). */
+  private stopAsking() {
+    if (this.state.kind === 'unlocking' && this.state.method === 'passkey') this.ports.passkey.cancel?.()
   }
 
   private mayBegin(setup: boolean): boolean {
@@ -262,6 +267,7 @@ export class VaultSession {
   setUpWithPasskey(): Promise<boolean> {
     return this.run('passkey', true, async current => {
       const prfSalt = randomBytes(32), salt = randomBytes(32)
+      if (!current()) throw new KeyProblem('cancelled')
       const { credentialId, secret } = await this.ports.passkey.create(prfSalt)
       const key = await keyFromSecret(secret, salt)
       return createVault(await this.database(), key, { method: 'passkey', credentialId, prfSalt, salt }, current)
@@ -281,11 +287,13 @@ export class VaultSession {
   unlock(password?: string): Promise<boolean> {
     const method = this.state.kind === 'locked' || this.state.kind === 'failed' ? this.state.method : null
     if (!method) return Promise.resolve(false)
-    return this.run(method, false, async () => {
+    return this.run(method, false, async current => {
       // Reset or replaced in another tab whose message this tab missed: no „wrong key“, this tab shows what is stored now
       // (Gemini review 5). Read through `config()`, which opens again after another tab's reset closed the connection.
       const config = await this.config()
       if (!config || config.id !== this.seen || config.method !== method) throw new VaultChangedError()
+      // Locked while the vault was read: no passkey dialog comes up after it (Gemini 10).
+      if (!current()) throw new KeyProblem('cancelled')
       const key = config.method === 'passkey'
         ? await keyFromSecret(await this.ports.passkey.secret(config.credentialId, config.prfSalt), config.salt)
         : await keyFromPassword(password ?? '', config.salt, config.rounds)
@@ -299,7 +307,7 @@ export class VaultSession {
     const { state } = this
     if (state.kind !== 'open' && state.kind !== 'unlocking') return
     this.attempt += 1
-    if (state.kind === 'unlocking' && state.method === 'passkey') this.ports.passkey.cancel?.()
+    this.stopAsking()
     if (state.kind === 'unlocking' && state.setup) this.set({ kind: 'none' })
     else this.set({ kind: 'locked', method: state.method })
   }
@@ -316,6 +324,7 @@ export class VaultSession {
    * about the vault `expected` (`vaultId` before asking). Another vault there by now is not touched: this tab shows it instead.
    */
   async reset(expected: string | null): Promise<boolean> {
+    this.stopAsking()
     this.attempt += 1
     try {
       await wipeVault(await this.database(), expected)

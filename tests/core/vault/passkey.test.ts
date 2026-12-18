@@ -49,3 +49,13 @@ test('cancelling stops the passkey dialog that is asking', async () => {
   expect(seen?.aborted).toBe(true)
   expect(await asking).toBe('cancelled')
 })
+
+test('cancelled while the new passkey is made: the second step asks nothing and the passkey is given up (Gemini 10)', async () => {
+  const get = vi.fn(async () => made({ results: { first: new Uint8Array(32) } }))
+  const shown: { passkey?: ReturnType<typeof browserPasskey> } = {}
+  const { signalUnknownCredential } = browser({ create: async () => { shown.passkey?.cancel?.(); return made({ enabled: true }) }, get })
+  shown.passkey = browserPasskey('PDF')
+  expect(await reason(shown.passkey.create(salt))).toBe('cancelled')
+  expect(get).not.toHaveBeenCalled()
+  expect(signalUnknownCredential).toHaveBeenCalled()
+})

@@ -69,8 +69,9 @@ export function browserPasskey(appName: string): PasskeyPort {
     async create(prfSalt) {
       if (typeof PublicKeyCredential === 'undefined' || !navigator.credentials) throw new KeyProblem('unsupported')
       let credential: PublicKeyCredential | null
+      const signal = ask()
       try {
-        credential = await navigator.credentials.create({ signal: ask(), publicKey: {
+        credential = await navigator.credentials.create({ signal, publicKey: {
           challenge: randomBytes(32),
           rp: { name: appName },
           user: { id: randomBytes(16), name: appName, displayName: appName },
@@ -88,6 +89,8 @@ export function browserPasskey(appName: string): PasskeyPort {
       // Many authenticators give the secret only when signing in: ask once more right away. Failing in any way (no key, cancelled,
       // locked) leaves a passkey without a vault: the password manager may drop it (Gemini 15).
       try {
+        // Cancelled (locked) while it was made: no second dialog comes up after it (Gemini 10).
+        if (signal.aborted) throw new KeyProblem('cancelled')
         if (!prf?.enabled) throw new KeyProblem('noPrf')
         return { credentialId, secret: await secret(credentialId, prfSalt) }
       } catch (problem) {

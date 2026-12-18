@@ -410,3 +410,34 @@ test('locking while the passkey dialog asks stops that dialog (Gemini 15)', asyn
   vault.lock()
   expect(passkey.cancel).toHaveBeenCalledOnce()
 })
+
+describe('the passkey dialog after a lock, a reset or another tab (Gemini 10)', () => {
+  async function passkeyVault() {
+    const fake = fakePasskey()
+    const passkey = { ...fake, cancel: vi.fn(), secret: vi.fn(fake.secret), asking: null as null | (() => void) }
+    const vault = new VaultSession({ open: () => openVaultDb(), passkey, rounds: 1000 })
+    sessions.push(vault)
+    await vault.start()
+    await vault.setUpWithPasskey()
+    vault.lock()
+    passkey.secret.mockClear()
+    return { vault, passkey }
+  }
+
+  test('locked while the vault is read before asking: no dialog comes up', async () => {
+    const { vault, passkey } = await passkeyVault()
+    const unlocking = vault.unlock()
+    vault.lock()
+    expect(await unlocking).toBe(false)
+    expect(passkey.secret).not.toHaveBeenCalled()
+  })
+
+  test('a reset or a change in another tab stops the dialog that asks', async () => {
+    const { vault, passkey } = await passkeyVault()
+    passkey.secret.mockImplementation(() => new Promise(() => undefined))
+    void vault.unlock()
+    await vi.waitFor(() => expect(passkey.secret).toHaveBeenCalled())
+    await vault.reset(vault.vaultId)
+    expect(passkey.cancel).toHaveBeenCalledOnce()
+  })
+})
