@@ -54,6 +54,27 @@ function point(page: DocumentPage, x: number, y: number) {
   const w = page.box.width * page.unit, h = page.box.height * page.unit
   switch (page.rotation) { case 90: return { x: y, y: w - x }; case 180: return { x: w - x, y: h - y }; case 270: return { x: h - y, y: x }; default: return { x, y } }
 }
+/**
+ * Whether the page has form widgets in its file (and in the file a corrected page stems from), of any kind: push buttons and
+ * signature fields too, which the editor does not show. Read from the file itself, not from an inspection that may still be
+ * running; a file that cannot be read counts as having them (Gemini review 7).
+ */
+export async function pageHasWidgets(original: Uint8Array, sources: readonly PageSource[], page: DocumentPage): Promise<boolean> {
+  if (page.hasForms === false && page.hasXfa !== true) return false
+  for (const sourceId of new Set([page.sourceId, pageOrigin(page)])) {
+    const bytes = sourceId === 'original' ? original : sources.find(source => source.id === sourceId)?.bytes
+    if (!bytes) return true
+    try {
+      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })
+      const annots = doc.getPage(page.sourceIndex).node.Annots()
+      if (annots?.asArray().some(item => doc.context.lookupMaybe(item, PDFDict)?.get(PDFName.of('Subtype')) === PDFName.of('Widget'))) return true
+    } catch {
+      return true
+    }
+  }
+  return false
+}
+
 /** Missing metadata from older drafts is unknown, not proof that a source has no fields. */
 export const carriesXfa = (doc: PDFDocument) => !!doc.catalog.lookupMaybe(PDFName.of('AcroForm'), PDFDict)?.has(PDFName.of('XFA'))
 

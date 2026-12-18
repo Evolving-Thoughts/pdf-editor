@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { pageSize, straightenPage } from '../core/pages'
 import { preparePages } from '../core/pdf/pageOperations'
+import { pageHasWidgets } from '../core/pdf/acroForm'
+import type { DocumentSnapshot } from '../core/pdf/documentOutput'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import type { CornerGuess } from '../core/scan/findSheet'
 import { fullQuad, isConvexQuad, type Point, type Quad } from '../core/scan/geometry'
@@ -22,12 +24,14 @@ type Phase =
  * „Gerade rücken“ for a page that is already in the document (T39.10): the page as a picture, its sheet or its tilt found, the
  * corners to correct, then one command that puts the straight picture in its place (undo brings the page back).
  */
-export function StraightenDialog({ pdf, store, pageId, pageHasFields, originalBytes, onDone, onClose }: {
+export function StraightenDialog({ pdf, store, pageId, pageHasFields, originalBytes, snapshot, onDone, onClose }: {
   pdf: PdfHandle
   store: EditorStore
   pageId: string
   pageHasFields: boolean
   originalBytes: number
+  /** The document as it is: the page's file is asked for form widgets itself (Gemini review 7). */
+  snapshot: () => DocumentSnapshot
   onDone: (message: string) => void
   onClose: () => void
 }) {
@@ -69,6 +73,9 @@ export function StraightenDialog({ pdf, store, pageId, pageHasFields, originalBy
     setPhase({ ...phase, kind: 'working' })
     try {
       const old = pages[index]
+      // Widgets of any kind, also while the editor's own inspection of the forms is still running or could not run.
+      const { original, state } = snapshot()
+      const hasFields = pageHasFields || await pageHasWidgets(original, state.pageSources ?? [], old)
       // A photo placed as a page keeps the sheet's proportions; a tilted scan keeps its page size.
       const sheet = phase.guess.kind === 'sheet'
       const pixels = sheet ? straightSize(phase.quad) : pagePixels(pageSize(old))
@@ -78,7 +85,7 @@ export function StraightenDialog({ pdf, store, pageId, pageHasFields, originalBy
       const size = sheet ? { width: shown.width, height: shown.width * page.height / page.width } : shown
       const made = await preparePages(await scanPdfBytes([page], size), old.name)
       if (store.getVersion() !== version) throw new MessageError(msg('scan.pageChanged'))
-      store.dispatch(straightenPage(store.state, pageId, { page: made.pages[0], source: made.source }, { pageHasFields, originalBytes }))
+      store.dispatch(straightenPage(store.state, pageId, { page: made.pages[0], source: made.source }, { pageHasFields: hasFields, originalBytes }))
       onDone(t.pages.manager.straightened)
       onClose()
     } catch (error) {

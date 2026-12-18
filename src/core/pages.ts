@@ -301,9 +301,14 @@ export function straightenPage(
   if (old.redacted) throw new MessageError(msg('scan.redactedPage'))
   if (pageHasFields) throw new MessageError(msg('scan.formPage'))
   assertSourceBudget((state.pageSources ?? []).reduce((total, existing) => total + existing.bytes.byteLength, originalBytes), made.source.bytes.byteLength)
+  // A sheet found in a photo keeps its proportions: the page may get another height. Objects keep their place on the page
+  // relative to its size, instead of staying at their old distance from the bottom edge (Gemini review 7).
+  const before = pageSize(old), after = pageSize(made.page)
+  const sx = after.width / before.width, sy = after.height / before.height
   return pageCommand(state, 'Straighten page', next => {
     next.pages[index] = { ...structuredClone(made.page), id, name: old.name }
     next.pageSources!.push(made.source)
+    if (sx !== 1 || sy !== 1) next.overlays.filter(o => o.pageId === id).forEach(o => transformOverlay(o, (x, y) => ({ x: x * sx, y: y * sy })))
   })
 }
 export function a4Size(size: { width: number; height: number }) {

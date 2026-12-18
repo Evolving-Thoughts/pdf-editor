@@ -585,7 +585,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, session, snapshot
         </dialog>
       )}
       {straightenId && pages.some(p => p.id === straightenId) && (
-        <StraightenDialog pdf={pdf} store={store} pageId={straightenId} originalBytes={originalSize}
+        <StraightenDialog pdf={pdf} store={store} pageId={straightenId} originalBytes={originalSize} snapshot={snapshot}
           pageHasFields={nativeWidgets.some(widget => widget.pageIndex === pages.findIndex(p => p.id === straightenId))}
           onDone={said => { setProblem(null); setMessage(said) }} onClose={() => setStraightenId(null)} />
       )}

@@ -2,7 +2,8 @@ import { describe, expect, test } from 'vitest'
 import { PDFDocument } from 'pdf-lib'
 import { EditorStore } from '../../src/core/editorStore'
 import { straightenPage, type DocumentPage } from '../../src/core/pages'
-import { preparePages } from '../../src/core/pdf/pageOperations'
+import { inspectPages, preparePages } from '../../src/core/pdf/pageOperations'
+import { pageHasWidgets } from '../../src/core/pdf/acroForm'
 import type { CornerGuess } from '../../src/core/scan/findSheet'
 import { fullQuad, type Quad } from '../../src/core/scan/geometry'
 import { cameraProblemOf, ScanSession, type ScanPorts } from '../../src/core/scan/scanSession'
@@ -186,6 +187,30 @@ describe('scan pages as PDF (T39.10)', () => {
     store.undo()
     expect(store.state.pages![0]).toEqual(old)
     expect(store.state.pageSources).toEqual([])
+  })
+
+  test('a sheet of other proportions keeps the objects where they were on the page (Gemini review 7)', async () => {
+    const store = new EditorStore()
+    const old: DocumentPage = { id: 'p1', name: 'Seite 1', sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 595, height: 842 }, unit: 1, rotation: 0 }
+    store.restore({ overlays: [{ kind: 'comment', id: 'c', pageId: 'p1', x: 100, y: 800, text: 'oben' } as never], pages: [old], pageSources: [] })
+    const made = await preparePages(await scanPdfBytes([{ jpeg: jpeg(), width: 1654, height: 1170 }], { width: 595, height: 421 }), 'Gerade')
+    store.dispatch(straightenPage(store.state, 'p1', { page: made.pages[0], source: made.source }, { pageHasFields: false }))
+    const comment = store.state.overlays[0] as unknown as { x: number; y: number }
+    expect(comment.x).toBeCloseTo(100, 0)
+    expect(comment.y).toBeCloseTo(400, 0)
+    store.undo()
+    expect(store.state.overlays[0]).toMatchObject({ x: 100, y: 800 })
+  })
+
+  test('form widgets of any kind on the page are found in its file, not taken from what the editor has inspected so far (Gemini review 7)', async () => {
+    const doc = await PDFDocument.create(), first = doc.addPage([595, 842])
+    doc.addPage([595, 842])
+    doc.getForm().createButton('Senden').addToPage('Senden', first, { x: 60, y: 60, width: 80, height: 20 })
+    const original = await doc.save()
+    const pages = await inspectPages(original, 'original')
+    expect(await pageHasWidgets(original, [], pages[0])).toBe(true)
+    expect(await pageHasWidgets(original, [], pages[1])).toBe(false)
+    expect(await pageHasWidgets(new Uint8Array([1, 2, 3]), [], { ...pages[1], hasForms: undefined })).toBe(true)
   })
 
   test('redacted pages and pages with fields are not straightened', async () => {
