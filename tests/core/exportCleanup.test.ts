@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { clip, concatTransformationMatrix, decodePDFRawStream, endPath, rectangle, PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib'
+import { clip, concatTransformationMatrix, decodePDFRawStream, endPath, rectangle, PDFDict, PDFString, PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { runExport } from '../../src/core/pdf/exportPipeline'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
 import { readMetadata } from '../../src/core/pdf/metadata'
 import { cleanMetadata, reduceForms } from '../../src/core/pdf/exportCleanup'
 import { formKey } from '../../src/core/forms'
+import { XFA_UNSUPPORTED } from '../../src/core/pages'
 
 const encodeImage = () => { throw new Error('not used') }
 const AUTHOR = 'Erika-Musterfrau-Kanzlei'
@@ -112,6 +113,22 @@ test('a page whose content leaves its own matrix and clip behind still gets the 
     expect(x).toBeGreaterThan(60); expect(x).toBeLessThan(70)
     expect(y).toBeGreaterThan(600); expect(y).toBeLessThan(624)
   } finally { await task.destroy() }
+})
+
+test('an XFA form is never reduced: the switch is not offered, and the core refuses it rather than drop /XFA', async () => {
+  const { hasForms } = await import('../../src/core/exportChoices')
+  const { msg } = await import('../../src/i18n')
+  const forms = { kind: 'forms' as const, state: 'present' as const, decision: 'ok' as const, message: msg('export.check.formsKept') }
+  const xfa = { kind: 'xfa' as const, state: 'present' as const, decision: 'confirm' as const, message: msg('export.check.formsKept') }
+  const report = (assessments: (typeof forms | typeof xfa)[]) => ({ rebuilt: false, textIssues: [], xmpDropped: false, assessments })
+  expect(hasForms(report([forms]))).toBe(true)
+  expect(hasForms(report([forms, xfa]))).toBe(false)
+  expect(hasForms(report([xfa]))).toBe(false)
+  expect(hasForms(report([{ ...forms, state: 'unknown' as const } as never, { ...xfa, state: 'unknown' as const } as never]))).toBe(false)
+  const doc = await PDFDocument.create(), page = doc.addPage()
+  doc.getForm().createTextField('Feld').addToPage(page, { x: 20, y: 20, width: 200, height: 20 })
+  doc.getForm().acroForm.dict.set(PDFName.of('XFA'), PDFString.of('<xdp:xdp/>'))
+  await expect(reduceForms(await doc.save({ updateFieldAppearances: false }))).rejects.toMatchObject({ msg: XFA_UNSUPPORTED })
 })
 
 describe('T39.9: clean metadata', () => {

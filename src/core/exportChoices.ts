@@ -23,6 +23,8 @@ export function choiceLines(report: PreflightReport | null, choices: CleanupChoi
   return lines
 }
 
-/** The export holds fillable fields (or the check could not tell): only then „Formulare reduzieren“ is offered. */
+/** The export holds fillable fields (or the check could not tell): only then „Formulare reduzieren“ is offered. Never for an
+ *  XFA form (or where that is not known): its fields live in the XFA data, which reducing would delete with the form. */
 export const hasForms = (report: PreflightReport | null) =>
-  !!report?.assessments.some(item => (item.kind === 'forms' || item.kind === 'xfa') && item.state !== 'none')
+  !!report?.assessments.some(item => item.kind === 'forms' && item.state !== 'none')
+  && !report.assessments.some(item => item.kind === 'xfa' && item.state !== 'none')

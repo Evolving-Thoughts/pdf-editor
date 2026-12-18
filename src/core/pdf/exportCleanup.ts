@@ -6,7 +6,9 @@ import {
   concatTransformationMatrix, drawObject, PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFStream,
   popGraphicsState, pushGraphicsState, type PDFPage,
 } from 'pdf-lib'
-import { updateFormAppearances } from './acroForm'
+import { carriesXfa, updateFormAppearances } from './acroForm'
+import { XFA_UNSUPPORTED } from '../pages'
+import { MessageError } from '../../i18n'
 import { dropUnreachableObjects } from './optimizePdf'
 
 const key = PDFName.of
@@ -63,6 +65,8 @@ function widgetsOf(doc: PDFDocument, page: PDFPage): { ref: PDFRef | undefined; 
 /** Every visible field is drawn into its page as it looks now, then all fields and the form go. */
 export async function reduceForms(bytes: Uint8Array): Promise<ReducedForms> {
   const doc = await PDFDocument.load(bytes.slice(), { updateMetadata: false })
+  // An XFA form cannot be drawn from its widgets, and deleting /AcroForm would take the XFA data with it.
+  if (carriesXfa(doc)) throw new MessageError(XFA_UNSUPPORTED)
   const hasForm = doc.catalog.has(key('AcroForm'))
   const pages = doc.getPages()
   if (!hasForm && !pages.some(page => widgetsOf(doc, page).length)) return { bytes, fields: 0 }
