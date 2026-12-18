@@ -133,6 +133,9 @@ export class SourceTextSession {
   private dropping = false
   private listeners = new Set<() => void>()
   private version = 0
+  /** Rises only when typed work changes (a draft's text, the fragment in its field, a new session): asking and finishing do
+   *  not count, so the consent to „Neu laden“ survives its own question (Gemini 8, Claude 8). */
+  private workVersion = 0
   private foil: { version: number; pages: unknown; items: FoilItem[] } | null = null
   private readonly store: EditorStore
   private readonly ports: SessionPorts
@@ -151,9 +154,12 @@ export class SourceTextSession {
 
   getVersion = (): number => this.version
 
+  getWorkVersion = (): number => this.workVersion
+
   get state(): SessionState { return this.current }
 
   private set(next: Partial<SessionState>) {
+    if (next.drafts && next.drafts.drafts !== this.current.drafts.drafts) this.workVersion += 1
     this.current = { ...this.current, ...next, canUndo: this.history.past.length > 0, canRedo: this.history.future.length > 0 }
     this.version += 1
     this.listeners.forEach(listener => listener())
@@ -200,6 +206,7 @@ export class SourceTextSession {
     this.history = emptyHistory()
     this.fragmentOpen = null
     this.dropping = false
+    this.workVersion += 1
     this.current = closed(this.current.pageId)
     this.set({})
   }
@@ -406,7 +413,10 @@ export class SourceTextSession {
 
   /** The fragment whose field holds a change (null: none). It counts as unchecked: the document's undo waits for it, and
    *  finishing counts it as open work (T35.1). */
-  setFragmentOpen(id: string | null) { this.fragmentOpen = id }
+  setFragmentOpen(id: string | null) {
+    if (id !== this.fragmentOpen) this.workVersion += 1
+    this.fragmentOpen = id
+  }
 
   /** Who takes „Rückgängig“ or „Wiederholen“ now: the drafts first, the document only when nothing unchecked is open. */
   historyTarget(redo: boolean): 'draft' | 'document' | null {

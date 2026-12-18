@@ -36,9 +36,13 @@ export class AppUpdateSession {
   }
   getState = (): AppUpdate => this.state
 
-  /** A new version is installed and waits; `activate` lets it take over. */
+  /** A new version is installed and waits; `activate` lets it take over. Found again while it was taking over (the waiting
+   *  worker became redundant and a newer one waits now): the newer one is asked to take over, with the same consent. */
   found(activate: () => void): void {
-    if (this.state.kind === 'applying' && this.covered()) return
+    if (this.state.kind === 'applying' && this.covered()) {
+      if (activate !== this.activate) { this.activate = activate; activate() }
+      return
+    }
     this.activate = activate
     if (this.open) this.set({ kind: 'ready' })
     else this.take(null)
@@ -77,6 +81,13 @@ export class AppUpdateSession {
     return true
   }
 
+  /** The waiting version is gone without a newer one (redundant: an install that failed or was replaced): nothing waits any
+   *  more, so „Neu laden“ goes and nothing hangs in „applying“ (Claude 8, Gemini 8). */
+  lost(): void {
+    this.activate = null
+    if (this.state.kind !== 'current') this.set({ kind: 'current' })
+  }
+
   /** Only a takeover this tab asked for reloads it; one started by another tab waits for this one's consent. */
   get reloadOnTakeover(): boolean {
     return this.state.kind === 'applying' && this.covered()
@@ -107,11 +118,11 @@ export class AppUpdateSession {
 export function workStand(parts: {
   generation: number
   store: { getVersion(): number; typed: { getVersion(): number } }
-  sourceText: { getVersion(): number }
+  sourceText: { getWorkVersion(): number }
   work?: OpenWork
 }): string {
   const open = parts.work ? (Object.keys(parts.work) as (keyof OpenWork)[]).filter(part => part !== 'document' && parts.work![part]).sort().join(',') : ''
-  return [parts.generation, parts.store.getVersion(), parts.store.typed.getVersion(), parts.sourceText.getVersion(), open].join(':')
+  return [parts.generation, parts.store.getVersion(), parts.store.typed.getVersion(), parts.sourceText.getWorkVersion(), open].join(':')
 }
 
 /** What a reload would lose besides the shown document (Gemini review 6): a scan, a file being opened, the password or

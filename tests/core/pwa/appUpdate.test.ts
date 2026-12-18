@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AppUpdateSession, NO_OPEN_WORK, workOpen, workStand, type OpenWork } from '../../../src/core/pwa/appUpdate'
 import { EditorStore } from '../../../src/core/editorStore'
+import { SourceTextSession, type SessionScreen } from '../../../src/core/sourceText/session'
 
 function setup(open: boolean, leave = true) {
   let stand = 'A:1'
@@ -103,7 +104,7 @@ describe('T39.2: a new version takes over only without an open document or with 
   })
 
   it('typed but not yet taken text and an open „Text ändern“ count as work: they change the stand (Review Codex r3 3)', () => {
-    const store = new EditorStore(), sourceText = { version: 0, getVersion() { return this.version } }
+    const store = new EditorStore(), sourceText = { version: 0, getWorkVersion() { return this.version } }
     const stand = () => workStand({ generation: 1, store, sourceText })
     const before = stand()
     store.typed.set('t', 'Hallo')
@@ -129,7 +130,7 @@ describe('Gemini review 6: work outside a document holds a new version back as w
   })
 
   it('work begun after consenting (a scan, the details …) changes the stand: the takeover then waits instead of reloading (Codex r4 4)', () => {
-    const store = new EditorStore(), sourceText = { version: 0, getVersion() { return this.version } }
+    const store = new EditorStore(), sourceText = { version: 0, getWorkVersion() { return this.version } }
     let work: OpenWork = { ...NO_OPEN_WORK, document: true }
     const stand = () => workStand({ generation: 1, store, sourceText, work })
     const update = new AppUpdateSession({ mayLeave: async () => true, stand })
@@ -156,4 +157,52 @@ it('a question about unsaved work that fails is said, the new version keeps wait
   expect(failed).toHaveBeenCalledWith(expect.objectContaining({ message: 'guard failed' }))
   expect(update.state.kind).toBe('ready')
   expect(activate).not.toHaveBeenCalled()
+})
+
+describe('„Neu laden“ with „Text ändern“ open, and a waiting version that goes away (Gemini 8, Claude 8)', () => {
+  const textSession = () => {
+    const store = new EditorStore()
+    const session = new SourceTextSession(store, { original: () => null, now: () => 0 })
+    const screen: SessionScreen = {
+      worker: { inspect: async () => { throw new Error('no') }, preview: async () => new ArrayBuffer(0), render: async () => undefined, glyphs: async () => new Map() },
+      beforeFinish: async () => session.setActive(null), close: () => undefined, confirm: async () => true, openDraft: () => undefined, showPage: () => undefined,
+    }
+    session.open('p1', screen)
+    return { store, session }
+  }
+
+  it('asking „Text ändern“ (nothing open) is no change of its own: the update takes over', async () => {
+    const { store, session } = textSession()
+    const update = new AppUpdateSession({ mayLeave: () => session.mayLeave(), stand: () => workStand({ generation: 1, store, sourceText: session }) })
+    update.documentShown(true)
+    const activate = vi.fn()
+    update.found(activate)
+    expect(await update.apply()).toBe(true)
+    expect(activate).toHaveBeenCalledOnce()
+  })
+
+  it('a draft typed meanwhile still counts as a change', () => {
+    const { store, session } = textSession()
+    const stand = () => workStand({ generation: 1, store, sourceText: session })
+    const before = stand()
+    session.setActive(null)
+    expect(stand()).toBe(before)
+    session.edit('p1\u0001x', 'Neu', 'Alt', { start: 0, end: 0 })
+    expect(stand()).not.toBe(before)
+  })
+
+  it('the waiting worker became redundant while taking over: a newer one is activated; none at all, nothing hangs in „applying“', () => {
+    const { update, found } = setup(false)
+    found()
+    expect(update.state.kind).toBe('applying')
+    const newer = vi.fn()
+    update.found(newer)
+    expect(newer).toHaveBeenCalledOnce()
+    expect(update.state.kind).toBe('applying')
+    update.lost()
+    expect(update.state).toEqual({ kind: 'current' })
+    const again = vi.fn()
+    update.found(again)
+    expect(again).toHaveBeenCalledOnce()
+  })
 })
