@@ -386,6 +386,13 @@ test('a draft read from the vault that is locked or reset (another tab) before i
   expect(session.loadingDraftId).toBeNull()
 })
 
+test('a draft whose read fails because the vault was locked meanwhile is outdated, not a failure (Gemini 3)', async () => {
+  let unlocked = true
+  const read = async () => { unlocked = false; throw new Error('vault closed') }
+  expect(await session.openDraft('d', { read, still: () => unlocked })).toBe('outdated')
+  expect(session.loadingDraftId).toBeNull()
+})
+
 test('a restored draft knows the pages as the file had them, so turning or removing one counts as a change (T26.14)', async () => {
   const bytes = await pdfBytes(3), pages = await inspectPages(bytes, 'd.pdf')
   const record: DraftRecord = { id: 'd', name: 'd.pdf', createdAt: 1, updatedAt: 2, overlays: [], pages: [{ ...pages[0], rotation: 90 }, pages[1]], pageSources: [], pdfBytes: bytes.slice().buffer as ArrayBuffer }

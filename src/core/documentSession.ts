@@ -319,7 +319,8 @@ export class DocumentSession implements DocumentSwitch {
       task.replaced()
       return 'opened'
     } catch (problem) {
-      if (task.sameDocument()) throw problem
+      // The vault was locked or reset meanwhile: the read failing for it is no failure of the draft (Gemini 3).
+      if (task.sameDocument() && ports.still?.() !== false) throw problem
       return 'outdated'
     } finally {
       task.finish()

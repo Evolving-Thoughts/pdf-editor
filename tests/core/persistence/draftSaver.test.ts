@@ -158,6 +158,19 @@ test('a failed write asked for twice is never tried again behind a newer one: th
   expect((await saver.queue(open => loadDraft(open, 'd')))!.overlays).toHaveLength(1)
 })
 
+test('a draft still being read when the vault is locked is not held afterwards (Codex 6, Gemini 3)', async () => {
+  const held = () => [...(saver as unknown as { opened: Map<string, unknown> }).opened.keys()]
+  await saver.save()
+  let release: (() => void) | null = null
+  void saver.queue(() => new Promise<void>(resolve => { release = resolve }))
+  await vi.waitFor(() => expect(release).not.toBeNull())
+  const reading = saver.load('d')
+  saver.forget()
+  release!()
+  expect(await reading).not.toBeNull()
+  expect(held()).toEqual([])
+})
+
 test('leaving saves first and asks nothing when that works', async () => {
   const discard = vi.fn(() => false)
   await saveBeforeLeaving(async () => undefined, discard)

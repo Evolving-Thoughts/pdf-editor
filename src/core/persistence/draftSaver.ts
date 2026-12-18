@@ -63,6 +63,8 @@ export class DraftSaver {
   private readonly opened = new Map<string, DraftRecord>()
   /** Drafts opened and not written since, also once their record is dropped (a lock): unchanged, they are not written. */
   private readonly untouched = new Set<string>()
+  /** Rises with every lock and reset: a read begun before one keeps nothing. */
+  private forgotten = 0
   /** A save found the draft changed in another tab: this tab's state went into a new entry, and the open draft goes on there. */
   private moved: (draft: OpenDraft, id: string) => void
   /** Rises with every pause: a save from before it no longer counts. */
@@ -80,8 +82,11 @@ export class DraftSaver {
 
   /** Reads a draft to open it, and remembers which stored state it is. */
   load(id: string): Promise<DraftRecord | null> {
+    const forgotten = this.forgotten
     return this.queue(async vault => {
       const record = await loadDraft(vault, id)
+      // Locked or reset while it was read: nothing decrypted is kept (Codex 6, Gemini 3); the opening does not show it.
+      if (forgotten !== this.forgotten) return record
       const revision = record && revisionOf(record)
       if (revision) this.revisions.set(id, revision)
       this.opened.clear()
@@ -140,6 +145,7 @@ export class DraftSaver {
 
   /** The vault was locked or reset: nothing decrypted stays here. */
   forget() {
+    this.forgotten += 1
     this.opened.clear()
   }
 
