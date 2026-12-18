@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { decodePDFRawStream, PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib'
+import { clip, concatTransformationMatrix, decodePDFRawStream, endPath, rectangle, PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { runExport } from '../../src/core/pdf/exportPipeline'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
@@ -94,6 +94,24 @@ describe('T39.9: reduce forms', () => {
     expect(reduced.fields).toBe(1)
     expect((await pageText(reduced.bytes)).text).not.toContain('Unsichtbar-Geheim')
   })
+})
+
+test('a page whose content leaves its own matrix and clip behind still gets the values where the fields were', async () => {
+  const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
+  const city = doc.getForm().createTextField('Ort')
+  city.setText('Ort-vorher-eingetragen')
+  city.addToPage(page, { x: 60, y: 600, width: 240, height: 24 })
+  // As some producers write it: a scale and a clip at the end of the content, never restored with Q.
+  page.pushOperators(concatTransformationMatrix(0.5, 0, 0, 0.5, 0, 0), rectangle(0, 0, 100, 100), clip(), endPath())
+  const reduced = await reduceForms(await doc.save())
+  const task = getDocument({ data: reduced.bytes.slice() })
+  try {
+    const item = (await (await (await task.promise).getPage(1)).getTextContent()).items.find(entry => 'str' in entry && entry.str === 'Ort-vorher-eingetragen')
+    expect(item).toBeDefined()
+    const [x, y] = (item as { transform: number[] }).transform.slice(4)
+    expect(x).toBeGreaterThan(60); expect(x).toBeLessThan(70)
+    expect(y).toBeGreaterThan(600); expect(y).toBeLessThan(624)
+  } finally { await task.destroy() }
 })
 
 describe('T39.9: clean metadata', () => {
