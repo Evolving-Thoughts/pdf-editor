@@ -8,11 +8,12 @@ const NETWORK_SHA = sha('network')
 /** A kept entry whose body cannot be read. */
 const UNREADABLE = '<unreadable>'
 
-type Listener = (event: { request: Request; respondWith: (answer: Promise<Response>) => void }) => void
+type Listener = (event: { request: Request; respondWith: (answer: Promise<Response>) => void; resultingClientId?: string; waitUntil: (work: Promise<unknown>) => void }) => void
+type LiveClient = { id: string; url: string }
 
 /** Runs pwa/sw.js against an in-memory Cache Storage that also holds caches of other projects on the same origin. */
 function worker(stores: Record<string, Record<string, string>>, ocrFiles: string[] = [], puts: string[] = [],
-  options: { network?: () => Promise<Response>; ocrHashes?: Record<string, string[]> } = {}) {
+  options: { network?: () => Promise<Response>; ocrHashes?: Record<string, string[]>; version?: string; clients?: LiveClient[] } = {}) {
   const listeners: Record<string, Listener> = {}
   const cacheOf = (name: string) => ({
     match: async (request: Request | string) => {
@@ -26,6 +27,7 @@ function worker(stores: Record<string, Record<string, string>>, ocrFiles: string
       if (response) (stores[name] ??= {})[url] = await response.text()
     },
     addAll: async () => {},
+    keys: async () => Object.keys(stores[name] ?? {}).map(url => new Request(url)),
     delete: async (request: Request | string) => {
       const url = typeof request === 'string' ? request : request.url, had = !!stores[name] && url in stores[name]
       if (had) delete stores[name][url]
@@ -36,25 +38,42 @@ function worker(stores: Record<string, Record<string, string>>, ocrFiles: string
     keys: async () => Object.keys(stores),
     has: async (name: string) => name in stores,
     open: async (name: string) => { stores[name] ??= {}; return cacheOf(name) },
-    delete: async () => true,
+    delete: async (name: string) => { const had = name in stores; delete stores[name]; return had },
     match: async (request: Request) => {
       for (const name of Object.keys(stores)) { const hit = await cacheOf(name).match(request); if (hit) return hit }
       return undefined
     },
   }
   const self = {
-    __VERSION__: '2', __FILES__: ['index.html'], __OCR__: 'pdf-editor-ocr-a', __OCR_FILES__: ocrFiles,
+    __VERSION__: options.version ?? '2', __FILES__: ['index.html'], __OCR__: 'pdf-editor-ocr-a', __OCR_FILES__: ocrFiles,
     __OCR_HASHES__: options.ocrHashes ?? Object.fromEntries(ocrFiles.map(path => [path, [NETWORK_SHA]])),
     registration: { scope: 'https://someone.github.io/pdf-editor/' },
     addEventListener: (type: string, listener: Listener) => { listeners[type] = listener },
+    clients: { matchAll: async () => options.clients ?? [], claim: async () => {} },
   }
   const source = readFileSync(new URL('../../../pwa/sw.js', import.meta.url), 'utf8')
   new Function('self', 'caches', 'fetch', source)(self, caches, options.network ?? (async () => new Response('network')))
-  return async (url: string, cache: RequestCache = 'default') => {
+  const work: Promise<unknown>[] = []
+  const waitUntil = (given: Promise<unknown>) => { work.push(given) }
+  const fetchAt = async (url: string, cache: RequestCache = 'default') => {
     let answer: Promise<Response> | undefined
-    listeners.fetch({ request: new Request(url, { cache }), respondWith: given => { answer = given } })
+    listeners.fetch({ request: new Request(url, { cache }), respondWith: given => { answer = given }, waitUntil })
     return answer ? (await answer).text() : 'not handled'
   }
+  return Object.assign(fetchAt, {
+    /** A tab loads the app: the navigation request as the browser sends it, with the tab's new client id. */
+    navigate: async (clientId: string) => {
+      let answer: Promise<Response> | undefined
+      const request = { url: 'https://someone.github.io/pdf-editor/', method: 'GET', mode: 'navigate', cache: 'default' } as unknown as Request
+      listeners.fetch({ request, resultingClientId: clientId, respondWith: given => { answer = given }, waitUntil })
+      await answer
+      await Promise.all(work)
+    },
+    activate: async () => {
+      listeners.activate({ waitUntil } as never)
+      await Promise.all(work)
+    },
+  })
 }
 
 describe('T39.2: the service worker answers only from its own caches', () => {
@@ -135,3 +154,29 @@ describe('Gemini review 13: the OCR cache keeps only what the build shipped, and
     expect(one.hashes['ocr/a.bin']).toEqual([sha('AAAA')])
   })
 })
+
+describe('app files of a version an open tab still runs are kept (Codex review 7)', () => {
+  const tab = (id: string) => ({ id, url: `https://someone.github.io/pdf-editor/?tab=${id}` })
+
+  it('a tab on version 1 keeps its files through versions 2 and 3; once it is gone they go', async () => {
+    const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-1': {}, 'other-project': {} }
+    await worker(stores, [], [], { version: '1' }).navigate('a')
+    stores['pdf-editor-app-2'] = {}
+    await worker(stores, [], [], { version: '2', clients: [tab('a')] }).activate()
+    stores['pdf-editor-app-3'] = {}
+    await worker(stores, [], [], { version: '3', clients: [tab('a'), { id: 'x', url: 'https://someone.github.io/other/' }] }).activate()
+    expect(Object.keys(stores).filter(name => name.startsWith('pdf-editor-app-')).sort()).toEqual(['pdf-editor-app-1', 'pdf-editor-app-2', 'pdf-editor-app-3'])
+    expect(stores['other-project']).toEqual({})
+    stores['pdf-editor-app-4'] = {}
+    await worker(stores, [], [], { version: '4', clients: [] }).activate()
+    expect(Object.keys(stores).filter(name => name.startsWith('pdf-editor-app-')).sort()).toEqual(['pdf-editor-app-3', 'pdf-editor-app-4'])
+    expect(Object.keys(stores['pdf-editor-clients'] ?? {})).toEqual([])
+  })
+
+  it('a tab whose version is not known (opened before this worker kept track) keeps every older version', async () => {
+    const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-1': {}, 'pdf-editor-app-2': {}, 'pdf-editor-app-3': {} }
+    await worker(stores, [], [], { version: '3', clients: [tab('unbekannt')] }).activate()
+    expect(Object.keys(stores).sort()).toEqual(['pdf-editor-app-1', 'pdf-editor-app-2', 'pdf-editor-app-3', 'pdf-editor-clients'])
+  })
+})
+

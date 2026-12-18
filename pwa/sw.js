@@ -11,6 +11,9 @@ const at = path => new URL(path, scope).href
 const OCR_FILES = new Set(self.__OCR_FILES__.map(at))
 /** What each of them holds (SHA-256 as shipped, and unpacked for a .gz a server sends encoded): nothing else is kept. */
 const OCR_HASHES = new Map(Object.entries(self.__OCR_HASHES__).map(([path, hashes]) => [at(path), hashes]))
+/** Which version each open tab of the app was loaded with: its files stay until the tab is gone (Codex review 7). */
+const CLIENTS = 'pdf-editor-clients'
+const CLIENT_PREFIX = at('__client__/')
 
 self.addEventListener('install', event => {
   // No skipWaiting here: the new version waits until the page lets it take over (no open document, or consent).
@@ -24,10 +27,13 @@ self.addEventListener('message', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const names = await caches.keys()
-    // The version before stays one round, so a tab still on it can load its lazy parts until it reloads.
+    // The version before stays one round, and so does every version an open tab still runs (one that declined „Neu laden“
+    // over several releases), so it can load its lazy parts until it reloads. A tab of unknown version keeps them all.
+    const inUse = await versionsInUse().catch(() => null)
     const apps = names.filter(name => name.startsWith(APP_PREFIX) && name !== APP)
       .sort((a, b) => Number(b.slice(APP_PREFIX.length)) - Number(a.slice(APP_PREFIX.length)))
-    const stale = [...apps.slice(1), ...names.filter(name => name.startsWith('pdf-editor-ocr-') && name !== OCR)]
+      .slice(1).filter(name => inUse && !inUse.has(name.slice(APP_PREFIX.length)))
+    const stale = [...apps, ...names.filter(name => name.startsWith('pdf-editor-ocr-') && name !== OCR)]
     await Promise.all(stale.map(name => caches.delete(name)))
     await self.clients.claim()
   })())
@@ -39,6 +45,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url)
   if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return
   if (request.mode === 'navigate') {
+    if (event.resultingClientId) event.waitUntil(remember(event.resultingClientId))
     event.respondWith(caches.open(APP).then(cache => cache.match(at('index.html'))).then(page => page ?? fetch(request)))
     return
   }
@@ -63,6 +70,26 @@ self.addEventListener('fetch', event => {
   }
   event.respondWith(ownMatch(request).then(kept => kept ?? fetch(request)))
 })
+
+/** Notes the version a tab is loaded with. */
+async function remember(clientId) {
+  try { await (await caches.open(CLIENTS)).put(CLIENT_PREFIX + encodeURIComponent(clientId), new Response(VERSION)) } catch { /* unknown counts as in use */ }
+}
+
+/** The versions the open tabs of the app run; notes of closed tabs go. Null if one tab's version is not known. */
+async function versionsInUse() {
+  const notes = await caches.open(CLIENTS)
+  const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(client => client.url.startsWith(scope.href))
+  const ids = new Set(open.map(client => CLIENT_PREFIX + encodeURIComponent(client.id)))
+  for (const note of await notes.keys()) if (!ids.has(note.url)) await notes.delete(note)
+  const versions = new Set()
+  for (const key of ids) {
+    const note = await notes.match(key)
+    if (!note) return null
+    versions.add(await note.text())
+  }
+  return versions
+}
 
 /** Only the app's own caches: `caches.match` would search every cache of the origin, other projects on it included.
  *  The current version first, then the one before (a tab still on it loads its lazy parts from there). */
