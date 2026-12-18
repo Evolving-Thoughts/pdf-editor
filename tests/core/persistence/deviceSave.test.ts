@@ -102,9 +102,33 @@ describe('Speichern auf dem Gerät (T34.2)', () => {
   test('a failed manual save says so and names the draft', async () => {
     vi.spyOn(device.saver, 'save').mockRejectedValueOnce(new Error('voll'))
     await device.saveNow()
-    expect(device.state.manual).toEqual({ kind: 'failed', draftId: 'a' })
+    expect(device.state.manual).toMatchObject({ kind: 'failed', draftId: 'a' })
     expect(device.state.auto).toEqual({ kind: 'failed', draftId: 'a' })
     expect(warned).toEqual(['saveFailedRetry'])
+  })
+
+  test('a failed manual save ends once a later save covers it; one begun before it does not end it (Codex 7, Gemini 8.1)', async () => {
+    const told: boolean[] = []
+    disconnect()
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft,
+      confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) }, unsaved: unsaved => { told.push(unsaved) },
+    })
+    disconnect = device.connect(documentSwitch)
+    store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'früher' }, msg('objects.undo.text')))
+    const release = await holdQueue()
+    const earlier = device.persist()
+    store.dispatch(updateOverlay(box.id, { text: 'früher' }, { text: 'später' }, msg('objects.undo.text')))
+    vi.spyOn(device.saver, 'save').mockRejectedValueOnce(new Error('voll'))
+    await device.saveNow()
+    expect(device.state.manual).toMatchObject({ kind: 'failed', draftId: 'a' })
+    release()
+    await earlier
+    expect(device.state.manual.kind).toBe('failed')
+    expect(told.at(-1)).toBe(true)
+    await device.persist()
+    expect(device.state.manual).toEqual({ kind: 'none' })
+    expect(told.at(-1)).toBe(false)
   })
 
   test('leaving saves first, with what is being typed', async () => {

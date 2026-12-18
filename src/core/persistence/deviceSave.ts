@@ -17,7 +17,8 @@ export type ManualSave =
   | { kind: 'saving'; draftId: string }
   /** Shown while the document and the typed text stay as they were saved. */
   | { kind: 'saved'; draftId: string; version: number }
-  | { kind: 'failed'; draftId: string }
+  /** Until a save begun after it (`at`, counted by `persist`) works: that one covers the same state or a newer one. */
+  | { kind: 'failed'; draftId: string; at: number }
 
 /** What went wrong with the list or a save, for the line the person reads. */
 export type RecentProblem =
@@ -93,6 +94,8 @@ export class DeviceSave implements LeaveGuard {
   private waitingForPages = false
   private listeners = new Set<() => void>()
   private version = 0
+  /** Counts the automatic and manual writes begun. */
+  private persists = 0
   /** Rises with every change that asks for a save: a write that began before the last one does not end `pending`. */
   private asked = 0
   /** The „Text ändern“ drafts last seen, and how often they changed: part of the moment a save describes. */
@@ -307,6 +310,7 @@ export class DeviceSave implements LeaveGuard {
   /** The automatic write of the shown draft. Throws when it fails; the outcome line says so either way. Null while the pages
    *  are not shown (T35.2): the last save that had its pages stays. */
   async persist(): Promise<DraftRecord | null> {
+    const started = ++this.persists
     if (!this.vaultOpen()) return null
     if (!this.pagesShown()) {
       this.waitingForPages = true
@@ -327,6 +331,9 @@ export class DeviceSave implements LeaveGuard {
     }
     this.settled(asked)
     if (record && this.vaultOpen()) {
+      // A failed manual save is covered by this one, begun after it (Codex 7, Gemini 8.1).
+      const { manual } = this.state
+      if (manual.kind === 'failed' && manual.draftId === draftId && started > manual.at) this.set({ manual: NO_MANUAL })
       this.remember(record)
       this.autoStep({ type: 'saved', draftId: record.id, changed })
       if (draftId && record.id !== draftId) this.report(new Error('changed in another tab'), 'keptBeside')
@@ -343,6 +350,8 @@ export class DeviceSave implements LeaveGuard {
     const request = ++this.request, generation = this.saver.generation, version = store.getVersion()
     const current = () => request === this.request && this.ports.draft()?.id === draft.id && this.saver.generation === generation
     this.set({ manual: { kind: 'saving', draftId: draft.id } })
+    // The number `persist` gives the save it begins now.
+    const at = this.persists + 1
     try {
       const record = await this.persist()
       if (!current()) return
@@ -351,7 +360,7 @@ export class DeviceSave implements LeaveGuard {
     } catch (problem) {
       if (!current()) return
       this.report(problem, 'saveFailedRetry')
-      this.set({ manual: { kind: 'failed', draftId: draft.id } })
+      this.set({ manual: { kind: 'failed', draftId: draft.id, at } })
     }
   }
 
