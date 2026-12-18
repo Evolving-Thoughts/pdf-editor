@@ -38,19 +38,30 @@ export function watchServiceWorker(update: AppUpdateSession, ports: WatchPorts):
     if (registration.active) ports.offline('ready')
     else if (registration.installing || registration.waiting) ports.offline('installing')
   }
-  // A version told to take over that never does (it became redundant, the browser dropped it): the page reloads if that
-  // loses nothing agreed to, else looks again for a waiting version.
-  const notTaken = () => {
-    if (!waitingFor || stopped) return
+  // A version told to take over that never does (it became redundant, the browser dropped it). A newer waiting version is
+  // handed on with the same consent; else the session goes back to „current“ (`lost`, where the session has it) and looks
+  // again; without `lost` the page reloads if that loses nothing agreed to.
+  const notTaken = (worker: WorkerLike) => {
+    if (waitingFor?.worker !== worker || stopped) return
     ports.clearTimeout(waitingFor.timer)
     waitingFor = null
+    const next = registration?.waiting
+    if (next && next !== worker) {
+      let asked = false
+      update.found(activate(next, () => { asked = true }))
+      if (asked || update.state.kind !== 'applying') return
+    }
+    const lost = (update as { lost?: () => void }).lost
+    if (typeof lost === 'function') { lost.call(update); void look(); return }
     if (update.reloadOnTakeover) ports.reload()
     else void look()
   }
-  const activate = (worker: WorkerLike) => () => {
+  // A fresh function each time: the session tells a newer waiting worker from the one it already has by reference.
+  const activate = (worker: WorkerLike, asked?: () => void) => () => {
+    asked?.()
     if (waitingFor) ports.clearTimeout(waitingFor.timer)
-    waitingFor = { worker, timer: ports.setTimeout(notTaken, TAKEOVER_WAIT_MS) }
-    worker.addEventListener('statechange', () => { if (worker.state === 'redundant' && waitingFor?.worker === worker) notTaken() })
+    waitingFor = { worker, timer: ports.setTimeout(() => notTaken(worker), TAKEOVER_WAIT_MS) }
+    worker.addEventListener('statechange', () => { if (worker.state === 'redundant') notTaken(worker) })
     worker.postMessage('activate')
   }
   // The first install has no controller yet: that is not a new version.
