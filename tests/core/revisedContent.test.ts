@@ -57,8 +57,8 @@ test('a corrected page loses its embedded thumbnail: it would still show the old
   const draft = await PDFDocument.create(), font = await draft.embedFont(StandardFonts.Helvetica)
   draft.addPage([595, 842]).drawText(PARAGRAPH, { x: 50, y: 760, font, size: 12, lineHeight: 16 })
   draft.addPage([595, 842])
-  for (const page of draft.getPages())
-    page.node.set(PDFName.of('Thumb'), draft.context.register(draft.context.stream('ALTES-BILD', { Width: 1, Height: 1, ColorSpace: 'DeviceGray', BitsPerComponent: 8 })))
+  for (const [index, page] of draft.getPages().entries())
+    page.node.set(PDFName.of('Thumb'), draft.context.register(draft.context.stream(`ALTES-BILD-${index}`, { Width: 1, Height: 1, ColorSpace: 'DeviceGray', BitsPerComponent: 8 })))
   const bytes = await draft.save({ useObjectStreams: false })
   const { pages, sources } = await corrected(bytes)
   for (const order of [[0, 1], [1, 0]]) {
@@ -66,9 +66,20 @@ test('a corrected page loses its embedded thumbnail: it would still show the old
     const thumbs = out.getPages().map(page => page.node.has(PDFName.of('Thumb')))
     // The corrected page has none; the untouched one keeps its own.
     expect(thumbs).toEqual(order.map(index => index === 1))
+    // Codex council 5: the image itself goes too, not only the entry; the untouched page's stays.
+    expect(imagesIn(out)).toEqual(['ALTES-BILD-1'])
   }
   // Kept beside an uncorrected copy, the correction stays its own file: no thumbnail there either.
   const copy: DocumentPage = { ...pages[0], id: 'copy', sourceId: 'original', revisionOf: undefined }
   const both = await PDFDocument.load(await exportPageDocument(bytes, sources, [pages[0], copy], []))
   expect(both.getPages().map(page => page.node.has(PDFName.of('Thumb')))).toEqual([false, true])
+  expect(imagesIn(both)).toEqual(['ALTES-BILD-0'])
 })
+/** The thumbnail images a document still holds, whether a page refers to them or not. */
+function imagesIn(doc: PDFDocument) {
+  return doc.context.enumerateIndirectObjects().flatMap(([, object]) => {
+    if (!(object instanceof PDFRawStream)) return []
+    const text = new TextDecoder('latin1').decode(decodePDFRawStream(object).decode())
+    return text.startsWith('ALTES-BILD') ? [text] : []
+  })
+}

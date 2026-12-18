@@ -15,8 +15,8 @@ export interface RevisedPage { index: number; bytes: ArrayBuffer | Uint8Array }
 /**
  * Swaps the corrected pages' content into `doc` (their origin), before anything else changes it.
  * Resources the correction left as they were stay shared; what it added (a lent font) is copied.
- * The replaced content streams are removed when nothing else uses them, so the old text does not
- * travel along unseen in the file.
+ * The replaced content streams and the page's thumbnail are removed when nothing else uses them,
+ * so the old text does not travel along unseen in the file.
  */
 export async function transplantRevisions(doc: PDFDocument, revisions: readonly RevisedPage[]): Promise<void> {
   const known = doc.context.largestObjectNumber
@@ -31,9 +31,10 @@ export async function transplantRevisions(doc: PDFDocument, revisions: readonly 
     else to.node.delete(n('Contents'))
     const resources = mergedResources(revised.context, doc.context, from.node.Resources(), to.node.Resources(), copier, known, fresh)
     if (resources) to.node.set(n('Resources'), resources)
-    // An embedded thumbnail still shows the old text (Gemini review 12).
+    // An embedded thumbnail still shows the old text (Gemini review 12); its image goes too unless another page shows it.
+    const thumb = to.node.get(n('Thumb'))
     to.node.delete(n('Thumb'))
-    dropUnused(doc.context, oldContents)
+    dropUnused(doc.context, thumb instanceof PDFRef ? [...oldContents, thumb] : oldContents)
   }
 }
 

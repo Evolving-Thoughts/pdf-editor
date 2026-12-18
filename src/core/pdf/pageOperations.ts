@@ -165,13 +165,14 @@ async function composeBase(
       loaded.set(id, source)
     }
     const sourcePage = source.doc.getPage(page.sourceIndex)
+    // A corrected page kept as its own file: its thumbnail would still show the old text. Gone before
+    // copying, so the copier does not carry the image along (Codex council 5).
+    if (page.revisionOf) sourcePage.node.delete(PDFName.of('Thumb'))
     const ref = source.copier.copy(sourcePage.ref)
     const copied = PDFPage.of(output.context.lookup(ref) as PDFPageLeaf, ref, output)
     copied.setRotation(degrees(page.rotation))
     copied.setCropBox(page.box.x, page.box.y, page.box.width, page.box.height)
     copied.node.set(PDFName.of('UserUnit'), PDFNumber.of(page.unit))
-    // A corrected page kept as its own file: its thumbnail would still show the old text.
-    if (page.revisionOf) copied.node.delete(PDFName.of('Thumb'))
     output.addPage(copied)
     outputRefs.push(ref as PDFRef)
   }
