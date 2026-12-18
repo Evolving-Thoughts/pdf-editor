@@ -120,8 +120,9 @@ export async function readLegacyDraft(ports: LegacyPorts, id: string): Promise<L
     transaction.oncomplete = () => {
       const stored = storedRequest.result as StoredDraft | undefined
       const bytes = bytesRequest.result as ArrayBuffer | undefined
-      if (!stored || !bytes) { resolve(null); return }
-      if ([...sources.values()].some(request => !request.result) || stored.overlays.some(o => isStoredImage(o) && !assets.get(o.id)?.result)) {
+      if (!stored) { resolve(null); return }
+      // Its record without its PDF cannot be moved; it is named, not skipped (Gemini review 14).
+      if (!bytes || [...sources.values()].some(request => !request.result) || stored.overlays.some(o => isStoredImage(o) && !assets.get(o.id)?.result)) {
         reject(new Error('incomplete draft'))
         return
       }

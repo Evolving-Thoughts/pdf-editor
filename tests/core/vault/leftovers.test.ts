@@ -355,3 +355,16 @@ test('two tabs moving at the same time keep the old version beside the vault one
   await Promise.all(tabs.map(tab => tab.encrypt(vault)))
   expect((await listDrafts(vault)).length).toBe(2)
 })
+
+test('a draft whose PDF bytes are gone is named as not moved, not skipped in silence (Gemini review 14)', async () => {
+  await writeOldData([{ id: 'a', name: 'Rechnung.pdf' }, { id: 'b', name: 'Mietvertrag.pdf' }])
+  const db = await openOld(LEGACY_DRAFTS_DB)
+  const t = db.transaction('draft-bytes', 'readwrite'); t.objectStore('draft-bytes').delete('a')
+  await new Promise(resolve => { t.oncomplete = resolve }); db.close()
+  const vault = await openTestVault()
+  const leftovers = new LeftoverSession(ports)
+  await leftovers.check()
+  await leftovers.encrypt(vault)
+  expect(leftovers.state).toMatchObject({ kind: 'present', failed: ['Rechnung.pdf'], leftover: { drafts: [{ id: 'a' }] } })
+  expect((await listDrafts(vault)).map(d => d.name)).toEqual(['Mietvertrag.pdf'])
+})
