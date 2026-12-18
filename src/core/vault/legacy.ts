@@ -65,10 +65,12 @@ function all<T>(db: IDBDatabase, store: string): Promise<T[]> {
     if (!db.objectStoreNames.contains(store)) { resolve([]); return }
     const transaction = db.transaction(store, 'readonly'), request = transaction.objectStore(store).getAll()
     transaction.oncomplete = () => resolve(request.result as T[])
-    transaction.onerror = () => reject(transaction.error)
+    transaction.onerror = transaction.onabort = () => reject(transaction.error ?? new Error('transaction aborted'))
   })
 }
 
+// Each transaction also ends on abort (a phone suspending the tab can abort without an error): a promise that never settles
+// would hold the Web Lock of the move for good (Gemini 6).
 async function withDb<T>(ports: LegacyPorts, name: string, work: (db: IDBDatabase) => Promise<T>, empty: T): Promise<T> {
   const db = await openExisting(ports.factory, name)
   if (!db) return empty
@@ -144,7 +146,7 @@ export async function readLegacyDraft(ports: LegacyPorts, id: string): Promise<L
         },
       })
     }
-    transaction.onerror = () => reject(transaction.error)
+    transaction.onerror = transaction.onabort = () => reject(transaction.error ?? new Error('transaction aborted'))
   }), null)
 }
 
@@ -167,7 +169,7 @@ export async function deleteLegacyDraft(ports: LegacyPorts, id: string, stamp: s
       cursor.onsuccess = () => { const c = cursor.result; if (c) { c.delete(); c.continue() } }
     }
     transaction.oncomplete = () => resolve(!changed)
-    transaction.onerror = () => reject(transaction.error)
+    transaction.onerror = transaction.onabort = () => reject(transaction.error ?? new Error('transaction aborted'))
   }), true)
 }
 
@@ -196,7 +198,7 @@ export async function deleteLegacySignature(ports: LegacyPorts, text: string): P
       for (const key of keys.result) store.delete(key)
     }
     transaction.oncomplete = () => resolve(!changed)
-    transaction.onerror = () => reject(transaction.error)
+    transaction.onerror = transaction.onabort = () => reject(transaction.error ?? new Error('transaction aborted'))
   }), true)
 }
 

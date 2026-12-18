@@ -68,4 +68,6 @@ export const vault = {
   leftoversMoved: 'Alles liegt jetzt verschlüsselt im Tresor.',
   /** Own stamps without an open vault. */
   stampsNotKept: 'Ohne geöffneten Tresor gilt der Stempel nur bis zum Schließen.',
+  /** The open vault was found gone (the browser deleted its data, or a reset in another tab). */
+  lost: 'Der Tresor ist in diesem Browser nicht mehr da, zum Beispiel weil der Browser seine Daten gelöscht hat. Das offene PDF bleibt, wird aber nicht mehr gespeichert: Exportiere es, um es zu behalten.',
 }

@@ -74,12 +74,12 @@ export class DetailsNotReadError extends Error {
 export class DetailsSession {
   state: DetailsState = { kind: 'locked' }
   private readonly listeners = new Set<() => void>()
-  private readonly vault: Pick<VaultSession, 'handle' | 'require'>
+  private readonly vault: Pick<VaultSession, 'handle' | 'ready'>
   private reading = 0
   private latest: Promise<void> = Promise.resolve()
   /** The vault the `ready` details were read from. */
   private readFrom: string | null = null
-  constructor(vault: Pick<VaultSession, 'handle' | 'require'>) {
+  constructor(vault: Pick<VaultSession, 'handle' | 'ready'>) {
     this.vault = vault
   }
 
@@ -117,7 +117,7 @@ export class DetailsSession {
   /** Stores the list sealed; throws `VaultClosedError` without an open vault and `DetailsNotReadError` before the stored
    *  details of this vault were read, and then nothing is stored. */
   async save(details: readonly Detail[]): Promise<void> {
-    const handle = this.vault.require()
+    const handle = await this.vault.ready()
     if (this.state.kind !== 'ready' || this.readFrom !== handle.id) throw new DetailsNotReadError()
     const kept = details.map(({ id, kind, label, value }) => ({ id, kind, label: label.trim(), value: value.trim() })).filter(detail => detail.value)
     const attempt = this.reading

@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { listDrafts, loadDraft, saveDraft } from '../../../src/core/persistence/drafts'
 import { readItem, writeItem } from '../../../src/core/vault/items'
 import { sealText } from '../../../src/core/vault/sealing'
 import { LeftoverSession } from '../../../src/core/vault/leftovers'
-import { LEGACY_DRAFTS_DB, LEGACY_SIGNATURE_DB, LEGACY_STAMPS_KEY, readLegacyDraft, type LegacyPorts } from '../../../src/core/vault/legacy'
+import { findLeftovers, LEGACY_DRAFTS_DB, LEGACY_SIGNATURE_DB, LEGACY_STAMPS_KEY, readLegacyDraft, type LegacyPorts } from '../../../src/core/vault/legacy'
 import { closeTestVaults, deleteDatabase, mapStorage, openTestVault, plaintextFound } from './testVault'
 
 const PDF = new TextEncoder().encode('%PDF-1.4 Alte Rechnung Mustermann %%EOF')
@@ -416,4 +416,18 @@ test('old stamps that cannot be read are named, stay until deleted on request, a
   expect(local.get(LEGACY_STAMPS_KEY)).toContain('Mustermann')
   expect(await leftovers.deleteAll()).toBe(true)
   expect(local.has(LEGACY_STAMPS_KEY)).toBe(false)
+})
+
+test('a transaction aborted without an error (a phone suspending the tab) ends the read instead of holding the move forever (Gemini 6)', async () => {
+  await writeOldData([{ id: 'a', name: 'Rechnung.pdf' }])
+  const getAll = IDBObjectStore.prototype.getAll
+  vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['getAll']>) {
+    const request = getAll.apply(this, args)
+    request.addEventListener('success', () => this.transaction.abort())
+    return request
+  })
+  try {
+    const outcome = await Promise.race([findLeftovers(ports).then(() => 'read', () => 'failed'), new Promise(resolve => setTimeout(() => resolve('hangs'), 1000))])
+    expect(outcome).toBe('failed')
+  } finally { vi.restoreAllMocks() }
 })

@@ -33,7 +33,7 @@ function askBeforeUnload(event: BeforeUnloadEvent) {
 export function useDeviceSave(store: EditorStore, session: DocumentSession, vault: VaultSession, sourceText: SourceTextSession,
   confirmUnsaved: (why: 'failed' | 'noVault') => Promise<boolean>) {
   const [device] = useState(() => new DeviceSave({
-    open: async () => vault.require(), store, draft: () => session.draft, confirmUnsaved, moved: (draft, id) => session.moveDraft(draft, id),
+    open: fresh => vault.ready(fresh), store, draft: () => session.draft, confirmUnsaved, moved: (draft, id) => session.moveDraft(draft, id),
     vault: { isOpen: () => vault.state.kind === 'open', subscribe: vault.subscribe },
     pages: { view: () => session.pageView.kind, subscribe: session.subscribe },
     hidden: listener => {

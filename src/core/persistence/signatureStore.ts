@@ -5,11 +5,11 @@ import { readItem, removeItem, writeItem } from '../vault/items'
 import type { VaultSession } from '../vault/vault'
 
 /** Reading, saving and deleting need the open vault; otherwise they throw VaultClosedError. */
-export function vaultSignatureStorage(vault: Pick<VaultSession, 'require'>): SignatureStorage {
+export function vaultSignatureStorage(vault: Pick<VaultSession, 'ready'>): SignatureStorage {
   return {
-    read: async () => readItem(vault.require(), 'signature'),
-    write: async text => writeItem(vault.require(), 'signature', text),
-    remove: async () => removeItem(vault.require(), 'signature'),
+    read: async () => readItem(await vault.ready(), 'signature'),
+    write: async text => writeItem(await vault.ready(), 'signature', text),
+    remove: async () => removeItem(await vault.ready(), 'signature'),
   }
 }
 

@@ -1,7 +1,7 @@
 // The vault (Tresor, T39.1): one explicit state instead of loose flags (framework-free, ADR-004). Saving is only possible while
 // it is open; every other state answers with a reason. The key lives only in memory of this tab and only in `open`.
 import { keyFromPassword, keyFromSecret, PASSWORD_ROUNDS, randomBytes } from './sealing'
-import { createVault, keyFits, readConfig, VaultChangedError, wipeVault, type VaultConfig, type VaultHandle, type VaultMethod } from './vaultDb'
+import { createVault, keyFits, META, readConfig, VaultChangedError, wipeVault, type VaultConfig, type VaultHandle, type VaultMethod } from './vaultDb'
 
 export type { VaultMethod } from './vaultDb'
 
@@ -67,6 +67,20 @@ export interface VaultPorts {
 
 const problemOf = (error: unknown): VaultProblem => error instanceof KeyProblem ? error.reason : 'storage'
 
+/** The browser closed or lost the database connection (a phone suspending the tab, storage trouble): open it again and retry. */
+export const lostConnection = (problem: unknown) =>
+  problem instanceof DOMException && (problem.name === 'InvalidStateError' || problem.name === 'UnknownError')
+
+/** Whether a transaction can still be started on this connection (a closed one throws InvalidStateError at once). */
+function usable(db: IDBDatabase): boolean {
+  try {
+    db.transaction(META, 'readonly')
+    return true
+  } catch {
+    return false
+  }
+}
+
 export class VaultSession {
   state: Vault = { kind: 'checking' }
   private readonly ports: VaultPorts
@@ -77,6 +91,9 @@ export class VaultSession {
   private version = 0
   /** The vault this tab last saw (null: none). A reset is asked about this one and deletes only it. */
   private seen: string | null = null
+  /** Opening the connection again for the open vault: one at a time. */
+  private reconnecting: Promise<VaultHandle> | null = null
+  private lostListeners = new Set<() => void>()
 
   constructor(ports: VaultPorts) {
     this.ports = ports
@@ -112,7 +129,45 @@ export class VaultSession {
   }
 
   private async database(): Promise<IDBDatabase> {
-    return this.db ??= await this.ports.open()
+    if (this.db) return this.db
+    const db = await this.ports.open()
+    // Closed by the browser (not by this tab): the next step opens it again.
+    db.addEventListener('close', () => { if (this.db === db) this.db = null })
+    return this.db ??= db
+  }
+
+  /** The open vault, with a connection that works: one the browser closed (a phone suspending the tab, Claude 4, Codex 13,
+   *  Gemini 6) is opened again, and if this vault is still stored the same key goes on. `fresh`: a step just failed on the
+   *  connection, so it is opened again even if it looks usable. Gone meanwhile (the browser deleted it, or a reset whose
+   *  message this tab missed): this tab shows what is stored now, says it once (`onLost`), and `VaultChangedError`. */
+  async ready(fresh = false): Promise<VaultHandle> {
+    const handle = this.require()
+    if (!fresh && usable(handle.db)) return handle
+    this.reconnecting ??= this.reconnect(handle).finally(() => { this.reconnecting = null })
+    return this.reconnecting
+  }
+
+  private async reconnect(handle: VaultHandle): Promise<VaultHandle> {
+    const attempt = this.attempt
+    if (this.db === handle.db) { try { this.db.close() } catch { /* closed already */ } this.db = null }
+    const db = await this.database()
+    const config = await readConfig(db)
+    // Locked, reset or unlocked again meanwhile: that state stands.
+    if (attempt !== this.attempt || this.state.kind !== 'open' || this.state.handle !== handle) return this.require()
+    if (config?.id !== handle.id) {
+      await this.start()
+      this.lostListeners.forEach(listener => listener())
+      throw new VaultChangedError()
+    }
+    const next: VaultHandle = { db, key: handle.key, id: handle.id }
+    this.set({ ...this.state, handle: next })
+    return next
+  }
+
+  /** The open vault was found gone from this browser while working with it. */
+  onLost(listener: () => void): () => void {
+    this.lostListeners.add(listener)
+    return () => { this.lostListeners.delete(listener) }
   }
 
   private async config(): Promise<VaultConfig | null> {

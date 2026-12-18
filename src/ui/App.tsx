@@ -293,6 +293,8 @@ export default function App() {
   const [markerStyle,setMarkerStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#ffe34d',strokeWidth:24})
   const [eraserRadius, setEraserRadius] = useState(8)
   const [error, setError] = useState<string | null>(null)
+  // Gone while open (the browser deleted it): the document stays, and the person learns it is no longer saved.
+  useEffect(() => vault.onLost(() => setError(t.vault.lost)), [vault])
   /** What is selected on the page (T26.16); ids that are gone (deleted, undone) leave it when it is read below. */
   const [picking, setPicking] = useState<Picking>(NOT_PICKING)
   const [chosen, setSelection] = useState<Selection>(NO_SELECTION)

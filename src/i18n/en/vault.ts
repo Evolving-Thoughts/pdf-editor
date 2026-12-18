@@ -65,4 +65,6 @@ export const vault: Dict['vault'] = {
   leftoversDeleted: 'Unencrypted data deleted.',
   leftoversMoved: 'Everything is now stored encrypted in the vault.',
   stampsNotKept: 'Without an open vault the stamp lasts only until you close the app.',
+  /** The open vault was found gone (the browser deleted its data, or a reset in another tab). */
+  lost: 'The vault is no longer in this browser, for example because the browser deleted its data. The open PDF stays, but it is no longer saved: export it to keep it.',
 }

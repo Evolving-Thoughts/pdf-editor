@@ -1,15 +1,16 @@
 import 'fake-indexeddb/auto'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { DraftSaver } from '../../../src/core/persistence/draftSaver'
 import { deleteDraft, listDrafts, loadDraft, saveDraft } from '../../../src/core/persistence/drafts'
 import { vaultSignatureStorage } from '../../../src/core/persistence/signatureStore'
 import { SignatureMemory } from '../../../src/core/signatureMemory'
 import { readItem, writeItem } from '../../../src/core/vault/items'
-import { createVault, openVaultDb, readConfig, SetupAbandonedError, VaultChangedError } from '../../../src/core/vault/vaultDb'
+import { createVault, openVaultDb, readConfig, SetupAbandonedError, VAULT_DB, VaultChangedError, type VaultHandle } from '../../../src/core/vault/vaultDb'
 import { keyFromPassword, randomBytes } from '../../../src/core/vault/sealing'
 import { VaultClosedError } from '../../../src/core/vault/vault'
 import type { Signature } from '../../../src/core/signature'
 import type { Textbox } from '../../../src/core/model'
-import { closeTestVaults, fakePasskey, newSession, plaintextFound } from './testVault'
+import { closeTestVaults, deleteDatabase, fakePasskey, newSession, plaintextFound } from './testVault'
 
 const NAME = 'Steuerbescheid-Mustermann.pdf'
 const TYPED = 'Erika Mustermann, Heidestraße 17'
@@ -271,4 +272,58 @@ test('a reset that fails after a wrong password keeps the way to unlock: the vau
   ;(vault as unknown as { db: IDBDatabase }).db.close()
   expect(await vault.reset(vault.vaultId)).toBe(false)
   expect(vault.state).toMatchObject({ kind: 'failed', reason: 'storage', method: 'password' })
+})
+
+describe('a connection the browser closes (Claude 4, Codex 13, Gemini 6)', () => {
+  const record = (id: string) => ({ id, name: NAME, createdAt: 1, pdfBytes: PDF.slice().buffer, overlays: [] })
+
+  test('is opened again, and the same key goes on; drafts and the signature are saved again', async () => {
+    const vault = session()
+    await vault.start()
+    await vault.setUpWithPassword('ein langes Passwort')
+    const before = vault.require()
+    before.db.close()
+    await expect(saveDraft(before, record('x'))).rejects.toMatchObject({ name: 'InvalidStateError' })
+    const handle = await vault.ready()
+    expect(handle).toMatchObject({ id: before.id, key: before.key })
+    expect(handle.db).not.toBe(before.db)
+    await saveDraft(handle, record('x'))
+    vault.require().db.close()
+    const memory = new SignatureMemory(vaultSignatureStorage(vault))
+    await memory.save(signature)
+    expect(memory.state.kind).toBe('present')
+    expect((await listDrafts(await vault.ready())).map(draft => draft.id)).toEqual(['x'])
+  })
+
+  test('a save whose connection was lost in the middle tries once more with a new one', async () => {
+    const vault = session()
+    await vault.start()
+    await vault.setUpWithPassword('ein langes Passwort')
+    const lost = { transaction: () => { throw new DOMException('Connection to Indexed Database server lost', 'UnknownError') } } as unknown as IDBDatabase
+    const asked: boolean[] = []
+    const open = async (fresh?: boolean): Promise<VaultHandle> => {
+      asked.push(!!fresh)
+      const handle = await vault.ready(fresh)
+      return fresh ? handle : { ...handle, db: lost }
+    }
+    const draft = { id: 'd', name: NAME, createdAt: 1, bytes: PDF.slice().buffer }
+    const saver = new DraftSaver(open, () => ({ overlays: [box] }), () => draft, () => 1)
+    expect((await saver.save())!.id).toBe('d')
+    expect(asked).toEqual([false, true])
+    expect((await loadDraft(vault.require(), 'd'))!.overlays).toMatchObject([{ text: TYPED }])
+  })
+
+  test('the vault is gone meanwhile (the browser deleted it): this tab shows that, says it once and writes nothing', async () => {
+    const vault = session()
+    await vault.start()
+    await vault.setUpWithPassword('ein langes Passwort')
+    const lost = vi.fn()
+    vault.onLost(lost)
+    vault.require().db.close()
+    await deleteDatabase(VAULT_DB)
+    await expect(vault.ready()).rejects.toBeInstanceOf(VaultChangedError)
+    expect(vault.state).toEqual({ kind: 'none' })
+    expect(lost).toHaveBeenCalledOnce()
+    await expect(vault.ready()).rejects.toBeInstanceOf(VaultClosedError)
+  })
 })

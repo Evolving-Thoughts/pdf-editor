@@ -6,7 +6,8 @@ import { deleteDraft, DraftConflictError, loadDraft, revisionOf, saveDraft, type
 
 /** What a draft keeps beside the document state: open „Text ändern“ drafts, which are no edit (ADR-006). */
 export type Aside = Pick<DraftRecord, 'sourceDrafts'>
-import type { VaultHandle } from '../vault/vaultDb'
+import { VaultChangedError, type VaultHandle } from '../vault/vaultDb'
+import { lostConnection } from '../vault/vault'
 
 const SAVE_DELAY_MS = 500
 /** Typing on and on still saves this often: a pause may never come before the phone puts the tab away. */
@@ -45,7 +46,7 @@ export class DraftSaver {
   private timer: ReturnType<typeof setTimeout> | null = null
   /** When the save asked for first since the last one is due at the latest. */
   private dueAt: number | null = null
-  private open: () => Promise<VaultHandle>
+  private open: (fresh?: boolean) => Promise<VaultHandle>
   private state: () => EditorState
   private draft: () => OpenDraft | null
   private version: () => number
@@ -61,7 +62,7 @@ export class DraftSaver {
   /** Rises with every pause: a save from before it no longer counts. */
   generation = 0
 
-  constructor(open: () => Promise<VaultHandle>, state: () => EditorState, draft: () => OpenDraft | null, version: () => number,
+  constructor(open: (fresh?: boolean) => Promise<VaultHandle>, state: () => EditorState, draft: () => OpenDraft | null, version: () => number,
     moved: (draft: OpenDraft, id: string) => void = (draft, id) => { draft.id = id }, aside: () => Aside = () => ({})) {
     this.open = open
     this.aside = aside
@@ -102,7 +103,16 @@ export class DraftSaver {
   }
 
   private enqueue<T>(work: (vault: VaultHandle) => Promise<T>): Promise<T> {
-    const queued = this.tail.then(async () => work(await this.open()))
+    const queued = this.tail.then(async () => {
+      try {
+        return await work(await this.open())
+      } catch (problem) {
+        // The connection was closed or lost (a phone suspending the tab): once more with a connection opened again. A failed
+        // transaction wrote nothing, so trying again writes nothing twice (Claude 4, Codex 13, Gemini 6).
+        if (!lostConnection(problem) && !(problem instanceof VaultChangedError)) throw problem
+        return work(await this.open(true))
+      }
+    })
     this.tail = queued.catch(() => undefined)
     return queued
   }

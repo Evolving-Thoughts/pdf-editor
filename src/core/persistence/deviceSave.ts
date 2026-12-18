@@ -39,8 +39,8 @@ export interface DeviceSaveState {
 }
 
 export interface DeviceSavePorts {
-  /** The open vault; throws VaultClosedError while it is not open (T39.1). */
-  open(): Promise<VaultHandle>
+  /** The open vault; throws VaultClosedError while it is not open (T39.1). `fresh`: the connection failed, open it again. */
+  open(fresh?: boolean): Promise<VaultHandle>
   store: Pick<EditorStore, 'state' | 'getVersion' | 'subscribe' | 'canUndo' | 'canRedo' | 'typed'>
   draft(): OpenDraft | null
   /** Asked when the document is left with changes that are not saved: its last save failed, or there is no open vault to save
