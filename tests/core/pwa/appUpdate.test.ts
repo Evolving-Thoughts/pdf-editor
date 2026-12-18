@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AppUpdateSession, workStand } from '../../../src/core/pwa/appUpdate'
+import { AppUpdateSession, NO_OPEN_WORK, workOpen, workStand, type OpenWork } from '../../../src/core/pwa/appUpdate'
 import { EditorStore } from '../../../src/core/editorStore'
 
 function setup(open: boolean, leave = true) {
@@ -111,5 +111,20 @@ describe('T39.2: a new version takes over only without an open document or with 
     const typed = stand()
     sourceText.version += 1
     expect(stand()).not.toBe(typed)
+  })
+})
+
+describe('Gemini review 6: work outside a document holds a new version back as well', () => {
+  it('a scan, a file being opened, the password or details dialog, the vault dialog, a question and moving old data each keep it waiting', () => {
+    expect(workOpen(NO_OPEN_WORK)).toBe(false)
+    for (const part of Object.keys(NO_OPEN_WORK) as (keyof OpenWork)[]) {
+      const { ports, update, found, close } = setup(workOpen({ ...NO_OPEN_WORK, [part]: true }))
+      found()
+      expect(update.state.kind, part).toBe('ready')
+      expect(ports.activate, part).not.toHaveBeenCalled()
+      // Once the work is done, nothing is lost: it takes over.
+      close()
+      expect(update.state.kind, part).toBe('applying')
+    }
   })
 })

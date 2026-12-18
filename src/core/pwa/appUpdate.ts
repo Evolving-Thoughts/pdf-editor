@@ -101,3 +101,20 @@ export function workStand(parts: {
 }): string {
   return [parts.generation, parts.store.getVersion(), parts.store.typed.getVersion(), parts.sourceText.getVersion()].join(':')
 }
+
+/** What a reload would lose besides the shown document (Gemini review 6): a scan, a file being opened, the password or
+ *  details dialog, the vault dialog, an open question, old data being moved or deleted. Each part is named, so a new flow
+ *  has to say whether it counts. */
+export interface OpenWork {
+  document: boolean
+  scanning: boolean
+  opening: boolean
+  password: boolean
+  details: boolean
+  vault: boolean
+  question: boolean
+  leftovers: boolean
+}
+export const NO_OPEN_WORK: OpenWork = { document: false, scanning: false, opening: false, password: false, details: false, vault: false, question: false, leftovers: false }
+/** Whether anything is open that a takeover without consent would lose. */
+export const workOpen = (work: OpenWork) => Object.values(work).some(Boolean)
