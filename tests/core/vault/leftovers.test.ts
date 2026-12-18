@@ -384,3 +384,23 @@ test('an old tab keeps its connection while the drafts move: what it saves after
   await leftovers.check()
   expect(leftovers.state).toMatchObject({ kind: 'present', leftover: { drafts: [{ id: 'later', name: 'Später.pdf' }] } })
 })
+
+test('stamps another tab moved already are not written again, and nothing is named (Gemini review 8)', async () => {
+  const vault = await openTestVault()
+  const leftovers = new LeftoverSession(ports)
+  await leftovers.check()
+  local.delete(LEGACY_STAMPS_KEY)
+  await leftovers.encrypt(vault)
+  expect(await readItem(vault, 'stamps')).toBeNull()
+  expect(leftovers.state).toEqual({ kind: 'none' })
+})
+
+test('deleting the old data waits for a move running in another tab (Gemini review 8)', async () => {
+  const order: string[] = []
+  let queue = Promise.resolve()
+  const exclusive = <T,>(work: () => Promise<T>) => { const run = queue.then(async () => { order.push('start'); try { return await work() } finally { order.push('end') } }); queue = run.then(() => undefined, () => undefined); return run }
+  const deleting = new LeftoverSession({ ...ports, exclusive })
+  await deleting.check()
+  expect(await deleting.deleteAll()).toBe(true)
+  expect(order).toEqual(['start', 'end'])
+})

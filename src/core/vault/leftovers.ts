@@ -147,6 +147,8 @@ export class LeftoverSession {
     if (leftover.stamps) {
       try {
         const { raw, stamps } = readLegacyStamps(this.ports)
+        // Gone already (another tab moved them): nothing to write, nothing to name (Gemini review 8).
+        if (raw === null) return failed
         let text = ''
         // Stamps another tab saves into the vault meanwhile are merged in, never overwritten.
         for (let round = 0; ; round++) {
@@ -180,7 +182,8 @@ export class LeftoverSession {
     const { leftover } = this.state
     this.set({ kind: 'deleting', leftover })
     try {
-      await deleteAllLeftovers(this.ports)
+      // Not while another tab moves the same data (Gemini review 8).
+      await (this.ports.exclusive ?? (work => work()))(() => deleteAllLeftovers(this.ports))
       await this.check()
       return true
     } catch (problem) {
