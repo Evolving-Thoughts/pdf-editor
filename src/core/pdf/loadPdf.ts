@@ -1,12 +1,13 @@
 // Core module: load, render and release PDFs (PDF.js).
 // The UI only ever talks to the PdfHandle, never to pdfjs-dist directly
 // (core/UI boundary, ADR-004).
-import { getDocument, GlobalWorkerOptions, normalizeUnicode, TextLayer } from 'pdfjs-dist'
+import { getDocument, GlobalWorkerOptions, normalizeUnicode, PDFWorker, TextLayer } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { Redaction } from '../redactions'
 import { MAX_RENDER_PIXELS, renderPlan, validatePageSize } from './renderBudget'
 import { RenderQueue } from './renderQueue'
 import { MessageError, msg } from '../../i18n'
+import { DocumentProblem } from './documentBudget'
 import type { SearchFragment } from '../search'
 import { maskPixels } from './rasterMask'
 import { replacementsFor, searchFragments, type Replacement } from './pageText'
@@ -60,11 +61,54 @@ export const PDFJS_ASSETS = {
   iccUrl: `${PDFJS_BASE}iccs/`,
 }
 
-export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfHandle> {
+/** How long the worker script may take to load; it comes from the app's own cache or address. */
+const WORKER_LOAD_MS = 60_000
+
+/** A PDF.js worker of its own for each document (Claude 7). PDF.js, when its worker fails to load once, falls back to running in
+ *  the page and remembers a failed fallback for good: every later PDF would then read as damaged until the page is reloaded.
+ *  This one fails alone, is said as a missing part of the app, and the next opening tries a new one. */
+async function ownWorker(): Promise<{ worker: PDFWorker; end(): void } | null> {
+  // Without workers (tests in Node) PDF.js runs in the process, as before.
+  if (typeof Worker === 'undefined') return null
+  const missing = () => new DocumentProblem(msg('pages.appPartMissing'))
+  let script: Worker
+  try { script = new Worker(workerUrl, { type: 'module' }) } catch (problem) { throw Object.assign(missing(), { cause: problem }) }
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const done = () => { clearTimeout(timer); script.removeEventListener('message', ready); script.removeEventListener('error', failed) }
+      const ready = (event: MessageEvent) => { if (event.data?.action === 'ready') { done(); resolve() } }
+      const failed = (event: Event) => { event.preventDefault(); done(); reject(missing()) }
+      const timer = setTimeout(() => { done(); reject(missing()) }, WORKER_LOAD_MS)
+      script.addEventListener('message', ready)
+      script.addEventListener('error', failed)
+    })
+    return { worker: PDFWorker.create({ port: script }), end: () => script.terminate() }
+  } catch (problem) {
+    script.terminate()
+    throw problem
+  }
+}
+
+/** Opens the bytes in PDF.js with a worker of their own; `close` ends both. */
+async function openDocument(bytes: Uint8Array) {
+  const own = await ownWorker()
   // getDocument transfers the buffer to the worker, which detaches it —
   // so PDF.js gets a copy and the original stays usable for export.
-  const loadingTask = getDocument({ data: bytes.slice(), ...PDFJS_ASSETS })
-  const pdfDocument = await loadingTask.promise
+  const task = getDocument({ data: bytes.slice(), ...PDFJS_ASSETS, ...(own ? { worker: own.worker } : {}) })
+  const close = async () => {
+    try { await task.destroy() } finally {
+      own?.worker.destroy()
+      own?.end()
+    }
+  }
+  try { return { pdfDocument: await task.promise, close } } catch (problem) {
+    await close().catch(() => undefined)
+    throw problem
+  }
+}
+
+export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfHandle> {
+  const { pdfDocument, close } = await openDocument(bytes)
 
   // Per-canvas promise chain: PDF.js throws when a canvas is rendered
   // concurrently, and cancel-then-register leaves a race window across the
@@ -193,15 +237,14 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
 
     destroy() {
       queue.clear()
-      return loadingTask.destroy()
+      return close()
     },
   }
 }
 
 /** The export PDF as pictures (T39.11): one page at a time, white paper, encoded by the browser. */
 export const rasterizeExport: PageRasterizer = async (pdf) => {
-  const task = getDocument({ data: pdf.slice(), ...PDFJS_ASSETS })
-  const pdfDocument = await task.promise
+  const { pdfDocument, close } = await openDocument(pdf)
   return {
     pageCount: pdfDocument.numPages,
     async pageSize(index) {
@@ -224,6 +267,6 @@ export const rasterizeExport: PageRasterizer = async (pdf) => {
         return new Uint8Array(await blob.arrayBuffer())
       } finally { canvas.width = 1; canvas.height = 1; page.cleanup() }
     },
-    close: () => task.destroy(),
+    close,
   }
 }

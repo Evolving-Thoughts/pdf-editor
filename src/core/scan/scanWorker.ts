@@ -26,27 +26,38 @@ export function answerScan(request: ScanRequest): ScanReply {
 export interface ScanWorkerLike {
   onmessage: ((event: MessageEvent<ScanReply>) => void) | null
   onerror: ((event: ErrorEvent) => void) | null
+  onmessageerror: ((event: MessageEvent) => void) | null
   postMessage(message: ScanRequest, transfer?: Transferable[]): void
   terminate(): void
 }
 
 export const spawnScanWorker = (): ScanWorkerLike => new Worker(new URL('./scan.worker.ts', import.meta.url), { type: 'module' })
 
-/** Asks the worker, one answer per request; a crash fails everything still waiting, and `close` ends it. */
+/** How long one picture may take in the worker; a 12-megapixel photo needs a few seconds. */
+export const SCAN_DEADLINE_MS = 60_000
+
+/** Asks the worker, one answer per request; a crash, an unreadable answer or a missed deadline fails everything still
+ *  waiting and ends the worker, the next request starts a new one (Codex 7). `close` ends it. */
 export class ScanAnalyst {
   private worker: ScanWorkerLike | null = null
   private next = 0
-  private waiting = new Map<number, { resolve: (reply: ScanReply) => void; reject: (error: unknown) => void }>()
+  private waiting = new Map<number, { resolve: (reply: ScanReply) => void; reject: (error: unknown) => void; timer: ReturnType<typeof setTimeout> }>()
   private readonly spawn: () => ScanWorkerLike
+  private readonly deadlineMs: number
 
-  constructor(spawn: () => ScanWorkerLike = spawnScanWorker) { this.spawn = spawn }
+  constructor(spawn: () => ScanWorkerLike = spawnScanWorker, deadlineMs = SCAN_DEADLINE_MS) {
+    this.spawn = spawn
+    this.deadlineMs = deadlineMs
+  }
 
   private ask(request: ScanAsk): Promise<ScanReply> {
     const worker = this.worker ??= this.started()
     const id = ++this.next
     return new Promise((resolve, reject) => {
-      this.waiting.set(id, { resolve, reject })
-      worker.postMessage({ ...request, id })
+      const timer = setTimeout(() => this.fail(new Error('scan worker timed out')), this.deadlineMs)
+      this.waiting.set(id, { resolve, reject, timer })
+      try { worker.postMessage({ ...request, id }) }
+      catch (error) { this.fail(error) }
     })
   }
   private started(): ScanWorkerLike {
@@ -55,6 +66,7 @@ export class ScanAnalyst {
       const reply = event.data, entry = this.waiting.get(reply.id)
       if (!entry) return
       this.waiting.delete(reply.id)
+      clearTimeout(entry.timer)
       if (reply.kind === 'error') entry.reject(new Error(reply.message))
       else entry.resolve(reply)
     }
@@ -62,11 +74,13 @@ export class ScanAnalyst {
       event.preventDefault?.()
       this.fail(new Error('scan worker failed'))
     }
+    worker.onmessageerror = () => this.fail(new Error('scan worker answer unreadable'))
     return worker
   }
   private fail(error: unknown) {
-    for (const entry of this.waiting.values()) entry.reject(error)
+    const waiting = [...this.waiting.values()]
     this.waiting.clear()
+    for (const entry of waiting) { clearTimeout(entry.timer); entry.reject(error) }
     this.worker?.terminate()
     this.worker = null
   }

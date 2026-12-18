@@ -125,6 +125,7 @@ export const pagesCore = {
   'pages.pdfDamaged': 'Die PDF-Datei ist beschädigt und lässt sich nicht lesen.',
   'pages.notPdf': 'Die Datei ist kein PDF.',
   'pages.openFailed': (fileName: string) => `„${fileName}“ konnte nicht geöffnet werden.`,
+  'pages.appPartMissing': 'Ein Teil der App konnte nicht geladen werden, die Datei ist wahrscheinlich in Ordnung. Bitte lade die Seite neu, sobald die Verbindung steht.',
   'pages.openKept': 'Der bisherige Stand bleibt geöffnet.',
   'pages.leaveFailed': 'Das offene Dokument konnte nicht sicher verlassen werden.',
   'pages.passwordRequired': 'Dieses PDF benötigt ein Passwort.',
@@ -179,6 +180,7 @@ export const pagesCore = {
   'pages.ocrBoth': 'Deutsch und Englisch',
   'pages.ocrModelUnavailable': 'Das Sprachmodell konnte nicht geladen werden. Bitte die Verbindung zur App prüfen.',
   'pages.ocrModelDamaged': 'Das Sprachmodell ist beschädigt und wurde nicht verwendet.',
+  'pages.ocrEngineFailed': 'Die Texterkennung konnte nicht gestartet werden. Bitte versuch es noch einmal.',
   'pages.ocrTimeout': 'Die Erkennung hat zu lange gedauert und wurde beendet.',
 
   // Drafts (core/persistence/*)
@@ -190,6 +192,7 @@ export const pagesCore = {
   'scan.cornersCrossed': 'Die Ecken überkreuzen sich. Bitte zieh sie an die vier Ecken des Blatts.',
   'scan.straightenFailed': 'Das Bild ließ sich nicht gerade rücken. Bitte versuch es noch einmal.',
   'scan.pendingShot': 'Bitte übernimm das aktuelle Bild zuerst oder nimm es neu auf.',
+  'scan.cameraLost': 'Die Kamera wurde unterbrochen, etwa durch die Bildschirmsperre. Die gescannten Seiten sind noch hier. Starte die Kamera neu oder wähle ein Foto.',
   'scan.finishFailed': 'Die gescannten Seiten konnten nicht übernommen werden. Sie sind noch hier.',
   'scan.notOpened': 'Das neue PDF wurde nicht geöffnet. Die gescannten Seiten sind noch hier.',
   'scan.redactedPage': 'Eine geschwärzte Seite wird nicht gerade gerückt, damit die Schwärzung unverändert bleibt.',

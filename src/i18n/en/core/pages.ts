@@ -115,6 +115,7 @@ export const pagesCore: typeof De = {
   'pages.pdfDamaged': 'The PDF file is damaged and cannot be read.',
   'pages.notPdf': 'The file is not a PDF.',
   'pages.openFailed': (fileName: string) => `“${fileName}” could not be opened.`,
+  'pages.appPartMissing': 'Part of the app could not be loaded; the file is probably fine. Please reload the page once you are connected.',
   'pages.openKept': 'What you had open stays open.',
   'pages.leaveFailed': 'The open document could not be left safely.',
   'pages.passwordRequired': 'This PDF needs a password.',
@@ -165,6 +166,7 @@ export const pagesCore: typeof De = {
   'pages.ocrBoth': 'German and English',
   'pages.ocrModelUnavailable': 'The language model could not be loaded. Please check the connection to the app.',
   'pages.ocrModelDamaged': 'The language model is damaged and was not used.',
+  'pages.ocrEngineFailed': 'Text recognition could not be started. Please try again.',
   'pages.ocrTimeout': 'Recognition took too long and was stopped.',
 
   'pages.draftImageMissing': 'Image data is missing from the saved state.',
@@ -175,6 +177,7 @@ export const pagesCore: typeof De = {
   'scan.cornersCrossed': 'The corners cross each other. Please drag them to the four corners of the sheet.',
   'scan.straightenFailed': 'The picture could not be straightened. Please try again.',
   'scan.pendingShot': 'Please add the current picture first or take it again.',
+  'scan.cameraLost': 'The camera was interrupted, for example by the screen lock. The scanned pages are still here. Start the camera again or choose a photo.',
   'scan.finishFailed': 'The scanned pages could not be added. They are still here.',
   'scan.notOpened': 'The new PDF was not opened. The scanned pages are still here.',
   'scan.redactedPage': 'A redacted page is not straightened, so the redaction stays exactly as it is.',

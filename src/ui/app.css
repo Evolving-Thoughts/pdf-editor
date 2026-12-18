@@ -3162,7 +3162,8 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
 .scan-dialog .scan-problem { display: flex; gap: 8px; align-items: flex-start; color: var(--warn); background: var(--warn-wash); border-radius: var(--radius); padding: 10px 12px; }
 .scan-dialog .scan-problem svg { flex: none; margin-top: 2px; }
 .scan-dialog .scan-status { color: var(--mut); }
-.scan-camera[hidden] { display: none; }
+/* Out of sight but still rendered: iOS stops a video with display: none, and it would stay black when shown again. */
+.scan-camera-away { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; clip-path: inset(50%); }
 /* The picture file is chosen through its button; `.password-dialog input` would show the bare field. */
 .password-dialog.scan-dialog input[type="file"][hidden] { display: none; }
 .scan-video { display: block; width: 100%; max-height: 55svh; object-fit: contain; background: var(--shell3); border-radius: 8px; }
@@ -3221,6 +3222,9 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
 @media (pointer: coarse), (max-width: 640px) { .vault-reset, .vault-lock { min-height: 44px; } }
 
 /* T39.2: a new version waits while a document is open. */
+/* Codex 12: whether the app starts without a network, under the start page. */
+.offline-status { display: flex; align-items: center; justify-content: center; gap: var(--space-2); margin: var(--space-3) auto; color: var(--mut); font-size: var(--text-label); }
+.offline-status[data-state="failed"] { color: var(--warn); }
 .app-update { display: inline-flex; align-items: center; gap: var(--space-2); margin-inline-start: var(--space-3); }
 
 /* T39.3: own details offered under a field while it is filled in. */

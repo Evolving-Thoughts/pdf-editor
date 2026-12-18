@@ -165,6 +165,7 @@ export const pages: typeof De = {
     pagesTitle: (count: number) => `Scanned: ${pageCount(count)}`,
     pageThumb: (page: number) => `Scanned page ${page}`,
     removePage: (page: number) => `Remove scanned page ${page}`,
+    onlyHere: 'The scanned pages live only in this window until you add them. If you switch to another app, such as the camera app, the browser may discard them. With many pages, add them in between.',
     ocrAfter: 'Recognize text afterwards (makes the pages searchable)',
     openAsPdf: (count: number) => `Open as PDF (${pageCount(count)})`,
     insert: (count: number) => `Insert (${pageCount(count)})`,

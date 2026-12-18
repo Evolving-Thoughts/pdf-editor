@@ -46,11 +46,22 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
   useModalDialog(dialog)
   useEffect(() => camera.attach(videoElement), [camera, videoElement])
   useEffect(() => {
+    const unlisten = camera.listen(() => session.cameraLost(), setVideoReady)
+    // Back from the lock screen or another app: a camera that ended meanwhile is said, a paused picture plays again.
+    const back = () => { if (document.visibilityState === 'visible') camera.recheck() }
+    document.addEventListener('visibilitychange', back)
+    return () => { unlisten(); document.removeEventListener('visibilitychange', back) }
+  }, [camera, session])
+  // Shown again (iOS pauses a video that is not shown): the picture plays on.
+  useEffect(() => { if (step.kind === 'camera') void camera.play() }, [camera, step.kind])
+  useEffect(() => {
     session.open()
     return () => { session.close(); analyst.close() }
   }, [session, analyst])
 
   const leave = async () => {
+    // While the PDF is made, cancelling waits like the button does (Escape, Android Back: Codex 14).
+    if (session.state.step.kind === 'finishing') return
     if (session.state.pages.length && !await confirm({ title: words.discardTitle, message: words.discardMessage(session.state.pages.length), confirmLabel: words.discard, danger: true })) return
     session.close()
     onClose()
@@ -65,12 +76,13 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
     catch (error) { session.unreadable(problemOf(error, msg('pages.imageUnreadable'))) }
   }
   const finish = async (how: 'new' | 'insert') => {
-    if (await session.finish(async taken => {
-    const bytes = await scanPdfBytes(taken)
-    const date = new Intl.DateTimeFormat(intlLocale(getLocale()), { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
-    const file = new File([bytes as BlobPart], words.fileName(date), { type: 'application/pdf' })
-    await onDeliver({ file, how, count: taken.length, recognize })
-  })) onClose()
+    if (await session.finish(async (taken, stillWanted) => {
+      const bytes = await scanPdfBytes(taken)
+      if (!stillWanted()) return
+      const date = new Intl.DateTimeFormat(intlLocale(getLocale()), { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+      const file = new File([bytes as BlobPart], words.fileName(date), { type: 'application/pdf' })
+      await onDeliver({ file, how, count: taken.length, recognize })
+    })) onClose()
   }
 
   // Without a camera in this browser the dialog says so at once instead of offering a button that cannot work.
@@ -90,7 +102,7 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
       {state.problem && <p role="alert" className="scan-problem"><Icon name="warning" size={18} />{say(state.problem)}</p>}
       {status && <p role="status" className="scan-status">{status}</p>}
 
-      <div className="scan-camera" hidden={step.kind !== 'camera'}>
+      <div className={step.kind === 'camera' ? 'scan-camera' : 'scan-camera scan-camera-away'} aria-hidden={step.kind !== 'camera'}>
         <video ref={setVideoElement} className="scan-video" playsInline muted autoPlay aria-label={words.cameraLabel}
           onLoadedMetadata={() => setVideoReady(true)} />
         <p className="scan-tip">{words.tip}</p>
@@ -118,6 +130,7 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
               </li>
             ))}
           </ol>
+          <p className="export-detail scan-only-here">{words.onlyHere}</p>
           <label className="scan-ocr"><input type="checkbox" checked={recognize} onChange={event => setRecognize(event.target.checked)} />{words.ocrAfter}</label>
         </section>
       )}

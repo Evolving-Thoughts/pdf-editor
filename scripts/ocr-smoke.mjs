@@ -102,6 +102,9 @@ await german.waitFor({ timeout: 120000 })
 const text = await german.inputValue()
 for (const word of ['Größe', 'Straße', 'Äpfel', 'Öl', 'Übung']) assert.ok(text.includes(word), `recognized "${word}" in: ${text}`)
 assert.equal(await page.locator('.textLayer span', { hasText: 'Größe' }).count(), 0, 'nothing is applied before the decision')
+// Codex 11: the review shows a small preview, not the full-resolution picture used for recognition.
+const preview = await dialog().getByRole('img', { name: 'Scan von Seite 1' }).evaluate(async img => { await img.decode(); return Math.max(img.naturalWidth, img.naturalHeight) })
+assert.ok(preview > 0 && preview <= 1200, `review preview at most 1200 px: ${preview}`)
 
 // Discarding leaves the document unchanged.
 await dialog().getByRole('button', { name: 'Verwerfen', exact: true }).click()
