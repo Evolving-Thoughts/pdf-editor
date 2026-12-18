@@ -1,4 +1,5 @@
 import { sanitizeRedactedSource } from './redactionSafety'
+import { detachOmittedPages } from './omittedPages'
 import type { FormValues } from '../forms'
 import { applyFormValues, carriesXfa, updateFormAppearances } from './acroForm'
 import { PDFDocument, PDFName, PDFNumber, PDFObjectCopier, PDFPage, PDFPageLeaf, PDFRef, StandardFonts, degrees } from 'pdf-lib'
@@ -157,6 +158,7 @@ async function composeBase(
       if (applyFormValues(doc, pageOrigin(pages.find(p => base(p) === id)!), formValues)) await updateFormAppearances(doc)
       const indices = new Set(pages.filter(p => base(p) === id).map(p => p.sourceIndex))
       retainPageWidgets(doc, indices)
+      detachOmittedPages(doc, indices)
       if (secure) sanitizeRedactedSource(doc, indices)
       namespaceFormResources(doc, `Source${loaded.size}`)
       source = { doc, copier: PDFObjectCopier.for(doc.context, output.context) }

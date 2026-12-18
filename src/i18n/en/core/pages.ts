@@ -41,6 +41,7 @@ export const pagesCore: typeof De = {
   'pages.cropTooSmall': 'The crop must stay at least 20 × 20 mm.',
   'pages.rotationUnsupported': 'This page rotation is not supported.',
   'pages.atLeastOnePage': 'A PDF must have at least one page.',
+  'pages.omittedReached': 'A chosen page refers to a page that is left out in a way the app cannot safely undo. Nothing was created.',
   'pages.sourceMissing': 'The source data of a page is missing.',
   'pages.textMissing': 'Please enter some text first.',
   'pages.badPageSize': 'Invalid page size.',
