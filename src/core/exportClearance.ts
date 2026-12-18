@@ -2,7 +2,8 @@
 // and what must still be confirmed first. One pure decision; the export dialog only keeps the confirmed points and shows the open
 // ones. Framework-free (ADR-004).
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport } from './pdf/preflight'
-import { appliedCheckLines, redactionCheckLines, type RedactionCheck } from './redactionImpact'
+import { appliedCheckLines, redactionCheck, redactionCheckLines, type RedactionCheck } from './redactionImpact'
+import type { DocumentPage } from './pages'
 import { msg, type Msg } from '../i18n'
 
 /** One thing the person confirms: a finding of the structure check, the text problems, the cut areas, what the cross-check found. */
@@ -49,4 +50,19 @@ export function exportGate(state: { redactionsPending: boolean; checkedVersion: 
   if (state.redactionsPending) return msg('export.redactionsPending')
   if (state.checkedVersion !== state.version) return msg('export.changedSinceCheck')
   return null
+}
+
+/** What extracting pages takes: a refusal, or what the user must confirm first; the same rules as the export clearance, for the
+ *  chosen pages (`pages`: those pages in the extracted order, for cut areas). Null means the check failed. */
+export function reviewExtraction(report: PreflightReport | null, pages: readonly DocumentPage[] = []): { rejected?: Msg; confirm: Msg[] } {
+  if (!report) return { confirm: [CHECK_INCOMPLETE] }
+  const clearance = exportClearance(report, redactionCheck(pages), new Set())
+  if (clearance.kind === 'rejected') return { rejected: clearance.reason, confirm: [] }
+  if (clearance.kind !== 'checked') return { confirm: [CHECK_INCOMPLETE] }
+  return {
+    confirm: clearance.asked.map(point => point === 'text' ? msg('export.check.unrenderable')
+      : point === 'cut' ? clearance.cut!
+      : point === 'residue' ? clearance.residue!
+      : report.assessments.find(item => `structure:${item.kind}` === point)!.message),
+  }
 }

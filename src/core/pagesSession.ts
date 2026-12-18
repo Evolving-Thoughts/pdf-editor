@@ -4,7 +4,8 @@ import type { PendingPageChange } from './locks'
 import type { Overlay } from './model'
 import { cropPage, deletePages, insertionPageSize, insertPages, replacePageDocument, type CropMargins, type DocumentPage, type PageSource } from './pages'
 import { selectDocument, type DocumentSnapshot } from './pdf/documentOutput'
-import { reviewExtraction, type PreflightReport } from './pdf/preflight'
+import type { PreflightReport } from './pdf/preflight'
+import { reviewExtraction } from './exportClearance'
 
 /** Pages made ready for the document: what an import, a text page or the A4 change hands over. */
 export interface PreparedPages { pages: DocumentPage[]; source: PageSource; overlays: Overlay[] }
@@ -198,7 +199,8 @@ export class PagesSession<P extends PreviewDocument = PreviewDocument> {
     this.set({ kind: 'extract', step: 'checking', ids: chosen, version })
     let messages: readonly Msg[]
     try {
-      const review = reviewExtraction(await this.ports.preflight(selectDocument(this.snapshot(), chosen)))
+      const selected = selectDocument(this.snapshot(), chosen)
+      const review = reviewExtraction(await this.ports.preflight(selected), selected.state.pages)
       if (!this.live(run)) return
       if (review.rejected) { this.set({ kind: 'free' }); this.tell({ kind: 'rejected', reason: review.rejected }); return }
       messages = review.confirm

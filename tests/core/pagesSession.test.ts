@@ -3,6 +3,7 @@ import { EditorStore } from '../../src/core/editorStore'
 import type { PendingPageChange } from '../../src/core/locks'
 import { rotatePages, type DocumentPage } from '../../src/core/pages'
 import type { PreflightReport } from '../../src/core/pdf/preflight'
+import { say } from '../../src/i18n'
 import { PagesSession, type PagesOutcome, type PagesScreen, type PreparedPages, type PreviewDocument } from '../../src/core/pagesSession'
 
 const page = (id: string, sourceIndex: number): DocumentPage =>
@@ -140,6 +141,27 @@ describe('the page manager session (T33.5)', () => {
     await session.confirmExtract()
     expect(told.at(-1)).toEqual({ kind: 'changed', what: 'extract' })
     expect(asked.extract).toHaveLength(1)
+  })
+
+  test('extracting a redacted page follows the export clearance: residue and cut areas are asked first, never just saved', async () => {
+    const { store, session, asked, downloads } = setup()
+    const redacted = { ...page('p1', 0), redacted: true, cut: 2 }
+    store.restore({ overlays: [], pages: [redacted, page('p2', 1)], pageSources: [] })
+    void session.extract(['p1'])
+    asked.preflight[0].answer({ ...CLEAN, redaction: { checked: [0], residue: [0], raster: [] } })
+    await settled()
+    expect(session.state).toMatchObject({ kind: 'extract', step: 'confirm', ids: ['p1'] })
+    const messages = (session.state as { messages: readonly Parameters<typeof say>[0][] }).messages.map(m => say(m))
+    expect(messages.some(m => /Seite 1/.test(m) && /geschwärzt|Bereich/.test(m))).toBe(true)
+    expect(messages).toHaveLength(2)
+    expect(asked.extract).toHaveLength(0)
+    expect(downloads).toEqual([])
+    // Only the chosen pages count: extracting the clean page asks nothing.
+    session.cancel()
+    void session.extract(['p2'])
+    asked.preflight[1].answer({ ...CLEAN, redaction: null })
+    await settled()
+    expect(session.state).toMatchObject({ kind: 'extract', step: 'saving', ids: ['p2'] })
   })
 
   test('deleting asks first; confirming after the document changed refuses, a current confirm deletes', () => {
