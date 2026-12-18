@@ -8,7 +8,7 @@ import {
 } from 'pdf-lib'
 import { carriesXfa, updateFormAppearances } from './acroForm'
 import { XFA_UNSUPPORTED } from '../pages'
-import { MessageError } from '../../i18n'
+import { MessageError, msg } from '../../i18n'
 import { dropUnreachableObjects } from './optimizePdf'
 
 const key = PDFName.of
@@ -17,11 +17,19 @@ const INVISIBLE = 2 | 32
 
 export interface ReducedForms { bytes: Uint8Array; fields: number }
 
-function numbers(value: unknown, length: number): number[] | null {
-  if (!(value instanceof PDFArray) || value.size() !== length) return null
-  const list = value.asArray().map(item => (item instanceof PDFNumber ? item.asNumber() : NaN))
+/** A list of numbers, each of which may be written as an indirect object (Codex review 4). */
+function numbers(doc: PDFDocument, value: unknown, length: number): number[] | null {
+  const array = value instanceof PDFRef ? doc.context.lookup(value) : value
+  if (!(array instanceof PDFArray) || array.size() !== length) return null
+  const list = array.asArray().map(item => {
+    const resolved = item instanceof PDFRef ? doc.context.lookup(item) : item
+    return resolved instanceof PDFNumber ? resolved.asNumber() : NaN
+  })
   return list.every(Number.isFinite) ? list : null
 }
+
+/** A visible field that cannot be drawn is never removed in silence: the export stops and says so. */
+const notDrawable = () => new MessageError(msg('export.fieldNotDrawn'))
 
 /** The widget's normal appearance as shown now: a stream, or the state its /AS names (check boxes, radio buttons). */
 function shownAppearance(doc: PDFDocument, widget: PDFDict): { ref: PDFRef; stream: PDFStream } | null {
@@ -41,10 +49,13 @@ function shownAppearance(doc: PDFDocument, widget: PDFDict): { ref: PDFRef; stre
 }
 
 /** PDF 32000 12.5.5: the appearance's box, turned by its matrix, is fitted onto the widget's rectangle. */
-function placement(stream: PDFStream, rect: number[]): number[] | null {
-  const box = numbers(stream.dict.lookup(key('BBox')), 4)
-  if (!box) return null
-  const [a, b, c, d, e, f] = numbers(stream.dict.lookup(key('Matrix')), 6) ?? [1, 0, 0, 1, 0, 0]
+function placement(doc: PDFDocument, stream: PDFStream, rect: number[]): number[] | null {
+  const box = numbers(doc, stream.dict.get(key('BBox')), 4)
+  if (!box) throw notDrawable()
+  const written = stream.dict.get(key('Matrix'))
+  const matrix = written === undefined ? [1, 0, 0, 1, 0, 0] : numbers(doc, written, 6)
+  if (!matrix) throw notDrawable()
+  const [a, b, c, d, e, f] = matrix
   const corners = [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]].map(([x, y]) => [a * x + c * y + e, b * x + d * y + f])
   const xs = corners.map(point => point[0]), ys = corners.map(point => point[1])
   const minX = Math.min(...xs), minY = Math.min(...ys), width = Math.max(...xs) - minX, height = Math.max(...ys) - minY
@@ -59,7 +70,7 @@ function widgetsOf(doc: PDFDocument, page: PDFPage): { ref: PDFRef | undefined; 
   if (!annots) return []
   return annots.asArray().flatMap(item => {
     const dict = doc.context.lookup(item)
-    return dict instanceof PDFDict && dict.get(key('Subtype')) === key('Widget') ? [{ ref: item instanceof PDFRef ? item : undefined, dict }] : []
+    return dict instanceof PDFDict && dict.lookupMaybe(key('Subtype'), PDFName) === key('Widget') ? [{ ref: item instanceof PDFRef ? item : undefined, dict }] : []
   })
 }
 
@@ -79,9 +90,10 @@ export async function reduceForms(bytes: Uint8Array): Promise<ReducedForms> {
     if (!widgets.length) continue
     for (const { ref, dict } of widgets) {
       const flags = dict.lookupMaybe(key('F'), PDFNumber)?.asNumber() ?? 0
-      const rect = numbers(dict.lookup(key('Rect')), 4)
-      const appearance = flags & INVISIBLE || !rect ? null : shownAppearance(doc, dict)
-      const matrix = appearance && rect ? placement(appearance.stream, rect) : null
+      const appearance = flags & INVISIBLE ? null : shownAppearance(doc, dict)
+      const rect = appearance && numbers(doc, dict.get(key('Rect')), 4)
+      if (appearance && !rect) throw notDrawable()
+      const matrix = appearance && rect ? placement(doc, appearance.stream, rect) : null
       if (appearance && matrix) {
         const name = page.node.newXObject('Field', appearance.ref)
         page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...(matrix as [number, number, number, number, number, number])), drawObject(name), popGraphicsState())

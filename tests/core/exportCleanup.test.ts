@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { clip, concatTransformationMatrix, decodePDFRawStream, endPath, rectangle, PDFDict, PDFString, PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib'
+import { clip, concatTransformationMatrix, decodePDFRawStream, endPath, rectangle, PDFArray, PDFDict, PDFNumber, PDFString, PDFDocument, PDFName, PDFRawStream, PDFStream, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { runExport } from '../../src/core/pdf/exportPipeline'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
@@ -125,6 +125,38 @@ test('a ticked box whose state (/AS) is an indirect object is still drawn (Gemin
   widget.dict.set(PDFName.of('AS'), doc.context.register(widget.getAppearanceState()!))
   const reduced = await PDFDocument.load((await reduceForms(await doc.save({ updateFieldAppearances: false }))).bytes)
   expect(reduced.getPage(0).node.Resources()?.lookupMaybe(PDFName.of('XObject'), PDFDict)?.keys().length ?? 0).toBe(1)
+})
+
+test('a field whose rectangle or appearance box holds numbers behind references is still drawn (Codex review 4)', async () => {
+  const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
+  const city = doc.getForm().createTextField('Ort')
+  city.setText('Ort-vorher-eingetragen')
+  city.addToPage(page, { x: 60, y: 600, width: 240, height: 24 })
+  city.updateAppearances(await doc.embedFont(StandardFonts.Helvetica))
+  const widget = city.acroField.getWidgets()[0]
+  const indirect = (list: PDFArray) => list.asArray().forEach((item, index) => list.set(index, doc.context.register(item as PDFNumber)))
+  indirect(widget.dict.lookup(PDFName.of('Rect'), PDFArray))
+  const appearance = doc.context.lookup(widget.dict.lookup(PDFName.of('AP'), PDFDict).get(PDFName.of('N')), PDFStream)
+  indirect(appearance.dict.lookup(PDFName.of('BBox'), PDFArray))
+  const reduced = await reduceForms(await doc.save({ updateFieldAppearances: false }))
+  expect(reduced.fields).toBe(1)
+  const task = getDocument({ data: reduced.bytes.slice() })
+  try {
+    const items = (await (await (await task.promise).getPage(1)).getTextContent()).items
+    expect(items.some(entry => 'str' in entry && entry.str === 'Ort-vorher-eingetragen')).toBe(true)
+  } finally { await task.destroy() }
+})
+
+test('a visible field whose placement cannot be read is not dropped silently: reducing refuses with a clear message', async () => {
+  const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
+  const city = doc.getForm().createTextField('Ort')
+  city.setText('Ort-vorher-eingetragen')
+  city.addToPage(page, { x: 60, y: 600, width: 240, height: 24 })
+  city.updateAppearances(await doc.embedFont(StandardFonts.Helvetica))
+  const widget = city.acroField.getWidgets()[0]
+  const appearance = doc.context.lookup(widget.dict.lookup(PDFName.of('AP'), PDFDict).get(PDFName.of('N')), PDFStream)
+  appearance.dict.set(PDFName.of('BBox'), doc.context.obj(['kaputt', 0, 240, 24]))
+  await expect(reduceForms(await doc.save({ updateFieldAppearances: false }))).rejects.toThrow(/Formularfeld/)
 })
 
 test('an XFA form is never reduced: the switch is not offered, and the core refuses it rather than drop /XFA', async () => {
