@@ -127,7 +127,7 @@ import { SignatureMemory } from '../core/signatureMemory'
 import { broadcastSignatureSignal, vaultSignatureStorage } from '../core/persistence/signatureStore'
 import { useVault } from './useVault'
 import { useAppUpdate } from './useAppUpdate'
-import { workOpen, workStand } from '../core/pwa/appUpdate'
+import { workOpen, workStand, type OpenWork } from '../core/pwa/appUpdate'
 import { DetailsSession, type Detail } from '../core/profile'
 import { DetailsDialog } from './DetailsDialog'
 import { DetailsContext } from './detailsContext'
@@ -434,12 +434,16 @@ export default function App() {
   const { pdf, activeDraftId, loadingDraftId, busy, pagesStale: pageBusy, pageView: pageState, original: originalBytes } = session
   // Consent to „Neu laden“ covers this document as edited now; a switch or an edit before the takeover is asked about again.
   // Work outside a document holds the new version back too: a reload would lose it (Gemini review 6).
-  const appUpdate = useAppUpdate(session, workOpen({
+  const openWork: OpenWork = {
     document: !!pdf || !!loadingDraftId, scanning: !!scanTarget, opening: session.running('opening'), password: !!passwordRequest,
     details: detailsOpen, vault: !!vaultAsk || vaultKind === 'unlocking', question: !!confirmRequest,
     leftovers: leftoversKind === 'moving' || leftoversKind === 'deleting',
-  }), {
-    stand: () => workStand({ generation: session.generation, store, sourceText: sourceSession }),
+  }
+  // Read by the update session's stand at consent and at takeover, after render (Codex r4 4).
+  const currentWork = useRef(openWork)
+  useLayoutEffect(() => { currentWork.current = openWork })
+  const appUpdate = useAppUpdate(session, workOpen(openWork), {
+    stand: () => workStand({ generation: session.generation, store, sourceText: sourceSession, work: currentWork.current }),
     settle: () => store.typed.commitAll(),
   })
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')

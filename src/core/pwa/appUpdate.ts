@@ -92,14 +92,17 @@ export class AppUpdateSession {
 
 /**
  * The stand consent to „Neu laden“ covers (Review Codex r2 7, r3 3): the shown document, its edits, text typed but not yet
- * taken into it, and the „Text ändern“ session. Any of them changing means work the consent did not see.
+ * taken into it, the „Text ändern“ session, and which work outside the document is open (Codex r4 4: a scan or the details
+ * begun after consenting). Any of them changing means work the consent did not see.
  */
 export function workStand(parts: {
   generation: number
   store: { getVersion(): number; typed: { getVersion(): number } }
   sourceText: { getVersion(): number }
+  work?: OpenWork
 }): string {
-  return [parts.generation, parts.store.getVersion(), parts.store.typed.getVersion(), parts.sourceText.getVersion()].join(':')
+  const open = parts.work ? (Object.keys(parts.work) as (keyof OpenWork)[]).filter(part => part !== 'document' && parts.work![part]).sort().join(',') : ''
+  return [parts.generation, parts.store.getVersion(), parts.store.typed.getVersion(), parts.sourceText.getVersion(), open].join(':')
 }
 
 /** What a reload would lose besides the shown document (Gemini review 6): a scan, a file being opened, the password or

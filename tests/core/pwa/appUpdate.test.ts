@@ -127,4 +127,21 @@ describe('Gemini review 6: work outside a document holds a new version back as w
       expect(update.state.kind, part).toBe('applying')
     }
   })
+
+  it('work begun after consenting (a scan, the details …) changes the stand: the takeover then waits instead of reloading (Codex r4 4)', () => {
+    const store = new EditorStore(), sourceText = { version: 0, getVersion() { return this.version } }
+    let work: OpenWork = { ...NO_OPEN_WORK, document: true }
+    const stand = () => workStand({ generation: 1, store, sourceText, work })
+    const update = new AppUpdateSession({ mayLeave: async () => true, stand })
+    return (async () => {
+      update.documentShown(true)
+      update.found(() => {})
+      expect(await update.apply()).toBe(true)
+      expect(update.reloadOnTakeover).toBe(true)
+      for (const part of Object.keys(NO_OPEN_WORK).filter(part => part !== 'document') as (keyof OpenWork)[]) {
+        work = { ...NO_OPEN_WORK, document: true, [part]: true }
+        expect(update.reloadOnTakeover, part).toBe(false)
+      }
+    })()
+  })
 })
