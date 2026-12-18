@@ -108,7 +108,7 @@ export interface SessionPorts {
   original(): ArrayBuffer | null
   now(): number
   /** Dokument wechseln (T34.1): the session answers whether its drafts may go with the document. */
-  documents?: Pick<DocumentSwitch, 'guard' | 'onDocument'>
+  documents?: Pick<DocumentSwitch, 'guard' | 'onDocument' | 'onStay'>
   /** Drafts saved with the document (a reload, a tab the phone put away): handed over once, when the session opens on it. */
   restored?(): Readonly<Record<string, string>> | undefined
 }
@@ -145,6 +145,14 @@ export class SourceTextSession {
     this.ports = ports
     ports.documents?.guard({ mayLeave: () => this.mayLeave() })
     ports.documents?.onDocument(() => this.reset())
+    ports.documents?.onStay?.(() => this.stay())
+  }
+
+  /** The document stays after all (a no from another holder, a failed or cancelled opening): the drafts are kept with it again. */
+  private stay() {
+    if (!this.dropping) return
+    this.dropping = false
+    this.set({})
   }
 
   subscribe = (listener: () => void): (() => void) => {

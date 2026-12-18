@@ -17,6 +17,9 @@ export interface AppUpdatePorts {
   settle?(): void
   /** Asking about unsaved work failed (a holder threw): said to the person; the new version keeps waiting (Gemini review 10). */
   failed?(problem: unknown): void
+  /** Leaving was agreed to, but no reload follows (edited meanwhile, the new version went away): the document stays, and work
+   *  agreed to be let go counts again (Codex 4). */
+  stay?(): void
 }
 
 export class AppUpdateSession {
@@ -43,6 +46,7 @@ export class AppUpdateSession {
       if (activate !== this.activate) { this.activate = activate; activate() }
       return
     }
+    this.notReloading()
     this.activate = activate
     if (this.open) this.set({ kind: 'ready' })
     else this.take(null)
@@ -71,7 +75,7 @@ export class AppUpdateSession {
       }
       if (!left) return false
       // Edited while asking or saving (Review Codex r3 2): what was saved is not what is shown; it waits for „Neu laden“.
-      if (this.ports.stand() !== asked) return false
+      if (this.ports.stand() !== asked) { this.ports.stay?.(); return false }
     }
     const consent = this.ports.stand()
     // Asking took a moment: another „Neu laden“ or the closed document may have let it take over meanwhile.
@@ -84,6 +88,7 @@ export class AppUpdateSession {
   /** The waiting version is gone without a newer one (redundant: an install that failed or was replaced): nothing waits any
    *  more, so „Neu laden“ goes and nothing hangs in „applying“ (Claude 8, Gemini 8). */
   lost(): void {
+    this.notReloading()
     this.activate = null
     if (this.state.kind !== 'current') this.set({ kind: 'current' })
   }
@@ -97,6 +102,11 @@ export class AppUpdateSession {
   private covered(): boolean {
     if (this.state.kind !== 'applying') return false
     return this.state.consent === null ? !this.open : this.state.consent === this.ports.stand()
+  }
+
+  /** A reload agreed to will not come: the document stays. */
+  private notReloading() {
+    if (this.state.kind === 'applying' && this.state.consent !== null) this.ports.stay?.()
   }
 
   private take(consent: string | null) {

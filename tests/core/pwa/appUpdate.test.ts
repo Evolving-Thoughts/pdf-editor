@@ -103,6 +103,23 @@ describe('T39.2: a new version takes over only without an open document or with 
     expect(ports.settle).toHaveBeenCalledTimes(2)
   })
 
+  it('leaving agreed to, but no reload follows: the document stays, and says so to its holders (Codex 4)', async () => {
+    const stay = vi.fn()
+    let stand = 'A:1'
+    const update = new AppUpdateSession({ mayLeave: async () => { stand = 'A:2'; return true }, stand: () => stand, stay })
+    update.documentShown(true)
+    update.found(() => undefined)
+    expect(await update.apply()).toBe(false)
+    expect(stay).toHaveBeenCalledOnce()
+    const agreed = new AppUpdateSession({ mayLeave: async () => true, stand: () => 'A:1', stay })
+    agreed.documentShown(true)
+    agreed.found(() => undefined)
+    expect(await agreed.apply()).toBe(true)
+    expect(stay).toHaveBeenCalledOnce()
+    agreed.lost()
+    expect(stay).toHaveBeenCalledTimes(2)
+  })
+
   it('typed but not yet taken text and an open „Text ändern“ count as work: they change the stand (Review Codex r3 3)', () => {
     const store = new EditorStore(), sourceText = { version: 0, getWorkVersion() { return this.version } }
     const stand = () => workStand({ generation: 1, store, sourceText })
