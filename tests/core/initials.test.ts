@@ -166,6 +166,28 @@ describe('exported file (precise redaction and cross-check)', () => {
     expect((await verifyRedaction(output, areas, canaries('ustermann'))).findings).toEqual([])
   })
 
+  test('one glyph that ToUnicode maps to two letters („X“ read as „fi“): the check after applying leaves nothing but the initial (Codex r5 5)', async () => {
+    const { PDFDict, PDFName } = await import('pdf-lib')
+    const doc = await PDFDocument.load(await namePdf(['Herr Xscher kommt.']))
+    const pairs = Array.from({ length: 0x7f - 0x20 }, (_, n) => 0x20 + n).map(code => `<${code.toString(16).toUpperCase()}> <${code === 0x58 ? '00660069' : code.toString(16).padStart(4, '0').toUpperCase()}>`)
+    const cmap = ['/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Test def /CMapType 2 def',
+      '1 begincodespacerange <00> <FF> endcodespacerange', `${pairs.length} beginbfchar`, ...pairs, 'endbfchar endcmap CMapName currentdict /CMap defineresource pop end end'].join('\n')
+    for (const [, object] of doc.context.enumerateIndirectObjects())
+      if (object instanceof PDFDict && object.get(PDFName.of('Type')) === PDFName.of('Font')) object.set(PDFName.of('ToUnicode'), doc.context.register(doc.context.stream(cmap)))
+    const bytes = await doc.save(), pages = await inspectPages(bytes, 'fixture')
+    expect((await textOf(bytes)).plain).toContain('Herr fischer kommt.')
+    const { marks } = await marksFor(bytes, 'fischer', 'initials', pages[0].id)
+    expect(marks).toHaveLength(1)
+    const prepared = await prepareRedaction(bytes, { pages, pageSources: [], overlays: [], redactions: marks }, nodeEnv())
+    const output = new Uint8Array(prepared.source.bytes), text = (await textOf(output)).plain
+    const areas = prepared.marks.map(mark => ({ pageIndex: 0, x: mark.x, y: mark.y, width: mark.width, height: mark.height, fill: mark.fill }))
+    expect(text).toContain('Herr')
+    expect(text).toContain('kommt.')
+    // The glyph drew „f“ and „i“ together: it cannot stay for the initial alone, so the whole word goes.
+    expect(text).not.toMatch(/fi|ischer|scher/)
+    expect((await verifyRedaction(output, areas, canaries('ischer', 'scher'))).findings).toEqual([])
+  })
+
   test('„Müller-Lüdenscheidt“ keeps „M-L“', async () => {
     const { output, areas, text } = await exported(['Frau Müller-Lüdenscheidt kommt.'], 'Müller-Lüdenscheidt')
     expect(text).toMatch(/Frau M\s*-\s*L/)
