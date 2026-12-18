@@ -30,7 +30,8 @@ try {
   await start.getByRole('button', { name: 'PDF öffnen', exact: true }).click()
   await (await chooser).setFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await page.waitForSelector('.page canvas')
-  assert.equal(await page.title(), 'zweiseitig.pdf – PDF-Editor', 'The title names the open file')
+  assert.equal(await page.title(), 'PDF-Editor', 'The tab title names no file: it would land in the browser history unsealed (Claude 5)')
+  assert.ok((await page.evaluate(() => document.querySelector('.bar-file')?.dataset.tip ?? '')).startsWith('zweiseitig.pdf'), 'The file menu names the open file')
 
   const tasks = bar.getByRole('group', { name: 'Aufgabe', exact: true })
   for (const [name, key] of [['Ausfüllen', 'T'], ['Unterschreiben', 'U'], ['Kommentieren', 'K']]) {
