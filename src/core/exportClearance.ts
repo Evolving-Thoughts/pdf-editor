@@ -55,14 +55,13 @@ export function exportGate(state: { redactionsPending: boolean; checkedVersion: 
 /** What extracting pages takes: a refusal, or what the user must confirm first; the same rules as the export clearance, for the
  *  chosen pages (`pages`: those pages in the extracted order, for cut areas). Null means the check failed. */
 export function reviewExtraction(report: PreflightReport | null, pages: readonly DocumentPage[] = []): { rejected?: Msg; confirm: Msg[] } {
-  if (!report) return { confirm: [CHECK_INCOMPLETE] }
-  const clearance = exportClearance(report, redactionCheck(pages), new Set())
+  const clearance = exportClearance(report ?? FAILED_CHECK, redactionCheck(pages), new Set())
   if (clearance.kind === 'rejected') return { rejected: clearance.reason, confirm: [] }
   if (clearance.kind !== 'checked') return { confirm: [CHECK_INCOMPLETE] }
   return {
     confirm: clearance.asked.map(point => point === 'text' ? msg('export.check.unrenderable')
       : point === 'cut' ? clearance.cut!
       : point === 'residue' ? clearance.residue!
-      : report.assessments.find(item => `structure:${item.kind}` === point)!.message),
+      : (report ?? FAILED_CHECK).assessments.find(item => `structure:${item.kind}` === point)!.message),
   }
 }

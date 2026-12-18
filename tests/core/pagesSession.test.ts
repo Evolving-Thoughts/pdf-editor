@@ -174,6 +174,17 @@ describe('the page manager session (T33.5)', () => {
     expect(downloads).toEqual([])
   })
 
+  test('a failed check before extracting still names the known cut areas of the chosen pages (Codex r4 2)', async () => {
+    const { store, session, asked } = setup()
+    store.restore({ overlays: [], pages: [{ ...page('p1', 0), redacted: true, cut: 2 }, page('p2', 1)], pageSources: [] })
+    void session.extract(['p1'])
+    asked.preflight[0].fail(new Error('Worker weg'))
+    await settled()
+    const messages = (session.state as { messages: readonly Parameters<typeof say>[0][] }).messages.map(m => say(m))
+    expect(messages).toHaveLength(2)
+    expect(messages.some(m => /Seite 1/.test(m))).toBe(true)
+  })
+
   test('deleting asks first; confirming after the document changed refuses, a current confirm deletes', () => {
     const { store, session, told, change } = setup()
     session.askDelete(['p1'])

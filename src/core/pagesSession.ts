@@ -208,7 +208,8 @@ export class PagesSession<P extends PreviewDocument = PreviewDocument> {
       messages = review.confirm
     } catch {
       if (!this.live(run)) return
-      messages = reviewExtraction(null).confirm
+      // What is known without the check still counts: the cut areas of the chosen pages (Codex r4 2).
+      messages = reviewExtraction(null, selected.state.pages).confirm
     }
     if (messages.length) this.set({ kind: 'extract', step: 'confirm', ids: chosen, version, messages })
     else await this.save(run, chosen, version)
