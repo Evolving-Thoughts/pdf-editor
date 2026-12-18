@@ -454,3 +454,22 @@ test('a list read while the vault is locked does not come back afterwards: the n
   await Promise.all([reading, refreshing])
   expect(device.state.recent).toEqual([])
 })
+
+test('a full storage keeps the list: it is read anyway and the problem says to delete older entries (Gemini 5)', async () => {
+  await device.persist()
+  draft = draftOf('b')
+  documents.takeOver(draft)
+  store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'voll' }, msg('objects.undo.text')))
+  vi.spyOn(device.saver, 'save').mockRejectedValue(new DOMException('full', 'QuotaExceededError'))
+  await device.refresh()
+  expect(device.state.recent.map(item => item.id)).toEqual(['a'])
+  expect(device.state.problem).toBe('storageFull')
+  expect(warned.at(-1)).toBe('storageFull')
+  await device.persist().catch(problem => device.report(problem, 'saveFailed'))
+  expect(device.state.problem).toBe('storageFull')
+  // Not a full storage: said as before.
+  vi.spyOn(device.saver, 'save').mockRejectedValue(new Error('anders'))
+  await device.refresh()
+  expect(device.state.problem).toBe('saveFailed')
+  expect(device.state.recent.map(item => item.id)).toEqual(['a'])
+})

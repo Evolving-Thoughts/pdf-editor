@@ -182,6 +182,7 @@ try {
     'draft-conflict-typing-smoke',
     'draft-open-only-smoke',
     'leave-save-smoke',
+    'storage-full-smoke',
     ...(syntheticOnly ? [] : ['mvp-real-smoke']),
   ]
   const smoke = (name) => () => {

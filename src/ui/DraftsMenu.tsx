@@ -52,7 +52,8 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
         </button>
       </>}
       {!vault && !error && drafts.length === 0 && <p className="draft-menu-message">{t.drafts.none}</p>}
-      {!vault && !error &&
+      {/* The list stays under a problem: deleting older entries frees a full storage (Gemini 5). */}
+      {!vault &&
         drafts.map((draft, index) => {
           const name = names.get(draft.id) ?? draft.name
           const active = draft.id === activeDraftId

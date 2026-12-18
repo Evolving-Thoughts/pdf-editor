@@ -21,7 +21,7 @@ export type ManualSave =
 
 /** What went wrong with the list or a save, for the line the person reads. */
 export type RecentProblem =
-  | 'unavailable' | 'listFailed' | 'saveFailed' | 'saveFailedRetry' | 'keptBeside'
+  | 'unavailable' | 'listFailed' | 'saveFailed' | 'saveFailedRetry' | 'keptBeside' | 'storageFull'
   | 'previousNotSaved' | 'newNotSaved' | 'notSaved' | 'notDeleted'
 
 export interface DeviceSaveState {
@@ -68,6 +68,10 @@ const NO_DRAFTS: Readonly<Record<string, string>> = {}
 const draftCount = (drafts: Readonly<Record<string, string>> | undefined) => Object.keys(drafts ?? NO_DRAFTS).length
 
 const NO_MANUAL: ManualSave = { kind: 'none' }
+
+/** The browser's storage for this site is full: deleting older drafts helps, trying again does not (Gemini 5). */
+const storageFull = (problem: unknown) => problem instanceof Error && problem.name === 'QuotaExceededError'
+const WRITES: readonly RecentProblem[] = ['saveFailed', 'saveFailedRetry', 'previousNotSaved', 'newNotSaved', 'notSaved']
 
 export function draftSummary(record: DraftRecord): DraftSummary {
   return {
@@ -284,8 +288,9 @@ export class DeviceSave implements LeaveGuard {
   }
 
   report(problem: unknown, kind: RecentProblem) {
-    this.ports.warn(problem, kind)
-    this.set({ problem: kind })
+    const said = WRITES.includes(kind) && storageFull(problem) ? 'storageFull' : kind
+    this.ports.warn(problem, said)
+    this.set({ problem: said })
   }
 
   remember(record: DraftRecord) {
@@ -348,16 +353,25 @@ export class DeviceSave implements LeaveGuard {
     }
   }
 
-  /** The list for the menu: the shown draft is saved first, so it stands there as it is now. */
+  /** The list for the menu: the shown draft is saved first, so it stands there as it is now. A save that fails (a full storage)
+   *  does not keep the list from being read: deleting older entries is the way out (Gemini 5). */
   async refresh(): Promise<void> {
     if (!this.vaultOpen()) return
+    let unsaved: unknown = null
     try {
       await this.persist()
+    } catch (problem) {
+      unsaved = problem ?? new Error('not saved')
+    }
+    try {
       const recent = await this.saver.queue(listDrafts)
-      if (this.vaultOpen()) this.set({ recent, problem: null })
+      if (!this.vaultOpen()) return
+      this.set({ recent, problem: null })
     } catch (problem) {
       this.report(problem, 'listFailed')
+      return
     }
+    if (unsaved) this.report(unsaved, 'saveFailed')
   }
 
   /** Dokument wechseln: the shown draft is saved first, with what is being typed. If that fails, only the person can decide to

@@ -381,6 +381,7 @@ export const pages = {
     saveFailed: 'Konnte nicht in diesem Browser gespeichert werden.',
     unavailable: 'Zuletzt bearbeitete PDFs sind in diesem Browser nicht verfügbar.',
     listFailed: 'Die Liste „Zuletzt bearbeitet“ konnte nicht aktualisiert werden.',
+    storageFull: 'Der Speicher dieses Browsers ist voll, deshalb wird nicht gespeichert. Lösche ältere PDFs aus „Zuletzt bearbeitet“, dann geht es weiter.',
   },
   /** The save line in the footer. `at` is „ · 10:42“ or empty. */
   save: {

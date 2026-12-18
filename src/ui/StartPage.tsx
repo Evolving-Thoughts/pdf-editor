@@ -92,7 +92,8 @@ export function StartPage({
           {!draftsError && draftsLoaded && drafts.length === 0 && (
             <p className="recent-empty">{t.start.noDrafts}</p>
           )}
-          {!draftsError && drafts.length > 0 && (
+          {/* A problem stands above the list, which stays: deleting older entries is how a full storage is freed (Gemini 5). */}
+          {drafts.length > 0 && (
             <ul ref={list} className="recent-list" aria-labelledby="recent-title">
               {drafts.map((draft, index) => {
                 const name = names.get(draft.id) ?? draft.name

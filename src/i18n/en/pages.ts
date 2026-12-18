@@ -359,6 +359,7 @@ export const pages: typeof De = {
     saveFailed: 'Could not save in this browser.',
     unavailable: 'Recent PDFs are not available in this browser.',
     listFailed: 'The list of recent PDFs could not be updated.',
+    storageFull: 'The storage of this browser is full, so nothing is saved. Delete older PDFs from Recent, then saving goes on.',
   },
   save: {
     onDevice: 'only on this device',

@@ -12,6 +12,7 @@ export function recentProblemText(kind: RecentProblem): string {
   switch (kind) {
     case 'unavailable': return drafts.unavailable
     case 'listFailed': return drafts.listFailed
+    case 'storageFull': return drafts.storageFull
     case 'saveFailed': return drafts.saveFailed
     case 'saveFailedRetry': return drafts.saveFailedRetry
     case 'keptBeside': return drafts.keptBeside
