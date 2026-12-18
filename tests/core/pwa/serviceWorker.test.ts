@@ -13,7 +13,7 @@ type LiveClient = { id: string; url: string }
 
 /** Runs pwa/sw.js against an in-memory Cache Storage that also holds caches of other projects on the same origin. */
 function worker(stores: Record<string, Record<string, string>>, ocrFiles: string[] = [], puts: string[] = [],
-  options: { network?: () => Promise<Response>; ocrHashes?: Record<string, string[]>; version?: string; clients?: LiveClient[] } = {}) {
+  options: { network?: () => Promise<Response>; putFails?: boolean; ocrHashes?: Record<string, string[]>; version?: string; clients?: LiveClient[] } = {}) {
   const listeners: Record<string, Listener> = {}
   const cacheOf = (name: string) => ({
     match: async (request: Request | string) => {
@@ -23,6 +23,7 @@ function worker(stores: Record<string, Record<string, string>>, ocrFiles: string
     },
     put: async (request: Request | string, response?: Response) => {
       const url = typeof request === 'string' ? request : request.url
+      if (options.putFails) throw new DOMException('quota', 'QuotaExceededError')
       puts.push(url)
       if (response) (stores[name] ??= {})[url] = await response.text()
     },
@@ -142,6 +143,21 @@ describe('Gemini review 13: the OCR cache keeps only what the build shipped, and
     const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-2': {}, 'pdf-editor-ocr-a': { [model]: 'kaputt' } }
     expect(await worker(stores, ['ocr/lang/deu.traineddata.gz'])(model, 'no-cache')).toBe('network')
     expect(stores['pdf-editor-ocr-a'][model]).toBe('network')
+  })
+
+  it('a checked kept copy serves when the network answers with an error or with other bytes (Codex 6, Gemini 7)', async () => {
+    for (const answer of [new Response('busy', { status: 503 }), new Response('<html>Anmelden</html>')]) {
+      const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-2': {}, 'pdf-editor-ocr-a': { [model]: 'network' } }
+      expect(await worker(stores, ['ocr/lang/deu.traineddata.gz'], [], { network: async () => answer.clone() })(model, 'no-cache')).toBe('network')
+      expect(stores['pdf-editor-ocr-a'][model]).toBe('network')
+    }
+  })
+
+  it('good bytes from the network are passed on even when keeping them fails (storage full)', async () => {
+    const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-2': {} }
+    expect(await worker(stores, ['ocr/lang/deu.traineddata.gz'], [], { putFails: true })(model)).toBe('network')
+    const kept: Record<string, Record<string, string>> = { 'pdf-editor-app-2': {}, 'pdf-editor-ocr-a': { [model]: 'kaputt' } }
+    expect(await worker(kept, ['ocr/lang/deu.traineddata.gz'], [], { putFails: true })(model, 'no-cache')).toBe('network')
   })
 
   it('a kept copy that cannot be read counts as damaged on „no-cache“: it is deleted and the network answers (Codex r5 4)', async () => {
