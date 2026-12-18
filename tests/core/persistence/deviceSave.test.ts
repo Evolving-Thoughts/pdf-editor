@@ -184,6 +184,31 @@ describe('Speichern auf dem Gerät (T34.2)', () => {
     expect(write).not.toHaveBeenCalled()
   })
 
+  test('going out of sight writes what waits at once, typed text included; nothing waits, nothing is written (Claude 2, Codex 1, Gemini 1)', async () => {
+    let hide = () => undefined as void
+    disconnect()
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      hidden: listener => { hide = listener; return () => undefined },
+    })
+    disconnect = device.connect(documentSwitch)
+    await device.saveNow()
+    const save = vi.spyOn(device.saver, 'save')
+    hide()
+    expect(save).not.toHaveBeenCalled()
+    vi.useFakeTimers()
+    try {
+      store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'geändert' }, msg('objects.undo.text')))
+      typeInto('geändert und getippt')
+      hide()
+      // Well before the pause the save waits for.
+      await vi.advanceTimersByTimeAsync(50)
+    } finally { vi.useRealTimers() }
+    await vi.waitFor(() => expect(device.state.pending).toBe(false))
+    expect((await device.saver.queue(open => loadDraft(open, 'a')))!.overlays).toMatchObject([{ text: 'geändert und getippt' }])
+    expect(store.typed.current.size).toBe(1)
+  })
+
   test('every change saves soon; Dokument wechseln drops what waits for the old one and saves the new one', async () => {
     vi.useFakeTimers()
     try {

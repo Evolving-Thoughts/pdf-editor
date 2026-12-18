@@ -30,6 +30,12 @@ export function useDeviceSave(store: EditorStore, session: DocumentSession, vaul
     open: async () => vault.require(), store, draft: () => session.draft, confirmUnsaved, moved: (draft, id) => session.moveDraft(draft, id),
     vault: { isOpen: () => vault.state.kind === 'open', subscribe: vault.subscribe },
     pages: { view: () => session.pageView.kind, subscribe: session.subscribe },
+    hidden: listener => {
+      const onVisibility = () => { if (document.visibilityState === 'hidden') listener() }
+      document.addEventListener('visibilitychange', onVisibility)
+      window.addEventListener('pagehide', listener)
+      return () => { document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pagehide', listener) }
+    },
     // Open „Text ändern“ drafts, or those saved with the document that „Text ändern“ has not taken yet (ADR-006).
     sourceDrafts: {
       current: () => sourceText.state.phase.kind === 'closed' ? session.draft?.sourceDrafts : sourceText.keptDrafts,

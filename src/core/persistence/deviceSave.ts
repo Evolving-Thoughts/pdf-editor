@@ -56,6 +56,8 @@ export interface DeviceSavePorts {
   vault?: { isOpen(): boolean; subscribe(listener: () => void): () => void }
   /** Another tab had saved the open draft since: this tab's state was saved as a new entry, which the document now is. */
   moved?(draft: OpenDraft, id: string): void
+  /** The page is put away or left (`visibilitychange` to hidden, `pagehide`): a phone may end the tab without another word. */
+  hidden?(listener: () => void): () => void
   /** Open paragraph drafts of „Text ändern“ (ADR-006): no edit, but typed work that is saved beside the document. */
   sourceDrafts?: { current(): Readonly<Record<string, string>> | undefined; subscribe(listener: () => void): () => void }
 }
@@ -133,6 +135,7 @@ export class DeviceSave implements LeaveGuard {
       this.ports.pages?.subscribe(() => this.pagesChanged()) ?? (() => undefined),
       this.ports.vault?.subscribe(() => this.vaultChanged()) ?? (() => undefined),
       this.ports.sourceDrafts?.subscribe(() => this.sourceDraftsChanged()) ?? (() => undefined),
+      this.ports.hidden?.(() => this.flush()) ?? (() => undefined),
       documents.onDocument(() => this.tookOver()),
       documents.guard(this),
     ]
@@ -176,6 +179,14 @@ export class DeviceSave implements LeaveGuard {
     this.asked += 1
     if (!this.state.pending) this.set({ pending: true })
     this.saver.saveSoon(() => void this.persist().catch(problem => this.report(problem, 'saveFailed')))
+  }
+
+  /** The page goes out of sight: a save that waits for its pause is written now, with what is typed (Claude 2, Codex 1,
+   *  Gemini 1). Only into the open vault and only a page state that is shown; best effort, the browser may end it meanwhile. */
+  flush() {
+    if (!this.vaultOpen() || !this.ports.draft() || !this.pagesShown()) return
+    if (!this.state.pending && !this.saver.waiting) return
+    void this.persist().catch(problem => this.report(problem, 'saveFailed'))
   }
 
   /** The write that began at `asked` is over: nothing newer waits, so the line may speak of it. */
