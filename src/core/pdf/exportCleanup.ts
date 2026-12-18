@@ -29,7 +29,8 @@ function shownAppearance(doc: PDFDocument, widget: PDFDict): { ref: PDFRef; stre
   let normal = appearances?.get(key('N'))
   let resolved = doc.context.lookup(normal)
   if (resolved instanceof PDFDict && !(resolved instanceof PDFStream)) {
-    const state = widget.get(key('AS'))
+    // The state may be written as an indirect object (Gemini review 9).
+    const state = widget.lookup(key('AS'))
     if (!(state instanceof PDFName)) return null
     normal = resolved.get(state)
     resolved = doc.context.lookup(normal)

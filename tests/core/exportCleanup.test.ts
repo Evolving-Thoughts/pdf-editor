@@ -115,6 +115,18 @@ test('a page whose content leaves its own matrix and clip behind still gets the 
   } finally { await task.destroy() }
 })
 
+test('a ticked box whose state (/AS) is an indirect object is still drawn (Gemini review 9)', async () => {
+  const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
+  const box = doc.getForm().createCheckBox('Einverstanden')
+  box.addToPage(page, { x: 60, y: 600, width: 14, height: 14 })
+  box.check()
+  box.updateAppearances()
+  const widget = box.acroField.getWidgets()[0]
+  widget.dict.set(PDFName.of('AS'), doc.context.register(widget.getAppearanceState()!))
+  const reduced = await PDFDocument.load((await reduceForms(await doc.save({ updateFieldAppearances: false }))).bytes)
+  expect(reduced.getPage(0).node.Resources()?.lookupMaybe(PDFName.of('XObject'), PDFDict)?.keys().length ?? 0).toBe(1)
+})
+
 test('an XFA form is never reduced: the switch is not offered, and the core refuses it rather than drop /XFA', async () => {
   const { hasForms } = await import('../../src/core/exportChoices')
   const { msg } = await import('../../src/i18n')
