@@ -1,6 +1,6 @@
 // The browser side of scanning (T39.10): the camera, pictures from files and from the video, and JPEG pages. The flow itself is
 // ScanSession in the core; these are its ports. Nothing is stored: pictures live in memory until the dialog closes.
-import { importImage, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS } from '../core/images/importImage'
+import { MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS } from '../core/images/importImage'
 import { MessageError, msg } from '../i18n'
 import { SCAN_JPEG_QUALITY, type ScanPage } from '../core/scan/scanPages'
 import type { Rgba } from '../core/scan/raster'
@@ -103,7 +103,13 @@ function shotFrom(source: CanvasImageSource, width: number, height: number): Pro
   if (!context) throw new MessageError(msg('pages.imageNotLoaded'))
   context.drawImage(source, 0, 0, w, h)
   const image = context.getImageData(0, 0, w, h)
-  return createImageBitmap(canvas).then(bitmap => ({ width: w, height: h, image, bitmap }))
+  return createImageBitmap(canvas).then(bitmap => ({ width: w, height: h, image, bitmap })).finally(() => freeCanvas(canvas))
+}
+
+/** iOS counts the memory of every canvas until it is collected and refuses new ones past its limit: a used one gives it back. */
+function freeCanvas(canvas: HTMLCanvasElement) {
+  canvas.width = 0
+  canvas.height = 0
 }
 
 /** A photo or picture file, turned as its EXIF says; the same limits as for pictures placed on a page. */
@@ -112,12 +118,17 @@ export async function shotFromFile(file: File): Promise<ScanShot> {
   let bitmap: ImageBitmap
   try { bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }) }
   catch {
-    // Some browsers cannot decode every format directly; the picture import knows PNG and JPEG by their bytes.
-    const imported = await importImage(file)
-    const img = new Image()
-    img.src = imported.dataUrl
-    await img.decode()
-    return shotFrom(img, imported.pixelWidth, imported.pixelHeight)
+    // Some browsers cannot decode every format this way: the picture element decodes it, turned as its EXIF says, and is drawn
+    // straight into the smaller shot. No canvas the size of the photo: iOS refuses canvases over 16.7 megapixels (Gemini 10).
+    const url = URL.createObjectURL(file)
+    try {
+      const img = new Image()
+      img.src = url
+      try { await img.decode() } catch { throw new MessageError(msg('pages.imageUnreadable')) }
+      if (!img.naturalWidth || !img.naturalHeight) throw new MessageError(msg('pages.imageUnreadable'))
+      if (img.naturalWidth * img.naturalHeight > MAX_IMAGE_PIXELS) throw new MessageError(msg('pages.imageTooManyPixels'))
+      return await shotFrom(img, img.naturalWidth, img.naturalHeight)
+    } finally { URL.revokeObjectURL(url) }
   }
   try {
     if (bitmap.width * bitmap.height > MAX_IMAGE_PIXELS) throw new MessageError(msg('pages.imageTooManyPixels'))
@@ -134,6 +145,7 @@ export async function takenPage(image: Rgba): Promise<TakenPage> {
   if (!context) throw new MessageError(msg('pages.imageNotLoaded'))
   context.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0)
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', SCAN_JPEG_QUALITY))
+  freeCanvas(canvas)
   if (!blob) throw new MessageError(msg('pages.compressJpegFailed'))
   return { jpeg: new Uint8Array(await blob.arrayBuffer()), width: image.width, height: image.height, url: URL.createObjectURL(blob) }
 }
