@@ -180,6 +180,7 @@ try {
     'table-redaction-undo-smoke',
     'table-pages-undo-smoke',
     'draft-conflict-typing-smoke',
+    'draft-open-only-smoke',
     ...(syntheticOnly ? [] : ['mvp-real-smoke']),
   ]
   const smoke = (name) => () => {

@@ -42,6 +42,9 @@ export class DraftSaver {
   private last: LastWrite = { kind: 'none' }
   /** The stored state of each draft as this tab last read or wrote it: a save never writes over another tab's newer one. */
   private readonly revisions = new Map<string, DraftRevision>()
+  /** Drafts as this tab opened them, until it writes them: opening alone writes nothing, so another tab working on the
+   *  same draft does not find it changed. */
+  private readonly opened = new Map<string, DraftRecord>()
   /** A save found the draft changed in another tab: this tab's state went into a new entry, and the open draft goes on there. */
   private moved: (draft: OpenDraft, id: string) => void
   /** Rises with every pause: a save from before it no longer counts. */
@@ -62,6 +65,8 @@ export class DraftSaver {
       const record = await loadDraft(vault, id)
       const revision = record && revisionOf(record)
       if (revision) this.revisions.set(id, revision)
+      if (record) this.opened.set(id, record)
+      else this.opened.delete(id)
       return record
     })
   }
@@ -73,6 +78,7 @@ export class DraftSaver {
     return this.queue(async vault => {
       await deleteDraft(vault, id, expected === 'own' ? this.revisions.get(id) : expected)
       this.revisions.delete(id)
+      this.opened.delete(id)
     })
   }
 
@@ -101,11 +107,14 @@ export class DraftSaver {
   }
 
   /** Describes this moment, even if editing goes on while the write waits. Null when nothing was saved.
-   * A moment already written, or being written, is not written again (autosave and „Entwurf jetzt speichern“). */
-  async save(): Promise<DraftRecord | null> {
+   * A moment already written, or being written, is not written again (autosave and „Entwurf jetzt speichern“).
+   * `unchanged`: nothing was changed since opening; a draft this tab opened stays as it is stored. */
+  async save({ unchanged = false }: { unchanged?: boolean } = {}): Promise<DraftRecord | null> {
     this.clearTimer()
     const draft = this.draft()
     if (!draft) return null
+    const stored = this.opened.get(draft.id)
+    if (stored && unchanged && this.last.kind === 'none') return stored
     const moment: Moment = { draft, version: this.version(), generation: this.generation }
     const last = this.last
     if (last.kind === 'written' && sameMoment(last.moment, moment)) return last.record
@@ -130,6 +139,7 @@ export class DraftSaver {
       }
       const revision = revisionOf(saved)
       if (revision) this.revisions.set(saved.id, revision)
+      this.opened.delete(draft.id)
       return saved
     })
     this.last = { kind: 'writing', moment, done }

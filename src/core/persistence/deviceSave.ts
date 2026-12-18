@@ -124,7 +124,8 @@ export class DeviceSave implements LeaveGuard {
     }
   }
 
-  /** What waited for the old document is dropped; the new one is saved soon, so it leads „Zuletzt bearbeitet“. */
+  /** What waited for the old document is dropped; the new one is saved soon, so a new file joins „Zuletzt bearbeitet“.
+   *  A draft opened unchanged stays as stored: opening alone writes nothing another tab could take for a change. */
   private tookOver() {
     this.pause()
     this.saveSoon()
@@ -231,7 +232,7 @@ export class DeviceSave implements LeaveGuard {
     const changed = this.ports.store.canUndo || this.ports.store.canRedo
     let record: DraftRecord | null
     try {
-      record = await this.saver.save()
+      record = await this.saver.save({ unchanged: !changed })
     } catch (problem) {
       if (draftId) this.autoStep({ type: 'failed', draftId })
       throw problem

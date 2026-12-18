@@ -209,3 +209,19 @@ test('a conflict copy written while the open draft is being deleted keeps the de
   expect(tabDraft.id).toBe(copy!.id)
   expect((await saver.queue(open => loadDraft(open, 'd')))!.overlays.map(o => o.id)).toEqual(['neu'])
 })
+
+test('a tab that only opened a draft writes nothing, so the tab working on it gets no conflict copy', async () => {
+  const tabState: EditorState = { overlays: [] }
+  const tabDraft = { ...draft! }
+  const other = new DraftSaver(async () => openDraftDb(), () => tabState, () => tabDraft, () => 0)
+  await saver.save()
+  const opened = await other.load('d')
+  expect(await other.save({ unchanged: true })).toEqual(opened)
+  state.overlays.push({ id: 'neu', pageId: 'p', points: [], color: '#000', width: 1 })
+  version += 1
+  expect((await saver.save())!.id).toBe('d')
+  expect((await saver.queue(listDrafts)).length).toBe(1)
+  // A change in the opening tab is written as before.
+  tabState.overlays.push({ id: 'alt', pageId: 'p', points: [], color: '#f00', width: 1 })
+  expect((await other.save())!.id).not.toBe('d')
+})
