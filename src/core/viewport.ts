@@ -264,7 +264,11 @@ export class Viewport {
    * loaded again (text taken over, pages edited) keeps its fit. */
   loaded(pdf: unknown, draftId: string | null) {
     if (!pdf) { this.fitted = { kind: 'none' }; return }
-    if (this.fitted.kind === 'fitted' && this.fitted.pdf === pdf) return
+    if (this.fitted.kind === 'fitted' && this.fitted.pdf === pdf) {
+      // The same document saved on under another id (a conflict copy): it stays the same one for the next load.
+      if (this.fitted.draftId !== draftId) this.fitted = { ...this.fitted, draftId }
+      return
+    }
     const next = this.widthZoom()
     if (next === null) return
     const loaded = draftId !== null && this.fitted.kind === 'fitted' && this.fitted.draftId === draftId ? 'same' : 'new'

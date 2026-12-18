@@ -1819,7 +1819,8 @@ export default function App() {
             const notes = documentPages ? notesOf(pageSize(documentPages[index]), page.id) : undefined
             return (
             <VirtualPage
-              key={`${activeDraftId}-${page.id}`}
+              // Per opened document, not per draft id: a conflict copy moves the id, and the pages (and what is typed) stay.
+              key={`${session.generation}-${page.id}`}
               index={index}
               size={documentPages ? pageSize(documentPages[index]) : undefined}
               zoom={zoom}
