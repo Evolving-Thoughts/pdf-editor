@@ -195,11 +195,13 @@ export class PagesSession<P extends PreviewDocument = PreviewDocument> {
 
   async extract(ids: readonly string[]) {
     if (isLocked(this.current) || !ids.length) return
+    // Pending areas (an applied redaction undone in the page manager) never leave, as with the export (Codex r4 1).
+    if (this.store.state.redactions?.length) { this.tell({ kind: 'rejected', reason: msg('export.redactionsPending') }); return }
     const run = this.start(), version = this.store.getVersion(), chosen = [...ids]
     this.set({ kind: 'extract', step: 'checking', ids: chosen, version })
     let messages: readonly Msg[]
+    const selected = selectDocument(this.snapshot(), chosen)
     try {
-      const selected = selectDocument(this.snapshot(), chosen)
       const review = reviewExtraction(await this.ports.preflight(selected), selected.state.pages)
       if (!this.live(run)) return
       if (review.rejected) { this.set({ kind: 'free' }); this.tell({ kind: 'rejected', reason: review.rejected }); return }

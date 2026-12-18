@@ -3,7 +3,7 @@ import { EditorStore } from '../../src/core/editorStore'
 import type { PendingPageChange } from '../../src/core/locks'
 import { rotatePages, type DocumentPage } from '../../src/core/pages'
 import type { PreflightReport } from '../../src/core/pdf/preflight'
-import { say } from '../../src/i18n'
+import { msg, say } from '../../src/i18n'
 import { PagesSession, type PagesOutcome, type PagesScreen, type PreparedPages, type PreviewDocument } from '../../src/core/pagesSession'
 
 const page = (id: string, sourceIndex: number): DocumentPage =>
@@ -162,6 +162,16 @@ describe('the page manager session (T33.5)', () => {
     asked.preflight[1].answer({ ...CLEAN, redaction: null })
     await settled()
     expect(session.state).toMatchObject({ kind: 'extract', step: 'saving', ids: ['p2'] })
+  })
+
+  test('pending redactions (an applied one undone in the page manager) are refused before any check, like the export (Codex r4 1)', async () => {
+    const { store, session, asked, told, downloads } = setup()
+    store.restore({ overlays: [], pages: [page('p1', 0), page('p2', 1)], pageSources: [], redactions: [{ id: 'r', pageId: 'p1', x: 1, y: 1, width: 20, height: 20, fill: 'black', origin: 'drawn' }] })
+    await session.extract(['p2'])
+    expect(asked.preflight).toHaveLength(0)
+    expect(told.at(-1)).toMatchObject({ kind: 'rejected' })
+    expect(say((told.at(-1) as { reason: Parameters<typeof say>[0] }).reason)).toBe(say(msg('export.redactionsPending')))
+    expect(downloads).toEqual([])
   })
 
   test('deleting asks first; confirming after the document changed refuses, a current confirm deletes', () => {

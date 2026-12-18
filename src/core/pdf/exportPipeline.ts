@@ -63,6 +63,7 @@ async function finalMetadata({ original, state }: DocumentSnapshot, output: Uint
 
 /** Chosen pages as their own file. Info is not carried over, but a decision about it holds here too. */
 export async function extractPages({ original, state }: DocumentSnapshot, ids: readonly string[]): Promise<Uint8Array> {
+  if (state.redactions?.length) throw new MessageError(msg('export.redactionsPending'))
   const chosen = new Set(ids), pages = (state.pages ?? []).filter(page => chosen.has(page.id))
   await refuseFieldsInSigned(original, state.pageSources ?? [], pages, state.overlays.filter(overlay => chosen.has(overlay.pageId)))
   const bytes = await exportPageDocument(original, state.pageSources ?? [], state.pages ?? [], state.overlays, { pageId: ids, formValues: state.formValues, secure: isSecure(state) })
