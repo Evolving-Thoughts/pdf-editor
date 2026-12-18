@@ -38,6 +38,13 @@ export function watchServiceWorker(update: AppUpdateSession, ports: WatchPorts):
     if (registration.active) ports.offline('ready')
     else if (registration.installing || registration.waiting) ports.offline('installing')
   }
+  // The waiting version last handed to the session: the one „Neu laden“ lets take over.
+  let offered: WorkerLike | null = null
+  const lost = () => {
+    const end = (update as { lost?: () => void }).lost
+    if (typeof end === 'function') { end.call(update); void look(); return true }
+    return false
+  }
   // A version told to take over that never does (it became redundant, the browser dropped it). A newer waiting version is
   // handed on with the same consent; else the session goes back to „current“ (`lost`, where the session has it) and looks
   // again; without `lost` the page reloads if that loses nothing agreed to.
@@ -46,28 +53,53 @@ export function watchServiceWorker(update: AppUpdateSession, ports: WatchPorts):
     ports.clearTimeout(waitingFor.timer)
     waitingFor = null
     const next = registration?.waiting
-    if (next && next !== worker) {
-      let asked = false
-      update.found(activate(next, () => { asked = true }))
-      if (asked || update.state.kind !== 'applying') return
+    if (next && next !== worker && next.state !== 'redundant') {
+      offer(next)
+      // Told to take over (or ended again): nothing more to do here.
+      if (waitingFor !== null || update.state.kind !== 'applying') return
     }
-    const lost = (update as { lost?: () => void }).lost
-    if (typeof lost === 'function') { lost.call(update); void look(); return }
+    if (lost()) return
     if (update.reloadOnTakeover) ports.reload()
     else void look()
   }
-  // A fresh function each time: the session tells a newer waiting worker from the one it already has by reference.
-  const activate = (worker: WorkerLike, asked?: () => void) => () => {
-    asked?.()
+  // A waiting version that becomes redundant: while told to take over, see notTaken; while only offered (Gemini 7), a newer
+  // waiting one is offered instead, else the offer goes.
+  const watched = new WeakSet<WorkerLike>()
+  const watch = (worker: WorkerLike) => {
+    if (watched.has(worker)) return
+    watched.add(worker)
+    worker.addEventListener('statechange', () => {
+      if (worker.state !== 'redundant' || stopped) return
+      if (waitingFor?.worker === worker) { notTaken(worker); return }
+      if (offered !== worker || update.state.kind !== 'ready') return
+      offered = null
+      const next = registration?.waiting
+      if (next && next !== worker && next.state !== 'redundant') offer(next)
+      else lost()
+    })
+  }
+  const takeOver = (worker: WorkerLike) => {
     if (waitingFor) ports.clearTimeout(waitingFor.timer)
     waitingFor = { worker, timer: ports.setTimeout(() => notTaken(worker), TAKEOVER_WAIT_MS) }
-    worker.addEventListener('statechange', () => { if (worker.state === 'redundant') notTaken(worker) })
+    // Already gone (its event passed while the tab slept): no waiting for a takeover that cannot come (Gemini 7).
+    if (worker.state === 'redundant') { notTaken(worker); return }
+    watch(worker)
     worker.postMessage('activate')
+  }
+  // One function per worker (Gemini 7): the session tells a newer waiting worker from the one it already has by reference, so
+  // looking again (back in the foreground) neither restarts the wait nor tells the same worker again.
+  const activators = new WeakMap<WorkerLike, () => void>()
+  const offer = (worker: WorkerLike) => {
+    let activate = activators.get(worker)
+    if (!activate) { activate = () => takeOver(worker); activators.set(worker, activate) }
+    offered = worker
+    watch(worker)
+    update.found(activate)
   }
   // The first install has no controller yet: that is not a new version.
   const check = () => {
     const waiting = registration?.waiting
-    if (waiting && workers.controller) update.found(activate(waiting))
+    if (waiting && waiting.state !== 'redundant' && workers.controller) offer(waiting)
     offlineNow()
   }
   const watchInstalling = (worker: WorkerLike | null) => {

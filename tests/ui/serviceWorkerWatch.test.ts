@@ -102,6 +102,58 @@ describe('a new version (Claude 8, Gemini 8)', () => {
   })
 })
 
+describe('the same waiting version, looked at again (Gemini 7)', () => {
+  test('back in the foreground while it takes over: its wait is not started again, and it is told only once', async () => {
+    const registration = new FakeRegistration(), waiting = new FakeWorker('installed')
+    registration.waiting = waiting
+    const { page, timers, update } = setup({ registration })
+    await settled()
+    expect(update.state.kind).toBe('applying')
+    for (let i = 0; i < 3; i++) { page.dispatchEvent(new Event('visibilitychange')); await settled() }
+    expect(waiting.messages).toEqual(['activate'])
+    expect(timers).toHaveLength(1)
+    timers[0]()
+    expect(update.state.kind).toBe('current')
+  })
+
+  test('a waiting version that becomes redundant while „Neu laden“ is offered: the offer goes', async () => {
+    const registration = new FakeRegistration(), waiting = new FakeWorker('installed')
+    registration.waiting = waiting
+    const { update } = setup({ registration, open: true })
+    await settled()
+    expect(update.state.kind).toBe('ready')
+    registration.waiting = null
+    waiting.to('redundant')
+    expect(update.state.kind).toBe('current')
+  })
+
+  test('the offered version becomes redundant while a newer one waits: „Neu laden“ stays and lets the newer one take over', async () => {
+    const registration = new FakeRegistration(), first = new FakeWorker('installed'), newer = new FakeWorker('installed')
+    registration.waiting = first
+    const { update } = setup({ registration, open: true })
+    await settled()
+    registration.waiting = newer
+    first.to('redundant')
+    expect(update.state.kind).toBe('ready')
+    expect(await update.apply()).toBe(true)
+    expect(newer.messages).toEqual(['activate'])
+    expect(first.messages).toEqual([])
+  })
+
+  test('„Neu laden“ for a version already redundant does not wait 15 s: back to „current“ at once', async () => {
+    const registration = new FakeRegistration(), waiting = new FakeWorker('installed')
+    registration.waiting = waiting
+    const { update } = setup({ registration, open: true })
+    await settled()
+    // Redundant without the event reaching the page (a tab that slept).
+    waiting.state = 'redundant'
+    registration.waiting = null
+    await update.apply()
+    expect(update.state.kind).toBe('current')
+    expect(waiting.messages).toEqual([])
+  })
+})
+
 describe('ready without a network (Codex 12)', () => {
   test('the first install is watched: installing, then ready', async () => {
     const registration = new FakeRegistration(), installing = new FakeWorker('installing')
