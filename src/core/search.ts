@@ -235,6 +235,8 @@ export function visibleFragments(
         breakAfter:
           i + char.length === fragment.text.length && fragment.breakAfter,
         ...(fragment.baseline !== undefined ? { baseline: fragment.baseline } : {}),
+        // A letter one glyph drew with its neighbours stays one (Gemini r3 2).
+        ...(fragment.ligatures?.some(([start, end]) => i >= start && i < end) ? { ligatures: [[0, char.length] as [number, number]] } : {}),
       })
       i += char.length
     }

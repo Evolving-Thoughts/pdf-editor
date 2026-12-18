@@ -276,3 +276,9 @@ describe('exported file (precise redaction and cross-check)', () => {
     expect(text).not.toMatch(/Wi|illi|lli/)
   })
 })
+
+test('a ligature in text reaching over the page edge stays known when the text is cut into glyphs (Gemini r3 2)', () => {
+  const fragment = { text: 'fischer', ligatures: [[0, 2]] as [number, number][], quad: [{ x: -3, y: 100 }, { x: 46, y: 100 }, { x: 46, y: 112 }, { x: -3, y: 112 }] }
+  const glyphs = pageGlyphs([fragment], { width: 595, height: 842 })
+  expect(glyphs.filter(glyph => glyph.ligature).map(glyph => glyph.char)).toEqual(['f', 'i'])
+})
