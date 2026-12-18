@@ -47,11 +47,13 @@ self.addEventListener('fetch', event => {
     if (url.search || !OCR_FILES.has(url.href)) return
     // Text recognition data (16 MB) is kept on first use, not with the app, and only as the build shipped it (a captive
     // portal's page or a cut-off download is passed on, never kept). „no-cache“ (a check after a damaged copy) asks the
-    // network first; offline the kept copy still serves.
+    // network first; offline the kept copy still serves, but only once it is checked again: a damaged one is deleted
+    // (Codex r4 6).
     event.respondWith(caches.open(OCR).then(async cache => {
       const fresh = request.cache === 'no-cache' || request.cache === 'reload'
-      const kept = await cache.match(request)
+      let kept = await cache.match(request)
       if (kept && !fresh) return kept
+      if (kept && !await shipped(url.href, kept.clone())) { await cache.delete(request); kept = undefined }
       let response
       try { response = await fetch(request) } catch (problem) { if (kept) return kept; throw problem }
       if (response.ok && await shipped(url.href, response.clone())) await cache.put(request, response.clone())

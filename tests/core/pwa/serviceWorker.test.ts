@@ -23,6 +23,11 @@ function worker(stores: Record<string, Record<string, string>>, ocrFiles: string
       if (response) (stores[name] ??= {})[url] = await response.text()
     },
     addAll: async () => {},
+    delete: async (request: Request | string) => {
+      const url = typeof request === 'string' ? request : request.url, had = !!stores[name] && url in stores[name]
+      if (had) delete stores[name][url]
+      return had
+    },
   })
   const caches = {
     keys: async () => Object.keys(stores),
@@ -94,6 +99,22 @@ describe('Gemini review 13: the OCR cache keeps only what the build shipped, and
     expect(stores['pdf-editor-ocr-a'][model]).toBe('network')
     online = false
     expect(await fetchFrom(model, 'no-cache')).toBe('network')
+  })
+
+  it('a damaged kept copy is never served on „no-cache“: it is deleted, offline the request fails; a good one still serves (Codex r4 6)', async () => {
+    const network = async () => { throw new TypeError('offline') }
+    const damaged: Record<string, Record<string, string>> = { 'pdf-editor-app-2': {}, 'pdf-editor-ocr-a': { [model]: 'kaputt' } }
+    await expect(worker(damaged, ['ocr/lang/deu.traineddata.gz'], [], { network })(model, 'no-cache')).rejects.toThrow()
+    expect(damaged['pdf-editor-ocr-a'][model]).toBeUndefined()
+    const good: Record<string, Record<string, string>> = { 'pdf-editor-app-2': {}, 'pdf-editor-ocr-a': { [model]: 'network' } }
+    expect(await worker(good, ['ocr/lang/deu.traineddata.gz'], [], { network })(model, 'no-cache')).toBe('network')
+    expect(good['pdf-editor-ocr-a'][model]).toBe('network')
+  })
+
+  it('a damaged kept copy is replaced on „no-cache“ by the good network answer', async () => {
+    const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-2': {}, 'pdf-editor-ocr-a': { [model]: 'kaputt' } }
+    expect(await worker(stores, ['ocr/lang/deu.traineddata.gz'])(model, 'no-cache')).toBe('network')
+    expect(stores['pdf-editor-ocr-a'][model]).toBe('network')
   })
 
   it('the cache name follows the content of the OCR files, not their size', () => {
