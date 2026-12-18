@@ -80,6 +80,9 @@ export function useFieldSuggestions(inputs: Inputs): FieldSuggestionPort {
   // Another document: what was searched or put aside belongs to the one before.
   useEffect(() => () => session.reset(), [inputs.original, session])
   const { pdf, nativeWidgets, formsKnown, signature, store } = inputs
+  // A signed or XFA file came in (inserted pages), or the new set of files is not yet checked: no suggestion stays (Gemini review 3).
+  const refused = !!fieldsRefusal({ signature, xfa: (store.state.pages ?? []).some(page => page.hasXfa) })
+  useEffect(() => { if (refused) session.drop() }, [refused, session])
   return {
     session,
     keyFor(pageId) {

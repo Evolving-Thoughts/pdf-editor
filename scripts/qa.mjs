@@ -155,6 +155,7 @@ try {
     'thumbnails-smoke',
     'acroform-smoke',
     'form-fields-smoke',
+    'field-suggestions-signed-smoke',
     'redaction-smoke',
     'redaction-geometry-smoke',
     'precise-redaction-smoke',

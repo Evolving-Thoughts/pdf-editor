@@ -56,6 +56,23 @@ describe('T39.4: the suggestion session', () => {
     expect(session.page('p1')).toBeUndefined()
   })
 
+  test('fields refused (a signed file came in): every suggestion goes, nothing can be taken; put aside stays put aside (Gemini review 3)', async () => {
+    const { calls, find } = deferred(), session = new FieldSuggestions(find)
+    session.search('p1', 'v1')
+    calls[0].resolve([s('a', 100), s('b', 200)])
+    await settle()
+    session.dismiss('p1', ['b'])
+    session.search('p2', 'v1')
+    session.drop()
+    expect(calls[1].signal.aborted).toBe(true)
+    expect(session.shown('p1')).toEqual([])
+    expect(session.takeAll('p1')).toEqual([])
+    session.search('p1', 'v1')
+    calls[2].resolve([s('a', 100), s('b', 200)])
+    await settle()
+    expect(session.shown('p1').map(x => x.id)).toEqual(['a'])
+  })
+
   test('a failed search says so and is tried again only for a new state', async () => {
     const { calls, find } = deferred(), session = new FieldSuggestions(find)
     session.search('p1', 'v1')

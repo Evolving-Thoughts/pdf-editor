@@ -547,7 +547,7 @@ export function PageView({
               <div key={`${overlay.id}-clip-${clipIndex}`} className="overlay-clip" style={{ clipPath: `polygon(${polygon.map(p => { const at = pagePointToScreen(p, pageSize.height, zoom); return `${at.left}px ${at.top}px` }).join(',')})` }}>{child}</div>
             ), element)
           })}
-      {pageSize && suggestionSession && !readOnly && <FieldSuggestionLayer session={suggestionSession} pageId={pageId} pageSize={pageSize} zoom={zoom} tool={tool} store={store} onSelect={onSelect} />}
+      {pageSize && suggestionSession && suggestionKey && <FieldSuggestionLayer session={suggestionSession} pageId={pageId} pageSize={pageSize} zoom={zoom} tool={tool} store={store} onSelect={onSelect} />}
       {pageSize && fieldPreview && <div className="field-preview" data-field={fieldPreview.field} aria-hidden="true" style={boxStyle(pageRectToScreen(pageRectOf(fieldPreview), pageSize.height, zoom))} />}
       {pageSize && inkBounds.length > 0 && <svg className="foil-edges" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
         {inkBounds.map((box, index) => { const edge = boxStyle(pageRectToScreen(box, pageSize.height, 1), 3)

@@ -108,12 +108,18 @@ export class FieldSuggestions {
     if (this.pages.delete(pageId)) this.changed()
   }
 
-  /** Another document: everything of this one ends, and its late answers are dropped. */
-  reset(): void {
+  /** No page may get fields now (the output is signed, an XFA form or not yet checked, Gemini review 3): every suggestion goes
+   *  and searches running end. What was put aside stays put aside, should suggestions come back. */
+  drop(): void {
     for (const controller of this.running.values()) controller.abort()
     this.running.clear()
-    this.dismissed.clear()
     this.run++
     if (this.pages.size) { this.pages.clear(); this.changed() }
+  }
+
+  /** Another document: everything of this one ends, and its late answers are dropped. */
+  reset(): void {
+    this.dismissed.clear()
+    this.drop()
   }
 }
