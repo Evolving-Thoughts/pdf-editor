@@ -29,7 +29,8 @@ function fail(error: unknown): never {
   // NotAllowedError: closed, timed out or no matching passkey; the dialog said which.
   if (name === 'NotAllowedError' || name === 'AbortError') throw new KeyProblem('cancelled')
   if (name === 'NotSupportedError' || name === 'SecurityError') throw new KeyProblem('unsupported')
-  throw error
+  // Anything else ended the passkey dialog, not the storage (screen locked, authenticator gone): Gemini 15.
+  throw new KeyProblem('passkey')
 }
 
 /** A passkey that gives no key is of no use: the password manager may drop it (Signal API, where the browser has it). The
@@ -42,11 +43,14 @@ function forget(credentialId: Uint8Array<ArrayBuffer>) {
 }
 
 export function browserPasskey(appName: string): PasskeyPort {
+  let asking: AbortController | null = null
+  /** A fresh signal per dialog; `cancel` stops the one asking. */
+  const ask = () => { asking = new AbortController(); return asking.signal }
   const secret = async (credentialId: Uint8Array<ArrayBuffer>, prfSalt: Uint8Array<ArrayBuffer>) => {
     if (typeof PublicKeyCredential === 'undefined') throw new KeyProblem('unsupported')
     let credential: PublicKeyCredential | null
     try {
-      credential = await navigator.credentials.get({ publicKey: {
+      credential = await navigator.credentials.get({ signal: ask(), publicKey: {
         challenge: randomBytes(32),
         allowCredentials: [{ type: 'public-key', id: credentialId }],
         userVerification: 'required',
@@ -61,11 +65,12 @@ export function browserPasskey(appName: string): PasskeyPort {
   }
   return {
     secret,
+    cancel() { asking?.abort(); asking = null },
     async create(prfSalt) {
       if (typeof PublicKeyCredential === 'undefined' || !navigator.credentials) throw new KeyProblem('unsupported')
       let credential: PublicKeyCredential | null
       try {
-        credential = await navigator.credentials.create({ publicKey: {
+        credential = await navigator.credentials.create({ signal: ask(), publicKey: {
           challenge: randomBytes(32),
           rp: { name: appName },
           user: { id: randomBytes(16), name: appName, displayName: appName },
@@ -80,12 +85,13 @@ export function browserPasskey(appName: string): PasskeyPort {
       const credentialId = new Uint8Array(credential.rawId)
       const prf = (credential.getClientExtensionResults() as { prf?: PrfOutputs }).prf
       if (prf?.results?.first) return { credentialId, secret: toBuffer(prf.results.first) }
-      // Many authenticators give the secret only when signing in: ask once more right away.
+      // Many authenticators give the secret only when signing in: ask once more right away. Failing in any way (no key, cancelled,
+      // locked) leaves a passkey without a vault: the password manager may drop it (Gemini 15).
       try {
         if (!prf?.enabled) throw new KeyProblem('noPrf')
         return { credentialId, secret: await secret(credentialId, prfSalt) }
       } catch (problem) {
-        if (problem instanceof KeyProblem && problem.reason === 'noPrf') forget(credentialId)
+        forget(credentialId)
         throw problem
       }
     },

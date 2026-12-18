@@ -33,6 +33,7 @@ export const vault: Dict['vault'] = {
     noPrf: 'This passkey cannot give a key. Set up the vault with a password instead.',
     unsupported: 'This browser has no passkeys. Set up the vault with a password instead.',
     storage: 'This browser does not allow storing anything, for example in private browsing. The app works but remembers nothing.',
+    passkey: 'The passkey did not answer, for example because the screen was locked. Please try again.',
   },
   lock: 'Lock the vault',
   reset: 'Reset the vault …',

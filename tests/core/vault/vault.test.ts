@@ -370,3 +370,17 @@ test('keeping the data asks only when it is not kept yet, and a refusal or a mis
   await keepStorage(undefined)
   await keepStorage({} as StorageManager)
 })
+
+test('locking while the passkey dialog asks stops that dialog (Gemini 15)', async () => {
+  const passkey = { ...fakePasskey(), cancel: vi.fn() }
+  const vault = new VaultSession({ open: () => openVaultDb(), passkey, rounds: 1000 })
+  sessions.push(vault)
+  await vault.start()
+  const setting = vault.setUpWithPasskey()
+  expect(vault.state.kind).toBe('unlocking')
+  vault.lock()
+  expect(passkey.cancel).toHaveBeenCalledOnce()
+  await setting
+  vault.lock()
+  expect(passkey.cancel).toHaveBeenCalledOnce()
+})

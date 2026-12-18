@@ -17,6 +17,8 @@ export type VaultProblem =
   | 'unsupported'
   /** The browser refuses its storage (private mode, full disk). */
   | 'storage'
+  /** The passkey dialog ended otherwise (screen locked, authenticator gone, an error of its own): trying again may work. */
+  | 'passkey'
 
 export type Vault =
   /** Reading whether a vault exists. */
@@ -49,6 +51,8 @@ export interface PasskeyPort {
   create(prfSalt: Uint8Array<ArrayBuffer>): Promise<{ credentialId: Uint8Array<ArrayBuffer>; secret: ArrayBuffer }>
   /** The secret the vault's passkey gives for `prfSalt`. */
   secret(credentialId: Uint8Array<ArrayBuffer>, prfSalt: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer>
+  /** Stops the passkey dialog that is asking (locking meanwhile). */
+  cancel?(): void
 }
 
 /** Other tabs of this browser hear that the vault was set up or reset (no key, no content). */
@@ -290,6 +294,7 @@ export class VaultSession {
     const { state } = this
     if (state.kind !== 'open' && state.kind !== 'unlocking') return
     this.attempt += 1
+    if (state.kind === 'unlocking' && state.method === 'passkey') this.ports.passkey.cancel?.()
     if (state.kind === 'unlocking' && state.setup) this.set({ kind: 'none' })
     else this.set({ kind: 'locked', method: state.method })
   }

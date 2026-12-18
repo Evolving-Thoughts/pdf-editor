@@ -32,6 +32,7 @@ export const vault = {
     noPrf: 'Dieser Passkey kann keinen Schlüssel geben. Richte den Tresor stattdessen mit einem Passwort ein.',
     unsupported: 'Dieser Browser kann keine Passkeys. Richte den Tresor stattdessen mit einem Passwort ein.',
     storage: 'Dieser Browser lässt kein Speichern zu, zum Beispiel beim privaten Surfen. Die App funktioniert, merkt sich aber nichts.',
+    passkey: 'Der Passkey hat nicht geantwortet, zum Beispiel weil der Bildschirm gesperrt wurde. Versuch es noch einmal.',
   },
   lock: 'Tresor sperren',
   reset: 'Tresor zurücksetzen …',
