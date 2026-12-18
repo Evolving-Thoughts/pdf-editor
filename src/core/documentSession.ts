@@ -32,6 +32,10 @@ export interface ActiveDraft {
   bytes: ArrayBuffer
   /** The file's own pages as it was opened; absent when they could not be read. A restored draft compares its pages with them (T26.14). */
   asOpened?: readonly OpenedPage[]
+  /** Made in the app (a scan opened as a new PDF): it exists nowhere else, so leaving it unsaved asks even without edits. */
+  madeHere?: boolean
+  /** Open „Text ändern“ drafts saved with it, until „Text ändern“ opens and takes them (ADR-006). */
+  sourceDrafts?: Readonly<Record<string, string>>
 }
 
 const openedPages = (pages: readonly DocumentPage[]): OpenedPage[] => pages.map(({ box, unit, rotation }) => ({ box, unit, rotation }))
@@ -47,11 +51,20 @@ export interface Watch {
   sameState(): boolean
 }
 export interface Task extends Watch { finish(): void }
+/** An opening that replaces the shown document: `replaced` once it did; finishing without it, the document stays. */
+interface Opening extends Task { replaced(): void }
 
 export interface FilePorts {
   askPassword(fileName: string, problem: string | null): Promise<string | null>
+  /** The file was made in the app and is not on the device (a scan). */
+  madeHere?: boolean
 }
-export interface DraftPorts { read(): Promise<DraftRecord | null> }
+export interface DraftPorts {
+  read(): Promise<DraftRecord | null>
+  /** Whether the vault it was read from is still open as it was (not locked, reset or unlocked anew): asked again right before
+   *  the draft shows (Codex 3, Gemini 15). */
+  still?(): boolean
+}
 
 export interface DeletePorts {
   pauseSaving(): void
@@ -83,6 +96,7 @@ export class DocumentSession implements DocumentSwitch {
   private version = 0
   private guards: LeaveGuard[] = []
   private documentListeners = new Set<() => void>()
+  private stayListeners = new Set<() => void>()
   /** Rises with every opening that was asked for: one asked for later wins over one still asking. */
   private openings = 0
   /** The one question „may the shown document be left?“ while it is open: a later choice waits for it instead of asking again. */
@@ -114,6 +128,16 @@ export class DocumentSession implements DocumentSwitch {
   onDocument = (listener: () => void): (() => void) => {
     this.documentListeners.add(listener)
     return () => { this.documentListeners.delete(listener) }
+  }
+
+  onStay = (listener: () => void): (() => void) => {
+    this.stayListeners.add(listener)
+    return () => { this.stayListeners.delete(listener) }
+  }
+
+  /** Leaving was asked about, but the shown document stays: what its holders agreed to let go counts again (Codex 4). */
+  stay = (): void => {
+    this.stayListeners.forEach(listener => listener())
   }
 
   /** „Darf das Dokument verlassen werden?“: each holder of unsaved work answers in turn; the first no keeps it. Only one
@@ -197,7 +221,7 @@ export class DocumentSession implements DocumentSwitch {
 
   /** Dokument wechseln: the activity shows at once, but the document only counts as replaced once every holder of unsaved
    *  work agreed, so a „no“ leaves everything running as it was. 'kept': the document stays; 'outdated': a later opening took over. */
-  private async replacing(activity: 'opening' | 'loadingDraft', draftId?: string): Promise<Task | 'kept' | 'outdated'> {
+  private async replacing(activity: 'opening' | 'loadingDraft', draftId?: string): Promise<Opening | 'kept' | 'outdated'> {
     const opening = ++this.openings
     const finish = this.hold(activity, draftId)
     let answer: 'left' | 'kept' | 'outdated' = 'kept'
@@ -206,10 +230,16 @@ export class DocumentSession implements DocumentSwitch {
       answer = opening !== this.openings ? 'outdated' : left ? 'left' : 'kept'
     } finally {
       if (answer !== 'left') finish()
+      if (answer === 'kept') this.stay()
     }
     if (answer !== 'left') return answer
     this.epoch += 1
-    return { ...this.watch(), finish }
+    let replaced = false
+    return {
+      ...this.watch(), replaced: () => { replaced = true },
+      // The shown document stays: no later opening is under way to decide about it.
+      finish: () => { finish(); if (!replaced && opening === this.openings) this.stay() },
+    }
   }
 
   /** Returns whether the file is now open. Throws only while the opening still counts. */
@@ -232,7 +262,8 @@ export class DocumentSession implements DocumentSwitch {
         void next.destroy()
         return false
       }
-      this.replace(next, { id: createId(), name: file.name, createdAt: Date.now(), bytes: buffer, asOpened: openedPages(pages) }, { overlays: [], pages })
+      this.replace(next, { id: createId(), name: file.name, createdAt: Date.now(), bytes: buffer, asOpened: openedPages(pages), ...(ports.madeHere ? { madeHere: true } : {}) }, { overlays: [], pages })
+      task.replaced()
       return true
     } catch (problem) {
       if (task.sameDocument()) throw problem
@@ -242,7 +273,7 @@ export class DocumentSession implements DocumentSwitch {
     }
   }
 
-  private async unlocked(input: Uint8Array, name: string, task: Task, ports: FilePorts) {
+  private async unlocked(input: Uint8Array, name: string, task: Watch, ports: FilePorts) {
     try {
       return await preparePdf(input)
     } catch (problem) {
@@ -268,7 +299,7 @@ export class DocumentSession implements DocumentSwitch {
     if (typeof task === 'string') return task
     try {
       const record = await ports.read()
-      if (!task.sameDocument()) return 'outdated'
+      if (!task.sameDocument() || ports.still?.() === false) return 'outdated'
       if (!record) return 'missing'
       const bytes = record.pdfBytes.slice(0)
       const inspected = record.pages ? null : await inspectPages(new Uint8Array(bytes), record.name)
@@ -277,14 +308,19 @@ export class DocumentSession implements DocumentSwitch {
       const state = { ...record, pages, pageSources: record.pageSources ?? [] }
       const base = pages.length ? await previewDocument({ original: new Uint8Array(bytes), state }) : new Uint8Array(bytes)
       const next = await this.load(record.name, base)
-      if (!task.sameDocument()) {
+      if (!task.sameDocument() || ports.still?.() === false) {
         void next.destroy()
         return 'outdated'
       }
-      this.replace(next, { id: record.id, name: record.name, createdAt: record.createdAt, bytes, ...(asOpened ? { asOpened: openedPages(asOpened) } : {}) }, state)
+      this.replace(next, {
+        id: record.id, name: record.name, createdAt: record.createdAt, bytes,
+        ...(asOpened ? { asOpened: openedPages(asOpened) } : {}), ...(record.sourceDrafts ? { sourceDrafts: record.sourceDrafts } : {}),
+      }, state)
+      task.replaced()
       return 'opened'
     } catch (problem) {
-      if (task.sameDocument()) throw problem
+      // The vault was locked or reset meanwhile: the read failing for it is no failure of the draft (Gemini 3).
+      if (task.sameDocument() && ports.still?.() !== false) throw problem
       return 'outdated'
     } finally {
       task.finish()
@@ -305,6 +341,22 @@ export class DocumentSession implements DocumentSwitch {
     void previous?.destroy()
     this.tookOver()
     this.changed()
+  }
+
+  /** The open draft is saved under another id from now on (another tab had changed the stored one): same document, same state. */
+  moveDraft(draft: ActiveDraft, id: string) {
+    // Also while a deletion holds the draft: if it fails, the draft goes on under the id its copy was saved as.
+    draft.id = id
+    if (this.draft !== draft) return
+    this.activeDraftId = id
+    this.changed()
+  }
+
+  /** „Text ändern“ opens: the drafts saved with the document go to it, once. */
+  takeSourceDrafts(): Readonly<Record<string, string>> | undefined {
+    const drafts = this.draft?.sourceDrafts
+    if (this.draft) delete this.draft.sourceDrafts
+    return drafts
   }
 
   /** The document as it is right now, for everything that leaves the editor. */
@@ -383,7 +435,13 @@ export class DocumentSession implements DocumentSwitch {
   /** Asks first like every Dokument wechseln; false when the document stays. Saving is off while the open draft is
    * deleted, and the view stays. If that fails, the same draft continues; otherwise the document closes. */
   async deleteDraft(ports: DeletePorts): Promise<boolean> {
-    if (!await this.mayLeave('delete')) return false
+    let left = false
+    try {
+      left = await this.mayLeave('delete')
+    } finally {
+      if (!left) this.stay()
+    }
+    if (!left) return false
     const draft = this.draft
     this.epoch += 1
     this.draft = null
@@ -392,6 +450,11 @@ export class DocumentSession implements DocumentSwitch {
       await ports.remove()
     } catch (problem) {
       this.draft = draft
+      if (draft && this.activeDraftId !== draft.id) {
+        this.activeDraftId = draft.id
+        this.changed()
+      }
+      this.stay()
       ports.save()
       throw problem
     }

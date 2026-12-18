@@ -10,8 +10,9 @@ import { inspectPages, exportPageDocument } from '../../src/core/pdf/pageOperati
 import { sourceTextRequest } from '../../src/core/sourceText/client'
 import { streamBytes } from '../../src/core/sourceText/streams'
 import { inspectPageSource, previewPageSource, textString } from '../../src/core/sourceText/mixedPdf'
-import { openDraftDb, saveDraft, loadDraft } from '../../src/core/persistence/drafts'
+import { saveDraft, loadDraft } from '../../src/core/persistence/drafts'
 import { indexedDB, IDBKeyRange } from 'fake-indexeddb'
+import { openDraftDb } from './vault/testVault'
 
 const inspectPage = (bytes: Uint8Array) => inspectPageSource(bytes, 0)
 const previewEdit = previewPageSource

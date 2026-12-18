@@ -8,6 +8,7 @@ import type { Redaction } from './redactions'
 import { searchDocument, type SearchFragment, type SearchGroup, type SearchHit } from './search'
 import { pageGlyphs, type GlyphBox } from './textCover'
 import { redactionMarks, type RedactionTarget } from './textRedaction'
+import type { WordKeep } from './initials'
 
 type Size = { width: number; height: number }
 
@@ -128,12 +129,12 @@ export class SearchSession {
     this.update({})
   }
 
-  /** What is still open for redaction, and why marking is not possible. */
-  redaction(): SearchRedaction {
+  /** What is still open for redaction, and why marking is not possible. `keep`: how a hit would be marked (T39.12). */
+  redaction(keep: WordKeep = 'whole'): SearchRedaction {
     const { hits } = this.state, active = this.activeHit
     const textHits = hits.filter(hit => !hit.textbox)
     const marks = this.foil?.redactions ?? []
-    const open = textHits.filter(hit => this.stillOpen(hit, marks))
+    const open = textHits.filter(hit => this.stillOpen(hit, marks, keep))
     return {
       open, inTextboxes: hits.length - textHits.length, inWords: open.filter(hit => hit.inWord).length,
       one: active?.textbox ? 'inTextbox' : active && !open.includes(active) ? 'alreadyMarked' : null,
@@ -142,8 +143,8 @@ export class SearchSession {
   }
 
   /** Marks the chosen hits through `redact` (one command); remembers how many areas it added for this query. */
-  redact(chosen: readonly SearchHit[], redact: (targets: RedactionTarget[]) => number) {
-    const added = redact(chosen.flatMap(hit => this.targets(hit)))
+  redact(chosen: readonly SearchHit[], redact: (targets: RedactionTarget[]) => number, keep: WordKeep = 'whole') {
+    const added = redact(chosen.flatMap(hit => this.targets(hit, keep)))
     if (added) this.update({ marked: { query: this.state.query, count: added } })
   }
 
@@ -172,15 +173,15 @@ export class SearchSession {
     }
   }
 
-  private targets(hit: SearchHit): RedactionTarget[] {
+  private targets(hit: SearchHit, keep: WordKeep = 'whole'): RedactionTarget[] {
     const { index } = this.state, page = this.foil?.pages?.[hit.pageIndex]
     if (index.kind !== 'ready' || !page) return []
     const size = index.sizes[hit.pageIndex]
-    return size ? [{ pageId: page.id, size, polygons: hit.polygons, glyphs: index.glyphs[hit.pageIndex] }] : []
+    return size ? [{ pageId: page.id, size, polygons: hit.polygons, glyphs: index.glyphs[hit.pageIndex], ...(keep === 'initials' ? { keep } : {}) }] : []
   }
 
-  private stillOpen(hit: SearchHit, marks: readonly Redaction[]) {
-    return redactionMarks(marks, this.targets(hit), 'black').length > 0
+  private stillOpen(hit: SearchHit, marks: readonly Redaction[], keep: WordKeep) {
+    return redactionMarks(marks, this.targets(hit, keep), 'black').length > 0
   }
 
   private foilChanged() {

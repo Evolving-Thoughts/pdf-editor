@@ -228,6 +228,14 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     if (press.current.kind !== 'idle' && press.current.pointerId === event.pointerId) endBand(event)
   }
 
+  /** The page lost the capture of a drag or frame without a pointercancel (screen lock, an OS gesture): it ends like a cancel,
+   *  so the drag does not stay stuck or follow a pointer it no longer holds (Gemini 14). Captures of the page's children
+   *  (grips) end their own drags. */
+  const onLostPointerCaptureCapture = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return
+    onPointerCancelCapture(event)
+  }
+
   /** A press on free paper with the select tool: a frame starts where there is something to catch; true when it took the press. */
   const startBand = (event: PointerEvent<HTMLDivElement>) => {
     if (tool !== 'select' || event.pointerType === 'touch' || !pageSize) return false
@@ -247,6 +255,6 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     event.preventDefault(); event.stopPropagation()
   }
 
-  return { band, startBand, capture: { onPointerDownCapture, onPointerMoveCapture, onPointerUpCapture, onPointerCancelCapture, onClickCapture } }
+  return { band, startBand, capture: { onPointerDownCapture, onPointerMoveCapture, onPointerUpCapture, onPointerCancelCapture, onLostPointerCaptureCapture, onClickCapture } }
 }
 

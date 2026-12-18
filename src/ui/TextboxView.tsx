@@ -28,6 +28,7 @@ import { keyRouter, KEY_ORDER } from './keyRouter'
 import { clickFocus, objectKind } from '../core/keyOwner'
 import { pagePointToScreen, textRectToScreen } from '../core/viewport'
 import { msg, t } from '../i18n'
+import { DetailSuggestions } from './DetailSuggestions'
 
 interface FontCss {
   fontFamily: string
@@ -583,6 +584,7 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
           commitText(!staysInside)
         }}
       />
+      {focused && !isSymbol && draft === '' && <DetailSuggestions caption={null} onPick={setDraft} />}
       {tool === 'select' && !focused && (
         <div
           className="drag-surface"

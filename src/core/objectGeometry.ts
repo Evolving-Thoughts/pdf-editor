@@ -1,7 +1,7 @@
 // What every kind of page object is in space (T32.2, T33.3): one entry per kind – its box, how it moves while staying on its
 // page, how it is carried with a scale onto another page, how a corner resizes it and what a change of its place writes.
 // Moving, carrying and arranging groups are written once over these entries. Foil and pending areas alike; framework-free (ADR-004).
-import { cloneOverlay, isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type CommentOverlay, type ImageOverlay, type Overlay, type ShapeOverlay, type Stroke, type StrokePoint, type Textbox } from './model'
+import { cloneOverlay, isComment, isField, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type CommentOverlay, type FieldOverlay, type ImageOverlay, type Overlay, type ShapeOverlay, type Stroke, type StrokePoint, type Textbox } from './model'
 import { moveRedaction, resizeRedaction, type Redaction } from './redactions'
 import { imageBounds, imageGeometry, moveImage, resizeImage, type Bounds, type Corner } from './images/geometry'
 import { moveShape, resizeShape, shapeGeometry } from './shapes'
@@ -165,6 +165,24 @@ const textbox: Kind<Textbox> = {
   changesPage: item => !(item.label || item.labelGroup),
 }
 
+/** A form field (T39.4) is an upright frame like a picture without a turn; a checkbox stays square when resized. */
+const fieldFrame = (item: FieldOverlay) => ({ x: item.x, y: item.y, width: item.width, height: item.height, lockAspectRatio: item.field === 'checkbox', rotation: 0 })
+const fieldRect = (item: FieldOverlay): PageRect => ({ left: item.x, right: item.x + item.width, bottom: item.y, top: item.y + item.height })
+const fieldPlace = (geometry: { x: number; y: number; width: number; height: number }) => ({ x: geometry.x, y: geometry.y, width: geometry.width, height: geometry.height })
+const field: Kind<FieldOverlay> = {
+  box: (item, measured) => measured ?? fieldRect(item),
+  area: fieldRect,
+  move: (item, { dx, dy }, page) => ({ ...item, ...fieldPlace(moveImage(fieldFrame(item), dx, dy, page)) }),
+  carry(item, to, { point, scale }) {
+    const corner = point({ x: item.x, y: item.y + item.height }), width = item.width * scale, height = item.height * scale
+    return { ...copy(item), pageId: to, x: corner.x, y: corner.y - height, width, height }
+  },
+  resize: (item, corner, { dx, dy }, page) => ({ ...item, ...fieldPlace(resizeImage(fieldFrame(item), corner, dx, dy, page)) }),
+  changes: item => ({ x: item.x, y: item.y, width: item.width, height: item.height }),
+  at: anchor,
+  changesPage: () => true,
+}
+
 const redaction: Kind<Redaction> = {
   box: (item, measured) => measured ?? pageRectOf(item),
   area: pageRectOf,
@@ -181,7 +199,7 @@ const redaction: Kind<Redaction> = {
 }
 
 /** Every kind, once (T33.3). */
-export const KINDS = { stroke, image, shape, comment, textbox, redaction }
+export const KINDS = { stroke, image, shape, comment, textbox, field, redaction }
 export type KindName = keyof typeof KINDS
 
 /** The kind of an object: a pending area has neither points, a `kind` nor text, so it is what is left. */
@@ -192,6 +210,7 @@ export function kindOf(item: PageThing): KindName {
   if (isShape(overlay)) return 'shape'
   if (isComment(overlay)) return 'comment'
   if (isTextbox(overlay)) return 'textbox'
+  if (isField(overlay)) return 'field'
   return 'redaction'
 }
 

@@ -1,7 +1,11 @@
 import { Fragment, useEffect, useReducer, useRef, useState } from 'react'
 import { COMPRESSION_PRESETS, type CompressionPreset } from '../core/pdf/compressPdf'
-import type { ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
-import { exportStep, mayStart, START, working, type PreparedExport } from '../core/exportFlow'
+import type { ExportChoices, ExportProgress, ExportResult, ExportSize } from '../core/pdf/exportPipeline'
+import { checkWithChoices, choiceLines, hasForms } from '../core/exportChoices'
+import { MB, parseTargetMb, TARGET_SUGGESTIONS_MB } from '../core/pdf/targetSize'
+import { exportStep, requestStart, START, working, type PreparedExport } from '../core/exportFlow'
+import { DeliveryHold, type Delivery, type DeliveryOutcome, type ExportFile } from '../core/exportDelivery'
+import { IMAGE_DPI, parsePageList, type ImageNames, type PageImageFormat, type PageImageOptions, type PageImagesProgress } from '../core/pageImages'
 import { checkExportName, suggestExportName, type ExportChange } from '../core/exportName'
 import { nameNotice, type NameCheck } from './exportNameNotice'
 import { Icon } from './Icon'
@@ -14,10 +18,12 @@ import { getLocale, intlLocale, MessageError, msg, say, sayText, t, type Text } 
 import { useModalDialog } from './useModalDialog'
 export type { PreparedExport }
 type SizeMode = ExportSize['mode']
+/** Decimal units, as portals state their upload limits: the target and the result read in the same unit (T39.6). */
 function formatSize(bytes: number) {
-  const unit = bytes >= 1024 * 1024 ? 'MiB' : 'KiB'
-  return `${new Intl.NumberFormat(intlLocale(getLocale()), { maximumFractionDigits: 1 }).format(bytes / (unit === 'MiB' ? 1024 * 1024 : 1024))} ${unit}`
+  const mega = bytes >= MB / 10
+  return `${new Intl.NumberFormat(intlLocale(getLocale()), { maximumFractionDigits: mega ? 2 : 0 }).format(bytes / (mega ? MB : 1000))} ${mega ? 'MB' : 'kB'}`
 }
+type TargetChoice = (typeof TARGET_SUGGESTIONS_MB)[number] | 'custom'
 const VISIBLE_TEXT_ISSUES = 5
 /** Phones keep the keyboard closed until a field is chosen; with a keyboard the dialog starts at its first field. */
 const TOUCH_LAYOUT = '(pointer: coarse), (max-width: 640px)'
@@ -39,7 +45,10 @@ export function ExportDialog({
   onCheck,
   onJump,
   onPrepare,
-  onDownload,
+  onImages,
+  pageCount,
+  onDeliver,
+  canShare = false,
 }: {
   /** The opened file's name; the export is named after it. */
   originalName: string
@@ -59,27 +68,51 @@ export function ExportDialog({
   onCheck: (signal: AbortSignal) => Promise<PreflightReport>
   onJump: (issue: TextIssue) => void
   onPrepare: (
-    size: ExportSize,
+    choices: ExportChoices,
     signal: AbortSignal,
     onProgress: (progress: ExportProgress) => void,
   ) => Promise<ExportResult>
-  onDownload: (
-    bytes: Uint8Array,
-    name: string,
+  /** Encrypts if asked and hands the file over: to the browser's downloads or its share sheet (T39.7). */
+  onDeliver: (
+    file: ExportFile,
     password: string | undefined,
+    way: Delivery,
     signal: AbortSignal,
-  ) => Promise<void>
+    hold?: DeliveryHold,
+  ) => Promise<DeliveryOutcome>
+  /** Pages as pictures (T39.11), behind the same clearance as the PDF. */
+  onImages: (options: PageImageOptions, names: ImageNames, signal: AbortSignal, onProgress: (progress: PageImagesProgress) => void) => Promise<ExportFile>
+  /** Pages of the document, for „Alle Seiten (n)“ and checking typed page numbers. */
+  pageCount: number
+  /** The browser can share PDF files: „Teilen …“ stands next to „PDF herunterladen“. */
+  canShare?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const operation = useRef<AbortController | null>(null)
   const actionRef = useRef<HTMLButtonElement>(null)
   const doneRef = useRef<HTMLButtonElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
+  // The encrypted file of a refused or closed share sheet, so one more press shares it at once (Codex 9, Gemini 3).
+  const [hold] = useState(() => new DeliveryHold())
   // Fresh component on every open: neither preference nor password enters drafts.
   const [sizeMode, setSizeMode] = useState<SizeMode>('none'),
     [protect, setProtect] = useState(false),
     [moreOpen, setMoreOpen] = useState(false)
   const [preset, setPreset] = useState<CompressionPreset>('balanced')
+  const [outputKind, setOutputKind] = useState<'pdf' | 'images'>('pdf'),
+    [imagePages, setImagePages] = useState<'all' | 'chosen'>('all'),
+    [pageList, setPageList] = useState(''),
+    [imageFormat, setImageFormat] = useState<PageImageFormat>('png'),
+    [dpi, setDpi] = useState<number>(150),
+    [withFoil, setWithFoil] = useState(true)
+  const pictures = outputKind === 'images'
+  /** The chosen pages, 0-based; null while the typed list is no list of this document's pages. */
+  const chosenPages = imagePages === 'all' ? [] : parsePageList(pageList, pageCount)
+  const [targetChoice, setTargetChoice] = useState<TargetChoice>(2),
+    [customTarget, setCustomTarget] = useState(''),
+    [customLeft, setCustomLeft] = useState(false)
+  /** The target in bytes, or null while the own value is no usable number. */
+  const targetBytes = targetChoice === 'custom' ? parseTargetMb(customTarget) : targetChoice * MB
   // Plain text: the suggestion cannot change while the modal dialog is open.
   const suggestion = suggestExportName(originalName, change, getLocale())
   const [nameInput, setNameInput] = useState(suggestion)
@@ -103,7 +136,13 @@ export function ExportDialog({
   const progress = step.kind === 'preparing' || step.kind === 'saving' ? sayText(step.progress) : ''
   const progressShare = step.kind === 'preparing' ? step.share : null
   // Absent while the check runs; the export stays locked until it reports.
-  const [report, setReport] = useState<PreflightReport | null>(null)
+  const [checkedReport, setReport] = useState<PreflightReport | null>(null)
+  // T39.9: dialog-local like size and password; they change every output of this export.
+  const [reduce, setReduce] = useState(false),
+    [cleanInfo, setCleanInfo] = useState(false)
+  const choices = { reduceForms: reduce && hasForms(checkedReport) && !pictures, cleanMetadata: cleanInfo && !pictures, password: protect && !pictures }
+  /** The check as the person reads it with the clean-up choices (reduced forms named as such). */
+  const report = checkedReport && checkWithChoices(checkedReport, choices)
   // The points confirmed so far; what is open and whether the export waits is the core's decision (T33.6).
   const [confirmed, setConfirmed] = useState<ReadonlySet<ClearancePoint>>(new Set())
   const confirm = (point: ClearancePoint, yes: boolean) => setConfirmed(current => {
@@ -132,19 +171,20 @@ export function ExportDialog({
       if (name) name.scrollLeft = name.scrollWidth
     },
   })
-  useEffect(() => () => operation.current?.abort(), [])
+  useEffect(() => () => { operation.current?.abort(); hold.release() }, [hold])
   useEffect(() => {
     if (step.kind === 'prepared') actionRef.current?.focus()
     if (step.kind === 'done') doneRef.current?.focus()
   }, [step.kind])
   const close = () => {
     operation.current?.abort()
+    hold.release()
     setPassword('')
     setConfirmation('')
     onCancel()
   }
   const passwordProblem = () =>
-    !protect ? null : !password.length ? t.exporting.more.passwordMissing : password !== confirmation ? t.exporting.more.passwordMismatch : null
+    !protect || pictures ? null : !password.length ? t.exporting.more.passwordMissing : password !== confirmation ? t.exporting.more.passwordMismatch : null
   const saving = protect ? t.exporting.dialog.encrypting : t.exporting.dialog.saving
   /** The file is out: the password has no further use here. */
   const finished = (name: string) => {
@@ -168,53 +208,87 @@ export function ExportDialog({
   }
   const clearance = exportClearance(report, redaction, confirmed)
   const checkPending = exportBlocked(clearance)
-  const prepare = (withoutCompression = false) => {
-    // The buttons are locked meanwhile; Enter in a field or a late click must not get past the check either (T35.3).
-    if (!mayStart(step, checkPending)) return
-    const refused = passwordProblem()
-    if (refused) { send({ type: 'refuse', problem: refused }); return }
-    if (operation.current) return
-    send({ type: 'prepare' })
+  const output = prepared?.target?.bytes ?? prepared?.optimization?.bytes ?? prepared?.compression?.bytes ?? prepared?.original
+  /** Hands the file over; a closed share sheet keeps it ready here instead of failing. */
+  const deliver = async (file: PreparedExport, bytes: Uint8Array, way: Delivery, signal: AbortSignal) => {
+    const outcome = await onDeliver({ bytes, name: file.name, type: 'application/pdf' }, protect ? password : undefined, way, signal, hold)
+    if (signal.aborted) return
+    if (outcome === 'delivered') finished(file.name)
+    else send({ type: 'held', result: file, notice: outcome === 'needs-gesture' ? t.exporting.share.again : null })
+  }
+  /** Pages as pictures: prepared and downloaded in one go, never with a password (a picture has none). */
+  const savePictures = (signal: AbortSignal) => {
+    const base = settleName(nameInput).replace(/\.pdf$/i, '')
+    const names: ImageNames = { page: (page, extension) => t.exporting.images.pageName(base, page, extension), zip: t.exporting.images.zipName(base) }
+    return (async () => {
+      const file = await onImages({ pages: chosenPages ?? [], format: imageFormat, dpi, foil: withFoil }, names, signal, ({ done, total }) => {
+        if (!signal.aborted) send({ type: 'progress', share: total ? done / total : null, progress: t.exporting.images.rendering(Math.min(done + 1, total), total) })
+      })
+      if (signal.aborted) return
+      send({ type: 'save', progress: t.exporting.dialog.saving, way: 'download' })
+      const outcome = await onDeliver(file, undefined, 'download', signal)
+      if (!signal.aborted && outcome === 'delivered') finished(file.name)
+    })()
+  }
+  /** Every way out starts here (T35.3, T39.7): download, share, Enter and „ohne Optimierung“ pass the same gate. */
+  const start = (way: Delivery, plain = false) => {
+    // The buttons are locked meanwhile; Enter in a field or a late click must not get past the check either.
+    const decision = requestStart(step, {
+      blocked: checkPending,
+      way,
+      refusal: (step.kind === 'settings' && pictures && chosenPages === null ? t.exporting.images.invalid : null)
+        ?? (step.kind === 'settings' && !pictures && sizeMode === 'target' && !plain && targetBytes === null ? t.exporting.more.target.invalid : null) ?? passwordProblem(),
+    })
+    if (!decision || operation.current) return
+    if ('refuse' in decision) { send({ type: 'refuse', problem: decision.refuse }); return }
+    const progressText = way === 'share' ? t.exporting.share.opening : saving
+    if (decision.start === 'save') {
+      if (step.kind !== 'prepared' || !output) return
+      const file = step.result
+      send({ type: 'save', progress: progressText, way })
+      void run(signal => deliver(file, plain ? file.original : output, way, signal))
+      return
+    }
+    send({ type: 'prepare', way })
+    if (pictures) { void run(savePictures); return }
     const name = settleName(nameInput)
     void run(async (signal) => {
+      const size: ExportSize = plain || sizeMode === 'none' ? { mode: 'none' } : sizeMode === 'structure' ? { mode: 'structure' }
+        : sizeMode === 'target' ? { mode: 'target', bytes: targetBytes! } : { mode: 'images', preset }
       const result: PreparedExport = { name, ...await onPrepare(
-        withoutCompression || sizeMode === 'none' ? { mode: 'none' } : sizeMode === 'structure' ? { mode: 'structure' } : { mode: 'images', preset },
+        { size, reduceForms: choices.reduceForms, cleanMetadata: choices.cleanMetadata },
         signal,
         (stage) => {
           if (signal.aborted) return
           send({
             type: 'progress',
-            share: stage.stage === 'images' && stage.total ? stage.done / stage.total : null,
+            share: (stage.stage === 'images' || stage.stage === 'target') && stage.total ? stage.done / stage.total : null,
             progress: stage.stage === 'images' ? t.exporting.dialog.images(stage.done, stage.total)
-              : stage.stage === 'structure' ? t.exporting.dialog.tidying : msg('export.preparing'),
+              : stage.stage === 'target' ? t.exporting.dialog.targetAttempt(stage.attempt, stage.done, stage.total)
+              : stage.stage === 'structure' ? t.exporting.dialog.tidying
+              : stage.stage === 'cleanup' ? t.exporting.dialog.cleaning : msg('export.preparing'),
           })
         },
       ) }
       if (signal.aborted) return
-      if (sizeMode !== 'none' && !withoutCompression) { send({ type: 'ready', result }); return }
-      send({ type: 'save', progress: saving })
-      await onDownload(result.original, result.name, protect ? password : undefined, signal)
-      if (!signal.aborted) finished(result.name)
-    })
-  }
-  const output = prepared?.optimization?.bytes ?? prepared?.compression?.bytes ?? prepared?.original
-  const save = (original = false) => {
-    if (!mayStart(step, checkPending) || step.kind !== 'prepared' || !output || operation.current) return
-    const refused = passwordProblem()
-    if (refused) { send({ type: 'refuse', problem: refused }); return }
-    const file = step.result
-    send({ type: 'save', progress: saving })
-    void run(async (signal) => {
-      await onDownload(original ? file.original : output, file.name, protect ? password : undefined, signal)
-      if (!signal.aborted) finished(file.name)
+      if (sizeMode !== 'none' && !plain) { send({ type: 'ready', result }); return }
+      send({ type: 'save', progress: progressText, way })
+      await deliver(result, result.original, way, signal)
     })
   }
   const checked = clearance.kind === 'checked' ? clearance : null
+  /** A file prepared to be made smaller; a plain one that waits after a closed share sheet has no sizes to compare. */
+  const sized = !!(prepared && (prepared.compression || prepared.optimization || prepared.target))
   const clean = !!checked?.clean
   const applied = appliedCheckLines(report?.redaction)
   const stats = prepared?.compression
   const saved = prepared && output ? prepared.original.length - output.length : 0
-  const outcomeNote = saved > 0
+  const target = prepared?.target
+  const outcomeNote = target
+    ? target.kind === 'already' ? t.exporting.outcome.target.already(formatSize(target.target))
+      : target.kind === 'fits' ? t.exporting.outcome.target.fits(formatSize(target.target), target.level.maxEdge)
+        : `${t.exporting.outcome.target.unreachable(formatSize(target.target), formatSize(target.bytes.length))} ${t.exporting.outcome.target[target.reason]} ${t.exporting.outcome.target.saveAnyway}`
+    : saved > 0
     ? t.exporting.outcome.smaller(Math.round((saved / prepared!.original.length) * 100), prepared?.optimization ? t.exporting.outcome.lossless : t.exporting.presets[preset])
     : prepared?.optimization?.outcome === 'not-verified'
       ? t.exporting.outcome.notVerified
@@ -238,7 +312,7 @@ export function ExportDialog({
             <h2 id="export-title">{t.exporting.done.title}<span className="export-done-name">{step.name}</span></h2>
             <p className="export-core">{difference(change, originalName)}</p>
           </div>
-          <p className="export-detail export-done-file"><Icon name="file" size={16} /><span>{t.exporting.done.where(protect)}</span></p>
+          <p className="export-detail export-done-file"><Icon name="file" size={16} /><span>{t.exporting.done.where(protect && !pictures, step.way === 'share')}</span></p>
           <div className="password-actions">
             <button ref={doneRef} type="button" className="export-primary" onClick={close}>{t.exporting.done.close}</button>
           </div>
@@ -246,8 +320,7 @@ export function ExportDialog({
       ) : <form
         onSubmit={(event) => {
           event.preventDefault()
-          if (prepared) save()
-          else prepare()
+          start('download')
         }}
       >
         <h2 id="export-title">
@@ -323,6 +396,7 @@ export function ExportDialog({
               </label>
             </div>}
             {report && redactionLines && <p className="export-redaction-checked"><Icon name="info" size={18} /><span>{[...(applied.raster ? [applied.raster] : []), ...applied.checked, ...redactionLines.checked].map(line => say(line)).join(' ')}</span></p>}
+            {report && choiceLines(report, choices).map(line => <p key={line.key} className="export-redaction-checked export-choice-line"><Icon name="info" size={18} /><span>{say(line)}</span></p>)}
             {report?.xmpDropped && <><p className="password-warning">{t.exporting.check.xmp}</p>
               <MoreAbout help="exportieren">{t.exporting.check.xmpMore}</MoreAbout></>}
             {report && <details className="export-detail export-checked">
@@ -344,13 +418,73 @@ export function ExportDialog({
           <fieldset disabled={busy}>
             {/* At most three decisions at once (T26.13): the name and the download; size and password wait here. */}
             <button type="button" className="export-more-toggle" aria-expanded={moreOpen} aria-controls="export-more" onClick={() => setMoreOpen(value => !value)}>
-              <span><strong>{t.exporting.more.toggle}</strong><small>{t.exporting.more.sizeSummary[sizeMode]} · {protect ? t.exporting.more.withPassword : t.exporting.more.withoutPassword}</small></span>
+              <span><strong>{t.exporting.more.toggle}</strong><small>{pictures ? t.exporting.images.summary(imageFormat === 'png' ? 'PNG' : 'JPG', dpi) : <>{sizeMode === 'target' ? t.exporting.more.targetSummary(targetBytes === null ? '…' : formatSize(targetBytes)) : t.exporting.more.sizeSummary[sizeMode]} · {protect ? t.exporting.more.withPassword : t.exporting.more.withoutPassword}{choices.reduceForms ? ` · ${t.exporting.more.reduceSummary}` : ''}{cleanInfo ? ` · ${t.exporting.more.cleanSummary}` : ''}</>}</small></span>
               <Icon name="chevron-down" size={16} />
             </button>
             <div id="export-more" className="export-more" hidden={!moreOpen}>
+            <div role="radiogroup" aria-labelledby="export-output-label" className="export-size">
+              <p id="export-output-label">{t.exporting.images.output}</p>
+              {(['pdf', 'pictures'] as const).map(value => (
+                <label key={value} className="export-toggle export-option">
+                  <input type="radio" name="export-output" checked={(value === 'pictures') === pictures} onChange={() => { setOutputKind(value === 'pictures' ? 'images' : 'pdf'); send({ type: 'edit' }) }} />
+                  <span><strong>{t.exporting.images[value].title}</strong><small>{t.exporting.images[value].detail}</small></span>
+                </label>
+              ))}
+            </div>
+            {pictures ? (
+              <div className="export-images">
+                <fieldset className="export-target">
+                  <legend>{t.exporting.images.pages}</legend>
+                  <div className="export-target-choices">
+                    {(['all', 'chosen'] as const).map(value => (
+                      <label key={value} className="export-target-choice">
+                        <input type="radio" name="export-image-pages" checked={imagePages === value} onChange={() => { setImagePages(value); send({ type: 'edit' }) }} />
+                        <span>{value === 'all' ? t.exporting.images.all(pageCount) : t.exporting.images.chosen}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {imagePages === 'chosen' && (
+                    <div className="export-target-custom">
+                      <label htmlFor="export-image-pages">{t.exporting.images.chosenLabel}</label>
+                      <input id="export-image-pages" type="text" inputMode="numeric" enterKeyHint="done" autoComplete="off" spellCheck={false} value={pageList}
+                        aria-describedby="export-image-pages-hint" aria-invalid={pageList !== '' && chosenPages === null}
+                        onChange={event => { setPageList(event.target.value); send({ type: 'edit' }) }} />
+                      <small id="export-image-pages-hint">{t.exporting.images.chosenHint}</small>
+                    </div>
+                  )}
+                </fieldset>
+                <fieldset className="export-target">
+                  <legend>{t.exporting.images.format}</legend>
+                  <div className="export-target-choices">
+                    {(['png', 'jpeg'] as const).map(value => (
+                      <label key={value} className="export-target-choice" title={t.exporting.images[value].detail}>
+                        <input type="radio" name="export-image-format" checked={imageFormat === value} onChange={() => setImageFormat(value)} />
+                        <span>{t.exporting.images[value].title}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <small className="export-detail">{t.exporting.images[imageFormat].detail}</small>
+                </fieldset>
+                <fieldset className="export-target">
+                  <legend>{t.exporting.images.resolution}</legend>
+                  <div className="export-target-choices">
+                    {IMAGE_DPI.map(value => (
+                      <label key={value} className="export-target-choice">
+                        <input type="radio" name="export-image-dpi" checked={dpi === value} onChange={() => setDpi(value)} />
+                        <span>{t.exporting.images.dpi(value)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <label className="export-toggle export-option">
+                  <input type="checkbox" checked={withFoil} onChange={event => setWithFoil(event.target.checked)} />
+                  <span><strong>{t.exporting.images.foil.title}</strong><small>{t.exporting.images.foil.detail}</small></span>
+                </label>
+              </div>
+            ) : <>
             <div role="radiogroup" aria-labelledby="export-size-label" className="export-size">
               <p id="export-size-label">{t.exporting.more.size}</p>
-              {(['none', 'structure', 'images'] as const).map(value => ({ value, ...t.exporting.more.sizes[value] })).map(({ value, title, detail }) => (
+              {(['none', 'structure', 'images', 'target'] as const).map(value => ({ value, ...t.exporting.more.sizes[value] })).map(({ value, title, detail }) => (
                 <label key={value} className="export-toggle export-option">
                   <input
                     type="radio"
@@ -368,6 +502,44 @@ export function ExportDialog({
                 </label>
               ))}
             </div>
+            {sizeMode === 'target' && (
+              <fieldset className="export-target">
+                <legend>{t.exporting.more.target.legend}</legend>
+                <div className="export-target-choices">
+                  {[...TARGET_SUGGESTIONS_MB, 'custom' as const].map(choice => (
+                    <label key={choice} className="export-target-choice">
+                      <input
+                        type="radio"
+                        name="export-target"
+                        checked={targetChoice === choice}
+                        onChange={() => { setTargetChoice(choice); send({ type: 'edit' }) }}
+                      />
+                      <span>{choice === 'custom' ? t.exporting.more.target.custom : formatSize(choice * MB)}</span>
+                    </label>
+                  ))}
+                </div>
+                {targetChoice === 'custom' && (
+                  <div className="export-target-custom">
+                    <label htmlFor="export-target-mb">{t.exporting.more.target.customLabel}</label>
+                    <input
+                      id="export-target-mb"
+                      type="text"
+                      inputMode="decimal"
+                      enterKeyHint="done"
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={customTarget}
+                      aria-describedby="export-target-hint"
+                      aria-invalid={customLeft && parseTargetMb(customTarget) === null}
+                      onChange={event => { setCustomTarget(event.target.value); setCustomLeft(false); send({ type: 'edit' }) }}
+                      onBlur={() => setCustomLeft(customTarget !== '')}
+                    />
+                    <small id="export-target-hint" aria-live="polite">{customLeft && parseTargetMb(customTarget) === null ? t.exporting.more.target.invalid : t.exporting.more.target.customHint}</small>
+                  </div>
+                )}
+                <p className="password-warning">{t.exporting.more.qualityWarning}</p>
+              </fieldset>
+            )}
             {sizeMode === 'images' && (
               <div className="export-quality">
                 <label htmlFor="export-quality">{t.exporting.more.quality}</label>
@@ -390,6 +562,19 @@ export function ExportDialog({
                 <p className="password-warning">{t.exporting.more.qualityWarning}</p>
               </div>
             )}
+            <div role="group" aria-labelledby="export-cleanup-label" className="export-size export-cleanup">
+              <p id="export-cleanup-label">{t.exporting.more.cleanup}</p>
+              {hasForms(checkedReport) && (
+                <label className="export-toggle export-option">
+                  <input type="checkbox" checked={reduce} onChange={event => { setReduce(event.target.checked); send({ type: 'edit' }) }} />
+                  <span><strong>{t.exporting.more.reduce.title}</strong><small>{t.exporting.more.reduce.detail}</small></span>
+                </label>
+              )}
+              <label className="export-toggle export-option">
+                <input type="checkbox" checked={cleanInfo} onChange={event => { setCleanInfo(event.target.checked); send({ type: 'edit' }) }} />
+                <span><strong>{t.exporting.more.clean.title}</strong><small>{t.exporting.more.clean.detail}</small></span>
+              </label>
+            </div>
             <div className="export-protection">
               <label className="export-toggle export-lock">
                 <input
@@ -433,6 +618,7 @@ export function ExportDialog({
                 </>
               )}
             </div>
+            </>}
             </div>
           </fieldset>
         ) : (
@@ -441,6 +627,8 @@ export function ExportDialog({
               {prepared.name} ·{' '}
               {protect ? t.exporting.outcome.withProtection : t.exporting.outcome.withoutProtection}
             </p>
+            {step.kind === 'prepared' && step.notice && <p className="export-open" role="status"><Icon name="info" size={18} /><span>{sayText(step.notice)}</span></p>}
+            {sized && <>
             <dl className="export-sizes">
               <div>
                 <dt>{t.exporting.outcome.plain}</dt>
@@ -456,6 +644,7 @@ export function ExportDialog({
               <p className="export-detail">{t.exporting.outcome.images(stats.optimizedImages, stats.unchangedImages, stats.failedImages)}</p>
             )}
             <p className="export-detail">{t.exporting.outcome.note}</p>
+            </>}
           </section>
         )}
         {problem && (<>
@@ -476,7 +665,7 @@ export function ExportDialog({
             {t.exporting.dialog.cancel}
           </button>
           {prepared && (
-            <button type="button" disabled={busy} onClick={() => send({ type: 'back' })}>
+            <button type="button" disabled={busy} onClick={() => { hold.release(); send({ type: 'back' }) }}>
               {t.exporting.dialog.settings}
             </button>
           )}
@@ -486,15 +675,25 @@ export function ExportDialog({
             disabled={busy || (!prepared && checkPending)}
             className="export-primary"
           >
-            {prepared || sizeMode === 'none' ? <><Icon name="download" size={18} />{download}</> : t.exporting.dialog.prepare}
+            {pictures && !prepared ? <><Icon name="download" size={18} />{t.exporting.images.save}</> : prepared || sizeMode === 'none' ? <><Icon name="download" size={18} />{download}</> : t.exporting.dialog.prepare}
           </button>
+          {canShare && (prepared || (sizeMode === 'none' && !pictures)) && (
+            <button
+              type="button"
+              className="export-share"
+              disabled={busy || (!prepared && checkPending)}
+              onClick={() => start('share')}
+            >
+              <Icon name="share" size={18} />{t.exporting.share.button}
+            </button>
+          )}
         </div>
         {fallback && (
           <button
             className="export-fallback"
             type="button"
             disabled={busy || (!prepared && checkPending)}
-            onClick={() => (prepared ? save(true) : prepare(true))}
+            onClick={() => start('download', true)}
           >
             {t.exporting.dialog.plainInstead}
           </button>

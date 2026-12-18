@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { handedPage, largestVisiblePage, pageView, polygonCenter, scrollToPoint, visibleArea, visibleCenter } from '../../src/core/viewport'
+import { handedPage, largestVisiblePage, pageView, polygonCenter, scrollToPoint, visibleArea, visibleCenter, Viewport } from '../../src/core/viewport'
 import type { ScreenRect as Box } from '../../src/core/rects'
 
 const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, right: left + width, bottom: top + height })
@@ -57,4 +57,18 @@ test('a sheet at the bottom of the view (phones) moves the point into the part a
 test('the visible part of a page in page points, origin top left (T28.1)', () => {
   expect(pageView(box(0, -100, 400, 400), view, 2)).toEqual({ left: 0, top: 50, right: 50, bottom: 100 })
   expect(pageView(box(20, 10, 40, 40), view, 1)).toEqual({ left: 0, top: 0, right: 40, bottom: 40 })
+})
+
+test('a document saved on under another id (conflict copy) keeps its zoom when its pages are loaded again (Gemini review 2)', () => {
+  const viewport = new Viewport({
+    scroller: () => ({ box: box(0, 0, 300, 800), width: 300, height: 800, padding: 0 }), page: () => null, pages: () => [], viewedPage: () => 0,
+    pageWidths: () => [600], scrollTo: () => {}, scrollSteadily: () => {}, placeTop: () => 0, reveal: () => {}, frame: () => () => {},
+  })
+  const shown = {}, rebuilt = {}
+  viewport.loaded(shown, 'd1')
+  viewport.zoomIn()
+  const chosen = viewport.zoom
+  viewport.loaded(shown, 'kopie')
+  viewport.loaded(rebuilt, 'kopie')
+  expect(viewport.zoom).toBe(chosen)
 })

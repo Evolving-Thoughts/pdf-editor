@@ -5,9 +5,10 @@ import { addOverlay, CommandStack, nudgeOverlay, removeOverlay, updateOverlay } 
 import { COMMENT_PIN_SIZE, commentExcerpt, commentLabel, commentName, createComment, documentComments, moveComment, placeComment } from '../../src/core/comments'
 import { copyEditorState, type CommentOverlay, type EditorState, type Overlay } from '../../src/core/model'
 import { rotatePages } from '../../src/core/pages'
-import { loadDraft, openDraftDb, saveDraft } from '../../src/core/persistence/drafts'
+import { loadDraft, saveDraft } from '../../src/core/persistence/drafts'
 import { exportPdf } from './exportFixture'
 import { say } from '../../src/i18n'
+import { openDraftDb } from './vault/testVault'
 
 const page = { width: 600, height: 800 }
 

@@ -2,6 +2,7 @@
 // deleting and loading never overtake each other. Framework-free (ADR-004); the storage is a port.
 import { MAX_SIGNATURE_BYTES, parseSignature, serializeSignature, type Signature } from './signature'
 import { msg, type Msg } from '../i18n'
+import { VaultClosedError } from './vault/vault'
 
 export interface SignatureStorage {
   read(): Promise<string | null>
@@ -18,6 +19,8 @@ export interface SignatureSignal {
 export type MemoryState =
   | { kind: 'loading' }
   | { kind: 'none' }
+  /** The vault is not open (T39.1): whether a signature is remembered is not known until it is. */
+  | { kind: 'locked' }
   | { kind: 'present'; signature: Signature }
   /** `signature` is what is still stored (null when unknown after a failed load). */
   | { kind: 'failed'; action: 'load' | 'save' | 'delete'; message: Msg; signature: Signature | null }
@@ -25,6 +28,7 @@ export type MemoryState =
 const MESSAGES = {
   load: msg('objects.signature.loadFailed'),
   save: msg('objects.signature.saveFailed'),
+  saveLocked: msg('objects.signature.saveNeedsVault'),
   delete: msg('objects.signature.deleteFailed'),
 }
 
@@ -82,8 +86,9 @@ export class SignatureMemory {
         const text = await this.storage.read()
         const signature = text === null ? null : parseSignature(text)
         this.set(signature ? { kind: 'present', signature } : { kind: 'none' })
-      } catch {
-        this.set({ kind: 'failed', action: 'load', message: MESSAGES.load, signature: null })
+      } catch (problem) {
+        if (problem instanceof VaultClosedError) this.set({ kind: 'locked' })
+        else this.set({ kind: 'failed', action: 'load', message: MESSAGES.load, signature: null })
       }
     })
   }
@@ -113,8 +118,8 @@ export class SignatureMemory {
         await this.storage.write(text)
         this.set({ kind: 'present', signature })
         this.signal?.announce()
-      } catch {
-        this.set({ kind: 'failed', action: 'save', message: MESSAGES.save, signature: kept })
+      } catch (problem) {
+        this.set({ kind: 'failed', action: 'save', message: problem instanceof VaultClosedError ? MESSAGES.saveLocked : MESSAGES.save, signature: kept })
       }
     })
   }

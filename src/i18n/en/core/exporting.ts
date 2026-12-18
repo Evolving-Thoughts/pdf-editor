@@ -18,6 +18,7 @@ const BURNED: Record<BurnedKind, [string, string]> = {
   image: ['image', 'images'],
   stamp: ['stamp', 'stamps'],
   label: ['page label', 'page labels'],
+  watermark: ['watermark', 'watermarks'],
 }
 
 const LABELS: Record<StructureKind, string> = {
@@ -49,6 +50,7 @@ export const exportingCore: typeof De = {
   'export.changedSinceCheck': 'The document has changed since the check. Please open the export again.',
   'export.changedDuring': 'The document changed during the export. Please export again.',
   'export.fieldUnsupported': name => `The form field “${name}” is not supported yet.`,
+  'export.fieldNotDrawn': 'A form field cannot be drawn as fixed page content: its position in the file cannot be read. Turn off “Reduce forms” to keep the fields fillable; your changes are kept.',
   'export.fieldFont': 'A form value cannot be shown in the supported standard PDF font. Please check for special characters; your changes are kept.',
   'export.formSource': 'The form’s source data is missing.',
   'export.xfaForm': 'XFA form',
@@ -69,6 +71,8 @@ export const exportingCore: typeof De = {
   'export.check.xfaRejected': 'This PDF contains a special form that would be lost when the pages change. That is why it cannot be exported.',
   'export.check.xfa': 'This PDF contains a special form. Some programs show only this form and not what you added.',
   'export.check.formsKept': 'Form fields: kept.',
+  'export.check.formsReduced': 'Form fields: become fixed page content (reduce forms). What they show stays visible; nothing can be filled in afterwards.',
+  'export.check.metadataCleaned': (formsStay, password) => `Information about the file: author, creator, producing program, creation and modification date, title, subject, keywords, XMP metadata and document ID are removed, including what was entered under “Document info”. What stays: page content, comments (those from the original with their authors’ names), bookmarks, attachments${formsStay ? ', form fields' : ''} and the file name.${password ? ' With a password the file gets a new document ID, because encryption needs one.' : ''}`,
   'export.check.activeDropped': 'Built-in actions, such as buttons that calculate or send something, are dropped because pages have changed.',
   'export.check.activeKept': 'Built-in actions (JavaScript): stay in the file. The editor does not run them.',
   'export.check.outlineKeptWhere': 'Bookmarks: kept as long as their target pages stay in the document.',
@@ -101,6 +105,7 @@ export const exportingCore: typeof De = {
     for (const pages of content) sentences.push(`${pages.length ? `On ${pagesNamed(pages)}` : 'In the document'}, it cannot be read safely which characters the fonts show.`)
     return sentences.join(' ')
   },
+  'export.initialsMixedFill': 'A word meant to keep only its initial lies partly in a black and partly in a white area. It cannot be covered whole like that: please give both areas the same fill.',
   'export.mixedOverlap': 'A black and a white area overlap. Please move them so they do not overlap, or give both the same fill.',
   'export.keptOriginal': 'An image or form under a redaction area is also shown elsewhere in the document, and its page can only be redacted as an image. Nothing was applied.',
   'export.unsafe': 'This PDF contains parts that are not supported for a safe redaction export. Nothing was applied.',
@@ -131,6 +136,10 @@ export const exportingCore: typeof De = {
   },
   'export.impact.droppedMany': (pins, areas) =>
     `${pins.length} comments ${areas === 1 ? 'in the redacted area' : 'in redacted areas'} are removed: ${listed(pins.map(pin => `#${pin}`))}.`,
+  'export.impact.fields': names => names.length > 3
+    ? `${names.length} form fields lie in redacted areas and are removed.`
+    : names.length === 1 ? `The form field “${names[0]}” lies in the redacted area and is removed.`
+      : `The form fields ${listed(names.map(name => `“${name}”`))} lie in redacted areas and are removed.`,
   'export.impact.kept': count => count === 1 ? '1 comment stays a comment.' : `${count} comments stay comments.`,
   'export.plan.precise': count => `${count === 1 ? '1 page is' : `${count} pages are`} redacted precisely. Text and images beside the areas are kept.`,
   'export.plan.raster': (pages, reason) => pages.length === 1
@@ -153,6 +162,4 @@ export const exportingCore: typeof De = {
   'export.applied.residue': pages =>
     `The cross-check finds content again under ${pages.length === 1 ? 'a redacted area' : 'redacted areas'} on ${pagesNamed(pages)}.`,
   'export.applied.clean': pages => `Cross-check: nothing is left under the redacted areas on ${pagesNamed(pages)}.`,
-  'export.applied.skipped': pages =>
-    `${Pages(pages)} ${pages.length === 1 ? 'was' : 'were'} rotated or cropped after redacting, so the cross-check could not be repeated there.`,
 }

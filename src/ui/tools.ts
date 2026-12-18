@@ -45,6 +45,7 @@ export const MORE_ITEMS: BarItem<MoreItemId>[] = [
   { id: 'image', get label() { return t.tools.image.label }, key: 'B', icon: 'image', get hint() { return t.tools.image.hint } },
   { id: 'symbol', get label() { return t.tools.symbol.label }, key: 'H', icon: 'symbol', get hint() { return t.tools.symbol.hint }, get place() { return t.tools.symbol.place } },
   { id: 'stamp', get label() { return t.tools.stamp.label }, key: 'G', icon: 'stamp', get hint() { return t.tools.stamp.hint }, get place() { return t.tools.stamp.place } },
+  { id: 'field', get label() { return t.tools.field.label }, key: 'N', icon: 'field', get hint() { return t.tools.field.hint } },
   { id: 'marker', get label() { return t.tools.marker.label }, key: 'M', icon: 'marker', get hint() { return t.tools.marker.hint }, get place() { return t.tools.marker.place } },
   { id: 'pen', get label() { return t.tools.pen.label }, key: 'Z', icon: 'pen', get hint() { return t.tools.pen.hint } },
   { id: 'eraser', get label() { return t.tools.eraser.label }, key: 'W', icon: 'eraser', get hint() { return t.tools.eraser.hint } },
@@ -68,7 +69,7 @@ export const isMoreAction = (id: MoreEntryId): id is MoreActionId => MORE_ACTION
 export type MoreGroupId = 'shapes' | 'insert' | 'draw' | 'content' | 'help'
 export const MORE_GROUPS: { id: MoreGroupId; label: string; heading: boolean; items: MoreEntryId[] }[] = [
   { id: 'shapes', get label() { return t.moreGroups.shapes }, heading: true, items: ['rect', 'ellipse', 'line', 'arrow'] },
-  { id: 'insert', get label() { return t.moreGroups.insert }, heading: true, items: ['image', 'symbol', 'stamp'] },
+  { id: 'insert', get label() { return t.moreGroups.insert }, heading: true, items: ['image', 'symbol', 'stamp', 'field'] },
   { id: 'draw', get label() { return t.moreGroups.draw }, heading: true, items: ['marker', 'pen', 'eraser'] },
   { id: 'content', get label() { return t.moreGroups.content }, heading: true, items: ['redact', 'table', 'ocr'] },
   { id: 'help', get label() { return t.moreGroups.help }, heading: false, items: ['help'] },

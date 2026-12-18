@@ -33,7 +33,7 @@ async function imageRect(page, index = 0) {
 }
 async function assetCount(page) {
   return page.evaluate(() => new Promise((resolve, reject) => {
-    const request = indexedDB.open('pdf-editor-drafts')
+    const request = indexedDB.open('pdf-editor-vault') // Sealed records; their number is what counts here.
     request.onerror = () => reject(request.error)
     request.onsuccess = () => {
       const db = request.result

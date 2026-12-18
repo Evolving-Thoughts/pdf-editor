@@ -41,7 +41,7 @@ try {
   await pdfInput(p).setInputFiles({ name: 'many.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) })
   await p.waitForFunction(() => document.querySelector('.pages .page canvas')?.width > 0)
   await togglePages(p); await ready(); assert.equal(await p.locator('.page-manager-row').count(), 32)
-  // T14 sidebar A: all nine actions remain; at least half the panel is list.
+  // T14 sidebar A: all ten actions remain (T39.10 added „Gerade rücken“); at least half the panel is list.
   for (const viewport of [
     { width: 1440, height: 960 },
     { width: 1280, height: 944 },
@@ -56,9 +56,9 @@ try {
     assert.ok(list.height >= panel.height * 0.5,
       `At least 50% list height at ${viewport.width}×${viewport.height}: ${list.height}/${panel.height}`)
     const controls = p.locator('.page-manager-controls')
-    assert.equal(await controls.getByRole('button').count(), 9)
+    assert.equal(await controls.getByRole('button').count(), 10)
     const gridButtons = p.locator('.page-manager-action-grid button')
-    assert.equal(await gridButtons.count(), 6)
+    assert.equal(await gridButtons.count(), 7)
     const boxes = await gridButtons.evaluateAll(nodes => nodes.map(node => {
       const { x, y, width, height } = node.getBoundingClientRect()
       return { x, y, width, height }

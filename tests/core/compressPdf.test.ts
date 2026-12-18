@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { crc32, deflateSync } from 'node:zlib'
 import {
   PDFDocument,
   PDFName,
@@ -306,4 +307,58 @@ test('passes grayscale pixel channels explicitly to the encoder', async () => {
     }
   })
   expect(result.optimizedImages).toBe(1)
+})
+
+/** A real PNG with an alpha channel, written here: pdf-lib turns it into an image plus a DeviceGray soft mask. */
+function transparentPng(): Uint8Array {
+  const size = 256, rows: number[] = []
+  for (let y = 0; y < size; y++) {
+    rows.push(0)
+    for (let x = 0; x < size; x++) {
+      const at = (y * size + x) * 3
+      rows.push(rgb[at], rgb[at + 1], rgb[at + 2], rgb[(at + 7) % rgb.length])
+    }
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(4); head.writeUInt32BE(data.length)
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
+    const tail = Buffer.alloc(4); tail.writeUInt32BE(crc32(body) >>> 0)
+    return Buffer.concat([head, body, tail])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(size, 0); header.writeUInt32BE(size, 4); header[8] = 8; header[9] = 6
+  return new Uint8Array(Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.from(rows))), chunk('IEND', Buffer.alloc(0)),
+  ]))
+}
+
+test('a transparent picture keeps its soft mask: the mask is never rewritten as a colour image (Gemini review 13)', async () => {
+  const doc = await PDFDocument.create(), page = doc.addPage([400, 400])
+  page.drawImage(await doc.embedPng(transparentPng()), { x: 0, y: 0, width: 256, height: 256 })
+  const bytes = await doc.save()
+  const maskOf = (pdf: PDFDocument) => {
+    const picture = pdf.context.enumerateIndirectObjects().map(([, o]) => o)
+      .find(o => o instanceof PDFRawStream && o.dict.has(PDFName.of('SMask'))) as PDFRawStream
+    return pdf.context.lookup(picture.dict.get(PDFName.of('SMask'))) as PDFRawStream
+  }
+  const before = maskOf(await PDFDocument.load(bytes))
+  expect(before.dict.get(PDFName.of('ColorSpace'))).toBe(PDFName.of('DeviceGray'))
+  const result = await compressPdf(bytes, 'balanced', encode)
+  const after = maskOf(await PDFDocument.load(result.bytes))
+  expect(after.dict.get(PDFName.of('ColorSpace'))).toBe(PDFName.of('DeviceGray'))
+  expect(after.dict.get(PDFName.of('Width'))?.toString()).toBe('256')
+  expect(Buffer.from(after.contents).equals(Buffer.from(before.contents))).toBe(true)
+})
+
+test.each(['SMask', 'Mask'])('a mask written by another program (without /Decode) is never rewritten as a colour image: /%s (Gemini review 13)', async key => {
+  const doc = await PDFDocument.create(), page = doc.addPage([400, 400])
+  const gray = rgb.slice(0, 256 * 256)
+  const mask = doc.context.register(doc.context.flateStream(gray, { Type: 'XObject', Subtype: 'Image', Width: 256, Height: 256, ColorSpace: 'DeviceGray', BitsPerComponent: 8 }))
+  const picture = doc.context.register(doc.context.flateStream(rgb, { Type: 'XObject', Subtype: 'Image', Width: 256, Height: 256, ColorSpace: 'DeviceRGB', BitsPerComponent: 8, [key]: mask }))
+  page.node.set(PDFName.of('Resources'), doc.context.obj({ XObject: { Picture: picture } }))
+  page.pushOperators(pushGraphicsState(), concatTransformationMatrix(256, 0, 0, 256, 0, 0), drawObject('Picture'), popGraphicsState())
+  const result = await compressPdf(await doc.save(), 'balanced', encode)
+  expect(result.optimizedImages).toBe(0)
+  const kept = (await PDFDocument.load(result.bytes)).context.lookup(mask) as PDFRawStream
+  expect(kept.dict.get(PDFName.of('ColorSpace'))).toBe(PDFName.of('DeviceGray'))
 })

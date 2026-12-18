@@ -1,4 +1,4 @@
-import { chooseTool, closePages, collectErrors, confirmRedaction, DOWNLOAD, launchBrowser, openDrafts, pdfInput, returnToSelection, revealInPages, saveDraft, togglePages } from './browser-helper.mjs'
+import { chooseTool, closePages, collectErrors, confirmRedaction, DOWNLOAD, launchBrowser, openDrafts, pdfInput, returnToSelection, revealInPages, saveDraft, togglePages, savedDrafts } from './browser-helper.mjs'
 import {
   confirmDefaultExport,
   finishExport,
@@ -441,27 +441,7 @@ try {
       .querySelector('.draft-save-status')
       ?.textContent.includes('Gespeichert ·'),
   )
-  const stored = await p.evaluate(async () => {
-    const open = indexedDB.open('pdf-editor-drafts')
-    const db = await new Promise((res, rej) => {
-      open.onsuccess = () => res(open.result)
-      open.onerror = () => rej(open.error)
-    })
-    const tx = db.transaction(['drafts', 'draft-bytes'], 'readonly'),
-      records = tx.objectStore('drafts').getAll(),
-      bytes = tx.objectStore('draft-bytes').getAll()
-    await new Promise((res, rej) => {
-      tx.oncomplete = res
-      tx.onerror = rej
-    })
-    db.close()
-    return {
-      records: records.result,
-      bytes: bytes.result.map((b) =>
-        Array.from(new Uint8Array(b.pdfBytes ?? b.bytes ?? b)),
-      ),
-    }
-  })
+  const stored = { records: await savedDrafts(p) }
   assert.ok(!JSON.stringify(stored.records).includes('export-demo'))
   assert.ok(stored.records.every((record) => !('password' in record)))
   writeFileSync(

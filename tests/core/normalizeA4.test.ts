@@ -153,3 +153,30 @@ test('A4 clipping scales correctly for exactly horizontal and vertical lines', a
     expect(clip[2].x).toBeCloseTo(A4_WIDTH); expect(clip[2].y).toBeCloseTo(792 * factor + dy)
   }
 })
+
+test('A4 keeps the applied redaction of a page: its areas move with the page, and the export check still reads under them', async () => {
+  const { checkAppliedRedactions } = await import('../../src/core/pdf/redactionPipeline')
+  const { sourceToShown } = await import('../../src/core/sourceText/pageBounds')
+  const { StandardFonts } = await import('pdf-lib')
+  const source = await PDFDocument.create(), font = await source.embedFont(StandardFonts.Helvetica)
+  const upright = source.addPage([612, 792]), turned = source.addPage([612, 792]); turned.setRotation(degrees(90))
+  // Text standing under an applied area (as if something put it there afterwards): the check must find it.
+  for (const page of [upright, turned]) { page.drawText('SECRET', { x: 100, y: 500, font, size: 14 }); page.drawText('Visible', { x: 100, y: 200, font, size: 14 }) }
+  const bytes = await source.save(), pages = await inspectPages(bytes, 'base')
+  const under = { left: 95, right: 170, bottom: 495, top: 515 }, beside = { left: 300, right: 380, bottom: 195, top: 215 }
+  const redact = (page: typeof pages[number], rects: typeof under[]) => {
+    const frame = { box: page.box, unit: page.unit, rotation: page.rotation }
+    const areas = rects.map(r => sourceToShown(frame, r)).map(r => ({ x: r.left, y: r.bottom, width: r.right - r.left, height: r.top - r.bottom, fill: 'black' as const }))
+    return { ...page, redacted: true, redaction: { as: 'precise' as const, areas, frame } }
+  }
+  const state = { pages: [redact(pages[0], [under]), redact(pages[1], [under]), ], overlays: [] }
+  expect(await checkAppliedRedactions({ original: bytes, state })).toMatchObject({ checked: [0, 1], residue: [0, 1] })
+  const normalized = await normalizeA4({ original: bytes, state })
+  expect(normalized.pages.map(p => p.redaction?.as)).toEqual(['precise', 'precise'])
+  const after = { pages: normalized.pages, pageSources: [normalized.source], overlays: [] }
+  expect(await checkAppliedRedactions({ original: bytes, state: after })).toMatchObject({ checked: [0, 1], residue: [0, 1] })
+  // An area beside the text, mapped the same way, still finds nothing: the areas land where they were, not anywhere.
+  const clean = { pages: [redact(pages[0], [beside]), redact(pages[1], [beside])], overlays: [] }
+  const cleanA4 = await normalizeA4({ original: bytes, state: clean })
+  expect(await checkAppliedRedactions({ original: bytes, state: { pages: cleanA4.pages, pageSources: [cleanA4.source], overlays: [] } })).toMatchObject({ checked: [0, 1], residue: [] })
+})

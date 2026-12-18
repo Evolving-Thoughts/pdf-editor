@@ -62,7 +62,7 @@ test('source geometry is opt-in and does not change the public size-only contrac
   const pdf = await loadPdf('native-crop.pdf', new Uint8Array())
   expect(await pdf.getPageSize(1)).toEqual({ width: 595, height: 842 })
   const geometry = await pdf.getPageGeometry(1)
-  expect(geometry).toEqual({ width: 595, height: 842, sourceTransform: [1, 0, 0, -1, -20, 872] })
+  expect(geometry).toEqual({ width: 595, height: 842, sourceTransform: [1, 0, 0, -1, -20, 872], shownTransform: [1, 0, 0, -1, -20, 872] })
   geometry.sourceTransform[4] = 1000
   expect((await pdf.getPageGeometry(1)).sourceTransform[4]).toBe(-20)
   expect(await pdf.getPageSize(1)).toEqual({ width: 595, height: 842 })

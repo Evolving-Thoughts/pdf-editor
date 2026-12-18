@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { LOCKS_UNSEEN, lockNoticeFor, watchLocks } from '../../src/ui/lockNotice'
+import { LOCKS_UNSEEN, keepsLockNote, lockNoticeFor, watchLocks } from '../../src/ui/lockNotice'
 import type { PageTextLock, TextLocks } from '../../src/ui/useTextLocks'
 
 const locks = (entries: [string, PageTextLock][]): TextLocks => new Map(entries)
@@ -37,4 +37,13 @@ test('a document opened without edits has nothing locked yet: the first lock is 
   expect(watchLocks(fresh, locks([['p1', paragraphs(1)]])).page).toBe('p1')
   // With edits from a draft, the first locks found are the start.
   expect(lockNoticeFor(true)).toBe(LOCKS_UNSEEN)
+})
+
+test('the note goes once nothing lies on text any more, e.g. after the redaction is applied; until the locks are known it stays', () => {
+  expect(keepsLockNote(true, null, locks([]))).toBe(false)
+  expect(keepsLockNote(true, null, locks([['p1', { kind: 'page', text: 'Geschwärzt' }]]))).toBe(false)
+  expect(keepsLockNote(true, null, locks([['p1', paragraphs(1)]]))).toBe(true)
+  expect(keepsLockNote(true, null, null)).toBe(true)
+  expect(keepsLockNote(false, 'p1', locks([['p1', paragraphs(1)]]))).toBe(true)
+  expect(keepsLockNote(false, null, locks([['p1', paragraphs(1)]]))).toBe(false)
 })

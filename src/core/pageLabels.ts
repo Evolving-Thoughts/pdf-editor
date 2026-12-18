@@ -25,7 +25,7 @@ export interface LabelConfig {
   fontSize: number
 }
 
-export type MeasureText = (text: string, font: LabelConfig['font'], fontSize: number) => number
+export type MeasureText = (text: string, font: LabelConfig['font'], fontSize: number, bold?: boolean) => number
 export interface PlannedLabel { pageIndex: number; pageId: string; number: number; text: string; x: number; y: number; width: number }
 
 /** Sorted, unique 0-based pages. Rejects anything it cannot read instead of guessing. */

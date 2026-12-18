@@ -1,11 +1,13 @@
 import type { Command } from './commands'
-import { cloneOverlay, createId, isComment, type EditorState, type Overlay, type StrokePoint } from './model'
+import { cloneOverlay, createId, isComment, isField, type EditorState, type FieldOverlay, type Overlay, type StrokePoint } from './model'
 import { commentInRedaction } from './comments'
 import { knownCut, pageSize, type DocumentPage, type PageSource } from './pages'
 import { MessageError, msg, type Msg } from '../i18n'
 /** Where a pending area comes from (V2): `text` from a text selection or a search hit, `drawn` with the tool Schwärzen. Missing: drawn. */
 export type RedactionOrigin = 'text' | 'drawn'
-export interface Redaction { id: string; pageId: string; x: number; y: number; width: number; height: number; fill: 'black' | 'white'; origin?: RedactionOrigin }
+/** `initials` (T39.12): the area leaves the first letter of a name standing on purpose; its edge in the word is no cut. */
+export type RedactionKeep = 'initials'
+export interface Redaction { id: string; pageId: string; x: number; y: number; width: number; height: number; fill: 'black' | 'white'; origin?: RedactionOrigin; keep?: RedactionKeep }
 export function createRedaction(pageId: string, start: StrokePoint, end: StrokePoint, size: { width: number; height: number }, fill: Redaction['fill']): Redaction | null {
   const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value))
   const x1 = clamp(start.x, size.width), x2 = clamp(end.x, size.width), y1 = clamp(start.y, size.height), y2 = clamp(end.y, size.height)
@@ -41,14 +43,23 @@ export function validateRedactions(marks: Redaction[], pages: DocumentPage[]) {
 export const APPLY_REDACTION = msg('export.undo.apply')
 
 /** What a prepared redaction hands over to the editor (PreparedRedaction). */
-export interface RedactionResult { source: PageSource; replacements: DocumentPage[]; newText: Overlay[]; burned?: readonly string[] }
+export interface RedactionResult {
+  source: PageSource; replacements: DocumentPage[]; newText: Overlay[]; burned?: readonly string[]
+  /** The areas as applied (more than the pending ones where words were made whole): which fields and comments go follows these. */
+  marks?: readonly Redaction[]
+}
+
+/** A form field (T39.4) is never drawn into the page: one an area touches goes with what it holds, like a comment. */
+export const fieldInRedaction = (field: FieldOverlay, marks: readonly Redaction[]) => marks.some(m => m.pageId === field.pageId
+  && m.x < field.x + field.width && field.x < m.x + m.width && m.y < field.y + field.height && field.y < m.y + m.height)
 
 /** Additions drawn into the pages (`burned`, they reached into an area) go, all others stay additions; comments
  * touching an area go, the others stay. `cut` counts the areas that cut page text per page (pages missing from it were not measured). */
 export function applyRedactionResult(state: EditorState, result: RedactionResult, cut: ReadonlyMap<string, number> = new Map()): Command {
   const { source, replacements, newText } = result, burned = new Set(result.burned ?? [])
-  const marks = state.redactions ?? [], affected = new Set(marks.map(m => m.pageId)), sizes = new Map((state.pages ?? []).map(p => [p.id, pageSize(p)]))
+  const pending = state.redactions ?? [], marks = result.marks ?? pending, affected = new Set(marks.map(m => m.pageId)), sizes = new Map((state.pages ?? []).map(p => [p.id, pageSize(p)]))
   const stays = (o: Overlay) => !burned.has(o.id) && !(isComment(o) && affected.has(o.pageId) && commentInRedaction(o, marks, sizes.get(o.pageId)!))
+    && !(isField(o) && fieldInRedaction(o, marks))
   const burnedOn = new Map<string, number>()
   for (const o of state.overlays) if (burned.has(o.id)) burnedOn.set(o.pageId, (burnedOn.get(o.pageId) ?? 0) + 1)
   const earlier = new Map((state.pages ?? []).map(p => [p.id, p]))
@@ -58,8 +69,14 @@ export function applyRedactionResult(state: EditorState, result: RedactionResult
     return (knownCut(page?.cut) ?? 0) + measured
   }
   const rebuilt = replacements.map(p => affected.has(p.id) ? { ...p, burned: (earlier.get(p.id)?.burned ?? 0) + (burnedOn.get(p.id) ?? 0) || undefined, cut: cutSoFar(p.id) } : p)
-  const before = { applied: state.redactionApplied, pages: structuredClone(state.pages), sources: [...(state.pageSources ?? [])], overlays: state.overlays.map(cloneOverlay), marks: structuredClone(marks) }
-  const after = { applied: true, pages: state.pages!.map(p => rebuilt.find(r => r.id === p.id) ?? p), sources: [...before.sources, source], overlays: [...state.overlays.filter(stays).map(cloneOverlay), ...newText.map(cloneOverlay)], marks: [] }
-  const assign = (s: EditorState, v: typeof before) => { s.redactionApplied = v.applied; s.pages = structuredClone(v.pages); s.pageSources = [...v.sources]; s.overlays = v.overlays.map(cloneOverlay); s.redactions = structuredClone(v.marks) }
+  // Document info set before may name what is blacked out now (Gemini review 12): it goes with the redaction, undoably.
+  // Only removing technical details stays, because it takes more away.
+  const metadata = state.metadata?.removeTechnical ? { fields: {}, removeTechnical: true } : undefined
+  const before = { applied: state.redactionApplied, pages: structuredClone(state.pages), sources: [...(state.pageSources ?? [])], overlays: state.overlays.map(cloneOverlay), marks: structuredClone(pending), metadata: structuredClone(state.metadata) }
+  const after = { applied: true, pages: state.pages!.map(p => rebuilt.find(r => r.id === p.id) ?? p), sources: [...before.sources, source], overlays: [...state.overlays.filter(stays).map(cloneOverlay), ...newText.map(cloneOverlay)], marks: [], metadata }
+  const assign = (s: EditorState, v: typeof before) => {
+    s.redactionApplied = v.applied; s.pages = structuredClone(v.pages); s.pageSources = [...v.sources]; s.overlays = v.overlays.map(cloneOverlay); s.redactions = structuredClone(v.marks)
+    s.metadata = structuredClone(v.metadata)
+  }
   return { label: APPLY_REDACTION, apply: s => assign(s, after), revert: s => assign(s, before) }
 }

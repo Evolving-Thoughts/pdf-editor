@@ -7,7 +7,7 @@ const numbers = (pages: readonly number[]) => listed(pages.map(String))
 const pagesNamed = (pages: readonly number[]) => `${pages.length === 1 ? 'Seite' : 'Seiten'} ${numbers(pages)}`
 
 /** What applying draws into the pages, singular and plural. */
-export type BurnedKind = 'textbox' | 'signature' | 'ink' | 'symbol' | 'shape' | 'marker' | 'image' | 'stamp' | 'label'
+export type BurnedKind = 'textbox' | 'signature' | 'ink' | 'symbol' | 'shape' | 'marker' | 'image' | 'stamp' | 'label' | 'watermark'
 const BURNED: Record<BurnedKind, [string, string]> = {
   textbox: ['Textfeld', 'Textfelder'],
   signature: ['Unterschrift', 'Unterschriften'],
@@ -18,6 +18,7 @@ const BURNED: Record<BurnedKind, [string, string]> = {
   image: ['Bild', 'Bilder'],
   stamp: ['Stempel', 'Stempel'],
   label: ['Seitenbeschriftung', 'Seitenbeschriftungen'],
+  watermark: ['Wasserzeichen', 'Wasserzeichen'],
 }
 
 const LABELS: Record<StructureKind, string> = {
@@ -51,6 +52,7 @@ export const exportingCore = {
   'export.changedSinceCheck': 'Der Stand hat sich seit der Prüfung geändert. Bitte den Export neu öffnen.',
   'export.changedDuring': 'Das Dokument hat sich während des Exports geändert. Bitte erneut exportieren.',
   'export.fieldUnsupported': (name: string) => `Das Formularfeld „${name}“ wird noch nicht unterstützt.`,
+  'export.fieldNotDrawn': 'Ein Formularfeld lässt sich nicht als fester Seiteninhalt zeichnen, seine Lage in der Datei ist nicht lesbar. „Formulare reduzieren“ ausschalten, dann bleiben die Felder ausfüllbar; deine Änderungen bleiben erhalten.',
   'export.fieldFont': 'Ein Formularwert kann mit der unterstützten PDF-Standardschrift nicht dargestellt werden. Bitte Sonderzeichen prüfen; deine Änderungen bleiben erhalten.',
   'export.formSource': 'Formular-Quelldaten fehlen.',
   /** Named among the form fields the app cannot fill. */
@@ -74,6 +76,8 @@ export const exportingCore = {
   'export.check.xfaRejected': 'Diese PDF enthält ein besonderes Formular, das beim Ändern der Seiten verloren ginge. Der Export ist deshalb nicht möglich.',
   'export.check.xfa': 'Diese PDF enthält ein besonderes Formular. Manche Programme zeigen nur dieses Formular und nicht, was du hinzugefügt hast.',
   'export.check.formsKept': 'Formularfelder: bleiben erhalten.',
+  'export.check.formsReduced': 'Formularfelder: werden zu festem Seiteninhalt (Formulare reduzieren). Was darin steht, bleibt sichtbar; ausfüllen lässt sich danach nichts mehr.',
+  'export.check.metadataCleaned': (formsStay: boolean, password: boolean) => `Angaben zur Datei: Autor, Ersteller, Programm, Erstell- und Änderungsdatum, Titel, Betreff, Stichwörter, XMP-Metadaten und Dokument-ID werden entfernt, auch was unter „Dokumentinfo“ eingetragen ist. Es bleiben Seiteninhalt, Kommentare (aus dem Original auch mit den Namen ihrer Verfasser), Lesezeichen, Anhänge${formsStay ? ', Formularfelder' : ''} und der Dateiname.${password ? ' Mit Passwort bekommt die Datei eine neue Dokument-ID, weil die Verschlüsselung eine braucht.' : ''}`,
   'export.check.activeDropped': 'Eingebaute Abläufe, etwa Knöpfe, die rechnen oder etwas abschicken, fallen weg, weil sich Seiten geändert haben.',
   'export.check.activeKept': 'Eingebaute Abläufe (JavaScript): bleiben in der Datei. Der Editor führt sie nicht aus.',
   'export.check.outlineKeptWhere': 'Lesezeichen: bleiben erhalten, soweit ihre Zielseiten im Dokument bleiben.',
@@ -108,6 +112,7 @@ export const exportingCore = {
     for (const pages of content) sentences.push(`${pages.length ? `Auf ${pagesNamed(pages)}` : 'Im Dokument'} lässt sich nicht sicher lesen, welche Zeichen die Schriften zeigen.`)
     return sentences.join(' ')
   },
+  'export.initialsMixedFill': 'Ein Wort, bei dem nur der Anfangsbuchstabe stehen bleiben soll, liegt halb in einem schwarzen und halb in einem weißen Bereich. Ganz schwärzen geht so nicht: Bitte beiden Bereichen dieselbe Füllung geben.',
   'export.mixedOverlap': 'Ein schwarzer und ein weißer Bereich überdecken sich. Bitte so verschieben, dass sie sich nicht überdecken, oder beiden dieselbe Füllung geben.',
   'export.keptOriginal': 'Ein Bild oder Formular unter einem Schwärzungsbereich wird auch an einer anderen Stelle des Dokuments gezeigt, und seine Seite lässt sich nur als Bild schwärzen. Es wurde nichts angewendet.',
   'export.unsafe': 'Dieses PDF enthält Bestandteile, die für einen sicheren Schwärzungs-Export nicht unterstützt werden. Es wurde nichts angewendet.',
@@ -141,6 +146,11 @@ export const exportingCore = {
   },
   'export.impact.droppedMany': (pins: readonly number[], areas: number) =>
     `${pins.length} Kommentare ${areas === 1 ? 'im geschwärzten Bereich' : 'in geschwärzten Bereichen'} entfallen: ${listed(pins.map(pin => `#${pin}`))}.`,
+  /** `names`: the form fields an area touches; they go with what they hold (T39.4). Up to three by name, more counted. */
+  'export.impact.fields': (names: readonly string[]) => names.length > 3
+    ? `${names.length} Formularfelder liegen in geschwärzten Bereichen und entfallen.`
+    : names.length === 1 ? `Das Formularfeld „${names[0]}“ liegt im geschwärzten Bereich und entfällt.`
+      : `Die Formularfelder ${listed(names.map(name => `„${name}“`))} liegen in geschwärzten Bereichen und entfallen.`,
   'export.impact.kept': (count: number) => count === 1 ? '1 Kommentar bleibt als Kommentar erhalten.' : `${count} Kommentare bleiben als Kommentar erhalten.`,
   'export.plan.precise': (count: number) => `${count === 1 ? '1 Seite wird' : `${count} Seiten werden`} genau geschwärzt. Text und Bilder daneben bleiben erhalten.`,
   /** `reason`: the engine's sentence for why these pages become images. */
@@ -165,6 +175,4 @@ export const exportingCore = {
   'export.applied.residue': (pages: readonly number[]) =>
     `Die Gegenprüfung findet auf ${pagesNamed(pages)} wieder Inhalte unter ${pages.length === 1 ? 'einem geschwärzten Bereich' : 'geschwärzten Bereichen'}.`,
   'export.applied.clean': (pages: readonly number[]) => `Gegenprüfung: Unter den geschwärzten Bereichen auf ${pagesNamed(pages)} steht nichts mehr.`,
-  'export.applied.skipped': (pages: readonly number[]) =>
-    `${pagesNamed(pages)} ${pages.length === 1 ? 'wurde' : 'wurden'} nach dem Schwärzen gedreht oder zugeschnitten, dort ließ sich die Gegenprüfung nicht wiederholen.`,
 }

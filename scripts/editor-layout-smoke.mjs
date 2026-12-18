@@ -30,7 +30,8 @@ try {
   await start.getByRole('button', { name: 'PDF öffnen', exact: true }).click()
   await (await chooser).setFiles(fileURLToPath(new URL('../tests/fixtures/zweiseitig.pdf', import.meta.url)))
   await page.waitForSelector('.page canvas')
-  assert.equal(await page.title(), 'zweiseitig.pdf – PDF-Editor', 'The title names the open file')
+  assert.equal(await page.title(), 'PDF-Editor', 'The tab title names no file: it would land in the browser history unsealed (Claude 5)')
+  assert.ok((await page.evaluate(() => document.querySelector('.bar-file')?.dataset.tip ?? '')).startsWith('zweiseitig.pdf'), 'The file menu names the open file')
 
   const tasks = bar.getByRole('group', { name: 'Aufgabe', exact: true })
   for (const [name, key] of [['Ausfüllen', 'T'], ['Unterschreiben', 'U'], ['Kommentieren', 'K']]) {
@@ -46,7 +47,7 @@ try {
   await more.click()
   const menu = page.getByRole('menu', { name: 'Weitere Werkzeuge' })
   const items = menu.getByRole('menuitem')
-  const expectedItems = ['Rechteck', 'Ellipse', 'Linie', 'Pfeil', 'Bild einfügen', 'Symbol', 'Stempel', 'Markieren', 'Stift', 'Radierer', 'Schwärzen', 'Tabelle exportieren', 'Text erkennen', 'Hilfe']
+  const expectedItems = ['Rechteck', 'Ellipse', 'Linie', 'Pfeil', 'Bild einfügen', 'Symbol', 'Stempel', 'Formularfeld', 'Markieren', 'Stift', 'Radierer', 'Schwärzen', 'Tabelle exportieren', 'Text erkennen', 'Hilfe']
   assert.deepEqual(await items.evaluateAll(list => list.map(item => item.querySelector('.menu-label').textContent)), expectedItems)
   const keys = await items.evaluateAll(list => list.map(item => [item.getAttribute('aria-keyshortcuts'), item.querySelector('kbd')?.textContent]))
   for (const [aria, shown] of keys) assert.ok(aria && aria === shown, 'Every entry shows its key')
@@ -265,10 +266,10 @@ try {
   assert.equal(await bar.getByRole('button', { name: 'Mit Passwort exportieren', exact: false }).count(), 0)
   await bar.getByRole('button', { name: 'Exportieren', exact: true }).click()
   await page.locator('.export-dialog').waitFor({ state: 'visible' })
-  // T26.13: at most three decisions at once – the name, „Weitere Einstellungen“ and the download; size and password wait inside.
+  // T26.13: at most three decisions at once – the name, „Weitere Einstellungen“ and the download (T39.7: „Teilen …“ is the same step by another way); size and password wait inside.
   const choices = await page.locator('.export-dialog form').evaluate(form => [...form.querySelectorAll('input, select, button')].filter(el => el.checkVisibility()).map(el => el.getAttribute('aria-label') || el.textContent.trim() || el.id))
-  assert.equal(await page.locator('.export-size').isVisible(), false, `File size waits under „Weitere Einstellungen“: ${choices}`)
-  assert.ok(choices.filter(name => name !== 'Abbrechen').length <= 3, `At most three decisions: ${JSON.stringify(choices)}`)
+  assert.equal(await page.locator('.export-size:visible').count(), 0, `Output, file size and cleanup wait under „Weitere Einstellungen“: ${choices}`)
+  assert.ok(choices.filter(name => name !== 'Abbrechen' && name !== 'Teilen …').length <= 3, `At most three decisions: ${JSON.stringify(choices)}`)
   assert.match(await page.getByRole('button', { name: /^Weitere Einstellungen/ }).innerText(), /Nicht optimiert · ohne Passwort/)
   assert.equal(await exportSizeOption(page, 'images').isChecked(), false)
   assert.equal(await exportProtect(page).isChecked(), false)

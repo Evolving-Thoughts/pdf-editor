@@ -8,15 +8,33 @@ import { pageSize, type DocumentPage } from '../core/pages'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import { Icon } from './Icon'
 import { textOf } from '../core/textCache'
-import { MessageError, say, sayText, t, type Text } from '../i18n'
+import { MessageError, say, sayText, t, type Msg, type Text } from '../i18n'
 
 const STAGE_WIDTH = 460
 const MIN_DRAG = 6
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const ODS_TYPE = 'application/vnd.oasis.opendocument.spreadsheet'
 
-/** Reviewing happens on this copy; the PDF and the editor state are never touched. */
-export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf: PdfHandle; pages: DocumentPage[]; fileName: string; initialPage: number; onClose: () => void }) {
+type TablePanelProps = { pdf: PdfHandle; pages: DocumentPage[]; fileName: string; initialPage: number; blocked: () => Msg | null; onClose: () => void }
+
+const revisions = new WeakMap<object, number>()
+let lastRevision = 0
+const revisionOf = (value: object) => {
+  let revision = revisions.get(value)
+  if (revision === undefined) revisions.set(value, revision = ++lastRevision)
+  return revision
+}
+
+/** A review belongs to one state of the document: a new PDF or page list (undo, redo, rebuilt pages) starts it over, so
+ *  words, rows, corrections and the confirmation read from an earlier state, unredacted text included, never outlive it. */
+export function TablePanel(props: TablePanelProps) {
+  if (!props.pages.length) return null
+  return <TableReviewPanel key={`${revisionOf(props.pdf)}-${revisionOf(props.pages)}`} {...props} />
+}
+
+/** Reviewing happens on this copy; the PDF and the editor state are never touched. `blocked`: why nothing may leave the browser
+ *  now, the export's own reason (pending redactions after an undo, pages being rebuilt), checked again when saving (Codex review 3). */
+function TableReviewPanel({ pdf, pages, fileName, initialPage, blocked, onClose }: TablePanelProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const gesture = useRef<{ x: number; y: number; moved: boolean; line?: number } | null>(null)
@@ -24,7 +42,7 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
   const [draft, setDraft] = useState<TableRegion | null>(null)
   // Follows a dragged column line; only a finished drag reaches the review.
   const [dragged, setDragged] = useState<number[] | null>(null)
-  const [review, setReview] = useState(() => startReview(Math.min(initialPage, pages.length - 1)))
+  const [review, setReview] = useState(() => startReview(Math.max(0, Math.min(initialPage, pages.length - 1))))
   const { pageIndex, region, locale, rows, problem, reviewed, replaced } = review
   const lines = dragged ?? review.lines
 
@@ -89,6 +107,8 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
   }
 
   const save = (format: 'xlsx' | 'ods') => {
+    const reason = blocked()
+    if (reason) { showProblem(reason); return }
     try {
       const bytes = format === 'xlsx' ? buildXlsx(rows, locale) : buildOds(rows, locale)
       downloadFile(bytes, t.pages.table.fileName(fileName.replace(/\.pdf$/i, ''), format), format === 'xlsx' ? XLSX_TYPE : ODS_TYPE)
@@ -97,6 +117,7 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
     }
   }
 
+  const blockedNow = blocked()
   const uncertain = rows.flat().filter(cell => cell.note).length
   const recognized = !!pages[pageIndex].ocr?.length
   const shownRegion = draft ?? region
@@ -190,9 +211,10 @@ export function TablePanel({ pdf, pages, fileName, initialPage, onClose }: { pdf
             <input type="checkbox" checked={reviewed} onChange={event => { const { checked } = event.target; setReview(state => ({ ...state, reviewed: checked })) }} />
             <span>{t.pages.table.confirm}</span>
           </label>
+          {blockedNow && <p role="status" className="password-warning">{say(blockedNow)}</p>}
           <div className="table-export">
-            <button type="button" className="export-primary" disabled={!reviewed} onClick={() => save('xlsx')}>{t.pages.table.saveXlsx}</button>
-            <button type="button" className="export-primary" disabled={!reviewed} onClick={() => save('ods')}>{t.pages.table.saveOds}</button>
+            <button type="button" className="export-primary" disabled={!reviewed || !!blockedNow} onClick={() => save('xlsx')}>{t.pages.table.saveXlsx}</button>
+            <button type="button" className="export-primary" disabled={!reviewed || !!blockedNow} onClick={() => save('ods')}>{t.pages.table.saveOds}</button>
           </div>
         </>}
       </div>

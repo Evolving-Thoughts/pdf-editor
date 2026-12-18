@@ -24,4 +24,7 @@ export interface DocumentSwitch {
   guard(guard: LeaveGuard): () => void
   /** Called once another document has taken over, or the shown one was closed. Returns how to stop listening. */
   onDocument(listener: () => void): () => void
+  /** Called when leaving was asked about but the shown document stays after all: a holder said no, the opening failed or was
+   *  cancelled, a deletion failed, the reload did not come. Work a holder agreed to let go counts again (Codex 4). */
+  onStay?(listener: () => void): () => void
 }

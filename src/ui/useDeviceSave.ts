@@ -3,7 +3,8 @@ import { t } from '../i18n'
 import type { DocumentSession } from '../core/documentSession'
 import type { EditorStore } from '../core/editorStore'
 import { DeviceSave, type RecentProblem } from '../core/persistence/deviceSave'
-import { openDraftDb } from '../core/persistence/drafts'
+import type { VaultSession } from '../core/vault/vault'
+import type { SourceTextSession } from '../core/sourceText/session'
 
 /** The line for each problem with „Zuletzt bearbeitet“ or a save. */
 export function recentProblemText(kind: RecentProblem): string {
@@ -11,8 +12,10 @@ export function recentProblemText(kind: RecentProblem): string {
   switch (kind) {
     case 'unavailable': return drafts.unavailable
     case 'listFailed': return drafts.listFailed
+    case 'storageFull': return drafts.storageFull
     case 'saveFailed': return drafts.saveFailed
     case 'saveFailedRetry': return drafts.saveFailedRetry
+    case 'keptBeside': return drafts.keptBeside
     case 'previousNotSaved': return main.previousDraftNotSaved
     case 'newNotSaved': return main.newDraftNotSaved
     case 'notSaved': return main.draftNotSaved
@@ -20,20 +23,45 @@ export function recentProblemText(kind: RecentProblem): string {
   }
 }
 
+/** The browser asks itself whether the tab may close; its words cannot be chosen. */
+function askBeforeUnload(event: BeforeUnloadEvent) {
+  event.preventDefault()
+  event.returnValue = true
+}
+
 /** Speichern auf dem Gerät (T34.2): the framework-free holder, connected to the document session while the app runs.
- *  `confirmUnsaved` asks whether a document whose save failed may be left anyway. */
-export function useDeviceSave(store: EditorStore, session: DocumentSession, confirmUnsaved: () => Promise<boolean>) {
+ *  Saves only into the open vault (T39.1). `confirmUnsaved` asks whether a document with unsaved changes may be left anyway. */
+export function useDeviceSave(store: EditorStore, session: DocumentSession, vault: VaultSession, sourceText: SourceTextSession,
+  confirmUnsaved: (why: 'failed' | 'noVault') => Promise<boolean>) {
   const [device] = useState(() => new DeviceSave({
-    open: openDraftDb, store, draft: () => session.draft, confirmUnsaved,
+    open: fresh => vault.ready(fresh), store, draft: () => session.draft, confirmUnsaved, moved: (draft, id) => session.moveDraft(draft, id),
+    vault: { isOpen: () => vault.state.kind === 'open', subscribe: vault.subscribe, id: () => vault.vaultId },
     pages: { view: () => session.pageView.kind, subscribe: session.subscribe },
+    hidden: listener => {
+      const onVisibility = () => { if (document.visibilityState === 'hidden') listener() }
+      document.addEventListener('visibilitychange', onVisibility)
+      window.addEventListener('pagehide', listener)
+      return () => { document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pagehide', listener) }
+    },
+    // Open „Text ändern“ drafts, or those saved with the document that „Text ändern“ has not taken yet (ADR-006).
+    sourceDrafts: {
+      current: () => sourceText.state.phase.kind === 'closed' ? session.draft?.sourceDrafts : sourceText.keptDrafts,
+      subscribe: listener => { const stops = [sourceText.subscribe(listener), session.subscribe(listener)]; return () => stops.forEach(stop => stop()) },
+    },
     warn: (problem, kind) => console.warn(recentProblemText(kind), problem),
+    // Only while something would be lost: a page without the listener can stay in the back/forward cache.
+    unsaved: unsaved => {
+      if (unsaved) window.addEventListener('beforeunload', askBeforeUnload)
+      else window.removeEventListener('beforeunload', askBeforeUnload)
+    },
   }))
+  useEffect(() => () => window.removeEventListener('beforeunload', askBeforeUnload), [])
   useSyncExternalStore(device.subscribe, device.getVersion)
   useEffect(() => device.connect(session), [device, session])
-  const { recent, loaded, problem, auto, manual, heldForPages } = device.state
+  const { recent, loaded, problem, auto, manual, heldForPages, pending } = device.state
   return {
     device,
-    drafts: recent, draftsLoaded: loaded, draftsError: problem && recentProblemText(problem), manual, autoSave: auto, heldForPages,
+    drafts: recent, draftsLoaded: loaded, draftsError: problem && recentProblemText(problem), manual, autoSave: auto, heldForPages, savePending: pending,
     saver: device.saver,
     forgetDraft: useCallback((id: string) => device.forget(id), [device]),
     pauseSaving: useCallback(() => device.pause(), [device]),

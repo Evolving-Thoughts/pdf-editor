@@ -26,7 +26,7 @@ describe('Export-Freigabe over all combinations (T33.6)', () => {
     { point: 'structure:signature' as const, report: (r: PreflightReport) => ({ ...r, assessments: [...r.assessments, ...FAILED_CHECK.assessments] }) },
     { point: 'text' as const, report: (r: PreflightReport) => ({ ...r, textIssues: [issue] }) },
     { point: 'cut' as const, report: (r: PreflightReport) => r },
-    { point: 'residue' as const, report: (r: PreflightReport) => ({ ...r, redaction: { checked: [0, 1], skipped: [], residue: [1], raster: [] } }) },
+    { point: 'residue' as const, report: (r: PreflightReport) => ({ ...r, redaction: { checked: [0, 1], residue: [1], raster: [] } }) },
   ]
   for (let present = 0; present < 16; present++) for (let confirmedMask = 0; confirmedMask < 16; confirmedMask++) {
     if ((confirmedMask & ~present) !== 0) continue

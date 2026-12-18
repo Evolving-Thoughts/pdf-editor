@@ -5,14 +5,15 @@
 import { swapOverlays, type Command } from '../commands'
 import { COMMENT_PIN_SIZE, documentComments, labelExcerpt } from '../comments'
 import { msg, type Msg } from '../../i18n'
-import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type EditorState, type Overlay } from '../model'
+import { isComment, isField, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, isWatermark, type EditorState, type Overlay } from '../model'
 import { areaOf } from '../objectGeometry'
 import { STAMP_NAME_PREFIX } from '../stamps'
 import type { BlockLimits } from './inlineLayout'
 import { overlap } from './space'
+import { shownToSource } from './pageBounds'
 import type { PageRect } from '../rects'
 
-export type EditAreaKind = 'comment' | 'textbox' | 'symbol' | 'label' | 'ink' | 'signature' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction'
+export type EditAreaKind = 'comment' | 'field' | 'textbox' | 'symbol' | 'label' | 'ink' | 'signature' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction'
 /** What names an edit: its kind, a comment's number, the start of its own text. The dictionary words it alone („Kommentar #2“, for
  *  „… zeigen“) and inside a sentence („Kommentar #2 „Bitte prüfen…““, „eine Zeichnung“). */
 export interface EditName { kind: EditAreaKind; number?: number; excerpt?: string }
@@ -33,7 +34,7 @@ export const LOCK_MARGIN = 1
 
 function nameOf(overlay: Overlay, kind: EditAreaKind, number: number | undefined): EditName {
   if (isComment(overlay)) return { kind, number: number ?? 0, excerpt: labelExcerpt(overlay.note) || undefined }
-  const own = isTextbox(overlay) ? overlay.text : isImage(overlay) ? (kind === 'stamp' ? overlay.name.slice(STAMP_NAME_PREFIX.length) : overlay.name) : ''
+  const own = isTextbox(overlay) ? overlay.text : isField(overlay) ? overlay.name : isImage(overlay) ? (kind === 'stamp' ? overlay.name.slice(STAMP_NAME_PREFIX.length) : overlay.name) : ''
   return { kind, excerpt: labelExcerpt(own) || undefined }
 }
 
@@ -45,21 +46,22 @@ export function lockArea(overlay: Overlay): PageRect | null {
 function kindOf(overlay: Overlay): EditAreaKind {
   if (isComment(overlay)) return 'comment'
   if (isStroke(overlay)) return 'ink'
+  if (isField(overlay)) return 'field'
   if (isTextbox(overlay)) return overlay.labelGroup ? 'label' : overlay.font === 'zapfdingbats' ? 'symbol' : 'textbox'
   if (isShape(overlay)) return isSignature(overlay) ? 'signature' : isMarker(overlay) ? 'marker' : 'shape'
   return isImage(overlay) && overlay.name.startsWith(STAMP_NAME_PREFIX) ? 'stamp' : 'image'
 }
 
-/** Every edit on the page and the pending redactions, in source page space.
- * Pages „Text ändern“ works on are unturned and unscaled: the shown page starts at the corner of its visible box. */
+/** Every edit on the page and the pending redactions, in source page space: through the page's visible box, turn and scale. */
 export function editAreas(state: EditorState, pageId: string): EditArea[] {
   const page = state.pages?.find(value => value.id === pageId)
   if (!page) return []
-  const toSource = (a: PageRect): PageRect => ({ left: a.left + page.box.x, right: a.right + page.box.x, bottom: a.bottom + page.box.y, top: a.top + page.box.y })
+  const toSource = (a: PageRect): PageRect => shownToSource(page, a)
   const numbers = new Map(documentComments(state).map((comment, index) => [comment.id, index + 1]))
   const areas: EditArea[] = []
   for (const overlay of state.overlays) {
-    if (overlay.pageId !== pageId) continue
+    // A watermark lies over everything and stays where it is when text changes under it: it locks nothing (T39.8).
+    if (overlay.pageId !== pageId || isWatermark(overlay)) continue
     const shown = lockArea(overlay), kind = kindOf(overlay)
     if (shown) areas.push({ id: overlay.id, kind, box: toSource(shown), name: nameOf(overlay, kind, numbers.get(overlay.id)) })
   }
@@ -148,7 +150,8 @@ export function besideParagraph(box: PageRect, page: PageRect, obstacles: readon
  * Null when one of them is no comment or finds no free place (`obstacles`: text and graphics of the page). */
 export function freeByMoving(state: EditorState, pageId: string, blockers: readonly EditArea[], box: PageRect, obstacles: readonly PageRect[]): Command | null {
   const page = state.pages?.find(value => value.id === pageId)
-  if (!page || !blockers.length || blockers.some(area => area.kind !== 'comment')) return null
+  // Pins keep their size on screen; on a turned or scaled page they are moved by hand.
+  if (!page || page.rotation % 360 !== 0 || page.unit !== 1 || !blockers.length || blockers.some(area => area.kind !== 'comment')) return null
   const ids = new Set(blockers.map(area => area.id))
   const taken = [...obstacles, ...editAreas(state, pageId).filter(area => !ids.has(area.id)).map(area => area.box)]
   const bounds: PageRect = { left: page.box.x, right: page.box.x + page.box.width, bottom: page.box.y, top: page.box.y + page.box.height }

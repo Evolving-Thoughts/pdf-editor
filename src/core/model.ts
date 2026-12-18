@@ -30,6 +30,23 @@ export interface Textbox extends OverlayClipping {
   labelGroup?: string
   /** Set on page labels: lets the number follow the page order. */
   label?: LabelSource
+  /** Hex color such as #c0392b; absent means black. */
+  color?: string
+  /** 0…1; absent means opaque. */
+  opacity?: number
+  /** Set on watermarks (T39.8): what the dialog shows again. A watermark lies over everything and is changed only there. */
+  watermark?: WatermarkSource
+}
+
+/** The settings a watermark was made with, so its dialog opens with them. */
+export interface WatermarkSource {
+  /** The text without the date. */
+  text: string
+  withDate: boolean
+  /** Empty means all pages, otherwise like "2-5, 9". */
+  range: string
+  /** Degrees counter-clockwise on the page as seen; the box's rotation also follows later page turns. */
+  angle: number
 }
 
 export interface StrokePoint {
@@ -114,10 +131,32 @@ export interface CommentOverlay extends OverlayClipping {
   createdAt: number
 }
 
-export type Overlay = Textbox | Stroke | ImageOverlay | ShapeOverlay | CommentOverlay
+/** A form field the person set or accepted from a suggestion (T39.4); the export writes it as a real AcroForm field.
+ *  Upright in the page as seen (a page turn swaps its sides); displayed page points, bottom-left origin, like images. */
+export interface FieldOverlay extends OverlayClipping {
+  kind: 'field'
+  field: FieldKind
+  id: string
+  pageId: string
+  x: number
+  y: number
+  width: number
+  height: number
+  /** The field's name in the PDF, from its caption („Name“, „Geburtsdatum“); made unique at export. */
+  name: string
+  /** What is typed in or whether it is ticked. */
+  value: string | boolean
+}
+export type FieldKind = 'text' | 'checkbox'
+
+export type Overlay = Textbox | Stroke | ImageOverlay | ShapeOverlay | CommentOverlay | FieldOverlay
 
 export function isComment(overlay: Overlay): overlay is CommentOverlay {
   return 'kind' in overlay && overlay.kind === 'comment'
+}
+
+export function isField(overlay: Overlay): overlay is FieldOverlay {
+  return 'kind' in overlay && overlay.kind === 'field'
 }
 
 export function isShape(overlay: Overlay): overlay is ShapeOverlay {
@@ -148,11 +187,18 @@ export function isTextbox(overlay: Overlay): overlay is Textbox {
   return 'text' in overlay
 }
 
+export type WatermarkOverlay = Textbox & { watermark: WatermarkSource }
+
+export function isWatermark(overlay: Overlay): overlay is WatermarkOverlay {
+  return isTextbox(overlay) && !!overlay.watermark
+}
+
 export function cloneOverlay(overlay: Overlay): Overlay {
   if (overlay.clips) overlay = { ...overlay, clips: overlay.clips.map(polygon => polygon.map(point => ({ ...point }))) }
   if (isShape(overlay) && overlay.signature) return { ...overlay, signature: structuredClone(overlay.signature) }
   if (isShape(overlay) && overlay.markerPoints) return { ...overlay, markerPoints: overlay.markerPoints.map(point => ({ ...point })) }
   if (isStroke(overlay)) return { ...overlay, points: overlay.points.map((point) => ({ ...point })) }
+  if (isTextbox(overlay) && overlay.watermark) return { ...overlay, watermark: { ...overlay.watermark } }
   return { ...overlay }
 }
 

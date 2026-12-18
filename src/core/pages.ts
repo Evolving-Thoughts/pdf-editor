@@ -1,6 +1,6 @@
 import type { FallbackReason } from './redaction/removePlan'
 import type { Command } from './commands'
-import { assignEditorState, cloneOverlay, copyEditorState, isComment, isStroke, isTextbox, type Overlay, type EditorState } from './model'
+import { assignEditorState, cloneOverlay, copyEditorState, isComment, isField, isStroke, isTextbox, type Overlay, type EditorState } from './model'
 import { assertPageBudget, assertSourceBudget } from './pdf/documentBudget'
 import { renumberLabels } from './labelNumbers'
 import { MessageError, msg } from '../i18n'
@@ -185,6 +185,13 @@ function transformOverlay(
     return
   }
   const center = point(overlay.x + overlay.width / 2, overlay.y + overlay.height / 2)
+  if (isField(overlay)) {
+    // A form field stays upright on the page as seen: a quarter turn swaps its sides.
+    if (rotation % 180) [overlay.width, overlay.height] = [overlay.height, overlay.width]
+    overlay.x = center.x - overlay.width / 2
+    overlay.y = center.y - overlay.height / 2
+    return
+  }
   overlay.x = center.x - overlay.width / 2
   overlay.y = center.y - overlay.height / 2
   if (rotation) overlay.rotation = ((overlay.rotation ?? 0) + rotation + 360) % 360
@@ -275,6 +282,41 @@ export function replacePageDocument(state: EditorState, pages: DocumentPage[], s
     next.formValues = undefined // The replacement source already contains native values.
     next.pageSources = [source]
     next.overlays = overlays.map(cloneOverlay)
+  })
+}
+/**
+ * „Gerade rücken“ (T39.10): one page becomes its straightened picture, at its place, with its objects; one undo step.
+ * Redacted pages and pages with form fields (of the file or placed here) stay as they are: the picture would lose the fields,
+ * and a redacted page is not redrawn. Recognized text of the page goes, because it no longer lies where the words are.
+ */
+export function straightenPage(
+  state: EditorState,
+  id: string,
+  made: { page: DocumentPage; source: PageSource },
+  { pageHasFields, originalBytes = 0 }: { pageHasFields: boolean; originalBytes?: number },
+): Command {
+  const index = state.pages?.findIndex(p => p.id === id) ?? -1
+  if (index < 0) throw new MessageError(msg('pages.notFound'))
+  const old = state.pages![index]
+  if (old.redacted) throw new MessageError(msg('scan.redactedPage'))
+  // Fields placed here count like those of the file: they sit on the printed lines, which the new picture moves (Gemini review 4).
+  if (pageHasFields || state.overlays.some(o => o.pageId === id && isField(o))) throw new MessageError(msg('scan.formPage'))
+  assertSourceBudget((state.pageSources ?? []).reduce((total, existing) => total + existing.bytes.byteLength, originalBytes), made.source.bytes.byteLength)
+  // A sheet found in a photo keeps its proportions: the page may get another height. Objects keep their place on the page
+  // relative to its size, instead of staying at their old distance from the bottom edge (Gemini review 7).
+  const before = pageSize(old), after = pageSize(made.page)
+  const sx = after.width / before.width, sy = after.height / before.height
+  return pageCommand(state, 'Straighten page', next => {
+    next.pages[index] = { ...structuredClone(made.page), id, name: old.name }
+    next.pageSources!.push(made.source)
+    if (sx === 1 && sy === 1) return
+    for (const overlay of next.overlays.filter(o => o.pageId === id)) {
+      transformOverlay(overlay, (x, y) => ({ x: x * sx, y: y * sy }))
+      // Pictures and shapes keep their size and proportions; one near an edge stays whole on the page.
+      if (isStroke(overlay) || isComment(overlay) || isTextbox(overlay)) continue
+      overlay.x = Math.max(0, Math.min(after.width - overlay.width, overlay.x))
+      overlay.y = Math.max(0, Math.min(after.height - overlay.height, overlay.y))
+    }
   })
 }
 export function a4Size(size: { width: number; height: number }) {

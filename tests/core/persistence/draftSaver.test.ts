@@ -2,9 +2,10 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { EditorState } from '../../../src/core/model'
 import { DraftSaver, saveBeforeLeaving, UnsavedDraftError } from '../../../src/core/persistence/draftSaver'
-import { deleteDraft, listDrafts, loadDraft, openDraftDb } from '../../../src/core/persistence/drafts'
+import { deleteDraft, DraftConflictError, listDrafts, loadDraft } from '../../../src/core/persistence/drafts'
+import { openDraftDb } from '../vault/testVault'
 
-let state: EditorState, version: number, draft: { id: string; name: string; createdAt: number; bytes: ArrayBuffer } | null, saver: DraftSaver, db: IDBDatabase | undefined
+let state: EditorState, version: number, draft: { id: string; name: string; createdAt: number; bytes: ArrayBuffer } | null, saver: DraftSaver, db: { close(): void } | undefined
 
 beforeEach(async () => {
   state = { overlays: [] }
@@ -81,7 +82,8 @@ test('rapid changes end up as one save, and a pause or stop cancels it', () => {
 
 async function writes() {
   const put = vi.spyOn(IDBObjectStore.prototype, 'put')
-  return () => put.mock.calls.filter(([record]) => (record as { id?: string }).id === 'd').length
+  // The sealed draft record itself, not its bytes: one per write.
+  return () => put.mock.calls.filter((call, index) => (put.mock.contexts[index] as IDBObjectStore).name === 'drafts' && call[1] === 'd').length
 }
 
 test('asking again for the same moment while it is being written waits for that write', async () => {
@@ -134,6 +136,41 @@ test('when the write it waited for fails, asking again tries once more by itself
   expect(await saver.queue(open => loadDraft(open, 'd'))).not.toBeUndefined()
 })
 
+test('a failed write asked for twice is never tried again behind a newer one: the newer state stays (Codex 3)', async () => {
+  const put = IDBObjectStore.prototype.put
+  let fail = true
+  vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+    if (fail) { fail = false; throw new DOMException('voll', 'QuotaExceededError') }
+    return put.apply(this, args)
+  })
+  let release: (() => void) | null = null
+  void saver.queue(() => new Promise<void>(resolve => { release = resolve }))
+  await vi.waitFor(() => expect(release).not.toBeNull())
+  const auto = saver.save()
+  const flushed = saver.save()
+  state = { overlays: [{ id: 'neu', pageId: 'p', points: [], color: '#000', width: 1 }] }
+  version += 1
+  const newer = saver.save()
+  release!()
+  await expect(auto).rejects.toThrow('voll')
+  await Promise.allSettled([flushed, newer])
+  expect((await newer)!.overlays).toHaveLength(1)
+  expect((await saver.queue(open => loadDraft(open, 'd')))!.overlays).toHaveLength(1)
+})
+
+test('a draft still being read when the vault is locked is not held afterwards (Codex 6, Gemini 3)', async () => {
+  const held = () => [...(saver as unknown as { opened: Map<string, unknown> }).opened.keys()]
+  await saver.save()
+  let release: (() => void) | null = null
+  void saver.queue(() => new Promise<void>(resolve => { release = resolve }))
+  await vi.waitFor(() => expect(release).not.toBeNull())
+  const reading = saver.load('d')
+  saver.forget()
+  release!()
+  expect(await reading).not.toBeNull()
+  expect(held()).toEqual([])
+})
+
 test('leaving saves first and asks nothing when that works', async () => {
   const discard = vi.fn(() => false)
   await saveBeforeLeaving(async () => undefined, discard)
@@ -146,4 +183,103 @@ test('a failed save keeps the document unless the user discards it', async () =>
   const discard = vi.fn(() => true)
   await expect(saveBeforeLeaving(failing, discard)).resolves.toBeUndefined()
   expect(discard).toHaveBeenCalledWith(expect.objectContaining({ message: 'voll' }))
+})
+
+test('two tabs save the same draft: the older one never overwrites the newer, both versions stay (Codex review 1)', async () => {
+  const tabState: EditorState = { overlays: [] }
+  const tabDraft = { ...draft! }
+  const moved: string[] = []
+  const other = new DraftSaver(async () => openDraftDb(), () => tabState, () => tabDraft, () => 0, (_, id) => { tabDraft.id = id; moved.push(id) })
+  await saver.save()
+  expect(await other.load('d')).not.toBeNull()
+  state.overlays.push({ id: 'neu', pageId: 'p', points: [], color: '#000', width: 1 })
+  version += 1
+  await saver.save()
+  tabState.overlays.push({ id: 'alt', pageId: 'p', points: [], color: '#f00', width: 1 })
+  const kept = await other.save()
+  expect(kept!.id).not.toBe('d')
+  expect(moved).toEqual([kept!.id])
+  expect((await saver.queue(open => loadDraft(open, 'd')))!.overlays.map(o => o.id)).toEqual(['neu'])
+  expect((await saver.queue(open => loadDraft(open, kept!.id)))!.overlays.map(o => o.id)).toEqual(['alt'])
+  // The tab goes on in its own copy; the other tab's draft stays untouched.
+  tabState.overlays.push({ id: 'weiter', pageId: 'p', points: [], color: '#f00', width: 1 })
+  await other.save()
+  expect((await saver.queue(open => loadDraft(open, 'd')))!.overlays.map(o => o.id)).toEqual(['neu'])
+  expect((await saver.queue(listDrafts)).length).toBe(2)
+})
+
+test('deleting a draft another tab saved since is refused, and the newer version stays (Codex review 4)', async () => {
+  const tabState: EditorState = { overlays: [] }
+  const tabDraft = { ...draft! }
+  const other = new DraftSaver(async () => openDraftDb(), () => tabState, () => tabDraft, () => 0)
+  await saver.save()
+  const [listed] = await saver.queue(listDrafts)
+  expect(await other.load('d')).not.toBeNull()
+  tabState.overlays.push({ id: 'neu', pageId: 'p', points: [], color: '#000', width: 1 })
+  await other.save()
+  // This tab still knows the draft as it saved it, and the list as it showed it before the confirmation.
+  await expect(saver.remove('d', 'own')).rejects.toBeInstanceOf(DraftConflictError)
+  await expect(saver.remove('d', listed.revision)).rejects.toBeInstanceOf(DraftConflictError)
+  expect((await saver.queue(open => loadDraft(open, 'd')))!.overlays.map(o => o.id)).toEqual(['neu'])
+  // The version the other tab knows is the one stored: that deletion goes through.
+  await other.remove('d', 'own')
+  expect(await saver.queue(listDrafts)).toEqual([])
+})
+
+test('a conflict copy written while the open draft is being deleted keeps the deletion off the other tab\'s version', async () => {
+  const tabState: EditorState = { overlays: [] }
+  const tabDraft = { ...draft! }
+  const other = new DraftSaver(async () => openDraftDb(), () => tabState, () => tabDraft, () => 0)
+  await saver.save()
+  expect(await other.load('d')).not.toBeNull()
+  state.overlays.push({ id: 'neu', pageId: 'p', points: [], color: '#000', width: 1 })
+  version += 1
+  await saver.save()
+  // The other tab's save is in flight when it deletes its open draft: the save turns into a copy, the deletion is refused.
+  tabState.overlays.push({ id: 'alt', pageId: 'p', points: [], color: '#f00', width: 1 })
+  const saving = other.save()
+  await expect(other.remove('d', 'own')).rejects.toBeInstanceOf(DraftConflictError)
+  const copy = await saving
+  expect(copy!.id).not.toBe('d')
+  expect(tabDraft.id).toBe(copy!.id)
+  expect((await saver.queue(open => loadDraft(open, 'd')))!.overlays.map(o => o.id)).toEqual(['neu'])
+})
+
+test('a tab that only opened a draft writes nothing, so the tab working on it gets no conflict copy', async () => {
+  const tabState: EditorState = { overlays: [] }
+  const tabDraft = { ...draft! }
+  const other = new DraftSaver(async () => openDraftDb(), () => tabState, () => tabDraft, () => 0)
+  await saver.save()
+  const opened = await other.load('d')
+  expect(await other.save({ unchanged: true })).toEqual(opened)
+  state.overlays.push({ id: 'neu', pageId: 'p', points: [], color: '#000', width: 1 })
+  version += 1
+  expect((await saver.save())!.id).toBe('d')
+  expect((await saver.queue(listDrafts)).length).toBe(1)
+  // A change in the opening tab is written as before.
+  tabState.overlays.push({ id: 'alt', pageId: 'p', points: [], color: '#f00', width: 1 })
+  expect((await other.save())!.id).not.toBe('d')
+})
+
+test('only the shown draft is held as opened: another one opened, a switch, a lock let the decrypted drafts go; unchanged, still nothing is written (Codex 4)', async () => {
+  const held = () => [...(saver as unknown as { opened: Map<string, unknown> }).opened.keys()]
+  await saver.save()
+  draft = { id: 'e', name: 'e.pdf', createdAt: 1, bytes: new Uint8Array([4]).buffer }
+  await saver.save()
+  draft = { id: 'd', name: 'd.pdf', createdAt: 1, bytes: new Uint8Array([1, 2, 3]).buffer }
+  await saver.load('d')
+  await saver.load('e')
+  expect(held()).toEqual(['e'])
+  draft = null
+  saver.pause()
+  expect(held()).toEqual([])
+  draft = { id: 'd', name: 'd.pdf', createdAt: 1, bytes: new Uint8Array([1, 2, 3]).buffer }
+  await saver.load('d')
+  saver.pause()
+  expect(held()).toEqual(['d'])
+  saver.forget()
+  expect(held()).toEqual([])
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put')
+  expect(await saver.save({ unchanged: true })).toBeNull()
+  expect(put).not.toHaveBeenCalled()
 })

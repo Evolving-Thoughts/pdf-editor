@@ -16,6 +16,7 @@ import type { Textbox } from '../../src/core/model'
 import type { DraftRecord } from '../../src/core/persistence/drafts'
 import { msg } from '../../src/i18n'
 import { lockReason } from '../../src/core/locks'
+import { SourceTextSession, type SessionScreen } from '../../src/core/sourceText/session'
 
 const handle = () => ({ destroy: vi.fn(async () => undefined) }) as unknown as PdfHandle & { destroy: ReturnType<typeof vi.fn> }
 const pdfBytes = async (pages = 2) => {
@@ -316,6 +317,22 @@ test('a failed delete keeps the same draft and saves it again', async () => {
   expect(running.sameDocument()).toBe(false)
 })
 
+test('a conflict copy saved while the open draft is being deleted is the draft that stays when the deletion fails', async () => {
+  await session.openFile(await file('a.pdf'), ports())
+  const draft = session.draft!
+  await expect(session.deleteDraft({
+    pauseSaving: () => undefined,
+    remove: async () => {
+      // The save that was in flight found the draft changed in another tab and went on under a new id.
+      session.moveDraft(draft, 'kopie')
+      throw new Error('anders')
+    },
+    save: () => undefined,
+  })).rejects.toThrow('anders')
+  expect(session.draft).toBe(draft)
+  expect([draft.id, session.activeDraftId]).toEqual(['kopie', 'kopie'])
+})
+
 test('a successful delete closes the document', async () => {
   await session.openFile(await file('a.pdf'), ports())
   const shown = handles[0]
@@ -350,6 +367,30 @@ test('opening a draft reports a missing one and an outdated one', async () => {
   release(record)
   expect(await old).toBe('outdated')
   expect(session.draft?.name).toBe('a.pdf')
+})
+
+test('a draft read from the vault that is locked or reset (another tab) before it shows does not show; its view is released (Codex 3, Gemini 15)', async () => {
+  const bytes = await pdfBytes()
+  const record: DraftRecord = { id: 'd', name: 'd.pdf', createdAt: 1, updatedAt: 2, overlays: [], pages: await inspectPages(bytes, 'd.pdf'), pageSources: [], pdfBytes: bytes.slice().buffer as ArrayBuffer }
+  let unlocked = true
+  gated = true
+  const opening = session.openDraft('d', { read: async () => record, still: () => unlocked })
+  const loading = await gate()
+  unlocked = false
+  loading.pass()
+  expect(await opening).toBe('outdated')
+  expect(session.pdf).toBeNull()
+  expect(session.draft).toBeNull()
+  expect(store.state.pages).toBeUndefined()
+  expect(handles[0].destroy).toHaveBeenCalledOnce()
+  expect(session.loadingDraftId).toBeNull()
+})
+
+test('a draft whose read fails because the vault was locked meanwhile is outdated, not a failure (Gemini 3)', async () => {
+  let unlocked = true
+  const read = async () => { unlocked = false; throw new Error('vault closed') }
+  expect(await session.openDraft('d', { read, still: () => unlocked })).toBe('outdated')
+  expect(session.loadingDraftId).toBeNull()
 })
 
 test('a restored draft knows the pages as the file had them, so turning or removing one counts as a change (T26.14)', async () => {
@@ -492,6 +533,35 @@ describe('Dokument wechseln (T34.1)', () => {
     expect(sourceText.asked).toEqual(['delete'])
     expect(remove).not.toHaveBeenCalled()
     expect(session.draft?.name).toBe('a.pdf')
+  })
+
+  test('Verwerfen in Text ändern, then the opening fails, is cancelled or another holder says no: the drafts are kept with the document again (Codex 4)', async () => {
+    await session.openFile(await file('a.pdf'), ports())
+    const sourceText = new SourceTextSession(store, { original: () => null, now: () => 0, documents: session })
+    const screen: SessionScreen = {
+      worker: {} as SessionScreen['worker'], beforeFinish: async () => undefined, close: () => undefined, confirm: async () => true,
+      openDraft: () => undefined, showPage: () => undefined,
+    }
+    sourceText.open(store.state.pages![0].id, screen)
+    sourceText.edit('p1\u0001absatz', 'Offen', 'Alt', { start: 0, end: 0 })
+    const kept = { 'p1\u0001absatz': 'Offen' }
+    // The opening fails after leaving was agreed.
+    expect(await session.openFile(new File([new Uint8Array([1, 2, 3])], 'kaputt.pdf'), ports()).catch(() => false)).toBe(false)
+    expect(sourceText.keptDrafts).toEqual(kept)
+    // A draft from the list that is missing.
+    expect(await session.openDraft('weg', { read: async () => null })).toBe('missing')
+    expect(sourceText.keptDrafts).toEqual(kept)
+    // Another holder says no after Text ändern agreed.
+    const stop = session.guard({ mayLeave: async () => false })
+    expect(await session.openFile(await file('b.pdf'), ports())).toBe(false)
+    expect(sourceText.keptDrafts).toEqual(kept)
+    stop()
+    // Deleting fails.
+    expect(await session.deleteDraft({ ...deletePorts, remove: async () => { throw new Error('nicht gelöscht') } }).catch(() => false)).toBe(false)
+    expect(sourceText.keptDrafts).toEqual(kept)
+    // The next document takes over: now they are gone.
+    expect(await session.openFile(await file('b.pdf'), ports())).toBe(true)
+    expect(sourceText.state.drafts.drafts).toEqual({})
   })
 
   test('the holders answer in turn: the first no ends the asking', async () => {

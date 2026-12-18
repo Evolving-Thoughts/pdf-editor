@@ -1,4 +1,4 @@
-import { AUTO_SAVE_STATUS, chooseTool, collectErrors, draftEntry, launchBrowser, openDrafts, SAVE_DRAFT, SAVING_DRAFT, saveDraft, savedStatus } from './browser-helper.mjs'
+import { AUTO_SAVE_STATUS, chooseTool, collectErrors, draftEntry, launchBrowser, openDrafts, SAVE_DRAFT, SAVING_DRAFT, saveDraft, savedDrafts, savedStatus } from './browser-helper.mjs'
 // Real UI + IndexedDB regression: explicit save is durable, includes active text,
 // stays truthful during concurrent edits, handles failure/retry and document switches.
 import assert from 'node:assert/strict'
@@ -18,22 +18,7 @@ page.on('console', (m) => {
   if (m.type() === 'error') errors.push(m.text())
 })
 page.on('download', (d) => downloads.push(d.suggestedFilename()))
-async function records() {
-  return page.evaluate(async () => {
-    const db = await new Promise((resolve, reject) => {
-      const r = indexedDB.open('pdf-editor-drafts')
-      r.onsuccess = () => resolve(r.result)
-      r.onerror = () => reject(r.error)
-    })
-    const all = await new Promise((resolve, reject) => {
-      const r = db.transaction('drafts', 'readonly').objectStore('drafts').getAll()
-      r.onsuccess = () => resolve(r.result)
-      r.onerror = () => reject(r.error)
-    })
-    db.close()
-    return all
-  })
-}
+const records = () => savedDrafts(page)
 try {
   await page.goto(base)
   const fileButton = page.locator('header.toolbar .bar-file')
@@ -63,7 +48,7 @@ try {
     IDBObjectStore.prototype.put = function (...args) {
       if (this.name === 'drafts') {
         if (window.failWrites) throw new DOMException('Synthetic quota failure', 'QuotaExceededError')
-        window.saveTrace.push({ at: performance.now(), record: structuredClone(args[0]) })
+        window.saveTrace.push({ at: performance.now() }) // Sealed: what was written is read back through records().
       }
       return put.apply(this, args)
     }
@@ -88,14 +73,15 @@ try {
   await text.click() // Enter editing through a real focus/click before replacing text.
   await text.fill('Noch aktiv bearbeiteter Text') // Deliberately no Escape/blur.
   // The debounced write from adding the box must be stored before counting.
-  await page.waitForFunction(() => window.saveTrace.some(({ record }) => record.overlays.length === 1))
+  for (let tries = 0; tries < 100 && (await records())[0]?.overlays.length !== 1; tries++) await page.waitForTimeout(50)
+  assert.equal((await records())[0].overlays.length, 1)
   await page.evaluate(() => { window.saveTrace = [] })
   // Whether the menu is quicker than the 500 ms autosave or not: one state, one write.
   await saveDraft(page)
   await savedStatus(page).waitFor()
   let trace = await page.evaluate(() => window.saveTrace)
   assert.equal(trace.length, 1, 'manual save takes over the debounced write instead of duplicating it')
-  assert.equal(trace[0].record.overlays[0].text, 'Noch aktiv bearbeiteter Text')
+  assert.equal((await records())[0].overlays[0].text, 'Noch aktiv bearbeiteter Text')
   // The slow way round on purpose: the autosave has written first, the manual save adds no second write.
   await text.click()
   await text.fill('Erst automatisch gespeichert')
@@ -106,7 +92,7 @@ try {
   await savedStatus(page).waitFor()
   trace = await page.evaluate(() => window.saveTrace)
   assert.equal(trace.length, 1, 'manual save after the autosave of the same state writes nothing new')
-  assert.equal(trace[0].record.overlays[0].text, 'Erst automatisch gespeichert')
+  assert.equal((await records())[0].overlays[0].text, 'Erst automatisch gespeichert')
   await text.click()
   await text.fill('Noch aktiv bearbeiteter Text')
   await saveDraft(page)

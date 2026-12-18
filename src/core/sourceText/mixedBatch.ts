@@ -3,7 +3,7 @@ import { analyze, previewBlock, previewPageSource } from './mixedPdf'
 import { fail, innerReason } from './refusal'
 import { msg } from '../../i18n'
 import type { SourceBlock } from './mixedBlocks'
-import type { EditWay } from './mixedPdf'
+import type { EditWay, PageBounds } from './mixedPdf'
 import type { SourceSelection } from './sourceTypes'
 
 /** Identity of a reconstructed block that survives edits of other blocks:
@@ -17,14 +17,15 @@ const blockKey = (b: SourceBlock) =>
 export async function previewPageSources(
   input: Uint8Array,
   edits: readonly { selection: SourceSelection; replacement: string; way?: EditWay }[],
+  bounds?: PageBounds,
 ) {
-  if (edits.length === 1) return previewPageSource(input, edits[0].selection, edits[0].replacement, edits[0].way)
+  if (edits.length === 1) return previewPageSource(input, edits[0].selection, edits[0].replacement, edits[0].way, bounds)
   if (!edits.length || edits.length > 64 || edits.some((e) => e.way?.tighten || e.way?.push)) fail(msg('sourceText.worker.badRequest'))
   const pages = new Set(edits.map((e) => e.selection.runId.split(':')[1]))
   if (pages.size !== 1 || edits.some((e) => !e.selection.runId.startsWith('mixed:') || e.selection.scope !== 'paragraph'))
     fail(msg('sourceText.batch.samePage'))
   const pageIndex = Number([...pages][0])
-  let result = await analyze(input, pageIndex)
+  let result = await analyze(input, pageIndex, bounds)
   const keys = edits.map(({ selection }) => {
     const index = result.runs.findIndex((r) => r.view.id === selection.runId),
       block = result.blocks.find((b) => b.members.includes(index))
@@ -35,7 +36,7 @@ export async function previewPageSources(
   if (new Set(keys.map((k) => k.key)).size !== keys.length) fail(msg('sourceText.batch.twice'))
   let bytes: Uint8Array = input
   for (let i = 0; i < edits.length; i++) {
-    if (i) result = await analyze(bytes, pageIndex)
+    if (i) result = await analyze(bytes, pageIndex, bounds)
     const found = result.blocks.filter((b) => blockKey(b) === keys[i].key)
     const start = `${keys[i].label}${keys[i].label.length === 40 ? ' …' : ''}`
     if (found.length !== 1)

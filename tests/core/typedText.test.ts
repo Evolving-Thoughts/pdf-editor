@@ -26,3 +26,19 @@ test('committing everything typed runs each view\'s commit once and empties the 
   expect(commits).toEqual(['t1', 't2'])
   expect(typed.current.size).toBe(0)
 })
+
+test('the state with what is typed: each text in its own part, nothing else touched, no command (Claude 1)', () => {
+  const typed = new TypedText()
+  const state = { overlays: [
+    { id: 'b', pageId: 'p', x: 1, y: 1, text: 'alt', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false },
+    { id: 'c', pageId: 'p', x: 1, y: 1, note: 'alte Notiz' },
+  ] } as never as import('../../src/core/model').EditorState
+  expect(typed.apply(state)).toBe(state)
+  typed.set('b', 'neu', () => undefined, 'text')
+  typed.set('c', 'neue Notiz', () => undefined, 'note')
+  typed.set('c', 'neue Notiz!')
+  const applied = typed.apply(state)
+  expect(applied.overlays).toMatchObject([{ id: 'b', text: 'neu' }, { id: 'c', note: 'neue Notiz!' }])
+  expect(applied.overlays[1]).not.toHaveProperty('text')
+  expect(state.overlays).toMatchObject([{ text: 'alt' }, { note: 'alte Notiz' }])
+})

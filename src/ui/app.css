@@ -1670,6 +1670,43 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
 .native-widget input[type=checkbox], .native-widget input[type=radio] { padding:0; accent-color:var(--acc-btn); cursor:pointer; }
 .native-form-layer.highlighted .native-widget input, .native-form-layer.highlighted .native-widget select, .native-form-layer.highlighted .native-widget textarea { background:var(--on-page-wash); border-color:var(--on-page-edge); }
 .native-widget :focus-visible { outline:2px solid var(--on-page-acc); outline-offset:-2px; }
+/* T39.4: form fields of the foil and suggestions. Fields lie on the foil (its tint and edge); a suggestion is dashed until it is taken. */
+.field-overlay { position:absolute; box-sizing:border-box; border:1px solid var(--on-page-foil-edge); background:var(--on-page-tint); }
+.field-overlay :is(input[type=text], textarea), .field-suggestion input[type=text] { display:block; width:100%; height:100%; min-height:0; margin:0; padding:0 2px; box-sizing:border-box; border:0; border-radius:0; background:transparent; color:#111; font-family:Helvetica,Arial,sans-serif; line-height:1.15; resize:none; }
+.field-overlay input[type=checkbox], .field-suggestion input[type=checkbox] { display:block; width:100%; height:100%; margin:0; accent-color:var(--acc-btn); cursor:pointer; }
+.field-overlay :focus-visible, .field-suggestion input:focus-visible { outline:2px solid var(--on-page-acc); outline-offset:-2px; }
+.field-overlay.editing { cursor:grab; touch-action:none; user-select:none; border-color:var(--on-page-acc); outline:none; }
+.field-overlay.editing:active { cursor:grabbing; }
+.field-overlay.editing.selected { outline:2px solid var(--on-page-acc-strong); }
+.field-overlay.editing:focus-visible { outline:2px dashed var(--on-page-acc); outline-offset:3px; }
+.field-name { position:absolute; left:2px; top:50%; translate:0 -50%; max-width:calc(100% - 4px); overflow:hidden; color:var(--on-page-mut); white-space:nowrap; text-overflow:ellipsis; pointer-events:none; }
+.field-suggestion { position:absolute; box-sizing:border-box; border:1px dashed var(--on-page-acc); border-radius:2px; background:var(--on-page-tint); }
+.field-suggestion input[type=checkbox] { opacity:.55; }
+.field-suggestion-actions { position:absolute; left:100%; top:50%; z-index:3; display:flex; gap:2px; translate:4px -50%; opacity:0; transition:opacity var(--dur-short) var(--ease); }
+.field-suggestion:is(:hover, :focus-within) .field-suggestion-actions { opacity:1; }
+@media (hover: none) { .field-suggestion-actions { opacity:1; } }
+.field-suggestion-actions button { display:grid; place-items:center; width:28px; height:28px; padding:0; border:1px solid var(--on-page-edge); border-radius:6px; background:#fff; color:var(--on-page-acc-strong); box-shadow:var(--shadow-1); cursor:pointer; }
+.field-suggestion-actions button:hover { border-color:var(--on-page-acc); }
+.field-suggestion-actions button:focus-visible { outline:2px solid var(--on-page-acc); outline-offset:2px; }
+@media (pointer: coarse) { .field-suggestion-actions button { width:40px; height:40px; } }
+.field-preview { position:absolute; box-sizing:border-box; border:1px dashed var(--on-page-acc); background:var(--on-page-tint); pointer-events:none; }
+.field-preview[data-field=checkbox] { border-style:solid; }
+.field-banner .field-kinds { display:flex; flex:none; gap:2px; padding:2px; border-radius:18px; background:var(--surf); }
+.lift-banner.field-banner .field-kinds button { min-height:32px; padding:0 12px; background:transparent; color:var(--ink2); font-weight:500; }
+.lift-banner.field-banner .field-kinds button[aria-pressed=true] { background:var(--wash); color:var(--acc-ink); box-shadow:inset 0 0 0 1px var(--edge); }
+.lift-banner.field-banner .field-dismiss-all { background:transparent; color:var(--ink2); box-shadow:inset 0 0 0 1px var(--line-strong); }
+.field-banner > span { min-width:0; }
+/* Narrow (T39.4): the sentence takes the banner's whole width, the two buttons share one row under it, so the banner stays
+   two short rows over the page. „Hineinschreiben oder Ankreuzen …“ waits for wide screens; each suggestion says it as its
+   description. */
+@media (max-width: 640px) {
+  .lift-banner.field-banner { flex-wrap: wrap; gap: 6px 8px; width: auto; left: 12px; right: 12px; transform: none; padding: 8px 8px 8px 14px; border-radius: var(--radius-lg); }
+  .field-banner > span { flex: 1 1 100%; text-wrap: pretty; }
+  .field-banner > span small { display: none; }
+  .lift-banner.field-banner > button { flex: 1 1 0; }
+}
+.field-rename { display:flex; align-items:center; gap:6px; font-size:var(--text-sm); }
+.field-rename input { width:16ch; }
 .native-highlight-toggle { display:flex; align-items:center; gap:6px; font-size:var(--text-sm); white-space:nowrap; }
 .native-highlight-toggle input { width:18px; height:18px; accent-color:var(--accent); }
 
@@ -1791,6 +1828,50 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
   .redaction-state .redaction-swatch { display: none; }
   .redaction-bar button { padding-inline: 8px; }
 }
+
+/* T39.5/T39.12: the ways to find text to redact and how words are redacted wait behind „Text finden“, so the bar keeps its one
+   row on desktops and the page its height on phones. The list opens under the button (above it at the screen's bottom). */
+.redaction-bar .redaction-find { flex: none; }
+.redaction-bar .redaction-find-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.redaction-bar .redaction-find-toggle[aria-expanded="true"] { background: var(--wash); border-color: var(--edge); }
+.redaction-find-popover { min-width: 280px; max-width: min(360px, calc(100vw - 16px)); padding: 6px; gap: 4px; z-index: 30; }
+.redaction-bar .redaction-find-popover > button { justify-content: flex-start; width: 100%; border: 0; background: transparent; text-align: left; white-space: nowrap; }
+.redaction-bar .redaction-find-popover > button:hover { background: var(--wash); }
+.redaction-find-popover .word-keep { display: grid; gap: 4px; padding: 6px 10px 4px; border-top: 1px solid var(--line); }
+.redaction-find-popover .word-keep label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.redaction-bar .redaction-find-popover .word-keep select { min-width: 0; max-width: 60%; }
+@media (max-width: 1099px) { .redaction-bar .redaction-find-toggle { width: 44px; padding: 0; justify-content: center; } }
+/* Phones: the button stands beside the sentence (with the bin below 384 px and an area's „Auf Seite verschieben“). */
+@media (max-width: 640px) {
+  .redaction-bar .redaction-find { margin-block: -6px; position: static; }
+  .redaction-state:has(+ .redaction-find) { flex-basis: calc(100% - 50px); }
+  .redaction-state:has(+ .redaction-find + .redaction-carry) { flex-basis: calc(100% - 100px); }
+  .redaction-bar .redaction-find .group-popover { left: 8px; right: 8px; min-width: 0; max-width: none; }
+  .redaction-find-popover .word-keep label { flex-wrap: wrap; }
+  .redaction-bar .redaction-find-popover .word-keep select { flex: 1 1 100%; max-width: none; }
+}
+@media (max-width: 383px) {
+  .redaction-state:has(+ .redaction-find) { flex-basis: calc(100% - 106px); }
+  /* One chosen area brings „Auf Seite verschieben“ beside the sentence; „Text finden“ steps aside until it is let go, so the
+     sentence keeps its width and the rows stay where they were. */
+  .redaction-bar:has(> .redaction-carry) > .redaction-find { display: none; }
+  .redaction-state:has(+ .redaction-find + .redaction-carry) { flex-basis: calc(100% - 106px); }
+}
+.word-keep-note { margin: 4px 0 0; }
+.search-redact .word-keep { display: flex; align-items: center; }
+.search-redact .word-keep label { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--ink2); white-space: nowrap; }
+.search-redact .word-keep select, .sensitive-dialog select { font: inherit; font-size: var(--text-label); min-height: 40px; padding: 4px 8px; border: 1px solid var(--field-edge); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); }
+.sensitive-dialog { width: 600px; }
+.sensitive-dialog:modal, .sensitive-results { overscroll-behavior: contain; }
+.sensitive-dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
+.sensitive-dialog .word-keep { margin: 8px 0; }
+.sensitive-dialog .word-keep label { display: flex; align-items: center; gap: 8px; font-size: var(--text-label); }
+.sensitive-dialog .word-keep select { width: auto; margin: 0; }
+.sensitive-results { display: grid; gap: 10px; max-height: 50svh; overflow: auto; padding-right: 4px; }
+.sensitive-group { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; margin: 0; min-width: 0; }
+.sensitive-group ul { list-style: none; margin: 6px 0 0; padding: 0 0 0 26px; display: grid; gap: 4px; }
+.sensitive-group li span { overflow-wrap: anywhere; font-size: var(--text-label); }
+.sensitive-dialog .export-confirm input { margin-top: 3px !important; }
 
 /* T26.8: the search docks under the pages, like a browser's find bar – the pages end above it (`--search-h`, SearchWindow),
    so it covers no line, no note in the column and no hit. Wide: one row, query, count, arrows, options, close.
@@ -2196,6 +2277,9 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
 .source-lock-badge { position:absolute; z-index:4; display:grid; place-items:center; width:20px; height:20px; transform:translate(calc(-100% - 6px), 0); border-radius:50%; background:var(--warn-wash); color:var(--warn); box-shadow:inset 0 0 0 1px var(--warn); pointer-events:none; }
 /* Edits lie on the foil, which „Text ändern“ lifts off: their places stay as faint outlines, so a lock is seen together with its cause. */
 .source-edit-ghosts { position:absolute; inset:0; z-index:1; pointer-events:none; }
+/* A crop lives only in the app: the panel shows the whole source page and dims what the crop hides (T38). */
+.source-crop-veil { position:absolute; inset:0; z-index:1; overflow:hidden; pointer-events:none; }
+.source-crop-veil span { position:absolute; box-shadow:0 0 0 100vmax var(--scrim); outline:1px dashed var(--on-page-acc); }
 .source-edit-ghost { position:absolute; border:1px dashed var(--on-page-acc); border-radius:2px; background:var(--on-page-foil-tone); }
 .source-edit-ghost[data-kind="redaction"] { border-color:var(--on-page-redact-line); background:var(--on-page-redact-pending); opacity:.5; }
 .source-inline-missing { fill:var(--on-page-red-strong); }
@@ -2611,6 +2695,17 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
 .export-dialog .export-size > p { color: var(--ink2); font-size: var(--text-sm); font-weight: 600; }
 .export-dialog .export-option { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); transition: border-color var(--dur-short) var(--ease); }
 .export-dialog .export-option:has(:checked) { border-color: var(--acc); background: var(--on-page-tint); }
+.export-target { margin-top: 10px; }
+.export-target legend { padding: 0; color: var(--ink2); font-size: var(--text-sm); font-weight: 600; }
+.export-target-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.export-dialog .export-target-choice { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.export-dialog .export-target-choice:has(:checked) { border-color: var(--acc); background: var(--on-page-tint); }
+.export-dialog .export-target-choice input { width: 18px; height: 18px; margin: 0; accent-color: var(--acc-btn); }
+.export-target-choice:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.export-target-custom { margin-top: 10px; }
+.export-target-custom label { color: var(--ink2); font-size: var(--text-sm); font-weight: 600; }
+.export-dialog .export-target-custom input { display: block; width: 8em; margin-top: 6px; min-height: 44px; font-size: max(1rem, 1em); }
+.export-target-custom small { display: block; margin-top: 4px; color: var(--mut); font-size: var(--text-xs); }
 .export-dialog .export-protection { border-top: 0; margin-top: 12px; }
 .export-dialog .export-lock { position: relative; align-items: center; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
 .export-dialog .export-lock > input { position: absolute; z-index: 1; right: 12px; top: 50%; width: 36px; height: 22px; margin: -11px 0 0; opacity: 0; cursor: pointer; }
@@ -3052,3 +3147,97 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
 .group-popover.page-move-popover .page-move-go:disabled { opacity: .5; }
 .text-more-list .page-move { display: flex; width: 100%; }
 .group-popover.page-move-popover .page-move-go { justify-content: center; }
+
+/* T39.8: the watermark dialog builds on the page labels dialog. */
+.watermark-dialog .page-labels-fields label.watermark-date { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.watermark-dialog .watermark-date input { flex: 0 0 18px; width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--accent); }
+.watermark-dialog .watermark-row { grid-template-columns: 1fr 1fr; }
+.watermark-dialog input[type=color] { height: 40px; padding: 2px; cursor: pointer; }
+.watermark-dialog .page-labels-fields > small { margin-top: -6px; }
+.watermark-dialog .password-actions { flex-wrap: wrap; }
+.watermark-preview { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* Scannen und Gerade rücken (T39.10). */
+.password-dialog.scan-dialog { width: 680px; text-align: left; }
+.scan-dialog .scan-problem { display: flex; gap: 8px; align-items: flex-start; color: var(--warn); background: var(--warn-wash); border-radius: var(--radius); padding: 10px 12px; }
+.scan-dialog .scan-problem svg { flex: none; margin-top: 2px; }
+.scan-dialog .scan-status { color: var(--mut); }
+/* Out of sight but still rendered: iOS stops a video with display: none, and it would stay black when shown again. */
+.scan-camera-away { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; clip-path: inset(50%); }
+/* The picture file is chosen through its button; `.password-dialog input` would show the bare field. */
+.password-dialog.scan-dialog input[type="file"][hidden] { display: none; }
+.scan-video { display: block; width: 100%; max-height: 55svh; object-fit: contain; background: var(--shell3); border-radius: 8px; }
+.scan-dialog .scan-tip { color: var(--mut); margin-bottom: 0; }
+.scan-dialog .export-primary, .scan-dialog .password-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.scan-actions { flex-wrap: wrap; justify-content: flex-end; }
+.scan-actions button, .scan-finish button { flex: 0 1 auto; padding: 8px 14px; }
+.scan-finish { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 12px; }
+.corner-editor { width: 100%; display: flex; justify-content: center; }
+.corner-stage { position: relative; touch-action: none; }
+.corner-picture { display: block; border-radius: 4px; }
+.corner-overlay { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.corner-outside { fill: rgba(13, 40, 46, .55); }
+.corner-edge { fill: none; stroke: var(--select-strong); stroke-width: 2; }
+/* 44 px to tap (iOS), the visible dot smaller so the corner stays visible under it. */
+.corner-handle { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; display: grid; place-items: center; }
+.corner-handle:active { cursor: grabbing; }
+.corner-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--paper); border: 3px solid var(--acc); box-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
+.corner-handle:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.scan-corner-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.scan-corner-actions button { min-height: 44px; padding: 0 12px; font: inherit; }
+.scan-pages h3 { font-size: var(--text-label); margin: 16px 0 8px; }
+.scan-pages ol { display: flex; gap: 10px; overflow-x: auto; list-style: none; margin: 0; padding: 0 0 4px; }
+.scan-pages li { position: relative; flex: none; }
+.scan-pages img { display: block; height: 96px; border: 1px solid var(--paper-edge); background: var(--paper-sheet); }
+.scan-pages .scan-page-remove { position: absolute; top: 2px; right: 2px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
+  border: 0; background: transparent; }
+.scan-pages .scan-page-remove svg { background: var(--paper); border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px; box-sizing: content-box; }
+.password-dialog .scan-ocr { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.password-dialog .scan-ocr input { width: auto; margin: 0; }
+@media (max-width: 640px) {
+  .password-dialog.scan-dialog { width: 100%; max-width: 100%; max-height: 100svh; border-radius: 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .scan-actions, .scan-finish { flex-direction: column-reverse; }
+  .scan-actions button, .scan-finish button { width: 100%; min-height: 44px; }
+}
+
+/* Tresor (T39.1): the state of the encrypted storage where „Zuletzt bearbeitet“ stands, old unencrypted data, and the dialog. */
+.vault-state .recent-empty, .vault-leftovers p { display: flex; align-items: flex-start; gap: 6px; }
+.vault-state .recent-empty .icon, .vault-leftovers p .icon { flex: none; margin-top: 2px; color: var(--acc-ink); }
+.vault-leftovers { margin: 0 0 12px; padding: 12px; border-radius: var(--radius-sm); background: var(--accent-bg); font-size: var(--text-sm); }
+.vault-leftovers p { margin: 0 0 8px; }
+.vault-leftovers p .icon { color: var(--ink2); }
+.vault-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.vault-actions button, .vault-reset, .vault-lock { min-height: 40px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
+.vault-actions .vault-go, .vault-dialog .vault-go { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-color: var(--acc-btn); background: var(--acc-btn); color: var(--on-acc); font-weight: 600; }
+.vault-actions button:disabled { opacity: 0.6; cursor: default; }
+.vault-reset, .vault-lock { min-height: 32px; padding: 0; border: 0; background: none; color: var(--acc-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.vault-lock { display: block; margin-top: 4px; }
+.vault-dialog .vault-reset { margin-top: 12px; }
+.vault-dialog h2 { display: flex; align-items: center; gap: 8px; }
+.vault-dialog label + label { margin-top: 12px; }
+.vault-hint { color: var(--ink2); }
+.vault-problem { color: var(--red); }
+.draft-save-status .vault-open { margin-left: 4px; }
+@media (pointer: coarse), (max-width: 640px) { .vault-reset, .vault-lock { min-height: 44px; } }
+
+/* T39.2: a new version waits while a document is open. */
+/* Codex 12: whether the app starts without a network, under the start page. */
+.offline-status { display: flex; align-items: center; justify-content: center; gap: var(--space-2); margin: var(--space-3) auto; color: var(--mut); font-size: var(--text-label); }
+.offline-status[data-state="failed"] { color: var(--warn); }
+.app-update { display: inline-flex; align-items: center; gap: var(--space-2); margin-inline-start: var(--space-3); }
+
+/* T39.3: own details offered under a field while it is filled in. */
+.detail-suggest { position: absolute; top: 100%; left: 0; z-index: 30; display: flex; flex-direction: column; min-width: max(100%, 180px); max-width: 320px; margin-top: 4px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); box-shadow: var(--shadow-dialog); }
+.detail-suggest button { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-size: var(--text-label); text-align: left; cursor: pointer; }
+.detail-suggest button:hover, .detail-suggest button:focus-visible { background: var(--accent-bg); }
+.detail-suggest small { color: var(--ink2); white-space: nowrap; }
+.detail-suggest .detail-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.details-dialog { width: 560px; }
+.details-rows { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
+.details-row { display: flex; gap: 8px; align-items: end; }
+.details-row label { flex: 1; min-width: 0; font-size: var(--text-label); }
+.details-row select { display: block; width: 100%; margin-top: 6px; padding: 9px; font: inherit; }
+.details-remove { flex: none; padding: 9px; border: 0; background: none; color: var(--text); cursor: pointer; }
+.details-add { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.native-widget:has(.detail-suggest) { overflow: visible; z-index: 30; }

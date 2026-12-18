@@ -1,4 +1,6 @@
 import type { PdfHandle } from '../core/pdf/loadPdf'
+import { listDrafts, loadDraft } from '../core/persistence/drafts'
+import type { VaultHandle } from '../core/vault/vaultDb'
 
 type Load = (name: string, bytes: Uint8Array) => Promise<PdfHandle>
 
@@ -14,4 +16,23 @@ export function withDevHooks(load: Load): Load {
     }
     return load(name, bytes)
   }
+}
+
+/** Only in the dev server (T39.1): `await window.__savedDrafts()` gives what „Zuletzt bearbeitet“ holds, opened with the key of
+ *  this tab, newest first and without the PDF bytes; empty while the vault is not open. The stores themselves are sealed, so a
+ *  smoke that checks what was saved asks here. */
+export function exposeSavedDrafts(vault: { readonly handle: VaultHandle | null }): () => void {
+  if (!import.meta.env.DEV) return () => undefined
+  const hooks = window as { __savedDrafts?: () => Promise<unknown[]> }
+  hooks.__savedDrafts = async () => {
+    const handle = vault.handle
+    if (!handle) return []
+    const records = []
+    for (const { id } of await listDrafts(handle)) {
+      const record = await loadDraft(handle, id)
+      if (record) records.push({ ...record, pdfBytes: record.pdfBytes.byteLength, pageSources: record.pageSources?.map(source => source.id) })
+    }
+    return records
+  }
+  return () => { delete hooks.__savedDrafts }
 }

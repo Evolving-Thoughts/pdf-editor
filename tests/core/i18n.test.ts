@@ -27,6 +27,13 @@ describe('dictionaries (T30.2)', () => {
     }
   })
 
+  test('no text says that what the app keeps in this browser stays unencrypted (T39.1: only in the vault)', () => {
+    const texts = (node: unknown): string[] => typeof node === 'string' ? [node] : typeof node === 'object' && node ? Object.values(node).flatMap(texts) : []
+    const unlock = (d: typeof de) => d.pages.password.warningBefore + d.pages.password.warningStrong + d.pages.password.warningAfter
+    for (const text of [...texts(de), unlock(de)]) expect(text).not.toMatch(/(Arbeitskopie|Bearbeitungsst|Zuletzt bearbeitet)[^.]*bleiben\s+unverschlüsselt/i)
+    for (const text of [...texts(en), unlock(en)]) expect(text).not.toMatch(/(working copy|recent PDFs)[^.]*stay\s+unencrypted/i)
+  })
+
   test('the core parts share no key, so none hides another', () => {
     const parts = deCore.coreParts.map(part => Object.keys(part))
     expect(new Set(parts.flat()).size).toBe(parts.flat().length)

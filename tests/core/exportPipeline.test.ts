@@ -53,3 +53,11 @@ test('a redacted document stays secure after its rasterized pages are deleted', 
   expect(isSecure({ overlays: [], pages: [{ redacted: true }] as EditorState['pages'] })).toBe(true)
   expect(isSecure({ overlays: [], pages: [], redactionApplied: true })).toBe(true)
 })
+
+test('extracting pages refuses pending redactions like the export (Codex r4 1: an undone redaction in the page manager)', async () => {
+  const doc = await PDFDocument.create(); doc.addPage(); doc.addPage()
+  const original = await doc.save(), pages = await inspectPages(original, 'original')
+  const pending = { id: 'r', pageId: pages[0].id, x: 10, y: 10, width: 50, height: 20, fill: 'black' as const, origin: 'drawn' as const }
+  const { msg, say } = await import('../../src/i18n')
+  await expect(extractPages(request(original, pages, { redactions: [pending] }), [pages[0].id])).rejects.toThrow(say(msg('export.redactionsPending')))
+})

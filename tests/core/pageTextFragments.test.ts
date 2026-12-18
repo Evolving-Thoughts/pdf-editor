@@ -24,4 +24,10 @@ describe('search geometry of a font', () => {
     expect(top).toBeCloseTo(100 - 24 * 1.1)
     expect(bottom).toBeCloseTo(100 + 24 * 0.35)
   })
+
+  it('a standard font pdf.js gives no ascent for (Courier, Times: NaN) still gets a box, so its text can be found and redacted', () => {
+    const { top, bottom } = extent(content(NaN, NaN))
+    expect(top).toBeCloseTo(100 - 24 * 0.8)
+    expect(bottom).toBeCloseTo(100 + 24 * 0.2)
+  })
 })

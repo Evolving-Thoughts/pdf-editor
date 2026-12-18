@@ -13,6 +13,7 @@ const word = (inner: Said): string => {
 /** Name, with article, plural: as they read in „weil … darauf liegt/liegen“. */
 const NAMES: Record<EditAreaKind, [string, string, string]> = {
   comment: ['Kommentar', 'ein Kommentar', 'Kommentare'],
+  field: ['Formularfeld', 'ein Formularfeld', 'Formularfelder'],
   textbox: ['Textfeld', 'ein Textfeld', 'Textfelder'],
   symbol: ['Symbol', 'ein Symbol', 'Symbole'],
   label: ['Seitenbeschriftung', 'eine Seitenbeschriftung', 'Seitenbeschriftungen'],
@@ -25,7 +26,7 @@ const NAMES: Record<EditAreaKind, [string, string, string]> = {
   redaction: ['Schwärzung', 'eine Schwärzung', 'Schwärzungen'],
 }
 /** Kinds whose own text names them in a sentence, with the definite article. */
-const NAMED_BY_TEXT: Partial<Record<EditAreaKind, string>> = { textbox: 'das Textfeld', label: 'die Seitenbeschriftung', image: 'das Bild', stamp: 'der Stempel' }
+const NAMED_BY_TEXT: Partial<Record<EditAreaKind, string>> = { field: 'das Formularfeld', textbox: 'das Textfeld', label: 'die Seitenbeschriftung', image: 'das Bild', stamp: 'der Stempel' }
 const listed = (parts: string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
 /** Alone: „Kommentar #2“, „Unterschrift“. */
 const short = (edit: EditName) => edit.kind === 'comment' ? `Kommentar #${edit.number}` : NAMES[edit.kind][0]
@@ -50,11 +51,8 @@ const kindsOf = (edits: readonly EditName[]) => new Set(edits.map(edit => edit.k
 
 const BECAUSE: Record<RefusalReason, string> = {
   missing: 'sie nicht mehr da ist',
-  form: 'sie ein ausfüllbares Formular ist',
-  rotated: 'sie gedreht ist',
-  cropped: 'sie zugeschnitten ist',
-  scaled: 'sie in ihrer Größe verändert wurde',
-  redacted: 'sie geschwärzt wurde',
+  form: 'sie zu einem XFA-Formular gehört',
+  redacted: 'sie als Bild geschwärzt wurde',
 }
 
 export const sourceTextCore = {
@@ -82,10 +80,10 @@ export const sourceTextCore = {
   'sourceText.pdf.formTooLarge': 'Das Formular ist zu umfangreich, um Signaturen sicher auszuschließen.',
   'sourceText.pdf.signed': 'Signierte PDFs können nicht als Originaltext umgeschrieben werden.',
   'sourceText.pdf.noPage': 'Die gewählte Seite ist nicht vorhanden oder das Dokument überschreitet 2000 Seiten.',
-  'sourceText.pdf.rotation': 'Die gewählte Seite hat eine noch nicht unterstützte Drehung oder UserUnit-Skalierung.',
   'sourceText.pdf.annotationBounds': 'Eine Anmerkung hat keine sicheren Bereichsgrenzen.',
   'sourceText.pdf.annotationArea': 'Ein Anmerkungsbereich ist ungültig.',
   'sourceText.pdf.tooManyStreams': 'Die Seite enthält zu viele Inhaltsstreams.',
+  'sourceText.pdf.tooManyRedactions': 'Auf dieser Seite liegen mehr als 10.000 geschwärzte Bereiche. So viele Grenzen kann „Text ändern“ nicht beachten.',
   'sourceText.pdf.streamReference': 'Ein Seiten-Inhaltsstream ist nicht eindeutig referenziert.',
   'sourceText.pdf.contentLimit': 'Die entpackten Seiteninhalte überschreiten 2 MiB.',
   'sourceText.pdf.tooManyOperands': 'Ein PDF-Operator hat zu viele Argumente.',
@@ -177,7 +175,7 @@ export const sourceTextCore = {
   'sourceText.edit.pageEdge': 'Die Korrektur würde über den Seitenrand hinausragen.',
   'sourceText.edit.clip': 'Die Korrektur würde außerhalb der ursprünglichen Clipfläche liegen.',
   'sourceText.edit.overlapsAlready': 'Die Textstelle überlappt bereits andere Inhalte; nur innerhalb der bisherigen sicheren Fläche korrigieren.',
-  'sourceText.edit.gap': 'Die Korrektur würde den geschützten Abstand zu benachbartem Text, Bild, Link oder einer Grafik unterschreiten.',
+  'sourceText.edit.gap': 'Die Korrektur würde den geschützten Abstand zu benachbartem Text, Bild, Link, Formularfeld oder einer Grafik unterschreiten.',
   'sourceText.edit.verifyCount': 'Die Ergebnisprüfung fand eine unerwartete Anzahl von Textstellen.',
   'sourceText.edit.verifyText': 'Die Ergebnisprüfung fand eine unerwartete Text- oder Positionsänderung.',
   'sourceText.edit.verifyGraphics': 'Die Ergebnisprüfung fand eine Veränderung an Bildern, Grafiken oder Anmerkungen.',
@@ -188,6 +186,8 @@ export const sourceTextCore = {
   'sourceText.edit.wordWide': 'Ein Wort ist breiter als der Absatz. Es wird nicht verkleinert, gestaucht oder neu getrennt.',
   'sourceText.edit.pinnedMoves': 'Text unter einer Hinterlegung, Unterstreichung oder einem Link würde sich verschieben. Diese Stellen bleiben fest; bitte nur Text ändern, der sie nicht verschiebt.',
   'sourceText.edit.intoDecoration': 'Text würde in eine Hinterlegung, Unterstreichung oder einen Link hineinlaufen.',
+  'sourceText.edit.intoRedaction': 'Text würde in einen geschwärzten Bereich laufen. Dort darf nichts Neues stehen.',
+  'sourceText.edit.redactionMoves': 'Text an einem geschwärzten Bereich würde sich verschieben. Ändere nur Text, der ihn nicht berührt.',
   'sourceText.edit.donorGone': 'Die Schrift für ein fehlendes Zeichen ist nicht mehr auffindbar.',
 
   // Several paragraphs of one page checked together.
@@ -219,11 +219,7 @@ export const sourceTextCore = {
   // A page that cannot be changed at all; `page` names it instead of „dieser Seite“.
   'sourceText.refusal': (reason: RefusalReason, page?: number) => `${page ? `Auf Seite ${page}` : 'Auf dieser Seite'} kannst du den Originaltext nicht ändern, weil ${BECAUSE[reason]}.`,
   'sourceText.refusalWhy.missing': 'Die Seite wurde entfernt oder ersetzt.',
-  'sourceText.refusalWhy.form': 'Formularfelder und Text sind hier fest miteinander verbunden. Änderst du den Text, können Felder verrutschen oder ihren Inhalt verlieren.',
-  'sourceText.refusalWhy.rotated': 'Der Text wird nur auf ungedrehten Seiten neu gesetzt, damit jede Zeile genau dort bleibt, wo sie hingehört.',
-  'sourceText.refusalWhy.cropped': 'Nach dem Zuschneiden lässt sich nicht mehr sicher prüfen, ob neuer Text noch auf die sichtbare Seite passt.',
-  'sourceText.refusalWhy.scaled': 'Auf skalierten Seiten lässt sich die Lage jeder Zeile nicht sicher nachweisen.',
-  'sourceText.refusalWhy.redactedPrecise': 'Die Schwärzung steht fest in der Seite: Was unter den Balken stand, ist entfernt. Den übrigen Text kann Text ändern danach nicht mehr neu setzen.',
+  'sourceText.refusalWhy.form': 'Ein XFA-Formular beschreibt Felder und Inhalt außerhalb der Seiten. Das kann diese App nicht sicher mitschreiben. Normale Formularfelder sind kein Hindernis: Text daneben lässt sich ändern.',
   'sourceText.refusalWhy.redactedImage': 'Die Schwärzung hat die Seite als Bild neu geschrieben. Text darin lässt sich danach nicht mehr ändern.',
   'sourceText.undo': 'Originaltext korrigieren',
   'sourceText.revisionInvalid': 'Ungültige Originaltext-Korrektur.',

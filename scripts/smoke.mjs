@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { chooseTool, collectErrors, launchBrowser, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, lateCommits, openDrafts, openPicker, pdfInput, topBar, fontSizeButton } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, lateCommits, openDrafts, openPicker, pdfInput, topBar, fontSizeButton, savedDrafts } from './browser-helper.mjs'
 // Dev-server smoke test: exercises the full textbox interaction flow in a
 // real browser. Usage:
 //   npm run dev -- --port 5199 --strictPort
@@ -52,25 +52,7 @@ check('Textbox erstellt', await page.locator('.textbox').count() === 1)
 
 // 1b. Auto-save: after the debounce the draft must be in IndexedDB
 await page.waitForTimeout(900)
-const saved = await page.evaluate(async () => {
-  const db = await new Promise((resolve, reject) => {
-    const r = indexedDB.open('pdf-editor-drafts')
-    r.onsuccess = () => resolve(r.result)
-    r.onerror = () => reject(r.error)
-  })
-  const all = await new Promise((resolve, reject) => {
-    const r = db.transaction('drafts', 'readonly').objectStore('drafts').getAll()
-    r.onsuccess = () => resolve(r.result)
-    r.onerror = () => reject(r.error)
-  })
-  const bytes = await new Promise((resolve, reject) => {
-    const r = db.transaction('draft-bytes', 'readonly').objectStore('draft-bytes').getAll()
-    r.onsuccess = () => resolve(r.result)
-    r.onerror = () => reject(r.error)
-  })
-  db.close()
-  return all.map((d, index) => ({ name: d.name, texts: d.overlays.map((o) => o.text), bytes: bytes[index].byteLength }))
-})
+const saved = (await savedDrafts(page)).map(d => ({ name: d.name, texts: d.overlays.map(o => o.text), bytes: d.pdfBytes }))
 check('Entwurf automatisch in IndexedDB gespeichert', saved.length === 1 && saved[0].texts.includes('Hallo Welt'))
 check('Original-PDF-Bytes im Entwurf enthalten', saved.length === 1 && saved[0].bytes > 1000)
 
@@ -233,20 +215,7 @@ await page.locator('.page').first().click({ position: { x: 220, y: 320 } })
 await page.keyboard.type('Zweiter Entwurf')
 await page.keyboard.press('Escape')
 await page.waitForTimeout(900)
-const draftCount = await page.evaluate(async () => {
-  const db = await new Promise((resolve, reject) => {
-    const r = indexedDB.open('pdf-editor-drafts')
-    r.onsuccess = () => resolve(r.result)
-    r.onerror = () => reject(r.error)
-  })
-  const all = await new Promise((resolve, reject) => {
-    const r = db.transaction('drafts', 'readonly').objectStore('drafts').getAll()
-    r.onsuccess = () => resolve(r.result)
-    r.onerror = () => reject(r.error)
-  })
-  db.close()
-  return all.length
-})
+const draftCount = (await savedDrafts(page)).length
 check('Zwei Entwürfe liegen parallel in IndexedDB', draftCount === 2)
 await openDrafts(page)
 const menuRows = page.locator('.drafts-menu .draft-open')
@@ -255,12 +224,12 @@ await menuRows.nth(1).click()
 await page.waitForFunction(() => document.querySelector('.textbox textarea')?.value === 'Hallo Welt')
 check('Wechsel lädt ersten Entwurf zurück', (await page.locator('.textbox textarea').inputValue()) === 'Hallo Welt')
 
-// 17. Full reload: the chosen draft survives closing/reopening the tab
-await page.waitForTimeout(900) // let the restore-triggered save update the order
+// 17. Full reload: the chosen draft survives closing/reopening the tab. „Zuletzt bearbeitet“ is ordered by the last change,
+// and opening alone changes nothing: the first draft, reopened unchanged, stays below the second one (last row).
 await page.reload()
 await openDrafts(page)
 check('Entwürfe überleben Reload', (await draftRows(page).count()) === 2)
-await draftRows(page).first().click()
+await draftRows(page).last().click()
 await page.waitForSelector('.textbox textarea')
 check('Reload + Öffnen stellt Overlay wieder her', (await page.locator('.textbox textarea').inputValue()) === 'Hallo Welt')
 
@@ -268,7 +237,7 @@ check('Reload + Öffnen stellt Overlay wieder her', (await page.locator('.textbo
 await openDrafts(page)
 check('Gleichnamige Entwürfe unterscheidbar', new Set(await draftRows(page).allInnerTexts()).size === 2 &&
   (await page.locator('.drafts-menu .draft-name').allInnerTexts()).some(name => /\(2\)/.test(name)))
-const activeDeleteButton = draftDeleteButton(page, 'zweiseitig.pdf').first()
+const activeDeleteButton = draftDeleteButton(page, 'zweiseitig.pdf').last()
 await activeDeleteButton.focus()
 await page.keyboard.press(' ')
 await deleteDraftDialog(page).waitFor()

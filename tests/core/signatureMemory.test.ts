@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto'
 import { expect, test } from 'vitest'
 import { SignatureMemory, type SignatureStorage } from '../../src/core/signatureMemory'
-import { indexedDbSignatureStorage } from '../../src/core/persistence/signatureStore'
 import { serializeSignature, type Signature } from '../../src/core/signature'
 import { say } from '../../src/i18n'
 
@@ -118,19 +117,6 @@ test('a load answer that arrives after a write started does not overwrite it', a
   release()
   await Promise.all([loading, saving])
   expect(memory.state).toEqual({ kind: 'present', signature })
-})
-
-test('the browser store keeps the signature apart from drafts, across instances', async () => {
-  const first = indexedDbSignatureStorage()
-  expect(await first.read()).toBeNull()
-  await first.write(serializeSignature(signature))
-  const second = indexedDbSignatureStorage()
-  expect(await second.read()).toBe(serializeSignature(signature))
-  await second.remove()
-  expect(await first.read()).toBeNull()
-  const databases = await indexedDB.databases()
-  expect(databases.map(db => db.name)).toContain('pdf-editor-signature')
-  expect(databases.map(db => db.name)).not.toContain('pdf-editor-drafts')
 })
 
 function signal() {

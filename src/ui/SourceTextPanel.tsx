@@ -30,6 +30,7 @@ import type { PageRect } from '../core/rects'
 import { union } from '../core/sourceText/space'
 import { fitMessage, overflowTitle } from './sourceFit'
 import { sourceTextBlocker, sourceTextRefusal } from '../core/sourceText/revision'
+import { sourceBounds } from '../core/sourceText/pageBounds'
 import { editAreas, editName, editsNamed, freeByMoving, paragraphBoxes, paragraphLock, pushBlockers, runBox } from '../core/sourceText/paragraphLocks'
 import type { ParagraphLock } from '../core/sourceText/paragraphLocks'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
@@ -71,8 +72,9 @@ function stageCache(limit = 5) {
         if (hit) { stages.delete(k); stages.set(k, hit); return hit.promise }
         const canvas = document.createElement('canvas')
         // Extraction only dims unproved regions. It never authorizes an edit.
-        const promise = Promise.all([pdf.renderPage(pageNumber, canvas, scale), textOf(pdf).text(pageNumber - 1).then(text => text.fragments, () => [])])
-          .then(([, fragments]) => ({ bytes, pageNumber, size, fragments, width: size.width * scale, height: size.height * scale, canvas }))
+        // Drawn plain (unturned, without UserUnit) like the worker reads it; the shown page only turns in the document (T38).
+        const promise = Promise.all([pdf.renderPage(pageNumber, canvas, scale, undefined, 'plain'), textOf(pdf).text(pageNumber - 1).then(text => text.fragments, () => [])])
+          .then(([, fragments]) => ({ bytes, pageNumber, size, fragments: plainFragments(fragments, size), width: size.width * scale, height: size.height * scale, canvas }))
         stages.set(k, { bytes, promise })
         promise.catch(() => stages.delete(k))
         while (stages.size > limit) stages.delete(stages.keys().next().value!)
@@ -133,6 +135,16 @@ type WayStep =
   | { kind: 'tighten'; key: string; text: string; percent: number }
   | { kind: 'push'; key: string; text: string; shift: number; moved: string[] }
 
+/** Search fragments are measured on the page as shown (turned, scaled); the stage draws it plain. */
+function plainFragments(fragments: SearchFragment[], size: SourcePageGeometry): SearchFragment[] {
+  const [a, b, c, d, e, f] = size.shownTransform, t = size.sourceTransform, det = a * d - b * c
+  if (size.shownTransform.every((v, i) => Math.abs(v - t[i]) < 1e-9) || !det) return fragments
+  const plain = (p: { x: number; y: number }) => {
+    const x = p.x - e, y = p.y - f, u = (d * x - c * y) / det, v = (-b * x + a * y) / det
+    return { x: t[0] * u + t[2] * v + t[4], y: t[1] * u + t[3] * v + t[5] }
+  }
+  return fragments.map(fragment => ({ ...fragment, quad: fragment.quad.map(plain), clips: fragment.clips?.map(clip => clip.map(plain)) }))
+}
 /** Page-space box → its place on the stage, in pixels. */
 function stageBox(stage: Stage, box: PageRect) {
   const t = stage.size.sourceTransform, k = stage.width / stage.size.width
@@ -358,20 +370,20 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   useEffect(() => {
     if (!current) return
     const all = store.state.pages ?? [], at = all.findIndex(value => value.id === pageId)
-    for (const next of [all[at + 1], all[at - 1]]) { const b = next && !sourceTextBlocker(store.state, next.id) ? sourceOf(next.id) : undefined; if (b) prefetchInspection(b, next.sourceIndex) }
+    for (const next of [all[at + 1], all[at - 1]]) { const b = next && !sourceTextBlocker(store.state, next.id) ? sourceOf(next.id) : undefined; if (b) prefetchInspection(b, next.sourceIndex, sourceBounds(store.state, next.id)) }
   }, [current, pageId, store, sourceOf])
   // Focus after React enables the textarea, including after a mouse selection.
   useEffect(() => { if (selection) { textarea.current?.focus({ preventScroll: true }); if (window.matchMedia('(max-width:760px)').matches) textarea.current?.scrollIntoView({ block: 'center' }) } }, [selection])
 
   /** What the session asks outside itself: reading a page, the page as an edit would make it, and rendering that once. */
   const worker = useMemo((): SourceWorker => ({
-    inspect: (bytes, sourceIndex, signal) => cachedInspection(bytes, sourceIndex, signal),
-    preview: (bytes, edit, signal) => 'selection' in edit ? previewSource(bytes, edit.selection, edit.replacement, signal) : previewSources(bytes, [...edit], signal),
+    inspect: (bytes, sourceIndex, signal, bounds) => cachedInspection(bytes, sourceIndex, signal, bounds),
+    preview: (bytes, edit, signal, bounds) => 'selection' in edit ? previewSource(bytes, edit.selection, edit.replacement, signal, bounds) : previewSources(bytes, [...edit], signal, bounds),
     async render(bytes, sourceIndex) {
       const pdf = await docs.get(bytes); await pdf.renderPage(sourceIndex + 1, document.createElement('canvas'), .25)
       docs.drop(bytes); stages.drop(bytes)
     },
-    glyphs: (bytes, selection, chars, signal) => glyphSources(bytes, selection, chars, signal),
+    glyphs: (bytes, selection, chars, signal, bounds) => glyphSources(bytes, selection, chars, signal, bounds),
   }), [docs, stages])
   // A passed check says so in the head; an undo or redo of the drafts (also from the bar) ends a preview.
   useEffect(() => {
@@ -517,7 +529,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     const area = unionBox(model.space.own.map(i => current.rects[i])) ?? unionBox(model.slots)!
     const lines = baseView.lines.map(l => baseView.glyphs.slice(l.from, l.to).map((g, k) => (g.char === '­' ? (k === l.to - l.from - 1 ? '-' : '') : g.char)).join('').trimEnd())
     const fontName = baseView.glyphs.find(g => g.char.trim())?.font.name ?? ''
-    const overlays = coverOverlays({ pageId, lines, size: model.size, fontName, left: baseView.lines[0].left, firstBaseline: baseView.lines[0].baseline, area, transform: stage.size.sourceTransform, height: stage.size.height, fill: hexColor(pageBackground(stage.canvas, model.slots, stage.size)) })
+    const overlays = coverOverlays({ pageId, lines, size: model.size, fontName, left: baseView.lines[0].left, firstBaseline: baseView.lines[0].baseline, area, frame: page, fill: hexColor(pageBackground(stage.canvas, model.slots, stage.size)) })
     const key = active.key
     store.dispatch(addOverlays(overlays, msg('objects.undo.layOver')))
     session.rekey(new Map([[key, null]]))
@@ -572,10 +584,11 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   useLayoutEffect(() => {
     const screen: SessionScreen = {
       worker: {
-        inspect: (bytes, sourceIndex, signal) => latest.current.worker.inspect(bytes, sourceIndex, signal),
-        preview: (bytes, edit, signal) => latest.current.worker.preview(bytes, edit, signal),
-        render: (bytes, sourceIndex, signal) => latest.current.worker.render(bytes, sourceIndex, signal),
-        glyphs: (bytes, selection, chars, signal) => latest.current.worker.glyphs(bytes, selection, chars, signal),
+        // Every argument passes on: `bounds` (crop, applied redactions) is the last one and easy to drop.
+        inspect: (...args) => latest.current.worker.inspect(...args),
+        preview: (...args) => latest.current.worker.preview(...args),
+        render: (...args) => latest.current.worker.render(...args),
+        glyphs: (...args) => latest.current.worker.glyphs(...args),
       },
       beforeFinish: () => latest.current.beforeFinish(),
       close: () => latest.current.close(),
@@ -863,6 +876,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       {refusal && page && <RefuseCard text={say(refusal.text)} why={say(refusal.why)} onTextbox={textboxInstead} />}
       {source && page && <PdfPreview docs={docs} stages={stages} view={pageId} prefetch={neighbours} bytes={source} pageNumber={page.sourceIndex + 1} scale={zoom} onError={onPreviewError} onShown={onShown} label={t.sourceText.pageLabel}>
         {stage => { const margin = stateColumn(stage.width, gutter.right, gutter.left, CHIP_COLUMN_MAX); return current && !refusal && <>
+          {page.cropped && <div className="source-crop-veil" aria-hidden="true"><span style={stageBox(stage, { left: page.box.x, right: page.box.x + page.box.width, bottom: page.box.y, top: page.box.y + page.box.height })} /></div>}
           {areas.length > 0 && <div className="source-edit-ghosts" aria-hidden="true">{areas.map(area => <span key={area.id} className="source-edit-ghost" data-kind={area.kind} style={stageBox(stage, area.box)} />)}</div>}
           <SourceTextSelection runs={current.runs} size={stage.size} fragments={stage.fragments} selection={selection} onSelect={select} onReject={text => setRejected({ pageId, text })} blocks={blockIds} fresh={!stale} editing={model?.id} drafted={new Set(passive.map(m => m.id))} locked={lockTags} tagless={flagged ? new Set([flagged.id]) : undefined} lockTagsInMargin={margin.kind === 'column'} column={margin.kind === 'column' ? margin : undefined} onBlock={openBlock} focusFirst={focusPending} onFocused={focused} />
           {shownLock && <RefuseCard text={say(shownLock.lock.text)} why={say(shownLock.lock.why)} style={placeBeside(stage, shownLock.box, 400)} onTextbox={textboxInstead} onClose={closeLock}

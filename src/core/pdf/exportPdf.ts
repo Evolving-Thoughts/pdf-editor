@@ -11,7 +11,8 @@ import { COMMENT_PIN_SIZE } from '../comments'
 import { TEXT_LINE_HEIGHT } from '../textLayout'
 import { strokeToSvgPath } from '../drawing'
 import { MARKER_OPACITY, shapeToSvgPath } from '../shapes'
-import { isComment, isImage, isShape, isStroke, type CommentOverlay, type Overlay, type OverlayFont, type ShapeOverlay, type Stroke, type Textbox } from '../model'
+import { writeAddedField, takenFieldNames, fieldFont } from './addedFields'
+import { isComment, isField, isImage, isShape, isStroke, type CommentOverlay, type Overlay, type OverlayFont, type ShapeOverlay, type Stroke, type Textbox } from '../model'
 
 // Bold/italic map to the matching PDF standard font; underline has no font
 // variant and is drawn as a line below the text.
@@ -97,10 +98,17 @@ export async function exportPdf(bytes: Uint8Array, overlays: Overlay[], pageIds:
   const doc = await PDFDocument.load(bytes, { updateMetadata: false })
   const fonts = new Map<string, PDFFont>()
   const images = new Map<string, PDFImage>()
+  // Form fields of the foil become real fields (T39.4), named apart from the fields the document has already.
+  let fields: { taken: Set<string>; font: PDFFont } | undefined
   for (const overlay of overlays) {
     const page = doc.getPage(pageIds.indexOf(overlay.pageId))
     if (isComment(overlay)) {
       addCommentAnnotation(doc, page, overlay)
+      continue
+    }
+    if (isField(overlay)) {
+      fields ??= { taken: takenFieldNames(doc), font: await fieldFont(doc) }
+      writeAddedField(doc, page, displayedPageSpace(page), overlay, fields.font, fields.taken)
       continue
     }
     const polygons = resolvedOverlayClips(overlay)
@@ -153,6 +161,8 @@ export async function exportPdf(bytes: Uint8Array, overlays: Overlay[], pageIds:
         lineHeight: overlay.fontSize * TEXT_LINE_HEIGHT / space.unit,
         rotate: degrees(space.rotation - (overlay.rotation ?? 0)),
         font,
+        ...(overlay.color ? { color: colorFromHex(overlay.color) } : {}),
+        ...(overlay.opacity !== undefined && overlay.opacity < 1 ? { opacity: overlay.opacity } : {}),
       })
       if (overlay.underline && overlay.font !== 'zapfdingbats') {
         const underlineFont = font
@@ -172,7 +182,9 @@ export async function exportPdf(bytes: Uint8Array, overlays: Overlay[], pageIds:
       }
     } finally { if (polygons.length) page.pushOperators(popGraphicsState()) }
   }
-  return doc.save()
+  // New fields drew their own appearance; the document's fields keep theirs (pdf-lib would redraw every field without one in
+  // Helvetica, and fail on letters it cannot write, Gemini review 4).
+  return doc.save({ updateFieldAppearances: false })
 }
 
 /**

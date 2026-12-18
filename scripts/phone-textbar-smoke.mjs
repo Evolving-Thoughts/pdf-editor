@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
-import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, dismissFieldSuggestions, pageReady, pdfInput } from './browser-helper.mjs'
 
 const base = process.env.SMOKE_URL ?? 'http://localhost:5199'
 const artifacts = process.env.SMOKE_ARTIFACT_DIR ?? 'qa-artifacts/phone-textbar-smoke'
@@ -49,6 +49,7 @@ try {
   await pageReady(page)
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.bar-tasks')).position === 'fixed')
   await page.waitForFunction(() => document.querySelectorAll('.textLayer span').length > 5)
+  await dismissFieldSuggestions(page, 'tap')
   const pageText = await page.evaluate(() => [...document.querySelectorAll('.textLayer span')].filter(el => el.textContent.trim()).map(el => {
     const r = el.getBoundingClientRect(), at = el.closest('.page').getBoundingClientRect()
     return { text: el.textContent.trim(), box: { x: r.x - at.x, y: r.y - at.y, width: r.width, height: r.height } }

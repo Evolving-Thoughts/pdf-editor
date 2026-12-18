@@ -56,7 +56,7 @@ const save = async name => {
 await open(await wasteful())
 await clickExport(page)
 assert.equal(await exportSizeOption(page, 'none').isChecked(), true, 'optimizing stays opt-in')
-assert.match(await page.locator('.export-size').textContent(), /hängt vom PDF ab, manchmal nichts/)
+assert.match(await page.getByRole('radiogroup', { name: 'Dateigröße' }).textContent(), /hängt vom PDF ab, manchmal nichts/)
 await exportSizeOption(page, 'lossless').check()
 assert.equal(await page.locator('#export-quality').count(), 0, 'lossless mode shows no quality choice')
 await page.getByRole('button', { name: 'Abbrechen', exact: true }).click()

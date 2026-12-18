@@ -39,11 +39,30 @@ _Avoid_: Textebene (das ist die markierbare Schicht über der Seite)
 Ein Fehler: Die Leseposition springt, ohne dass der Nutzer gescrollt hat.
 
 **Seitenverwaltung** (EN: manage pages):
-Seiten zuschneiden, auf A4 bringen, löschen, auszugsweise speichern und einfügen.
+Seiten zuschneiden, auf A4 bringen, gerade rücken, löschen, auszugsweise speichern und einfügen.
+
+**Scannen** (EN: scan):
+Papier mit der Kamera (oder als Foto) aufnehmen, die Blattkanten finden, das Blatt gerade rücken und die Seiten als neues PDF öffnen oder einfügen. Kamerabilder bleiben im Arbeitsspeicher; gespeichert werden sie nur als Seiten des Dokuments.
+_Avoid_: Import, Fotografieren
+
+**Ecken** (EN: corners):
+Die vier Punkte eines Blatts im Bild (oben links, oben rechts, unten rechts, unten links), die die App findet und die man nachzieht; aus ihnen entsteht die gerade Seite.
+_Avoid_: Eckpunkte, Kanten (Kanten sind die Seiten des Blatts zwischen den Ecken)
+
+**Gerade rücken** (EN: straighten):
+Ein Bild perspektivisch so umrechnen, dass das Blatt zwischen seinen Ecken eine gerade, rechteckige Seite wird. Für eine Seite im Dokument ein Befehl mit einem Rückgängig-Schritt; die Seite wird dabei ein Bild, ihr erkannter Text fällt weg.
+_Avoid_: Entzerren, Deskew
 
 **Zuletzt bearbeitet** (EN: recent PDFs):
-Die automatisch in diesem Browser gespeicherten PDFs mit ihrem Bearbeitungsstand.
+Die automatisch in diesem Browser gespeicherten PDFs mit ihrem Bearbeitungsstand, nur im Tresor. Sortiert nach der letzten Änderung; bloßes Öffnen ändert die Reihenfolge nicht.
 _Avoid_: Entwurf
+
+**Tresor** (EN: vault):
+Der verschlüsselte Speicher dieses Browsers: Alles, was die App sich merkt (Zuletzt bearbeitet, gemerkte Unterschrift, eigene Stempel, eigene Angaben), liegt nur in ihm. Der Schlüssel kommt aus einem Passkey, nur wo das nicht geht aus einem Passwort; er bleibt im Speicher des Tabs. Zustände: kein Tresor, gesperrt, wird entsperrt, offen, gescheitert. Nach dem Neuladen gesperrt. „Tresor zurücksetzen“ löscht alles darin.
+_Avoid_: Safe, verschlüsselter Speicher, Schlüsselbund
+
+**Altdaten** (EN: unencrypted data from an earlier version):
+Was eine Version vor dem Tresor unverschlüsselt gespeichert hat. Die Startseite nennt es; es wird in den Tresor gelegt (Eintrag für Eintrag, Klartext erst danach gelöscht) oder auf Wunsch gelöscht, nie still.
 
 **Dokument wechseln** (EN: switch document):
 Ein anderes PDF öffnen oder das gezeigte schließen. Vorher wird gefragt, ob ungesicherte Arbeit verloren gehen darf. Danach beginnt alles, was zu einem Dokument gehört, neu.
@@ -63,6 +82,13 @@ _Avoid_: Hotkey
 
 **Gesperrt / nicht da** (EN: locked / absent):
 Die eine Antwort, ob Werkzeuge gerade nutzbar sind. *Gesperrt* heißt: Knopf und Einzeltaste sagen, warum (Folie abgehoben, Seiten werden aktualisiert, vorgemerkte Schwärzung vor einer anderen Ansicht). Konnten die Seiten nicht aktualisiert werden, bleiben nur Rückgängig und Wiederholen frei. Was bei abgehobener Folie ankommt (ein Bild gewählt oder hineingezogen, alles Eingefügte), legt die Folie wieder auf und wird gesetzt; andere Sperren gelten auch dafür, ebenso die offene Seitenverwaltung und ein Dokument ohne Seiten, und sie sagen ihren Grund. *Nicht da* heißt: Es gibt gerade keine Werkzeuge (kein Dokument, Seitenverwaltung); Tasten bleiben dann stumm.
+
+**Formularfeld** (EN: form field):
+Ein Feld zum Ausfüllen, das auf der Folie liegt, bis der Export es als echtes AcroForm-Feld schreibt: Textfeld oder Ankreuzfeld, mit einem Namen aus seiner Beschriftung. Gesetzt mit dem Werkzeug „Formularfeld“ oder aus einem Feldvorschlag. Die eigenen Felder einer Formular-PDF heißen ebenso; sie liegen nicht auf der Folie.
+_Avoid_: Textfeld (das ist der Text auf der Folie)
+
+**Feldvorschlag** (EN: field suggestion):
+Eine Stelle, an der die App auf einer Seite ohne eigene Felder ein Formularfeld vermutet (Linie neben einer Beschriftung, Kästchen, leere Tabellenzelle, „Name: ____“). Gestrichelt gezeigt und noch keine Änderung am Dokument; erst Hineinschreiben, Ankreuzen oder Übernehmen macht daraus ein Formularfeld (ein Rückgängig-Schritt). Verworfene kommen auf der Seite nicht wieder.
 
 **Wartende Buchstaben** (EN: held letters):
 Kurz nach einem Druck auf die Seite wechseln Buchstaben kein Werkzeug, weil gleich ein Feld den Fokus bekommen kann. Weitertippen hält sie, eine Pause, Esc, Tab oder ein Druck daneben gibt sie frei.
@@ -98,6 +124,10 @@ Ein neues Seitenobjekt mit dem aktiven Werkzeug auf einen Seitenpunkt bringen, p
 **Einfügestelle** (EN: paste spot):
 Wohin Strg+V etwas bringt: der Seitenpunkt unter dem Mauszeiger; sonst die *gewählte Stelle*, also der letzte Klick auf freies Papier einer Seite, solange Seite und Dokument dieselben sind; sonst die Mitte des sichtbaren Teils der sichtbaren Seite. Das Eingefügte sitzt mit seiner Mitte dort; wiederholtes Einfügen an dieselbe Stelle rückt jeweils ein Stück weiter. Eine eingefügte PDF-Datei bringt ihre Seiten hinter die Seite der Einfügestelle.
 
+**Wasserzeichen** (EN: watermark):
+Eine Zeile Text (auf Wunsch mit Datum), schräg, farbig und durchscheinend, mittig über allen oder gewählten Seiten, wie sie zu sehen sind. Sie gehört zur Folie und wird beim Export fest in die Seiten geschrieben. Auf der Seite lässt sie sich nicht wählen oder verschieben, nur in ihrem Dialog setzen, ändern und entfernen, je ein Rückgängig-Schritt. Sie liegt über allem und sperrt keinen Absatz für Text ändern.
+_Avoid_: Stempel (das ist ein Bild, das man setzt und verschiebt), Overlay
+
 **Fokusziel** (EN: focus goal):
 Wohin der Fokus nach einer Aktion geht, benannt statt als Element: ein Seitenobjekt, der Gruppenrahmen, ein Befehl der Leiste, der Schwärzen-Hauptknopf, Exportieren, die Seite. Eine Regel ordnet jedem Ergebnis ein Ziel zu; der Fokus scrollt dabei nie (kein Seitensprung).
 
@@ -124,7 +154,10 @@ Alles, was vom Öffnen bis zum Beenden von Text ändern gilt: die Entwürfe mit 
 Text ohne nachgewiesenen Absatz. Er wird im Seitenfeld geändert und beim Verlassen in einer Kopie der Seite geprüft.
 
 **Sperre** (EN: lock):
-Ein Absatz ist gesperrt, wenn ein Seitenobjekt ihn überdeckt. Text ändern bietet ihn dann nicht an.
+Ein Absatz ist gesperrt, wenn ein Seitenobjekt ihn überdeckt. Text ändern bietet ihn dann nicht an. Ein Wasserzeichen sperrt nichts.
+
+**Seitengrenzen** (EN: page bounds):
+Was die App zu den Grenzen der PDF selbst hinzufügt, wenn Text ändern prüft: der sichtbare Ausschnitt einer zugeschnittenen Seite und die angewendeten Schwärzungsbereiche einer genau geschwärzten Seite. Neuer Text bleibt im Ausschnitt und läuft nicht in einen Bereich, wie bei Formularfeldern und Links. Ganz gesperrt bleiben nur signierte und verschlüsselte PDFs, XFA-Formulare und als Bild geschwärzte Seiten.
 
 ## Schwärzen
 
@@ -145,6 +178,12 @@ _Avoid_: Entwurf, offene Schwärzungen
 **Anschnitt** (EN: partly covered, “cuts into a word”):
 Ein Schwärzungsbereich deckt ein Wort oder eine Zeile nur teilweise ab („schneidet ein Wort an“).
 
+**Sensible Daten finden** (EN: find sensitive data):
+Ohne KI im Seitentext nach Nummern mit Prüfziffer, festen Formaten, Werten neben Beschriftungen und angegebenen Namen suchen; die gewählten Treffer werden in einem Schritt vorgemerkte Schwärzungen, an Text gebunden.
+
+**Anfangsbuchstaben stehen lassen** (EN: keep first letter):
+Ein Wort aus Suche, „Sensible Daten finden“ oder Textauswahl wird bis auf seinen ersten Buchstaben geschwärzt, bei Bindestrich-Namen je Teil. Die gewollte Grenze im Wort ist kein Anschnitt.
+
 **Abdecken** (EN: cover whole words):
 Einen angeschnittenen Bereich auf ganze Wörter oder Zeilen erweitern („Wort ganz abdecken“).
 
@@ -161,7 +200,22 @@ Aus dem Export heraus: das gerade angewendete Schwärzen zurücknehmen und die a
 Die unabhängige Prüfung der fertigen Datei, ob unter den Bereichen nichts übrig ist. Sie entscheidet, ob angewendet wird.
 
 **Export-Freigabe** (EN: export clearance):
-Ob die Datei nach Schwärzen und Gegenprüfung hinaus darf. Dazu gehört, was vor dem Export noch bestätigt werden muss.
+Ob die Datei nach Schwärzen und Gegenprüfung hinaus darf. Dazu gehört, was vor dem Export noch bestätigt werden muss. Sie gilt für jeden Weg hinaus gleich: Herunterladen, Teilen und Seiten als Bild.
+
+**Formulare reduzieren** (EN: reduce forms):
+Beim Export werden Formularfelder mit dem, was sie zeigen, zu festem Seiteninhalt; die Felder verschwinden und lassen sich nicht mehr ausfüllen.
+_Avoid_: Flatten, plätten (in Texten für Nutzer)
+
+**Angaben zur Datei entfernen** (EN: remove information about the file):
+Beim Export Autor, Ersteller, Programm, Erstell- und Änderungsdatum, Titel, Betreff, Stichwörter, XMP-Metadaten und Dokument-ID aus der Datei nehmen. Seiteninhalt, Kommentare, Lesezeichen, Anhänge und Dateiname bleiben.
+_Avoid_: Metadaten bereinigen (in Texten für Nutzer), Dokumentinfo (das ist der Dialog zum Ändern einzelner Angaben)
+
+**Seiten als Bilder** (EN: pages as pictures):
+Ein Export, der die fertige Export-PDF Seite für Seite als PNG oder JPG speichert, mehrere zusammen als ZIP, mit oder ohne Folie. Angewendete Schwärzungen sind immer darin; vorgemerkte sperren ihn wie jeden Export.
+_Avoid_: Rastern, Screenshot
+
+**Teilen** (EN: share):
+Die fertige Export-Datei über das Teilen-Menü des Browsers an eine App geben statt herunterzuladen; nur, wo der Browser Dateien teilen kann. Ein geschlossenes Teilen-Menü ist kein Fehler, die Datei bleibt bereit.
 
 **Rückfall aufs Bild** (EN: falls back to an image):
 Eine Seite, die die App nicht sicher genug versteht, wird als Bild geschrieben statt teilweise entfernt.

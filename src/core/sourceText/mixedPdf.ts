@@ -51,6 +51,27 @@ interface Rect {
   top: number
   /** Painted path or annotation that may mark text (background, underline, link). */
   decor?: boolean
+  /** An applied redaction (`PageBounds.keepOut`): said as such when text would touch it. */
+  keep?: boolean
+}
+/** What the app adds to a page's own limits (T38), in the page's source user space: the part of the page that is
+ * shown (a crop in the app), and areas new text may neither enter nor come near, like an annotation (applied redactions). */
+export interface PageBounds { frame?: PageRect; keepOut?: readonly PageRect[] }
+const finiteRect = (r: unknown): r is PageRect => {
+  const v = r as PageRect
+  return !!v && typeof v === 'object' && [v.left, v.right, v.bottom, v.top].every(Number.isFinite) && v.left < v.right && v.bottom < v.top
+}
+/** Keep-out areas per page the worker accepts; 100 000 still analyse in well under a second. */
+export const MAX_KEEP_OUT = 10_000
+/** Bounds as the worker trusts them: plain finite rectangles, at most `MAX_KEEP_OUT` areas. */
+function checkedBounds(given: PageBounds | undefined): PageBounds {
+  if (given === undefined) return {}
+  const plain = (r: PageRect): PageRect => ({ left: r.left, right: r.right, bottom: r.bottom, top: r.top })
+  if (typeof given !== 'object' || given === null || (given.frame !== undefined && !finiteRect(given.frame)) ||
+    (given.keepOut !== undefined && (!Array.isArray(given.keepOut) || !given.keepOut.every(finiteRect))))
+    fail(msg('sourceText.worker.badRequest'))
+  if ((given.keepOut?.length ?? 0) > MAX_KEEP_OUT) fail(msg('sourceText.pdf.tooManyRedactions'))
+  return { ...(given.frame ? { frame: plain(given.frame) } : {}), ...(given.keepOut?.length ? { keepOut: given.keepOut.map(plain) } : {}) }
 }
 interface State {
   ctm: Matrix
@@ -261,7 +282,8 @@ function glyphs(
     bounds: bounds ?? box(matrix, 0, state.rise, 0, 0),
   }
 }
-export async function analyze(input: Uint8Array, pageIndex: number) {
+export async function analyze(input: Uint8Array, pageIndex: number, given?: PageBounds) {
+  const bounds = checkedBounds(given)
   if (!input.length || input.length > 16 * 1024 * 1024)
     fail(msg('sourceText.pdf.tooLarge'))
   const bytes = input.slice(),
@@ -353,13 +375,8 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
     walk(value.get(n('K')), lock, at, depth + 1, ++elements)
   }
   if (tree instanceof PDFDict) walk(tree.get(n('K')), false, undefined)
-  if (
-    page.getRotation().angle !== 0 ||
-    (page.node.lookupMaybe(n('UserUnit'), PDFNumber)?.asNumber() ?? 1) !== 1
-  )
-    fail(
-      msg('sourceText.pdf.rotation'),
-    )
+  // /Rotate and UserUnit only change how the page is shown: the analysis runs in its unturned user space (T38).
+  // Text drawn turned stays a protected obstacle like any rotated text.
   const resources = page.node.Resources(),
     objects = resources?.lookupMaybe(n('XObject'), PDFDict),
     obstacles: Rect[] = [],
@@ -385,6 +402,8 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
       decor: true,
     })
   }
+  // Applied redactions: nothing may be set under them, they count like annotations.
+  for (const r of bounds.keepOut ?? []) obstacles.push({ ...r, decor: true, keep: true })
   const annotationCount = obstacles.length
   const contents = page.node.get(n('Contents')),
     resolved = doc.context.lookup(contents),
@@ -1029,7 +1048,9 @@ export async function analyze(input: Uint8Array, pageIndex: number) {
     }
   })
   const blocks = buildBlocks(inputs, pageIndex, [...obstacles.slice(0, annotationCount), ...barriers])
-  return { doc, page, runs, obstacles, revision, refs, blocks, inputs }
+  // Edges new text must stay inside: the page's own boxes and the part the app shows.
+  const limits: Rect[] = [...[page.getMediaBox(), page.getCropBox()].map(pageRect), ...(bounds.frame ? [bounds.frame] : [])]
+  return { doc, page, runs, obstacles, revision, refs, blocks, inputs, limits, bounds }
 }
 /** Characters of a run per code (an ActualText glyph carries its whole text). */
 const runChars = (run: Run) =>
@@ -1117,8 +1138,8 @@ function offeredBlocks(result: Analysis) {
   const views = result.runs.map(runGeometry)
   return { views, offered: result.blocks.filter((block) => block.members.every((i) => views[i])) }
 }
-export async function inspectPageSource(bytes: Uint8Array, pageIndex: number) {
-  const result: Analysis = await analyze(bytes, pageIndex)
+export async function inspectPageSource(bytes: Uint8Array, pageIndex: number, bounds?: PageBounds) {
+  const result: Analysis = await analyze(bytes, pageIndex, bounds)
   // A block is offered only as a whole; one unsafe member keeps it fragment-only.
   const { views, offered } = offeredBlocks(result),
     member = new Map<number, SourceBlock>()
@@ -1207,11 +1228,12 @@ export async function previewPageSource(
   selection: SourceSelection,
   replacement: string,
   way: EditWay = {},
+  pageBounds?: PageBounds,
 ) {
   selection = { ...selection }
   if (!selection.runId.startsWith('mixed:')) throw new MessageError(msg('sourceText.edit.badSelection'))
   const pageIndex = Number(selection.runId.split(':')[1]),
-    result = await analyze(input, pageIndex),
+    result = await analyze(input, pageIndex, pageBounds),
     { doc, page, runs, obstacles, revision, refs } = result
   const run = runs.find((r) => r.view.id === selection.runId)
   if (
@@ -1271,14 +1293,8 @@ export async function previewPageSource(
   }
   const candidate = glyphs(run.font, codes, adjustments, run.state),
     bounds = candidate.bounds
-  for (const b of [page.getMediaBox(), page.getCropBox()])
-    if (
-      !contains(
-        { left: b.x, right: b.x + b.width, bottom: b.y, top: b.y + b.height },
-        bounds,
-      )
-    )
-      fail(msg('sourceText.edit.pageEdge'))
+  for (const limit of result.limits)
+    if (!contains(limit, bounds)) fail(msg('sourceText.edit.pageEdge'))
   if (run.clip && !contains(run.clip, bounds))
     fail(msg('sourceText.edit.clip'))
   // Preserve existing tight typography; new ink may not enter another object's
@@ -1288,6 +1304,7 @@ export async function previewPageSource(
     ...obstacles,
   ]) {
     if (!overlap(bounds, other, 3)) continue
+    if ((other as Rect).keep && overlap(bounds, other)) fail(msg('sourceText.edit.intoRedaction'))
     const oldOverlap = overlap(run.bounds, other)
     if (oldOverlap) {
       if (!contains(run.bounds, bounds))
@@ -1320,7 +1337,7 @@ export async function previewPageSource(
     run.stream.text.slice(run.end)
   writeStreams(doc, page, refs, [{ stream: run.stream, text: changed }])
   const bytes = await doc.save({ updateFieldAppearances: false }),
-    checked = await analyze(bytes, pageIndex)
+    checked = await analyze(bytes, pageIndex, result.bounds)
   verifyResult(
     checked,
     runs.map((r) => (r === run ? { ...expectedRun(r), text: replacement } : expectedRun(r))),
@@ -1406,7 +1423,7 @@ const advanceShow = (r: Run, dx: number) =>
 
 /** Geometry shared by the worker check and the inline fit display. */
 function layoutContext(result: Analysis, block: SourceBlock, edited: readonly BlockGlyph[], moved?: { members: ReadonlySet<number>; dy: number }) {
-  const { page, runs, obstacles } = result
+  const { runs, obstacles } = result
   const members = new Set(block.members)
   let bandBottom = 0,
     bandTop = 0
@@ -1438,7 +1455,7 @@ function layoutContext(result: Analysis, block: SourceBlock, edited: readonly Bl
   // left of a column clip) stay as they were; nothing new may be cut.
   const ownClip = runs[block.members[0]].clip
   const clip = ownClip && whole ? union(ownClip, whole) : ownClip,
-    limits = [page.getMediaBox(), page.getCropBox()].map(pageRect)
+    limits = result.limits
   const space: BlockSpace = { limits, clip, whole, leading: block.leading, bandBottom, bandTop, others }
   const background = (o: Rect) => !!whole && contains(o, whole)
   const blocked = (rect: Rect, old: Rect | undefined, ink = rect) => blockedBy(space, rect, old, ink)
@@ -1485,7 +1502,7 @@ function planPush(result: Analysis, block: SourceBlock, shift: number) {
   const fixed = [...result.runs.filter((r, i) => !inBlock.has(i) && r.view.text.trim()).map((r) => r.bounds), ...result.obstacles]
   const own = blockArea(result, block).whole
   if (!own) fail(msg('sourceText.edit.paragraphUnproved'))
-  const plan = pushPlan({ block: own, leading: block.leading, shift, items, fixed, limits: [result.page.getMediaBox(), result.page.getCropBox()].map(pageRect) })
+  const plan = pushPlan({ block: own, leading: block.leading, shift, items, fixed, limits: result.limits })
   if (!plan.ok) fail(plan.reason)
   return plan.moved.map((id) => items.find((i) => i.id === id)!.block)
 }
@@ -1562,10 +1579,10 @@ export async function previewBlock(result: Analysis, block: SourceBlock, replace
         under.add(b.orig)
         const a = at.get(b.orig)
         if (!a || Math.abs(a.x - b.x) > 0.01 || Math.abs(a.baseline - b.baseline) > 1e-6)
-          fail(msg('sourceText.edit.pinnedMoves'))
+          fail(msg(d.keep ? 'sourceText.edit.redactionMoves' : 'sourceText.edit.pinnedMoves'))
       }
       if (after.some((a) => overlap(a.box, d) && !(a.orig >= 0 && under.has(a.orig))))
-        fail(msg('sourceText.edit.intoDecoration'))
+        fail(msg(d.keep ? 'sourceText.edit.intoRedaction' : 'sourceText.edit.intoDecoration'))
     }
   }
   const lowered = (b: SourceBlock) => b.lines.map((l) => ({ from: l.from, to: l.to, left: l.left, baseline: Number((l.baseline - dy).toFixed(6)), ...placeLine(b.glyphs, l.from, l.to, l.left) }))
@@ -1581,7 +1598,7 @@ export async function previewBlock(result: Analysis, block: SourceBlock, replace
   addFontResources(result, resources.filter((r) => glyphs.some((g) => g.fontRaw === r.raw)))
   writeStreams(doc, page, refs, changes)
   const bytes = await doc.save({ updateFieldAppearances: false }),
-    checked = await analyze(bytes, pageIndex)
+    checked = await analyze(bytes, pageIndex, result.bounds)
   const firsts = new Map(parts.map((p) => [p.block.members[0], p.out.expected])),
     members = new Set(parts.flatMap((p) => p.block.members))
   const expected: ExpectedRun[] = []
@@ -1596,10 +1613,10 @@ export async function previewBlock(result: Analysis, block: SourceBlock, replace
 /** Which of `chars` other subsets of the paragraph's typefaces can write, as
  * fonts for the inline editor's live layout. The search runs only when a
  * character is actually missing, never when a document is opened. */
-export async function findGlyphSources(input: Uint8Array, selection: SourceSelection, chars: readonly string[]) {
+export async function findGlyphSources(input: Uint8Array, selection: SourceSelection, chars: readonly string[], bounds?: PageBounds) {
   if (!selection.runId.startsWith('mixed:') || chars.length > 64 || chars.some((c) => typeof c !== 'string' || Array.from(c).length !== 1)) fail(msg('sourceText.worker.badSearch'))
   const pageIndex = Number(selection.runId.split(':')[1]),
-    result = await analyze(input, pageIndex)
+    result = await analyze(input, pageIndex, bounds)
   const index = result.runs.findIndex((r) => r.view.id === selection.runId),
     block = result.blocks.find((b) => b.members.includes(index))
   if (selection.digest !== result.revision || index < 0 || result.runs[index].view.text !== selection.expectedText || !block)

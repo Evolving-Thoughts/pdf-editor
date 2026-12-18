@@ -17,15 +17,50 @@ const isText = (item: TextContent['items'][number]): item is TextItem => 'str' i
 /** How far a text font reaches above and below its baseline, in font sizes. Symbol fonts (music notes) may claim
  * 1.3 both ways; a box that tall reaches lines away, and snapping a redaction over it would take those lines along. */
 const MAX_ASCENT = 1.1, MAX_DESCENT = 0.35
+/** pdf.js gives NaN for fonts it reads no metrics from (the standard fonts Courier and Times). */
+const finite = (value: number | undefined) => Number.isFinite(value) ? value : undefined
 
-export function searchFragments(content: TextContent, viewport: PageViewport, measure?: MeasureText): SearchFragment[] {
-  return content.items.filter(isText).filter(item => item.str.length > 0).map(item => {
+/** Latin ligatures (ﬀ ﬁ ﬂ ﬃ ﬄ ﬅ ﬆ): one drawn glyph, several letters. */
+const LATIN_LIGATURE = /[\uFB00-\uFB06]/u
+
+/** The page as drawn (read with `disableNormalization`) next to the text as pdf.js gives it, and how to normalize. */
+export interface DrawnText { content: TextContent; normalize: (text: string) => string }
+
+/** Where in `text` (pdf.js's normalized text, the authority for search and the check) one glyph drew a Latin ligature.
+ *  Taken over only where the drawn item normalizes to exactly that text, so order and offsets agree (Codex r5 1: right to
+ *  left text is reordered before normalizing); otherwise a ligature in the item claims the whole item. */
+function ligaturesOf(text: string, raw: string | undefined, normalize: (text: string) => string): [number, number][] {
+  if (raw === undefined || !LATIN_LIGATURE.test(raw)) return []
+  if (normalize(raw) !== text) return [[0, text.length]]
+  const ligatures: [number, number][] = []
+  let at = 0, joined = ''
+  for (const char of raw) {
+    const part = normalize(char)
+    if (LATIN_LIGATURE.test(char)) ligatures.push([at, at + part.length])
+    at += part.length; joined += part
+  }
+  return joined === text ? ligatures : [[0, text.length]]
+}
+
+/** `content`: as pdf.js gives it by default (normalized, like the text layer). `drawn`: the same page read without
+ *  normalization; only says which letters one glyph drew together (Codex r4 3). */
+export function searchFragments(content: TextContent, viewport: PageViewport, measure?: MeasureText, drawn?: DrawnText): SearchFragment[] {
+  const aligned = drawn && drawn.content.items.length === content.items.length
+  const drawnAnywhere = drawn && drawn.content.items.some(item => isText(item) && LATIN_LIGATURE.test(item.str))
+  return content.items.map((item, index) => ({ item, index })).filter((entry): entry is { item: TextItem; index: number } => isText(entry.item) && entry.item.str.length > 0).map(({ item, index }) => {
+    const rawItem = aligned ? drawn.content.items[index] : undefined
+    const ligatures = !drawn ? [] : aligned ? ligaturesOf(item.str, rawItem && isText(rawItem) ? rawItem.str : undefined, drawn.normalize)
+      : drawnAnywhere ? [[0, item.str.length] as [number, number]] : []
+    const read = { ligatures }
     const [a, b, c, d, x, y] = item.transform
     const advance = Math.hypot(a, b) || 1
     const style = content.styles[item.fontName]
-    const ascent = Math.min(MAX_ASCENT, style?.ascent ?? .8), descent = Math.max(-MAX_DESCENT, style?.descent ?? -.2)
+    const ascent = Math.min(MAX_ASCENT, finite(style?.ascent) ?? .8), descent = Math.max(-MAX_DESCENT, finite(style?.descent) ?? -.2)
     let advances: number[] | undefined
-    if (measure && item.str.length) {
+    // A fixed-pitch font (Courier) draws every glyph equally wide: that is exact, where a measuring font only estimates and
+    // a boundary inside a word (initials, T39.12) could land a glyph off (Review A).
+    if (style?.fontFamily === 'monospace' && item.str.length > 1) advances = Array.from({ length: item.str.length + 1 }, (_, i) => i / item.str.length)
+    else if (measure && item.str.length) {
       const font = `${Math.hypot(c, d) || item.height || 12}px ${style?.fontFamily ?? 'sans-serif'}`
       const width = measure(font, item.str)
       if (width > 0) advances = Array.from({ length: item.str.length + 1 }, (_, i) => measure(font, item.str.slice(0, i)) / width)
@@ -34,7 +69,7 @@ export function searchFragments(content: TextContent, viewport: PageViewport, me
       [x + a / advance * item.width + c * descent, y + b / advance * item.width + d * descent], [x + c * descent, y + d * descent]]
     const size = Math.hypot(c, d) * viewport.scale
     const baseline = ascent - descent > 0 ? ascent / (ascent - descent) : undefined
-    return { text: item.str, breakAfter: item.hasEOL, advances, ...(size > 0 ? { size } : {}), ...(style?.fontFamily ? { font: standardFont(style.fontFamily) } : {}), ...(baseline !== undefined ? { baseline } : {}), quad: corners.map(([px, py]) => { const [qx, qy] = viewport.convertToViewportPoint(px, py); return { x: qx, y: qy } }) }
+    return { text: item.str, breakAfter: item.hasEOL, advances, ...(read.ligatures.length ? { ligatures: read.ligatures } : {}), ...(size > 0 ? { size } : {}), ...(style?.fontFamily ? { font: standardFont(style.fontFamily) } : {}), ...(baseline !== undefined ? { baseline } : {}), quad: corners.map(([px, py]) => { const [qx, qy] = viewport.convertToViewportPoint(px, py); return { x: qx, y: qy } }) }
   })
 }
 

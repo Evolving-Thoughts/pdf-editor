@@ -252,3 +252,13 @@ test('in English the foil names the same edits with the same values', () => {
     setLocale('de')
   }
 })
+
+test('a checkbox, made or of the form, is marked as one, so the list does not show it like a text field', async () => {
+  const { makeField } = await import('../../src/core/formFields/fields')
+  const box = makeField({ field: 'checkbox', pageId: 'p0', x: 10, y: 10, width: 12, height: 12, name: 'Mitglied' })
+  const line = makeField({ field: 'text', pageId: 'p0', x: 10, y: 100, width: 150, height: 18, name: 'Name' })
+  const native: FoilField[] = [{ key: 'ja', label: 'ja', kind: 'checkbox', pageIndex: 0, x: 10, y: 300, value: false }, { key: 'n', label: 'Ort', kind: 'text', pageIndex: 0, x: 10, y: 400, value: '' }]
+  const items = listFoil({ pages: [sheet('p0')], overlays: [box, line], formValues: { ja: true, n: 'Tübingen' } }, native)
+  expect(items.map(item => [item.target.type === 'field' ? item.target.key : item.key === box.id ? 'box' : 'line', item.checkbox ?? false]).sort())
+    .toEqual([['box', true], ['ja', true], ['line', false], ['n', false]])
+})

@@ -99,7 +99,8 @@ assert.ok((await pictures()).includes(dated), 'the date stamp did not change')
 await openStamps()
 await page.getByRole('button', { name: 'Stempel Bezahlt', exact: true }).waitFor()
 await page.getByRole('button', { name: 'Stempel Bezahlt löschen', exact: true }).click()
-assert.equal(await page.getByRole('button', { name: 'Stempel Bezahlt', exact: true }).count(), 0)
+// Deleting is stored first (only over the list as read, Review Codex r2 3), then the list shows it: wait for that, not a moment.
+await page.getByRole('button', { name: 'Stempel Bezahlt', exact: true }).waitFor({ state: 'detached', timeout: 5000 })
 await page.keyboard.press('Escape')
 
 // The export contains the pictures.

@@ -108,7 +108,7 @@ async function phone(width, height) {
     const noteBox = await note.boundingBox()
     assert.ok(noteBox.y >= head.y + head.height && noteBox.x >= 0 && noteBox.x + noteBox.width <= width && noteBox.y + noteBox.height <= row.y, `„Details“ opens under the head, on screen (${JSON.stringify(noteBox)})`)
     assert.equal(await onTop(note), true, 'nothing covers the details')
-    assert.match(await note.textContent(), /unverschlüsselt im Browser dieses Geräts/)
+    assert.match(await note.textContent(), /verschlüsselt im Tresor/)
     await page.screenshot({ path: `${artifacts}/details-${width}.png` })
     await details.tap()
     await note.waitFor({ state: 'hidden' })

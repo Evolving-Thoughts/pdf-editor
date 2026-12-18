@@ -14,6 +14,9 @@ export const objectsCore = {
   'objects.undo.turn': 'Textfeld drehen',
   'objects.undo.mark': 'Markierung setzen',
   'objects.undo.pageLabels': 'Seitenzahlen, Kopf- und Fußzeile setzen',
+  'objects.undo.watermark': 'Wasserzeichen setzen',
+  'objects.undo.watermarkChange': 'Wasserzeichen ändern',
+  'objects.undo.watermarkRemove': 'Wasserzeichen entfernen',
   'objects.undo.layOver': 'Als Textfeld darüberlegen',
   'objects.undo.moveAside': 'Neben den Absatz schieben',
   'objects.undo.note': 'Kommentar schreiben',
@@ -70,5 +73,6 @@ export const objectsCore = {
   'objects.signature.fontFailed': 'Die Schreibschrift ließ sich nicht laden. Bitte erneut versuchen oder die Unterschrift zeichnen.',
   'objects.signature.loadFailed': 'Die gespeicherte Unterschrift ließ sich in diesem Browser nicht lesen.',
   'objects.signature.saveFailed': 'Die Unterschrift ist gesetzt, wurde aber nicht gespeichert: Dieser Browser hat das Speichern abgelehnt, zum Beispiel weil der Speicher voll ist oder privates Surfen aktiv ist.',
+  'objects.signature.saveNeedsVault': 'Die Unterschrift ist gesetzt, aber nicht gemerkt: Gemerkt wird sie nur im verschlüsselten Speicher, und der ist nicht offen.',
   'objects.signature.deleteFailed': 'Die gespeicherte Unterschrift ließ sich nicht löschen. Sie liegt weiter in diesem Browser.',
 }

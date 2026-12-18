@@ -8,6 +8,8 @@ import { t, type Text } from '../i18n'
 import type { RedactionTarget } from '../core/textRedaction'
 import { textOf } from '../core/textCache'
 import { KEY_ORDER, useKeys } from './keyRouter'
+import type { WordKeep } from '../core/initials'
+import { WordKeepChoice } from './WordKeepChoice'
 
 /** The text of a loaded PDF as the search reads it: one source per PDF, so its index stays when the window opens again. */
 const sources = new WeakMap<PdfHandle, SearchSource>()
@@ -24,6 +26,8 @@ export function SearchWindow({
   onJump,
   redactLock,
   onRedact,
+  wordKeep = 'whole',
+  onWordKeep,
 }: {
   pdf: PdfHandle
   /** What it draws: the search of the shown document (T34.4). */
@@ -34,6 +38,9 @@ export function SearchWindow({
   redactLock: Text | null
   /** Marks the hits' text for redaction (pending only) as one command; returns how many areas were added. */
   onRedact: (targets: RedactionTarget[]) => number
+  /** Whether hits are redacted whole or keep their initials (T39.12). */
+  wordKeep?: WordKeep
+  onWordKeep?: (keep: WordKeep) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   const windowRef = useRef<HTMLElement>(null)
@@ -48,11 +55,11 @@ export function SearchWindow({
   const failure = index.kind === 'failed'
   const blankPages = session.blankPages()
   const nothingFound = ready && !!query.trim() && !hits.length
-  const { open, inTextboxes, inWords, one, all } = session.redaction()
+  const { open, inTextboxes, inWords, one, all } = session.redaction(wordKeep)
   const activeHit = session.activeHit
   const thisLock: Text | null = redactLock ?? (one === 'inTextbox' ? t.app.search.inTextbox : one === 'alreadyMarked' ? t.app.search.alreadyMarked : null)
   const allLock: Text | null = redactLock ?? (all === 'allMarked' ? t.app.search.allMarked : all === 'onlyTextboxes' ? t.app.search.onlyTextboxes : null)
-  const redact = (chosen: SearchHit[]) => session.redact(chosen, onRedact)
+  const redact = (chosen: SearchHit[]) => session.redact(chosen, onRedact, wordKeep)
   const move = (step: number) => session.move(step)
   // A new observer reports once, so another zoom also brings the hit back.
   useEffect(() => {
@@ -148,6 +155,7 @@ export function SearchWindow({
       {ready && query.trim() && hits.length > 0 && <div className="search-redact" role="group" aria-label={t.app.search.redactGroup}>
         <LockableButton className="search-redact-one" reason={thisLock} onClick={() => activeHit && redact([activeHit])}>{t.app.search.redactOne}</LockableButton>
         <LockableButton className="search-redact-all" reason={allLock} onClick={() => redact(open)}>{t.app.search.redactAll(open.length)}</LockableButton>
+        {onWordKeep && <WordKeepChoice value={wordKeep} onChange={onWordKeep} />}
         {inWords > 0 && <p className="search-note search-in-words">{t.app.search.inWords(inWords)}</p>}
         {inTextboxes > 0 && <p className="search-note">{t.app.search.inTextboxes(inTextboxes)}</p>}
       </div>}

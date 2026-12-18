@@ -22,9 +22,9 @@ export const STAMP_TEMPLATES: StampTemplate[] = [
   { id: 'datum', text: msg('objects.stamp.doneOn'), color: '#333333', dated: true },
 ]
 
-const MAX_CUSTOM_STAMPS = 20
+/** How many own stamps are kept. A list that would hold more is not stored (nothing is cut off silently). */
+export const MAX_CUSTOM_STAMPS = 20
 const MAX_STAMP_TEXT = 40
-const STORAGE_KEY = 'pdf-editor-stamps'
 const isoDate = /^(\d{4})-(\d{2})-(\d{2})$/
 
 /** From a date input's yyyy-mm-dd, written as the language writes dates. Parsing by hand and formatting in UTC avoid any time zone shift. */
@@ -58,24 +58,17 @@ const isDesign = (value: unknown): value is StampDesign => {
     STAMP_COLORS.includes(stamp.color) && typeof stamp.dated === 'boolean'
 }
 
-/** Own stamps stay in this browser. Storage can be blocked, which only costs the list. */
-export function loadCustomStamps(storage: Pick<Storage, 'getItem'> | undefined): StampDesign[] {
+/** Own stamps are kept sealed in the vault (T39.1); this reads what was stored. Damaged entries are left out. */
+export function parseCustomStamps(text: string | null): StampDesign[] {
   try {
-    const parsed: unknown = JSON.parse(storage?.getItem(STORAGE_KEY) ?? '[]')
-    return Array.isArray(parsed) ? parsed.filter(isDesign).slice(0, MAX_CUSTOM_STAMPS) : []
+    const parsed: unknown = JSON.parse(text ?? '[]')
+    return Array.isArray(parsed) ? parsed.filter(isDesign) : []
   } catch {
     return []
   }
 }
 
-export function saveCustomStamps(storage: Pick<Storage, 'setItem'> | undefined, stamps: StampDesign[]): boolean {
-  try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify(stamps.slice(0, MAX_CUSTOM_STAMPS)))
-    return !!storage
-  } catch {
-    return false
-  }
-}
+export const serializeCustomStamps = (stamps: StampDesign[]) => JSON.stringify(stamps)
 
 /** Width in page points for a picture, kept inside the page and centered on the click. */
 export function stampGeometry(pixelWidth: number, pixelHeight: number, point: { x: number; y: number }, page: { width: number; height: number }) {

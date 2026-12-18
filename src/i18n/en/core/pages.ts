@@ -22,6 +22,7 @@ const SUMMARY: Record<SummaryKind, [string, string]> = {
   image: ['image', 'images'],
   stamp: ['stamp', 'stamps'],
   label: ['page label', 'page labels'],
+  watermark: ['watermark', 'watermarks'],
   redaction: ['pending redaction', 'pending redactions'],
 }
 const CATEGORIES: Record<FoilCategory, string> = { text: 'Text', signature: 'Signature', drawing: 'Drawing', shape: 'Shape', redaction: 'Redaction', comment: 'Comment' }
@@ -40,6 +41,7 @@ export const pagesCore: typeof De = {
   'pages.cropTooSmall': 'The crop must stay at least 20 × 20 mm.',
   'pages.rotationUnsupported': 'This page rotation is not supported.',
   'pages.atLeastOnePage': 'A PDF must have at least one page.',
+  'pages.omittedReached': 'A chosen page refers to a page that is left out in a way the app cannot safely undo. Nothing was created.',
   'pages.sourceMissing': 'The source data of a page is missing.',
   'pages.textMissing': 'Please enter some text first.',
   'pages.badPageSize': 'Invalid page size.',
@@ -53,6 +55,13 @@ export const pagesCore: typeof De = {
   'pages.labelFontSize': 'The font size must be between 4 and 72 pt.',
   'pages.labelMargin': 'The distance from the edge cannot be negative.',
   'pages.labelTooWide': (page: number) => `On page ${page} the text does not fit between the margins.`,
+
+  'pages.watermarkFontSize': (min: number, max: number) => `The size must be between ${min} and ${max} pt.`,
+  'pages.watermarkOpacity': 'The opacity must be between 5 and 100 %.',
+  'pages.watermarkAngle': 'The slant must be between -90° and 90°.',
+  'pages.watermarkColor': 'Please choose a colour.',
+  'pages.watermarkTooBig': (page: number) => `The watermark does not fit on page ${page}. Please choose a smaller size or a shorter text.`,
+  'pages.foilWatermark': 'Watermark',
 
   'pages.foilPage': (page: number) => `Page ${page}`,
   'pages.foilCommentDetail': (pin: number, page: number) => `#${pin} · Page ${page}`,
@@ -69,6 +78,7 @@ export const pagesCore: typeof De = {
   'pages.foilRedaction': 'Pending redaction',
   'pages.foilRetext': 'Original text edited',
   'pages.foilField': (label: string) => `“${label}” filled in`,
+  'pages.foilNewField': (name: string) => `Form field “${name}”`,
   'pages.foilFieldEmpty': 'Field filled in',
   'pages.foilFieldDetail': (page: number, value: string | boolean) =>
     `Page ${page} · ${value === true ? 'ticked' : value === false ? 'not ticked' : value}`,
@@ -106,6 +116,7 @@ export const pagesCore: typeof De = {
   'pages.pdfDamaged': 'The PDF file is damaged and cannot be read.',
   'pages.notPdf': 'The file is not a PDF.',
   'pages.openFailed': (fileName: string) => `“${fileName}” could not be opened.`,
+  'pages.appPartMissing': 'Part of the app could not be loaded; the file is probably fine. Please reload the page once you are connected.',
   'pages.openKept': 'What you had open stays open.',
   'pages.leaveFailed': 'The open document could not be left safely.',
   'pages.passwordRequired': 'This PDF needs a password.',
@@ -140,6 +151,9 @@ export const pagesCore: typeof De = {
   'pages.compressUnavailable': 'Image compression is not available.',
   'pages.compressJpegFailed': 'JPEG compression failed.',
   'pages.badImageDimensions': 'Invalid image dimensions.',
+  'pages.imagePagesInvalid': 'The document has no such pages. Please enter page numbers such as “1, 3-5”.',
+  'pages.imagesTooLarge': 'Together the pictures would be too large for this device. Please choose fewer pages or a lower resolution. No file was saved.',
+  'pages.imageRenderFailed': 'A page could not be saved as a picture. No file was saved.',
   'pages.damagedPng': 'Damaged PNG image.',
   'pages.damagedJpg': 'Damaged JPG image.',
   'pages.notPngJpg': 'Please choose a PNG or JPG image.',
@@ -154,8 +168,21 @@ export const pagesCore: typeof De = {
   'pages.ocrBoth': 'German and English',
   'pages.ocrModelUnavailable': 'The language model could not be loaded. Please check the connection to the app.',
   'pages.ocrModelDamaged': 'The language model is damaged and was not used.',
+  'pages.ocrEngineFailed': 'Text recognition could not be started. Please try again.',
   'pages.ocrTimeout': 'Recognition took too long and was stopped.',
 
   'pages.draftImageMissing': 'Image data is missing from the saved state.',
   'pages.draftSourceMissing': 'The source data of a page is missing from the saved state.',
+  'pages.draftPdfMissing': 'The PDF file is missing from the saved state.',
+
+  // Scanning (core/scan/*, T39.10)
+  'scan.cornersCrossed': 'The corners cross each other. Please drag them to the four corners of the sheet.',
+  'scan.straightenFailed': 'The picture could not be straightened. Please try again.',
+  'scan.pendingShot': 'Please add the current picture first or take it again.',
+  'scan.cameraLost': 'The camera was interrupted, for example by the screen lock. The scanned pages are still here. Start the camera again or choose a photo.',
+  'scan.finishFailed': 'The scanned pages could not be added. They are still here.',
+  'scan.notOpened': 'The new PDF was not opened. The scanned pages are still here.',
+  'scan.redactedPage': 'A redacted page is not straightened, so the redaction stays exactly as it is.',
+  'scan.formPage': 'Pages with form fields are not straightened: the fields would be lost.',
+  'scan.pageChanged': 'The page has changed in the meantime. Please choose “Straighten” again.',
 }

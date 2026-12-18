@@ -1,12 +1,12 @@
 import type { SourceRun, SourceSelection } from './sourceTypes'
 import type { EditFont, EditModel } from './editModel'
 import type { PageRect } from '../rects'
-import type { EditWay } from './mixedPdf'
+import type { EditWay, PageBounds } from './mixedPdf'
 import { receivedFailure } from './refusal'
 import { MessageError, msg } from '../../i18n'
 export interface SourceAnalysis { digest: string; runs: SourceRun[]; blocks: EditModel[]; fonts: EditFont[]; rects: PageRect[] }
 export interface SourceEdit { selection: SourceSelection; replacement: string; way?: EditWay }
-interface Request { action: 'inspect' | 'preview' | 'glyphs'; chars?: string[]; bytes: ArrayBuffer; selection?: SourceSelection; replacement?: string; edits?: SourceEdit[]; pageIndex?: number }
+interface Request { action: 'inspect' | 'preview' | 'glyphs'; chars?: string[]; bytes: ArrayBuffer; selection?: SourceSelection; replacement?: string; edits?: SourceEdit[]; pageIndex?: number; bounds?: PageBounds }
 const spawn = () => new Worker(new URL('./sourceText.worker.ts', import.meta.url), { type: 'module' })
 /** What an ErrorEvent of a worker said; empty fields when its module did not load. */
 export interface WorkerFailure { message: string; filename: string; lineno: number; colno: number }
@@ -74,31 +74,34 @@ export function sourceTextRequest<T>(request: Request, signal: AbortSignal, crea
     try { const bytes = request.bytes.slice(0); worker.postMessage({ ...request, bytes }, [bytes]) } catch (error) { finish(error instanceof Error ? error : new MessageError(msg('sourceText.worker.notStarted'))) }
   })
 }
-export const inspectSource = (bytes: ArrayBuffer, signal: AbortSignal, pageIndex?: number) => sourceTextRequest<SourceAnalysis>({ action: 'inspect', bytes, pageIndex }, signal)
-export const previewSource = (bytes: ArrayBuffer, selection: SourceSelection, replacement: string, signal: AbortSignal) => sourceTextRequest<ArrayBuffer>({ action: 'preview', bytes, selection, replacement }, signal)
+export const inspectSource = (bytes: ArrayBuffer, signal: AbortSignal, pageIndex?: number, bounds?: PageBounds) => sourceTextRequest<SourceAnalysis>({ action: 'inspect', bytes, pageIndex, bounds }, signal)
+export const previewSource = (bytes: ArrayBuffer, selection: SourceSelection, replacement: string, signal: AbortSignal, bounds?: PageBounds) => sourceTextRequest<ArrayBuffer>({ action: 'preview', bytes, selection, replacement, bounds }, signal)
 /** Several proved paragraphs of one page, checked together in one candidate. */
-export const previewSources = (bytes: ArrayBuffer, edits: SourceEdit[], signal: AbortSignal) =>
-  sourceTextRequest<ArrayBuffer>({ action: 'preview', bytes, edits }, signal)
+export const previewSources = (bytes: ArrayBuffer, edits: SourceEdit[], signal: AbortSignal, bounds?: PageBounds) =>
+  sourceTextRequest<ArrayBuffer>({ action: 'preview', bytes, edits, bounds }, signal)
+/** Bounds as a cache key: the same page bytes with another crop or other redactions is another analysis. */
+const boundsKey = (bounds: PageBounds | undefined) => JSON.stringify(bounds ?? {})
 
-/** Analyses per source buffer and page. A source buffer is immutable (a page
+/** Analyses per source buffer, page and bounds. A source buffer is immutable (a page
  * revision creates a new buffer), so a cached analysis stays valid; only
  * successful analyses are kept. */
-const analyses = new WeakMap<ArrayBuffer, Map<number, Promise<SourceAnalysis>>>()
-export function cachedInspection(bytes: ArrayBuffer, pageIndex: number, signal: AbortSignal): Promise<SourceAnalysis> {
+const analyses = new WeakMap<ArrayBuffer, Map<string, Promise<SourceAnalysis>>>()
+export function cachedInspection(bytes: ArrayBuffer, pageIndex: number, signal: AbortSignal, bounds?: PageBounds): Promise<SourceAnalysis> {
   let pages = analyses.get(bytes)
   if (!pages) analyses.set(bytes, (pages = new Map()))
-  const hit = pages.get(pageIndex)
+  const key = `${pageIndex}:${boundsKey(bounds)}`
+  const hit = pages.get(key)
   if (hit) return abortable(hit, signal)
   // The shared request runs to completion even if this caller leaves; others may wait for it.
-  const shared = inspectSource(bytes, new AbortController().signal, pageIndex)
-  pages.set(pageIndex, shared)
-  shared.catch(() => { if (pages.get(pageIndex) === shared) pages.delete(pageIndex) })
+  const shared = inspectSource(bytes, new AbortController().signal, pageIndex, bounds)
+  pages.set(key, shared)
+  shared.catch(() => { if (pages.get(key) === shared) pages.delete(key) })
   return abortable(shared, signal)
 }
 /** Background analysis of a page the user is likely to open next. */
-export function prefetchInspection(bytes: ArrayBuffer, pageIndex: number) {
-  if (analyses.get(bytes)?.has(pageIndex)) return
-  void cachedInspection(bytes, pageIndex, new AbortController().signal).catch(() => undefined)
+export function prefetchInspection(bytes: ArrayBuffer, pageIndex: number, bounds?: PageBounds) {
+  if (analyses.get(bytes)?.has(`${pageIndex}:${boundsKey(bounds)}`)) return
+  void cachedInspection(bytes, pageIndex, new AbortController().signal, bounds).catch(() => undefined)
 }
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(new DOMException('Abgebrochen', 'AbortError'))
@@ -115,13 +118,13 @@ export interface GlyphSources { fonts: EditFont[]; found: [string, number][]; ab
  * buffer never changes, so an answer stays valid for it; a new document or a
  * changed page is a new buffer and searches again. Failed searches are not kept. */
 const glyphAnswers = new WeakMap<ArrayBuffer, Map<string, Promise<EditFont | null>>>()
-export function glyphSources(bytes: ArrayBuffer, selection: SourceSelection, chars: readonly string[], signal: AbortSignal): Promise<Map<string, EditFont | null>> {
+export function glyphSources(bytes: ArrayBuffer, selection: SourceSelection, chars: readonly string[], signal: AbortSignal, bounds?: PageBounds): Promise<Map<string, EditFont | null>> {
   let answers = glyphAnswers.get(bytes)
   if (!answers) glyphAnswers.set(bytes, (answers = new Map()))
-  const key = (c: string) => `${selection.digest}\u0000${selection.runId}\u0000${c}`
+  const key = (c: string) => `${selection.digest}\u0000${selection.runId}\u0000${boundsKey(bounds)}\u0000${c}`
   const open = [...new Set(chars)].filter(c => !answers.has(key(c)))
   if (open.length) {
-    const shared = sourceTextRequest<GlyphSources>({ action: 'glyphs', bytes, selection, chars: open }, new AbortController().signal)
+    const shared = sourceTextRequest<GlyphSources>({ action: 'glyphs', bytes, selection, chars: open, bounds }, new AbortController().signal)
     for (const c of open) {
       const one = shared.then(reply => { const hit = reply.found.find(([x]) => x === c); return hit ? reply.fonts[hit[1]] : null })
       answers.set(key(c), one)
