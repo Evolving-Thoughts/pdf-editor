@@ -14,6 +14,8 @@ const OCR_HASHES = new Map(Object.entries(self.__OCR_HASHES__).map(([path, hashe
 /** Which version each open tab of the app was loaded with: its files stay until the tab is gone (Codex review 7). */
 const CLIENTS = 'pdf-editor-clients'
 const CLIENT_PREFIX = at('__client__/')
+/** At most this many older versions stay: their caches share the room of the origin with the vault (review 4). */
+const MAX_OLDER = 2
 
 self.addEventListener('install', event => {
   // No skipWaiting here: the new version waits until the page lets it take over (no open document, or consent).
@@ -22,18 +24,22 @@ self.addEventListener('install', event => {
 
 self.addEventListener('message', event => {
   if (event.data === 'activate') self.skipWaiting()
+  // A page this worker controls since it loaded (or since it took over a first visit) runs its version.
+  else if (event.data?.type === 'loaded' && event.source?.id) event.waitUntil(remember(event.source.id))
 })
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const names = await caches.keys()
-    // The version before stays one round, and so does every version an open tab still runs (one that declined „Neu laden“
-    // over several releases), so it can load its lazy parts until it reloads. A tab of unknown version keeps them all.
+    // Every version an open tab still runs (one that declined „Neu laden“ over several releases) stays, so it can load its
+    // lazy parts until it reloads, then the version before; a tab of unknown version keeps the newest older ones. Never more
+    // than MAX_OLDER: a tab older than that reloads to get its parts.
     const inUse = await versionsInUse().catch(() => null)
-    const apps = names.filter(name => name.startsWith(APP_PREFIX) && name !== APP)
+    const older = names.filter(name => name.startsWith(APP_PREFIX) && name !== APP)
       .sort((a, b) => Number(b.slice(APP_PREFIX.length)) - Number(a.slice(APP_PREFIX.length)))
-      .slice(1).filter(name => inUse && !inUse.has(name.slice(APP_PREFIX.length)))
-    const stale = [...apps, ...names.filter(name => name.startsWith('pdf-editor-ocr-') && name !== OCR)]
+    const used = older.filter(name => inUse?.has(name.slice(APP_PREFIX.length)))
+    const kept = new Set([...new Set(inUse ? [...used, ...older.slice(0, 1)] : older)].slice(0, MAX_OLDER))
+    const stale = [...older.filter(name => !kept.has(name)), ...names.filter(name => name.startsWith('pdf-editor-ocr-') && name !== OCR)]
     await Promise.all(stale.map(name => caches.delete(name)))
     await self.clients.claim()
   })())
@@ -45,7 +51,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url)
   if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return
   if (request.mode === 'navigate') {
-    if (event.resultingClientId) event.waitUntil(remember(event.resultingClientId))
+    if (event.resultingClientId) event.waitUntil(remember(event.resultingClientId).then(() => forgetClosed(event.resultingClientId)))
     event.respondWith(caches.open(APP).then(cache => cache.match(at('index.html'))).then(page => page ?? fetch(request)))
     return
   }
@@ -76,12 +82,18 @@ async function remember(clientId) {
   try { await (await caches.open(CLIENTS)).put(CLIENT_PREFIX + encodeURIComponent(clientId), new Response(VERSION)) } catch { /* unknown counts as in use */ }
 }
 
-/** The versions the open tabs of the app run; notes of closed tabs go. Null if one tab's version is not known. */
-async function versionsInUse() {
+/** The notes of the open tabs; notes of closed tabs go. `loading`: a tab whose page is still on its way (not listed yet). */
+async function forgetClosed(loading) {
   const notes = await caches.open(CLIENTS)
   const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(client => client.url.startsWith(scope.href))
-  const ids = new Set(open.map(client => CLIENT_PREFIX + encodeURIComponent(client.id)))
+  const ids = new Set([...open.map(client => client.id), ...(loading ? [loading] : [])].map(id => CLIENT_PREFIX + encodeURIComponent(id)))
   for (const note of await notes.keys()) if (!ids.has(note.url)) await notes.delete(note)
+  return { notes, ids: new Set(open.map(client => CLIENT_PREFIX + encodeURIComponent(client.id))) }
+}
+
+/** The versions the open tabs of the app run. Null if one tab's version is not known. */
+async function versionsInUse() {
+  const { notes, ids } = await forgetClosed()
   const versions = new Set()
   for (const key of ids) {
     const note = await notes.match(key)

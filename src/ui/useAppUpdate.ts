@@ -19,10 +19,14 @@ export function useAppUpdate(documents: { mayLeave(why: 'switch'): Promise<boole
       const waiting = registration?.waiting
       if (waiting && workers.controller) update.found(() => waiting.postMessage('activate'))
     }
+    // The worker that controls this page keeps its version's files while the tab is open: it learns the tab here, also when
+    // its note from loading the page is missing (review 4). Only a version number and the tab's id are kept.
+    const announce = () => workers.controller?.postMessage({ type: 'loaded' })
+    announce()
     // Controlled for the first time (first visit): the app already runs this version.
     let controlled = !!workers.controller
     const onTakeover = () => {
-      if (!controlled) { controlled = true; return }
+      if (!controlled) { controlled = true; announce(); return }
       if (update.reloadOnTakeover) location.reload()
       // Another tab let the new version take over: here it is loaded by reloading, with the same consent.
       else update.found(() => location.reload())

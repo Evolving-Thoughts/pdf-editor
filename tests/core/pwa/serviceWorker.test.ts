@@ -73,6 +73,11 @@ function worker(stores: Record<string, Record<string, string>>, ocrFiles: string
       listeners.activate({ waitUntil } as never)
       await Promise.all(work)
     },
+    /** A page posts to this worker as its controller. */
+    message: async (data: unknown, clientId: string) => {
+      listeners.message({ data, source: { id: clientId }, waitUntil } as never)
+      await Promise.all(work)
+    },
   })
 }
 
@@ -173,7 +178,35 @@ describe('app files of a version an open tab still runs are kept (Codex review 7
     expect(Object.keys(stores['pdf-editor-clients'] ?? {})).toEqual([])
   })
 
-  it('a tab whose version is not known (opened before this worker kept track) keeps every older version', async () => {
+  it('a tab whose version is not known keeps at most the two versions before; the cache shares its room with the vault (review 4)', async () => {
+    const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-1': {}, 'pdf-editor-app-2': {}, 'pdf-editor-app-3': {}, 'pdf-editor-app-4': {}, 'pdf-editor-app-5': {} }
+    await worker(stores, [], [], { version: '5', clients: [tab('unbekannt')] }).activate()
+    expect(Object.keys(stores).filter(name => name.startsWith('pdf-editor-app-')).sort()).toEqual(['pdf-editor-app-3', 'pdf-editor-app-4', 'pdf-editor-app-5'])
+  })
+
+  it('tabs on old versions keep at most two older versions, the ones in use first', async () => {
+    const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-1': {}, 'pdf-editor-app-2': {}, 'pdf-editor-app-3': {}, 'pdf-editor-app-4': {}, 'pdf-editor-app-5': {} }
+    const open = [tab('a'), tab('b'), tab('c')]
+    for (const [id, version] of [['a', '1'], ['b', '2'], ['c', '3']]) await worker(stores, [], [], { version, clients: open }).navigate(id)
+    await worker(stores, [], [], { version: '5', clients: open }).activate()
+    expect(Object.keys(stores).filter(name => name.startsWith('pdf-editor-app-')).sort()).toEqual(['pdf-editor-app-2', 'pdf-editor-app-3', 'pdf-editor-app-5'])
+  })
+
+  it('a page tells the worker that controls it which version it runs, so its tab no longer counts as unknown', async () => {
+    const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-1': {} }
+    await worker(stores, [], [], { version: '1', clients: [tab('u')] }).message({ type: 'loaded' }, 'u')
+    Object.assign(stores, { 'pdf-editor-app-2': {}, 'pdf-editor-app-3': {}, 'pdf-editor-app-4': {} })
+    await worker(stores, [], [], { version: '4', clients: [tab('u')] }).activate()
+    expect(Object.keys(stores).filter(name => name.startsWith('pdf-editor-app-')).sort()).toEqual(['pdf-editor-app-1', 'pdf-editor-app-3', 'pdf-editor-app-4'])
+  })
+
+  it('loading the app drops the notes of tabs that are closed, not only a new version does', async () => {
+    const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-1': {} }
+    for (const id of ['a', 'b', 'c']) await worker(stores, [], [], { version: '1', clients: [] }).navigate(id)
+    expect(Object.keys(stores['pdf-editor-clients']).map(url => url.split('/').pop())).toEqual(['c'])
+  })
+
+  it('a tab whose version is not known (opened before this worker kept track) keeps the versions before, up to that bound', async () => {
     const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-1': {}, 'pdf-editor-app-2': {}, 'pdf-editor-app-3': {} }
     await worker(stores, [], [], { version: '3', clients: [tab('unbekannt')] }).activate()
     expect(Object.keys(stores).sort()).toEqual(['pdf-editor-app-1', 'pdf-editor-app-2', 'pdf-editor-app-3', 'pdf-editor-clients'])
