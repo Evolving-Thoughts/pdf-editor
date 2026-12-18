@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { PDFDocument, PDFHexString, PDFName, PDFString, PDFTextField, PDFCheckBox, StandardFonts } from 'pdf-lib'
+import { degrees, PDFDocument, PDFHexString, PDFName, PDFString, PDFTextField, PDFCheckBox, StandardFonts } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { CommandStack } from '../../src/core/commands'
 import { addFields, drawnField, FIELD_SIZE, fieldNameFrom, makeField, renameField, setFieldValue, uncovered } from '../../src/core/formFields/fields'
@@ -151,6 +151,22 @@ describe('T39.4: export writes real fields', () => {
     await expect(exported(state, original)).rejects.toThrow(say(msg('fields.refusal.signed')))
     // Without the foil nothing is added, and the export goes through.
     await expect(runExport({ original, state, size: { mode: 'none' }, foil: false }, encodeImage)).resolves.toBeTruthy()
+  })
+
+  test('a field set upright on a turned page is upright when the file is opened again; /MK /R turns counterclockwise (Gemini review 11)', async () => {
+    for (const turn of [90, 180, 270]) {
+      const doc = await PDFDocument.create(); doc.addPage([595, 842]).setRotation(degrees(turn))
+      const original = await doc.save(), state = await stateFor(original)
+      state.overlays = [{ ...field(state, { field: 'text', name: 'Name', x: 100, y: 100 }), value: 'Ada' }]
+      const bytes = await exported(state, original)
+      const { widgets } = await inspectNativeForms(bytes, [], await inspectPages(bytes, 'original'))
+      expect(widgets.map(w => w.rotation), `/Rotate ${turn}`).toEqual([0])
+    }
+    // A widget turned by itself on an upright page: /MK /R 90 reads as a quarter turn to the left.
+    const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
+    doc.getForm().createTextField('Seitlich').addToPage(page, { x: 100, y: 100, width: 20, height: 120, rotate: degrees(90) })
+    const bytes = await doc.save()
+    expect((await inspectNativeForms(bytes, [], await inspectPages(bytes, 'original'))).widgets.map(w => w.rotation)).toEqual([270])
   })
 
   test('a field never goes into an XFA form, also when it came by Strg+V from another document (Gemini review 7)', async () => {

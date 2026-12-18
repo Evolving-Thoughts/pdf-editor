@@ -100,7 +100,8 @@ export async function inspectNativeForms(original: Uint8Array, sources: PageSour
             id: `${formKey(pageOrigin(plan), info.name)}:${wi}:${plan.id}`, key: formKey(pageOrigin(plan), info.name), label, pageIndex,
             x: minX, y: pageSize(plan).height - maxY, width: maxX - minX, height: maxY - minY,
             inputWidth: (own % 180 ? r.height : r.width) * plan.unit, inputHeight: (own % 180 ? r.width : r.height) * plan.unit,
-            rotation: (plan.rotation + own) % 360,
+            // /Rotate turns the page clockwise, /MK /R the widget counterclockwise on it (PDF 32000 12.5.6.19).
+            rotation: (plan.rotation - own + 360) % 360,
             ...(info.kind === 'radio' ? { option: info.options[wi] } : {}),
             autoFont: declaredSize === 0, unit: plan.unit, borderWidth: widget.getBorderStyle()?.getWidth() ?? 0, combed: field instanceof PDFTextField && field.isCombed(),
             fontSize: (declaredSize || Math.min(14, r.height * .65)) * plan.unit, alignment,
