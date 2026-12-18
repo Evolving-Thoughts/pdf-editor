@@ -176,6 +176,7 @@ try {
     'stamps-smoke',
     'ocr-smoke',
     'table-smoke',
+    'table-redaction-undo-smoke',
     ...(syntheticOnly ? [] : ['mvp-real-smoke']),
   ]
   const smoke = (name) => () => {
