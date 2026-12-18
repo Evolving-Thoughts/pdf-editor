@@ -171,6 +171,7 @@ try {
     'scan-keep-smoke',
     'scan-camera-smoke',
     'scan-photo-smoke',
+    'pdf-worker-smoke',
     'structure-optimization-smoke',
     'export-worker-smoke',
     'metadata-smoke',

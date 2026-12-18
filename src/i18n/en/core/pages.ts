@@ -115,6 +115,7 @@ export const pagesCore: typeof De = {
   'pages.pdfDamaged': 'The PDF file is damaged and cannot be read.',
   'pages.notPdf': 'The file is not a PDF.',
   'pages.openFailed': (fileName: string) => `“${fileName}” could not be opened.`,
+  'pages.appPartMissing': 'Part of the app could not be loaded; the file is probably fine. Please reload the page once you are connected.',
   'pages.openKept': 'What you had open stays open.',
   'pages.leaveFailed': 'The open document could not be left safely.',
   'pages.passwordRequired': 'This PDF needs a password.',

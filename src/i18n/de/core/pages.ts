@@ -125,6 +125,7 @@ export const pagesCore = {
   'pages.pdfDamaged': 'Die PDF-Datei ist beschädigt und lässt sich nicht lesen.',
   'pages.notPdf': 'Die Datei ist kein PDF.',
   'pages.openFailed': (fileName: string) => `„${fileName}“ konnte nicht geöffnet werden.`,
+  'pages.appPartMissing': 'Ein Teil der App konnte nicht geladen werden, die Datei ist wahrscheinlich in Ordnung. Bitte lade die Seite neu, sobald die Verbindung steht.',
   'pages.openKept': 'Der bisherige Stand bleibt geöffnet.',
   'pages.leaveFailed': 'Das offene Dokument konnte nicht sicher verlassen werden.',
   'pages.passwordRequired': 'Dieses PDF benötigt ein Passwort.',
