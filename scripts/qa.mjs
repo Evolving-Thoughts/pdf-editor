@@ -173,6 +173,7 @@ try {
     'scan-photo-smoke',
     'pdf-worker-smoke',
     'boot-smoke',
+    'lost-capture-smoke',
     'structure-optimization-smoke',
     'export-worker-smoke',
     'metadata-smoke',
