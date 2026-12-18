@@ -584,10 +584,11 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   useLayoutEffect(() => {
     const screen: SessionScreen = {
       worker: {
-        inspect: (bytes, sourceIndex, signal) => latest.current.worker.inspect(bytes, sourceIndex, signal),
-        preview: (bytes, edit, signal) => latest.current.worker.preview(bytes, edit, signal),
-        render: (bytes, sourceIndex, signal) => latest.current.worker.render(bytes, sourceIndex, signal),
-        glyphs: (bytes, selection, chars, signal) => latest.current.worker.glyphs(bytes, selection, chars, signal),
+        // Every argument passes on: `bounds` (crop, applied redactions) is the last one and easy to drop.
+        inspect: (...args) => latest.current.worker.inspect(...args),
+        preview: (...args) => latest.current.worker.preview(...args),
+        render: (...args) => latest.current.worker.render(...args),
+        glyphs: (...args) => latest.current.worker.glyphs(...args),
       },
       beforeFinish: () => latest.current.beforeFinish(),
       close: () => latest.current.close(),

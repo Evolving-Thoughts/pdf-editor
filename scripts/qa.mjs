@@ -105,6 +105,7 @@ try {
     'source-text-selection-smoke',
     'source-text-blocks-smoke',
     'source-text-locks-smoke',
+    'source-text-bounds-smoke',
     'page-marks-smoke',
     'source-text-phone-smoke',
     'source-text-steady-smoke',
