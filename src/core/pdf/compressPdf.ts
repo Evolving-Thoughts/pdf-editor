@@ -1,9 +1,12 @@
 import {
   decodePDFRawStream,
+  PDFDict,
   PDFDocument,
   PDFName,
   PDFNumber,
   PDFRawStream,
+  PDFRef,
+  PDFStream,
 } from 'pdf-lib'
 import { inspectImage } from '../images/imageFormat'
 
@@ -62,6 +65,20 @@ export function compressionDimensions(
 }
 const key = PDFName.of
 
+/** Images another image uses as its transparency (/SMask) or mask (/Mask). They must stay DeviceGray (or a stencil) in their
+ *  own size, so they are never re-encoded (Gemini review 13). */
+function maskImages(doc: PDFDocument): Set<PDFRef> {
+  const masks = new Set<PDFRef>()
+  for (const [, object] of doc.context.enumerateIndirectObjects()) {
+    const dict = object instanceof PDFStream ? object.dict : object instanceof PDFDict ? object : undefined
+    for (const name of ['SMask', 'Mask']) {
+      const value = dict?.get(key(name))
+      if (value instanceof PDFRef) masks.add(value)
+    }
+  }
+  return masks
+}
+
 /** PDF DCT pixels must not acquire browser EXIF orientation/ICC conversion.
  * Skip such JPEGs rather than changing their appearance, including square images. */
 function plainJpeg(bytes: Uint8Array, channels: number) {
@@ -115,6 +132,7 @@ export async function compressPdf(
         object instanceof PDFRawStream &&
         object.dict.get(key('Subtype')) === key('Image'),
     )
+  const masks = maskImages(doc)
   const result: CompressionResult = {
     bytes,
     originalSize: bytes.length,
@@ -151,6 +169,7 @@ export async function compressPdf(
       ].some((name) => dict.has(key(name)))
       if (
         special ||
+        masks.has(ref) ||
         !channels ||
         bits !== 8 ||
         !Number.isInteger(width) ||
