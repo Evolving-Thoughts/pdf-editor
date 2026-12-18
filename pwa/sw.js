@@ -9,6 +9,8 @@ const scope = new URL(self.registration.scope)
 const at = path => new URL(path, scope).href
 /** The text recognition files of this build: only these are kept, without a query. */
 const OCR_FILES = new Set(self.__OCR_FILES__.map(at))
+/** What each of them holds (SHA-256 as shipped, and unpacked for a .gz a server sends encoded): nothing else is kept. */
+const OCR_HASHES = new Map(Object.entries(self.__OCR_HASHES__).map(([path, hashes]) => [at(path), hashes]))
 
 self.addEventListener('install', event => {
   // No skipWaiting here: the new version waits until the page lets it take over (no open document, or consent).
@@ -43,12 +45,16 @@ self.addEventListener('fetch', event => {
   if (url.pathname.startsWith(scope.pathname + 'ocr/')) {
     // Anything else under ocr/ (another path, a query) goes to the network as it is and is not kept.
     if (url.search || !OCR_FILES.has(url.href)) return
-    // Text recognition data (16 MB) is kept on first use, not with the app.
+    // Text recognition data (16 MB) is kept on first use, not with the app, and only as the build shipped it (a captive
+    // portal's page or a cut-off download is passed on, never kept). „no-cache“ (a check after a damaged copy) asks the
+    // network first; offline the kept copy still serves.
     event.respondWith(caches.open(OCR).then(async cache => {
+      const fresh = request.cache === 'no-cache' || request.cache === 'reload'
       const kept = await cache.match(request)
-      if (kept) return kept
-      const response = await fetch(request)
-      if (response.ok) await cache.put(request, response.clone())
+      if (kept && !fresh) return kept
+      let response
+      try { response = await fetch(request) } catch (problem) { if (kept) return kept; throw problem }
+      if (response.ok && await shipped(url.href, response.clone())) await cache.put(request, response.clone())
       return response
     }))
     return
@@ -66,4 +72,12 @@ async function ownMatch(request) {
     if (kept) return kept
   }
   return undefined
+}
+
+/** Whether a response holds exactly an OCR file of this build. */
+async function shipped(href, response) {
+  const hashes = OCR_HASHES.get(href)
+  if (!hashes) return false
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await response.arrayBuffer()))
+  return hashes.includes([...digest].map(byte => byte.toString(16).padStart(2, '0')).join(''))
 }

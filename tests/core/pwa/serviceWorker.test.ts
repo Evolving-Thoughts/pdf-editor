@@ -1,17 +1,27 @@
 import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
+import { ocrManifest } from '../../../pwa/plugin'
+
+const sha = (text: string | Uint8Array) => createHash('sha256').update(text).digest('hex')
+const NETWORK_SHA = sha('network')
 
 type Listener = (event: { request: Request; respondWith: (answer: Promise<Response>) => void }) => void
 
 /** Runs pwa/sw.js against an in-memory Cache Storage that also holds caches of other projects on the same origin. */
-function worker(stores: Record<string, Record<string, string>>, ocrFiles: string[] = [], puts: string[] = []) {
+function worker(stores: Record<string, Record<string, string>>, ocrFiles: string[] = [], puts: string[] = [],
+  options: { network?: () => Promise<Response>; ocrHashes?: Record<string, string[]> } = {}) {
   const listeners: Record<string, Listener> = {}
   const cacheOf = (name: string) => ({
     match: async (request: Request | string) => {
       const body = stores[name]?.[typeof request === 'string' ? request : request.url]
       return body === undefined ? undefined : new Response(body)
     },
-    put: async (request: Request | string) => { puts.push(typeof request === 'string' ? request : request.url) },
+    put: async (request: Request | string, response?: Response) => {
+      const url = typeof request === 'string' ? request : request.url
+      puts.push(url)
+      if (response) (stores[name] ??= {})[url] = await response.text()
+    },
     addAll: async () => {},
   })
   const caches = {
@@ -26,14 +36,15 @@ function worker(stores: Record<string, Record<string, string>>, ocrFiles: string
   }
   const self = {
     __VERSION__: '2', __FILES__: ['index.html'], __OCR__: 'pdf-editor-ocr-a', __OCR_FILES__: ocrFiles,
+    __OCR_HASHES__: options.ocrHashes ?? Object.fromEntries(ocrFiles.map(path => [path, [NETWORK_SHA]])),
     registration: { scope: 'https://someone.github.io/pdf-editor/' },
     addEventListener: (type: string, listener: Listener) => { listeners[type] = listener },
   }
   const source = readFileSync(new URL('../../../pwa/sw.js', import.meta.url), 'utf8')
-  new Function('self', 'caches', 'fetch', source)(self, caches, async () => new Response('network'))
-  return async (url: string) => {
+  new Function('self', 'caches', 'fetch', source)(self, caches, options.network ?? (async () => new Response('network')))
+  return async (url: string, cache: RequestCache = 'default') => {
     let answer: Promise<Response> | undefined
-    listeners.fetch({ request: new Request(url), respondWith: given => { answer = given } })
+    listeners.fetch({ request: new Request(url, { cache }), respondWith: given => { answer = given } })
     return answer ? (await answer).text() : 'not handled'
   }
 }
@@ -60,5 +71,37 @@ describe('T39.2: the service worker answers only from its own caches', () => {
     expect(puts).toEqual([])
     expect(await fetchFrom(`${base}ocr/lang/deu.traineddata.gz`)).toBe('network')
     expect(puts).toEqual([`${base}ocr/lang/deu.traineddata.gz`])
+  })
+})
+
+describe('Gemini review 13: the OCR cache keeps only what the build shipped, and „no-cache“ reaches the network', () => {
+  const base = 'https://someone.github.io/pdf-editor/', model = `${base}ocr/lang/deu.traineddata.gz`
+
+  it('a login page or a cut-off download is passed on but never kept', async () => {
+    const puts: string[] = [], stores = { 'pdf-editor-app-2': {} }
+    const fetchFrom = worker(stores, ['ocr/lang/deu.traineddata.gz'], puts, { network: async () => new Response('<html>Anmelden</html>') })
+    expect(await fetchFrom(model)).toBe('<html>Anmelden</html>')
+    expect(puts).toEqual([])
+  })
+
+  it('„no-cache“ asks the network first and keeps its good answer; offline the kept copy still serves', async () => {
+    let online = true
+    const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-2': {}, 'pdf-editor-ocr-a': { [model]: 'kept copy' } }
+    const network = async () => { if (!online) throw new TypeError('offline'); return new Response('network') }
+    const fetchFrom = worker(stores, ['ocr/lang/deu.traineddata.gz'], [], { network })
+    expect(await fetchFrom(model)).toBe('kept copy')
+    expect(await fetchFrom(model, 'no-cache')).toBe('network')
+    expect(stores['pdf-editor-ocr-a'][model]).toBe('network')
+    online = false
+    expect(await fetchFrom(model, 'no-cache')).toBe('network')
+  })
+
+  it('the cache name follows the content of the OCR files, not their size', () => {
+    const one = ocrManifest([{ path: 'ocr/a.bin', bytes: new TextEncoder().encode('AAAA') }])
+    const same = ocrManifest([{ path: 'ocr/a.bin', bytes: new TextEncoder().encode('AAAA') }])
+    const other = ocrManifest([{ path: 'ocr/a.bin', bytes: new TextEncoder().encode('BBBB') }])
+    expect(one.name).toBe(same.name)
+    expect(other.name).not.toBe(one.name)
+    expect(one.hashes['ocr/a.bin']).toEqual([sha('AAAA')])
   })
 })
