@@ -78,7 +78,7 @@ import { isPhoneLayout, touchPins, useKeysAtHand, usePhoneLayout } from './devic
 const RAIL_YIELDS = '(min-width: 641px) and (max-width: 1023px)'
 /** Touch screens: nothing hovers, so nothing follows a pointer. */
 const NO_HOVER = '(hover: none)'
-import { deleteDraft, DRAFT_SIZE_WARN_BYTES } from '../core/persistence/drafts'
+import { DraftConflictError, DRAFT_SIZE_WARN_BYTES } from '../core/persistence/drafts'
 import { loadPdf, type PdfHandle } from '../core/pdf/loadPdf'
 import { importImage } from '../core/images/importImage'
 import { imageLanding, InOrder, pdfLanding, whenLanded } from '../core/images/arrivals'
@@ -693,7 +693,8 @@ export default function App() {
         danger: true,
       })) return false
       const isActive = id === session.activeDraftId
-      const remove = () => saver.queue(db => deleteDraft(db, id))
+      // Only the state the person decided on: their own for the open draft, the listed one otherwise (Codex review 4).
+      const remove = () => saver.remove(id, isActive ? 'own' : draft?.revision)
       try {
         if (isActive) {
           const closed = await session.deleteDraft({
@@ -712,11 +713,15 @@ export default function App() {
         if (isActive) setFocusRecent(count => count + 1)
         return true
       } catch (problem) {
-        reportDraftProblem(problem, 'notDeleted')
+        if (problem instanceof DraftConflictError) {
+          // Another tab saved it since: nothing is deleted, the list shows the newer state to decide on again.
+          setError(t.app.main.draftChangedNotDeleted)
+          void device.load()
+        } else reportDraftProblem(problem, 'notDeleted')
         return false
       }
     },
-    [askConfirm, drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session],
+    [askConfirm, device, drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session],
   )
 
   const appTitle = t.meta.title

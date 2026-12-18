@@ -7,7 +7,7 @@ import type { EditorStore } from '../editorStore'
 import { autoSaveStep, NO_AUTO_SAVE, type AutoSave, type AutoSaveEvent } from './autoSave'
 import { DraftSaver, saveBeforeLeaving, UnsavedDraftError } from './draftSaver'
 import type { VaultHandle } from '../vault/vaultDb'
-import { draftSizeBytes, listDrafts, type DraftRecord, type DraftSummary } from './drafts'
+import { draftSizeBytes, listDrafts, revisionOf, type DraftRecord, type DraftSummary } from './drafts'
 
 interface OpenDraft { id: string; name: string; createdAt: number; bytes: ArrayBuffer; madeHere?: boolean }
 
@@ -61,7 +61,7 @@ const NO_MANUAL: ManualSave = { kind: 'none' }
 export function draftSummary(record: DraftRecord): DraftSummary {
   return {
     id: record.id, name: record.name, createdAt: record.createdAt, updatedAt: record.updatedAt,
-    sizeBytes: draftSizeBytes(record), overlayCount: record.overlays.length, pageCount: record.pages?.length,
+    sizeBytes: draftSizeBytes(record), overlayCount: record.overlays.length, pageCount: record.pages?.length, revision: revisionOf(record),
   }
 }
 

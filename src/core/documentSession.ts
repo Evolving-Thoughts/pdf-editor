@@ -313,8 +313,9 @@ export class DocumentSession implements DocumentSwitch {
 
   /** The open draft is saved under another id from now on (another tab had changed the stored one): same document, same state. */
   moveDraft(draft: ActiveDraft, id: string) {
-    if (this.draft !== draft) return
+    // Also while a deletion holds the draft: if it fails, the draft goes on under the id its copy was saved as.
     draft.id = id
+    if (this.draft !== draft) return
     this.activeDraftId = id
     this.changed()
   }
@@ -404,6 +405,10 @@ export class DocumentSession implements DocumentSwitch {
       await ports.remove()
     } catch (problem) {
       this.draft = draft
+      if (draft && this.activeDraftId !== draft.id) {
+        this.activeDraftId = draft.id
+        this.changed()
+      }
       ports.save()
       throw problem
     }

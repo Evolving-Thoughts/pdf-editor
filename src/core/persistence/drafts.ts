@@ -27,6 +27,8 @@ export interface DraftSummary {
   overlayCount: number
   /** Missing only if a draft has no page list. */
   pageCount?: number
+  /** The stored state this entry shows, so deleting it removes only that one (Codex review 4). */
+  revision?: DraftRevision
 }
 
 /** Spec: files beyond this get a warning instead of silent slowness. */
@@ -247,6 +249,7 @@ export async function listDrafts(vault: VaultHandle): Promise<DraftSummary[]> {
       summaries.push({
         id: record.id, name: record.name, createdAt: record.createdAt, updatedAt: record.updatedAt,
         sizeBytes: record.sizeBytes, overlayCount: record.overlays.length, pageCount: record.pages?.length,
+        revision: (valuesRequest.result[index] as Sealed).iv,
       })
     } catch (problem) {
       console.warn('A saved draft does not open', key, problem)
@@ -255,9 +258,19 @@ export async function listDrafts(vault: VaultHandle): Promise<DraftSummary[]> {
   return summaries.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
-export async function deleteDraft(vault: VaultHandle, id: string): Promise<void> {
+/** `expected`: deletes only the stored state the person was shown (checked in the deleting transaction), else
+ *  `DraftConflictError` and nothing is deleted: another tab saved this draft since (Codex review 4). */
+export async function deleteDraft(vault: VaultHandle, id: string, expected?: DraftRevision): Promise<void> {
   const transaction = vault.db.transaction([META, DRAFTS, BYTES, ASSETS], 'readwrite')
   guard(transaction, vault.id)
+  let conflict = false
+  if (expected) {
+    const there = transaction.objectStore(DRAFTS).get(id)
+    there.onsuccess = () => {
+      const stored = there.result as Sealed | undefined
+      if (stored && !sameRevision(stored.iv, expected) && !conflict) { conflict = true; transaction.abort() }
+    }
+  }
   transaction.objectStore(DRAFTS).delete(id)
   transaction.objectStore(BYTES).delete(id)
   transaction.objectStore(BYTES).delete(IDBKeyRange.bound([id], [id, []]))
@@ -266,5 +279,9 @@ export async function deleteDraft(vault: VaultHandle, id: string): Promise<void>
     const cursor = cursorRequest.result
     if (cursor) { cursor.delete(); cursor.continue() }
   }
-  await done(transaction)
+  try {
+    await done(transaction)
+  } catch (problem) {
+    throw conflict ? new DraftConflictError() : problem
+  }
 }

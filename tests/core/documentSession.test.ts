@@ -316,6 +316,22 @@ test('a failed delete keeps the same draft and saves it again', async () => {
   expect(running.sameDocument()).toBe(false)
 })
 
+test('a conflict copy saved while the open draft is being deleted is the draft that stays when the deletion fails', async () => {
+  await session.openFile(await file('a.pdf'), ports())
+  const draft = session.draft!
+  await expect(session.deleteDraft({
+    pauseSaving: () => undefined,
+    remove: async () => {
+      // The save that was in flight found the draft changed in another tab and went on under a new id.
+      session.moveDraft(draft, 'kopie')
+      throw new Error('anders')
+    },
+    save: () => undefined,
+  })).rejects.toThrow('anders')
+  expect(session.draft).toBe(draft)
+  expect([draft.id, session.activeDraftId]).toEqual(['kopie', 'kopie'])
+})
+
 test('a successful delete closes the document', async () => {
   await session.openFile(await file('a.pdf'), ports())
   const shown = handles[0]

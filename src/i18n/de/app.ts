@@ -16,6 +16,7 @@ export const app = {
     draftNotOpened: 'Das zuletzt bearbeitete PDF konnte nicht geöffnet werden.',
     draftNotSaved: 'Das PDF konnte nicht in diesem Browser gespeichert werden.',
     draftDeleted: (name: string) => `„${name}“ aus „Zuletzt bearbeitet“ entfernt.`,
+    draftChangedNotDeleted: 'Dieses PDF wurde inzwischen in einem anderen Tab geändert und ist nicht gelöscht. Bitte die neue Fassung ansehen und erneut löschen, wenn sie weg soll.',
     draftNotDeleted: 'Das PDF konnte nicht aus „Zuletzt bearbeitet“ entfernt werden.',
     imageNotLoaded: 'Das Bild konnte nicht geladen werden.',
     nothingToPaste: 'Dieser Inhalt lässt sich nicht einfügen. Einfügen lassen sich kopierte Objekte, Bilder und Text.',

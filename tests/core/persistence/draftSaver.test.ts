@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { EditorState } from '../../../src/core/model'
 import { DraftSaver, saveBeforeLeaving, UnsavedDraftError } from '../../../src/core/persistence/draftSaver'
-import { deleteDraft, listDrafts, loadDraft } from '../../../src/core/persistence/drafts'
+import { deleteDraft, DraftConflictError, listDrafts, loadDraft } from '../../../src/core/persistence/drafts'
 import { openDraftDb } from '../vault/testVault'
 
 let state: EditorState, version: number, draft: { id: string; name: string; createdAt: number; bytes: ArrayBuffer } | null, saver: DraftSaver, db: { close(): void } | undefined
@@ -171,4 +171,41 @@ test('two tabs save the same draft: the older one never overwrites the newer, bo
   await other.save()
   expect((await saver.queue(open => loadDraft(open, 'd')))!.overlays.map(o => o.id)).toEqual(['neu'])
   expect((await saver.queue(listDrafts)).length).toBe(2)
+})
+
+test('deleting a draft another tab saved since is refused, and the newer version stays (Codex review 4)', async () => {
+  const tabState: EditorState = { overlays: [] }
+  const tabDraft = { ...draft! }
+  const other = new DraftSaver(async () => openDraftDb(), () => tabState, () => tabDraft, () => 0)
+  await saver.save()
+  const [listed] = await saver.queue(listDrafts)
+  expect(await other.load('d')).not.toBeNull()
+  tabState.overlays.push({ id: 'neu', pageId: 'p', points: [], color: '#000', width: 1 })
+  await other.save()
+  // This tab still knows the draft as it saved it, and the list as it showed it before the confirmation.
+  await expect(saver.remove('d', 'own')).rejects.toBeInstanceOf(DraftConflictError)
+  await expect(saver.remove('d', listed.revision)).rejects.toBeInstanceOf(DraftConflictError)
+  expect((await saver.queue(open => loadDraft(open, 'd')))!.overlays.map(o => o.id)).toEqual(['neu'])
+  // The version the other tab knows is the one stored: that deletion goes through.
+  await other.remove('d', 'own')
+  expect(await saver.queue(listDrafts)).toEqual([])
+})
+
+test('a conflict copy written while the open draft is being deleted keeps the deletion off the other tab\'s version', async () => {
+  const tabState: EditorState = { overlays: [] }
+  const tabDraft = { ...draft! }
+  const other = new DraftSaver(async () => openDraftDb(), () => tabState, () => tabDraft, () => 0)
+  await saver.save()
+  expect(await other.load('d')).not.toBeNull()
+  state.overlays.push({ id: 'neu', pageId: 'p', points: [], color: '#000', width: 1 })
+  version += 1
+  await saver.save()
+  // The other tab's save is in flight when it deletes its open draft: the save turns into a copy, the deletion is refused.
+  tabState.overlays.push({ id: 'alt', pageId: 'p', points: [], color: '#f00', width: 1 })
+  const saving = other.save()
+  await expect(other.remove('d', 'own')).rejects.toBeInstanceOf(DraftConflictError)
+  const copy = await saving
+  expect(copy!.id).not.toBe('d')
+  expect(tabDraft.id).toBe(copy!.id)
+  expect((await saver.queue(open => loadDraft(open, 'd')))!.overlays.map(o => o.id)).toEqual(['neu'])
 })

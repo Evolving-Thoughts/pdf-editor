@@ -15,6 +15,7 @@ export const app: typeof De = {
     draftNotOpened: 'The recent PDF could not be opened.',
     draftNotSaved: 'The PDF could not be saved in this browser.',
     draftDeleted: name => `“${name}” removed from Recent PDFs.`,
+    draftChangedNotDeleted: 'This PDF was changed in another tab in the meantime and has not been deleted. Please look at the new version and delete it again if it should go.',
     draftNotDeleted: 'The PDF could not be removed from Recent PDFs.',
     imageNotLoaded: 'The image could not be loaded.',
     nothingToPaste: 'This content cannot be pasted. You can paste copied objects, pictures and text.',

@@ -2,7 +2,7 @@
 // so delete-after-autosave and document switches stay deterministic even with a save in flight.
 // Each step asks for the vault again: it may have been locked or reset since the last one (T39.1).
 import { copyEditorState, createId, type EditorState } from '../model'
-import { DraftConflictError, loadDraft, revisionOf, saveDraft, type DraftRecord, type DraftRevision } from './drafts'
+import { deleteDraft, DraftConflictError, loadDraft, revisionOf, saveDraft, type DraftRecord, type DraftRevision } from './drafts'
 import type { VaultHandle } from '../vault/vaultDb'
 
 const SAVE_DELAY_MS = 500
@@ -63,6 +63,16 @@ export class DraftSaver {
       const revision = record && revisionOf(record)
       if (revision) this.revisions.set(id, revision)
       return record
+    })
+  }
+
+  /** Deletes a draft, but only the stored state the person decided on: `'own'` for the open draft, as this tab last read or
+   *  wrote it when its turn comes (a save in flight counts), otherwise the state the list showed. A draft another tab saved
+   *  since stays: `DraftConflictError` (Codex review 4). */
+  remove(id: string, expected: 'own' | DraftRevision | undefined): Promise<void> {
+    return this.queue(async vault => {
+      await deleteDraft(vault, id, expected === 'own' ? this.revisions.get(id) : expected)
+      this.revisions.delete(id)
     })
   }
 
