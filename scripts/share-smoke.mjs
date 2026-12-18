@@ -24,6 +24,8 @@ const shareStandIn = () => {
     window.__shareCalls++
     if (window.__shareMode === 'abort') throw new DOMException('Share canceled', 'AbortError')
     if (window.__shareMode === 'strict' && !window.__pressed) throw new DOMException('Must be handling a user gesture', 'NotAllowedError')
+    // A locked phone: the sheet never answers.
+    if (window.__shareMode === 'hang') return new Promise(() => {})
     const file = files[0], bytes = new Uint8Array(await file.arrayBuffer())
     window.__shared = { name: file.name, type: file.type, head: String.fromCharCode(...bytes.slice(0, 5)), encrypted: new TextDecoder('latin1').decode(bytes).includes('/Encrypt') }
   }
@@ -111,6 +113,18 @@ try {
   assert.equal((await page.evaluate(() => window.__shared))?.encrypted, true, 'the second press shares the encrypted file')
   await done.getByRole('button', { name: 'Schließen', exact: true }).click()
 
+  // A sheet that never answers (phone locked meanwhile): „Abbrechen“ closes the dialog and the editor is usable again (Codex 10, Gemini 2).
+  await clickExport(page)
+  await confirmExportRisks(page)
+  await page.evaluate(() => { window.__shareMode = 'hang' })
+  await share.click()
+  await page.waitForFunction(() => window.__shareCalls === 5)
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+  await page.waitForFunction(() => !document.querySelector('.workspace')?.hasAttribute('inert'), null, { timeout: 5000 })
+  assert.notEqual(await exportButton.getAttribute('aria-disabled'), 'true', 'the export is available again')
+  assert.equal(await page.getByRole('dialog', { name: /^Fertig/ }).count(), 0, 'no success after a cancelled share')
+
   // Without file sharing the dialog offers only the download.
   const plain = await browser.newPage({ viewport: { width: 1280, height: 1000 } })
   collectErrors(plain, errors)
@@ -123,7 +137,7 @@ try {
   assert.equal(await plain.locator('.export-dialog').getByRole('button', { name: 'Teilen …' }).count(), 0)
 
   assert.deepEqual(errors, [])
-  console.log('PASS share: Schwärzungen sperren, Prüfung und Passwort halten auf, geschlossenes Teilen ist kein Fehler, geteilt wird der verschlüsselte Export, ein verweigertes Teilen klappt beim nächsten Tippen, ohne Teilen nur Herunterladen')
+  console.log('PASS share: Schwärzungen sperren, Prüfung und Passwort halten auf, geschlossenes Teilen ist kein Fehler, geteilt wird der verschlüsselte Export, ein verweigertes Teilen klappt beim nächsten Tippen, ein hängendes lässt sich abbrechen, ohne Teilen nur Herunterladen')
 } finally {
   await browser.close()
 }

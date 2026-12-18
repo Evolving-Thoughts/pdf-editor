@@ -67,6 +67,7 @@ export function useExportFlow(store: EditorStore, session: DocumentSession, page
   const deliverExport = useCallback(async (file: ExportFile, password: string | undefined, way: Delivery, signal: AbortSignal, hold?: DeliveryHold) => {
     const task = session.begin('exporting')
     try {
+      // A share sheet that never answers ends with the dialog's cancel, so the editor is never left locked (Codex 10).
       return await deliver(file, { password, way, signal, hold }, {
         encrypt: (input, secret, abort) => encryptInWorker(input, secret, { signal: abort }),
         download: file => downloadFile(file.bytes, file.name, file.type),

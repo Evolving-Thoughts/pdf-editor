@@ -36,6 +36,23 @@ export class DeliveryHold {
   release() { this.kept = null }
 }
 
+/**
+ * The share sheet's answer, or the dialog's cancel, whichever comes first (Codex review 10, Gemini review 2). A phone locked
+ * while the sheet is open may never answer; the export must not wait for it. A late answer is ignored.
+ */
+function untilCancelled<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {
+  answer.catch(() => {})
+  return new Promise<T>((resolve, reject) => {
+    const cancel = () => reject(new DOMException('Export abgebrochen.', 'AbortError'))
+    if (signal.aborted) { cancel(); return }
+    signal.addEventListener('abort', cancel, { once: true })
+    answer.then(
+      value => { signal.removeEventListener('abort', cancel); resolve(value) },
+      problem => { signal.removeEventListener('abort', cancel); reject(problem) },
+    )
+  })
+}
+
 export async function deliverExport(
   file: ExportFile,
   options: { password?: string; way: Delivery; signal: AbortSignal; hold?: DeliveryHold },
@@ -58,7 +75,7 @@ export async function deliverExport(
     return 'delivered'
   }
   try {
-    await ports.share!(out)
+    await untilCancelled(ports.share!(out), signal)
   } catch (problem) {
     // A closed dialog aborts too: that is the dialog's cancel, not a dismissed sheet.
     checkExportAbort(signal)

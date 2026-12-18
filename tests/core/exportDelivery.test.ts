@@ -122,4 +122,21 @@ describe('T39.7: sharing passes the same export clearance as the download', () =
     expect(await deliverExport(file, { password: 'geheim', way: 'download', signal: signal(), hold }, downloaded.port)).toBe('delivered')
     expect(hold.get(file.bytes, 'geheim')).toBeUndefined()
   })
+
+  test('a share sheet that never answers (phone locked) does not hold the export: cancelling ends it, a late answer changes nothing (Codex 10, Gemini 2)', async () => {
+    let answer: (() => void) | undefined
+    const stuck = ports(() => new Promise<void>(resolve => { answer = resolve }))
+    const controller = new AbortController()
+    const delivery = deliverExport(file, { way: 'share', signal: controller.signal }, stuck.port)
+    await vi.waitFor(() => expect(stuck.calls).toEqual(['share']))
+    controller.abort()
+    await expect(delivery).rejects.toMatchObject({ name: 'AbortError' })
+    answer!()
+    // A sheet that fails late after the cancel is no unhandled problem either.
+    const late = ports(() => Promise.reject(new TypeError('late')))
+    const other = new AbortController()
+    const second = deliverExport(file, { way: 'share', signal: other.signal }, late.port)
+    other.abort()
+    await expect(second).rejects.toMatchObject({ name: 'AbortError' })
+  })
 })
