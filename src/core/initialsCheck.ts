@@ -51,8 +51,11 @@ export function initialsLeaks(before: readonly GlyphBox[], after: readonly Glyph
 export function widenLeaks(marks: readonly Redaction[], leaks: readonly { pageId: string; size: { width: number; height: number }; units: readonly GlyphBox[][] }[]): Redaction[] {
   const next = [...marks]
   for (const { pageId, size, units } of leaks) {
-    const fill = marks.find(mark => mark.pageId === pageId && mark.keep === 'initials')?.fill ?? 'black'
+    const initials = marks.filter(mark => mark.pageId === pageId && mark.keep === 'initials')
     for (const unit of units) {
+      // The fill of the area this word had (Gemini review 9): black and white areas must not overlap.
+      const touches = (mark: Redaction) => unit.some(glyph => glyphCover(markArea(mark, size.height), glyph) !== 'none')
+      const fill = (initials.find(touches) ?? initials[0])?.fill ?? 'black'
       for (const [index, mark] of next.entries()) {
         if (mark.pageId === pageId && mark.keep === 'initials' && unit.some(glyph => glyphCover(markArea(mark, size.height), glyph) !== 'none')) next[index] = whole(mark)
       }

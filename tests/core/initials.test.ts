@@ -70,6 +70,17 @@ describe('Gemini review 8: ligatures and repeated letters', () => {
   })
 })
 
+test('a word made whole takes the fill of its own area: black and white words on one page do not overlap (Gemini review 9)', () => {
+  const word = (text: string, top: number) => [...text].map((char, index) => ({ left: 100 + index * 6, right: 106 + index * 6, top, bottom: top + 12, word: top, char }))
+  const anna = word('Anna', 100), otto = word('Otto', 200), size = { width: 595, height: 842 }
+  const mark = (id: string, top: number, fill: 'black' | 'white'): Redaction => ({ id, pageId: 'p', x: 106.2, y: 842 - top - 13, width: 20, height: 14, fill, origin: 'text', keep: 'initials' })
+  const widened = widenLeaks([mark('a', 100, 'black'), mark('o', 200, 'white')], [{ pageId: 'p', size, units: [anna, otto] }])
+  // The whole-word areas lie over their word; each has the fill of the area the word had.
+  const over = (top: number) => widened.slice(2).filter(area => 842 - area.y - area.height < top + 6 && 842 - area.y > top + 6).map(area => area.fill)
+  expect(over(100)).toEqual(['black'])
+  expect(over(200)).toEqual(['white'])
+})
+
 describe('initials areas', () => {
   test('„Mustermann“: the area begins exactly at the boundary after „M“, covers the rest, and is no cut', async () => {
     const bytes = await namePdf(['Herr Mustermann kommt.'])
