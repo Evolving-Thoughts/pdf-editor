@@ -131,6 +131,8 @@ export class SourceTextSession {
   private fragmentOpen: string | null = null
   /** The person agreed to leave the document without the open drafts: they are not kept with it any more. */
   private dropping = false
+  /** Where `takeFitting` left things: a question right after it need not take anything over again. */
+  private settled: { work: number; store: number } | null = null
   private listeners = new Set<() => void>()
   private version = 0
   /** Rises only when typed work changes (a draft's text, the fragment in its field, a new session): asking and finishing do
@@ -487,14 +489,39 @@ export class SourceTextSession {
   /** Checks what fits (paragraphs and a changed fragment), then asks before open work goes. 'gone': the panel went away
    *  meanwhile. `finishing` is set before the first wait, so a second finish (a double click, Esc) does nothing. */
   private async askToEnd(screen: SessionScreen): Promise<'end' | 'kept' | 'gone'> {
+    const settled = this.settled
+    this.settled = null
     this.set({ phase: { kind: 'finishing' } })
-    await screen.beforeFinish()
+    // Settled just before and nothing changed since: leaving it again would only check the same once more.
+    if (!settled || settled.work !== this.workVersion || settled.store !== this.store.getVersion()) await screen.beforeFinish()
     if (this.screen !== screen) return 'gone'
     if (this.checking()) await new Promise<void>(done => this.waiting.push(done))
     if (this.screen !== screen) return 'gone'
     const open = this.openWork()
     if (open && !await screen.confirm(finishQuestion(open))) { this.set({ phase: { kind: 'open' } }); return 'kept' }
     return 'end'
+  }
+
+  /** Before the question about leaving the document (Neu laden): what fits goes into the document now, as finishing would
+   *  take it (the open paragraph left and checked, a changed fragment checked), and running checks are waited for. Nothing
+   *  is asked and the session stays open; the question after it then changes nothing by itself (Gemini 5). */
+  async takeFitting(): Promise<void> {
+    const screen = this.screen
+    const phase = () => this.current.phase
+    if (!screen || phase().kind !== 'open') return
+    const finishing: SessionPhase = { kind: 'finishing' }
+    this.set({ phase: finishing })
+    try {
+      await screen.beforeFinish()
+      if (this.screen !== screen) return
+      if (this.checking()) await new Promise<void>(done => this.waiting.push(done))
+    } finally {
+      // Still this step's: nothing finished or closed meanwhile.
+      if (this.screen === screen && phase() === finishing) {
+        this.set({ phase: { kind: 'open' } })
+        this.settled = { work: this.workVersion, store: this.store.getVersion() }
+      }
+    }
   }
 
   /** What finishing would lose: open drafts and the changed fragment in its field, checked or refused (T35.1). A refusal

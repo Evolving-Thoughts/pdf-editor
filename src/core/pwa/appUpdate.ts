@@ -13,8 +13,9 @@ export interface AppUpdatePorts {
   /** Which document is shown and how far it was edited, unsaved work included (`workStand`); changes with every switch,
    *  every edit and every typed letter. */
   stand(): string
-  /** Takes text still being typed into the document, so the question and the save cover it. */
-  settle?(): void
+  /** Takes text still being typed into the document, and a fitting „Text ändern“ paragraph, so the question and the save
+   *  cover it and the leaving itself changes nothing afterwards (Gemini 5). */
+  settle?(): void | Promise<void>
   /** Asking about unsaved work failed (a holder threw): said to the person; the new version keeps waiting (Gemini review 10). */
   failed?(problem: unknown): void
   /** Leaving was agreed to, but no reload follows (edited meanwhile, the new version went away): the document stays, and work
@@ -27,6 +28,7 @@ export class AppUpdateSession {
   private readonly listeners = new Set<() => void>()
   private readonly ports: AppUpdatePorts
   private open = false
+  private asking: Promise<boolean> | null = null
   /** Lets the waiting version take over. */
   private activate: (() => void) | null = null
   constructor(ports: AppUpdatePorts) {
@@ -61,10 +63,16 @@ export class AppUpdateSession {
   }
 
   /** „Neu laden“: the person agrees; unsaved work is asked about first. Resolves whether the new version takes over. */
-  async apply(): Promise<boolean> {
+  apply(): Promise<boolean> {
+    // Pressed again while asking: the same answer.
+    this.asking ??= this.ask().finally(() => { this.asking = null })
+    return this.asking
+  }
+
+  private async ask(): Promise<boolean> {
     if (this.state.kind !== 'ready') return this.state.kind === 'applying'
     if (this.open) {
-      this.ports.settle?.()
+      await this.ports.settle?.()
       const asked = this.ports.stand()
       let left: boolean
       try {

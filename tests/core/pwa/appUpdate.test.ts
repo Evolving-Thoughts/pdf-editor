@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AppUpdateSession, NO_OPEN_WORK, workOpen, workStand, type OpenWork } from '../../../src/core/pwa/appUpdate'
 import { EditorStore } from '../../../src/core/editorStore'
+import { addOverlay } from '../../../src/core/commands'
 import { SourceTextSession, type SessionScreen } from '../../../src/core/sourceText/session'
 
 function setup(open: boolean, leave = true) {
@@ -196,6 +197,32 @@ describe('„Neu laden“ with „Text ändern“ open, and a waiting version th
     update.found(activate)
     expect(await update.apply()).toBe(true)
     expect(activate).toHaveBeenCalledOnce()
+  })
+
+  it('a fitting paragraph open in „Text ändern“ is taken into the document before asking: that is no change of the person, the update takes over (Gemini 5)', async () => {
+    const store = new EditorStore()
+    const session = new SourceTextSession(store, { original: () => null, now: () => 0 })
+    const key = 'p1\u0001x'
+    // The panel leaves the open paragraph; its text fits and passes the check: one command, the draft is gone.
+    const commit = () => {
+      if (!(key in session.state.drafts.drafts)) return
+      store.dispatch(addOverlay({ id: 't', pageId: 'p1', x: 1, y: 1, text: 'Neu', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false }))
+      session.rekey(new Map([[key, null]]))
+    }
+    const screen: SessionScreen = {
+      worker: { inspect: async () => { throw new Error('no') }, preview: async () => new ArrayBuffer(0), render: async () => undefined, glyphs: async () => new Map() },
+      beforeFinish: async () => commit(), close: () => undefined, confirm: async () => true, openDraft: () => undefined, showPage: () => undefined,
+    }
+    session.open('p1', screen)
+    session.edit(key, 'Neu', 'Alt', { start: 0, end: 0 })
+    const settle = () => session.takeFitting()
+    const update = new AppUpdateSession({ mayLeave: () => session.mayLeave(), stand: () => workStand({ generation: 1, store, sourceText: session }), settle })
+    update.documentShown(true)
+    const activate = vi.fn()
+    update.found(activate)
+    expect(await update.apply()).toBe(true)
+    expect(activate).toHaveBeenCalledOnce()
+    expect(store.canUndo).toBe(true)
   })
 
   it('a draft typed meanwhile still counts as a change', () => {
