@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { OfflineStatus } from './OfflineStatus'
 import type { DraftSummary } from '../core/persistence/drafts'
 import type { Leftovers } from '../core/vault/leftovers'
 import type { Vault } from '../core/vault/vault'
@@ -154,6 +155,7 @@ export function StartPage({
           </p>
         </section>
       </div>
+      <OfflineStatus />
     </main>
   )
 }
