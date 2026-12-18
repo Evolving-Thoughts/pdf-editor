@@ -17,7 +17,7 @@ async function pdf(text) {
 }
 const first = { name: 'erstes.pdf', mimeType: 'application/pdf', buffer: await pdf('This paragraph belongs to the first file.') }
 const second = { name: 'zweites.pdf', mimeType: 'application/pdf', buffer: await pdf('The second file has its own words.') }
-const shown = page => page.evaluate(() => document.title)
+const shown = page => page.evaluate(() => (document.querySelector('.bar-file')?.dataset.tip ?? ''))
 
 const browser = await launchBrowser()
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -65,7 +65,7 @@ try {
   // Verwerfen opens the file, and Text ändern starts over.
   await openByMenu(second)
   await discardOpenDialog(page).getByRole('button', { name: 'Verwerfen und beenden', exact: true }).click()
-  await page.waitForFunction(() => document.title.startsWith('zweites.pdf'))
+  await page.waitForFunction(() => (document.querySelector('.bar-file')?.dataset.tip ?? '').startsWith('zweites.pdf'))
   await pageReady(page)
   assert.equal(await page.locator('.source-correction').count(), 0, 'the new document opens in the document view')
 

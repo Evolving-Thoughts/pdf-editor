@@ -730,7 +730,8 @@ export default function App() {
   )
 
   const appTitle = t.meta.title
-  useEffect(() => { document.title = pdf ? `${pdf.fileName} – ${appTitle}` : appTitle }, [pdf, appTitle])
+  // Without the file name: the title lands unencrypted in the browser history and in synced tabs (Claude 5, Gemini 15).
+  useEffect(() => { document.title = appTitle }, [appTitle])
 
   // Release the worker document when the app goes away. React may take the effects down and set them up again at once with the
   // same session (Strict Mode in the dev server, Fast Refresh): only an app still gone after that releases it, so a file chosen

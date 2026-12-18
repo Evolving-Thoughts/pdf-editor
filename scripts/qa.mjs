@@ -181,6 +181,7 @@ try {
     'table-pages-undo-smoke',
     'draft-conflict-typing-smoke',
     'draft-open-only-smoke',
+    'leave-save-smoke',
     ...(syntheticOnly ? [] : ['mvp-real-smoke']),
   ]
   const smoke = (name) => () => {

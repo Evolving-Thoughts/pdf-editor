@@ -163,7 +163,7 @@ try {
   const next = await PDFDocument.create()
   next.addPage([400, 500])
   await pdfInput(page).setInputFiles({ name: 'neu.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await next.save()) })
-  await page.waitForFunction(() => document.title.startsWith('neu.pdf'))
+  await page.waitForFunction(() => (document.querySelector('.bar-file')?.dataset.tip ?? '').startsWith('neu.pdf'))
   await pageReady(page)
   await ended('document', 'document: the new document ends it', '__waitingRequest')
   assert.equal(await laterComes(), false, 'document: the element coming takes no focus in the new document')

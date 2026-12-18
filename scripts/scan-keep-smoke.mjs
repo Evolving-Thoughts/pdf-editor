@@ -51,21 +51,21 @@ try {
   await question.getByRole('button', { name: 'Abbrechen', exact: true }).click()
   await scan.getByRole('heading', { name: 'Gescannt: 1 Seite', exact: true }).waitFor({ timeout: 10_000 })
   assert.ok(await scan.isVisible(), 'the scan dialog stays with its page')
-  assert.match(await page.evaluate(() => document.title), /^brief\.pdf/, 'the shown document stays')
+  assert.match(await page.evaluate(() => (document.querySelector('.bar-file')?.dataset.tip ?? '')), /^brief\.pdf/, 'the shown document stays')
 
   // Agreed: the scan opens as a new PDF.
   await scan.getByRole('button', { name: 'Als PDF öffnen (1 Seite)', exact: true }).click()
   await question.getByRole('button', { name: 'Änderungen verwerfen', exact: true }).click()
   await scan.waitFor({ state: 'detached', timeout: 20_000 })
   await pageReady(page)
-  assert.match(await page.evaluate(() => document.title), /^Scan /)
+  assert.match(await page.evaluate(() => (document.querySelector('.bar-file')?.dataset.tip ?? '')), /^Scan /)
 
   // Gemini 2: the new PDF has no edits, but exists only here: opening another file asks first.
   await pdfInput(page).setInputFiles({ name: 'anderes.pdf', mimeType: 'application/pdf', buffer: await onePage('Etwas anderes') })
   await question.waitFor({ timeout: 10_000 })
   await question.getByRole('button', { name: 'Abbrechen', exact: true }).click()
   await question.waitFor({ state: 'detached' })
-  assert.match(await page.evaluate(() => document.title), /^Scan /, 'the scanned PDF stays open')
+  assert.match(await page.evaluate(() => (document.querySelector('.bar-file')?.dataset.tip ?? '')), /^Scan /, 'the scanned PDF stays open')
 
   assert.deepEqual(errors, [])
   console.log('PASS scan-keep: gescannte Seiten bleiben im Dialog, wenn das Öffnen abgelehnt wird; ein gescanntes neues PDF ohne Tresor fragt vor dem Verlassen.')
