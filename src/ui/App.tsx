@@ -127,6 +127,7 @@ import { SignatureMemory } from '../core/signatureMemory'
 import { broadcastSignatureSignal, vaultSignatureStorage } from '../core/persistence/signatureStore'
 import { useVault } from './useVault'
 import { useAppUpdate } from './useAppUpdate'
+import { workStand } from '../core/pwa/appUpdate'
 import { DetailsSession, type Detail } from '../core/profile'
 import { DetailsDialog } from './DetailsDialog'
 import { DetailsContext } from './detailsContext'
@@ -430,7 +431,10 @@ export default function App() {
 
   const { pdf, activeDraftId, loadingDraftId, busy, pagesStale: pageBusy, pageView: pageState, original: originalBytes } = session
   // Consent to „Neu laden“ covers this document as edited now; a switch or an edit before the takeover is asked about again.
-  const appUpdate = useAppUpdate(session, !!pdf || !!loadingDraftId, () => `${session.generation}:${store.getVersion()}`)
+  const appUpdate = useAppUpdate(session, !!pdf || !!loadingDraftId, {
+    stand: () => workStand({ generation: session.generation, store, sourceText: sourceSession }),
+    settle: () => store.typed.commitAll(),
+  })
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const sizeWarning = (originalBytes?.byteLength ?? 0) > DRAFT_SIZE_WARN_BYTES
   const {

@@ -10,8 +10,11 @@ export type AppUpdate = { kind: 'current' } | { kind: 'ready' } | { kind: 'apply
 export interface AppUpdatePorts {
   /** The same question as before another document opens: unsaved work is asked about. */
   mayLeave(): Promise<boolean>
-  /** Which document is shown and how far it was edited; changes with every switch and every edit. */
+  /** Which document is shown and how far it was edited, unsaved work included (`workStand`); changes with every switch,
+   *  every edit and every typed letter. */
   stand(): string
+  /** Takes text still being typed into the document, so the question and the save cover it. */
+  settle?(): void
 }
 
 export class AppUpdateSession {
@@ -50,7 +53,13 @@ export class AppUpdateSession {
   /** „Neu laden“: the person agrees; unsaved work is asked about first. Resolves whether the new version takes over. */
   async apply(): Promise<boolean> {
     if (this.state.kind !== 'ready') return this.state.kind === 'applying'
-    if (this.open && !await this.ports.mayLeave()) return false
+    if (this.open) {
+      this.ports.settle?.()
+      const asked = this.ports.stand()
+      if (!await this.ports.mayLeave()) return false
+      // Edited while asking or saving (Review Codex r3 2): what was saved is not what is shown; it waits for „Neu laden“.
+      if (this.ports.stand() !== asked) return false
+    }
     const consent = this.ports.stand()
     // Asking took a moment: another „Neu laden“ or the closed document may have let it take over meanwhile.
     const now = this.getState()
@@ -79,4 +88,16 @@ export class AppUpdateSession {
     this.state = state
     for (const listener of this.listeners) listener()
   }
+}
+
+/**
+ * The stand consent to „Neu laden“ covers (Review Codex r2 7, r3 3): the shown document, its edits, text typed but not yet
+ * taken into it, and the „Text ändern“ session. Any of them changing means work the consent did not see.
+ */
+export function workStand(parts: {
+  generation: number
+  store: { getVersion(): number; typed: { getVersion(): number } }
+  sourceText: { getVersion(): number }
+}): string {
+  return [parts.generation, parts.store.getVersion(), parts.store.typed.getVersion(), parts.sourceText.getVersion()].join(':')
 }

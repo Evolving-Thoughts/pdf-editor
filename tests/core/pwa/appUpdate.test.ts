@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AppUpdateSession } from '../../../src/core/pwa/appUpdate'
+import { AppUpdateSession, workStand } from '../../../src/core/pwa/appUpdate'
+import { EditorStore } from '../../../src/core/editorStore'
 
 function setup(open: boolean, leave = true) {
   let stand = 'A:1'
-  const ports = { mayLeave: vi.fn(async () => leave), activate: vi.fn(), stand: () => stand }
+  const ports = { mayLeave: vi.fn(async () => leave), activate: vi.fn(), stand: () => stand, settle: vi.fn() }
   const update = new AppUpdateSession(ports)
   update.documentShown(open)
   const found = () => update.found(ports.activate)
@@ -85,5 +86,30 @@ describe('T39.2: a new version takes over only without an open document or with 
     expect(await update.apply()).toBe(true)
     expect(ports.mayLeave).toHaveBeenCalledTimes(2)
     expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('an edit made while unsaved work is asked about or saved is not covered: it waits, nothing reloads (Review Codex r3 2)', async () => {
+    const { ports, update, found, edit } = setup(true)
+    found()
+    ports.mayLeave.mockImplementationOnce(async () => { edit('A:2'); return true })
+    expect(await update.apply()).toBe(false)
+    expect(update.state.kind).toBe('ready')
+    expect(ports.activate).not.toHaveBeenCalled()
+    // Asked again, with nothing changing meanwhile, it takes over.
+    expect(await update.apply()).toBe(true)
+    expect(ports.activate).toHaveBeenCalledTimes(1)
+    // Typed text is taken into the document before the question, so that step is no change of its own.
+    expect(ports.settle).toHaveBeenCalledTimes(2)
+  })
+
+  it('typed but not yet taken text and an open „Text ändern“ count as work: they change the stand (Review Codex r3 3)', () => {
+    const store = new EditorStore(), sourceText = { version: 0, getVersion() { return this.version } }
+    const stand = () => workStand({ generation: 1, store, sourceText })
+    const before = stand()
+    store.typed.set('t', 'Hallo')
+    expect(stand()).not.toBe(before)
+    const typed = stand()
+    sourceText.version += 1
+    expect(stand()).not.toBe(typed)
   })
 })
