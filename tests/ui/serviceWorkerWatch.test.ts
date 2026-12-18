@@ -64,7 +64,7 @@ describe('a new version (Claude 8, Gemini 8)', () => {
     expect(update.state.kind).toBe('ready')
   })
 
-  test('a version told to take over that becomes redundant does not leave „Neu laden“ gone for good: the page reloads', async () => {
+  test('a version told to take over that becomes redundant does not leave „Neu laden“ gone for good: back to „current“', async () => {
     const registration = new FakeRegistration(), waiting = new FakeWorker('installed')
     registration.waiting = waiting
     const { reload, update } = setup({ registration })
@@ -73,20 +73,22 @@ describe('a new version (Claude 8, Gemini 8)', () => {
     expect(waiting.messages).toEqual(['activate'])
     waiting.to('redundant')
     // Without a newer version: back to „current“ where the session can say so (lost), else a reload that loses nothing.
-    expect(reload.mock.calls.length === 1 || update.state.kind === 'current').toBe(true)
+    expect(update.state.kind).toBe('current')
+    expect(reload).not.toHaveBeenCalled()
   })
 
-  test('a version that becomes redundant while a newer one waits: the newer one is told to take over, or the page reloads', async () => {
+  test('a version that becomes redundant while a newer one waits: the newer one is told to take over', async () => {
     const registration = new FakeRegistration(), first = new FakeWorker('installed'), newer = new FakeWorker('installed')
     registration.waiting = first
     const { reload } = setup({ registration })
     await settled()
     registration.waiting = newer
     first.to('redundant')
-    expect(newer.messages.includes('activate') || reload.mock.calls.length === 1).toBe(true)
+    expect(newer.messages).toEqual(['activate'])
+    expect(reload).not.toHaveBeenCalled()
   })
 
-  test('a takeover that never comes ends after its wait: back to „current“, or a reload that loses nothing agreed to', async () => {
+  test('a takeover that never comes ends after its wait: back to „current“', async () => {
     const registration = new FakeRegistration()
     registration.waiting = new FakeWorker('installed')
     const { reload, timers, update } = setup({ registration })
@@ -94,7 +96,8 @@ describe('a new version (Claude 8, Gemini 8)', () => {
     expect(reload).not.toHaveBeenCalled()
     expect(timers).toHaveLength(1)
     timers[0]()
-    expect(reload.mock.calls.length === 1 || update.state.kind === 'current').toBe(true)
+    expect(update.state.kind).toBe('current')
+    expect(reload).not.toHaveBeenCalled()
     expect(TAKEOVER_WAIT_MS).toBeGreaterThan(0)
   })
 })
