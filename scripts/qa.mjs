@@ -178,6 +178,7 @@ try {
     'ocr-smoke',
     'table-smoke',
     'table-redaction-undo-smoke',
+    'table-pages-undo-smoke',
     ...(syntheticOnly ? [] : ['mvp-real-smoke']),
   ]
   const smoke = (name) => () => {

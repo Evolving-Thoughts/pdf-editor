@@ -28,6 +28,7 @@ const revisionOf = (value: object) => {
 /** A review belongs to one state of the document: a new PDF or page list (undo, redo, rebuilt pages) starts it over, so
  *  words, rows, corrections and the confirmation read from an earlier state, unredacted text included, never outlive it. */
 export function TablePanel(props: TablePanelProps) {
+  if (!props.pages.length) return null
   return <TableReviewPanel key={`${revisionOf(props.pdf)}-${revisionOf(props.pages)}`} {...props} />
 }
 
@@ -41,7 +42,7 @@ function TableReviewPanel({ pdf, pages, fileName, initialPage, blocked, onClose 
   const [draft, setDraft] = useState<TableRegion | null>(null)
   // Follows a dragged column line; only a finished drag reaches the review.
   const [dragged, setDragged] = useState<number[] | null>(null)
-  const [review, setReview] = useState(() => startReview(Math.min(initialPage, pages.length - 1)))
+  const [review, setReview] = useState(() => startReview(Math.max(0, Math.min(initialPage, pages.length - 1))))
   const { pageIndex, region, locale, rows, problem, reviewed, replaced } = review
   const lines = dragged ?? review.lines
 
