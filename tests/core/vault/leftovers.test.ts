@@ -336,3 +336,22 @@ test('old stamps that would not fit beside the vault ones stay where they are an
   expect(local.get(LEGACY_STAMPS_KEY)).toBe(STAMPS)
   expect(JSON.parse((await readItem(vault, 'stamps'))!)).toEqual(full)
 })
+
+test('two tabs moving at the same time keep the old version beside the vault one only once (Review Codex r3 5)', async () => {
+  await writeOldData([{ id: 'a', name: 'Rechnung.pdf' }])
+  const vault = await openTestVault()
+  await saveDraft(vault, (await readLegacyDraft(ports, 'a'))!.record)
+  const edited = (await loadDraft(vault, 'a'))!
+  await saveDraft(vault, { ...edited, overlays: [{ ...edited.overlays[0], text: 'Neu im Tresor' } as never], updatedAt: 99 })
+  // One lock for both tabs, as the browser's Web Locks give it.
+  let queue = Promise.resolve()
+  const exclusive = <T,>(work: () => Promise<T>): Promise<T> => {
+    const turn = queue.then(work)
+    queue = turn.then(() => undefined, () => undefined)
+    return turn
+  }
+  const tabs = [new LeftoverSession({ ...ports, exclusive }), new LeftoverSession({ ...ports, exclusive })]
+  await Promise.all(tabs.map(tab => tab.check()))
+  await Promise.all(tabs.map(tab => tab.encrypt(vault)))
+  expect((await listDrafts(vault)).length).toBe(2)
+})

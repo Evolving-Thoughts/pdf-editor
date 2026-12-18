@@ -25,11 +25,14 @@ export interface Leftover {
 export interface LegacyPorts {
   factory: IDBFactory
   storage: Pick<Storage, 'getItem' | 'removeItem'> | undefined
+  /** Runs `work` while no other tab of this app runs its own (Web Locks); missing: as it comes. */
+  exclusive?: <T>(work: () => Promise<T>) => Promise<T>
 }
 
 export const browserLegacyPorts = (): LegacyPorts => ({
   factory: indexedDB,
   storage: (() => { try { return window.localStorage } catch { return undefined } })(),
+  exclusive: typeof navigator !== 'undefined' && navigator.locks ? work => navigator.locks.request('pdf-editor-leftovers', work) : undefined,
 })
 
 /** Opens a database only if it exists: a missing one is not created. */

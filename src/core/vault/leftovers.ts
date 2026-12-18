@@ -101,6 +101,12 @@ export class LeftoverSession {
     if (this.state.kind !== 'present') return
     const { leftover } = this.state
     this.set({ kind: 'moving', leftover })
+    // One move at a time across tabs (Review Codex r3 5): a second waits and then finds the first one's work done.
+    const failed = await (this.ports.exclusive ?? (work => work()))(() => this.move(vault, leftover))
+    await this.check(failed)
+  }
+
+  private async move(vault: VaultHandle, leftover: Leftover): Promise<string[]> {
     const failed: string[] = []
     for (const { id, name } of leftover.drafts) {
       try {
@@ -166,7 +172,7 @@ export class LeftoverSession {
         failed.push('stamps')
       }
     }
-    await this.check(failed)
+    return failed
   }
 
   /** „Unverschlüsselt Gespeichertes löschen“: cannot be undone; the caller has asked first. */
