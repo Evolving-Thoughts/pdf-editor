@@ -23,8 +23,20 @@ function signatureOf(bytes: Uint8Array): Promise<Answer> {
   return answer
 }
 
-export async function outputSignature(original: Uint8Array | ArrayBuffer, sources: readonly PageSource[], pages: readonly Pick<DocumentPage, 'sourceId' | 'revisionOf'>[]): Promise<Answer> {
-  const used = new Set(pages.flatMap(page => [page.sourceId, ...(page.revisionOf ? [page.revisionOf] : [])]))
+type PageOrigin = Pick<DocumentPage, 'sourceId' | 'revisionOf'>
+const usedFiles = (pages: readonly PageOrigin[]) => new Set(pages.flatMap(page => [page.sourceId, ...(page.revisionOf ? [page.revisionOf] : [])]))
+
+/** Which files an answer covers, the same for the same set in any order. */
+export const sourcesKey = (pages: readonly PageOrigin[]) => [...usedFiles(pages)].sort().join('\n')
+
+/** The answer for the pages as they are now: one for another set of files does not count, it is pending until checked
+ *  (Review Codex r3 4). */
+export function checkedSignature(held: { key: string; answer: Answer } | null, pages: readonly PageOrigin[]): SignatureCheck {
+  return held && held.key === sourcesKey(pages) ? held.answer : 'pending'
+}
+
+export async function outputSignature(original: Uint8Array | ArrayBuffer, sources: readonly PageSource[], pages: readonly PageOrigin[]): Promise<Answer> {
+  const used = usedFiles(pages)
   const inputs = [
     ...(used.has('original') ? [original instanceof Uint8Array ? original : new Uint8Array(original)] : []),
     ...sources.filter(source => used.has(source.id)).map(source => new Uint8Array(source.bytes)),

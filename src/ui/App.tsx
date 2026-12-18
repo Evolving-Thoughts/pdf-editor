@@ -27,7 +27,7 @@ import { ToolSwitchNote } from './ToolSwitchNote'
 import { TooltipLayer } from './TooltipLayer'
 import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
 import type { TextIssue } from '../core/pdf/preflight'
-import { outputSignature } from '../core/pdf/signedSources'
+import { checkedSignature, outputSignature, sourcesKey } from '../core/pdf/signedSources'
 import { setMetadataCommand } from '../core/pdf/metadata'
 import { leaveFailure, openFailure } from '../core/pdf/openFailure'
 import { LeaveFailedError } from '../core/documentSwitch'
@@ -204,7 +204,9 @@ export default function App() {
   const pageManagerOpen = views.main === 'pages', sourceTextOpen = views.main === 'sourceText', tableOpen = views.main === 'table'
   const [sourcePage, setSourcePage] = useState(0)
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
-  const [signatureCheck, setSignatureCheck] = useDocumentState<SignatureCheck>(session, 'pending')
+  // The answer holds the files it checked: pages from another file make it pending until they are checked too.
+  const [signatureHeld, setSignatureHeld] = useDocumentState<{ key: string; answer: Exclude<SignatureCheck, 'pending'> } | null>(session, null)
+  const signatureCheck = checkedSignature(signatureHeld, store.state.pages ?? [])
   // Signed, not yet known unsigned, or XFA: no new form fields (T39.4), for the tool and the suggestions alike.
   const fieldsRefused = fieldsRefusal({ signature: signatureCheck, xfa: !!store.state.pages?.some(page => page.hasXfa) })
   const [refusedFields] = useState(() => new Latest(fieldsRefused))
@@ -487,11 +489,12 @@ export default function App() {
     let cancelled = false
     const generation = session.generation
     // Every file of the document counts, as in the export (outputSignature); asked again when pages come or go.
+    const key = sourcesKey(documentPages)
     void outputSignature(originalBytes, documentSources ?? [], documentPages).then(answer => {
-      if (!cancelled && session.generation === generation) setSignatureCheck(answer)
+      if (!cancelled && session.generation === generation) setSignatureHeld({ key, answer })
     })
     return () => { cancelled = true }
-  }, [originalBytes, documentSources, documentPages, session, setSignatureCheck])
+  }, [originalBytes, documentSources, documentPages, session, setSignatureHeld])
   const { checkExport, prepareExport, prepareImages, deliverExport, canShare } = useExportFlow(store, session, pageBusy)
   const loadText = useMemo(() => pdf ? textOf(pdf).text : NO_DOCUMENT_TEXT, [pdf])
   const [fieldKind, setFieldKind] = useState<FieldKind>('text')
