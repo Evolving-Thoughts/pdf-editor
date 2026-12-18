@@ -22,6 +22,12 @@ export function recentProblemText(kind: RecentProblem): string {
   }
 }
 
+/** The browser asks itself whether the tab may close; its words cannot be chosen. */
+function askBeforeUnload(event: BeforeUnloadEvent) {
+  event.preventDefault()
+  event.returnValue = true
+}
+
 /** Speichern auf dem Gerät (T34.2): the framework-free holder, connected to the document session while the app runs.
  *  Saves only into the open vault (T39.1). `confirmUnsaved` asks whether a document with unsaved changes may be left anyway. */
 export function useDeviceSave(store: EditorStore, session: DocumentSession, vault: VaultSession, sourceText: SourceTextSession,
@@ -42,7 +48,13 @@ export function useDeviceSave(store: EditorStore, session: DocumentSession, vaul
       subscribe: listener => { const stops = [sourceText.subscribe(listener), session.subscribe(listener)]; return () => stops.forEach(stop => stop()) },
     },
     warn: (problem, kind) => console.warn(recentProblemText(kind), problem),
+    // Only while something would be lost: a page without the listener can stay in the back/forward cache.
+    unsaved: unsaved => {
+      if (unsaved) window.addEventListener('beforeunload', askBeforeUnload)
+      else window.removeEventListener('beforeunload', askBeforeUnload)
+    },
   }))
+  useEffect(() => () => window.removeEventListener('beforeunload', askBeforeUnload), [])
   useSyncExternalStore(device.subscribe, device.getVersion)
   useEffect(() => device.connect(session), [device, session])
   const { recent, loaded, problem, auto, manual, heldForPages, pending } = device.state

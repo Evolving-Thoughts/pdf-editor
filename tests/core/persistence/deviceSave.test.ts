@@ -384,3 +384,53 @@ test('a PDF made in the app (a scan opened as a new PDF) exists only here: leavi
   expect(await device.mayLeave('switch')).toBe(false)
   expect(asked).toEqual(['noVault'])
 })
+
+describe('closing the tab asks only while something would be lost (Claude 3)', () => {
+  let told: boolean[], vaultOpen: boolean
+  const vaultListeners = new Set<() => void>()
+  function connect(next: Draft | null, fresh = new EditorStore()) {
+    disconnect()
+    told = []
+    store = fresh
+    draft = next
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      vault: { isOpen: () => vaultOpen, subscribe: listener => { vaultListeners.add(listener); return () => { vaultListeners.delete(listener) } } },
+      unsaved: unsaved => { told.push(unsaved) },
+    })
+    disconnect = device.connect(documentSwitch)
+  }
+
+  test('without a vault: a change, typed text or a scan made here', () => {
+    vaultOpen = false
+    connect(draftOf('a'))
+    expect(device.unsaved).toBe(false)
+    store.typed.set('t', 'x')
+    expect(told).toEqual([true])
+    store.typed.clear('t')
+    expect(told).toEqual([true, false])
+    store.dispatch(addOverlay(box))
+    expect(told).toEqual([true, false, true])
+    connect({ ...draftOf('scan'), madeHere: true })
+    expect(told).toEqual([true])
+  })
+
+  test('with the vault: while a save waits or runs, and after it failed; saved, the tab closes freely', async () => {
+    vaultOpen = true
+    connect(draftOf('a'))
+    await vi.waitFor(() => expect(device.state.loaded).toBe(true))
+    await device.persist()
+    expect(device.unsaved).toBe(false)
+    store.dispatch(addOverlay(box))
+    expect(told.at(-1)).toBe(true)
+    await device.persist()
+    expect(told.at(-1)).toBe(false)
+    vi.spyOn(device.saver, 'save').mockRejectedValueOnce(new Error('voll'))
+    store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'neu' }, msg('objects.undo.text')))
+    await device.persist().catch(() => undefined)
+    expect(device.state.auto.kind).toBe('failed')
+    expect(told.at(-1)).toBe(true)
+    await device.persist()
+    expect(told.at(-1)).toBe(false)
+  })
+})

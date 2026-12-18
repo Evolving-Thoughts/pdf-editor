@@ -58,6 +58,8 @@ export interface DeviceSavePorts {
   moved?(draft: OpenDraft, id: string): void
   /** The page is put away or left (`visibilitychange` to hidden, `pagehide`): a phone may end the tab without another word. */
   hidden?(listener: () => void): () => void
+  /** Told whenever it changes whether closing the tab now would lose something (`beforeunload`, Claude 3). */
+  unsaved?(unsaved: boolean): void
   /** Open paragraph drafts of „Text ändern“ (ADR-006): no edit, but typed work that is saved beside the document. */
   sourceDrafts?: { current(): Readonly<Record<string, string>> | undefined; subscribe(listener: () => void): () => void }
 }
@@ -94,6 +96,8 @@ export class DeviceSave implements LeaveGuard {
   private sourceVersion = 0
   /** They changed since this document was opened: a reason to write, like an edit. */
   private sourceChanged = false
+  /** What `unsaved` was last told. */
+  private told = false
   private readonly ports: DeviceSavePorts
   private wasOpen: boolean
 
@@ -136,12 +140,16 @@ export class DeviceSave implements LeaveGuard {
       this.ports.vault?.subscribe(() => this.vaultChanged()) ?? (() => undefined),
       this.ports.sourceDrafts?.subscribe(() => this.sourceDraftsChanged()) ?? (() => undefined),
       this.ports.hidden?.(() => this.flush()) ?? (() => undefined),
+      this.subscribe(() => this.review()), store.subscribe(() => this.review()), store.typed.subscribe(() => this.review()),
+      documents.onDocument(() => this.review()),
       documents.onDocument(() => this.tookOver()),
       documents.guard(this),
     ]
     void this.load()
+    this.review()
     return () => {
       stops.forEach(stop => stop())
+      if (this.told) { this.told = false; this.ports.unsaved?.(false) }
       this.saver.stop()
     }
   }
@@ -179,6 +187,25 @@ export class DeviceSave implements LeaveGuard {
     this.asked += 1
     if (!this.state.pending) this.set({ pending: true })
     this.saver.saveSoon(() => void this.persist().catch(problem => this.report(problem, 'saveFailed')))
+  }
+
+  /** Whether closing the tab now would lose something: changes without an open vault (a scan made here even unchanged), a save
+   *  that waits or runs, or the last one failed (Claude 3). */
+  get unsaved(): boolean {
+    const draft = this.ports.draft()
+    if (!draft) return false
+    const { store } = this.ports, { auto, manual } = this.state
+    if (!this.vaultOpen()) {
+      return store.canUndo || store.canRedo || store.typed.current.size > 0 || draftCount(this.ports.sourceDrafts?.current()) > 0 || !!draft.madeHere
+    }
+    return this.state.pending || this.state.heldForPages || manual.kind === 'saving' || manual.kind === 'failed' || auto.kind === 'failed'
+  }
+
+  private review() {
+    const unsaved = this.unsaved
+    if (unsaved === this.told) return
+    this.told = unsaved
+    this.ports.unsaved?.(unsaved)
   }
 
   /** The page goes out of sight: a save that waits for its pause is written now, with what is typed (Claude 2, Codex 1,
