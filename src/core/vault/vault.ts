@@ -196,14 +196,16 @@ export class VaultSession {
   unlock(password?: string): Promise<boolean> {
     const method = this.state.kind === 'locked' || this.state.kind === 'failed' ? this.state.method : null
     if (!method) return Promise.resolve(false)
-    return this.run(method, false, async db => {
-      const config = await readConfig(db)
-      if (!config) throw new KeyProblem('wrongKey')
+    return this.run(method, false, async () => {
+      // Reset or replaced in another tab whose message this tab missed: no „wrong key“, this tab shows what is stored now
+      // (Gemini review 5). Read through `config()`, which opens again after another tab's reset closed the connection.
+      const config = await this.config()
+      if (!config || config.id !== this.seen || config.method !== method) throw new VaultChangedError()
       const key = config.method === 'passkey'
         ? await keyFromSecret(await this.ports.passkey.secret(config.credentialId, config.prfSalt), config.salt)
         : await keyFromPassword(password ?? '', config.salt, config.rounds)
       if (!await keyFits(config, key)) throw new KeyProblem('wrongKey')
-      return { db, key, id: config.id }
+      return { db: await this.database(), key, id: config.id }
     })
   }
 

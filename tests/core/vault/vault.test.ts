@@ -225,6 +225,29 @@ describe('Tresor (T39.1)', () => {
     expect(first.state).toEqual({ kind: 'none' })
   })
 
+  test('unlocking a vault another tab reset (the message missed) shows what is stored now, not „wrong password“ (Gemini review 5)', async () => {
+    const first = session()
+    await first.start()
+    await first.setUpWithPassword('alt')
+    first.lock()
+    const second = session()
+    await second.start()
+    expect(await second.reset(second.vaultId)).toBe(true)
+    expect(await first.unlock('alt')).toBe(false)
+    expect(first.state).toEqual({ kind: 'none' })
+    // Replaced by a vault with another way to open it: this tab now asks for that one.
+    await first.setUpWithPasskey()
+    first.lock()
+    const third = session()
+    await third.start()
+    expect(await third.reset(third.vaultId)).toBe(true)
+    await third.setUpWithPassword('neu')
+    expect(await first.unlock()).toBe(false)
+    expect(first.state).toEqual({ kind: 'locked', method: 'password' })
+    expect(await first.unlock('neu')).toBe(true)
+    expect(first.state).toMatchObject({ kind: 'open', method: 'password' })
+  })
+
   test('a setup given up while its write is being queued writes nothing (Review Codex r2 8)', async () => {
     const db = await openVaultDb()
     let asked = 0
