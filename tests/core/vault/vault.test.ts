@@ -236,3 +236,16 @@ describe('Tresor (T39.1)', () => {
     db.close()
   })
 })
+
+test('a reset that fails after a wrong password keeps the way to unlock: the vault is still there (Gemini review 15)', async () => {
+  const vault = session()
+  await vault.start()
+  await vault.setUpWithPassword('richtig-lang-genug')
+  vault.lock()
+  expect(await vault.unlock('falsch-falsch')).toBe(false)
+  expect(vault.state).toMatchObject({ kind: 'failed', reason: 'wrongKey', method: 'password' })
+  // The storage gives out during the reset.
+  ;(vault as unknown as { db: IDBDatabase }).db.close()
+  expect(await vault.reset(vault.vaultId)).toBe(false)
+  expect(vault.state).toMatchObject({ kind: 'failed', reason: 'storage', method: 'password' })
+})

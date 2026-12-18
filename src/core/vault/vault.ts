@@ -233,7 +233,8 @@ export class VaultSession {
       await wipeVault(await this.database(), expected)
     } catch (problem) {
       if (problem instanceof VaultChangedError) { await this.start(); return false }
-      this.set({ kind: 'failed', reason: 'storage', method: this.state.kind === 'open' || this.state.kind === 'locked' ? this.state.method : null })
+      // The vault is still there: its way to unlock stays known, also after a failed unlock (Gemini review 15).
+      this.set({ kind: 'failed', reason: 'storage', method: 'method' in this.state ? this.state.method : null })
       return false
     }
     this.seen = null
