@@ -46,6 +46,15 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
   useModalDialog(dialog)
   useEffect(() => camera.attach(videoElement), [camera, videoElement])
   useEffect(() => {
+    const unlisten = camera.listen(() => session.cameraLost(), setVideoReady)
+    // Back from the lock screen or another app: a camera that ended meanwhile is said, a paused picture plays again.
+    const back = () => { if (document.visibilityState === 'visible') camera.recheck() }
+    document.addEventListener('visibilitychange', back)
+    return () => { unlisten(); document.removeEventListener('visibilitychange', back) }
+  }, [camera, session])
+  // Shown again (iOS pauses a video that is not shown): the picture plays on.
+  useEffect(() => { if (step.kind === 'camera') void camera.play() }, [camera, step.kind])
+  useEffect(() => {
     session.open()
     return () => { session.close(); analyst.close() }
   }, [session, analyst])
@@ -93,7 +102,7 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
       {state.problem && <p role="alert" className="scan-problem"><Icon name="warning" size={18} />{say(state.problem)}</p>}
       {status && <p role="status" className="scan-status">{status}</p>}
 
-      <div className="scan-camera" hidden={step.kind !== 'camera'}>
+      <div className={step.kind === 'camera' ? 'scan-camera' : 'scan-camera scan-camera-away'} aria-hidden={step.kind !== 'camera'}>
         <video ref={setVideoElement} className="scan-video" playsInline muted autoPlay aria-label={words.cameraLabel}
           onLoadedMetadata={() => setVideoReady(true)} />
         <p className="scan-tip">{words.tip}</p>

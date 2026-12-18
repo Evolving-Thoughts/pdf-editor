@@ -175,6 +175,7 @@ export const pagesCore: typeof De = {
   'scan.cornersCrossed': 'The corners cross each other. Please drag them to the four corners of the sheet.',
   'scan.straightenFailed': 'The picture could not be straightened. Please try again.',
   'scan.pendingShot': 'Please add the current picture first or take it again.',
+  'scan.cameraLost': 'The camera was interrupted, for example by the screen lock. The scanned pages are still here. Start the camera again or choose a photo.',
   'scan.finishFailed': 'The scanned pages could not be added. They are still here.',
   'scan.notOpened': 'The new PDF was not opened. The scanned pages are still here.',
   'scan.redactedPage': 'A redacted page is not straightened, so the redaction stays exactly as it is.',

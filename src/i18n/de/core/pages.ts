@@ -190,6 +190,7 @@ export const pagesCore = {
   'scan.cornersCrossed': 'Die Ecken überkreuzen sich. Bitte zieh sie an die vier Ecken des Blatts.',
   'scan.straightenFailed': 'Das Bild ließ sich nicht gerade rücken. Bitte versuch es noch einmal.',
   'scan.pendingShot': 'Bitte übernimm das aktuelle Bild zuerst oder nimm es neu auf.',
+  'scan.cameraLost': 'Die Kamera wurde unterbrochen, etwa durch die Bildschirmsperre. Die gescannten Seiten sind noch hier. Starte die Kamera neu oder wähle ein Foto.',
   'scan.finishFailed': 'Die gescannten Seiten konnten nicht übernommen werden. Sie sind noch hier.',
   'scan.notOpened': 'Das neue PDF wurde nicht geöffnet. Die gescannten Seiten sind noch hier.',
   'scan.redactedPage': 'Eine geschwärzte Seite wird nicht gerade gerückt, damit die Schwärzung unverändert bleibt.',

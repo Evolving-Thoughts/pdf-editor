@@ -155,6 +155,48 @@ describe('the scan flow (T39.10)', () => {
   })
 })
 
+test('the camera stops on its own (screen lock, permission taken back): said, the pages stay, and it starts again (Codex 8, Gemini 9)', async () => {
+  const { session, guesses, straightened, cameraOpen } = setup()
+  await session.startCamera()
+  void session.took(SHOT, 'camera')
+  guesses[0].answer({ kind: 'sheet', quad: SHEET })
+  await settled()
+  void session.accept()
+  straightened[0].answer('page 1')
+  await settled()
+  expect(session.state.step.kind).toBe('camera')
+  session.cameraLost()
+  expect(cameraOpen()).toBe(false)
+  expect(session.state).toMatchObject({ step: { kind: 'choose' }, pages: ['page 1'] })
+  expect(session.state.problem?.key).toBe('scan.cameraLost')
+  await session.startCamera()
+  expect(session.state.step.kind).toBe('camera')
+  expect(cameraOpen()).toBe(true)
+  expect(session.state.pages).toEqual(['page 1'])
+})
+
+test('a camera lost while a picture is set straight: afterwards the flow returns to the choice, not to a dead camera', async () => {
+  const { session, guesses, straightened, cameraOpen } = setup()
+  await session.startCamera()
+  void session.took(SHOT, 'camera')
+  guesses[0].answer({ kind: 'sheet', quad: SHEET })
+  await settled()
+  session.cameraLost()
+  expect(cameraOpen()).toBe(false)
+  expect(session.state.step.kind).toBe('corners')
+  void session.accept()
+  straightened[0].answer('page 1')
+  await settled()
+  expect(session.state).toMatchObject({ step: { kind: 'choose' }, pages: ['page 1'] })
+})
+
+test('a photo chosen while the camera runs stops the camera, so its light goes out (Gemini 9)', async () => {
+  const { session, cameraOpen } = setup()
+  await session.startCamera()
+  void session.took(SHOT, 'file')
+  expect(cameraOpen()).toBe(false)
+})
+
 test('closing while the PDF is being made: the late PDF is not handed on (Codex 14)', async () => {
   const { session, guesses, straightened } = setup()
   await session.startCamera()

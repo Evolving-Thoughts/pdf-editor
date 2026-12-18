@@ -55,6 +55,8 @@ export interface ScanPorts<S extends Shot, P> {
 export class ScanSession<S extends Shot, P> {
   private current: ScanState<S, P> = { step: { kind: 'choose' }, pages: [], source: 'camera', problem: null, cameraProblem: null }
   private run = 0
+  /** Whether the camera gives pictures: after taking a page the flow returns to it only then. */
+  private cameraOn = false
   private listeners = new Set<() => void>()
   private readonly ports: ScanPorts<S, P>
 
@@ -82,6 +84,7 @@ export class ScanSession<S extends Shot, P> {
     try {
       await this.ports.openCamera()
       if (!this.live(run)) { this.ports.closeCamera(); return }
+      this.cameraOn = true
       this.set({ step: { kind: 'camera' } })
     } catch (error) {
       if (!this.live(run)) return
@@ -93,6 +96,8 @@ export class ScanSession<S extends Shot, P> {
   async took(shot: S, from: 'camera' | 'file') {
     const kind = this.current.step.kind
     if (kind !== 'camera' && kind !== 'choose') { this.ports.releaseShot(shot); return }
+    // A photo instead of the camera: the camera stops, so its light goes out (Gemini 9); „Kamera verwenden“ starts it again.
+    if (from === 'file') this.stopCamera()
     const run = ++this.run
     this.set({ step: { kind: 'analysing' }, problem: null, source: from })
     let guess: CornerGuess
@@ -100,6 +105,22 @@ export class ScanSession<S extends Shot, P> {
     if (!this.live(run)) { this.ports.releaseShot(shot); return }
     this.set({ step: { kind: 'corners', shot, quad: guess.quad, guess } })
   }
+  /** The camera stopped on its own (screen lock, permission taken back, another app took it): it is said, the pages stay,
+   *  and „Kamera verwenden“ starts it again (Codex 8). While a picture is worked on, the flow returns to the choice after it. */
+  cameraLost() {
+    if (!this.cameraOn) return
+    this.stopCamera()
+    if (this.current.step.kind === 'camera') {
+      this.run++
+      this.set({ step: { kind: 'choose' }, problem: msg('scan.cameraLost') })
+    }
+  }
+  private stopCamera() {
+    if (!this.cameraOn) return
+    this.cameraOn = false
+    this.ports.closeCamera()
+  }
+
   /** A picture could not be read: said, and the person chooses again. */
   unreadable(problem: Msg) {
     this.set({ problem })
@@ -186,6 +207,7 @@ export class ScanSession<S extends Shot, P> {
   close() {
     if (this.current.step.kind === 'closed') return
     this.run++
+    this.cameraOn = false
     this.ports.closeCamera()
     const step = this.current.step
     if (step.kind === 'corners' || step.kind === 'straightening') this.ports.releaseShot(step.shot)
@@ -199,6 +221,6 @@ export class ScanSession<S extends Shot, P> {
     return kind === 'analysing' || kind === 'straightening' || kind === 'finishing' || kind === 'opening' || kind === 'closed'
   }
   private captureStep(): ScanStep<S> {
-    return this.current.source === 'camera' ? { kind: 'camera' } : { kind: 'choose' }
+    return this.current.source === 'camera' && this.cameraOn ? { kind: 'camera' } : { kind: 'choose' }
   }
 }

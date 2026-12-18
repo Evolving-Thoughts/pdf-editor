@@ -15,30 +15,72 @@ export interface TakenPage extends ScanPage { url: string }
 
 export const cameraSupported = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 
-/** The camera shown in a video element: the back camera where there is one (phones), else any; no sound. */
+/** The camera shown in a video element: the back camera where there is one (phones), else any; no sound. It tells when its
+ *  picture stops on its own (track ended: screen lock, permission taken back, another app) and when it pauses (muted). */
 export class CameraFeed {
   private video: HTMLVideoElement | null = null
   private stream: MediaStream | null = null
+  private unwatch: (() => void) | null = null
+  private onLost: () => void = () => undefined
+  private onLive: (live: boolean) => void = () => undefined
+
+  /** `lost`: the camera stopped by itself, the flow says so and offers it again (Codex 8). `live`: whether frames arrive,
+   *  false while the track is muted, so „Aufnehmen“ cannot take a frozen picture. */
+  listen(lost: () => void, live: (live: boolean) => void) {
+    this.onLost = lost
+    this.onLive = live
+    return () => { this.onLost = () => undefined; this.onLive = () => undefined }
+  }
 
   /** For a callback ref: the element the picture is shown in. */
   attach = (video: HTMLVideoElement | null) => {
     this.video = video
-    if (video && this.stream) video.srcObject = this.stream
+    if (video && this.stream) { video.srcObject = this.stream; this.play() }
   }
   async open() {
     if (!cameraSupported()) throw new Error('unsupported')
     this.close()
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
     })
+    this.stream = stream
+    this.watch(stream)
     if (this.video) {
-      this.video.srcObject = this.stream
-      await this.video.play().catch(() => undefined)
+      this.video.srcObject = stream
+      await this.play()
     }
+  }
+  private watch(stream: MediaStream) {
+    const tracks = stream.getVideoTracks()
+    const ended = () => { if (this.stream === stream) this.onLost() }
+    const muted = () => { if (this.stream === stream) this.onLive(false) }
+    const unmuted = () => { if (this.stream === stream) this.onLive(!!this.video?.videoWidth) }
+    for (const track of tracks) {
+      track.addEventListener('ended', ended)
+      track.addEventListener('mute', muted)
+      track.addEventListener('unmute', unmuted)
+    }
+    this.unwatch = () => {
+      for (const track of tracks) {
+        track.removeEventListener('ended', ended)
+        track.removeEventListener('mute', muted)
+        track.removeEventListener('unmute', unmuted)
+      }
+    }
+  }
+  /** Plays the picture (again): iOS pauses a video while it is not shown or the page was in the background. */
+  play() { return this.video?.play().catch(() => undefined) ?? Promise.resolve() }
+  /** Back in the foreground: a track that ended meanwhile counts as lost; otherwise the picture plays again. */
+  recheck() {
+    if (!this.stream) return
+    if (this.stream.getVideoTracks().every(track => track.readyState === 'ended')) { this.onLost(); return }
+    void this.play()
   }
   /** Stops every track, so the camera light goes out. */
   close() {
+    this.unwatch?.()
+    this.unwatch = null
     for (const track of this.stream?.getTracks() ?? []) track.stop()
     this.stream = null
     if (this.video) this.video.srcObject = null

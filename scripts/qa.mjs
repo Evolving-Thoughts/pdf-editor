@@ -169,6 +169,7 @@ try {
     'page-images-smoke',
     'scan-smoke',
     'scan-keep-smoke',
+    'scan-camera-smoke',
     'structure-optimization-smoke',
     'export-worker-smoke',
     'metadata-smoke',
