@@ -25,7 +25,8 @@ function writable(font: PDFFont, text: string) {
 
 export interface PageSpace { unit: number; rotation: number; toPdf(x: number, y: number): { x: number; y: number } }
 
-/** Writes one field onto its page; returns the name it got. Upright as the page is seen: the widget turns with the page. */
+/** Writes one field onto its page with its own appearance; returns the name it got. Upright as the page is seen: the widget turns
+ *  with the page. The document's own fields are not touched (the export saves without redrawing them, Gemini review 4). */
 export function writeAddedField(doc: PDFDocument, page: PDFPage, space: PageSpace, field: FieldOverlay, font: PDFFont, taken: Set<string>): string {
   const form = doc.getForm(), name = uniqueFieldName(field.name, taken)
   taken.add(name)
@@ -35,6 +36,7 @@ export function writeAddedField(doc: PDFDocument, page: PDFPage, space: PageSpac
     const box = form.createCheckBox(name)
     box.addToPage(page, place)
     if (field.value === true) box.check()
+    box.updateAppearances()
   } else {
     const text = form.createTextField(name)
     const value = typeof field.value === 'string' ? writable(font, field.value) : ''
@@ -42,6 +44,7 @@ export function writeAddedField(doc: PDFDocument, page: PDFPage, space: PageSpac
     text.addToPage(page, place)
     text.setFontSize(fieldFontSize(field) / space.unit)
     text.setText(value)
+    text.updateAppearances(font)
   }
   return name
 }

@@ -182,7 +182,9 @@ export async function exportPdf(bytes: Uint8Array, overlays: Overlay[], pageIds:
       }
     } finally { if (polygons.length) page.pushOperators(popGraphicsState()) }
   }
-  return doc.save()
+  // New fields drew their own appearance; the document's fields keep theirs (pdf-lib would redraw every field without one in
+  // Helvetica, and fail on letters it cannot write, Gemini review 4).
+  return doc.save({ updateFieldAppearances: false })
 }
 
 /**

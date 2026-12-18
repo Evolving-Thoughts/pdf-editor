@@ -141,6 +141,25 @@ describe('T39.4: export writes real fields', () => {
     expect((doc.getForm().getField('Name') as PDFTextField).getText()).toBe('Jürgen Weiß')
   })
 
+  test('a new field leaves the document\'s own fields as they are: no new appearance for them, no font error (Gemini review 4)', async () => {
+    const doc = await PDFDocument.load(await plainForm())
+    const own = doc.getForm().createTextField('Ort')
+    own.addToPage(doc.getPage(0), { x: 60, y: 500, width: 200, height: 20 })
+    // Filled by another program in letters Helvetica cannot write, shown by the viewer (NeedAppearances), no appearance of its own.
+    const widget = own.acroField.getWidgets()[0]
+    widget.dict.delete(PDFName.of('AP'))
+    own.acroField.dict.set(PDFName.of('V'), PDFHexString.fromText('Łódź'))
+    doc.getForm().acroForm.dict.set(PDFName.of('NeedAppearances'), doc.context.obj(true))
+    const original = await doc.save({ updateFieldAppearances: false }), state = await stateFor(original)
+    state.overlays = [{ ...field(state, { field: 'text', name: 'Name' }), value: 'Ada' }]
+    const out = await PDFDocument.load(await exported(state, original))
+    expect((out.getForm().getField('Name') as PDFTextField).getText()).toBe('Ada')
+    expect(out.getForm().getField('Name').acroField.getWidgets()[0].getAppearances()?.normal).toBeDefined()
+    const ort = out.getForm().getField('Ort') as PDFTextField
+    expect(ort.getText()).toBe('Łódź')
+    expect(ort.acroField.getWidgets()[0].getAppearances()).toBeUndefined()
+  })
+
   test('a field in a signed document is refused by the export itself, not only by the tool (Review Codex 9)', async () => {
     const doc = await PDFDocument.load(await plainForm())
     const signature = doc.context.register(doc.context.obj({ Type: 'Sig', Filter: 'Adobe.PPKLite', Contents: PDFHexString.of('00') }))
