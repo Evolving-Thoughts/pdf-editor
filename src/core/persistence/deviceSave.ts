@@ -176,6 +176,7 @@ export class DeviceSave implements LeaveGuard {
       this.saveSoon()
     } else {
       this.saver.pause()
+      this.saver.forget()
       this.waitingForPages = false
       this.set({ recent: [], loaded: true, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false, pending: false })
     }

@@ -225,3 +225,26 @@ test('a tab that only opened a draft writes nothing, so the tab working on it ge
   tabState.overlays.push({ id: 'alt', pageId: 'p', points: [], color: '#f00', width: 1 })
   expect((await other.save())!.id).not.toBe('d')
 })
+
+test('only the shown draft is held as opened: another one opened, a switch, a lock let the decrypted drafts go; unchanged, still nothing is written (Codex 4)', async () => {
+  const held = () => [...(saver as unknown as { opened: Map<string, unknown> }).opened.keys()]
+  await saver.save()
+  draft = { id: 'e', name: 'e.pdf', createdAt: 1, bytes: new Uint8Array([4]).buffer }
+  await saver.save()
+  draft = { id: 'd', name: 'd.pdf', createdAt: 1, bytes: new Uint8Array([1, 2, 3]).buffer }
+  await saver.load('d')
+  await saver.load('e')
+  expect(held()).toEqual(['e'])
+  draft = null
+  saver.pause()
+  expect(held()).toEqual([])
+  draft = { id: 'd', name: 'd.pdf', createdAt: 1, bytes: new Uint8Array([1, 2, 3]).buffer }
+  await saver.load('d')
+  saver.pause()
+  expect(held()).toEqual(['d'])
+  saver.forget()
+  expect(held()).toEqual([])
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put')
+  expect(await saver.save({ unchanged: true })).toBeNull()
+  expect(put).not.toHaveBeenCalled()
+})

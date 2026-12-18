@@ -54,9 +54,12 @@ export class DraftSaver {
   private last: LastWrite = { kind: 'none' }
   /** The stored state of each draft as this tab last read or wrote it: a save never writes over another tab's newer one. */
   private readonly revisions = new Map<string, DraftRevision>()
-  /** Drafts as this tab opened them, until it writes them: opening alone writes nothing, so another tab working on the
-   *  same draft does not find it changed. */
+  /** The draft as this tab opened it, until it writes it: opening alone writes nothing, so another tab working on the same
+   *  draft does not find it changed. Only the shown draft's, because it holds the whole decrypted PDF (Codex 4); dropped on a
+   *  switch, a lock and a reset. */
   private readonly opened = new Map<string, DraftRecord>()
+  /** Drafts opened and not written since, also once their record is dropped (a lock): unchanged, they are not written. */
+  private readonly untouched = new Set<string>()
   /** A save found the draft changed in another tab: this tab's state went into a new entry, and the open draft goes on there. */
   private moved: (draft: OpenDraft, id: string) => void
   /** Rises with every pause: a save from before it no longer counts. */
@@ -78,8 +81,8 @@ export class DraftSaver {
       const record = await loadDraft(vault, id)
       const revision = record && revisionOf(record)
       if (revision) this.revisions.set(id, revision)
-      if (record) this.opened.set(id, record)
-      else this.opened.delete(id)
+      this.opened.clear()
+      if (record) { this.opened.set(id, record); this.untouched.add(id) }
       return record
     })
   }
@@ -92,6 +95,7 @@ export class DraftSaver {
       await deleteDraft(vault, id, expected === 'own' ? this.revisions.get(id) : expected)
       this.revisions.delete(id)
       this.opened.delete(id)
+      this.untouched.delete(id)
     })
   }
 
@@ -123,10 +127,17 @@ export class DraftSaver {
     this.dueAt = null
   }
 
-  /** Saves still waiting for the current draft will not happen anymore. */
+  /** Saves still waiting for the current draft will not happen anymore. Another draft shown now: the one opened before is let go. */
   pause() {
     this.generation += 1
     this.clearTimer()
+    const shown = this.draft()?.id
+    for (const id of this.opened.keys()) if (id !== shown) this.opened.delete(id)
+  }
+
+  /** The vault was locked or reset: nothing decrypted stays here. */
+  forget() {
+    this.opened.clear()
   }
 
   /** Describes this moment, even if editing goes on while the write waits. Null when nothing was saved.
@@ -137,7 +148,10 @@ export class DraftSaver {
     const draft = this.draft()
     if (!draft) return null
     const stored = this.opened.get(draft.id)
-    if (stored && unchanged && this.last.kind === 'none') return stored
+    if (unchanged && this.last.kind === 'none') {
+      if (stored) return stored
+      if (this.untouched.has(draft.id)) return null
+    }
     const moment: Moment = { draft, version: this.version(), generation: this.generation }
     const last = this.last
     if (last.kind === 'written' && sameMoment(last.moment, moment)) return last.record
@@ -163,6 +177,7 @@ export class DraftSaver {
       const revision = revisionOf(saved)
       if (revision) this.revisions.set(saved.id, revision)
       this.opened.delete(draft.id)
+      this.untouched.delete(draft.id)
       return saved
     })
     this.last = { kind: 'writing', moment, done }
