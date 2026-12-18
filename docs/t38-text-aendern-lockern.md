@@ -54,4 +54,4 @@ Lage und Ausfüllbarkeit der Felder blieben im Versuch erhalten. „Verrutschen�
 ## Offen
 
 - Eine Kopie derselben Ursprungsseite in einem anderen Stand im selben Export baut die Revision weiter als eigene Datei ein; ein Feld auf genau dieser Seite wird dann wie bisher beim Zusammenführen umbenannt.
-- Kein Browser-Smoke für gedrehte, zugeschnittene, geschwärzte und Formularseiten in Text ändern; die Ansicht ist nur über Unit-Tests der Abbildungen abgedeckt.
+- Kein Browser-Smoke für gedrehte und Formularseiten in Text ändern; die Ansicht ist dort nur über Unit-Tests der Abbildungen abgedeckt. Zugeschnittene und genau geschwärzte Seiten prüft `source-text-bounds-smoke` über die echte Oberfläche: Bis zur Gemini-Review reichte das Panel `bounds` nicht an den Worker weiter, Zuschnitt und Schwärzungsbereiche fehlten in der App, obwohl die Kerntests grün waren (sie riefen den Worker am Panel vorbei auf).
