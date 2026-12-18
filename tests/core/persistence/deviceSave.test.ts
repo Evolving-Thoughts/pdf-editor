@@ -250,3 +250,31 @@ describe('T39.1: without an open vault nothing is saved', () => {
     asked = []
   })
 })
+
+describe('Codex review 4/5: leaving never counts a save that did not happen as done', () => {
+  function withPages(view: () => 'shown' | 'building' | 'failed', isOpen: () => boolean = () => true) {
+    disconnect()
+    const pageListeners = new Set<() => void>(), vaultListeners = new Set<() => void>(), asked: string[] = []
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft,
+      confirmUnsaved: async why => { asked.push(why); return answerUnsaved }, warn: (_problem, kind) => { warned.push(kind) },
+      pages: { view, subscribe: listener => { pageListeners.add(listener); return () => { pageListeners.delete(listener) } } },
+      vault: { isOpen, subscribe: listener => { vaultListeners.add(listener); return () => { vaultListeners.delete(listener) } } },
+    })
+    disconnect = device.connect(documentSwitch)
+    return { asked, pagesChanged: () => pageListeners.forEach(l => l()), vaultChanged: () => vaultListeners.forEach(l => l()) }
+  }
+
+  test('the vault is reset in another tab while leaving waits for the pages: leaving asks (Codex review 4)', async () => {
+    let view: 'shown' | 'building' = 'building', open = true
+    const { asked, pagesChanged, vaultChanged } = withPages(() => view, () => open)
+    const leaving = device.mayLeave('switch')
+    await new Promise(resolve => setTimeout(resolve, 20))
+    open = false
+    vaultChanged()
+    view = 'shown'
+    pagesChanged()
+    expect(await leaving).toBe(false)
+    expect(asked).toEqual(['noVault'])
+  })
+})

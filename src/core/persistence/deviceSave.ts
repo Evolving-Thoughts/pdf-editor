@@ -281,20 +281,28 @@ export class DeviceSave implements LeaveGuard {
   async mayLeave(why: LeaveReason): Promise<boolean> {
     if (why === 'delete') return true
     this.ports.store.typed.commitAll()
-    if (!this.vaultOpen()) {
-      const changed = this.ports.store.canUndo || this.ports.store.canRedo
-      return !changed || !this.ports.draft() || this.ports.confirmUnsaved('noVault')
-    }
+    if (!this.vaultOpen()) return this.leaveUnsaved('noVault')
     await this.pagesBuilt()
+    let record: DraftRecord | null = null, discarded = false
     try {
-      await saveBeforeLeaving(() => this.persist(), problem => {
+      await saveBeforeLeaving(async () => { record = await this.persist() }, problem => {
         this.report(problem, 'previousNotSaved')
+        discarded = true
         return this.ports.confirmUnsaved('failed')
       })
-      return true
     } catch (problem) {
       if (problem instanceof UnsavedDraftError) return false
       throw problem
     }
+    if (record || discarded) return true
+    // Nothing was written: the vault was locked or reset (another tab) while leaving waited (Codex review 4).
+    if (!this.vaultOpen()) return this.leaveUnsaved('noVault')
+    return true
+  }
+
+  /** Leaving with changes that are not saved: only the person can decide to lose them. */
+  private async leaveUnsaved(why: 'failed' | 'noVault'): Promise<boolean> {
+    const changed = this.ports.store.canUndo || this.ports.store.canRedo
+    return !changed || !this.ports.draft() || this.ports.confirmUnsaved(why)
   }
 }
