@@ -123,6 +123,7 @@ export const engineSentences: Readonly<Record<string, string>> = {
   'Ein Formularfeld ist nicht lesbar.': 'A form field cannot be read.',
   'Die Anmerkungen der Seite sind nicht lesbar.': 'The annotations of the page cannot be read.',
   'Ein Feld hätte außerhalb des Bereichs weiter seinen Wert.': 'A field would keep its value outside the area.',
+  'Ein übergeordnetes Feld hätte außerhalb des Bereichs weiter seinen Wert.': 'A parent field would keep its value outside the area.',
   'Ein Feld mit Wert hat keine Erscheinung.': 'A field with a value has no appearance.',
   'Ein Formularfeld wird beim Anzeigen aus seinem Wert neu gezeichnet.': 'A form field is redrawn from its value when shown.',
   'Die Felder werden vom Betrachter neu gezeichnet.': 'The fields are redrawn by the viewer.',
