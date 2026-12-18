@@ -81,6 +81,16 @@ test('a word made whole takes the fill of its own area: black and white words on
   expect(over(200)).toEqual(['white'])
 })
 
+test('one word under a black and a white initials area is refused with its own reason, not the overlap message (Codex r4 5)', async () => {
+  const { MessageError, msg, say } = await import('../../src/i18n')
+  const word = [...'Annabell'].map((char, index) => ({ left: 100 + index * 6, right: 106 + index * 6, top: 100, bottom: 112, word: 0, char }))
+  const size = { width: 595, height: 842 }
+  const mark = (id: string, left: number, fill: 'black' | 'white'): Redaction => ({ id, pageId: 'p', x: left, y: 842 - 113, width: 18, height: 14, fill, origin: 'text', keep: 'initials' })
+  const widen = () => widenLeaks([mark('b', 105, 'black'), mark('w', 124, 'white')], [{ pageId: 'p', size, units: [word] }])
+  expect(widen).toThrow(MessageError)
+  expect(widen).toThrow(say(msg('export.initialsMixedFill')))
+})
+
 test('a real embedded ligature, read through pdf.js as the app reads it: „ﬁscher“ is covered whole (Codex r4 3)', async () => {
   const { readFileSync } = await import('node:fs')
   const fontkit = (await import('@pdf-lib/fontkit')).default

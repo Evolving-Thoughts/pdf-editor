@@ -104,6 +104,7 @@ export const exportingCore: typeof De = {
     for (const pages of content) sentences.push(`${pages.length ? `On ${pagesNamed(pages)}` : 'In the document'}, it cannot be read safely which characters the fonts show.`)
     return sentences.join(' ')
   },
+  'export.initialsMixedFill': 'A word meant to keep only its initial lies partly in a black and partly in a white area. It cannot be covered whole like that: please give both areas the same fill.',
   'export.mixedOverlap': 'A black and a white area overlap. Please move them so they do not overlap, or give both the same fill.',
   'export.keptOriginal': 'An image or form under a redaction area is also shown elsewhere in the document, and its page can only be redacted as an image. Nothing was applied.',
   'export.unsafe': 'This PDF contains parts that are not supported for a safe redaction export. Nothing was applied.',

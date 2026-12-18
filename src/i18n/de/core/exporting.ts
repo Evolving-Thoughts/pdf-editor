@@ -111,6 +111,7 @@ export const exportingCore = {
     for (const pages of content) sentences.push(`${pages.length ? `Auf ${pagesNamed(pages)}` : 'Im Dokument'} lässt sich nicht sicher lesen, welche Zeichen die Schriften zeigen.`)
     return sentences.join(' ')
   },
+  'export.initialsMixedFill': 'Ein Wort, bei dem nur der Anfangsbuchstabe stehen bleiben soll, liegt halb in einem schwarzen und halb in einem weißen Bereich. Ganz schwärzen geht so nicht: Bitte beiden Bereichen dieselbe Füllung geben.',
   'export.mixedOverlap': 'Ein schwarzer und ein weißer Bereich überdecken sich. Bitte so verschieben, dass sie sich nicht überdecken, oder beiden dieselbe Füllung geben.',
   'export.keptOriginal': 'Ein Bild oder Formular unter einem Schwärzungsbereich wird auch an einer anderen Stelle des Dokuments gezeigt, und seine Seite lässt sich nur als Bild schwärzen. Es wurde nichts angewendet.',
   'export.unsafe': 'Dieses PDF enthält Bestandteile, die für einen sicheren Schwärzungs-Export nicht unterstützt werden. Es wurde nichts angewendet.',

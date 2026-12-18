@@ -2,6 +2,7 @@
 // estimated from the page text, while the redaction removes by the glyphs as the file draws them; where they disagree, a
 // letter after the initial could stay readable without lying under any area. So each such word is read again in the
 // finished page, and a word that shows more than its initials is redacted whole. Framework-free (ADR-004).
+import { MessageError, msg } from '../i18n'
 import { createId } from './model'
 import type { Redaction } from './redactions'
 import { keptGlyphs, wordUnits } from './initials'
@@ -55,6 +56,8 @@ export function widenLeaks(marks: readonly Redaction[], leaks: readonly { pageId
     for (const unit of units) {
       // The fill of the area this word had (Gemini review 9): black and white areas must not overlap.
       const touches = (mark: Redaction) => unit.some(glyph => glyphCover(markArea(mark, size.height), glyph) !== 'none')
+      // A word under a black and a white area has no one fill to cover it with (Codex r4 5): said here, not as an overlap.
+      if (new Set(initials.filter(touches).map(mark => mark.fill)).size > 1) throw new MessageError(msg('export.initialsMixedFill'))
       const fill = (initials.find(touches) ?? initials[0])?.fill ?? 'black'
       for (const [index, mark] of next.entries()) {
         if (mark.pageId === pageId && mark.keep === 'initials' && unit.some(glyph => glyphCover(markArea(mark, size.height), glyph) !== 'none')) next[index] = whole(mark)
