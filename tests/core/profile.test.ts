@@ -106,4 +106,17 @@ describe('Eigene Angaben (T39.3)', () => {
     await expect(own.save([])).rejects.toThrow()
     expect(await readItem(other, 'profile')).toBe('nicht lesbar mit diesem Schlüssel')
   })
+
+  test('locking while saving: the details are not shown again afterwards (Gemini review 10)', async () => {
+    const session = vault()
+    await session.start()
+    await session.setUpWithPassword('pw-lang-genug')
+    const own = new DetailsSession(session)
+    await own.refresh()
+    const saving = own.save(details)
+    session.lock()
+    await own.refresh()
+    await saving.catch(() => undefined)
+    expect(own.state).toEqual({ kind: 'locked' })
+  })
 })

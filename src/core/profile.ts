@@ -120,7 +120,10 @@ export class DetailsSession {
     const handle = this.vault.require()
     if (this.state.kind !== 'ready' || this.readFrom !== handle.id) throw new DetailsNotReadError()
     const kept = details.map(({ id, kind, label, value }) => ({ id, kind, label: label.trim(), value: value.trim() })).filter(detail => detail.value)
+    const attempt = this.reading
     await writeItem(handle, 'profile', JSON.stringify(kept))
+    // Locked, switched or read again meanwhile (Gemini review 10): what that left stands; the details are not shown again.
+    if (attempt !== this.reading || this.vault.handle?.id !== handle.id) return
     this.reading++
     this.readFrom = handle.id
     this.set({ kind: 'ready', details: kept })
