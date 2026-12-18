@@ -283,3 +283,15 @@ describe('cut and paste on the undo stack', () => {
     expect(store.state.overlays.map(item => item.id)).toEqual(['a', 'pic'])
   })
 })
+
+test('a copied form field is not pasted where fields are refused (signed, XFA, still checking): the reason is said (Gemini review 7)', () => {
+  const clipboard = new ObjectClipboard(), held = clip()
+  const formField = { kind: 'field', field: 'text', id: 'f', pageId: 'p1', x: 100, y: 100, width: 200, height: 16, name: 'Name', value: 'Ada' } as Overlay
+  clipboard.copy([formField, box('t', 50, 50)], 'p1', held)
+  const target = { pageId: 'p2', page: PAGE, centre: { x: 300, y: 400 } }
+  expect(clipboard.paste({ ...target, fieldsRefused: msg('fields.refusal.xfa') }, ids())).toEqual({ kind: 'refused', reason: msg('fields.refusal.xfa') })
+  expect(clipboard.paste({ ...target, fieldsRefused: null }, ids())).toMatchObject({ kind: 'placed' })
+  // Without a field among them the objects go anywhere.
+  clipboard.copy([box('t', 50, 50)], 'p1', held)
+  expect(clipboard.paste({ ...target, fieldsRefused: msg('fields.refusal.signed') }, ids())).toMatchObject({ kind: 'placed' })
+})

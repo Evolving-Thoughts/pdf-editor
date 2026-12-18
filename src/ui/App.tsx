@@ -870,8 +870,9 @@ export default function App() {
     const spot = currentPasteSpot()
     const page = store.state.pages?.[spot.pageIndex]
     if (!page) return
-    const target = { pageId: page.id, page: pageSize(page), centre: pasteSteps.next(page.id, spot.point) }
+    const target = { pageId: page.id, page: pageSize(page), centre: pasteSteps.next(page.id, spot.point), fieldsRefused: refusedFields.value }
     const made = content.kind === 'objects' ? objectClipboard.paste(target) : { kind: 'placed' as const, overlays: [pastedText(content.text, target, textStyle)], left: 0 }
+    if (made.kind === 'refused') { setError(say(made.reason)); return }
     if (made.kind === 'bound') { queueMicrotask(() => setNotice(t.app.main.pasteStaysOnPage)); return }
     if (arrival.kind === 'land') lift.land()
     place('paste', { made: { kind: 'overlay', overlays: made.overlays } })

@@ -1,10 +1,11 @@
 // Strg+C, Strg+X and Strg+V (T36): what a paste brings and where it goes. Framework-free (ADR-004). Copied objects lie only
 // in the page's memory, never stored; the system clipboard carries a mark naming them, so whatever was copied last wins.
 import type { Bounds } from './images/geometry'
-import { cloneOverlay, createId, isComment, isTextbox, type Overlay, type StrokePoint, type Textbox } from './model'
+import { cloneOverlay, createId, isComment, isField, isTextbox, type Overlay, type StrokePoint, type Textbox } from './model'
 import { around, boxOf, carried, changesPage, estimatedLineWidth } from './objectGeometry'
 import { createTextbox, PASTE_OFFSET, type TextStyle } from './textboxes'
 import { TEXT_LINE_HEIGHT } from './textLayout'
+import type { Msg } from '../i18n'
 
 /** Our own type on the clipboard; its data is the mark of the objects held in memory. */
 export const OBJECTS_TYPE = 'application/x-pdf-editor-objects'
@@ -38,10 +39,11 @@ export type PasteContent<F> =
   | { kind: 'none' }
 
 /** Where something pasted goes: a page and the point its middle is set on (page points, y up). */
-export interface PasteTarget { pageId: string; page: Bounds; centre: StrokePoint }
+/** `fieldsRefused`: why this document takes no new form fields (signed, XFA, still checking); copied fields then stay out. */
+export interface PasteTarget { pageId: string; page: Bounds; centre: StrokePoint; fieldsRefused?: Msg | null }
 
 /** Pasted objects (`left`: Textmarkers left behind, they belong to their text), or none of them at all. */
-export type PastedObjects = { kind: 'placed'; overlays: Overlay[]; left: number } | { kind: 'bound' }
+export type PastedObjects = { kind: 'placed'; overlays: Overlay[]; left: number } | { kind: 'bound' } | { kind: 'refused'; reason: Msg }
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
@@ -87,7 +89,9 @@ export class ObjectClipboard {
 
   /** The held objects pasted with their middle on the target point. */
   paste(target: PasteTarget, newId: () => string = createId): PastedObjects {
-    return this.held ? pastedObjects(this.held, target, newId) : { kind: 'bound' }
+    if (!this.held) return { kind: 'bound' }
+    if (target.fieldsRefused && this.held.overlays.some(isField)) return { kind: 'refused', reason: target.fieldsRefused }
+    return pastedObjects(this.held, target, newId)
   }
 }
 

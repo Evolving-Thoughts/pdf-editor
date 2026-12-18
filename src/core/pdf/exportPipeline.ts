@@ -8,6 +8,8 @@ import { exportPageDocument, keepsPageTree } from './pageOperations'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
 import { cleanMetadata, reduceForms } from './exportCleanup'
 import { outputSignature } from './signedSources'
+import { carriesXfa } from './acroForm'
+import { PDFDocument } from 'pdf-lib'
 import { isField, type Overlay } from '../model'
 import type { DocumentPage, PageSource } from '../pages'
 import { MessageError, msg } from '../../i18n'
@@ -77,6 +79,17 @@ async function refuseFieldsInSigned(original: Uint8Array, sources: readonly Page
   const answer = await outputSignature(original, sources, pages)
   if (answer === 'signed') throw new MessageError(msg('fields.refusal.signed'))
   if (answer === 'unknown') throw new MessageError(msg('fields.refusal.unknown'))
+  // Nor into an XFA form (Gemini review 7): a field pasted from another document would land beside the XFA data.
+  if (pages.some(page => page.hasXfa) || await anyXfa(original, sources, pages)) throw new MessageError(msg('fields.refusal.xfa'))
+}
+/** Whether a file the output takes pages from is an XFA form; one that cannot be read counts as one. */
+async function anyXfa(original: Uint8Array, sources: readonly PageSource[], pages: readonly DocumentPage[]): Promise<boolean> {
+  const used = new Set(pages.flatMap(page => [page.sourceId, ...(page.revisionOf ? [page.revisionOf] : [])]))
+  const files = [...(used.has('original') ? [original] : []), ...sources.filter(source => used.has(source.id)).map(source => new Uint8Array(source.bytes))]
+  for (const bytes of files) {
+    try { if (carriesXfa(await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false }))) return true } catch { return true }
+  }
+  return false
 }
 
 export async function runExport(

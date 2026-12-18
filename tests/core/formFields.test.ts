@@ -153,6 +153,16 @@ describe('T39.4: export writes real fields', () => {
     await expect(runExport({ original, state, size: { mode: 'none' }, foil: false }, encodeImage)).resolves.toBeTruthy()
   })
 
+  test('a field never goes into an XFA form, also when it came by Strg+V from another document (Gemini review 7)', async () => {
+    const doc = await PDFDocument.load(await plainForm(true))
+    doc.getForm().acroForm.dict.set(PDFName.of('XFA'), PDFString.of('<xdp:xdp/>'))
+    const original = await doc.save({ updateFieldAppearances: false }), state = await stateFor(original)
+    // Opened as the app opens it: no page tree change, so nothing else would rebuild or refuse the file.
+    state.pages = state.pages!.map(page => ({ ...page, hasXfa: undefined }))
+    state.overlays = [{ ...field(state, { field: 'text', name: 'Neu' }), value: 'X' }]
+    await expect(exported(state, original)).rejects.toThrow(say(msg('fields.refusal.xfa')))
+  })
+
   test('one rule for the whole output: a signed source anywhere in it refuses new fields, on any page (Review Codex r2 6)', async () => {
     const signedDoc = await PDFDocument.load(await plainForm())
     const signature = signedDoc.context.register(signedDoc.context.obj({ Type: 'Sig', Filter: 'Adobe.PPKLite', Contents: PDFHexString.of('00') }))
