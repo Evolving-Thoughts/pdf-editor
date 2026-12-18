@@ -286,8 +286,8 @@ export function replacePageDocument(state: EditorState, pages: DocumentPage[], s
 }
 /**
  * „Gerade rücken“ (T39.10): one page becomes its straightened picture, at its place, with its objects; one undo step.
- * Redacted pages and pages with form fields stay as they are: the picture would lose the fields, and a redacted page is not
- * redrawn. Recognized text of the page goes, because it no longer lies where the words are.
+ * Redacted pages and pages with form fields (of the file or placed here) stay as they are: the picture would lose the fields,
+ * and a redacted page is not redrawn. Recognized text of the page goes, because it no longer lies where the words are.
  */
 export function straightenPage(
   state: EditorState,
@@ -299,7 +299,8 @@ export function straightenPage(
   if (index < 0) throw new MessageError(msg('pages.notFound'))
   const old = state.pages![index]
   if (old.redacted) throw new MessageError(msg('scan.redactedPage'))
-  if (pageHasFields) throw new MessageError(msg('scan.formPage'))
+  // Fields placed here count like those of the file: they sit on the printed lines, which the new picture moves (Gemini review 4).
+  if (pageHasFields || state.overlays.some(o => o.pageId === id && isField(o))) throw new MessageError(msg('scan.formPage'))
   assertSourceBudget((state.pageSources ?? []).reduce((total, existing) => total + existing.bytes.byteLength, originalBytes), made.source.bytes.byteLength)
   // A sheet found in a photo keeps its proportions: the page may get another height. Objects keep their place on the page
   // relative to its size, instead of staying at their old distance from the bottom edge (Gemini review 7).
@@ -308,7 +309,14 @@ export function straightenPage(
   return pageCommand(state, 'Straighten page', next => {
     next.pages[index] = { ...structuredClone(made.page), id, name: old.name }
     next.pageSources!.push(made.source)
-    if (sx !== 1 || sy !== 1) next.overlays.filter(o => o.pageId === id).forEach(o => transformOverlay(o, (x, y) => ({ x: x * sx, y: y * sy })))
+    if (sx === 1 && sy === 1) return
+    for (const overlay of next.overlays.filter(o => o.pageId === id)) {
+      transformOverlay(overlay, (x, y) => ({ x: x * sx, y: y * sy }))
+      // Pictures and shapes keep their size and proportions; one near an edge stays whole on the page.
+      if (isStroke(overlay) || isComment(overlay) || isTextbox(overlay)) continue
+      overlay.x = Math.max(0, Math.min(after.width - overlay.width, overlay.x))
+      overlay.y = Math.max(0, Math.min(after.height - overlay.height, overlay.y))
+    }
   })
 }
 export function a4Size(size: { width: number; height: number }) {

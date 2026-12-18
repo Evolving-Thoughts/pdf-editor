@@ -202,6 +202,26 @@ describe('scan pages as PDF (T39.10)', () => {
     expect(store.state.overlays[0]).toMatchObject({ x: 100, y: 800 })
   })
 
+  test('a picture near the edge of a sheet that gets shorter stays whole on the page, in its own proportions (Gemini review 4)', async () => {
+    const store = new EditorStore()
+    const old: DocumentPage = { id: 'p1', name: 'Seite 1', sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 595, height: 842 }, unit: 1, rotation: 0 }
+    store.restore({ overlays: [{ id: 'i', pageId: 'p1', x: 100, y: 20, width: 100, height: 80, dataUrl: JPEG_DATA_URL } as never], pages: [old], pageSources: [] })
+    const made = await preparePages(await scanPdfBytes([{ jpeg: jpeg(), width: 1654, height: 1170 }], { width: 595, height: 421 }), 'Gerade')
+    store.dispatch(straightenPage(store.state, 'p1', { page: made.pages[0], source: made.source }, { pageHasFields: false }))
+    const picture = store.state.overlays[0] as unknown as { x: number; y: number; width: number; height: number }
+    expect([picture.width, picture.height]).toEqual([100, 80])
+    expect(picture.y).toBeGreaterThanOrEqual(0)
+    expect(picture.y + picture.height).toBeLessThanOrEqual(421.5)
+  })
+
+  test('fields placed in the editor keep the page from being straightened, like fields of the file (Gemini review 4)', async () => {
+    const store = new EditorStore()
+    const page: DocumentPage = { id: 'p1', name: 'Seite 1', sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 595, height: 842 }, unit: 1, rotation: 0 }
+    store.restore({ overlays: [{ kind: 'field', id: 'f', pageId: 'p1', x: 60, y: 60, width: 120, height: 20 } as never], pages: [page], pageSources: [] })
+    const made = await preparePages(await scanPdfBytes([{ jpeg: jpeg(), width: 120, height: 60 }]), 'Gerade')
+    expect(() => straightenPage(store.state, 'p1', { page: made.pages[0], source: made.source }, { pageHasFields: false })).toThrow(/Formularfeldern/)
+  })
+
   test('form widgets of any kind on the page are found in its file, not taken from what the editor has inspected so far (Gemini review 7)', async () => {
     const doc = await PDFDocument.create(), first = doc.addPage([595, 842])
     doc.addPage([595, 842])
