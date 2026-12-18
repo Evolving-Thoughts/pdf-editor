@@ -16,6 +16,27 @@ interface PageResult extends OcrRecognition {
   keep: boolean
 }
 type Phase = 'setup' | 'running' | 'review'
+/** The review shows the page this large along its long side: enough to compare, a fraction of the 300-dpi picture (Codex 11). */
+const PREVIEW_LONG_SIDE = 1200
+
+/** A small JPEG of the recognized picture; the full one is let go after recognition. */
+async function previewOf(image: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(image)
+  const canvas = document.createElement('canvas')
+  try {
+    const scale = Math.min(1, PREVIEW_LONG_SIDE / Math.max(bitmap.width, bitmap.height))
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    const context = canvas.getContext('2d')
+    if (!context) return image
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    return await new Promise<Blob>(resolve => canvas.toBlob(blob => resolve(blob ?? image), 'image/jpeg', 0.8))
+  } finally {
+    bitmap.close()
+    canvas.width = 0
+    canvas.height = 0
+  }
+}
 /** One run: cancelling aborts its download and ends its engine, also one still starting (Codex 5). */
 interface OcrRun { engine?: OcrEngine; stopped: boolean; controller: AbortController }
 
@@ -91,7 +112,9 @@ export function OcrDialog({ pdf, store, initialPage, initialRange, onClose }: { 
         if (run.stopped) return
         const recognition = await withTimeout(run.engine.recognize(picture.image, picture.scale), OCR_PAGE_TIMEOUT_MS, () => { timedOut = true; stop() })
         if (run.stopped) return
-        results.current.push({ ...recognition, page: pages[index], pageIndex: index, imageUrl: URL.createObjectURL(picture.image), keep: true })
+        const preview = await previewOf(picture.image).catch(() => picture.image)
+        if (run.stopped) return
+        results.current.push({ ...recognition, page: pages[index], pageIndex: index, imageUrl: URL.createObjectURL(preview), keep: true })
       }
       stop()
       setReviewed([...results.current])
