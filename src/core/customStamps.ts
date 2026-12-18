@@ -1,11 +1,12 @@
 // Own stamps (T39.1, framework-free, ADR-004): sealed in the vault while it is open; without it they last until the tab closes.
-import { parseCustomStamps, serializeCustomStamps, type StampDesign } from './stamps'
+import { MAX_CUSTOM_STAMPS, parseCustomStamps, serializeCustomStamps, type StampDesign } from './stamps'
 import { ItemChangedError, readItemForChange, replaceItem } from './vault/items'
 import type { Sealed } from './vault/sealing'
 import type { VaultHandle } from './vault/vaultDb'
 
-/** How storing own stamps went: kept in the vault, kept only for this visit (no open vault), or refused. */
-export type StampKeep = 'kept' | 'visit' | 'failed'
+/** How storing own stamps went: kept in the vault, kept only for this visit (no open vault), refused, or not stored because
+ *  the list would hold more than `MAX_CUSTOM_STAMPS` (the list shown is then the stored one). */
+export type StampKeep = 'kept' | 'visit' | 'failed' | 'full'
 
 /** visit: no open vault, the list lasts for this visit. reading: the vault's list is being read. ready: the vault's list.
  *  failed: it could not be read; it stays sealed as it is, and nothing is written over it. */
@@ -50,6 +51,7 @@ export class CustomStamps {
    *  after a failed read, so the sealed list is never replaced by one made without it. */
   store = async (next: StampDesign[]): Promise<StampKeep> => {
     const handle = this.handle
+    if (next.length > MAX_CUSTOM_STAMPS) return 'full'
     if (!handle) { this.set('visit', next); return 'visit' }
     if (this.phase !== 'ready' || !this.base) return 'failed'
     const base = this.base
@@ -64,9 +66,14 @@ export class CustomStamps {
           return 'kept'
         } catch (problem) {
           if (!(problem instanceof ItemChangedError) || round >= 2) throw problem
-          const theirs = await readItemForChange(handle, 'stamps')
-          list = mergeStamps(base.stamps, next, parseCustomStamps(theirs.text))
+          const theirs = await readItemForChange(handle, 'stamps'), stored = parseCustomStamps(theirs.text)
+          list = mergeStamps(base.stamps, next, stored)
           previous = theirs.sealed
+          // Both changes together do not fit (Review Codex r3 1): nothing is written, the stored list is shown.
+          if (list.length > MAX_CUSTOM_STAMPS) {
+            if (handle === this.handle) { this.reading++; this.base = { stamps: stored, sealed: theirs.sealed }; this.set('ready', stored) }
+            return 'full'
+          }
         }
       }
     } catch {

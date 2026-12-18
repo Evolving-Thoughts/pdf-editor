@@ -322,3 +322,17 @@ test('a move stopped again and again after keeping the old version beside the va
   expect(leftovers.state).toEqual({ kind: 'none' })
   expect((await listDrafts(vault)).length).toBe(2)
 })
+
+test('old stamps that would not fit beside the vault ones stay where they are and are named (Review Codex r3 1)', async () => {
+  await writeOldData([])
+  await deleteDatabase(LEGACY_SIGNATURE_DB)
+  const vault = await openTestVault()
+  const full = Array.from({ length: 20 }, (_, index) => ({ id: `s${index}`, text: `Stempel ${index}`, color: '#333333', dated: false }))
+  await writeItem(vault, 'stamps', JSON.stringify(full))
+  const leftovers = new LeftoverSession(ports)
+  await leftovers.check()
+  await leftovers.encrypt(vault)
+  expect(leftovers.state).toMatchObject({ kind: 'present', failed: ['stamps'] })
+  expect(local.get(LEGACY_STAMPS_KEY)).toBe(STAMPS)
+  expect(JSON.parse((await readItem(vault, 'stamps'))!)).toEqual(full)
+})

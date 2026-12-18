@@ -22,7 +22,8 @@ export const STAMP_TEMPLATES: StampTemplate[] = [
   { id: 'datum', text: msg('objects.stamp.doneOn'), color: '#333333', dated: true },
 ]
 
-const MAX_CUSTOM_STAMPS = 20
+/** How many own stamps are kept. A list that would hold more is not stored (nothing is cut off silently). */
+export const MAX_CUSTOM_STAMPS = 20
 const MAX_STAMP_TEXT = 40
 const isoDate = /^(\d{4})-(\d{2})-(\d{2})$/
 
@@ -61,13 +62,13 @@ const isDesign = (value: unknown): value is StampDesign => {
 export function parseCustomStamps(text: string | null): StampDesign[] {
   try {
     const parsed: unknown = JSON.parse(text ?? '[]')
-    return Array.isArray(parsed) ? parsed.filter(isDesign).slice(0, MAX_CUSTOM_STAMPS) : []
+    return Array.isArray(parsed) ? parsed.filter(isDesign) : []
   } catch {
     return []
   }
 }
 
-export const serializeCustomStamps = (stamps: StampDesign[]) => JSON.stringify(stamps.slice(0, MAX_CUSTOM_STAMPS))
+export const serializeCustomStamps = (stamps: StampDesign[]) => JSON.stringify(stamps)
 
 /** Width in page points for a picture, kept inside the page and centered on the click. */
 export function stampGeometry(pixelWidth: number, pixelHeight: number, point: { x: number; y: number }, page: { width: number; height: number }) {

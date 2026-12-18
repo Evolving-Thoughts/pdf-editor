@@ -107,6 +107,7 @@ export const objects: typeof De = {
     chooseTip: 'Choose a stamp and {click|tap} to place it',
     unavailable: 'This stamp is not available.',
     notSaved: 'Your own stamps could not be saved and only last until the page reloads.',
+    full: 'There is room for at most 20 own stamps. Delete one first.',
     impossible: 'This stamp is not possible.',
     named: text => `Stamp ${text}`,
     delete: text => `Delete stamp ${text}`,

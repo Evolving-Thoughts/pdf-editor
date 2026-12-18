@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test } from 'vitest'
 import { CustomStamps } from '../../src/core/customStamps'
-import type { StampDesign } from '../../src/core/stamps'
+import { parseCustomStamps, type StampDesign } from '../../src/core/stamps'
 import { readItem, writeItem } from '../../src/core/vault/items'
 import { keyFromPassword, randomBytes } from '../../src/core/vault/sealing'
 import { closeTestVaults, openTestVault } from './vault/testVault'
@@ -69,5 +69,26 @@ describe('Eigene Stempel im Tresor (T39.1, Review C/D)', () => {
     await writeItem(vault, 'stamps', JSON.stringify([added, kept, moved, { ...moved, id: 'd' }]))
     expect(await stamps.store([added, moved])).toBe('kept')
     expect(JSON.parse((await readItem(vault, 'stamps'))!)).toEqual([added, moved, { ...moved, id: 'd' }])
+  })
+
+  test('a merge that would hold more than fits writes nothing and says so; the list shown is the stored one (Review Codex r3 1)', async () => {
+    const vault = await openTestVault()
+    const many = Array.from({ length: 19 }, (_, index): StampDesign => ({ id: `s${index}`, text: `Stempel ${index}`, color: '#333333', dated: false }))
+    await writeItem(vault, 'stamps', JSON.stringify(many))
+    const stamps = new CustomStamps()
+    await stamps.refresh(vault)
+    const theirs: StampDesign = { id: 'x', text: 'Aus dem anderen Tab', color: '#333333', dated: false }
+    await writeItem(vault, 'stamps', JSON.stringify([theirs, ...many]))
+    expect(await stamps.store([added, ...many])).toBe('full')
+    expect(JSON.parse((await readItem(vault, 'stamps'))!)).toEqual([theirs, ...many])
+    expect(stamps.stamps).toEqual([theirs, ...many])
+    // A 21st by itself is refused the same way, never cut off.
+    expect(await stamps.store([added, theirs, ...many])).toBe('full')
+    expect(JSON.parse((await readItem(vault, 'stamps'))!)).toHaveLength(20)
+  })
+
+  test('reading never cuts a list short (Review Codex r3 1)', () => {
+    const many = Array.from({ length: 22 }, (_, index): StampDesign => ({ id: `s${index}`, text: `Stempel ${index}`, color: '#333333', dated: false }))
+    expect(parseCustomStamps(JSON.stringify(many))).toHaveLength(22)
   })
 })

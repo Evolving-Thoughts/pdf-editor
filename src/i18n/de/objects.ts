@@ -109,6 +109,7 @@ export const objects = {
     chooseTip: 'Stempel auswählen und per {Klick|Tipp} platzieren',
     unavailable: 'Dieser Stempel ist nicht verfügbar.',
     notSaved: 'Eigene Stempel konnten nicht gespeichert werden und gelten nur bis zum Neuladen.',
+    full: 'Es passen höchstens 20 eigene Stempel. Lösche zuerst einen.',
     impossible: 'Dieser Stempel ist nicht möglich.',
     named: (text: string) => `Stempel ${text}`,
     delete: (text: string) => `Stempel ${text} löschen`,

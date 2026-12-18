@@ -1,6 +1,7 @@
 // Unencrypted data from earlier versions (T39.1, framework-free, ADR-004): found once, then moved into the vault entry by entry
 // (each one read, sealed, read back, and only then deleted), or deleted when the person asks. Never deleted silently.
 import { createId } from '../model'
+import { MAX_CUSTOM_STAMPS } from '../stamps'
 import { listDrafts, loadDraft, saveDraft, usedSources, type DraftRecord } from '../persistence/drafts'
 import { ItemChangedError, readItem, readItemForChange, replaceItem } from './items'
 import {
@@ -148,6 +149,8 @@ export class LeftoverSession {
           const kept: unknown[] = stored.text ? JSON.parse(stored.text) as unknown[] : []
           // A move that stopped after writing must not double the stamps when it runs again.
           const merged = [...new Set([...kept, ...stamps].map(stamp => JSON.stringify(stamp)))]
+          // Not all fit beside the vault's own: the old ones stay where they are and are named (Review Codex r3 1).
+          if (merged.length > MAX_CUSTOM_STAMPS) throw new Error('too many stamps')
           text = `[${merged.join(',')}]`
           try {
             await replaceItem(vault, 'stamps', text, stored.sealed)

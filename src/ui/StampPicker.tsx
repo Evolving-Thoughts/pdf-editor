@@ -41,7 +41,7 @@ export function StampPicker({ active, open, onOpenChange, onPick, singleKeys = f
     }
   }
   const store = (next: StampDesign[]) => {
-    void keep(next).then(kept => { if (kept !== 'kept') setProblem(kept === 'visit' ? t.vault.stampsNotKept : t.objects.stamp.notSaved) })
+    void keep(next).then(kept => { if (kept !== 'kept') setProblem(kept === 'visit' ? t.vault.stampsNotKept : kept === 'full' ? t.objects.stamp.full : t.objects.stamp.notSaved) })
   }
   const create = () => {
     try {
