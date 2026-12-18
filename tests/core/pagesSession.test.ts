@@ -185,6 +185,15 @@ describe('the page manager session (T33.5)', () => {
     expect(messages.some(m => /Seite 1/.test(m))).toBe(true)
   })
 
+  test('a page that is gone by the time extracting starts fails the run and leaves the manager free, not stuck in checking (Codex r5 3)', async () => {
+    const { store, session, asked, told } = setup()
+    store.restore({ overlays: [], pages: [page('p1', 0)], pageSources: [] })
+    await session.extract(['gone']).catch(() => undefined)
+    expect(session.state).toEqual({ kind: 'free' })
+    expect(asked.preflight).toHaveLength(0)
+    expect(told.at(-1)).toMatchObject({ kind: 'failed', what: 'extract' })
+  })
+
   test('deleting asks first; confirming after the document changed refuses, a current confirm deletes', () => {
     const { store, session, told, change } = setup()
     session.askDelete(['p1'])

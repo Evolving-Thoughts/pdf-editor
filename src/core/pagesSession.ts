@@ -197,10 +197,13 @@ export class PagesSession<P extends PreviewDocument = PreviewDocument> {
     if (isLocked(this.current) || !ids.length) return
     // Pending areas (an applied redaction undone in the page manager) never leave, as with the export (Codex r4 1).
     if (this.store.state.redactions?.length) { this.tell({ kind: 'rejected', reason: msg('export.redactionsPending') }); return }
-    const run = this.start(), version = this.store.getVersion(), chosen = [...ids]
+    const chosen = [...ids]
+    // Chosen before the check starts: a page gone meanwhile fails here and locks nothing (Codex r5 3).
+    let selected: ReturnType<typeof selectDocument>
+    try { selected = selectDocument(this.snapshot(), chosen) } catch (error) { this.tell({ kind: 'failed', what: 'extract', error }); return }
+    const run = this.start(), version = this.store.getVersion()
     this.set({ kind: 'extract', step: 'checking', ids: chosen, version })
     let messages: readonly Msg[]
-    const selected = selectDocument(this.snapshot(), chosen)
     try {
       const review = reviewExtraction(await this.ports.preflight(selected), selected.state.pages)
       if (!this.live(run)) return
