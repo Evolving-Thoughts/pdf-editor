@@ -52,6 +52,9 @@ export class DraftSaver {
   private version: () => number
   private aside: () => Aside
   private last: LastWrite = { kind: 'none' }
+  /** Counts the writes begun, and the last of them. */
+  private started = 0
+  private newest: Promise<DraftRecord | null> = Promise.resolve(null)
   /** The stored state of each draft as this tab last read or wrote it: a save never writes over another tab's newer one. */
   private readonly revisions = new Map<string, DraftRevision>()
   /** The draft as this tab opened it, until it writes it: opening alone writes nothing, so another tab working on the same
@@ -156,11 +159,17 @@ export class DraftSaver {
     const last = this.last
     if (last.kind === 'written' && sameMoment(last.moment, moment)) return last.record
     const snapshot = { ...copyEditorState(this.state()), ...asideOf(this.aside()) }
-    if (last.kind === 'writing' && sameMoment(last.moment, moment)) return last.done.catch(() => this.write(moment, snapshot))
+    if (last.kind === 'writing' && sameMoment(last.moment, moment)) {
+      const started = this.started
+      // Tried again only while no newer write began: one queued behind it would be overwritten (Codex 3). That newer write
+      // covers this moment and more, so its outcome is the answer.
+      return last.done.catch(() => started === this.started ? this.write(moment, snapshot) : this.newest)
+    }
     return this.write(moment, snapshot)
   }
 
   private write(moment: Moment, snapshot: EditorState & Aside): Promise<DraftRecord | null> {
+    this.started += 1
     const { draft, generation } = moment
     const done = this.enqueue(async vault => {
       if (generation !== this.generation) return null
@@ -181,6 +190,7 @@ export class DraftSaver {
       return saved
     })
     this.last = { kind: 'writing', moment, done }
+    this.newest = done
     done.then(
       record => { if (this.last.kind === 'writing' && this.last.done === done) this.last = { kind: 'written', moment, record } },
       () => { if (this.last.kind === 'writing' && this.last.done === done) this.last = { kind: 'none' } },
