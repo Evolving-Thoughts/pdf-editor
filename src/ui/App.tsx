@@ -629,12 +629,12 @@ export default function App() {
   }), [])
 
   const onOpenFile = useCallback(
-    async (file: File) => {
+    async (file: File, madeHere = false) => {
       passwordPending.current?.(null)
       setError(null)
       setNotice(null)
       try {
-        if (!await session.openFile(file, { askPassword })) return false
+        if (!await session.openFile(file, { askPassword, madeHere })) return false
         void persistActiveDraft().catch((problem) => reportDraftProblem(problem, 'newNotSaved'))
         return true
       } catch (problem) {
@@ -649,7 +649,7 @@ export default function App() {
   const deliverScan = async ({ file, how, count, recognize }: ScanDelivery) => {
     const range = (first: number) => count === 1 ? String(first + 1) : `${first + 1}-${first + count}`
     if (how === 'new') {
-      if (!await onOpenFile(file)) return
+      if (!await onOpenFile(file, true)) return
       if (recognize) { setOcrRange(range(0)); ocrAfterScan.current = { first: 0, count, name: file.name } }
       return
     }

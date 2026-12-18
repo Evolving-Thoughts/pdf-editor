@@ -32,6 +32,8 @@ export interface ActiveDraft {
   bytes: ArrayBuffer
   /** The file's own pages as it was opened; absent when they could not be read. A restored draft compares its pages with them (T26.14). */
   asOpened?: readonly OpenedPage[]
+  /** Made in the app (a scan opened as a new PDF): it exists nowhere else, so leaving it unsaved asks even without edits. */
+  madeHere?: boolean
 }
 
 const openedPages = (pages: readonly DocumentPage[]): OpenedPage[] => pages.map(({ box, unit, rotation }) => ({ box, unit, rotation }))
@@ -50,6 +52,8 @@ export interface Task extends Watch { finish(): void }
 
 export interface FilePorts {
   askPassword(fileName: string, problem: string | null): Promise<string | null>
+  /** The file was made in the app and is not on the device (a scan). */
+  madeHere?: boolean
 }
 export interface DraftPorts { read(): Promise<DraftRecord | null> }
 
@@ -232,7 +236,7 @@ export class DocumentSession implements DocumentSwitch {
         void next.destroy()
         return false
       }
-      this.replace(next, { id: createId(), name: file.name, createdAt: Date.now(), bytes: buffer, asOpened: openedPages(pages) }, { overlays: [], pages })
+      this.replace(next, { id: createId(), name: file.name, createdAt: Date.now(), bytes: buffer, asOpened: openedPages(pages), ...(ports.madeHere ? { madeHere: true } : {}) }, { overlays: [], pages })
       return true
     } catch (problem) {
       if (task.sameDocument()) throw problem

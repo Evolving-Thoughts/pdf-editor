@@ -9,7 +9,7 @@ import { deleteDraft, listDrafts, loadDraft } from '../../../src/core/persistenc
 import { msg } from '../../../src/i18n'
 import { openDraftDb } from '../vault/testVault'
 
-type Draft = { id: string; name: string; createdAt: number; bytes: ArrayBuffer }
+type Draft = { id: string; name: string; createdAt: number; bytes: ArrayBuffer; madeHere?: boolean }
 const draftOf = (id: string): Draft => ({ id, name: `${id}.pdf`, createdAt: 1, bytes: new Uint8Array([1, 2, 3]).buffer })
 const box: Textbox = { id: 't', pageId: 'p', x: 1, y: 1, text: 'alt', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false }
 
@@ -285,4 +285,20 @@ describe('Codex review 4/5: leaving never counts a save that did not happen as d
     expect(await device.mayLeave('switch')).toBe(true)
     expect(await device.saver.queue(open => loadDraft(open, 'a'))).toBeNull()
   })
+})
+
+test('a PDF made in the app (a scan opened as a new PDF) exists only here: leaving it without a vault asks, unchanged too (Gemini review 2)', async () => {
+  disconnect()
+  const asked: string[] = []
+  store = new EditorStore()
+  draft = { ...draftOf('scan'), madeHere: true }
+  device = new DeviceSave({
+    open: async () => (db = await openDraftDb()), store, draft: () => draft,
+    confirmUnsaved: async why => { asked.push(why); return answerUnsaved }, warn: (_problem, kind) => { warned.push(kind) },
+    vault: { isOpen: () => false, subscribe: () => () => undefined },
+  })
+  disconnect = device.connect(documentSwitch)
+  expect(store.canUndo).toBe(false)
+  expect(await device.mayLeave('switch')).toBe(false)
+  expect(asked).toEqual(['noVault'])
 })

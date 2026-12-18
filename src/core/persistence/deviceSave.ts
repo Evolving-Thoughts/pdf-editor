@@ -9,7 +9,7 @@ import { DraftSaver, saveBeforeLeaving, UnsavedDraftError } from './draftSaver'
 import type { VaultHandle } from '../vault/vaultDb'
 import { draftSizeBytes, listDrafts, type DraftRecord, type DraftSummary } from './drafts'
 
-interface OpenDraft { id: string; name: string; createdAt: number; bytes: ArrayBuffer }
+interface OpenDraft { id: string; name: string; createdAt: number; bytes: ArrayBuffer; madeHere?: boolean }
 
 /** The save the person asked for, as long as it concerns the draft it was asked for. */
 export type ManualSave =
@@ -302,7 +302,9 @@ export class DeviceSave implements LeaveGuard {
 
   /** Leaving with changes that are not saved: only the person can decide to lose them. */
   private async leaveUnsaved(why: 'failed' | 'noVault'): Promise<boolean> {
-    const changed = this.ports.store.canUndo || this.ports.store.canRedo
-    return !changed || !this.ports.draft() || this.ports.confirmUnsaved(why)
+    const draft = this.ports.draft()
+    // A PDF made here (a scan) is lost entirely, even without edits (Gemini review 2).
+    const changed = this.ports.store.canUndo || this.ports.store.canRedo || !!draft?.madeHere
+    return !changed || !draft || this.ports.confirmUnsaved(why)
   }
 }
