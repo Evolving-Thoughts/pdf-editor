@@ -29,13 +29,12 @@ export function initialsLeaks(before: readonly GlyphBox[], after: readonly Glyph
     const kept = keptGlyphs(unit)
     if (!unit.some((glyph, index) => !kept?.[index] && areas.some(area => glyphCover(area, glyph) !== 'none'))) return false
     return pieces(unit).some(piece => {
-      const span = box(piece), allowed = piece.filter(glyph => kept?.[unit.indexOf(glyph)]).map(glyph => glyph.char)
-      const shown = after.filter(glyph => {
-        const middle = (glyph.left + glyph.right) / 2
-        return sameLine(glyph, span) && middle >= span.left - SLACK && middle <= span.right + SLACK
-      })
+      const span = box(piece), allowed = piece.filter(glyph => kept?.[unit.indexOf(glyph)])
+      const middle = (glyph: GlyphBox) => (glyph.left + glyph.right) / 2
+      const shown = after.filter(glyph => sameLine(glyph, span) && middle(glyph) >= span.left - SLACK && middle(glyph) <= span.right + SLACK)
+      // Each glyph shown must be an initial at its own place: the same letter further on in the word is a leak („ANNA“).
       for (const glyph of shown) {
-        const at = allowed.indexOf(glyph.char)
+        const at = allowed.findIndex(initial => initial.char === glyph.char && Math.abs(middle(initial) - middle(glyph)) <= SLACK)
         if (at < 0) return true
         allowed.splice(at, 1)
       }

@@ -7,7 +7,7 @@ import { prepareRedaction } from '../../src/core/pdf/redactDocument'
 import { verifyRedaction } from '../../src/core/redaction/verify'
 import type { EditorState } from '../../src/core/model'
 import { applyRedactionResult, validateRedactions, type Redaction } from '../../src/core/redactions'
-import { widenLeaks } from '../../src/core/initialsCheck'
+import { initialsLeaks, widenLeaks } from '../../src/core/initialsCheck'
 import { searchDocument } from '../../src/core/search'
 import { markCoverage, pageGlyphs, type GlyphBox } from '../../src/core/textCover'
 import { redactionMarks } from '../../src/core/textRedaction'
@@ -49,6 +49,24 @@ describe('which letters stay', () => {
     expect(kept('Müller-Lüdenscheidt')).toBe('M·····-L···········')
     expect(kept('(Mustermann),')).toBe('(M···········')
     expect(kept('Anna-')).toBe('A····')
+  })
+})
+
+describe('Gemini review 8: ligatures and repeated letters', () => {
+  const glyphsOf = (word: string, top = 0) => [...word].map((char, index) => ({ left: index * 6, right: index * 6 + 6, top, bottom: top + 10, word: 0, char }))
+  test('a ligature as the first letter („ﬁ“, „ﬂ“, „ﬃ“) would leave more than one letter: the word is covered whole', () => {
+    for (const word of ['ﬁscher', 'ﬂorian', 'ﬃx', '(ﬁscher)']) expect(keptGlyphs(wordUnits(glyphsOf(word))[0]), word).toBeNull()
+    // A ligature later in the word goes with the rest; only the letter that stays matters.
+    expect(kept('Huﬀmann')).toBe('H······')
+  })
+  test('the check knows where the initial stood: the same letter left standing further on is a leak („ANNA“, „OTTO“)', () => {
+    for (const word of ['ANNA', 'OTTO']) {
+      const before = glyphsOf(word), area = { left: 6.2, right: 24, top: 0, bottom: 10 }
+      // The initial went, a later copy of the same letter stayed: the multiset would say „only the initial is shown“.
+      expect(initialsLeaks(before, [before[3]], [area]), word).toHaveLength(1)
+      // Only the initial stands: no leak.
+      expect(initialsLeaks(before, [before[0]], [area]), word).toEqual([])
+    }
   })
 })
 

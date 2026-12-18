@@ -32,19 +32,22 @@ export function wordUnits(glyphs: readonly GlyphBox[]): GlyphBox[][] {
 }
 
 /** Per glyph of one word, whether it stays: up to and including the first letter or digit of the word and of every part after
- *  a hyphen inside it, and those hyphens. A hyphen at a line end divides no name. Null when a character is not known. */
+ *  a hyphen inside it, and those hyphens. A hyphen at a line end divides no name. Null when a character is not known, or when a
+ *  letter that would stay is a ligature of several: the word is then covered whole. */
 export function keptGlyphs(unit: readonly GlyphBox[]): boolean[] | null {
   if (unit.some(glyph => glyph.char === undefined)) return null
   const kept: boolean[] = []
-  let seeking = true
+  let seeking = true, whole = false
   unit.forEach((glyph, index) => {
     const char = glyph.char!, pieceEnd = index === unit.length - 1 || unit[index + 1].word !== glyph.word
-    if (seeking) { kept.push(true); if (WORD_CHAR.test(char)) seeking = false; return }
+    if (seeking) { kept.push(true); if (WORD_CHAR.test(char)) { seeking = false; if (letters(char) > 1) whole = true } return }
     if (HYPHEN.test(char) && !pieceEnd) { kept.push(true); seeking = true; return }
     kept.push(false)
   })
-  return kept
+  return whole ? null : kept
 }
+/** How many letters one character shows: a ligature („ﬁ“, „ﬃ“) is several (Gemini review 8). */
+const letters = (char: string) => [...char.normalize('NFKD')].filter(part => WORD_CHAR.test(part)).length
 
 /** Every glyph of the page that stays when its word keeps its initials. */
 export function initialGlyphs(glyphs: readonly GlyphBox[]): Set<GlyphBox> {
