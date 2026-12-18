@@ -54,7 +54,7 @@ Ein Bild perspektivisch so umrechnen, dass das Blatt zwischen seinen Ecken eine 
 _Avoid_: Entzerren, Deskew
 
 **Zuletzt bearbeitet** (EN: recent PDFs):
-Die automatisch in diesem Browser gespeicherten PDFs mit ihrem Bearbeitungsstand, nur im Tresor.
+Die automatisch in diesem Browser gespeicherten PDFs mit ihrem Bearbeitungsstand, nur im Tresor. Sortiert nach der letzten Änderung; bloßes Öffnen ändert die Reihenfolge nicht.
 _Avoid_: Entwurf
 
 **Tresor** (EN: vault):

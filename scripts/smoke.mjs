@@ -224,12 +224,12 @@ await menuRows.nth(1).click()
 await page.waitForFunction(() => document.querySelector('.textbox textarea')?.value === 'Hallo Welt')
 check('Wechsel lädt ersten Entwurf zurück', (await page.locator('.textbox textarea').inputValue()) === 'Hallo Welt')
 
-// 17. Full reload: the chosen draft survives closing/reopening the tab
-await page.waitForTimeout(900) // let the restore-triggered save update the order
+// 17. Full reload: the chosen draft survives closing/reopening the tab. „Zuletzt bearbeitet“ is ordered by the last change,
+// and opening alone changes nothing: the first draft, reopened unchanged, stays below the second one (last row).
 await page.reload()
 await openDrafts(page)
 check('Entwürfe überleben Reload', (await draftRows(page).count()) === 2)
-await draftRows(page).first().click()
+await draftRows(page).last().click()
 await page.waitForSelector('.textbox textarea')
 check('Reload + Öffnen stellt Overlay wieder her', (await page.locator('.textbox textarea').inputValue()) === 'Hallo Welt')
 
@@ -237,7 +237,7 @@ check('Reload + Öffnen stellt Overlay wieder her', (await page.locator('.textbo
 await openDrafts(page)
 check('Gleichnamige Entwürfe unterscheidbar', new Set(await draftRows(page).allInnerTexts()).size === 2 &&
   (await page.locator('.drafts-menu .draft-name').allInnerTexts()).some(name => /\(2\)/.test(name)))
-const activeDeleteButton = draftDeleteButton(page, 'zweiseitig.pdf').first()
+const activeDeleteButton = draftDeleteButton(page, 'zweiseitig.pdf').last()
 await activeDeleteButton.focus()
 await page.keyboard.press(' ')
 await deleteDraftDialog(page).waitFor()
