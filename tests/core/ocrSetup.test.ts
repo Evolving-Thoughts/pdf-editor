@@ -105,3 +105,42 @@ test('a page deadline counts only time in the foreground: a phone in the pocket 
   expect(stop).toHaveBeenCalledOnce()
   expect(listeners.size).toBe(0)
 })
+
+/** A download that never ends, noting the signal it was given. */
+const stalled = (signals: AbortSignal[]) => (_url: string | URL | Request, init?: RequestInit) => {
+  if (init?.signal) signals.push(init.signal)
+  return new Promise<Response>(() => undefined)
+}
+
+test('a setup deadline also stops the model downloads it started (Codex 9)', async () => {
+  vi.useFakeTimers()
+  const signals: AbortSignal[] = []
+  const setup = createOcrEngine(['deu', 'eng'], '/ocr/', () => undefined, { load: stalled(signals) })
+  const said = expect(setup).rejects.toThrow(/zu lange gedauert/)
+  await vi.advanceTimersByTimeAsync(OCR_SETUP_TIMEOUT_MS + 1)
+  await said
+  expect(signals).toHaveLength(2)
+  expect(signals.map(signal => signal.aborted)).toEqual([true, true])
+})
+
+test('one model that fails stops the downloads of the others (Codex 9)', async () => {
+  const signals: AbortSignal[] = []
+  const hang = stalled(signals)
+  const load = (url: string | URL | Request, init?: RequestInit) =>
+    String(url).includes('deu') ? Promise.resolve(new Response('', { status: 404 })) : hang(url, init)
+  await expect(createOcrEngine(['deu', 'eng'], '/ocr/', () => undefined, { load: load as typeof fetch })).rejects.toThrow(/nicht geladen/)
+  expect(signals).toHaveLength(1)
+  expect(signals[0].aborted).toBe(true)
+})
+
+test('cancelling from outside stops the downloads of this attempt, and a later attempt gets its own (Codex 9)', async () => {
+  const signals: AbortSignal[] = []
+  const controller = new AbortController()
+  const first = createOcrEngine(['eng'], '/ocr/', () => undefined, { signal: controller.signal, load: stalled(signals) })
+  controller.abort()
+  await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+  const second = createOcrEngine(['eng'], '/ocr/', () => undefined, { load: stalled(signals) })
+  await vi.waitFor(() => expect(signals).toHaveLength(2))
+  expect(signals.map(signal => signal.aborted)).toEqual([true, false])
+  second.catch(() => undefined)
+})

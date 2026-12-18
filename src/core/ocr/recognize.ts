@@ -81,10 +81,12 @@ export async function createOcrEngine(languages: OcrLanguage[], baseUrl: string,
   }
   let cancel!: (error: unknown) => void
   const cancelled = new Promise<never>((_, reject) => { cancel = reject })
-  const onAbort = () => cancel(abortError())
+  // This attempt's own: the deadline, a failed model and a cancel from outside all end its downloads (Codex 9).
+  const downloads = new AbortController()
+  const onAbort = () => { downloads.abort(); cancel(abortError()) }
   signal?.addEventListener('abort', onAbort)
   const setup = (async () => {
-    await Promise.all(languages.map(language => verifyModel(language, baseUrl, load, signal)))
+    await Promise.all(languages.map(language => verifyModel(language, baseUrl, load, downloads.signal)))
     if (signal?.aborted || over) throw abortError()
     const { createWorker, OEM } = await import('tesseract.js')
     // Given up meanwhile (deadline, cancel): no engine is started for nobody.
@@ -114,6 +116,7 @@ export async function createOcrEngine(languages: OcrLanguage[], baseUrl: string,
       terminate: async () => { await worker.terminate() },
     }
   } catch (error) {
+    downloads.abort()
     endAll()
     throw error
   } finally {
