@@ -1,7 +1,7 @@
 // Eigene Angaben (T39.3, framework-free, ADR-004): a short list of one's own details, kept only sealed in the vault (T39.1).
 // Filling in a field, the details that fit its name are offered; only a click puts one in.
 import { readItem, writeItem } from './vault/items'
-import type { VaultSession } from './vault/vault'
+import { withConnection, type VaultSession } from './vault/vault'
 
 export type DetailKind = 'name' | 'firstName' | 'lastName' | 'street' | 'postalCode' | 'city' | 'address' | 'birthDate' | 'email' | 'phone' | 'iban' | 'other'
 export const DETAIL_KINDS: readonly DetailKind[] = ['name', 'firstName', 'lastName', 'street', 'postalCode', 'city', 'address', 'birthDate', 'email', 'phone', 'iban', 'other']
@@ -103,12 +103,12 @@ export class DetailsSession {
   }
 
   private async read(attempt: number): Promise<void> {
-    const handle = this.vault.handle
-    if (!handle) { this.set({ kind: 'locked' }); return }
+    if (!this.vault.handle) { this.set({ kind: 'locked' }); return }
     this.set({ kind: 'checking' })
     try {
-      const details = parseDetails(await readItem(handle, 'profile'))
-      if (attempt === this.reading) { this.readFrom = handle.id; this.set({ kind: 'ready', details }) }
+      // Through `ready`: a connection the browser closed is opened again (Gemini 6).
+      const { id, details } = await withConnection(this.vault, async handle => ({ id: handle.id, details: parseDetails(await readItem(handle, 'profile')) }))
+      if (attempt === this.reading) { this.readFrom = id; this.set({ kind: 'ready', details }) }
     } catch {
       if (attempt === this.reading) this.set({ kind: 'failed' })
     }
@@ -117,11 +117,13 @@ export class DetailsSession {
   /** Stores the list sealed; throws `VaultClosedError` without an open vault and `DetailsNotReadError` before the stored
    *  details of this vault were read, and then nothing is stored. */
   async save(details: readonly Detail[]): Promise<void> {
-    const handle = await this.vault.ready()
-    if (this.state.kind !== 'ready' || this.readFrom !== handle.id) throw new DetailsNotReadError()
     const kept = details.map(({ id, kind, label, value }) => ({ id, kind, label: label.trim(), value: value.trim() })).filter(detail => detail.value)
     const attempt = this.reading
-    await writeItem(handle, 'profile', JSON.stringify(kept))
+    const handle = await withConnection(this.vault, async handle => {
+      if (this.state.kind !== 'ready' || this.readFrom !== handle.id) throw new DetailsNotReadError()
+      await writeItem(handle, 'profile', JSON.stringify(kept))
+      return handle
+    })
     // Locked, switched or read again meanwhile (Gemini review 10): what that left stands; the details are not shown again.
     if (attempt !== this.reading || this.vault.handle?.id !== handle.id) return
     this.reading++
