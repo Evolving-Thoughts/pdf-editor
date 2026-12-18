@@ -158,10 +158,10 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
     async getSearchText(pageNumber) {
       const page = await pdfDocument.getPage(pageNumber)
       const viewport = page.getViewport({scale:1})
-      // The glyphs as drawn, normalized here for search: a ligature stays known as one glyph (Codex r4 3).
-      const content = await page.getTextContent({ disableNormalization: true })
+      // The text as pdf.js and the text layer give it; a second reading as drawn only says where one glyph was a ligature.
+      const [content, drawn] = await Promise.all([page.getTextContent(), page.getTextContent({ disableNormalization: true })])
       const context = document.createElement('canvas').getContext('2d')
-      return searchFragments(content, viewport, context ? (font, text) => { context.font = font; return context.measureText(text).width } : undefined, normalizeUnicode)
+      return searchFragments(content, viewport, context ? (font, text) => { context.font = font; return context.measureText(text).width } : undefined, { content: drawn, normalize: normalizeUnicode })
     },
 
     async suggestReplacements(pageNumber, marks) {

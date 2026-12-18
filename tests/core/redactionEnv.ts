@@ -24,8 +24,9 @@ export async function openView(bytes: Uint8Array, dpi = 100): Promise<RedactionV
   return {
     async text(index) {
       const page = await doc.getPage(index + 1)
-      // As the app reads it (loadPdf.getSearchText): the glyphs as drawn, normalized for search here (Codex r4 3).
-      return searchFragments(await page.getTextContent({ disableNormalization: true }) as TextContent, page.getViewport({ scale: 1 }) as unknown as PageViewport, measure, normalizeUnicode)
+      // As the app reads it (loadPdf.getSearchText): pdf.js's text, plus the drawn glyphs for ligatures (Codex r4 3, r5 1).
+      return searchFragments(await page.getTextContent() as TextContent, page.getViewport({ scale: 1 }) as unknown as PageViewport, measure,
+        { content: await page.getTextContent({ disableNormalization: true }) as TextContent, normalize: normalizeUnicode })
     },
     async size(index) { const v = (await doc.getPage(index + 1)).getViewport({ scale: 1 }); return { width: v.width, height: v.height } },
     async rasterize(index, marks) {

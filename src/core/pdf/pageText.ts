@@ -20,25 +20,38 @@ const MAX_ASCENT = 1.1, MAX_DESCENT = 0.35
 /** pdf.js gives NaN for fonts it reads no metrics from (the standard fonts Courier and Times). */
 const finite = (value: number | undefined) => Number.isFinite(value) ? value : undefined
 
-/** The text pdf.js would give (its `normalizeUnicode`), and where one drawn glyph became several letters: a ligature. */
-function normalized(raw: string, normalize: (text: string) => string): { text: string; ligatures: [number, number][] } {
-  const text = normalize(raw), ligatures: [number, number][] = []
+/** Latin ligatures (ﬀ ﬁ ﬂ ﬃ ﬄ ﬅ ﬆ): one drawn glyph, several letters. */
+const LATIN_LIGATURE = /[\uFB00-\uFB06]/u
+
+/** The page as drawn (read with `disableNormalization`) next to the text as pdf.js gives it, and how to normalize. */
+export interface DrawnText { content: TextContent; normalize: (text: string) => string }
+
+/** Where in `text` (pdf.js's normalized text, the authority for search and the check) one glyph drew a Latin ligature.
+ *  Taken over only where the drawn item normalizes to exactly that text, so order and offsets agree (Codex r5 1: right to
+ *  left text is reordered before normalizing); otherwise a ligature in the item claims the whole item. */
+function ligaturesOf(text: string, raw: string | undefined, normalize: (text: string) => string): [number, number][] {
+  if (raw === undefined || !LATIN_LIGATURE.test(raw)) return []
+  if (normalize(raw) !== text) return [[0, text.length]]
+  const ligatures: [number, number][] = []
   let at = 0, joined = ''
   for (const char of raw) {
     const part = normalize(char)
-    if ([...part].length > 1) ligatures.push([at, at + part.length])
+    if (LATIN_LIGATURE.test(char)) ligatures.push([at, at + part.length])
     at += part.length; joined += part
   }
-  // Characters that only normalize together: no claim about single glyphs.
-  return joined === text ? { text, ligatures } : { text, ligatures: [] }
+  return joined === text ? ligatures : [[0, text.length]]
 }
 
-/** `normalize`: the content was read with `disableNormalization` (the glyphs as drawn); it gives the text for search, and
- *  the fragments remember which letters one glyph drew together. */
-export function searchFragments(content: TextContent, viewport: PageViewport, measure?: MeasureText, normalize?: (text: string) => string): SearchFragment[] {
-  return content.items.filter(isText).filter(item => item.str.length > 0).map(item => {
-    const read = normalize ? normalized(item.str, normalize) : { text: item.str, ligatures: [] }
-    item = { ...item, str: read.text }
+/** `content`: as pdf.js gives it by default (normalized, like the text layer). `drawn`: the same page read without
+ *  normalization; only says which letters one glyph drew together (Codex r4 3). */
+export function searchFragments(content: TextContent, viewport: PageViewport, measure?: MeasureText, drawn?: DrawnText): SearchFragment[] {
+  const aligned = drawn && drawn.content.items.length === content.items.length
+  const drawnAnywhere = drawn && drawn.content.items.some(item => isText(item) && LATIN_LIGATURE.test(item.str))
+  return content.items.map((item, index) => ({ item, index })).filter((entry): entry is { item: TextItem; index: number } => isText(entry.item) && entry.item.str.length > 0).map(({ item, index }) => {
+    const rawItem = aligned ? drawn.content.items[index] : undefined
+    const ligatures = !drawn ? [] : aligned ? ligaturesOf(item.str, rawItem && isText(rawItem) ? rawItem.str : undefined, drawn.normalize)
+      : drawnAnywhere ? [[0, item.str.length] as [number, number]] : []
+    const read = { ligatures }
     const [a, b, c, d, x, y] = item.transform
     const advance = Math.hypot(a, b) || 1
     const style = content.styles[item.fontName]
