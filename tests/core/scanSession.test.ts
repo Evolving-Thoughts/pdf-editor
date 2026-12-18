@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { PDFDocument, PDFName } from 'pdf-lib'
 import { EditorStore } from '../../src/core/editorStore'
 import { straightenPage, type DocumentPage } from '../../src/core/pages'
@@ -259,7 +259,7 @@ describe('the scan worker (T39.10)', () => {
   test('answers a guess and a warp, and a crash fails what is still waiting', async () => {
     const image = photo(300, 400, [{ x: 40, y: 40 }, { x: 260, y: 50 }, { x: 270, y: 360 }, { x: 30, y: 350 }])
     const fake: ScanWorkerLike & { crash(): void } = {
-      onmessage: null, onerror: null, terminate: () => undefined,
+      onmessage: null, onerror: null, onmessageerror: null, terminate: () => undefined,
       postMessage(request: ScanRequest) { queueMicrotask(() => this.onmessage?.({ data: answerScan(request) } as MessageEvent<ScanReply>)) },
       crash() { this.onerror?.({ preventDefault: () => undefined } as ErrorEvent) },
     }
@@ -272,6 +272,45 @@ describe('the scan worker (T39.10)', () => {
     const waiting = second.guess(image, 'photo')
     silent.crash()
     await expect(waiting).rejects.toThrow('scan worker failed')
+  })
+
+  test('a worker that stops answering is ended after the deadline and a new one answers the next picture (Codex 7, Gemini 9)', async () => {
+    vi.useFakeTimers()
+    try {
+      const image = photo(300, 400, [{ x: 40, y: 40 }, { x: 260, y: 50 }, { x: 270, y: 360 }, { x: 30, y: 350 }])
+      const ended: number[] = []
+      let spawned = 0
+      const spawn = (): ScanWorkerLike => {
+        const number = ++spawned
+        return {
+          onmessage: null, onerror: null, onmessageerror: null, terminate: () => { ended.push(number) },
+          // The first worker hangs; the next one answers.
+          postMessage(request: ScanRequest) { if (number > 1) queueMicrotask(() => this.onmessage?.({ data: answerScan(request) } as MessageEvent<ScanReply>)) },
+        }
+      }
+      const analyst = new ScanAnalyst(spawn, 1000)
+      const stuck = analyst.guess(image, 'photo')
+      const said = expect(stuck).rejects.toThrow()
+      await vi.advanceTimersByTimeAsync(1001)
+      await said
+      expect(ended).toEqual([1])
+      expect((await analyst.guess(image, 'photo')).kind).toBe('sheet')
+      expect(spawned).toBe(2)
+    } finally { vi.useRealTimers() }
+  })
+
+  test('an answer that cannot be read (messageerror) or a request that cannot be sent fails at once instead of hanging', async () => {
+    const image = photo(300, 400, [{ x: 40, y: 40 }, { x: 260, y: 50 }, { x: 270, y: 360 }, { x: 30, y: 350 }])
+    const garbled: ScanWorkerLike = {
+      onmessage: null, onerror: null, onmessageerror: null, terminate: () => undefined,
+      postMessage() { queueMicrotask(() => this.onmessageerror?.({} as MessageEvent)) },
+    }
+    await expect(new ScanAnalyst(() => garbled).guess(image, 'photo')).rejects.toThrow()
+    const unsendable: ScanWorkerLike = {
+      onmessage: null, onerror: null, onmessageerror: null, terminate: () => undefined,
+      postMessage() { throw new DOMException('out of memory', 'DataCloneError') },
+    }
+    await expect(new ScanAnalyst(() => unsendable).guess(image, 'photo')).rejects.toThrow()
   })
 })
 
