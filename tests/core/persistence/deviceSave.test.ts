@@ -284,6 +284,23 @@ describe('T35.2: a page state that was never shown is not saved', () => {
     await vi.waitFor(async () => expect(await device.saver.queue(open => loadDraft(open, 'a'))).not.toBeNull(), { timeout: 3000 })
   })
 
+  test('pages shown again without a word from them (undo to the pages drawn): the next save ends „held back“ (Gemini 8.2)', async () => {
+    disconnect()
+    let view: 'shown' | 'failed' = 'failed'
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft,
+      confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      pages: { view: () => view, subscribe: () => () => undefined },
+    })
+    disconnect = device.connect(documentSwitch)
+    await device.persist()
+    expect(device.state.heldForPages).toBe(true)
+    view = 'shown'
+    await device.persist()
+    expect(device.state.heldForPages).toBe(false)
+    expect(device.unsaved).toBe(false)
+  })
+
   test('a rebuild that is only running is not said as held back', async () => {
     disconnect()
     device = new DeviceSave({

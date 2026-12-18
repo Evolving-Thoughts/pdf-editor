@@ -323,6 +323,8 @@ export class DeviceSave implements LeaveGuard {
       if (this.ports.pages?.view() === 'failed' && !this.state.heldForPages) this.set({ heldForPages: true })
       return null
     }
+    // The pages show again, even without a word from them (Gemini 8.2).
+    if (this.state.heldForPages) this.set({ heldForPages: false })
     const draftId = this.ports.draft()?.id, asked = this.asked
     // Opening starts with an empty history: anything in it is a change the person made since, and so is text being typed.
     const { store } = this.ports
