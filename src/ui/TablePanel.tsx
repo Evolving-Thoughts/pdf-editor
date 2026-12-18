@@ -15,9 +15,25 @@ const MIN_DRAG = 6
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const ODS_TYPE = 'application/vnd.oasis.opendocument.spreadsheet'
 
+type TablePanelProps = { pdf: PdfHandle; pages: DocumentPage[]; fileName: string; initialPage: number; blocked: () => Msg | null; onClose: () => void }
+
+const revisions = new WeakMap<object, number>()
+let lastRevision = 0
+const revisionOf = (value: object) => {
+  let revision = revisions.get(value)
+  if (revision === undefined) revisions.set(value, revision = ++lastRevision)
+  return revision
+}
+
+/** A review belongs to one state of the document: a new PDF or page list (undo, redo, rebuilt pages) starts it over, so
+ *  words, rows, corrections and the confirmation read from an earlier state, unredacted text included, never outlive it. */
+export function TablePanel(props: TablePanelProps) {
+  return <TableReviewPanel key={`${revisionOf(props.pdf)}-${revisionOf(props.pages)}`} {...props} />
+}
+
 /** Reviewing happens on this copy; the PDF and the editor state are never touched. `blocked`: why nothing may leave the browser
  *  now, the export's own reason (pending redactions after an undo, pages being rebuilt), checked again when saving (Codex review 3). */
-export function TablePanel({ pdf, pages, fileName, initialPage, blocked, onClose }: { pdf: PdfHandle; pages: DocumentPage[]; fileName: string; initialPage: number; blocked: () => Msg | null; onClose: () => void }) {
+function TableReviewPanel({ pdf, pages, fileName, initialPage, blocked, onClose }: TablePanelProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const gesture = useRef<{ x: number; y: number; moved: boolean; line?: number } | null>(null)

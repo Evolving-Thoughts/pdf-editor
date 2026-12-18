@@ -1,5 +1,6 @@
 // Codex review 3: an applied redaction undone while the table view is open brings its areas back as pending and the words back
-// into the page. The spreadsheet must then be refused like the export, never saved with the words still in it.
+// into the page. The spreadsheet must then be refused like the export, never saved with the words still in it. Codex/Gemini
+// review 4: a table built from the unredacted words and confirmed must not survive the redo, which clears the export lock.
 import { chooseTool, collectErrors, confirmRedaction, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
@@ -48,6 +49,16 @@ try {
   await p.locator('.table-panel').getByText(/zuerst die Schwärzung anwenden oder verwerfen/).first().waitFor({ timeout: 10_000 })
   await p.waitForTimeout(1000)
   assert.equal(downloaded, false, 'no spreadsheet while redactions are pending')
+
+  // Redo applies the redaction again and lifts the lock: the table read from the unredacted page must be gone with it.
+  await p.getByRole('button', { name: /^Wiederholen/ }).first().click()
+  await p.waitForFunction(() => !/zuerst die Schwärzung anwenden oder verwerfen/.test(document.querySelector('.table-panel')?.textContent ?? ''), null, { timeout: 60_000 })
+  await p.waitForSelector('.table-stage canvas[data-render-state="ready"]')
+  const cells = await p.locator('.table-grid input').evaluateAll(inputs => inputs.map(input => input.value))
+  assert.ok(!cells.some(text => /12345678|87654321/.test(text)), `no unredacted cell after redo: ${cells.join(', ')}`)
+  assert.equal(await p.getByRole('checkbox', { name: /geprüft/ }).count(), 0, 'the confirmation is withdrawn with the table')
+  assert.equal(await p.getByRole('button', { name: 'Korrekturen wiederherstellen', exact: true }).count(), 0, 'no corrections from the unredacted page to bring back')
+  assert.equal(downloaded, false)
   assert.deepEqual(errors, [])
-  console.log('PASS table-redaction-undo: eine im Tabellen-Export rückgängig gemachte Schwärzung sperrt XLSX und ODS mit dem Grund des Exports, nichts wird heruntergeladen.')
+  console.log('PASS table-redaction-undo: eine im Tabellen-Export rückgängig gemachte Schwärzung sperrt XLSX und ODS mit dem Grund des Exports, nichts wird heruntergeladen; Wiederholen verwirft die aus dem ungeschwärzten Text gebildete Tabelle.')
 } finally { await browser.close() }
