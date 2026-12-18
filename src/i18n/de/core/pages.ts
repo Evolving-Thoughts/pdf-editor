@@ -191,6 +191,7 @@ export const pagesCore = {
   'scan.straightenFailed': 'Das Bild ließ sich nicht gerade rücken. Bitte versuch es noch einmal.',
   'scan.pendingShot': 'Bitte übernimm das aktuelle Bild zuerst oder nimm es neu auf.',
   'scan.finishFailed': 'Die gescannten Seiten konnten nicht übernommen werden. Sie sind noch hier.',
+  'scan.notOpened': 'Das neue PDF wurde nicht geöffnet. Die gescannten Seiten sind noch hier.',
   'scan.redactedPage': 'Eine geschwärzte Seite wird nicht gerade gerückt, damit die Schwärzung unverändert bleibt.',
   'scan.formPage': 'Seiten mit Formularfeldern werden nicht gerade gerückt: Die Felder gingen dabei verloren.',
   'scan.pageChanged': 'Die Seite hat sich inzwischen geändert. Bitte noch einmal „Gerade rücken“ wählen.',

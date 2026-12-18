@@ -176,6 +176,7 @@ export const pagesCore: typeof De = {
   'scan.straightenFailed': 'The picture could not be straightened. Please try again.',
   'scan.pendingShot': 'Please add the current picture first or take it again.',
   'scan.finishFailed': 'The scanned pages could not be added. They are still here.',
+  'scan.notOpened': 'The new PDF was not opened. The scanned pages are still here.',
   'scan.redactedPage': 'A redacted page is not straightened, so the redaction stays exactly as it is.',
   'scan.formPage': 'Pages with form fields are not straightened: the fields would be lost.',
   'scan.pageChanged': 'The page has changed in the meantime. Please choose “Straighten” again.',

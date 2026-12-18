@@ -649,7 +649,8 @@ export default function App() {
   const deliverScan = async ({ file, how, count, recognize }: ScanDelivery) => {
     const range = (first: number) => count === 1 ? String(first + 1) : `${first + 1}-${first + count}`
     if (how === 'new') {
-      if (!await onOpenFile(file, true)) return
+      // Kept the shown document, or the opening failed: the scanned pages stay in the dialog (Gemini review 1).
+      if (!await onOpenFile(file, true)) throw new MessageError(msg('scan.notOpened'))
       if (recognize) { setOcrRange(range(0)); ocrAfterScan.current = { first: 0, count, name: file.name } }
       return
     }
