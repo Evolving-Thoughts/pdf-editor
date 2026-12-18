@@ -247,3 +247,49 @@ describe('T39.9: the check names both choices', async () => {
     expect(choiceLines(formless, { ...none, reduceForms: true })).toEqual([])
   })
 })
+
+describe('Gemini review 11: reducing forms in tagged files and on pages that leave their state changed', () => {
+  test('a tagged file keeps no field behind: the structure tree loses its references to the removed widgets', async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage([595, 842]), form = doc.getForm()
+    const hidden = form.createTextField('Versteckt')
+    hidden.setText('VERSTECKT-WERT')
+    hidden.addToPage(page, { x: 60, y: 600, width: 240, height: 24, hidden: true })
+    const shown = form.createTextField('Sichtbar')
+    shown.setText('Sichtbar-Wert')
+    shown.addToPage(page, { x: 60, y: 500, width: 240, height: 24 })
+    const widgets = page.node.Annots()!.asArray()
+    const root = doc.context.nextRef()
+    const elements = widgets.map((widget, index) => {
+      doc.context.lookup(widget, PDFDict).set(PDFName.of('StructParent'), PDFNumber.of(index))
+      return doc.context.register(doc.context.obj({ Type: 'StructElem', S: 'Form', P: root, Pg: page.ref, K: doc.context.obj({ Type: 'OBJR', Obj: widget, Pg: page.ref }) }))
+    })
+    doc.context.assign(root, doc.context.obj({ Type: 'StructTreeRoot', K: elements, ParentTree: { Nums: elements.flatMap((element, index) => [index, element]) } }))
+    doc.catalog.set(PDFName.of('StructTreeRoot'), root)
+    const reduced = await reduceForms(await doc.save())
+    const out = await PDFDocument.load(reduced.bytes)
+    const fields = out.context.enumerateIndirectObjects().map(([, object]) => object)
+      .filter(object => object instanceof PDFDict && (object.has(PDFName.of('FT')) || object.has(PDFName.of('V'))))
+    expect(fields).toEqual([])
+    expect(await everything(reduced.bytes)).not.toContain('VERSTECKT-WERT')
+    expect(out.catalog.has(PDFName.of('StructTreeRoot'))).toBe(true)
+  })
+
+  // pdf-lib wraps a loaded page's content in q … Q (autoNormalizeCTM): a guard, this was already right.
+  test('a page whose content leaves a transformation behind still gets its fields where they were', async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
+    // No q … Q around it: the scale stays in force after the page's own content.
+    page.pushOperators(concatTransformationMatrix(0.5, 0, 0, 0.5, 0, 0))
+    const field = doc.getForm().createTextField('Ort')
+    field.setText('Stuttgart')
+    field.addToPage(page, { x: 300, y: 600, width: 200, height: 24 })
+    const reduced = await PDFDocument.load((await reduceForms(await doc.save())).bytes)
+    const task = getDocument({ data: new Uint8Array(await reduced.save()) })
+    const pdf = await task.promise
+    const items = (await (await pdf.getPage(1)).getTextContent()).items.filter(item => 'str' in item && item.str.includes('Stuttgart'))
+    await task.destroy()
+    expect(items).toHaveLength(1)
+    const [x, y] = (items[0] as { transform: number[] }).transform.slice(4)
+    expect(x).toBeGreaterThan(299)
+    expect(y).toBeGreaterThan(599)
+  })
+})
