@@ -45,6 +45,8 @@ function walk(value: PDFObject | undefined, context: PDFDocument['context'], fou
       if (field && key.decodeText() === 'T' && (item instanceof PDFString || item instanceof PDFHexString)) {
         let text: string
         try { text = item.decodeText() } catch { walk(item, context, found, depth + 1); continue }
+        // A name that looks made up was no structure at 36de5bb either: it is searched like any string.
+        if (isGeneratedName(text)) { walk(item, context, found, depth + 1); continue }
         found.names.push({ raw: bytesToString(item.asBytes()), text })
         continue
       }

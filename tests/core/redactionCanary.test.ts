@@ -79,3 +79,13 @@ test('a word that is no field name of the file is not blanked as /T in leftovers
   const findings = (await verifyRedaction(bytes, [area], { texts: ['Mieter'], structural: true })).findings
   expect(findings.some(f => f.kind === 'canary')).toBe(true)
 })
+
+// Council 5 (Codex 1): at 36de5bb a field name that looks like a name pdf-lib makes up was no structure; it is searched as before.
+test('a field name that looks generated (Account-12345) is no exemption: the word is found as at 36de5bb', async () => {
+  const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
+  doc.getForm().createTextField('Account-12345').addToPage(page, { x: 72, y: 300, width: 200, height: 24 })
+  expect((await finish(await doc.save(), ['Account-12345'])).length).toBeGreaterThan(0)
+  const saved = await plainDocument(), tail = new TextEncoder().encode('\n%alte Fassung /FT /Tx /T (Account-12345)\n')
+  const bytes = new Uint8Array(saved.length + tail.length); bytes.set(saved); bytes.set(tail, saved.length)
+  expect((await verifyRedaction(bytes, [area], { texts: ['Account-12345'], structural: true })).findings.some(f => f.kind === 'canary')).toBe(true)
+})
