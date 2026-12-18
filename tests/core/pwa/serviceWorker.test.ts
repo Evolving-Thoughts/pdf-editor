@@ -5,6 +5,8 @@ import { ocrManifest } from '../../../pwa/plugin'
 
 const sha = (text: string | Uint8Array) => createHash('sha256').update(text).digest('hex')
 const NETWORK_SHA = sha('network')
+/** A kept entry whose body cannot be read. */
+const UNREADABLE = '<unreadable>'
 
 type Listener = (event: { request: Request; respondWith: (answer: Promise<Response>) => void }) => void
 
@@ -15,6 +17,7 @@ function worker(stores: Record<string, Record<string, string>>, ocrFiles: string
   const cacheOf = (name: string) => ({
     match: async (request: Request | string) => {
       const body = stores[name]?.[typeof request === 'string' ? request : request.url]
+      if (body === UNREADABLE) return new Response(new ReadableStream({ pull: controller => controller.error(new TypeError('unreadable')) }))
       return body === undefined ? undefined : new Response(body)
     },
     put: async (request: Request | string, response?: Response) => {
@@ -113,6 +116,12 @@ describe('Gemini review 13: the OCR cache keeps only what the build shipped, and
 
   it('a damaged kept copy is replaced on „no-cache“ by the good network answer', async () => {
     const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-2': {}, 'pdf-editor-ocr-a': { [model]: 'kaputt' } }
+    expect(await worker(stores, ['ocr/lang/deu.traineddata.gz'])(model, 'no-cache')).toBe('network')
+    expect(stores['pdf-editor-ocr-a'][model]).toBe('network')
+  })
+
+  it('a kept copy that cannot be read counts as damaged on „no-cache“: it is deleted and the network answers (Codex r5 4)', async () => {
+    const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-2': {}, 'pdf-editor-ocr-a': { [model]: UNREADABLE } }
     expect(await worker(stores, ['ocr/lang/deu.traineddata.gz'])(model, 'no-cache')).toBe('network')
     expect(stores['pdf-editor-ocr-a'][model]).toBe('network')
   })

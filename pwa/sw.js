@@ -53,7 +53,7 @@ self.addEventListener('fetch', event => {
       const fresh = request.cache === 'no-cache' || request.cache === 'reload'
       let kept = await cache.match(request)
       if (kept && !fresh) return kept
-      if (kept && !await shipped(url.href, kept.clone())) { await cache.delete(request); kept = undefined }
+      if (kept && !await shipped(url.href, kept.clone())) { await cache.delete(request).catch(() => false); kept = undefined }
       let response
       try { response = await fetch(request) } catch (problem) { if (kept) return kept; throw problem }
       if (response.ok && await shipped(url.href, response.clone())) await cache.put(request, response.clone())
@@ -76,10 +76,12 @@ async function ownMatch(request) {
   return undefined
 }
 
-/** Whether a response holds exactly an OCR file of this build. */
+/** Whether a response holds exactly an OCR file of this build; a body that cannot be read does not (Codex r5 4). */
 async function shipped(href, response) {
   const hashes = OCR_HASHES.get(href)
   if (!hashes) return false
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await response.arrayBuffer()))
-  return hashes.includes([...digest].map(byte => byte.toString(16).padStart(2, '0')).join(''))
+  try {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await response.arrayBuffer()))
+    return hashes.includes([...digest].map(byte => byte.toString(16).padStart(2, '0')).join(''))
+  } catch { return false }
 }
