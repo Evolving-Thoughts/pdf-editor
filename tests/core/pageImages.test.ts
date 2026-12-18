@@ -107,3 +107,26 @@ describe('T39.11: pages as pictures', () => {
     for (const bad of ['', '0', '7', '3-2', 'a', '1,,x']) expect(parsePageList(bad, 6)).toBeNull()
   })
 })
+
+describe('Codex review 11: pictures of many pages stay within what a phone can hold', () => {
+  const big = (bytes: number): PageRasterizer => async () => ({
+    pageCount: 5,
+    pageSize: async () => ({ width: 595, height: 842 }),
+    render: vi.fn(async () => new Uint8Array(bytes)),
+    close: async () => {},
+  })
+
+  test('pictures that would be too large together are refused with a clear reason, before the ZIP is built', async () => {
+    const raster = big(400), document = await raster(new Uint8Array())
+    const rasterize = vi.fn(async () => document)
+    await expect(renderPageImages(new Uint8Array(), { pages: [], format: 'png', dpi: 300, foil: true }, rasterize, names, { budget: 1000 }))
+      .rejects.toMatchObject({ msg: msg('pages.imagesTooLarge') })
+    // It stops at the page that goes over the budget, not after all of them.
+    expect(vi.mocked(document.render).mock.calls.length).toBe(3)
+  })
+
+  test('within the budget every page is there: nothing is left out in silence', async () => {
+    const file = await renderPageImages(new Uint8Array(), { pages: [], format: 'png', dpi: 300, foil: true }, big(100), names, { budget: 1000 })
+    expect(Object.keys(unzipSync(file.bytes))).toHaveLength(5)
+  })
+})

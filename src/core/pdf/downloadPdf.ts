@@ -18,7 +18,9 @@ export function downloadPdf(bytes: Uint8Array, name: string) {
 }
 
 export function downloadFile(bytes: Uint8Array, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type }))
+  // No second copy of a large file (pictures as ZIP) unless the bytes sit in shared memory.
+  const part = bytes.buffer instanceof ArrayBuffer ? bytes as Uint8Array<ArrayBuffer> : new Uint8Array(bytes)
+  const url = URL.createObjectURL(new Blob([part], { type }))
   const a = document.createElement('a')
   a.href = url
   a.download = name

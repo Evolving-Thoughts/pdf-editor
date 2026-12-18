@@ -164,6 +164,7 @@ export const pagesCore = {
   'pages.compressJpegFailed': 'JPEG-Komprimierung fehlgeschlagen.',
   'pages.badImageDimensions': 'Ungültige Bildabmessungen.',
   'pages.imagePagesInvalid': 'Diese Seiten gibt es im Dokument nicht. Bitte Seitenzahlen wie „1, 3-5“ eingeben.',
+  'pages.imagesTooLarge': 'Die Bilder wären zusammen zu groß für dieses Gerät. Bitte weniger Seiten oder eine kleinere Auflösung wählen. Es wurde keine Datei gespeichert.',
   'pages.imageRenderFailed': 'Eine Seite ließ sich nicht als Bild speichern. Es wurde keine Datei gespeichert.',
   'pages.damagedPng': 'Beschädigtes PNG-Bild.',
   'pages.damagedJpg': 'Beschädigtes JPG-Bild.',
