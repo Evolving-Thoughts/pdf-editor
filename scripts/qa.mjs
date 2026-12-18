@@ -174,6 +174,7 @@ try {
     'pdf-worker-smoke',
     'boot-smoke',
     'lost-capture-smoke',
+    'signature-rotate-smoke',
     'structure-optimization-smoke',
     'export-worker-smoke',
     'metadata-smoke',
