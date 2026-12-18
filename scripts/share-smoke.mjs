@@ -17,10 +17,13 @@ async function source() {
 const shareStandIn = () => {
   window.__shareCalls = 0
   window.__shareMode = 'ok'
+  // Like iOS Safari: the sheet opens only in the task of the press itself ('strict').
+  document.addEventListener('click', () => { window.__pressed = true; setTimeout(() => { window.__pressed = false }, 0) }, true)
   navigator.canShare = ({ files } = {}) => !!files?.length && files.every(file => file.type === 'application/pdf')
   navigator.share = async ({ files }) => {
     window.__shareCalls++
     if (window.__shareMode === 'abort') throw new DOMException('Share canceled', 'AbortError')
+    if (window.__shareMode === 'strict' && !window.__pressed) throw new DOMException('Must be handling a user gesture', 'NotAllowedError')
     const file = files[0], bytes = new Uint8Array(await file.arrayBuffer())
     window.__shared = { name: file.name, type: file.type, head: String.fromCharCode(...bytes.slice(0, 5)), encrypted: new TextDecoder('latin1').decode(bytes).includes('/Encrypt') }
   }
@@ -91,6 +94,23 @@ try {
   assert.equal(await calls(), 2)
   await done.getByRole('button', { name: 'Schließen', exact: true }).click()
 
+  // Encrypting uses up the press, so the browser refuses the sheet; the next press shares the file kept encrypted at once
+  // instead of encrypting again and failing forever (Codex 9, Gemini 3).
+  await clickExport(page)
+  await confirmExportRisks(page)
+  await exportProtect(page).check()
+  await dialog.getByLabel('Export-Passwort', { exact: true }).fill('teilen-geheim')
+  await dialog.getByLabel('Passwort wiederholen', { exact: true }).fill('teilen-geheim')
+  await page.evaluate(() => { window.__shareMode = 'strict'; window.__shared = null })
+  await share.click()
+  await dialog.getByText('Tippe noch einmal auf „Teilen …“.', { exact: false }).waitFor()
+  assert.equal(await calls(), 3)
+  await share.click()
+  await done.waitFor()
+  assert.equal(await calls(), 4)
+  assert.equal((await page.evaluate(() => window.__shared))?.encrypted, true, 'the second press shares the encrypted file')
+  await done.getByRole('button', { name: 'Schließen', exact: true }).click()
+
   // Without file sharing the dialog offers only the download.
   const plain = await browser.newPage({ viewport: { width: 1280, height: 1000 } })
   collectErrors(plain, errors)
@@ -103,7 +123,7 @@ try {
   assert.equal(await plain.locator('.export-dialog').getByRole('button', { name: 'Teilen …' }).count(), 0)
 
   assert.deepEqual(errors, [])
-  console.log('PASS share: Schwärzungen sperren, Prüfung und Passwort halten auf, geschlossenes Teilen ist kein Fehler, geteilt wird der verschlüsselte Export, ohne Teilen nur Herunterladen')
+  console.log('PASS share: Schwärzungen sperren, Prüfung und Passwort halten auf, geschlossenes Teilen ist kein Fehler, geteilt wird der verschlüsselte Export, ein verweigertes Teilen klappt beim nächsten Tippen, ohne Teilen nur Herunterladen')
 } finally {
   await browser.close()
 }

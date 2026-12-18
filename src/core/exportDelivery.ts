@@ -20,19 +20,41 @@ export interface DeliveryPorts {
 
 const named = (problem: unknown, name: string) => typeof problem === 'object' && problem !== null && (problem as { name?: unknown }).name === name
 
+/**
+ * The encrypted file of the last hand-over, kept by the export dialog (Codex review 9, Gemini review 3). Encrypting takes
+ * time; on a phone it uses up the press, the share sheet is refused, and each new press would encrypt again. With the file
+ * held, one more press shares it at once. It is only used for the same prepared file and password, and is let go once the
+ * file is out, on „Zurück“ and when the dialog closes.
+ */
+export class DeliveryHold {
+  private kept: { source: Uint8Array; password: string; bytes: Uint8Array } | null = null
+  get(source: Uint8Array, password: string): Uint8Array | undefined {
+    const kept = this.kept
+    return kept && kept.source === source && kept.password === password ? kept.bytes : undefined
+  }
+  keep(source: Uint8Array, password: string, bytes: Uint8Array) { this.kept = { source, password, bytes } }
+  release() { this.kept = null }
+}
+
 export async function deliverExport(
   file: ExportFile,
-  options: { password?: string; way: Delivery; signal: AbortSignal },
+  options: { password?: string; way: Delivery; signal: AbortSignal; hold?: DeliveryHold },
   ports: DeliveryPorts,
 ): Promise<DeliveryOutcome> {
-  const { password, way, signal } = options
+  const { password, way, signal, hold } = options
   checkExportAbort(signal)
   if (way === 'share' && !ports.share) throw new Error('Teilen ist in diesem Browser nicht möglich.')
-  const bytes = password === undefined ? file.bytes : await ports.encrypt(file.bytes, password, signal)
-  checkExportAbort(signal)
+  // Nothing is awaited before the share sheet when the file is ready: the browser must still see the press.
+  let bytes = password === undefined ? file.bytes : hold?.get(file.bytes, password)
+  if (bytes === undefined) {
+    bytes = await ports.encrypt(file.bytes, password!, signal)
+    checkExportAbort(signal)
+    hold?.keep(file.bytes, password!, bytes)
+  }
   const out = { ...file, bytes }
   if (way === 'download') {
     ports.download(out)
+    hold?.release()
     return 'delivered'
   }
   try {
@@ -44,6 +66,7 @@ export async function deliverExport(
     if (named(problem, 'NotAllowedError')) return 'needs-gesture'
     throw problem
   }
+  hold?.release()
   return 'delivered'
 }
 

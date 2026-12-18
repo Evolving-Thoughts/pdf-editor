@@ -3,7 +3,7 @@ import { checkExportAbort } from '../core/pdf/compressPdf'
 import { encryptInWorker, exportInWorker, preflightInWorker } from '../core/pdf/exportJob'
 import type { ExportChoices, ExportProgress, ExportResult } from '../core/pdf/exportPipeline'
 import { downloadFile } from '../core/pdf/downloadPdf'
-import { deliverExport as deliver, sharePort, type Delivery, type ExportFile } from '../core/exportDelivery'
+import { deliverExport as deliver, sharePort, type Delivery, type DeliveryHold, type ExportFile } from '../core/exportDelivery'
 import { pageImagesOf, type ImageNames, type PageImageOptions, type PageImagesProgress } from '../core/pageImages'
 import { rasterizeExport } from '../core/pdf/loadPdf'
 import type { DocumentSnapshot } from '../core/pdf/documentOutput'
@@ -64,10 +64,10 @@ export function useExportFlow(store: EditorStore, session: DocumentSession, page
   // Asked once: whether the browser can share files does not change while the editor is open.
   const [share] = useState(() => sharePort(typeof navigator === 'undefined' ? undefined : navigator))
   /** The same hand-over for both ways: encrypted in the worker, then downloaded or shared (T39.7). */
-  const deliverExport = useCallback(async (file: ExportFile, password: string | undefined, way: Delivery, signal: AbortSignal) => {
+  const deliverExport = useCallback(async (file: ExportFile, password: string | undefined, way: Delivery, signal: AbortSignal, hold?: DeliveryHold) => {
     const task = session.begin('exporting')
     try {
-      return await deliver(file, { password, way, signal }, {
+      return await deliver(file, { password, way, signal, hold }, {
         encrypt: (input, secret, abort) => encryptInWorker(input, secret, { signal: abort }),
         download: file => downloadFile(file.bytes, file.name, file.type),
         share,
