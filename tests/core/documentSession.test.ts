@@ -368,6 +368,23 @@ test('opening a draft reports a missing one and an outdated one', async () => {
   expect(session.draft?.name).toBe('a.pdf')
 })
 
+test('a draft read from the vault that is locked or reset (another tab) before it shows does not show; its view is released (Codex 3, Gemini 15)', async () => {
+  const bytes = await pdfBytes()
+  const record: DraftRecord = { id: 'd', name: 'd.pdf', createdAt: 1, updatedAt: 2, overlays: [], pages: await inspectPages(bytes, 'd.pdf'), pageSources: [], pdfBytes: bytes.slice().buffer as ArrayBuffer }
+  let unlocked = true
+  gated = true
+  const opening = session.openDraft('d', { read: async () => record, still: () => unlocked })
+  const loading = await gate()
+  unlocked = false
+  loading.pass()
+  expect(await opening).toBe('outdated')
+  expect(session.pdf).toBeNull()
+  expect(session.draft).toBeNull()
+  expect(store.state.pages).toBeUndefined()
+  expect(handles[0].destroy).toHaveBeenCalledOnce()
+  expect(session.loadingDraftId).toBeNull()
+})
+
 test('a restored draft knows the pages as the file had them, so turning or removing one counts as a change (T26.14)', async () => {
   const bytes = await pdfBytes(3), pages = await inspectPages(bytes, 'd.pdf')
   const record: DraftRecord = { id: 'd', name: 'd.pdf', createdAt: 1, updatedAt: 2, overlays: [], pages: [{ ...pages[0], rotation: 90 }, pages[1]], pageSources: [], pdfBytes: bytes.slice().buffer as ArrayBuffer }

@@ -434,3 +434,23 @@ describe('closing the tab asks only while something would be lost (Claude 3)', (
     expect(told.at(-1)).toBe(false)
   })
 })
+
+test('a list read while the vault is locked does not come back afterwards: the names stay sealed (Gemini 15)', async () => {
+  disconnect()
+  let open = true
+  const listeners = new Set<() => void>()
+  device = new DeviceSave({
+    open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+    vault: { isOpen: () => open, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener) } } },
+  })
+  disconnect = device.connect(documentSwitch)
+  await device.persist()
+  expect(device.state.recent).toHaveLength(1)
+  const release = await holdQueue()
+  const reading = device.load(), refreshing = device.refresh()
+  open = false
+  listeners.forEach(listener => listener())
+  release()
+  await Promise.all([reading, refreshing])
+  expect(device.state.recent).toEqual([])
+})

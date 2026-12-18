@@ -263,9 +263,11 @@ export class DeviceSave implements LeaveGuard {
       return
     }
     try {
-      this.set({ recent: await this.saver.queue(listDrafts) })
+      const recent = await this.saver.queue(listDrafts)
+      // Locked or reset while the list was read: its names stay sealed (Gemini 15).
+      if (this.vaultOpen()) this.set({ recent })
     } catch (problem) {
-      this.report(problem, 'unavailable')
+      if (this.vaultOpen()) this.report(problem, 'unavailable')
     } finally {
       if (!this.state.loaded) this.set({ loaded: true })
     }
@@ -316,7 +318,7 @@ export class DeviceSave implements LeaveGuard {
       throw problem
     }
     this.settled(asked)
-    if (record) {
+    if (record && this.vaultOpen()) {
       this.remember(record)
       this.autoStep({ type: 'saved', draftId: record.id, changed })
       if (draftId && record.id !== draftId) this.report(new Error('changed in another tab'), 'keptBeside')
@@ -350,7 +352,8 @@ export class DeviceSave implements LeaveGuard {
     if (!this.vaultOpen()) return
     try {
       await this.persist()
-      this.set({ recent: await this.saver.queue(listDrafts), problem: null })
+      const recent = await this.saver.queue(listDrafts)
+      if (this.vaultOpen()) this.set({ recent, problem: null })
     } catch (problem) {
       this.report(problem, 'listFailed')
     }

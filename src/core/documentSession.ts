@@ -57,7 +57,12 @@ export interface FilePorts {
   /** The file was made in the app and is not on the device (a scan). */
   madeHere?: boolean
 }
-export interface DraftPorts { read(): Promise<DraftRecord | null> }
+export interface DraftPorts {
+  read(): Promise<DraftRecord | null>
+  /** Whether the vault it was read from is still open as it was (not locked, reset or unlocked anew): asked again right before
+   *  the draft shows (Codex 3, Gemini 15). */
+  still?(): boolean
+}
 
 export interface DeletePorts {
   pauseSaving(): void
@@ -274,7 +279,7 @@ export class DocumentSession implements DocumentSwitch {
     if (typeof task === 'string') return task
     try {
       const record = await ports.read()
-      if (!task.sameDocument()) return 'outdated'
+      if (!task.sameDocument() || ports.still?.() === false) return 'outdated'
       if (!record) return 'missing'
       const bytes = record.pdfBytes.slice(0)
       const inspected = record.pages ? null : await inspectPages(new Uint8Array(bytes), record.name)
@@ -283,7 +288,7 @@ export class DocumentSession implements DocumentSwitch {
       const state = { ...record, pages, pageSources: record.pageSources ?? [] }
       const base = pages.length ? await previewDocument({ original: new Uint8Array(bytes), state }) : new Uint8Array(bytes)
       const next = await this.load(record.name, base)
-      if (!task.sameDocument()) {
+      if (!task.sameDocument() || ports.still?.() === false) {
         void next.destroy()
         return 'outdated'
       }

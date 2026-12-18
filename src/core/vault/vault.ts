@@ -112,6 +112,13 @@ export class VaultSession {
     this.listeners.forEach(listener => listener())
   }
 
+  /** Whether the vault is still open as it is now: false after a lock, a reset (also another tab's) or a new unlock. Work begun
+   *  with the open vault (opening a draft) asks it before it shows anything (Codex 3, Gemini 15). */
+  openedAs(): () => boolean {
+    const attempt = this.attempt, handle = this.handle
+    return () => !!handle && this.attempt === attempt && this.handle?.id === handle.id
+  }
+
   /** The vault this tab shows; pass it to `reset` as the one that was asked about. */
   get vaultId(): string | null {
     return this.seen

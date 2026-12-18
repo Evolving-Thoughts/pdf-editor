@@ -668,8 +668,11 @@ export default function App() {
       setError(null)
       setNotice(null)
       try {
+        // Locked or reset (also in another tab) while it opens: the decrypted draft does not show (Codex 3, Gemini 15).
+        const still = vault.openedAs()
         const outcome = await session.openDraft(id, {
           read: () => saver.load(id),
+          still,
         })
         if (outcome === 'missing') {
           forgetDraft(id)
@@ -679,7 +682,7 @@ export default function App() {
         setError(problem instanceof LeaveFailedError ? leaveFailure() : t.app.main.draftNotOpened)
       }
     },
-    [forgetDraft, saver, session],
+    [forgetDraft, saver, session, vault],
   )
 
   const onDeleteDraft = useCallback(
