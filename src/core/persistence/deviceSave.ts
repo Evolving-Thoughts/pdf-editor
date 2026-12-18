@@ -145,6 +145,8 @@ export class DeviceSave implements LeaveGuard {
       this.ports.sourceDrafts?.subscribe(() => this.sourceDraftsChanged()) ?? (() => undefined),
       this.ports.hidden?.(() => this.flush()) ?? (() => undefined),
       this.subscribe(() => this.review()), store.subscribe(() => this.review()), store.typed.subscribe(() => this.review()),
+      // Also without a vault, where no save follows a change (Codex 5, Gemini 4).
+      this.ports.sourceDrafts?.subscribe(() => this.review()) ?? (() => undefined),
       documents.onDocument(() => this.review()),
       documents.onDocument(() => this.tookOver()),
       documents.guard(this),

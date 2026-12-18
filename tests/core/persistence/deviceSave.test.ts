@@ -415,6 +415,29 @@ describe('closing the tab asks only while something would be lost (Claude 3)', (
     expect(told).toEqual([true])
   })
 
+  test('without a vault: a „Text ändern“ draft typed or dropped is asked about, or no longer (Codex 5, Gemini 4)', () => {
+    vaultOpen = false
+    let drafts: Record<string, string> | undefined
+    const listeners = new Set<() => void>()
+    disconnect()
+    told = []
+    store = new EditorStore()
+    draft = draftOf('a')
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      vault: { isOpen: () => vaultOpen, subscribe: () => () => undefined },
+      sourceDrafts: { current: () => drafts, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener) } } },
+      unsaved: unsaved => { told.push(unsaved) },
+    })
+    disconnect = device.connect(documentSwitch)
+    drafts = { 'p\u0001x': 'Absatz' }
+    listeners.forEach(listener => listener())
+    expect(told).toEqual([true])
+    drafts = {}
+    listeners.forEach(listener => listener())
+    expect(told).toEqual([true, false])
+  })
+
   test('with the vault: while a save waits or runs, and after it failed; saved, the tab closes freely', async () => {
     vaultOpen = true
     connect(draftOf('a'))
