@@ -75,6 +75,8 @@ try {
   assert.ok(kept.includes(`${app}index.html`) && kept.some(url => url.includes('/assets/')) && kept.some(url => url.includes('/pdfjs/')))
   assert.ok(kept.every(url => url.startsWith(app)), 'Only files under the base path')
   assert.ok(!kept.some(url => url.includes('/ocr/')), 'Text recognition data is kept on first use, not with the app')
+  // Codex 12: the start page says that the app is ready without a network.
+  await page.getByText('Die App läuft auf diesem Gerät auch ohne Internet.', { exact: true }).waitFor({ timeout: 15_000 })
 
   // A new version while a document is open waits, and the document stays.
   const doc = await PDFDocument.create()
