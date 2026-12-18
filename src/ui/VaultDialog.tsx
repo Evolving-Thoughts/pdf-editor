@@ -58,6 +58,7 @@ export function VaultDialog({ vault, purpose, passkeyKey, onDone, onReset }: Vau
         <h2 id="vault-title"><Icon name="lock" size={20} />{setup ? t.vault.setupTitle : t.vault.unlockTitle}</h2>
         <p>{setup ? (withPassword ? t.vault.setupLeadPassword : t.vault.setupLead) : t.vault.unlockLead}</p>
         {setup && <p className="password-warning">{withPassword ? t.vault.lossPassword : t.vault.lossPasskey}</p>}
+        {setup && <p className="vault-hint">{t.vault.safari}</p>}
         {toPassword && <p role="alert">{t.vault.problem[failed]}</p>}
         {withPassword && <>
           <label>

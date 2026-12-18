@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { LeftoverSession } from '../core/vault/leftovers'
 import { browserLegacyPorts } from '../core/vault/legacy'
 import { browserPasskey, prfSupport } from '../core/vault/passkey'
-import { broadcastVaultSignal, VaultSession } from '../core/vault/vault'
+import { broadcastVaultSignal, keepStorage, VaultSession } from '../core/vault/vault'
 import { openVaultDb } from '../core/vault/vaultDb'
 import { exposeSavedDrafts } from './devHooks'
 
@@ -11,7 +11,7 @@ export type VaultAsk = { purpose: 'setup' | 'unlock'; resolve: (open: boolean) =
 
 /** The vault of this tab (T39.1), the old unencrypted data, and the dialog that sets up or unlocks. */
 export function useVault() {
-  const [vault] = useState(() => new VaultSession({ open: () => openVaultDb(), passkey: browserPasskey('PDF-Editor'), signal: broadcastVaultSignal() }))
+  const [vault] = useState(() => new VaultSession({ open: () => openVaultDb(), passkey: browserPasskey('PDF-Editor'), signal: broadcastVaultSignal(), keepStorage }))
   const [leftovers] = useState(() => new LeftoverSession(browserLegacyPorts()))
   useSyncExternalStore(vault.subscribe, vault.getVersion)
   useSyncExternalStore(leftovers.subscribe, leftovers.getVersion)

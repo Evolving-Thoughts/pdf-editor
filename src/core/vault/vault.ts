@@ -63,6 +63,19 @@ export interface VaultPorts {
   signal?: VaultSignal
   /** Rounds for a new password vault; tests use few. */
   rounds?: number
+  /** Asks the browser to keep this site's storage under pressure (`navigator.storage.persist`): after a setup and an unlock. */
+  keepStorage?(): Promise<void>
+}
+
+/** Asks once whether the browser keeps the stored data when space runs short (Chrome, Firefox; Safari keeps an installed app's
+ *  data). A refusal or a missing API changes nothing (Claude 6). */
+export async function keepStorage(storage: StorageManager | undefined = globalThis.navigator?.storage): Promise<void> {
+  if (!storage?.persist) return
+  try {
+    if (!await storage.persisted()) await storage.persist()
+  } catch {
+    // Not granted, or not here: the vault works as before.
+  }
 }
 
 const problemOf = (error: unknown): VaultProblem => error instanceof KeyProblem ? error.reason : 'storage'
@@ -228,6 +241,7 @@ export class VaultSession {
       this.seen = handle.id
       this.set({ kind: 'open', method, handle })
       if (setup) this.ports.signal?.announce()
+      void this.ports.keepStorage?.()
       return true
     } catch (problem) {
       if (!current()) return false

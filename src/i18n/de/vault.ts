@@ -16,6 +16,8 @@ export const vault = {
   passwordShort: 'Das Passwort braucht mindestens 8 Zeichen.',
   passwordMismatch: 'Die beiden Passwörter sind verschieden.',
   notNow: 'Ohne Tresor weiter',
+  /** Safari deletes a site's data after seven days without use unless it is installed on the home screen. */
+  safari: 'In Safari bleibt der Tresor nur sicher erhalten, wenn die App installiert ist (Teilen → „Zum Home-Bildschirm“). Sonst löscht Safari ihn, wenn du die App sieben Tage nicht öffnest.',
   without: 'Ohne Tresor merkt sich die App nichts: Nach dem Schließen ist der Bearbeitungsstand weg, Unterschrift und Angaben gibst du jedes Mal neu ein. Bearbeiten und Exportieren gehen wie immer.',
   unlockTitle: 'Tresor entsperren',
   unlockLead: 'Zuletzt bearbeitete PDFs, deine Unterschrift und eigene Angaben liegen verschlüsselt in diesem Browser.',

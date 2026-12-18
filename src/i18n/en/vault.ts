@@ -17,6 +17,8 @@ export const vault: Dict['vault'] = {
   passwordShort: 'The password needs at least 8 characters.',
   passwordMismatch: 'The two passwords differ.',
   notNow: 'Continue without a vault',
+  /** Safari deletes a site's data after seven days without use unless it is installed on the home screen. */
+  safari: 'In Safari the vault is only kept for sure if the app is installed (Share → “Add to Home Screen”). Otherwise Safari deletes it when you do not open the app for seven days.',
   without: 'Without a vault the app remembers nothing: once closed, your editing state is gone, and you enter your signature and details each time. Editing and exporting work as always.',
   unlockTitle: 'Unlock the vault',
   unlockLead: 'Recent PDFs, your signature and your own details are stored encrypted in this browser.',

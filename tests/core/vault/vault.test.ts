@@ -7,7 +7,7 @@ import { SignatureMemory } from '../../../src/core/signatureMemory'
 import { readItem, writeItem } from '../../../src/core/vault/items'
 import { createVault, openVaultDb, readConfig, SetupAbandonedError, VAULT_DB, VaultChangedError, type VaultHandle } from '../../../src/core/vault/vaultDb'
 import { keyFromPassword, randomBytes } from '../../../src/core/vault/sealing'
-import { VaultClosedError } from '../../../src/core/vault/vault'
+import { keepStorage, VaultClosedError, VaultSession } from '../../../src/core/vault/vault'
 import type { Signature } from '../../../src/core/signature'
 import type { Textbox } from '../../../src/core/model'
 import { closeTestVaults, deleteDatabase, fakePasskey, newSession, plaintextFound } from './testVault'
@@ -344,4 +344,29 @@ test('the vault as it is open now: a lock, a reset in another tab or a new unloc
   const again = vault.openedAs()
   await vault.start()
   expect(again()).toBe(false)
+})
+
+test('after a setup and an unlock the browser is asked to keep the data; a failed unlock asks nothing (Claude 6)', async () => {
+  const kept = vi.fn(async () => undefined)
+  const vault = new VaultSession({ open: () => openVaultDb(), passkey: fakePasskey(), rounds: 1000, keepStorage: kept })
+  sessions.push(vault)
+  await vault.start()
+  await vault.setUpWithPassword('ein langes Passwort')
+  expect(kept).toHaveBeenCalledTimes(1)
+  vault.lock()
+  await vault.unlock('falsch')
+  expect(kept).toHaveBeenCalledTimes(1)
+  await vault.unlock('ein langes Passwort')
+  expect(kept).toHaveBeenCalledTimes(2)
+})
+
+test('keeping the data asks only when it is not kept yet, and a refusal or a missing API is no failure', async () => {
+  const persist = vi.fn(async () => false)
+  await keepStorage({ persisted: async () => false, persist } as unknown as StorageManager)
+  expect(persist).toHaveBeenCalledOnce()
+  await keepStorage({ persisted: async () => true, persist } as unknown as StorageManager)
+  expect(persist).toHaveBeenCalledOnce()
+  await keepStorage({ persisted: async () => { throw new Error('nein') }, persist } as unknown as StorageManager)
+  await keepStorage(undefined)
+  await keepStorage({} as StorageManager)
 })
