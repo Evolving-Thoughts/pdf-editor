@@ -143,7 +143,7 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>) {
     if (seen.has(stream)) return
     seen.add(stream)
     const dict = stream.dict
-    for (const key of ['Metadata', 'PieceInfo', 'OPI', 'Alternates', 'Ref']) dict.delete(name(key))
+    for (const key of ['Metadata', 'PieceInfo', 'OPI', 'Alternates', 'Ref', 'AF', 'LastModified']) dict.delete(name(key))
     if (dict.get(name('Subtype'))?.toString() === '/Form' || dict.has(name('PatternType'))) {
       dict.set(name('Resources'), prune(dict.lookupMaybe(name('Resources'), PDFDict) ?? inherited, resourceUses(textOf(stream))))
     } else if (dict.get(name('Subtype'))?.toString() === '/Image') {
@@ -157,7 +157,9 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>) {
     }
   }
   const cleanDict = (dict: PDFDict) => {
-    for (const key of ['A', 'AA', 'Dest', 'Metadata', 'PieceInfo', 'FS', 'IRT', 'Popup', 'RichMediaContent', 'RichMediaSettings']) dict.delete(name(key))
+    // Gemini review 12: associated and embedded files, article beads, sound, movie and 3D data, dates and thumbnails go too.
+    for (const key of ['A', 'AA', 'Dest', 'Metadata', 'PieceInfo', 'FS', 'IRT', 'Popup', 'RichMediaContent', 'RichMediaSettings',
+      'AF', 'EF', 'B', 'Sound', 'Movie', '3DD', 'LastModified', 'Thumb']) dict.delete(name(key))
     const appearances = dict.lookupMaybe(name('AP'), PDFDict)
     if (appearances) for (const [, raw] of appearances.entries()) {
       const object = context.lookup(raw)

@@ -63,6 +63,28 @@ function fieldOf(widget: PDFDict, ref: PDFObject): { dict: PDFDict; ref: PDFObje
   const dict = widget.context.lookup(parent)
   return dict instanceof PDFDict ? { dict, ref: parent } : fallback('annotation-appearance', 'Ein Formularfeld ist nicht lesbar.')
 }
+/** Entries of a field that hold what it shows or says: inherited by its kids, so they stay with any kid that stays. */
+const FIELD_CONTENT = ['V', 'DV', 'TU', 'TM', 'Opt', 'RV', 'AA']
+/** Whether every widget below `node` is removed (the node itself, or all its kids, all the way down). */
+function allRemoved(node: PDFDict, removed: ReadonlySet<PDFDict>, depth = 0): boolean {
+  if (removed.has(node)) return true
+  const kids = node.lookup(PDFName.of('Kids'))
+  if (!(kids instanceof PDFArray) || depth > 32) return false
+  return kids.asArray().every(kid => { const dict = node.context.lookup(kid); return dict instanceof PDFDict && allRemoved(dict, removed, depth + 1) })
+}
+/** Gemini review 12: a value higher up the field tree, kept alive by a field outside the area, would stay in the file. The whole
+ *  chain is checked; one that cannot be read, or that holds content and keeps living, sends the page to its image. */
+function checkAncestors(field: PDFDict, removed: ReadonlySet<PDFDict>) {
+  const seen = new Set<PDFDict>([field])
+  for (let up = field.get(PDFName.of('Parent')); up !== undefined;) {
+    const parent = field.context.lookup(up)
+    if (!(parent instanceof PDFDict) || seen.has(parent)) return fallback('annotation-appearance', 'Ein Formularfeld ist nicht lesbar.')
+    seen.add(parent)
+    if (FIELD_CONTENT.some(name => parent.has(PDFName.of(name))) && !allRemoved(parent, removed))
+      fallback('annotation-appearance', 'Ein übergeordnetes Feld hätte außerhalb des Bereichs weiter seinen Wert.')
+    up = parent.get(PDFName.of('Parent'))
+  }
+}
 const hasValue = (field: PDFDict) => { const v = field.lookup(PDFName.of('V')); return v !== undefined && v !== PDFNull && v.toString() !== '()' && v.toString() !== '<>' }
 
 export function planAnnotations(page: PDFPage, scope: PageScope, resources: StreamResources): AnnotationPlan {
@@ -107,6 +129,7 @@ export function planAnnotations(page: PDFPage, scope: PageScope, resources: Stre
         const kids = field.dict.lookup(PDFName.of('Kids'))
         if (!(kids instanceof PDFArray) || kids.asArray().some(k => !removed.has(context.lookup(k) as PDFDict))) fallback('annotation-appearance', 'Ein Feld hätte außerhalb des Bereichs weiter seinen Wert.')
       }
+      checkAncestors(field.dict, removed)
       if (!fields.some(f => f.dict === field.dict)) fields.push(field)
       if (flags(annot) & (2 | 32)) continue
       const shown = shownAppearance(annot)

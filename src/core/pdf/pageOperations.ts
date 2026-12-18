@@ -170,6 +170,8 @@ async function composeBase(
     copied.setRotation(degrees(page.rotation))
     copied.setCropBox(page.box.x, page.box.y, page.box.width, page.box.height)
     copied.node.set(PDFName.of('UserUnit'), PDFNumber.of(page.unit))
+    // A corrected page kept as its own file: its thumbnail would still show the old text.
+    if (page.revisionOf) copied.node.delete(PDFName.of('Thumb'))
     output.addPage(copied)
     outputRefs.push(ref as PDFRef)
   }
