@@ -2,7 +2,7 @@
 // PDF contains and what an operation does to it. "unknown" never reads as safe,
 // and a finding is not a security or conformance statement.
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFStream, type PDFObject } from 'pdf-lib'
-import { isTextbox, type Overlay, type Textbox } from '../model'
+import { isField, isTextbox, type Overlay, type Textbox } from '../model'
 import { embedOverlayFont, unsupportedCharacters } from './exportPdf'
 import { keepsPageTree, tagsSurvive } from './pageOperations'
 import { applyMetadata, hasMetadataEdit } from './metadata'
@@ -207,7 +207,10 @@ export async function preflightExport({ original, state }: DocumentSnapshot): Pr
   const rebuilt = !await keepsPageTree(original, pages, secure)
   const used = new Set(pages.map(page => page.sourceId))
   const inputs = [...(used.has('original') ? [original] : []), ...sources.filter(source => used.has(source.id)).map(source => new Uint8Array(source.bytes))]
-  const findings = mergeFindings(await Promise.all(inputs.map(inspectStructures)))
+  // Fields placed in the app (T39.4) become form fields of the export as well.
+  const added = overlays.filter(isField).filter(field => pages.some(page => page.id === field.pageId)).length
+  const findings = mergeFindings(await Promise.all(inputs.map(inspectStructures))).map(finding =>
+    finding.kind === 'forms' && added && finding.state !== 'unknown' ? { ...finding, state: 'present' as const, count: finding.count + added } : finding)
   const kept = { outline: !secure, tags: await tagsSurvive(original, sources, pages, secure) }
   // A rebuilt document has no packet that could go.
   const xmpDropped = !rebuilt && hasMetadataEdit(metadata) && (await applyMetadata(original, metadata!)).xmpRemoved

@@ -131,6 +131,16 @@ test('an XFA form is never reduced: the switch is not offered, and the core refu
   await expect(reduceForms(await doc.save({ updateFieldAppearances: false }))).rejects.toMatchObject({ msg: XFA_UNSUPPORTED })
 })
 
+test('new fields alone (T39.4) are forms too: „Formulare reduzieren“ is offered for a file that had none', async () => {
+  const { hasForms } = await import('../../src/core/exportChoices')
+  const { preflightExport } = await import('../../src/core/pdf/preflight')
+  const doc = await PDFDocument.create(); doc.addPage()
+  const original = await doc.save(), pages = await inspectPages(original, 'original')
+  const field = { kind: 'field' as const, field: 'text' as const, id: 'f', pageId: pages[0].id, x: 40, y: 40, width: 200, height: 20, name: 'Name', value: 'Ada' }
+  expect(hasForms(await preflightExport({ original, state: { pages, overlays: [] } }))).toBe(false)
+  expect(hasForms(await preflightExport({ original, state: { pages, overlays: [field] } }))).toBe(true)
+})
+
 describe('T39.9: clean metadata', () => {
   test('none of the removed information is left in the exported file: info, XMP, document ID, page metadata', async () => {
     const source = await form()
