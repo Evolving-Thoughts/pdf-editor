@@ -1,8 +1,8 @@
 // Saving the open draft (framework-free, ADR-004). Vault work runs strictly in turn,
 // so delete-after-autosave and document switches stay deterministic even with a save in flight.
 // Each step asks for the vault again: it may have been locked or reset since the last one (T39.1).
-import { copyEditorState, type EditorState } from '../model'
-import { saveDraft, type DraftRecord } from './drafts'
+import { copyEditorState, createId, type EditorState } from '../model'
+import { DraftConflictError, loadDraft, revisionOf, saveDraft, type DraftRecord, type DraftRevision } from './drafts'
 import type { VaultHandle } from '../vault/vaultDb'
 
 const SAVE_DELAY_MS = 500
@@ -40,14 +40,30 @@ export class DraftSaver {
   private draft: () => OpenDraft | null
   private version: () => number
   private last: LastWrite = { kind: 'none' }
+  /** The stored state of each draft as this tab last read or wrote it: a save never writes over another tab's newer one. */
+  private readonly revisions = new Map<string, DraftRevision>()
+  /** A save found the draft changed in another tab: this tab's state went into a new entry, and the open draft goes on there. */
+  private moved: (draft: OpenDraft, id: string) => void
   /** Rises with every pause: a save from before it no longer counts. */
   generation = 0
 
-  constructor(open: () => Promise<VaultHandle>, state: () => EditorState, draft: () => OpenDraft | null, version: () => number) {
+  constructor(open: () => Promise<VaultHandle>, state: () => EditorState, draft: () => OpenDraft | null, version: () => number,
+    moved: (draft: OpenDraft, id: string) => void = (draft, id) => { draft.id = id }) {
     this.open = open
     this.state = state
     this.draft = draft
     this.version = version
+    this.moved = moved
+  }
+
+  /** Reads a draft to open it, and remembers which stored state it is. */
+  load(id: string): Promise<DraftRecord | null> {
+    return this.queue(async vault => {
+      const record = await loadDraft(vault, id)
+      const revision = record && revisionOf(record)
+      if (revision) this.revisions.set(id, revision)
+      return record
+    })
   }
 
   /** Runs after everything queued so far. A failure reaches only this caller. Other work may change
@@ -92,7 +108,19 @@ export class DraftSaver {
     const { draft, generation } = moment
     const done = this.enqueue(async vault => {
       if (generation !== this.generation) return null
-      return saveDraft(vault, { id: draft.id, name: draft.name, createdAt: draft.createdAt, pdfBytes: draft.bytes, ...snapshot })
+      const record = { id: draft.id, name: draft.name, createdAt: draft.createdAt, pdfBytes: draft.bytes, ...snapshot }
+      let saved: DraftRecord
+      try {
+        saved = await saveDraft(vault, record, { expected: this.revisions.get(draft.id) })
+      } catch (problem) {
+        if (!(problem instanceof DraftConflictError)) throw problem
+        // Both versions stay: the other tab's in its entry, this one's beside it as a new entry (Codex review 1).
+        saved = await saveDraft(vault, { ...record, id: createId() }, { onlyNew: true })
+        this.moved(draft, saved.id)
+      }
+      const revision = revisionOf(saved)
+      if (revision) this.revisions.set(saved.id, revision)
+      return saved
     })
     this.last = { kind: 'writing', moment, done }
     done.then(

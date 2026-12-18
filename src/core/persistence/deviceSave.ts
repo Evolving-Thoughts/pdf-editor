@@ -21,7 +21,7 @@ export type ManualSave =
 
 /** What went wrong with the list or a save, for the line the person reads. */
 export type RecentProblem =
-  | 'unavailable' | 'listFailed' | 'saveFailed' | 'saveFailedRetry'
+  | 'unavailable' | 'listFailed' | 'saveFailed' | 'saveFailedRetry' | 'keptBeside'
   | 'previousNotSaved' | 'newNotSaved' | 'notSaved' | 'notDeleted'
 
 export interface DeviceSaveState {
@@ -52,6 +52,8 @@ export interface DeviceSavePorts {
   /** Whether the vault is open (T39.1). While it is not, nothing is saved and the list is empty; nothing counts as a failure.
    *  Without this port the vault counts as open. */
   vault?: { isOpen(): boolean; subscribe(listener: () => void): () => void }
+  /** Another tab had saved the open draft since: this tab's state was saved as a new entry, which the document now is. */
+  moved?(draft: OpenDraft, id: string): void
 }
 
 const NO_MANUAL: ManualSave = { kind: 'none' }
@@ -82,7 +84,7 @@ export class DeviceSave implements LeaveGuard {
   constructor(ports: DeviceSavePorts) {
     this.ports = ports
     this.wasOpen = this.vaultOpen()
-    this.saver = new DraftSaver(ports.open, () => ports.store.state, ports.draft, ports.store.getVersion)
+    this.saver = new DraftSaver(ports.open, () => ports.store.state, ports.draft, ports.store.getVersion, ports.moved)
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -237,6 +239,7 @@ export class DeviceSave implements LeaveGuard {
     if (record) {
       this.remember(record)
       this.autoStep({ type: 'saved', draftId: record.id, changed })
+      if (draftId && record.id !== draftId) this.report(new Error('changed in another tab'), 'keptBeside')
     }
     return record
   }

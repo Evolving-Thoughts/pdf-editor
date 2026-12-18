@@ -307,6 +307,14 @@ export class DocumentSession implements DocumentSwitch {
     this.changed()
   }
 
+  /** The open draft is saved under another id from now on (another tab had changed the stored one): same document, same state. */
+  moveDraft(draft: ActiveDraft, id: string) {
+    if (this.draft !== draft) return
+    draft.id = id
+    this.activeDraftId = id
+    this.changed()
+  }
+
   /** The document as it is right now, for everything that leaves the editor. */
   snapshot(): DocumentSnapshot {
     if (!this.original) throw new MessageError(msg('pages.noDocument'))

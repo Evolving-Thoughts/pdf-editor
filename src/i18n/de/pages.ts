@@ -377,6 +377,7 @@ export const pages = {
   /** Storing „Zuletzt bearbeitet“ in this browser. */
   drafts: {
     saveFailedRetry: 'Konnte nicht in diesem Browser gespeichert werden. Bitte erneut versuchen.',
+    keptBeside: 'Dieses PDF wurde in einem anderen Tab geändert. Deine Fassung ist als eigener Eintrag gespeichert, beide bleiben.',
     saveFailed: 'Konnte nicht in diesem Browser gespeichert werden.',
     unavailable: 'Zuletzt bearbeitete PDFs sind in diesem Browser nicht verfügbar.',
     listFailed: 'Die Liste „Zuletzt bearbeitet“ konnte nicht aktualisiert werden.',

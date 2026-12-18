@@ -149,3 +149,26 @@ test('a failed save keeps the document unless the user discards it', async () =>
   await expect(saveBeforeLeaving(failing, discard)).resolves.toBeUndefined()
   expect(discard).toHaveBeenCalledWith(expect.objectContaining({ message: 'voll' }))
 })
+
+test('two tabs save the same draft: the older one never overwrites the newer, both versions stay (Codex review 1)', async () => {
+  const tabState: EditorState = { overlays: [] }
+  const tabDraft = { ...draft! }
+  const moved: string[] = []
+  const other = new DraftSaver(async () => openDraftDb(), () => tabState, () => tabDraft, () => 0, (_, id) => { tabDraft.id = id; moved.push(id) })
+  await saver.save()
+  expect(await other.load('d')).not.toBeNull()
+  state.overlays.push({ id: 'neu', pageId: 'p', points: [], color: '#000', width: 1 })
+  version += 1
+  await saver.save()
+  tabState.overlays.push({ id: 'alt', pageId: 'p', points: [], color: '#f00', width: 1 })
+  const kept = await other.save()
+  expect(kept!.id).not.toBe('d')
+  expect(moved).toEqual([kept!.id])
+  expect((await saver.queue(open => loadDraft(open, 'd')))!.overlays.map(o => o.id)).toEqual(['neu'])
+  expect((await saver.queue(open => loadDraft(open, kept!.id)))!.overlays.map(o => o.id)).toEqual(['alt'])
+  // The tab goes on in its own copy; the other tab's draft stays untouched.
+  tabState.overlays.push({ id: 'weiter', pageId: 'p', points: [], color: '#f00', width: 1 })
+  await other.save()
+  expect((await saver.queue(open => loadDraft(open, 'd')))!.overlays.map(o => o.id)).toEqual(['neu'])
+  expect((await saver.queue(listDrafts)).length).toBe(2)
+})

@@ -13,6 +13,7 @@ export function recentProblemText(kind: RecentProblem): string {
     case 'listFailed': return drafts.listFailed
     case 'saveFailed': return drafts.saveFailed
     case 'saveFailedRetry': return drafts.saveFailedRetry
+    case 'keptBeside': return drafts.keptBeside
     case 'previousNotSaved': return main.previousDraftNotSaved
     case 'newNotSaved': return main.newDraftNotSaved
     case 'notSaved': return main.draftNotSaved
@@ -24,7 +25,7 @@ export function recentProblemText(kind: RecentProblem): string {
  *  Saves only into the open vault (T39.1). `confirmUnsaved` asks whether a document with unsaved changes may be left anyway. */
 export function useDeviceSave(store: EditorStore, session: DocumentSession, vault: VaultSession, confirmUnsaved: (why: 'failed' | 'noVault') => Promise<boolean>) {
   const [device] = useState(() => new DeviceSave({
-    open: async () => vault.require(), store, draft: () => session.draft, confirmUnsaved,
+    open: async () => vault.require(), store, draft: () => session.draft, confirmUnsaved, moved: (draft, id) => session.moveDraft(draft, id),
     vault: { isOpen: () => vault.state.kind === 'open', subscribe: vault.subscribe },
     pages: { view: () => session.pageView.kind, subscribe: session.subscribe },
     warn: (problem, kind) => console.warn(recentProblemText(kind), problem),

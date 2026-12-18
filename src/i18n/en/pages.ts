@@ -355,6 +355,7 @@ export const pages: typeof De = {
   },
   drafts: {
     saveFailedRetry: 'Could not save in this browser. Please try again.',
+    keptBeside: 'This PDF was changed in another tab. Your version is saved as its own entry; both are kept.',
     saveFailed: 'Could not save in this browser.',
     unavailable: 'Recent PDFs are not available in this browser.',
     listFailed: 'The list of recent PDFs could not be updated.',

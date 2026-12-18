@@ -78,7 +78,7 @@ import { isPhoneLayout, touchPins, useKeysAtHand, usePhoneLayout } from './devic
 const RAIL_YIELDS = '(min-width: 641px) and (max-width: 1023px)'
 /** Touch screens: nothing hovers, so nothing follows a pointer. */
 const NO_HOVER = '(hover: none)'
-import { deleteDraft, DRAFT_SIZE_WARN_BYTES, loadDraft } from '../core/persistence/drafts'
+import { deleteDraft, DRAFT_SIZE_WARN_BYTES } from '../core/persistence/drafts'
 import { loadPdf, type PdfHandle } from '../core/pdf/loadPdf'
 import { importImage } from '../core/images/importImage'
 import { imageLanding, InOrder, pdfLanding, whenLanded } from '../core/images/arrivals'
@@ -665,7 +665,7 @@ export default function App() {
       setNotice(null)
       try {
         const outcome = await session.openDraft(id, {
-          read: () => saver.queue(db => loadDraft(db, id)),
+          read: () => saver.load(id),
         })
         if (outcome === 'missing') {
           forgetDraft(id)

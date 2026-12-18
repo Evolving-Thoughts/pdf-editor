@@ -81,20 +81,38 @@ export class DraftExistsError extends Error {
   constructor() { super('draft exists') }
 }
 
-/** `onlyNew`: writes nothing if a draft with this id is stored already (checked in the writing transaction): `DraftExistsError`. */
-export async function saveDraft(vault: VaultHandle, draft: Omit<DraftRecord, 'updatedAt'> & { updatedAt?: number }, { onlyNew = false } = {}): Promise<DraftRecord> {
+/** `expected`: another tab saved this draft since this one read or wrote it; nothing was written (Codex review 1). */
+export class DraftConflictError extends Error {
+  constructor() { super('draft changed in another tab') }
+}
+
+/** Which stored state of a draft a record is: the random value of its sealed metadata, new with every write. */
+export type DraftRevision = Uint8Array
+const revisions = new WeakMap<DraftRecord, DraftRevision>()
+/** The stored state a record was read as or written as; undefined for a record that did not come from the vault. */
+export const revisionOf = (record: DraftRecord): DraftRevision | undefined => revisions.get(record)
+const sameRevision = (a: DraftRevision, b: DraftRevision) => a.length === b.length && a.every((byte, index) => byte === b[index])
+
+/**
+ * `onlyNew`: writes nothing if a draft with this id is stored already (checked in the writing transaction): `DraftExistsError`.
+ * `expected`: writes only over the stored state this tab knows (checked in the writing transaction), else `DraftConflictError`.
+ * A draft deleted meanwhile is written whole again.
+ */
+export async function saveDraft(vault: VaultHandle, draft: Omit<DraftRecord, 'updatedAt'> & { updatedAt?: number }, { onlyNew = false, expected }: { onlyNew?: boolean; expected?: DraftRevision } = {}): Promise<DraftRecord> {
   const record: DraftRecord = { ...draft, updatedAt: draft.updatedAt ?? Date.now() }
+  let revision: DraftRevision
   try {
-    await writeDraft(vault, record, onlyNew)
+    revision = await writeDraft(vault, record, onlyNew, expected)
   } catch (problem) {
     if (!(problem instanceof StoredPartGone)) throw problem
     // Once more, sealing everything that is gone now; a second loss in the same moment fails the save.
-    await writeDraft(vault, record, onlyNew)
+    revision = await writeDraft(vault, record, onlyNew, expected)
   }
+  revisions.set(record, revision)
   return record
 }
 
-async function writeDraft(vault: VaultHandle, record: DraftRecord, onlyNew: boolean): Promise<void> {
+async function writeDraft(vault: VaultHandle, record: DraftRecord, onlyNew: boolean, expected: DraftRevision | undefined): Promise<DraftRevision> {
   const { pdfBytes, overlays, pageSources, ...metadata } = record
   const existing = await storedKeys(vault, record.id)
   const newAssets: StoredAsset[] = []
@@ -120,10 +138,18 @@ async function writeDraft(vault: VaultHandle, record: DraftRecord, onlyNew: bool
 
   const transaction = vault.db.transaction([META, DRAFTS, BYTES, ASSETS], 'readwrite')
   guard(transaction, vault.id)
-  let exists = false
+  let exists = false, conflict = false
   if (onlyNew) {
     const there = transaction.objectStore(DRAFTS).getKey(record.id)
     there.onsuccess = () => { if (there.result !== undefined && !exists) { exists = true; transaction.abort() } }
+  }
+  if (expected) {
+    // Another tab wrote this draft since: its state stays, and nothing of it is pruned below.
+    const there = transaction.objectStore(DRAFTS).get(record.id)
+    there.onsuccess = () => {
+      const stored = there.result as Sealed | undefined
+      if (stored && !sameRevision(stored.iv, expected) && !conflict) { conflict = true; transaction.abort() }
+    }
   }
   transaction.objectStore(DRAFTS).put(sealedMeta, record.id)
   const bytesStore = transaction.objectStore(BYTES), assets = transaction.objectStore(ASSETS)
@@ -157,8 +183,9 @@ async function writeDraft(vault: VaultHandle, record: DraftRecord, onlyNew: bool
   try {
     await done(transaction)
   } catch (problem) {
-    throw exists ? new DraftExistsError() : gone ? new StoredPartGone() : problem
+    throw exists ? new DraftExistsError() : conflict ? new DraftConflictError() : gone ? new StoredPartGone() : problem
   }
+  return sealedMeta.iv
 }
 
 export async function loadDraft(vault: VaultHandle, id: string): Promise<DraftRecord | null> {
@@ -189,7 +216,7 @@ export async function loadDraft(vault: VaultHandle, id: string): Promise<DraftRe
   }
   const sealedBytes = bytesRequest.result as Sealed | undefined
   if (!sealedBytes) throw new MessageError(msg('pages.draftPdfMissing'))
-  return {
+  const record: DraftRecord = {
     id: stored.id,
     name: stored.name,
     createdAt: stored.createdAt,
@@ -203,6 +230,8 @@ export async function loadDraft(vault: VaultHandle, id: string): Promise<DraftRe
     pageSources,
     pdfBytes: await unseal(vault.key, bytesPlace(vault, id), sealedBytes),
   }
+  revisions.set(record, sealedMeta.iv)
+  return record
 }
 
 /** The list „Zuletzt bearbeitet“. An entry that does not open with this key (damaged) is left out and named in the console. */
