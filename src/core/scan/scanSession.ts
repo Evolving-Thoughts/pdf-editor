@@ -154,15 +154,16 @@ export class ScanSession<S extends Shot, P> {
     this.set({ pages: this.current.pages.filter((_, i) => i !== index) })
   }
 
-  /** „Fertig“: `deliver` hands the pages on (new PDF or inserted pages); a failure keeps them here and says so. */
-  async finish(deliver: (pages: readonly P[]) => Promise<void>): Promise<boolean> {
+  /** „Fertig“: `deliver` hands the pages on (new PDF or inserted pages); a failure keeps them here and says so. `deliver`
+   *  asks `stillWanted` right before it changes anything: closed meanwhile, the pages are not handed on (Codex 14). */
+  async finish(deliver: (pages: readonly P[], stillWanted: () => boolean) => Promise<void>): Promise<boolean> {
     if (!this.current.pages.length || this.busy()) return false
     const before = this.current.step
     if (before.kind === 'corners') { this.set({ problem: msg('scan.pendingShot') }); return false }
     const run = ++this.run
     this.set({ step: { kind: 'finishing' }, problem: null })
     try {
-      await deliver(this.current.pages)
+      await deliver(this.current.pages, () => this.live(run))
       if (run !== this.run) return false
       this.close()
       return true

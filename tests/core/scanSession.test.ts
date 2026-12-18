@@ -155,6 +155,29 @@ describe('the scan flow (T39.10)', () => {
   })
 })
 
+test('closing while the PDF is being made: the late PDF is not handed on (Codex 14)', async () => {
+  const { session, guesses, straightened } = setup()
+  await session.startCamera()
+  void session.took(SHOT, 'camera')
+  guesses[0].answer({ kind: 'sheet', quad: SHEET })
+  await settled()
+  void session.accept()
+  straightened[0].answer('page 1')
+  await settled()
+  const made = deferred<void>()
+  let stillWanted: (() => boolean) | undefined
+  const finishing = session.finish(async (_pages, wanted) => {
+    stillWanted = wanted
+    await made.promise
+  })
+  expect(session.state.step.kind).toBe('finishing')
+  expect(stillWanted?.()).toBe(true)
+  session.close()
+  expect(stillWanted?.()).toBe(false)
+  made.answer()
+  expect(await finishing).toBe(false)
+})
+
 describe('scan pages as PDF (T39.10)', () => {
   const jpeg = () => Uint8Array.from(atob(JPEG_DATA_URL.split(',')[1]), c => c.charCodeAt(0))
 

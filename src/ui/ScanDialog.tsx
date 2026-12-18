@@ -51,6 +51,8 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
   }, [session, analyst])
 
   const leave = async () => {
+    // While the PDF is made, cancelling waits like the button does (Escape, Android Back: Codex 14).
+    if (session.state.step.kind === 'finishing') return
     if (session.state.pages.length && !await confirm({ title: words.discardTitle, message: words.discardMessage(session.state.pages.length), confirmLabel: words.discard, danger: true })) return
     session.close()
     onClose()
@@ -65,12 +67,13 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
     catch (error) { session.unreadable(problemOf(error, msg('pages.imageUnreadable'))) }
   }
   const finish = async (how: 'new' | 'insert') => {
-    if (await session.finish(async taken => {
-    const bytes = await scanPdfBytes(taken)
-    const date = new Intl.DateTimeFormat(intlLocale(getLocale()), { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
-    const file = new File([bytes as BlobPart], words.fileName(date), { type: 'application/pdf' })
-    await onDeliver({ file, how, count: taken.length, recognize })
-  })) onClose()
+    if (await session.finish(async (taken, stillWanted) => {
+      const bytes = await scanPdfBytes(taken)
+      if (!stillWanted()) return
+      const date = new Intl.DateTimeFormat(intlLocale(getLocale()), { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+      const file = new File([bytes as BlobPart], words.fileName(date), { type: 'application/pdf' })
+      await onDeliver({ file, how, count: taken.length, recognize })
+    })) onClose()
   }
 
   // Without a camera in this browser the dialog says so at once instead of offering a button that cannot work.
