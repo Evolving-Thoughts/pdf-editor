@@ -93,14 +93,24 @@ export function checkCanaries(doc: PDFDocument, file: Uint8Array, canaries: Veri
   const findings: VerifyFinding[] = [], seen = new Set<string>()
   if (!words.length && !codes.length) return findings
   const report = (object: string, canary: number) => { const key = `${object}#${canary}`; if (!seen.has(key)) { seen.add(key); findings.push({ kind: 'canary', object, canary }) } }
+  /** Words that are a whole name or field name of the parsed file: only these get their structural occurrence left out; for any
+   *  other word a name elsewhere (a tag in a stream, /T in leftovers) is no structure of this file and is searched as before. */
+  const named = new Set<string>()
+  if (canaries.structural) {
+    const all: Found = { raw: [], text: [], names: [] }
+    for (const [, object] of doc.context.enumerateIndirectObjects()) walk(object instanceof PDFRawStream ? object.dict : object, doc.context, all)
+    for (const value of Object.values(doc.context.trailerInfo)) walk(value as PDFObject | undefined, doc.context, all)
+    for (const name of all.names) named.add(squeeze(name.text))
+  }
+  const structuralWord = squeezed.map(word => named.has(word))
   /** Whether a name is exactly canary `index`, the one occurrence that does not count (`structural`). */
-  const exempt = (name: string, index: number) => !!canaries.structural && squeeze(name) === squeezed[index]
+  const exempt = (name: string, index: number) => structuralWord[index] && squeeze(name) === squeezed[index]
   /** `bytes`: byte strings (all encodings and codes are searched); `decoded`: Unicode text (the words themselves); `names`: names
    *  and field names, searched like both unless exempt; `content`: decoded streams, where exempt names are blanked per word. */
   const search = (object: string, bytes: readonly string[], decoded: readonly string[], minimum = 0, names: Found['names'] = [], content: readonly string[] = []) => {
     for (const [index, variants] of forms.entries()) {
       const counted = names.filter(name => !exempt(name.text, index))
-      const own = canaries.structural ? content.map(text => withoutName(text, squeezed[index])) : content
+      const own = structuralWord[index] ? content.map(text => withoutName(text, squeezed[index])) : content
       if (variants.some(v => v.length >= minimum && (bytes.some(b => b.includes(v)) || own.some(b => b.includes(v)) || counted.some(n => n.raw?.includes(v))))
         || words[index].length >= minimum && (decoded.some(d => d.includes(words[index])) || counted.some(n => n.text.includes(words[index])))) report(object, index)
     }
@@ -136,7 +146,7 @@ export function checkCanaries(doc: PDFDocument, file: Uint8Array, canaries: Veri
   if (!canaries.structural) search('Datei', [whole], [], 6)
   else {
     for (const [index] of forms.entries()) {
-      const blanked = withoutFieldName(withoutName(whole, squeezed[index]), squeezed[index])
+      const blanked = structuralWord[index] ? withoutFieldName(withoutName(whole, squeezed[index]), squeezed[index]) : whole
       if (forms[index].some(v => v.length >= 6 && blanked.includes(v))) report('Datei', index)
     }
     for (const [index, code] of codes.entries()) if (code.length >= 6 && whole.includes(code)) report('Datei', words.length + index)

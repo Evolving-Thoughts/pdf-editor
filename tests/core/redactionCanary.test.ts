@@ -54,3 +54,28 @@ test('a number that is no name keeps being searched as before (the known 780 cas
   const bytes = await document(doc => { doc.getForm().getTextField('Mieter').setText('780') })
   expect((await finish(bytes, ['780'])).length).toBeGreaterThan(0)
 })
+
+/** A page with only text, no field and no name equal to the word anywhere in its objects. */
+async function plainDocument(extra?: (doc: PDFDocument) => void) {
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), page = doc.addPage([595, 842])
+  page.drawText('Vertrag', { x: 72, y: 760, size: 12, font })
+  extra?.(doc)
+  return doc.save({ useObjectStreams: false })
+}
+
+test('a word that is no name of the file is not blanked as a name inside a content stream (a tag /Mieter is still found)', async () => {
+  const bytes = await plainDocument(doc => {
+    const tag = doc.context.register(doc.context.stream('/Mieter BMC EMC'))
+    doc.getPage(0).node.addContentStream(tag)
+  })
+  const findings = (await verifyRedaction(bytes, [area], { texts: ['Mieter'], structural: true })).findings
+  expect(findings.some(f => f.kind === 'canary')).toBe(true)
+})
+
+test('a word that is no field name of the file is not blanked as /T in leftovers of the file (an old comment author is still found)', async () => {
+  const saved = await plainDocument()
+  const tail = new TextEncoder().encode('\n%alte Fassung /T (Mieter)\n')
+  const bytes = new Uint8Array(saved.length + tail.length); bytes.set(saved); bytes.set(tail, saved.length)
+  const findings = (await verifyRedaction(bytes, [area], { texts: ['Mieter'], structural: true })).findings
+  expect(findings.some(f => f.kind === 'canary')).toBe(true)
+})
