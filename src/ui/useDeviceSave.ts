@@ -4,6 +4,7 @@ import type { DocumentSession } from '../core/documentSession'
 import type { EditorStore } from '../core/editorStore'
 import { DeviceSave, type RecentProblem } from '../core/persistence/deviceSave'
 import type { VaultSession } from '../core/vault/vault'
+import type { SourceTextSession } from '../core/sourceText/session'
 
 /** The line for each problem with „Zuletzt bearbeitet“ or a save. */
 export function recentProblemText(kind: RecentProblem): string {
@@ -23,11 +24,17 @@ export function recentProblemText(kind: RecentProblem): string {
 
 /** Speichern auf dem Gerät (T34.2): the framework-free holder, connected to the document session while the app runs.
  *  Saves only into the open vault (T39.1). `confirmUnsaved` asks whether a document with unsaved changes may be left anyway. */
-export function useDeviceSave(store: EditorStore, session: DocumentSession, vault: VaultSession, confirmUnsaved: (why: 'failed' | 'noVault') => Promise<boolean>) {
+export function useDeviceSave(store: EditorStore, session: DocumentSession, vault: VaultSession, sourceText: SourceTextSession,
+  confirmUnsaved: (why: 'failed' | 'noVault') => Promise<boolean>) {
   const [device] = useState(() => new DeviceSave({
     open: async () => vault.require(), store, draft: () => session.draft, confirmUnsaved, moved: (draft, id) => session.moveDraft(draft, id),
     vault: { isOpen: () => vault.state.kind === 'open', subscribe: vault.subscribe },
     pages: { view: () => session.pageView.kind, subscribe: session.subscribe },
+    // Open „Text ändern“ drafts, or those saved with the document that „Text ändern“ has not taken yet (ADR-006).
+    sourceDrafts: {
+      current: () => sourceText.state.phase.kind === 'closed' ? session.draft?.sourceDrafts : sourceText.keptDrafts,
+      subscribe: listener => { const stops = [sourceText.subscribe(listener), session.subscribe(listener)]; return () => stops.forEach(stop => stop()) },
+    },
     warn: (problem, kind) => console.warn(recentProblemText(kind), problem),
   }))
   useSyncExternalStore(device.subscribe, device.getVersion)

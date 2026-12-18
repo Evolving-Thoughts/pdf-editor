@@ -156,6 +156,34 @@ describe('Speichern auf dem Gerät (T34.2)', () => {
     await vi.waitFor(async () => expect((await device.saver.queue(open => loadDraft(open, 'a')))!.overlays[0]).toMatchObject({ text: expect.stringMatching(/^x{5,}$/) }))
   })
 
+  test('open „Text ändern“ drafts are saved beside the document and read back; opening alone writes nothing (Claude 1)', async () => {
+    let drafts: Record<string, string> | undefined = undefined
+    const listeners = new Set<() => void>()
+    const change = (next: Record<string, string> | undefined) => { drafts = next; listeners.forEach(listener => listener()) }
+    disconnect()
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      sourceDrafts: { current: () => drafts, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener) } } },
+    })
+    disconnect = device.connect(documentSwitch)
+    vi.useFakeTimers()
+    try {
+      change({ 'p\u0001x': 'Absatz neu' })
+      expect(device.state.pending).toBe(true)
+      await vi.advanceTimersByTimeAsync(600)
+    } finally { vi.useRealTimers() }
+    await vi.waitFor(() => expect(device.state.pending).toBe(false))
+    const stored = (await device.saver.load('a'))!
+    expect(stored.sourceDrafts).toEqual({ 'p\u0001x': 'Absatz neu' })
+    // The same document opened again with its drafts: nothing changed, nothing is written.
+    store.restore(stored)
+    const write = vi.spyOn(device.saver, 'queue')
+    drafts = stored.sourceDrafts
+    documents.takeOver({ ...draftOf('a') })
+    expect(await device.persist()).toBe(stored)
+    expect(write).not.toHaveBeenCalled()
+  })
+
   test('every change saves soon; Dokument wechseln drops what waits for the old one and saves the new one', async () => {
     vi.useFakeTimers()
     try {

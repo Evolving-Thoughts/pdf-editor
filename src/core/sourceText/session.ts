@@ -109,6 +109,8 @@ export interface SessionPorts {
   now(): number
   /** Dokument wechseln (T34.1): the session answers whether its drafts may go with the document. */
   documents?: Pick<DocumentSwitch, 'guard' | 'onDocument'>
+  /** Drafts saved with the document (a reload, a tab the phone put away): handed over once, when the session opens on it. */
+  restored?(): Readonly<Record<string, string>> | undefined
 }
 
 /** „Text ändern“ as one session (T29.5): open drafts with their history, the check queue (one check at a time, abortable),
@@ -127,6 +129,8 @@ export class SourceTextSession {
   private screen: SessionScreen | null = null
   /** The fragment whose field holds a change not checked yet, as the panel reports it. */
   private fragmentOpen: string | null = null
+  /** The person agreed to leave the document without the open drafts: they are not kept with it any more. */
+  private dropping = false
   private listeners = new Set<() => void>()
   private version = 0
   private foil: { version: number; pages: unknown; items: FoilItem[] } | null = null
@@ -168,11 +172,17 @@ export class SourceTextSession {
     return page.sourceId === 'original' ? this.ports.original() ?? undefined : this.store.state.pageSources?.find(value => value.id === page.sourceId)?.bytes
   }
 
-  /** The panel opens on this page; a session starts empty. */
+  /** The panel opens on this page; a session starts empty, or with the drafts saved with the document. */
   open(pageId: string, screen: SessionScreen) {
     this.reset()
     this.screen = screen
-    this.set({ phase: { kind: 'open' }, pageId })
+    const restored = this.ports.restored?.()
+    this.set({ phase: { kind: 'open' }, pageId, ...(restored && Object.keys(restored).length ? { drafts: { drafts: restored, active: null } } : {}) })
+  }
+
+  /** The open drafts as they are kept with the document while saving; none once leaving without them was agreed to. */
+  get keptDrafts(): Readonly<Record<string, string>> | undefined {
+    return this.current.phase.kind === 'closed' || this.dropping ? undefined : this.current.drafts.drafts
   }
 
   /** The panel is gone: whatever it held ends with it. */
@@ -189,6 +199,7 @@ export class SourceTextSession {
     for (const done of this.waiting.splice(0)) done()
     this.history = emptyHistory()
     this.fragmentOpen = null
+    this.dropping = false
     this.current = closed(this.current.pageId)
     this.set({})
   }
@@ -297,6 +308,7 @@ export class SourceTextSession {
 
   /** Typing in a paragraph: one draft step (words coalesce); a check of an older text is dropped. */
   edit(key: string, text: string, original: string, range: DraftRange) {
+    this.dropping = false
     const before = this.current.drafts
     this.history = recordEdit(this.history, before, key, before.drafts[key] ?? original, text, this.ports.now())
     this.abort(key)
@@ -446,7 +458,11 @@ export class SourceTextSession {
     if (this.current.phase.kind !== 'open') return false
     const answer = await this.askToEnd(screen)
     if (answer === 'kept') return false
-    if (answer === 'end') this.set({ phase: { kind: 'open' } })
+    if (answer === 'end') {
+      // Saving before the switch keeps the document without them, as agreed; typing on keeps them again.
+      this.dropping = this.openWork() > 0
+      this.set({ phase: { kind: 'open' } })
+    }
     return true
   }
 

@@ -3,6 +3,9 @@
 // Each step asks for the vault again: it may have been locked or reset since the last one (T39.1).
 import { copyEditorState, createId, type EditorState } from '../model'
 import { deleteDraft, DraftConflictError, loadDraft, revisionOf, saveDraft, type DraftRecord, type DraftRevision } from './drafts'
+
+/** What a draft keeps beside the document state: open „Text ändern“ drafts, which are no edit (ADR-006). */
+export type Aside = Pick<DraftRecord, 'sourceDrafts'>
 import type { VaultHandle } from '../vault/vaultDb'
 
 const SAVE_DELAY_MS = 500
@@ -34,6 +37,9 @@ export async function saveBeforeLeaving(save: () => Promise<unknown>, discard: (
   }
 }
 
+/** Only drafts that are there: an empty list is stored as none. */
+const asideOf = ({ sourceDrafts }: Aside): Aside => sourceDrafts && Object.keys(sourceDrafts).length ? { sourceDrafts: { ...sourceDrafts } } : {}
+
 export class DraftSaver {
   private tail: Promise<unknown> = Promise.resolve()
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -43,6 +49,7 @@ export class DraftSaver {
   private state: () => EditorState
   private draft: () => OpenDraft | null
   private version: () => number
+  private aside: () => Aside
   private last: LastWrite = { kind: 'none' }
   /** The stored state of each draft as this tab last read or wrote it: a save never writes over another tab's newer one. */
   private readonly revisions = new Map<string, DraftRevision>()
@@ -55,8 +62,9 @@ export class DraftSaver {
   generation = 0
 
   constructor(open: () => Promise<VaultHandle>, state: () => EditorState, draft: () => OpenDraft | null, version: () => number,
-    moved: (draft: OpenDraft, id: string) => void = (draft, id) => { draft.id = id }) {
+    moved: (draft: OpenDraft, id: string) => void = (draft, id) => { draft.id = id }, aside: () => Aside = () => ({})) {
     this.open = open
+    this.aside = aside
     this.state = state
     this.draft = draft
     this.version = version
@@ -123,12 +131,12 @@ export class DraftSaver {
     const moment: Moment = { draft, version: this.version(), generation: this.generation }
     const last = this.last
     if (last.kind === 'written' && sameMoment(last.moment, moment)) return last.record
-    const snapshot = copyEditorState(this.state())
+    const snapshot = { ...copyEditorState(this.state()), ...asideOf(this.aside()) }
     if (last.kind === 'writing' && sameMoment(last.moment, moment)) return last.done.catch(() => this.write(moment, snapshot))
     return this.write(moment, snapshot)
   }
 
-  private write(moment: Moment, snapshot: EditorState): Promise<DraftRecord | null> {
+  private write(moment: Moment, snapshot: EditorState & Aside): Promise<DraftRecord | null> {
     const { draft, generation } = moment
     const done = this.enqueue(async vault => {
       if (generation !== this.generation) return null

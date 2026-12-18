@@ -354,7 +354,7 @@ export default function App() {
     return () => { steady?.(); measured?.(); setPagesElement(null) }
   }, [steadyPages, measurePages])
   // „Text ändern“ (T29.5): its drafts and their checks; unchecked drafts come before the document's history.
-  const [sourceSession] = useState(() => new SourceTextSession(store, { original: () => session.original, now: () => Date.now(), documents: session }))
+  const [sourceSession] = useState(() => new SourceTextSession(store, { original: () => session.original, now: () => Date.now(), documents: session, restored: () => session.takeSourceDrafts() }))
   useSyncExternalStore(sourceSession.subscribe, sourceSession.getVersion)
   const sourceDrafts = sourceSession.foilItems()
   const undoStep = sourceSession.historyTarget(false), redoStep = sourceSession.historyTarget(true)
@@ -452,7 +452,7 @@ export default function App() {
   const {
     device, drafts, draftsError, draftsLoaded, manual, autoSave, heldForPages, savePending, saver, forgetDraft,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave: saveOnDevice, onDraftsMenuOpen,
-  } = useDeviceSave(store, session, vault, why => askConfirm(why === 'noVault' ? {
+  } = useDeviceSave(store, session, vault, sourceSession, why => askConfirm(why === 'noVault' ? {
     title: t.vault.unsavedTitle,
     message: t.vault.unsavedMessage,
     confirmLabel: t.vault.unsavedConfirm,
@@ -1919,7 +1919,7 @@ export default function App() {
         if (helpOpen) closeHelp()
         else if (foilOpen) toggleFoil(false)
       }} />}
-      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? t.app.main.exportFallback} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={sourceTextOpen ? openDraftsNote(sourceDrafts.length) : ''} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={pending.canRepair ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);focusIfLost(focusGoalOf({ kind: 'exportClosed' }, []))}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onImages={prepareImages} pageCount={documentPages?.length ?? 0} onDeliver={deliverExport} canShare={canShare}/> }
+      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? t.app.main.exportFallback} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={openDraftsNote(sourceTextOpen ? sourceDrafts.length : Object.keys(session.draft?.sourceDrafts ?? {}).length)} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={pending.canRepair ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);focusIfLost(focusGoalOf({ kind: 'exportClosed' }, []))}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onImages={prepareImages} pageCount={documentPages?.length ?? 0} onDeliver={deliverExport} canShare={canShare}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'watermark' && pdf && <WatermarkDialog pdf={pdf} store={store} startPage={views.viewedPage} onClose={() => views.closeDialog()} />}

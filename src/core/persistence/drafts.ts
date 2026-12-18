@@ -15,6 +15,9 @@ export interface DraftRecord extends EditorState {
   createdAt: number
   updatedAt: number
   pdfBytes: ArrayBuffer
+  /** Open paragraph drafts of „Text ändern“ (ADR-006: no change to the document): key → text as typed. Kept so a tab the phone
+   *  puts away loses none; they come back the next time „Text ändern“ opens on this document. */
+  sourceDrafts?: Readonly<Record<string, string>>
 }
 
 /** Draft metadata for the menu list; the heavy bytes stay outside this record. */
@@ -229,6 +232,7 @@ export async function loadDraft(vault: VaultHandle, id: string): Promise<DraftRe
     redactions: stored.redactions,
     pages: stored.pages && migratePages(stored.pages),
     metadata: stored.metadata,
+    ...(stored.sourceDrafts ? { sourceDrafts: stored.sourceDrafts } : {}),
     pageSources,
     pdfBytes: await unseal(vault.key, bytesPlace(vault, id), sealedBytes),
   }

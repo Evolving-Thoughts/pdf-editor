@@ -279,6 +279,30 @@ describe('Dokument wechseln (T34.1)', () => {
     expect(session.state).toMatchObject({ phase: { kind: 'open' }, drafts: { drafts: { [KEY]: 'Offen' } } })
   })
 
+  test('open drafts are kept with the document; once leaving without them was agreed to, no more, until typing goes on (Claude 1)', async () => {
+    const { session } = setup()
+    expect(session.keptDrafts).toEqual({})
+    session.edit(KEY, 'Offen', 'Alter Text', { start: 0, end: 0 })
+    expect(session.keptDrafts).toEqual({ [KEY]: 'Offen' })
+    expect(await session.mayLeave()).toBe(true)
+    expect(session.keptDrafts).toBeUndefined()
+    session.edit(KEY, 'Offen!', 'Alter Text', { start: 0, end: 0 })
+    expect(session.keptDrafts).toEqual({ [KEY]: 'Offen!' })
+  })
+
+  test('drafts saved with the document come back when „Text ändern“ opens on it, once (Claude 1)', () => {
+    const store = new EditorStore()
+    let saved: Record<string, string> | undefined = { [KEY]: 'Gespeichert' }
+    const session = new SourceTextSession(store, { original: () => null, now: () => 0, restored: () => { const drafts = saved; saved = undefined; return drafts } })
+    const screen = { worker: playedWorker(true), beforeFinish: async () => undefined, close: () => undefined, confirm: async () => true, openDraft: () => undefined, showPage: () => undefined }
+    session.open('p1', screen)
+    expect(session.state.drafts).toEqual({ drafts: { [KEY]: 'Gespeichert' }, active: null })
+    expect(session.status(KEY)).toEqual({ kind: 'draft' })
+    session.detach(screen)
+    session.open('p1', screen)
+    expect(session.state.drafts.drafts).toEqual({})
+  })
+
   test('nothing open or no panel: it lets the document go without asking', async () => {
     const { session, questions, screen } = setup()
     expect(await session.mayLeave()).toBe(true)

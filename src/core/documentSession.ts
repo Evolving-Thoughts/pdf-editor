@@ -34,6 +34,8 @@ export interface ActiveDraft {
   asOpened?: readonly OpenedPage[]
   /** Made in the app (a scan opened as a new PDF): it exists nowhere else, so leaving it unsaved asks even without edits. */
   madeHere?: boolean
+  /** Open „Text ändern“ drafts saved with it, until „Text ändern“ opens and takes them (ADR-006). */
+  sourceDrafts?: Readonly<Record<string, string>>
 }
 
 const openedPages = (pages: readonly DocumentPage[]): OpenedPage[] => pages.map(({ box, unit, rotation }) => ({ box, unit, rotation }))
@@ -285,7 +287,10 @@ export class DocumentSession implements DocumentSwitch {
         void next.destroy()
         return 'outdated'
       }
-      this.replace(next, { id: record.id, name: record.name, createdAt: record.createdAt, bytes, ...(asOpened ? { asOpened: openedPages(asOpened) } : {}) }, state)
+      this.replace(next, {
+        id: record.id, name: record.name, createdAt: record.createdAt, bytes,
+        ...(asOpened ? { asOpened: openedPages(asOpened) } : {}), ...(record.sourceDrafts ? { sourceDrafts: record.sourceDrafts } : {}),
+      }, state)
       return 'opened'
     } catch (problem) {
       if (task.sameDocument()) throw problem
@@ -318,6 +323,13 @@ export class DocumentSession implements DocumentSwitch {
     if (this.draft !== draft) return
     this.activeDraftId = id
     this.changed()
+  }
+
+  /** „Text ändern“ opens: the drafts saved with the document go to it, once. */
+  takeSourceDrafts(): Readonly<Record<string, string>> | undefined {
+    const drafts = this.draft?.sourceDrafts
+    if (this.draft) delete this.draft.sourceDrafts
+    return drafts
   }
 
   /** The document as it is right now, for everything that leaves the editor. */

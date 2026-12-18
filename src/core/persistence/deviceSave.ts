@@ -56,7 +56,12 @@ export interface DeviceSavePorts {
   vault?: { isOpen(): boolean; subscribe(listener: () => void): () => void }
   /** Another tab had saved the open draft since: this tab's state was saved as a new entry, which the document now is. */
   moved?(draft: OpenDraft, id: string): void
+  /** Open paragraph drafts of „Text ändern“ (ADR-006): no edit, but typed work that is saved beside the document. */
+  sourceDrafts?: { current(): Readonly<Record<string, string>> | undefined; subscribe(listener: () => void): () => void }
 }
+
+const NO_DRAFTS: Readonly<Record<string, string>> = {}
+const draftCount = (drafts: Readonly<Record<string, string>> | undefined) => Object.keys(drafts ?? NO_DRAFTS).length
 
 const NO_MANUAL: ManualSave = { kind: 'none' }
 
@@ -82,6 +87,11 @@ export class DeviceSave implements LeaveGuard {
   private version = 0
   /** Rises with every change that asks for a save: a write that began before the last one does not end `pending`. */
   private asked = 0
+  /** The „Text ändern“ drafts last seen, and how often they changed: part of the moment a save describes. */
+  private sourceDrafts: Readonly<Record<string, string>> | undefined
+  private sourceVersion = 0
+  /** They changed since this document was opened: a reason to write, like an edit. */
+  private sourceChanged = false
   private readonly ports: DeviceSavePorts
   private wasOpen: boolean
 
@@ -90,7 +100,9 @@ export class DeviceSave implements LeaveGuard {
     this.wasOpen = this.vaultOpen()
     const { store } = ports
     // What is typed is saved as typed, without ending the typing: the field and its focus stay (Claude 1, Codex 1, Gemini 1).
-    this.saver = new DraftSaver(ports.open, () => store.typed.apply(store.state), ports.draft, () => store.getVersion() + store.typed.getVersion(), ports.moved)
+    this.sourceDrafts = ports.sourceDrafts?.current()
+    this.saver = new DraftSaver(ports.open, () => store.typed.apply(store.state), ports.draft,
+      () => store.getVersion() + store.typed.getVersion() + this.sourceVersion, ports.moved, () => ({ sourceDrafts: ports.sourceDrafts?.current() }))
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -120,6 +132,7 @@ export class DeviceSave implements LeaveGuard {
       store.typed.subscribe(() => { if (store.typed.current.size) this.outdated(); this.saveSoon() }),
       this.ports.pages?.subscribe(() => this.pagesChanged()) ?? (() => undefined),
       this.ports.vault?.subscribe(() => this.vaultChanged()) ?? (() => undefined),
+      this.ports.sourceDrafts?.subscribe(() => this.sourceDraftsChanged()) ?? (() => undefined),
       documents.onDocument(() => this.tookOver()),
       documents.guard(this),
     ]
@@ -133,6 +146,8 @@ export class DeviceSave implements LeaveGuard {
   /** What waited for the old document is dropped; the new one is saved soon, so a new file joins „Zuletzt bearbeitet“.
    *  A draft opened unchanged stays as stored: opening alone writes nothing another tab could take for a change. */
   private tookOver() {
+    this.sourceDrafts = this.ports.sourceDrafts?.current()
+    this.sourceChanged = false
     this.pause()
     this.saveSoon()
   }
@@ -186,6 +201,16 @@ export class DeviceSave implements LeaveGuard {
 
   private storeChanged() {
     if (this.state.manual.kind === 'saved' && this.state.manual.version !== this.ports.store.getVersion()) this.outdated()
+    this.saveSoon()
+  }
+
+  private sourceDraftsChanged() {
+    const now = this.ports.sourceDrafts?.current()
+    if (now === this.sourceDrafts || (!draftCount(now) && !draftCount(this.sourceDrafts))) { this.sourceDrafts = now; return }
+    this.sourceDrafts = now
+    this.sourceVersion += 1
+    this.sourceChanged = true
+    this.outdated()
     this.saveSoon()
   }
 
@@ -243,7 +268,7 @@ export class DeviceSave implements LeaveGuard {
     const draftId = this.ports.draft()?.id, asked = this.asked
     // Opening starts with an empty history: anything in it is a change the person made since, and so is text being typed.
     const { store } = this.ports
-    const changed = store.canUndo || store.canRedo || store.typed.current.size > 0
+    const changed = store.canUndo || store.canRedo || store.typed.current.size > 0 || this.sourceChanged
     let record: DraftRecord | null
     try {
       record = await this.saver.save({ unchanged: !changed })
