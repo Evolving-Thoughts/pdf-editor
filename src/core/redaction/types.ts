@@ -7,7 +7,8 @@ export interface VerifyArea { pageIndex: number; x: number; y: number; width: nu
 export interface VerifyCanaries {
   texts: readonly string[]
   codes?: readonly Uint8Array[]
-  /** A word that is also a whole name of the file (/Name, a key) or a form field's name (/T) is no finding there, only there:
+  /** A word that is also a key of the file (/Name) or a real form field's name (/T) is no finding there, only there (a name in
+   *  a value position, /V /Positiv, is searched):
    *  that occurrence is structure, every other one is searched (Codex review 15). */
   structural?: boolean
 }
