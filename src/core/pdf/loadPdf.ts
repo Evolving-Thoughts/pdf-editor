@@ -1,7 +1,7 @@
 // Core module: load, render and release PDFs (PDF.js).
 // The UI only ever talks to the PdfHandle, never to pdfjs-dist directly
 // (core/UI boundary, ADR-004).
-import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist'
+import { getDocument, GlobalWorkerOptions, normalizeUnicode, TextLayer } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { Redaction } from '../redactions'
 import { MAX_RENDER_PIXELS, renderPlan, validatePageSize } from './renderBudget'
@@ -158,9 +158,10 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
     async getSearchText(pageNumber) {
       const page = await pdfDocument.getPage(pageNumber)
       const viewport = page.getViewport({scale:1})
-      const content = await page.getTextContent()
+      // The glyphs as drawn, normalized here for search: a ligature stays known as one glyph (Codex r4 3).
+      const content = await page.getTextContent({ disableNormalization: true })
       const context = document.createElement('canvas').getContext('2d')
-      return searchFragments(content, viewport, context ? (font, text) => { context.font = font; return context.measureText(text).width } : undefined)
+      return searchFragments(content, viewport, context ? (font, text) => { context.font = font; return context.measureText(text).width } : undefined, normalizeUnicode)
     },
 
     async suggestReplacements(pageNumber, marks) {

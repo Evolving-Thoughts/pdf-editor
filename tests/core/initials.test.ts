@@ -81,6 +81,20 @@ test('a word made whole takes the fill of its own area: black and white words on
   expect(over(200)).toEqual(['white'])
 })
 
+test('a real embedded ligature, read through pdf.js as the app reads it: „ﬁscher“ is covered whole (Codex r4 3)', async () => {
+  const { readFileSync } = await import('node:fs')
+  const fontkit = (await import('@pdf-lib/fontkit')).default
+  const doc = await PDFDocument.create(); doc.registerFontkit(fontkit)
+  const font = await doc.embedFont(readFileSync('node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf'), { subset: true })
+  doc.addPage([595, 842]).drawText('Herr \uFB01scher kommt.', { x: 72, y: 700, size: 14, font })
+  const bytes = await doc.save()
+  const { marks, glyphs } = await marksFor(bytes, 'fischer', 'initials')
+  // Search still finds the word as plain letters.
+  expect(marks).toHaveLength(1)
+  expect(glyphs.some(glyph => glyph.char === 'f' && glyph.ligature)).toBe(true)
+  expect(marks[0].keep).toBeUndefined()
+})
+
 describe('initials areas', () => {
   test('„Mustermann“: the area begins exactly at the boundary after „M“, covers the rest, and is no cut', async () => {
     const bytes = await namePdf(['Herr Mustermann kommt.'])

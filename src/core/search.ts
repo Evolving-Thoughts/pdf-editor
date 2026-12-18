@@ -16,6 +16,8 @@ export interface SearchFragment {
   baseline?: number
   /** The nearest of the three fonts a new textbox can take, where the PDF names a family. */
   font?: StandardFont
+  /** Ranges of `text` (start, end in UTF-16 units) that one drawn glyph shows: a ligature („ﬁ“ read as „fi“, Codex r4 3). */
+  ligatures?: [number, number][]
 }
 export interface SearchGroup {
   pageIndex: number

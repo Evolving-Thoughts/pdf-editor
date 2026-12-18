@@ -40,7 +40,7 @@ export function keptGlyphs(unit: readonly GlyphBox[]): boolean[] | null {
   let seeking = true, whole = false
   unit.forEach((glyph, index) => {
     const char = glyph.char!, pieceEnd = index === unit.length - 1 || unit[index + 1].word !== glyph.word
-    if (seeking) { kept.push(true); if (WORD_CHAR.test(char)) { seeking = false; if (letters(char) > 1) whole = true } return }
+    if (seeking) { kept.push(true); if (WORD_CHAR.test(char)) { seeking = false; if (letters(char) > 1 || glyph.ligature) whole = true } return }
     if (HYPHEN.test(char) && !pieceEnd) { kept.push(true); seeking = true; return }
     kept.push(false)
   })

@@ -22,6 +22,8 @@ export interface GlyphBox extends PageTextRect {
   font?: StandardFont
   /** The character drawn, where the page text says it. */
   char?: string
+  /** Drawn by one glyph together with its neighbours (a ligature such as „ﬁ“): it cannot stand alone. */
+  ligature?: boolean
 }
 
 /** How much of a glyph, or of the text under an area, is covered. */
@@ -215,6 +217,7 @@ export function pageGlyphs(fragments: readonly SearchFragment[], size: PageText[
         const box: GlyphBox = { left: Math.max(0, Math.min(...xs)), top: Math.max(0, Math.min(...ys)), right: Math.min(size.width, Math.max(...xs)), bottom: Math.min(size.height, Math.max(...ys)) }
         if ([box.left, box.top, box.right, box.bottom].every(Number.isFinite) && box.right > box.left && box.bottom > box.top) {
           box.char = char
+          if (fragment.ligatures?.some(([start, end]) => i >= start && i < end)) box.ligature = true
           if (fragment.size) box.size = fragment.size
           if (fragment.font) box.font = fragment.font
           if (fragment.baseline !== undefined) box.baseline = box.top + (box.bottom - box.top) * fragment.baseline

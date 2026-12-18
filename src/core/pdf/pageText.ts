@@ -20,8 +20,25 @@ const MAX_ASCENT = 1.1, MAX_DESCENT = 0.35
 /** pdf.js gives NaN for fonts it reads no metrics from (the standard fonts Courier and Times). */
 const finite = (value: number | undefined) => Number.isFinite(value) ? value : undefined
 
-export function searchFragments(content: TextContent, viewport: PageViewport, measure?: MeasureText): SearchFragment[] {
+/** The text pdf.js would give (its `normalizeUnicode`), and where one drawn glyph became several letters: a ligature. */
+function normalized(raw: string, normalize: (text: string) => string): { text: string; ligatures: [number, number][] } {
+  const text = normalize(raw), ligatures: [number, number][] = []
+  let at = 0, joined = ''
+  for (const char of raw) {
+    const part = normalize(char)
+    if ([...part].length > 1) ligatures.push([at, at + part.length])
+    at += part.length; joined += part
+  }
+  // Characters that only normalize together: no claim about single glyphs.
+  return joined === text ? { text, ligatures } : { text, ligatures: [] }
+}
+
+/** `normalize`: the content was read with `disableNormalization` (the glyphs as drawn); it gives the text for search, and
+ *  the fragments remember which letters one glyph drew together. */
+export function searchFragments(content: TextContent, viewport: PageViewport, measure?: MeasureText, normalize?: (text: string) => string): SearchFragment[] {
   return content.items.filter(isText).filter(item => item.str.length > 0).map(item => {
+    const read = normalize ? normalized(item.str, normalize) : { text: item.str, ligatures: [] }
+    item = { ...item, str: read.text }
     const [a, b, c, d, x, y] = item.transform
     const advance = Math.hypot(a, b) || 1
     const style = content.styles[item.fontName]
@@ -39,7 +56,7 @@ export function searchFragments(content: TextContent, viewport: PageViewport, me
       [x + a / advance * item.width + c * descent, y + b / advance * item.width + d * descent], [x + c * descent, y + d * descent]]
     const size = Math.hypot(c, d) * viewport.scale
     const baseline = ascent - descent > 0 ? ascent / (ascent - descent) : undefined
-    return { text: item.str, breakAfter: item.hasEOL, advances, ...(size > 0 ? { size } : {}), ...(style?.fontFamily ? { font: standardFont(style.fontFamily) } : {}), ...(baseline !== undefined ? { baseline } : {}), quad: corners.map(([px, py]) => { const [qx, qy] = viewport.convertToViewportPoint(px, py); return { x: qx, y: qy } }) }
+    return { text: item.str, breakAfter: item.hasEOL, advances, ...(read.ligatures.length ? { ligatures: read.ligatures } : {}), ...(size > 0 ? { size } : {}), ...(style?.fontFamily ? { font: standardFont(style.fontFamily) } : {}), ...(baseline !== undefined ? { baseline } : {}), quad: corners.map(([px, py]) => { const [qx, qy] = viewport.convertToViewportPoint(px, py); return { x: qx, y: qy } }) }
   })
 }
 
