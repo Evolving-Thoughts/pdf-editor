@@ -15,6 +15,8 @@ export interface AppUpdatePorts {
   stand(): string
   /** Takes text still being typed into the document, so the question and the save cover it. */
   settle?(): void
+  /** Asking about unsaved work failed (a holder threw): said to the person; the new version keeps waiting (Gemini review 10). */
+  failed?(problem: unknown): void
 }
 
 export class AppUpdateSession {
@@ -56,7 +58,14 @@ export class AppUpdateSession {
     if (this.open) {
       this.ports.settle?.()
       const asked = this.ports.stand()
-      if (!await this.ports.mayLeave()) return false
+      let left: boolean
+      try {
+        left = await this.ports.mayLeave()
+      } catch (problem) {
+        this.ports.failed?.(problem)
+        return false
+      }
+      if (!left) return false
       // Edited while asking or saving (Review Codex r3 2): what was saved is not what is shown; it waits for „Neu laden“.
       if (this.ports.stand() !== asked) return false
     }

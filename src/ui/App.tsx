@@ -445,6 +445,7 @@ export default function App() {
   const appUpdate = useAppUpdate(session, workOpen(openWork), {
     stand: () => workStand({ generation: session.generation, store, sourceText: sourceSession, work: currentWork.current }),
     settle: () => store.typed.commitAll(),
+    failed: problem => setError(problem instanceof LeaveFailedError ? leaveFailure() : errorText(problem, t.app.main.draftNotSaved)),
   })
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const sizeWarning = (originalBytes?.byteLength ?? 0) > DRAFT_SIZE_WARN_BYTES

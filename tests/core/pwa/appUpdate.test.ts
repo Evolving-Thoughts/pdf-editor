@@ -145,3 +145,15 @@ describe('Gemini review 6: work outside a document holds a new version back as w
     })()
   })
 })
+
+it('a question about unsaved work that fails is said, the new version keeps waiting, nothing is left unhandled (Gemini review 10)', async () => {
+  const failed = vi.fn()
+  const update = new AppUpdateSession({ mayLeave: async () => { throw new Error('guard failed') }, stand: () => 'A:1', failed })
+  update.documentShown(true)
+  const activate = vi.fn()
+  update.found(activate)
+  expect(await update.apply()).toBe(false)
+  expect(failed).toHaveBeenCalledWith(expect.objectContaining({ message: 'guard failed' }))
+  expect(update.state.kind).toBe('ready')
+  expect(activate).not.toHaveBeenCalled()
+})

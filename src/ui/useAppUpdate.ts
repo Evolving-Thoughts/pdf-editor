@@ -4,7 +4,7 @@ import { AppUpdateSession, type AppUpdatePorts } from '../core/pwa/appUpdate'
 /** T39.2: registers the service worker (production build only) and lets a new version take over only without an open
  *  document or after „Neu laden“. */
 /** `work` reads the shown document and its unsaved work from stable objects (`workStand`); it is taken once. */
-export function useAppUpdate(documents: { mayLeave(why: 'switch'): Promise<boolean> }, documentOpen: boolean, work: Pick<AppUpdatePorts, 'stand' | 'settle'>) {
+export function useAppUpdate(documents: { mayLeave(why: 'switch'): Promise<boolean> }, documentOpen: boolean, work: Pick<AppUpdatePorts, 'stand' | 'settle' | 'failed'>) {
   const [update] = useState(() => new AppUpdateSession({ mayLeave: () => documents.mayLeave('switch'), ...work }))
   useSyncExternalStore(update.subscribe, update.getState)
 
