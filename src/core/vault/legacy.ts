@@ -205,12 +205,6 @@ export function deleteLegacyStamps(ports: LegacyPorts, raw?: string | null): boo
   return true
 }
 
-/** Once no plaintext draft is left, the empty database goes too. */
-export async function dropEmptyLegacyDrafts(ports: LegacyPorts): Promise<void> {
-  const left = await withDb(ports, LEGACY_DRAFTS_DB, async db => (await all<unknown>(db, STORE)).length, 0)
-  if (!left) await deleteDatabase(ports.factory, LEGACY_DRAFTS_DB)
-}
-
 /** „Unverschlüsselte Daten löschen“: everything plaintext goes, without moving it. Cannot be undone; the caller has asked first. */
 export async function deleteAllLeftovers(ports: LegacyPorts): Promise<void> {
   await deleteDatabase(ports.factory, LEGACY_DRAFTS_DB)

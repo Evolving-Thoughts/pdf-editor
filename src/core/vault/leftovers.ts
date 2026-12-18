@@ -5,7 +5,7 @@ import { MAX_CUSTOM_STAMPS } from '../stamps'
 import { listDrafts, loadDraft, saveDraft, usedSources, type DraftRecord } from '../persistence/drafts'
 import { ItemChangedError, readItem, readItemForChange, replaceItem } from './items'
 import {
-  canonical, deleteAllLeftovers, deleteLegacyDraft, deleteLegacySignature, deleteLegacyStamps, dropEmptyLegacyDrafts, findLeftovers,
+  canonical, deleteAllLeftovers, deleteLegacyDraft, deleteLegacySignature, deleteLegacyStamps, findLeftovers,
   isEmpty, readLegacyDraft, readLegacySignature, readLegacyStamps, type Leftover, type LegacyPorts,
 } from './legacy'
 import type { VaultHandle } from './vaultDb'
@@ -125,9 +125,8 @@ export class LeftoverSession {
         failed.push(name)
       }
     }
-    try {
-      await dropEmptyLegacyDrafts(this.ports)
-    } catch { /* stays until the next move */ }
+    // The empty plaintext database stays (Codex review 2): deleting it would wait for an old tab's connection and then take
+    // whatever that tab saved in the meantime. Its entries are gone, so nothing readable is left in it.
     if (leftover.signature) {
       try {
         const text = await readLegacySignature(this.ports)
