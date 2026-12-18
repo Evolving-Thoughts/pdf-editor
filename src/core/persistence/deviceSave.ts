@@ -15,8 +15,8 @@ interface OpenDraft { id: string; name: string; createdAt: number; bytes: ArrayB
 export type ManualSave =
   | { kind: 'none' }
   | { kind: 'saving'; draftId: string }
-  /** Shown while the document and the typed text stay as they were saved. */
-  | { kind: 'saved'; draftId: string; version: number }
+  /** Shown while the document, the typed text and the „Text ändern“ drafts stay as they were saved (`moment`). */
+  | { kind: 'saved'; draftId: string; moment: number }
   /** Until a save begun after it (`at`, counted by `persist`) works: that one covers the same state or a newer one. */
   | { kind: 'failed'; draftId: string; at: number }
 
@@ -115,7 +115,13 @@ export class DeviceSave implements LeaveGuard {
     // What is typed is saved as typed, without ending the typing: the field and its focus stay (Claude 1, Codex 1, Gemini 1).
     this.sourceDrafts = ports.sourceDrafts?.current()
     this.saver = new DraftSaver(ports.open, () => store.typed.apply(store.state), ports.draft,
-      () => store.getVersion() + store.typed.getVersion() + this.sourceVersion, ports.moved, () => ({ sourceDrafts: ports.sourceDrafts?.current() }))
+      () => this.moment(), ports.moved, () => ({ sourceDrafts: ports.sourceDrafts?.current() }))
+  }
+
+  /** What a save describes: the document, the typed text and the „Text ändern“ drafts. Each only rises, so does the sum. */
+  private moment() {
+    const { store } = this.ports
+    return store.getVersion() + store.typed.getVersion() + this.sourceVersion
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -248,7 +254,7 @@ export class DeviceSave implements LeaveGuard {
   }
 
   private storeChanged() {
-    if (this.state.manual.kind === 'saved' && this.state.manual.version !== this.ports.store.getVersion()) this.outdated()
+    if (this.state.manual.kind === 'saved' && this.state.manual.moment !== this.moment()) this.outdated()
     this.saveSoon()
   }
 
@@ -347,7 +353,7 @@ export class DeviceSave implements LeaveGuard {
     if (!draft || !this.vaultOpen() || manualFor(this.state.manual, draft.id).kind === 'saving') return
     const { store } = this.ports
     store.typed.commitAll()
-    const request = ++this.request, generation = this.saver.generation, version = store.getVersion()
+    const request = ++this.request, generation = this.saver.generation, moment = this.moment()
     const current = () => request === this.request && this.ports.draft()?.id === draft.id && this.saver.generation === generation
     this.set({ manual: { kind: 'saving', draftId: draft.id } })
     // The number `persist` gives the save it begins now.
@@ -355,8 +361,9 @@ export class DeviceSave implements LeaveGuard {
     try {
       const record = await this.persist()
       if (!current()) return
-      const unchanged = store.getVersion() === version && store.typed.current.size === 0
-      this.set({ manual: record && unchanged ? { kind: 'saved', draftId: draft.id, version } : NO_MANUAL })
+      // Anything changed meanwhile, a „Text ändern“ draft too, is not what was saved (Codex 8).
+      const unchanged = this.moment() === moment && store.typed.current.size === 0
+      this.set({ manual: record && unchanged ? { kind: 'saved', draftId: draft.id, moment } : NO_MANUAL })
     } catch (problem) {
       if (!current()) return
       this.report(problem, 'saveFailedRetry')

@@ -131,6 +131,24 @@ describe('Speichern auf dem Gerät (T34.2)', () => {
     expect(told.at(-1)).toBe(false)
   })
 
+  test('a paragraph draft changed while the manual save runs: it is not called saved (Codex 8)', async () => {
+    let drafts: Record<string, string> | undefined = { 'p\u0001x': 'eins' }
+    const listeners = new Set<() => void>()
+    disconnect()
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      sourceDrafts: { current: () => drafts, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener) } } },
+    })
+    disconnect = device.connect(documentSwitch)
+    const release = await holdQueue()
+    const saving = device.saveNow()
+    drafts = { 'p\u0001x': 'zwei' }
+    listeners.forEach(listener => listener())
+    release()
+    await saving
+    expect(device.state.manual.kind).toBe('none')
+  })
+
   test('leaving saves first, with what is being typed', async () => {
     typeInto('vor dem Wechsel')
     expect(await documents.guards[0].mayLeave('switch')).toBe(true)

@@ -78,3 +78,8 @@ test('typed or changed but not written yet: the line does not name the time of a
   expect(line.text).toBe('Automatisches Speichern ist aktiv · nur auf diesem Gerät')
   expect(line.at).toBeNull()
 })
+
+test('a newer pending or failed automatic save speaks before an older manual „Gespeichert“ (Codex 8)', () => {
+  expect(saveStatus({ manual: 'saved', auto: { kind: 'failed', draftId: 'a' }, time: '10:42' }).problem).toMatch(/^Nicht gespeichert – /)
+  expect(saveStatus({ manual: 'saved', auto: { kind: 'saved', draftId: 'a', recovered: false }, time: '10:42', pending: true }).at).toBeNull()
+})
