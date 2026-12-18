@@ -117,7 +117,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
     }
     if (note !== current.note) store.dispatch(updateOverlay(current.id, { note: current.note }, { note }, msg('objects.undo.note')))
   }
-  useTypedPreview(store, comment.id, typing, draft ?? '', () => commit(false))
+  useTypedPreview(store, comment.id, typing, draft ?? '', () => commit(false), 'note')
   // Deselecting by clicking elsewhere removes the popover before its textarea
   // could blur: keep what was typed instead of losing it.
   const commitRef = useRef(commit)

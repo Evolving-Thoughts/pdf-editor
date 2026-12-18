@@ -72,3 +72,9 @@ test('a reopened draft with edits is not called unchanged on phones, before anyt
   setLocale('en')
   try { expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: null, edited: true }).brief).toBe('Edited') } finally { setLocale('de') }
 })
+
+test('typed or changed but not written yet: the line does not name the time of an older save (Claude 1)', () => {
+  const line = saveStatus({ manual: null, auto: { kind: 'saved', draftId: 'a', recovered: false }, time: '10:42', pending: true })
+  expect(line.text).toBe('Automatisches Speichern ist aktiv · nur auf diesem Gerät')
+  expect(line.at).toBeNull()
+})

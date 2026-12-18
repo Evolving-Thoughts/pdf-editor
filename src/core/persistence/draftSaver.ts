@@ -6,6 +6,8 @@ import { deleteDraft, DraftConflictError, loadDraft, revisionOf, saveDraft, type
 import type { VaultHandle } from '../vault/vaultDb'
 
 const SAVE_DELAY_MS = 500
+/** Typing on and on still saves this often: a pause may never come before the phone puts the tab away. */
+const SAVE_AT_LEAST_EVERY_MS = 3000
 
 interface OpenDraft { id: string; name: string; createdAt: number; bytes: ArrayBuffer }
 
@@ -35,6 +37,8 @@ export async function saveBeforeLeaving(save: () => Promise<unknown>, discard: (
 export class DraftSaver {
   private tail: Promise<unknown> = Promise.resolve()
   private timer: ReturnType<typeof setTimeout> | null = null
+  /** When the save asked for first since the last one is due at the latest. */
+  private dueAt: number | null = null
   private open: () => Promise<VaultHandle>
   private state: () => EditorState
   private draft: () => OpenDraft | null
@@ -98,6 +102,7 @@ export class DraftSaver {
   private clearTimer() {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
+    this.dueAt = null
   }
 
   /** Saves still waiting for the current draft will not happen anymore. */
@@ -150,14 +155,20 @@ export class DraftSaver {
     return done
   }
 
-  /** Gestures like dragging or typing end up as one save. */
+  /** Gestures like dragging or typing end up as one save, after a short pause or at the latest a few seconds after the first. */
   saveSoon(save: () => void) {
+    const now = Date.now(), dueAt = this.dueAt ?? now + SAVE_AT_LEAST_EVERY_MS
     this.clearTimer()
+    this.dueAt = dueAt
     this.timer = setTimeout(() => {
       this.timer = null
+      this.dueAt = null
       save()
-    }, SAVE_DELAY_MS)
+    }, Math.max(0, Math.min(SAVE_DELAY_MS, dueAt - now)))
   }
+
+  /** Whether a save waits for its moment. */
+  get waiting(): boolean { return this.timer !== null }
 
   stop() {
     this.clearTimer()

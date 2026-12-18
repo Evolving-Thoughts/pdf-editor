@@ -127,6 +127,35 @@ describe('Speichern auf dem Gerät (T34.2)', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
+  test('typed text is saved after a short pause as typed, the field stays open; only then is it called saved (Claude 1, Codex 1, Gemini 1)', async () => {
+    await device.saveNow()
+    const version = store.getVersion()
+    vi.useFakeTimers()
+    try {
+      typeInto('getippt')
+      expect(device.state.pending).toBe(true)
+      await vi.advanceTimersByTimeAsync(600)
+    } finally { vi.useRealTimers() }
+    await vi.waitFor(() => expect(device.state.pending).toBe(false))
+    expect((await device.saver.queue(open => loadDraft(open, 'a')))!.overlays).toMatchObject([{ id: 't', text: 'getippt' }])
+    // Still being typed: no command, nothing committed, the field goes on.
+    expect(store.typed.current.get(box.id)).toBe('getippt')
+    expect(store.getVersion()).toBe(version)
+    expect(store.state.overlays).toMatchObject([{ text: 'alt' }])
+    expect(device.state.auto).toMatchObject({ kind: 'saved', draftId: 'a' })
+  })
+
+  test('typing on without a pause is still saved every few seconds (Codex 1)', async () => {
+    vi.useFakeTimers()
+    try {
+      for (let i = 1; i <= 20; i += 1) {
+        typeInto('x'.repeat(i))
+        await vi.advanceTimersByTimeAsync(200)
+      }
+    } finally { vi.useRealTimers() }
+    await vi.waitFor(async () => expect((await device.saver.queue(open => loadDraft(open, 'a')))!.overlays[0]).toMatchObject({ text: expect.stringMatching(/^x{5,}$/) }))
+  })
+
   test('every change saves soon; Dokument wechseln drops what waits for the old one and saves the new one', async () => {
     vi.useFakeTimers()
     try {

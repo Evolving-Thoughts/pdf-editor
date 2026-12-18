@@ -9,6 +9,8 @@ export interface SaveStatusInput {
   time: string | null
   /** Saving waits for pages that could not be built (T35). */
   heldForPages?: boolean
+  /** Something changed or was typed since the last write, which waits for its moment: nothing is called saved yet. */
+  pending?: boolean
   /** No open vault (T39.1): nothing is saved. `none` without a vault, `locked` with a locked one. */
   vault?: 'open' | 'none' | 'locked'
   /** The document differs from the file as opened (a reopened draft with edits, too): phones then do not say „Unverändert“. */
@@ -35,7 +37,7 @@ export const onDevice = () => ` · ${onDeviceWords()}`
 const PROBLEM = { text: null, quiet: false, icon: 'device', brief: null, at: null } as const
 
 /** The footer line about saving: what the user asked for first, then the automatic save. */
-export function saveStatus({ manual, auto, time, heldForPages = false, vault = 'open', edited = false }: SaveStatusInput): SaveStatusLine {
+export function saveStatus({ manual, auto, time, heldForPages = false, pending = false, vault = 'open', edited = false }: SaveStatusInput): SaveStatusLine {
   // Said in the line, not as an alert: it is the chosen state, not a failure.
   if (vault !== 'open') return { text: vault === 'none' ? t.vault.lineNone : t.vault.lineLocked, quiet: true, problem: null, icon: 'lock', brief: t.vault.lineBriefNone, at: null }
   const at = time ? ` · ${time}` : '', words = t.pages.save, where = onDevice()
@@ -44,6 +46,8 @@ export function saveStatus({ manual, auto, time, heldForPages = false, vault = '
   if (manual === 'saving') return { text: words.saving, quiet: false, problem: null, icon: 'device', brief: words.savingBrief, at: null }
   if (manual === 'saved') return { text: `${words.saved(at)}${where}`, quiet: false, problem: null, icon: 'check', brief: words.savedBrief, at: time }
   if (auto.kind === 'failed') return { ...PROBLEM, problem: words.autoFailed }
+  // Typed or changed, not written yet: the time of an older save would claim too much (Claude 1).
+  if (pending) return { text: `${words.active}${where}`, quiet: true, problem: null, icon: 'device', brief: edited ? words.edited : words.unchanged, at: null }
   if (auto.kind === 'saved' && auto.recovered) return { text: `${words.recovered(at)}${where}`, quiet: false, problem: null, icon: 'check', brief: words.savedBrief, at: time }
   if (auto.kind === 'saved' && time) return { text: `${words.auto(at)}${where}`, quiet: true, problem: null, icon: 'device', brief: words.savedBrief, at: time }
   return { text: `${words.active}${where}`, quiet: true, problem: null, icon: 'device', brief: edited ? words.edited : words.unchanged, at: null }

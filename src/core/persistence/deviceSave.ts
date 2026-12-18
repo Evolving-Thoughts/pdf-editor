@@ -34,6 +34,8 @@ export interface DeviceSaveState {
   manual: ManualSave
   /** A save is held back because the pages could not be built (T35): the footer says so instead of an old time. */
   heldForPages: boolean
+  /** Changed or typed since the last write, and the write waits for its moment: the line does not say „gespeichert“. */
+  pending: boolean
 }
 
 export interface DeviceSavePorts {
@@ -71,20 +73,24 @@ export const manualFor = (manual: ManualSave, draftId: string | null): ManualSav
 
 export class DeviceSave implements LeaveGuard {
   readonly saver: DraftSaver
-  state: DeviceSaveState = { recent: [], loaded: false, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false }
+  state: DeviceSaveState = { recent: [], loaded: false, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false, pending: false }
   /** Rises with every manual save and every pause: an answer for an older one no longer counts. */
   private request = 0
   /** A save was left out while the pages were not shown: it follows once they are. */
   private waitingForPages = false
   private listeners = new Set<() => void>()
   private version = 0
+  /** Rises with every change that asks for a save: a write that began before the last one does not end `pending`. */
+  private asked = 0
   private readonly ports: DeviceSavePorts
   private wasOpen: boolean
 
   constructor(ports: DeviceSavePorts) {
     this.ports = ports
     this.wasOpen = this.vaultOpen()
-    this.saver = new DraftSaver(ports.open, () => ports.store.state, ports.draft, ports.store.getVersion, ports.moved)
+    const { store } = ports
+    // What is typed is saved as typed, without ending the typing: the field and its focus stay (Claude 1, Codex 1, Gemini 1).
+    this.saver = new DraftSaver(ports.open, () => store.typed.apply(store.state), ports.draft, () => store.getVersion() + store.typed.getVersion(), ports.moved)
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -105,13 +111,13 @@ export class DeviceSave implements LeaveGuard {
     if (auto !== this.state.auto) this.set({ auto })
   }
 
-  /** Follows the document: every change is saved soon, typed text ends „Gespeichert“, Dokument wechseln pauses, and
+  /** Follows the document: every change and typed text is saved soon, typed text ends „Gespeichert“, Dokument wechseln pauses, and
    *  leaving asks this holder. Loads the list once. Returns how to let go. */
   connect(documents: DocumentSwitch): () => void {
     const { store } = this.ports
     const stops = [
       store.subscribe(() => this.storeChanged()),
-      store.typed.subscribe(() => { if (store.typed.current.size) this.outdated() }),
+      store.typed.subscribe(() => { if (store.typed.current.size) this.outdated(); this.saveSoon() }),
       this.ports.pages?.subscribe(() => this.pagesChanged()) ?? (() => undefined),
       this.ports.vault?.subscribe(() => this.vaultChanged()) ?? (() => undefined),
       documents.onDocument(() => this.tookOver()),
@@ -145,14 +151,21 @@ export class DeviceSave implements LeaveGuard {
     } else {
       this.saver.pause()
       this.waitingForPages = false
-      this.set({ recent: [], loaded: true, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false })
+      this.set({ recent: [], loaded: true, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false, pending: false })
     }
   }
 
   private saveSoon() {
     // Persistence must never break editing (e.g. private browsing). Without an open vault nothing is saved (T39.1).
-    if (!this.vaultOpen()) return
-    if (this.ports.draft()) this.saver.saveSoon(() => void this.persist().catch(problem => this.report(problem, 'saveFailed')))
+    if (!this.vaultOpen() || !this.ports.draft()) return
+    this.asked += 1
+    if (!this.state.pending) this.set({ pending: true })
+    this.saver.saveSoon(() => void this.persist().catch(problem => this.report(problem, 'saveFailed')))
+  }
+
+  /** The write that began at `asked` is over: nothing newer waits, so the line may speak of it. */
+  private settled(asked: number) {
+    if (asked === this.asked && this.state.pending) this.set({ pending: false })
   }
 
   private pagesShown() { return (this.ports.pages?.view() ?? 'shown') === 'shown' }
@@ -201,7 +214,7 @@ export class DeviceSave implements LeaveGuard {
     this.waitingForPages = false
     if (this.state.heldForPages) this.set({ heldForPages: false })
     this.saver.pause()
-    if (this.state.auto !== NO_AUTO_SAVE || this.state.manual !== NO_MANUAL) this.set({ auto: NO_AUTO_SAVE, manual: NO_MANUAL })
+    if (this.state.auto !== NO_AUTO_SAVE || this.state.manual !== NO_MANUAL || this.state.pending) this.set({ auto: NO_AUTO_SAVE, manual: NO_MANUAL, pending: false })
   }
 
   report(problem: unknown, kind: RecentProblem) {
@@ -227,16 +240,19 @@ export class DeviceSave implements LeaveGuard {
       if (this.ports.pages?.view() === 'failed' && !this.state.heldForPages) this.set({ heldForPages: true })
       return null
     }
-    const draftId = this.ports.draft()?.id
-    // Opening starts with an empty history: anything in it is a change the person made since.
-    const changed = this.ports.store.canUndo || this.ports.store.canRedo
+    const draftId = this.ports.draft()?.id, asked = this.asked
+    // Opening starts with an empty history: anything in it is a change the person made since, and so is text being typed.
+    const { store } = this.ports
+    const changed = store.canUndo || store.canRedo || store.typed.current.size > 0
     let record: DraftRecord | null
     try {
       record = await this.saver.save({ unchanged: !changed })
     } catch (problem) {
       if (draftId) this.autoStep({ type: 'failed', draftId })
+      this.settled(asked)
       throw problem
     }
+    this.settled(asked)
     if (record) {
       this.remember(record)
       this.autoStep({ type: 'saved', draftId: record.id, changed })
