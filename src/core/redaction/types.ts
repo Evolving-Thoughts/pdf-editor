@@ -4,7 +4,13 @@ import type { Box } from './geometry'
 /** A redaction area in page display coordinates, as `Redaction` (points × UserUnit, origin bottom left, after /Rotate). */
 export interface VerifyArea { pageIndex: number; x: number; y: number; width: number; height: number; fill: 'black' | 'white' }
 /** Text read under the areas before anything was removed (Unicode) and the raw codes of the shown strings. */
-export interface VerifyCanaries { texts: readonly string[]; codes?: readonly Uint8Array[] }
+export interface VerifyCanaries {
+  texts: readonly string[]
+  codes?: readonly Uint8Array[]
+  /** A word that is also a whole name of the file (/Name, a key) or a form field's name (/T) is no finding there, only there:
+   *  that occurrence is structure, every other one is searched (Codex review 15). */
+  structural?: boolean
+}
 /** What a font keeps of a character the file does not show (T26.2b), or why it could not be checked. */
 export type FontProblem = 'outline' | 'subr' | 'glyph-name' | 'cmap' | 'encoding' | 'table' | 'to-unicode' | 'charset' | 'cidset' | 'differences' | 'width' | 'cid' | 'string' | 'unreadable' | 'unsupported'
 

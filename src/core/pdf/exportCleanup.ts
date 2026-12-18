@@ -10,6 +10,8 @@ import { carriesXfa, updateFormAppearances } from './acroForm'
 import { XFA_UNSUPPORTED } from '../pages'
 import { MessageError, msg } from '../../i18n'
 import { dropUnreachableObjects } from './optimizePdf'
+import { scrubReferences } from '../redaction/removeAnnotations'
+import { stripObjects } from '../redaction/removeStructure'
 
 const key = PDFName.of
 /** Widget flags that keep a field off the page: Hidden (2) and NoView (32). Such a field leaves no trace. */
@@ -85,6 +87,8 @@ export async function reduceForms(bytes: Uint8Array): Promise<ReducedForms> {
   const fields = hasForm ? doc.getForm().getFields().length : 0
   // Fields without an appearance (or with values the export entered) get one first, the same way the export draws them.
   if (fields) await updateFormAppearances(doc)
+  // What goes: every widget and every field. A tagged file still points at them from its structure tree (Gemini review 11).
+  const gone = new Set<PDFRef>(hasForm ? doc.getForm().acroForm.getAllFields().map(([, ref]) => ref) : [])
   for (const page of pages) {
     const widgets = widgetsOf(doc, page)
     if (!widgets.length) continue
@@ -98,7 +102,7 @@ export async function reduceForms(bytes: Uint8Array): Promise<ReducedForms> {
         const name = page.node.newXObject('Field', appearance.ref)
         page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...(matrix as [number, number, number, number, number, number])), drawObject(name), popGraphicsState())
       }
-      if (ref) page.node.removeAnnot(ref)
+      if (ref) { gone.add(ref); page.node.removeAnnot(ref) }
       else {
         const annots = page.node.Annots()!
         const index = annots.asArray().indexOf(dict)
@@ -107,6 +111,7 @@ export async function reduceForms(bytes: Uint8Array): Promise<ReducedForms> {
     }
   }
   doc.catalog.delete(key('AcroForm'))
+  scrubReferences(doc, gone, stripObjects)
   dropUnreachableObjects(doc)
   return { bytes: await doc.save({ updateFieldAppearances: false, addDefaultPage: false }), fields }
 }

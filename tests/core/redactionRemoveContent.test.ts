@@ -332,6 +332,23 @@ describe('R18: link, note and form field in the area; a field outside', () => {
     const bytes = new Uint8Array(await doc.save({ useObjectStreams: false }))
     expect((await removeUnderAreas(bytes, [rect(60, 570, 230, 40)])).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'annotation-appearance' }])
   })
+  test.each(['V', 'DV', 'TU'])('a value (/%s) two levels up, kept alive by a sibling outside the area, would stay in the file: fallback (Gemini review 12)', async key => {
+    const doc = await PDFDocument.create(), p = doc.addPage([595, 842]), form = doc.getForm()
+    const inside = form.createTextField('person.name'), outside = form.createTextField('person.ort')
+    inside.addToPage(p, { x: 72, y: 580, width: 200, height: 24 }); outside.setText('Stuttgart'); outside.addToPage(p, { x: 72, y: 300, width: 200, height: 24 })
+    form.getField('person.name').acroField.getParent()!.dict.set(PDFName.of(key), PDFString.of('Erika Geheim'))
+    const bytes = new Uint8Array(await doc.save({ useObjectStreams: false }))
+    expect((await removeUnderAreas(bytes, [rect(60, 570, 230, 40)])).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'annotation-appearance' }])
+  })
+  test('a parent that only names its fields does not force the image: the field inside goes, the sibling stays', async () => {
+    const doc = await PDFDocument.create(), p = doc.addPage([595, 842]), form = doc.getForm()
+    const inside = form.createTextField('person.name'), outside = form.createTextField('person.ort')
+    inside.setText('Erika'); inside.addToPage(p, { x: 72, y: 580, width: 200, height: 24 }); outside.setText('Stuttgart'); outside.addToPage(p, { x: 72, y: 300, width: 200, height: 24 })
+    const bytes = new Uint8Array(await doc.save({ useObjectStreams: false }))
+    const { plans, bytes: out } = await removeUnderAreas(bytes, [rect(60, 570, 230, 40)])
+    expect(plans[0].kind).toBe('precise')
+    expect((await PDFDocument.load(out, { updateMetadata: false })).getForm().getFields().map(f => f.getName())).toEqual(['person.ort'])
+  })
 })
 
 // ---------- structure ----------

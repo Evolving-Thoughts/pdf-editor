@@ -18,6 +18,9 @@ export const IMAGE_DPI = [72, 150, 300] as const
 /** Canvas limits that hold in every current browser (Safari is the strictest). */
 export const MAX_IMAGE_PIXELS = 16_000_000
 export const MAX_IMAGE_EDGE = 8192
+/** All pictures of one export together, in encoded bytes. They and the ZIP made of them are in memory at once, so twice this
+ *  must fit into a phone's tab (Codex review 11). Over it the export stops and says so; no page is left out in silence. */
+export const MAX_IMAGES_BYTES = 150_000_000
 
 export interface PageImageOptions {
   /** 0-based page indexes in order; empty means all pages. */
@@ -74,7 +77,7 @@ export async function renderPageImages(
   options: PageImageOptions,
   rasterize: PageRasterizer,
   names: ImageNames,
-  { signal, onProgress }: { signal?: AbortSignal; onProgress?: (progress: PageImagesProgress) => void } = {},
+  { signal, onProgress, budget = MAX_IMAGES_BYTES }: { signal?: AbortSignal; onProgress?: (progress: PageImagesProgress) => void; budget?: number } = {},
 ): Promise<ExportFile> {
   checkExportAbort(signal)
   if (!IMAGE_FORMATS[options.format] || !(options.dpi > 0)) throw new Error('Ungültige Bildeinstellungen.')
@@ -84,11 +87,15 @@ export async function renderPageImages(
     if (indexes.some(index => !Number.isInteger(index) || index < 0 || index >= document.pageCount)) throw new MessageError(msg('pages.imagePagesInvalid'))
     const { extension, type } = IMAGE_FORMATS[options.format]
     const files: { name: string; bytes: Uint8Array }[] = []
+    let total = 0
     for (const [done, index] of indexes.entries()) {
       checkExportAbort(signal)
       onProgress?.({ done, total: indexes.length })
       const { scale } = imageSize(await document.pageSize(index), options.dpi)
-      files.push({ name: names.page(index + 1, extension), bytes: await document.render(index, scale, options.format, signal) })
+      const bytes = await document.render(index, scale, options.format, signal)
+      total += bytes.length
+      if (total > budget) { files.length = 0; throw new MessageError(msg('pages.imagesTooLarge')) }
+      files.push({ name: names.page(index + 1, extension), bytes })
     }
     checkExportAbort(signal)
     onProgress?.({ done: indexes.length, total: indexes.length })

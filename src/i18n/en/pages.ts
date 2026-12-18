@@ -220,6 +220,7 @@ export const pages: typeof De = {
     created: 'Created on',
     modified: 'Modified on',
     notGiven: 'Not given',
+    redactedNote: 'After redacting, the export carries no information from the original. What you enter here is added new.',
     removedOnExport: 'Technical details are removed on export.',
     removalNote: 'Removing applies to the exported copy and is not full anonymisation. Visible content, attachments, hidden text and recent PDFs in this browser remain.',
     confirmRemoval: 'Confirm removal',

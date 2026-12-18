@@ -1,0 +1,56 @@
+// Codex review 15: a redacted word that is also a field or structure name is still searched everywhere else.
+import { expect, test } from 'vitest'
+import { PDFDocument, PDFString, StandardFonts } from 'pdf-lib'
+import { finishRedaction } from '../../src/core/pdf/redactionPipeline'
+import { inspectPages } from '../../src/core/pdf/pageOperations'
+import { verifyRedaction } from '../../src/core/redaction/verify'
+
+/** A page whose area holds nothing any more; a field is called like the redacted word. */
+async function document(extra?: (doc: PDFDocument) => void) {
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), page = doc.addPage([595, 842])
+  page.drawText('Vertrag', { x: 72, y: 760, size: 12, font })
+  const form = doc.getForm(), named = form.createTextField('Mieter')
+  named.setText('ja'); named.addToPage(page, { x: 72, y: 300, width: 200, height: 24 })
+  extra?.(doc)
+  return doc.save()
+}
+const area = { pageIndex: 0, x: 60, y: 60, width: 300, height: 40, fill: 'black' as const }
+
+async function finish(bytes: Uint8Array, canaries: string[]) {
+  const pages = await inspectPages(bytes, 'fixture')
+  const result = await finishRedaction({ removed: bytes, pages, rasters: [], areas: [area], canaries, vanish: [] })
+  if (result.kind !== 'done') throw new Error(result.kind)
+  return result.findings.filter(finding => finding.kind === 'canary')
+}
+
+test('the field name alone is no finding: only that structural occurrence is left out', async () => {
+  expect(await finish(await document(), ['Mieter'])).toEqual([])
+})
+
+test('the same word in another field\'s value is still found (it was not searched at all before)', async () => {
+  const bytes = await document(doc => {
+    const other = doc.getForm().createTextField('Bemerkung')
+    other.setText('Mieter Erika'); other.addToPage(doc.getPage(0), { x: 72, y: 200, width: 200, height: 24 })
+  })
+  expect((await finish(bytes, ['Mieter'])).length).toBeGreaterThan(0)
+})
+
+test('the same word as a comment\'s author (/T of an annotation, not a field) is found too', async () => {
+  const bytes = await document(doc => {
+    const note = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [400, 700, 420, 720], T: PDFString.of('Mieter'), Contents: PDFString.of('ok') }))
+    doc.getPage(0).node.addAnnot(note)
+  })
+  expect((await finish(bytes, ['Mieter'])).length).toBeGreaterThan(0)
+})
+
+test('a longer name that merely contains the word is not exempt; and without the flag nothing is exempt', async () => {
+  const bytes = await document(doc => { const list = doc.getForm().createTextField('MieterListe'); list.addToPage(doc.getPage(0), { x: 72, y: 200, width: 200, height: 24 }) })
+  expect((await finish(bytes, ['Mieter'])).length).toBeGreaterThan(0)
+  const plain = await document()
+  expect((await verifyRedaction(plain, [area], { texts: ['Mieter'] })).findings.some(f => f.kind === 'canary')).toBe(true)
+})
+
+test('a number that is no name keeps being searched as before (the known 780 case is unchanged)', async () => {
+  const bytes = await document(doc => { doc.getForm().getTextField('Mieter').setText('780') })
+  expect((await finish(bytes, ['780'])).length).toBeGreaterThan(0)
+})

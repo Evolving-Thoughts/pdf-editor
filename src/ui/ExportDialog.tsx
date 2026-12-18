@@ -4,7 +4,7 @@ import type { ExportChoices, ExportProgress, ExportResult, ExportSize } from '..
 import { checkWithChoices, choiceLines, hasForms } from '../core/exportChoices'
 import { MB, parseTargetMb, TARGET_SUGGESTIONS_MB } from '../core/pdf/targetSize'
 import { exportStep, requestStart, START, working, type PreparedExport } from '../core/exportFlow'
-import type { Delivery, DeliveryOutcome, ExportFile } from '../core/exportDelivery'
+import { DeliveryHold, type Delivery, type DeliveryOutcome, type ExportFile } from '../core/exportDelivery'
 import { IMAGE_DPI, parsePageList, type ImageNames, type PageImageFormat, type PageImageOptions, type PageImagesProgress } from '../core/pageImages'
 import { checkExportName, suggestExportName, type ExportChange } from '../core/exportName'
 import { nameNotice, type NameCheck } from './exportNameNotice'
@@ -78,6 +78,7 @@ export function ExportDialog({
     password: string | undefined,
     way: Delivery,
     signal: AbortSignal,
+    hold?: DeliveryHold,
   ) => Promise<DeliveryOutcome>
   /** Pages as pictures (T39.11), behind the same clearance as the PDF. */
   onImages: (options: PageImageOptions, names: ImageNames, signal: AbortSignal, onProgress: (progress: PageImagesProgress) => void) => Promise<ExportFile>
@@ -91,6 +92,8 @@ export function ExportDialog({
   const actionRef = useRef<HTMLButtonElement>(null)
   const doneRef = useRef<HTMLButtonElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
+  // The encrypted file of a refused or closed share sheet, so one more press shares it at once (Codex 9, Gemini 3).
+  const [hold] = useState(() => new DeliveryHold())
   // Fresh component on every open: neither preference nor password enters drafts.
   const [sizeMode, setSizeMode] = useState<SizeMode>('none'),
     [protect, setProtect] = useState(false),
@@ -168,13 +171,14 @@ export function ExportDialog({
       if (name) name.scrollLeft = name.scrollWidth
     },
   })
-  useEffect(() => () => operation.current?.abort(), [])
+  useEffect(() => () => { operation.current?.abort(); hold.release() }, [hold])
   useEffect(() => {
     if (step.kind === 'prepared') actionRef.current?.focus()
     if (step.kind === 'done') doneRef.current?.focus()
   }, [step.kind])
   const close = () => {
     operation.current?.abort()
+    hold.release()
     setPassword('')
     setConfirmation('')
     onCancel()
@@ -207,7 +211,7 @@ export function ExportDialog({
   const output = prepared?.target?.bytes ?? prepared?.optimization?.bytes ?? prepared?.compression?.bytes ?? prepared?.original
   /** Hands the file over; a closed share sheet keeps it ready here instead of failing. */
   const deliver = async (file: PreparedExport, bytes: Uint8Array, way: Delivery, signal: AbortSignal) => {
-    const outcome = await onDeliver({ bytes, name: file.name, type: 'application/pdf' }, protect ? password : undefined, way, signal)
+    const outcome = await onDeliver({ bytes, name: file.name, type: 'application/pdf' }, protect ? password : undefined, way, signal, hold)
     if (signal.aborted) return
     if (outcome === 'delivered') finished(file.name)
     else send({ type: 'held', result: file, notice: outcome === 'needs-gesture' ? t.exporting.share.again : null })
@@ -661,7 +665,7 @@ export function ExportDialog({
             {t.exporting.dialog.cancel}
           </button>
           {prepared && (
-            <button type="button" disabled={busy} onClick={() => send({ type: 'back' })}>
+            <button type="button" disabled={busy} onClick={() => { hold.release(); send({ type: 'back' }) }}>
               {t.exporting.dialog.settings}
             </button>
           )}

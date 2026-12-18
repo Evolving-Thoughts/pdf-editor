@@ -1,13 +1,12 @@
 // Core module: the worker steps of the precise redaction (T26.4, Teil A steps 1–6).
 // Free of UI and browser document APIs, so they run in the export worker; pdf.js
 // (page images, text) stays with the caller. Messages carry bytes and plain data only.
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRawStream, PDFString, degrees, type PDFObject } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFNumber, PDFRawStream, degrees } from 'pdf-lib'
 import { isComment, isField, type Overlay } from '../model'
 import type { DocumentPage } from '../pages'
 import { validateRedactions } from '../redactions'
 import { FontCleanError, cleanFonts, type FontCleanFailure } from '../redaction/fontClean'
 import { removeUnderAreas, type PagePlan, type RemovalArea } from '../redaction/remove'
-import { isGeneratedName } from '../redaction/canary'
 import { verifyRedaction, type VerifyFinding } from '../redaction/verify'
 import { composePages, exportPageDocument } from './pageOperations'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
@@ -112,8 +111,8 @@ export async function finishRedaction({ removed, pages, rasters, areas, canaries
     throw error
   }
   await refuseKept(bytes, vanish)
-  const structural = await structuralText(bytes)
-  const report = await verifyRedaction(bytes, areas, { texts: canaries.filter(text => !structural.has(squeeze(text))) })
+  // Every canary is searched; only a word's occurrence as a whole name or a field's name is structure (Codex review 15).
+  const report = await verifyRedaction(bytes, areas, { texts: canaries, structural: true })
   return { kind: 'done', bytes, findings: report.findings }
 }
 
@@ -124,31 +123,6 @@ async function refuseKept(bytes: Uint8Array, vanish: readonly Uint8Array[]) {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false })
   const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i])
   for (const [, object] of doc.context.enumerateIndirectObjects()) if (object instanceof PDFRawStream && vanish.some(v => same(v, object.contents))) throw new MessageError(KEPT_ORIGINAL)
-}
-
-const squeeze = (text: string) => text.replace(/\s+/g, '').toLocaleLowerCase('de')
-/**
- * Names and field names of the finished file, squeezed and lower case. A canary that is
- * one of them („Name“ is /Name, a field called „Name“) would only find that structure,
- * never content: content is shown text, values, metadata, and those are searched. Only
- * whole names count, and resource names pdf-lib makes up (`Helvetica-7098480789`) not at
- * all: the canary check skips them, they say nothing about the document.
- */
-async function structuralText(bytes: Uint8Array): Promise<Set<string>> {
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false }), out = new Set<string>()
-  const add = (text: string) => { if (!isGeneratedName(text)) out.add(squeeze(text)) }
-  const visit = (value: PDFObject | undefined, depth = 0) => {
-    if (value === undefined || depth > 32) return
-    if (value instanceof PDFName) add(value.decodeText())
-    else if (value instanceof PDFArray) value.asArray().forEach(v => visit(v, depth + 1))
-    else if (value instanceof PDFDict) for (const [key, v] of value.entries()) {
-      add(key.decodeText())
-      if (key.decodeText() === 'T' && (v instanceof PDFString || v instanceof PDFHexString)) add(v.decodeText())
-      visit(v, depth + 1)
-    }
-  }
-  for (const [, object] of doc.context.enumerateIndirectObjects()) visit(object instanceof PDFRawStream ? object.dict : object)
-  return out
 }
 
 export interface AppliedCheck {

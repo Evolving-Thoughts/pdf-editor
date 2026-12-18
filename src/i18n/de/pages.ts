@@ -230,6 +230,7 @@ export const pages = {
     created: 'Erstellt am',
     modified: 'Geändert am',
     notGiven: 'Nicht angegeben',
+    redactedNote: 'Nach dem Schwärzen übernimmt der Export keine Angaben aus dem Original. Was du hier einträgst, kommt neu hinzu.',
     removedOnExport: 'Technische Angaben werden beim Export entfernt.',
     removalNote: 'Das Entfernen gilt für die exportierte Kopie und ist keine vollständige Anonymisierung. Sichtbare Inhalte, Anhänge, versteckte Texte und zuletzt bearbeitete PDFs in diesem Browser bleiben bestehen.',
     confirmRemoval: 'Entfernen bestätigen',

@@ -52,3 +52,23 @@ for (const kind of ['array', 'stream'] as const) {
     expect(await textOf(out, 1)).toContain('well')
   })
 }
+
+test('a corrected page loses its embedded thumbnail: it would still show the old text (Gemini review 12)', async () => {
+  const draft = await PDFDocument.create(), font = await draft.embedFont(StandardFonts.Helvetica)
+  draft.addPage([595, 842]).drawText(PARAGRAPH, { x: 50, y: 760, font, size: 12, lineHeight: 16 })
+  draft.addPage([595, 842])
+  for (const page of draft.getPages())
+    page.node.set(PDFName.of('Thumb'), draft.context.register(draft.context.stream('ALTES-BILD', { Width: 1, Height: 1, ColorSpace: 'DeviceGray', BitsPerComponent: 8 })))
+  const bytes = await draft.save({ useObjectStreams: false })
+  const { pages, sources } = await corrected(bytes)
+  for (const order of [[0, 1], [1, 0]]) {
+    const out = await PDFDocument.load(await exportPageDocument(bytes, sources, order.map(index => pages[index]), []))
+    const thumbs = out.getPages().map(page => page.node.has(PDFName.of('Thumb')))
+    // The corrected page has none; the untouched one keeps its own.
+    expect(thumbs).toEqual(order.map(index => index === 1))
+  }
+  // Kept beside an uncorrected copy, the correction stays its own file: no thumbnail there either.
+  const copy: DocumentPage = { ...pages[0], id: 'copy', sourceId: 'original', revisionOf: undefined }
+  const both = await PDFDocument.load(await exportPageDocument(bytes, sources, [pages[0], copy], []))
+  expect(both.getPages().map(page => page.node.has(PDFName.of('Thumb')))).toEqual([false, true])
+})

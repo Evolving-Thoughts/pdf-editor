@@ -69,8 +69,14 @@ export function applyRedactionResult(state: EditorState, result: RedactionResult
     return (knownCut(page?.cut) ?? 0) + measured
   }
   const rebuilt = replacements.map(p => affected.has(p.id) ? { ...p, burned: (earlier.get(p.id)?.burned ?? 0) + (burnedOn.get(p.id) ?? 0) || undefined, cut: cutSoFar(p.id) } : p)
-  const before = { applied: state.redactionApplied, pages: structuredClone(state.pages), sources: [...(state.pageSources ?? [])], overlays: state.overlays.map(cloneOverlay), marks: structuredClone(pending) }
-  const after = { applied: true, pages: state.pages!.map(p => rebuilt.find(r => r.id === p.id) ?? p), sources: [...before.sources, source], overlays: [...state.overlays.filter(stays).map(cloneOverlay), ...newText.map(cloneOverlay)], marks: [] }
-  const assign = (s: EditorState, v: typeof before) => { s.redactionApplied = v.applied; s.pages = structuredClone(v.pages); s.pageSources = [...v.sources]; s.overlays = v.overlays.map(cloneOverlay); s.redactions = structuredClone(v.marks) }
+  // Document info set before may name what is blacked out now (Gemini review 12): it goes with the redaction, undoably.
+  // Only removing technical details stays, because it takes more away.
+  const metadata = state.metadata?.removeTechnical ? { fields: {}, removeTechnical: true } : undefined
+  const before = { applied: state.redactionApplied, pages: structuredClone(state.pages), sources: [...(state.pageSources ?? [])], overlays: state.overlays.map(cloneOverlay), marks: structuredClone(pending), metadata: structuredClone(state.metadata) }
+  const after = { applied: true, pages: state.pages!.map(p => rebuilt.find(r => r.id === p.id) ?? p), sources: [...before.sources, source], overlays: [...state.overlays.filter(stays).map(cloneOverlay), ...newText.map(cloneOverlay)], marks: [], metadata }
+  const assign = (s: EditorState, v: typeof before) => {
+    s.redactionApplied = v.applied; s.pages = structuredClone(v.pages); s.pageSources = [...v.sources]; s.overlays = v.overlays.map(cloneOverlay); s.redactions = structuredClone(v.marks)
+    s.metadata = structuredClone(v.metadata)
+  }
   return { label: APPLY_REDACTION, apply: s => assign(s, after), revert: s => assign(s, before) }
 }

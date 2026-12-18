@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { canSharePdf, deliverExport, sharePort, type DeliveryPorts } from '../../src/core/exportDelivery'
+import { canSharePdf, deliverExport, DeliveryHold, sharePort, type DeliveryPorts } from '../../src/core/exportDelivery'
 import { exportStep, requestStart, START, type ExportStep } from '../../src/core/exportFlow'
 import { exportBlocked, exportClearance, exportGate } from '../../src/core/exportClearance'
 import { msg } from '../../src/i18n'
@@ -94,5 +94,49 @@ describe('T39.7: sharing passes the same export clearance as the download', () =
     const [[data]] = share.mock.calls as unknown as [[{ files: File[]; title: string }]]
     expect(data.files[0]).toBeInstanceOf(File)
     expect(data.files[0]).toMatchObject({ name: 'Vertrag-ausgefuellt.pdf', type: 'application/pdf', size: 4 })
+  })
+
+  test('a refused share sheet: one more press shares the encrypted file at once, without encrypting again (Codex 9, Gemini 3)', async () => {
+    let refuse = true
+    const shared = ports(async () => { if (refuse) throw new DOMException('Must be handling a user gesture', 'NotAllowedError') })
+    const hold = new DeliveryHold()
+    expect(await deliverExport(file, { password: 'geheim', way: 'share', signal: signal(), hold }, shared.port)).toBe('needs-gesture')
+    expect(shared.calls).toEqual(['encrypt', 'share'])
+    refuse = false
+    // The share sheet opens in the same task as the press: nothing is awaited before it, so the browser still sees the press.
+    const again = deliverExport(file, { password: 'geheim', way: 'share', signal: signal(), hold }, shared.port)
+    expect(shared.calls).toEqual(['encrypt', 'share', 'share'])
+    expect(await again).toBe('delivered')
+    const [, [second]] = vi.mocked(shared.port.share!).mock.calls
+    expect(second.bytes).toEqual(new Uint8Array([37, 80, 68, 70, 1]))
+  })
+
+  test('the held file is only used for the same file and password, and is let go once delivered', async () => {
+    const shared = ports(async () => { throw new DOMException('Share canceled', 'AbortError') })
+    const hold = new DeliveryHold()
+    await deliverExport(file, { password: 'geheim', way: 'share', signal: signal(), hold }, shared.port)
+    await deliverExport(file, { password: 'anderes', way: 'share', signal: signal(), hold }, shared.port)
+    await deliverExport({ ...file, bytes: file.bytes.slice() }, { password: 'anderes', way: 'share', signal: signal(), hold }, shared.port)
+    expect(shared.calls.filter(call => call === 'encrypt')).toHaveLength(3)
+    const downloaded = ports()
+    expect(await deliverExport(file, { password: 'geheim', way: 'download', signal: signal(), hold }, downloaded.port)).toBe('delivered')
+    expect(hold.get(file.bytes, 'geheim')).toBeUndefined()
+  })
+
+  test('a share sheet that never answers (phone locked) does not hold the export: cancelling ends it, a late answer changes nothing (Codex 10, Gemini 2)', async () => {
+    let answer: (() => void) | undefined
+    const stuck = ports(() => new Promise<void>(resolve => { answer = resolve }))
+    const controller = new AbortController()
+    const delivery = deliverExport(file, { way: 'share', signal: controller.signal }, stuck.port)
+    await vi.waitFor(() => expect(stuck.calls).toEqual(['share']))
+    controller.abort()
+    await expect(delivery).rejects.toMatchObject({ name: 'AbortError' })
+    answer!()
+    // A sheet that fails late after the cancel is no unhandled problem either.
+    const late = ports(() => Promise.reject(new TypeError('late')))
+    const other = new AbortController()
+    const second = deliverExport(file, { way: 'share', signal: other.signal }, late.port)
+    other.abort()
+    await expect(second).rejects.toMatchObject({ name: 'AbortError' })
   })
 })

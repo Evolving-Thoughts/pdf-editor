@@ -1,4 +1,5 @@
 import { sanitizeRedactedSource } from './redactionSafety'
+import { detachOmittedPages } from './omittedPages'
 import type { FormValues } from '../forms'
 import { applyFormValues, carriesXfa, updateFormAppearances } from './acroForm'
 import { PDFDocument, PDFName, PDFNumber, PDFObjectCopier, PDFPage, PDFPageLeaf, PDFRef, StandardFonts, degrees } from 'pdf-lib'
@@ -157,6 +158,7 @@ async function composeBase(
       if (applyFormValues(doc, pageOrigin(pages.find(p => base(p) === id)!), formValues)) await updateFormAppearances(doc)
       const indices = new Set(pages.filter(p => base(p) === id).map(p => p.sourceIndex))
       retainPageWidgets(doc, indices)
+      detachOmittedPages(doc, indices)
       if (secure) sanitizeRedactedSource(doc, indices)
       namespaceFormResources(doc, `Source${loaded.size}`)
       source = { doc, copier: PDFObjectCopier.for(doc.context, output.context) }
@@ -168,6 +170,8 @@ async function composeBase(
     copied.setRotation(degrees(page.rotation))
     copied.setCropBox(page.box.x, page.box.y, page.box.width, page.box.height)
     copied.node.set(PDFName.of('UserUnit'), PDFNumber.of(page.unit))
+    // A corrected page kept as its own file: its thumbnail would still show the old text.
+    if (page.revisionOf) copied.node.delete(PDFName.of('Thumb'))
     output.addPage(copied)
     outputRefs.push(ref as PDFRef)
   }

@@ -31,6 +31,8 @@ export async function transplantRevisions(doc: PDFDocument, revisions: readonly 
     else to.node.delete(n('Contents'))
     const resources = mergedResources(revised.context, doc.context, from.node.Resources(), to.node.Resources(), copier, known, fresh)
     if (resources) to.node.set(n('Resources'), resources)
+    // An embedded thumbnail still shows the old text (Gemini review 12).
+    to.node.delete(n('Thumb'))
     dropUnused(doc.context, oldContents)
   }
 }
