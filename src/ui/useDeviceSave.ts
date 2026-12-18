@@ -35,7 +35,7 @@ export function useDeviceSave(store: EditorStore, session: DocumentSession, vaul
   confirmUnsaved: (why: 'failed' | 'noVault') => Promise<boolean>) {
   const [device] = useState(() => new DeviceSave({
     open: fresh => vault.ready(fresh), store, draft: () => session.draft, confirmUnsaved, moved: (draft, id) => session.moveDraft(draft, id),
-    vault: { isOpen: () => vault.state.kind === 'open', subscribe: vault.subscribe },
+    vault: { isOpen: () => vault.state.kind === 'open', subscribe: vault.subscribe, id: () => vault.vaultId },
     pages: { view: () => session.pageView.kind, subscribe: session.subscribe },
     hidden: listener => {
       const onVisibility = () => { if (document.visibilityState === 'hidden') listener() }

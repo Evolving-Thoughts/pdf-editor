@@ -497,6 +497,36 @@ describe('closing the tab asks only while something would be lost (Claude 3)', (
     expect(told).toEqual([true, false])
   })
 
+  test('locking after the state was saved asks nothing; an edit after it, or a reset vault, does (Gemini 8.3)', async () => {
+    vaultOpen = true
+    let vaultId: string | null = 'v1'
+    disconnect()
+    told = []
+    store = new EditorStore()
+    draft = draftOf('a')
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      vault: { isOpen: () => vaultOpen, id: () => vaultId, subscribe: listener => { vaultListeners.add(listener); return () => { vaultListeners.delete(listener) } } },
+      unsaved: unsaved => { told.push(unsaved) },
+    })
+    disconnect = device.connect(documentSwitch)
+    await vi.waitFor(() => expect(device.state.loaded).toBe(true))
+    store.dispatch(addOverlay(box))
+    await device.persist()
+    expect(device.unsaved).toBe(false)
+    vaultOpen = false
+    vaultListeners.forEach(listener => listener())
+    expect(device.unsaved).toBe(false)
+    expect(told.at(-1)).toBe(false)
+    vaultId = null
+    vaultListeners.forEach(listener => listener())
+    expect(device.unsaved).toBe(true)
+    vaultId = 'v1'
+    store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'neu' }, msg('objects.undo.text')))
+    expect(device.unsaved).toBe(true)
+    expect(told.at(-1)).toBe(true)
+  })
+
   test('with the vault: while a save waits or runs, and after it failed; saved, the tab closes freely', async () => {
     vaultOpen = true
     connect(draftOf('a'))

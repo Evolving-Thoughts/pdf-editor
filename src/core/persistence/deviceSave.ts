@@ -54,7 +54,9 @@ export interface DeviceSavePorts {
   pages?: { view(): PageViewKind; subscribe(listener: () => void): () => void }
   /** Whether the vault is open (T39.1). While it is not, nothing is saved and the list is empty; nothing counts as a failure.
    *  Without this port the vault counts as open. */
-  vault?: { isOpen(): boolean; subscribe(listener: () => void): () => void }
+  vault?: { isOpen(): boolean; subscribe(listener: () => void): () => void
+    /** The vault this browser holds, also while locked (null: none, or reset). What was saved into it stays there. */
+    id?(): string | null }
   /** Another tab had saved the open draft since: this tab's state was saved as a new entry, which the document now is. */
   moved?(draft: OpenDraft, id: string): void
   /** The page is put away or left (`visibilitychange` to hidden, `pagehide`): a phone may end the tab without another word. */
@@ -96,6 +98,8 @@ export class DeviceSave implements LeaveGuard {
   private version = 0
   /** Counts the automatic and manual writes begun. */
   private persists = 0
+  /** The last state written into the vault, and which vault: closing the tab after locking loses nothing of it. */
+  private saved: { draft: OpenDraft; moment: number; vault: string | null } | null = null
   /** Rises with every change that asks for a save: a write that began before the last one does not end `pending`. */
   private asked = 0
   /** The „Text ändern“ drafts last seen, and how often they changed: part of the moment a save describes. */
@@ -156,6 +160,7 @@ export class DeviceSave implements LeaveGuard {
       this.subscribe(() => this.review()), store.subscribe(() => this.review()), store.typed.subscribe(() => this.review()),
       // Also without a vault, where no save follows a change (Codex 5, Gemini 4).
       this.ports.sourceDrafts?.subscribe(() => this.review()) ?? (() => undefined),
+      this.ports.vault?.subscribe(() => this.review()) ?? (() => undefined),
       documents.onDocument(() => this.review()),
       documents.onDocument(() => this.tookOver()),
       documents.guard(this),
@@ -179,6 +184,7 @@ export class DeviceSave implements LeaveGuard {
   }
 
   private vaultOpen() { return this.ports.vault?.isOpen() ?? true }
+  private vaultId() { return this.ports.vault?.id?.() ?? null }
 
   /** Opened: the list is read and the shown document saved. Locked or reset: what waited is dropped and the list is empty,
    *  because its names are sealed too. */
@@ -212,6 +218,9 @@ export class DeviceSave implements LeaveGuard {
     if (!draft) return false
     const { store } = this.ports, { auto, manual } = this.state
     if (!this.vaultOpen()) {
+      // Saved before the vault was locked, and nothing since: it is all in the vault (Gemini 8.3).
+      const saved = this.saved
+      if (saved && saved.draft === draft && saved.moment === this.moment() && saved.vault !== null && saved.vault === this.vaultId()) return false
       return store.canUndo || store.canRedo || store.typed.current.size > 0 || draftCount(this.ports.sourceDrafts?.current()) > 0 || !!draft.madeHere
     }
     return this.state.pending || this.state.heldForPages || manual.kind === 'saving' || manual.kind === 'failed' || auto.kind === 'failed'
@@ -329,6 +338,7 @@ export class DeviceSave implements LeaveGuard {
     // Opening starts with an empty history: anything in it is a change the person made since, and so is text being typed.
     const { store } = this.ports
     const changed = store.canUndo || store.canRedo || store.typed.current.size > 0 || this.sourceChanged
+    const shown = this.ports.draft(), moment = this.moment(), vault = this.vaultId()
     let record: DraftRecord | null
     try {
       record = await this.saver.save({ unchanged: !changed })
@@ -339,6 +349,7 @@ export class DeviceSave implements LeaveGuard {
     }
     this.settled(asked)
     if (record && this.vaultOpen()) {
+      if (shown) this.saved = { draft: shown, moment, vault }
       // A failed manual save is covered by this one, begun after it (Codex 7, Gemini 8.1).
       const { manual } = this.state
       if (manual.kind === 'failed' && manual.draftId === draftId && started > manual.at) this.set({ manual: NO_MANUAL })
