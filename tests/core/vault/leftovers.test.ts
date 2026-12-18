@@ -404,3 +404,16 @@ test('deleting the old data waits for a move running in another tab (Gemini revi
   expect(await deleting.deleteAll()).toBe(true)
   expect(order).toEqual(['start', 'end'])
 })
+
+test('old stamps that cannot be read are named, stay until deleted on request, and are never moved half (Codex review 6)', async () => {
+  local.set(LEGACY_STAMPS_KEY, '[{"text":"Geprüft J. Mustermann"')
+  const vault = await openTestVault()
+  const leftovers = new LeftoverSession(ports)
+  await leftovers.check()
+  expect(leftovers.state).toMatchObject({ kind: 'present', leftover: { stamps: 1 } })
+  await leftovers.encrypt(vault)
+  expect(leftovers.state).toMatchObject({ kind: 'present', failed: expect.arrayContaining(['stamps']), leftover: { stamps: 1 } })
+  expect(local.get(LEGACY_STAMPS_KEY)).toContain('Mustermann')
+  expect(await leftovers.deleteAll()).toBe(true)
+  expect(local.has(LEGACY_STAMPS_KEY)).toBe(false)
+})

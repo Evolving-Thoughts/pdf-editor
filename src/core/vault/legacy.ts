@@ -75,20 +75,22 @@ async function withDb<T>(ports: LegacyPorts, name: string, work: (db: IDBDatabas
   try { return await work(db) } finally { db.close() }
 }
 
+/** Throws for stamps that are there but cannot be read: they are not „none“, they stay and are named (Codex review 6). */
 function parseStamps(raw: string | null): unknown[] {
-  try {
-    const parsed: unknown = JSON.parse(raw ?? '[]')
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
+  if (raw === null) return []
+  const parsed: unknown = JSON.parse(raw)
+  if (!Array.isArray(parsed)) throw new Error('old stamps unreadable')
+  return parsed
 }
-const readStamps = (ports: LegacyPorts) => parseStamps(ports.storage?.getItem(LEGACY_STAMPS_KEY) ?? null)
+/** How many old stamps there are; unreadable ones count as one entry, so the notice names them. */
+function countStamps(raw: string | null): number {
+  try { return parseStamps(raw).length } catch { return 1 }
+}
 
 export async function findLeftovers(ports: LegacyPorts): Promise<Leftover> {
   const drafts = await withDb(ports, LEGACY_DRAFTS_DB, async db => (await all<StoredDraft>(db, STORE)).map(({ id, name }) => ({ id, name })), [])
   const signature = await withDb(ports, LEGACY_SIGNATURE_DB, async db => (await all<unknown>(db, SIGNATURE_STORE)).some(value => typeof value === 'string'), false)
-  return { drafts, signature, stamps: readStamps(ports).length }
+  return { drafts, signature, stamps: countStamps(ports.storage?.getItem(LEGACY_STAMPS_KEY) ?? null) }
 }
 
 export const isEmpty = (leftover: Leftover) => !leftover.drafts.length && !leftover.signature && !leftover.stamps
@@ -173,7 +175,7 @@ export async function readLegacySignature(ports: LegacyPorts): Promise<string | 
   return withDb(ports, LEGACY_SIGNATURE_DB, async db => (await all<unknown>(db, SIGNATURE_STORE)).find(value => typeof value === 'string') as string | undefined ?? null, null)
 }
 
-/** Own stamps as stored (the text, to compare before removing) and as read. */
+/** Own stamps as stored (the text, to compare before removing) and as read. Throws when they cannot be read. */
 export function readLegacyStamps(ports: LegacyPorts): { raw: string | null; stamps: unknown[] } {
   const raw = ports.storage?.getItem(LEGACY_STAMPS_KEY) ?? null
   return { raw, stamps: parseStamps(raw) }
