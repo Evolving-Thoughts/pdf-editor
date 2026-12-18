@@ -144,3 +144,26 @@ test('a resource name in a page\'s content stays structure when it is a key of t
   page.node.addContentStream(doc.context.register(doc.context.flateStream('q /Mieter Do Q')))
   expect(await foundIn(await doc.save(), 'Mieter')).toEqual([])
 })
+
+// Council 5, follow-up: names under structural keys (/Type /Page, /Subtype /Text, /BaseFont, /Filter, /S) are structure like keys;
+// a redacted English word must not hit every PDF. Under content keys (/V, /AS) and unknown keys a name stays a value.
+test('a redacted "Page" or "Text" is no finding in an ordinary PDF (/Type /Page, /Subtype /Text), compressed or not', async () => {
+  for (const useObjectStreams of [true, false]) {
+    const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), page = doc.addPage([595, 842])
+    page.drawText('Vertrag', { x: 72, y: 760, size: 12, font })
+    const note = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [400, 700, 420, 720], Contents: PDFString.of('ok'), A: { S: 'GoTo', D: [page.ref, 'Fit'] } }))
+    page.node.addAnnot(note)
+    const bytes = await doc.save({ useObjectStreams })
+    expect(await foundIn(bytes, 'Page')).toEqual([])
+    expect(await foundIn(bytes, 'Text')).toEqual([])
+    expect(await foundIn(bytes, 'Helvetica')).toEqual([])
+  }
+})
+
+test('/AS /Positiv alone (no appearance key, no /V) is still found', async () => {
+  const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
+  const box = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Widget', FT: 'Btn', T: PDFString.of('Befund'), AS: 'Positiv', Rect: [72, 300, 82, 310] }))
+  page.node.addAnnot(box)
+  doc.catalog.set(PDFName.of('AcroForm'), doc.context.obj({ Fields: [box] }))
+  expect(await inObject(await doc.save(), 'Positiv')).toBe(true)
+})

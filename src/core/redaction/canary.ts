@@ -29,8 +29,8 @@ function binary(stream: PDFRawStream, fontFiles: Set<PDFRawStream>) {
   const subtype = nameOf(stream.dict.lookup(PDFName.of('Subtype'))), type = nameOf(stream.dict.lookup(PDFName.of('Type')))
   return fontFiles.has(stream) || subtype === 'Image' || type === 'XObject' && subtype === 'Image' || stream.dict.has(PDFName.of('N')) && !stream.dict.has(PDFName.of('Subtype')) && !stream.dict.has(PDFName.of('Type'))
 }
-/** A name of an object: a dictionary key, a real form field's name (/T), or a name in a value position (/V /Positiv, /AS, /S).
- *  Only keys and field names can be structure; a value is what the file says, a redacted one that survives as a name is found. */
+/** A name of an object: structure (a dictionary key, or a name under a structural key such as /Type), a real form field's name
+ *  (/T), or a value (/V /Positiv, /AS, a name under any other key). A value is what the file says: a redacted one is found. */
 interface Name { raw?: string; text: string; kind: 'key' | 'field' | 'value' }
 /** What one object holds: byte strings, Unicode text, and names with their bytes. */
 interface Found { raw: string[]; text: string[]; names: Name[] }
@@ -77,11 +77,17 @@ function scopeOf(doc: PDFDocument): Scope {
   }
   return scope
 }
-function walk(value: PDFObject | undefined, scope: Scope, found: Found, depth = 0) {
+/** Keys whose name values come from the format's own vocabulary (/Type /Page, /Subtype /Text, /BaseFont /Helvetica,
+ *  /Filter, /S /GoTo): structure like a key. Every other key, known to carry content (/V, /AS, /Opt, /D) or unknown, makes
+ *  its name values values, which are searched. */
+const STRUCTURE_VALUES = new Set(['Type', 'Subtype', 'S', 'FT', 'Filter', 'ColorSpace', 'CS', 'Alternate', 'BaseFont', 'FontName',
+  'Encoding', 'BaseEncoding', 'CIDToGIDMap', 'BM', 'Intent', 'SMask', 'TR', 'TR2', 'BG', 'BG2', 'UCR', 'UCR2', 'Trapped',
+  'PageLayout', 'PageMode', 'NonFullScreenPageMode', 'Direction', 'PrintScaling', 'Duplex', 'Tabs', 'Version', 'CFM', 'SubFilter'])
+function walk(value: PDFObject | undefined, scope: Scope, found: Found, depth = 0, parentKey = '') {
   if (depth > 32 || value === undefined) return
   if (value instanceof PDFString || value instanceof PDFHexString) { found.raw.push(bytesToString(value.asBytes())); try { found.text.push(value.decodeText()) } catch { /* raw bytes are searched */ } }
-  else if (value instanceof PDFName) { if (!isGeneratedName(value.decodeText())) found.names.push({ text: value.decodeText(), kind: 'value' }) }
-  else if (value instanceof PDFArray) for (const item of value.asArray()) walk(item, scope, found, depth + 1)
+  else if (value instanceof PDFName) { if (!isGeneratedName(value.decodeText())) found.names.push({ text: value.decodeText(), kind: STRUCTURE_VALUES.has(parentKey) ? 'key' : 'value' }) }
+  else if (value instanceof PDFArray) for (const item of value.asArray()) walk(item, scope, found, depth + 1, parentKey)
   else if (value instanceof PDFDict) {
     const field = scope.fields.has(value), states = scope.states.has(value)
     for (const [key, item] of value.entries()) {
@@ -94,7 +100,7 @@ function walk(value: PDFObject | undefined, scope: Scope, found: Found, depth = 
         found.names.push({ raw: bytesToString(item.asBytes()), text, kind: 'field' })
         continue
       }
-      walk(item, scope, found, depth + 1)
+      walk(item, scope, found, depth + 1, key.decodeText())
     }
   }
 }
@@ -114,7 +120,9 @@ function withoutName(content: string, word: string): string {
       }
       out += content.slice(i, j + 1); i = j + 1; continue
     }
-    if (c === '<' && content[i + 1] !== '<') { const end = content.indexOf('>', i); const stop = end < 0 ? content.length : end + 1; out += content.slice(i, stop); i = stop; continue }
+    // A dictionary's << and >> are no hex string: read as one, the dictionary's first names would never be blanked.
+    if (c === '<' && content[i + 1] === '<') { out += '<<'; i += 2; continue }
+    if (c === '<') { const end = content.indexOf('>', i); const stop = end < 0 ? content.length : end + 1; out += content.slice(i, stop); i = stop; continue }
     if (c === '/') {
       let j = i + 1
       while (j < content.length && !/[\s\0/[\]<>(){}%]/.test(content[j])) j++
@@ -151,8 +159,11 @@ export function checkCanaries(doc: PDFDocument, file: Uint8Array, canaries: Veri
     for (const name of all.names) if (name.kind === 'key') keys.add(squeeze(name.text)); else if (name.kind === 'field') fieldNames.add(squeeze(name.text))
   }
   const keyWord = squeezed.map(word => keys.has(word)), fieldWord = squeezed.map(word => fieldNames.has(word))
-  /** Whether this occurrence is exactly canary `index` and structure itself (a key, a field's name), the one that does not count. */
-  const exempt = (name: Name, index: number) => !!canaries.structural && name.kind !== 'value' && squeeze(name.text) === squeezed[index]
+  /** Whether this occurrence is structure itself and so does not count: exactly canary `index` as a key, structural value or
+   *  field name; or, when the word is such a structure name of the file, a structure name containing it (/Pages for „Page“).
+   *  A field name that merely contains the word (MieterListe) and every value are searched. */
+  const exempt = (name: Name, index: number) => !!canaries.structural && name.kind !== 'value' &&
+    (squeeze(name.text) === squeezed[index] || name.kind === 'key' && keyWord[index] && squeeze(name.text).includes(squeezed[index]))
   /** `bytes`: byte strings (all encodings and codes are searched); `decoded`: Unicode text (the words themselves); `names`: names
    *  and field names, searched like both unless exempt; `content`: decoded streams; in content streams (`blank`) a key's whole
    *  names are blanked per word. */
