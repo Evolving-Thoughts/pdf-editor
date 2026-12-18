@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, PDFName } from 'pdf-lib'
 import { EditorStore } from '../../src/core/editorStore'
 import { straightenPage, type DocumentPage } from '../../src/core/pages'
 import { inspectPages, preparePages } from '../../src/core/pdf/pageOperations'
@@ -211,6 +211,16 @@ describe('scan pages as PDF (T39.10)', () => {
     expect(await pageHasWidgets(original, [], pages[0])).toBe(true)
     expect(await pageHasWidgets(original, [], pages[1])).toBe(false)
     expect(await pageHasWidgets(new Uint8Array([1, 2, 3]), [], { ...pages[1], hasForms: undefined })).toBe(true)
+  })
+
+  test('a widget outside the field tree, with its subtype behind a reference, is found too (Codex review 4)', async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
+    const widget = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: doc.context.register(PDFName.of('Widget')), Rect: [60, 60, 140, 80] }))
+    page.node.addAnnot(widget)
+    const original = await doc.save()
+    const [inspected] = await inspectPages(original, 'original')
+    expect(inspected.hasForms).toBe(false)
+    expect(await pageHasWidgets(original, [], inspected)).toBe(true)
   })
 
   test('redacted pages and pages with fields are not straightened', async () => {

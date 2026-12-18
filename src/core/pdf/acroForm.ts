@@ -56,18 +56,18 @@ function point(page: DocumentPage, x: number, y: number) {
 }
 /**
  * Whether the page has form widgets in its file (and in the file a corrected page stems from), of any kind: push buttons and
- * signature fields too, which the editor does not show. Read from the file itself, not from an inspection that may still be
- * running; a file that cannot be read counts as having them (Gemini review 7).
+ * signature fields too, which the editor does not show, and widgets no field names. Read from the file itself, not from an
+ * inspection that may still be running; a file that cannot be read counts as having them (Gemini review 7).
  */
 export async function pageHasWidgets(original: Uint8Array, sources: readonly PageSource[], page: DocumentPage): Promise<boolean> {
-  if (page.hasForms === false && page.hasXfa !== true) return false
+  // Always the page's annotations: a widget outside the field tree leaves `hasForms` false (Codex review 4).
   for (const sourceId of new Set([page.sourceId, pageOrigin(page)])) {
     const bytes = sourceId === 'original' ? original : sources.find(source => source.id === sourceId)?.bytes
     if (!bytes) return true
     try {
       const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })
       const annots = doc.getPage(page.sourceIndex).node.Annots()
-      if (annots?.asArray().some(item => doc.context.lookupMaybe(item, PDFDict)?.get(PDFName.of('Subtype')) === PDFName.of('Widget'))) return true
+      if (annots?.asArray().some(item => doc.context.lookupMaybe(item, PDFDict)?.lookupMaybe(PDFName.of('Subtype'), PDFName) === PDFName.of('Widget'))) return true
     } catch {
       return true
     }
