@@ -165,6 +165,7 @@ export const pagesCore: typeof De = {
   'pages.ocrBoth': 'German and English',
   'pages.ocrModelUnavailable': 'The language model could not be loaded. Please check the connection to the app.',
   'pages.ocrModelDamaged': 'The language model is damaged and was not used.',
+  'pages.ocrEngineFailed': 'Text recognition could not be started. Please try again.',
   'pages.ocrTimeout': 'Recognition took too long and was stopped.',
 
   'pages.draftImageMissing': 'Image data is missing from the saved state.',

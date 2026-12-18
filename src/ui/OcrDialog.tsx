@@ -16,11 +16,13 @@ interface PageResult extends OcrRecognition {
   keep: boolean
 }
 type Phase = 'setup' | 'running' | 'review'
+/** One run: cancelling aborts its download and ends its engine, also one still starting (Codex 5). */
+interface OcrRun { engine?: OcrEngine; stopped: boolean; controller: AbortController }
 
 /** Recognition starts only from the button here, per chosen page, never on opening. */
 export function OcrDialog({ pdf, store, initialPage, initialRange, onClose }: { pdf: PdfHandle; store: EditorStore; initialPage: number; initialRange?: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const session = useRef<{ engine?: OcrEngine; stopped: boolean } | null>(null)
+  const session = useRef<OcrRun | null>(null)
   const results = useRef<PageResult[]>([])
   const [phase, setPhase] = useState<Phase>('setup')
   const [range, setRange] = useState(initialRange ?? String(initialPage + 1))
@@ -36,6 +38,7 @@ export function OcrDialog({ pdf, store, initialPage, initialRange, onClose }: { 
     session.current = null
     if (current) {
       current.stopped = true
+      current.controller.abort()
       void current.engine?.terminate().catch(() => undefined)
     }
   }
@@ -55,7 +58,8 @@ export function OcrDialog({ pdf, store, initialPage, initialRange, onClose }: { 
       setProblem(errorText(error, t.pages.ocr.invalidRange))
       return
     }
-    const run: { engine?: OcrEngine; stopped: boolean } = { stopped: false }
+    stop()
+    const run: OcrRun = { stopped: false, controller: new AbortController() }
     let timedOut = false
     session.current = run
     setPhase('running')
@@ -78,12 +82,12 @@ export function OcrDialog({ pdf, store, initialPage, initialRange, onClose }: { 
       let finished = 0
       run.engine = await createOcrEngine(OCR_LANGUAGES[language].value, `${import.meta.env.BASE_URL}ocr/`, share => {
         if (!run.stopped) setProgress(value => ({ ...value, share: (finished + share) / scans.length }))
-      })
+      }, { signal: run.controller.signal })
       if (run.stopped) { void run.engine.terminate(); return }
       for (const [position, index] of scans.entries()) {
         finished = position
         setProgress({ label: t.pages.ocr.recognizing(index + 1, position + 1, scans.length), share: position / scans.length })
-        const picture = await pdf.renderForOcr(index + 1)
+        const picture = await withTimeout(pdf.renderForOcr(index + 1), OCR_PAGE_TIMEOUT_MS, () => { timedOut = true; stop() })
         if (run.stopped) return
         const recognition = await withTimeout(run.engine.recognize(picture.image, picture.scale), OCR_PAGE_TIMEOUT_MS, () => { timedOut = true; stop() })
         if (run.stopped) return

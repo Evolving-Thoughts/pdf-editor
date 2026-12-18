@@ -179,6 +179,7 @@ export const pagesCore = {
   'pages.ocrBoth': 'Deutsch und Englisch',
   'pages.ocrModelUnavailable': 'Das Sprachmodell konnte nicht geladen werden. Bitte die Verbindung zur App prüfen.',
   'pages.ocrModelDamaged': 'Das Sprachmodell ist beschädigt und wurde nicht verwendet.',
+  'pages.ocrEngineFailed': 'Die Texterkennung konnte nicht gestartet werden. Bitte versuch es noch einmal.',
   'pages.ocrTimeout': 'Die Erkennung hat zu lange gedauert und wurde beendet.',
 
   // Drafts (core/persistence/*)
