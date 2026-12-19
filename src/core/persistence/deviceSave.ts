@@ -258,7 +258,10 @@ export class DeviceSave implements LeaveGuard {
   }
 
   private pagesChanged() {
-    if (this.state.heldForPages && this.ports.pages?.view() !== 'failed') this.set({ heldForPages: false })
+    const failed = this.ports.pages?.view() === 'failed'
+    if (this.state.heldForPages && !failed) this.set({ heldForPages: false })
+    // A save that waited for a rebuild that failed is held back from now on, as if it had found the pages failed (Codex r5 5).
+    else if (this.waitingForPages && failed && !this.state.heldForPages) this.set({ heldForPages: true })
     if (this.waitingForPages && this.pagesShown()) { this.waitingForPages = false; this.saveSoon() }
   }
 

@@ -313,6 +313,27 @@ describe('T35.2: a page state that was never shown is not saved', () => {
     expect(device.state.heldForPages).toBe(false)
   })
 
+  test('a rebuild that fails while a save waits for it is said as held back, without another edit (Codex r5 5)', async () => {
+    disconnect()
+    let view: 'shown' | 'building' | 'failed' = 'building'
+    const pageListeners = new Set<() => void>()
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft,
+      confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      pages: { view: () => view, subscribe: listener => { pageListeners.add(listener); return () => { pageListeners.delete(listener) } } },
+    })
+    disconnect = device.connect(documentSwitch)
+    expect(await device.persist()).toBeNull()
+    expect(device.state.heldForPages).toBe(false)
+    view = 'failed'
+    pageListeners.forEach(listener => listener())
+    expect(device.state.heldForPages).toBe(true)
+    expect(device.unsaved).toBe(true)
+    view = 'shown'
+    pageListeners.forEach(listener => listener())
+    expect(device.state.heldForPages).toBe(false)
+  })
+
   test('leaving while the pages are still being built waits for them, then saves (review T35)', async () => {
     disconnect()
     let view: 'shown' | 'building' | 'failed' = 'building'
