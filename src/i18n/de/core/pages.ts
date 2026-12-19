@@ -45,6 +45,7 @@ export const pagesCore = {
   'pages.rotationUnsupported': 'Diese Seitendrehung wird nicht unterstützt.',
   'pages.atLeastOnePage': 'Ein PDF muss mindestens eine Seite enthalten.',
   'pages.omittedReached': 'Eine gewählte Seite verweist so auf eine Seite, die nicht mitkommt, dass die App den Verweis nicht sicher lösen kann. Es wurde nichts erstellt.',
+  'pages.omittedResources': 'Eine gewählte Seite teilt Bilder oder Schriften so mit einer Seite, die nicht mitkommt, dass die App nicht sicher erkennt, was davon zur gewählten Seite gehört. Es wurde nichts erstellt.',
   'pages.sourceMissing': 'Quelldaten einer Seite fehlen.',
   'pages.textMissing': 'Bitte zuerst Text eingeben.',
   'pages.badPageSize': 'Ungültige Seitengröße.',
