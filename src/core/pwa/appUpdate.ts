@@ -71,7 +71,10 @@ export class AppUpdateSession {
 
   private async ask(): Promise<boolean> {
     if (this.state.kind !== 'ready') return this.state.kind === 'applying'
-    if (this.open) {
+    if (!this.open) return this.takeNow()
+    // Every way out but the takeover keeps the document: what its holders agreed to let go counts again (Codex r5 2).
+    let taken = false
+    try {
       await this.ports.settle?.()
       const asked = this.ports.stand()
       let left: boolean
@@ -81,15 +84,21 @@ export class AppUpdateSession {
         this.ports.failed?.(problem)
         return false
       }
-      if (!left) return false
       // Edited while asking or saving (Review Codex r3 2): what was saved is not what is shown; it waits for „Neu laden“.
-      if (this.ports.stand() !== asked) { this.ports.stay?.(); return false }
+      if (!left || this.ports.stand() !== asked) return false
+      taken = this.takeNow()
+      return taken
+    } finally {
+      if (!taken && this.open) this.ports.stay?.()
     }
-    const consent = this.ports.stand()
-    // Asking took a moment: another „Neu laden“ or the closed document may have let it take over meanwhile.
+  }
+
+  /** Takes over for the stand shown now, unless asking took a moment and another „Neu laden“, the closed document or a
+   *  version gone meanwhile decided it. */
+  private takeNow(): boolean {
     const now = this.getState()
     if (now.kind !== 'ready') return now.kind === 'applying'
-    this.take(consent)
+    this.take(this.ports.stand())
     return true
   }
 

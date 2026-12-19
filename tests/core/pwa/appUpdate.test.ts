@@ -121,6 +121,52 @@ describe('T39.2: a new version takes over only without an open document or with 
     expect(stay).toHaveBeenCalledTimes(2)
   })
 
+  it('every „Neu laden“ that does not take over says the document stays: a no, a failed question, the version gone meanwhile (Codex r5 2)', async () => {
+    const stay = vi.fn()
+    const no = new AppUpdateSession({ mayLeave: async () => false, stand: () => 'A:1', stay })
+    no.documentShown(true)
+    no.found(() => undefined)
+    expect(await no.apply()).toBe(false)
+    expect(stay).toHaveBeenCalledTimes(1)
+    const failing = new AppUpdateSession({ mayLeave: async () => { throw new Error('guard failed') }, stand: () => 'A:1', stay, failed: () => undefined })
+    failing.documentShown(true)
+    failing.found(() => undefined)
+    expect(await failing.apply()).toBe(false)
+    expect(stay).toHaveBeenCalledTimes(2)
+    let gone: () => void = () => undefined
+    const lost = new AppUpdateSession({ mayLeave: () => new Promise<boolean>(answer => { gone = () => { lost.lost(); answer(true) } }), stand: () => 'A:1', stay })
+    lost.documentShown(true)
+    lost.found(() => undefined)
+    const asked = lost.apply()
+    await Promise.resolve()
+    gone()
+    expect(await asked).toBe(false)
+    expect(stay).toHaveBeenCalledTimes(3)
+  })
+
+  it('„Text ändern“ drafts agreed to be let go count again when another holder says no (Codex r5 2)', async () => {
+    const stays: (() => void)[] = []
+    const store = new EditorStore()
+    const source = new SourceTextSession(store, { original: () => null, now: () => 0, documents: {
+      guard: () => () => undefined, onDocument: () => () => undefined, onStay: listener => { stays.push(listener); return () => undefined },
+    } })
+    const screen: SessionScreen = {
+      worker: { inspect: async () => { throw new Error('no') }, preview: async () => new ArrayBuffer(0), render: async () => undefined, glyphs: async () => new Map() },
+      beforeFinish: async () => undefined, close: () => undefined, confirm: async () => true, openDraft: () => undefined, showPage: () => undefined,
+    }
+    source.open('p1', screen)
+    source.edit('p1\u0001x', 'Neu', 'Alt', { start: 0, end: 0 })
+    // „Text ändern“ agrees to let its draft go; saving the document then fails and the person keeps it.
+    const update = new AppUpdateSession({
+      mayLeave: async () => { await source.mayLeave(); return false },
+      stand: () => workStand({ generation: 1, store, sourceText: source }), stay: () => stays.forEach(stay => stay()),
+    })
+    update.documentShown(true)
+    update.found(() => undefined)
+    expect(await update.apply()).toBe(false)
+    expect(source.keptDrafts).toEqual({ 'p1\u0001x': 'Neu' })
+  })
+
   it('typed but not yet taken text and an open „Text ändern“ count as work: they change the stand (Review Codex r3 3)', () => {
     const store = new EditorStore(), sourceText = { version: 0, getWorkVersion() { return this.version } }
     const stand = () => workStand({ generation: 1, store, sourceText })
