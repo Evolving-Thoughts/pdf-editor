@@ -23,8 +23,15 @@ export function recentProblemText(kind: RecentProblem): string {
   }
 }
 
+/** Whether the page is being left as the person agreed to (Codex r5 6): a reload after „Neu laden“, for the stand agreed to. */
+let unloadAgreed: () => boolean = () => false
+/** Called right before such a reload: the browser does not ask once more, so a cancelled question cannot leave the update
+ *  hanging. Only while `agreed` holds: an edit since asks again. */
+export function agreeToUnload(agreed: () => boolean) { unloadAgreed = agreed }
+
 /** The browser asks itself whether the tab may close; its words cannot be chosen. */
-function askBeforeUnload(event: BeforeUnloadEvent) {
+export function askBeforeUnload(event: BeforeUnloadEvent) {
+  if (unloadAgreed()) return
   event.preventDefault()
   event.returnValue = true
 }

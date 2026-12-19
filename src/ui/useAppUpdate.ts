@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { AppUpdateSession, type AppUpdatePorts } from '../core/pwa/appUpdate'
 import { watchServiceWorker, type OfflineState } from './serviceWorkerWatch'
+import { agreeToUnload } from './useDeviceSave'
 
 /** Whether the app starts without a network (Codex 12): one per page, as the service worker registration is. */
 class OfflineReadiness {
@@ -31,7 +32,7 @@ export function useAppUpdate(documents: { mayLeave(why: 'switch'): Promise<boole
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
     const watch = watchServiceWorker(update, {
       workers: navigator.serviceWorker, page: document, url: `${import.meta.env.BASE_URL}sw.js`,
-      reload: () => location.reload(), offline: offlineReadiness.set,
+      reload: () => { agreeToUnload(() => update.reloadOnTakeover); location.reload() }, offline: offlineReadiness.set,
       setTimeout: (work, ms) => window.setTimeout(work, ms), clearTimeout: timer => window.clearTimeout(timer as number),
     })
     offlineReadiness.retry = watch.retry
