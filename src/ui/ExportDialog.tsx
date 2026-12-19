@@ -13,7 +13,7 @@ import { MoreAbout } from './MoreAbout'
 import { plainProblem } from '../core/plainProblem'
 import { appliedCheckLines, redactionCheckLines, type RedactionCheck } from '../core/redactionImpact'
 import type { PreflightReport, TextIssue } from '../core/pdf/preflight'
-import { exportBlocked, exportClearance, FAILED_CHECK, type ClearancePoint } from '../core/exportClearance'
+import { exportBlocked, exportClearance, failedCheck, type ClearancePoint } from '../core/exportClearance'
 import { getLocale, intlLocale, MessageError, msg, say, sayText, t, type Text } from '../i18n'
 import { useModalDialog } from './useModalDialog'
 export type { PreparedExport }
@@ -154,8 +154,8 @@ export function ExportDialog({
   const redactionLines = redaction ? redactionCheckLines(redaction) : null
   useEffect(() => {
     const controller = new AbortController()
-    void onCheck(controller.signal).then(result => { if (!controller.signal.aborted) setReport(result) }).catch(() => {
-      if (!controller.signal.aborted) setReport(FAILED_CHECK)
+    void onCheck(controller.signal).then(result => { if (!controller.signal.aborted) setReport(result) }).catch((problem: unknown) => {
+      if (!controller.signal.aborted) setReport(failedCheck(problem))
     })
     return () => controller.abort()
   }, [onCheck])

@@ -161,6 +161,7 @@ try {
     'precise-redaction-smoke',
     'sensitive-redaction-smoke',
     'redaction-residues-smoke',
+    'app-part-smoke',
     'search-import-smoke',
     'large-document-smoke',
     'text-selection-smoke',

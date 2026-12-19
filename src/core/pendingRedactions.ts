@@ -15,6 +15,7 @@ import { APPLY_REDACTION, applyRedactionResult, moveRedaction, replaceRedactions
 import type { LoadPageText, PageText } from './textCache'
 import { coverLines, markCoverage, snapMark, type Cover, type Cut } from './textCover'
 import { redactionMarks, type RedactionTarget } from './textRedaction'
+import { APP_PART_MISSING, missingAppPart } from './pdf/appPart'
 import { MessageError, msg, type Msg, type Text } from '../i18n'
 
 /** What lies under a pending area, as far as known. `cut` is set exactly when `cover` is partial; `snapped`: the area grown over the lines and words it cuts. */
@@ -440,6 +441,7 @@ const FAILED = msg('export.prepareFailed')
 
 /** A caught failure as the bar says it: a core text by key, an engine or library sentence as it came, else `fallback`. */
 function failure(problem: unknown, fallback: Text): Text {
+  if (missingAppPart(problem)) return APP_PART_MISSING
   if (problem instanceof MessageError) return problem.msg
   return problem instanceof Error && problem.message ? problem.message : fallback
 }

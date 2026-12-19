@@ -6,6 +6,7 @@ import type { PreflightReport } from './preflight'
 import type { DocumentSnapshot } from './documentOutput'
 import type { ComposedRedaction, FinishInput, FinishOutput } from './redactionPipeline'
 import { MessageError, msg, type Msg } from '../../i18n'
+import { APP_PART_MISSING, workerNeverLoaded } from './appPart'
 
 export const EXPORT_TIMEOUT_MS = 10 * 60 * 1000
 
@@ -64,7 +65,7 @@ function runJob<T>(job: ExportJob, { signal, timeoutMs = EXPORT_TIMEOUT_MS, onPr
     const fail = (message: string | Msg) => finish(() => reject(typeof message === 'string' ? new Error(message) : new MessageError(message)))
     const timer = setTimeout(() => fail(failure.timedOut), timeoutMs)
     signal?.addEventListener('abort', abort, { once: true })
-    worker.onerror = () => fail(failure.crashed)
+    worker.onerror = event => fail(workerNeverLoaded(event) ? APP_PART_MISSING : failure.crashed)
     worker.onmessageerror = () => fail(failure.crashed)
     worker.onmessage = ({ data }) => {
       // A message from another job can never finish this one.
