@@ -290,7 +290,7 @@ describe('Dokument wechseln (T34.1)', () => {
     expect(session.keptDrafts).toEqual({ [KEY]: 'Offen!' })
   })
 
-  test('drafts saved with the document come back when „Text ändern“ opens on it, once (Claude 1)', () => {
+  test('drafts saved with the document come back when „Text ändern“ opens on it, until a step takes them (Claude 1)', () => {
     const store = new EditorStore()
     let saved: Record<string, string> | undefined = { [KEY]: 'Gespeichert' }
     const session = new SourceTextSession(store, { original: () => null, now: () => 0, restored: () => { const drafts = saved; saved = undefined; return drafts } })
@@ -298,7 +298,41 @@ describe('Dokument wechseln (T34.1)', () => {
     session.open('p1', screen)
     expect(session.state.drafts).toEqual({ drafts: { [KEY]: 'Gespeichert' }, active: null })
     expect(session.status(KEY)).toEqual({ kind: 'draft' })
+    // Changed in the session, they are its drafts: they end with the panel like any other.
+    session.edit(KEY, 'Gespeichert!', 'Alter Text', { start: 0, end: 0 })
     session.detach(screen)
+    session.open('p1', screen)
+    expect(session.state.drafts.drafts).toEqual({})
+  })
+
+  test('restored drafts not touched yet survive the panel being mounted again (StrictMode, another start page) (Claude r3 2)', async () => {
+    const store = new EditorStore()
+    let saved: Record<string, string> | undefined = { [KEY]: 'Gespeichert' }
+    const session = new SourceTextSession(store, { original: () => null, now: () => 0, restored: () => { const drafts = saved; saved = undefined; return drafts } })
+    const screen = { worker: playedWorker(true), beforeFinish: async () => undefined, close: () => session.detach(screen), confirm: async () => true, openDraft: () => undefined, showPage: () => undefined }
+    session.open('p1', screen)
+    session.detach(screen)
+    // Closed meanwhile: what saving keeps beside the document is still there.
+    expect(session.keptDrafts).toEqual({ [KEY]: 'Gespeichert' })
+    session.open('p2', screen)
+    expect(session.state.drafts.drafts).toEqual({ [KEY]: 'Gespeichert' })
+    // Ended with „Beenden“ after agreeing to let them go: gone for good.
+    expect(await session.finish()).toBe(true)
+    expect(session.keptDrafts).toBeUndefined()
+    session.open('p1', screen)
+    expect(session.state.drafts.drafts).toEqual({})
+  })
+
+  test('restored drafts do not go to the next document (Claude r3 2)', () => {
+    const store = new EditorStore(), signals: (() => void)[] = []
+    let saved: Record<string, string> | undefined = { [KEY]: 'Gespeichert' }
+    const session = new SourceTextSession(store, { original: () => null, now: () => 0, restored: () => { const drafts = saved; saved = undefined; return drafts },
+      documents: { guard: () => () => undefined, onDocument: listener => { signals.push(listener); return () => undefined } } })
+    const screen = { worker: playedWorker(true), beforeFinish: async () => undefined, close: () => undefined, confirm: async () => true, openDraft: () => undefined, showPage: () => undefined }
+    session.open('p1', screen)
+    session.detach(screen)
+    signals.forEach(signal => signal())
+    expect(session.keptDrafts).toBeUndefined()
     session.open('p1', screen)
     expect(session.state.drafts.drafts).toEqual({})
   })

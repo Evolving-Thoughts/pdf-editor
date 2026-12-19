@@ -50,9 +50,9 @@ export function useDeviceSave(store: EditorStore, session: DocumentSession, vaul
       window.addEventListener('pagehide', listener)
       return () => { document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pagehide', listener) }
     },
-    // Open „Text ändern“ drafts, or those saved with the document that „Text ändern“ has not taken yet (ADR-006).
+    // Open „Text ändern“ drafts, or those saved with the document that „Text ändern“ has not taken yet or left untouched (ADR-006).
     sourceDrafts: {
-      current: () => sourceText.state.phase.kind === 'closed' ? session.draft?.sourceDrafts : sourceText.keptDrafts,
+      current: () => sourceText.state.phase.kind === 'closed' ? sourceText.keptDrafts ?? session.draft?.sourceDrafts : sourceText.keptDrafts,
       subscribe: listener => { const stops = [sourceText.subscribe(listener), session.subscribe(listener)]; return () => stops.forEach(stop => stop()) },
     },
     warn: (problem, kind) => console.warn(recentProblemText(kind), problem),

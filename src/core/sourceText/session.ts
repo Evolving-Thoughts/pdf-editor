@@ -133,6 +133,11 @@ export class SourceTextSession {
   private dropping = false
   /** Where `takeFitting` left things: a question right after it need not take anything over again. */
   private settled: { work: number; store: number } | null = null
+  /** The drafts saved with the document that this session opened with; once a step changes them they are the session's. */
+  private restoredDrafts: Readonly<Record<string, string>> | null = null
+  /** Restored drafts the panel went away from untouched (React mounting it again, another start page): the next opening on the
+   *  same document takes them, and saving keeps them meanwhile (Claude r3 2). */
+  private unclaimed: Readonly<Record<string, string>> | null = null
   private listeners = new Set<() => void>()
   private version = 0
   /** Rises only when typed work changes (a draft's text, the fragment in its field, a new session): asking and finishing do
@@ -190,25 +195,29 @@ export class SourceTextSession {
 
   /** The panel opens on this page; a session starts empty, or with the drafts saved with the document. */
   open(pageId: string, screen: SessionScreen) {
+    const restored = this.unclaimed ?? this.ports.restored?.()
     this.reset()
     this.screen = screen
-    const restored = this.ports.restored?.()
+    this.restoredDrafts = restored && Object.keys(restored).length ? restored : null
     this.set({ phase: { kind: 'open' }, pageId, ...(restored && Object.keys(restored).length ? { drafts: { drafts: restored, active: null } } : {}) })
   }
 
   /** The open drafts as they are kept with the document while saving; none once leaving without them was agreed to. */
   get keptDrafts(): Readonly<Record<string, string>> | undefined {
-    return this.current.phase.kind === 'closed' || this.dropping ? undefined : this.current.drafts.drafts
+    if (this.current.phase.kind === 'closed') return this.unclaimed ?? undefined
+    return this.dropping ? undefined : this.current.drafts.drafts
   }
 
   /** The panel is gone: whatever it held ends with it. */
   detach(screen: SessionScreen) {
     if (this.screen !== screen) return
+    const untouched = !this.dropping && this.restoredDrafts !== null && this.current.drafts.drafts === this.restoredDrafts
     this.screen = null
-    this.reset()
+    this.reset(untouched ? this.restoredDrafts : null)
   }
 
-  reset() {
+  /** `keep`: restored drafts that wait for the next opening on the same document. */
+  reset(keep: Readonly<Record<string, string>> | null = null) {
     for (const controller of this.requests.values()) controller.abort()
     this.requests.clear()
     this.stopWork()
@@ -216,6 +225,8 @@ export class SourceTextSession {
     this.history = emptyHistory()
     this.fragmentOpen = null
     this.dropping = false
+    this.restoredDrafts = null
+    this.unclaimed = keep
     this.workVersion += 1
     this.current = closed(this.current.pageId)
     this.set({})
@@ -472,6 +483,8 @@ export class SourceTextSession {
     if (!screen) return true
     if (this.current.phase.kind !== 'open') return false
     if (await this.askToEnd(screen) !== 'end') return false
+    // Agreed to let them go: restored ones too.
+    this.restoredDrafts = null
     this.stopWork()
     screen.close()
     return true
