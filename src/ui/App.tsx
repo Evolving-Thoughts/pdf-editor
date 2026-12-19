@@ -80,6 +80,7 @@ const RAIL_YIELDS = '(min-width: 641px) and (max-width: 1023px)'
 const NO_HOVER = '(hover: none)'
 import { DraftConflictError, DRAFT_SIZE_WARN_BYTES } from '../core/persistence/drafts'
 import { loadPdf, type PdfHandle } from '../core/pdf/loadPdf'
+import { OpeningStatus } from './OpeningStatus'
 import { importImage } from '../core/images/importImage'
 import { imageLanding, InOrder, pdfLanding, whenLanded } from '../core/images/arrivals'
 import { fileUse, ObjectClipboard, pastedText, pasteSpot, PasteSteps, pdfGap, type PageAt } from '../core/clipboard'
@@ -1764,7 +1765,7 @@ export default function App() {
           <Icon name="warning" size={18} className="status-icon" />{t.app.main.largeFile}
         </p>
       )}
-      {pdf && openingFile && <p role="status" className="hint">{t.start.opening}</p>}
+      {pdf && openingFile && <OpeningStatus className="hint" onCancel={() => session.cancelOpening()} />}
       <p className="visually-hidden" role="status">{notice}</p>
       <p className="visually-hidden selection-announcement" aria-live="polite">{announced}</p>
       {keyHint.region}
@@ -1773,7 +1774,7 @@ export default function App() {
       <TooltipLayer />
       {!pdf && <div className="start-body">
         <StartPage drafts={drafts} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
-          openingFile={openingFile} problem={error} notice={notice} focusRecent={focusRecent} onOpenPdf={() => fileInputRef.current?.click()}
+          openingFile={openingFile} problem={error} notice={notice} focusRecent={focusRecent} onOpenPdf={() => fileInputRef.current?.click()} onCancelOpening={() => session.cancelOpening()}
           onScan={() => setScanTarget({ kind: 'new' })}
           onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft}
           vault={vault.state} onVault={() => void requestVault()} onLockVault={() => vault.lock()} onDetails={() => void openDetails()} onResetVault={() => void resetVault()}

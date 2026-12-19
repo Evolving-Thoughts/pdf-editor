@@ -1,5 +1,6 @@
 import { MessageError, msg } from '../../i18n'
 import { DocumentProblem } from './documentBudget'
+import { appPart } from './appPart'
 import { PDFDocument } from 'pdf-lib'
 
 export class PasswordRequiredError extends MessageError {
@@ -38,8 +39,9 @@ export async function unlockPdf(
   bytes: Uint8Array,
   password: string,
 ): Promise<Uint8Array> {
+  // Loaded on demand, also for every protected form with an empty password: a missing part is said as such (Claude r3 3).
+  const { PDFDocument: DecryptDocument } = await appPart(() => import('@cantoo/pdf-lib'))
   try {
-    const { PDFDocument: DecryptDocument } = await import('@cantoo/pdf-lib')
     const doc = await DecryptDocument.load(bytes.slice(), {
       password,
       updateMetadata: false,

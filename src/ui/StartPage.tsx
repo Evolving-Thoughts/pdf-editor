@@ -7,6 +7,7 @@ import { focusAfterRemoval } from './draftFocus'
 import { draftDetails, draftNames } from './draftLabels'
 import { HelpLink } from './HelpLink'
 import { Icon } from './Icon'
+import { OpeningStatus } from './OpeningStatus'
 import { t } from '../i18n'
 
 interface StartPageProps {
@@ -21,6 +22,8 @@ interface StartPageProps {
   /** Rises when focus should land on „Zuletzt bearbeitet“, e.g. after the open draft was deleted. */
   focusRecent: number
   onOpenPdf: () => void
+  /** Ends the opening under way; focus goes back to „PDF öffnen“. */
+  onCancelOpening: () => void
   /** „Mit der Kamera scannen“ (T39.10). */
   onScan: () => void
   onOpenDraft: (id: string) => void
@@ -42,12 +45,13 @@ interface StartPageProps {
 
 /** Without a document: what the editor promises, a place to drop a PDF, and the drafts on this device. */
 export function StartPage({
-  drafts, draftsLoaded, draftsError, loadingDraftId, openingFile, problem, notice, focusRecent, onOpenPdf, onScan, onOpenDraft, onDeleteDraft,
+  drafts, draftsLoaded, draftsError, loadingDraftId, openingFile, problem, notice, focusRecent, onOpenPdf, onCancelOpening, onScan, onOpenDraft, onDeleteDraft,
   vault, onVault, onLockVault, onDetails, onResetVault, leftovers, leftoverWords, onEncryptLeftovers, onDeleteLeftovers,
 }: StartPageProps) {
   const open = vault.kind === 'open'
   const noVault = vault.kind === 'none' || (vault.kind === 'failed' && vault.method === null)
   const recentTitle = useRef<HTMLHeadingElement>(null)
+  const openButton = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const dragging = useFileDrag()
   const names = draftNames(drafts)
@@ -64,10 +68,10 @@ export function StartPage({
           <span className="drop-icon" aria-hidden="true"><Icon name="upload" size={24} /></span>
           <p className="drop-big">{dragging ? t.start.dropRelease : t.start.dropHere}</p>
           <p className="drop-or">{t.start.or}</p>
-          <button type="button" className="drop-button" onClick={onOpenPdf}><Icon name="file" />{t.start.open}</button>
+          <button ref={openButton} type="button" className="drop-button" onClick={onOpenPdf}><Icon name="file" />{t.start.open}</button>
           <button type="button" className="drop-button drop-scan" onClick={onScan}><Icon name="camera" />{t.start.scan}</button>
         </div>
-        {openingFile && <p role="status" className="start-status">{t.start.opening}</p>}
+        {openingFile && <OpeningStatus className="start-status" onCancel={() => { openButton.current?.focus(); onCancelOpening() }} />}
         {problem && <p role="alert" className="error start-error">{problem}</p>}
 
         <h2 id="recent-title" ref={recentTitle} tabIndex={-1} className="recent-title">{t.start.recent}</h2>

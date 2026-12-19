@@ -172,6 +172,7 @@ try {
     'scan-camera-smoke',
     'scan-photo-smoke',
     'pdf-worker-smoke',
+    'pdf-worker-hang-smoke',
     'boot-smoke',
     'lost-capture-smoke',
     'signature-rotate-smoke',

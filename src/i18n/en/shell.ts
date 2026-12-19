@@ -30,6 +30,7 @@ export const start: typeof De.start = {
   open: 'Open PDF',
   scan: 'Scan with the camera',
   opening: 'Opening PDF …',
+  cancelOpening: 'Cancel opening',
   recent: 'Recent PDFs',
   noDrafts: 'Nothing edited yet. As soon as you edit a PDF, it shows up here with its changes, saved automatically and encrypted in this browser.',
   draftOpening: ' · opening …',

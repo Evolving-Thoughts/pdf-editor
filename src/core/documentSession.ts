@@ -25,6 +25,18 @@ async function readable<T>(input: Uint8Array, read: () => Promise<T>): Promise<T
   }
 }
 
+/** The opening's work, ended at once when cancelled: whatever it still opens afterwards is released, never shown. */
+function cancellable<T extends { next: PdfHandle } | null>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => {
+      reject(signal.reason)
+      work.then(late => { void late?.next.destroy() }, () => undefined)
+    }
+    signal.addEventListener('abort', stop, { once: true })
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
+  })
+}
+
 export interface ActiveDraft {
   id: string
   name: string
@@ -73,7 +85,7 @@ export interface DeletePorts {
   save(): void
 }
 
-type LoadPdf = (name: string, bytes: Uint8Array) => Promise<PdfHandle>
+type LoadPdf = (name: string, bytes: Uint8Array, signal?: AbortSignal) => Promise<PdfHandle>
 
 /** What the viewer shows of the page set (T35.2). `building`: a page change waits for its pages; `failed`: they could not be
  *  built, said with its problem until undo leads back or a retry succeeds. */
@@ -99,6 +111,8 @@ export class DocumentSession implements DocumentSwitch {
   private stayListeners = new Set<() => void>()
   /** Rises with every opening that was asked for: one asked for later wins over one still asking. */
   private openings = 0
+  /** Ends the file opening under way (Claude r3 3): „Abbrechen“ while a part of the app or a large file is still on its way. */
+  private openingCancel: AbortController | null = null
   /** The one question „may the shown document be left?“ while it is open: a later choice waits for it instead of asking again. */
   private asking: { why: LeaveReason; answer: Promise<boolean> } | null = null
   /** Rises each time another document takes over or the shown one closes. */
@@ -246,15 +260,19 @@ export class DocumentSession implements DocumentSwitch {
   async openFile(file: File, ports: FilePorts): Promise<boolean> {
     const task = await this.replacing('opening')
     if (typeof task === 'string') return false
+    const cancel = new AbortController()
+    this.openingCancel = cancel
     try {
       assertFileBudget(file.size)
-      const input = new Uint8Array(await file.arrayBuffer())
-      if (!task.sameDocument()) return false
-      const opened = await readable(input, async () => {
-        const bytes = await this.unlocked(input, file.name, task, ports)
-        if (!bytes || !task.sameDocument()) return null
-        return { bytes, pages: await inspectPages(bytes, file.name), next: await this.load(file.name, bytes) }
-      })
+      const opened = await cancellable(cancel.signal, (async () => {
+        const input = new Uint8Array(await file.arrayBuffer())
+        if (!task.sameDocument()) return null
+        return readable(input, async () => {
+          const bytes = await this.unlocked(input, file.name, task, ports)
+          if (!bytes || !task.sameDocument()) return null
+          return { bytes, pages: await inspectPages(bytes, file.name), next: await this.load(file.name, bytes, cancel.signal) }
+        })
+      })())
       if (!opened) return false
       const { bytes, pages, next } = opened
       const buffer = bytes.slice().buffer as ArrayBuffer
@@ -266,11 +284,17 @@ export class DocumentSession implements DocumentSwitch {
       task.replaced()
       return true
     } catch (problem) {
-      if (task.sameDocument()) throw problem
+      if (task.sameDocument() && !cancel.signal.aborted) throw problem
       return false
     } finally {
+      if (this.openingCancel === cancel) this.openingCancel = null
       task.finish()
     }
+  }
+
+  /** Ends the file opening under way at once; the shown document, if any, stays. Nothing to end: nothing happens. */
+  cancelOpening(): void {
+    this.openingCancel?.abort()
   }
 
   private async unlocked(input: Uint8Array, name: string, task: Watch, ports: FilePorts) {
