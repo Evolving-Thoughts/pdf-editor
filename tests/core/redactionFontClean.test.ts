@@ -12,7 +12,7 @@ import { cleanType1Program, readType1, writeType1 } from '../../src/core/redacti
 import { verifyRedaction, type VerifyFinding } from '../../src/core/redaction/verify'
 import { readCMapStream } from '../../src/core/redaction/fonts'
 import { minimalCff, minimalTrueType, minimalType1 } from '../../scripts/fixtures/minimal-fonts.mjs'
-import { fixture, fixtures, rasterOutput } from './redactionVerifyFixture'
+import { fixture } from './redactionVerifyFixture'
 import { charSetOf, descriptorOf, differentPixels, editFont, fontsByName, inkPixels, minimalDoc, pipeline, programOf, renderPages, setProgram, withProbe } from './redactionFontCleanHelpers'
 
 const load = (bytes: Uint8Array) => PDFDocument.load(bytes, { updateMetadata: false })
@@ -62,17 +62,6 @@ describe('an emptied character draws nothing any more, a kept one still does', (
     const gone = await probe(cleaned.bytes, codeOf(emptied))
     if (inkPixels(gone) > 0) expect(differentPixels(gone, await probe(cleaned.bytes, 'FE')), 'wie ein fehlendes Zeichen').toBe(0)
     expect(await ink(cleaned.bytes, codeOf(kept))).toBe(await ink(composed, codeOf(kept)))
-  })
-})
-
-describe("after every image fallback the shared fonts are cleaned too (today's raster output of every case)", () => {
-  const refused = new Set(['R11', 'R34'])
-  test.each(['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R12', 'R13', 'R14', 'R15', 'R16', 'R17', 'R18', 'R19', 'R20', 'R21', 'R22', 'R23', 'R24', 'R25', 'R26', 'R27', 'R29', 'R30', 'R31', 'R32', 'R33', 'R35'].filter(id => !refused.has(id)))('%s', async id => {
-    const f = await fixture(id), cleaned = await cleanFonts(await rasterOutput(f.bytes, f.areas))
-    expect((await verifyRedaction(cleaned.bytes, f.areas, f.canaries)).findings).toEqual([])
-  })
-  test('every fixture is covered', async () => {
-    expect((await fixtures()).length).toBe(34)
   })
 })
 

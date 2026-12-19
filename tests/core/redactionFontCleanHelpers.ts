@@ -9,8 +9,16 @@ import { decodeStream } from '../../src/core/redaction/streams'
 import { minimalCff, minimalType1, MINIMAL_GLYPHS } from '../../scripts/fixtures/minimal-fonts.mjs'
 import { rasterOutput, type Fixture } from './redactionVerifyFixture'
 
-/** T26.4's order in Node: precise pages from the remover, fallback pages as images, then fonts are cleaned. */
+/** T26.4's order in Node: precise pages from the remover, fallback pages as images, then fonts are cleaned.
+ *  It is deterministic, so each fixture runs it once per file; every caller gets its own copies of the bytes. */
 export async function pipeline(f: Pick<Fixture, 'bytes' | 'areas'>) {
+  let run = pipelines.get(f)
+  if (!run) pipelines.set(f, run = freshPipeline(f))
+  const { plans, composed, cleaned } = await run
+  return { plans: structuredClone(plans), composed: composed.slice(), cleaned: { bytes: cleaned.bytes.slice(), fonts: structuredClone(cleaned.fonts) } }
+}
+const pipelines = new WeakMap<object, ReturnType<typeof freshPipeline>>()
+async function freshPipeline(f: Pick<Fixture, 'bytes' | 'areas'>) {
   const removed = await removeUnderAreas(f.bytes, f.areas)
   const raster = new Set(removed.plans.filter(p => p.kind === 'raster').map(p => Number(p.pageId)))
   const rasterAreas = f.areas.filter(a => raster.has(a.pageIndex))

@@ -73,7 +73,8 @@ try {
   // Lifted: „Folie wieder auflegen“ is the one filled button, Export stays usable but quiet.
   await foilGrip(page).click()
   await page.locator('.lift-banner').waitFor()
-  await page.waitForTimeout(300)
+  // Export fades its fill (--dur): read the colours once it is quiet and no button is still changing, not after a fixed wait.
+  await page.waitForFunction(() => document.querySelector('header .export-button[data-quiet]') && [...document.querySelectorAll('button')].every(b => !b.getAnimations().length))
   assert.deepEqual(await filled(page), ['Folie wieder auflegen'])
   const exportButton = page.locator('header .export-button')
   assert.equal(await exportButton.getAttribute('aria-disabled'), null, 'Export stays available while lifted')

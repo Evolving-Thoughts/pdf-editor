@@ -36,8 +36,10 @@ const encode: ImageEncoder = async (image, level) => {
   return { width, height, rgb: PIXELS.slice(0, width * height * 3), jpeg: fakeJpeg(width, height, level.jpegQuality) }
 }
 
-/** One A4 page scanned at 300 dpi in gray: about 8.7 MB. */
-async function scanPdf() {
+/** One A4 page scanned at 300 dpi in gray: about 8.7 MB. Built once; every test gets its own copy. */
+let builtScan: Promise<Uint8Array> | undefined
+const scanPdf = async () => (await (builtScan ??= buildScanPdf())).slice()
+async function buildScanPdf() {
   const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
   const width = 2480, height = 3508
   const ref = doc.context.register(doc.context.flateStream(noise(width * height), {
@@ -88,7 +90,9 @@ describe('T39.6: compress to a target size', () => {
 
   test('a file that already fits is left alone; cancelling stops the search', async () => {
     const scan = await scanPdf()
-    expect(await compressToTarget(scan, 20 * MB, encode)).toEqual({ kind: 'already', bytes: scan, target: 20 * MB })
+    const already = await compressToTarget(scan, 20 * MB, encode)
+    expect(already.bytes).toBe(scan)
+    expect({ ...already, bytes: undefined }).toEqual({ kind: 'already', bytes: undefined, target: 20 * MB })
     const controller = new AbortController()
     const progress: number[] = []
     const run = compressToTarget(scan, 0.5 * MB, async (image, level, signal) => {

@@ -4,17 +4,9 @@ import { deriveCanaries, verifyRedaction, type VerifyArea, type VerifyReport } f
 import { maskPixels } from '../../src/core/pdf/rasterMask'
 import { STATE_CASES } from '../../scripts/fixtures/redaction-fixtures.mjs'
 import { addHelvetica, coverOnly, edited, fixture, fixtures, rasterOutput, withContent, xobjects } from './redactionVerifyFixture'
+import { IDS } from './redactionRasterCases'
 
 const kinds = (report: VerifyReport) => new Set(report.findings.map(f => f.kind))
-const IDS = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12', 'R13', 'R14', 'R15', 'R16', 'R17', 'R18', 'R19', 'R20', 'R21', 'R22', 'R23', 'R24', 'R25', 'R26', 'R27', 'R29', 'R30', 'R31', 'R32', 'R33', 'R34', 'R35']
-/**
- * What today's raster output leaves before fonts are cleaned (T26.2b): only font
- * findings, the shared font keeps a character that now appears nowhere.
- */
-const RASTER_LEFTOVERS: Record<string, string[]> = {
-  R22: ['font'], R23: ['font'], R29: ['font'], R30: ['font'], R31: ['font'], R32: ['font'], R33: ['font'], R35: ['font'],
-}
-
 test('every case of Teil A has a PDF fixture or is named as a state case of a later ticket', async () => {
   const all = await fixtures()
   expect(all.map(f => f.id)).toEqual(IDS)
@@ -33,19 +25,9 @@ describe('unprotected (only covered) files are reported', () => {
   })
 })
 
-/** Cases today's raster path refuses as a whole (nothing applied): a form shared with a retained page. */
-const RASTER_REFUSES = new Set(['R11'])
 test('R11: the raster path refuses a form shared with a retained page instead of writing anything', async () => {
   const f = await fixture('R11')
   await expect(rasterOutput(f.bytes, f.areas)).rejects.toThrow(/Gemeinsam genutzte/)
-})
-describe("today's raster output passes the check", () => {
-  for (const id of IDS.filter(id => !RASTER_REFUSES.has(id))) test(id, async () => {
-    const f = await fixture(id), report = await verifyRedaction(await rasterOutput(f.bytes, f.areas), f.areas, f.canaries)
-    expect(kinds(report)).toEqual(new Set(RASTER_LEFTOVERS[id] ?? []))
-    expect(report.ok).toBe(!RASTER_LEFTOVERS[id])
-    expect(report.inspected.images).toBeGreaterThan(0)
-  })
 })
 
 describe('a residue deliberately left in the raster output is reported', () => {

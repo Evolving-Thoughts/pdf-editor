@@ -289,7 +289,7 @@ add('R23', 'CFF (Type1C) und CIDFontType0C mit lokalen und globalen Subroutinen'
 add('R24', 'Inhaltsstrom > 512 KB; unbekannter Operator', async () => {
   const doc = await create(), f = await doc.embedFont(StandardFonts.Helvetica), w = await helveticaWidth()
   const rows = ['BT /F1 12 Tf 72 700 Td (Grosser Strom Geheimtext) Tj ET']
-  for (let i = 0; rows.join('\n').length < 540 * 1024; i++) rows.push(`0.1 w ${20 + (i % 500)} 20 m ${20 + (i % 500)} 40 l S`)
+  for (let i = 0, length = rows[0].length; length < 540 * 1024; i++) { const row = `0.1 w ${20 + (i % 500)} 20 m ${20 + (i % 500)} 40 l S`; rows.push(row); length += row.length + 1 }
   rawPage(doc, rows.join('\n'), { Font: { F1: f.ref } })
   rawPage(doc, 'BT /F1 12 Tf 72 700 Td (Unbekannt Sonderwort) Tj ET 1 2 3 xyz', { Font: { F1: f.ref } })
   return { doc, areas: [around(0, 72 + w('Grosser Strom ', 12), 700, w('Geheimtext', 12), 12), around(1, 72 + w('Unbekannt ', 12), 700, w('Sonderwort', 12), 12)], canaries: { texts: ['Geheimtext', 'Sonderwort'] }, unprotected: ['glyph', 'unreadable', 'canary'], fallback: 'content-too-large / unknown-operator' }
