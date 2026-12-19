@@ -104,6 +104,9 @@ export const exportingCore = {
   'export.pageMissing': 'Die markierte Seite fehlt oder enthält ein nicht unterstütztes XFA-Formular.',
   'export.invalidArea': 'Ungültiger Schwärzungsbereich.',
   'export.verificationFailed': 'Die Gegenprüfung hat in der fertigen Datei noch Reste unter den Bereichen gefunden, auch nachdem die Seiten als Bild aufgebaut wurden. Es wurde nichts angewendet.',
+  /** Words found only in fields or comments the app can name (Claude review 3). */
+  'export.residueOutside': (residues: readonly { kind: 'field' | 'comment'; name: string; pages: readonly number[] }[]) =>
+    `Die Gegenprüfung hat geschwärzten Text noch außerhalb der Bereiche gefunden: ${listed(residues.map(r => `${r.kind === 'field' ? `im Formularfeld „${r.name}“` : 'in einem Kommentar'} auf ${pagesNamed(r.pages)}`))}. Es wurde nichts angewendet.`,
   /** `fonts`: each font with its pages (from 1, may be empty); `content`: the pages of each content stream that cannot be read safely. */
   'export.fontsFailed': (fonts: readonly { name: string; pages: readonly number[] }[], content: readonly (readonly number[])[]) => {
     const named = fonts.map(font => `„${font.name}“${font.pages.length ? ` (${pagesNamed(font.pages)})` : ''}`)
@@ -127,6 +130,7 @@ export const exportingCore = {
   'export.undo.cover': 'Schwärzung abgedeckt',
   'export.undo.move': 'Schwärzung verschoben',
   'export.undo.resize': 'Schwärzung in der Größe geändert',
+  'export.undo.residues': 'Felder und Kommentare mit geschwärztem Text mitgeschwärzt',
   'export.undo.edit': 'Vorgemerkte Schwärzungen geändert',
   'export.undo.apply': 'Schwärzung angewendet',
   'export.undo.documentInfo': 'Dokumentinfo geändert',

@@ -31,10 +31,20 @@ export type VerifyFinding =
   | { kind: 'font'; font: string; problem: FontProblem; glyph?: string | number; count?: number; detail?: string }
   | { kind: 'unreadable'; where: string; message: string }
 
+/** A place on a page in page display coordinates, as `VerifyArea`. */
+export interface ResiduePlace { pageIndex: number; x: number; y: number; width: number; height: number }
+/** A form field or comment the finished file keeps that still holds a redacted word (Claude review 3): `places` are its widgets
+ *  or its annotation; `name` a field's full name, `subtype` a comment's kind (Text, FreeText …). */
+export type Residue =
+  | { kind: 'field'; name: string; places: ResiduePlace[] }
+  | { kind: 'comment'; subtype: string; places: ResiduePlace[] }
+
 export interface VerifyReport {
   /** True only without any finding: fail closed. */
   ok: boolean
   findings: VerifyFinding[]
+  /** Set only when every finding is a redacted word in a field or comment it names: where they are, so the user can act. */
+  residues?: Residue[]
   /** How many drawing instructions the paint counter looked at (all pages), so a test can tell it saw something. */
   inspected: { glyphs: number; images: number; paths: number }
 }

@@ -19,6 +19,7 @@ import { reframeArea } from '../sourceText/pageBounds'
 import type { RasterizedPage } from './loadPdf'
 import type { Replacement } from './pageText'
 import type { ComposedRedaction, FinishInput, FinishOutput, RasterRow } from './redactionPipeline'
+import type { Residue } from '../redaction/types'
 import { MessageError, msg, type Msg } from '../../i18n'
 
 /** pdf.js on a composed file: text geometry, page images, replacement starts. Page indices from 0. */
@@ -52,6 +53,28 @@ export interface PreparedRedaction {
 }
 
 export const VERIFICATION_FAILED = msg('export.verificationFailed')
+
+/** A field or comment that still holds a redacted word, with its places as areas of its page (as `Redaction`). */
+export interface PlacedResidue {
+  kind: Residue['kind']
+  /** A field's full name or a comment's kind. */
+  name: string
+  places: { pageId: string; pageNumber: number; x: number; y: number; width: number; height: number }[]
+}
+/** The verifier found the redacted words only in fields or comments it can name (Claude review 3): nothing is applied, as with
+ *  any finding, but the message says where they are and the confirmation offers to redact them too. */
+export class ResidueError extends MessageError {
+  readonly residues: readonly PlacedResidue[]
+  constructor(residues: readonly PlacedResidue[]) {
+    super(msg('export.residueOutside', residues.map(r => ({ kind: r.kind, name: r.name, pages: [...new Set(r.places.map(p => p.pageNumber))] }))))
+    this.residues = residues
+  }
+}
+const placed = (residues: readonly Residue[], pages: readonly DocumentPage[]): PlacedResidue[] => residues.map(residue => ({
+  kind: residue.kind,
+  name: residue.kind === 'field' ? residue.name : residue.subtype,
+  places: residue.places.map(({ pageIndex, ...area }) => ({ pageId: pages[pageIndex].id, pageNumber: pageIndex + 1, ...area })),
+}))
 
 /** R34: fonts that cannot be cleaned, named with their pages; nothing is applied. */
 export function fontFailureMessage(failures: readonly FontCleanFailure[]): Msg {
@@ -134,11 +157,15 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
           replacements.push(...(await view.suggest(index, marksOn(index))).map(at => ({ index, at })))
         return assemble(pages, plans, affected, areasOn, finished.bytes, replacements, composed.burned, marks)
       }
+      // Words left only in fields or comments the verifier names: an image of a redacted page cannot take them away when
+      // they lie on other pages, so the run ends here and says where they are.
+      const residues = finished.residues && !failing.size ? placed(finished.residues, pages) : undefined
+      if (residues && finished.residues!.every(r => r.places.every(p => !affected.includes(p.pageIndex)))) throw new ResidueError(residues)
       // A failing page falls back to its image once; anything else fails the whole run.
       const precise = affected.filter(index => planOf(index).kind === 'precise')
       const switching = anywhere ? precise : precise.filter(index => failing.has(index))
       const stuck = [...failing].some(index => !precise.includes(index))
-      if (round > 0 || stuck || !switching.length) throw new MessageError(VERIFICATION_FAILED)
+      if (round > 0 || stuck || !switching.length) throw residues ? new ResidueError(residues) : new MessageError(VERIFICATION_FAILED)
       for (const index of switching) plans.set(pages[index].id, { kind: 'raster', pageId: pages[index].id, reason: 'verification-failed' })
     }
   } finally { await view.destroy() }

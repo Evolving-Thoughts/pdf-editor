@@ -7,7 +7,7 @@ import type { DocumentPage } from '../pages'
 import { validateRedactions } from '../redactions'
 import { FontCleanError, cleanFonts, type FontCleanFailure } from '../redaction/fontClean'
 import { removeUnderAreas, type PagePlan, type RemovalArea } from '../redaction/remove'
-import { verifyRedaction, type VerifyFinding } from '../redaction/verify'
+import { verifyRedaction, type Residue, type VerifyFinding } from '../redaction/verify'
 import { composePages, exportPageDocument } from './pageOperations'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
 import { exportPdf } from './exportPdf'
@@ -86,7 +86,7 @@ export interface FinishInput {
   vanish: Uint8Array[]
 }
 export type FinishOutput =
-  | { kind: 'done'; bytes: Uint8Array; findings: VerifyFinding[] }
+  | { kind: 'done'; bytes: Uint8Array; findings: VerifyFinding[]; residues?: Residue[] }
   /** Nothing applied: these fonts cannot be cleaned. */
   | { kind: 'fonts'; failures: FontCleanFailure[] }
 
@@ -113,7 +113,7 @@ export async function finishRedaction({ removed, pages, rasters, areas, canaries
   await refuseKept(bytes, vanish)
   // Every canary is searched; only a word's occurrence as a whole name or a field's name is structure (Codex review 15).
   const report = await verifyRedaction(bytes, areas, { texts: canaries, structural: true })
-  return { kind: 'done', bytes, findings: report.findings }
+  return { kind: 'done', bytes, findings: report.findings, ...(report.residues ? { residues: report.residues } : {}) }
 }
 
 export const KEPT_ORIGINAL = msg('export.keptOriginal')

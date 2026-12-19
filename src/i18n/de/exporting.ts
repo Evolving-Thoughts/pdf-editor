@@ -212,6 +212,8 @@ export const exporting = {
     verify: ' Sie liest die fertige Datei noch einmal und sucht unter den Bereichen nach Resten. Findet sie etwas, wird die Seite zum Bild; hilft auch das nicht, wird nichts angewendet.',
     cancel: 'Abbrechen',
     final: 'Jetzt endgültig schwärzen',
+    residuesWhy: 'Diese Stellen lassen sich mitschwärzen. Danach läuft die Prüfung erneut.',
+    residuesFix: 'Diese Stellen mitschwärzen',
   },
   /** A pending area on the page, for screen readers. */
   area: {

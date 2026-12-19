@@ -5,8 +5,8 @@ import type { Command } from './commands'
 import type { EditorStore } from './editorStore'
 import type { Bounds } from './images/geometry'
 import { createId, type EditorState } from './model'
-import type { DocumentPage } from './pages'
-import type { PreparedRedaction } from './pdf/redactDocument'
+import { pageSize, type DocumentPage } from './pages'
+import { ResidueError, type PreparedRedaction } from './pdf/redactDocument'
 import { carryLabel } from './groupEdit'
 import { carried, groupStep, type CarryTarget } from './objectGeometry'
 import { redactionImpact, redactionImpactLines, redactionPlanLines } from './redactionImpact'
@@ -111,6 +111,7 @@ export const PENDING_LABELS = {
   clear: msg('export.undo.clear'),
   cover: msg('export.undo.cover'),
   move: msg('export.undo.move'),
+  residues: msg('export.undo.residues'),
   resize: msg('export.undo.resize'),
 }
 
@@ -272,6 +273,23 @@ export class PendingRedactions {
     return grown
   }
 
+  /** The fields and comments the failed dry run named are redacted too, as one step; the dry run then starts again.
+   *  Returns how many areas were added. */
+  coverResidues(): number {
+    const phase = this.phaseNow
+    if (phase.kind !== 'confirming' || phase.run.phase !== 'failed' || !phase.run.residues) return 0
+    const sizes = new Map((this.store.state.pages ?? []).map(page => [page.id, pageSize(page)]))
+    const added = phase.run.residues.flatMap(residue => residue.places.flatMap((place): Redaction[] => {
+      const size = sizes.get(place.pageId)
+      if (!size) return []
+      const x = Math.max(0, place.x), y = Math.max(0, place.y)
+      const width = Math.min(size.width, place.x + place.width) - x, height = Math.min(size.height, place.y + place.height) - y
+      return width >= 2 && height >= 2 ? [{ id: createId(), pageId: place.pageId, x, y, width, height, fill: 'black', origin: 'drawn' }] : []
+    }))
+    if (added.length) this.write(PENDING_LABELS.residues, [...this.marks, ...added])
+    return added.length
+  }
+
   // ——— Confirmation, dry run, apply, repair ———
 
   /** Opens or closes the confirmation; opening starts the dry run. */
@@ -391,7 +409,7 @@ export class PendingRedactions {
     this.send({ type: 'start', runId, version })
     work.then(
       result => this.send({ type: 'ready', runId, result }),
-      problem => { if (!controller.signal.aborted) this.send({ type: 'fail', runId, message: failure(problem, FAILED) }) },
+      problem => { if (!controller.signal.aborted) this.send({ type: 'fail', runId, message: failure(problem, FAILED), ...(problem instanceof ResidueError ? { residues: problem.residues } : {}) }) },
     )
   }
 

@@ -209,6 +209,8 @@ export const exporting: typeof De = {
     verify: ' It reads the finished file once more and looks for remnants under the areas. If it finds any, the page becomes an image; if that does not help either, nothing is applied.',
     cancel: 'Cancel',
     final: 'Redact for good now',
+    residuesWhy: 'These places can be redacted too. The check then runs again.',
+    residuesFix: 'Redact these places too',
   },
   area: {
     label: 'Pending redaction area',

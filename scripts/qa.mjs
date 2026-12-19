@@ -160,6 +160,7 @@ try {
     'redaction-geometry-smoke',
     'precise-redaction-smoke',
     'sensitive-redaction-smoke',
+    'redaction-residues-smoke',
     'search-import-smoke',
     'large-document-smoke',
     'text-selection-smoke',
