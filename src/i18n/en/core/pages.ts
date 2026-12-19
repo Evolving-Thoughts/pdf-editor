@@ -42,6 +42,7 @@ export const pagesCore: typeof De = {
   'pages.rotationUnsupported': 'This page rotation is not supported.',
   'pages.atLeastOnePage': 'A PDF must have at least one page.',
   'pages.omittedReached': 'A chosen page refers to a page that is left out in a way the app cannot safely undo. Nothing was created.',
+  'pages.omittedResources': 'A chosen page shares images or fonts with a page that is left out in a way the app cannot safely tell which of them belong to the chosen page. Nothing was created.',
   'pages.sourceMissing': 'The source data of a page is missing.',
   'pages.textMissing': 'Please enter some text first.',
   'pages.badPageSize': 'Invalid page size.',

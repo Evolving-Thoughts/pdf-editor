@@ -77,6 +77,7 @@ export const exporting: typeof De = {
     redacted: original => `The original “${original}” stays unchanged and still contains the redacted content. Only pass on the new file.`,
     edited: original => `The original “${original}” stays unchanged; your changes are only in the new file.`,
     unchanged: original => `The original “${original}” stays unchanged.`,
+    navigation: (outline: boolean, links: boolean) => `${outline && links ? 'Bookmarks and links' : outline ? 'Bookmarks' : 'Links'} of the original are not in this file: a redacted file leaves them out because they could give away what was redacted.`,
     where: (protectedFile, shared = false) => shared
       ? `Handed to the app you chose${protectedFile ? ', protected with a password' : ''}. This app uploaded nothing; what the chosen app does with it is up to that app.`
       : `Wherever your browser puts downloads${protectedFile ? ', protected with a password' : ''}. Nothing was uploaded.`,
@@ -209,6 +210,8 @@ export const exporting: typeof De = {
     verify: ' It reads the finished file once more and looks for remnants under the areas. If it finds any, the page becomes an image; if that does not help either, nothing is applied.',
     cancel: 'Cancel',
     final: 'Redact for good now',
+    residuesWhy: 'These places can be redacted too. The check then runs again.',
+    residuesFix: 'Redact these places too',
   },
   area: {
     label: 'Pending redaction area',

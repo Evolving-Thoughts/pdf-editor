@@ -1,5 +1,6 @@
 import { sanitizeRedactedSource } from './redactionSafety'
 import { detachOmittedPages } from './omittedPages'
+import { thinOmittedResources } from './omittedResources'
 import type { FormValues } from '../forms'
 import { applyFormValues, carriesXfa, updateFormAppearances } from './acroForm'
 import { PDFDocument, PDFName, PDFNumber, PDFObjectCopier, PDFPage, PDFPageLeaf, PDFRef, StandardFonts, degrees } from 'pdf-lib'
@@ -159,6 +160,7 @@ async function composeBase(
       const indices = new Set(pages.filter(p => base(p) === id).map(p => p.sourceIndex))
       detachOmittedPages(doc, indices, retainPageWidgets(doc, indices))
       if (secure) sanitizeRedactedSource(doc, indices)
+      else thinOmittedResources(doc, indices)
       namespaceFormResources(doc, `Source${loaded.size}`)
       source = { doc, copier: PDFObjectCopier.for(doc.context, output.context) }
       loaded.set(id, source)

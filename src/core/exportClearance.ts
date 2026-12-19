@@ -4,6 +4,7 @@
 import { CHECK_INCOMPLETE, rejection, type Assessment, type PreflightReport } from './pdf/preflight'
 import { appliedCheckLines, redactionCheck, redactionCheckLines, type RedactionCheck } from './redactionImpact'
 import type { DocumentPage } from './pages'
+import { APP_PART_MISSING, missingAppPart } from './pdf/appPart'
 import { msg, type Msg } from '../i18n'
 
 /** One thing the person confirms: a finding of the structure check, the text problems, the cut areas, what the cross-check found. */
@@ -23,6 +24,11 @@ export type ExportClearance =
 export const FAILED_CHECK: PreflightReport = {
   rebuilt: true, textIssues: [], xmpDropped: false, assessments: [{ kind: 'signature', state: 'unknown', decision: 'confirm', message: CHECK_INCOMPLETE }],
 }
+
+/** The report for a check that failed with `problem`: a missing part of the app is said as such (Claude review 3). */
+export const failedCheck = (problem: unknown): PreflightReport => missingAppPart(problem)
+  ? { ...FAILED_CHECK, assessments: [{ ...FAILED_CHECK.assessments[0], message: APP_PART_MISSING }] }
+  : FAILED_CHECK
 
 /** The decision: the report (null while checking), the redaction as measured when applied, and the points confirmed so far. */
 export function exportClearance(report: PreflightReport | null, redaction: RedactionCheck | null, confirmed: ReadonlySet<ClearancePoint>): ExportClearance {

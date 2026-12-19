@@ -98,6 +98,8 @@ export const exportingCore: typeof De = {
   'export.pageMissing': 'The marked page is missing or contains an unsupported XFA form.',
   'export.invalidArea': 'Invalid redaction area.',
   'export.verificationFailed': 'The cross-check still found remnants under the areas in the finished file, even after the pages were rebuilt as images. Nothing was applied.',
+  'export.residueOutside': residues =>
+    `The cross-check still found redacted text outside the areas: ${listed(residues.map(r => `${r.kind === 'field' ? `in the form field “${r.name}”` : 'in a comment'} on ${pagesNamed(r.pages)}`))}. Nothing was applied.`,
   'export.fontsFailed': (fonts, content) => {
     const named = fonts.map(font => `“${engineText(font.name, 'en')}”${font.pages.length ? ` (${pagesNamed(font.pages)})` : ''}`)
     const sentences = ['Nothing was applied.']
@@ -119,6 +121,7 @@ export const exportingCore: typeof De = {
   'export.undo.cover': 'Redaction covers whole words',
   'export.undo.move': 'Redaction moved',
   'export.undo.resize': 'Redaction resized',
+  'export.undo.residues': 'Fields and comments holding redacted text redacted too',
   'export.undo.edit': 'Pending redactions changed',
   'export.undo.apply': 'Redaction applied',
   'export.undo.documentInfo': 'Document info changed',

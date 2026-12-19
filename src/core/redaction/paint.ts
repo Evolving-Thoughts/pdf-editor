@@ -13,7 +13,9 @@ import { imageHits, inspectImage, type Rgb } from './images'
 import { decodeStream, latin1, VerifyError } from './streams'
 import type { ScopedArea, VerifyFinding, VerifyReport } from './types'
 
-export interface StreamText { where: string; shown: string; text: string; strings: string }
+export interface StreamText { where: string; shown: string; text: string; strings: string
+  /** The annotation whose appearance showed it. */
+  annotation?: PDFDict }
 export interface PaintContext {
   fonts: FontRegistry
   usage: Map<PDFDict, Set<number>>
@@ -318,6 +320,7 @@ export function paintPage(ctx: PaintContext, scope: PaintScope, page: PDFPageLea
     if (subtype !== 'Popup' && rect && scope.areas.some(a => hits(boxCorners(rect), a.box))) ctx.findings.push({ kind: 'annotation', pageIndex: scope.pageIndex, subtype })
     const ap = annot.lookup(name('AP'))
     if (!(ap instanceof PDFDict) || !rect) return
+    const first = ctx.texts.length
     for (const key of ['N', 'R', 'D']) {
       const value = ap.lookup(name(key))
       const forms = value instanceof PDFRawStream ? [value] : value instanceof PDFDict ? value.values().map(v => annot.context.lookup(v)).filter((v): v is PDFRawStream => v instanceof PDFRawStream) : []
@@ -328,5 +331,6 @@ export function paintPage(ctx: PaintContext, scope: PaintScope, page: PDFPageLea
         } catch (error) { ctx.findings.push({ kind: 'unreadable', where: label, message: error instanceof Error ? error.message : String(error) }) }
       }
     }
+    for (let k = first; k < ctx.texts.length; k++) ctx.texts[k].annotation = annot
   })
 }

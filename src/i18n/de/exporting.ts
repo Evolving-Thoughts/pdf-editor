@@ -80,6 +80,7 @@ export const exporting = {
     redacted: (original: string) => `Das Original „${original}“ bleibt unverändert und enthält die geschwärzten Inhalte noch. Gib nur die neue Datei weiter.`,
     edited: (original: string) => `Das Original „${original}“ bleibt unverändert, deine Änderungen stehen nur in der neuen Datei.`,
     unchanged: (original: string) => `Das Original „${original}“ bleibt unverändert.`,
+    navigation: (outline: boolean, links: boolean) => `${outline && links ? 'Lesezeichen und Links' : outline ? 'Lesezeichen' : 'Links'} des Originals sind nicht in der Datei: Eine geschwärzte Datei nimmt sie nicht mit, weil sie Geschwärztes verraten könnten.`,
     where: (protectedFile: boolean, shared = false) => shared
       ? `An die gewählte App übergeben${protectedFile ? ', mit Passwort geschützt' : ''}. Die App hier hat nichts hochgeladen; was die gewählte App damit tut, entscheidet sie.`
       : `Dort, wo dein Browser Downloads ablegt${protectedFile ? ', mit Passwort geschützt' : ''}. Nichts wurde hochgeladen.`,
@@ -212,6 +213,8 @@ export const exporting = {
     verify: ' Sie liest die fertige Datei noch einmal und sucht unter den Bereichen nach Resten. Findet sie etwas, wird die Seite zum Bild; hilft auch das nicht, wird nichts angewendet.',
     cancel: 'Abbrechen',
     final: 'Jetzt endgültig schwärzen',
+    residuesWhy: 'Diese Stellen lassen sich mitschwärzen. Danach läuft die Prüfung erneut.',
+    residuesFix: 'Diese Stellen mitschwärzen',
   },
   /** A pending area on the page, for screen readers. */
   area: {

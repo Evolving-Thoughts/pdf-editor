@@ -25,6 +25,9 @@ export interface PreflightReport {
   xmpDropped: boolean
   /** The verifier of the redaction on the pages as they are now; absent without redacted pages. */
   redaction?: AppliedCheck | null
+  /** A redacted export leaves out bookmarks and link targets (they could name what was blacked out): whether the document as
+   *  opened had any, so the export result can say so (Claude review 3). */
+  navigationDropped?: { outline: boolean; links: boolean }
 }
 
 const key = PDFName.of
@@ -202,6 +205,19 @@ export async function findTextIssues(overlays: Overlay[], pages: readonly { id: 
   return issues
 }
 
+/** Bookmarks and links that go somewhere, in the given files; a file that cannot be read counts as having none. */
+async function navigationIn(files: readonly Uint8Array[]): Promise<{ outline: boolean; links: boolean }> {
+  const found = { outline: false, links: false }
+  for (const bytes of files) {
+    try {
+      const doc = await PDFDocument.load(bytes.slice(), { updateMetadata: false, throwOnInvalidObject: false })
+      if (dict(doc, doc.catalog.get(key('Outlines')))?.has(key('First'))) found.outline = true
+      if (annotations(doc).some(item => item.get(key('Subtype'))?.toString() === '/Link' && (item.has(key('A')) || item.has(key('Dest'))))) found.links = true
+    } catch { /* nothing to say about it */ }
+  }
+  return found
+}
+
 export async function preflightExport({ original, state }: DocumentSnapshot): Promise<PreflightReport> {
   const { overlays, metadata } = state, pages = state.pages ?? [], sources = state.pageSources ?? [], secure = isSecure(state)
   const rebuilt = !await keepsPageTree(original, pages, secure)
@@ -214,7 +230,9 @@ export async function preflightExport({ original, state }: DocumentSnapshot): Pr
   const kept = { outline: !secure, tags: await tagsSurvive(original, sources, pages, secure) }
   // A rebuilt document has no packet that could go.
   const xmpDropped = !rebuilt && hasMetadataEdit(metadata) && (await applyMetadata(original, metadata!)).xmpRemoved
-  return { rebuilt, assessments: findings.map(finding => assessExport(finding, rebuilt, kept)), textIssues: await findTextIssues(overlays, pages), xmpDropped, redaction: await checkAppliedRedactions({ original, state }) }
+  const navigation = secure ? await navigationIn([original, ...sources.map(source => new Uint8Array(source.bytes))]) : undefined
+  return { rebuilt, assessments: findings.map(finding => assessExport(finding, rebuilt, kept)), textIssues: await findTextIssues(overlays, pages), xmpDropped, redaction: await checkAppliedRedactions({ original, state }),
+    ...(navigation && (navigation.outline || navigation.links) ? { navigationDropped: navigation } : {}) }
 }
 
 export const CHECK_INCOMPLETE = msg('export.check.incomplete')

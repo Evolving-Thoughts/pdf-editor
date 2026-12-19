@@ -13,7 +13,7 @@ import { MoreAbout } from './MoreAbout'
 import { plainProblem } from '../core/plainProblem'
 import { appliedCheckLines, redactionCheckLines, type RedactionCheck } from '../core/redactionImpact'
 import type { PreflightReport, TextIssue } from '../core/pdf/preflight'
-import { exportBlocked, exportClearance, FAILED_CHECK, type ClearancePoint } from '../core/exportClearance'
+import { exportBlocked, exportClearance, failedCheck, type ClearancePoint } from '../core/exportClearance'
 import { getLocale, intlLocale, MessageError, msg, say, sayText, t, type Text } from '../i18n'
 import { useModalDialog } from './useModalDialog'
 export type { PreparedExport }
@@ -154,8 +154,8 @@ export function ExportDialog({
   const redactionLines = redaction ? redactionCheckLines(redaction) : null
   useEffect(() => {
     const controller = new AbortController()
-    void onCheck(controller.signal).then(result => { if (!controller.signal.aborted) setReport(result) }).catch(() => {
-      if (!controller.signal.aborted) setReport(FAILED_CHECK)
+    void onCheck(controller.signal).then(result => { if (!controller.signal.aborted) setReport(result) }).catch((problem: unknown) => {
+      if (!controller.signal.aborted) setReport(failedCheck(problem))
     })
     return () => controller.abort()
   }, [onCheck])
@@ -312,6 +312,7 @@ export function ExportDialog({
             <h2 id="export-title">{t.exporting.done.title}<span className="export-done-name">{step.name}</span></h2>
             <p className="export-core">{difference(change, originalName)}</p>
           </div>
+          {report?.navigationDropped && <p className="export-detail export-done-navigation">{t.exporting.done.navigation(report.navigationDropped.outline, report.navigationDropped.links)}</p>}
           <p className="export-detail export-done-file"><Icon name="file" size={16} /><span>{t.exporting.done.where(protect && !pictures, step.way === 'share')}</span></p>
           <div className="password-actions">
             <button ref={doneRef} type="button" className="export-primary" onClick={close}>{t.exporting.done.close}</button>
