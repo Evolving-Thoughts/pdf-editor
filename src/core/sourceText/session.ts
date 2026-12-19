@@ -262,6 +262,13 @@ export class SourceTextSession {
     this.set({ fragment: { kind: 'editing' } })
   }
 
+  /** A letter typed into fragment `id`'s field: typed work, so the consent to „Neu laden“ and a settled step no longer
+   *  cover it, also while the fragment stays open under the same id (Codex r5 4). */
+  typeFragment(id: string) {
+    this.workVersion += 1
+    this.editFragment(id)
+  }
+
   /** A changed fragment, checked and taken into the PDF as one command when it passes; one check at a time. */
   async checkFragment(request: FragmentRequest): Promise<void> {
     const worker = this.screen?.worker

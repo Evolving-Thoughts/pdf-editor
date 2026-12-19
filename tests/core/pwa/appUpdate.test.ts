@@ -281,6 +281,21 @@ describe('„Neu laden“ with „Text ändern“ open, and a waiting version th
     expect(stand()).not.toBe(before)
   })
 
+  it('typing on in the same changed fragment changes the stand: consent given before does not cover it (Codex r5 4)', async () => {
+    const { store, session } = textSession()
+    const fragment = 'p1\u0001r'
+    session.setFragmentOpen(fragment)
+    const update = new AppUpdateSession({ mayLeave: async () => true, stand: () => workStand({ generation: 1, store, sourceText: session }) })
+    update.documentShown(true)
+    update.found(() => undefined)
+    expect(await update.apply()).toBe(true)
+    expect(update.reloadOnTakeover).toBe(true)
+    // The panel reports each letter typed into the replacement field; the fragment stays open and its id the same.
+    session.typeFragment(fragment)
+    session.setFragmentOpen(fragment)
+    expect(update.reloadOnTakeover).toBe(false)
+  })
+
   it('the waiting worker became redundant while taking over: a newer one is activated; none at all, nothing hangs in „applying“', () => {
     const { update, found } = setup(false)
     found()

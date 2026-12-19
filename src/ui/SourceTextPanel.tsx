@@ -857,7 +857,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       {!active && selection && <div className="source-fragment-edit">
         <label htmlFor="source-replacement">{t.sourceText.replacement} <small>{run ? t.sourceText.fragmentInfo(run.fontName, run.fontSize) : ''}</small></label>
         <textarea ref={textarea} id="source-replacement" maxLength={4096} value={text} disabled={!run || fragment.kind === 'checking'}
-          onChange={event => { if (fragmentId) session.editFragment(fragmentId); setText(event.target.value) }}
+          onChange={event => { if (fragmentId) session.typeFragment(fragmentId); setText(event.target.value) }}
           onBlur={() => void checkFragment()}
           onKeyDown={event => {
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void checkFragment() }
