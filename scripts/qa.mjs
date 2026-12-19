@@ -162,6 +162,7 @@ try {
     'sensitive-redaction-smoke',
     'redaction-residues-smoke',
     'app-part-smoke',
+    'redaction-navigation-smoke',
     'search-import-smoke',
     'large-document-smoke',
     'text-selection-smoke',

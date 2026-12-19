@@ -312,6 +312,7 @@ export function ExportDialog({
             <h2 id="export-title">{t.exporting.done.title}<span className="export-done-name">{step.name}</span></h2>
             <p className="export-core">{difference(change, originalName)}</p>
           </div>
+          {report?.navigationDropped && <p className="export-detail export-done-navigation">{t.exporting.done.navigation(report.navigationDropped.outline, report.navigationDropped.links)}</p>}
           <p className="export-detail export-done-file"><Icon name="file" size={16} /><span>{t.exporting.done.where(protect && !pictures, step.way === 'share')}</span></p>
           <div className="password-actions">
             <button ref={doneRef} type="button" className="export-primary" onClick={close}>{t.exporting.done.close}</button>

@@ -77,6 +77,7 @@ export const exporting: typeof De = {
     redacted: original => `The original “${original}” stays unchanged and still contains the redacted content. Only pass on the new file.`,
     edited: original => `The original “${original}” stays unchanged; your changes are only in the new file.`,
     unchanged: original => `The original “${original}” stays unchanged.`,
+    navigation: (outline: boolean, links: boolean) => `${outline && links ? 'Bookmarks and links' : outline ? 'Bookmarks' : 'Links'} of the original are not in this file: a redacted file leaves them out because they could give away what was redacted.`,
     where: (protectedFile, shared = false) => shared
       ? `Handed to the app you chose${protectedFile ? ', protected with a password' : ''}. This app uploaded nothing; what the chosen app does with it is up to that app.`
       : `Wherever your browser puts downloads${protectedFile ? ', protected with a password' : ''}. Nothing was uploaded.`,
