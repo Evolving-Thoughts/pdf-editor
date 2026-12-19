@@ -7,7 +7,7 @@ import type { Redaction } from '../redactions'
 import { MAX_RENDER_PIXELS, renderPlan, validatePageSize } from './renderBudget'
 import { RenderQueue } from './renderQueue'
 import { MessageError, msg } from '../../i18n'
-import { DocumentProblem } from './documentBudget'
+import { appPartMissing, APP_PART_WAIT_MS } from './appPart'
 import type { SearchFragment } from '../search'
 import { maskPixels } from './rasterMask'
 import { replacementsFor, searchFragments, type Replacement } from './pageText'
@@ -61,26 +61,31 @@ export const PDFJS_ASSETS = {
   iccUrl: `${PDFJS_BASE}iccs/`,
 }
 
-/** How long the worker script may take to load; it comes from the app's own cache or address. */
-const WORKER_LOAD_MS = 60_000
-
 /** A PDF.js worker of its own for each document (Claude 7). PDF.js, when its worker fails to load once, falls back to running in
  *  the page and remembers a failed fallback for good: every later PDF would then read as damaged until the page is reloaded.
- *  This one fails alone, is said as a missing part of the app, and the next opening tries a new one. */
-async function ownWorker(): Promise<{ worker: PDFWorker; end(): void } | null> {
+ *  This one fails alone, is said as a missing part of the app, and the next opening tries a new one. Its start has a deadline
+ *  (a stalled request on a first visit, Claude r3 3) and ends when the opening is cancelled. */
+async function ownWorker(signal?: AbortSignal): Promise<{ worker: PDFWorker; end(): void } | null> {
   // Without workers (tests in Node) PDF.js runs in the process, as before.
   if (typeof Worker === 'undefined') return null
-  const missing = () => new DocumentProblem(msg('pages.appPartMissing'))
+  signal?.throwIfAborted()
   let script: Worker
-  try { script = new Worker(workerUrl, { type: 'module' }) } catch (problem) { throw Object.assign(missing(), { cause: problem }) }
+  try { script = new Worker(workerUrl, { type: 'module' }) } catch (problem) { throw appPartMissing(problem) }
   try {
     await new Promise<void>((resolve, reject) => {
-      const done = () => { clearTimeout(timer); script.removeEventListener('message', ready); script.removeEventListener('error', failed) }
+      const done = () => {
+        clearTimeout(timer)
+        script.removeEventListener('message', ready)
+        script.removeEventListener('error', failed)
+        signal?.removeEventListener('abort', cancelled)
+      }
       const ready = (event: MessageEvent) => { if (event.data?.action === 'ready') { done(); resolve() } }
-      const failed = (event: Event) => { event.preventDefault(); done(); reject(missing()) }
-      const timer = setTimeout(() => { done(); reject(missing()) }, WORKER_LOAD_MS)
+      const failed = (event: Event) => { event.preventDefault(); done(); reject(appPartMissing()) }
+      const cancelled = () => { done(); reject(signal!.reason) }
+      const timer = setTimeout(() => { done(); reject(appPartMissing()) }, APP_PART_WAIT_MS)
       script.addEventListener('message', ready)
       script.addEventListener('error', failed)
+      signal?.addEventListener('abort', cancelled)
     })
     return { worker: PDFWorker.create({ port: script }), end: () => script.terminate() }
   } catch (problem) {
@@ -89,9 +94,9 @@ async function ownWorker(): Promise<{ worker: PDFWorker; end(): void } | null> {
   }
 }
 
-/** Opens the bytes in PDF.js with a worker of their own; `close` ends both. */
-async function openDocument(bytes: Uint8Array) {
-  const own = await ownWorker()
+/** Opens the bytes in PDF.js with a worker of their own; `close` ends both. Cancelling ends the opening at any point. */
+async function openDocument(bytes: Uint8Array, signal?: AbortSignal) {
+  const own = await ownWorker(signal)
   // getDocument transfers the buffer to the worker, which detaches it —
   // so PDF.js gets a copy and the original stays usable for export.
   const task = getDocument({ data: bytes.slice(), ...PDFJS_ASSETS, ...(own ? { worker: own.worker } : {}) })
@@ -101,14 +106,24 @@ async function openDocument(bytes: Uint8Array) {
       own?.end()
     }
   }
-  try { return { pdfDocument: await task.promise, close } } catch (problem) {
+  let cancelled = () => {}
+  try {
+    const pdfDocument = await Promise.race([task.promise, new Promise<never>((_, reject) => {
+      cancelled = () => reject(signal!.reason)
+      if (signal?.aborted) cancelled()
+      else signal?.addEventListener('abort', cancelled, { once: true })
+    })])
+    return { pdfDocument, close }
+  } catch (problem) {
     await close().catch(() => undefined)
     throw problem
+  } finally {
+    signal?.removeEventListener('abort', cancelled)
   }
 }
 
-export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfHandle> {
-  const { pdfDocument, close } = await openDocument(bytes)
+export async function loadPdf(fileName: string, bytes: Uint8Array, signal?: AbortSignal): Promise<PdfHandle> {
+  const { pdfDocument, close } = await openDocument(bytes, signal)
 
   // Per-canvas promise chain: PDF.js throws when a canvas is rendered
   // concurrently, and cancel-then-register leaves a race window across the

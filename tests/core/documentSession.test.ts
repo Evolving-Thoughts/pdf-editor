@@ -106,6 +106,42 @@ test('the lock holds until the last opening is done', async () => {
   expect(session.running('opening')).toBe(false)
 })
 
+test('cancelling a hanging opening ends it at once: the shown document stays and nothing is left behind (Claude r3 3)', async () => {
+  const signals: AbortSignal[] = []
+  session = new DocumentSession(store, async (_name, _bytes, signal) => {
+    signals.push(signal!)
+    await new Promise<void>(pass => { gates.push({ pass, fail: () => undefined }) })
+    const next = handle()
+    handles.push(next)
+    return next
+  })
+  const opened = session.openFile(await file('a.pdf'), ports())
+  ;(await gate()).pass()
+  expect(await opened).toBe(true)
+  const first = session.pdf
+  const hanging = session.openFile(await file('b.pdf'), ports())
+  await gate(2)
+  expect(session.running('opening')).toBe(true)
+  session.cancelOpening()
+  expect(await hanging).toBe(false)
+  expect(signals[1].aborted).toBe(true)
+  expect(session.running('opening')).toBe(false)
+  expect(session.pdf).toBe(first)
+  expect(session.draft?.name).toBe('a.pdf')
+  // The work that was cut off arrives late: its document is released, not shown.
+  gates[1].pass()
+  await flush()
+  expect(session.pdf).toBe(first)
+  expect(handles.at(-1)!.destroy).toHaveBeenCalledOnce()
+  expect(handles[0].destroy).not.toHaveBeenCalled()
+  // Nothing to cancel: a later opening is not affected.
+  session.cancelOpening()
+  const next = session.openFile(await file('c.pdf'), ports())
+  ;(await gate(3)).pass()
+  expect(await next).toBe(true)
+  expect(session.draft?.name).toBe('c.pdf')
+})
+
 test('a failed opening keeps the open document and reports the problem', async () => {
   await session.openFile(await file('a.pdf'), ports())
   const before = session.draft

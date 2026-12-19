@@ -33,6 +33,7 @@ export const start = {
   open: 'PDF öffnen',
   scan: 'Mit der Kamera scannen',
   opening: 'PDF wird geöffnet …',
+  cancelOpening: 'Öffnen abbrechen',
   recent: 'Zuletzt bearbeitet',
   noDrafts: 'Noch nichts bearbeitet. Sobald du eine PDF bearbeitest, steht sie hier mit ihrem Bearbeitungsstand, automatisch und verschlüsselt in diesem Browser gespeichert.',
   draftOpening: ' · wird geöffnet …',

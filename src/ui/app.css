@@ -2391,6 +2391,8 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
 .drop .drop-button { display: inline-flex; align-items: center; gap: var(--space-2); height: 44px; padding: 0 20px; border: 1px solid var(--acc-btn); border-radius: var(--radius); background: var(--acc-btn); color: var(--on-acc); font-size: var(--text-base); font-weight: 600; }
 .drop .drop-button:hover { border-color: var(--acc-btn-hover); background: var(--acc-btn-hover); }
 .start-status { margin: 12px 0 0; font-size: var(--text-sm); color: var(--ink2); }
+.opening-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2); }
+.start-status.opening-status { justify-content: flex-start; }
 .start-open .start-error { margin: 12px 0 0; font-size: var(--text-label); }
 
 .recent-title { margin: 40px 0 10px; font-size: var(--text-base); font-weight: 650; color: var(--ink); }
