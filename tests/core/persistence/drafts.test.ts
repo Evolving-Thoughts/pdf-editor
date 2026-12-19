@@ -374,3 +374,19 @@ test('a stored draft whose PDF bytes are gone does not open as an empty file (Re
   await new Promise(resolve => { transaction.oncomplete = resolve })
   await expect(loadDraft(db, 'one')).rejects.toThrow()
 })
+
+test('a write that throws while it is being put together leaves nothing half written: no entry without its bytes (Claude r3 5)', async () => {
+  const db = await openDb()
+  const put = IDBObjectStore.prototype.put
+  IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+    if (this.name === 'draft-bytes') throw new DOMException('full', 'QuotaExceededError')
+    return put.apply(this, args)
+  }
+  try {
+    await expect(saveDraft(db, sampleDraft('half'))).rejects.toMatchObject({ name: 'QuotaExceededError' })
+  } finally {
+    IDBObjectStore.prototype.put = put
+  }
+  expect(await listDrafts(db)).toEqual([])
+  expect(await loadDraft(db, 'half')).toBeNull()
+})

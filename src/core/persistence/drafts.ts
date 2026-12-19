@@ -143,47 +143,53 @@ async function writeDraft(vault: VaultHandle, record: DraftRecord, onlyNew: bool
 
   const transaction = vault.db.transaction([META, DRAFTS, BYTES, ASSETS], 'readwrite')
   guard(transaction, vault.id)
-  let exists = false, conflict = false
-  if (onlyNew) {
-    const there = transaction.objectStore(DRAFTS).getKey(record.id)
-    there.onsuccess = () => { if (there.result !== undefined && !exists) { exists = true; transaction.abort() } }
-  }
-  if (expected) {
-    // Another tab wrote this draft since: its state stays, and nothing of it is pruned below.
-    const there = transaction.objectStore(DRAFTS).get(record.id)
-    there.onsuccess = () => {
-      const stored = there.result as Sealed | undefined
-      if (stored && !sameRevision(stored.iv, expected) && !conflict) { conflict = true; transaction.abort() }
+  let exists = false, conflict = false, gone = false
+  // A request that throws while the write is put together (storage full, a value it cannot keep) aborts it all: the
+  // metadata must not be kept without its bytes (Claude r3 5).
+  try {
+    if (onlyNew) {
+      const there = transaction.objectStore(DRAFTS).getKey(record.id)
+      there.onsuccess = () => { if (there.result !== undefined && !exists) { exists = true; transaction.abort() } }
     }
-  }
-  transaction.objectStore(DRAFTS).put(sealedMeta, record.id)
-  const bytesStore = transaction.objectStore(BYTES), assets = transaction.objectStore(ASSETS)
-  // What was taken as stored must still be there when this writes, or the draft would point at nothing (Review F).
-  let gone = false
-  const mustExist = (store: IDBObjectStore, key: IDBValidKey) => {
-    const check = store.getKey(key)
-    check.onsuccess = () => { if (check.result === undefined && !gone) { gone = true; transaction.abort() } }
-  }
-  if (existing.main) mustExist(bytesStore, record.id)
-  for (const source of activeSources) if (existing.sources.has(source.id)) mustExist(bytesStore, [record.id, source.id])
-  for (const overlay of overlays) if (isImage(overlay) && existing.assets.has(overlay.id)) mustExist(assets, [record.id, overlay.id])
-  for (const [key, sealed] of newBytes) bytesStore.put(sealed, key)
-  for (const asset of newAssets) assets.put(asset)
-  // Prune only this draft, atomically with its new metadata. Key cursors avoid reading sealed pictures just to decide.
-  const referencedIds = new Set(overlays.filter(isImage).map(image => image.id))
-  const unusedAssets = assets.index('draftId').openKeyCursor(record.id)
-  unusedAssets.onsuccess = () => {
-    const cursor = unusedAssets.result
-    if (!cursor) return
-    if (!referencedIds.has((cursor.primaryKey as string[])[1])) assets.delete(cursor.primaryKey)
-    cursor.continue()
-  }
-  const sourceCursor = bytesStore.openKeyCursor(IDBKeyRange.bound([record.id], [record.id, []]))
-  sourceCursor.onsuccess = () => {
-    const cursor = sourceCursor.result
-    if (!cursor) return
-    if (!activeSources.some(s => s.id === (cursor.primaryKey as string[])[1])) bytesStore.delete(cursor.primaryKey)
-    cursor.continue()
+    if (expected) {
+      // Another tab wrote this draft since: its state stays, and nothing of it is pruned below.
+      const there = transaction.objectStore(DRAFTS).get(record.id)
+      there.onsuccess = () => {
+        const stored = there.result as Sealed | undefined
+        if (stored && !sameRevision(stored.iv, expected) && !conflict) { conflict = true; transaction.abort() }
+      }
+    }
+    transaction.objectStore(DRAFTS).put(sealedMeta, record.id)
+    const bytesStore = transaction.objectStore(BYTES), assets = transaction.objectStore(ASSETS)
+    // What was taken as stored must still be there when this writes, or the draft would point at nothing (Review F).
+    const mustExist = (store: IDBObjectStore, key: IDBValidKey) => {
+      const check = store.getKey(key)
+      check.onsuccess = () => { if (check.result === undefined && !gone) { gone = true; transaction.abort() } }
+    }
+    if (existing.main) mustExist(bytesStore, record.id)
+    for (const source of activeSources) if (existing.sources.has(source.id)) mustExist(bytesStore, [record.id, source.id])
+    for (const overlay of overlays) if (isImage(overlay) && existing.assets.has(overlay.id)) mustExist(assets, [record.id, overlay.id])
+    for (const [key, sealed] of newBytes) bytesStore.put(sealed, key)
+    for (const asset of newAssets) assets.put(asset)
+    // Prune only this draft, atomically with its new metadata. Key cursors avoid reading sealed pictures just to decide.
+    const referencedIds = new Set(overlays.filter(isImage).map(image => image.id))
+    const unusedAssets = assets.index('draftId').openKeyCursor(record.id)
+    unusedAssets.onsuccess = () => {
+      const cursor = unusedAssets.result
+      if (!cursor) return
+      if (!referencedIds.has((cursor.primaryKey as string[])[1])) assets.delete(cursor.primaryKey)
+      cursor.continue()
+    }
+    const sourceCursor = bytesStore.openKeyCursor(IDBKeyRange.bound([record.id], [record.id, []]))
+    sourceCursor.onsuccess = () => {
+      const cursor = sourceCursor.result
+      if (!cursor) return
+      if (!activeSources.some(s => s.id === (cursor.primaryKey as string[])[1])) bytesStore.delete(cursor.primaryKey)
+      cursor.continue()
+    }
+  } catch (problem) {
+    try { transaction.abort() } catch { /* already over */ }
+    throw problem
   }
   try {
     await done(transaction)
