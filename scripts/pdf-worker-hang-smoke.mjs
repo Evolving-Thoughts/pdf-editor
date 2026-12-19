@@ -51,6 +51,7 @@ try {
   assert.equal(await page.getByRole('alert').count(), 0, 'cancelling is no failure')
   assert.equal(await page.locator('.pages .page').count(), 1, 'the open document stays')
   assert.equal(await page.locator('.pages canvas[data-render-state="ready"]').count(), 1, 'and is shown')
+  await page.waitForFunction(() => !!document.activeElement?.closest('.pages .page'), null, { timeout: 2000 })
 
   await page.unroute(/pdf\.worker/)
   await pdfInput(page).setInputFiles(two)

@@ -1765,7 +1765,7 @@ export default function App() {
           <Icon name="warning" size={18} className="status-icon" />{t.app.main.largeFile}
         </p>
       )}
-      {pdf && openingFile && <OpeningStatus className="hint" onCancel={() => session.cancelOpening()} />}
+      {pdf && openingFile && <OpeningStatus className="hint" onCancel={() => { session.cancelOpening(); focusOn({ kind: 'page', pageIndex: 0 }) }} />}
       <p className="visually-hidden" role="status">{notice}</p>
       <p className="visually-hidden selection-announcement" aria-live="polite">{announced}</p>
       {keyHint.region}
