@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { createPortal } from 'react-dom'
 import { floatingBarPosition } from '../core/barPosition'
 import type { ScreenRect } from '../core/rects'
-import { PHONE_WIDTH } from './foilPanelPreference'
+import { PHONE_QUERY } from './breakpoints'
 
 interface Props {
   /** The element the bar belongs to; the bar sits above it, or below when there is no room. */
@@ -18,7 +18,7 @@ interface Props {
   children: ReactNode
 }
 
-const phoneQuery = () => window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`)
+const phoneQuery = () => window.matchMedia(PHONE_QUERY)
 const subscribePhone = (change: () => void) => {
   const query = phoneQuery()
   query.addEventListener('change', change)

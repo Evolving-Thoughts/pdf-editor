@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import type { EditorStore } from '../core/editorStore'
 import { filterFoil, foilFilters, foilItems, shownFilter, type FoilField, type FoilFilter, type FoilItem, type FoilKind } from '../core/foil'
 import { sayText, t } from '../i18n'
+import { PHONE_QUERY } from './breakpoints'
 import { Icon, type IconName } from './Icon'
 import { chosenWord } from './usePageSelection'
 
@@ -105,7 +106,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, chosenKeys, li
     <aside id="foil-panel" className="foil-panel" aria-label={t.pages.foil.title}
       onKeyDown={event => {
         // On phones the panel is a sheet; Escape closes it unless the foil is lifted (Escape lays it back first).
-        if (event.key === 'Escape' && !lifted && window.matchMedia('(max-width: 640px)').matches) {
+        if (event.key === 'Escape' && !lifted && window.matchMedia(PHONE_QUERY).matches) {
           event.stopPropagation()
           toggle(false)
         }
