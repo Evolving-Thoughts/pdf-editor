@@ -26,12 +26,13 @@ import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
 import type { TextIssue } from '../core/pdf/preflight'
 import { checkedSignature, outputSignature, sourcesKey } from '../core/pdf/signedSources'
 import { setMetadataCommand } from '../core/pdf/metadata'
-import { leaveFailure, openFailure } from '../core/pdf/openFailure'
+import { leaveFailure } from '../core/pdf/openFailure'
 import { LeaveFailedError } from '../core/documentSwitch'
 import { PasswordDialog } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
 import { measureLine } from './measureLine'
 import { useClipboard } from './useClipboard'
+import { useDraftActions } from './useDraftActions'
 import { useImageImport } from './useImageImport'
 import { useConfirm, usePasswordRequest } from './useQuestions'
 import { useEditorKeys } from './useEditorKeys'
@@ -72,7 +73,7 @@ import { isPhoneLayout, touchPins, useKeysAtHand, usePhoneLayout } from './devic
 const RAIL_YIELDS = '(min-width: 641px) and (max-width: 1023px)'
 /** Touch screens: nothing hovers, so nothing follows a pointer. */
 const NO_HOVER = '(hover: none)'
-import { DraftConflictError, DRAFT_SIZE_WARN_BYTES } from '../core/persistence/drafts'
+import { DRAFT_SIZE_WARN_BYTES } from '../core/persistence/drafts'
 import { loadPdf } from '../core/pdf/loadPdf'
 import { OpeningStatus } from './OpeningStatus'
 import { pagesPorts } from './pagesFlow'
@@ -107,7 +108,6 @@ import { useFieldSuggestions } from './useFieldSuggestions'
 import type { FieldKind } from '../core/model'
 import { StartPage } from './StartPage'
 import { ConfirmDialog } from './ConfirmDialog'
-import { draftDetails, draftNames } from './draftLabels'
 import { onDevice, onDeviceWords, saveStatus, type SaveStatusLine } from './saveStatus'
 import { autoSaveFor } from '../core/persistence/autoSave'
 import { manualFor } from '../core/persistence/deviceSave'
@@ -552,22 +552,10 @@ export default function App() {
       ? { kind: 'shape', shape: selectedShape, pageSize: pageSize(shapePage), others: chosenShapes.slice(1) }
       : isShapeTool(tool) ? { kind: 'next', tool, style: tool === 'marker' ? markerStyle : shapeStyle } : null
 
-  const onOpenFile = useCallback(
-    async (file: File, madeHere = false) => {
-      cancelPassword()
-      setError(null)
-      setNotice(null)
-      try {
-        if (!await session.openFile(file, { askPassword, madeHere })) return false
-        void persistActiveDraft().catch((problem) => reportDraftProblem(problem, 'newNotSaved'))
-        return true
-      } catch (problem) {
-        setError(openFailure(file.name, problem, session.draft !== null))
-        return false
-      }
-    },
-    [askPassword, cancelPassword, persistActiveDraft, reportDraftProblem, session],
-  )
+  const { onOpenFile, onOpenDraft, onDeleteDraft } = useDraftActions({
+    workspace, vault, saving: { device, drafts, saver, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem },
+    askConfirm, askPassword, cancelPassword, setError, setNotice, setFocusRecent,
+  })
 
   /** Scanned pages: a new PDF, or inserted pages in one undo step; afterwards text recognition for exactly them, if wanted. */
   const deliverScan = async ({ file, how, count, recognize }: ScanDelivery) => {
@@ -583,72 +571,6 @@ export default function App() {
     if (recognize) { setOcrRange(range(gap)); ocrAfterScan.current = { first: gap, count } }
   }
 
-  const onOpenDraft = useCallback(
-    async (id: string) => {
-      if (session.loadingDraftId) return
-      setError(null)
-      setNotice(null)
-      try {
-        // Locked or reset (also in another tab) while it opens: the decrypted draft does not show (Codex 3, Gemini 15).
-        const still = vault.openedAs()
-        const outcome = await session.openDraft(id, {
-          read: () => saver.load(id),
-          still,
-        })
-        if (outcome === 'missing') {
-          forgetDraft(id)
-          setError(t.app.main.draftMissing)
-        }
-      } catch (problem) {
-        setError(problem instanceof LeaveFailedError ? leaveFailure() : t.app.main.draftNotOpened)
-      }
-    },
-    [forgetDraft, saver, session, vault],
-  )
-
-  const onDeleteDraft = useCallback(
-    async (id: string) => {
-      const draft = drafts.find((item) => item.id === id)
-      const name = draftNames(drafts).get(id) ?? draft?.name ?? t.confirm.draftFallbackName
-      const closes = id === session.activeDraftId
-      if (draft && !await askConfirm({
-        title: t.confirm.deleteDraftTitle,
-        subject: t.confirm.deleteDraftSubject(name, draftDetails(draft)),
-        message: t.confirm.deleteDraftMessage(closes),
-        confirmLabel: t.confirm.deleteDraftConfirm,
-        danger: true,
-      })) return false
-      const isActive = id === session.activeDraftId
-      // Only the state the person decided on: their own for the open draft, the listed one otherwise (Codex review 4).
-      const remove = () => saver.remove(id, isActive ? 'own' : draft?.revision)
-      try {
-        if (isActive) {
-          const closed = await session.deleteDraft({
-            pauseSaving,
-            remove,
-            // Keeps edits made during the confirmation/DB round trip.
-            save: () => void persistActiveDraft().catch((saveProblem) =>
-              reportDraftProblem(saveProblem, 'notSaved'),
-            ),
-          })
-          if (!closed) return false
-        } else await remove()
-        forgetDraft(id)
-        setNotice(t.app.main.draftDeleted(name))
-        // The document is closed: land on the start page's list of drafts.
-        if (isActive) setFocusRecent(count => count + 1)
-        return true
-      } catch (problem) {
-        if (problem instanceof DraftConflictError) {
-          // Another tab saved it since: nothing is deleted, the list shows the newer state to decide on again.
-          setError(t.app.main.draftChangedNotDeleted)
-          void device.load()
-        } else reportDraftProblem(problem, 'notDeleted')
-        return false
-      }
-    },
-    [askConfirm, device, drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session],
-  )
 
   const appTitle = t.meta.title
   // Without the file name: the title lands unencrypted in the browser history and in synced tabs (Claude 5, Gemini 15).
