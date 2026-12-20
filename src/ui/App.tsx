@@ -57,9 +57,7 @@ import { PHONE_WIDTH } from './foilPanelPreference'
 import { useKeysAtHand, usePhoneLayout } from './device'
 
 /** Where the page rail gives its room to the open foil panel (app.css). */
-import { DRAFT_SIZE_WARN_BYTES } from '../core/persistence/drafts'
 import { loadPdf } from '../core/pdf/loadPdf'
-import { OpeningStatus } from './OpeningStatus'
 import { pagesPorts } from './pagesFlow'
 import { commandForTool } from './tools'
 import { DocumentInfoDialog } from './DocumentInfoDialog'
@@ -75,7 +73,6 @@ import { pageSize } from '../core/pages'
 import { focusOn, goalElement } from './focusGoal'
 import { documentReplaced } from './focusWhenShown'
 import { focusGoalOf, type FocusGoal } from '../core/focusGoal'
-import { Icon } from './Icon'
 import { Latest } from './latest'
 import { fieldsRefusal } from '../core/formFields/fields'
 import { StartPage } from './StartPage'
@@ -99,12 +96,14 @@ import { usePageGeometry } from './usePageGeometry'
 import { usePlacing } from './usePlacing'
 import { PageList } from './PageList'
 import { PageBars } from './PageBars'
+import { DocumentNotices } from './DocumentNotices'
+import { fileDrop } from '../core/fileDrop'
 import { useToolSettings } from './useToolSettings'
 import { useDocumentForms } from './useDocumentForms'
 import { useLockNote } from './useLockNote'
 import { SaveLine } from './SaveLine'
 import { LockNote } from './LockNote'
-import { errorText, say, sayText, t } from '../i18n'
+import { errorText, sayText, t } from '../i18n'
 import { useLocale } from './useLocale'
 import './app.css'
 
@@ -233,7 +232,6 @@ export default function App() {
     failed: problem => setError(problem instanceof LeaveFailedError ? leaveFailure() : errorText(problem, t.app.main.draftNotSaved)),
   })
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
-  const sizeWarning = (originalBytes?.byteLength ?? 0) > DRAFT_SIZE_WARN_BYTES
   const {
     device, drafts, draftsError, draftsLoaded, manual, autoSave, heldForPages, savePending, saver, forgetDraft,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave: saveOnDevice, onDraftsMenuOpen,
@@ -502,16 +500,13 @@ export default function App() {
     <VaultContext.Provider value={vaultContext}><DetailsContext.Provider value={detailList}>
     <PageCarryContext.Provider value={pageCarry}>
     <div className="app" onDragOverCapture={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy'}}}
-      onDropCapture={event=>{
-        const files=Array.from(event.dataTransfer.files)
-        if(!files.length)return
-        if(exportDialogOpen){event.preventDefault();event.stopPropagation();return}
-        const pdfFiles=files.filter(file=>file.type==='application/pdf'||/\.pdf$/i.test(file.name))
-        if(!pdfFiles.length && (event.target as HTMLElement).closest('.page') && files.every(file=>/^image\/(png|jpeg)$/.test(file.type)))return
-        event.preventDefault();event.stopPropagation()
-        if(busy||pageBusy||cropActive)return
-        if(files.length!==1||pdfFiles.length!==1){setError(t.app.main.dropOnePdf);return}
-        void onOpenFile(pdfFiles[0])
+      onDropCapture={event => {
+        const drop = fileDrop(Array.from(event.dataTransfer.files),
+          { exportOpen: exportDialogOpen, onPage: !!(event.target as HTMLElement).closest('.page'), busy: busy || pageBusy || cropActive })
+        if (drop.kind === 'pass') return
+        event.preventDefault(); event.stopPropagation()
+        if (drop.kind === 'refused') setError(t.app.main.dropOnePdf)
+        else if (drop.kind === 'open') void onOpenFile(drop.file)
       }}>
       {pdf && <div className="skip-links" inert={exportDialogOpen || busy}>
         {/* On phones the panel is a sheet: the link goes to its counter. */}
@@ -557,31 +552,7 @@ export default function App() {
       />
       {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);pending.recolor(chosenMarks.map(m=>m.id),fill)}} selected={chosenMarks.length>0} chosen={chosenMarks.map(m=>m.id)} onRemove={()=>settle(objects.remove(chosenMarks.map(m=>m.id)))} onClear={()=>{pending.clear();mode.settle('select',{select:null})}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redaction.phase.kind==='confirming'} onConfirming={open=>pending.confirm(open)} run={redaction.run} plan={redaction.plan} impact={redaction.impact} cut={redaction.cut.count} cutKind={redaction.cut.kind} onCoverLines={coverCutLines} onCoverResidues={()=>pending.coverResidues()} notice={redaction.notice}
         onFindWords={() => { if (!searchOpen) openSearch() }} onFindSensitive={() => views.openDialog('sensitive', visiblePageIndex())} wordKeep={wordKeep} onWordKeep={setWordKeep}/>}
-      {redactionBusy&&<p role="status" className="redaction-notice">{t.app.main.redactionApplying}</p>}
-      {pdf && error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      {pdf && pageState.kind === 'failed' && (
-        <p role="alert" className="error pages-failed">
-          {t.app.main.pagesNotUpdated} {t.app.main.pagesFailedHelp}
-          <button type="button" onClick={() => session.retryPages()}>{t.app.main.retryPages}</button>
-        </p>
-      )}
-      {pdf && signatureMemory.state.kind === 'failed' && signatureMemory.state.action !== 'load' && (
-        <p role="alert" className="error signature-memory-problem">
-          {say(signatureMemory.state.message)}
-          <button type="button" onClick={() => signatureMemory.acknowledge()}>{t.app.main.understood}</button>
-        </p>
-      )}
-      {signatureCheck === 'signed' && <p role="status" className="hint">{t.app.main.signedDocument}</p>}
-      {sizeWarning && !error && (
-        <p role="status" className="hint">
-          <Icon name="warning" size={18} className="status-icon" />{t.app.main.largeFile}
-        </p>
-      )}
-      {pdf && openingFile && <OpeningStatus className="hint" onCancel={() => { session.cancelOpening(); focusOn({ kind: 'page', pageIndex: 0 }) }} />}
+      <DocumentNotices workspace={workspace} error={error} signatureMemory={signatureMemory} signed={signatureCheck === 'signed'} />
       <p className="visually-hidden" role="status">{notice}</p>
       <p className="visually-hidden selection-announcement" aria-live="polite">{announced}</p>
       {keyHint.region}
