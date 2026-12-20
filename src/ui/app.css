@@ -1734,8 +1734,6 @@ body:has(:is(.minibar, .image-options)[data-docked]) .app-footer :is(.view-dock,
 .redaction-confirm ul{margin:4px 0 0;padding-left:18px;display:grid;gap:6px;font-size:var(--text-sm);max-width:60ch}
 .redaction-confirm .redaction-warning{display:flex;gap:8px;margin-top:14px;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink)}
 .redaction-warning .icon{flex:none;margin-top:1px;color:var(--warn)}
-.redaction-confirm .redaction-undo{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:var(--text-sm)}
-.redaction-undo .icon{flex:none;color:var(--acc-ink)}
 .redaction-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:22px}
 .redaction-confirm .redaction-final{background:var(--red);color:var(--paper);border-color:var(--red);font-weight:600}
 .redaction-confirm .redaction-final:hover{filter:brightness(.94)}
