@@ -24,6 +24,12 @@ import { supportedSourceText } from './encoding'
 import { blockedBy, contains, overlap, separation, slotBox, union } from './space'
 import type { BlockSpace } from './space'
 import type { PageRect } from '../rects'
+import { box, identity, mul, pageRect, point, textScale } from './sourceGeometry'
+import type { Matrix, Rect } from './sourceGeometry'
+import { checkedBounds } from './checkedBounds'
+import type { PageBounds } from './checkedBounds'
+export type { PageBounds } from './checkedBounds'
+export { MAX_KEEP_OUT } from './checkedBounds'
 import {
   buildBlocks,
   codeAdvance,
@@ -43,36 +49,6 @@ import { pushPlan } from './pushDown'
 import { findDonors } from './sameFont'
 import type { Donor } from './sameFont'
 
-type Matrix = [number, number, number, number, number, number]
-interface Rect {
-  left: number
-  right: number
-  bottom: number
-  top: number
-  /** Painted path or annotation that may mark text (background, underline, link). */
-  decor?: boolean
-  /** An applied redaction (`PageBounds.keepOut`): said as such when text would touch it. */
-  keep?: boolean
-}
-/** What the app adds to a page's own limits (T38), in the page's source user space: the part of the page that is
- * shown (a crop in the app), and areas new text may neither enter nor come near, like an annotation (applied redactions). */
-export interface PageBounds { frame?: PageRect; keepOut?: readonly PageRect[] }
-const finiteRect = (r: unknown): r is PageRect => {
-  const v = r as PageRect
-  return !!v && typeof v === 'object' && [v.left, v.right, v.bottom, v.top].every(Number.isFinite) && v.left < v.right && v.bottom < v.top
-}
-/** Keep-out areas per page the worker accepts; 100 000 still analyse in well under a second. */
-export const MAX_KEEP_OUT = 10_000
-/** Bounds as the worker trusts them: plain finite rectangles, at most `MAX_KEEP_OUT` areas. */
-function checkedBounds(given: PageBounds | undefined): PageBounds {
-  if (given === undefined) return {}
-  const plain = (r: PageRect): PageRect => ({ left: r.left, right: r.right, bottom: r.bottom, top: r.top })
-  if (typeof given !== 'object' || given === null || (given.frame !== undefined && !finiteRect(given.frame)) ||
-    (given.keepOut !== undefined && (!Array.isArray(given.keepOut) || !given.keepOut.every(finiteRect))))
-    fail(msg('sourceText.worker.badRequest'))
-  if ((given.keepOut?.length ?? 0) > MAX_KEEP_OUT) fail(msg('sourceText.pdf.tooManyRedactions'))
-  return { ...(given.frame ? { frame: plain(given.frame) } : {}), ...(given.keepOut?.length ? { keepOut: given.keepOut.map(plain) } : {}) }
-}
 interface State {
   ctm: Matrix
   tm: Matrix
@@ -129,52 +105,8 @@ interface Run {
   /** Horizontal page scale of the text space (see textScale), undefined when rotated, mirrored or squeezed too much. */
   scale?: number
 }
-const n = PDFName.of,
-  identity = (): Matrix => [1, 0, 0, 1, 0, 0]
+const n = PDFName.of
 export { fail }
-const mul = (a: Matrix, b: Matrix): Matrix => [
-  a[0] * b[0] + a[2] * b[1],
-  a[1] * b[0] + a[3] * b[1],
-  a[0] * b[2] + a[2] * b[3],
-  a[1] * b[2] + a[3] * b[3],
-  a[0] * b[4] + a[2] * b[5] + a[4],
-  a[1] * b[4] + a[3] * b[5] + a[5],
-]
-/** Word and other writers squeeze text width by fractions of a percent (Tm 0.9996 0 0 1). */
-const MAX_SQUEEZE = 0.01
-/**
- * Page scale of an unrotated, unmirrored text matrix product: the horizontal
- * factor, which every advance, kern and width uses. The height may differ by up
- * to MAX_SQUEEZE; rewritten lines keep the original matrix, so the squeeze stays.
- */
-function textScale(m: Matrix) {
-  const s = m[0]
-  return s > 1e-6 &&
-    Math.abs(m[1]) <= 1e-6 * s &&
-    Math.abs(m[2]) <= 1e-6 * s &&
-    m[3] > 0 &&
-    Math.abs(m[3] - s) <= MAX_SQUEEZE * s
-    ? s
-    : undefined
-}
-const point = (m: Matrix, x: number, y: number) => [
-  m[0] * x + m[2] * y + m[4],
-  m[1] * x + m[3] * y + m[5],
-]
-const box = (m: Matrix, x: number, y: number, w: number, h: number): Rect => {
-  const pts = [
-    point(m, x, y),
-    point(m, x + w, y),
-    point(m, x, y + h),
-    point(m, x + w, y + h),
-  ]
-  return {
-    left: Math.min(...pts.map((p) => p[0])),
-    right: Math.max(...pts.map((p) => p[0])),
-    bottom: Math.min(...pts.map((p) => p[1])),
-    top: Math.max(...pts.map((p) => p[1])),
-  }
-}
 const copy = (s: State): State => ({
   ...s,
   ctm: [...s.ctm],
@@ -1404,12 +1336,6 @@ function writeStreams(
   }
   if (replaced) page.node.set(n('Contents'), doc.context.obj(newRefs))
 }
-const pageRect = (b: { x: number; y: number; width: number; height: number }) => ({
-  left: b.x,
-  right: b.x + b.width,
-  bottom: b.y,
-  top: b.y + b.height,
-})
 /** Operators that a replaced ' or " show still has to perform. */
 const showPrefix = (r: Run) =>
   r.op === "'"
