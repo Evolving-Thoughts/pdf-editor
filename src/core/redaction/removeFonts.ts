@@ -64,7 +64,7 @@ function glyphNames(dict: PDFDict, fallbackBase: readonly string[] | undefined):
     let code = 0
     for (const item of differences.asArray().map(v => dict.context.lookup(v))) {
       if (item instanceof PDFNumber) code = item.asNumber()
-      else if (item instanceof PDFName && code >= 0 && code < 256) names[code++] = item.decodeText()
+      else if (item instanceof PDFName) { if (code >= 0 && code < 256) names[code] = item.decodeText(); code++ }
     }
   }
   return names
