@@ -3,11 +3,16 @@ import type { EditFont, EditModel } from './editModel'
 import type { PageRect } from '../rects'
 import type { EditWay, PageBounds } from './mixedPdf'
 import { receivedFailure } from './refusal'
-import { MessageError, msg } from '../../i18n'
+import { MessageError, msg, type Msg } from '../../i18n'
+import { runWorkerJob } from '../workerJob'
 export interface SourceAnalysis { digest: string; runs: SourceRun[]; blocks: EditModel[]; fonts: EditFont[]; rects: PageRect[] }
 export interface SourceEdit { selection: SourceSelection; replacement: string; way?: EditWay }
 interface Request { action: 'inspect' | 'preview' | 'glyphs'; chars?: string[]; bytes: ArrayBuffer; selection?: SourceSelection; replacement?: string; edits?: SourceEdit[]; pageIndex?: number; bounds?: PageBounds }
 const spawn = () => new Worker(new URL('./sourceText.worker.ts', import.meta.url), { type: 'module' })
+/** What the worker posts: a value, or a failure as `postedFailure` writes it. */
+interface SourceReply { value?: unknown; error?: string; msg?: Msg }
+const aborted = () => new DOMException('Abgebrochen', 'AbortError')
+const notStarted = (error: unknown) => error instanceof Error ? error : new MessageError(msg('sourceText.worker.notStarted'))
 /** What an ErrorEvent of a worker said; empty fields when its module did not load. */
 export interface WorkerFailure { message: string; filename: string; lineno: number; colno: number }
 const failureOf = (event: Event): WorkerFailure => {
@@ -56,23 +61,26 @@ export function warmSourceWorkers(count = 1) {
  * not just cooperative cancellation after an expensive operation completes.
  * `create` runs one request on its own worker; `from` takes it from a pool. */
 export function sourceTextRequest<T>(request: Request, signal: AbortSignal, create?: () => Worker, timeoutMs = 30000, from: Pool | undefined = create ? undefined : defaultPool()): Promise<T> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) { reject(new DOMException('Abgebrochen', 'AbortError')); return }
-    const worker = from ? from.take() : create!()
-    const finish = (error?: Error, value?: T, reusable = false) => {
-      clearTimeout(timer); signal.removeEventListener('abort', abort)
-      worker.onmessage = worker.onerror = worker.onmessageerror = null
-      if (from && reusable) from.give(worker); else worker.terminate()
-      if (error) reject(error); else resolve(value!)
-    }
-    const abort = () => finish(new DOMException('Abgebrochen', 'AbortError'))
-    const timer = setTimeout(() => finish(new MessageError(msg('sourceText.unchanged', msg('sourceText.worker.timeout')))), timeoutMs)
-    signal.addEventListener('abort', abort, { once: true })
-    worker.onmessage = event => event.data.error ? finish(receivedFailure(event.data), undefined, true) : finish(undefined, event.data.value, true)
-    worker.onerror = () => finish(new MessageError(msg('sourceText.unchanged', msg('sourceText.worker.crashed'))))
-    worker.onmessageerror = () => finish(new MessageError(msg('sourceText.worker.unreadable')))
-    try { const bytes = request.bytes.slice(0); worker.postMessage({ ...request, bytes }, [bytes]) } catch (error) { finish(error instanceof Error ? error : new MessageError(msg('sourceText.worker.notStarted'))) }
-  })
+  if (signal.aborted) return Promise.reject(aborted())
+  let bytes: ArrayBuffer
+  try { bytes = request.bytes.slice(0) } catch (error) { return Promise.reject(notStarted(error)) }
+  let worker: Worker | undefined
+  const take = () => (worker = from ? from.take() : create!())
+  // A worker that answered, even with a refusal, is fit for the next request; any other ending terminates it.
+  const idle = from ? () => from.give(worker!) : undefined
+  return runWorkerJob<Request, SourceReply, T>(take, {
+    request: { ...request, bytes },
+    transfer: [bytes],
+    signal,
+    timeoutMs,
+    read: data => data.error ? { error: receivedFailure({ error: data.error, msg: data.msg }) } : { value: data.value as T },
+  }, {
+    aborted,
+    timedOut: () => new MessageError(msg('sourceText.unchanged', msg('sourceText.worker.timeout'))),
+    crashed: () => new MessageError(msg('sourceText.unchanged', msg('sourceText.worker.crashed'))),
+    unreadable: () => new MessageError(msg('sourceText.worker.unreadable')),
+    unsent: notStarted,
+  }, idle)
 }
 export const inspectSource = (bytes: ArrayBuffer, signal: AbortSignal, pageIndex?: number, bounds?: PageBounds) => sourceTextRequest<SourceAnalysis>({ action: 'inspect', bytes, pageIndex, bounds }, signal)
 export const previewSource = (bytes: ArrayBuffer, selection: SourceSelection, replacement: string, signal: AbortSignal, bounds?: PageBounds) => sourceTextRequest<ArrayBuffer>({ action: 'preview', bytes, selection, replacement, bounds }, signal)
@@ -104,9 +112,9 @@ export function prefetchInspection(bytes: ArrayBuffer, pageIndex: number, bounds
   void cachedInspection(bytes, pageIndex, new AbortController().signal, bounds).catch(() => undefined)
 }
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(new DOMException('Abgebrochen', 'AbortError'))
+  if (signal.aborted) return Promise.reject(aborted())
   return new Promise((resolve, reject) => {
-    const abort = () => reject(new DOMException('Abgebrochen', 'AbortError'))
+    const abort = () => reject(aborted())
     signal.addEventListener('abort', abort, { once: true })
     promise.then(value => { signal.removeEventListener('abort', abort); resolve(value) }, error => { signal.removeEventListener('abort', abort); reject(error) })
   })
