@@ -24,7 +24,8 @@ export interface WorkerFailures {
 }
 
 export interface WorkerJob<Request, Reply, T> {
-  request: Request
+  /** The request, or how to make it once the deadline runs (a copy of large bytes counts towards it). A throw fails the job. */
+  request: Request | (() => { request: Request; transfer?: Transferable[] })
   transfer?: Transferable[]
   /** Jobs that share a worker need answers that name their job, or one could take another's answer. */
   read(reply: Reply): Answer<T>
@@ -80,9 +81,17 @@ export class WorkerJobs<Request, Reply> {
       const timer = timeoutMs === undefined ? undefined : setTimeout(() => this.close(this.failures.timedOut()), timeoutMs)
       this.waiting.add(entry)
       signal?.addEventListener('abort', abort, { once: true })
+      let made: { request: Request; transfer?: Transferable[] }
       try {
-        if (job.transfer) worker.postMessage(job.request, job.transfer)
-        else worker.postMessage(job.request)
+        made = typeof job.request === 'function' ? (job.request as () => typeof made)() : { request: job.request, transfer: job.transfer }
+      } catch (problem) {
+        entry.end({ error: problem })
+        if (!this.waiting.size && this.idle) this.idle(this.dismiss()!)
+        return
+      }
+      try {
+        if (made.transfer) worker.postMessage(made.request, made.transfer)
+        else worker.postMessage(made.request)
       } catch (problem) {
         this.close(this.failures.unsent(problem))
       }

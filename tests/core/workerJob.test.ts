@@ -198,3 +198,22 @@ test('closing fails what waits with the given reason and ends the worker', async
   jobs.close(new Error('again'))
   expect(worker.terminated).toBe(1)
 })
+
+test('a request made by the job is made once the deadline runs, so a slow copy counts towards it', async () => {
+  vi.useFakeTimers()
+  const worker = new FakeWorker(), buffer = new ArrayBuffer(8)
+  const run = runWorkerJob(() => worker, {
+    request: () => { vi.advanceTimersByTime(60); return { request: { id: 1, text: 'made' }, transfer: [buffer] } },
+    read: reader(1), timeoutMs: 50,
+  }, failures)
+  await expect(run).rejects.toThrow('too slow')
+  expect(worker.terminated).toBe(1)
+})
+
+test('a request that cannot be made fails its job and hands the untouched worker back', async () => {
+  const worker = new FakeWorker(), idle = vi.fn()
+  const run = runWorkerJob(() => worker, { request: () => { throw new Error('no copy') }, read: reader(1) }, failures, idle)
+  await expect(run).rejects.toThrow('no copy')
+  expect(worker.posted).toEqual([])
+  expect(idle).toHaveBeenCalledWith(worker)
+})

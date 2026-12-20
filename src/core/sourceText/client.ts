@@ -62,15 +62,17 @@ export function warmSourceWorkers(count = 1) {
  * `create` runs one request on its own worker; `from` takes it from a pool. */
 export function sourceTextRequest<T>(request: Request, signal: AbortSignal, create?: () => Worker, timeoutMs = 30000, from: Pool | undefined = create ? undefined : defaultPool()): Promise<T> {
   if (signal.aborted) return Promise.reject(aborted())
-  let bytes: ArrayBuffer
-  try { bytes = request.bytes.slice(0) } catch (error) { return Promise.reject(notStarted(error)) }
   let worker: Worker | undefined
   const take = () => (worker = from ? from.take() : create!())
   // A worker that answered, even with a refusal, is fit for the next request; any other ending terminates it.
   const idle = from ? () => from.give(worker!) : undefined
   return runWorkerJob<Request, SourceReply, T>(take, {
-    request: { ...request, bytes },
-    transfer: [bytes],
+    // The copy runs inside the deadline, as before the worker module.
+    request: () => {
+      let bytes: ArrayBuffer
+      try { bytes = request.bytes.slice(0) } catch (error) { throw notStarted(error) }
+      return { request: { ...request, bytes }, transfer: [bytes] }
+    },
     signal,
     timeoutMs,
     read: data => data.error ? { error: receivedFailure({ error: data.error, msg: data.msg }) } : { value: data.value as T },
