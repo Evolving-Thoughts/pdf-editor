@@ -61,3 +61,6 @@ export function focusIfLost(...given: FocusChoice[]) {
   if (!given.some(Boolean)) return
   focusWhenShown(() => given.map(elementOf).find(Boolean) ?? null, { preventScroll: true }, true)
 }
+
+/** Back to the way the foil was lifted: its switch on the page, else the foil's counter, else the panel. */
+export const focusLiftAgain = (counter: HTMLElement | null) => focusOn({ kind: 'foilLift' }, counter, { kind: 'foilPanel' })

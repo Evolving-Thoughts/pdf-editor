@@ -7,9 +7,8 @@ import type { FileMenuItem } from './FileMenu'
 import { PageRail, type RailNote } from './PageRail'
 import { textLockNote, useTextLocks, type TextLocks } from './useTextLocks'
 import { pageMark } from './pageMarks'
-import { resolveShortcut } from './shortcuts'
-import { reasonOf, TOOL_HINT_MS, type BarCommand, type CommandOutcome } from '../core/editorMode'
-import { loadSingleKeys, saveSingleKeys, SINGLE_KEYS_KEY, type SingleKeySetting } from './shortcutPreference'
+import { reasonOf, type BarCommand, type CommandOutcome } from '../core/editorMode'
+import { loadSingleKeys, saveSingleKeys, type SingleKeySetting } from './shortcutPreference'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { HelpPanel, type HelpRequest } from './HelpPanel'
 import { HelpLink } from './HelpLink'
@@ -18,8 +17,7 @@ import type { HelpTopic } from '../core/help'
 import { isPlaceableTool, textSpot, textSpotNotice } from '../core/keyboardPlacement'
 import { toolAfterPlacing, type Made, type PlaceSettings, type PlaceSpot, type PlaceTool } from '../core/placing'
 import { seenPin } from '../core/commentPins'
-import { flushSync } from 'react-dom'
-import { holdTextSelection, keepFocusOnPage, selectedTextEnd, type HeldSelection } from './objectFocus'
+import { holdTextSelection, selectedTextEnd, type HeldSelection } from './objectFocus'
 import { lockReason, type LockedAction, type PendingPageChange } from '../core/locks'
 import { useLockHint } from './useLockHint'
 import { ToolSwitchNote } from './ToolSwitchNote'
@@ -34,6 +32,8 @@ import { PasswordDialog, type PasswordRequest } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
 import { measureLine } from './measureLine'
 import { useClipboard } from './useClipboard'
+import { useEditorKeys } from './useEditorKeys'
+import { useShortcutKeys } from './useShortcutKeys'
 import { loadWholeWords, saveWholeWords } from './searchPreference'
 import { loadWordKeep, saveWordKeep } from './wordKeepPreference'
 import { SensitiveDialog } from './SensitiveDialog'
@@ -41,9 +41,6 @@ import type { SearchHit } from '../core/search'
 import type { Redaction } from '../core/redactions'
 import { measuredBoxes, PageCarryContext, type PageCarry } from './carryDrag'
 import type { ActionResult } from '../core/objectActions'
-import { keyRouter, KEY_ORDER, useKeys } from './keyRouter'
-import { reachesChosen } from '../core/keyOwner'
-import { EDITABLE } from './focusPlace'
 import { prepareRedaction } from '../core/pdf/redactDocument'
 import { browserRedactionEnv } from '../core/pdf/redactionEnv'
 import { redactedPageItems, redactedPagesSummary, redactionCheck } from '../core/redactionImpact'
@@ -57,7 +54,7 @@ import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroF
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type SetStateAction } from 'react'
 import { clearDrawing } from '../core/commands'
 import { Workspace } from '../core/workspace'
-import { createId, isComment, isMarker, isShape, isSignature, isStroke, isTextbox, type ShapeOverlay, type StrokePoint } from '../core/model'
+import { createId, isComment, isMarker, isShape, isSignature, isStroke, type ShapeOverlay, type StrokePoint } from '../core/model'
 import { documentComments } from '../core/comments'
 import { DEFAULT_TEXT_STYLE, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel, TypedFoilPanel } from './FoilPanel'
@@ -97,11 +94,10 @@ import { withDevHooks } from './devHooks'
 import { placePageTop } from '../core/steadyScroll'
 import { pageToText, pageView, polygonCenter, visibleArea, visibleCenter, type ParagraphRefit, type ScrollerMeasure } from '../core/viewport'
 import { screenRectOf } from '../core/rects'
-import { arrowStep } from '../core/overlayGesture'
 import { PagesManager } from './PagesManager'
 import { pageSize, type DocumentPage } from '../core/pages'
 import { renderStampImage } from './stampImage'
-import { focusIfLost, focusOn, goalElement } from './focusGoal'
+import { focusIfLost, focusLiftAgain, focusOn, goalElement } from './focusGoal'
 import { documentReplaced } from './focusWhenShown'
 import { focusGoalOf, type ActionVia, type FocusGoal } from '../core/focusGoal'
 import { Icon } from './Icon'
@@ -129,7 +125,7 @@ import { VaultDialog } from './VaultDialog'
 import type { Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useClientWidth } from './useClientWidth'
-import { isSelected, NO_SELECTION, NOT_PICKING, type Picking, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectionAfter, selectionUnits, selectOne, showsGroup, soleId, type Selection } from '../core/selection'
+import { isSelected, NO_SELECTION, NOT_PICKING, type Picking, pruneSelection, selectedIds, selectIds, selectionAfter, selectionUnits, selectOne, showsGroup, soleId, type Selection } from '../core/selection'
 import { groupName, selectionLayer } from './usePageSelection'
 import { centeredGutter, pageMargin } from '../core/pageMargin'
 import { noteLine, notePlace } from '../core/notePlace'
@@ -157,7 +153,6 @@ const measureScroller = (scroller: HTMLElement | null): ScrollerMeasure | null =
   get padding() { const style = getComputedStyle(scroller); return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) },
   left: scroller.scrollLeft, top: scroller.scrollTop,
 }
-const focusLiftAgain = (counter: HTMLElement | null) => focusOn({ kind: 'foilLift' }, counter, { kind: 'foilPanel' })
 
 function SaveText({ text }: { text: string }) {
   const where = onDevice()
@@ -777,94 +772,9 @@ export default function App() {
     revealPage: revealPageRef, setError, setNotice, addProblem,
   })
 
-  /** Strg+Z undoes, Strg+Umschalt+Z and Strg+Y redo. */
-  const historyKey = (event: KeyboardEvent) => {
-    const key = event.key.toLowerCase()
-    if (key !== 'z' && key !== 'y') return
-    event.preventDefault()
-    if (key === 'y' || event.shiftKey) store.redo(); else store.undo()
-  }
-  // Global shortcuts. While a textarea is focused, it keeps its own editing
-  // keys (Escape goes to the box's grip there, see TextboxView).
-  useKeys('late', KEY_ORDER.editor, (event, owner) => {
-      const target = event.target as HTMLElement
-      if (owner.kind === 'dialog') return
-      // In Text ändern, Strg+F searches like in the editor: the mode ends first (with its own questions).
-      const find = pdf && !busy && !pageBusy && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f'
-      if (sourceTextOpen && find) {
-        event.preventDefault()
-        openSearch()
-        return
-      }
-      // Pages that could not be rebuilt: undo and redo stay, they lead back (T35.2).
-      if (pageState.kind === 'failed' && !sourceTextOpen && !busy && owner.kind !== 'field' && (event.ctrlKey || event.metaKey) && !event.altKey) {
-        historyKey(event)
-        return
-      }
-      if (sourceTextOpen || busy || pageBusy || (pageManagerOpen && cropActive)) return
-      if (find) {
-        event.preventDefault()
-        openSearch()
-        return
-      }
-      // A lifted foil is only looked at: Escape lays it back, nothing else edits.
-      if (lifted) {
-        if (event.key === 'Escape' && owner.kind !== 'field') {
-          event.preventDefault()
-          lift.land()
-          // The banner goes with its button: the focus goes back to the way the foil was lifted.
-          if (target.closest('.lift-banner') || target === document.body) focusLiftAgain(foilButtonRef.current)
-        }
-        return
-      }
-      const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey ? event.key.toLowerCase() : null
-      // Strg+A selects everything on the page (T26.16); in the page's text it still selects the text.
-      if (shortcut === 'a' && owner.kind !== 'field' && !target.closest('.textLayer, [role="toolbar"]')) {
-        const own = target.closest<HTMLElement>('.pages .page[data-page-index]')
-        const page = store.state.pages?.[own ? Number(own.dataset.pageIndex) : visiblePageIndex()]
-        if (!page) return
-        event.preventDefault()
-        const items = selectableItems(store.state.overlays, store.state.redactions)
-        const marksOnly = !items.some(item => item.pageId === page.id && item.layer === 'overlay')
-        const layer = marksOnly || (selectionLayer(store, selection) === 'redaction' && selection.kind !== 'none') ? 'redaction' : 'overlay'
-        mode.settle('select', { keep: layer === 'redaction' ? 'redact' : undefined })
-        setSelection(selectAll(items, page.id, layer))
-        return
-      }
-      if (owner.kind === 'field') return
-      if (event.key === 'Escape') {
-        // A grip or group frame goes with the selection: the focus stays on the page (T28.1). What stays drawn, a pin
-        // or the object itself, keeps it.
-        const page = reachesChosen(owner, selectedIds(selection)) ? target.closest('.pages .page') : null
-        // The page's focus anchor depends on the tool, so the switch is drawn before the focus moves.
-        flushSync(() => mode.settle('select', { select: null }))
-        window.getSelection()?.removeAllRanges()
-        if (page && !(target.isConnected && target === document.activeElement)) keepFocusOnPage(page)
-        return
-      }
-      // Arrows, Delete and Alt+Bild↓/Bild↑ reach what is chosen while it, or its group's frame, has the focus: one intent each (T32.2).
-      const chosenIds = selectedIds(selection)
-      if (chosenIds.length && reachesChosen(owner, chosenIds)) {
-        if (event.altKey && (event.key === 'PageDown' || event.key === 'PageUp')) {
-          event.preventDefault()
-          const next = objects.pageIndexOf(chosenIds) + (event.key === 'PageDown' ? 1 : -1)
-          if (next >= 0 && next < (store.state.pages?.length ?? 0)) pageCarry.carry(chosenIds, next, { reveal: true })
-          return
-        }
-        if (event.key === 'Delete' || event.key === 'Backspace') {
-          event.preventDefault()
-          settle(objects.remove(chosenIds), 'key')
-          return
-        }
-        // Pending areas keep Ctrl/⌘ + arrow for the browser, as they did before T32.2.
-        const step = objects.layerOf(chosenIds) === 'redaction' && (event.ctrlKey || event.metaKey) ? null : arrowStep(event)
-        if (step) {
-          event.preventDefault()
-          objects.nudge(chosenIds, step)
-          return
-        }
-      }
-      if (event.ctrlKey || event.metaKey) historyKey(event)
+  useEditorKeys({
+    workspace, pdf: pdf ?? null, busy, pageBusy, pageState, sourceTextOpen, pageManagerOpen, cropActive, lifted, selection, setSelection, pageCarry,
+    settle, openSearch, visiblePageIndex, foilButton: foilButtonRef,
   })
 
   const lock = (action: LockedAction) => lockReason({
@@ -981,80 +891,14 @@ export default function App() {
     if (place) showKeyHint(place, reason)
   }, [showKeyHint])
 
-  useKeys('late', KEY_ORDER.shortcuts, (event, owner) => {
-      const target = event.target instanceof HTMLElement ? event.target : null
-      // The page, an object on it without its own controls (a shape just set), or the active tool's button.
-      const onPlace = !target || target === document.body || target.matches('.toolbar .bar-tasks [aria-pressed="true"]') ||
-        (!!target.closest('.pages') && !target.closest(`button, a[href], ${EDITABLE}`))
-      const action = resolveShortcut(event, {
-        documentOpen: !!pdf && !busy,
-        tools: mode.availability().kind,
-        typing: owner.kind === 'field',
-        blocked: owner.kind === 'dialog',
-        modal: !!document.querySelector('dialog:modal'),
-        textBoxSelected: !!selectedId && store.state.overlays.some(overlay => overlay.id === selectedId && isTextbox(overlay)),
-        singleKeys: singleKeys.on,
-        placing: placingTool && onPlace,
-      })
-      if (!action) return
-      // A letter or „?“ right after a press on the page is text that found no field; F1 is never text.
-      if (action.type === 'command' || (action.type === 'help' && event.key !== 'F1')) {
-        if (mode.letterPressed() === 'held') {
-          event.preventDefault()
-          return
-        }
-      }
-      event.preventDefault()
-      if (event.repeat) return
-      if (action.type === 'save') {
-        // The text being typed is saved with the rest (TypedText, T34.2); the field keeps the focus.
-        void onManualSave()
-      } else if (action.type === 'help') openHelp(action.topic)
-      else if (action.type === 'place') void placeByKey(target)
-      else {
-        const outcome = runCommand(action.command, 'key')
-        if (outcome.kind === 'locked') explainLockedKey(action.command, say(outcome.reason))
-      }
+  useShortcutKeys({
+    workspace, pdf: pdf ?? null, busy, selectedId, singleKeys, setSingleKeys, placingTool, toolHint, onManualSave, openHelp, placeByKey,
+    runCommand, explainLockedKey,
   })
-  // A press on the page may be meant to open a field or a note: letters typed next are not tool keys. Esc, Tab or a press elsewhere free them.
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target instanceof Element ? event.target : null
-      if (target?.closest('.tool-switch-note')) return
-      mode.pressed(!!target?.closest('.pages'))
-    }
-    // Typing on keeps the hold, so a word typed after the click never turns into tools; a pause ends it.
-    const onKeyDown = (event: KeyboardEvent): void => mode.keyTyped(event.key, !event.ctrlKey && !event.metaKey && !event.altKey)
-    window.addEventListener('pointerdown', onPointerDown, true)
-    const stopKeys = keyRouter.add({ phase: 'early', order: KEY_ORDER.hold, handle: onKeyDown })
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown, true)
-      stopKeys()
-    }
-  }, [mode])
-  // The hint goes after a few seconds, but not while the pointer rests on it or its button has the focus.
-  useEffect(() => {
-    if (toolHint.kind === 'none') return
-    let timer = 0
-    const later = () => {
-      timer = window.setTimeout(() => {
-        if (document.querySelector('.tool-switch-note:is(:hover, :focus-within)')) later()
-        else mode.clearHint()
-      }, TOOL_HINT_MS)
-    }
-    later()
-    return () => window.clearTimeout(timer)
-  }, [mode, toolHint])
   const undoToolKey = useCallback(() => {
     if (mode.undoSwitch())
       focusOn(focusGoalOf({ kind: 'switchUndone' }, []))
   }, [mode])
-  // Another tab of this browser changed the setting: follow it.
-  useEffect(() => {
-    const onStorage = (event: StorageEvent) => { if (event.key === SINGLE_KEYS_KEY) setSingleKeys(loadSingleKeys(browserStorage())) }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
 
   const jumpToPage = useCallback((index: number) => {
     if (viewport.jumpToPage(index)) setCurrentPage(index)
