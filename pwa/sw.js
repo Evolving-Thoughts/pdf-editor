@@ -35,7 +35,7 @@ self.addEventListener('activate', event => {
     // lazy parts until it reloads, then the version before; a tab of unknown version keeps the newest older ones. Never more
     // than MAX_OLDER: a tab older than that reloads to get its parts.
     const inUse = await versionsInUse().catch(() => null)
-    const older = newestFirst(names).filter(name => name !== APP)
+    const older = (await activated(names)).filter(name => name !== APP)
     const used = older.filter(name => inUse?.has(name.slice(APP_PREFIX.length)))
     const kept = new Set([...new Set(inUse ? [...used, ...older.slice(0, 1)] : older)].slice(0, MAX_OLDER))
     const stale = [...older.filter(name => !kept.has(name)), ...names.filter(name => name.startsWith('pdf-editor-ocr-') && name !== OCR)]
@@ -89,7 +89,7 @@ async function forgetClosed(loading) {
   const notes = await caches.open(CLIENTS)
   const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(client => client.url.startsWith(scope.href))
   const ids = new Set([...open.map(client => client.id), ...(loading ? [loading] : [])].map(id => CLIENT_PREFIX + encodeURIComponent(id)))
-  for (const note of await notes.keys()) if (!ids.has(note.url)) await notes.delete(note)
+  for (const note of await notes.keys()) if (note.url.startsWith(CLIENT_PREFIX) && !ids.has(note.url)) await notes.delete(note)
   return { notes, ids: new Set(open.map(client => CLIENT_PREFIX + encodeURIComponent(client.id))) }
 }
 
@@ -105,14 +105,30 @@ async function versionsInUse() {
   return versions
 }
 
-/** The app's own version caches, newest first. A version is a hash of the app's files, so the order comes from Cache
- *  Storage, which lists caches in the order they were made. */
-const newestFirst = names => names.filter(name => name.startsWith(APP_PREFIX)).reverse()
+/** In which order the versions took over, kept with the tabs' notes: a version is a hash of the app's files, so it says
+ *  nothing about its age, and a version that comes back (a rollback) is the newest again. */
+const ORDER = at('__versions__')
+
+/** The app's own version caches, newest first. One activated before the order was kept counts by when its cache was made. */
+async function newestFirst(names) {
+  const own = names.filter(name => name.startsWith(APP_PREFIX)).reverse()
+  let order = []
+  try { order = await (await (await caches.open(CLIENTS)).match(ORDER))?.json() ?? [] } catch { /* none kept yet */ }
+  const rank = name => order.lastIndexOf(name.slice(APP_PREFIX.length))
+  return own.map((name, index) => ({ name, index })).sort((a, b) => rank(b.name) - rank(a.name) || a.index - b.index).map(({ name }) => name)
+}
+
+/** Notes this version as the newest that took over, then lists the version caches newest first. */
+async function activated(names) {
+  const order = (await newestFirst(names)).reverse().map(name => name.slice(APP_PREFIX.length)).filter(version => version !== VERSION)
+  try { await (await caches.open(CLIENTS)).put(ORDER, new Response(JSON.stringify([...order, VERSION]))) } catch { /* order by cache age */ }
+  return newestFirst(names)
+}
 
 /** Only the app's own caches: `caches.match` would search every cache of the origin, other projects on it included.
  *  The current version first, then the one before (a tab still on it loads its lazy parts from there). */
 async function ownMatch(request) {
-  const names = newestFirst(await caches.keys()).sort((a, b) => (b === APP) - (a === APP))
+  const names = (await newestFirst(await caches.keys())).sort((a, b) => (b === APP) - (a === APP))
   for (const name of names) {
     const kept = await (await caches.open(name)).match(request)
     if (kept) return kept

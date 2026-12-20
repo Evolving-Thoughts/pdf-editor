@@ -191,7 +191,19 @@ describe('app files of a version an open tab still runs are kept (Codex review 7
     stores['pdf-editor-app-4'] = {}
     await worker(stores, [], [], { version: '4', clients: [] }).activate()
     expect(Object.keys(stores).filter(name => name.startsWith('pdf-editor-app-')).sort()).toEqual(['pdf-editor-app-3', 'pdf-editor-app-4'])
-    expect(Object.keys(stores['pdf-editor-clients'] ?? {})).toEqual([])
+    expect(Object.keys(stores['pdf-editor-clients'] ?? {}).filter(key => key.includes('__client__'))).toEqual([])
+  })
+
+  it('a version that comes back (a rollback) counts as the newest: the next version keeps it as the one before (Codex review)', async () => {
+    const stores: Record<string, Record<string, string>> = {}
+    for (const version of ['aaa', 'bbb', 'aaa', 'ccc']) {
+      stores[`pdf-editor-app-${version}`] ??= {}
+      await worker(stores, [], [], { version, clients: [] }).activate()
+    }
+    expect(Object.keys(stores).filter(name => name.startsWith('pdf-editor-app-')).sort()).toEqual(['pdf-editor-app-aaa', 'pdf-editor-app-ccc'])
+    stores['pdf-editor-app-ddd'] = {}
+    await worker(stores, [], [], { version: 'ddd', clients: [] }).activate()
+    expect(Object.keys(stores).filter(name => name.startsWith('pdf-editor-app-')).sort()).toEqual(['pdf-editor-app-ccc', 'pdf-editor-app-ddd'])
   })
 
   it('versions are hashes: which one is older comes from the order the caches were made', async () => {
