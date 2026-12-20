@@ -1,5 +1,4 @@
 import { SourceTextPanel } from './SourceTextPanel'
-import { ExportDialog } from './ExportDialog'
 import { useDeviceSave } from './useDeviceSave'
 import { useExportDialog } from './useExportDialog'
 import { ExportButton, ToolTabs, TopBar, ViewControls, type BarDocument } from './TopBar'
@@ -19,7 +18,6 @@ import { ToolSwitchNote } from './ToolSwitchNote'
 import { TooltipLayer } from './TooltipLayer'
 import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
 import { checkedSignature } from '../core/pdf/signedSources'
-import { setMetadataCommand } from '../core/pdf/metadata'
 import { leaveFailure } from '../core/pdf/openFailure'
 import { LeaveFailedError } from '../core/documentSwitch'
 import { PasswordDialog } from './PasswordDialog'
@@ -37,21 +35,17 @@ import { useEditorKeys } from './useEditorKeys'
 import { useShortcutKeys } from './useShortcutKeys'
 import { loadWholeWords, saveWholeWords } from './searchPreference'
 import { loadWordKeep, saveWordKeep } from './wordKeepPreference'
-import { SensitiveDialog } from './SensitiveDialog'
 import type { Redaction } from '../core/redactions'
 import { measuredBoxes, PageCarryContext, type PageCarry } from './carryDrag'
 import { prepareRedaction } from '../core/pdf/redactDocument'
 import { browserRedactionEnv } from '../core/pdf/redactionEnv'
-import { redactedPagesSummary, redactionCheck } from '../core/redactionImpact'
 import { NO_TEXT as NO_DOCUMENT_TEXT, textOf } from '../core/textCache'
 import { RedactionBar } from './RedactionBar'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { Workspace } from '../core/workspace'
 import { FoilPanel, TypedFoilPanel } from './FoilPanel'
 import { useFoilPanel } from './useFoilPanel'
-import { foilSummary, openDraftsNote } from '../core/foil'
 import { isLifted } from '../core/foilLift'
-import { isSecure } from '../core/pdf/documentOutput'
 import { exportChange } from '../core/exportName'
 import { PHONE_WIDTH } from './foilPanelPreference'
 import { useKeysAtHand, usePhoneLayout } from './device'
@@ -60,10 +54,6 @@ import { useKeysAtHand, usePhoneLayout } from './device'
 import { loadPdf } from '../core/pdf/loadPdf'
 import { pagesPorts } from './pagesFlow'
 import { commandForTool } from './tools'
-import { DocumentInfoDialog } from './DocumentInfoDialog'
-import { PageLabelsDialog } from './PageLabelsDialog'
-import { WatermarkDialog } from './WatermarkDialog'
-import { OcrDialog } from './OcrDialog'
 import { ScanDialog } from './ScanDialog'
 import { TablePanel } from './TablePanel'
 import { withDevHooks } from './devHooks'
@@ -98,6 +88,8 @@ import { PageList } from './PageList'
 import { PageBars } from './PageBars'
 import { DocumentNotices } from './DocumentNotices'
 import { fileDrop } from '../core/fileDrop'
+import { FilePickers } from './FilePickers'
+import { DocumentDialogs } from './DocumentDialogs'
 import { useToolSettings } from './useToolSettings'
 import { useDocumentForms } from './useDocumentForms'
 import { useLockNote } from './useLockNote'
@@ -149,7 +141,7 @@ export default function App() {
   const forms = useDocumentForms(workspace, refusedFields, setError)
   const { signature: signatureCheck, fieldsRefused, nativeWidgets, fields } = forms
   // Everything per document below is useDocumentState or follows the session's signal (T34.1): nothing lists it for a reset.
-  const { dialog: documentDialog, searchOpen } = views
+  const { searchOpen } = views
   const pageManagerOpen = views.main === 'pages', sourceTextOpen = views.main === 'sourceText', tableOpen = views.main === 'table'
   useSyncExternalStore(search.subscribe, search.getVersion)
   const { request: passwordRequest, epoch: passwordEpoch, ask: askPassword, cancel: cancelPassword } = usePasswordRequest()
@@ -521,34 +513,7 @@ export default function App() {
           vault: vaultLine === 'open' ? undefined : { note: vaultLine === 'none' ? t.vault.noneNote : t.vault.lockedNote,
             action: vaultLine === 'none' ? t.vault.setUp : t.vault.unlock, onAction: () => void requestVault() },
         }}
-        inputs={<>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/pdf"
-            className="visually-hidden"
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (file) void onOpenFile(file)
-            }}
-          />
-          <input
-            ref={imageInputRef}
-            type="file"
-            accept="image/png,image/jpeg"
-            className="visually-hidden"
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (file) void onImportImage(file)
-            }}
-          />
-        </>}
+        inputs={<FilePickers pdf={fileInputRef} image={imageInputRef} onPdf={file => void onOpenFile(file)} onImage={file => void onImportImage(file)} />}
       />
       {pdf&&!pageManagerOpen&&!lifted&&(tool==='redact'||redactions.length>0)&&<RedactionBar marks={redactions} fill={chosenMarks[0]?.fill??redactionFill} onFill={fill=>{setRedactionFill(fill);pending.recolor(chosenMarks.map(m=>m.id),fill)}} selected={chosenMarks.length>0} chosen={chosenMarks.map(m=>m.id)} onRemove={()=>settle(objects.remove(chosenMarks.map(m=>m.id)))} onClear={()=>{pending.clear();mode.settle('select',{select:null})}} onApply={()=>void onApplyRedactions()} busy={redactionBusy||pageBusy} confirming={redaction.phase.kind==='confirming'} onConfirming={open=>pending.confirm(open)} run={redaction.run} plan={redaction.plan} impact={redaction.impact} cut={redaction.cut.count} cutKind={redaction.cut.kind} onCoverLines={coverCutLines} onCoverResidues={()=>pending.coverResidues()} notice={redaction.notice}
         onFindWords={() => { if (!searchOpen) openSearch() }} onFindSensitive={() => views.openDialog('sensitive', visiblePageIndex())} wordKeep={wordKeep} onWordKeep={setWordKeep}/>}
@@ -623,13 +588,8 @@ export default function App() {
         if (helpOpen) closeHelp()
         else if (foilOpen) toggleFoil(false)
       }} />}
-      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? t.app.main.exportFallback} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={openDraftsNote(sourceTextOpen ? sourceDrafts.length : Object.keys(session.draft?.sourceDrafts ?? {}).length)} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={pending.canRepair ? exporting.repairRedaction : undefined} onCancel={exporting.cancel} onCheck={exporting.checkExport} onJump={exporting.jumpToIssue} onPrepare={exporting.prepareExport} onImages={exporting.prepareImages} pageCount={documentPages?.length ?? 0} onDeliver={exporting.deliverExport} canShare={exporting.canShare}/> }
-      {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} redacted={isSecure(store.state)} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
-      {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
-      {documentDialog === 'watermark' && pdf && <WatermarkDialog pdf={pdf} store={store} startPage={views.viewedPage} onClose={() => views.closeDialog()} />}
-      {documentDialog === 'sensitive' && pdf && documentPages && <SensitiveDialog pdf={pdf} pages={documentPages} wordKeep={wordKeep} onWordKeep={setWordKeep} lock={textRedactLock}
-        onMark={targets => { const added = addTextRedactions(targets); setNotice(added ? t.app.main.marked(added) : t.app.main.alreadyMarked); return added }} onClose={() => views.closeDialog()} />}
-      {documentDialog === 'ocr' && pdf && <OcrDialog pdf={pdf} store={store} initialPage={views.viewedPage} initialRange={scan.ocrRange ?? undefined} onClose={() => { scan.endOcrRange(); views.closeDialog() }} />}
+      <DocumentDialogs workspace={workspace} exporting={exporting} foil={foil} setNotice={setNotice} ocr={{ range: scan.ocrRange, end: scan.endOcrRange }}
+        redact={{ lock: textRedactLock, add: addTextRedactions, wordKeep, onWordKeep: setWordKeep }} />
       {scan.target && <ScanDialog target={scan.target} onDeliver={delivery => scan.deliver(delivery, onOpenFile)} confirm={askConfirm} onClose={scan.close} />}
       {passwordRequest && <PasswordDialog key={passwordEpoch} request={passwordRequest} documentOpen={!!pdf}/>}
       {signFlow === 'pad' && pdf && <SignatureDialog
