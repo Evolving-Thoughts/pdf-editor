@@ -1,0 +1,195 @@
+.page {
+  position: relative;
+  background: #fff;
+  box-shadow: var(--shadow-page);
+}
+.page[tabindex]:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; }
+
+.page canvas {
+  display: block;
+}
+
+/* Selectable text over the canvas: the rules PDF.js expects from its viewer stylesheet. */
+.textLayer {
+  color-scheme: only light;
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 0;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent { display: contents; }
+.textLayer[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.textLayer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.textLayer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+.textLayer ::selection { background: var(--on-page-select); color: transparent; }
+.textLayer br::selection { background: transparent; }
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+.textLayer.selecting .endOfContent { top: 0; }
+.textLayer:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page-no-text {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: 9;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+
+.textbox {
+  position: absolute;
+  color: #111;
+}
+
+.textbox textarea {
+  font: inherit;
+  line-height: 1.2;
+  color: inherit;
+  background: transparent;
+  border: 1px dashed transparent;
+  border-radius: var(--radius-xs);
+  padding: 2px 4px;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+  min-width: 40px;
+  cursor: text;
+}
+
+.textbox.selected textarea {
+  border-color: var(--accent-border);
+  background: rgba(255, 255, 255, 0.65);
+}
+
+
+.page.text-tool {
+  cursor: text;
+}
+
+.page.symbol-tool {
+  cursor: crosshair;
+}
+
+.page.drawing-tool {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.page.drawing-tool .textbox {
+  pointer-events: none;
+}
+
+.stroke-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.symbol-kind {
+  padding: 2px 6px;
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+
+/* Element toolbars float above all app chrome (FloatingBar) and are never clipped by the page. */
+.floating-bar {
+  position: fixed;
+  z-index: 60;
+}
+
+.minibar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+}
+
+/* Grip and rotation handle of a selected textbox; usable with every tool. */
+.textbox-grip,
+.textbox-rotate {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--text-h);
+  font-size: var(--text-sm);
+  line-height: 1;
+  touch-action: none;
+  pointer-events: auto;
+}
+.textbox-grip { cursor: move; }
+.textbox-rotate { cursor: grab; }
+.textbox-rotate:active { cursor: grabbing; }
+.textbox-rotate svg { width: 14px; height: 14px; }
+.textbox-grip:focus-visible,
+.textbox-rotate:focus-visible { outline: 2px solid var(--accent); }
+/* T25.4: beside the box, below or above its corner, wherever no text lies (handlePlaces); on touch an invisible 44 px target
+   that grows away from the box, like the pins. */
+.textbox-grip[data-side="beside"] { left: -28px; top: var(--beside-top, 0px); }
+.textbox-rotate[data-side="beside"] { right: -28px; top: var(--beside-top, 0px); }
+.textbox-grip:is([data-side="below"], [data-side="above"]) { left: -11px; }
+.textbox-rotate:is([data-side="below"], [data-side="above"]) { right: -11px; }
+.textbox :is(.textbox-grip, .textbox-rotate)[data-side="below"] { top: calc(100% + 4px); }
+.textbox :is(.textbox-grip, .textbox-rotate)[data-side="above"] { top: -28px; }
+@media (pointer: coarse), (max-width: 640px) {
+  .textbox-grip::before, .textbox-rotate::before { content: ''; position: absolute; inset: -12px; }
+  .textbox-grip[data-side="beside"]::before { left: -24px; right: 0; }
+  .textbox-rotate[data-side="beside"]::before { left: 0; right: -24px; }
+  :is(.textbox-grip, .textbox-rotate)[data-side="below"]::before { top: 0; bottom: -24px; }
+  :is(.textbox-grip, .textbox-rotate)[data-side="above"]::before { top: -24px; bottom: 0; }
+}

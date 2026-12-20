@@ -1,0 +1,160 @@
+/* T6 / chosen variant A: options follow the selected image, not a sidebar. */
+.image-overlay {
+  position: absolute;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+  transform-origin: center;
+}
+.image-overlay img { width: 100%; height: 100%; display: block; pointer-events: none; }
+.image-overlay.selected { outline: 2px solid var(--accent); }
+.image-overlay:focus-visible { outline: 2px dashed var(--accent); outline-offset: 4px; }
+.image-overlay:active { cursor: grabbing; }
+.page:not(.drawing-tool).text-tool .image-overlay,
+.page.symbol-tool .image-overlay,
+.page.drawing-tool .image-overlay { pointer-events: none; }
+.image-handle {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.image-handle span { width: 8px; height: 8px; background: var(--bg); border: 2px solid var(--accent); box-sizing: border-box; }
+.image-handle.nw { left: -22px; top: -22px; cursor: nwse-resize; }
+.image-handle.ne { right: -22px; top: -22px; cursor: nesw-resize; }
+.image-handle.sw { left: -22px; bottom: -22px; cursor: nesw-resize; }
+.image-handle.se { right: -22px; bottom: -22px; cursor: nwse-resize; }
+.image-handle:focus-visible { outline: 2px solid var(--accent); border-radius: var(--radius-xs); }
+.image-options {
+  width: 510px;
+  box-sizing: border-box;
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 8px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+  font-size: var(--text-label);
+}
+.image-options label { flex: 1; min-width: 0; text-align: left; }
+.image-options input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--field-edge);
+  border-radius: var(--radius-sm);
+}
+.image-options button {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 10px;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.image-options button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.image-options svg { display: block; width: 20px; height: 20px; }
+.image-options :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.image-actions { display: flex; gap: 8px; align-self: flex-end; }
+.image-rotate-handle {
+  position: absolute;
+  left: calc(50% - 22px);
+  top: -58px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+.image-rotate-handle::before {
+  content: '';
+  position: absolute;
+  width: 1px;
+  height: 14px;
+  bottom: -14px;
+  left: 21px;
+  background: var(--accent);
+}
+.image-rotate-handle span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 6px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--text-h);
+}
+.image-rotate-handle svg { width: 20px; height: 20px; }
+.image-rotate-handle:active { cursor: grabbing; }
+.image-rotate-handle:focus-visible { outline: 2px solid var(--accent); border-radius: var(--radius-sm); }
+@media (max-width: 640px) {
+  .image-options { flex-wrap: wrap; }
+  .image-options label { min-width: 76px; }
+  .image-actions { flex-basis: 100%; justify-content: flex-end; }
+}
+/* V4 (T32.4): on phones the picture's bar is a sheet over the tab bar like the text bar's, in two rows: sizes, then actions. */
+.image-options[data-docked] {
+  left: env(safe-area-inset-left); right: env(safe-area-inset-right); top: auto; width: auto;
+  bottom: max(calc(var(--tabbar-h, 56px) + env(safe-area-inset-bottom)), var(--keyboard-inset, 0px));
+  padding: 6px 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: var(--shadow-sheet);
+  animation: text-sheet-in var(--dur) var(--ease);
+}
+@media (prefers-reduced-motion: reduce) { .image-options[data-docked] { animation-name: foil-panel-in; } }
+
+/* T5: local vector paint order is unchanged; selected frames never raise the source. */
+.shape-overlay { position:absolute; cursor:grab; touch-action:none; user-select:none; transform-origin:center; }
+.shape-vector { display:block; pointer-events:none; }
+.shape-overlay.selected { outline:2px solid var(--accent); }
+.shape-overlay:focus-visible { outline:2px dashed var(--accent); outline-offset:4px; }
+.page.drawing-tool .shape-overlay, .page.text-tool .shape-overlay, .page.symbol-tool .shape-overlay { pointer-events:none; }
+.shape-overlay { min-width:0; min-height:0; }
+.shape-endpoint { cursor:crosshair; }
+/* A movable palette must leave paper exposed even with taller OS font metrics. */
+.shape-row { display:flex; align-items:center; gap:4px; }
+.no-color { background:linear-gradient(135deg,transparent 47%,var(--text) 48%,var(--text) 52%,transparent 53%); }
+.shape-angle-input { position:relative; min-width:0; flex:1; }
+.shape-angle-input input { width:100%; box-sizing:border-box; min-height:44px; font:inherit; padding:8px 20px 8px 8px; color:var(--text-h); background:var(--bg); border:1px solid var(--field-edge); border-radius:var(--radius-sm); }
+.shape-angle-input span { position:absolute; right:8px; top:12px; }
+.shape-hit { pointer-events:stroke; }
+.page.drawing-tool .shape-hit, .page.text-tool .shape-hit, .page.symbol-tool .shape-hit { pointer-events:none; }
+
+.shape-angle button svg { width:20px; height:20px; }
+
+/* Explicit grips remain editable; dragging any ordinary source/page area creates again. */
+.page.drawing-tool .shape-overlay .image-handle,
+.page.drawing-tool .shape-overlay .image-rotate-handle { pointer-events:auto; }
+
+/* Explicit save feedback remains visible without opening the drafts menu. */
+.draft-save-status {
+  padding: 8px 12px;
+  margin: 0;
+  font-size: var(--text-sm);
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.draft-save-status[role="alert"] { color: var(--red); }
