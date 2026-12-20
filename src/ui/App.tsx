@@ -36,7 +36,7 @@ import { useShortcutKeys } from './useShortcutKeys'
 import { loadWholeWords, saveWholeWords } from './searchPreference'
 import { loadWordKeep, saveWordKeep } from './wordKeepPreference'
 import type { Redaction } from '../core/redactions'
-import { measuredBoxes, PageCarryContext, type PageCarry } from './carryDrag'
+import { PageCarryContext, usePageCarryFor } from './carryDrag'
 import { prepareRedaction } from '../core/pdf/redactDocument'
 import { browserRedactionEnv } from '../core/pdf/redactionEnv'
 import { NO_TEXT as NO_DOCUMENT_TEXT, textOf } from '../core/textCache'
@@ -57,7 +57,6 @@ import { commandForTool } from './tools'
 import { ScanDialog } from './ScanDialog'
 import { TablePanel } from './TablePanel'
 import { withDevHooks } from './devHooks'
-import { pageToText } from '../core/viewport'
 import { PagesManager } from './PagesManager'
 import { pageSize } from '../core/pages'
 import { focusOn, goalElement } from './focusGoal'
@@ -98,7 +97,6 @@ import { LockNote } from './LockNote'
 import { errorText, sayText, t } from '../i18n'
 import { useLocale } from './useLocale'
 import './app.css'
-
 
 const NO_MARKS: Redaction[] = []
 
@@ -248,24 +246,7 @@ export default function App() {
   const documentPages = store.state.pages
   const exporting = useExportDialog(workspace, pageBusy), exportDialogOpen = exporting.open
   const loadText = useMemo(() => pdf ? textOf(pdf).text : NO_DOCUMENT_TEXT, [pdf])
-  const fieldSuggestions = forms.suggestions
-  /** Objects onto another page (T31.2): one step, then chosen on the target page with the focus, like a jump from the foil list. */
-  const pageCarry = useMemo<PageCarry>(() => ({
-    store,
-    objects,
-    settle,
-    carry(ids, pageIndex, options = {}) {
-      const page = store.state.pages?.[pageIndex], layer = objects.layerOf(ids)
-      if (!page || !layer) return false
-      const result = objects.carry(ids, pageIndex, { at: options.at, measured: options.measured ?? measuredBoxes(store, ids, viewport.getZoom()) })
-      if (result.after.kind !== 'chosen') return false
-      settle(result)
-      const size = pageSize(page), moved = result.after.ids
-      const box = options.reveal ? objects.boxOf(moved) : null
-      if (box) viewport.showPoint(pageIndex, pageToText({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }, size.height))
-      return true
-    },
-  }), [store, objects, settle, viewport])
+  const pageCarry = usePageCarryFor(store, objects, viewport, settle)
   useSyncExternalStore(pending.subscribe, pending.getVersion)
   useEffect(() => pending.connect(), [pending])
   useEffect(() => { pending.showText(pdf ? loadText : null) }, [pending, pdf, loadText])
@@ -282,7 +263,6 @@ export default function App() {
     workspace, vault, saving: { device, drafts, saver, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem },
     askConfirm, askPassword, cancelPassword, setError, setNotice, setFocusRecent,
   })
-
 
   const appTitle = t.meta.title
   // Without the file name: the title lands unencrypted in the browser history and in synced tabs (Claude 5, Gemini 15).
@@ -306,7 +286,6 @@ export default function App() {
       })
     }
   }, [cancelPassword, workspace])
-
 
   const { place, placeByKey } = usePlacing(workspace, { tools, geometry: { zoom, pageElement, scrollerBox, visiblePageIndex }, settle, loadText, setError, setNotice })
   /** One more problem in the line, after those already said (several pasted files each say theirs). */
@@ -369,7 +348,6 @@ export default function App() {
   }, [mode])
 
   useRecognitionAfterScan(scan, workspace, { pdf: pdf ?? null, pagesShown: pageState.kind === 'shown', pages: documentPages })
-
 
   /** „Als Textfeld darüberlegen“ from Text ändern: the new textbox, selected in the document. */
   const laidOver = useCallback((id: string) => mode.backToDocument('select', id), [mode])
@@ -550,7 +528,7 @@ export default function App() {
         {pageState.kind === 'building' && <p role="status" className="hint">{t.app.main.pagesUpdating}</p>}
         <PageBars workspace={workspace} workspaceRef={workspaceRef} tools={tools} selected={selected} forms={forms} foil={foilPanel} currentPage={currentPage} />
         <PageList workspace={workspace} geometry={{ pagesRef, onPagesScroll, zoom, frameOf, restingGhost }} selected={selected} foil={foilPanel} tools={tools}
-          forms={{ nativeWidgets, highlightFields, suggestions: fieldSuggestions }} loadText={loadText} place={place} onImportImage={onImportImage} onError={setError}
+          forms={{ nativeWidgets, highlightFields, suggestions: forms.suggestions }} loadText={loadText} place={place} onImportImage={onImportImage} onError={setError}
           selectionTo={{ redact: textRedactLock ? undefined : redactSelection, mark: toolsLock ? undefined : markSelection }} />
         </>}
       </div>

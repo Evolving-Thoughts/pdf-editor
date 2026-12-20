@@ -1,11 +1,12 @@
 // The DOM side of carrying objects onto another page (T31.2): which page the pointer is over, an outline that follows it
 // there, and scrolling at the window edge. The move itself is one command from core/pageCarry.ts.
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useMemo } from 'react'
 import type { StrokePoint } from '../core/model'
 import type { PageRect } from '../core/rects'
 import { isTextbox } from '../core/model'
 import type { EditorStore } from '../core/editorStore'
-import { pageRectToScreen, screenToPagePoint } from '../core/viewport'
+import { pageRectToScreen, pageToText, screenToPagePoint, type Viewport } from '../core/viewport'
+import { pageSize } from '../core/pages'
 import { objectElement } from './focusPlace'
 import type { ActionResult, PageObjects } from '../core/objectActions'
 import type { ActionVia } from '../core/focusGoal'
@@ -25,6 +26,27 @@ export interface PageCarry {
 }
 export const PageCarryContext = createContext<PageCarry | null>(null)
 export const usePageCarry = () => useContext(PageCarryContext)
+
+/** Objects onto another page (T31.2): one step, then chosen on the target page with the focus, like a jump from the foil list.
+ *  Given to the pages through `PageCarryContext`. */
+export function usePageCarryFor(store: EditorStore, objects: PageObjects, viewport: Viewport, settle: PageCarry['settle']): PageCarry {
+  return useMemo<PageCarry>(() => ({
+    store,
+    objects,
+    settle,
+    carry(ids, pageIndex, options = {}) {
+      const page = store.state.pages?.[pageIndex], layer = objects.layerOf(ids)
+      if (!page || !layer) return false
+      const result = objects.carry(ids, pageIndex, { at: options.at, measured: options.measured ?? measuredBoxes(store, ids, viewport.getZoom()) })
+      if (result.after.kind !== 'chosen') return false
+      settle(result)
+      const size = pageSize(page), moved = result.after.ids
+      const box = options.reveal ? objects.boxOf(moved) : null
+      if (box) viewport.showPoint(pageIndex, pageToText({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }, size.height))
+      return true
+    },
+  }), [store, objects, settle, viewport])
+}
 /** The page objects' actions of the open document: views send their intents here (T32.2). */
 export function usePageObjects(): PageObjects {
   const carry = useContext(PageCarryContext)
