@@ -16,7 +16,7 @@ npm run qa:ci          # Tests, Lint, Build und alle Smokes (~8 min)
 npm run qa             # dazu echte PDFs (vorher npm run fixtures:real)
 ```
 
-Smokes brauchen unter Windows Edge: `$env:CHROMIUM_PATH = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"`. Einzelner Smoke gegen den Dev-Server: `$env:SMOKE_URL = "http://127.0.0.1:5181"; node scripts/<name>-smoke.mjs`. Prüfen und Durchklicken: Skill `verify`.
+Smokes brauchen unter Windows Edge: `$env:CHROMIUM_PATH = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"`. Einzelner Smoke gegen den Dev-Server: `$env:SMOKE_URL = "http://127.0.0.1:5181"; node scripts/<name>-smoke.mjs`. Prüfen und Durchklicken: Skill `verify`. `npm run qa:ci` schickt Smokes gegen den Build, nur die mit Dev-Testhaken, `/src`- oder `/node_modules`-Pfaden oder `page.route` gegen den Dev-Server. `$env:SMOKE_COVERAGE = "1"` schreibt je Smoke die abgedeckten Zeilen nach `<Artefakte>/coverage/` (nur Chromium).
 
 ## Was man nicht aus dem Code liest
 

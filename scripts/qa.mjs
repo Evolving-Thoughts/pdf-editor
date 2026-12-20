@@ -1,6 +1,6 @@
 // Run from the repository root. Never converts a failed test into a green run.
 import { spawn } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { chromiumPath } from './browser-helper.mjs'
 import { runQaStep } from './qa-step.mjs'
@@ -33,7 +33,7 @@ const CI_SECONDS = {
 /** Steps that measure main-thread stalls or worker lifetimes run alone, after the others. */
 const SOLO = new Set(['export-worker-smoke'])
 
-let server
+let server, preview
 try {
   await run('qa-runner-tests', process.execPath, [
     '--test',
@@ -56,37 +56,36 @@ try {
   await runInPool(['lint', 'build'].map((name) => () => run(name, npm, ['run', name])), 2)
   if (results.some((x) => x.status === 'FAIL'))
     throw new Error('Preflight failed; inspect logs.')
+  // Smokes run against the build qa just made: it loads faster than the dev server, which has to transform every module for
+  // every browser. Only smokes that need the dev server's test hooks or its /src modules run there.
   if (!process.env.SMOKE_URL) {
-    server = spawn(
-      process.execPath,
-      [
-        'node_modules/vite/bin/vite.js',
-        '--host',
-        '127.0.0.1',
-        '--port',
-        '5234',
-        '--strictPort',
-      ],
-      { stdio: 'ignore' },
-    )
+    server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5234', '--strictPort'], { stdio: 'ignore' })
     server.on('error', (error) => console.error(error))
+    preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '5236', '--strictPort'], { stdio: 'ignore' })
+    preview.on('error', (error) => console.error(error))
   }
   const url = process.env.SMOKE_URL ?? 'http://127.0.0.1:5234'
-  let ready = false
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (server && server.exitCode !== null)
-      throw new Error('QA dev server exited (port in use?).')
-    try {
-      if ((await fetch(url)).ok) {
-        ready = true
-        break
+  const buildUrl = process.env.SMOKE_URL ?? 'http://127.0.0.1:5236'
+  for (const [target, child] of [[url, server], [buildUrl, preview]]) {
+    let ready = false
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (child && child.exitCode !== null)
+        throw new Error(`QA server for ${target} exited (port in use?).`)
+      try {
+        if ((await fetch(target)).ok) {
+          ready = true
+          break
+        }
+      } catch {
+        /* wait */
       }
-    } catch {
-      /* wait */
+      await new Promise((r) => setTimeout(r, 100))
     }
-    await new Promise((r) => setTimeout(r, 100))
+    if (!ready) throw new Error(`QA server ${target} did not become ready`)
   }
-  if (!ready) throw new Error('QA server did not become ready')
+  /** Only the dev server has the test hooks (src/ui/devHooks.ts), /src and /node_modules modules under their own names, and
+   *  the file names that intercepted requests (page.route) look for. */
+  const needsDevServer = (script) => /savedDrafts\(|window\.__|['"`]\/(src|node_modules)\/|\.route\(/.test(readFileSync(`scripts/${script}.mjs`, 'utf8'))
   const browser = chromiumPath()
   const textboxSuites = {
     'textbox-export-standard-smoke': 'standard',
@@ -204,7 +203,7 @@ try {
     const script = fontGroup ? 'textbox-export-position-smoke' : webkit ? 'clipboard-smoke' : name
     return run(name, process.execPath, [`scripts/${script}.mjs`], {
       TEXTBOX_FONT_GROUP: fontGroup ?? 'all',
-      SMOKE_URL: url,
+      SMOKE_URL: needsDevServer(script) ? url : buildUrl,
       CHROMIUM_PATH: browser,
       SMOKE_ARTIFACT_DIR: out,
       ...(webkit ? { SMOKE_BROWSER: 'webkit' } : {}),
@@ -280,6 +279,7 @@ try {
   console.error(error)
 } finally {
   server?.kill()
+  preview?.kill()
   const failed = results.filter((x) => x.status === 'FAIL').map((x) => x.name)
   console.log(`QA total ${Math.round((Date.now() - startedAt) / 1000)}s on ${workers} workers: ` +
     `${results.filter((x) => x.status === 'PASS').length} PASS, ${failed.length} FAIL, ` +
