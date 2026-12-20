@@ -15,6 +15,7 @@ import { fallback, type RemovedCounts } from './removePlan'
 import { bytesOf, CONTENT_LIMIT, decode, latin1 } from './removeStreams'
 import type { CopyBook } from './removeShared'
 import { msg } from '../../i18n'
+import { nameOf } from '../sourceText/bytes'
 
 /** A marked-content sequence with an MCID whose content was changed; `stream` is the form it lives in (absent: the page). */
 export interface MarkedTouch { stream?: PDFRef; mcid: number }
@@ -35,7 +36,6 @@ const PATH_OPERATORS = new Set(['m', 'l', 'c', 'v', 'y', 'h', 're', 'W', 'W*', '
 const ATTRIBUTES = new Set(['ActualText', 'Alt', 'E', 'Lang'])
 const STREAM_KEYS = new Set(['Length', 'Filter', 'DecodeParms', 'DL'])
 const decodeName = (raw: string) => raw.slice(1).replace(/#([\da-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-const nameOf = (value: PDFObject | undefined) => value instanceof PDFName ? value.decodeText() : undefined
 
 export { pdfNumber } from './removeGeometry'
 const hex = (bytes: readonly number[]) => `<${bytes.map(b => b.toString(16).padStart(2, '0')).join('')}>`

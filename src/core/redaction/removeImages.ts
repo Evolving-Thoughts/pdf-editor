@@ -11,6 +11,7 @@ import { inverse, map, overlaps, type Box, type Matrix } from './removeGeometry'
 import { fallback } from './removePlan'
 import { applyFilter, bounded, decode, filterChain } from './removeStreams'
 import { msg, type Msg } from '../../i18n'
+import { nameOf } from '../sourceText/bytes'
 
 export interface AreaBox { box: Box; fill: 'black' | 'white' }
 type Base = { kind: 'gray' | 'rgb' | 'cmyk'; n: number }
@@ -26,7 +27,6 @@ const unsupported = (detail: Msg): never => fallback('image-filter', detail)
 
 export const unitSquare = (ctm: Matrix) => [map(ctm, 0, 0), map(ctm, 1, 0), map(ctm, 1, 1), map(ctm, 0, 1)]
 
-const nameOf = (value: PDFObject | undefined) => value instanceof PDFName ? value.decodeText() : undefined
 const numberOf = (value: PDFObject | undefined) => value instanceof PDFNumber ? value.asNumber() : undefined
 function baseSpace(value: PDFObject | undefined, dict: PDFDict): Base | undefined {
   const plain = nameOf(value)

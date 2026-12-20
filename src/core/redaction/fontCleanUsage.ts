@@ -7,12 +7,13 @@
  */
 import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream, type PDFDocument, type PDFObject, type PDFPageLeaf } from 'pdf-lib'
 import { contentTokens, type ContentToken } from '../sourceText/contentTokens'
-import { MAC_ROMAN_ENCODING, STANDARD_ENCODING, WIN_ANSI_ENCODING } from '../sourceText/fontTables'
+import { baseEncoding } from '../sourceText/fontTables'
 import { readCMap, splitCodes, type CMapRange } from './fontCleanCMap'
 import { FontProgramError } from './fontCleanTypes'
 import { Fallback } from './removePlan'
 import { decode, latin1 } from './removeStreams'
 import { msg, type Msg } from '../../i18n'
+import { nameOf } from '../sourceText/bytes'
 
 export interface FontUse { codes: Set<number>; pages: Set<number> }
 const USAGE_LIMIT = 64 * 1024 * 1024
@@ -20,7 +21,6 @@ const TOKEN_LIMITS = { length: USAGE_LIMIT, tokens: 20_000_000 }
 const OPERATORS = new Set('b B b* B* BDC BMC BT BX c cm CS cs d d0 d1 Do DP EMC ET EX f F f* G g gs h i j J K k l m M MP n q Q re RG rg ri s S SC SCN sc scn sh T* Tc Td TD Tf Tj TJ TL Tm Tr Ts Tw Tz v w W W* y \' " BI'.split(' '))
 const SHOW = new Set(['Tj', 'TJ', "'", '"'])
 const name = (key: string) => PDFName.of(key)
-const nameOf = (v: PDFObject | undefined) => v instanceof PDFName ? v.decodeText() : undefined
 const usage = (message: Msg): never => { throw new FontProgramError('usage', message) }
 
 /** Decoded bytes of a stream for the cleaner; anything unusual is a usage failure. */
@@ -112,7 +112,7 @@ function walkStream(w: Walk, bytes: Uint8Array, resources: PDFDict | undefined, 
 export function encodingNames(font: PDFDict): { names: (string | undefined)[]; differences: Map<number, string> } {
   const encoding = font.lookup(name('Encoding'))
   const baseName = encoding instanceof PDFDict ? nameOf(encoding.lookup(name('BaseEncoding'))) : nameOf(encoding)
-  const base = baseName === 'WinAnsiEncoding' ? WIN_ANSI_ENCODING : baseName === 'MacRomanEncoding' ? MAC_ROMAN_ENCODING : baseName === 'StandardEncoding' ? STANDARD_ENCODING : undefined
+  const base = baseEncoding(baseName)
   const names: (string | undefined)[] = Array.from({ length: 256 }, (_, code) => base?.[code]), differences = new Map<number, string>()
   const diffs = encoding instanceof PDFDict ? encoding.lookup(name('Differences')) : undefined
   if (diffs instanceof PDFArray) {

@@ -3,6 +3,7 @@
  * exists in the embedded program and to draw it in the inline editor. It
  * never executes PostScript; unknown constructs simply yield no outline. */
 import { STANDARD_ENCODING } from './fontTables'
+import { eexecDecrypt, latin1 } from './bytes'
 
 interface Type1Program {
   encoding?: Map<number, string>
@@ -10,17 +11,6 @@ interface Type1Program {
   bbox: number[]
   glyphs: Map<string, Uint8Array>
   subrs: Uint8Array[]
-}
-const latin1 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s }
-function decrypt(data: Uint8Array, key: number, skip: number) {
-  const out = new Uint8Array(Math.max(0, data.length - skip))
-  let r = key
-  for (let i = 0; i < data.length; i++) {
-    const c = data[i], p = c ^ (r >> 8)
-    r = ((c + r) * 52845 + 22719) & 0xffff
-    if (i >= skip) out[i - skip] = p
-  }
-  return out
 }
 const numbers = (text?: string) => (text ?? '').trim().split(/\s+/).map(Number)
 export function parseType1(bytes: Uint8Array, length1: number, length2: number): Type1Program | undefined {
@@ -41,7 +31,7 @@ export function parseType1(bytes: Uint8Array, length1: number, length2: number):
     const hex = latin1(enc).replace(/[^0-9a-fA-F]/g, '')
     enc = Uint8Array.from(hex.match(/../g) ?? [], h => parseInt(h, 16))
   }
-  const priv = decrypt(enc, 55665, 4), text = latin1(priv)
+  const priv = eexecDecrypt(enc, 55665, 4), text = latin1(priv)
   const lenIV = Number(/\/lenIV\s+(\d+)/.exec(text)?.[1] ?? 4)
   const subrs: Uint8Array[] = [], glyphs = new Map<string, Uint8Array>()
   const subrStart = text.search(/\/Subrs\s+\d+\s+array/)
@@ -53,7 +43,7 @@ export function parseType1(bytes: Uint8Array, length1: number, length2: number):
     for (let m = re.exec(text); m && m.index < charStart; m = re.exec(text)) {
       const at = m.index + m[0].length, length = Number(m[2])
       if (Number(m[1]) > 65535 || at + length > priv.length) return undefined
-      subrs[Number(m[1])] = lenIV < 0 ? priv.slice(at, at + length) : decrypt(priv.subarray(at, at + length), 4330, lenIV)
+      subrs[Number(m[1])] = lenIV < 0 ? priv.slice(at, at + length) : eexecDecrypt(priv.subarray(at, at + length), 4330, lenIV)
       re.lastIndex = at + length
     }
   }
@@ -62,7 +52,7 @@ export function parseType1(bytes: Uint8Array, length1: number, length2: number):
   for (let m = re.exec(text); m; m = re.exec(text)) {
     const at = m.index + m[0].length, length = Number(m[2])
     if (at + length > priv.length || glyphs.size > 65535) return undefined
-    glyphs.set(m[1], lenIV < 0 ? priv.slice(at, at + length) : decrypt(priv.subarray(at, at + length), 4330, lenIV))
+    glyphs.set(m[1], lenIV < 0 ? priv.slice(at, at + length) : eexecDecrypt(priv.subarray(at, at + length), 4330, lenIV))
     re.lastIndex = at + length
   }
   if (!glyphs.size || matrix.length !== 6 || !matrix.every(Number.isFinite) || bbox.length !== 4 || !bbox.every(Number.isFinite)) return undefined

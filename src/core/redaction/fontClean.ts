@@ -19,6 +19,7 @@ import { collectUsage, encodingNames, rebuiltFieldFonts, streamData, type FontUs
 import { dropUnreachable } from './remove'
 import { bytesOf, latin1 } from './removeStreams'
 import { MessageError, msg, say } from '../../i18n'
+import { nameOf } from '../sourceText/bytes'
 
 export type { FontCleanReason } from './fontCleanTypes'
 export interface FontCleanFailure { font: string; reason: FontCleanReason; pageIndices: number[]; detail: string }
@@ -35,7 +36,6 @@ interface CleanedFont { font: string; format: CleanedFontFormat; emptied: number
 interface FontCleanResult { bytes: Uint8Array; fonts: CleanedFont[] }
 
 const name = (key: string) => PDFName.of(key)
-const nameOf = (v: PDFObject | undefined) => v instanceof PDFName ? v.decodeText() : undefined
 const FONT_SUBTYPES = new Set(['Type0', 'Type1', 'MMType1', 'TrueType', 'Type3'])
 const PROGRAM_KEYS = ['FontFile', 'FontFile2', 'FontFile3']
 /** The label of a font without a name of its own; the dialog says it in the chosen language. */

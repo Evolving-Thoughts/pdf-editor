@@ -7,6 +7,7 @@
 import { STANDARD_ENCODING } from '../sourceText/fontTables'
 import { broken, unsupported, type CleanedProgram } from './fontCleanTypes'
 import { msg } from '../../i18n'
+import { bytesOf, eexecDecrypt, latin1 } from '../sourceText/bytes'
 
 export interface Type1Lengths { length1: number; length2: number; length3: number }
 interface Entries { start: number; end: number; rd: string; close: string }
@@ -22,14 +23,6 @@ export interface Type1 {
   template: { text: string; prefix: Uint8Array; subrs?: Entries; charStrings: Entries }
 }
 
-const latin1 = (bytes: Uint8Array) => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return s }
-const bytesOf = (text: string) => Uint8Array.from(text, c => c.charCodeAt(0) & 255)
-function decrypt(data: Uint8Array, key: number, skip: number) {
-  const out = new Uint8Array(Math.max(0, data.length - skip))
-  let r = key
-  for (let i = 0; i < data.length; i++) { const c = data[i]; if (i >= skip) out[i - skip] = c ^ (r >> 8); r = ((c + r) * 52845 + 22719) & 0xffff }
-  return out
-}
 function encrypt(plain: Uint8Array, key: number, prefix: Uint8Array) {
   const data = new Uint8Array(prefix.length + plain.length), out = new Uint8Array(data.length)
   data.set(prefix); data.set(plain, prefix.length)
@@ -79,11 +72,11 @@ export function readType1(bytes: Uint8Array, lengths?: Partial<Type1Lengths>): T
     const hex = latin1(encrypted).replace(/[^\da-fA-F]/g, '')
     encrypted = Uint8Array.from({ length: hex.length >> 1 }, (_, i) => parseInt(hex.slice(2 * i, 2 * i + 2), 16))
   }
-  const plain = decrypt(encrypted, 55665, 0), prefix = plain.subarray(0, 4), text = latin1(plain.subarray(4))
+  const plain = eexecDecrypt(encrypted, 55665, 0), prefix = plain.subarray(0, 4), text = latin1(plain.subarray(4))
   const lenIV = Number(/\/lenIV\s+(-?\d+)/.exec(text)?.[1] ?? 4)
   const subrsAt = /\/Subrs\s+\d+\s+array\s/.exec(text), charAt = /\/CharStrings\s+\d+\s+dict\s+dup\s+begin\s/.exec(text)
   if (!charAt) return broken(msg('redaction.type1.programWithoutCharstrings'))
-  const plainCs = (data: Uint8Array) => lenIV < 0 ? data : decrypt(data, 4330, lenIV)
+  const plainCs = (data: Uint8Array) => lenIV < 0 ? data : eexecDecrypt(data, 4330, lenIV)
   const subrs: Uint8Array[] = []
   let subrEntries: Entries | undefined
   if (subrsAt) {

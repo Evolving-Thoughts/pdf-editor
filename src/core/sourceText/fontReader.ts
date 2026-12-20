@@ -11,15 +11,15 @@ import { noCodec, sourceFontCodec, supportedSourceText } from './encoding'
 import type { SourceGlyph } from './encoding'
 import { baseFontName, type SourceFont } from './sourceTypes'
 import { streamBytes } from './streams'
-import { glyphNameUnicode, MAC_ROMAN_ENCODING, STANDARD_ENCODING, WIN_ANSI_ENCODING } from './fontTables'
+import { baseEncoding, glyphNameUnicode, STANDARD_ENCODING } from './fontTables'
 import { parseType1, type1Outline } from './type1'
 import { MessageError, msg, type Msg } from '../../i18n'
+import { nameOf } from './bytes'
 
 const n = PDFName.of
 const MAX_FONT = 8 * 1024 * 1024
 class UnmeasurableFont extends MessageError {}
 const unmeasurable = (reason: Msg): never => { throw new UnmeasurableFont(reason) }
-const nameOf = (value: unknown) => (value instanceof PDFName ? value.decodeText() : undefined)
 const num = (value: unknown) => (value instanceof PDFNumber && Number.isFinite(value.asNumber()) ? value.asNumber() : undefined)
 const items = (value: PDFArray) => Array.from({ length: value.size() }, (_, i) => value.lookup(i))
 const numbers = (value: unknown) => (value instanceof PDFArray ? items(value).map(num) : undefined)
@@ -337,8 +337,7 @@ async function readSimple(font: PDFDict, subtype: string, name: string): Promise
   const encoding = font.lookup(n('Encoding'))
   const symbolic = fd ? ((num(fd.lookup(n('Flags'))) ?? 0) & 4) !== 0 : false
   const encName = nameOf(encoding) ?? nameOf(encoding instanceof PDFDict ? encoding.lookup(n('BaseEncoding')) : undefined)
-  const tableFor = (e?: string) => e === 'WinAnsiEncoding' ? WIN_ANSI_ENCODING : e === 'MacRomanEncoding' ? MAC_ROMAN_ENCODING : e === 'StandardEncoding' ? STANDARD_ENCODING : undefined
-  let base = tableFor(encName)
+  let base = baseEncoding(encName)
   const builtin = !base
   if (!base && standard && !['Symbol', 'ZapfDingbats'].includes(standard)) base = STANDARD_ENCODING
   const names: (string | undefined)[] = Array.from({ length: 256 }, (_, c) => base?.[c])

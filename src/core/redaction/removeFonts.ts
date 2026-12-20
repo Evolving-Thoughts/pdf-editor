@@ -5,11 +5,12 @@
  */
 import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream, StandardFontEmbedder, StandardFonts, type PDFObject } from 'pdf-lib'
 import { contentTokens } from '../sourceText/contentTokens'
-import { MAC_ROMAN_ENCODING, STANDARD_ENCODING, WIN_ANSI_ENCODING } from '../sourceText/fontTables'
+import { baseEncoding, STANDARD_ENCODING } from '../sourceText/fontTables'
 import { boundsOf, type Box, type Matrix, type Point } from './removeGeometry'
 import { Fallback, fallback } from './removePlan'
 import { CONTENT_LIMIT, decode, latin1 } from './removeStreams'
 import { msg } from '../../i18n'
+import { nameOf } from '../sourceText/bytes'
 
 interface ShownCode { code: number; length: number }
 export interface RemovalFont {
@@ -25,7 +26,6 @@ export interface RemovalFont {
 }
 
 const name = (key: string) => PDFName.of(key)
-const nameOf = (value: PDFObject | undefined) => value instanceof PDFName ? value.decodeText() : undefined
 const numberOf = (value: PDFObject | undefined) => value instanceof PDFNumber && Number.isFinite(value.asNumber()) ? value.asNumber() : undefined
 function numbers(dict: PDFDict, key: string): number[] | undefined {
   const value = dict.lookup(name(key))
@@ -57,7 +57,7 @@ function heights(dict: PDFDict, standard: StandardFonts | undefined) {
 function glyphNames(dict: PDFDict, fallbackBase: readonly string[] | undefined): (string | undefined)[] {
   const encoding = dict.lookup(name('Encoding'))
   const baseName = encoding instanceof PDFDict ? nameOf(encoding.lookup(name('BaseEncoding'))) : nameOf(encoding)
-  const base = baseName === 'WinAnsiEncoding' ? WIN_ANSI_ENCODING : baseName === 'MacRomanEncoding' ? MAC_ROMAN_ENCODING : baseName === 'StandardEncoding' ? STANDARD_ENCODING : fallbackBase
+  const base = baseEncoding(baseName) ?? fallbackBase
   const names: (string | undefined)[] = Array.from({ length: 256 }, (_, code) => base?.[code])
   const differences = encoding instanceof PDFDict ? encoding.lookup(name('Differences')) : undefined
   if (differences instanceof PDFArray) {

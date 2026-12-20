@@ -126,9 +126,4 @@ export function decode(stream: PDFRawStream, limit: number, tooLarge: FallbackRe
   return bytes
 }
 
-export function latin1(bytes: Uint8Array): string {
-  let text = ''
-  for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192))
-  return text
-}
-export const bytesOf = (text: string) => Uint8Array.from(text, c => c.charCodeAt(0) & 255)
+export { bytesOf, latin1 } from '../sourceText/bytes'

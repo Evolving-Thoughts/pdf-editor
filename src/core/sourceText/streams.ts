@@ -1,5 +1,6 @@
 import { MessageError, msg } from '../../i18n'
 import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream } from 'pdf-lib'
+import { latin1 } from './bytes'
 const MAX_STREAM = 512 * 1024
 function limit(): never { throw new MessageError(msg('sourceText.pdf.streamLimit')) }
 function unsupported(): never { throw new MessageError(msg('sourceText.pdf.streamEncoding')) }
@@ -139,8 +140,5 @@ export async function streamBytes(raw: PDFRawStream, maximum = MAX_STREAM): Prom
   return Uint8Array.from(bytes)
 }
 export async function streamText(raw: PDFRawStream): Promise<string> {
-  const bytes = await streamBytes(raw)
-  let text = ''
-  for (let offset = 0; offset < bytes.length; offset += 8192) text += String.fromCharCode(...bytes.subarray(offset, offset + 8192))
-  return text
+  return latin1(await streamBytes(raw))
 }
