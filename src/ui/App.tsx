@@ -32,6 +32,7 @@ import { PasswordDialog } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
 import { measureLine } from './measureLine'
 import { useClipboard } from './useClipboard'
+import { useImageImport } from './useImageImport'
 import { useConfirm, usePasswordRequest } from './useQuestions'
 import { useEditorKeys } from './useEditorKeys'
 import { useShortcutKeys } from './useShortcutKeys'
@@ -55,7 +56,7 @@ import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroF
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type SetStateAction } from 'react'
 import { clearDrawing } from '../core/commands'
 import { Workspace } from '../core/workspace'
-import { createId, isComment, isMarker, isShape, isSignature, isStroke, type ShapeOverlay, type StrokePoint } from '../core/model'
+import { isComment, isMarker, isShape, isSignature, isStroke, type ShapeOverlay, type StrokePoint } from '../core/model'
 import { documentComments } from '../core/comments'
 import { DEFAULT_TEXT_STYLE, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel, TypedFoilPanel } from './FoilPanel'
@@ -74,10 +75,7 @@ const NO_HOVER = '(hover: none)'
 import { DraftConflictError, DRAFT_SIZE_WARN_BYTES } from '../core/persistence/drafts'
 import { loadPdf } from '../core/pdf/loadPdf'
 import { OpeningStatus } from './OpeningStatus'
-import { importImage } from '../core/images/importImage'
-import { imageLanding, InOrder, whenLanded } from '../core/images/arrivals'
 import { pagesPorts } from './pagesFlow'
-import { initialImageGeometry } from '../core/images/geometry'
 import type { ShapeStyle } from '../core/shapes'
 import { ShapeToolbar, type ShapeBarSubject } from './ShapeToolbar'
 import { barItem, commandForTool, isShapeTool, SIGNATURE_INK } from './tools'
@@ -307,11 +305,6 @@ export default function App() {
   // Crossing the phone width starts the panel over: a sheet starts closed, a desktop panel as remembered.
   const foilOpen = foilPanelOpen(foilChoice, phoneLayout, browserStorage(), window.innerWidth)
   const foilButtonRef = useRef<HTMLButtonElement>(null)
-  /** An export, a redaction or a page rebuild runs (one that a pasted PDF before it started, say): pictures and PDFs that
-   *  arrive meanwhile wait for its end (T36). */
-  const working = useCallback(() => !session.free, [session])
-  /** Pictures and pasted PDFs arrive one after another, so two quick ones are both set, in order. */
-  const arrivalOrder = useMemo(() => new InOrder(), [])
   // Scanning (T39.10): where the pages go while the dialog is open, and the recognition to offer once they are drawn.
   const [scanTarget, setScanTarget] = useState<ScanTarget | null>(null)
   const [ocrRange, setOcrRange] = useState<string | null>(null)
@@ -711,36 +704,7 @@ export default function App() {
   /** One more problem in the line, after those already said (several pasted files each say theirs). */
   const addProblem = useCallback((text: string) => setError(before => before ? `${before} ${text}` : text), [])
 
-  /** A picture picked, dropped or pasted: read in turn with the others, then decided anew with the state of that moment (a
-   *  lifted foil is laid back, a lock is said, a document or page gone away meanwhile drops it in silence). `among`: one of
-   *  several pasted files; its problem is added to the others' and names it. */
-  const onImportImage = useCallback((file: File, targetPage?: number, dropPoint?: { x: number; y: number }, among = false): Promise<void> => {
-    const pageIndex = targetPage ?? visiblePageIndex()
-    const page = store.state.pages?.[pageIndex]
-    if (!session.pdf || !page) return Promise.resolve()
-    // The document, not its view: applying a redaction and redrawing pages swap the view of the same document.
-    const { sameDocument } = session.watch()
-    // Where it goes is taken at the press: the page with the largest visible area, the middle of what is seen of it.
-    const size = pageSize(page)
-    const rect = pageElement(pageIndex)?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
-    const center = dropPoint ?? (rect && view ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 })
-    if (!among) setError(null)
-    const problem = (text: string) => among ? addProblem(`${file.name}: ${text}`) : setError(text)
-    return arrivalOrder.run(async () => {
-      try {
-        const source = await importImage(file)
-        // Read during an export or a redaction it waits for the end and is decided then (T36).
-        const way = await whenLanded(() => imageLanding({ sameDocument: sameDocument(), working: working(), pageThere: !!store.state.pages?.some(candidate => candidate.id === page.id) }, mode.objectArrival()), () => session.whenFree())
-        if (way.kind === 'refused') problem(say(way.reason))
-        if (way.kind !== 'set') return
-        if (way.landed) lift.land()
-        const image = { ...source, ...initialImageGeometry(source.pixelWidth, source.pixelHeight, size, center), kind: 'image' as const, id: createId(), pageId: page.id }
-        place('image', { made: { kind: 'overlay', overlays: [image] } })
-      } catch (failure) {
-        if (sameDocument()) problem(errorText(failure, t.app.main.imageNotLoaded))
-      }
-    })
-  }, [addProblem, arrivalOrder, lift, mode, pageElement, place, scrollerBox, session, store, visiblePageIndex, working, zoom])
+  const { onImportImage, arrivalOrder, working } = useImageImport({ workspace, zoom, pageElement, scrollerBox, visiblePageIndex, place, setError, addProblem })
 
   useClipboard({
     workspace, pdf: pdf ?? null, tool, zoom, selection, textStyle, pageManagerOpen, sourceTextOpen, busy, pageBusy,
