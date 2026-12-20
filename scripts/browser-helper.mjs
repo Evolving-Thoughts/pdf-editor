@@ -44,7 +44,7 @@ function recordCoverage(context) {
     const page = await newPage(...args)
     if (context.browser()?.browserType().name() !== 'chromium') return page
     await page.coverage.startJSCoverage({ resetOnNavigation: false })
-    await page.coverage.startCSSCoverage({ resetOnNavigation: false })
+    cssUsage.set(page, await trackCssRules(page))
     coveredPages.add(page)
     const close = page.close.bind(page)
     page.close = async (...a) => { await stopCoverage(page); return close(...a) }
@@ -56,7 +56,8 @@ function recordCoverage(context) {
 async function stopCoverage(page) {
   if (!coveredPages.delete(page)) return
   const entries = await page.coverage.stopJSCoverage().catch(() => [])
-  const sheets = await page.coverage.stopCSSCoverage().catch(() => [])
+  const css = await cssUsage.get(page)?.stop().catch(() => ({}))
+  cssUsage.delete(page)
   const lines = {}
   for (const { url, source, functions } of entries) {
     const path = new URL(url).pathname
@@ -75,13 +76,62 @@ async function stopCoverage(page) {
   mkdirSync(dir, { recursive: true })
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2)}`
   writeFileSync(join(dir, `${stamp}.json`), JSON.stringify(lines))
-  // Built stylesheets only (the dev server injects styles without a URL): selector → used, for scripts/css-usage.mjs.
-  const rules = {}
-  for (const { url, text, ranges } of sheets) {
-    if (!text || !new URL(url).pathname.endsWith('.css')) continue
-    for (const rule of cssRules(text)) rules[rule.selector] = (rules[rule.selector] ?? false) || ranges.some(r => r.start < rule.end && r.end > rule.start)
+  if (css && Object.keys(css).length) writeFileSync(join(dir, `${stamp}.css.json`), JSON.stringify(css))
+}
+const cssUsage = new Map()
+/** Rule usage over CDP, for built and dev-server styles alike (Vite's injected <style> tags have no URL, Playwright's CSS
+ *  coverage skips them). Polled, because a navigation drops the stylesheets: what a page used in its last half second
+ *  before a reload is missed, so a rule reported unused is a candidate to check, never proof. `stop` gives selector → used,
+ *  one entry per selector of a comma list (used when any rule holding it was). */
+async function trackCssRules(page) {
+  const cdp = await page.context().newCDPSession(page)
+  const sheets = new Map(), used = new Map()
+  cdp.on('CSS.styleSheetAdded', ({ header }) => sheets.set(header.styleSheetId, { header, text: undefined, hits: [] }))
+  await cdp.send('DOM.enable')
+  await cdp.send('CSS.enable')
+  await cdp.send('CSS.startRuleUsageTracking')
+  const poll = async () => {
+    const { coverage } = await cdp.send('CSS.takeCoverageDelta')
+    for (const rule of coverage) if (rule.used) sheets.get(rule.styleSheetId)?.hits.push(rule)
+    await Promise.all([...sheets].filter(([, sheet]) => sheet.text === undefined).map(async ([id, sheet]) => {
+      sheet.text = await cdp.send('CSS.getStyleSheetText', { styleSheetId: id }).then(r => r.text, () => '')
+    }))
+    for (const [id, sheet] of sheets) {
+      if (!sheet.text || sheet.header.origin !== 'regular') continue
+      for (const rule of cssRules(sheet.text)) {
+        const hit = sheet.hits.some(r => r.startOffset < rule.end && r.endOffset > rule.start)
+        for (const part of selectorParts(rule.selector)) used.set(part, (used.get(part) ?? false) || hit)
+      }
+      sheet.hits = []
+      if (sheet.gone) sheets.delete(id)
+    }
   }
-  if (Object.keys(rules).length) writeFileSync(join(dir, `${stamp}.css.json`), JSON.stringify(rules))
+  cdp.on('CSS.styleSheetRemoved', ({ styleSheetId }) => { const sheet = sheets.get(styleSheetId); if (sheet) sheet.gone = true })
+  let polling = Promise.resolve()
+  const timer = setInterval(() => { polling = polling.then(poll).catch(() => {}) }, 500)
+  return {
+    async stop() {
+      clearInterval(timer)
+      await polling
+      await poll().catch(() => {})
+      await cdp.detach().catch(() => {})
+      return Object.fromEntries(used)
+    },
+  }
+}
+/** The selectors of a rule's comma list, spelled the same in the dev server's source and the minified build. */
+export function selectorParts(selector) {
+  const parts = []
+  let depth = 0, start = 0
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i]
+    if (c === '(' || c === '[') depth++
+    else if (c === ')' || c === ']') depth--
+    else if (c === ',' && !depth) { parts.push(selector.slice(start, i)); start = i + 1 }
+  }
+  parts.push(selector.slice(start))
+  return parts.map(part => part.trim().replace(/\s+/g, ' ').replace(/\s*([>+~(),])\s*/g, '$1')
+    .replace(/::(before|after|first-line|first-letter)\b/g, ':$1').replace(/=(["'])([\w-]*)\1\]/g, '=$2]')).filter(Boolean)
 }
 /** Style rules of a stylesheet with their character range; at-rule groups (@media, @supports …) are looked into, @keyframes and @font-face are not. */
 export function cssRules(text) {
