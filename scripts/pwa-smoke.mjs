@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // T39.2: the built app installs, starts and works without a network, and a new version waits while a document is open.
 // Serves dist itself (after npm run build or build:pages, at the base the build was made for), so it can change sw.js to
 // stand for a new version and switch the network off by closing the server.

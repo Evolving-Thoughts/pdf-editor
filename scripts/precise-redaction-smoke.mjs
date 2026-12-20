@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // T26.4: precise redaction in the browser (R1, R8, R13 with a JPEG, R15, R27): the dry run's
 // sentences in the dialog, apply, export, the exported file read with pdf.js, then search.
 import { chooseTool, collectErrors, confirmRedaction, DOWNLOAD, exportDialog, launchBrowser, pdfInput, pendingRedactions, redactAllHitsButton } from './browser-helper.mjs'

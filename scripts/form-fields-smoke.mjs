@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 import { chooseTool, collectErrors, launchBrowser, pdfInput } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // T39.4: an empty form without fields gets suggestions; writing into one or ticking it makes a field, the tool „Formularfeld“

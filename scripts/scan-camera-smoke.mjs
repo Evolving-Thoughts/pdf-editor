@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // Codex 8, Gemini 9: the camera of the scan dialog stops on its own (screen lock, permission taken back, another app took it).
 // The dialog says so, keeps the pages taken so far and starts the camera again on „Kamera verwenden“. A photo chosen while the
 // camera runs stops it (its light goes out), and closing the dialog stops every track. Needs a browser with a camera API.

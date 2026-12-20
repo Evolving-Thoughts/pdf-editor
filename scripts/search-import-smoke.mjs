@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 import { chooseTool, closePages, collectErrors, confirmRedaction, DOWNLOAD, launchBrowser, openDrafts, pdfInput, returnToSelection, revealInPages, saveDraft, togglePages, savedDrafts } from './browser-helper.mjs'
 import {
   confirmDefaultExport,

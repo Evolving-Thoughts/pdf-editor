@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // T19: the text layer must match the page at any zoom, rotation and crop, and
 // must never get in the way of the other tools.
 import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput, returnToSelection, zoomButton } from './browser-helper.mjs'

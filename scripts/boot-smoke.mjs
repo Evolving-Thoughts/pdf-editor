@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // Codex 12: a first load whose app files do not arrive (connection cut) shows help and a way to load again, not an empty page;
 // a normal start replaces the loading note with the app. Works against the dev server and a build alike.
 import { collectErrors, launchBrowser } from './browser-helper.mjs'

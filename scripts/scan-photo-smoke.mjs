@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // Gemini 10: a large photo in the scan dialog. iOS refuses canvases over 16.7 megapixels, so no canvas the size of the photo is
 // made, also not where the browser cannot decode the file with createImageBitmap (played here by refusing it for files).
 import { collectErrors, launchBrowser } from './browser-helper.mjs'

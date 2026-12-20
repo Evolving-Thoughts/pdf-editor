@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 import { chooseTool, closePages, collectErrors, launchBrowser, openDrafts, pdfInput, returnToSelection, revealInPages, saveDraft, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Optional A4 via real UI, real PDF export, native fields, overlays and local drafts.

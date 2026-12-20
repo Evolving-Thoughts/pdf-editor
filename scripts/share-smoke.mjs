@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // T39.7: „Teilen …“ in the export dialog with a stand-in for navigator.share. The share way passes the same clearance as the
 // download: pending redactions lock the export, an open point of the check and a missing password stop it, a closed share
 // sheet is no failure, and the shared file is the encrypted export. Without file sharing there is no „Teilen …“.

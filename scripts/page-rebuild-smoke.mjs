@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 import { closePages, collectErrors, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
 // T35.2: a page rebuild that fails is said with „Erneut versuchen“ and never locks undo, the one way back. The dev server's
 // hook `window.__failPageBuilds` lets the next rebuild fail (src/ui/devHooks.ts).

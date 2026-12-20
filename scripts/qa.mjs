@@ -9,6 +9,10 @@ const root = resolve(process.env.QA_ARTIFACT_DIR ?? 'qa-artifacts')
 mkdirSync(root, { recursive: true })
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 const syntheticOnly = process.argv.includes('--synthetic-only')
+/** `--smokes redaction,export`: only the smokes whose name holds one of the words, against a fresh build; unit tests and lint
+ *  are left out (they run in npm test and npm run lint). For an area while working on it, never instead of the full run. */
+const smokesArg = process.argv.find((arg, index) => process.argv[index - 1] === '--smokes')
+const onlySmokes = smokesArg ? smokesArg.split(',').map(word => word.trim()).filter(Boolean) : null
 const results = []
 function notRun(name, reason) {
   results.push({ name, status: 'NOT_RUN', reason })
@@ -52,8 +56,14 @@ try {
     ])
   }
   // Unit tests take half the cores and some PDF tests run close to their 60 s limit on four cores: they run alone.
-  await run('test', npm, ['run', 'test'])
-  await runInPool(['lint', 'build'].map((name) => () => run(name, npm, ['run', name])), 2)
+  if (onlySmokes) {
+    notRun('test', `Only the smokes for: ${onlySmokes.join(', ')}`)
+    notRun('lint', `Only the smokes for: ${onlySmokes.join(', ')}`)
+    await run('build', npm, ['run', 'build'])
+  } else {
+    await run('test', npm, ['run', 'test'])
+    await runInPool(['lint', 'build'].map((name) => () => run(name, npm, ['run', name])), 2)
+  }
   if (results.some((x) => x.status === 'FAIL'))
     throw new Error('Preflight failed; inspect logs.')
   // Smokes run against the build qa just made: it loads faster than the dev server, which has to transform every module for
@@ -83,9 +93,11 @@ try {
     }
     if (!ready) throw new Error(`QA server ${target} did not become ready`)
   }
-  /** Only the dev server has the test hooks (src/ui/devHooks.ts), /src and /node_modules modules under their own names, and
-   *  the file names that intercepted requests (page.route) look for. */
-  const needsDevServer = (script) => /savedDrafts\(|window\.__|['"`]\/(src|node_modules)\/|\.route\(/.test(readFileSync(`scripts/${script}.mjs`, 'utf8'))
+  /** A smoke runs against the build unless its first line says `// qa: dev-server`: only the dev server has the test hooks
+   *  (src/ui/devHooks.ts), /src and /node_modules modules under their own names, and the file names that intercepted requests
+   *  (page.route) look for. A smoke that uses one of them without the line is stopped before anything runs. */
+  const needsDevServer = (script) => readFileSync(`scripts/${script}.mjs`, 'utf8').startsWith('// qa: dev-server')
+  const usesDevOnly = (script) => /savedDrafts\(|window\.__|['"`]\/(src|node_modules)\/|\.route\(/.test(readFileSync(`scripts/${script}.mjs`, 'utf8'))
   const browser = chromiumPath()
   const textboxSuites = {
     'textbox-export-standard-smoke': 'standard',
@@ -194,13 +206,18 @@ try {
     'storage-full-smoke',
     ...(syntheticOnly ? [] : ['mvp-real-smoke']),
   ]
+  /** The file a step runs: the three font groups share one smoke, and the WebKit clipboard step is the clipboard smoke. */
+  const scriptOf = (name) => textboxSuites[name] ? 'textbox-export-position-smoke' : name === 'clipboard-webkit-smoke' ? 'clipboard-smoke' : name
+  const unmarked = [...new Set(scripts.map(scriptOf))].filter(script => usesDevOnly(script) && !needsDevServer(script))
+  if (unmarked.length) throw new Error(`These smokes use what only the dev server has; start them with // qa: dev-server: ${unmarked.join(', ')}`)
+
   const smoke = (name) => () => {
     const out = join(root, name)
     mkdirSync(out, { recursive: true })
     const fontGroup = textboxSuites[name]
     // The clipboard in WebKit, the engine of Safari (T36): the same smoke in Playwright's WebKit build.
     const webkit = name === 'clipboard-webkit-smoke'
-    const script = fontGroup ? 'textbox-export-position-smoke' : webkit ? 'clipboard-smoke' : name
+    const script = scriptOf(name)
     return run(name, process.execPath, [`scripts/${script}.mjs`], {
       TEXTBOX_FONT_GROUP: fontGroup ?? 'all',
       SMOKE_URL: needsDevServer(script) ? url : buildUrl,
@@ -209,11 +226,13 @@ try {
       ...(webkit ? { SMOKE_BROWSER: 'webkit' } : {}),
     }, fontGroup ? 420000 : undefined)
   }
-  const steps = Object.fromEntries(scripts.map((name) => [name, smoke(name)]))
-  const shared = longestFirst(scripts.filter((name) => !SOLO.has(name)), CI_SECONDS)
-  console.log(`QA: ${shared.length} steps on ${workers} workers, then ${SOLO.size} alone`)
+  const chosen = onlySmokes ? scripts.filter((name) => onlySmokes.some((word) => name.includes(word))) : scripts
+  if (onlySmokes && !chosen.length) throw new Error(`No smoke matches ${onlySmokes.join(', ')}`)
+  const steps = Object.fromEntries(chosen.map((name) => [name, smoke(name)]))
+  const shared = longestFirst(chosen.filter((name) => !SOLO.has(name)), CI_SECONDS)
+  console.log(`QA: ${shared.length} steps on ${workers} workers, then ${chosen.filter((name) => SOLO.has(name)).length} alone`)
   await runInPool(shared.map((name) => steps[name]), workers)
-  for (const name of scripts.filter((name) => SOLO.has(name))) await steps[name]()
+  for (const name of chosen.filter((name) => SOLO.has(name))) await steps[name]()
   if (syntheticOnly) {
     notRun(
       'mvp-real-smoke',
@@ -225,7 +244,7 @@ try {
     )
   }
   // The real-fixture suite uses a Node PDF.js parser, so it also runs against dist.
-  if (!syntheticOnly && !process.env.SMOKE_URL) {
+  if (!syntheticOnly && !onlySmokes && !process.env.SMOKE_URL) {
     server.kill()
     server = spawn(
       process.execPath,

@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 import { fileURLToPath } from 'node:url'
 import { chooseTool, collectErrors, launchBrowser, confirmDeleteDraft, deleteDraftDialog, draftDeleteButton, draftRows, lateCommits, openDrafts, openPicker, pdfInput, topBar, fontSizeButton, savedDrafts } from './browser-helper.mjs'
 // Dev-server smoke test: exercises the full textbox interaction flow in a

@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 import { collectErrors, launchBrowser } from './browser-helper.mjs'
 import { PDFDocument, PDFName, PDFNumber, degrees } from 'pdf-lib'
 import assert from 'node:assert/strict'

@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // Leaving a tab on a phone loses nothing that was typed (Claude 1–3, Codex 1, Gemini 1): text in an open textbox is saved after a
 // short pause without leaving the field, going out of sight writes a waiting save at once, and closing the tab asks only while
 // something would be lost. The tab title never names the file (Claude 5): it lands unencrypted in the browser history.

@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // Claude review 3, finding 4: when the export worker's file is missing (404 after an update, offline), the export check, the
 // export itself and the redaction's dry run say what opening says: a part of the app did not load, reload the page.
 import { chooseTool, clickExport, collectErrors, DOWNLOAD, exportDialog, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'

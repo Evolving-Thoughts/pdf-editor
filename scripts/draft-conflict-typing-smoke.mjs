@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // Gemini review 2 (round 4): a save that finds the draft changed in another tab goes on as a conflict copy under a new id. The
 // pages must stay mounted meanwhile: text being typed in a box when the copy is saved stays in it.
 import { chooseTool, collectErrors, launchBrowser, openDrafts, pageReady, pdfInput, savedDrafts } from './browser-helper.mjs'

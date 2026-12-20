@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 import { chooseTool, closePages, collectErrors, launchBrowser, openDrafts, pdfInput, saveDraft, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport, confirmExportRisks } from './export-smoke-helper.mjs'
 // T9 variant C: real fields + overlay text, undo, drafts, page operations and live export.

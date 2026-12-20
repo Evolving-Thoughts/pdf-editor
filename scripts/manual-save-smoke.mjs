@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 import { AUTO_SAVE_STATUS, chooseTool, collectErrors, draftEntry, launchBrowser, openDrafts, SAVE_DRAFT, SAVING_DRAFT, saveDraft, savedDrafts, savedStatus } from './browser-helper.mjs'
 // Real UI + IndexedDB regression: explicit save is durable, includes active text,
 // stays truthful during concurrent edits, handles failure/retry and document switches.

@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // Strg+C, Strg+X and Strg+V (T36): a picture, text, our own objects and a PDF pasted at the right spot (under the mouse, else
 // the spot chosen last, else the middle of the page in view), the newer clipboard winning, cut and undo, a paste with the foil
 // lifted, and fields and marked page text keeping the browser's own copy and paste. Clipboard events are sent with a

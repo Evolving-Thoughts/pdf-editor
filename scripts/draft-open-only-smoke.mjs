@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // A tab that only opens a draft writes nothing: the tab working on the same draft goes on saving into it, without a
 // conflict copy. Opening used to save the draft again, which the other tab took for a change made elsewhere.
 import { chooseTool, collectErrors, launchBrowser, openDrafts, pageReady, pdfInput, savedDrafts } from './browser-helper.mjs'

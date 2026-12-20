@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // T25: real recognition of synthetic German and English scans in the browser.
 import { chooseTool, clickExport, closeTable, collectErrors, draftEntry, launchBrowser, openDrafts, pageReady, pdfInput, saveDraft } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'

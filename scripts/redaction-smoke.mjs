@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 import { chooseTool, collectErrors, confirmRedaction, launchBrowser, openDrafts, pdfInput, pendingRedactions, redactAllHitsButton, redactHitButton, redactionFill, redactSelectionButton, returnToSelection, saveDraft, withSingleKeys } from './browser-helper.mjs'
 import { confirmDefaultExport, confirmExportRisks, finishExport } from './export-smoke-helper.mjs'
 import { DOWNLOAD, exportDialog, exportDone, exportName } from './browser-helper.mjs'

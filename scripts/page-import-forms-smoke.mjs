@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 import { closePages, collectErrors, launchBrowser, openDrafts, pdfInput, returnToSelection, saveDraft, togglePages } from './browser-helper.mjs'
 import { confirmDefaultExport } from './export-smoke-helper.mjs'
 // Real local files and UI: matching sheet sizes, editable image overlay, native PDF widgets.

@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // T39.5 and T39.12: from the Redact tool, „Wörter suchen und schwärzen …“ opens the search and „Sensible Daten finden …“ lists
 // what it found by kind; the chosen hits become pending areas in one step, names keep their first letter when asked, the bar
 // and the export ask about no cut, and the exported file keeps only the initials.

@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 import { chooseTool, collectErrors, confirmRedaction, DOWNLOAD, exportProtect, exportSizeOption, launchBrowser, pdfInput, saveDraft, savedDrafts } from './browser-helper.mjs'
 import { finishExport } from './export-smoke-helper.mjs'
 // T12 approved A: real image optimization, preservation and combined encryption.

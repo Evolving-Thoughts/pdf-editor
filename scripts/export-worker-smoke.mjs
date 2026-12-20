@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // T21: export runs in its own worker, stops on cancel, and the page stays alive.
 import { clickExport, closePages, collectErrors, exportDialog, exportSizeOption, launchBrowser, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'

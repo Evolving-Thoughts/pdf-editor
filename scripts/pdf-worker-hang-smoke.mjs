@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // Claude r3 3: on a first visit the request for the PDF.js worker hangs (weak connection, captive portal). „PDF wird geöffnet …“
 // offers „Öffnen abbrechen“: it ends the opening at once, on the start page and over an open document, which stays. Once the
 // connection is back, the next opening works without reloading the page. (The deadline itself is a unit test, loadPdfWorker.)

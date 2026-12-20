@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // T37: a PDF chosen as soon as the start screen shows opens, even before React ran the app's effects. In the dev server React
 // takes them down and sets them up again once (Strict Mode); that may not count as the app going away. The test holds React's
 // scheduled work from the moment the file input is drawn until the file was chosen, so the choice lands before them every time.

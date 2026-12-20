@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // Claude 7: the PDF.js worker cannot be loaded (connection cut on the first visit). Opening says that a part of the app is
 // missing, not that the PDF is damaged; once the connection is back, the next opening works without reloading the page.
 import { collectErrors, launchBrowser, pageReady, pdfInput } from './browser-helper.mjs'

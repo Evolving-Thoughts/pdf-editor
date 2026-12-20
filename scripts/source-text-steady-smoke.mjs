@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // T27.3: „Text ändern“ in the middle of the document. It opens the page the reader sees most of, where the document showed it
 // (at most 2 px at 390 and 768 px, whichever page fills more of the view). T28.2: then the page rides up to its place under
 // the head and no room stays above it (with reduced motion it fades in there); scrolling ends the ride at once. „Beenden“

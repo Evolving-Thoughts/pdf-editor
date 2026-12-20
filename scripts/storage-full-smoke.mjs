@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // A full storage (QuotaExceededError) used to hide „Zuletzt bearbeitet“ entirely, so nothing could be deleted to make room
 // (Gemini 5). The list stays, the problem stands above it and says to delete older entries; deleting one works.
 import { chooseTool, collectErrors, confirmDeleteDraft, draftDeleteButton, draftRows, launchBrowser, openDrafts, pageReady, pdfInput, savedDrafts } from './browser-helper.mjs'

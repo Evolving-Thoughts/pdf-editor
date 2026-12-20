@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // T39.10: scanning with a camera that is played by the test (a canvas stream with a sheet seen at a slant), and the picture file
 // for a browser without camera permission. Edges found, a corner moved by key, two pages as a new PDF with text recognition
 // offered for exactly them; a photo inserted behind page 1 in one undo step; „Gerade rücken“ in the page manager with undo.

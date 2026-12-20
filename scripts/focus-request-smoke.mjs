@@ -1,3 +1,4 @@
+// qa: dev-server (test hooks, /src modules or page.route)
 // T37: a focus asked for after an action (a closed dialog gives the focus back to „Exportieren“, a drawn redaction area takes
 // it, after the next frame) yields to what the person did meanwhile: a double click into a textbox right after „Abbrechen“
 // keeps its field, Tab right after drawing keeps where it went. The frames are held by the test (for the dialog: one frame
