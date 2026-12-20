@@ -1,6 +1,5 @@
 // Unterschreiben (T22.5): the signature pad (draw or type), remembering it in this browser, setting it by click or Enter,
 // setting the remembered one again after a reload, deleting it, an honest message when saving fails, the phone sheet and the export.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/signature-smoke.mjs
 import { PDFDocument, PDFArray, PDFRawStream, decodePDFRawStream, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync } from 'node:fs'

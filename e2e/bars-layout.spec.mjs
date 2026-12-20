@@ -4,7 +4,6 @@
 // Stift, Rechteck or Schwärzen never moves the text being read: the scroll takes the bar's height along.
 // T26.9: neither does „Text ändern“: its page opens where the document showed it, its head may grow, and ending it gives
 // the document back exactly as it was.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/bars-layout-smoke.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chooseTool, collectErrors, finishSourceButton, openFoil, pageReady, pdfInput, returnToSelection, shapePicker, SIGN_BUTTON, tabBar, withSingleKeys } from './browser-helper.mjs'

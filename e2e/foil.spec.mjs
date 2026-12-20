@@ -1,7 +1,6 @@
 // „Auf der Folie“ (T21.6): list and jump, „Folie abheben“ with locks, Esc, the foil edge and the export summary.
 // T22.4: the grip at the page lifts and lays back in step with the switch; at 768 px the opened panel leaves the page whole.
 // T26.7: an empty foil shows a small drawing and no „Folie abheben“ card; the card comes with the first entry.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/foil-smoke.mjs
 import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { confirmExportRisks } from './export-smoke-helper.mjs'

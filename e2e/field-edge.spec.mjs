@@ -1,6 +1,5 @@
 // T27.5: every input, text area and select the app shows has an edge of at least 3:1 to its own fill and to the surface
 // around it (WCAG 1.4.11), light and dark: text box bar, redaction bar, search, comment, help search, export, signature pad.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/field-edge-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'

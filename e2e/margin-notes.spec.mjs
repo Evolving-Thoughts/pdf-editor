@@ -7,7 +7,6 @@
 // T26.8: the label of a pending area that ends inside a word („Schneidet ein Wort an“), the note on hover at a pin without the
 // column, the hints on hover in „Text ändern“ and the search docked under the pages touch no text either.
 // T26.14: leaving a changed paragraph re-renders the pages; the page of „Text ändern“ keeps its shifted place meanwhile.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/margin-notes-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'

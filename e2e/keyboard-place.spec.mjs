@@ -1,6 +1,5 @@
 // Keyboard only (T22.1): Enter sets the active tool's object in the middle of the visible page; single keys can be turned off.
 // T26.5: single keys start off; turned on, a key switch says „… gewählt · Rückgängig“, and letters right after a page click switch nothing.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/keyboard-place-smoke.mjs
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import {

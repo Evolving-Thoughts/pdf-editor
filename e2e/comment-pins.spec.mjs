@@ -3,7 +3,6 @@
 // sets a pin right below with a gap, by pointer and by keyboard; pointer or focus on a pin lights up its note in the column
 // and the other way round. At 1440 (notes in the column), 768 and on a phone (touch, only the pins). T27.2: in a dense
 // paragraph of long lines too, no pin covers a word.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/comment-pins-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'

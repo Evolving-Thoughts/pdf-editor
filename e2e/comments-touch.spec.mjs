@@ -2,7 +2,6 @@
 // at 390 px, no empty quotes on the foil. T25.3: the note stands in the column beside the page (on the page only the pin); where the
 // column has no room, only the pin, the note on hover (never on touch). T27.1: on a phone, taps near a pin while commenting
 // set new comments; only the pin as seen opens one, then from the start of its text.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/comments-touch-smoke.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'

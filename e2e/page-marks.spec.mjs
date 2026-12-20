@@ -1,7 +1,6 @@
 // T27.6: „gesperrt“ only in „Text ändern“. After a signature on text the thumbnail carries no word, only a sign whose tooltip
 // says which paragraphs „Text ändern“ must leave alone and why; in „Text ändern“ the word is there. The label stays inside the
 // thumbnail's button.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/page-marks-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'

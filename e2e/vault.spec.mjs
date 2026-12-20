@@ -2,7 +2,6 @@
 // unlocks, nothing readable lies in IndexedDB or localStorage afterwards, a reload locks, „Sperren“ and „Tresor zurücksetzen“
 // work, the password way where the browser has no key from a passkey (wrong password opens nothing), and without a vault
 // nothing is saved and the app still works.
-// Usage: SMOKE_URL=http://127.0.0.1:5194 node scripts/vault-smoke.mjs
 import assert from 'node:assert/strict'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import {

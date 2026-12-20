@@ -1,6 +1,5 @@
 // Objekte auf eine andere Seite (T31.2): eine Unterschrift von Seite 1 auf Seite 2 ziehen, mit Mitscrollen am Fensterrand,
 // Rückgängig holt sie zurück; Alt+Bild↓ und „Auf Seite verschieben“ per Tastatur; eine Gruppe wandert als Ganzes.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/page-carry-smoke.mjs
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync } from 'node:fs'

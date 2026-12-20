@@ -3,7 +3,6 @@
 // it, after the next frame) yields to what the person did meanwhile: a double click into a textbox right after „Abbrechen“
 // keeps its field, Tab right after drawing keeps where it went. The frames are held by the test (for the dialog: one frame
 // runs, then the double click, then the rest), so each lands in the same place every time.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/focus-request-smoke.mjs
 import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { chooseTool, clickExport, collectErrors, exportDialog, pageReady, pdfInput } from './browser-helper.mjs'

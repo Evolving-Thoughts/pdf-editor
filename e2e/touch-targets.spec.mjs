@@ -6,7 +6,6 @@
 //   halfway and never overlap.
 // - Lifting the foil closes the sheet, the banner „Folie wieder auflegen“ is tappable; the tabs rest under the scrim; another tab
 //   closes the sheet and the focus goes back cleanly.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/touch-targets-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'

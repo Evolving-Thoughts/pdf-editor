@@ -2,7 +2,6 @@
 // phones), the notes stand in a strip under the page: number and first line in pin order, a tap opens the pin, the pin lights
 // up its row and the row its pin. At 1280 opening the panel no longer moves the page (also not during the panel's slide).
 // A page with more notes than the column holds beside it uses the strip too, so no note runs past the page into the next.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/note-strip-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'

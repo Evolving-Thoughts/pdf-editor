@@ -1,7 +1,6 @@
 // Objects on the page by keyboard (T28.1): Esc in a textbox leaves the focus on the box (its grip), the arrow keys move
 // only what has the focus, a panel entry takes the focus to its object, Enter sets a textbox after a selection or on a fill line.
 // T28.8: Entf/Backspace delete by the same rule – single objects, groups and redaction areas; never from a panel, menu or field.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/object-focus-smoke.mjs
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { PNG_DATA_URL } from '../tests/imageFixtures.js'

@@ -6,11 +6,7 @@ import { test } from './smoke-fixtures.mjs'
 
 test('smoke', async ({ launchBrowser, baseURL }) => {
 // Dev-server smoke test: exercises the full textbox interaction flow in a
-// real browser. Usage:
-//   npm run dev -- --port 5199 --strictPort
-//   node scripts/smoke.mjs
-// Env: SMOKE_URL (default http://localhost:5199), CHROMIUM_PATH (system
-// Chromium instead of the Playwright-downloaded browser).
+// real browser.
 
 const results = []
 const check = (name, ok) => results.push(`${ok ? 'PASS' : 'FAIL'} ${name}`)

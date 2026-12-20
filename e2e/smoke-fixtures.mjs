@@ -3,7 +3,7 @@
 import { test as base } from '@playwright/test'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
-import { cssRules, keepVaultOpen, withPasswordVault } from './browser-helper.mjs'
+import { keepVaultOpen, withPasswordVault } from './browser-helper.mjs'
 
 const ARTIFACTS = resolve(process.env.QA_ARTIFACT_DIR ?? 'qa-artifacts')
 
@@ -111,4 +111,28 @@ class Coverage {
     }
     if (Object.keys(rules).length) writeFileSync(join(this.dir, `${stamp}.css.json`), JSON.stringify(rules))
   }
+}
+/** Style rules of a stylesheet with their character range; at-rule groups (@media, @supports …) are looked into, @keyframes and @font-face are not. */
+function cssRules(text) {
+  const rules = [], css = text.replace(/\/\*[\s\S]*?\*\//g, m => ' '.repeat(m.length))
+  let start = 0
+  const scan = (from, until) => {
+    let i = from, prelude = from
+    while (i < until) {
+      const c = css[i]
+      if (c === '"' || c === "'") { i = css.indexOf(c, i + 1) + 1 || until; continue }
+      if (c === ';' || c === '}') { prelude = i + 1; i++; continue }
+      if (c === '{') {
+        const head = css.slice(prelude, i).trim()
+        let depth = 1, j = i + 1
+        for (; j < until && depth; j++) { if (css[j] === '{') depth++; else if (css[j] === '}') depth-- }
+        if (/^@(media|supports|container|layer|scope)\b/.test(head)) scan(i + 1, j - 1)
+        else if (!head.startsWith('@')) rules.push({ selector: head.replace(/\s+/g, ' '), start: prelude + css.slice(prelude, i).search(/\S/), end: j })
+        i = j; prelude = j; continue
+      }
+      i++
+    }
+  }
+  scan(start, css.length)
+  return rules
 }

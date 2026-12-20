@@ -1,5 +1,4 @@
 // Textbox move/copy/rotate, sticky text settings, the settings bar on top and comments, in a real browser.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/textbox-tools-comments-smoke.mjs
 import { PDFDocument, PDFName } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

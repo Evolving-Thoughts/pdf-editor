@@ -2,7 +2,6 @@
 // T37: a PDF chosen as soon as the start screen shows opens, even before React ran the app's effects. In the dev server React
 // takes them down and sets them up again once (Strict Mode); that may not count as the app going away. The test holds React's
 // scheduled work from the moment the file input is drawn until the file was chosen, so the choice lands before them every time.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/open-early-smoke.mjs
 import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { collectErrors, pageReady, pdfInput } from './browser-helper.mjs'

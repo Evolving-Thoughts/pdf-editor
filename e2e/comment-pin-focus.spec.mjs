@@ -1,7 +1,6 @@
 // Critique 2026-12-05T18-34-55Z, P1: a click on a comment pin – its middle, its edge or the wider target around it – opens the
 // note with the focus in its text, so what is typed next lands in the note and never reaches the single-key tool shortcuts.
 // A drag moves the pin and leaves the focus on it, not in the toolbar. At 1440 (notes in the column) and 768 (only the pin).
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/comment-pin-focus-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'

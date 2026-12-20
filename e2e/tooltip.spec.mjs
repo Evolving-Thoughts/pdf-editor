@@ -2,7 +2,6 @@
 // linked by aria-describedby; the key as `kbd` also below 1600 px while single keys are on; none while a menu is open.
 // The lock at a redacted page explains itself (tooltip, a word in the page rail, the „Text ändern“ button); the place of the
 // last tool says „Zuletzt“; „Mehr“ stands in groups with headings, nothing left out.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/tooltip-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'

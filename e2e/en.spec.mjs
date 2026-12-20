@@ -5,7 +5,6 @@
 // - The switch in the help changes to German at once (bar, <html lang>), and the choice outlives a reload.
 // - Phone (390, touch): English start page and tabs without horizontal overflow.
 // The other smokes run as a German browser (browser-helper launchBrowser).
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/en-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'

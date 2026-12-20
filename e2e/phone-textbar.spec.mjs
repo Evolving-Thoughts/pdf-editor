@@ -5,7 +5,6 @@
 // - B/I/U, the size presets and the other bar buttons leave the caret in the field: typing goes on without a new tap.
 // - A turned textbox places its handles freely like an unturned one: off the form label, off the form line it sits on.
 // - „Name:“ and a heading have a 44 px target that grows into free paper, never onto a neighbour paragraph's target or line.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/phone-textbar-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'

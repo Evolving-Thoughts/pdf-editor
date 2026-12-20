@@ -1,6 +1,6 @@
 // Writes the PDFs for clicking through the app by hand into qa-artifacts/verify/ (gitignored).
 // Run from the repository root: node .claude/skills/verify/scripts/make-verify-pdfs.mjs
-// Built the same way as the smokes in scripts/*-smoke.mjs (pdf-lib, Helvetica, A4), so what works here works there.
+// Built the same way as the smokes in e2e/*.spec.mjs (pdf-lib, Helvetica, A4), so what works here works there.
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'

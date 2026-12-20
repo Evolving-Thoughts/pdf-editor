@@ -2,7 +2,7 @@
 // T39.10: scanning with a camera that is played by the test (a canvas stream with a sheet seen at a slant), and the picture file
 // for a browser without camera permission. Edges found, a corner moved by key, two pages as a new PDF with text recognition
 // offered for exactly them; a photo inserted behind page 1 in one undo step; „Gerade rücken“ in the page manager with undo.
-// Runs in Chromium and, with SMOKE_BROWSER=webkit, in WebKit.
+// Runs in Chromium and in WebKit (add it to WEBKIT in playwright.config.ts).
 import { collectErrors, fileMenu, pageReady, togglePages } from './browser-helper.mjs'
 import assert from 'node:assert/strict'
 import { PDFDocument, StandardFonts } from 'pdf-lib'

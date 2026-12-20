@@ -8,7 +8,6 @@
 // - Phone (390, touch): a sheet over the tabs, the top of the page stays visible, every control 44 px, the scrim closes it.
 // - T27.4: on the phone no visible text (help, „Mehr“, signature pad) names a task by a name only wider screens show; the help
 //   says „tippe“, names no keys, has no key list, and its search finds the full names too.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/help-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'

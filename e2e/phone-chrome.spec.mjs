@@ -8,7 +8,6 @@
 //   first change, not the command-like „Speichern an“; below 384 px an icon for the word, named and tipped with it), at 390 and 320 „nur auf diesem Gerät“ uncut; a screen reader hears the full line; the time stands behind ⓘ.
 // - T28.5: at 320 no bar reaches over the edge: the text bar is one row with „Mehr“ (Kursiv, Unterstrichen, Drehung zurücksetzen),
 //   Schwärzen two rows with its hint whole and the page well over half the height, pen and shape bars inside.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/phone-chrome-smoke.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'

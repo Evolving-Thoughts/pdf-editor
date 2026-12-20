@@ -1,5 +1,4 @@
 // Keyboard only (T21.9): popovers, panels, dialogs and sheets give the focus back where it came from.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/focus-smoke.mjs
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { chooseTool, collectErrors, exportDialog, pageReady, pdfInput, returnToSelection, topBar, withSingleKeys } from './browser-helper.mjs'

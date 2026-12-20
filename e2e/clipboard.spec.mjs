@@ -3,9 +3,8 @@
 // the spot chosen last, else the middle of the page in view), the newer clipboard winning, cut and undo, a paste with the foil
 // lifted, and fields and marked page text keeping the browser's own copy and paste. Clipboard events are sent with a
 // DataTransfer of their own, so nothing touches the system clipboard; one round trip uses the real keys.
-// With SMOKE_BROWSER=webkit the same in Playwright's WebKit, except the real round trip: its Windows build loses what is put on
+// In the project webkit the same in Playwright's WebKit, except the real round trip: its Windows build loses what is put on
 // the clipboard and writes the system clipboard. There a real Strg+V only shows that the key's events arrive.
-// Usage: SMOKE_URL=http://localhost:5199 node scripts/clipboard-smoke.mjs
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { chooseTool, clickExport, returnToSelection, closePages, collectErrors, exportDialog, frameDrawn, liftSwitch, openFoil, pageReady, pdfInput, togglePages } from './browser-helper.mjs'
