@@ -74,3 +74,19 @@ test('a file opening that loses to a newer one has its loading aborted', async (
   expect(await old).toBe(false)
   expect(session.draft?.name).toBe('fast.pdf')
 })
+
+test('an opening still asking to leave does not publish after the session closed or was disposed', async () => {
+  for (const end of ['close', 'dispose'] as const) {
+    const store = new EditorStore(), loaded: PdfHandle[] = []
+    const own = new DocumentSession(store, async () => { const next = { destroy: vi.fn(async () => undefined) } as unknown as PdfHandle; loaded.push(next); return next })
+    await own.openFile(await file('a.pdf'), ports)
+    let answer: (yes: boolean) => void = () => {}
+    own.guard({ mayLeave: () => new Promise<boolean>(resolve => { answer = resolve }) })
+    const opening = own.openFile(await file('b.pdf'), ports)
+    await flush()
+    own[end]()
+    answer(true)
+    expect(await opening, end).toBe(false)
+    expect(loaded, end).toHaveLength(1)
+  }
+})

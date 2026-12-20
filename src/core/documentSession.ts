@@ -505,6 +505,8 @@ export class DocumentSession implements DocumentSwitch {
   }
 
   close() {
+    // An opening still asking whether it may leave was asked before this: it no longer counts (Astra 3).
+    this.openings += 1
     this.endScope()
     const previous = this.pdf
     this.pdf = null
@@ -522,6 +524,7 @@ export class DocumentSession implements DocumentSwitch {
 
   /** The app is going away: nothing running may publish, and the worker document is released. */
   dispose() {
+    this.openings += 1
     this.endScope()
     void this.pdf?.destroy()
   }
