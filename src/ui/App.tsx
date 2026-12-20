@@ -13,10 +13,7 @@ import { ShortcutsDialog } from './ShortcutsDialog'
 import { HelpPanel } from './HelpPanel'
 import { HelpLink } from './HelpLink'
 import { OpenHelpContext } from './helpContext'
-import { isPlaceableTool, textSpot, textSpotNotice } from '../core/keyboardPlacement'
-import { toolAfterPlacing, type Made, type PlaceSettings, type PlaceSpot, type PlaceTool } from '../core/placing'
-import { seenPin } from '../core/commentPins'
-import { holdTextSelection, selectedTextEnd, type HeldSelection } from './objectFocus'
+import { holdTextSelection, type HeldSelection } from './objectFocus'
 import { lockReason, type LockedAction, type PendingPageChange } from '../core/locks'
 import { useLockHint } from './useLockHint'
 import { ToolSwitchNote } from './ToolSwitchNote'
@@ -44,7 +41,6 @@ import { loadWordKeep, saveWordKeep } from './wordKeepPreference'
 import { SensitiveDialog } from './SensitiveDialog'
 import type { Redaction } from '../core/redactions'
 import { measuredBoxes, PageCarryContext, type PageCarry } from './carryDrag'
-import type { ActionResult } from '../core/objectActions'
 import { prepareRedaction } from '../core/pdf/redactDocument'
 import { browserRedactionEnv } from '../core/pdf/redactionEnv'
 import { redactedPagesSummary, redactionCheck } from '../core/redactionImpact'
@@ -55,9 +51,8 @@ import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroF
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { clearDrawing } from '../core/commands'
 import { Workspace } from '../core/workspace'
-import { isComment, isMarker, isShape, isSignature, isStroke } from '../core/model'
+import { isMarker, isShape, isSignature, isStroke } from '../core/model'
 import { documentComments } from '../core/comments'
-import { DEFAULT_TEXT_STYLE, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel, LiftBanner, TypedFoilPanel } from './FoilPanel'
 import { useFoilPanel } from './useFoilPanel'
 import { editHeights, foilSummary, openDraftsNote } from '../core/foil'
@@ -65,16 +60,15 @@ import { isLifted } from '../core/foilLift'
 import { isSecure } from '../core/pdf/documentOutput'
 import { exportChange } from '../core/exportName'
 import { PHONE_WIDTH } from './foilPanelPreference'
-import { touchPins, useKeysAtHand, usePhoneLayout } from './device'
+import { useKeysAtHand, usePhoneLayout } from './device'
 
 /** Where the page rail gives its room to the open foil panel (app.css). */
 import { DRAFT_SIZE_WARN_BYTES } from '../core/persistence/drafts'
 import { loadPdf } from '../core/pdf/loadPdf'
 import { OpeningStatus } from './OpeningStatus'
 import { pagesPorts } from './pagesFlow'
-import type { ShapeStyle } from '../core/shapes'
 import { ShapeToolbar, type ShapeBarSubject } from './ShapeToolbar'
-import { barItem, commandForTool, isShapeTool, SIGNATURE_INK } from './tools'
+import { barItem, commandForTool, isShapeTool } from './tools'
 import { DocumentInfoDialog } from './DocumentInfoDialog'
 import { PageLabelsDialog } from './PageLabelsDialog'
 import { WatermarkDialog } from './WatermarkDialog'
@@ -85,10 +79,9 @@ import { DrawingToolbar } from './DrawingToolbar'
 import { PageView } from './PageView'
 import { VirtualPage } from './VirtualPage'
 import { withDevHooks } from './devHooks'
-import { pageToText, pageView, visibleArea, visibleCenter } from '../core/viewport'
+import { pageToText } from '../core/viewport'
 import { PagesManager } from './PagesManager'
 import { pageSize, type DocumentPage } from '../core/pages'
-import { renderStampImage } from './stampImage'
 import { focusOn, goalElement } from './focusGoal'
 import { documentReplaced } from './focusWhenShown'
 import { focusGoalOf, type FocusGoal } from '../core/focusGoal'
@@ -97,7 +90,6 @@ import { FieldBanner } from './FieldView'
 import { Latest } from './latest'
 import { fieldsRefusal, type SignatureCheck } from '../core/formFields/fields'
 import { useFieldSuggestions } from './useFieldSuggestions'
-import type { FieldKind } from '../core/model'
 import { StartPage } from './StartPage'
 import { ConfirmDialog } from './ConfirmDialog'
 import { onDevice, onDeviceWords, saveStatus, type SaveStatusLine } from './saveStatus'
@@ -116,6 +108,8 @@ import type { Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useSelection, useSelectionState } from './useSelection'
 import { usePageGeometry } from './usePageGeometry'
+import { usePlacing } from './usePlacing'
+import { useToolSettings } from './useToolSettings'
 import { noteLine } from '../core/notePlace'
 import { keepsLockNote, lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
 import { LockNote } from './LockNote'
@@ -130,8 +124,6 @@ const SAVE_DAY_TIME: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'shor
 const saveTime = (at: number) =>
   new Intl.DateTimeFormat(intlLocale(getLocale()), new Date(at).toDateString() === new Date().toDateString() ? SAVE_TIME : SAVE_DAY_TIME).format(at)
 
-/** No page text to place a textbox by (other tools, or the text cannot be read). */
-const NO_TEXT = { glyphs: [], lines: [] }
 /** How long the hint after the first lock stays when left alone (T28.4); a close button and „Mehr dazu“ end it sooner. */
 const LOCK_NOTE_MS = 12000
 
@@ -210,15 +202,13 @@ export default function App() {
     focusOn(searchButtonRef.current)
   }, [views])
 
-  const [redactionFill, setRedactionFill] = useDocumentState<Redaction['fill']>(session, 'black')
+  const tools = useToolSettings(session)
+  const { redactionFill, setRedactionFill, symbol, setSymbol, markerStyle, textStyle, fieldKind, setFieldKind } = tools
   // T39.12: a setting of this browser, not of the document.
   const [wordKeep, setWordKeepState] = useState(() => loadWordKeep(browserStorage()))
   const setWordKeep = useCallback((keep: typeof wordKeep) => setWordKeepState(saveWordKeep(browserStorage(), keep)), [])
   const [highlightFields, setHighlightFields] = useState(true)
   const [formInfo, setFormInfo] = useDocumentState<{ pages: DocumentPage[]; widgets: NativeWidget[]; unsupported: string[] } | null>(session, null)
-  const [symbol, setSymbol] = useState('✓')
-  const [strokeColor, setStrokeColor] = useState(SIGNATURE_INK.color)
-  const [strokeWidth, setStrokeWidth] = useState(SIGNATURE_INK.width)
   const [singleKeys, setSingleKeys] = useState<SingleKeySetting>(() => loadSingleKeys(browserStorage()))
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const { help, openHelp, closeHelp } = useHelp()
@@ -227,17 +217,6 @@ export default function App() {
     vaultKind, vaultOpen, leftoversKind, vaultContext, ownDetails, detailList, detailsOpen, closeDetails, openDetails,
     resetVault, leftoverWords, encryptLeftovers, deleteLeftovers, deleteSavedSignature,
   } = useVaultActions({ workspace, vaulting: { vault, leftovers, requestVault }, signatureMemory, askConfirm, setNotice, setError })
-  const [shapeStyle,setShapeStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#2455c7',strokeWidth:3})
-  const [markerStyle,setMarkerStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#ffe34d',strokeWidth:24})
-  const [eraserRadius, setEraserRadius] = useState(8)
-  // The next textbox takes over the settings last chosen in this document.
-  const [textStyle, setTextStyle] = useDocumentState<TextStyle>(session, DEFAULT_TEXT_STYLE)
-  // Its size (T25.5) and font (T26.14) follow the text around it until chosen by hand.
-  const [textSource, setTextSource] = useDocumentState<TextSource>(session, SURROUNDING)
-  const takeTextStyle = useCallback((style: TextStyle, chosen: { size: boolean; font: boolean }) => {
-    setTextStyle(style)
-    if (chosen.size || chosen.font) setTextSource(source => ({ size: chosen.size ? 'chosen' : source.size, font: chosen.font ? 'chosen' : source.font }))
-  }, [setTextSource, setTextStyle])
   // Text ändern opened by its key starts on the page's first paragraph (T25.5).
   const [sourceByKey, setSourceByKey] = useState(false)
   const phoneLayout = usePhoneLayout()
@@ -254,7 +233,7 @@ export default function App() {
   const leaveSource = useCallback(() => sourceSession.finish(), [sourceSession])
   useSyncExternalStore(lift.subscribe, lift.getVersion)
   const lifted = isLifted(lift.state)
-  const { tool, panel, stamp, signature: readySignature, pageChange: pendingPageChange, hint: toolHint, recent: recentTool } =
+  const { tool, panel, signature: readySignature, pageChange: pendingPageChange, hint: toolHint, recent: recentTool } =
     useSyncExternalStore(mode.subscribe, () => mode.state)
   const {
     workspaceRef, pagesRef, scrollerBox, pageElement, zoom, visiblePageIndex, currentPage, jumpToPage, fitWidth, fitForPanel, sourcePage, onSourcePage,
@@ -342,7 +321,6 @@ export default function App() {
   }, [originalBytes, documentSources, documentPages, session, setSignatureHeld])
   const exporting = useExportDialog(workspace, pageBusy), exportDialogOpen = exporting.open
   const loadText = useMemo(() => pdf ? textOf(pdf).text : NO_DOCUMENT_TEXT, [pdf])
-  const [fieldKind, setFieldKind] = useState<FieldKind>('text')
   const fieldSuggestions = useFieldSuggestions({ store, pdf: pdf ?? null, original: originalBytes, nativeWidgets, signature: signatureCheck,
     formsKnown: !documentPages?.some(needsNativeFormInspection) || formInfo?.pages === documentPages })
   /** Objects onto another page (T31.2): one step, then chosen on the target page with the focus, like a jump from the foil list. */
@@ -418,7 +396,7 @@ export default function App() {
   const shapeBarSubject: ShapeBarSubject | null =
     (tool === 'select' || isShapeTool(tool)) && selectedShape && isShape(selectedShape) && !isSignature(selectedShape) && shapePage
       ? { kind: 'shape', shape: selectedShape, pageSize: pageSize(shapePage), others: chosenShapes.slice(1) }
-      : isShapeTool(tool) ? { kind: 'next', tool, style: tool === 'marker' ? markerStyle : shapeStyle } : null
+      : isShapeTool(tool) ? { kind: 'next', tool, style: tool === 'marker' ? markerStyle : tools.shapeStyle } : null
 
   const { onOpenFile, onOpenDraft, onDeleteDraft } = useDraftActions({
     workspace, vault, saving: { device, drafts, saver, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem },
@@ -449,34 +427,8 @@ export default function App() {
     }
   }, [cancelPassword, workspace])
 
-  /** Setzen (T33.2): with the active tool at a spot, or what a gesture, a picture or a paste made, as one named step. The tool
-   *  hands over as it should (E1); what was set is chosen and takes the focus. */
-  const place = useCallback((tool: PlaceTool, what: { at: PlaceSpot; settings?: Partial<PlaceSettings> } | { made: Made }): ActionResult => {
-    let result: ActionResult
-    if ('made' in what) result = objects.place(tool, what.made)
-    else {
-      const pins = store.state.overlays.filter(isComment).filter(comment => comment.pageId === what.at.pageId)
-      try {
-        const armed = tool === 'stamp' && stamp ? { picture: renderStampImage(stamp.lines, stamp.design.color), text: stamp.design.text } : undefined
-        result = objects.placeAt(tool, what.at, {
-          textStyle, symbol, shapeStyle, markerStyle, redactionFill, pins, seen: seenPin(zoom, touchPins()),
-          stamp: armed, signature: readySignature ?? undefined, fieldKind, ...what.settings,
-        })
-      } catch (problem) {
-        if (tool !== 'stamp') throw problem
-        setError(errorText(problem, t.app.main.stampNotPlaced))
-        return { done: false, after: { kind: 'same' } }
-      }
-    }
-    if (!result.done) return result
-    const next = toolAfterPlacing(tool)
-    if (next) mode.settle(next.tool, { keep: next.keep })
-    settle(result)
-    if (tool === 'signature') setNotice(t.app.main.signaturePlaced)
-    else if (tool === 'symbol' && 'at' in what && what.at.via === 'key') setNotice(t.app.main.symbolPlaced)
-    return result
-  }, [fieldKind, markerStyle, mode, objects, readySignature, redactionFill, settle, shapeStyle, stamp, store, symbol, textStyle, zoom])
 
+  const { place, placeByKey } = usePlacing(workspace, { tools, geometry: { zoom, pageElement, scrollerBox, visiblePageIndex }, settle, loadText, setError, setNotice })
   /** One more problem in the line, after those already said (several pasted files each say theirs). */
   const addProblem = useCallback((text: string) => setError(before => before ? `${before} ${text}` : text), [])
 
@@ -516,38 +468,6 @@ export default function App() {
 
   const placingTool = mode.placing
   const placeHint = placingTool ? barItem(commandForTool(tool)!).place : undefined
-  /** Enter with a tool that sets something: the object lands in the middle of what is visible of the page, selected and focused.
-   * A textbox goes after a selected text or onto a fill line in sight first, and says where it stands (T28.1). */
-  const placeByKey = useCallback(async (target: HTMLElement | null) => {
-    const pages = store.state.pages
-    const own = target?.closest<HTMLElement>('.pages .page[data-page-index]')
-    const index = own ? Number(own.dataset.pageIndex) : visiblePageIndex()
-    const page = pages?.[index]
-    if (!page) return
-    const size = pageSize(page)
-    // Read the page's text first, then measure: the view may still move while the text arrives.
-    const { glyphs, lines } = tool === 'text' ? await loadText(index).catch(() => NO_TEXT) : NO_TEXT
-    if (store.state.pages?.[index]?.id !== page.id) return
-    const element = pageElement(index), rect = element?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
-    const seen = !!rect && !!view && visibleArea(rect, view) > 0
-    const center = seen ? visibleCenter(rect, view, zoom, size.height) : { x: size.width / 2, y: size.height / 2 }
-    if (tool === 'signature' || tool === 'stamp') {
-      place(tool, { at: { pageId: page.id, page: size, point: center, via: 'key' } })
-      return
-    }
-    if (!isPlaceableTool(tool)) return
-    const held = mode.takeHeldSelection()
-    const spot = tool === 'text' ? textSpot({
-      middle: center, pageSize: size, glyphs, lines,
-      view: seen ? pageView(rect, view, zoom) : { left: 0, top: 0, right: size.width, bottom: size.height },
-      selection: (element && rect ? selectedTextEnd(element, rect, zoom) : null) ?? (held?.pageIndex === index ? held.end : null),
-    }) : null
-    const point = spot?.point ?? center
-    // Like a click (T26.14): a new textbox takes the size and font of the text around the spot it lands on.
-    const style = newTextStyle(textStyle, textSource, surroundingStyle(glyphs, { x: point.x, y: size.height - point.y }))
-    const { done } = place(tool, { at: { pageId: page.id, page: size, point, via: 'key' }, settings: { textStyle: style } })
-    if (done && spot) { window.getSelection()?.removeAllRanges(); setNotice(say(textSpotNotice(spot.at, index + 1))) }
-  }, [loadText, mode, pageElement, place, scrollerBox, store, textSource, textStyle, tool, visiblePageIndex, zoom])
 
   const keyHint = useLockHint()
   const { show: showKeyHint } = keyHint
@@ -825,14 +745,14 @@ export default function App() {
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
         {pageState.kind === 'building' && <p role="status" className="hint">{t.app.main.pagesUpdating}</p>}
         {pdf && !pageBusy && (
-          <DrawingToolbar workspaceRef={workspaceRef} tool={tool} color={strokeColor} width={strokeWidth}
-            eraserRadius={eraserRadius} onColor={setStrokeColor} onWidth={setStrokeWidth} onEraserRadius={setEraserRadius}
+          <DrawingToolbar workspaceRef={workspaceRef} tool={tool} color={tools.strokeColor} width={tools.strokeWidth}
+            eraserRadius={tools.eraserRadius} onColor={tools.setStrokeColor} onWidth={tools.setStrokeWidth} onEraserRadius={tools.setEraserRadius}
             canClear={overlays.some(o => isStroke(o) || isMarker(o))}
             onClear={() => { if (store.state.overlays.some(o => isStroke(o) || isMarker(o))) store.dispatch(clearDrawing(store.state.overlays)) }} />
         )}
         {pdf && !pageBusy && shapeBarSubject && <ShapeToolbar
           workspaceRef={workspaceRef} subject={shapeBarSubject}
-          onStyle={(kind, next) => { if (kind === 'marker') setMarkerStyle(next); else setShapeStyle(next) }} />}
+          onStyle={(kind, next) => { if (kind === 'marker') tools.setMarkerStyle(next); else tools.setShapeStyle(next) }} />}
         {formInfo?.pages === documentPages && !!formInfo?.unsupported.length && <p className="hint" role="status">{t.app.main.unsupportedFields(formInfo.unsupported.join(', '))}</p>}
         {tool === 'signature' && readySignature && !lifted && <div className="lift-banner signature-ready">
           <SignaturePreview signature={readySignature} height={24} />
@@ -878,10 +798,10 @@ export default function App() {
               pageId={page.id}
               zoom={zoom}
               tool={tool}
-              strokeColor={strokeColor}
-              strokeWidth={strokeWidth}
-              eraserRadius={eraserRadius}
-              shapeStyle={shapeStyle}
+              strokeColor={tools.strokeColor}
+              strokeWidth={tools.strokeWidth}
+              eraserRadius={tools.eraserRadius}
+              shapeStyle={tools.shapeStyle}
               markerStyle={markerStyle}
               overlays={overlays}
               store={store}
@@ -895,8 +815,8 @@ export default function App() {
               readySignature={tool === 'signature' ? readySignature : null}
               restingGhost={restingGhost?.index === index ? restingGhost.point : undefined}
               textStyle={textStyle}
-              textSource={textSource}
-              onTextStyle={takeTextStyle}
+              textSource={tools.textSource}
+              onTextStyle={tools.takeTextStyle}
               commentNumbers={commentNumbers}
               notes={notes}
               placeHint={placeHint}
