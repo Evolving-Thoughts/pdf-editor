@@ -21,7 +21,7 @@ node scripts/make-fixtures.mjs
 node .claude/skills/verify/scripts/make-verify-pdfs.mjs
 ```
 
-- `make-fixtures.mjs` schreibt `tests/fixtures/zweiseitig.pdf` und `zwei-teilmengen.pdf`. Einige Smokes laden `zweiseitig.pdf` von dort; `qa:ci` erzeugt sie selbst, für einzelne Smokes muss es vorher laufen.
+- `make-fixtures.mjs` schreibt `tests/fixtures/zweiseitig.pdf` und `zwei-teilmengen.pdf`. Einige Smokes laden `zweiseitig.pdf` von dort; `qa:ci` erzeugt sie neu, und vor jedem `playwright test` legt `e2e/global-setup.mjs` sie an, wenn eine fehlt.
 - `make-verify-pdfs.mjs` schreibt die PDFs zum Durchklicken nach `qa-artifacts/verify/`: `mietvertrag-3-seiten.pdf` (drei Seiten Vertragstext mit Namen und IBAN, zwei Absätze knapp untereinander für „Nachrücken“) und `formular.pdf` (Textfeld `name` und Kontrollkästchen `newsletter`) und `bild.png` (160 × 80 px, für „Bild einfügen“).
 - Die übrigen Smokes bauen ihre PDFs selbst im Speicher mit pdf-lib (`PDFDocument.create()` am Anfang des Skripts). Wer einen Fehler mit genau diesem PDF nachstellen will, kopiert diesen Block.
 - Beide Ordner sind in `.gitignore`; nichts davon wird committet.

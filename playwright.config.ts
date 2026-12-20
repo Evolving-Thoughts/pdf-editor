@@ -49,6 +49,7 @@ function webkitUse(): Project['use'] {
 
 const config: PlaywrightTestConfig = defineConfig({
   testDir: 'e2e',
+  globalSetup: './e2e/global-setup.mjs',
   outputDir: `${root}/test-results`,
   retries: 0,
   fullyParallel: false,

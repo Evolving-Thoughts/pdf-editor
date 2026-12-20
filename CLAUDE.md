@@ -12,14 +12,14 @@ npx tsc -b             # Typecheck
 npm run lint
 npm run build
 npm run dev -- --host 127.0.0.1 --port 5181 --strictPort
-npm run qa:ci          # Tests, Lint, Build und alle Smokes (~9 min)
+npm run qa:ci          # Tests, Lint, Build und alle Smokes (~13 min)
 npm run qa:ci -- --smokes redaction,export   # nur Build und die Specs mit diesen Wörtern im Dateinamen
 npm run qa             # dazu echte PDFs (vorher npm run fixtures:real)
 npx playwright test e2e/<name>.spec.mjs --project=dev   # eine Spec (build: vorher npm run build)
 npx playwright show-trace qa-artifacts/test-results/<test>/trace.zip   # Trace eines fehlgeschlagenen Tests
 ```
 
-Die Smokes sind Specs unter Playwright Test (`e2e/*.spec.mjs`, `playwright.config.ts`, Fixture `launchBrowser` in `e2e/smoke-fixtures.mjs`). Unter Windows brauchen sie Edge: `$env:CHROMIUM_PATH = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"`. Playwright startet selbst den Dev-Server (5334) und die Vorschau von `dist/` (5336); `$env:SMOKE_URL` schickt stattdessen alle Projekte an einen eigenen Server. Projekte: `build` für die Specs ohne Marker, `dev` für die mit `// qa: dev-server` in der ersten Zeile (Pflicht, sobald eine Spec Dev-Testhaken, `/src`- oder `/node_modules`-Pfade oder `page.route` nutzt; sonst bricht die Konfiguration ab), `webkit` (clipboard noch einmal in WebKit), `solo` (export-worker, `qa` lässt es allein laufen). Jeder Test schreibt nach `qa-artifacts/<spec>/` (`SMOKE_ARTIFACT_DIR`). `$env:SMOKE_COVERAGE = "1"` schreibt dort die abgedeckten Zeilen nach `coverage/` (nur Chromium). Prüfen und Durchklicken: Skill `verify`. `npm run test:pages` prüft den Build für GitHub Pages (`playwright.pages.config.ts`).
+Die Smokes sind Specs unter Playwright Test (`e2e/*.spec.mjs`, `playwright.config.ts`, Fixture `launchBrowser` in `e2e/smoke-fixtures.mjs`). Unter Windows brauchen sie Edge: `$env:CHROMIUM_PATH = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"`. Playwright startet selbst den Dev-Server (5334) und die Vorschau von `dist/` (5336); `$env:SMOKE_URL` schickt stattdessen alle Projekte an einen eigenen Server. Projekte: `build` für die Specs ohne Marker, `dev` für die mit `// qa: dev-server` in der ersten Zeile (Pflicht, sobald eine Spec Dev-Testhaken, `/src`- oder `/node_modules`-Pfade oder `page.route` nutzt; sonst bricht die Konfiguration ab), `webkit` (clipboard noch einmal in WebKit), `solo` (export-worker, `qa` lässt es allein laufen). Fehlende PDFs unter `tests/fixtures/` legt `e2e/global-setup.mjs` an. Jeder Test schreibt nach `qa-artifacts/<spec>/` (`SMOKE_ARTIFACT_DIR`). `$env:SMOKE_COVERAGE = "1"` schreibt dort die abgedeckten Zeilen nach `coverage/` (nur Chromium). Prüfen und Durchklicken: Skill `verify`. `npm run test:pages` prüft den Build für GitHub Pages (`playwright.pages.config.ts`).
 
 ## Was man nicht aus dem Code liest
 
