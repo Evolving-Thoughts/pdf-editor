@@ -35,8 +35,7 @@ self.addEventListener('activate', event => {
     // lazy parts until it reloads, then the version before; a tab of unknown version keeps the newest older ones. Never more
     // than MAX_OLDER: a tab older than that reloads to get its parts.
     const inUse = await versionsInUse().catch(() => null)
-    const older = names.filter(name => name.startsWith(APP_PREFIX) && name !== APP)
-      .sort((a, b) => Number(b.slice(APP_PREFIX.length)) - Number(a.slice(APP_PREFIX.length)))
+    const older = newestFirst(names).filter(name => name !== APP)
     const used = older.filter(name => inUse?.has(name.slice(APP_PREFIX.length)))
     const kept = new Set([...new Set(inUse ? [...used, ...older.slice(0, 1)] : older)].slice(0, MAX_OLDER))
     const stale = [...older.filter(name => !kept.has(name)), ...names.filter(name => name.startsWith('pdf-editor-ocr-') && name !== OCR)]
@@ -106,11 +105,14 @@ async function versionsInUse() {
   return versions
 }
 
+/** The app's own version caches, newest first. A version is a hash of the app's files, so the order comes from Cache
+ *  Storage, which lists caches in the order they were made. */
+const newestFirst = names => names.filter(name => name.startsWith(APP_PREFIX)).reverse()
+
 /** Only the app's own caches: `caches.match` would search every cache of the origin, other projects on it included.
  *  The current version first, then the one before (a tab still on it loads its lazy parts from there). */
 async function ownMatch(request) {
-  const names = (await caches.keys()).filter(name => name.startsWith(APP_PREFIX))
-    .sort((a, b) => (b === APP) - (a === APP) || Number(b.slice(APP_PREFIX.length)) - Number(a.slice(APP_PREFIX.length)))
+  const names = newestFirst(await caches.keys()).sort((a, b) => (b === APP) - (a === APP))
   for (const name of names) {
     const kept = await (await caches.open(name)).match(request)
     if (kept) return kept

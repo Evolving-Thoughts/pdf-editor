@@ -19,7 +19,7 @@ const out = process.env.SMOKE_ARTIFACT_DIR ?? mkdtempSync(join(tmpdir(), 'pdf-ed
 await mkdir(out, { recursive: true })
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
   '.wasm': 'application/wasm', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' }
-/** How many builds later sw.js claims to be: a new version number, as a new build would have. */
+/** How many builds later sw.js claims to be: a new version, as a new build with other files would have. */
 let later = 0
 const sockets = new Set()
 const server = createServer(async (req, res) => {
@@ -29,7 +29,7 @@ const server = createServer(async (req, res) => {
     const file = resolve(dist, path.slice(prefix.length) || 'index.html')
     if (!file.startsWith(dist + sep) || !(await stat(file)).isFile()) { res.writeHead(404).end(); return }
     let body = await readFile(file)
-    if (file === join(dist, 'sw.js')) body = Buffer.from(body.toString().replace(/const VERSION = "(\d+)"/, (_, version) => `const VERSION = "${Number(version) + later}"`))
+    if (file === join(dist, 'sw.js')) body = Buffer.from(body.toString().replace(/const VERSION = "([0-9a-f]+)"/, (_, version) => `const VERSION = "${later ? `${version}-${later}` : version}"`))
     res.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' })
     res.end(body)
   } catch { res.writeHead(404).end() }

@@ -25,7 +25,7 @@ export function serviceWorker(): Plugin {
       const ocrFiles = all.filter(path => path.startsWith('ocr/')).sort()
       const ocr = ocrManifest(ocrFiles.map(path => ({ path, bytes: readFileSync(join(out, path)) })))
       const source = readFileSync(new URL('./sw.js', import.meta.url), 'utf8')
-        .replace('self.__VERSION__', JSON.stringify(String(Date.now())))
+        .replace('self.__VERSION__', JSON.stringify(appVersion(files.map(path => ({ path, bytes: readFileSync(join(out, path)) })))))
         .replace('self.__FILES__', JSON.stringify(files))
         .replace('self.__OCR__', JSON.stringify(ocr.name))
         .replace('self.__OCR_FILES__', JSON.stringify(ocrFiles))
@@ -36,6 +36,11 @@ export function serviceWorker(): Plugin {
 }
 
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
+
+/** The app's version from its files' content: the same build gives the same version, so a deploy without a change asks
+ *  no open tab to reload. */
+export const appVersion = (files: readonly { path: string; bytes: Uint8Array }[]): string =>
+  createHash('sha256').update(files.map(({ path, bytes }) => `${path}:${sha256(bytes)}`).join('\n')).digest('hex').slice(0, 12)
 
 /** The OCR cache's name from the files' content (Gemini review 13), and what each file may hold: its bytes, and for a .gz
  *  also unpacked, since a server may send it encoded and the browser unpacks it on the way. */

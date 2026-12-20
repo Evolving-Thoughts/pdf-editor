@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { ocrManifest } from '../../../pwa/plugin'
+import { appVersion, ocrManifest } from '../../../pwa/plugin'
 
 const sha = (text: string | Uint8Array) => createHash('sha256').update(text).digest('hex')
 const NETWORK_SHA = sha('network')
@@ -194,6 +194,15 @@ describe('app files of a version an open tab still runs are kept (Codex review 7
     expect(Object.keys(stores['pdf-editor-clients'] ?? {})).toEqual([])
   })
 
+  it('versions are hashes: which one is older comes from the order the caches were made', async () => {
+    const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-f00': {}, 'pdf-editor-app-0aa': {}, 'pdf-editor-app-9bb': {}, 'pdf-editor-app-1cc': {} }
+    await worker(stores, [], [], { version: '1cc', clients: [] }).activate()
+    expect(Object.keys(stores).filter(name => name.startsWith('pdf-editor-app-'))).toEqual(['pdf-editor-app-9bb', 'pdf-editor-app-1cc'])
+    const url = 'https://someone.github.io/pdf-editor/part.js'
+    stores['pdf-editor-app-9bb'][url] = 'before'
+    expect(await worker(stores, [], [], { version: '1cc' })(url)).toBe('before')
+  })
+
   it('a tab whose version is not known keeps at most the two versions before; the cache shares its room with the vault (review 4)', async () => {
     const stores: Record<string, Record<string, string>> = { 'pdf-editor-app-1': {}, 'pdf-editor-app-2': {}, 'pdf-editor-app-3': {}, 'pdf-editor-app-4': {}, 'pdf-editor-app-5': {} }
     await worker(stores, [], [], { version: '5', clients: [tab('unbekannt')] }).activate()
@@ -229,3 +238,11 @@ describe('app files of a version an open tab still runs are kept (Codex review 7
   })
 })
 
+describe('app version', () => {
+  it('the same files give the same version; another file content gives another', () => {
+    const files = (text: string) => [{ path: 'index.html', bytes: new TextEncoder().encode('<html>') }, { path: 'assets/app.js', bytes: new TextEncoder().encode(text) }]
+    expect(appVersion(files('a'))).toBe(appVersion(files('a')))
+    expect(appVersion(files('a'))).not.toBe(appVersion(files('b')))
+    expect(appVersion(files('a'))).toMatch(/^[0-9a-f]{12}$/)
+  })
+})
