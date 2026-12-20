@@ -1,7 +1,7 @@
 import { SourceTextPanel } from './SourceTextPanel'
 import { ExportDialog } from './ExportDialog'
 import { useDeviceSave } from './useDeviceSave'
-import { useExportFlow } from './useExportFlow'
+import { useExportDialog } from './useExportDialog'
 import { ExportButton, ToolTabs, TopBar, ViewControls, type BarDocument } from './TopBar'
 import { useFileMenu } from './useFileMenu'
 import { PageRail, type RailNote } from './PageRail'
@@ -23,7 +23,6 @@ import { useLockHint } from './useLockHint'
 import { ToolSwitchNote } from './ToolSwitchNote'
 import { TooltipLayer } from './TooltipLayer'
 import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
-import type { TextIssue } from '../core/pdf/preflight'
 import { checkedSignature, outputSignature, sourcesKey } from '../core/pdf/signedSources'
 import { setMetadataCommand } from '../core/pdf/metadata'
 import { leaveFailure } from '../core/pdf/openFailure'
@@ -98,7 +97,7 @@ import { screenRectOf } from '../core/rects'
 import { PagesManager } from './PagesManager'
 import { pageSize, type DocumentPage } from '../core/pages'
 import { renderStampImage } from './stampImage'
-import { focusIfLost, focusLiftAgain, focusOn, goalElement } from './focusGoal'
+import { focusLiftAgain, focusOn, goalElement } from './focusGoal'
 import { documentReplaced } from './focusWhenShown'
 import { focusGoalOf, type ActionVia, type FocusGoal } from '../core/focusGoal'
 import { Icon } from './Icon'
@@ -221,7 +220,6 @@ export default function App() {
   const { dialog: documentDialog, searchOpen } = views
   const pageManagerOpen = views.main === 'pages', sourceTextOpen = views.main === 'sourceText', tableOpen = views.main === 'table'
   const [sourcePage, setSourcePage] = useState(0)
-  const [exportDialogOpen, setExportDialogOpen] = useState(false)
   // The answer holds the files it checked: pages from another file make it pending until they are checked too.
   const [signatureHeld, setSignatureHeld] = useDocumentState<{ key: string; answer: Exclude<SignatureCheck, 'pending'> } | null>(session, null)
   const signatureCheck = checkedSignature(signatureHeld, store.state.pages ?? [])
@@ -447,7 +445,7 @@ export default function App() {
     })
     return () => { cancelled = true }
   }, [originalBytes, documentSources, documentPages, session, setSignatureHeld])
-  const { checkExport, prepareExport, prepareImages, deliverExport, canShare } = useExportFlow(store, session, pageBusy)
+  const exporting = useExportDialog(workspace, pageBusy), exportDialogOpen = exporting.open
   const loadText = useMemo(() => pdf ? textOf(pdf).text : NO_DOCUMENT_TEXT, [pdf])
   const [fieldKind, setFieldKind] = useState<FieldKind>('text')
   const fieldSuggestions = useFieldSuggestions({ store, pdf: pdf ?? null, original: originalBytes, nativeWidgets, signature: signatureCheck,
@@ -854,12 +852,6 @@ export default function App() {
     return viewport.returnTo(index, views.handedTop, () => views.returned())
   }, [pageManagerOpen, sourceTextOpen, tableOpen, pageBusy, pdf, viewport, views])
 
-  const jumpToIssue = useCallback((issue: TextIssue) => {
-    setExportDialogOpen(false)
-    views.showDocument()
-    mode.settle('select', { select: issue.overlayId })
-    viewport.revealPage(issue.pageIndex, 'center')
-  }, [mode, viewport, views])
   /** Selects what the page can select and brings its place into view. It reads the pages and zoom as they are now,
    *  so it can go on after Text ändern has ended. */
   const showItem = useCallback((item: FoilItem) => {
@@ -980,11 +972,6 @@ export default function App() {
   const coverCutLines = useCallback(() => {
     void pending.cover().catch(() => setError(t.app.main.pageTextUnreadable))
   }, [pending])
-  // From the export: undo the redaction just applied; the module covers the cut words once the restored pages show.
-  const repairRedaction = useCallback(() => {
-    setExportDialogOpen(false)
-    pending.repair()
-  }, [pending])
   const repaired = redaction.phase.kind === 'repaired'
   useEffect(() => {
     if (repaired) focusOn(focusGoalOf({ kind: 'repaired' }, []))
@@ -1071,7 +1058,7 @@ export default function App() {
     exportLock: lock('export'),
     // Lifted, the way back („Folie wieder auflegen“) is the main action; the export holds the foil the person cannot see right now.
     exportQuiet: lifted,
-    onExport: () => setExportDialogOpen(true),
+    onExport: exporting.show,
     phone: phoneLayout,
     foil: { count: foil.length + (sourceTextOpen ? sourceDrafts.length : 0), open: foilOpen, onToggle: () => toggleFoil(!foilOpen) },
     singleKeys: singleKeys.on,
@@ -1365,7 +1352,7 @@ export default function App() {
               </label>
             </div>
           )}
-          {phoneLayout && <ExportButton lock={lock('export')} quiet={lifted} onExport={() => setExportDialogOpen(true)} inert={exportDialogOpen || busy} />}
+          {phoneLayout && <ExportButton lock={lock('export')} quiet={lifted} onExport={exporting.show} inert={exportDialogOpen || busy} />}
         </footer>
       )}
       {/* Phones: the tab bar sits at the bottom, so it comes after the page and the footer for the keyboard too. */}
@@ -1378,7 +1365,7 @@ export default function App() {
         if (helpOpen) closeHelp()
         else if (foilOpen) toggleFoil(false)
       }} />}
-      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? t.app.main.exportFallback} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={openDraftsNote(sourceTextOpen ? sourceDrafts.length : Object.keys(session.draft?.sourceDrafts ?? {}).length)} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={pending.canRepair ? repairRedaction : undefined} onCancel={()=>{setExportDialogOpen(false);focusIfLost(focusGoalOf({ kind: 'exportClosed' }, []))}} onCheck={checkExport} onJump={jumpToIssue} onPrepare={prepareExport} onImages={prepareImages} pageCount={documentPages?.length ?? 0} onDeliver={deliverExport} canShare={canShare}/> }
+      {exportDialogOpen && <ExportDialog originalName={session.draft?.name ?? pdf?.fileName ?? t.app.main.exportFallback} change={exportChange(store.state, store.canUndo, session.draft?.asOpened)} summary={[redactedPagesSummary(documentPages ?? []), foilSummary(foil)].filter(Boolean).join(' · ')} notExported={openDraftsNote(sourceTextOpen ? sourceDrafts.length : Object.keys(session.draft?.sourceDrafts ?? {}).length)} confidential={isSecure(store.state)} redaction={redactionCheck(documentPages ?? [])} onRepairRedaction={pending.canRepair ? exporting.repairRedaction : undefined} onCancel={exporting.cancel} onCheck={exporting.checkExport} onJump={exporting.jumpToIssue} onPrepare={exporting.prepareExport} onImages={exporting.prepareImages} pageCount={documentPages?.length ?? 0} onDeliver={exporting.deliverExport} canShare={exporting.canShare}/> }
       {documentDialog === 'info' && originalBytes && <DocumentInfoDialog original={originalBytes} redacted={isSecure(store.state)} edit={store.state.metadata} onApply={edit => store.dispatch(setMetadataCommand(store.state.metadata, edit))} onClose={() => views.closeDialog()} />}
       {documentDialog === 'labels' && pdf && <PageLabelsDialog pdf={pdf} store={store} onClose={() => views.closeDialog()} />}
       {documentDialog === 'watermark' && pdf && <WatermarkDialog pdf={pdf} store={store} startPage={views.viewedPage} onClose={() => views.closeDialog()} />}
