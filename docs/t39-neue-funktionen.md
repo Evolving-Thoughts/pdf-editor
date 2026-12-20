@@ -1,6 +1,6 @@
 # T39: Neue Funktionen aus dem Vergleich mit anderen PDF-Programmen
 
-Stand 2026-12-17. Grundlage: Vergleich mit BentoPDF, Acrobat, PDF24, Smallpdf, iLovePDF, PDF Expert, PDFgear, Stirling-PDF und die Entscheidungen des Nutzers dazu. Diese Spec legt fest, was gebaut wird und in welcher Reihenfolge; jedes Ticket bekommt vor dem Bau seine eigene, ausführliche Übergabe (Muster: `docs/t36-uebergabe/`).
+Stand 2026-12-17. Grundlage: Vergleich mit BentoPDF, Acrobat, PDF24, Smallpdf, iLovePDF, PDF Expert, PDFgear, Stirling-PDF und die Entscheidungen des Nutzers dazu. Diese Spec legt fest, was gebaut wird und in welcher Reihenfolge; jedes Ticket bekommt vor dem Bau seine eigene, ausführliche Übergabe.
 
 Voraussetzung für T39.4: T38 („Text ändern“ lockern, `docs/t38-text-aendern-lockern.md`), damit neue Formularfelder „Text ändern“ nicht mehr für das ganze Dokument sperren.
 

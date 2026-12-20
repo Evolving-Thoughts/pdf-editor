@@ -23,7 +23,7 @@ Die Smokes sind Specs unter Playwright Test (`e2e/*.spec.mjs`, `playwright.confi
 
 ## Was man nicht aus dem Code liest
 
-- Begriffe: `CONTEXT.md`. Entscheidungen: `docs/adr/` (Kern ohne Framework, Befehlsstapel, Schwärzen entfernt Inhalte, Entwürfe außerhalb des Stapels).
+- Begriffe: `CONTEXT.md`. Entscheidungen: `docs/adr/` (Kern ohne Framework, Befehlsstapel, Schwärzen entfernt Inhalte, Entwürfe außerhalb des Stapels, nur verschlüsselt im Browser, Deutsch als Referenz der Sprachen, entschiedenes Verhalten). Noch offen: `docs/offene-punkte.md`.
 - **Unumkehrbare Aktionen** (Export, Löschen, unverschlüsselte Daten im Browser, Merge nach `main`): `docs/unumkehrbare-aktionen.md`. Änderungen daran brauchen einen Test und den Blick des Nutzers.
 - Ein Merge nach `main` veröffentlicht sofort auf GitHub Pages. Nicht mergen.
 - `src/core/redaction/*` nur mit ausdrücklichem Auftrag ändern.

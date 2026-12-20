@@ -1,6 +1,9 @@
-# Deutsch und Englisch (T30.2): so ist es gebaut
+# ADR-008: Deutsch und Englisch, Deutsch ist die Referenz
 
-Stand 2026-12-08. Ergänzt `docs/t30-startseite-und-sprachen.md` (Entscheidungen) um das Wie.
+Status: angenommen (2026-12-08, T30). Übernommen aus den Ticket-Dokus T30, die danach entfernt wurden.
+
+Die Oberfläche spricht Deutsch und Englisch. Deutsch ist die Referenz: Die Smokes prüfen über tausend deutsche Texte, darum bleibt jeder deutsche Text Zeichen für Zeichen, und Englisch muss genau dieselben Schlüssel haben. Die Schwärzen-Engine (`src/core/redaction/*`, ADR-005) bleibt unangetastet und liefert weiter deutsche Sätze; übersetzt wird außerhalb, über den bekannten deutschen Satz. So muss die Engine für eine Übersetzung nie geändert werden.
+
 
 ## Sprachwahl
 
@@ -33,4 +36,4 @@ Stand 2026-12-08. Ergänzt `docs/t30-startseite-und-sprachen.md` (Entscheidungen
 - Der deutsche Text bleibt Zeichen für Zeichen, wie er war. Die Smokes prüfen ihn.
 - Englisch kurz und ruhig wie im Deutschen, mit den Begriffen aus `CONTEXT.md` (dort steht zu jedem Begriff die englische Entsprechung).
 - Tastenkürzel heißen im Englischen Ctrl statt Strg. Die Einzeltasten (T, U, K, E …) bleiben gleich.
-- Smokes laufen als deutscher Browser (`launchBrowser` in `scripts/browser-helper.mjs` setzt `locale: 'de-DE'`). `scripts/en-smoke.mjs` prüft die englische Oberfläche.
+- Smokes laufen als deutscher Browser (`playwright.config.ts` setzt `locale: 'de-DE'`). `e2e/en.spec.mjs` prüft die englische Oberfläche.
