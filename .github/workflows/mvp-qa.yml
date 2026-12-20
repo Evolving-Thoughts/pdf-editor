@@ -1,9 +1,10 @@
 name: MVP QA
 
+# Called by deploy-pages.yml for every pull request and every push to main, so the website is published only after the full
+# QA passed; main's branch protection requires it before a merge.
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read

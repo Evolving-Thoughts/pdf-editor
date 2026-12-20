@@ -72,11 +72,12 @@ Was die App dauerhaft in diesem Browser speichert, liegt nur versiegelt im Treso
 - Ein Seitenstand, der nie angezeigt wurde, wird nicht gespeichert, damit der Eintrag sich wieder öffnen lässt (T35.2, `tests/core/persistence/deviceSave.test.ts`). Wer das Dokument mit Änderungen verlässt, die deshalb nicht gespeichert sind, wird gefragt; ebenso, wenn der Tresor während des Verlassens gesperrt oder in einem anderen Tab zurückgesetzt wurde (Codex-Review 4/5).
 - **Zwei Tabs, ein Entwurf:** Ein Tab schreibt nur über den gespeicherten Stand, den er zuletzt gelesen oder geschrieben hat (im schreibenden Schritt geprüft). Hat ein anderer Tab inzwischen gespeichert, bleibt dessen Stand samt Bildern und eingefügten PDFs, und dieser Tab speichert seine Fassung als eigenen Eintrag und arbeitet dort weiter; die Speicherzeile sagt es (`DraftConflictError`, Test „two tabs save the same draft …“ in `tests/core/persistence/draftSaver.test.ts`, Codex-Review 1).
 
-## 5. Merge nach `main` veröffentlicht sofort
+## 5. Merge nach `main` veröffentlicht
 
-`.github/workflows/deploy-pages.yml` baut bei jedem Push auf `main` und stellt die App auf GitHub Pages online. Es gibt keine Vorschaustufe dazwischen.
+`.github/workflows/deploy-pages.yml` baut bei jedem Push auf `main` und stellt die App auf GitHub Pages online, sobald Build und volle QA (`mvp-qa.yml`, von dort aufgerufen) bestanden haben. Es gibt keine Vorschaustufe dazwischen.
 
-- **Absicherung:** Nur der Nutzer mergt; Sessions mergen nicht und schalten kein Auto-Merge ein. Vor dem Merge laufen `npm test`, Lint, Build und `npm run qa:ci`, vor einem Release das volle `npm run qa` mit echten PDFs. Der Workflow prüft die gebaute Seite mit `npm run test:pages`.
+- **Absicherung:** Nur der Nutzer mergt; Sessions mergen nicht und schalten kein Auto-Merge ein. Der Branch-Schutz von `main` verlangt die Checks `build` und `qa / mvp-qa` (Lint, Unit-Tests, Build, Pages-Smoke, `npm run qa:ci`), auch für Admins; vor einem Release läuft zusätzlich das volle `npm run qa` mit echten PDFs. Der Deploy-Job hängt an beiden Checks (`needs: [build, qa]`).
+- **Tests:** `tests/ci/deployGate.test.ts` („the website is published only after the build and the full QA passed“).
 
 ## 6. Export einer PDF mit geändertem Text
 
