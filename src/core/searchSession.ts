@@ -48,7 +48,7 @@ interface SearchRedaction {
   all: RedactAllBlock
 }
 
-interface SearchPorts {
+export interface SearchPorts {
   store: { readonly state: EditorState; subscribe(listener: () => void): () => void }
   /** How the editor's fonts draw a textbox's line; without it, lines are as wide as their area estimates. */
   measure?: MeasureLine

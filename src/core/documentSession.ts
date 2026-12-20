@@ -85,7 +85,7 @@ interface DeletePorts {
   save(): void
 }
 
-type LoadPdf = (name: string, bytes: Uint8Array, signal?: AbortSignal) => Promise<PdfHandle>
+export type LoadPdf = (name: string, bytes: Uint8Array, signal?: AbortSignal) => Promise<PdfHandle>
 
 /** What the viewer shows of the page set (T35.2). `building`: a page change waits for its pages; `failed`: they could not be
  *  built, said with its problem until undo leads back or a retry succeeds. */

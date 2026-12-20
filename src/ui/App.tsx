@@ -1,5 +1,4 @@
 import { SourceTextPanel } from './SourceTextPanel'
-import { SourceTextSession } from '../core/sourceText/session'
 import { ExportDialog } from './ExportDialog'
 import { useDeviceSave } from './useDeviceSave'
 import { useExportFlow } from './useExportFlow'
@@ -9,7 +8,7 @@ import { PageRail, type RailNote } from './PageRail'
 import { textLockNote, useTextLocks, type TextLocks } from './useTextLocks'
 import { pageMark } from './pageMarks'
 import { resolveShortcut } from './shortcuts'
-import { EditorMode, reasonOf, type ObjectArrival, TOOL_HINT_MS, type BarCommand, type CommandOutcome } from '../core/editorMode'
+import { reasonOf, type ObjectArrival, TOOL_HINT_MS, type BarCommand, type CommandOutcome } from '../core/editorMode'
 import { loadSingleKeys, saveSingleKeys, SINGLE_KEYS_KEY, type SingleKeySetting } from './shortcutPreference'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { HelpPanel, type HelpRequest } from './HelpPanel'
@@ -34,15 +33,13 @@ import { LeaveFailedError } from '../core/documentSwitch'
 import { PasswordDialog, type PasswordRequest } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
 import { measureLine } from './measureLine'
-import { SearchSession } from '../core/searchSession'
 import { loadWholeWords, saveWholeWords } from './searchPreference'
 import { loadWordKeep, saveWordKeep } from './wordKeepPreference'
 import { SensitiveDialog } from './SensitiveDialog'
 import type { SearchHit } from '../core/search'
 import type { Redaction } from '../core/redactions'
-import { PendingRedactions } from '../core/pendingRedactions'
 import { measuredBoxes, PageCarryContext, type PageCarry } from './carryDrag'
-import { PageObjects, type ActionResult } from '../core/objectActions'
+import type { ActionResult } from '../core/objectActions'
 import { keyRouter, KEY_ORDER, useKeys } from './keyRouter'
 import { keyOwner, reachesChosen, type KeyOwner } from '../core/keyOwner'
 import { EDITABLE, focusFacts, pressOf } from './focusPlace'
@@ -58,15 +55,13 @@ import type { NativeWidget } from '../core/forms'
 import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroForm'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type SetStateAction } from 'react'
 import { clearDrawing } from '../core/commands'
-import { EditorStore } from '../core/editorStore'
-import { DocumentSession } from '../core/documentSession'
+import { Workspace } from '../core/workspace'
 import { createId, isComment, isMarker, isShape, isSignature, isStroke, isTextbox, type ShapeOverlay, type StrokePoint } from '../core/model'
 import { documentComments } from '../core/comments'
 import { DEFAULT_TEXT_STYLE, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel, TypedFoilPanel } from './FoilPanel'
 import { editHeights, foilItems, foilSummary, openDraftsNote, type FoilItem } from '../core/foil'
-import { FoilLift, isLifted } from '../core/foilLift'
-import { composePages } from '../core/pdf/pageOperations'
+import { isLifted } from '../core/foilLift'
 import { isSecure } from '../core/pdf/documentOutput'
 import { exportChange } from '../core/exportName'
 import { plainProblem } from '../core/plainProblem'
@@ -78,12 +73,12 @@ const RAIL_YIELDS = '(min-width: 641px) and (max-width: 1023px)'
 /** Touch screens: nothing hovers, so nothing follows a pointer. */
 const NO_HOVER = '(hover: none)'
 import { DraftConflictError, DRAFT_SIZE_WARN_BYTES } from '../core/persistence/drafts'
-import { loadPdf, type PdfHandle } from '../core/pdf/loadPdf'
+import { loadPdf } from '../core/pdf/loadPdf'
 import { OpeningStatus } from './OpeningStatus'
 import { importImage } from '../core/images/importImage'
 import { imageLanding, InOrder, pdfLanding, whenLanded } from '../core/images/arrivals'
 import { fileUse, ObjectClipboard, pastedText, pasteSpot, PasteSteps, pdfGap, type PageAt } from '../core/clipboard'
-import { PagesSession, type PagesOutcome, type PagesScreen } from '../core/pagesSession'
+import type { PagesOutcome, PagesScreen } from '../core/pagesSession'
 import { pagesPorts, saidOf } from './pagesFlow'
 import { initialImageGeometry } from '../core/images/geometry'
 import type { ShapeStyle } from '../core/shapes'
@@ -100,9 +95,8 @@ import { scrollSteadily, useSteadyContent } from './useSteadyContent'
 import { PageView } from './PageView'
 import { VirtualPage } from './VirtualPage'
 import { withDevHooks } from './devHooks'
-import { EditorViews } from '../core/editorViews'
 import { placePageTop } from '../core/steadyScroll'
-import { pageToText, pageView, polygonCenter, screenToPagePoint, visibleArea, visibleCenter, Viewport, type ParagraphRefit, type ScrollerMeasure } from '../core/viewport'
+import { pageToText, pageView, polygonCenter, screenToPagePoint, visibleArea, visibleCenter, type ParagraphRefit, type ScrollerMeasure } from '../core/viewport'
 import { screenRectOf } from '../core/rects'
 import { arrowStep } from '../core/overlayGesture'
 import { PagesManager } from './PagesManager'
@@ -188,15 +182,46 @@ const NO_KEYS: ReadonlySet<string> = new Set()
 export default function App() {
   // The whole interface draws again in the chosen language; no component keeps a text across renders.
   useLocale()
-  const [views] = useState(() => new EditorViews())
+  /** What is selected on the page (T26.16); ids that are gone (deleted, undone) leave it when it is read below. */
+  const [picking, setPicking] = useState<Picking>(NOT_PICKING)
+  const [chosen, setSelection] = useState<Selection>(NO_SELECTION)
+  /** The views select one thing at a time; a group stays when a view only clears (by update) a selection it does not hold. */
+  const selectSingle = useCallback((next: SetStateAction<string | null>) => {
+    // Choosing one thing outright (a click, a tool, a jump) ends „Auswählen“ too.
+    if (typeof next !== 'function') setPicking(NOT_PICKING)
+    setSelection(current => {
+      const sole = soleId(current), value = typeof next === 'function' ? next(sole) : next
+      return value === sole && (typeof next === 'function' || current.kind !== 'many') ? current : selectOne(value)
+    })
+  }, [])
+  // Everything this browser keeps lies encrypted in the vault (T39.1).
+  const { vault, leftovers, ask: vaultAsk, requestVault, passkeyKey } = useVault()
+  // The remembered signature of this browser, read again whenever the vault opens or closes.
+  const [signatureMemory] = useState(() => new SignatureMemory(vaultSignatureStorage(vault), broadcastSignatureSignal()))
+  useSyncExternalStore(signatureMemory.subscribe, signatureMemory.getVersion)
+  const imageInputRef = useRef<HTMLInputElement>(null)
+  // Set after each render below; a fresh workspace has no document, so no signature answer yet.
+  const [refusedFields] = useState(() => new Latest(fieldsRefusal({ signature: checkedSignature(null, []), xfa: false })))
+  // Every session of the editor lives in the framework-free workspace (ADR-002/ADR-004); React re-renders on their notifications.
+  const [workspace] = useState(() => new Workspace<HeldSelection>({
+    load: withDevHooks(loadPdf),
+    loadOriginal: loadPdf,
+    pages: pagesPorts,
+    search: { measure: measureLine(), wholeWords: { load: () => loadWholeWords(browserStorage()), save: on => saveWholeWords(browserStorage(), on) } },
+    prepareRedaction: (bytes, state, signal, onStep) => prepareRedaction(bytes, state, browserRedactionEnv({ signal }), onStep),
+    mode: {
+      select: id => selectSingle(id),
+      holdTextSelection,
+      savedSignature: () => !!signatureMemory.saved,
+      pickImage: () => imageInputRef.current?.click(),
+      fieldsRefused: () => refusedFields.value,
+      settings: { loadRecent: () => loadRecentTool(browserStorage()), saveRecent: id => { saveRecentTool(browserStorage(), id) } },
+      now: () => performance.now(),
+    },
+  }))
+  const { views, store, session, pagesSession, search, sourceText: sourceSession, lift, viewport, mode, pending, objects } = workspace
   useSyncExternalStore(views.subscribe, views.getVersion)
-  // Editor state lives in the framework-free store (ADR-002/ADR-004);
-  // React re-renders on store notifications.
-  const [store] = useState(() => new EditorStore())
   const storeVersion = useSyncExternalStore(store.subscribe, store.getVersion)
-  const [session] = useState(() => new DocumentSession(store, withDevHooks(loadPdf)))
-  /** The page flows (T33.5) for the whole app: the open page manager talks to them, else they report here (a pasted PDF, T36). */
-  const [pagesSession] = useState(() => new PagesSession<PdfHandle>(store, pagesPorts(() => session.original?.byteLength ?? 0)))
   useSyncExternalStore(session.subscribe, session.getVersion)
   // Everything per document below is useDocumentState or follows the session's signal (T34.1): nothing lists it for a reset.
   const { dialog: documentDialog, searchOpen } = views
@@ -208,12 +233,7 @@ export default function App() {
   const signatureCheck = checkedSignature(signatureHeld, store.state.pages ?? [])
   // Signed, not yet known unsigned, or XFA: no new form fields (T39.4), for the tool and the suggestions alike.
   const fieldsRefused = fieldsRefusal({ signature: signatureCheck, xfa: !!store.state.pages?.some(page => page.hasXfa) })
-  const [refusedFields] = useState(() => new Latest(fieldsRefused))
   useEffect(() => refusedFields.set(fieldsRefused))
-  const [search] = useState(() => new SearchSession({
-    store, measure: measureLine(), documents: session,
-    wholeWords: { load: () => loadWholeWords(browserStorage()), save: on => saveWholeWords(browserStorage(), on) },
-  }))
   useSyncExternalStore(search.subscribe, search.getVersion)
   const [passwordRequest, setPasswordRequest] = useState<PasswordRequest | null>(
     null,
@@ -264,12 +284,7 @@ export default function App() {
     // Gone (a dialog that was cancelled for the help, a menu entry): back to where the help is opened from.
     focusOn(helpOpener.current, { kind: 'helpOpener' })
   }, [])
-  // Everything this browser keeps lies encrypted in the vault (T39.1).
-  const { vault, leftovers, ask: vaultAsk, requestVault, passkeyKey } = useVault()
   const vaultKind = vault.state.kind
-  // The remembered signature of this browser, read again whenever the vault opens or closes.
-  const [signatureMemory] = useState(() => new SignatureMemory(vaultSignatureStorage(vault), broadcastSignatureSignal()))
-  useSyncExternalStore(signatureMemory.subscribe, signatureMemory.getVersion)
   const vaultOpen = vaultKind === 'open', leftoversKind = leftovers.state.kind
   const leftoversVersion = leftovers.getVersion()
   const vaultContext = useMemo(() => ({ vault, moved: leftoversVersion }), [vault, leftoversVersion])
@@ -294,18 +309,6 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   // Gone while open (the browser deleted it): the document stays, and the person learns it is no longer saved.
   useEffect(() => vault.onLost(() => setError(t.vault.lost)), [vault])
-  /** What is selected on the page (T26.16); ids that are gone (deleted, undone) leave it when it is read below. */
-  const [picking, setPicking] = useState<Picking>(NOT_PICKING)
-  const [chosen, setSelection] = useState<Selection>(NO_SELECTION)
-  /** The views select one thing at a time; a group stays when a view only clears (by update) a selection it does not hold. */
-  const selectSingle = useCallback((next: SetStateAction<string | null>) => {
-    // Choosing one thing outright (a click, a tool, a jump) ends „Auswählen“ too.
-    if (typeof next !== 'function') setPicking(NOT_PICKING)
-    setSelection(current => {
-      const sole = soleId(current), value = typeof next === 'function' ? next(sole) : next
-      return value === sole && (typeof next === 'function' || current.kind !== 'many') ? current : selectOne(value)
-    })
-  }, [])
   // The next textbox takes over the settings last chosen in this document.
   const [textStyle, setTextStyle] = useDocumentState<TextStyle>(session, DEFAULT_TEXT_STYLE)
   // Its size (T25.5) and font (T26.14) follow the text around it until chosen by hand.
@@ -343,7 +346,6 @@ export default function App() {
   const ocrAfterScan = useRef<{ first: number; count: number; name?: string } | null>(null)
   const revealPageRef = useRef<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const imageInputRef = useRef<HTMLInputElement>(null)
   const workspaceRef = useRef<HTMLDivElement>(null)
   const steadyPages = useSteadyContent()
   const [measurePages, pagesWidth] = useClientWidth()
@@ -354,27 +356,18 @@ export default function App() {
     setPagesElement(element)
     return () => { steady?.(); measured?.(); setPagesElement(null) }
   }, [steadyPages, measurePages])
-  // „Text ändern“ (T29.5): its drafts and their checks; unchecked drafts come before the document's history.
-  const [sourceSession] = useState(() => new SourceTextSession(store, { original: () => session.original, now: () => Date.now(), documents: session, restored: () => session.takeSourceDrafts() }))
+  // „Text ändern“ (T29.5): unchecked drafts come before the document's history.
   useSyncExternalStore(sourceSession.subscribe, sourceSession.getVersion)
   const sourceDrafts = sourceSession.foilItems()
   const undoStep = sourceSession.historyTarget(false), redoStep = sourceSession.historyTarget(true)
   /** Leaves „Text ändern“ the way its finish button does (checks first, asks before dropping open changes). */
   const leaveSource = useCallback(() => sourceSession.finish(), [sourceSession])
-  // „Folie abheben“ shows changed pages as they were before: composed from their earlier source.
-  const [lift] = useState(() => new FoilLift(async pages => {
-    const original = session.original
-    if (!original) throw new MessageError(msg('app.noDocument'))
-    const bytes = await composePages(new Uint8Array(original), store.state.pageSources ?? [], pages, { secure: isSecure(store.state) })
-    return loadPdf(session.draft?.name ?? 'Original', bytes)
-  }, session))
   useSyncExternalStore(lift.subscribe, lift.getVersion)
   const lifted = isLifted(lift.state)
   // „Text ändern“ shows its page in its own scroller with the same padding, so „Breite“ fits it alike.
   const scrollerBox = useCallback(() => workspaceRef.current?.querySelector<HTMLElement>('.pages, .source-scroller') ?? null, [])
   const pageElement = useCallback((index: number) => scrollerBox()?.querySelector<HTMLElement>(`.page[data-page-index="${index}"]`) ?? null, [scrollerBox])
   // The view onto the pages (T29.6): the zoom and its fit, the reading position, jumps to a place on a page.
-  const [viewport] = useState(() => new Viewport())
   useLayoutEffect(() => viewport.connect({
     scroller: () => measureScroller(scrollerBox()),
     page: index => { const page = pageElement(index); return page?.offsetHeight ? screenRectOf(page.getBoundingClientRect()) : null },
@@ -400,24 +393,6 @@ export default function App() {
     if (views.main === 'sourceText') { void leaveSource().then(left => { if (left) views.openSearch(views.viewedPage) }); return }
     views.openSearch(visiblePageIndex()); selectSingle(null)
   }, [leaveSource, selectSingle, views, visiblePageIndex])
-  // The editor mode (T29.4): tool, picker or signing step, ready stamp or signature, the tool keys' hint and hold.
-  const [mode] = useState(() => new EditorMode<HeldSelection>({
-    views,
-    facts: () => ({
-      document: !!session.pdf, busy: session.busy, pages: session.pageView.kind, lifted: isLifted(lift.state),
-      redactionsPending: (store.state.redactions?.length ?? 0) > 0, hasPages: !!store.state.pages?.length,
-      fieldsRefused: refusedFields.value,
-    }),
-    select: id => selectSingle(id),
-    pageInView,
-    holdTextSelection: () => holdTextSelection(viewport.zoom),
-    savedSignature: () => !!signatureMemory.saved,
-    pickImage: () => imageInputRef.current?.click(),
-    leaveSourceText: leaveSource,
-    settings: { loadRecent: () => loadRecentTool(browserStorage()), saveRecent: id => { saveRecentTool(browserStorage(), id) } },
-    now: () => performance.now(),
-    documents: session,
-  }))
   const { tool, panel, stamp, signature: readySignature, pageChange: pendingPageChange, hint: toolHint, recent: recentTool } =
     useSyncExternalStore(mode.subscribe, () => mode.state)
   // A document found signed after its tool was chosen: „Formularfeld“ hands over to „Auswählen“.
@@ -512,15 +487,6 @@ export default function App() {
   const [fieldKind, setFieldKind] = useState<FieldKind>('text')
   const fieldSuggestions = useFieldSuggestions({ store, pdf: pdf ?? null, original: originalBytes, nativeWidgets, signature: signatureCheck,
     formsKnown: !documentPages?.some(needsNativeFormInspection) || formInfo?.pages === documentPages })
-  // The pending redactions own every edit of the areas, their measurement, the dry run, applying and the repair (T29.2).
-  const [pending] = useState(() => new PendingRedactions(store, {
-    prepare: (state, signal, onStep) => session.draft ? prepareRedaction(new Uint8Array(session.draft.bytes), state, browserRedactionEnv({ signal }), onStep) : null,
-    begin: () => session.begin('redacting'),
-    applyWithView: (command, still) => session.applyWithView(command, still),
-    documents: session,
-  }))
-  /** What page objects can do (T32.2): every move, nudge, delete and carry goes through here, foil and pending areas alike. */
-  const [objects] = useState(() => new PageObjects(store, pending))
   /** What is chosen after an action (T32.3), taken over here and nowhere else. „Auswählen“ belongs to one page: it ends when the choice moves on. */
   const settle = useCallback(({ after }: ActionResult, via?: ActionVia) => {
     if (after.kind === 'same') return
@@ -747,10 +713,10 @@ export default function App() {
       queueMicrotask(() => {
         if (mounted.current > 0) return
         passwordPending.current?.(null)
-        session.dispose()
+        workspace.dispose()
       })
     }
-  }, [session])
+  }, [workspace])
 
   /** Setzen (T33.2): with the active tool at a spot, or what a gesture, a picture or a paste made, as one named step. The tool
    *  hands over as it should (E1); what was set is chosen and takes the focus. */
