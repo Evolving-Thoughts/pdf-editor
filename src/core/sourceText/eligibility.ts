@@ -3,7 +3,7 @@
 import type { Run } from './contentState'
 import { supportedSourceText } from './encoding'
 import { codeAdvance } from './mixedBlocks'
-import type { Analysis } from './mixedPdf'
+import type { Analysis } from './analysis'
 
 /** Characters of a run per code (an ActualText glyph carries its whole text). */
 const runChars = (run: Run) =>

@@ -9,30 +9,18 @@ import { supportedSourceText } from './encoding'
 import { blockedBy, contains, overlap, separation, slotBox, union } from './space'
 import type { BlockSpace } from './space'
 import type { PageRect } from '../rects'
-import { pageRect } from './sourceGeometry'
 import type { Rect } from './sourceGeometry'
 import { glyphs } from './contentState'
 import type { Run } from './contentState'
-import { blockEligible, editable, offeredBlocks } from './eligibility'
+import { editable, offeredBlocks } from './eligibility'
 export { textString } from './contentState'
-import { checkedBounds } from './checkedBounds'
-import { readDocument } from './readDocument'
-import { structureLocks } from './structureLocks'
-import { readContent } from './readContent'
+import { analyze } from './analysis'
+import type { Analysis } from './analysis'
 import type { PageBounds } from './checkedBounds'
 export type { PageBounds } from './checkedBounds'
 export { MAX_KEEP_OUT } from './checkedBounds'
-import {
-  buildBlocks,
-  emitBlock,
-  hidden,
-  glyphBox,
-  inkBox,
-  layoutEdit,
-  pdfNumber,
-  placeLine,
-} from './mixedBlocks'
-import type { BlockGlyph, BlockInput, PlacedLine, SourceBlock } from './mixedBlocks'
+import { emitBlock, hidden, glyphBox, inkBox, layoutEdit, pdfNumber, placeLine } from './mixedBlocks'
+import type { BlockGlyph, PlacedLine, SourceBlock } from './mixedBlocks'
 import { donorFont, editModels } from './editModel'
 import type { EditFont } from './editModel'
 import { tightenBlock } from './tighten'
@@ -42,48 +30,7 @@ import type { Donor } from './sameFont'
 
 const n = PDFName.of
 export { fail }
-export async function analyze(input: Uint8Array, pageIndex: number, given?: PageBounds) {
-  const bounds = checkedBounds(given)
-  const { doc, page, revision } = await readDocument(input, pageIndex)
-  const structure = structureLocks(doc, page),
-    { mcidOwner } = structure
-  const { runs, obstacles, annotationCount, barriers, refs } = await readContent(doc, page, pageIndex, bounds, structure)
-  const inputs: BlockInput[] = runs.map((run, index) => {
-    const scale = run.scale ?? 1
-    return {
-      index,
-      codes: run.codes,
-      chars: run.actual !== undefined ? [run.actual] : run.codes.map((c) => run.font.decode.get(c) ?? '\ufffd'),
-      actual: run.actual !== undefined,
-      adjustments: run.adjustments,
-      font: run.font,
-      fontRaw: run.fontRaw,
-      fill: run.fill,
-      tf: run.state.size,
-      tc: run.state.tc,
-      tw: run.state.tw,
-      scale,
-      size: run.state.size * scale,
-      x: run.view.x,
-      baseline: run.view.baseline,
-      advance: run.advance * scale,
-      eligible: blockEligible(run),
-      key: [
-        run.mcid !== undefined && mcidOwner.has(run.mcid) ? `e${mcidOwner.get(run.mcid)}` : run.mc,
-        run.paint,
-        JSON.stringify(run.clip ?? null),
-        run.state.ctm.join(','),
-        run.state.tm.slice(0, 4).join(','),
-        run.state.gs,
-      ].join('|'),
-      tagged: run.tagged,
-    }
-  })
-  const blocks = buildBlocks(inputs, pageIndex, [...obstacles.slice(0, annotationCount), ...barriers])
-  // Edges new text must stay inside: the page's own boxes and the part the app shows.
-  const limits: Rect[] = [...[page.getMediaBox(), page.getCropBox()].map(pageRect), ...(bounds.frame ? [bounds.frame] : [])]
-  return { doc, page, runs, obstacles, revision, refs, blocks, inputs, limits, bounds }
-}
+export { analyze } from './analysis'
 export async function inspectPageSource(bytes: Uint8Array, pageIndex: number, bounds?: PageBounds) {
   const result: Analysis = await analyze(bytes, pageIndex, bounds)
   // A block is offered only as a whole; one unsafe member keeps it fragment-only.
@@ -292,7 +239,6 @@ export async function previewPageSource(
   return bytes
 }
 
-export type Analysis = Awaited<ReturnType<typeof analyze>>
 interface ExpectedRun { text: string; fontName: string; fontRaw: string; fill: string; x: number; baseline: number; advance?: number; lead?: number }
 
 /** What a run untouched by an edit must still look like afterwards. */
