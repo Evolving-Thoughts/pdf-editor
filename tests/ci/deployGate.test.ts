@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 
 const workflow = (name: string) => readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8')
-const job = (text: string, name: string) => text.slice(text.indexOf(`\n  ${name}:`) + 1).split(/\n  (?=[a-z-]+:\n)/)[0]
+const job = (text: string, name: string) => text.slice(text.indexOf(`\n  ${name}:`) + 1).split(/\n {2}(?=[a-z-]+:\n)/)[0]
 
 test('the website is published only after the build and the full QA passed', () => {
   const deploy = workflow('deploy-pages.yml'), qa = workflow('mvp-qa.yml')
