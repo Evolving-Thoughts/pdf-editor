@@ -30,6 +30,7 @@ import { PasswordDialog } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
 import { measureLine } from './measureLine'
 import { useClipboard } from './useClipboard'
+import { useTextRedaction } from './useTextRedaction'
 import { useHelp } from './useHelp'
 import { useVaultActions } from './useVaultActions'
 import { useRecognitionAfterScan, useScan } from './useScan'
@@ -49,9 +50,6 @@ import { prepareRedaction } from '../core/pdf/redactDocument'
 import { browserRedactionEnv } from '../core/pdf/redactionEnv'
 import { redactedPageItems, redactedPagesSummary, redactionCheck } from '../core/redactionImpact'
 import { NO_TEXT as NO_DOCUMENT_TEXT, textOf } from '../core/textCache'
-import { selectionPolygons, type RedactionTarget } from '../core/textRedaction'
-import { bandMarkers, selectionBands } from '../core/textHighlight'
-import { selectedTextParts } from './textSelection'
 import { RedactionBar } from './RedactionBar'
 import type { NativeWidget } from '../core/forms'
 import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroForm'
@@ -66,7 +64,6 @@ import { editHeights, foilItems, foilSummary, openDraftsNote, type FoilItem } fr
 import { isLifted } from '../core/foilLift'
 import { isSecure } from '../core/pdf/documentOutput'
 import { exportChange } from '../core/exportName'
-import { plainProblem } from '../core/plainProblem'
 import { foilPanelOpen, initialFoilPanel, PHONE_WIDTH, saveFoilPanel, type FoilPanelChoice } from './foilPanelPreference'
 import { isPhoneLayout, touchPins, useKeysAtHand, usePhoneLayout } from './device'
 
@@ -856,65 +853,10 @@ export default function App() {
   /** Text from search or a selection becomes pending areas: one command, nothing applied yet. */
   const toolsLock = reasonOf(mode.availability())
   const textRedactLock = toolsLock ?? (redactionBusy ? t.app.main.redactionRunning : null)
-  const markText = useCallback((targets: RedactionTarget[]) => pending.markText(targets, redactionFill), [pending, redactionFill])
-  const addTextRedactions = useCallback((targets: RedactionTarget[]) => markText(targets).length, [markText])
-  /** The selected text, page by page; undefined without a selection. Resolves to nothing when the pages changed meanwhile. */
-  const selectedTargets = useCallback((): Promise<RedactionTarget[] | null> | undefined => {
-    const selection = window.getSelection(), pages = store.state.pages
-    if (!pdf || !pages || !selection?.rangeCount || selection.isCollapsed) return
-    const chosen = selectedTextParts(selection.getRangeAt(0), document)
-    return Promise.all(chosen.map(async ({ pageIndex, parts }) => {
-      const text = await loadText(pageIndex)
-      return { pageId: pages[pageIndex].id, size: text.size, polygons: selectionPolygons(text.fragments, parts), glyphs: text.glyphs }
-    })).then(targets => store.state.pages === pages ? targets : null)
-  }, [pdf, store, loadText])
-  /** What was made from a selection is chosen together, as far as it lies on its first page; the focus moves on to the first. */
-  const chooseMade = useCallback((made: readonly { id: string; pageId: string }[]) => {
-    if (!made[0]) return
-    setSelection(selectIds(made.filter(item => item.pageId === made[0].pageId).map(item => item.id)))
-    focusOn(focusGoalOf({ kind: 'made', ids: made.map(item => item.id) }, []))
-  }, [])
-  const redactSelection = useCallback(() => {
-    void selectedTargets()?.then(targets => {
-      if (!targets) return
-      const marks = markText(targets.map(target => wordKeep === 'initials' ? { ...target, keep: wordKeep } : target)), added = marks.length
-      window.getSelection()?.removeAllRanges()
-      // The button goes with the selection: the areas are chosen, so a fill reaches all of them.
-      chooseMade(marks)
-      setNotice(added
-        ? t.app.main.marked(added)
-        : t.app.main.alreadyMarked)
-    }).catch(() => setError(t.app.main.selectionNotMarked))
-  }, [markText, selectedTargets, chooseMade, wordKeep])
-  /** „Markieren“ at a selection: one Textmarker per selected line, as one command. */
-  const markSelection = useCallback(() => {
-    void selectedTargets()?.then(targets => {
-      if (!targets) return
-      const markers = targets.flatMap(target => bandMarkers(selectionBands(target.polygons), target.pageId, target.size.height, markerStyle))
-      window.getSelection()?.removeAllRanges()
-      if (!markers.length) return
-      place('markText', { made: { kind: 'overlay', overlays: markers } })
-    }).catch(() => setError(t.app.main.selectionNotHighlighted))
-  }, [selectedTargets, markerStyle, place])
-  /** „Zeile/Wort ganz abdecken“: every area that cuts text grows over its lines and words, as one command. */
-  const coverCutLines = useCallback(() => {
-    void pending.cover().catch(() => setError(t.app.main.pageTextUnreadable))
-  }, [pending])
-  const repaired = redaction.phase.kind === 'repaired'
-  useEffect(() => {
-    if (repaired) focusOn(focusGoalOf({ kind: 'repaired' }, []))
-  }, [repaired])
-  const onApplyRedactions = async () => {
-    const draft = session.draft
-    if (!draft || redactionBusy || pageBusy) return
-    setError(null)
-    const outcome = await pending.apply()
-    if (outcome.kind === 'applied') {
-      mode.settle(outcome.newText.length ? 'text' : 'select', { select: outcome.newText[0]?.id ?? null })
-      focusOn(focusGoalOf({ kind: 'applied', ids: outcome.newText.map(item => item.id) }, store.state.overlays))
-    }
-    else if (outcome.kind === 'failed' && session.draft === draft) setError(outcome.message ? plainProblem(outcome.message, t.app.main.nothingRedacted).text : t.app.main.redactionFailed)
-  }
+  const { addTextRedactions, redactSelection, markSelection, coverCutLines, onApplyRedactions } = useTextRedaction({
+    workspace, pdf: pdf ?? null, loadText, redactionFill, wordKeep, markerStyle, redactionBusy, pageBusy,
+    repaired: redaction.phase.kind === 'repaired', place, setSelection, setNotice, setError,
+  })
 
   const visibleSave = manualFor(manual, activeDraftId)
   const lastSavedAt = drafts.find(draft => draft.id === activeDraftId)?.updatedAt
