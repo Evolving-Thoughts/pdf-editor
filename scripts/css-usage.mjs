@@ -1,6 +1,6 @@
-// Which built CSS rules no smoke ever matched: run `SMOKE_COVERAGE=1 npm run qa:ci`, then
-// `node scripts/css-usage.mjs [qa-artifacts]`. A rule listed here is a candidate, not proof: smokes against the dev server
-// and states no smoke reaches (offline, errors, printing) do not count, so check each by hand before removing it.
+// Which CSS selectors no smoke ever matched: run `SMOKE_COVERAGE=1 npm run qa:ci`, then
+// `node scripts/css-usage.mjs [qa-artifacts]`. A selector listed here is a candidate, not proof: states no smoke reaches
+// (hover, a narrow screen with help open, errors, offline, printing) do not count, so check each by hand before removing it.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 

@@ -1,6 +1,6 @@
 // T39.2: renders the app icons for the manifest from the favicon's shapes. Run once after changing the favicon.
 import { chromium } from 'playwright'
-import { chromiumPath } from './browser-helper.mjs'
+import { chromiumPath } from '../e2e/browser-paths.mjs'
 import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const browser = await chromium.launch({ executablePath: chromiumPath() })

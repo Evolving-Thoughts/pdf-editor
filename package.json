@@ -17,7 +17,7 @@
     "qa:ci": "node scripts/qa.mjs --synthetic-only",
     "prebuild:pages": "npm run assets",
     "build:pages": "tsc -b && vite build --base=/pdf-editor/",
-    "test:pages": "node scripts/pages-deployment-smoke.mjs"
+    "test:pages": "playwright test -c playwright.pages.config.ts"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "2.11.1",
@@ -42,6 +42,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.64.0",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
