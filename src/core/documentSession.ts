@@ -37,6 +37,16 @@ function cancellable<T extends { next: PdfHandle } | null>(signal: AbortSignal, 
   })
 }
 
+/** Aborts as soon as one of them does. */
+function either(a: AbortSignal, b: AbortSignal): AbortSignal {
+  const both = new AbortController()
+  for (const signal of [a, b]) {
+    if (signal.aborted) both.abort(signal.reason)
+    else signal.addEventListener('abort', () => both.abort(signal.reason), { once: true })
+  }
+  return both.signal
+}
+
 interface ActiveDraft {
   id: string
   name: string
@@ -61,6 +71,8 @@ interface Watch {
   sameDocument(): boolean
   /** The same document in the same editing state. */
   sameState(): boolean
+  /** Ends when `sameDocument` turns false: hand it to work for this document, and it stops instead of answering late. */
+  signal: AbortSignal
 }
 interface Task extends Watch { finish(): void }
 /** An opening that replaces the shown document: `replaced` once it did; finishing without it, the document stays. */
@@ -103,7 +115,8 @@ export class DocumentSession implements DocumentSwitch {
   private rebuild: { pages: DocumentPage[]; onProblem: (problem: unknown) => void } | null = null
   private failedPages: { pages: DocumentPage[]; view: PageView; onProblem: (problem: unknown) => void } | null = null
   private activities = new Map<Activity, { draftId?: string }>()
-  private epoch = 0
+  /** The shown document's scope: aborted, and replaced, when another document opens or the shown one closes. */
+  private scope = new AbortController()
   private listeners = new Set<() => void>()
   private version = 0
   private guards: LeaveGuard[] = []
@@ -210,14 +223,19 @@ export class DocumentSession implements DocumentSwitch {
   get pagesFailed(): boolean { return this.pageView.kind === 'failed' }
 
   watch(): Watch {
-    const { epoch, draft } = this, version = this.store.getVersion()
-    const sameDocument = () => this.epoch === epoch
-    return { sameDocument, sameState: () => sameDocument() && this.draft === draft && this.store.getVersion() === version }
+    const { draft, scope: { signal } } = this, version = this.store.getVersion()
+    const sameDocument = () => !signal.aborted
+    return { signal, sameDocument, sameState: () => sameDocument() && this.draft === draft && this.store.getVersion() === version }
+  }
+
+  private endScope() {
+    this.scope.abort()
+    this.scope = new AbortController()
   }
 
   /** Opening or loading replaces the document, so everything running before is outdated. */
   begin(activity: Activity, draftId?: string): Task {
-    if (activity === 'opening' || activity === 'loadingDraft') this.epoch += 1
+    if (activity === 'opening' || activity === 'loadingDraft') this.endScope()
     const finish = this.hold(activity, draftId)
     return { ...this.watch(), finish }
   }
@@ -247,7 +265,7 @@ export class DocumentSession implements DocumentSwitch {
       if (answer === 'kept') this.stay()
     }
     if (answer !== 'left') return answer
-    this.epoch += 1
+    this.endScope()
     let replaced = false
     return {
       ...this.watch(), replaced: () => { replaced = true },
@@ -270,7 +288,7 @@ export class DocumentSession implements DocumentSwitch {
         return readable(input, async () => {
           const bytes = await this.unlocked(input, file.name, task, ports)
           if (!bytes || !task.sameDocument()) return null
-          return { bytes, pages: await inspectPages(bytes, file.name), next: await this.load(file.name, bytes, cancel.signal) }
+          return { bytes, pages: await inspectPages(bytes, file.name), next: await this.load(file.name, bytes, either(cancel.signal, task.signal)) }
         })
       })())
       if (!opened) return false
@@ -331,7 +349,7 @@ export class DocumentSession implements DocumentSwitch {
       const asOpened = inspected ?? await inspectPages(new Uint8Array(bytes), record.name).catch(() => undefined)
       const state = { ...record, pages, pageSources: record.pageSources ?? [] }
       const base = pages.length ? await previewDocument({ original: new Uint8Array(bytes), state }) : new Uint8Array(bytes)
-      const next = await this.load(record.name, base)
+      const next = await this.load(record.name, base, task.signal)
       if (!task.sameDocument() || ports.still?.() === false) {
         void next.destroy()
         return 'outdated'
@@ -352,7 +370,7 @@ export class DocumentSession implements DocumentSwitch {
   }
 
   private replace(next: PdfHandle, draft: ActiveDraft, state: EditorState) {
-    this.epoch += 1
+    this.endScope()
     const previous = this.pdf
     this.pdf = next
     this.draft = draft
@@ -467,7 +485,7 @@ export class DocumentSession implements DocumentSwitch {
     }
     if (!left) return false
     const draft = this.draft
-    this.epoch += 1
+    this.endScope()
     this.draft = null
     ports.pauseSaving()
     try {
@@ -487,6 +505,7 @@ export class DocumentSession implements DocumentSwitch {
   }
 
   close() {
+    this.endScope()
     const previous = this.pdf
     this.pdf = null
     this.draft = null
@@ -503,7 +522,7 @@ export class DocumentSession implements DocumentSwitch {
 
   /** The app is going away: nothing running may publish, and the worker document is released. */
   dispose() {
-    this.epoch += 1
+    this.endScope()
     void this.pdf?.destroy()
   }
 }
