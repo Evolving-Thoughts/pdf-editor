@@ -14,3 +14,10 @@ test('the website is published only after the build and the full QA passed', () 
   expect(qa).not.toMatch(/\n {2}(pull_request|push):/)
   expect(qa).toMatch(/npm run qa:ci/)
 })
+
+test('a step that pipes a check into tee fails when the check fails', () => {
+  for (const name of ['mvp-qa.yml', 'deploy-pages.yml']) {
+    const steps = workflow(name).split(/\n {6}- /).slice(1)
+    for (const step of steps.filter(step => /\|\s*tee\b/.test(step))) expect(step, step.split('\n')[0]).toMatch(/\n {8}shell: bash\n/)
+  }
+})
