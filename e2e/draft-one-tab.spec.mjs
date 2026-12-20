@@ -6,14 +6,17 @@ import { PDFDocument } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { test } from './smoke-fixtures.mjs'
 
-test('draft-one-tab', async ({ launchBrowser, baseURL }) => {
+for (const { name, options } of [
+  { name: 'draft-one-tab', options: { viewport: { width: 1400, height: 1000 } } },
+  { name: 'draft-one-tab on the phone', options: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
+]) test(name, async ({ launchBrowser, baseURL }) => {
 const base = baseURL ?? 'http://127.0.0.1:5199'
 const pdf = async () => { const doc = await PDFDocument.create(); doc.addPage([595, 842]); return Buffer.from(await doc.save()) }
 
 const browser = await launchBrowser()
 const errors = []
 try {
-  const context = await browser.newContext({ viewport: { width: 1400, height: 1000 } })
+  const context = await browser.newContext(options)
   const a = await context.newPage(), b = await context.newPage()
   collectErrors(a, errors); collectErrors(b, errors)
   const addBox = async (page, at, text) => {
@@ -75,6 +78,6 @@ try {
   await a.getByText('Dieses PDF ist in einem anderen Tab geöffnet und wurde nicht entfernt.', { exact: false }).first().waitFor()
   assert.equal((await savedDrafts(a)).length, 2, 'nothing removed')
   assert.deepEqual(errors, [])
-  console.log('PASS draft-one-tab: ein PDF wird nur in einem Tab bearbeitet; Übernehmen fragt, speichert im anderen Tab und schließt dort; verschiedene PDFs schreiben nebeneinander.')
+  console.log(`PASS ${name}: ein PDF wird nur in einem Tab bearbeitet; Übernehmen fragt, speichert im anderen Tab und schließt dort; verschiedene PDFs schreiben nebeneinander.`)
 } finally { await browser.close() }
 })

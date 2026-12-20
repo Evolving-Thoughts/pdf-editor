@@ -19,8 +19,9 @@ if (unmarked.length) throw new Error(`These specs use what only the dev server h
 
 /** Measures main-thread stalls and worker lifetimes: npm run qa runs it alone, after the others (`--project=solo`). */
 const SOLO = ['export-worker']
-/** The clipboard in WebKit, the engine of Safari (T36): the same spec once more in Playwright's WebKit build. */
-const WEBKIT = ['clipboard']
+/** Run once more in Playwright's WebKit build, the engine of Safari: the clipboard (T36) and one PDF, one writing tab (Web
+ *  Locks and BroadcastChannel between tabs). */
+const WEBKIT = ['clipboard', 'draft-one-tab']
 /** Real public forms (npm run fixtures:real); qa:ci leaves them out. */
 const REAL = ['mvp-real']
 /** Checks dist built under /pdf-editor/ with its own server: playwright.pages.config.ts (npm run test:pages). */
