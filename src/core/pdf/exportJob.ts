@@ -7,6 +7,7 @@ import type { DocumentSnapshot } from './documentOutput'
 import type { ComposedRedaction, FinishInput, FinishOutput } from './redactionPipeline'
 import { MessageError, msg, type Msg } from '../../i18n'
 import { APP_PART_MISSING, workerNeverLoaded } from './appPart'
+import { runWorkerJob, type WorkerLike } from '../workerJob'
 
 const EXPORT_TIMEOUT_MS = 10 * 60 * 1000
 
@@ -26,13 +27,7 @@ export type ExportJobMessage =
   /** A core text travels as its key and values (structured clone); anything else as its sentence. */
   | { jobId: string; type: 'error'; message: string | Msg }
 
-export interface JobWorker {
-  onmessage: ((event: MessageEvent<ExportJobMessage>) => void) | null
-  onerror: ((event: ErrorEvent) => void) | null
-  onmessageerror: ((event: MessageEvent) => void) | null
-  postMessage(message: ExportJob): void
-  terminate(): void
-}
+export type JobWorker = WorkerLike<ExportJob, ExportJobMessage>
 
 const spawnExportWorker = (): JobWorker => new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' })
 
@@ -47,40 +42,28 @@ export interface JobOptions {
 
 const EXPORT_FAILURE = { crashed: msg('export.failed'), timedOut: msg('export.timedOut') }
 
+const aborted = () => new DOMException('Export abgebrochen.', 'AbortError')
+const said = (message: string | Msg) => typeof message === 'string' ? new Error(message) : new MessageError(message)
+
 function runJob<T>(job: ExportJob, { signal, timeoutMs = EXPORT_TIMEOUT_MS, onProgress, spawn = spawnExportWorker, failure = EXPORT_FAILURE }: JobOptions): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException('Export abgebrochen.', 'AbortError'))
-      return
-    }
-    const worker = spawn()
-    const finish = (settle: () => void) => {
-      clearTimeout(timer)
-      signal?.removeEventListener('abort', abort)
-      worker.onmessage = worker.onerror = worker.onmessageerror = null
-      worker.terminate()
-      settle()
-    }
-    const abort = () => finish(() => reject(new DOMException('Export abgebrochen.', 'AbortError')))
-    const fail = (message: string | Msg) => finish(() => reject(typeof message === 'string' ? new Error(message) : new MessageError(message)))
-    const timer = setTimeout(() => fail(failure.timedOut), timeoutMs)
-    signal?.addEventListener('abort', abort, { once: true })
-    worker.onerror = event => fail(workerNeverLoaded(event) ? APP_PART_MISSING : failure.crashed)
-    worker.onmessageerror = () => fail(failure.crashed)
-    worker.onmessage = ({ data }) => {
+  // Structured clone copies the buffers, so the editor's own bytes stay usable.
+  return runWorkerJob<ExportJob, ExportJobMessage, T>(spawn, {
+    request: job,
+    signal,
+    timeoutMs,
+    read: data => {
       // A message from another job can never finish this one.
-      if (data.jobId !== job.jobId) return
-      if (data.type === 'progress') onProgress?.(data.progress)
-      else if (data.type === 'error') fail(data.message)
-      else finish(() => resolve(data.result as T))
-    }
-    // Structured clone copies the buffers, so the editor's own bytes stay usable. A job that cannot be cloned ends here, with
-    // its timer, listener and worker (T35.3).
-    try {
-      worker.postMessage(job)
-    } catch (problem) {
-      finish(() => reject(problem))
-    }
+      if (data.jobId !== job.jobId) return null
+      if (data.type === 'progress') { onProgress?.(data.progress); return null }
+      return data.type === 'error' ? { error: said(data.message) } : { value: data.result as T }
+    },
+  }, {
+    aborted,
+    timedOut: () => said(failure.timedOut),
+    crashed: event => said(workerNeverLoaded(event) ? APP_PART_MISSING : failure.crashed),
+    unreadable: () => said(failure.crashed),
+    // A job that cannot be cloned ends here, with its timer, listener and worker (T35.3).
+    unsent: problem => problem,
   })
 }
 
