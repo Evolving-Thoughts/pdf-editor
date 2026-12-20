@@ -1,6 +1,6 @@
 import type { BurnedKind, exportingCore as De } from '../../de/core/exporting'
 import type { StructureKind } from '../../../core/pdf/preflight'
-import { engineText } from '../../engine'
+import { sayRedaction } from './redaction'
 
 const listed = (parts: readonly string[]) => parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
   : parts.join(' and ')
@@ -101,7 +101,7 @@ export const exportingCore: typeof De = {
   'export.residueOutside': residues =>
     `The cross-check still found redacted text outside the areas: ${listed(residues.map(r => `${r.kind === 'field' ? `in the form field “${r.name}”` : 'in a comment'} on ${pagesNamed(r.pages)}`))}. Nothing was applied.`,
   'export.fontsFailed': (fonts, content) => {
-    const named = fonts.map(font => `“${engineText(font.name, 'en')}”${font.pages.length ? ` (${pagesNamed(font.pages)})` : ''}`)
+    const named = fonts.map(font => `“${font.name ?? 'Font'}”${font.pages.length ? ` (${pagesNamed(font.pages)})` : ''}`)
     const sentences = ['Nothing was applied.']
     if (named.length) sentences.push(`The app cannot clean ${named.length === 1 ? 'the font' : 'the fonts'} ${listed(named)} safely. Without cleaning, ${named.length === 1 ? 'it' : 'they'} could reveal which characters were redacted.`)
     for (const pages of content) sentences.push(`${pages.length ? `On ${pagesNamed(pages)}` : 'In the document'}, it cannot be read safely which characters the fonts show.`)
@@ -146,8 +146,8 @@ export const exportingCore: typeof De = {
   'export.impact.kept': count => count === 1 ? '1 comment stays a comment.' : `${count} comments stay comments.`,
   'export.plan.precise': count => `${count === 1 ? '1 page is' : `${count} pages are`} redacted precisely. Text and images beside the areas are kept.`,
   'export.plan.raster': (pages, reason) => pages.length === 1
-    ? `Page ${numbers(pages)} becomes an image: ${engineText(reason, 'en')} Text on this page can no longer be selected or searched afterwards.`
-    : `Pages ${numbers(pages)} become images: ${engineText(reason, 'en')} Text on these pages can no longer be selected or searched afterwards.`,
+    ? `Page ${numbers(pages)} becomes an image: ${sayRedaction(reason)} Text on this page can no longer be selected or searched afterwards.`
+    : `Pages ${numbers(pages)} become images: ${sayRedaction(reason)} Text on these pages can no longer be selected or searched afterwards.`,
   'export.summary.pages': count => count === 1 ? '1 page redacted' : `${count} pages redacted`,
   'export.summary.burned': count => count === 1 ? '1 addition written into the page' : `${count} additions written into the page`,
   'export.page': number => `Page ${number}`,

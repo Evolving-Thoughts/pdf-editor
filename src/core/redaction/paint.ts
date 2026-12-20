@@ -12,6 +12,7 @@ import { apply, boundsOf, boxCorners, flattenCurve, hits, IDENTITY, multiply, ty
 import { imageHits, inspectImage, type Rgb } from './images'
 import { decodeStream, latin1, VerifyError } from './streams'
 import type { ScopedArea, VerifyFinding, VerifyReport } from './types'
+import { msg, say } from '../../i18n'
 
 export interface StreamText { where: string; shown: string; text: string; strings: string
   /** The annotation whose appearance showed it. */
@@ -56,9 +57,9 @@ function streamBytes(value: PDFObject | undefined, context: PDFDict['context']):
   const parts = value instanceof PDFArray ? value.asArray().map(v => context.lookup(v)) : [value]
   const chunks: Uint8Array[] = []
   for (const part of parts) {
-    if (!(part instanceof PDFRawStream)) throw new VerifyError('Ein Inhaltsstrom fehlt oder ist kein Datenstrom.')
+    if (!(part instanceof PDFRawStream)) throw new VerifyError(msg('redaction.content.streamMissingOrNotDataStream'))
     const decoded = decodeStream(part)
-    if (decoded.imageFilter) throw new VerifyError('Ein Inhaltsstrom ist mit einem Bildfilter kodiert.')
+    if (decoded.imageFilter) throw new VerifyError(msg('redaction.content.streamEncodedWithImageFilter'))
     chunks.push(decoded.bytes, Uint8Array.of(10))
   }
   const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0))
@@ -100,7 +101,7 @@ function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, re
   const show = (bytes: Uint8Array): boolean => {
     const font = gs.font
     if (!font) { unreadable('Text ohne gewählte Schrift.'); return false }
-    if (font.problem) { unreadable(font.problem); return false }
+    if (font.problem) { unreadable(say(font.problem, 'de')); return false }
     let codes: { code: number; length: number }[]
     try { codes = font.split(bytes) } catch (error) { unreadable(error instanceof Error ? error.message : 'Text nicht lesbar.'); return false }
     let used = ctx.usage.get(font.dict)
@@ -165,7 +166,7 @@ function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, re
     if (token.kind !== 'operator' || token.raw === 'true' || token.raw === 'false' || token.raw === 'null') { operands.push(token); continue }
     if (++ctx.ops > MAX_OPS) { unreadable('Zu viele Zeichenanweisungen für die Prüfung.'); break }
     const op = token.raw, n = operands.map(t => t.kind === 'number' ? Number(t.raw) : NaN)
-    const need = (count: number) => { if (n.length < count || n.slice(-count).some(v => !Number.isFinite(v))) throw new VerifyError(`Operator ${op} hat ungültige Werte.`); return n.slice(-count) }
+    const need = (count: number) => { if (n.length < count || n.slice(-count).some(v => !Number.isFinite(v))) throw new VerifyError(msg('redaction.content.operatorHasInvalidValues', op)); return n.slice(-count) }
     const point = (x: number, y: number) => apply(gs.ctm, x, y)
     try {
       switch (op) {
@@ -178,7 +179,7 @@ function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, re
         case 'EX': compat = Math.max(0, compat - 1); break
         case 'gs': {
           const state = resource('ExtGState', nameToken(operands[0]))
-          if (!(state instanceof PDFDict)) throw new VerifyError('Ein Grafikzustand fehlt.')
+          if (!(state instanceof PDFDict)) throw new VerifyError(msg('redaction.content.graphicsStateMissing'))
           const font = state.lookup(name('Font'))
           if (font instanceof PDFArray) { const dict = state.context.lookup(font.get(0)); if (dict instanceof PDFDict) { gs.font = ctx.fonts.get(dict); gs.size = numberOf(state.context.lookup(font.get(1))) ?? 0 } }
           const mask = state.lookup(name('SMask')), group = mask instanceof PDFDict ? mask.lookup(name('G')) : undefined
@@ -205,7 +206,7 @@ function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, re
         case 'l': { const [x, y] = need(2), sub = path[path.length - 1]; if (sub) sub.push(point(x, y)); else path.push([point(x, y)]); break }
         case 'c': case 'v': case 'y': {
           const sub = path[path.length - 1]
-          if (!sub) throw new VerifyError('Kurve ohne Startpunkt.')
+          if (!sub) throw new VerifyError(msg('redaction.content.curveWithoutStartingPoint'))
           const v = need(op === 'c' ? 6 : 4), p0 = sub[sub.length - 1]
           const [p1, p2, p3] = op === 'c' ? [point(v[0], v[1]), point(v[2], v[3]), point(v[4], v[5])] : op === 'v' ? [p0, point(v[0], v[1]), point(v[2], v[3])] : [point(v[0], v[1]), point(v[2], v[3]), point(v[2], v[3])]
           sub.push(...flattenCurve(p0, p1, p2, p3).slice(1))
@@ -217,7 +218,7 @@ function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, re
         case 'S': case 's': case 'f': case 'F': case 'f*': case 'B': case 'B*': case 'b': case 'b*': case 'n': paint(op); break
         case 'sh': {
           const shading = resource('Shading', nameToken(operands[0]))
-          if (!(shading instanceof PDFDict) && !(shading instanceof PDFRawStream)) throw new VerifyError('Eine Schattierung fehlt.')
+          if (!(shading instanceof PDFDict) && !(shading instanceof PDFRawStream)) throw new VerifyError(msg('redaction.content.shadingMissing'))
           let region = gs.clip
           const bbox = numbers(shading instanceof PDFRawStream ? shading.dict : shading, 'BBox')
           if (bbox && bbox.length === 4 && bbox.every(Number.isFinite)) region = intersect(region, boundsOf([apply(gs.ctm, bbox[0], bbox[1]), apply(gs.ctm, bbox[2], bbox[1]), apply(gs.ctm, bbox[2], bbox[3]), apply(gs.ctm, bbox[0], bbox[3])]))
@@ -227,7 +228,7 @@ function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, re
         }
         case 'Do': {
           const key = nameToken(operands[0]), object = resource('XObject', key)
-          if (!(object instanceof PDFRawStream)) throw new VerifyError(`Das Objekt ${key ?? '?'} fehlt.`)
+          if (!(object instanceof PDFRawStream)) throw new VerifyError(msg('redaction.file.objectMissing', key ?? '?'))
           const subtype = nameOf(object.dict.lookup(name('Subtype')))
           if (subtype === 'Image') {
             ctx.inspected.images++
@@ -236,7 +237,7 @@ function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, re
             const matrix = (numbers(object.dict, 'Matrix') ?? IDENTITY) as unknown as Matrix
             const own = object.dict.lookup(name('Resources'))
             paintStream(ctx, scope, decodeStream(object).bytes, own instanceof PDFDict ? own : resources, multiply(matrix, gs.ctm), `${where} › /${key}`, depth + 1, gs)
-          } else throw new VerifyError(`Nicht unterstütztes Objekt ${subtype ?? '?'}.`)
+          } else throw new VerifyError(msg('redaction.file.unsupportedObject', subtype ?? '?'))
           break
         }
         case 'BI': {
@@ -252,7 +253,7 @@ function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, re
         case 'Ts': gs.Ts = need(1)[0]; break
         case 'Tf': {
           const dict = resource('Font', nameToken(operands[0]))
-          if (!(dict instanceof PDFDict)) throw new VerifyError(`Die Schrift ${nameToken(operands[0]) ?? '?'} fehlt.`)
+          if (!(dict instanceof PDFDict)) throw new VerifyError(msg('redaction.font.namedMissing', nameToken(operands[0]) ?? '?'))
           gs.font = ctx.fonts.get(dict); gs.size = need(1)[0]
           break
         }
@@ -263,27 +264,27 @@ function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, re
           if (op === '"') {
             // aw ac string ": the two numbers come before the string operand.
             const [aw, ac] = n.slice(-3, -1)
-            if (n.length < 3 || !Number.isFinite(aw) || !Number.isFinite(ac)) throw new VerifyError('Operator " hat ungültige Werte.')
+            if (n.length < 3 || !Number.isFinite(aw) || !Number.isFinite(ac)) throw new VerifyError(msg('redaction.content.operatorHasInvalidValues', '"'))
             gs.Tw = aw; gs.Tc = ac
           }
           if (op !== 'Tj') { settle(false); tm = tlm = multiply([1, 0, 0, 1, 0, -gs.TL], tlm) }
           const str = operands[operands.length - 1]
-          if (str?.kind !== 'string' || !str.bytes) throw new VerifyError(`Operator ${op} ohne Text.`)
+          if (str?.kind !== 'string' || !str.bytes) throw new VerifyError(msg('redaction.content.operatorWithoutText', op))
           if (!show(str.bytes)) return ctx.findings.length - before
           break
         }
         case 'TJ': {
           const array = operands[operands.length - 1]
-          if (array?.kind !== 'array' || !array.items) throw new VerifyError('TJ ohne Feld.')
+          if (array?.kind !== 'array' || !array.items) throw new VerifyError(msg('redaction.content.tjWithoutArray'))
           for (const item of array.items) {
             if (item.kind === 'string' && item.bytes) { if (!show(item.bytes)) return ctx.findings.length - before }
             else if (item.kind === 'number') shift(Number(item.raw))
-            else throw new VerifyError('TJ enthält einen ungültigen Eintrag.')
+            else throw new VerifyError(msg('redaction.content.tjContainsInvalidEntry'))
           }
           break
         }
         default:
-          if (!compat) throw new VerifyError(`Unbekannter Operator ${op}.`)
+          if (!compat) throw new VerifyError(msg('redaction.content.unknownOperator', op))
       }
     } catch (error) {
       unreadable(error instanceof Error ? error.message : String(error))

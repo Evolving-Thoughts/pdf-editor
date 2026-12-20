@@ -1,6 +1,7 @@
 /** Geometry of the remover (own code path, not shared with the verifier). Matrices in PDF row-vector order. */
 import { PDFName, PDFNumber, type PDFPageLeaf } from 'pdf-lib'
 import { fallback } from './removePlan'
+import { msg } from '../../i18n'
 
 export type Matrix = readonly [number, number, number, number, number, number]
 export type Point = readonly [number, number]
@@ -71,7 +72,7 @@ export function userBox(area: RemovalArea, page: PDFPageLeaf, mediaBox: Box, cro
 
 /** PDF number without exponent, rounded to a millionth. */
 export function pdfNumber(value: number): string {
-  if (!Number.isFinite(value) || Math.abs(value) > 1e9) fallback('unknown-operator', 'Eine Zahl liegt außerhalb der Grenzen.')
+  if (!Number.isFinite(value) || Math.abs(value) > 1e9) fallback('unknown-operator', msg('redaction.file.numberOutBounds'))
   const text = value.toFixed(6).replace(/\.?0+$/, '')
   return text === '-0' ? '0' : text
 }

@@ -11,7 +11,7 @@ import { canaryTexts, textInAreas } from '../redaction/areaText'
 import { initialsLeaks, whole, widenLeaks } from '../initialsCheck'
 import { glyphCover, markArea, pageGlyphs, type GlyphBox } from '../textCover'
 import { wordUnits } from '../initials'
-import type { FontCleanFailure } from '../redaction/fontClean'
+import { UNNAMED_FONT, type FontCleanFailure } from '../redaction/fontClean'
 import type { PagePlan, RemovalArea } from '../redaction/remove'
 import type { RedactionStep } from '../redactionRun'
 import { snapshotDocument, type DocumentSnapshot } from './documentOutput'
@@ -80,7 +80,7 @@ const placed = (residues: readonly Residue[], pages: readonly DocumentPage[]): P
 export function fontFailureMessage(failures: readonly FontCleanFailure[]): Msg {
   const pages = (indices: readonly number[]) => indices.map(index => index + 1)
   const content = failures.filter(f => f.font === 'Inhalt'), fonts = failures.filter(f => f.font !== 'Inhalt')
-  return msg('export.fontsFailed', fonts.map(f => ({ name: f.font.replace(/^[A-Z]{6}\+/, ''), pages: pages(f.pageIndices) })), content.map(f => pages(f.pageIndices)))
+  return msg('export.fontsFailed', fonts.map(f => ({ name: f.font === UNNAMED_FONT ? null : f.font.replace(/^[A-Z]{6}\+/, ''), pages: pages(f.pageIndices) })), content.map(f => pages(f.pageIndices)))
 }
 
 type Frame = PageRedaction['frame']

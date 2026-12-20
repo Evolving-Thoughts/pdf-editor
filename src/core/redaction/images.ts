@@ -4,6 +4,7 @@ import { apply, hits, invert, type Box, type Matrix } from './geometry'
 import { nameOf, numberOf, numbers } from './fonts'
 import { decodeStream, VerifyError } from './streams'
 import type { ScopedArea } from './types'
+import { msg } from '../../i18n'
 
 type Space = { kind: 'gray' | 'rgb' | 'cmyk'; n: number } | { kind: 'indexed'; n: 1; base: Space; hival: number; lookup: Uint8Array }
 interface Samples { width: number; height: number; bpc: number; n: number; data: Uint8Array; rowBytes: number; decode: number[]; space?: Space; stencil: boolean }
@@ -33,20 +34,20 @@ function space(value: PDFObject | undefined, dict: PDFDict): Space {
       if (base.kind !== 'indexed' && hival !== undefined && hival >= 0 && hival < 256 && lookup && lookup.length >= (hival + 1) * base.n) return { kind: 'indexed', n: 1, base, hival, lookup }
     }
   }
-  throw new VerifyError(`Nicht unterstützter Farbraum ${plain ?? (value instanceof PDFArray ? nameOf(dict.context.lookup(value.get(0))) : '?')}.`)
+  throw new VerifyError(msg('redaction.image.unsupportedColourSpace', plain ?? (value instanceof PDFArray ? nameOf(dict.context.lookup(value.get(0))) : '?')))
 }
 function samples(stream: PDFRawStream, forceGray = false): Samples {
   const dict = stream.dict, width = numberOf(dict.lookup(PDFName.of('Width'))) ?? 0, height = numberOf(dict.lookup(PDFName.of('Height'))) ?? 0
   const stencil = dict.lookup(PDFName.of('ImageMask')) instanceof PDFBool && (dict.lookup(PDFName.of('ImageMask')) as PDFBool).asBoolean()
   const bpc = stencil ? 1 : numberOf(dict.lookup(PDFName.of('BitsPerComponent'))) ?? 8
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width * height > 128_000_000 || ![1, 2, 4, 8, 16].includes(bpc)) throw new VerifyError('Ein Bild hat ungültige Maße.')
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width * height > 128_000_000 || ![1, 2, 4, 8, 16].includes(bpc)) throw new VerifyError(msg('redaction.image.hasInvalidDimensions'))
   const decoded = decodeStream(stream)
-  if (decoded.imageFilter) throw new VerifyError(`Bildfilter ${decoded.imageFilter} kann die Prüfung nicht dekodieren.`)
+  if (decoded.imageFilter) throw new VerifyError(msg('redaction.image.checkCannotDecodeImageFilter', decoded.imageFilter))
   const cs = stencil ? undefined : forceGray ? { kind: 'gray' as const, n: 1 } : space(dict.lookup(PDFName.of('ColorSpace')), dict)
   const n = cs?.n ?? 1, rowBytes = Math.ceil(width * n * bpc / 8)
-  if (decoded.bytes.length < rowBytes * height) throw new VerifyError('Ein Bild hat zu wenige Daten.')
+  if (decoded.bytes.length < rowBytes * height) throw new VerifyError(msg('redaction.image.hasTooLittleData'))
   const max = 2 ** bpc - 1, decode = numbers(dict, 'Decode') ?? (cs?.kind === 'indexed' ? [0, max] : Array.from({ length: n }, () => [0, 1]).flat())
-  if (decode.length < 2 * n || !decode.every(Number.isFinite)) throw new VerifyError('Ein Bild hat ein ungültiges Decode-Feld.')
+  if (decode.length < 2 * n || !decode.every(Number.isFinite)) throw new VerifyError(msg('redaction.image.hasInvalidDecodeArray'))
   return { width, height, bpc, n, data: decoded.bytes, rowBytes, decode, space: cs, stencil }
 }
 function raw(s: Samples, i: number, j: number, k: number) {

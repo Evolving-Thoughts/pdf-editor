@@ -18,6 +18,7 @@ import { cffEncodedGlyph, cffGidOfName, cffGlyph, cffGlyphName, cffStrings, cmap
 import { descriptorOf, fontLabel, nameOf, readCMapStream, simpleEncoding, type FontRegistry } from './fonts'
 import { decodeStream, latin1, VerifyError } from './streams'
 import type { FontProblem, VerifyFinding } from './types'
+import { msg } from '../../i18n'
 
 const name = (key: string) => PDFName.of(key)
 const FONT_SUBTYPES = new Set(['Type0', 'Type1', 'MMType1', 'TrueType', 'Type3'])
@@ -87,22 +88,22 @@ function checkSfnt(sfnt: SfntFont, cff: CffFont | undefined, gids: Iterable<numb
 function hmtxAdvances(sfnt: SfntFont): number[] {
   const hhea = sfnt.tables.get('hhea'), hmtx = sfnt.tables.get('hmtx'), maxp = sfnt.tables.get('maxp')
   if (!hmtx) return []
-  if (!hhea || hhea.length < 36 || !maxp || maxp.length < 6) throw new VerifyError('Schrift mit hmtx ohne gültige hhea/maxp.')
+  if (!hhea || hhea.length < 36 || !maxp || maxp.length < 6) throw new VerifyError(msg('redaction.program.fontWithHmtxButNoValid'))
   const long = (hhea[34] << 8) | hhea[35], count = (maxp[4] << 8) | maxp[5]
-  if (!long || hmtx.length < 4 * long) throw new VerifyError('Die hmtx-Tabelle ist zu kurz.')
+  if (!long || hmtx.length < 4 * long) throw new VerifyError(msg('redaction.program.hmtxTableTooShort'))
   return Array.from({ length: count }, (_, gid) => { const i = 4 * Math.min(gid, long - 1); return (hmtx[i] << 8) | hmtx[i + 1] })
 }
 /** CIDs listed in /W (stride 1) or /W2 (stride 3). */
 function listedCids(kid: PDFDict, key: 'W' | 'W2', stride: number): number[] {
   const array = kid.lookup(name(key))
   if (array === undefined) return []
-  if (!(array instanceof PDFArray)) throw new VerifyError(`/${key} ist kein Array.`)
+  if (!(array instanceof PDFArray)) throw new VerifyError(msg('redaction.font.keyNotArray', key))
   const items = array.asArray().map(v => kid.context.lookup(v) ?? v), out: number[] = []
-  const num = (v: unknown) => { if (!(v instanceof PDFNumber)) throw new VerifyError(`Ungültiges /${key}.`); return v.asNumber() }
+  const num = (v: unknown) => { if (!(v instanceof PDFNumber)) throw new VerifyError(msg('redaction.font.invalidKey', key)); return v.asNumber() }
   for (let i = 0; i < items.length;) {
     const first = num(items[i]), next = items[i + 1]
     if (next instanceof PDFArray) { for (let k = 0; k < next.size() / stride; k++) out.push(first + k); i += 2 }
-    else { const last = num(next); if (last - first > 0xffff) throw new VerifyError(`Ungültiges /${key}.`); for (let c = first; c <= last; c++) out.push(c); i += 2 + stride }
+    else { const last = num(next); if (last - first > 0xffff) throw new VerifyError(msg('redaction.font.invalidKey', key)); for (let c = first; c <= last; c++) out.push(c); i += 2 + stride }
   }
   return out
 }
@@ -136,7 +137,7 @@ function simpleSfntGlyphs(sfnt: SfntFont, cff: CffFont | undefined, code: number
   return out
 }
 function cffSimpleGlyphs(cff: CffFont, code: number, glyph: string | undefined) {
-  if (cff.cid) throw new VerifyError('Eine einfache Schrift nutzt ein CID-CFF.')
+  if (cff.cid) throw new VerifyError(msg('redaction.font.simpleFontUsesCidKeyedCff'))
   return [glyph ? cffGidOfName(cff, glyph) : undefined, cffEncodedGlyph(cff, code)].filter((g): g is number => g !== undefined && g > 0)
 }
 
@@ -148,7 +149,7 @@ export function checkFonts(doc: PDFDocument, registry: FontRegistry, usage: Read
   const program = <K extends Program['kind']>(stream: PDFRawStream, kind: K, label: string, read: (bytes: Uint8Array) => Program): Extract<Program, { kind: K }> => {
     let known = programs.get(stream)
     if (!known) programs.set(stream, known = read(decodeStream(stream).bytes))
-    if (known.kind !== kind) throw new VerifyError(`Schriftprogramm von ${label} wird unterschiedlich genutzt.`)
+    if (known.kind !== kind) throw new VerifyError(msg('redaction.program.namedUsedDifferently', label))
     return known as Extract<Program, { kind: K }>
   }
   const sfntProgram = (stream: PDFRawStream, label: string) => program(stream, 'sfnt', label, bytes => {
@@ -169,7 +170,7 @@ export function checkFonts(doc: PDFDocument, registry: FontRegistry, usage: Read
       if (toUnicode) problem('to-unicode', [...toUnicode.unicode.keys()].filter(code => !used.has(code)))
       if (subtype === 'Type0') {
         const kids = dict.lookup(name('DescendantFonts')), kid = kids instanceof PDFArray ? dict.context.lookup(kids.get(0)) : undefined
-        if (!(kid instanceof PDFDict)) throw new VerifyError('Type0-Schrift ohne Nachfolge-Schrift.')
+        if (!(kid instanceof PDFDict)) throw new VerifyError(msg('redaction.font.type0FontWithoutDescendantFont'))
         claimed.add(kid)
         const info = registry.get(dict)
         if (info.problem) throw new VerifyError(info.problem)
@@ -199,20 +200,20 @@ export function checkFonts(doc: PDFDocument, registry: FontRegistry, usage: Read
               for (let cid = 1; 2 * cid + 1 < table.length; cid++) if (gid(cid) && !cids.has(cid)) extra.push(cid)
               problem('cid', extra)
             }
-            else if (map !== undefined && nameOf(map) !== 'Identity') throw new VerifyError('Ungültige CIDToGIDMap.')
+            else if (map !== undefined && nameOf(map) !== 'Identity') throw new VerifyError(msg('redaction.font.invalidCidtogidmap'))
             cids.forEach(cid => p.gids.add(gid(cid)))
           }
         } else if (file3 instanceof PDFRawStream && kind3 === 'CIDFontType0C') {
           const p = cffProgram(file3, label)
           cids.forEach(cid => p.cids.add(cid))
           cffGids(p.cff).forEach(g => p.gids.add(g))
-        } else if (file3 !== undefined) throw new VerifyError('Unbekanntes Schriftprogramm.')
-        else if (descriptor?.has(name('FontFile'))) throw new VerifyError('CID-Schrift mit Type1-Programm.')
+        } else if (file3 !== undefined) throw new VerifyError(msg('redaction.font.unknownFontProgram'))
+        else if (descriptor?.has(name('FontFile'))) throw new VerifyError(msg('redaction.font.cidFontWithType1Program'))
         continue
       }
       const widths = dict.lookup(name('Widths'))
       if (widths !== undefined) {
-        if (!(widths instanceof PDFArray)) throw new VerifyError('/Widths ist kein Array.')
+        if (!(widths instanceof PDFArray)) throw new VerifyError(msg('redaction.font.widthsNotArray'))
         const number = (v: unknown) => v instanceof PDFNumber ? v.asNumber() : NaN
         const first = number(dict.lookup(name('FirstChar')) ?? PDFNumber.of(0)), missing = number(descriptorOf(dict)?.lookup(name('MissingWidth')) ?? PDFNumber.of(0))
         problem('width', widths.asArray().flatMap((w, i) => { const value = number(dict.context.lookup(w) ?? w); return used.has(first + i) || value === 0 || value === missing ? [] : [first + i] }))
@@ -222,7 +223,7 @@ export function checkFonts(doc: PDFDocument, registry: FontRegistry, usage: Read
       problem('differences', [...encoding.differences].filter(([code, glyph]) => glyph !== '.notdef' && !used.has(code)).map(([, glyph]) => glyph))
       if (subtype === 'Type3') {
         const procs = dict.lookup(name('CharProcs'))
-        if (!(procs instanceof PDFDict)) throw new VerifyError('Type3-Schrift ohne CharProcs.')
+        if (!(procs instanceof PDFDict)) throw new VerifyError(msg('redaction.font.type3FontWithoutCharprocs'))
         const empty = (stream: PDFRawStream) => { try { return contentTokens(latin1(decodeStream(stream).bytes)).every(t => t.kind !== 'operator' || t.raw === 'd0' || t.raw === 'd1') } catch { return false } }
         const lost = procs.entries().map(([key, value]) => [key.decodeText(), dict.context.lookup(value)] as const).filter(([key]) => key !== '.notdef' && !usedNames.has(key))
         problem('outline', lost.filter(([, stream]) => !(stream instanceof PDFRawStream && empty(stream))).map(([key]) => key))
@@ -243,7 +244,7 @@ export function checkFonts(doc: PDFDocument, registry: FontRegistry, usage: Read
       } else if (file3 instanceof PDFRawStream && kind3 === 'Type1C') {
         const c = p = cffProgram(file3, label)
         for (const code of used) cffSimpleGlyphs(c.cff, code, encoding.names[code]).forEach(g => c.gids.add(g))
-      } else if (file3 !== undefined) throw new VerifyError('Unbekanntes Schriftprogramm.')
+      } else if (file3 !== undefined) throw new VerifyError(msg('redaction.font.unknownFontProgram'))
       const charSet = descriptor?.lookup(name('CharSet'))
       if (descriptor && (charSet instanceof PDFString || charSet instanceof PDFHexString)) charSets.push({ label, descriptor, names: usedNames, program: p })
     } catch (error) {

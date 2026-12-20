@@ -206,8 +206,8 @@ describe('RedactionRun (R28)', () => {
 test('every fallback reason has its everyday sentence, singular and plural', () => {
   expect(Object.keys(FALLBACK_SENTENCES).sort()).toEqual([...FALLBACK_REASONS].sort())
   for (const reason of FALLBACK_REASONS) {
-    expect(FALLBACK_SENTENCES[reason].one).toMatch(/^[A-ZÄÖÜ].*\.$/)
-    expect(FALLBACK_SENTENCES[reason].many).toMatch(/^[A-ZÄÖÜ].*\.$/)
+    expect(say(FALLBACK_SENTENCES[reason].one, 'de')).toMatch(/^[A-ZÄÖÜ].*\.$/)
+    expect(say(FALLBACK_SENTENCES[reason].many, 'de')).toMatch(/^[A-ZÄÖÜ].*\.$/)
   }
 })
 
