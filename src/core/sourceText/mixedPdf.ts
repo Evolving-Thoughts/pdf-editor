@@ -31,6 +31,8 @@ import type { Run, State } from './contentState'
 import { blockEligible, editable, offeredBlocks } from './eligibility'
 export { textString } from './contentState'
 import { checkedBounds } from './checkedBounds'
+import { readDocument } from './readDocument'
+import { structureLocks } from './structureLocks'
 import type { PageBounds } from './checkedBounds'
 export type { PageBounds } from './checkedBounds'
 export { MAX_KEEP_OUT } from './checkedBounds'
@@ -54,107 +56,10 @@ import type { Donor } from './sameFont'
 
 const n = PDFName.of
 export { fail }
-async function hash(bytes: Uint8Array) {
-  return Array.from(
-    new Uint8Array(
-      await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes).buffer),
-    ),
-    (v) => v.toString(16).padStart(2, '0'),
-  ).join('')
-}
 export async function analyze(input: Uint8Array, pageIndex: number, given?: PageBounds) {
   const bounds = checkedBounds(given)
-  if (!input.length || input.length > 16 * 1024 * 1024)
-    fail(msg('sourceText.pdf.tooLarge'))
-  const bytes = input.slice(),
-    revision = await hash(bytes),
-    doc = await PDFDocument.load(bytes, { updateMetadata: false })
-  if (doc.isEncrypted || doc.catalog.has(n('Perms')))
-    fail(
-      msg('sourceText.pdf.encrypted'),
-    )
-  const form = doc.catalog.lookup(n('AcroForm'))
-  if (form instanceof PDFDict) {
-    // Ordinary form fields are widget annotations (protected obstacles below).
-    // Signatures and XFA are refused: any content change would invalidate them.
-    const flags = form.lookup(n('SigFlags'))
-    if (form.has(n('XFA')) || (flags instanceof PDFNumber && flags.asNumber() & 1))
-      fail(msg('sourceText.pdf.signedOrXfa'))
-    const fields = form.lookup(n('Fields')),
-      queue = fields instanceof PDFArray ? [...fields.asArray()] : []
-    for (let guard = 0; queue.length; guard++) {
-      // Every field must be checked: an unchecked rest could hide a signature.
-      if (guard >= 20000 || queue.length > 20000) fail(msg('sourceText.pdf.formTooLarge'))
-      const field = doc.context.lookup(queue.pop())
-      if (!(field instanceof PDFDict)) continue
-      if (field.lookup(n('FT'))?.toString() === '/Sig' && field.has(n('V')))
-        fail(msg('sourceText.pdf.signed'))
-      const kids = field.lookup(n('Kids'))
-      if (kids instanceof PDFArray) for (const kid of kids.asArray()) queue.push(kid)
-    }
-  }
-  const pages = doc.getPages(),
-    page = pages[pageIndex]
-  if (!page || pages.length > 2000)
-    fail(
-      msg('sourceText.pdf.noPage'),
-    )
-  // Structure elements with their own replacement text (ActualText/E/Alt)
-  // lock exactly the marked-content sequences they own on this page.
-  const tree = doc.catalog.lookup(n('StructTreeRoot')),
-    seen = new Set<string>(),
-    lockedMcids = new Set<number>(),
-    // Owning structure element per MCID: lines of one paragraph often carry
-    // their own marked-content sequences (LibreOffice) but one element.
-    mcidOwner = new Map<number, number>()
-  let structureNodes = 0,
-    elements = 0,
-    lockAllTagged = false
-  const pageRef = page.ref.toString()
-  const walk = (value: unknown, locked: boolean, pg: string | undefined, depth = 0, owner = 0): void => {
-    if (value === undefined || value === null) return
-    if (++structureNodes > 50000 || depth > 64) {
-      lockAllTagged = true
-      return
-    }
-    if (value instanceof PDFNumber) {
-      if (pg === undefined || pg === pageRef) {
-        if (locked) lockedMcids.add(value.asNumber())
-        mcidOwner.set(value.asNumber(), owner)
-      }
-      return
-    }
-    if (value instanceof PDFRef) {
-      if (seen.has(value.toString())) return
-      seen.add(value.toString())
-      walk(doc.context.lookup(value), locked, pg, depth + 1, owner)
-      return
-    }
-    if (value instanceof PDFArray) {
-      for (const child of value.asArray()) walk(child, locked, pg, depth + 1, owner)
-      return
-    }
-    if (!(value instanceof PDFDict)) return
-    const own = value.get(n('Pg'))
-    const at = own instanceof PDFRef ? own.toString() : pg
-    const lock =
-      locked ||
-      value.has(n('ActualText')) ||
-      value.has(n('E')) ||
-      (value.has(n('Alt')) && value.lookup(n('S'))?.toString() !== '/Figure')
-    const type = value.lookup(n('Type'))?.toString()
-    if (type === '/MCR') {
-      const id = value.lookup(n('MCID'))
-      if (id instanceof PDFNumber && !value.has(n('Stm')) && (at === undefined || at === pageRef)) {
-        if (lock) lockedMcids.add(id.asNumber())
-        mcidOwner.set(id.asNumber(), owner)
-      }
-      return
-    }
-    if (type === '/OBJR') return
-    walk(value.get(n('K')), lock, at, depth + 1, ++elements)
-  }
-  if (tree instanceof PDFDict) walk(tree.get(n('K')), false, undefined)
+  const { doc, page, revision } = await readDocument(input, pageIndex)
+  const { lockedMcids, mcidOwner, lockAllTagged } = structureLocks(doc, page)
   // /Rotate and UserUnit only change how the page is shown: the analysis runs in its unturned user space (T38).
   // Text drawn turned stays a protected obstacle like any rotated text.
   const resources = page.node.Resources(),
