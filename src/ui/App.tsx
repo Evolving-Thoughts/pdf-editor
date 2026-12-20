@@ -10,10 +10,9 @@ import { pageMark } from './pageMarks'
 import { reasonOf, type BarCommand, type CommandOutcome } from '../core/editorMode'
 import { loadSingleKeys, saveSingleKeys, type SingleKeySetting } from './shortcutPreference'
 import { ShortcutsDialog } from './ShortcutsDialog'
-import { HelpPanel, type HelpRequest } from './HelpPanel'
+import { HelpPanel } from './HelpPanel'
 import { HelpLink } from './HelpLink'
 import { OpenHelpContext } from './helpContext'
-import type { HelpTopic } from '../core/help'
 import { isPlaceableTool, textSpot, textSpotNotice } from '../core/keyboardPlacement'
 import { toolAfterPlacing, type Made, type PlaceSettings, type PlaceSpot, type PlaceTool } from '../core/placing'
 import { seenPin } from '../core/commentPins'
@@ -31,6 +30,7 @@ import { PasswordDialog } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
 import { measureLine } from './measureLine'
 import { useClipboard } from './useClipboard'
+import { useHelp } from './useHelp'
 import { useVaultActions } from './useVaultActions'
 import { useRecognitionAfterScan, useScan } from './useScan'
 import { useDraftActions } from './useDraftActions'
@@ -249,19 +249,7 @@ export default function App() {
   const [strokeWidth, setStrokeWidth] = useState(SIGNATURE_INK.width)
   const [singleKeys, setSingleKeys] = useState<SingleKeySetting>(() => loadSingleKeys(browserStorage()))
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  /** The help (T26.17): closed, or open at its start or at one section. Where the focus was before goes back there on close. */
-  const [help, setHelp] = useState<{ kind: 'closed' } | ({ kind: 'open' } & HelpRequest)>({ kind: 'closed' })
-  const helpOpener = useRef<HTMLElement | null>(null)
-  const openHelp = useCallback((topic: HelpTopic | null) => {
-    const active = document.activeElement
-    if (active instanceof HTMLElement && active !== document.body && !active.closest('#help-panel')) helpOpener.current = active
-    setHelp(current => ({ kind: 'open', topic, request: (current.kind === 'open' ? current.request : 0) + 1 }))
-  }, [])
-  const closeHelp = useCallback(() => {
-    setHelp({ kind: 'closed' })
-    // Gone (a dialog that was cancelled for the help, a menu entry): back to where the help is opened from.
-    focusOn(helpOpener.current, { kind: 'helpOpener' })
-  }, [])
+  const { help, openHelp, closeHelp } = useHelp()
   const [error, setError] = useState<string | null>(null)
   const {
     vaultKind, vaultOpen, leftoversKind, vaultContext, ownDetails, detailList, detailsOpen, closeDetails, openDetails,
