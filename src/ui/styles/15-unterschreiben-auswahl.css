@@ -1,0 +1,170 @@
+/* T22.5 Unterschreiben: a small menu for the remembered signature, and the signature pad. */
+.sign-menu { position: relative; display: flex; }
+.toolbar .sign-menu-popover .sign-saved { gap: var(--space-3); min-height: 52px; }
+.signature-preview { flex-shrink: 0; display: block; max-width: 132px; }
+.sign-menu-popover .signature-preview { padding: 2px 6px; border-radius: var(--radius-xs); background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.signature-ready { padding-left: 10px; }
+.signature-ready .on-touch { display: none; }
+@media (pointer: coarse) {
+  .signature-ready .on-pointer, .signature-ready small { display: none; }
+  .signature-ready .on-touch { display: inline; }
+}
+@media (max-width: 640px) { .signature-ready .signature-preview { display: none; } .lift-banner.signature-ready { padding-left: 14px; } }
+.signature-ready .signature-preview { padding: 2px 6px; border-radius: var(--radius-lg); background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.lift-banner.signature-ready button { border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); }
+.lift-banner.signature-ready button:hover { background: var(--surf); }
+/* The ready signature under the pointer: faint, with a dashed box, exactly where a click sets it. */
+.signature-ghost { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.signature-ghost path { opacity: .55; }
+.signature-ghost rect { fill: none; stroke: var(--acc); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+:is(.signature-memory-problem, .pages-failed) { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+:is(.signature-memory-problem, .pages-failed) button { margin-left: auto; min-height: 36px; }
+
+.signature-dialog { width: min(640px, calc(100vw - 24px)); max-height: 92svh; overflow: auto; overscroll-behavior: contain; box-sizing: border-box; padding: 24px 26px 20px; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--paper); color: var(--ink2); box-shadow: var(--shadow-dialog); text-align: left; }
+.signature-dialog::backdrop { background: var(--scrim); }
+.signature-dialog h2 { margin: 0; font-size: var(--text-title); font-weight: 650; letter-spacing: -.015em; color: var(--ink); }
+.signature-dialog > p { margin: 6px 0 0; font-size: var(--text-base); line-height: 1.5; max-width: 56ch; }
+.signature-dialog .signature-note { color: var(--warn); font-size: var(--text-sm); }
+.signature-tabs { display: inline-flex; gap: 2px; margin-top: var(--space-4); padding: 3px; border-radius: var(--radius-lg); background: var(--surf); }
+.signature-tabs [role="tab"] { min-height: 40px; min-width: 104px; padding: 0 16px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink2); font: inherit; font-size: var(--text-label); font-weight: 500; cursor: pointer; transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+.signature-tabs [role="tab"][aria-selected="true"] { background: var(--paper); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line); }
+.signature-panel { margin-top: var(--space-3); container-type: inline-size; }
+/* The pad is paper: white in both schemes, like the PDF page. */
+.signature-pad { position: relative; }
+.signature-surface { display: block; width: min(100%, 138svh); margin-inline: auto; aspect-ratio: 3 / 1; box-sizing: border-box; border: 1px dashed var(--line-strong); border-radius: var(--radius-lg); background: #fff; touch-action: none; cursor: crosshair; }
+.signature-baseline { stroke: #b8c4c7; stroke-width: 1.5; }
+.signature-placeholder { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); color: var(--on-page-mut); font-size: var(--text-label); pointer-events: none; }
+.signature-clear { position: absolute; top: 8px; right: 8px; min-height: 36px; padding: 0 12px; font-size: var(--text-label); }
+@media (pointer: coarse), (max-width: 640px) { .signature-clear { min-height: 44px; padding: 0 14px; } }
+.signature-turn { display: none; margin: 6px 0 0; color: var(--mut); font-size: var(--text-sm); }
+@media (max-width: 640px) and (orientation: portrait) { .signature-turn { display: block; } }
+/* As tall as the drawing surface, so the dialog keeps its height when the tab changes. */
+.signature-type { display: grid; grid-template-rows: auto 1fr; gap: var(--space-2); min-height: calc(min(100cqi, 138svh) / 3); }
+.signature-type label { display: grid; gap: 4px; color: var(--ink); font-size: var(--text-label); font-weight: 600; }
+.signature-type input { min-height: 44px; padding: 0 12px; font: inherit; font-size: var(--text-base); font-weight: 400; }
+.signature-typed { display: flex; align-items: center; justify-content: center; min-height: 96px; margin: 0; padding: 4px 16px; overflow: hidden; border: 1px dashed var(--line-strong); border-radius: var(--radius-lg); background: #fff; font-family: 'Caveat', cursive; font-size: 48px; line-height: 1.1; white-space: nowrap; text-overflow: ellipsis; }
+.signature-choices { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: var(--space-4) 0 0; }
+.signature-choices > .signature-inks { margin: 0; }
+.signature-inks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-4) 0 0; padding: 0; border: 0; }
+.signature-inks legend { float: left; min-width: 4em; margin-right: var(--space-2); padding: 0; color: var(--ink); font-size: var(--text-label); font-weight: 600; }
+.signature-inks label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 12px; border-radius: var(--radius-lg); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink2); font-size: var(--text-label); cursor: pointer; transition: background-color var(--dur-short) var(--ease), box-shadow var(--dur-short) var(--ease), color var(--dur-short) var(--ease); }
+/* The chosen option reads at a glance: accent edge, wash and the label in full ink, not just the small dot. */
+.signature-inks label:has(input:checked) { background: var(--wash); box-shadow: inset 0 0 0 2px var(--acc); color: var(--ink); font-weight: 600; }
+.signature-ink-dot { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1px var(--line-strong); }
+/* Own radios (T25.6): the native ring all but vanished on the dark dialog. Ring in --mut (≥ 3:1 on --paper in both schemes), chosen in --acc. */
+/* The dot is the radio's own fill inside an inset ring of paper: no pseudo element, so it stays centred at every zoom. */
+.signature-inks input[type="radio"] { appearance: none; flex: none; width: 18px; height: 18px; margin: 0; border: 2px solid var(--mut); border-radius: 50%; background: var(--paper); box-shadow: inset 0 0 0 7px var(--paper); cursor: pointer; transition: border-color var(--dur-short) var(--ease), box-shadow var(--dur-short) var(--ease); }
+.signature-inks input[type="radio"]:checked { border-color: var(--acc); background: var(--acc); box-shadow: inset 0 0 0 3px var(--paper); }
+.signature-inks input[type="radio"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (forced-colors: active) { .signature-inks input[type="radio"] { appearance: auto; box-shadow: none; } .signature-inks label:has(input:checked) { outline: 2px solid Highlight; } }
+.signature-lines[inert] { visibility: hidden; }
+/* On a dark dialog the inks show on a bit of paper, as they will on the page: ring and chip keep at least 3:1 to the ground. */
+@media (prefers-color-scheme: dark) {
+  .signature-ink-dot { box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--line-strong); }
+  .signature-line-sample { margin-inline: 4px; box-shadow: 0 0 0 4px #fff; }
+}
+.signature-line-sample { width: 18px; height: 2px; border-radius: 1px; }
+.signature-line-sample[data-line="bold"] { height: 4px; border-radius: 2px; }
+.signature-remember { display: flex; align-items: flex-start; gap: 10px; margin-top: var(--space-2); padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); color: var(--ink); font-size: var(--text-label); font-weight: 600; cursor: pointer; }
+.signature-remember input { width: 18px; height: 18px; margin: 1px 0 0; flex-shrink: 0; }
+.signature-remember small { display: block; margin-top: 2px; color: var(--mut); font-size: var(--text-xs); font-weight: 400; line-height: 1.4; }
+.signature-problem { margin: var(--space-2) 0 0; color: var(--red); font-size: var(--text-sm); }
+.signature-problem:empty { display: none; }
+.signature-dialog .confirm-actions { position: relative; }
+@media (max-width: 640px) {
+  .bar-tasks .sign-menu { display: flex; }
+  /* A full sheet on phones, also turned sideways: the pad takes the width. */
+  .signature-dialog { width: 100vw; max-width: 100vw; height: 100svh; max-height: 100svh; margin: 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); border: 0; border-radius: 0; }
+  .signature-tabs { display: flex; }
+  .signature-tabs [role="tab"] { flex: 1; min-height: 44px; }
+  .signature-dialog .confirm-actions { flex-direction: column-reverse; }
+  .signature-dialog .confirm-actions button { width: 100%; min-height: 44px; }
+}
+/* Phones upright (T23.6): the field takes the sheet's free height instead of a 120 px strip, at most as tall as wide. */
+@media (max-width: 640px) and (orientation: portrait) {
+  .signature-dialog[open] { display: flex; flex-direction: column; }
+  .signature-dialog > * { flex: none; }
+  .signature-dialog .signature-panel:has(.signature-pad) { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .signature-pad { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .signature-surface { flex: 1 1 auto; width: 100%; min-height: 120px; max-height: calc(100vw - 32px); aspect-ratio: auto; }
+  .signature-placeholder { top: 45%; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .signature-dialog { width: 100vw; max-width: 100vw; height: 100svh; max-height: 100svh; margin: 0; padding: 12px 20px; border-radius: 0; }
+  .signature-dialog > p, .signature-remember small { display: none; }
+  .signature-surface { width: min(100%, 156svh); }
+  .signature-choices, .signature-remember { margin-top: var(--space-2); }
+  .signature-dialog .confirm-actions { flex-direction: row; margin-top: var(--space-3); }
+  .signature-dialog .confirm-actions button { width: auto; }
+}
+/* T26.4: the dry run says what it does; the result reads as sentences, the red button waits for it. */
+.redaction-confirm .redaction-progress{margin-top:10px;font-size:var(--text-sm);color:var(--acc-ink)}
+.redaction-confirm .redaction-progress:empty{display:none}
+.redaction-confirm .redaction-plan{margin:10px 0 0;gap:4px;font-size:var(--text-label);color:var(--ink)}
+.redaction-confirm .redaction-plan + .redaction-impact{margin-top:6px}
+.redaction-confirm .redaction-failed{display:flex;gap:8px;margin-top:12px;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink)}
+.redaction-failed .icon{flex:none;margin-top:1px;color:var(--warn)}
+.redaction-confirm .redaction-final:disabled{opacity:.45;cursor:not-allowed;filter:none}
+.foil-group[data-group="redacted"]{margin-top:16px}
+
+/* Mehrfachauswahl (T26.16): each member carries the accent outline, the group a dashed frame around all of them. */
+:is(.textbox, .image-overlay, .shape-overlay, .comment-pin, .redaction-overlay, .ink-chosen)[data-grouped] { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Freehand lines (T27.7): an unseen wider line takes the press; a chosen drawing in a group gets the outline of its strokes. */
+.stroke-hit { pointer-events: stroke; cursor: move; }
+.ink-chosen { position: absolute; z-index: 2; border-radius: 2px; pointer-events: none; }
+.group-frame {
+  position: absolute;
+  z-index: 3;
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.group-frame:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.selection-band {
+  position: absolute;
+  z-index: 4;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--acc) 12%, transparent);
+  pointer-events: none;
+}
+.group-bar .group-count {
+  padding: 0 8px;
+  color: var(--text-h);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.group-bar { flex-wrap: wrap; max-width: min(560px, calc(100vw - 16px)); }
+.group-bar .group-done { padding: 0 14px; background: var(--acc-btn); color: var(--on-acc); border-color: transparent; font-weight: 600; }
+.group-bar .group-done:hover { background: var(--acc-btn-hover); }
+.group-bar button[aria-expanded="true"] { background: var(--wash); border-color: var(--edge); }
+.group-bar .group-done { margin-left: auto; }
+/* T27.7: „Ausrichten und verteilen“ (and on phones „Mehr“) opens a short list; every choice carries its words. */
+.group-pop { position: relative; display: inline-flex; }
+.group-popover {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 2;
+  display: flex; flex-direction: column; gap: 2px; min-width: 232px; padding: 4px; box-sizing: border-box;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop);
+}
+.group-popover[data-side="top"] { top: auto; bottom: calc(100% + 6px); }
+.group-bar .group-popover .group-choice {
+  display: flex; align-items: center; text-align: left; justify-content: flex-start; gap: 10px; width: 100%; padding: 0 10px;
+  border: 0; background: transparent; color: var(--ink); font-size: var(--text-sm); white-space: nowrap;
+}
+.group-bar .group-popover .group-choice:hover:not(:disabled) { background: var(--wash); }
+.group-bar .group-popover .group-choice:disabled { color: var(--mut); }
+.group-popover .group-hint { padding: 2px 10px 4px; color: var(--mut); font-size: var(--text-xs); }
+.group-popover .group-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 2px 10px; color: var(--ink2); font-size: var(--text-sm); }
+.group-popover .group-field select { flex: 0 1 60%; min-width: 0; }
+/* On phones the group bar is one row like the text bar (48 px over the tabs); its list opens above it across the width. */
+.group-bar[data-docked] .group-count { margin-right: auto; overflow: hidden; text-overflow: ellipsis; }
+.group-bar[data-docked] .group-done { margin-left: 0; }
+.group-bar[data-docked] .group-pop { position: static; }
+.group-bar[data-docked] .group-popover { left: 8px; right: 8px; top: auto; bottom: calc(100% + 6px); min-width: 0; max-height: 60svh; overflow: auto; }
+/* T28.6: two columns, so the list takes half the height and the page can move the chosen ones above it (keepInSight). The order
+   reads down the rows as in the DOM; a long word wraps inside its 44 px. Fields and the hint take the whole width. */
+.group-bar[data-docked] .group-popover { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
+.group-bar[data-docked] .group-popover > :is(.group-field, .group-hint) { grid-column: 1 / -1; }
+.group-bar[data-docked] .group-popover .group-choice { white-space: normal; line-height: 1.25; padding: 4px 8px; gap: 8px; }
+.group-bar[data-docked] .group-popover .group-choice .icon { flex: none; }

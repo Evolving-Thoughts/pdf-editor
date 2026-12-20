@@ -1,0 +1,212 @@
+.pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  /* Room above the first page for the lifted foil (--foil-lift goes 16px up). */
+  padding: 24px 16px 16px;
+  height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.workspace {
+  position: relative;
+  background: var(--canvas);
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.page,
+.page-slot {
+  flex-shrink: 0;
+  align-self: safe center;
+}
+/* T26.7: while the panel opens, the pages keep their place as far as the room allows (App, pageShift). */
+.pages > .page-slot { margin-left: calc(2 * var(--page-shift, 0px)); }
+.source-scroller > .source-page-stage { margin-left: calc(2 * var(--source-shift, 0px)); }
+.page-placeholder { background: #fff; }
+
+.drawing-toolbar {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+  touch-action: manipulation;
+}
+
+.drawing-toolbar[hidden] { display: none; }
+/* Two short rows (colours, then strength) so the bar fits the free strip beside the page. */
+.drawing-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 252px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+}
+.drawing-colors,
+.drawing-widths,
+.drawing-eraser-sizes { display: flex; gap: 4px; }
+.drawing-line-controls { display: flex; align-items: center; gap: 8px; }
+.drawing-toolbar button {
+  min-height: 44px;
+  min-width: 44px;
+  font: inherit;
+  font-size: var(--text-label);
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.drawing-toolbar button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.drawing-toolbar button { display: inline-flex; align-items: center; justify-content: center; }
+.drawing-toolbar .drawing-grip {
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+  background: color-mix(in srgb, var(--text-h) 4%, var(--bg));
+  font-weight: 600;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.tool-icon { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }
+.drawing-toolbar .drawing-grip:active { cursor: grabbing; }
+.drawing-label { color: var(--text); font-size: var(--text-label); }
+.color-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 700;
+}
+.drawing-toolbar :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Column form: beside a page whose free strip is too narrow for the two rows. */
+.drawing-toolbar[data-compact] { width: 112px; }
+.drawing-toolbar[data-compact] .drawing-options { width: 100%; padding: 6px; gap: 6px; justify-content: center; }
+.drawing-toolbar[data-compact] .drawing-label { width: 100%; text-align: center; }
+.drawing-toolbar[data-compact] .drawing-colors,
+.drawing-toolbar[data-compact] .drawing-widths,
+.drawing-toolbar[data-compact] .drawing-eraser-sizes,
+.drawing-toolbar[data-compact] .drawing-line-controls { flex-wrap: wrap; justify-content: center; }
+.drawing-toolbar[data-compact] .drawing-grip { justify-content: center; padding: 0 8px; }
+.drawing-toolbar .drawing-grip { white-space: nowrap; }
+/* The column is too narrow for the words; the name and the tooltip still say what the dots do. */
+.drawing-toolbar[data-compact] :is(.drawing-grip-label, .drawing-clear-label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Quiet and at the end of the bar: it removes every stroke at once (one undo step brings them back). */
+.drawing-toolbar .drawing-clear { align-self: stretch; justify-content: flex-start; gap: 6px; margin: 0 8px 8px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink2); font-size: var(--text-sm); white-space: nowrap; }
+.drawing-toolbar .drawing-clear:hover:not(:disabled) { background: var(--red-wash); color: var(--red); }
+.drawing-toolbar .drawing-clear:disabled { opacity: .45; cursor: default; }
+.drawing-toolbar[data-compact] .drawing-clear { justify-content: center; margin: 0 6px 6px; }
+/* Docked (T23.6): without room beside the page – phones, or beside an open panel – the bar is a strip across the top
+   of the workspace and the page starts below it, never under it. The hook measures the strip's height; the page scroller
+   takes the change along (useSteadyContent), so the text being read stays where it was. */
+/* scroll-padding: what is brought into view (a selected shape, a jump) lands below the strip, not under it. */
+.workspace:has(> .drawing-toolbar[data-dock]:not([hidden])) .pages { padding-top: calc(var(--bar-dock-h, 60px) + var(--space-4)); scroll-padding-top: calc(var(--bar-dock-h, 60px) + var(--space-2)); }
+/* T25.2: docked, both bars are one row – grip, options, „löschen“ at the end – about 58 px instead of 106. */
+.drawing-toolbar[data-dock] { flex-direction: row; align-items: center; gap: 6px; width: calc(100% - 16px); padding: 6px; container-type: inline-size; }
+.drawing-toolbar[data-dock] .drawing-grip { flex: none; width: 44px; padding: 0; justify-content: center; border-bottom: 0; border-radius: var(--radius-sm); }
+.drawing-toolbar[data-dock] :is(.drawing-options, .shape-options) { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; width: auto; padding: 0; gap: 6px; }
+.drawing-toolbar[data-dock] .drawing-clear { flex: none; margin: 0; padding: 0 10px; }
+.drawing-toolbar[data-dock] .drawing-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawing-toolbar[data-dock] .drawing-grip-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.drawing-pickers { display: none; gap: 6px; }
+.drawing-pickers .shape-trigger-caption { display: none; }
+@container (max-width: 639px) {
+  .drawing-toolbar[data-dock] .drawing-clear { width: 44px; padding: 0; justify-content: center; }
+  .drawing-toolbar[data-dock] .drawing-clear-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* Too narrow for every swatch (phones, 768 with the panel): colour and width as pickers, like the shape bar. */
+@container (max-width: 529px) {
+  .drawing-toolbar[data-dock] .drawing-pickers { display: flex; }
+  .drawing-toolbar[data-dock] :is(.drawing-colors, .drawing-widths) { display: none; }
+}
+@container (max-width: 399px) {
+  .drawing-toolbar[data-dock] .drawing-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* T24.3: the shape bar takes the drawing bar's form – grip, one row of swatch pickers (Füllung, Kontur, Stärke, „Mehr“),
+   „Element löschen“ – so docked it is as low as the drawing bar. Captions only where the strip has room. */
+.shape-toolbar { width: 254px; container-type: inline-size; }
+.shape-toolbar[data-dock] { width: calc(100% - 16px); }
+.shape-toolbar .shape-options { width: 100%; }
+.shape-toolbar:not([data-dock]) .drawing-label { flex: 1 0 100%; }
+/* T25.2: the column beside the page, as the drawing bar's: two pickers a row, no chevrons, „Element löschen“ as an icon. */
+.shape-toolbar[data-compact] .drawing-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shape-toolbar[data-compact] .shape-trigger-chevron { display: none; }
+.shape-picker { position: relative; display: flex; flex: none; }
+.drawing-toolbar .shape-trigger { gap: 6px; padding: 0 8px; }
+.shape-trigger-caption { display: none; }
+@container (min-width: 520px) { .shape-trigger-caption { display: inline; } }
+.shape-trigger-chevron { color: var(--ink2); flex: none; }
+.shape-swatch { flex: none; width: 20px; height: 20px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: var(--radius-xs); }
+.shape-swatch.round { border-radius: 50%; }
+.shape-swatch.ring { border: 4px solid var(--text-h); border-radius: 50%; background: transparent; }
+.shape-swatch.ring.no-color { border-width: 1px; border-color: var(--line-strong); background: linear-gradient(135deg,transparent 46%,var(--text) 47%,var(--text) 53%,transparent 54%); }
+.shape-width-swatch { flex: none; }
+.shape-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 41;
+  display: grid;
+  min-width: 180px;
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+}
+.shape-popover[data-side="top"] { top: auto; bottom: calc(100% + 6px); }
+.drawing-toolbar .shape-popover > button { justify-content: flex-start; gap: 10px; width: 100%; padding: 0 10px; border: 0; background: transparent; color: var(--ink); white-space: nowrap; }
+.drawing-toolbar .shape-popover > button:hover { background: var(--wash); }
+.drawing-toolbar .shape-popover > button[aria-checked="true"] { color: var(--acc-ink); font-weight: 600; }
+.shape-popover-label { flex: 1; text-align: left; }
+.shape-more .shape-popover { left: auto; right: 0; }
+.shape-more-popover { min-width: 260px; gap: 6px; padding: var(--space-2); }
+.shape-more-popover .shape-row > span:first-child { width: auto; margin-right: 4px; }
+
+.drawing-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  padding: 6px 0;
+}
+.drawing-footer button {
+  font: inherit;
+  font-size: var(--text-label);
+  min-height: 44px;
+  padding: 6px 12px;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.drawing-footer button:hover:not(:disabled) { border-color: var(--accent-border); }
+.drawing-footer button:disabled { opacity: .4; cursor: default; }
+.drawing-footer button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

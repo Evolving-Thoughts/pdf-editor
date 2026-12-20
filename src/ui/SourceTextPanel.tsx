@@ -18,7 +18,7 @@ import { fragmentKey, keyOf, splitKey, type ReadingProblem, type SessionScreen, 
 import { pushPlan, pushShift } from '../core/sourceText/pushDown'
 import { closeParagraph, cssTime, holdSide, NOT_ZOOMED, openParagraph, paragraphZoomFor, refitParagraph, releaseSide, SIDE_FREE, zoomFlight, type Spot, type ZoomMotion } from '../core/paragraphZoom'
 import type { ParagraphZoom, SideScroll } from '../core/paragraphZoom'
-import { PHONE_WIDTH } from './foilPanelPreference'
+import { NARROW_QUERY, PHONE_QUERY } from './breakpoints'
 import { useHelpWording } from './device'
 import { wordHelp } from '../core/help'
 import { sourceWording } from './sourceWording'
@@ -174,7 +174,7 @@ const CHIP_HEIGHT = 22
 const CHIP_HEIGHT_TWO = 40
 /** States may say a little more than a note line. */
 const CHIP_COLUMN_MAX = 280
-const isPhone = () => window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`).matches
+const isPhone = () => window.matchMedia(PHONE_QUERY).matches
 /** The width the view gives a paragraph: inside its padding. */
 const roomIn = (view: HTMLElement) => { const style = getComputedStyle(view); return view.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) }
 
@@ -373,7 +373,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     for (const next of [all[at + 1], all[at - 1]]) { const b = next && !sourceTextBlocker(store.state, next.id) ? sourceOf(next.id) : undefined; if (b) prefetchInspection(b, next.sourceIndex, sourceBounds(store.state, next.id)) }
   }, [current, pageId, store, sourceOf])
   // Focus after React enables the textarea, including after a mouse selection.
-  useEffect(() => { if (selection) { textarea.current?.focus({ preventScroll: true }); if (window.matchMedia('(max-width:760px)').matches) textarea.current?.scrollIntoView({ block: 'center' }) } }, [selection])
+  useEffect(() => { if (selection) { textarea.current?.focus({ preventScroll: true }); if (window.matchMedia(NARROW_QUERY).matches) textarea.current?.scrollIntoView({ block: 'center' }) } }, [selection])
 
   /** What the session asks outside itself: reading a page, the page as an edit would make it, and rendering that once. */
   const worker = useMemo((): SourceWorker => ({

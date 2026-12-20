@@ -1,0 +1,224 @@
+/* Hilfe (T26.17): short guides beside the page, in the foil panel's place while open; on phones a sheet over the tabs.
+   Not modal: the page stays in view and usable. Paper drawings stay white in the dark scheme, like the pages. */
+.start-body { flex: 1; min-height: 0; display: flex; }
+.start-body > .start { flex: 1; min-width: 0; }
+.toolbar .bar-end-start { margin-left: auto; }
+.help-panel { --help-w: 360px; width: var(--help-w); flex-shrink: 0; display: flex; flex-direction: column; min-height: 0; background: var(--paper); border-left: 1px solid var(--line); color: var(--ink2); text-align: left; animation: foil-panel-in var(--dur) var(--ease); }
+@media (max-width: 1299px) { .help-panel { --help-w: 328px; } }
+.help-head { display: flex; align-items: center; gap: var(--space-2); padding: 8px 6px 2px 18px; }
+.help-head h2 { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-base); font-weight: 650; color: var(--ink); }
+.help-head h2 .icon { color: var(--acc-ink); }
+.help-close { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink2); cursor: pointer; }
+.help-close:hover { background: var(--line2); }
+.help-search { position: relative; margin: 4px 18px 0; }
+.help-search .icon { position: absolute; left: 12px; top: 50%; translate: 0 -50%; color: var(--mut); pointer-events: none; }
+.help-search input { display: block; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px 0 38px; border: 1px solid var(--field-edge); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--text-base); }
+.help-search input::placeholder { color: var(--mut); }
+.help-search input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--acc); }
+.help-found { margin: 0; padding: 0 18px; color: var(--ink2); font-size: var(--text-sm); }
+.help-found:not(:empty) { padding-top: 8px; }
+.help-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 18px 24px; scroll-padding-top: 8px; }
+.help-toc ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; padding: 0; list-style: none; }
+.help-toc a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 16px; color: var(--acc-ink); font-size: var(--text-sm); font-weight: 600; text-decoration: none; transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+.help-toc a:hover { border-color: var(--edge); background: var(--wash); }
+.help-section { padding: 16px 0 14px; border-bottom: 1px solid var(--line2); }
+.help-section:last-child { border-bottom: 0; }
+.help-section-head { display: flex; align-items: center; gap: 12px; }
+.help-section h3 { margin: 0; color: var(--ink); font-size: var(--text-base); font-weight: 650; letter-spacing: -.005em; }
+.help-section h3:focus { outline: none; }
+.help-section h3:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 2px; }
+.help-section p { margin: 10px 0 0; font-size: var(--text-label); line-height: 1.55; text-wrap: pretty; }
+.help-points { margin: 8px 0 0; padding-left: 18px; font-size: var(--text-sm); line-height: 1.5; }
+.help-points li + li { margin-top: 4px; }
+.help-points li::marker { color: var(--acc-ink); }
+.help-action { min-height: 44px; margin-top: 12px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); color: var(--acc-ink); font: inherit; font-size: var(--text-label); font-weight: 600; cursor: pointer; }
+.help-action:hover { border-color: var(--edge); background: var(--wash); }
+.help-section .shortcuts-tables { margin-top: 14px; gap: var(--space-3); }
+.help-section .shortcuts-table th { width: 6.5rem; }
+
+.help-figure { flex: none; width: 72px; height: 56px; }
+.help-figure .sheet { fill: var(--paper-sheet); stroke: var(--paper-edge); }
+.help-figure .sheet-final { stroke: var(--paper-ink); stroke-width: 1.25; }
+.help-figure .sheet-text { stroke: var(--paper-text); stroke-width: 3; }
+.help-figure .sheet-written { stroke: var(--paper-ink); stroke-width: 3; }
+.help-figure .sheet-line { stroke: var(--paper-edge); stroke-width: 1; }
+.help-figure .sheet-signature { stroke: var(--paper-signature); stroke-width: 1.6; }
+.help-figure .foil-sheet { fill: color-mix(in srgb, var(--on-page-wash) 50%, transparent); stroke: var(--on-page-acc); stroke-dasharray: 3 2.5; }
+.help-figure .foil-field { fill: color-mix(in srgb, var(--on-page-acc) 14%, transparent); stroke: var(--on-page-acc); stroke-dasharray: 2 2; }
+.help-figure .caret { stroke: var(--on-page-acc-strong); stroke-width: 1.5; }
+.help-figure .pin { fill: var(--pin); }
+.help-figure .pin-number { fill: #fff; font: 700 9px var(--font-ui); text-anchor: middle; }
+.help-figure .pin-lead { stroke: var(--on-page-acc); stroke-width: 1; stroke-dasharray: 2 2; }
+.help-figure .note { fill: var(--paper-sheet); stroke: var(--on-page-acc); }
+.help-figure .note-text { stroke: var(--paper-ink); stroke-width: 2; }
+.help-figure .old-word { stroke: var(--paper-text); stroke-width: 3; }
+.help-figure .new-word { fill: var(--on-page-wash); stroke: var(--on-page-edge); }
+.help-figure .bar { fill: var(--paper-redaction); }
+.help-figure .arrow { stroke: var(--ink2); stroke-width: 1.5; }
+.help-figure .device { stroke: var(--ink2); stroke-width: 1.5; }
+.help-figure .lock { fill: var(--paper); stroke: var(--acc-ink); stroke-width: 1.5; }
+.help-figure .lock-loop { stroke: var(--acc-ink); stroke-width: 1.5; }
+.help-figure .key { fill: var(--surf); stroke: var(--line-strong); stroke-width: 1.25; }
+.help-figure .key-label { fill: var(--ink); font: 600 10px var(--font-ui); text-anchor: middle; }
+.help-figure .key-plus { fill: var(--mut); font: 600 10px var(--font-ui); text-anchor: middle; }
+
+/* „Mehr dazu“ goes on into the help. */
+.help-link { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: 0 0 4px; padding: 0; border: 0; background: transparent; color: var(--acc-ink); font: inherit; font-size: var(--text-sm); font-weight: 600; text-align: left; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; }
+.help-link:hover { text-decoration-thickness: 2px; }
+.help-link .icon { flex: none; text-decoration: none; }
+.source-more .source-more-help { list-style: none; }
+
+/* The help on narrow desktops takes the page rail's room, like the open panel (T23.6). */
+@media (min-width: 641px) and (max-width: 1023px) {
+  .editor-body:has(> .help-panel) > .page-rail { display: none; }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .help-toc a, .help-link { min-height: 44px; }
+  .help-toc a { border-radius: 22px; padding: 0 14px; }
+}
+@media (max-width: 640px) {
+  .help-panel {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 29;
+    width: auto; max-height: min(72svh, 640px); border: 1px solid var(--line); border-width: 1px 0 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    padding-bottom: env(safe-area-inset-bottom); box-shadow: var(--shadow-dialog); animation: foil-sheet-in var(--dur) var(--ease);
+  }
+  .editor-body > .help-panel { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); padding-bottom: 0; }
+  .app:has(.help-panel) .sheet-scrim { display: block; position: fixed; inset: 0; z-index: 28; background: var(--scrim); animation: scrim-in var(--dur) var(--ease); }
+  .app:has(.help-panel) .app-footer .export-button { visibility: hidden; }
+  .help-head { padding-left: 16px; }
+  .help-search { margin-inline: 16px; }
+  .help-found { padding-inline: 16px; }
+  .help-body { padding-inline: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .help-panel { animation-name: foil-panel-in; } }
+
+/* DE | EN (T30.2): each language named in its own words. Chosen once, so it stays quiet: a small segment like the task group,
+   on the shell in the start bar and on paper in the help. */
+.language-switch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--radius-lg); background: var(--line2); }
+.language-switch button { min-width: 40px; min-height: 38px; padding: 0 8px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink2);
+  font: inherit; font-size: var(--text-sm); font-weight: 600; letter-spacing: .03em; cursor: pointer; touch-action: manipulation;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+.language-switch button:hover:not([aria-pressed="true"]) { background: var(--paper); }
+.language-switch button[aria-pressed="true"] { background: var(--paper); color: var(--acc-ink); box-shadow: var(--shadow-1); }
+.toolbar .language-switch { background: var(--shell3); }
+.toolbar .language-switch button { color: var(--on2); }
+.toolbar .language-switch button:hover:not([aria-pressed="true"]) { background: var(--shell2); color: var(--on); }
+.toolbar .language-switch button[aria-pressed="true"] { background: var(--wash); color: var(--shell); box-shadow: none; }
+@media (prefers-color-scheme: dark) { .toolbar .language-switch button[aria-pressed="true"] { background: var(--select); color: var(--ink); } }
+.toolbar .bar-end-start { gap: var(--space-2); }
+.help-language { margin-left: auto; }
+.help-language + .help-close { margin-left: 0; }
+@media (pointer: coarse) { .language-switch button { min-width: 44px; min-height: 44px; } }
+
+/* T31.2: an object dragged over another page. The target page is outlined, a dashed box shows where the object lands. */
+.pages .page.carry-target { outline: 2px solid var(--acc); outline-offset: 3px; }
+.carry-ghost {
+  position: fixed; z-index: 60; pointer-events: none; box-sizing: border-box;
+  border: 2px dashed var(--acc); border-radius: 3px; background: color-mix(in srgb, var(--acc) 10%, transparent);
+}
+/* „Auf Seite verschieben“: page number and one button, in any object's bar. */
+.page-move-popover { min-width: 200px; }
+.page-move-popover form { display: flex; flex-direction: column; gap: 4px; }
+.page-move-popover input { width: 6em; min-height: 36px; font: inherit; }
+.group-popover.page-move-popover .page-move-go {
+  min-height: 40px; margin: 2px 4px 4px; border: 0; border-radius: var(--radius-sm);
+  background: var(--acc-btn); color: var(--on-acc, #fff); font-size: var(--text-sm);
+}
+.group-popover.page-move-popover .page-move-go:hover:not(:disabled) { background: var(--acc-btn-hover); }
+.group-popover.page-move-popover .page-move-go:disabled { opacity: .5; }
+.text-more-list .page-move { display: flex; width: 100%; }
+.group-popover.page-move-popover .page-move-go { justify-content: center; }
+
+/* T39.8: the watermark dialog builds on the page labels dialog. */
+.watermark-dialog .page-labels-fields label.watermark-date { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.watermark-dialog .watermark-date input { flex: 0 0 18px; width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--accent); }
+.watermark-dialog .watermark-row { grid-template-columns: 1fr 1fr; }
+.watermark-dialog input[type=color] { height: 40px; padding: 2px; cursor: pointer; }
+.watermark-dialog .page-labels-fields > small { margin-top: -6px; }
+.watermark-dialog .password-actions { flex-wrap: wrap; }
+.watermark-preview { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* Scannen und Gerade rücken (T39.10). */
+.password-dialog.scan-dialog { width: 680px; text-align: left; }
+.scan-dialog .scan-problem { display: flex; gap: 8px; align-items: flex-start; color: var(--warn); background: var(--warn-wash); border-radius: var(--radius); padding: 10px 12px; }
+.scan-dialog .scan-problem svg { flex: none; margin-top: 2px; }
+.scan-dialog .scan-status { color: var(--mut); }
+/* Out of sight but still rendered: iOS stops a video with display: none, and it would stay black when shown again. */
+.scan-camera-away { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; clip-path: inset(50%); }
+/* The picture file is chosen through its button; `.password-dialog input` would show the bare field. */
+.password-dialog.scan-dialog input[type="file"][hidden] { display: none; }
+.scan-video { display: block; width: 100%; max-height: 55svh; object-fit: contain; background: var(--shell3); border-radius: 8px; }
+.scan-dialog .scan-tip { color: var(--mut); margin-bottom: 0; }
+.scan-dialog .export-primary, .scan-dialog .password-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.scan-actions { flex-wrap: wrap; justify-content: flex-end; }
+.scan-actions button, .scan-finish button { flex: 0 1 auto; padding: 8px 14px; }
+.scan-finish { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 12px; }
+.corner-editor { width: 100%; display: flex; justify-content: center; }
+.corner-stage { position: relative; touch-action: none; }
+.corner-picture { display: block; border-radius: 4px; }
+.corner-overlay { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.corner-outside { fill: rgba(13, 40, 46, .55); }
+.corner-edge { fill: none; stroke: var(--select-strong); stroke-width: 2; }
+/* 44 px to tap (iOS), the visible dot smaller so the corner stays visible under it. */
+.corner-handle { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; display: grid; place-items: center; }
+.corner-handle:active { cursor: grabbing; }
+.corner-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--paper); border: 3px solid var(--acc); box-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
+.corner-handle:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.scan-corner-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.scan-corner-actions button { min-height: 44px; padding: 0 12px; font: inherit; }
+.scan-pages h3 { font-size: var(--text-label); margin: 16px 0 8px; }
+.scan-pages ol { display: flex; gap: 10px; overflow-x: auto; list-style: none; margin: 0; padding: 0 0 4px; }
+.scan-pages li { position: relative; flex: none; }
+.scan-pages img { display: block; height: 96px; border: 1px solid var(--paper-edge); background: var(--paper-sheet); }
+.scan-pages .scan-page-remove { position: absolute; top: 2px; right: 2px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
+  border: 0; background: transparent; }
+.scan-pages .scan-page-remove svg { background: var(--paper); border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px; box-sizing: content-box; }
+.password-dialog .scan-ocr { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.password-dialog .scan-ocr input { width: auto; margin: 0; }
+@media (max-width: 640px) {
+  .password-dialog.scan-dialog { width: 100%; max-width: 100%; max-height: 100svh; border-radius: 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .scan-actions, .scan-finish { flex-direction: column-reverse; }
+  .scan-actions button, .scan-finish button { width: 100%; min-height: 44px; }
+}
+
+/* Tresor (T39.1): the state of the encrypted storage where „Zuletzt bearbeitet“ stands, old unencrypted data, and the dialog. */
+.vault-state .recent-empty, .vault-leftovers p { display: flex; align-items: flex-start; gap: 6px; }
+.vault-state .recent-empty .icon, .vault-leftovers p .icon { flex: none; margin-top: 2px; color: var(--acc-ink); }
+.vault-leftovers { margin: 0 0 12px; padding: 12px; border-radius: var(--radius-sm); background: var(--accent-bg); font-size: var(--text-sm); }
+.vault-leftovers p { margin: 0 0 8px; }
+.vault-leftovers p .icon { color: var(--ink2); }
+.vault-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.vault-actions button, .vault-reset, .vault-lock { min-height: 40px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
+.vault-actions .vault-go, .vault-dialog .vault-go { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-color: var(--acc-btn); background: var(--acc-btn); color: var(--on-acc); font-weight: 600; }
+.vault-actions button:disabled { opacity: 0.6; cursor: default; }
+.vault-reset, .vault-lock { min-height: 32px; padding: 0; border: 0; background: none; color: var(--acc-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.vault-lock { display: block; margin-top: 4px; }
+.vault-dialog .vault-reset { margin-top: 12px; }
+.vault-dialog h2 { display: flex; align-items: center; gap: 8px; }
+.vault-dialog label + label { margin-top: 12px; }
+.vault-hint { color: var(--ink2); }
+.vault-problem { color: var(--red); }
+.draft-save-status .vault-open { margin-left: 4px; }
+@media (pointer: coarse), (max-width: 640px) { .vault-reset, .vault-lock { min-height: 44px; } }
+
+/* T39.2: a new version waits while a document is open. */
+/* Codex 12: whether the app starts without a network, under the start page. */
+.offline-status { display: flex; align-items: center; justify-content: center; gap: var(--space-2); margin: var(--space-3) auto; color: var(--mut); font-size: var(--text-label); }
+.offline-status[data-state="failed"] { color: var(--warn); }
+.app-update { display: inline-flex; align-items: center; gap: var(--space-2); margin-inline-start: var(--space-3); }
+
+/* T39.3: own details offered under a field while it is filled in. */
+.detail-suggest { position: absolute; top: 100%; left: 0; z-index: 30; display: flex; flex-direction: column; min-width: max(100%, 180px); max-width: 320px; margin-top: 4px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); box-shadow: var(--shadow-dialog); }
+.detail-suggest button { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-size: var(--text-label); text-align: left; cursor: pointer; }
+.detail-suggest button:hover, .detail-suggest button:focus-visible { background: var(--accent-bg); }
+.detail-suggest small { color: var(--ink2); white-space: nowrap; }
+.detail-suggest .detail-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.details-dialog { width: 560px; }
+.details-rows { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
+.details-row { display: flex; gap: 8px; align-items: end; }
+.details-row label { flex: 1; min-width: 0; font-size: var(--text-label); }
+.details-row select { display: block; width: 100%; margin-top: 6px; padding: 9px; font: inherit; }
+.details-remove { flex: none; padding: 9px; border: 0; background: none; color: var(--text); cursor: pointer; }
+.details-add { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.native-widget:has(.detail-suggest) { overflow: visible; z-index: 30; }

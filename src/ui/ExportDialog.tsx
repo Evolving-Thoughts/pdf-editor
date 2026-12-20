@@ -16,6 +16,7 @@ import type { PreflightReport, TextIssue } from '../core/pdf/preflight'
 import { exportBlocked, exportClearance, failedCheck, type ClearancePoint } from '../core/exportClearance'
 import { getLocale, intlLocale, MessageError, msg, say, sayText, t, type Text } from '../i18n'
 import { useModalDialog } from './useModalDialog'
+import { TOUCH_OR_PHONE_QUERY } from './breakpoints'
 export type { PreparedExport }
 type SizeMode = ExportSize['mode']
 /** Decimal units, as portals state their upload limits: the target and the result read in the same unit (T39.6). */
@@ -25,8 +26,6 @@ function formatSize(bytes: number) {
 }
 type TargetChoice = (typeof TARGET_SUGGESTIONS_MB)[number] | 'custom'
 const VISIBLE_TEXT_ISSUES = 5
-/** Phones keep the keyboard closed until a field is chosen; with a keyboard the dialog starts at its first field. */
-const TOUCH_LAYOUT = '(pointer: coarse), (max-width: 640px)'
 /** What the finished export is, next to the original that stays as it was. */
 const difference = (change: ExportChange, original: string) => t.exporting.done[change](original)
 /** A caught failure as the dialog keeps it: a core text by key, an engine or library sentence as it came. */
@@ -163,7 +162,7 @@ export function ExportDialog({
     first: element => {
       // With a keyboard the name and the check come first, in reading order; on phones the first size choice, so no keyboard pops up.
       const name = nameRef.current
-      if (name && !window.matchMedia(TOUCH_LAYOUT).matches) {
+      if (name && !window.matchMedia(TOUCH_OR_PHONE_QUERY).matches) {
         name.focus()
         name.setSelectionRange(name.value.length, name.value.length)
       } else element.querySelector<HTMLElement>('input[name="export-size"]')?.focus()
