@@ -52,8 +52,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { clearDrawing } from '../core/commands'
 import { Workspace } from '../core/workspace'
 import { isMarker, isShape, isSignature, isStroke } from '../core/model'
-import { documentComments } from '../core/comments'
-import { FoilGrip, FoilPanel, LiftBanner, TypedFoilPanel } from './FoilPanel'
+import { FoilPanel, LiftBanner, TypedFoilPanel } from './FoilPanel'
 import { useFoilPanel } from './useFoilPanel'
 import { editHeights, foilSummary, openDraftsNote } from '../core/foil'
 import { isLifted } from '../core/foilLift'
@@ -68,7 +67,7 @@ import { loadPdf } from '../core/pdf/loadPdf'
 import { OpeningStatus } from './OpeningStatus'
 import { pagesPorts } from './pagesFlow'
 import { ShapeToolbar, type ShapeBarSubject } from './ShapeToolbar'
-import { barItem, commandForTool, isShapeTool } from './tools'
+import { commandForTool, isShapeTool } from './tools'
 import { DocumentInfoDialog } from './DocumentInfoDialog'
 import { PageLabelsDialog } from './PageLabelsDialog'
 import { WatermarkDialog } from './WatermarkDialog'
@@ -76,8 +75,6 @@ import { OcrDialog } from './OcrDialog'
 import { ScanDialog } from './ScanDialog'
 import { TablePanel } from './TablePanel'
 import { DrawingToolbar } from './DrawingToolbar'
-import { PageView } from './PageView'
-import { VirtualPage } from './VirtualPage'
 import { withDevHooks } from './devHooks'
 import { pageToText } from '../core/viewport'
 import { PagesManager } from './PagesManager'
@@ -109,8 +106,8 @@ import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useSelection, useSelectionState } from './useSelection'
 import { usePageGeometry } from './usePageGeometry'
 import { usePlacing } from './usePlacing'
+import { PageList } from './PageList'
 import { useToolSettings } from './useToolSettings'
-import { noteLine } from '../core/notePlace'
 import { keepsLockNote, lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
 import { LockNote } from './LockNote'
 import { errorText, getLocale, intlLocale, say, sayText, t } from '../i18n'
@@ -348,11 +345,6 @@ export default function App() {
   useEffect(() => session.refreshPages(problem => console.warn(t.app.main.pagesNotUpdated, problem)), [documentPages, session])
   const chosenShapes = selected.chosenShapes
   const selectedShape = chosenShapes[0]
-  const comments = useMemo(() => documentComments({ overlays, pages: documentPages }), [overlays, documentPages])
-  const commentNumbers = useMemo(() => new Map(comments.map((comment, index) => [comment.id, index + 1])), [comments])
-  /** How many notes with text each page has: their column or strip (T26.7). */
-  const notesPerPage = useMemo(() => comments.reduce((count, comment) =>
-    noteLine(comment.note) ? count.set(comment.pageId, (count.get(comment.pageId) ?? 0) + 1) : count, new Map<string, number>()), [comments])
   const fields = formInfo?.pages === documentPages ? formInfo?.widgets : undefined
   const foilPanel = useFoilPanel(workspace, { phone: phoneLayout, selected, fields, fitForPanel, button: foilButtonRef })
   const { items: foil, open: foilOpen, toggle: toggleFoil, closeSheet: closeFoilSheet } = foilPanel
@@ -467,7 +459,6 @@ export default function App() {
   }, [mode])
 
   const placingTool = mode.placing
-  const placeHint = placingTool ? barItem(commandForTool(tool)!).place : undefined
 
   const keyHint = useLockHint()
   const { show: showKeyHint } = keyHint
@@ -764,72 +755,9 @@ export default function App() {
           pageId={documentPages[currentPage]?.id} pageIndex={currentPage} pageHeight={documentPages[currentPage] ? pageSize(documentPages[currentPage]).height : 0}
           kind={fieldKind} onKind={setFieldKind} />}
         {lifted && <LiftBanner state={foilPanel.liftState} onLand={foilPanel.landFromBanner} />}
-        <div className="pages" ref={pagesRef} onScroll={onPagesScroll} data-rebuilding={redactionBusy || undefined} aria-busy={redactionBusy || undefined}>
-        {pdf && !pageBusy &&
-          (documentPages ?? Array.from({length:pdf.pageCount},(_,index)=>({id:String(index)}))).map((page,index) => {
-            const frame = documentPages ? frameOf(pageSize(documentPages[index]), notesPerPage.get(page.id) ?? 0) : undefined
-            const notes = frame?.notes
-            return (
-            <VirtualPage
-              // Per opened document, not per draft id: a conflict copy moves the id, and the pages (and what is typed) stay.
-              key={`${session.generation}-${page.id}`}
-              index={index}
-              size={documentPages ? pageSize(documentPages[index]) : undefined}
-              zoom={zoom}
-              below={notes?.kind === 'strip' ? notes.height : 0}
-              keepMounted={selected.holds(page.id)}
-            >
-            {foilPanel.onPage(index) && <FoilGrip lifted={lifted} onLift={foilPanel.toggleLift} />}
-            <PageView
-              pdf={pdf}
-              readOnly={lifted}
-              lifted={lifted}
-              original={foilPanel.originalOf(page.id)}
-              onFoil={foilPanel.onPage(index)}
-              labelMargin={frame?.labels}
-              inkBounds={foilPanel.inkBounds(index)}
-              searchHits={searchOpen?search.state.hits.filter(hit=>hit.pageIndex===index):[]}
-              activeSearchHit={searchOpen?search.activeHit:undefined}
-              redactionFill={redactionFill}
-              nativeWidgets={nativeWidgets}
-              highlightFields={highlightFields}
-              onFormError={setError}
-              pageIndex={index}
-              pageId={page.id}
-              zoom={zoom}
-              tool={tool}
-              strokeColor={tools.strokeColor}
-              strokeWidth={tools.strokeWidth}
-              eraserRadius={tools.eraserRadius}
-              shapeStyle={tools.shapeStyle}
-              markerStyle={markerStyle}
-              overlays={overlays}
-              store={store}
-              selection={selection}
-              onSelection={setSelection}
-              picking={selected.pickingPage === page.id}
-              onPicking={selected.setPicking}
-              onSelect={selectSingle}
-              onImageDrop={(file, pageIndex, point) => void onImportImage(file, pageIndex, point)}
-              onPlace={place}
-              readySignature={tool === 'signature' ? readySignature : null}
-              restingGhost={restingGhost?.index === index ? restingGhost.point : undefined}
-              textStyle={textStyle}
-              textSource={tools.textSource}
-              onTextStyle={tools.takeTextStyle}
-              commentNumbers={commentNumbers}
-              notes={notes}
-              placeHint={placeHint}
-              onRedactSelection={textRedactLock ? undefined : redactSelection}
-              onMarkSelection={toolsLock ? undefined : markSelection}
-              loadText={loadText}
-              areaText={redaction.area}
-              fieldKind={fieldKind}
-              fieldSuggestions={fieldSuggestions}
-            />
-            </VirtualPage>
-          )})}
-        </div>
+        <PageList workspace={workspace} geometry={{ pagesRef, onPagesScroll, zoom, frameOf, restingGhost }} selected={selected} foil={foilPanel} tools={tools}
+          forms={{ nativeWidgets, highlightFields, suggestions: fieldSuggestions }} loadText={loadText} place={place} onImportImage={onImportImage} onError={setError}
+          selectionTo={{ redact: textRedactLock ? undefined : redactSelection, mark: toolsLock ? undefined : markSelection }} />
         </>}
       </div>
       {/* The help takes the panel's place while it is open (T26.17); the panel keeps its state and comes back after. */}
