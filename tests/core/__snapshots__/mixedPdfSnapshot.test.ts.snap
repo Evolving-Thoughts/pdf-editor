@@ -1,0 +1,1885 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`mixedPdf snapshot: column 1`] = `
+{
+  "page 0": {
+    "analysis": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, de",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt ",
+        "Unterstrichener Absatz mit einem Link da",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "data": "3cdf5982ad3e96c2905f5bd6",
+      "obstacles": 3,
+      "runs": 20,
+    },
+    "block 0 append": {
+      "blocks": [
+        "Eine Ueberschrift und noch einige Worte mehr dazu",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "daa9eee3d88cc02e7082552c",
+      "data": "f5f23c3baed9eac9913e33fb",
+      "inspect": "131752fd9d939502989f6c9d",
+    },
+    "block 0 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 0 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 0 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.noRoom","args":[]}]}",
+    },
+    "block 0 shorten": {
+      "blocks": [
+        "Eine",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "b60d4cd87ad9f4b5bf1cd1a7",
+      "data": "0b958644b4a68ad905ed7938",
+      "inspect": "a730fb329c1cac55ba304ac8",
+    },
+    "block 0 tighten": {
+      "blocks": [
+        "Eine Ueberschrift ganz",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "e637c23d9176b48130cd1174",
+      "data": "2e6512ed41a123bc08ee851a",
+      "inspect": "f9882d2d912d5fe0c8ca8ba1",
+    },
+    "block 0 word": {
+      "blocks": [
+        "Straße Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "311e7345da1d70b8bf6582d7",
+      "data": "41226f957b08742c56ab19da",
+      "inspect": "b924823d00fef51fdc0b8cca",
+    },
+    "block 1 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.overlap","args":[]}]}",
+    },
+    "block 1 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 1 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 1 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 1 shorten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.pinnedMoves","args":[]}]}",
+    },
+    "block 1 tighten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.overlap","args":[]}]}",
+    },
+    "block 1 word": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.overlap","args":[]}]}",
+    },
+    "block 2 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.clip","args":[]}]}",
+    },
+    "block 2 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 2 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 2 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 2 shorten": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem",
+      ],
+      "content": "6b3c0496b80954d4a44b8713",
+      "data": "d7f05c32a790e8cb772178ed",
+      "inspect": "650aea659c5a269cb7fa8db3",
+    },
+    "block 2 tighten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.clip","args":[]}]}",
+    },
+    "block 2 word": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Straße Text in einem Rechteck",
+      ],
+      "content": "89d22b7759bdd683b6ebba3f",
+      "data": "04fc668f393d5ef096ef5f60",
+      "inspect": "17ca961116e2f30d6b7cc14e",
+    },
+    "fragment 0 longer": {
+      "blocks": [
+        "Eine Ueberschrifte",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "f469e63c163d21fa757fe08c",
+      "data": "e9d96cec8a8d39b4e5106329",
+      "inspect": "ecc77147f0ee0c8500b44e33",
+    },
+    "fragment 0 other": {
+      "blocks": [
+        "Wine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "5852112b9652160ebf54703e",
+      "data": "695f0b86ef6dc703ff4e3691",
+      "inspect": "abb347e55c84ad266df44eb9",
+    },
+    "fragment 1 longer": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzunge",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "672e47b0af834d0419cba147",
+      "data": "c0887a6e0b7a9e5234c2cc00",
+      "inspect": "1b9ae66d37561e37f0f617ec",
+    },
+    "fragment 1 other": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Wortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "1750b6c49aa06a9b16895aa6",
+      "data": "04d0884ea5ad0f9ce7258bc4",
+      "inspect": "e1eb8eb37e0eb8d86854af7f",
+    },
+    "fragment 2 longer": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechtecke",
+      ],
+      "content": "67cfc4a74fb5adba46c170df",
+      "data": "a3e09d56d540203ca0a1d209",
+      "inspect": "ecd84d2aafc4d989162bd664",
+    },
+    "fragment 2 other": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Weschnittener Text in einem Rechteck",
+      ],
+      "content": "0daa6991cb839779928d804e",
+      "data": "9a30caf6851ce22de577d5d1",
+      "inspect": "0d60c1715a078b99013afe7f",
+    },
+    "inspect": {
+      "blocks": 8,
+      "data": "a46477c3c4f744f7de421aaa",
+      "runs": 12,
+    },
+  },
+}
+`;
+
+exports[`mixedPdf snapshot: column with frame and redaction 1`] = `
+{
+  "page 0": {
+    "analysis": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, de",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt ",
+        "Unterstrichener Absatz mit einem Link da",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "data": "e949ef5b1814e04d33fb05b5",
+      "obstacles": 4,
+      "runs": 20,
+    },
+    "block 0 append": {
+      "blocks": [
+        "Eine Ueberschrift und noch einige Worte mehr dazu",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "daa9eee3d88cc02e7082552c",
+      "data": "0e5d5377cd12f831808a024b",
+      "inspect": "37d7535fc1fe81cb3f8b6d48",
+    },
+    "block 0 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 0 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 0 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.blocked","args":[]}]}",
+    },
+    "block 0 shorten": {
+      "blocks": [
+        "Eine",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "b60d4cd87ad9f4b5bf1cd1a7",
+      "data": "442c5a6dd558e68bdb3b269d",
+      "inspect": "3474cc5e3a48213fbfafe8b5",
+    },
+    "block 0 tighten": {
+      "blocks": [
+        "Eine Ueberschrift ganz",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "e637c23d9176b48130cd1174",
+      "data": "7c3c8248e9e0b07a0d17f6f9",
+      "inspect": "918c9123c029b0d919c894ba",
+    },
+    "block 0 word": {
+      "blocks": [
+        "Straße Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "311e7345da1d70b8bf6582d7",
+      "data": "397e275c0465ad24e2875f6a",
+      "inspect": "ace6afcd39bf0199acf6ff3b",
+    },
+    "block 1 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.overlap","args":[]}]}",
+    },
+    "block 1 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 1 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 1 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 1 shorten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.pinnedMoves","args":[]}]}",
+    },
+    "block 1 tighten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.overlap","args":[]}]}",
+    },
+    "block 1 word": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.overlap","args":[]}]}",
+    },
+    "block 2 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.clip","args":[]}]}",
+    },
+    "block 2 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 2 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 2 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 2 shorten": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem",
+      ],
+      "content": "6b3c0496b80954d4a44b8713",
+      "data": "353b3b940635671ce3648671",
+      "inspect": "032fc793632c89e772a1a2de",
+    },
+    "block 2 tighten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.clip","args":[]}]}",
+    },
+    "block 2 word": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Straße Text in einem Rechteck",
+      ],
+      "content": "89d22b7759bdd683b6ebba3f",
+      "data": "e3329bc516d980d571271da3",
+      "inspect": "98cfe168ac05792e8956f37a",
+    },
+    "fragment 0 longer": {
+      "blocks": [
+        "Eine Ueberschrifte",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "f469e63c163d21fa757fe08c",
+      "data": "5dc9522664d02fac7c567b0b",
+      "inspect": "8b9f7efbb0680a5e8911dbd1",
+    },
+    "fragment 0 other": {
+      "blocks": [
+        "Wine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "5852112b9652160ebf54703e",
+      "data": "fa89c84a689d06c80db43b95",
+      "inspect": "8062c55de294c9fc29ce148e",
+    },
+    "fragment 1 longer": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzunge",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "672e47b0af834d0419cba147",
+      "data": "78ec6b9afa4fd066cc0f3e42",
+      "inspect": "b0c7ba5eb878020c0daf0027",
+    },
+    "fragment 1 other": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Wortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechteck",
+      ],
+      "content": "1750b6c49aa06a9b16895aa6",
+      "data": "22dfe599a18ecbbeed111c14",
+      "inspect": "075d70da55f7b6a0c0d91fe5",
+    },
+    "fragment 2 longer": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Geschnittener Text in einem Rechtecke",
+      ],
+      "content": "67cfc4a74fb5adba46c170df",
+      "data": "2796bb2a99154ae9f330c761",
+      "inspect": "cf7139372217b054ec49e1e3",
+    },
+    "fragment 2 other": {
+      "blocks": [
+        "Eine Ueberschrift",
+        "Ein kurzer Absatz mit einigen Worten, der sich ueber drei Zeilen erstreckt und danach endet, damit Bearbeitungen umbrechen.",
+        "Gesperrter Text mit Kerning",
+        "Zeile mit T-Stern Fortsetzung",
+        "Und mit Anfuehrung",
+        "Text auf einem grauen Hintergrund liegt hier und geht in der zweiten Zeile weiter.",
+        "Unterstrichener Absatz mit einem Link darin.",
+        "Weschnittener Text in einem Rechteck",
+      ],
+      "content": "0daa6991cb839779928d804e",
+      "data": "fd9caf1af3b268d88b10af41",
+      "inspect": "5292e9b89dbf682ac0c1cacb",
+    },
+    "inspect": {
+      "blocks": 8,
+      "data": "140fd6996670b1ce940b46f3",
+      "runs": 12,
+    },
+  },
+}
+`;
+
+exports[`mixedPdf snapshot: contract 1`] = `
+{
+  "page 0": {
+    "analysis": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Eur",
+        "Paragraph four keeps its words. Paragrap",
+        "Seite 1",
+      ],
+      "data": "4488a32eb05ab193a539488f",
+      "obstacles": 0,
+      "runs": 7,
+    },
+    "block 0 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.newLine","args":[]}]}",
+    },
+    "block 0 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 0 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.newLine","args":[]}]}",
+    },
+    "block 0 push more": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen auf das Konto des Vermieters",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Seite 1",
+      ],
+      "content": "cbac63c808ef4673b20703da",
+      "data": "21f0e0bb40d552683013e17f",
+      "inspect": "da804c2b62e49bf281e03e3a",
+    },
+    "block 0 shorten": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Seite 1",
+      ],
+      "content": "c4af84770bdf3bee355a60e7",
+      "data": "804c949e8b7c36d21766207c",
+      "inspect": "45bea728cae7fa34189c2504",
+    },
+    "block 0 tighten": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen ganz",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Seite 1",
+      ],
+      "content": "1049c1510afaab41dd8a8ac2",
+      "data": "ee63bf910c6713b9080f3008",
+      "inspect": "dcae71842506b8077a359c69",
+    },
+    "block 0 word": {
+      "blocks": [
+        "Straße Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Seite 1",
+      ],
+      "content": "68bdb60950e90914f6573f75",
+      "data": "386129cd17741631d6a95678",
+      "inspect": "d3ac7aaf2944012dc15d443c",
+    },
+    "block 1 append": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen",
+        "Paragraph four keeps its words. Paragraph five keeps its words too. und noch einige Worte mehr dazu",
+        "Seite 1",
+      ],
+      "content": "70049dbbcdc7959f39724693",
+      "data": "95128ac249791cc1c7b352c2",
+      "inspect": "333a04c96ac8297e56807c81",
+    },
+    "block 1 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 1 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 1 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 1 shorten": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen",
+        "Paragraph four keeps its words. Paragraph five keeps its words",
+        "Seite 1",
+      ],
+      "content": "a8ddc12db2593cd150fb14e0",
+      "data": "25e4136c404a5b7c3858c994",
+      "inspect": "eab5b574df101cedd83de776",
+    },
+    "block 1 tighten": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen",
+        "Paragraph four keeps its words. Paragraph five keeps its words too. ganz",
+        "Seite 1",
+      ],
+      "content": "9bc59a70236b1830d0942ccc",
+      "data": "acfd54309fee37e22c54c652",
+      "inspect": "8e785062fba2d0e949d790ab",
+    },
+    "block 1 word": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen",
+        "Straße four keeps its words. Paragraph five keeps its words too.",
+        "Seite 1",
+      ],
+      "content": "333677062cc84b6bc3b44f45",
+      "data": "c2f0d96ecb9f11ee2d02366b",
+      "inspect": "a87f22901e96c3011d7b6dd4",
+    },
+    "block 2 append": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Seite 1 und noch einige Worte mehr dazu",
+      ],
+      "content": "ec40565bf169c4be312eeaf8",
+      "data": "5d38079c3b4c8d8421262af7",
+      "inspect": "e452d9f5ea6b85ce3e0bef10",
+    },
+    "block 2 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 2 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 2 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 2 shorten": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Seite",
+      ],
+      "content": "c31770413dcc792f8f5de8ad",
+      "data": "889968c5fa937002ca42443c",
+      "inspect": "5c4d9edd7340a7311139944f",
+    },
+    "block 2 tighten": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Seite 1 ganz",
+      ],
+      "content": "34dd4f4c4d754e718ec9e2b6",
+      "data": "9f0b6d4b1476609751cb9d6e",
+      "inspect": "410728446cf3919e1f7a7360",
+    },
+    "block 2 word": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Straße 1",
+      ],
+      "content": "8a7efb6017acf53824af9d3f",
+      "data": "3d664dfb044e40e8d5f4a84d",
+      "inspect": "36083c3b895726ce36b71cd3",
+    },
+    "fragment 0 longer": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euroe monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Seite 1",
+      ],
+      "content": "5de84a47fc064bfacdee4f3b",
+      "data": "f03ad2ffbe5e8908f97edebf",
+      "inspect": "096035de8c6acb510d3a3c88",
+    },
+    "fragment 0 other": {
+      "blocks": [
+        "Wie Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Seite 1",
+      ],
+      "content": "1566df8cd432468e6f2dde9e",
+      "data": "e03dc7d19b01d90facd81f71",
+      "inspect": "f1c164c04ce7393961cb6a16",
+    },
+    "fragment 1 longer": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlene",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Seite 1",
+      ],
+      "content": "2f3c770dd6ba5fb16e64b498",
+      "data": "93556114df43a1d0b5844abb",
+      "inspect": "7791d823cfe0476be2c2f0c0",
+    },
+    "fragment 1 other": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag Wines Monats zu zahlen",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Seite 1",
+      ],
+      "content": "1c6d66ecbfcddf6626d34ea8",
+      "data": "7a28c6278a01b3c81519f305",
+      "inspect": "676c156a1b1a02734924e817",
+    },
+    "fragment 2 longer": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Seite 1e",
+      ],
+      "content": "c6ab13ee3586474011dbfa98",
+      "data": "a15d08e0572d8f6618b5d2ff",
+      "inspect": "8b5569d395d4c8c2973e6d0f",
+    },
+    "fragment 2 other": {
+      "blocks": [
+        "Die Miete beträgt achthundertsiebzig Euro monatlich zuzüglich Nebenkosten und ist im Voraus spätestens am dritten Werktag eines Monats zu zahlen",
+        "Paragraph four keeps its words. Paragraph five keeps its words too.",
+        "Weite 1",
+      ],
+      "content": "0a391becd5f900274f7d3f7d",
+      "data": "8d5b5884e5da4a9b650f3814",
+      "inspect": "c59df5c10e5ef409e5097118",
+    },
+    "inspect": {
+      "blocks": 3,
+      "data": "781b3e5410f6be054b7f49f4",
+      "runs": 7,
+    },
+  },
+}
+`;
+
+exports[`mixedPdf snapshot: embedded subset 1`] = `
+{
+  "page 0": {
+    "analysis": {
+      "blocks": [
+        "Grüße aus Würzburg. Ein Absatz mit Umlau",
+        "Ein zweiter Absatz, der darunter steht u",
+        "Rechts daneben.",
+      ],
+      "data": "4f90f374e1554128400cf3a6",
+      "obstacles": 0,
+      "runs": 5,
+    },
+    "block 0 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["o"]}]}",
+    },
+    "block 0 glyphs": {
+      "absent": [
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "a5d23329941e8ebb94d6b859",
+      "found": [
+        [
+          "ß",
+          0,
+        ],
+      ],
+    },
+    "block 0 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["K"]}]}",
+    },
+    "block 0 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["K"]}]}",
+    },
+    "block 0 shorten": {
+      "blocks": [
+        "Grüße aus Würzburg. Ein Absatz mit Umlauten über zwei Zeilen",
+        "Ein zweiter Absatz, der darunter steht und ebenfalls umbricht.",
+        "Rechts daneben.",
+      ],
+      "content": "57dbd9e99764be8468a31dad",
+      "data": "1609eb58d8e8a44aa2005478",
+      "inspect": "fcf07406bce69415fd87c3b1",
+    },
+    "block 0 tighten": {
+      "blocks": [
+        "Grüße aus Würzburg. Ein Absatz mit Umlauten über zwei Zeilen hinweg. ganz",
+        "Ein zweiter Absatz, der darunter steht und ebenfalls umbricht.",
+        "Rechts daneben.",
+      ],
+      "content": "a6d24754719bac4f731e464a",
+      "data": "052753dba7d659d9cdd929db",
+      "inspect": "b0b1c475fb3c93f47c84e3eb",
+    },
+    "block 0 word": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["S"]}]}",
+    },
+    "block 1 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["o"]}]}",
+    },
+    "block 1 glyphs": {
+      "absent": [
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "a5d23329941e8ebb94d6b859",
+      "found": [
+        [
+          "ß",
+          0,
+        ],
+      ],
+    },
+    "block 1 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["K"]}]}",
+    },
+    "block 1 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["K"]}]}",
+    },
+    "block 1 shorten": {
+      "blocks": [
+        "Grüße aus Würzburg. Ein Absatz mit Umlauten über zwei Zeilen hinweg.",
+        "Ein zweiter Absatz, der darunter steht und ebenfalls",
+        "Rechts daneben.",
+      ],
+      "content": "c15176bc204a9bec96cf0dd6",
+      "data": "791255627c4e1d1763ff7d2c",
+      "inspect": "3f82b658b75e5c80d7a5dbf2",
+    },
+    "block 1 tighten": {
+      "blocks": [
+        "Grüße aus Würzburg. Ein Absatz mit Umlauten über zwei Zeilen hinweg.",
+        "Ein zweiter Absatz, der darunter steht und ebenfalls umbricht. ganz",
+        "Rechts daneben.",
+      ],
+      "content": "612e024aff22191c781dc3b4",
+      "data": "4e20c215a19339a3154bcccf",
+      "inspect": "c881c3ec90c9f0da68dd8ddc",
+    },
+    "block 1 word": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["S"]}]}",
+    },
+    "block 2 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["o"]}]}",
+    },
+    "block 2 glyphs": {
+      "absent": [
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "a5d23329941e8ebb94d6b859",
+      "found": [
+        [
+          "ß",
+          0,
+        ],
+      ],
+    },
+    "block 2 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["K"]}]}",
+    },
+    "block 2 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["K"]}]}",
+    },
+    "block 2 shorten": {
+      "blocks": [
+        "Grüße aus Würzburg. Ein Absatz mit Umlauten über zwei Zeilen hinweg.",
+        "Ein zweiter Absatz, der darunter steht und ebenfalls umbricht.",
+        "Rechts",
+      ],
+      "content": "f2f35818e34bde556c212380",
+      "data": "10d428d82350989c45434a08",
+      "inspect": "445f0d2c7caf7da9b87d7683",
+    },
+    "block 2 tighten": {
+      "blocks": [
+        "Grüße aus Würzburg. Ein Absatz mit Umlauten über zwei Zeilen hinweg.",
+        "Ein zweiter Absatz, der darunter steht und ebenfalls umbricht.",
+        "Rechts daneben. ganz",
+      ],
+      "content": "7d86ba140e7fa0197b921299",
+      "data": "c8e2e381e15d1b6b612256d4",
+      "inspect": "bacea9fe01f5a389fe01e253",
+    },
+    "block 2 word": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["S"]}]}",
+    },
+    "fragment 0 longer": {
+      "blocks": [
+        "Grüße aus Würzburg. Ein Absatz mite Umlauten über zwei Zeilen hinweg.",
+        "Ein zweiter Absatz, der darunter steht und ebenfalls umbricht.",
+        "Rechts daneben.",
+      ],
+      "content": "33d287e7e4ae68d288e92861",
+      "data": "116f10c0bbd26ba545ea573a",
+      "inspect": "b51338a12723b191064daa6d",
+    },
+    "fragment 0 other": {
+      "blocks": [
+        "Wrüße aus Würzburg. Ein Absatz mit Umlauten über zwei Zeilen hinweg.",
+        "Ein zweiter Absatz, der darunter steht und ebenfalls umbricht.",
+        "Rechts daneben.",
+      ],
+      "content": "fae338e30557d6d0e8ad0f92",
+      "data": "ffd13a54fdde3ba3ce368bdb",
+      "inspect": "ef92c47b982bba61207a9f9c",
+    },
+    "fragment 1 longer": {
+      "blocks": [
+        "Grüße aus Würzburg. Ein Absatz mit Umlauten über zwei Zeilen hinweg.",
+        "Ein zweiter Absatz, der darunter stehte und ebenfalls umbricht.",
+        "Rechts daneben.",
+      ],
+      "content": "1b614dd32fedb57aaf1f52a4",
+      "data": "17b3701f42a31467dce88597",
+      "inspect": "fdd76c8077dbfb529d3b69c5",
+    },
+    "fragment 1 other": {
+      "blocks": [
+        "Grüße aus Würzburg. Ein Absatz mit Umlauten über zwei Zeilen hinweg.",
+        "Win zweiter Absatz, der darunter steht und ebenfalls umbricht.",
+        "Rechts daneben.",
+      ],
+      "content": "a0ba58fe236e2834a7e1846f",
+      "data": "b1bd7b88923990a29cf74ca4",
+      "inspect": "55cb306642b315a0e4b0036d",
+    },
+    "fragment 2 longer": {
+      "blocks": [
+        "Grüße aus Würzburg. Ein Absatz mit Umlauten über zwei Zeilen hinweg.",
+        "Ein zweiter Absatz, der darunter steht und ebenfalls umbricht.",
+        "Rechts daneben.e",
+      ],
+      "content": "b870fdf3f9f388d9596e2f3d",
+      "data": "0d089320e516f75514b57275",
+      "inspect": "11d82f8525e43e887f435e76",
+    },
+    "fragment 2 other": {
+      "blocks": [
+        "Grüße aus Würzburg. Ein Absatz mit Umlauten über zwei Zeilen hinweg.",
+        "Ein zweiter Absatz, der darunter steht und ebenfalls umbricht.",
+        "Wechts daneben.",
+      ],
+      "content": "28ad919682d9ca72224ce417",
+      "data": "39b2bfd0eb05413aef408dfe",
+      "inspect": "361ccb26dc1e236557529d2d",
+    },
+    "inspect": {
+      "blocks": 3,
+      "data": "cdd4f5bf3323ad7c19a28f09",
+      "runs": 5,
+    },
+  },
+}
+`;
+
+exports[`mixedPdf snapshot: fixture real/dod_character.pdf 1`] = `
+{
+  "page 0": {
+    "analysis": {
+      "blocks": [
+        "CHARACTER NAME",
+        "EYES",
+        "AGE",
+        "WEIGHT",
+        "HEIGHT",
+        "HAIR",
+        "SKIN",
+        "NAME",
+        "TREASURE",
+        "CHARACTER BACKSTORY",
+        "CHARACTER APPEARANCE",
+        "ADDITIONAL FEATURES & TRAITS",
+        "ALLIES & ORGANIZATIONS",
+        "SYMBOL",
+      ],
+      "data": "09790b42ed07ac9d64bdb45b",
+      "obstacles": 72,
+      "runs": 14,
+    },
+    "block 0 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.overlap","args":[]}]}",
+    },
+    "block 0 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+      ],
+      "fonts": "43f0decc27fd547ea1129f4d",
+      "found": [
+        [
+          "q",
+          0,
+        ],
+      ],
+    },
+    "block 0 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 0 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 0 shorten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.pinnedMoves","args":[]}]}",
+    },
+    "block 0 tighten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.space.overlap","args":[]}]}",
+    },
+    "block 0 word": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["ß"]}]}",
+    },
+    "block 1 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.gap","args":[]}]}",
+    },
+    "block 1 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+      ],
+      "fonts": "43f0decc27fd547ea1129f4d",
+      "found": [
+        [
+          "q",
+          0,
+        ],
+      ],
+    },
+    "block 1 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 1 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 1 shorten": {
+      "blocks": [
+        "CHARACTER NAME",
+        "EYES",
+        "AGE",
+        "WEIGHT",
+        "HEIGHT",
+        "HAIR",
+        "SKIN",
+        "NAMEx",
+        "TREASURE",
+        "CHARACTER BACKSTORY",
+        "CHARACTER APPEARANCE",
+        "ADDITIONAL FEATURES & TRAITS",
+        "ALLIES & ORGANIZATIONS",
+        "SYMBOL",
+      ],
+      "content": "b6551897c263dbff83f8bb3b",
+      "data": "5f2a5afd2e2aab03f55ec8a2",
+      "inspect": "2d821b4652a7e654f3e18010",
+    },
+    "block 1 tighten": {
+      "blocks": [
+        "CHARACTER NAME",
+        "EYES",
+        "AGE",
+        "WEIGHT",
+        "HEIGHT",
+        "HAIR",
+        "SKIN",
+        "NAME ganz",
+        "TREASURE",
+        "CHARACTER BACKSTORY",
+        "CHARACTER APPEARANCE",
+        "ADDITIONAL FEATURES & TRAITS",
+        "ALLIES & ORGANIZATIONS",
+        "SYMBOL",
+      ],
+      "content": "b3a1ceab5003db4706292983",
+      "data": "aefaa3b031aae7c06dd5f5f0",
+      "inspect": "260661eea09befa91decbdae",
+    },
+    "block 1 word": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["ß"]}]}",
+    },
+    "block 2 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["u"]}]}",
+    },
+    "block 2 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 2 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["a"]}]}",
+    },
+    "block 2 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["a"]}]}",
+    },
+    "block 2 shorten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["x"]}]}",
+    },
+    "block 2 tighten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["g"]}]}",
+    },
+    "block 2 word": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["t"]}]}",
+    },
+    "fragment 0 longer": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.overlapsAlready","args":[]}]}",
+    },
+    "fragment 0 other": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.overlapsAlready","args":[]}]}",
+    },
+    "fragment 1 longer": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.gap","args":[]}]}",
+    },
+    "fragment 1 other": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.gap","args":[]}]}",
+    },
+    "fragment 2 longer": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charMissing","args":[]}]}",
+    },
+    "fragment 2 other": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.overlapsAlready","args":[]}]}",
+    },
+    "inspect": {
+      "blocks": 14,
+      "data": "dd95c16a1a2915e934373d8b",
+      "runs": 14,
+    },
+  },
+}
+`;
+
+exports[`mixedPdf snapshot: fixture real/fw9.pdf 1`] = `
+{
+  "page 0": {
+    "analysis": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.encrypted","args":[]}]}",
+    },
+    "inspect": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.encrypted","args":[]}]}",
+    },
+  },
+  "page 1": {
+    "analysis": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.encrypted","args":[]}]}",
+    },
+    "inspect": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.encrypted","args":[]}]}",
+    },
+  },
+  "page 2": {
+    "analysis": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.encrypted","args":[]}]}",
+    },
+    "inspect": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.encrypted","args":[]}]}",
+    },
+  },
+}
+`;
+
+exports[`mixedPdf snapshot: fixture real/kg1.pdf 1`] = `
+{
+  "page 0": {
+    "analysis": {
+      "error": "Error: Input document to \`PDFDocument.load\` is encrypted. You can use \`PDFDocument.load(..., { ignoreEncryption: true })\` if you wish to load the document anyways.",
+    },
+    "inspect": {
+      "error": "Error: Input document to \`PDFDocument.load\` is encrypted. You can use \`PDFDocument.load(..., { ignoreEncryption: true })\` if you wish to load the document anyways.",
+    },
+  },
+}
+`;
+
+exports[`mixedPdf snapshot: fixture zwei-teilmengen.pdf 1`] = `
+{
+  "page 0": {
+    "analysis": {
+      "blocks": [
+        "Die Ost-West-Strasse ist lang und breit.",
+      ],
+      "data": "f3679c470412b8e5ebbc1aa0",
+      "obstacles": 0,
+      "runs": 1,
+    },
+    "block 0 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["o"]}]}",
+    },
+    "block 0 glyphs": {
+      "absent": [
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "1a007458efbd747d89c99b73",
+      "found": [
+        [
+          "ß",
+          0,
+        ],
+      ],
+    },
+    "block 0 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["f"]}]}",
+    },
+    "block 0 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["f"]}]}",
+    },
+    "block 0 shorten": {
+      "blocks": [
+        "Die Ost-West-Strasse ist lang und",
+      ],
+      "content": "923c15a366a968c64ad59c23",
+      "data": "19edbc9bd22aad179e3b9dbe",
+      "inspect": "24fc6e7f7a8bab4594bdbcd6",
+    },
+    "block 0 tighten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["z"]}]}",
+    },
+    "block 0 word": {
+      "blocks": [
+        "Straße Ost-West-Strasse ist lang und breit.",
+      ],
+      "content": "bb72a56b570db3ed5429310d",
+      "data": "55578469b312edd31903c366",
+      "inspect": "7a3c3b9c13fbcb39f2df55f3",
+    },
+    "fragment 0 longer": {
+      "blocks": [
+        "Die Ost-West-Strasse ist lang und breit.e",
+      ],
+      "content": "7ae9c28c1fd196956d35d061",
+      "data": "422a7733fac9c74458d06380",
+      "inspect": "880dff295410807de2241d1d",
+    },
+    "fragment 0 other": {
+      "blocks": [
+        "Wie Ost-West-Strasse ist lang und breit.",
+      ],
+      "content": "d789febd81f0502212a32c08",
+      "data": "34741bf6208ea69a4ec44d85",
+      "inspect": "26a1a3f4d44c133df7f485a1",
+    },
+    "inspect": {
+      "blocks": 1,
+      "data": "3aac4433b3fd1247515578a4",
+      "runs": 1,
+    },
+  },
+  "page 1": {
+    "analysis": {
+      "blocks": [
+        "Grüße aus der Hauptstraße",
+      ],
+      "data": "d942cdede3cd370a4dac8e20",
+      "obstacles": 0,
+      "runs": 1,
+    },
+    "block 0 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["o"]}]}",
+    },
+    "block 0 glyphs": {
+      "absent": [
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "1a007458efbd747d89c99b73",
+      "found": [
+        [
+          "ß",
+          0,
+        ],
+      ],
+    },
+    "block 0 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["f"]}]}",
+    },
+    "block 0 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["f"]}]}",
+    },
+    "block 0 shorten": {
+      "blocks": [
+        "Grüße aus der",
+      ],
+      "content": "3107740ee272b0847fd29aa7",
+      "data": "e6811f03ed3cce121dddc4f2",
+      "inspect": "6ef9745c029fd12070ae1920",
+    },
+    "block 0 tighten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["z"]}]}",
+    },
+    "block 0 word": {
+      "blocks": [
+        "Straße aus der Hauptstraße",
+      ],
+      "content": "2a3e7bba9705308dd7721ec3",
+      "data": "64c08a1eb5105702ebd40883",
+      "inspect": "6362613230216048ff529b59",
+    },
+    "fragment 0 longer": {
+      "blocks": [
+        "Grüße aus der Hauptstraßee",
+      ],
+      "content": "ab200bb7e56dd91504a91795",
+      "data": "b13966033c8916127327d72f",
+      "inspect": "b3ac42d1a614b70dae528357",
+    },
+    "fragment 0 other": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charMissing","args":[]}]}",
+    },
+    "inspect": {
+      "blocks": 1,
+      "data": "d66ca49a2e14b9c08006448b",
+      "runs": 1,
+    },
+  },
+}
+`;
+
+exports[`mixedPdf snapshot: fixture zweiseitig.pdf 1`] = `
+{
+  "page 0": {
+    "analysis": {
+      "blocks": [
+        "Fixture page 1",
+      ],
+      "data": "7ef38197999fb44f4551314a",
+      "obstacles": 0,
+      "runs": 1,
+    },
+    "block 0 append": {
+      "blocks": [
+        "Fixture page 1 und noch einige Worte mehr dazu",
+      ],
+      "content": "a8622613521847a2ed060b8a",
+      "data": "507c4ec7fc9764520e9c4144",
+      "inspect": "d780963a0a320b3ed2744412",
+    },
+    "block 0 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 0 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 0 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 0 shorten": {
+      "blocks": [
+        "Fixture page",
+      ],
+      "content": "b8ca4599f9470c82c59a47c9",
+      "data": "36efceda8394bced2836262b",
+      "inspect": "ac4d82f2d4f773f2f1b06648",
+    },
+    "block 0 tighten": {
+      "blocks": [
+        "Fixture page 1 ganz",
+      ],
+      "content": "4f181eded078a21aa070e612",
+      "data": "0e50a576a29be65ecbf4648e",
+      "inspect": "0348e21a4e4e9eb45d8a10a8",
+    },
+    "block 0 word": {
+      "blocks": [
+        "Straße page 1",
+      ],
+      "content": "f5b924c549adc526aeb274b9",
+      "data": "bb52217e3314b9bfeb81a24c",
+      "inspect": "ec87719f93e9a002ab6f0768",
+    },
+    "fragment 0 longer": {
+      "blocks": [
+        "Fixture page 1e",
+      ],
+      "content": "2fdc656167b2d1ed8cb8963b",
+      "data": "006d15ae21f6bf57134b2b19",
+      "inspect": "1bdefc250d6c42e82649e546",
+    },
+    "fragment 0 other": {
+      "blocks": [
+        "Wixture page 1",
+      ],
+      "content": "c378f10710b78fba30df9ec7",
+      "data": "d258a546ab745eba85b4c916",
+      "inspect": "dbd31f95c7d0edfb46cc9b93",
+    },
+    "inspect": {
+      "blocks": 1,
+      "data": "d1465be12fb9aba074b3d301",
+      "runs": 1,
+    },
+  },
+  "page 1": {
+    "analysis": {
+      "blocks": [
+        "Fixture page 2",
+      ],
+      "data": "c4431263db06179d20e1f284",
+      "obstacles": 0,
+      "runs": 1,
+    },
+    "block 0 append": {
+      "blocks": [
+        "Fixture page 2 und noch einige Worte mehr dazu",
+      ],
+      "content": "ce349d7c5860dc97c2279eff",
+      "data": "b65e3648e47b250ef41a2797",
+      "inspect": "4a83e14fc407c81286f3c1e2",
+    },
+    "block 0 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 0 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 0 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 0 shorten": {
+      "blocks": [
+        "Fixture page",
+      ],
+      "content": "324d2b7944dc0182c596d43b",
+      "data": "5046352407ffe13725e0e67c",
+      "inspect": "924c9e806dd5f52a7f4b92f8",
+    },
+    "block 0 tighten": {
+      "blocks": [
+        "Fixture page 2 ganz",
+      ],
+      "content": "f077d39d9b08fae55cbba7c9",
+      "data": "09aa788b4f4f57e3c87d7877",
+      "inspect": "f18ee9c89d5b829a838dcf9b",
+    },
+    "block 0 word": {
+      "blocks": [
+        "Straße page 2",
+      ],
+      "content": "5ff9f9ef12068c29305b3682",
+      "data": "cfb56a089d28a405d954625d",
+      "inspect": "31cb267d393d560e5a4a1f9c",
+    },
+    "fragment 0 longer": {
+      "blocks": [
+        "Fixture page 2e",
+      ],
+      "content": "90ad76bf312b41ac28dd2354",
+      "data": "25ec821b946f90410415c216",
+      "inspect": "7ce3f84679508dc7f6835809",
+    },
+    "fragment 0 other": {
+      "blocks": [
+        "Wixture page 2",
+      ],
+      "content": "a45b24dde04f8edf8b08ceb9",
+      "data": "87ac441ba7bcc27aa838e047",
+      "inspect": "65f866940c694f3501e063a3",
+    },
+    "inspect": {
+      "blocks": 1,
+      "data": "98944015d9968e68a50fb192",
+      "runs": 1,
+    },
+  },
+}
+`;
+
+exports[`mixedPdf snapshot: signed 1`] = `
+{
+  "page 0": {
+    "analysis": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.signedOrXfa","args":[]}]}",
+    },
+    "inspect": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.signedOrXfa","args":[]}]}",
+    },
+  },
+}
+`;
+
+exports[`mixedPdf snapshot: tagged 1`] = `
+{
+  "page 0": {
+    "analysis": {
+      "blocks": [
+        "Erste Zeile eines getaggten Absatzes und",
+        "Ein freier Absatz am Ende.",
+      ],
+      "data": "05caa199b6f25acf3a2a564c",
+      "obstacles": 0,
+      "runs": 4,
+    },
+    "block 0 append": {
+      "blocks": [
+        "Erste Zeile eines getaggten Absatzes und seine zweite Zeile. und noch einige Worte mehr dazu",
+        "Ein freier Absatz am Ende.",
+      ],
+      "content": "9faca544a211d2726d692e33",
+      "data": "8454ce5b0dd406c23b62a33f",
+      "inspect": "2c3e9e201be8f73e0c66881a",
+    },
+    "block 0 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 0 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 0 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.blocked","args":[]}]}",
+    },
+    "block 0 shorten": {
+      "blocks": [
+        "Erste Zeile eines getaggten Absatzes und seine zweite",
+        "Ein freier Absatz am Ende.",
+      ],
+      "content": "ddd39fd83ba5fd2b4abc8b74",
+      "data": "8e4e0c03206d7206f420e77f",
+      "inspect": "05ccdb35ea7fae99483ce31b",
+    },
+    "block 0 tighten": {
+      "blocks": [
+        "Erste Zeile eines getaggten Absatzes und seine zweite Zeile. ganz",
+        "Ein freier Absatz am Ende.",
+      ],
+      "content": "647126a3a0dfea3c241cf8e3",
+      "data": "caf271f7155d497b5986b0d1",
+      "inspect": "55a05fb031cdf057c7f0dd92",
+    },
+    "block 0 word": {
+      "blocks": [
+        "Straße Zeile eines getaggten Absatzes und seine zweite Zeile.",
+        "Ein freier Absatz am Ende.",
+      ],
+      "content": "8e39aed1f15477d2931ff497",
+      "data": "b248704cea013e614028a5a2",
+      "inspect": "965af3c6cd0754f73a57982c",
+    },
+    "block 1 append": {
+      "blocks": [
+        "Erste Zeile eines getaggten Absatzes und seine zweite Zeile.",
+        "Ein freier Absatz am Ende. und noch einige Worte mehr dazu",
+      ],
+      "content": "38f1749ab9a387fcf73d1454",
+      "data": "8535c5d22d9db50cb408bee9",
+      "inspect": "94c460f97009f0cb5af9c5e2",
+    },
+    "block 1 glyphs": {
+      "absent": [
+        "ß",
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "4f53cda18c2baa0c0354bb5f",
+      "found": [],
+    },
+    "block 1 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 1 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.push.nothingBelow","args":[]}]}",
+    },
+    "block 1 shorten": {
+      "blocks": [
+        "Erste Zeile eines getaggten Absatzes und seine zweite Zeile.",
+        "Ein freier Absatz am",
+      ],
+      "content": "bc14d4138072ecb76d9b281e",
+      "data": "2c0290ca4bce6f9aa883f415",
+      "inspect": "cd8da11c2cce697393fd5fdd",
+    },
+    "block 1 tighten": {
+      "blocks": [
+        "Erste Zeile eines getaggten Absatzes und seine zweite Zeile.",
+        "Ein freier Absatz am Ende. ganz",
+      ],
+      "content": "e5c38327fc280ed90d97527f",
+      "data": "4f505e1f41b760cb2772ae42",
+      "inspect": "b5484a71755de528db17d60c",
+    },
+    "block 1 word": {
+      "blocks": [
+        "Erste Zeile eines getaggten Absatzes und seine zweite Zeile.",
+        "Straße freier Absatz am Ende.",
+      ],
+      "content": "4bfeb085fbedcbff7e1788d7",
+      "data": "423e1b4beeac4a778a1508b3",
+      "inspect": "94fb2b408b16b9eca4d37236",
+    },
+    "fragment 0 longer": {
+      "blocks": [
+        "Erste Zeile eines getaggten Absatzese und seine zweite Zeile.",
+        "Ein freier Absatz am Ende.",
+      ],
+      "content": "f6d9fac84d88846defaf66e3",
+      "data": "59132f41dd2aa9198e9bbdcb",
+      "inspect": "11fb483cc1646f00d50f2d00",
+    },
+    "fragment 0 other": {
+      "blocks": [
+        "Wrste Zeile eines getaggten Absatzes und seine zweite Zeile.",
+        "Ein freier Absatz am Ende.",
+      ],
+      "content": "4649150f6dba85b6e586bf83",
+      "data": "521b34a210181d65f4030d60",
+      "inspect": "61e7c267d4618117da4b825b",
+    },
+    "fragment 1 longer": {
+      "blocks": [
+        "Erste Zeile eines getaggten Absatzes und seine zweite Zeile.e",
+        "Ein freier Absatz am Ende.",
+      ],
+      "content": "b8a2c2ea7e3ba34c9ecd7485",
+      "data": "404e238323c6a0318b1aa0c8",
+      "inspect": "1c549daa13b0569297914e98",
+    },
+    "fragment 1 other": {
+      "blocks": [
+        "Erste Zeile eines getaggten Absatzes Wnd seine zweite Zeile.",
+        "Ein freier Absatz am Ende.",
+      ],
+      "content": "e5d3cb7576b2c2f384898440",
+      "data": "74c14e272aa6afcdefd5bd99",
+      "inspect": "24bf0f1206385c6aef6a571f",
+    },
+    "fragment 2 longer": {
+      "blocks": [
+        "Erste Zeile eines getaggten Absatzes und seine zweite Zeile.",
+        "Ein freier Absatz am Ende.e",
+      ],
+      "content": "6f1d29f7bae7584530aac328",
+      "data": "316ee515d7553de137fb3767",
+      "inspect": "825c687d57475a0faad23853",
+    },
+    "fragment 2 other": {
+      "blocks": [
+        "Erste Zeile eines getaggten Absatzes und seine zweite Zeile.",
+        "Win freier Absatz am Ende.",
+      ],
+      "content": "65a99cf505c79446e9aa5dac",
+      "data": "4e405b88d113495687b2d0b4",
+      "inspect": "53c5a78ae11a3594ca7683c1",
+    },
+    "inspect": {
+      "blocks": 2,
+      "data": "9106a433dc86274f58b31fff",
+      "runs": 3,
+    },
+  },
+}
+`;
+
+exports[`mixedPdf snapshot: two subsets 1`] = `
+{
+  "page 0": {
+    "analysis": {
+      "blocks": [
+        "Die Ost-West-Strasse ist lang und breit.",
+      ],
+      "data": "f3679c470412b8e5ebbc1aa0",
+      "obstacles": 0,
+      "runs": 1,
+    },
+    "block 0 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["o"]}]}",
+    },
+    "block 0 glyphs": {
+      "absent": [
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "1a007458efbd747d89c99b73",
+      "found": [
+        [
+          "ß",
+          0,
+        ],
+      ],
+    },
+    "block 0 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["f"]}]}",
+    },
+    "block 0 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["f"]}]}",
+    },
+    "block 0 shorten": {
+      "blocks": [
+        "Die Ost-West-Strasse ist lang und",
+      ],
+      "content": "923c15a366a968c64ad59c23",
+      "data": "19edbc9bd22aad179e3b9dbe",
+      "inspect": "24fc6e7f7a8bab4594bdbcd6",
+    },
+    "block 0 tighten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["z"]}]}",
+    },
+    "block 0 word": {
+      "blocks": [
+        "Straße Ost-West-Strasse ist lang und breit.",
+      ],
+      "content": "bb72a56b570db3ed5429310d",
+      "data": "55578469b312edd31903c366",
+      "inspect": "7a3c3b9c13fbcb39f2df55f3",
+    },
+    "fragment 0 longer": {
+      "blocks": [
+        "Die Ost-West-Strasse ist lang und breit.e",
+      ],
+      "content": "7ae9c28c1fd196956d35d061",
+      "data": "422a7733fac9c74458d06380",
+      "inspect": "880dff295410807de2241d1d",
+    },
+    "fragment 0 other": {
+      "blocks": [
+        "Wie Ost-West-Strasse ist lang und breit.",
+      ],
+      "content": "d789febd81f0502212a32c08",
+      "data": "34741bf6208ea69a4ec44d85",
+      "inspect": "26a1a3f4d44c133df7f485a1",
+    },
+    "inspect": {
+      "blocks": 1,
+      "data": "3aac4433b3fd1247515578a4",
+      "runs": 1,
+    },
+  },
+  "page 1": {
+    "analysis": {
+      "blocks": [
+        "Grüße aus der Hauptstraße",
+      ],
+      "data": "d942cdede3cd370a4dac8e20",
+      "obstacles": 0,
+      "runs": 1,
+    },
+    "block 0 append": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["o"]}]}",
+    },
+    "block 0 glyphs": {
+      "absent": [
+        "€",
+        "Ä",
+        "q",
+      ],
+      "fonts": "1a007458efbd747d89c99b73",
+      "found": [
+        [
+          "ß",
+          0,
+        ],
+      ],
+    },
+    "block 0 push": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["f"]}]}",
+    },
+    "block 0 push more": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["f"]}]}",
+    },
+    "block 0 shorten": {
+      "blocks": [
+        "Grüße aus der",
+      ],
+      "content": "3107740ee272b0847fd29aa7",
+      "data": "e6811f03ed3cce121dddc4f2",
+      "inspect": "6ef9745c029fd12070ae1920",
+    },
+    "block 0 tighten": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charAbsent","args":["z"]}]}",
+    },
+    "block 0 word": {
+      "blocks": [
+        "Straße aus der Hauptstraße",
+      ],
+      "content": "2a3e7bba9705308dd7721ec3",
+      "data": "64c08a1eb5105702ebd40883",
+      "inspect": "6362613230216048ff529b59",
+    },
+    "fragment 0 longer": {
+      "blocks": [
+        "Grüße aus der Hauptstraßee",
+      ],
+      "content": "ab200bb7e56dd91504a91795",
+      "data": "b13966033c8916127327d72f",
+      "inspect": "b3ac42d1a614b70dae528357",
+    },
+    "fragment 0 other": {
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.edit.charMissing","args":[]}]}",
+    },
+    "inspect": {
+      "blocks": 1,
+      "data": "d66ca49a2e14b9c08006448b",
+      "runs": 1,
+    },
+  },
+}
+`;
