@@ -431,6 +431,30 @@ export class DeviceSave implements LeaveGuard {
     return this.leaveUnsaved(this.vaultOpen() ? 'failed' : 'noVault')
   }
 
+  /** Another tab takes this PDF over („Hier übernehmen“): what is here is saved without asking anyone, since the person is
+   *  in the other tab. False: it could not be saved, so it stays here and the other tab says so. */
+  async handOver(): Promise<boolean> {
+    if (!this.ports.draft()) return true
+    const { store } = this.ports
+    store.typed.commitAll()
+    const changed = () => store.canUndo || store.canRedo || !!this.ports.draft()?.madeHere || this.sourceChanged
+    if (!this.vaultOpen()) return !changed()
+    // Whatever comes in while it is written is written too; a document that keeps changing stays here.
+    for (let round = 0; round < 3; round += 1) {
+      const moment = this.moment()
+      await this.pagesBuilt()
+      try {
+        if (await this.persist() === null && changed()) return false
+      } catch (problem) {
+        this.report(problem, 'previousNotSaved')
+        return false
+      }
+      store.typed.commitAll()
+      if (this.moment() === moment) return true
+    }
+    return false
+  }
+
   /** Leaving with changes that are not saved: only the person can decide to lose them. */
   private async leaveUnsaved(why: 'failed' | 'noVault'): Promise<boolean> {
     const draft = this.ports.draft()

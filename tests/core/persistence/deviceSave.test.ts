@@ -609,3 +609,48 @@ test('a full storage keeps the list: it is read anyway and the problem says to d
   expect(device.state.problem).toBe('saveFailed')
   expect(device.state.recent.map(item => item.id)).toEqual(['a'])
 })
+
+describe('Ein PDF, ein schreibender Tab: handing the shown draft to another tab', () => {
+  test('what is typed is saved with it, and nobody is asked', async () => {
+    typeInto('neu')
+    expect(await device.handOver()).toBe(true)
+    const stored = await device.saver.queue(open => loadDraft(open, 'a'))
+    expect(stored?.overlays.map(overlay => (overlay as Textbox).text)).toEqual(['neu'])
+  })
+
+  test('changes made while it is being written are written too', async () => {
+    const release = await holdQueue()
+    const handing = device.handOver()
+    await Promise.resolve()
+    store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'später' }, msg('objects.undo.text')))
+    release()
+    expect(await handing).toBe(true)
+    const stored = await device.saver.queue(open => loadDraft(open, 'a'))
+    expect(stored?.overlays.map(overlay => (overlay as Textbox).text)).toEqual(['später'])
+  })
+
+  test('a draft that cannot be saved is not handed over: it stays where it is', async () => {
+    disconnect()
+    device = new DeviceSave({
+      open: async () => { throw new Error('storage gone') }, store, draft: () => draft,
+      confirmUnsaved: async () => true, warn: (_problem, kind) => { warned.push(kind) }, vault: openVault,
+    })
+    disconnect = device.connect(documentSwitch)
+    expect(await device.handOver()).toBe(false)
+  })
+
+  test('without a vault, a changed draft stays; an unchanged one has nothing to lose', async () => {
+    const without = (next: EditorStore) => {
+      disconnect()
+      device = new DeviceSave({
+        open: async () => (db = await openDraftDb()), store: next, draft: () => draft,
+        confirmUnsaved: async () => true, warn: () => undefined, vault: { isOpen: () => false, subscribe: () => () => undefined },
+      })
+      disconnect = device.connect(documentSwitch)
+    }
+    without(store)
+    expect(await device.handOver()).toBe(false)
+    without(new EditorStore())
+    expect(await device.handOver()).toBe(true)
+  })
+})

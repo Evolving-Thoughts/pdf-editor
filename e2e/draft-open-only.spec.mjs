@@ -16,6 +16,9 @@ const browser = await launchBrowser()
 const errors = []
 try {
   const context = await browser.newContext({ viewport: { width: 1400, height: 1000 } })
+  // Without Web Locks (older browsers) every tab writes: the saver's own check keeps both versions. With them, a second tab
+  // asks before it opens the same PDF (draft-one-tab).
+  await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'locks', { get: () => undefined }))
   const a = await context.newPage(), b = await context.newPage()
   collectErrors(a, errors); collectErrors(b, errors)
   const addBox = async (page, at, text) => {
