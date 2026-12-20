@@ -3,6 +3,7 @@
 import { guessCorners, type CornerGuess } from './findSheet'
 import type { Quad } from './geometry'
 import { warp, type Rgba } from './raster'
+import { WorkerJobs, type WorkerFailures, type WorkerLike } from '../workerJob'
 
 type ScanAsk =
   | { kind: 'guess'; image: Rgba; mode: 'photo' | 'page' }
@@ -23,66 +24,46 @@ export function answerScan(request: ScanRequest): ScanReply {
   }
 }
 
-export interface ScanWorkerLike {
-  onmessage: ((event: MessageEvent<ScanReply>) => void) | null
-  onerror: ((event: ErrorEvent) => void) | null
-  onmessageerror: ((event: MessageEvent) => void) | null
-  postMessage(message: ScanRequest, transfer?: Transferable[]): void
-  terminate(): void
-}
+export type ScanWorkerLike = WorkerLike<ScanRequest, ScanReply>
 
 const spawnScanWorker = (): ScanWorkerLike => new Worker(new URL('./scan.worker.ts', import.meta.url), { type: 'module' })
 
 /** How long one picture may take in the worker; a 12-megapixel photo needs a few seconds. */
 const SCAN_DEADLINE_MS = 60_000
 
+const SCAN_FAILURES: WorkerFailures = {
+  aborted: () => new DOMException('aborted', 'AbortError'),
+  timedOut: () => new Error('scan worker timed out'),
+  crashed: event => {
+    event.preventDefault?.()
+    return new Error('scan worker failed')
+  },
+  unreadable: () => new Error('scan worker answer unreadable'),
+  unsent: problem => problem,
+}
+
 /** Asks the worker, one answer per request; a crash, an unreadable answer or a missed deadline fails everything still
  *  waiting and ends the worker, the next request starts a new one (Codex 7). `close` ends it. */
 export class ScanAnalyst {
-  private worker: ScanWorkerLike | null = null
   private next = 0
-  private waiting = new Map<number, { resolve: (reply: ScanReply) => void; reject: (error: unknown) => void; timer: ReturnType<typeof setTimeout> }>()
-  private readonly spawn: () => ScanWorkerLike
+  private readonly jobs: WorkerJobs<ScanRequest, ScanReply>
   private readonly deadlineMs: number
 
   constructor(spawn: () => ScanWorkerLike = spawnScanWorker, deadlineMs = SCAN_DEADLINE_MS) {
-    this.spawn = spawn
+    this.jobs = new WorkerJobs(spawn, SCAN_FAILURES)
     this.deadlineMs = deadlineMs
   }
 
   private ask(request: ScanAsk): Promise<ScanReply> {
-    const worker = this.worker ??= this.started()
     const id = ++this.next
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => this.fail(new Error('scan worker timed out')), this.deadlineMs)
-      this.waiting.set(id, { resolve, reject, timer })
-      try { worker.postMessage({ ...request, id }) }
-      catch (error) { this.fail(error) }
+    return this.jobs.run<ScanReply>({
+      request: { ...request, id },
+      timeoutMs: this.deadlineMs,
+      read: reply => {
+        if (reply.id !== id) return null
+        return reply.kind === 'error' ? { error: new Error(reply.message) } : { value: reply }
+      },
     })
-  }
-  private started(): ScanWorkerLike {
-    const worker = this.spawn()
-    worker.onmessage = event => {
-      const reply = event.data, entry = this.waiting.get(reply.id)
-      if (!entry) return
-      this.waiting.delete(reply.id)
-      clearTimeout(entry.timer)
-      if (reply.kind === 'error') entry.reject(new Error(reply.message))
-      else entry.resolve(reply)
-    }
-    worker.onerror = event => {
-      event.preventDefault?.()
-      this.fail(new Error('scan worker failed'))
-    }
-    worker.onmessageerror = () => this.fail(new Error('scan worker answer unreadable'))
-    return worker
-  }
-  private fail(error: unknown) {
-    const waiting = [...this.waiting.values()]
-    this.waiting.clear()
-    for (const entry of waiting) { clearTimeout(entry.timer); entry.reject(error) }
-    this.worker?.terminate()
-    this.worker = null
   }
 
   async guess(image: Rgba, mode: 'photo' | 'page'): Promise<CornerGuess> {
@@ -95,5 +76,5 @@ export class ScanAnalyst {
     if (reply.kind !== 'warp') throw new Error('unexpected answer')
     return reply.image
   }
-  close() { this.fail(new DOMException('closed', 'AbortError')) }
+  close() { this.jobs.close(new DOMException('closed', 'AbortError')) }
 }
