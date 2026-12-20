@@ -2,7 +2,8 @@
 // Unit tests, lint and build, then the browser smokes under Playwright Test (playwright.config.ts, e2e/*.spec.mjs).
 import { spawn } from 'node:child_process'
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { resolve, join } from 'node:path'
+import { basename, resolve, join } from 'node:path'
+import { expectedSpecs, fileFilter, missingSpecs } from './qa-expect.mjs'
 import { runQaStep } from './qa-step.mjs'
 const root = resolve(process.env.QA_ARTIFACT_DIR ?? 'qa-artifacts')
 mkdirSync(root, { recursive: true })
@@ -48,7 +49,7 @@ function collectTests(report) {
       const last = test.results.at(-1)
       const status = test.status === 'skipped' ? 'NOT_RUN' : test.status === 'expected' ? 'PASS' : 'FAIL'
       tests.push({
-        name: `${test.projectName} › ${file} › ${spec.title}`, status, seconds: Math.round((last?.duration ?? 0) / 1000),
+        name: `${test.projectName} › ${file} › ${spec.title}`, file: basename(file ?? ''), status, seconds: Math.round((last?.duration ?? 0) / 1000),
         ...(status === 'FAIL' ? { error: last?.error?.message?.replace(/\x1b\[[0-9;]*m/g, '').split('\n')[0] } : {}),
         ...(status === 'NOT_RUN' ? { reason: last?.annotations?.find(a => a.type === 'skip')?.description ?? 'skipped' } : {}),
       })
@@ -91,13 +92,17 @@ try {
 
   // The smokes run against the build qa just made (project build): it loads faster than the dev server, which has to
   // transform every module for every browser. Specs marked `// qa: dev-server` run there (dev, webkit, solo).
-  const specs = readdirSync('e2e').filter(name => name.endsWith('.spec.mjs') && name !== 'pages-deployment.spec.mjs')
-  if (onlySmokes && !specs.some(name => onlySmokes.some(word => name.includes(word))))
-    throw new Error(`No smoke matches ${onlySmokes.join(', ')}`)
-  const filter = onlySmokes ?? []
-  await playwright('playwright-results', ['--project=dev', '--project=build', '--project=webkit', '--pass-with-no-tests', ...filter])
+  // Every spec that should run must report a test that ran: nothing renamed, filtered or `test.only` away passes as less.
+  const expected = expectedSpecs(readdirSync('e2e'), { only: onlySmokes, leftOut: ['pages-deployment', ...(syntheticOnly ? ['mvp-real'] : [])] })
+  if (!expected.length) throw new Error(`No smoke matches ${onlySmokes?.join(', ')}`)
+  const filter = onlySmokes ? expected.map(fileFilter) : []
+  const before = results.length
+  // --pass-with-no-tests: a filter may pick specs of only one of the two runs; missingSpecs below decides.
+  await playwright('playwright-results', ['--project=dev', '--project=build', '--project=webkit', '--forbid-only', '--pass-with-no-tests', ...filter])
   // export-worker measures main-thread stalls and worker lifetimes: alone, after the others.
-  await playwright('playwright-solo', ['--project=solo', '--workers=1', '--pass-with-no-tests', ...filter])
+  await playwright('playwright-solo', ['--project=solo', '--workers=1', '--forbid-only', '--pass-with-no-tests', ...filter])
+  for (const name of missingSpecs(expected, results.slice(before)))
+    results.push({ name, status: 'FAIL', error: 'no test of this spec ran (renamed, left out of every project, skipped or test.only elsewhere)' })
   if (syntheticOnly) notRun('mvp-real', 'Real PDFs are checked manually/locally, not in CI.')
 } catch (error) {
   results.push({ name: 'runner', status: 'FAIL', error: String(error) })

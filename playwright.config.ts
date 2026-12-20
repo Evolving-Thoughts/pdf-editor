@@ -53,6 +53,7 @@ const config: PlaywrightTestConfig = defineConfig({
   outputDir: `${root}/test-results`,
   retries: 0,
   fullyParallel: false,
+  forbidOnly: !!process.env.CI,
   workers: workerCount(),
   // The slowest smokes took about a minute on four cores and two and a half on the CI runner; the old runner stopped a step
   // after four minutes, the font suites after seven (textbox-export-position.spec.mjs sets its own).

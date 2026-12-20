@@ -95,3 +95,22 @@ test('QA_WORKERS overrides the core count; otherwise one smoke per four cores, t
   assert.equal(workerCount({}, 1), 1)
   assert.equal(workerCount({ QA_WORKERS: '2' }, 24), 2)
 })
+
+test('a spec that reports no test that ran makes the QA run fail', async () => {
+  const { expectedSpecs, missingSpecs } = await import('./qa-expect.mjs')
+  const expected = expectedSpecs(['a.spec.mjs', 'b.spec.mjs', 'real.spec.mjs', 'helper.mjs'], { leftOut: ['real'] })
+  assert.deepEqual(expected, ['a.spec.mjs', 'b.spec.mjs'])
+  assert.deepEqual(missingSpecs(expected, [{ file: 'a.spec.mjs', status: 'PASS' }]), ['b.spec.mjs'])
+  assert.deepEqual(missingSpecs(expected, [{ file: 'a.spec.mjs', status: 'FAIL' }, { file: 'b.spec.mjs', status: 'NOT_RUN' }]), ['b.spec.mjs'])
+  assert.deepEqual(missingSpecs(expected, [{ file: 'a.spec.mjs', status: 'PASS' }, { file: 'b.spec.mjs', status: 'PASS' }]), [])
+  assert.deepEqual(expectedSpecs(['redaction.spec.mjs', 'export.spec.mjs'], { only: ['redact'] }), ['redaction.spec.mjs'])
+})
+
+test('a --smokes word selects exactly the files the check expects', async () => {
+  const { fileFilter } = await import('./qa-expect.mjs')
+  const pattern = new RegExp(fileFilter('a4.spec.mjs'))
+  assert.ok(pattern.test('C:\\repo\\e2e\\a4.spec.mjs'))
+  assert.ok(pattern.test('/repo/e2e/a4.spec.mjs'))
+  assert.ok(!pattern.test('/repo/e2e/xa4.spec.mjs'))
+  assert.ok(!pattern.test('/repo/e2e/a4xspec.mjs'))
+})
