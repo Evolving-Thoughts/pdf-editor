@@ -1,8 +1,8 @@
 // What is selected on the page (T26.16), framework-free (ADR-004). A group lies on one page and in one layer:
 // additions and pending redaction areas are never selected together.
-import { inkGroups } from './foil'
+import { inkGroups, type FoilItem } from './foil'
 import type { PageRect, ScreenRect } from './rects'
-import { isComment, isField, isImage, isShape, isStroke, isTextbox, isWatermark, type Overlay, type Stroke } from './model'
+import { isComment, isField, isImage, isShape, isStroke, isTextbox, isWatermark, type Overlay, type ShapeOverlay, type Stroke } from './model'
 import type { Redaction } from './redactions'
 import type { AfterAction } from './objectActions'
 
@@ -132,4 +132,38 @@ export function selectionAfter(current: Selection, after: AfterAction): Selectio
   if (!after.removed) return NO_SELECTION
   const gone = new Set(after.removed)
   return pruneSelection(current, id => !gone.has(id))
+}
+
+/** The selection as it stands in the document now: ids that are gone (deleted, undone) leave it, the same object when none went. */
+export function liveSelection(selection: Selection, overlays: readonly Overlay[], redactions: readonly Redaction[]): Selection {
+  const live = new Set([...overlays.map(overlay => overlay.id), ...redactions.map(mark => mark.id)])
+  return pruneSelection(selection, id => live.has(id))
+}
+
+/** Something selected stands on this page: the page stays drawn while scrolled away, so the selection keeps its view. */
+export const holdsPage = (selection: Selection, overlays: readonly Overlay[], redactions: readonly Redaction[], pageId: string) =>
+  overlays.some(overlay => isSelected(selection, overlay.id) && overlay.pageId === pageId) ||
+  redactions.some(mark => isSelected(selection, mark.id) && mark.pageId === pageId)
+
+/** One shape, or a group of shapes of one kind (the lines of one Textmarker): the shape bar edits them together. */
+export function chosenShapes(selection: Selection, overlays: readonly Overlay[]): ShapeOverlay[] {
+  const ids = selectedIds(selection), shapes = overlays.filter((o): o is ShapeOverlay => ids.includes(o.id) && isShape(o))
+  return shapes.length === ids.length && shapes.every(shape => shape.shape === shapes[0].shape) ? shapes : []
+}
+
+/** „Auswählen“ belongs to one page: it ends when the choice moves on, by a removal from a page, by setting something, or by a
+ *  choice on another page. An empty textbox or note that takes itself away does not end it (it names no page). */
+export function pickingAfter(picking: Picking, after: AfterAction, pages: readonly { id: string }[] | undefined): Picking {
+  if (picking.kind !== 'on' || after.kind === 'same') return picking
+  const onPage = after.kind === 'chosen' ? pages?.[after.pageIndex]?.id : undefined
+  const removedFromPage = after.kind === 'none' && (after.pageIndex !== undefined || !after.removed)
+  const placed = after.kind === 'chosen' && !!after.placed
+  return removedFromPage || placed || (onPage !== undefined && picking.pageId !== onPage) ? NOT_PICKING : picking
+}
+
+/** Every foil entry whose edit is chosen on the page: one, or all of a group (T27.7). */
+export function chosenFoilKeys(items: readonly FoilItem[], selection: Selection): Set<string> {
+  const ids = new Set(selectedIds(selection))
+  return new Set(items.filter(item => item.target.type === 'redaction' ? ids.has(item.target.id)
+    : item.target.type === 'overlay' && item.target.ids.some(id => ids.has(id))).map(item => item.key))
 }

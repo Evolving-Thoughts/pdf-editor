@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest'
-import { NO_SELECTION, bandHits, drawingIds, isSelected, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectionUnits, selectOne, showsGroup, soleId, toggleItems, withDrawings, type Selectable } from '../../src/core/selection'
+import { NO_SELECTION, NOT_PICKING, bandHits, chosenFoilKeys, chosenShapes, drawingIds, holdsPage, isSelected, liveSelection, pickingAfter, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectionUnits, selectOne, showsGroup, soleId, toggleItems, withDrawings, type Picking, type Selectable } from '../../src/core/selection'
+import { createShape } from '../../src/core/shapes'
+import { foilItems } from '../../src/core/foil'
+import type { Redaction } from '../../src/core/redactions'
 import type { Overlay } from '../../src/core/model'
 import { selectionCount, toggleSelected } from './singleCommands'
 
@@ -133,5 +136,54 @@ describe('freehand drawings', () => {
     expect(showsGroup(selectOne('t'), overlays)).toBe(false)
     expect(showsGroup(NO_SELECTION, overlays)).toBe(false)
     expect(showsGroup(selectIds(['t', 's3']), overlays)).toBe(true)
+  })
+})
+
+// What the editor reads off the selection for the screen (moved out of App.tsx).
+describe('the selection on screen', () => {
+  const style = { fill: null, strokeColor: '#000', strokeWidth: 2 }
+  const shape = (id: string, kind: 'rectangle' | 'marker', pageId = 'p') => createShape(kind, [{ x: 0, y: 0 }, { x: 10, y: 10 }], pageId, style, id)!
+  const text: Overlay = { id: 't', pageId: 'p', x: 0, y: 0, text: 'a', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false }
+  const mark: Redaction = { id: 'r', pageId: 'q', x: 0, y: 0, width: 5, height: 5, fill: 'black' }
+  const overlays = [shape('a', 'rectangle'), shape('b', 'rectangle'), shape('m', 'marker'), text]
+
+  test('ids that are gone leave it; the same object back when none went', () => {
+    const chosen = selectIds(['a', 'gone', 'r'])
+    expect(liveSelection(chosen, overlays, [mark])).toEqual(selectIds(['a', 'r']))
+    const whole = selectIds(['a', 'b'])
+    expect(liveSelection(whole, overlays, [])).toBe(whole)
+  })
+
+  test('a page holds the selection when an object or a pending area chosen stands on it', () => {
+    expect(holdsPage(selectOne('a'), overlays, [mark], 'p')).toBe(true)
+    expect(holdsPage(selectOne('r'), overlays, [mark], 'q')).toBe(true)
+    expect(holdsPage(selectOne('r'), overlays, [mark], 'p')).toBe(false)
+    expect(holdsPage(NO_SELECTION, overlays, [mark], 'p')).toBe(false)
+  })
+
+  test('the shape bar takes one shape or shapes of one kind, nothing mixed', () => {
+    expect(chosenShapes(selectIds(['a', 'b']), overlays).map(s => s.id)).toEqual(['a', 'b'])
+    expect(chosenShapes(selectIds(['a', 'm']), overlays)).toEqual([])
+    expect(chosenShapes(selectIds(['a', 't']), overlays)).toEqual([])
+    expect(chosenShapes(NO_SELECTION, overlays)).toEqual([])
+  })
+
+  test('„Auswählen“ ends on a removal from its page, on setting something and on a choice on another page', () => {
+    const on: Picking = { kind: 'on', pageId: 'p' }, pages = [{ id: 'p' }, { id: 'q' }]
+    expect(pickingAfter(on, { kind: 'same' }, pages)).toBe(on)
+    expect(pickingAfter(on, { kind: 'chosen', ids: ['a'], pageIndex: 0 }, pages)).toBe(on)
+    expect(pickingAfter(on, { kind: 'chosen', ids: ['x'], pageIndex: 1 }, pages)).toBe(NOT_PICKING)
+    expect(pickingAfter(on, { kind: 'chosen', ids: ['a'], pageIndex: 0, placed: 'text' }, pages)).toBe(NOT_PICKING)
+    expect(pickingAfter(on, { kind: 'none', pageIndex: 0, removed: ['a'] }, pages)).toBe(NOT_PICKING)
+    expect(pickingAfter(on, { kind: 'none' }, pages)).toBe(NOT_PICKING)
+    // An empty textbox that takes itself away names no page.
+    expect(pickingAfter(on, { kind: 'none', removed: ['t'] }, pages)).toBe(on)
+    expect(pickingAfter(NOT_PICKING, { kind: 'none' }, pages)).toBe(NOT_PICKING)
+  })
+
+  test('the foil entries of the chosen edits, a group by any of its members', () => {
+    const items = foilItems({ pages: [{ id: 'p' } as never, { id: 'q' } as never], overlays, redactions: [mark] })
+    expect(chosenFoilKeys(items, selectIds(['a', 'r']))).toEqual(new Set(['a', 'r']))
+    expect(chosenFoilKeys(items, NO_SELECTION)).toEqual(new Set())
   })
 })

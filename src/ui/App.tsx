@@ -53,10 +53,10 @@ import { NO_TEXT as NO_DOCUMENT_TEXT, textOf } from '../core/textCache'
 import { RedactionBar } from './RedactionBar'
 import type { NativeWidget } from '../core/forms'
 import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroForm'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type SetStateAction } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { clearDrawing } from '../core/commands'
 import { Workspace } from '../core/workspace'
-import { isComment, isMarker, isShape, isSignature, isStroke, type ShapeOverlay, type StrokePoint } from '../core/model'
+import { isComment, isMarker, isShape, isSignature, isStroke, type StrokePoint } from '../core/model'
 import { documentComments } from '../core/comments'
 import { DEFAULT_TEXT_STYLE, newTextStyle, SURROUNDING, surroundingStyle, type TextSource, type TextStyle } from '../core/textboxes'
 import { FoilGrip, FoilPanel, TypedFoilPanel } from './FoilPanel'
@@ -97,7 +97,7 @@ import { pageSize, type DocumentPage } from '../core/pages'
 import { renderStampImage } from './stampImage'
 import { focusLiftAgain, focusOn, goalElement } from './focusGoal'
 import { documentReplaced } from './focusWhenShown'
-import { focusGoalOf, type ActionVia, type FocusGoal } from '../core/focusGoal'
+import { focusGoalOf, type FocusGoal } from '../core/focusGoal'
 import { Icon } from './Icon'
 import { FieldBanner } from './FieldView'
 import { Latest } from './latest'
@@ -121,8 +121,8 @@ import { VaultDialog } from './VaultDialog'
 import type { Signature } from '../core/signature'
 import { SignatureDialog, SignaturePreview } from './SignatureDialog'
 import { useClientWidth } from './useClientWidth'
-import { isSelected, NO_SELECTION, NOT_PICKING, type Picking, pruneSelection, selectedIds, selectIds, selectionAfter, selectionUnits, selectOne, showsGroup, soleId, type Selection } from '../core/selection'
-import { groupName, selectionLayer } from './usePageSelection'
+import { chosenFoilKeys } from '../core/selection'
+import { useSelection, useSelectionState } from './useSelection'
 import { centeredGutter, pageMargin } from '../core/pageMargin'
 import { noteLine, notePlace } from '../core/notePlace'
 import { usePageShift } from './usePageShift'
@@ -168,22 +168,14 @@ function PhoneSaveText({ line }: { line: SaveStatusLine }) {
 }
 
 const NO_KEYS: ReadonlySet<string> = new Set()
+const NO_MARKS: Redaction[] = []
 
 export default function App() {
   // The whole interface draws again in the chosen language; no component keeps a text across renders.
   useLocale()
   /** What is selected on the page (T26.16); ids that are gone (deleted, undone) leave it when it is read below. */
-  const [picking, setPicking] = useState<Picking>(NOT_PICKING)
-  const [chosen, setSelection] = useState<Selection>(NO_SELECTION)
-  /** The views select one thing at a time; a group stays when a view only clears (by update) a selection it does not hold. */
-  const selectSingle = useCallback((next: SetStateAction<string | null>) => {
-    // Choosing one thing outright (a click, a tool, a jump) ends „Auswählen“ too.
-    if (typeof next !== 'function') setPicking(NOT_PICKING)
-    setSelection(current => {
-      const sole = soleId(current), value = typeof next === 'function' ? next(sole) : next
-      return value === sole && (typeof next === 'function' || current.kind !== 'many') ? current : selectOne(value)
-    })
-  }, [])
+  const selectionState = useSelectionState()
+  const { selectSingle } = selectionState
   // Everything this browser keeps lies encrypted in the vault (T39.1).
   const { vault, leftovers, ask: vaultAsk, requestVault, passkeyKey } = useVault()
   // The remembered signature of this browser, read again whenever the vault opens or closes.
@@ -376,21 +368,10 @@ export default function App() {
   const onManualSave = useCallback(async () => { if (await requestVault()) await saveOnDevice() }, [requestVault, saveOnDevice])
   // Old drafts moved into the vault belong in „Zuletzt bearbeitet“.
   useEffect(() => { if (vaultOpen && leftoversKind !== 'moving') void device.load() }, [device, vaultOpen, leftoversKind])
-  const redactions = useMemo(() => store.state.redactions ?? [], [store.state.redactions])
+  const selected = useSelection(selectionState, store, { tool, lifted, pageBusy })
+  const { selection, selectedId, chosenMarks, announced, settle, setSelection, choose } = selected
+  const redactions = store.state.redactions ?? NO_MARKS
   const overlays = store.state.overlays
-  const selection = useMemo(() => {
-    const live = new Set([...overlays.map(overlay => overlay.id), ...redactions.map(mark => mark.id)])
-    return pruneSelection(chosen, id => live.has(id))
-  }, [chosen, overlays, redactions])
-  const selectedId = soleId(selection)
-  /** The pending redaction areas chosen: a fill or „Bereich entfernen“ reaches all of them. */
-  const chosenMarks = useMemo(() => redactions.filter(mark => isSelected(selection, mark.id)), [redactions, selection])
-  /** „3 Ergänzungen gewählt“ for a group; a drawing of several strokes counts once (T27.7). */
-  const announced = showsGroup(selection, overlays)
-    ? groupName(selectionLayer(store, selection) === 'redaction' ? selectedIds(selection).length : selectionUnits(overlays, selectedIds(selection)).length, selectionLayer(store, selection))
-    : ''
-  /** „Auswählen“ holds only with the select tool on an editable page. */
-  const pickingPage = picking.kind === 'on' && tool === 'select' && !lifted && !pageBusy ? picking.pageId : null
   const documentPages = store.state.pages
   const documentSources = store.state.pageSources
   const nativeWidgets = formInfo?.pages === documentPages ? formInfo?.widgets ?? [] : []
@@ -419,17 +400,6 @@ export default function App() {
   const [fieldKind, setFieldKind] = useState<FieldKind>('text')
   const fieldSuggestions = useFieldSuggestions({ store, pdf: pdf ?? null, original: originalBytes, nativeWidgets, signature: signatureCheck,
     formsKnown: !documentPages?.some(needsNativeFormInspection) || formInfo?.pages === documentPages })
-  /** What is chosen after an action (T32.3), taken over here and nowhere else. „Auswählen“ belongs to one page: it ends when the choice moves on. */
-  const settle = useCallback(({ after }: ActionResult, via?: ActionVia) => {
-    if (after.kind === 'same') return
-    const onPage = after.kind === 'chosen' ? store.state.pages?.[after.pageIndex]?.id : undefined
-    // A removal from a page ends it; an empty textbox or note that takes itself away does not (it names no page).
-    const removedFromPage = after.kind === 'none' && (after.pageIndex !== undefined || !after.removed)
-    const placed = after.kind === 'chosen' && !!after.placed
-    setPicking(current => current.kind === 'on' && (removedFromPage || placed || (onPage !== undefined && current.pageId !== onPage)) ? NOT_PICKING : current)
-    setSelection(current => selectionAfter(current, after))
-    focusOn(focusGoalOf({ kind: 'action', after, via }, store.state.overlays))
-  }, [store])
   /** Objects onto another page (T31.2): one step, then chosen on the target page with the focus, like a jump from the foil list. */
   const pageCarry = useMemo<PageCarry>(() => ({
     store,
@@ -453,11 +423,7 @@ export default function App() {
   const redaction = pending.snapshot
   // A failure stays as the page view (T35.2): said with „Erneut versuchen“, and undo leads back.
   useEffect(() => session.refreshPages(problem => console.warn(t.app.main.pagesNotUpdated, problem)), [documentPages, session])
-  /** One shape, or a group of shapes of one kind (the lines of one Textmarker): the shape bar edits them together. */
-  const chosenShapes = useMemo(() => {
-    const ids = selectedIds(selection), shapes = overlays.filter((o): o is ShapeOverlay => ids.includes(o.id) && isShape(o))
-    return shapes.length === ids.length && shapes.every(shape => shape.shape === shapes[0].shape) ? shapes : []
-  }, [overlays, selection])
+  const chosenShapes = selected.chosenShapes
   const selectedShape = chosenShapes[0]
   const comments = useMemo(() => documentComments({ overlays, pages: documentPages }), [overlays, documentPages])
   const commentNumbers = useMemo(() => new Map(comments.map((comment, index) => [comment.id, index + 1])), [comments])
@@ -470,11 +436,7 @@ export default function App() {
     [overlays, documentPages, marks, formValues, fields])
   const redactedItems = useMemo(() => redactedPageItems(documentPages ?? []), [documentPages])
   /** Every entry whose edit is chosen on the page: one, or all of a group (T27.7). */
-  const chosenFoil = useMemo(() => {
-    const ids = new Set(selectedIds(selection))
-    return new Set(foil.filter(item => item.target.type === 'redaction' ? ids.has(item.target.id)
-      : item.target.type === 'overlay' && item.target.ids.some(id => ids.has(id))).map(item => item.key))
-  }, [foil, selection])
+  const chosenFoil = useMemo(() => chosenFoilKeys(foil, selection), [foil, selection])
   const foilPages = useMemo(() => new Set(foil.map(item => item.pageIndex)), [foil])
   const { locks: textLocks, known: textLocksKnown } = useTextLocks(store.state, originalBytes, storeVersion)
   // T28.4: the first edit that locks a paragraph in this document is said once, quietly.
@@ -788,11 +750,11 @@ export default function App() {
     // A drawing is chosen as a whole, like a press on one of its lines (T27.7).
     const drawing = item.kind === 'ink' && item.target.type === 'overlay' ? item.target.ids : null
     mode.settle('select', { keep: item.kind === 'comment' ? 'comment' : undefined, ...(drawing ? {} : { select: selectable }) })
-    if (drawing) { setPicking(NOT_PICKING); setSelection(selectIds(drawing)) }
+    if (drawing) choose(drawing)
     // The focus goes along to the object, so the arrow keys move it (T28.1); a comment opens its note, the phone's sheet keeps it.
     focusOn(focusGoalOf({ kind: 'jumped', what: item.kind === 'ink' ? 'ink' : item.kind === 'comment' ? 'comment' : 'other', id: selectable, pageIndex: item.pageIndex, phone: isPhoneLayout() }, store.state.overlays))
     viewport.showPoint(item.pageIndex, pageToText(item.at, pageSize(page).height))
-  }, [lift, mode, store, viewport])
+  }, [choose, lift, mode, store, viewport])
   /** From the foil list to the edit; from Text ändern only once it has ended. */
   const jumpToItem = useCallback((item: FoilItem) => {
     if (item.target.type === 'draft') { sourceSession.openDraft(item.target.key); return }
@@ -1141,7 +1103,7 @@ export default function App() {
               size={documentPages ? pageSize(documentPages[index]) : undefined}
               zoom={zoom}
               below={notes?.kind === 'strip' ? notes.height : 0}
-              keepMounted={overlays.some(overlay => isSelected(selection, overlay.id) && overlay.pageId === page.id) || redactions.some(mark => isSelected(selection, mark.id) && mark.pageId === page.id)}
+              keepMounted={selected.holds(page.id)}
             >
             {foilPages.has(index) && <FoilGrip lifted={lifted} onLift={toggleLift} />}
             <PageView
@@ -1172,8 +1134,8 @@ export default function App() {
               store={store}
               selection={selection}
               onSelection={setSelection}
-              picking={pickingPage === page.id}
-              onPicking={setPicking}
+              picking={selected.pickingPage === page.id}
+              onPicking={selected.setPicking}
               onSelect={selectSingle}
               onImageDrop={(file, pageIndex, point) => void onImportImage(file, pageIndex, point)}
               onPlace={place}
