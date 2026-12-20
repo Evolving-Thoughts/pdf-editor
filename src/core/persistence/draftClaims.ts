@@ -16,6 +16,8 @@ export type ClaimMessage =
   | { kind: 'kept'; id: string; ask: string }
   /** The asker stopped waiting: an answer that comes later keeps the draft where it is. */
   | { kind: 'stay'; id: string; ask: string }
+  /** A tab took it over: others still waiting for it hear that it moved, instead of „no answer“. */
+  | { kind: 'taken'; id: string; ask: string }
 
 export interface ClaimChannel {
   post(message: ClaimMessage): void
@@ -32,8 +34,9 @@ export interface ClaimHandlers {
 
 /** `elsewhere`: another tab of this browser has it open. */
 export type ClaimAnswer = 'held' | 'elsewhere'
-/** `kept`: the other tab could not save it and keeps it; `noAnswer`: it did not answer in time. */
-export type TakeOverAnswer = 'held' | 'kept' | 'noAnswer'
+/** `kept`: the other tab could not save it and keeps it; `noAnswer`: it did not answer in time; `taken`: a third tab took it
+ *  over first, ask again to have it from there. */
+export type TakeOverAnswer = 'held' | 'kept' | 'noAnswer' | 'taken'
 
 /** One draft as this tab holds it: asking for the lock, or holding it until `letGo`. */
 type Hold =
@@ -102,17 +105,21 @@ export class DraftClaims {
     const ask = crypto.randomUUID()
     const stop = new AbortController()
     const timer = setTimeout(() => stop.abort(), waitMs)
-    let kept = false
+    let heard: 'kept' | 'taken' | null = null
     const unlisten = this.channel.listen(message => {
-      if (message.kind === 'kept' && message.ask === ask) { kept = true; stop.abort() }
+      if (message.kind === 'kept' && message.ask === ask) { heard = 'kept'; stop.abort() }
+      if (message.kind === 'taken' && message.id === id && message.ask !== ask) { heard = 'taken'; stop.abort() }
     })
     try {
       const waiting = this.request(id, { signal: stop.signal })
       this.channel.post({ kind: 'leave', id, ask })
       const answer = await waiting
-      if (answer === 'held') return 'held'
-      if (!kept) this.channel.post({ kind: 'stay', id, ask })
-      return kept ? 'kept' : 'noAnswer'
+      if (answer === 'held') {
+        this.channel.post({ kind: 'taken', id, ask })
+        return 'held'
+      }
+      if (!heard) this.channel.post({ kind: 'stay', id, ask })
+      return heard ?? 'noAnswer'
     } finally {
       clearTimeout(timer)
       unlisten()
@@ -177,6 +184,8 @@ export class DraftClaims {
 
   /** Asks whose asker stopped waiting before the answer. */
   private given = new Set<string>()
+  /** Drafts being handed over right now: a second ask meanwhile is not answered twice; it hears who took it. */
+  private leaving = new Set<string>()
 
   private async heard(message: ClaimMessage) {
     if (message.kind === 'stay') { this.given.add(message.ask); return }
@@ -186,8 +195,11 @@ export class DraftClaims {
       this.channel.post({ kind: 'kept', id: message.id, ask: message.ask })
       return
     }
+    if (this.leaving.has(message.id)) return
+    this.leaving.add(message.id)
     let left = false
     try { left = await this.handlers.leave(message.id, () => this.given.has(message.ask)) } catch (problem) { console.warn(problem) }
+    finally { this.leaving.delete(message.id) }
     const late = this.given.delete(message.ask)
     if (late) return
     if (left) {

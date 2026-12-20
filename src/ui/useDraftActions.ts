@@ -81,6 +81,7 @@ export function useDraftActions(inputs: DraftActionsScreen) {
     setNotice(t.app.main.takingOver(name))
     const answer = await claims.takeOver(id, TAKE_OVER_MS)
     if (answer === 'kept') return leave(t.app.main.takeOverKept)
+    if (answer === 'taken') return leave(t.app.main.takenByOther)
     if (answer === 'noAnswer') {
       if (!await askConfirm({ title: t.confirm.forceTitle, subject: t.confirm.takeOverSubject(name), message: t.confirm.forceMessage, confirmLabel: t.confirm.forceConfirm }))
         return leave(null)

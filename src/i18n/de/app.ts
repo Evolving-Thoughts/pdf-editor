@@ -19,6 +19,7 @@ export const app = {
     takeOverKept: 'Der andere Tab konnte dieses PDF nicht speichern und behält es. Bitte dort nachsehen.',
     handedOver: (name: string) => `„${name}“ wird jetzt in einem anderen Tab bearbeitet. Über „Zuletzt bearbeitet“ holst du es hierher zurück.`,
     takenUnsaved: (name: string) => `„${name}“ wurde in einem anderen Tab übernommen, bevor hier alles gespeichert war. Es bleibt hier offen; gespeichert wird es als eigener Eintrag in „Zuletzt bearbeitet“.`,
+    takenByOther: 'Gerade hat ein dritter Tab dieses PDF übernommen. Öffne es noch einmal, um es von dort hierher zu holen.',
     deleteElsewhere: 'Dieses PDF ist in einem anderen Tab geöffnet und wurde nicht entfernt. Bitte erst dort schließen oder hier übernehmen.',
     draftDeleted: (name: string) => `„${name}“ aus „Zuletzt bearbeitet“ entfernt.`,
     draftChangedNotDeleted: 'Dieses PDF wurde inzwischen in einem anderen Tab geändert und ist nicht gelöscht. Bitte die neue Fassung ansehen und erneut löschen, wenn sie weg soll.',

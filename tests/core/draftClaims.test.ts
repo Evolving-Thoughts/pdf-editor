@@ -175,3 +175,12 @@ describe('Ein PDF, ein schreibender Tab: an action under way, a claim refused, a
     b.claims.unpin('one')
   })
 })
+
+it('two tabs asking at once: the one that gets it says so, the other hears it was taken, not that nobody answered', async () => {
+  const tab = browser(), a = tab(), b = tab(), c = tab()
+  a.claims.follow('one')
+  await flush()
+  const [fromB, fromC] = await Promise.all([b.claims.takeOver('one', 500), c.claims.takeOver('one', 500)])
+  expect([fromB, fromC].sort()).toEqual(['held', 'taken'])
+  expect(a.leave).toHaveBeenCalledTimes(1)
+})

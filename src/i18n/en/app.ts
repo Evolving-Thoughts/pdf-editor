@@ -18,6 +18,7 @@ export const app: typeof De = {
     takeOverKept: 'The other tab could not save this PDF and keeps it. Please look there.',
     handedOver: name => `“${name}” is now being edited in another tab. Recent PDFs brings it back here.`,
     takenUnsaved: name => `“${name}” was taken over in another tab before everything here was saved. It stays open here; it is saved as an entry of its own in Recent PDFs.`,
+    takenByOther: 'A third tab has just taken this PDF over. Open it again to bring it here from there.',
     deleteElsewhere: 'This PDF is open in another tab and was not removed. Please close it there first, or take it over here.',
     draftDeleted: name => `“${name}” removed from Recent PDFs.`,
     draftChangedNotDeleted: 'This PDF was changed in another tab in the meantime and has not been deleted. Please look at the new version and delete it again if it should go.',
