@@ -1,6 +1,7 @@
 /** Text state while a page's content is read, and the measured text-show operations (runs) it yields. */
 import type { PDFRef } from 'pdf-lib'
 import { msg, type Msg } from '../../i18n'
+import { latin1 } from './bytes'
 import type { ContentToken } from './contentTokens'
 import { fail } from './refusal'
 import { box, identity, mul } from './sourceGeometry'
@@ -86,10 +87,7 @@ export function textString(bytes: Uint8Array) {
     for (let i = 2; i < bytes.length; i += 2) text += String.fromCharCode((bytes[i] << 8) | bytes[i + 1])
     return text
   }
-  // Chunked: spreading a long string into fromCharCode exceeds the argument limit.
-  let text = ''
-  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192))
-  return text
+  return latin1(bytes)
 }
 export function numeric(token?: ContentToken) {
   const v = Number(token?.raw)
