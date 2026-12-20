@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import type { DocumentPage } from '../../src/core/pages'
-import { pageMark } from '../../src/ui/pageMarks'
+import { pageMark, railNotes } from '../../src/ui/pageMarks'
+import type { FoilItem } from '../../src/core/foil'
+import { msg } from '../../src/i18n'
 
 const page = (extra: Partial<DocumentPage> = {}): DocumentPage => ({
   id: 'p', name: 'p', sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 595, height: 842 }, unit: 1, rotation: 0, ...extra,
@@ -59,5 +61,24 @@ describe('„gesperrt“ only in „Text ändern“ (T27.6)', () => {
     for (let total = 1; total <= 4; total++) for (let locked = 1; locked <= total; locked++)
       expect(pageMark(page(), { kind: 'paragraphs', locked, total }, 'edit')?.word).toBeNull()
     for (const mode of ['edit', 'sourceText'] as const) expect(pageMark(precise, one, mode)?.word).toBe('geschwärzt')
+  })
+})
+
+describe('the notes of the rail beside each page', () => {
+  const item = (key: string, pageIndex: number, y: number, kind: FoilItem['kind'] = 'textbox'): FoilItem =>
+    ({ key, kind, pageIndex, at: { x: 0, y }, title: msg('pages.foilTextbox', key), detail: msg('pages.foilTextbox', key), target: { type: 'overlay', ids: [key] } })
+  const pages = [page({ id: 'a' }), page({ id: 'b' }), precise]
+
+  test('while editing: the count and places of the edits, a lock as a sign, a changed text without a place', () => {
+    const notes = railNotes(pages, [item('t', 0, 842), item('u', 0, 421), item('r', 1, 400, 'retext')], new Map([['b', one]]), null)
+    expect(notes.get(0)).toEqual({ edits: 2, places: [0, 0.5] })
+    expect(notes.get(1)).toEqual({ edits: 1, mark: { word: null, text: pageMark(pages[1], one, 'edit')!.text } })
+    expect(notes.get(2)).toEqual({ mark: pageMark(precise, undefined, 'edit') })
+  })
+
+  test('in „Text ändern“: the lock in words and the open changes with their places', () => {
+    const notes = railNotes(pages, [], new Map([['b', one]]), [item('d', 1, 842, 'draft')])
+    expect(notes.get(1)).toEqual({ mark: pageMark(pages[1], one, 'sourceText'), open: true, openPlaces: [0] })
+    expect(notes.has(0)).toBe(false)
   })
 })

@@ -4,9 +4,9 @@ import { useDeviceSave } from './useDeviceSave'
 import { useExportDialog } from './useExportDialog'
 import { ExportButton, ToolTabs, TopBar, ViewControls, type BarDocument } from './TopBar'
 import { useFileMenu } from './useFileMenu'
-import { PageRail, type RailNote } from './PageRail'
-import { textLockNote, useTextLocks, type TextLocks } from './useTextLocks'
-import { pageMark } from './pageMarks'
+import { PageRail } from './PageRail'
+import { textLockNote, useTextLocks } from './useTextLocks'
+import { pageMark, railNotes } from './pageMarks'
 import { reasonOf, type BarCommand, type CommandOutcome } from '../core/editorMode'
 import { loadSingleKeys, saveSingleKeys, type SingleKeySetting } from './shortcutPreference'
 import { ShortcutsDialog } from './ShortcutsDialog'
@@ -52,7 +52,7 @@ import { Workspace } from '../core/workspace'
 import { isMarker, isShape, isSignature, isStroke } from '../core/model'
 import { FoilPanel, LiftBanner, TypedFoilPanel } from './FoilPanel'
 import { useFoilPanel } from './useFoilPanel'
-import { editHeights, foilSummary, openDraftsNote } from '../core/foil'
+import { foilSummary, openDraftsNote } from '../core/foil'
 import { isLifted } from '../core/foilLift'
 import { isSecure } from '../core/pdf/documentOutput'
 import { exportChange } from '../core/exportName'
@@ -106,11 +106,10 @@ import { usePlacing } from './usePlacing'
 import { PageList } from './PageList'
 import { useToolSettings } from './useToolSettings'
 import { useDocumentForms } from './useDocumentForms'
-import { keepsLockNote, lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
+import { useLockNote } from './useLockNote'
 import { LockNote } from './LockNote'
 import { errorText, getLocale, intlLocale, say, sayText, t } from '../i18n'
 import { useLocale } from './useLocale'
-import { useDocumentState } from './useDocumentState'
 import './app.css'
 
 const SAVE_TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
@@ -119,8 +118,6 @@ const SAVE_DAY_TIME: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'shor
 const saveTime = (at: number) =>
   new Intl.DateTimeFormat(intlLocale(getLocale()), new Date(at).toDateString() === new Date().toDateString() ? SAVE_TIME : SAVE_DAY_TIME).format(at)
 
-/** How long the hint after the first lock stays when left alone (T28.4); a close button and „Mehr dazu“ end it sooner. */
-const LOCK_NOTE_MS = 12000
 
 function SaveText({ text }: { text: string }) {
   const where = onDevice()
@@ -317,41 +314,9 @@ export default function App() {
   const selectedShape = chosenShapes[0]
   const foilPanel = useFoilPanel(workspace, { phone: phoneLayout, selected, fields, fitForPanel, button: foilButtonRef })
   const { items: foil, open: foilOpen, toggle: toggleFoil, closeSheet: closeFoilSheet } = foilPanel
-  const { locks: textLocks, known: textLocksKnown } = useTextLocks(store.state, originalBytes, storeVersion)
-  // T28.4: the first edit that locks a paragraph in this document is said once, quietly.
-  // `state` null: nothing seen yet in this document; the first locks seen decide where the watch starts.
-  const [lockWatch, setLockWatch] = useDocumentState<{ locks: TextLocks | null; state: LockNotice | null; shown: boolean }>(session, { locks: null, state: null, shown: false })
-  const seenLocks = textLocksKnown ? textLocks : null
-  if (lockWatch.locks !== seenLocks) {
-    const next = watchLocks(lockWatch.state ?? lockNoticeFor(store.state.overlays.length > 0 || !!store.state.redactions?.length), seenLocks)
-    setLockWatch({ locks: seenLocks, state: next.state, shown: keepsLockNote(lockWatch.shown, next.page, seenLocks) })
-  }
-  // „Text ändern“ shows the locks itself: opening it ends the note.
-  if (sourceTextOpen && lockWatch.shown) setLockWatch(watch => ({ ...watch, shown: false }))
-  const lockNoteShown = lockWatch.shown
-  const closeLockNote = useCallback(() => setLockWatch(watch => ({ ...watch, shown: false })), [setLockWatch])
-  useEffect(() => {
-    if (!lockNoteShown) return
-    const timer = window.setTimeout(closeLockNote, LOCK_NOTE_MS)
-    return () => window.clearTimeout(timer)
-  }, [lockNoteShown, closeLockNote])
-  // The rail notes edits everywhere; what Text ändern must leave alone it says in words only there (`pageMark`, T27.6).
-  const railNotes = useMemo(() => {
-    const notes = new Map<number, RailNote>()
-    const note = (index: number) => { let n = notes.get(index); if (!n) notes.set(index, (n = {})); return n }
-    for (const item of foil) note(item.pageIndex).edits = (notes.get(item.pageIndex)?.edits ?? 0) + 1
-    documentPages?.forEach((page, index) => {
-      const lock = textLocks.get(page.id)
-      const mark = pageMark(page, lock, sourceTextOpen ? 'sourceText' : 'edit')
-      if (mark) note(index).mark = mark
-    })
-    if (sourceTextOpen) for (const item of sourceDrafts) note(item.pageIndex).open = true
-    const heights = documentPages?.map(page => pageSize(page).height) ?? []
-    // A changed original text belongs to the whole page: it has no place to mark.
-    for (const [index, places] of editHeights(foil.filter(item => item.kind !== 'retext'), heights)) note(index).places = places
-    if (sourceTextOpen) for (const [index, places] of editHeights(sourceDrafts, heights)) note(index).openPlaces = places
-    return notes
-  }, [foil, documentPages, textLocks, sourceTextOpen, sourceDrafts])
+  const textLocking = useTextLocks(store.state, originalBytes, storeVersion), textLocks = textLocking.locks
+  const lockNote = useLockNote(workspace, textLocking)
+  const rail = useMemo(() => railNotes(documentPages, foil, textLocks, sourceTextOpen ? sourceDrafts : null), [foil, documentPages, textLocks, sourceTextOpen, sourceDrafts])
   const shapePage = selectedShape ? documentPages?.find(page => page.id === selectedShape.pageId) : undefined
   // The shape bar is there as soon as a shape tool is chosen (T24.3), so it docks before the first shape is drawn.
   const shapeBarSubject: ShapeBarSubject | null =
@@ -678,7 +643,7 @@ export default function App() {
       <p className="visually-hidden selection-announcement" aria-live="polite">{announced}</p>
       {keyHint.region}
       {pdf && <ToolSwitchNote hint={toolHint} onUndo={undoToolKey} />}
-      {pdf && <LockNote shown={lockNoteShown} onMore={() => { closeLockNote(); openHelp('text-aendern') }} onClose={closeLockNote} />}
+      {pdf && <LockNote shown={lockNote.shown} onMore={() => { lockNote.close(); openHelp('text-aendern') }} onClose={lockNote.close} />}
       <TooltipLayer />
       {!pdf && <div className="start-body">
         <StartPage drafts={drafts} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
@@ -691,9 +656,9 @@ export default function App() {
       </div>}
       {pdf && <div className="editor-body">
       {pdf && documentView && !pageBusy && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(currentPage, pageCount - 1)}
-        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={jumpToPage} notes={railNotes} />}
+        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={jumpToPage} notes={rail} />}
       {pdf && sourceTextOpen && pageCount > 0 && <PageRail pdf={pdf} pageCount={pageCount} current={Math.min(sourcePage, pageCount - 1)}
-        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={index => sourceSession.showPageAt(index)} notes={railNotes} />}
+        sizes={documentPages?.map(page => pageSize(page)) ?? null} onJump={index => sourceSession.showPageAt(index)} notes={rail} />}
       <div className="workspace" ref={workspaceRef} inert={exportDialogOpen || busy}>
         {pdf && searchOpen && !pageManagerOpen && !pageBusy && <SearchWindow pdf={pdf} session={search} onClose={closeSearch} onJump={showHit}
           redactLock={textRedactLock} onRedact={addTextRedactions} wordKeep={wordKeep} onWordKeep={setWordKeep}/>}
