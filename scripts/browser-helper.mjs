@@ -25,9 +25,53 @@ export async function launchBrowser() {
       const newPage = context.newPage.bind(context)
       context.newPage = async () => keepVaultOpen(await newPage())
     }
+    if (process.env.SMOKE_COVERAGE) recordCoverage(context)
     return context
   }
+  if (process.env.SMOKE_COVERAGE) {
+    const close = browser.close.bind(browser)
+    browser.close = async (...args) => { await Promise.all([...coveredPages].map(stopCoverage)); return close(...args) }
+  }
   return browser
+}
+
+/** SMOKE_COVERAGE=1: the app's JS coverage of every page (main thread, Chromium only) goes to SMOKE_ARTIFACT_DIR/coverage,
+ *  as covered lines of the served source, to compare what the smokes reach. */
+const coveredPages = new Set()
+function recordCoverage(context) {
+  const newPage = context.newPage.bind(context)
+  context.newPage = async (...args) => {
+    const page = await newPage(...args)
+    if (context.browser()?.browserType().name() !== 'chromium') return page
+    await page.coverage.startJSCoverage({ resetOnNavigation: false })
+    coveredPages.add(page)
+    const close = page.close.bind(page)
+    page.close = async (...a) => { await stopCoverage(page); return close(...a) }
+    return page
+  }
+  const close = context.close.bind(context)
+  context.close = async (...a) => { await Promise.all([...coveredPages].filter(p => p.context() === context).map(stopCoverage)); return close(...a) }
+}
+async function stopCoverage(page) {
+  if (!coveredPages.delete(page)) return
+  const entries = await page.coverage.stopJSCoverage().catch(() => [])
+  const lines = {}
+  for (const { url, source, functions } of entries) {
+    const path = new URL(url).pathname
+    if (!path.startsWith('/src/') || !source) continue
+    const counts = new Uint32Array(source.length)
+    // Inner blocks after the outer ones that contain them.
+    const ranges = functions.flatMap(fn => fn.ranges).sort((a, b) => (b.endOffset - b.startOffset) - (a.endOffset - a.startOffset))
+    for (const r of ranges) counts.fill(r.count, r.startOffset, r.endOffset)
+    const covered = new Set(lines[path] ?? [])
+    let line = 1
+    for (let i = 0; i < source.length; i++) { if (source[i] === '\n') line++; else if (counts[i] > 0 && source[i] !== ' ') covered.add(line) }
+    lines[path] = [...covered]
+  }
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const dir = join(process.env.SMOKE_ARTIFACT_DIR ?? '.', 'coverage')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, `${Date.now()}-${Math.random().toString(36).slice(2)}.json`), JSON.stringify(lines))
 }
 /** A text-analysis worker that failed (the pool drops it) is written to the log with its ErrorEvent, without failing the smoke. */
 export const collectErrors = (page, errors) => {
