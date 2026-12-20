@@ -31,6 +31,7 @@ import { PasswordDialog } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
 import { measureLine } from './measureLine'
 import { useClipboard } from './useClipboard'
+import { useVaultActions } from './useVaultActions'
 import { useRecognitionAfterScan, useScan } from './useScan'
 import { useDraftActions } from './useDraftActions'
 import { useImageImport } from './useImageImport'
@@ -116,7 +117,6 @@ import { broadcastSignatureSignal, vaultSignatureStorage } from '../core/persist
 import { useVault } from './useVault'
 import { useAppUpdate } from './useAppUpdate'
 import { workOpen, workStand, type OpenWork } from '../core/pwa/appUpdate'
-import { DetailsSession, type Detail } from '../core/profile'
 import { DetailsDialog } from './DetailsDialog'
 import { DetailsContext } from './detailsContext'
 import { VaultContext } from './vaultContext'
@@ -262,31 +262,15 @@ export default function App() {
     // Gone (a dialog that was cancelled for the help, a menu entry): back to where the help is opened from.
     focusOn(helpOpener.current, { kind: 'helpOpener' })
   }, [])
-  const vaultKind = vault.state.kind
-  const vaultOpen = vaultKind === 'open', leftoversKind = leftovers.state.kind
-  const leftoversVersion = leftovers.getVersion()
-  const vaultContext = useMemo(() => ({ vault, moved: leftoversVersion }), [vault, leftoversVersion])
-  useEffect(() => { void signatureMemory.load() }, [signatureMemory, vaultOpen, leftoversKind])
-  useEffect(() => signatureMemory.connect(), [signatureMemory])
-  // Own details (T39.3): read whenever the vault opens or closes; offered in fields only while it is open.
-  const [ownDetails] = useState(() => new DetailsSession(vault))
-  const detailsState = useSyncExternalStore(ownDetails.subscribe, ownDetails.getState)
-  const vaultId = vault.handle?.id ?? null
-  useEffect(() => { void ownDetails.refresh() }, [ownDetails, vaultId])
-  const detailList: readonly Detail[] = useMemo(() => detailsState.kind === 'ready' ? detailsState.details : [], [detailsState])
-  const [detailsOpen, setDetailsOpen] = useState(false)
-  const openDetails = useCallback(async () => {
-    if (!await requestVault()) return
-    await ownDetails.refresh()
-    setDetailsOpen(true)
-  }, [ownDetails, requestVault])
+  const [error, setError] = useState<string | null>(null)
+  const {
+    vaultKind, vaultOpen, leftoversKind, vaultContext, ownDetails, detailList, detailsOpen, closeDetails, openDetails,
+    resetVault, leftoverWords, encryptLeftovers, deleteLeftovers, deleteSavedSignature,
+  } = useVaultActions({ workspace, vaulting: { vault, leftovers, requestVault }, signatureMemory, askConfirm, setNotice, setError })
   const [currentPage, setCurrentPage] = useDocumentState(session, 0)
   const [shapeStyle,setShapeStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#2455c7',strokeWidth:3})
   const [markerStyle,setMarkerStyle] = useState<ShapeStyle>({fill:null,strokeColor:'#ffe34d',strokeWidth:24})
   const [eraserRadius, setEraserRadius] = useState(8)
-  const [error, setError] = useState<string | null>(null)
-  // Gone while open (the browser deleted it): the document stays, and the person learns it is no longer saved.
-  useEffect(() => vault.onLost(() => setError(t.vault.lost)), [vault])
   // The next textbox takes over the settings last chosen in this document.
   const [textStyle, setTextStyle] = useDocumentState<TextStyle>(session, DEFAULT_TEXT_STYLE)
   // Its size (T25.5) and font (T26.14) follow the text around it until chosen by hand.
@@ -645,50 +629,6 @@ export default function App() {
     mode.armSignature(signature)
     setNotice(t.app.main.signatureReady)
   }, [mode])
-  /** „Tresor zurücksetzen …“: everything encrypted in this browser goes, after asking (docs/unumkehrbare-aktionen.md). */
-  const resetVault = useCallback(async () => {
-    // The vault asked about; one set up meanwhile in another tab is not deleted by this answer.
-    const asked = vault.vaultId
-    if (!await askConfirm({
-      title: t.vault.resetTitle,
-      message: t.vault.resetMessage,
-      confirmLabel: t.vault.resetConfirm,
-      danger: true,
-    })) return
-    if (await vault.reset(asked)) setNotice(t.vault.resetDone)
-  }, [askConfirm, vault])
-  const leftoverWords = useMemo(() => {
-    if (leftovers.state.kind !== 'present' && leftovers.state.kind !== 'moving' && leftovers.state.kind !== 'deleting') return null
-    const { drafts: old, signature, stamps } = leftovers.state.leftover
-    return [old.length ? t.vault.leftoverDrafts(old.length) : null, signature ? t.vault.leftoverSignature : null, stamps ? t.vault.leftoverStamps(stamps) : null]
-      .filter(Boolean).join(', ')
-  }, [leftovers.state])
-  const encryptLeftovers = useCallback(async () => {
-    if (!await requestVault()) return
-    const handle = vault.handle
-    if (handle) await leftovers.encrypt(handle)
-    if (leftovers.state.kind === 'none') setNotice(t.vault.leftoversMoved)
-  }, [leftovers, requestVault, vault])
-  const deleteLeftovers = useCallback(async () => {
-    if (!leftoverWords || !await askConfirm({
-      title: t.vault.deleteLeftoversTitle,
-      message: t.vault.deleteLeftoversMessage(leftoverWords),
-      confirmLabel: t.vault.deleteLeftoversConfirm,
-      danger: true,
-    })) return
-    if (await leftovers.deleteAll()) setNotice(t.vault.leftoversDeleted)
-  }, [askConfirm, leftoverWords, leftovers])
-  const deleteSavedSignature = useCallback(async () => {
-    mode.signStep(null)
-    if (!await askConfirm({
-      title: t.app.main.deleteSignatureTitle,
-      message: t.app.main.deleteSignatureMessage,
-      confirmLabel: t.app.main.deleteSignatureConfirm,
-      danger: true,
-    })) return
-    await signatureMemory.remove()
-    if (signatureMemory.state.kind === 'none') setNotice(t.app.main.signatureDeleted)
-  }, [askConfirm, mode, signatureMemory])
 
   const placingTool = mode.placing
   const placeHint = placingTool ? barItem(commandForTool(tool)!).place : undefined
@@ -1382,7 +1322,7 @@ export default function App() {
           if (remember) void requestVault().then(() => signatureMemory.save(signature))
           armSignature(signature)
         }} />}
-      {detailsOpen && <DetailsDialog details={ownDetails} onDone={saved => { setDetailsOpen(false); if (saved) setNotice(t.details.saved) }} />}
+      {detailsOpen && <DetailsDialog details={ownDetails} onDone={saved => { closeDetails(); if (saved) setNotice(t.details.saved) }} />}
       {vaultAsk && <VaultDialog vault={vault} purpose={vaultAsk.purpose} passkeyKey={passkeyKey} onDone={vaultAsk.resolve} onReset={() => void resetVault()} />}
       {confirmRequest && <ConfirmDialog request={confirmRequest} />}
       {shortcutsOpen && <ShortcutsDialog setting={singleKeys} onSingleKeys={on => setSingleKeys(saveSingleKeys(browserStorage(), on))} onClose={() => setShortcutsOpen(false)} />}
