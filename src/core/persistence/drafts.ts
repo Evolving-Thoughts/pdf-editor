@@ -44,7 +44,21 @@ export const usedSources = ({ pageSources, pages }: Pick<DraftRecord, 'pageSourc
 export const draftSizeBytes = (record: DraftRecord) =>
   record.pdfBytes.byteLength + usedSources(record).reduce((size, source) => size + source.bytes.byteLength, 0)
 
-type StoredDraft = Omit<DraftRecord, 'pdfBytes' | 'overlays' | 'pageSources'> & { sizeBytes: number; overlays: StoredOverlay[]; pageSourceIds?: string[] }
+type StoredDraft = Omit<DraftRecord, 'pdfBytes' | 'overlays' | 'pageSources'> & { format?: number; sizeBytes: number; overlays: StoredOverlay[]; pageSourceIds?: string[] }
+
+/** The format of a stored draft. A change to what a draft stores raises it and adds the step from the old format to the
+ *  new one, so drafts saved before still open. */
+export const DRAFT_FORMAT = 1
+/** `DRAFT_STEPS[n]` turns a draft of format n into format n + 1. Format 0 is a draft saved before the field existed. */
+const DRAFT_STEPS: ((stored: StoredDraft) => StoredDraft)[] = [stored => stored]
+
+/** A stored draft in today's format; one from a newer version of the app is refused rather than read wrongly. */
+function upToDate(stored: StoredDraft): StoredDraft {
+  let format = stored.format ?? 0
+  if (format > DRAFT_FORMAT) throw new MessageError(msg('pages.draftTooNew'))
+  while (format < DRAFT_FORMAT) stored = { ...DRAFT_STEPS[format](stored), format: ++format }
+  return stored
+}
 /** The picture of an image overlay; `draftId` stays readable so a draft's pictures can be found and removed. */
 interface StoredAsset { key: string[]; draftId: string; sealed: Sealed }
 const isStoredImage = (overlay: StoredOverlay): overlay is StoredImage => 'imageAssetKey' in overlay
@@ -131,7 +145,7 @@ async function writeDraft(vault: VaultHandle, record: DraftRecord, onlyNew: bool
     storedOverlays.push({ ...imageMetadata, imageAssetKey })
   }
   const activeSources = usedSources({ pageSources, pages: metadata.pages })
-  const stored: StoredDraft = { ...metadata, overlays: storedOverlays, pageSourceIds: activeSources.map(s => s.id), sizeBytes: draftSizeBytes(record) }
+  const stored: StoredDraft = { ...metadata, format: DRAFT_FORMAT, overlays: storedOverlays, pageSourceIds: activeSources.map(s => s.id), sizeBytes: draftSizeBytes(record) }
   const sealedMeta = await sealJson(vault.key, metaPlace(vault, record.id), stored)
   // PDF bytes are immutable for a draft ID: written once, later saves only update the sealed metadata.
   const newBytes: [BytesKey, Sealed][] = []
@@ -209,7 +223,7 @@ export async function loadDraft(vault: VaultHandle, id: string): Promise<DraftRe
   await done(transaction)
   const sealedMeta = metaRequest.result as Sealed | undefined
   if (!sealedMeta) return null
-  const stored = await unsealJson<StoredDraft>(vault.key, metaPlace(vault, id), sealedMeta)
+  const stored = upToDate(await unsealJson<StoredDraft>(vault.key, metaPlace(vault, id), sealedMeta))
   const sources = new Map((sourceKeysRequest.result as string[][]).map((key, index) => [key[1], sourcesRequest.result[index] as Sealed]))
   const assets = new Map((assetsRequest.result as StoredAsset[]).map(asset => [asset.key[1], asset]))
   if (stored.overlays.some(overlay => isStoredImage(overlay) && !assets.has(overlay.id))) throw new MessageError(msg('pages.draftImageMissing'))
@@ -255,7 +269,7 @@ export async function listDrafts(vault: VaultHandle): Promise<DraftSummary[]> {
   const summaries: DraftSummary[] = []
   for (const [index, key] of (keysRequest.result as string[]).entries()) {
     try {
-      const record = await unsealJson<StoredDraft>(vault.key, metaPlace(vault, key), valuesRequest.result[index] as Sealed)
+      const record = upToDate(await unsealJson<StoredDraft>(vault.key, metaPlace(vault, key), valuesRequest.result[index] as Sealed))
       summaries.push({
         id: record.id, name: record.name, createdAt: record.createdAt, updatedAt: record.updatedAt,
         sizeBytes: record.sizeBytes, overlayCount: record.overlays.length, pageCount: record.pages?.length,

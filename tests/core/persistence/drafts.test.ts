@@ -390,3 +390,34 @@ test('a write that throws while it is being put together leaves nothing half wri
   expect(await listDrafts(db)).toEqual([])
   expect(await loadDraft(db, 'half')).toBeNull()
 })
+
+import { sealJson, unsealJson } from '../../../src/core/vault/sealing'
+import { DRAFTS } from '../../../src/core/vault/vaultDb'
+import { DRAFT_FORMAT } from '../../../src/core/persistence/drafts'
+import { msg, say } from '../../../src/i18n'
+
+/** Rewrites the stored metadata of a draft as an older or newer version of the app would have left it. */
+async function storeFormat(db: TestDb, id: string, format: number | undefined) {
+  const place = `${db.id}/drafts/${id}`
+  const read = db.db.transaction(DRAFTS, 'readonly').objectStore(DRAFTS).get(id)
+  await new Promise(resolve => { read.onsuccess = resolve })
+  const stored = await unsealJson<Record<string, unknown>>(db.key, place, read.result)
+  expect(stored.format).toBe(DRAFT_FORMAT)
+  if (format === undefined) delete stored.format; else stored.format = format
+  const sealed = await sealJson(db.key, place, stored)
+  const write = db.db.transaction(DRAFTS, 'readwrite')
+  write.objectStore(DRAFTS).put(sealed, id)
+  await new Promise(resolve => { write.oncomplete = resolve })
+}
+
+test('a draft saved before the format field opens as today\'s format; one from a newer version is refused', async () => {
+  const db = await openDb()
+  await saveDraft(db, sampleDraft('old'))
+  await saveDraft(db, sampleDraft('new'))
+  await storeFormat(db, 'old', undefined)
+  await storeFormat(db, 'new', DRAFT_FORMAT + 1)
+
+  expect((await loadDraft(db, 'old'))!.overlays).toEqual(sampleOverlays())
+  await expect(loadDraft(db, 'new')).rejects.toThrow(say(msg('pages.draftTooNew')))
+  expect((await listDrafts(db)).map(draft => draft.id)).toEqual(['old'])
+})
