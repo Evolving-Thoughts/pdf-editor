@@ -156,7 +156,7 @@ interface ModeSettings {
   saveRecent(id: RecentToolId): void
 }
 
-interface ModePorts<Held> {
+export interface ModePorts<Held> {
   views: Pick<EditorViews, 'main' | 'toggleSourceText' | 'openTable' | 'closeMain' | 'openDialog' | 'togglePages' | 'reset'>
   facts(): ModeFacts
   /** Selects one object, or nothing; tools that switch end a selection this way. */

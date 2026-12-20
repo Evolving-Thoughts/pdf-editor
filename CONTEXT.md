@@ -67,6 +67,10 @@ Was eine Version vor dem Tresor unverschlüsselt gespeichert hat. Die Startseite
 **Dokument wechseln** (EN: switch document):
 Ein anderes PDF öffnen oder das gezeigte schließen. Vorher wird gefragt, ob ungesicherte Arbeit verloren gehen darf. Danach beginnt alles, was zu einem Dokument gehört, neu.
 
+**Arbeitsplatz** (EN: workspace, nur im Code):
+Alle Sitzungen des Editors zusammen (Dokument, Seiten, Suche, Text ändern, Folie abheben, Ansicht, Editor-Modus, vorgemerkte Schwärzungen), einmal erzeugt und mit der Dokument-Sitzung verbunden (`src/core/workspace.ts`). Die Oberfläche erzeugt einen und gibt ihn frei, wenn die App geht.
+_Avoid_: Workspace (der Seitenbereich in der Oberfläche heißt im CSS so)
+
 ## Bearbeiten
 
 **Werkzeug** (EN: tool):
