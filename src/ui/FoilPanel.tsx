@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { filterFoil, foilFilters, foilItems, shownFilter, type FoilField, type FoilFilter, type FoilItem, type FoilKind } from '../core/foil'
-import { sayText, t } from '../i18n'
+import type { LiftState } from '../core/foilLift'
+import { say, sayText, t } from '../i18n'
 import { PHONE_QUERY } from './breakpoints'
 import { Icon, type IconName } from './Icon'
 import { chosenWord } from './usePageSelection'
@@ -171,6 +172,18 @@ export function FoilGrip({ lifted, onLift }: { lifted: boolean; onLift: () => vo
         <svg className="foil-grip-ear" viewBox="0 0 16 16" aria-hidden="true"><path d="M.5 .5 15.5 15.5H.5Z" /></svg>
         <span className="foil-grip-label">{lifted ? t.pages.foil.layBack : t.pages.foil.lift}</span>
       </button>
+    </div>
+  )
+}
+
+/** The foil is lifted: the original shows, with the way back (T26.13). */
+export function LiftBanner({ state, onLand }: { state: LiftState; onLand: () => void }) {
+  return (
+    <div className="lift-banner" role="status">
+      <Icon name="eye" size={18} />
+      <span>{state.kind === 'lifting' ? t.app.main.originalLoading : t.app.main.originalShown}
+        {state.kind === 'lifted' && state.problem && <small>{say(state.problem)}</small>}</span>
+      <button type="button" onClick={onLand}>{t.app.main.layFoilBack}</button>
     </div>
   )
 }
