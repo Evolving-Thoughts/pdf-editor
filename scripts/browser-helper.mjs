@@ -44,6 +44,7 @@ function recordCoverage(context) {
     const page = await newPage(...args)
     if (context.browser()?.browserType().name() !== 'chromium') return page
     await page.coverage.startJSCoverage({ resetOnNavigation: false })
+    await page.coverage.startCSSCoverage({ resetOnNavigation: false })
     coveredPages.add(page)
     const close = page.close.bind(page)
     page.close = async (...a) => { await stopCoverage(page); return close(...a) }
@@ -55,6 +56,7 @@ function recordCoverage(context) {
 async function stopCoverage(page) {
   if (!coveredPages.delete(page)) return
   const entries = await page.coverage.stopJSCoverage().catch(() => [])
+  const sheets = await page.coverage.stopCSSCoverage().catch(() => [])
   const lines = {}
   for (const { url, source, functions } of entries) {
     const path = new URL(url).pathname
@@ -71,7 +73,39 @@ async function stopCoverage(page) {
   const { mkdirSync, writeFileSync } = await import('node:fs')
   const dir = join(process.env.SMOKE_ARTIFACT_DIR ?? '.', 'coverage')
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, `${Date.now()}-${Math.random().toString(36).slice(2)}.json`), JSON.stringify(lines))
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  writeFileSync(join(dir, `${stamp}.json`), JSON.stringify(lines))
+  // Built stylesheets only (the dev server injects styles without a URL): selector → used, for scripts/css-usage.mjs.
+  const rules = {}
+  for (const { url, text, ranges } of sheets) {
+    if (!text || !new URL(url).pathname.endsWith('.css')) continue
+    for (const rule of cssRules(text)) rules[rule.selector] = (rules[rule.selector] ?? false) || ranges.some(r => r.start < rule.end && r.end > rule.start)
+  }
+  if (Object.keys(rules).length) writeFileSync(join(dir, `${stamp}.css.json`), JSON.stringify(rules))
+}
+/** Style rules of a stylesheet with their character range; at-rule groups (@media, @supports …) are looked into, @keyframes and @font-face are not. */
+export function cssRules(text) {
+  const rules = [], css = text.replace(/\/\*[\s\S]*?\*\//g, m => ' '.repeat(m.length))
+  let start = 0
+  const scan = (from, until) => {
+    let i = from, prelude = from
+    while (i < until) {
+      const c = css[i]
+      if (c === '"' || c === "'") { i = css.indexOf(c, i + 1) + 1 || until; continue }
+      if (c === ';' || c === '}') { prelude = i + 1; i++; continue }
+      if (c === '{') {
+        const head = css.slice(prelude, i).trim()
+        let depth = 1, j = i + 1
+        for (; j < until && depth; j++) { if (css[j] === '{') depth++; else if (css[j] === '}') depth-- }
+        if (/^@(media|supports|container|layer|scope)\b/.test(head)) scan(i + 1, j - 1)
+        else if (!head.startsWith('@')) rules.push({ selector: head.replace(/\s+/g, ' '), start: prelude + css.slice(prelude, i).search(/\S/), end: j })
+        i = j; prelude = j; continue
+      }
+      i++
+    }
+  }
+  scan(start, css.length)
+  return rules
 }
 /** A text-analysis worker that failed (the pool drops it) is written to the log with its ErrorEvent, without failing the smoke. */
 export const collectErrors = (page, errors) => {
