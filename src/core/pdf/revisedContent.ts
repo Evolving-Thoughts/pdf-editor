@@ -10,7 +10,7 @@ const n = PDFName.of
 const SAME_BUDGET = 20_000
 
 /** One corrected page: its index in the origin and the correction's bytes (a whole copy of the origin with that page changed). */
-export interface RevisedPage { index: number; bytes: ArrayBuffer | Uint8Array }
+interface RevisedPage { index: number; bytes: ArrayBuffer | Uint8Array }
 
 /**
  * Swaps the corrected pages' content into `doc` (their origin), before anything else changes it.

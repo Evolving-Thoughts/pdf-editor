@@ -4,10 +4,11 @@ import { expect, test } from 'vitest'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { inspectPageSource, previewPageSource, type PageBounds } from '../../src/core/sourceText/mixedPdf'
 import { sourceBounds, sourcePointToShown } from '../../src/core/sourceText/pageBounds'
-import { sourceRevision, sourceTextRefusal } from '../../src/core/sourceText/revision'
+import { sourceTextRefusal } from '../../src/core/sourceText/revision'
 import { editAreas, paragraphBoxes, paragraphLock } from '../../src/core/sourceText/paragraphLocks'
 import { exportPageDocument, inspectPages } from '../../src/core/pdf/pageOperations'
 import type { DocumentPage, PageSource } from '../../src/core/pages'
+import { sourceRevision } from './singleCommands'
 
 async function letter() {
   const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), page = doc.addPage([595, 842])

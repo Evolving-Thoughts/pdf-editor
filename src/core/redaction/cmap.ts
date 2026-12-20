@@ -1,7 +1,7 @@
 /** Minimal CMap reader for the verifier: code space ranges, CID mappings and ToUnicode entries. */
 import { VerifyError } from './streams'
 
-export interface CodeRange { bytes: number; low: number; high: number }
+interface CodeRange { bytes: number; low: number; high: number }
 export interface ParsedCMap {
   codespace: CodeRange[]
   cids: { low: number; high: number; cid: number }[]

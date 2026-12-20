@@ -31,7 +31,7 @@ export function commandForTool(tool: Tool): BarCommand | null {
 
 /** Commands that open another view instead of a tool on the page. */
 const VIEW_COMMANDS = new Set<BarCommand>(['sourceText', 'table', 'ocr'])
-export const opensView = (command: BarCommand) => VIEW_COMMANDS.has(command)
+const opensView = (command: BarCommand) => VIEW_COMMANDS.has(command)
 
 /** Tools with a bar of their own (Schwärzen) need no second button; the slot keeps the previous tool. */
 export type RecentToolId = Exclude<MoreItemId, 'redact'>
@@ -47,10 +47,10 @@ export type ToolHint =
   | { kind: 'none' }
   | { kind: 'switched'; from: Tool; to: Tool }
   | { kind: 'held' }
-export const NO_HINT: ToolHint = { kind: 'none' }
+const NO_HINT: ToolHint = { kind: 'none' }
 
 /** Whether letters wait: right after a press on the page a field or note may be about to take the focus. */
-export type KeyHold = { kind: 'free' } | { kind: 'held'; until: number }
+type KeyHold = { kind: 'free' } | { kind: 'held'; until: number }
 export const KEYS_FREE: KeyHold = { kind: 'free' }
 export const holdAfterPagePress = (now: number): KeyHold => ({ kind: 'held', until: now + KEY_HOLD_MS })
 
@@ -88,7 +88,7 @@ export type Availability = { kind: 'available' } | { kind: 'locked'; reason: Msg
 const AVAILABLE: Availability = { kind: 'available' }
 const ABSENT: Availability = { kind: 'absent' }
 
-export function viewOf(main: MainView, facts: Pick<ModeFacts, 'lifted'>, change: PendingPageChange | null): ModeView {
+function viewOf(main: MainView, facts: Pick<ModeFacts, 'lifted'>, change: PendingPageChange | null): ModeView {
   if (main === 'pages') return { kind: 'pages', change }
   if (main === 'sourceText' || main === 'table') return { kind: main }
   return facts.lifted ? { kind: 'lifted' } : { kind: 'document' }
@@ -126,14 +126,14 @@ export function objectArrival(view: ModeView, facts: ModeFacts): ObjectArrival {
 }
 
 /** What stands open next to the tool: a picker, or a step of the way to a signature. */
-export type ModePanel =
+type ModePanel =
   | { kind: 'none' }
   | { kind: 'picker'; picker: 'symbol' | 'stamp' }
   | { kind: 'signing'; step: 'menu' | 'pad' }
 const NO_PANEL: ModePanel = { kind: 'none' }
 
 /** The editor mode as one value. `tool` is 'stamp' only with a stamp chosen and 'signature' only with a signature ready. */
-export interface ModeState {
+interface ModeState {
   tool: Tool
   panel: ModePanel
   stamp: ChosenStamp | null
@@ -151,12 +151,12 @@ export type CommandOutcome =
   | { kind: 'opened'; view: 'sourceText'; byKey: boolean }
   | { kind: 'done' }
 
-export interface ModeSettings {
+interface ModeSettings {
   loadRecent(): RecentToolId | null
   saveRecent(id: RecentToolId): void
 }
 
-export interface ModePorts<Held> {
+interface ModePorts<Held> {
   views: Pick<EditorViews, 'main' | 'toggleSourceText' | 'openTable' | 'closeMain' | 'openDialog' | 'togglePages' | 'reset'>
   facts(): ModeFacts
   /** Selects one object, or nothing; tools that switch end a selection this way. */

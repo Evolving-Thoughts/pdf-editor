@@ -10,10 +10,10 @@ import { runExport } from '../../src/core/pdf/exportPipeline'
 import { outputSignature } from '../../src/core/pdf/signedSources'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
 import { inspectNativeForms } from '../../src/core/pdf/acroForm'
-import { rotatePage } from '../../src/core/pages'
 import { moved, resized } from '../../src/core/objectGeometry'
 import { editAreas } from '../../src/core/sourceText/paragraphLocks'
 import type { EditorState, FieldOverlay } from '../../src/core/model'
+import { rotatePage } from './singleCommands'
 
 const encodeImage = () => { throw new Error('not used') }
 

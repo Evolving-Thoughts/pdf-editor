@@ -16,7 +16,7 @@ import { PageMoveButton } from './PageMoveButton'
 import { usePageObjects, useSettle } from './carryDrag'
 import { t } from '../i18n'
 
-export type DrawnShapeKind = Exclude<ShapeKind, 'signature'>
+type DrawnShapeKind = Exclude<ShapeKind, 'signature'>
 
 /**
  * What the shape bar edits. With a shape tool chosen it is there before the first shape (T24.3): it docks right away,

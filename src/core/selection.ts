@@ -29,7 +29,6 @@ export function selectedIds(selection: Selection): readonly string[] {
 
 /** The selected id when exactly one thing is selected. */
 export const soleId = (selection: Selection): string | null => selection.kind === 'one' ? selection.id : null
-export const selectionCount = (selection: Selection) => selectedIds(selection).length
 export const isSelected = (selection: Selection, id: string) => selectedIds(selection).includes(id)
 
 /** The anchor goes first, then the rest in order; one id is `one`, none is `none`. */
@@ -42,11 +41,8 @@ function fromIds(ids: readonly string[]): Selection {
 /** A frame drawn over the page selects what it caught. */
 export const selectIds = (ids: readonly string[]): Selection => fromIds(ids)
 
-/** Shift-click or a tap while picking: adds or takes away. Something on another page or in the other layer starts over with itself. */
-export const toggleSelected = (selection: Selection, id: string, lookup: (id: string) => Selectable | undefined): Selection =>
-  toggleItems(selection, [id], lookup)
-
-/** The same for things that go together (the strokes of one drawing): all of them are added, or all taken away. */
+/** Shift-click or a tap while picking adds or takes away; something on another page or in the other layer starts over with itself.
+ *  Things that go together (the strokes of one drawing) are all added, or all taken away. */
 export function toggleItems(selection: Selection, add: readonly string[], lookup: (id: string) => Selectable | undefined): Selection {
   const item = add.length ? lookup(add[0]) : undefined
   if (!item) return selection

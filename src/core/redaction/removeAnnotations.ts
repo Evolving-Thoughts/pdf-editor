@@ -12,7 +12,7 @@ import { boundsOf, compose, IDENTITY, overlaps, pdfNumber, quad, type Box, type 
 import { Fallback, fallback } from './removePlan'
 import { CONTENT_LIMIT, decode, latin1 } from './removeStreams'
 
-export interface AnnotationPlan {
+interface AnnotationPlan {
   /** Content that draws the flattened widgets, already walked (appended after the page content). */
   draws: string
   apply(): PDFRef[]

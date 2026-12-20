@@ -19,13 +19,13 @@ export type ObjectLayer = 'overlay' | 'redaction'
 export type PageThing = Overlay | Redaction
 
 /** Where a group is carried: its box placed on the target page, and how each point gets there (scaled when it is larger). */
-export interface CarryPlace { scale: number; point(p: StrokePoint): StrokePoint; placed: PageRect }
+interface CarryPlace { scale: number; point(p: StrokePoint): StrokePoint; placed: PageRect }
 
 /** One kind of page object in space. `box`: what it covers on its page (`measured`: as the view drew it); `move`: by a step,
  *  kept on the page; `carry`: onto page `to` by a place; `resize`: by a corner, where the kind has corners; `changes`: what a
  *  change of its place writes (an undo step's before and after); `at`: the point a group's common step is measured from;
  *  `changesPage`: whether it may go to another page. */
-export interface Kind<T> {
+interface Kind<T> {
   box(item: T, measured?: PageRect): PageRect
   /** Its area (Fläche, E3): what it covers on its page as drawn, with its turn and a shape's line; a textbox's text estimated
    *  generously. Null when it covers nothing. The lock in „Text ändern“, page labels and the search ask this. */

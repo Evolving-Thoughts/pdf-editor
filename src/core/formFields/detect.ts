@@ -7,14 +7,14 @@ import { otsu, type Gray } from '../scan/raster'
 import { fieldNameFrom } from './fields'
 
 export interface Rect { left: number; top: number; right: number; bottom: number }
-export interface Word extends Rect { text: string }
+interface Word extends Rect { text: string }
 /** A line of the page in text points (y down), drawn `width` thick. */
 export interface Line { x0: number; y0: number; x1: number; y1: number; width: number }
 
 /** Lines on a grid: `scale` cells per point, origin top left. */
-export interface LineMask { width: number; height: number; scale: number; data: Uint8Array }
+interface LineMask { width: number; height: number; scale: number; data: Uint8Array }
 
-export type SuggestionSource = 'line' | 'cell' | 'box' | 'comb' | 'fill'
+type SuggestionSource = 'line' | 'cell' | 'box' | 'comb' | 'fill'
 export interface Suggestion { id: string; field: FieldKind; rect: Rect; label: string; name: string; source: SuggestionSource }
 
 /** All sizes in points. */
@@ -46,7 +46,7 @@ const centreIn = (w: Rect, r: Rect) => { const x = (w.left + w.right) / 2, y = (
 
 // ——— The mask ———
 
-export function emptyMask(size: { width: number; height: number }, scale: number): LineMask {
+function emptyMask(size: { width: number; height: number }, scale: number): LineMask {
   const w = Math.ceil(size.width * scale), h = Math.ceil(size.height * scale)
   return { width: w, height: h, scale, data: new Uint8Array(w * h) }
 }
@@ -103,7 +103,7 @@ export function maskFromPicture(gray: Gray, scale: number): LineMask {
 }
 
 /** Long horizontal lines of the mask: runs of a row, rows close together joined into one line. */
-export function horizontalLines(mask: LineMask, least = T.writeLine): Line[] {
+function horizontalLines(mask: LineMask, least = T.writeLine): Line[] {
   const { width: w, height: h, scale, data } = mask, run = least * scale, piece = Math.min(run, 8 * scale)
   const pieces: { y: number; x0: number; x1: number }[] = []
   for (let y = 0; y < h; y++) {
@@ -125,7 +125,7 @@ export function horizontalLines(mask: LineMask, least = T.writeLine): Line[] {
 }
 
 /** Closed spaces between lines (boxes, cells), as their inner rectangles; the space around everything is none. */
-export function enclosedRegions(mask: LineMask): Rect[] {
+function enclosedRegions(mask: LineMask): Rect[] {
   const { width: w, height: h, scale, data } = mask
   const label = new Int32Array(w * h), queue = new Int32Array(w * h), regions: Rect[] = []
   let next = 0
@@ -185,7 +185,7 @@ const named = (words: readonly Word[]) => /\p{L}/u.test(text(words))
 
 // ——— The rules ———
 
-export interface PageInput {
+interface PageInput {
   size: { width: number; height: number }
   mask: LineMask
   words: readonly Word[]

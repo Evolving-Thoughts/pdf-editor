@@ -59,7 +59,7 @@ export function initialGlyphs(glyphs: readonly GlyphBox[]): Set<GlyphBox> {
 const sameLine = (a: GlyphBox, b: GlyphBox) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.bottom - a.top, b.bottom - b.top) / 2
 
 /** Padding around the covered glyphs as the text areas have it: along the line at the word's end, across the line. */
-export interface InitialsPadding { along: (height: number) => number; across: (height: number) => number }
+interface InitialsPadding { along: (height: number) => number; across: (height: number) => number }
 
 /**
  * The areas that cover one word but its initials, in the glyphs' coordinates (top-left origin). An area begins at the

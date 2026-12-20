@@ -25,9 +25,9 @@ export interface PageScope {
   shared(ref: PDFObject | undefined): boolean
 }
 /** `uses`: the XObject and Properties names the stream draws unchanged (kept in an inheriting caller's resources); `replaced`: the names it drew and replaced (dropped there unless kept). */
-export interface Walked { text: string; changed: boolean; depth: number; uses: ReadonlySet<string>; replaced: ReadonlySet<string> }
+interface Walked { text: string; changed: boolean; depth: number; uses: ReadonlySet<string>; replaced: ReadonlySet<string> }
 /** The graphics state a form inherits from where it is drawn (ISO 32000, 8.10.1). */
-export type InheritedState = Omit<GState, 'ctm'>
+type InheritedState = Omit<GState, 'ctm'>
 
 const MAX_DEPTH = 12
 const PATH_OPERATORS = new Set(['m', 'l', 'c', 'v', 'y', 'h', 're', 'W', 'W*', 'S', 's', 'f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'n'])
@@ -89,7 +89,7 @@ export class StreamResources {
   }
 }
 
-export interface GState { ctm: Matrix; font?: RemovalFont; size: number; Tc: number; Tw: number; Th: number; TL: number; Ts: number; Tr: number; lineWidth: number; dashed: boolean; clip?: Box; fillPattern: boolean; strokePattern: boolean }
+interface GState { ctm: Matrix; font?: RemovalFont; size: number; Tc: number; Tw: number; Th: number; TL: number; Ts: number; Tr: number; lineWidth: number; dashed: boolean; clip?: Box; fillPattern: boolean; strokePattern: boolean }
 interface Span { touched: boolean; props?: ContentToken; mcid?: number }
 type Piece = { kind: 'bytes'; bytes: number[] } | { kind: 'number'; value: number; raw?: string }
 interface Edit { start: number; end: number; text: string }

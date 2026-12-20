@@ -8,10 +8,10 @@
 import { boundsOf, inverse, map, overlaps, pdfNumber, stretch, type Box, type Matrix, type Point } from './removeGeometry'
 import { fallback } from './removePlan'
 
-export type Segment = { kind: 'l'; p: Point } | { kind: 'c'; p1: Point; p2: Point; p3: Point }
+type Segment = { kind: 'l'; p: Point } | { kind: 'c'; p1: Point; p2: Point; p3: Point }
 /** One subpath as built by the content, in device space, with the source text range of its operators. */
 export interface Subpath { start: Point; segs: Segment[]; closed: boolean; rect: boolean; implicit: boolean; from: number; to: number }
-export interface PaintedPath { subs: readonly Subpath[]; source: string; fill: boolean; stroke: boolean; closing: boolean; evenOdd: boolean; ctm: Matrix; dashed: boolean }
+interface PaintedPath { subs: readonly Subpath[]; source: string; fill: boolean; stroke: boolean; closing: boolean; evenOdd: boolean; ctm: Matrix; dashed: boolean }
 
 /** How far outside an area a cut is made, so the verifier (area shrunk by 0.01 pt, curves flattened to 0.02 pt) sees nothing inside. */
 export const CUT_MARGIN = 0.015

@@ -19,15 +19,15 @@ export const COMPRESSION_PRESETS = {
 export type CompressionPreset = keyof typeof COMPRESSION_PRESETS
 /** How far images are reduced: longest edge in pixels and JPEG quality. A preset names one; a target size tries several (T39.6). */
 export interface CompressionLevel { readonly maxEdge: number; readonly jpegQuality: number }
-export const compressionLevel = (level: CompressionPreset | CompressionLevel): CompressionLevel =>
+const compressionLevel = (level: CompressionPreset | CompressionLevel): CompressionLevel =>
   typeof level === 'string' ? COMPRESSION_PRESETS[level] : level
-export const MAX_COMPRESSION_PIXELS = 16_000_000
-export type ImageInput = {
+const MAX_COMPRESSION_PIXELS = 16_000_000
+type ImageInput = {
   width: number
   height: number
   bytes: Uint8Array
 } & ({ kind: 'pixels'; channels: 1 | 3 } | { kind: 'jpeg' })
-export interface EncodedImage {
+interface EncodedImage {
   width: number
   height: number
   rgb: Uint8Array

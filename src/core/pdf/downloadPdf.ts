@@ -1,6 +1,6 @@
 /** How long a downloaded file stays readable. iOS Safari reads it only after the person confirms its download sheet
  *  (Gemini review 4), so a second was too short. */
-export const DOWNLOAD_HOLD_MS = 60_000
+const DOWNLOAD_HOLD_MS = 60_000
 
 const held = new Map<string, ReturnType<typeof setTimeout>>()
 let listening = false

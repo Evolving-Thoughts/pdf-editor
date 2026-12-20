@@ -11,7 +11,7 @@ import { msg, say, type Msg, type Text } from '../i18n'
 export type FoilKind = 'textbox' | 'symbol' | 'label' | 'field' | 'ink' | 'signature' | 'comment' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction' | 'retext' | 'draft' | 'watermark'
 
 
-export type FoilTarget =
+type FoilTarget =
   | { type: 'overlay'; ids: string[] }
   | { type: 'redaction'; id: string }
   | { type: 'field'; key: string }
@@ -213,7 +213,7 @@ export function editHeights(items: readonly Pick<FoilItem, 'pageIndex' | 'at'>[]
 }
 
 /** What the panel can be narrowed to (T26.14): the kinds of edit people look for, not the fourteen kinds of the foil. */
-export type FoilCategory = 'text' | 'signature' | 'drawing' | 'shape' | 'redaction' | 'comment'
+type FoilCategory = 'text' | 'signature' | 'drawing' | 'shape' | 'redaction' | 'comment'
 /** The panel's filter: everything, or one category. */
 export type FoilFilter = 'all' | FoilCategory
 
@@ -225,7 +225,7 @@ const CATEGORY: Record<FoilKind, FoilCategory> = {
 }
 const CATEGORY_ORDER: readonly FoilCategory[] = ['text', 'signature', 'drawing', 'shape', 'redaction', 'comment']
 
-export interface FoilFilterOption { category: FoilCategory; label: string; count: number }
+interface FoilFilterOption { category: FoilCategory; label: string; count: number }
 
 /** The categories on the foil, in a fixed order; none while one category holds everything (a filter would not narrow it).
  * `redacted`: the redacted pages, listed as redactions. */

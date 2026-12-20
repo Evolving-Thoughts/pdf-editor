@@ -20,7 +20,7 @@ export type ExportStep =
   /** The browser has the file; the dialog says where it went and that nothing left the device. */
   | { kind: 'done'; name: string; way: Delivery }
 
-export type ExportEvent =
+type ExportEvent =
   | { type: 'prepare'; way: Delivery }
   | { type: 'progress'; progress: Text; share: number | null }
   /** The preparation is done and the sizes can be compared. */
@@ -76,7 +76,7 @@ export const mayStart = (step: ExportStep, blocked: boolean) => step.kind === 'p
 /** The one gate in front of every way out (T35.3, T39.7): „PDF herunterladen“, „Teilen …“ and Enter all ask here, so sharing has
  *  no path past the export check, its confirmations or the password. `refusal`: what the form still lacks (password, target size).
  *  Null: nothing starts. The way only says where the file goes afterwards; it never changes the answer. */
-export type StartDecision = { start: 'prepare' | 'save'; way: Delivery } | { refuse: Text } | null
+type StartDecision = { start: 'prepare' | 'save'; way: Delivery } | { refuse: Text } | null
 export function requestStart(step: ExportStep, gate: { blocked: boolean; refusal: Text | null; way: Delivery }): StartDecision {
   if (!mayStart(step, gate.blocked)) return null
   if (gate.refusal) return { refuse: gate.refusal }

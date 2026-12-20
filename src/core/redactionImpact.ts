@@ -10,7 +10,7 @@ import { FALLBACK_SENTENCES, type FallbackReason, type PagePlan } from './redact
 import { msg, say, sayText, type Msg } from '../i18n'
 import type { BurnedKind } from '../i18n/de/core/exporting'
 
-export interface RedactionImpact {
+interface RedactionImpact {
   /** The pages with an area. */
   pageIds: string[]
   /** Additions drawn into the pages because they reach into an area (known after the dry run). */

@@ -32,7 +32,7 @@ export type Cover = 'full' | 'partial' | 'none'
 /** How a cut area leaves text readable: `line` cuts glyphs in height, `word` ends inside a word or number group. */
 export type Cut = 'line' | 'word'
 
-export interface TextCoverage {
+interface TextCoverage {
   /** `none`: no glyph touched; `partial`: a glyph cut or a word only partly covered; `full`: every touched word covered whole. */
   cover: Cover
   /** Glyphs covered whole and glyphs cut. */

@@ -56,7 +56,7 @@ export function settleLead(lead: number, top: number): { top: number; by: number
 
 /** How the page reaches its place under the head (T28.2): it rides up, or with reduced motion it fades from where it stood to there. */
 export type LeadMotion = 'ride' | 'fade'
-export type LeadFrame = { transform: string; opacity?: number; offset?: number }
+type LeadFrame = { transform: string; opacity?: number; offset?: number }
 /** Keyframes for a page laid out `by` pixels higher than it stood: drawn where it stood first, then at its place; none under a pixel. */
 export function leadFrames(by: number, motion: LeadMotion): LeadFrame[] {
   if (by < 0.5) return []

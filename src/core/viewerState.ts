@@ -2,7 +2,7 @@
 /** A quarter shows several pages at once for an overview (T25.6). */
 export const MIN_ZOOM = 0.25
 export const MAX_ZOOM = 3
-export const ZOOM_STEP = 0.25
+const ZOOM_STEP = 0.25
 
 export function clampZoom(zoom: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))

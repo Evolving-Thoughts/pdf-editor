@@ -9,7 +9,7 @@ import type { LabelSource } from './labelNumbers'
 export type OverlayFont = 'helvetica' | 'times' | 'courier' | 'noto-sans' | 'noto-serif' | 'carlito' | 'lato' | 'eb-garamond' | 'roboto-mono' | 'caveat' | 'zapfdingbats'
 
 /** Clipping polygons in element-local coordinates; strokes use page coordinates. */
-export interface OverlayClipping { clips?: StrokePoint[][] }
+interface OverlayClipping { clips?: StrokePoint[][] }
 export interface Textbox extends OverlayClipping {
   /** Clockwise rotation of the text baseline; absent in older drafts means zero. */
   rotation?: number
@@ -163,13 +163,13 @@ export function isShape(overlay: Overlay): overlay is ShapeOverlay {
   return 'kind' in overlay && overlay.kind === 'shape'
 }
 
-export type MarkerOverlay = ShapeOverlay & { shape: 'marker'; markerPoints: StrokePoint[] }
+type MarkerOverlay = ShapeOverlay & { shape: 'marker'; markerPoints: StrokePoint[] }
 
 export function isMarker(overlay: Overlay): overlay is MarkerOverlay {
   return isShape(overlay) && overlay.shape === 'marker' && Array.isArray(overlay.markerPoints)
 }
 
-export type SignatureOverlay = ShapeOverlay & { shape: 'signature'; signature: SignatureInk }
+type SignatureOverlay = ShapeOverlay & { shape: 'signature'; signature: SignatureInk }
 
 export function isSignature(overlay: Overlay): overlay is SignatureOverlay {
   return isShape(overlay) && overlay.shape === 'signature' && !!overlay.signature
@@ -230,10 +230,6 @@ export function copyEditorState(state: EditorState): EditorState {
 export function assignEditorState(target: EditorState, source: EditorState): void {
   Object.assign(target, copyEditorState(source))
 }
-
-/** The overlay's current page position, or -1 when its page is not in this state. */
-export const overlayPageIndex = (state: EditorState, overlay: Overlay) =>
-  state.pages?.findIndex(page => page.id === overlay.pageId) ?? -1
 
 let counter = 0
 export function createId(): string {

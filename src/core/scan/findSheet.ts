@@ -129,7 +129,7 @@ export function measureSkew(gray: Gray): number {
 }
 
 /** The straight page inside a picture turned by `degrees`: the turned rectangle, shrunk just enough to stay inside. */
-export function skewQuad(width: number, height: number, degrees: number): Quad {
+function skewQuad(width: number, height: number, degrees: number): Quad {
   const a = degrees * Math.PI / 180, sin = Math.abs(Math.sin(a)), cos = Math.cos(a)
   const fit = Math.min(1, width / (width * cos + height * sin), height / (width * sin + height * cos))
   const cx = width / 2, cy = height / 2, s = Math.sin(a), c = Math.cos(a)

@@ -3,9 +3,10 @@ import { say } from '../../src/i18n'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts } from 'pdf-lib'
-import { assessExport, findTextIssues, inspectStructures, needsConfirmation, preflightExport, rejection, type StructureFinding, type StructureKind } from '../../src/core/pdf/preflight'
+import { assessExport, findTextIssues, inspectStructures, preflightExport, rejection, type StructureFinding, type StructureKind } from '../../src/core/pdf/preflight'
 import { exportPageDocument, inspectPages, preparePages } from '../../src/core/pdf/pageOperations'
 import type { Textbox } from '../../src/core/model'
+import { needsConfirmation } from './singleCommands'
 
 const key = PDFName.of
 

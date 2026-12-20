@@ -11,7 +11,7 @@ import type { ActionResult, PageObjects } from '../core/objectActions'
 import type { ActionVia } from '../core/focusGoal'
 
 /** `measured`: the textboxes as they stood when the drag began, not where its preview has them now. */
-export interface CarryDrop { pageIndex: number; at: StrokePoint; measured: ReadonlyMap<string, PageRect> }
+interface CarryDrop { pageIndex: number; at: StrokePoint; measured: ReadonlyMap<string, PageRect> }
 
 /** What the app does with a carry: one step, then the objects are selected on the target page and have the focus. */
 export interface PageCarry {

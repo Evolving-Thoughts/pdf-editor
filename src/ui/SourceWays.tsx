@@ -131,7 +131,7 @@ export function PushPreview({ canvas, size, area, shift, fill, note }: {
 }
 
 /** A way to the edit that locks a paragraph: its label and what it does. */
-export interface CauseWay { label: string; onClick: () => void }
+interface CauseWay { label: string; onClick: () => void }
 
 /** This page or paragraph cannot be changed: the reason, and the ways that still work. Beside a
  * paragraph it is a small card that takes the focus and closes with Esc or its close button.

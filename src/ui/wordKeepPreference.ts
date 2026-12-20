@@ -1,7 +1,7 @@
 import type { WordKeep } from '../core/initials'
 
 /** Comfort setting per device and browser (T39.12): whether words are redacted whole or keep their initials. No document data. */
-export const WORD_KEEP_KEY = 'pdf-editor.redactWordKeep'
+const WORD_KEEP_KEY = 'pdf-editor.redactWordKeep'
 
 type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>
 

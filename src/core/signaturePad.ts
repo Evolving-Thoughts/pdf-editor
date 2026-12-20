@@ -6,12 +6,12 @@ import { msg, type Msg } from '../i18n'
 
 export type PadTab = 'draw' | 'type'
 /** Two stroke widths for drawing; the width travels inside the signature (`lineWidth`). */
-export type PadLine = 'fine' | 'bold'
+type PadLine = 'fine' | 'bold'
 export const PAD_LINES: { id: PadLine; label: Msg; units: number }[] = [
   { id: 'fine', label: msg('objects.signature.fine'), units: 4 },
   { id: 'bold', label: msg('objects.signature.bold'), units: 7 },
 ]
-export type PadPhase =
+type PadPhase =
   | { kind: 'editing' }
   | { kind: 'drawing'; pointerId: number; points: StrokePoint[] }
   /** „Setzen“ was pressed: the signature is being made (a typed name needs its font). */
@@ -44,7 +44,7 @@ export type PadEvent =
   | { type: 'prepare' }
   | { type: 'failed'; message: Msg }
 
-export type PadStatus = 'empty' | 'drawing' | 'drawn' | 'typed' | 'preparing' | 'failed'
+type PadStatus = 'empty' | 'drawing' | 'drawn' | 'typed' | 'preparing' | 'failed'
 
 export const initialPad = (): PadState =>
   ({ tab: 'draw', strokes: [], name: '', color: SIGNATURE_INKS[0].color, line: 'fine', remember: false, phase: { kind: 'editing' } })

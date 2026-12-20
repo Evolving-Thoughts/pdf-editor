@@ -8,7 +8,7 @@ import {
   type NativeWidget,
 } from '../../src/core/forms'
 import type { Textbox } from '../../src/core/model'
-import { movePage, rotatePage, type DocumentPage } from '../../src/core/pages'
+import { movePage, type DocumentPage } from '../../src/core/pages'
 import { replaceRedactions } from '../../src/core/redactions'
 import {
   saveDraft,
@@ -16,6 +16,7 @@ import {
 } from '../../src/core/persistence/drafts'
 import { PNG_DATA_URL } from '../imageFixtures.js'
 import { openDraftDb } from './vault/testVault'
+import { rotatePage } from './singleCommands'
 
 test('40 mixed actions undo and redo every exact state, including page order, forms and marks', async () => {
   const store = new EditorStore()

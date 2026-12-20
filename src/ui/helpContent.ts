@@ -11,7 +11,7 @@ const HELP: Record<Locale, HelpSection[]> = {
 }
 
 /** The guides in the chosen language. */
-export const helpIn = (locale: Locale = getLocale()): HelpSection[] => HELP[locale]
+const helpIn = (locale: Locale = getLocale()): HelpSection[] => HELP[locale]
 
 /** How the help speaks on a device (T27.4), with the task names from `tools.ts`. */
 export const helpWording = (phone: boolean, keys: boolean): HelpWording =>

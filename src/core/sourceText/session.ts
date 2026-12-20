@@ -32,7 +32,7 @@ export const splitKey = (key: string) => { const i = key.indexOf(SEP); return { 
 const NONE: DraftState = { drafts: {}, active: null }
 
 /** One changed paragraph's check, as one value. */
-export type ParagraphStatus =
+type ParagraphStatus =
   | { kind: 'unchanged' }
   | { kind: 'draft' }
   | { kind: 'queued' }
@@ -55,18 +55,18 @@ export interface SourceWorker {
 }
 
 /** The page as read for editing; the last one stays while the next is read, so an open paragraph keeps its editor. */
-export interface PageReading { pageId: string; bytes: ArrayBuffer; analysis: SourceAnalysis; problem: ReadingProblem | null }
+interface PageReading { pageId: string; bytes: ArrayBuffer; analysis: SourceAnalysis; problem: ReadingProblem | null }
 export type ReadingProblem = { kind: 'noText' } | { kind: 'failed'; problem: unknown }
 export const EMPTY_ANALYSIS: SourceAnalysis = { digest: '', runs: [], blocks: [], fonts: [], rects: [] }
 
 /** The check of a changed fragment (T35.1): none running, or checked (one run at a time), or refused with its problem.
  *  A check belongs to its fragment (`id`, see `fragmentKey`): only a change of that fragment drops it. */
-export type FragmentCheck = { kind: 'editing' } | { kind: 'checking'; id: string; run: number } | { kind: 'failed'; id: string; problem: unknown }
+type FragmentCheck = { kind: 'editing' } | { kind: 'checking'; id: string; run: number } | { kind: 'failed'; id: string; problem: unknown }
 /** A fragment's identity: the page and the run of text it was chosen in. */
 export const fragmentKey = (pageId: string, runId: string) => keyOf(pageId, runId)
 
 /** What the panel says in its head once: drafts dropped after a page changed, a fragment taken into the PDF. */
-export interface SessionNews { dropped: { count: number; at: number } | null; fragmentPassed: number }
+interface SessionNews { dropped: { count: number; at: number } | null; fragmentPassed: number }
 
 export interface FinishQuestion { title: Msg; message: Msg; confirmLabel: Msg; danger: true }
 
@@ -84,9 +84,9 @@ export interface SessionScreen {
 }
 
 /** `finishing`: „Beenden“ (or leaving the document) runs, from its first step on: a second one does nothing (T35.1). */
-export type SessionPhase = { kind: 'closed' } | { kind: 'open' } | { kind: 'finishing' }
+type SessionPhase = { kind: 'closed' } | { kind: 'open' } | { kind: 'finishing' }
 
-export interface SessionState {
+interface SessionState {
   phase: SessionPhase
   pageId: string
   drafts: DraftState
@@ -104,7 +104,7 @@ export interface SessionState {
   news: SessionNews
 }
 
-export interface SessionPorts {
+interface SessionPorts {
   original(): ArrayBuffer | null
   now(): number
   /** Dokument wechseln (T34.1): the session answers whether its drafts may go with the document. */

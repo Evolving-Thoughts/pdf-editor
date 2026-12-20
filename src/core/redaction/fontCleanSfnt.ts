@@ -9,9 +9,9 @@ import { glyphNameUnicode } from '../sourceText/fontTables'
 import { cleanCffProgram } from './fontCleanCff'
 import { broken, unsupported, type CleanedProgram } from './fontCleanTypes'
 
-export interface Sfnt { version: number; tables: Map<string, Uint8Array> }
+interface Sfnt { version: number; tables: Map<string, Uint8Array> }
 /** Tables PDF renderers use for embedded programs; everything else is dropped when cleaning. */
-export const SFNT_TABLES = new Set(['head', 'hhea', 'hmtx', 'maxp', 'loca', 'glyf', 'cmap', 'post', 'OS/2', 'name', 'cvt ', 'fpgm', 'prep', 'gasp', 'CFF '])
+const SFNT_TABLES = new Set(['head', 'hhea', 'hmtx', 'maxp', 'loca', 'glyf', 'cmap', 'post', 'OS/2', 'name', 'cvt ', 'fpgm', 'prep', 'gasp', 'CFF '])
 const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength)
 
 export function readSfnt(bytes: Uint8Array): Sfnt {
@@ -75,7 +75,7 @@ function readGlyf(sfnt: Sfnt): Glyf {
 }
 
 // ---------- cmap ----------
-export interface CmapTable { platform: number; encoding: number; map: Map<number, number> }
+interface CmapTable { platform: number; encoding: number; map: Map<number, number> }
 function readCmapSubtable(data: Uint8Array, at: number): Map<number, number> | undefined {
   const v = view(data), format = v.getUint16(at), map = new Map<number, number>()
   if (format === 0) { for (let c = 0; c < 256; c++) { const g = data[at + 6 + c]; if (g) map.set(c, g) } }

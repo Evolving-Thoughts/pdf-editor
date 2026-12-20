@@ -82,7 +82,7 @@ async function storedKeys(vault: VaultHandle, id: string) {
 class StoredPartGone extends Error {}
 
 /** `onlyNew`: a draft with this id is in the vault already; nothing was written. */
-export class DraftExistsError extends Error {
+class DraftExistsError extends Error {
   constructor() { super('draft exists') }
 }
 

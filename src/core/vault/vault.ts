@@ -6,7 +6,7 @@ import { createVault, keyFits, META, readConfig, VaultChangedError, wipeVault, t
 export type { VaultMethod } from './vaultDb'
 
 /** Why the vault did not open or could not be set up. */
-export type VaultProblem =
+type VaultProblem =
   /** The person closed the passkey dialog. */
   | 'cancelled'
   /** Wrong password, or a passkey that is not the one of this vault. */
@@ -33,7 +33,7 @@ export type Vault =
   | { kind: 'failed'; reason: VaultProblem; method: VaultMethod | null }
 
 /** Why a save did not happen: the vault is not open. */
-export type Closed = Exclude<Vault['kind'], 'open'>
+type Closed = Exclude<Vault['kind'], 'open'>
 
 export class VaultClosedError extends Error {
   readonly state: Closed
@@ -56,12 +56,12 @@ export interface PasskeyPort {
 }
 
 /** Other tabs of this browser hear that the vault was set up or reset (no key, no content). */
-export interface VaultSignal {
+interface VaultSignal {
   announce(): void
   listen(onChange: () => void): () => void
 }
 
-export interface VaultPorts {
+interface VaultPorts {
   open(): Promise<IDBDatabase>
   passkey: PasskeyPort
   signal?: VaultSignal

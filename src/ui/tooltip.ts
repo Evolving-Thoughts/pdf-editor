@@ -5,7 +5,7 @@ import type { ScreenRect } from '../core/rects'
  */
 
 /** Why a tip shows: the pointer rests on the control, the keyboard focus is on it, a finger holds it, or let go of it a moment ago. */
-export type TipCause = 'hover' | 'focus' | 'press' | 'release'
+type TipCause = 'hover' | 'focus' | 'press' | 'release'
 
 export type TipState<T> =
   | { kind: 'hidden' }
@@ -19,7 +19,7 @@ export type TipState<T> =
   /** Clicked or dismissed (Esc, typing, scrolling, a popover opening): no tip for this control until pointer and focus have left it. */
   | { kind: 'quiet'; target: T }
 
-export type TipEvent<T> =
+type TipEvent<T> =
   | { type: 'enter'; target: T }
   | { type: 'leave'; target: T }
   /** The pointer is on the tip itself. */
@@ -101,7 +101,7 @@ export function tipTimer<T>(state: TipState<T>): number | null {
   return null
 }
 
-export interface TipPlace {
+interface TipPlace {
   left: number
   top: number
   /** Below or beside the control; `above` when it had to go over it. */

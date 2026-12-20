@@ -9,8 +9,8 @@ import { STANDARD_ENCODING } from '../sourceText/fontTables'
 import { CFF_STANDARD_STRINGS } from './cffStandardStrings'
 import { broken, unsupported, type CleanedProgram } from './fontCleanTypes'
 
-export interface CffEntry { op: number; operands: number[]; raw: Uint8Array }
-export interface CffPrivate { dict: CffEntry[]; subrs: Uint8Array[] }
+interface CffEntry { op: number; operands: number[]; raw: Uint8Array }
+interface CffPrivate { dict: CffEntry[]; subrs: Uint8Array[] }
 export interface Cff {
   header: Uint8Array
   names: Uint8Array[]
@@ -214,7 +214,7 @@ export function writeCff(cff: Cff): Uint8Array {
 
 const bias = (count: number) => count < 1240 ? 107 : count < 33900 ? 1131 : 32768
 /** What a Type 2 charstring calls: subroutines (with their own calls) and the glyphs of a seac-like endchar. */
-export function charstringCalls(cff: Cff, gid: number): { subrs: Set<number>; gsubrs: Set<number>; seac?: [number, number] } {
+function charstringCalls(cff: Cff, gid: number): { subrs: Set<number>; gsubrs: Set<number>; seac?: [number, number] } {
   const local = cff.privates[cff.fdSelect ? cff.fdSelect[gid] : 0]?.subrs ?? []
   const out: { subrs: Set<number>; gsubrs: Set<number>; seac?: [number, number] } = { subrs: new Set(), gsubrs: new Set() }
   const stack: number[] = []
@@ -257,7 +257,7 @@ export function charstringCalls(cff: Cff, gid: number): { subrs: Set<number>; gs
   return out
 }
 /** Glyph name of a glyph id (non-CID fonts). */
-export function cffName(cff: Cff, gid: number): string | undefined {
+function cffName(cff: Cff, gid: number): string | undefined {
   const sid = cff.charset[gid]
   if (sid === undefined) return undefined
   if (sid < CFF_STANDARD_STRINGS.length) return CFF_STANDARD_STRINGS[sid]
@@ -284,7 +284,7 @@ export function cffBuiltinGlyph(cff: Cff, code: number): number | undefined {
 /** Top and font DICT operators whose operands are SIDs (ROS: the first two; BaseFontBlend: deltas). */
 const SID_OPS = new Set([0, 1, 2, 3, 4, 1200, 1221, 1222, 1238])
 /** Every SID the font still uses: font information, ROS, font names, glyph names (non-CID) and encoding supplements. */
-export function stringRefs(cff: Cff): Set<number> {
+function stringRefs(cff: Cff): Set<number> {
   const out = new Set<number>()
   for (const dict of [cff.top, ...(cff.fds ?? [])]) for (const e of dict) {
     if (SID_OPS.has(e.op)) e.operands.forEach(v => out.add(v))

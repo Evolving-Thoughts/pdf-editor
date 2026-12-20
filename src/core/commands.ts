@@ -150,7 +150,7 @@ export function updateOverlay(id: string, before: OverlayChanges, after: Overlay
 /** Repeats within this gap merge into one undo step. */
 const NUDGE_MERGE_MS = 1000
 
-export type ImageKeyboardAction = 'move' | 'rotate' | 'resize:nw' | 'resize:ne' | 'resize:sw' | 'resize:se'
+type ImageKeyboardAction = 'move' | 'rotate' | 'resize:nw' | 'resize:ne' | 'resize:sw' | 'resize:se'
 export type ShapeKeyboardAction = ImageKeyboardAction | 'endpoint:start' | 'endpoint:end'
 interface NudgeData { id: string; action: ShapeKeyboardAction; before: OverlayChanges; after: OverlayChanges; time: number }
 

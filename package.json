@@ -4,9 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "predev": "node scripts/copy-ocr-assets.mjs && node scripts/copy-pdfjs-assets.mjs",
+    "assets": "node scripts/copy-ocr-assets.mjs && node scripts/copy-pdfjs-assets.mjs",
+    "predev": "npm run assets",
     "dev": "vite",
-    "prebuild": "node scripts/copy-ocr-assets.mjs && node scripts/copy-pdfjs-assets.mjs",
+    "prebuild": "npm run assets",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
@@ -14,7 +15,7 @@
     "fixtures:real": "node scripts/fetch-real-fixtures.mjs",
     "qa": "node scripts/qa.mjs",
     "qa:ci": "node scripts/qa.mjs --synthetic-only",
-    "prebuild:pages": "node scripts/copy-ocr-assets.mjs && node scripts/copy-pdfjs-assets.mjs",
+    "prebuild:pages": "npm run assets",
     "build:pages": "tsc -b && vite build --base=/pdf-editor/",
     "test:pages": "node scripts/pages-deployment-smoke.mjs"
   },

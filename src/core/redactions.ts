@@ -4,9 +4,9 @@ import { commentInRedaction } from './comments'
 import { knownCut, pageSize, type DocumentPage, type PageSource } from './pages'
 import { MessageError, msg, type Msg } from '../i18n'
 /** Where a pending area comes from (V2): `text` from a text selection or a search hit, `drawn` with the tool Schwärzen. Missing: drawn. */
-export type RedactionOrigin = 'text' | 'drawn'
+type RedactionOrigin = 'text' | 'drawn'
 /** `initials` (T39.12): the area leaves the first letter of a name standing on purpose; its edge in the word is no cut. */
-export type RedactionKeep = 'initials'
+type RedactionKeep = 'initials'
 export interface Redaction { id: string; pageId: string; x: number; y: number; width: number; height: number; fill: 'black' | 'white'; origin?: RedactionOrigin; keep?: RedactionKeep }
 export function createRedaction(pageId: string, start: StrokePoint, end: StrokePoint, size: { width: number; height: number }, fill: Redaction['fill']): Redaction | null {
   const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value))
@@ -43,7 +43,7 @@ export function validateRedactions(marks: Redaction[], pages: DocumentPage[]) {
 export const APPLY_REDACTION = msg('export.undo.apply')
 
 /** What a prepared redaction hands over to the editor (PreparedRedaction). */
-export interface RedactionResult {
+interface RedactionResult {
   source: PageSource; replacements: DocumentPage[]; newText: Overlay[]; burned?: readonly string[]
   /** The areas as applied (more than the pending ones where words were made whole): which fields and comments go follows these. */
   marks?: readonly Redaction[]

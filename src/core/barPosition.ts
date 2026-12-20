@@ -16,7 +16,7 @@ export function boundBar(next: BarPosition, space: Size, bar: Size): BarPosition
 
 const GUTTER = 16
 /** Up to this workspace width the bar docks at the top of the workspace (phones, or beside an open panel). */
-export const NARROW_WORKSPACE = 640
+const NARROW_WORKSPACE = 640
 
 /** Where a bar sits until someone moves it. */
 export type BarHome =

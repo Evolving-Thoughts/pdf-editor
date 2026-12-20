@@ -4,7 +4,7 @@
  * never executes PostScript; unknown constructs simply yield no outline. */
 import { STANDARD_ENCODING } from './fontTables'
 
-export interface Type1Program {
+interface Type1Program {
   encoding?: Map<number, string>
   matrix: number[]
   bbox: number[]

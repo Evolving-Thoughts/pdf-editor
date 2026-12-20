@@ -5,12 +5,12 @@
 import type { Rect, Suggestion } from './detect'
 
 /** Where a page stands. `key` names what was searched (the page's content as it stood), so a change searches again. */
-export type PageSuggestions =
+type PageSuggestions =
   | { kind: 'searching'; key: string; run: number }
   | { kind: 'ready'; key: string; suggestions: readonly Suggestion[]; found: number }
   | { kind: 'failed'; key: string }
 
-export type FindSuggestions = (pageId: string, signal: AbortSignal) => Promise<Suggestion[]>
+type FindSuggestions = (pageId: string, signal: AbortSignal) => Promise<Suggestion[]>
 
 const overlaps = (a: Rect, b: Rect) => {
   const x = Math.min(a.right, b.right) - Math.max(a.left, b.left), y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)

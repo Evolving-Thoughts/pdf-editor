@@ -5,9 +5,10 @@ import { decodePDFRawStream, PDFCheckBox, PDFDocument, PDFRawStream, PDFTextFiel
 import { inspectPageSource, previewPageSource } from '../../src/core/sourceText/mixedPdf'
 import { inspectPages, exportPageDocument, keepsPageTree } from '../../src/core/pdf/pageOperations'
 import { inspectNativeForms } from '../../src/core/pdf/acroForm'
-import { sourceRevision, sourceTextRefusal } from '../../src/core/sourceText/revision'
+import { sourceTextRefusal } from '../../src/core/sourceText/revision'
 import type { DocumentPage, PageSource } from '../../src/core/pages'
 import type { FormValues } from '../../src/core/forms'
+import { sourceRevision } from './singleCommands'
 
 const PARAGRAPH = 'Please fill in this form carefully and sign it.\nAll fields marked with a star are required.'
 

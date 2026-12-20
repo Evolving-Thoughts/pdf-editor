@@ -18,8 +18,9 @@ import { EditorStore } from '../../src/core/editorStore'
 import { formKey, setNativeFieldValue } from '../../src/core/forms'
 import { inspectNativeForms } from '../../src/core/pdf/acroForm'
 import { preparePages } from '../../src/core/pdf/pageOperations'
-import { rotatePage, replacePageDocument } from '../../src/core/pages'
+import { replacePageDocument } from '../../src/core/pages'
 import { normalizeA4 } from '../../src/core/pdf/normalizeA4'
+import { rotatePage } from './singleCommands'
 async function fixture() {
   const doc = await PDFDocument.create(), first = doc.addPage([400, 600]), second = doc.addPage([400, 600]), f = doc.getForm()
   const text = f.createTextField('name'); text.setText('Ada'); text.setMaxLength(40)

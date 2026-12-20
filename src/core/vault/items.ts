@@ -2,7 +2,7 @@
 import { done, guard, ITEMS, META, type VaultHandle } from './vaultDb'
 import { sealText, unsealText, type Sealed } from './sealing'
 
-export type ItemName = 'signature' | 'stamps' | 'profile'
+type ItemName = 'signature' | 'stamps' | 'profile'
 
 const place = (vault: VaultHandle, name: ItemName) => `${vault.id}/items/${name}`
 

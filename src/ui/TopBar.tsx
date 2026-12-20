@@ -18,7 +18,7 @@ import { t } from '../i18n'
 import { LanguageSwitch } from './LanguageSwitch'
 
 /** „Unterschreiben“ with a remembered signature opens a small menu; without one, the pad. */
-export interface SignControls {
+interface SignControls {
   saved: Signature | null
   menuOpen: boolean
   onMenuClose: (restoreFocus: boolean) => void

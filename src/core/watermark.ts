@@ -17,9 +17,9 @@ export interface WatermarkConfig extends WatermarkSource {
   opacity: number
 }
 
-export const WATERMARK_FONT = 'helvetica' as const
+const WATERMARK_FONT = 'helvetica' as const
 export const WATERMARK_FONT_SIZE = { min: 8, max: 200 }
-export const WATERMARK_OPACITY = { min: 0.05, max: 1 }
+const WATERMARK_OPACITY = { min: 0.05, max: 1 }
 /** Of the font size: the middle of capital letters above the baseline, and how far letters reach up and down. */
 const MIDDLE = 0.36, ASCENT = 0.75, DESCENT = 0.25
 
@@ -81,8 +81,8 @@ export function watermarkOverlays(planned: readonly PlannedWatermark[], config: 
   }))
 }
 
-export const withoutWatermark = (overlays: readonly Overlay[]) => overlays.filter(overlay => !isWatermark(overlay))
-export const hasWatermark = (overlays: readonly Overlay[]) => overlays.some(isWatermark)
+const withoutWatermark = (overlays: readonly Overlay[]) => overlays.filter(overlay => !isWatermark(overlay))
+const hasWatermark = (overlays: readonly Overlay[]) => overlays.some(isWatermark)
 
 /** The settings of the watermark on the foil, to open its dialog with; null when there is none. */
 export function currentWatermark(overlays: readonly Overlay[]): WatermarkConfig | null {

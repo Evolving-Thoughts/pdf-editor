@@ -17,7 +17,7 @@ import { MessageError, msg, type Msg } from '../../i18n'
 
 const n = PDFName.of
 const MAX_FONT = 8 * 1024 * 1024
-export class UnmeasurableFont extends MessageError {}
+class UnmeasurableFont extends MessageError {}
 const unmeasurable = (reason: Msg): never => { throw new UnmeasurableFont(reason) }
 const nameOf = (value: unknown) => (value instanceof PDFName ? value.decodeText() : undefined)
 const num = (value: unknown) => (value instanceof PDFNumber && Number.isFinite(value.asNumber()) ? value.asNumber() : undefined)
@@ -36,7 +36,7 @@ interface Program {
 
 /** Lenient but bounded ToUnicode parser. Unusable entries (controls, U+0000,
  * lone surrogates) are skipped so that the code simply stays undecoded. */
-export function lenientToUnicode(text: string, codeBytes: 1 | 2) {
+function lenientToUnicode(text: string, codeBytes: 1 | 2) {
   const map = new Map<number, string>()
   const utf16 = (hex: string) => {
     if (!hex.length || hex.length % 4 || hex.length > 32) return undefined

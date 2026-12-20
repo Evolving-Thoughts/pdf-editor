@@ -91,7 +91,7 @@ export type FinishOutput =
   | { kind: 'fonts'; failures: FontCleanFailure[] }
 
 /** Pages as they stand in the composite (one per page, same order and frames). */
-export const compositePages = (pages: readonly DocumentPage[]): DocumentPage[] =>
+const compositePages = (pages: readonly DocumentPage[]): DocumentPage[] =>
   pages.map((page, index) => ({ ...page, sourceId: 'original', sourceIndex: index, ocr: undefined }))
 
 /** Steps 4–6: fallback pages as images, secure composition, fonts cleaned across the file, then the verifier. */

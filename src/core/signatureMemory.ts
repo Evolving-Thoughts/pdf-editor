@@ -16,7 +16,7 @@ export interface SignatureSignal {
   listen(onChange: () => void): () => void
 }
 
-export type MemoryState =
+type MemoryState =
   | { kind: 'loading' }
   | { kind: 'none' }
   /** The vault is not open (T39.1): whether a signature is remembered is not known until it is. */

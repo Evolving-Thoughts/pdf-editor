@@ -12,7 +12,7 @@ import { draftSizeBytes, listDrafts, revisionOf, type DraftRecord, type DraftSum
 interface OpenDraft { id: string; name: string; createdAt: number; bytes: ArrayBuffer; madeHere?: boolean }
 
 /** The save the person asked for, as long as it concerns the draft it was asked for. */
-export type ManualSave =
+type ManualSave =
   | { kind: 'none' }
   | { kind: 'saving'; draftId: string }
   /** Shown while the document, the typed text and the „Text ändern“ drafts stay as they were saved (`moment`). */
@@ -25,7 +25,7 @@ export type RecentProblem =
   | 'unavailable' | 'listFailed' | 'saveFailed' | 'saveFailedRetry' | 'keptBeside' | 'storageFull'
   | 'previousNotSaved' | 'newNotSaved' | 'notSaved' | 'notDeleted'
 
-export interface DeviceSaveState {
+interface DeviceSaveState {
   /** „Zuletzt bearbeitet“, newest first. */
   recent: DraftSummary[]
   /** The first list from the database has arrived (or failed), so an empty list really is empty. */
@@ -39,7 +39,7 @@ export interface DeviceSaveState {
   pending: boolean
 }
 
-export interface DeviceSavePorts {
+interface DeviceSavePorts {
   /** The open vault; throws VaultClosedError while it is not open (T39.1). `fresh`: the connection failed, open it again. */
   open(fresh?: boolean): Promise<VaultHandle>
   store: Pick<EditorStore, 'state' | 'getVersion' | 'subscribe' | 'canUndo' | 'canRedo' | 'typed'>
@@ -76,7 +76,7 @@ const NO_MANUAL: ManualSave = { kind: 'none' }
 const storageFull = (problem: unknown) => problem instanceof Error && problem.name === 'QuotaExceededError'
 const WRITES: readonly RecentProblem[] = ['saveFailed', 'saveFailedRetry', 'previousNotSaved', 'newNotSaved', 'notSaved']
 
-export function draftSummary(record: DraftRecord): DraftSummary {
+function draftSummary(record: DraftRecord): DraftSummary {
   return {
     id: record.id, name: record.name, createdAt: record.createdAt, updatedAt: record.updatedAt,
     sizeBytes: draftSizeBytes(record), overlayCount: record.overlays.length, pageCount: record.pages?.length, revision: revisionOf(record),

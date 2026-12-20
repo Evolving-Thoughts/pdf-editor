@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react'
 import { keyOwner, type KeyOwner } from '../core/keyOwner'
 import { focusFacts } from './focusPlace'
 
-export interface KeyEntry {
+interface KeyEntry {
   phase: 'early' | 'late'
   /** Lower runs first within its phase. */
   order: number

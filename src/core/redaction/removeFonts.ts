@@ -10,7 +10,7 @@ import { boundsOf, type Box, type Matrix, type Point } from './removeGeometry'
 import { Fallback, fallback } from './removePlan'
 import { CONTENT_LIMIT, decode, latin1 } from './removeStreams'
 
-export interface ShownCode { code: number; length: number }
+interface ShownCode { code: number; length: number }
 export interface RemovalFont {
   split(bytes: Uint8Array): ShownCode[]
   /** Horizontal displacement per unit font size as renderers apply it; undefined when the file does not prove it. */

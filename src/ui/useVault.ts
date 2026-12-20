@@ -7,7 +7,7 @@ import { openVaultDb } from '../core/vault/vaultDb'
 import { exposeSavedDrafts } from './devHooks'
 
 /** What the vault dialog is asked for: set up a vault, or open the existing one. */
-export type VaultAsk = { purpose: 'setup' | 'unlock'; resolve: (open: boolean) => void }
+type VaultAsk = { purpose: 'setup' | 'unlock'; resolve: (open: boolean) => void }
 
 /** The vault of this tab (T39.1), the old unencrypted data, and the dialog that sets up or unlocks. */
 export function useVault() {

@@ -22,7 +22,7 @@ export interface Signature {
 /** Something the signature cannot be made from, said in a sentence for the person signing. */
 export class SignatureProblem extends MessageError {}
 
-export const MAX_NAME_LENGTH = 60
+const MAX_NAME_LENGTH = 60
 export const MAX_SIGNATURE_POINTS = 3000
 export const MAX_SIGNATURE_BYTES = 256 * 1024
 /** Starting size on the page: about a signature line. */

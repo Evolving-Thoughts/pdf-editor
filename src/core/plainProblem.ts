@@ -3,7 +3,7 @@
 import { msg, say, type Msg, type Text } from '../i18n'
 import { engineText } from '../i18n/engine'
 
-export interface PlainProblem {
+interface PlainProblem {
   text: string
   /** The reason as the code gave it, for „Mehr dazu“; null when the text already is that reason. */
   more: string | null

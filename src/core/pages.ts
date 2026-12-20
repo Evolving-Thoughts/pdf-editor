@@ -6,7 +6,7 @@ import { renumberLabels } from './labelNumbers'
 import { MessageError, msg } from '../i18n'
 
 /** 20 mm: a crop must leave this much paper in both directions. */
-export const MIN_CROP_SIZE = 20 * 72 / 25.4
+const MIN_CROP_SIZE = 20 * 72 / 25.4
 export const XFA_UNSUPPORTED = msg('pages.xfaUnsupported')
 
 export const A4_WIDTH = 210 * 72 / 25.4
@@ -125,9 +125,6 @@ export function deletePages(state: EditorState, ids: readonly string[]): Command
     next.overlays = next.overlays.filter(overlay => !selected.has(overlay.pageId))
   })
 }
-export function deletePage(state: EditorState, id: string): Command {
-  return deletePages(state, [id])
-}
 /** One undo step for all pages of a recognition run. */
 export function setPageOcr(state: EditorState, words: ReadonlyMap<string, OcrSourceWord[]>): Command {
   return pageCommand(state, 'Add recognized text', next => {
@@ -212,9 +209,6 @@ export function rotatePages(state: EditorState, ids: readonly string[], clockwis
       )
     })
   })
-}
-export function rotatePage(state: EditorState, id: string, clockwise: boolean): Command {
-  return rotatePages(state, [id], clockwise)
 }
 export interface CropMargins {
   left: number

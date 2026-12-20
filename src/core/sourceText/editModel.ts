@@ -10,7 +10,7 @@ import type { PageRect } from '../rects'
 
 /** Per-block inputs of the shared free-space rules; `own` lists the page
  * rectangles (see `rects` of the analysis) that belong to the block itself. */
-export type ModelSpace = Omit<BlockSpace, 'others'> & { own: number[] }
+type ModelSpace = Omit<BlockSpace, 'others'> & { own: number[] }
 
 export interface EditFont {
   name: string
@@ -24,7 +24,7 @@ export interface EditFont {
   /** SVG path per code, 1000 units per em, y up. */
   outlines: [number, string][]
 }
-export interface EditGlyph {
+interface EditGlyph {
   c: string; code: number; f: number; fr: string; fill: string
   tf: number; tc: number; tw: number; s: number; size: number; w: number
   k: number; sk: number; o: number; ls: boolean; a?: boolean; v?: boolean

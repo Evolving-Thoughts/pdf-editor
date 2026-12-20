@@ -2,7 +2,7 @@ import { msg, type Msg } from '../../i18n'
 /** How much more text a paragraph can take, as an honest estimate for the
  * person typing: free lines below the block (see `room` of the block model)
  * plus the rest of the current last line, in characters of this paragraph. */
-export interface RoomInput {
+interface RoomInput {
   /** Free lines below the original block. */
   room: number
   before: number
@@ -16,7 +16,7 @@ export interface RoomInput {
   /** Mean advance of the paragraph's characters. */
   charWidth: number
 }
-export interface Room { lines: number; chars: number }
+interface Room { lines: number; chars: number }
 
 export function roomLeft(input: RoomInput): Room {
   const free = input.room + input.before - input.after

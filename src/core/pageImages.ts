@@ -16,11 +16,11 @@ export const IMAGE_FORMATS: Record<PageImageFormat, { type: string; extension: s
 /** Screen, ordinary print, fine print. */
 export const IMAGE_DPI = [72, 150, 300] as const
 /** Canvas limits that hold in every current browser (Safari is the strictest). */
-export const MAX_IMAGE_PIXELS = 16_000_000
-export const MAX_IMAGE_EDGE = 8192
+const MAX_IMAGE_PIXELS = 16_000_000
+const MAX_IMAGE_EDGE = 8192
 /** All pictures of one export together, in encoded bytes. They and the ZIP made of them are in memory at once, so twice this
  *  must fit into a phone's tab (Codex review 11). Over it the export stops and says so; no page is left out in silence. */
-export const MAX_IMAGES_BYTES = 150_000_000
+const MAX_IMAGES_BYTES = 150_000_000
 
 export interface PageImageOptions {
   /** 0-based page indexes in order; empty means all pages. */
@@ -32,7 +32,7 @@ export interface PageImageOptions {
 }
 
 /** A page as the renderer sees it: its size in points as shown (turned and cropped). */
-export interface RasterDocument {
+interface RasterDocument {
   readonly pageCount: number
   pageSize(index: number): Promise<{ width: number; height: number }>
   /** Renders page `index` (0-based) at `scale` pixels per point into an encoded picture. */

@@ -66,7 +66,7 @@ export type DetailsState =
   | { kind: 'failed' }
 
 /** Saving before the stored details were read (still reading, unreadable, another vault): it would overwrite them. */
-export class DetailsNotReadError extends Error {
+class DetailsNotReadError extends Error {
   constructor() { super('The own details were not read; saving would overwrite them.') }
 }
 

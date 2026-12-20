@@ -20,13 +20,13 @@ import { CopyBook, vanishing } from './removeShared'
 export { FALLBACK_REASONS, type FallbackReason, type PagePlan, type RemovedCounts } from './removePlan'
 export type { RemovalArea } from './removeGeometry'
 
-export interface RemovalOptions {
+interface RemovalOptions {
   /** Ids for the plans, by page index (default: the index as text). */
   pageIds?: readonly string[]
   /** Paint each area as a filled bar on precise pages (default true). */
   paintBars?: boolean
 }
-export interface RemovalResult {
+interface RemovalResult {
   bytes: Uint8Array
   plans: PagePlan[]
   /** Stream data (raw, as in the file) of originals that got a redacted copy: they must not be in the finished file. */

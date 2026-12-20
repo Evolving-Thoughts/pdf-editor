@@ -1,7 +1,7 @@
 import type { AutoSave } from '../core/persistence/autoSave'
 import { t } from '../i18n'
 
-export interface SaveStatusInput {
+interface SaveStatusInput {
   /** A save the user asked for, while it is current. */
   manual: 'saving' | 'saved' | 'failed' | null
   auto: AutoSave

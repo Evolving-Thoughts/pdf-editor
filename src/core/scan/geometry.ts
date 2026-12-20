@@ -83,7 +83,7 @@ export function isConvexQuad(quad: Quad): boolean {
 }
 
 /** A 3×3 projective map as nine numbers in row order (the last is 1). */
-export type Homography = readonly number[]
+type Homography = readonly number[]
 
 /** The map that takes the four `from` points onto the four `to` points (an 8×8 linear system). */
 export function homography(from: Quad, to: Quad): Homography {
@@ -119,7 +119,7 @@ function solve(a: number[][], b: number[]): number[] {
 }
 
 /** A line as a point on it and a unit direction. */
-export interface Line { point: Point; dx: number; dy: number }
+interface Line { point: Point; dx: number; dy: number }
 
 /** The best line through points (total least squares), or null without a spread. */
 export function fitLine(points: readonly Point[]): Line | null {

@@ -30,7 +30,7 @@ const CHECKING: AreaText = { kind: 'checking' }
 interface Measured { areas: Map<string, AreaText>; texts: Map<string, PageText> }
 
 /** Reads the text of every page with areas; a page whose text cannot be read leaves its areas unreadable, the others still count. */
-export async function measureMarks(marks: readonly Redaction[], pages: readonly DocumentPage[], load: LoadPageText): Promise<Measured> {
+async function measureMarks(marks: readonly Redaction[], pages: readonly DocumentPage[], load: LoadPageText): Promise<Measured> {
   const areas = new Map<string, AreaText>(), texts = new Map<string, PageText>()
   await Promise.all([...new Set(marks.map(mark => mark.pageId))].map(async pageId => {
     const index = pages.findIndex(page => page.id === pageId), own = marks.filter(mark => mark.pageId === pageId)
@@ -50,7 +50,7 @@ export async function measureMarks(marks: readonly Redaction[], pages: readonly 
 }
 
 /** Where the confirmation, the apply and the repair stand. Measuring runs beside it for every state of the areas. */
-export type PendingPhase =
+type PendingPhase =
   | { kind: 'ready' }
   /** The confirmation is open; the dry run belongs to it (and starts again when the document changes). */
   | { kind: 'confirming'; run: RedactionRun }
@@ -61,7 +61,7 @@ export type PendingPhase =
   /** Undone and covered; said in the bar until the areas change. */
   | { kind: 'repaired'; marks: readonly Redaction[]; grown: number }
 
-export interface PendingSnapshot {
+interface PendingSnapshot {
   readonly marks: readonly Redaction[]
   readonly phase: PendingPhase
   /** What lies under each area; `checking` until the current state is measured. */
@@ -77,7 +77,7 @@ export interface PendingSnapshot {
   readonly notice: Msg | undefined
 }
 
-export type ApplyOutcome =
+type ApplyOutcome =
   | { kind: 'applied'; newText: readonly { id: string }[] }
   | { kind: 'failed'; message: Text }
   /** Nothing to apply right now (no ready dry run for this state, or already applying). */
@@ -95,14 +95,14 @@ export interface PendingPorts {
 }
 
 /** What the pending redactions follow of the document session. */
-export interface PendingDocuments {
+interface PendingDocuments {
   readonly generation: number
   readonly pagesFailed: boolean
   onDocument(listener: () => void): () => void
   subscribe(listener: () => void): () => void
 }
 
-export const repairSentence = (grown: number) => msg('export.repaired', grown)
+const repairSentence = (grown: number) => msg('export.repaired', grown)
 
 /** Names of the steps on the stack, one per intent. */
 export const PENDING_LABELS = {

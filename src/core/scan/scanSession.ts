@@ -5,7 +5,7 @@ import type { CornerGuess } from './findSheet'
 import { fullQuad, isConvexQuad, type Point, type Quad } from './geometry'
 
 /** Why the camera is not there; the dialog offers a picture file instead. */
-export type CameraProblem = 'denied' | 'missing' | 'busy' | 'insecure' | 'unsupported' | 'failed'
+type CameraProblem = 'denied' | 'missing' | 'busy' | 'insecure' | 'unsupported' | 'failed'
 
 /** Names what a failed `getUserMedia` means for the person. */
 export function cameraProblemOf(error: unknown, context: { secure: boolean; supported: boolean }): CameraProblem {
@@ -18,9 +18,9 @@ export function cameraProblemOf(error: unknown, context: { secure: boolean; supp
   return 'failed'
 }
 
-export interface Shot { width: number; height: number }
+interface Shot { width: number; height: number }
 
-export type ScanStep<S extends Shot> =
+type ScanStep<S extends Shot> =
   /** Choose where pictures come from: camera or a picture file. */
   | { kind: 'choose' }
   | { kind: 'opening' }
@@ -31,7 +31,7 @@ export type ScanStep<S extends Shot> =
   | { kind: 'finishing' }
   | { kind: 'closed' }
 
-export interface ScanState<S extends Shot, P> {
+interface ScanState<S extends Shot, P> {
   step: ScanStep<S>
   pages: readonly P[]
   /** Where the last picture came from: after taking a page the flow returns there. */

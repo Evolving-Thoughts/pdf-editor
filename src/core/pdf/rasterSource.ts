@@ -2,7 +2,7 @@ import { PDFDocument } from 'pdf-lib'
 import { createId } from '../model'
 import { pageSize, type DocumentPage, type PageSource } from '../pages'
 import { MessageError, msg } from '../../i18n'
-export interface RasterPage { page: DocumentPage; png: Uint8Array }
+interface RasterPage { page: DocumentPage; png: Uint8Array }
 export async function writeRasterSource(rows: RasterPage[]): Promise<{ source: PageSource; replacements: DocumentPage[] }> {
   if (!rows.length) throw new MessageError(msg('export.noRasterPages'))
   const doc = await PDFDocument.create(), id = `redacted-${createId()}`, replacements: DocumentPage[] = []

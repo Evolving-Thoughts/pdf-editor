@@ -6,11 +6,12 @@ import { removeUnderAreas } from '../../src/core/redaction/remove'
 import { cleanFonts } from '../../src/core/redaction/fontClean'
 import { inspectPageSource, previewPageSource, type PageBounds } from '../../src/core/sourceText/mixedPdf'
 import { sourceBounds, shownToSource, sourceToShown } from '../../src/core/sourceText/pageBounds'
-import { sourceRevision, sourceTextRefusal } from '../../src/core/sourceText/revision'
+import { sourceTextRefusal } from '../../src/core/sourceText/revision'
 import { checkAppliedRedactions } from '../../src/core/pdf/redactionPipeline'
 import type { EditorState } from '../../src/core/model'
 import type { DocumentPage, PageRedaction } from '../../src/core/pages'
 import { say, setLocale } from '../../src/i18n'
+import { sourceRevision } from './singleCommands'
 
 const BOX = { x: 0, y: 0, width: 595, height: 842 }
 /** Over „is“ in the first line, and below the closing line where pushed text would go. */

@@ -105,7 +105,7 @@ export function canonical(value: unknown): string {
 }
 
 /** A plaintext draft as read, with what it was then: an old tab that saves it again changes `stamp` (its time, its objects). */
-export interface LegacyDraft { record: DraftRecord; stamp: string }
+interface LegacyDraft { record: DraftRecord; stamp: string }
 
 export async function readLegacyDraft(ports: LegacyPorts, id: string): Promise<LegacyDraft | null> {
   return withDb(ports, LEGACY_DRAFTS_DB, db => new Promise<LegacyDraft | null>((resolve, reject) => {

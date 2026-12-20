@@ -4,7 +4,7 @@ import { textLockLabel } from './useTextLocks'
 import { t } from '../i18n'
 
 /** Where the rail is seen: while editing, or in „Text ändern“, the only place where locked paragraphs matter (T27.6). */
-export type PageMarkMode = 'edit' | 'sourceText'
+type PageMarkMode = 'edit' | 'sourceText'
 
 /** The lock at a page (T26.12): a word under the thumbnail, the sentence in the tooltip and the description.
  *  `word: null` is a sign without a word: paragraphs locked for „Text ändern“, seen while editing (T27.6). Said in the current language. */

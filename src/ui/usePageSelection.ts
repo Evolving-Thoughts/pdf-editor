@@ -19,7 +19,7 @@ import { t } from '../i18n'
 
 /** Everything on a page that can be selected carries its id in one of these. */
 const ITEM = PAGE_OBJECT
-export const itemId = (element: Element) => OBJECT_ATTRIBUTES.map(name => element.getAttribute(name)).find(id => id !== null) ?? null
+const itemId = (element: Element) => OBJECT_ATTRIBUTES.map(name => element.getAttribute(name)).find(id => id !== null) ?? null
 /** A finger that moves further than this is scrolling or dragging, not holding. */
 const HOLD_SLOP_PX = 10
 

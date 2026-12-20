@@ -26,7 +26,7 @@ export interface PaintContext {
   inspected: VerifyReport['inspected']
   ops: number
 }
-export interface PaintScope { pageIndex: number; areas: readonly ScopedArea[] }
+interface PaintScope { pageIndex: number; areas: readonly ScopedArea[] }
 interface State { ctm: Matrix; clip?: Box; fillPattern: boolean; strokePattern: boolean; fillSpace: string; fill?: Rgb; font?: FontInfo; size: number; Tc: number; Tw: number; Th: number; TL: number; Ts: number }
 
 const LIMITS = { length: 64 * 1024 * 1024, tokens: 20_000_000 }
@@ -52,7 +52,7 @@ function stringsOf(tokens: readonly ContentToken[], out: string[]) {
     if (t.items) stringsOf(t.items, out)
   }
 }
-export function streamBytes(value: PDFObject | undefined, context: PDFDict['context']): Uint8Array {
+function streamBytes(value: PDFObject | undefined, context: PDFDict['context']): Uint8Array {
   const parts = value instanceof PDFArray ? value.asArray().map(v => context.lookup(v)) : [value]
   const chunks: Uint8Array[] = []
   for (const part of parts) {
@@ -68,7 +68,7 @@ export function streamBytes(value: PDFObject | undefined, context: PDFDict['cont
 }
 
 /** Interprets one content stream; returns how many findings it added. */
-export function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, resources: PDFDict | undefined, ctm: Matrix, where: string, depth = 0, inherited?: State): number {
+function paintStream(ctx: PaintContext, scope: PaintScope, bytes: Uint8Array, resources: PDFDict | undefined, ctm: Matrix, where: string, depth = 0, inherited?: State): number {
   const before = ctx.findings.length
   const unreadable = (message: string) => { ctx.findings.push({ kind: 'unreadable', where, message }) }
   if (depth > MAX_DEPTH) { unreadable('Formulare sind zu tief verschachtelt.'); return ctx.findings.length - before }

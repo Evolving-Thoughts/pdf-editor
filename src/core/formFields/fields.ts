@@ -21,7 +21,7 @@ export function fieldsRefusal(document: { signature: SignatureCheck; xfa: boolea
 }
 
 /** Smallest field, in points: a box one can still tick, a line one can still write on. */
-export const MIN_FIELD = { checkbox: 6, text: { width: 20, height: 8 } }
+const MIN_FIELD = { checkbox: 6, text: { width: 20, height: 8 } }
 /** Text size in a field: from its height, never larger than ordinary form text. */
 export const fieldFontSize = (field: Pick<FieldOverlay, 'height'>) => Math.max(6, Math.min(12, field.height * 0.7))
 
@@ -31,9 +31,9 @@ export function fieldNameFrom(caption: string): string {
   return name.length > 40 ? name.slice(0, 40).trim() : name
 }
 
-export const defaultFieldName = (kind: FieldKind) => say(msg(kind === 'checkbox' ? 'fields.checkboxName' : 'fields.textName'))
+const defaultFieldName = (kind: FieldKind) => say(msg(kind === 'checkbox' ? 'fields.checkboxName' : 'fields.textName'))
 
-export interface FieldShape { field: FieldKind; pageId: string; x: number; y: number; width: number; height: number; name?: string }
+interface FieldShape { field: FieldKind; pageId: string; x: number; y: number; width: number; height: number; name?: string }
 
 export function makeField(shape: FieldShape): FieldOverlay {
   const name = fieldNameFrom(shape.name ?? '') || defaultFieldName(shape.field)
@@ -79,10 +79,6 @@ export function renameField(state: EditorState, id: string, name: string): Comma
   const before = field.name
   return { label: msg('fields.undo.rename'), apply: s => patch(s, next), revert: s => patch(s, before) }
 }
-
-/** The fields of a page, for the suggestions to keep clear of. */
-export const pageFields = (state: EditorState, pageId: string) =>
-  state.overlays.filter((overlay): overlay is FieldOverlay => isField(overlay) && overlay.pageId === pageId)
 
 /** The field a suggestion becomes (its rectangle in text points, y down, turned into page points, y up), with what was typed. */
 export function fieldFromSuggestion(suggestion: { field: FieldKind; name: string; rect: { left: number; top: number; right: number; bottom: number } },

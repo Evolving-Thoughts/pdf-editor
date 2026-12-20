@@ -3,8 +3,8 @@ import { expect, test } from 'vitest'
 import { decodePDFRawStream, PDFArray, PDFDocument, PDFName, PDFRawStream, PDFRef, StandardFonts } from 'pdf-lib'
 import { inspectPageSource, previewPageSource } from '../../src/core/sourceText/mixedPdf'
 import { exportPageDocument, inspectPages } from '../../src/core/pdf/pageOperations'
-import { sourceRevision } from '../../src/core/sourceText/revision'
 import type { DocumentPage, PageSource } from '../../src/core/pages'
+import { sourceRevision } from './singleCommands'
 
 const PARAGRAPH = 'Please fill in this form carefully and sign it.\nAll fields marked with a star are required.'
 

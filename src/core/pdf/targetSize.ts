@@ -17,7 +17,7 @@ export const READABLE_FLOOR = TARGET_LEVELS[TARGET_LEVELS.length - 1]
 export const TARGET_SUGGESTIONS_MB = [1, 2, 5, 10] as const
 export const MB = 1_000_000
 /** Smaller targets are typos or impossible for any PDF with content; larger ones need no compression in practice. */
-export const TARGET_RANGE_MB = { min: 0.1, max: 1000 } as const
+const TARGET_RANGE_MB = { min: 0.1, max: 1000 } as const
 
 /** A typed value in MB („2,5“ or „2.5“) as bytes, or null when it is no usable target. */
 export function parseTargetMb(input: string): number | null {
@@ -37,7 +37,7 @@ export type TargetOutcome =
    *  `reason`: `images` – images were reduced down to the floor; `content` – nothing the app may shrink (text, fonts, unsupported images). */
   | { kind: 'unreachable'; bytes: Uint8Array; target: number; level: CompressionLevel; reason: 'images' | 'content'; optimizedImages: number }
 
-export interface TargetProgress { attempt: number; done: number; total: number }
+interface TargetProgress { attempt: number; done: number; total: number }
 
 /** Tries the floor first: if even that is too big, there is nothing to search. Otherwise a binary search over the ladder finds the
  *  mildest level that fits, in at most 1 + log2(levels) passes. Cancelling stops between and inside passes. */

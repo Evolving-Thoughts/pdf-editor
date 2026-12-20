@@ -11,7 +11,7 @@ import type { PageRect } from './rects'
 import { MessageError, msg } from '../i18n'
 
 export const LABEL_POSITIONS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'] as const
-export type LabelPosition = (typeof LABEL_POSITIONS)[number]
+type LabelPosition = (typeof LABEL_POSITIONS)[number]
 
 export interface LabelConfig {
   /** {n} is the running number, {gesamt} (or {total}) the last number. */
@@ -76,7 +76,7 @@ export function labelOverlays(labels: PlannedLabel[], config: LabelConfig): Text
   }))
 }
 
-export function labelBox(label: PlannedLabel, fontSize: number): PageRect {
+function labelBox(label: PlannedLabel, fontSize: number): PageRect {
   return { left: label.x, right: label.x + label.width, bottom: label.y - fontSize * 0.25, top: label.y + fontSize * TEXT_LINE_HEIGHT * 0.8 }
 }
 

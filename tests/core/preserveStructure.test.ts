@@ -3,9 +3,9 @@ import { PDFDocument, PDFName, PDFRawStream, PDFString, StandardFonts } from 'pd
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { composePages, exportPageDocument, inspectPages, preparePages, tagsSurvive } from '../../src/core/pdf/pageOperations'
 import { inspectStructures, preflightExport } from '../../src/core/pdf/preflight'
-import { sourceRevision } from '../../src/core/sourceText/revision'
 import { deletePages, movePage, type DocumentPage } from '../../src/core/pages'
 import type { EditorState } from '../../src/core/model'
+import { sourceRevision } from './singleCommands'
 
 const key = PDFName.of
 

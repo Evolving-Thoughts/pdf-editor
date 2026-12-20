@@ -121,7 +121,7 @@ export function type1Encoding(font: Pick<Type1, 'clear'>): Map<number, string> {
 }
 
 /** What a Type 1 charstring calls (subroutines, also through OtherSubrs 3) and the glyphs of seac. */
-export function type1Calls(font: Type1, name: string): { subrs: Set<number>; seac?: [string, string] } {
+function type1Calls(font: Type1, name: string): { subrs: Set<number>; seac?: [string, string] } {
   const out: { subrs: Set<number>; seac?: [string, string] } = { subrs: new Set() }
   const stack: number[] = [], ps: number[] = []
   let ended = false

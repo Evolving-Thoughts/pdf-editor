@@ -6,12 +6,6 @@ import { editAreas, paragraphLock } from './paragraphLocks'
 import type { PageRect } from '../rects'
 import { MessageError, msg, type Msg } from '../../i18n'
 
-/** Replace one selected page's source revision. Other copies of that source page
- * remain unchanged. Keep geometry and all unrelated state; normal command order
- * handles subsequent overlays/page operations. No hidden change to original bytes. */
-export function sourceRevision(state: EditorState, pageId: string, bytes: ArrayBuffer, touched?: readonly PageRect[]): Command {
-  return sourceRevisions(state, [{ pageId, bytes, touched }])
-}
 export type RefusalReason = 'form' | 'redacted' | 'missing'
 /** The refusal as one sentence; `pageNumber` names the page instead of „dieser Seite“. */
 export const refusalText = (reason: RefusalReason, pageNumber?: number): Msg => pageNumber === undefined ? msg('sourceText.refusal', reason) : msg('sourceText.refusal', reason, pageNumber)
@@ -31,7 +25,7 @@ export function sourceTextRefusal(state: EditorState, pageId: string): { reason:
 /** The refusal as one sentence, or null. */
 export const sourceTextBlocker = (state: EditorState, pageId: string): Msg | null => sourceTextRefusal(state, pageId)?.text ?? null
 
-export interface SourceRevision {
+interface SourceRevision {
   pageId: string
   bytes: ArrayBuffer
   /** Everything the change touched, before and after (source page space): needed when edits lie on the page. */

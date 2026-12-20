@@ -45,7 +45,7 @@ export function hits(shape: readonly Point[], box: Box): boolean {
 }
 
 /** Areas are tested slightly shrunk, so a piece that ends exactly on the edge is not a finding. */
-export const EDGE_TOLERANCE = 0.01
+const EDGE_TOLERANCE = 0.01
 export interface PageFrame { box: Box; rotation: number; unit: number }
 /**
  * An area in page display coordinates (as `Redaction`: points × UserUnit,

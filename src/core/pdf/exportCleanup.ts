@@ -17,7 +17,7 @@ const key = PDFName.of
 /** Widget flags that keep a field off the page: Hidden (2) and NoView (32). Such a field leaves no trace. */
 const INVISIBLE = 2 | 32
 
-export interface ReducedForms { bytes: Uint8Array; fields: number }
+interface ReducedForms { bytes: Uint8Array; fields: number }
 
 /** A list of numbers, each of which may be written as an indirect object (Codex review 4). */
 function numbers(doc: PDFDocument, value: unknown, length: number): number[] | null {
@@ -115,9 +115,6 @@ export async function reduceForms(bytes: Uint8Array): Promise<ReducedForms> {
   dropUnreachableObjects(doc)
   return { bytes: await doc.save({ updateFieldAppearances: false, addDefaultPage: false }), fields }
 }
-
-/** What „Angaben zur Datei entfernen“ removes, in the order the dialog names it. */
-export const CLEANED_METADATA = ['author', 'creator', 'producer', 'dates', 'title', 'xmp', 'documentId'] as const
 
 /** Removes the info dictionary (title, author, subject, keywords, creator, producer, dates), the XMP packet, the document ID and
  *  metadata hung on pages, images or fonts. What stays: page content, comments, bookmarks, attachments, form fields and the file name. */

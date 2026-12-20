@@ -18,7 +18,7 @@ export function deriveCanaries(texts: readonly string[]): string[] {
 }
 /** A resource name pdf-lib makes up: a tag, a dash and up to ten random digits (`Helvetica-7098480789`, `Image-42`). */
 const GENERATED = /^[A-Za-z][\w.+]*(?:-[A-Za-z][\w.+]*)*-\d{1,10}$/
-export const isGeneratedName = (name: string) => GENERATED.test(name)
+const isGeneratedName = (name: string) => GENERATED.test(name)
 /** Such names in content: they carry nothing of the file's text, but short canaries match their digits by chance. */
 const withoutGeneratedNames = (text: string) => text.replace(/\/([^\s\0/[\]<>(){}%]+)/g, (all, name: string) => isGeneratedName(name.replace(/#([\da-f]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))) ? '/' : all)
 const bytesToString = (bytes: Iterable<number>) => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return s }

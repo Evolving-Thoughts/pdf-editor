@@ -5,7 +5,7 @@ import { copyEditorState, createId, type EditorState } from '../model'
 import { deleteDraft, DraftConflictError, loadDraft, revisionOf, saveDraft, type DraftRecord, type DraftRevision } from './drafts'
 
 /** What a draft keeps beside the document state: open „Text ändern“ drafts, which are no edit (ADR-006). */
-export type Aside = Pick<DraftRecord, 'sourceDrafts'>
+type Aside = Pick<DraftRecord, 'sourceDrafts'>
 import { VaultChangedError, type VaultHandle } from '../vault/vaultDb'
 import { lostConnection } from '../vault/vault'
 

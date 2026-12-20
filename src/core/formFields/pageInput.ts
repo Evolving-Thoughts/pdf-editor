@@ -15,7 +15,7 @@ export function textPointOf(page: DocumentPage, sx: number, sy: number) {
   return { x: shown.x, y: size.height - shown.y }
 }
 
-export function linesOf(page: DocumentPage, segments: readonly Segment[]): Line[] {
+function linesOf(page: DocumentPage, segments: readonly Segment[]): Line[] {
   return segments.map(segment => {
     const a = textPointOf(page, segment.x0, segment.y0), b = textPointOf(page, segment.x1, segment.y1)
     return { x0: a.x, y0: a.y, x1: b.x, y1: b.y, width: segment.width * page.unit }

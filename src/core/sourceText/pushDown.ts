@@ -6,7 +6,7 @@ import { overlap } from './space'
 import type { PageRect } from '../rects'
 import { msg, type Msg } from '../../i18n'
 
-export interface PushItem { id: string; box: PageRect; clip?: PageRect }
+interface PushItem { id: string; box: PageRect; clip?: PageRect }
 export interface PushInput {
   /** The edited paragraph as it is now in the PDF. */
   block: PageRect
@@ -20,12 +20,12 @@ export interface PushInput {
   /** MediaBox and CropBox. */
   limits: readonly PageRect[]
 }
-export type PushPlan =
+type PushPlan =
   | { ok: true; moved: string[]; shift: number; room: number }
   | { ok: false; reason: Msg; room: number }
 
 /** Distance kept to content that does not move. */
-export const PUSH_GAP = 3
+const PUSH_GAP = 3
 const EPS = 1e-6
 const across = (a: PageRect, b: PageRect, gap = 0) => a.left < b.right + gap && a.right + gap > b.left
 

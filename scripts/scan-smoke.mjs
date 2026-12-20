@@ -150,7 +150,7 @@ try {
   await straighten.getByRole('button', { name: 'Gerade rücken', exact: true }).click()
   await straighten.waitFor({ state: 'detached', timeout: 20_000 })
   await denied.getByText('Seite gerade gerückt.', { exact: true }).waitFor()
-  await denied.screenshot({ path: process.env.SMOKE_ARTIFACT_DIR ? `${process.env.SMOKE_ARTIFACT_DIR}/scan-straightened.png` : 'scan-straightened.png' })
+  await denied.screenshot({ path: `${process.env.SMOKE_ARTIFACT_DIR ?? (await import('node:os')).tmpdir()}/scan-straightened.png` })
 
   assert.deepEqual(errors, [])
   console.log(`PASS scan (${process.env.SMOKE_BROWSER ?? 'chromium'}${engineCamera ? '' : ', ohne Kamera im Browser: Fotos statt Aufnahmen'}): Kamera erst auf Wunsch, Kanten gefunden, Ecke per Taste, zwei Seiten als neues PDF mit Texterkennung, ohne Erlaubnis Foto als Rückfall, Einfügen mit Rückgängig, Gerade rücken`)

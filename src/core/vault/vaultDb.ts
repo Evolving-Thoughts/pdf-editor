@@ -16,7 +16,7 @@ const CHECK_TEXT = 'pdf-editor vault'
 export type VaultMethod = 'passkey' | 'password'
 
 /** How the key of this vault is made again. Nothing in it opens the vault without the passkey or the password. */
-export type VaultSettings = { /** Salt of the key derivation. */ salt: Uint8Array<ArrayBuffer> } & (
+type VaultSettings = { /** Salt of the key derivation. */ salt: Uint8Array<ArrayBuffer> } & (
   | { method: 'passkey'; credentialId: Uint8Array<ArrayBuffer>; prfSalt: Uint8Array<ArrayBuffer> }
   | { method: 'password'; rounds: number }
 )

@@ -45,5 +45,3 @@ export const unsealText = async (key: CryptoKey, place: string, sealed: Sealed) 
 export const sealJson = (key: CryptoKey, place: string, value: unknown) => sealText(key, place, JSON.stringify(value))
 export const unsealJson = async <T>(key: CryptoKey, place: string, sealed: Sealed): Promise<T> => JSON.parse(await unsealText(key, place, sealed)) as T
 
-export const isSealed = (value: unknown): value is Sealed =>
-  typeof value === 'object' && value !== null && (value as Sealed).v === 1 && (value as Sealed).iv instanceof Uint8Array && (value as Sealed).data instanceof ArrayBuffer

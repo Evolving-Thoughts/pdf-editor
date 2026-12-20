@@ -14,7 +14,7 @@ import type { GlyphBox } from './textCover'
 import { createSymbolBox, createTextbox, lineBaseline, type TextStyle } from './textboxes'
 import { msg, type Msg } from '../i18n'
 
-export type DrawnShape = Exclude<ShapeKind, 'signature' | 'marker'>
+type DrawnShape = Exclude<ShapeKind, 'signature' | 'marker'>
 /** Every way something new comes onto a page: the tools by click or Enter, and a picture, a paste, Textmarker from a selection. */
 export type PlaceTool = 'text' | 'comment' | 'symbol' | 'stamp' | 'signature' | 'pen' | 'redact' | 'marker' | 'field' | DrawnShape | 'image' | 'paste' | 'markText'
 /** By pointer (a click, a press, a drawn gesture) or by keyboard (Enter in the middle of what is visible). */

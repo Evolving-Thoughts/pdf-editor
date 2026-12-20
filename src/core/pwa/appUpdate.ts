@@ -5,7 +5,7 @@
  *  over; the page reloads once it controls it. `consent`: the document and edit state „Neu laden“ was agreed for (null: it
  *  took over because no document was open). A document opened, switched or edited before the takeover is asked about again
  *  (Review Codex 10, r2 7). */
-export type AppUpdate = { kind: 'current' } | { kind: 'ready' } | { kind: 'applying'; consent: string | null }
+type AppUpdate = { kind: 'current' } | { kind: 'ready' } | { kind: 'applying'; consent: string | null }
 
 export interface AppUpdatePorts {
   /** The same question as before another document opens: unsaved work is asked about. */

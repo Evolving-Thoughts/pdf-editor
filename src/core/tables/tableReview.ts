@@ -6,7 +6,7 @@ import { MessageError, msg, type Text } from '../../i18n'
 
 interface TableSnapshot { pageIndex: number; region: TableRegion | null; lines: number[]; rows: TableCell[][]; locale: NumberLocale }
 
-export interface TableReview extends TableSnapshot {
+interface TableReview extends TableSnapshot {
   /** Empty while there is none. */
   problem: Text
   reviewed: boolean

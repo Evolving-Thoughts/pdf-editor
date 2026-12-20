@@ -6,13 +6,13 @@ import type { PdfHandle } from './pdf/loadPdf'
 import { msg, type Msg } from '../i18n'
 
 /** The original of pages whose text was changed, as a document of its own. */
-export interface OriginalPages {
+interface OriginalPages {
   handle: PdfHandle
   /** Page id → 1-based page number in `handle`. */
   pageNumber: ReadonlyMap<string, number>
 }
 
-export type LiftState =
+type LiftState =
   | { kind: 'laid' }
   /** Edits are hidden; the original of changed pages is still being prepared. */
   | { kind: 'lifting' }

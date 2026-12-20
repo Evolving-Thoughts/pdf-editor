@@ -7,11 +7,11 @@ import { lostConnection } from './vault/vault'
 
 /** How storing own stamps went: kept in the vault, kept only for this visit (no open vault), refused, or not stored because
  *  the list would hold more than `MAX_CUSTOM_STAMPS` (the list shown is then the stored one). */
-export type StampKeep = 'kept' | 'visit' | 'failed' | 'full'
+type StampKeep = 'kept' | 'visit' | 'failed' | 'full'
 
 /** visit: no open vault, the list lasts for this visit. reading: the vault's list is being read. ready: the vault's list.
  *  failed: it could not be read; it stays sealed as it is, and nothing is written over it. */
-export type StampsPhase = 'visit' | 'reading' | 'ready' | 'failed'
+type StampsPhase = 'visit' | 'reading' | 'ready' | 'failed'
 
 export class CustomStamps {
   stamps: StampDesign[] = []

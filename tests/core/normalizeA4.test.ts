@@ -2,12 +2,13 @@ import { test, expect } from 'vitest'
 import { PDFDocument, PDFName, PDFNumber, degrees } from 'pdf-lib'
 import { normalizeA4 } from '../../src/core/pdf/normalizeA4'
 import { inspectPages, pageSize } from '../../src/core/pdf/pageOperations'
-import { A4_WIDTH, A4_HEIGHT, commonPreviewScale, replacePageDocument, rotatePage } from '../../src/core/pages'
+import { A4_WIDTH, A4_HEIGHT, commonPreviewScale, replacePageDocument } from '../../src/core/pages'
 import { EditorStore } from '../../src/core/editorStore'
 import { capturePageClip, resolvedOverlayClips } from '../../src/core/overlayClipping'
 import { createShape } from '../../src/core/shapes'
 import { eraseStrokes } from '../../src/core/drawing'
 import { PNG_DATA_URL } from '../imageFixtures.js'
+import { rotatePage } from './singleCommands'
 
 test('A4 fits all visible page orientations, retains live fields and maps displayed overlays', async () => {
   const source = await PDFDocument.create(), first = source.addPage([612, 792])

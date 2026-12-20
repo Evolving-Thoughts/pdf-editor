@@ -5,8 +5,8 @@ import { PDFArray, PDFDict, PDFName, PDFNumber, type PDFObject, type PDFRawStrea
 export class VerifyError extends Error {}
 /** Filters whose output only an image decoder could read: the verifier keeps their raw bytes. */
 const IMAGE_FILTERS = new Map([['DCTDecode', 'DCTDecode'], ['DCT', 'DCTDecode'], ['JPXDecode', 'JPXDecode'], ['JBIG2Decode', 'JBIG2Decode'], ['CCITTFaxDecode', 'CCITTFaxDecode'], ['CCF', 'CCITTFaxDecode']])
-export const STREAM_LIMIT = 256 * 1024 * 1024
-export interface Decoded { bytes: Uint8Array; imageFilter?: string }
+const STREAM_LIMIT = 256 * 1024 * 1024
+interface Decoded { bytes: Uint8Array; imageFilter?: string }
 
 function collect(push: (sink: (chunk: Uint8Array) => void) => void, limit: number) {
   const chunks: Uint8Array[] = []

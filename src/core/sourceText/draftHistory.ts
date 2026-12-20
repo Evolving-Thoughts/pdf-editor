@@ -23,7 +23,7 @@ export function historyStep(draftCan: boolean, unchecked: boolean, documentCan: 
 }
 
 export const emptyHistory = (): DraftHistory => ({ past: [], future: [] })
-export const COALESCE_MS = 1000
+const COALESCE_MS = 1000
 const HISTORY_LIMIT = 200
 
 function kindOf(before: string, after: string): { kind: Kind; char?: string } {

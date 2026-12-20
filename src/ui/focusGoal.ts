@@ -6,7 +6,7 @@ import { focusWhenShown } from './focusWhenShown'
 import { nextInTabOrder } from './focusOrder'
 
 /** A goal, or an element the caller holds (the foil counter, the opener of the help). */
-export type FocusChoice = FocusGoal | HTMLElement | null | undefined
+type FocusChoice = FocusGoal | HTMLElement | null | undefined
 
 const shown = (element: HTMLElement | null | undefined) =>
   element && element.isConnected && element.getClientRects().length > 0 && !element.closest('[inert]') ? element : null

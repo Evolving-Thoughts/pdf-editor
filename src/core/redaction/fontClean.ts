@@ -29,9 +29,9 @@ export class FontCleanError extends Error {
     this.failures = failures
   }
 }
-export type CleanedFontFormat = 'TrueType' | 'OpenType' | 'CFF' | 'CIDFontType0C' | 'Type1' | 'Type3' | 'none'
-export interface CleanedFont { font: string; format: CleanedFontFormat; emptied: number }
-export interface FontCleanResult { bytes: Uint8Array; fonts: CleanedFont[] }
+type CleanedFontFormat = 'TrueType' | 'OpenType' | 'CFF' | 'CIDFontType0C' | 'Type1' | 'Type3' | 'none'
+interface CleanedFont { font: string; format: CleanedFontFormat; emptied: number }
+interface FontCleanResult { bytes: Uint8Array; fonts: CleanedFont[] }
 
 const name = (key: string) => PDFName.of(key)
 const nameOf = (v: PDFObject | undefined) => v instanceof PDFName ? v.decodeText() : undefined

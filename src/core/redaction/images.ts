@@ -8,7 +8,7 @@ import type { ScopedArea } from './types'
 type Space = { kind: 'gray' | 'rgb' | 'cmyk'; n: number } | { kind: 'indexed'; n: 1; base: Space; hival: number; lookup: Uint8Array }
 interface Samples { width: number; height: number; bpc: number; n: number; data: Uint8Array; rowBytes: number; decode: number[]; space?: Space; stencil: boolean }
 export type Rgb = readonly [number, number, number]
-export interface ImageProblem { reason: 'pixels' | 'mask' | 'undecodable'; pixels?: number; detail?: string }
+interface ImageProblem { reason: 'pixels' | 'mask' | 'undecodable'; pixels?: number; detail?: string }
 
 function space(value: PDFObject | undefined, dict: PDFDict): Space {
   const plain = nameOf(value)
@@ -66,7 +66,7 @@ function rgb(cs: Space, values: number[]): Rgb {
   const [c, m, y, k] = values
   return [(1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k)]
 }
-export const matchesFill = (color: Rgb | undefined, fill: ScopedArea['fill']) => !!color && color.every(v => fill === 'black' ? v <= 0.5 / 255 : v >= 1 - 0.5 / 255)
+const matchesFill = (color: Rgb | undefined, fill: ScopedArea['fill']) => !!color && color.every(v => fill === 'black' ? v <= 0.5 / 255 : v >= 1 - 0.5 / 255)
 
 /** Calls `visit` for every pixel (row 0 at the top) whose square overlaps the box. */
 function eachPixel(width: number, height: number, ctm: Matrix, box: Box, visit: (i: number, j: number) => void) {

@@ -3,7 +3,7 @@
 import type { PreflightReport } from './pdf/preflight'
 import { msg, type Msg } from '../i18n'
 
-export interface CleanupChoices { reduceForms: boolean; cleanMetadata: boolean; password: boolean }
+interface CleanupChoices { reduceForms: boolean; cleanMetadata: boolean; password: boolean }
 
 /** The check as it reads with the choices. Cleaning removes the XMP packet on purpose, so its warning is no news. */
 export function checkWithChoices(report: PreflightReport, choices: CleanupChoices): PreflightReport {

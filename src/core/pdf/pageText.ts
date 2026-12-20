@@ -10,7 +10,7 @@ import type { SearchFragment } from '../search'
 import { standardFont } from '../textboxes'
 
 /** Width of `text` in CSS pixels when drawn with the CSS font `font`. */
-export type MeasureText = (font: string, text: string) => number
+type MeasureText = (font: string, text: string) => number
 
 const isText = (item: TextContent['items'][number]): item is TextItem => 'str' in item
 
@@ -24,7 +24,7 @@ const finite = (value: number | undefined) => Number.isFinite(value) ? value : u
 const LATIN_LIGATURE = /[\uFB00-\uFB06]/u
 
 /** The page as drawn (read with `disableNormalization`) next to the text as pdf.js gives it, and how to normalize. */
-export interface DrawnText { content: TextContent; normalize: (text: string) => string }
+interface DrawnText { content: TextContent; normalize: (text: string) => string }
 
 /** Where in `text` (pdf.js's normalized text, the authority for search and the check) one glyph drew a Latin ligature.
  *  Taken over only where the drawn item normalizes to exactly that text, so order and offsets agree (Codex r5 1: right to

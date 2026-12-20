@@ -6,11 +6,11 @@ export const MAX_IMAGE_BYTES = 50 * 1024 * 1024
 export const MAX_IMAGE_PIXELS = 40_000_000
 /** What a placed picture keeps at most (Gemini 9): iOS refuses canvases over 16.7 megapixels and counts every canvas until it is
  *  collected. 4096 on the long side still covers a whole A4 page at 300 dpi. */
-export const PLACED_LONG_SIDE = 4096
-export const PLACED_PIXELS = 16_000_000
+const PLACED_LONG_SIDE = 4096
+const PLACED_PIXELS = 16_000_000
 
 /** The size a picture is kept at: never larger than it is, never more than a phone's canvas holds. */
-export function placedSize(width: number, height: number): { width: number; height: number } {
+function placedSize(width: number, height: number): { width: number; height: number } {
   const scale = Math.min(1, PLACED_LONG_SIDE / Math.max(width, height), Math.sqrt(PLACED_PIXELS / (width * height)))
   return { width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)) }
 }

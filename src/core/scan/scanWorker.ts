@@ -31,10 +31,10 @@ export interface ScanWorkerLike {
   terminate(): void
 }
 
-export const spawnScanWorker = (): ScanWorkerLike => new Worker(new URL('./scan.worker.ts', import.meta.url), { type: 'module' })
+const spawnScanWorker = (): ScanWorkerLike => new Worker(new URL('./scan.worker.ts', import.meta.url), { type: 'module' })
 
 /** How long one picture may take in the worker; a 12-megapixel photo needs a few seconds. */
-export const SCAN_DEADLINE_MS = 60_000
+const SCAN_DEADLINE_MS = 60_000
 
 /** Asks the worker, one answer per request; a crash, an unreadable answer or a missed deadline fails everything still
  *  waiting and ends the worker, the next request starts a new one (Codex 7). `close` ends it. */

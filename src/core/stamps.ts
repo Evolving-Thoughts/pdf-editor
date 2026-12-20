@@ -6,7 +6,7 @@ import { getLocale, intlLocale, MessageError, msg, type Locale, type Msg } from 
 
 export interface StampDesign { id: string; text: string; color: string; dated: boolean }
 /** A ready-made stamp: its text is said in the language of the moment it is chosen, so a placed stamp keeps its words. */
-export interface StampTemplate { id: string; text: Msg; color: string; dated: boolean }
+interface StampTemplate { id: string; text: Msg; color: string; dated: boolean }
 
 /** Image name of a placed stamp, followed by its text. It marks the image as a stamp, so it stays the same in every language. */
 export const STAMP_NAME_PREFIX = 'Stempel: '

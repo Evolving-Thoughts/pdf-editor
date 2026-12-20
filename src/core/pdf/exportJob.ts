@@ -8,7 +8,7 @@ import type { ComposedRedaction, FinishInput, FinishOutput } from './redactionPi
 import { MessageError, msg, type Msg } from '../../i18n'
 import { APP_PART_MISSING, workerNeverLoaded } from './appPart'
 
-export const EXPORT_TIMEOUT_MS = 10 * 60 * 1000
+const EXPORT_TIMEOUT_MS = 10 * 60 * 1000
 
 export type ExportJob =
   | { jobId: string; kind: 'export'; request: ExportRequest }
@@ -34,7 +34,7 @@ export interface JobWorker {
   terminate(): void
 }
 
-export const spawnExportWorker = (): JobWorker => new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' })
+const spawnExportWorker = (): JobWorker => new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' })
 
 export interface JobOptions {
   signal?: AbortSignal

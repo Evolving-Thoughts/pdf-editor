@@ -11,9 +11,9 @@ import { checkAppliedRedactions, type AppliedCheck } from './redactionPipeline'
 import { msg, type Msg } from '../../i18n'
 
 export type StructureKind = 'signature' | 'activeContent' | 'attachments' | 'xfa' | 'forms' | 'outline' | 'tags'
-export type StructureState = 'none' | 'present' | 'unknown'
+type StructureState = 'none' | 'present' | 'unknown'
 export interface StructureFinding { kind: StructureKind; state: StructureState; count: number }
-export type Decision = 'ok' | 'confirm' | 'reject'
+type Decision = 'ok' | 'confirm' | 'reject'
 /** `message` in everyday words; `more`: what it is technically, for „Mehr dazu“ (T26.14). Both cross the worker as plain objects. */
 export interface Assessment { kind: StructureKind; state: StructureState; decision: Decision; message: Msg; more?: Msg }
 export interface TextIssue { overlayId: string; pageIndex: number; characters: string[]; font: string; excerpt: string }
@@ -236,6 +236,5 @@ export async function preflightExport({ original, state }: DocumentSnapshot): Pr
 }
 
 export const CHECK_INCOMPLETE = msg('export.check.incomplete')
-export const needsConfirmation = (report: PreflightReport) => report.assessments.filter(item => item.decision === 'confirm')
 export const rejection = (report: PreflightReport) => report.assessments.find(item => item.decision === 'reject')
 

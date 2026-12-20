@@ -37,7 +37,7 @@ function cancellable<T extends { next: PdfHandle } | null>(signal: AbortSignal, 
   })
 }
 
-export interface ActiveDraft {
+interface ActiveDraft {
   id: string
   name: string
   createdAt: number
@@ -53,16 +53,16 @@ export interface ActiveDraft {
 const openedPages = (pages: readonly DocumentPage[]): OpenedPage[] => pages.map(({ box, unit, rotation }) => ({ box, unit, rotation }))
 
 /** Long work on the document. While any of it runs, the editor is locked. */
-export type Activity = 'opening' | 'loadingDraft' | 'redacting' | 'exporting'
+type Activity = 'opening' | 'loadingDraft' | 'redacting' | 'exporting'
 
 /** Answers whether the moment a watch was taken still holds. */
-export interface Watch {
+interface Watch {
   /** No other document was opened or closed since. */
   sameDocument(): boolean
   /** The same document in the same editing state. */
   sameState(): boolean
 }
-export interface Task extends Watch { finish(): void }
+interface Task extends Watch { finish(): void }
 /** An opening that replaces the shown document: `replaced` once it did; finishing without it, the document stays. */
 interface Opening extends Task { replaced(): void }
 
@@ -78,7 +78,7 @@ export interface DraftPorts {
   still?(): boolean
 }
 
-export interface DeletePorts {
+interface DeletePorts {
   pauseSaving(): void
   remove(): Promise<unknown>
   /** Runs when the draft stays after all. */
@@ -89,7 +89,7 @@ type LoadPdf = (name: string, bytes: Uint8Array, signal?: AbortSignal) => Promis
 
 /** What the viewer shows of the page set (T35.2). `building`: a page change waits for its pages; `failed`: they could not be
  *  built, said with its problem until undo leads back or a retry succeeds. */
-export type PageView = { kind: 'shown' } | { kind: 'building' } | { kind: 'failed'; problem: unknown }
+type PageView = { kind: 'shown' } | { kind: 'building' } | { kind: 'failed'; problem: unknown }
 const SHOWN: PageView = { kind: 'shown' }, BUILDING: PageView = { kind: 'building' }
 
 export class DocumentSession implements DocumentSwitch {

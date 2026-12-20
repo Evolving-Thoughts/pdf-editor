@@ -15,7 +15,7 @@ export const SHAPE_TOOLS: { tool: ShapeKind; label: string; path: string }[] = [
 export const isShapeTool = (tool: Tool): tool is Exclude<ShapeKind, 'signature'> =>
   SHAPE_TOOLS.some((option) => option.tool === tool)
 
-export interface BarItem<Id extends string> {
+interface BarItem<Id extends string> {
   id: Id
   label: string
   /** Shorter word for the phone tab bar, where five names share 320–390 px; the accessible name keeps `label`. */
@@ -66,7 +66,7 @@ export const isMoreAction = (id: MoreEntryId): id is MoreActionId => MORE_ACTION
 /** „Mehr“ in groups with a heading each (T26.12), in the order of `MORE_ITEMS`; the help comes last, set apart without a
  *  heading (a heading „Hilfe“ over the one entry „Hilfe“ would say it twice). A later group (e.g. „Ansicht“ with zoom on
  *  phones) brings its own entries the same way. */
-export type MoreGroupId = 'shapes' | 'insert' | 'draw' | 'content' | 'help'
+type MoreGroupId = 'shapes' | 'insert' | 'draw' | 'content' | 'help'
 export const MORE_GROUPS: { id: MoreGroupId; label: string; heading: boolean; items: MoreEntryId[] }[] = [
   { id: 'shapes', get label() { return t.moreGroups.shapes }, heading: true, items: ['rect', 'ellipse', 'line', 'arrow'] },
   { id: 'insert', get label() { return t.moreGroups.insert }, heading: true, items: ['image', 'symbol', 'stamp', 'field'] },

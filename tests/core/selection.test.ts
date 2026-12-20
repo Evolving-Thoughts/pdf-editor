@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import {
-  NO_SELECTION, bandHits, drawingIds, isSelected, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectionUnits, selectOne,
-  selectionCount, showsGroup, soleId, toggleItems, toggleSelected, withDrawings, type Selectable,
-} from '../../src/core/selection'
+import { NO_SELECTION, bandHits, drawingIds, isSelected, pruneSelection, selectableItems, selectAll, selectedIds, selectIds, selectionUnits, selectOne, showsGroup, soleId, toggleItems, withDrawings, type Selectable } from '../../src/core/selection'
 import type { Overlay } from '../../src/core/model'
+import { selectionCount, toggleSelected } from './singleCommands'
 
 const items: Selectable[] = [
   { id: 'a', pageId: 'p1', layer: 'overlay' },

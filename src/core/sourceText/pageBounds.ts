@@ -12,7 +12,7 @@ export type PageFrame = Pick<DocumentPage, 'box' | 'unit' | 'rotation'>
 const turn = (rotation: number) => ((rotation % 360) + 360) % 360
 
 /** A page point of the shown page (bottom left of what is shown, y up) in source user space; like `exportPdf` and `userBox`. */
-export function shownPointToSource(frame: PageFrame, x: number, y: number): { x: number; y: number } {
+function shownPointToSource(frame: PageFrame, x: number, y: number): { x: number; y: number } {
   const { box } = frame, u = x / frame.unit, v = y / frame.unit
   switch (turn(frame.rotation)) {
     case 90: return { x: box.x + box.width - v, y: box.y + u }

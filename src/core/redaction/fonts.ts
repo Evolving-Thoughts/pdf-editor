@@ -35,7 +35,7 @@ const STANDARD = new Map<string, StandardFonts>([
 ])
 type StandardName = Parameters<typeof StandardFontEmbedder.for>[0]
 const metricsOf = (standard: StandardFonts) => StandardFontEmbedder.for(standard as unknown as StandardName)
-export function standardFont(dict: PDFDict) { const base = nameOf(dict.lookup(name('BaseFont'))); return base ? STANDARD.get(base.replace(/^[A-Z]{6}\+/, '')) : undefined }
+function standardFont(dict: PDFDict) { const base = nameOf(dict.lookup(name('BaseFont'))); return base ? STANDARD.get(base.replace(/^[A-Z]{6}\+/, '')) : undefined }
 export const descriptorOf = (dict: PDFDict) => { const d = dict.lookup(name('FontDescriptor')); return d instanceof PDFDict ? d : undefined }
 const embedded = (dict: PDFDict) => ['FontFile', 'FontFile2', 'FontFile3'].some(key => descriptorOf(dict)?.has(name(key)))
 const builtinNames = (standard: StandardFonts) => {

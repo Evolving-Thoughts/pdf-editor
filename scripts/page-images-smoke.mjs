@@ -103,7 +103,7 @@ try {
   await dialog.getByLabel('Seitenzahlen', { exact: true }).fill('3')
   await btn('Bilder speichern').click()
   await dialog.getByRole('alert').filter({ hasText: 'Bitte Seitenzahlen dieses Dokuments eingeben' }).waitFor()
-  await page.screenshot({ path: process.env.SMOKE_ARTIFACT_DIR ? `${process.env.SMOKE_ARTIFACT_DIR}/page-images-dialog.png` : 'page-images-dialog.png' })
+  await page.screenshot({ path: `${process.env.SMOKE_ARTIFACT_DIR ?? (await import('node:os')).tmpdir()}/page-images-dialog.png` })
   await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click()
 
   assert.deepEqual(errors, [])

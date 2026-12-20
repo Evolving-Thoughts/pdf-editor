@@ -42,7 +42,7 @@ export function stateColumn(page: number, right: number, left: number, max = MAR
 }
 
 /** An entry in the column: where it wants its top (beside what it is about) and how high it is. */
-export interface MarginEntry { id: string; want: number; height: number }
+interface MarginEntry { id: string; want: number; height: number }
 
 /** Tops in the column: each entry as close to its place as it can be without touching another, in the order of their places.
  * At the bottom the stack moves up; if it is taller than the area, it starts at the top and runs on below. */
@@ -72,7 +72,7 @@ export interface Chip { id: string; block: ScreenRect; line: ScreenRect; width: 
 
 /** Where a state chip stands: in the column, on free paper near its paragraph, as a mark at the page edge beside the paragraph
  * (the words then stay with the paragraph's name and title), or nowhere. Never on a glyph. */
-export type ChipPlace =
+type ChipPlace =
   | { kind: 'margin'; top: number }
   | { kind: 'paper'; box: ScreenRect }
   | { kind: 'mark'; box: ScreenRect }

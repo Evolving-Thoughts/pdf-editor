@@ -4,7 +4,7 @@ import { gunzipSync } from 'fflate'
 import assets from './ocrAssets.json'
 import { MessageError, msg, type Msg } from '../../i18n'
 
-export type OcrLanguage = keyof typeof assets.models
+type OcrLanguage = keyof typeof assets.models
 export const OCR_LANGUAGES: { value: OcrLanguage[]; label: Msg }[] = [
   { value: ['deu'], label: msg('pages.ocrGerman') },
   { value: ['eng'], label: msg('pages.ocrEnglish') },
@@ -60,7 +60,7 @@ export async function verifyModel(language: OcrLanguage, baseUrl: string, load: 
 
 const abortError = () => new DOMException('cancelled', 'AbortError')
 
-export interface OcrSetupOptions {
+interface OcrSetupOptions {
   /** Cancelling the run: the download stops, a starting engine worker is ended. */
   signal?: AbortSignal
   load?: typeof fetch
@@ -151,7 +151,7 @@ function spawning<T>(spawned: Worker[], start: () => T): T {
 
 /** Whether the page is shown, and when that changes: deadlines count only time in the foreground (Claude 9). */
 export interface Foreground { shown(): boolean; watch(listener: () => void): () => void }
-export const pageForeground: Foreground = {
+const pageForeground: Foreground = {
   shown: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
   watch: listener => {
     if (typeof document === 'undefined') return () => undefined

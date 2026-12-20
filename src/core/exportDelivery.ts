@@ -88,7 +88,7 @@ export async function deliverExport(
 }
 
 /** The part of `navigator` the share way needs; a test or another browser can stand in. */
-export interface ShareNavigator {
+interface ShareNavigator {
   canShare?: (data: { files: File[] }) => boolean
   share?: (data: { files: File[]; title?: string }) => Promise<void>
 }

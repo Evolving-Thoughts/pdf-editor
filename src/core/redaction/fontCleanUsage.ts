@@ -14,7 +14,7 @@ import { Fallback } from './removePlan'
 import { decode, latin1 } from './removeStreams'
 
 export interface FontUse { codes: Set<number>; pages: Set<number> }
-export const USAGE_LIMIT = 64 * 1024 * 1024
+const USAGE_LIMIT = 64 * 1024 * 1024
 const TOKEN_LIMITS = { length: USAGE_LIMIT, tokens: 20_000_000 }
 const OPERATORS = new Set('b B b* B* BDC BMC BT BX c cm CS cs d d0 d1 Do DP EMC ET EX f F f* G g gs h i j J K k l m M MP n q Q re RG rg ri s S SC SCN sc scn sh T* Tc Td TD Tf Tj TJ TL Tm Tr Ts Tw Tz v w W W* y \' " BI'.split(' '))
 const SHOW = new Set(['Tj', 'TJ', "'", '"'])
@@ -30,7 +30,7 @@ export function streamData(stream: PDFRawStream, limit = USAGE_LIMIT): Uint8Arra
   }
 }
 /** How shown bytes split into codes for a font. */
-export function codeSplitter(font: PDFDict): (bytes: Uint8Array) => number[] {
+function codeSplitter(font: PDFDict): (bytes: Uint8Array) => number[] {
   if (nameOf(font.lookup(name('Subtype'))) !== 'Type0') return bytes => Array.from(bytes)
   const encoding = font.lookup(name('Encoding')), id = nameOf(encoding)
   let ranges: CMapRange[] = [{ bytes: 2, low: 0, high: 0xffff }]

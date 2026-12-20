@@ -25,7 +25,7 @@ export function boundsOf(points: readonly Point[]): Box {
   for (const [x, y] of points) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
   return { x0, y0, x1, y1 }
 }
-export const corners = (b: Box): Point[] => [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]]
+const corners = (b: Box): Point[] => [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]]
 export const quad = (m: Matrix, b: Box): Point[] => corners(b).map(([x, y]) => map(m, x, y))
 export const grow = (b: Box, by: number): Box => ({ x0: b.x0 - by, y0: b.y0 - by, x1: b.x1 + by, y1: b.y1 + by })
 export const meet = (a: Box | undefined, b: Box): Box => a ? { x0: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1) } : b
@@ -52,17 +52,6 @@ export function overlaps(shape: readonly Point[], box: Box): boolean {
   return true
 }
 
-/** Splits a cubic Bézier into line pieces within `tolerance` of the curve. */
-export function flatten(p0: Point, p1: Point, p2: Point, p3: Point, tolerance: number, depth = 0): Point[] {
-  const far = (p: Point) => {
-    const dx = p3[0] - p0[0], dy = p3[1] - p0[1], len = Math.hypot(dx, dy)
-    return len < 1e-9 ? Math.hypot(p[0] - p0[0], p[1] - p0[1]) : Math.abs((p[0] - p0[0]) * dy - (p[1] - p0[1]) * dx) / len
-  }
-  if (depth >= 16 || Math.max(far(p1), far(p2)) <= tolerance) return [p0, p3]
-  const mid = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-  const a = mid(p0, p1), b = mid(p1, p2), c = mid(p2, p3), d = mid(a, b), e = mid(b, c), m = mid(d, e)
-  return [...flatten(p0, a, d, m, tolerance, depth + 1), ...flatten(m, e, c, p3, tolerance, depth + 1).slice(1)]
-}
 
 /** A redaction area as the app stores it: page display coordinates (points × UserUnit, origin bottom left, after /Rotate). */
 export interface RemovalArea { pageIndex: number; x: number; y: number; width: number; height: number; fill: 'black' | 'white' }

@@ -20,7 +20,7 @@ export interface SensitiveHit {
 /** One page's visible text, as the search indexes it. */
 export interface SensitivePage { pageIndex: number; fragments: readonly SearchFragment[] }
 
-export interface SensitiveResult {
+interface SensitiveResult {
   hits: SensitiveHit[]
   /** Pages without any text (mostly scans): nothing on them could be looked at. */
   blankPages: number[]

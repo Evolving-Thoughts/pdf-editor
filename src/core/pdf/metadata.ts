@@ -15,14 +15,14 @@ export interface MetadataEdit {
   removeTechnical?: boolean
 }
 
-export interface FieldValue { info?: string; xmp?: string }
+interface FieldValue { info?: string; xmp?: string }
 export interface DocumentMetadata {
   fields: Record<MetadataField, FieldValue>
   technical: { creator?: string; producer?: string; created?: string; modified?: string }
   /** XMP exists, but its structure could not be read. */
   xmpUnreadable: boolean
 }
-export interface MetadataResult { bytes: Uint8Array; xmpRemoved: boolean }
+interface MetadataResult { bytes: Uint8Array; xmpRemoved: boolean }
 
 const key = PDFName.of
 const INFO_KEYS: Record<MetadataField, string> = { title: 'Title', author: 'Author', subject: 'Subject', keywords: 'Keywords' }
@@ -89,7 +89,7 @@ function fieldElement(field: MetadataField, text: string): string {
 }
 
 /** Nothing known: what a redacted export carries of the original's info. */
-export const NO_METADATA: DocumentMetadata = { fields: { title: {}, author: {}, subject: {}, keywords: {} }, technical: {}, xmpUnreadable: false }
+const NO_METADATA: DocumentMetadata = { fields: { title: {}, author: {}, subject: {}, keywords: {} }, technical: {}, xmpUnreadable: false }
 
 /** What the info dialog starts from. After a redaction the export carries nothing of the original's info, so the dialog
  *  neither shows it nor writes it back (Gemini review 12). */

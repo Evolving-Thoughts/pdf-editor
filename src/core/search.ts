@@ -32,7 +32,7 @@ export interface SearchHit {
   /** The hit is part of a longer word, like „miete“ in „Vermietet“. */
   inWord?: boolean
 }
-export interface SearchOptions {
+interface SearchOptions {
   /** „Nur ganze Wörter“: hits inside a longer word are left out. */
   wholeWords?: boolean
 }

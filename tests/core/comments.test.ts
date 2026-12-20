@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { expect, test } from 'vitest'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString } from 'pdf-lib'
 import { addOverlay, CommandStack, nudgeOverlay, removeOverlay, updateOverlay } from '../../src/core/commands'
-import { COMMENT_PIN_SIZE, commentExcerpt, commentLabel, commentName, createComment, documentComments, moveComment, placeComment } from '../../src/core/comments'
+import { COMMENT_PIN_SIZE, commentLabel, commentName, createComment, documentComments, moveComment, placeComment } from '../../src/core/comments'
 import { copyEditorState, type CommentOverlay, type EditorState, type Overlay } from '../../src/core/model'
 import { rotatePages } from '../../src/core/pages'
 import { loadDraft, saveDraft } from '../../src/core/persistence/drafts'
@@ -50,8 +50,6 @@ test('the list shows comments in reading order with short excerpts', () => {
   ]
   const pages = [{ id: 'p0' }, { id: 'p1' }] as EditorState['pages']
   expect(documentComments({ overlays, pages }).map(c => c.id)).toEqual(['top', 'low', 'late'])
-  expect(commentExcerpt('  Erste Zeile\nzweite')).toBe('Erste Zeile')
-  expect(commentExcerpt('x'.repeat(100), 10)).toBe(`${'x'.repeat(9)}…`)
 })
 
 test('a comment follows its page when the page is rotated', () => {

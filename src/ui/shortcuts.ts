@@ -31,7 +31,7 @@ export interface ShortcutContext {
 }
 
 /** `help`: F1 opens the help (T26.17), „?“ opens it at the keys. */
-export type ShortcutAction = { type: 'save' } | { type: 'help'; topic: HelpTopic | null } | { type: 'place' } | { type: 'command'; command: BarCommand }
+type ShortcutAction = { type: 'save' } | { type: 'help'; topic: HelpTopic | null } | { type: 'place' } | { type: 'command'; command: BarCommand }
 
 const COMMAND_BY_KEY = new Map<string, BarCommand>(
   [...TASKS, ...MORE_ITEMS].map(item => [item.key.toLowerCase(), item.id]),
@@ -55,7 +55,7 @@ export function resolveShortcut(input: KeyInput, context: ShortcutContext): Shor
   return found ? { type: 'command', command: found } : null
 }
 
-export interface ShortcutRow {
+interface ShortcutRow {
   /** Keys pressed together, e.g. ['Strg', 'Z']. */
   keys: string[]
   label: string
@@ -64,7 +64,7 @@ export interface ShortcutRow {
   /** The keys are pressed one after the other, not together. */
   sequence?: boolean
 }
-export interface ShortcutGroup { title: string; rows: ShortcutRow[] }
+interface ShortcutGroup { title: string; rows: ShortcutRow[] }
 
 /** The overview („Tastenkürzel“): tool keys come from the bar's own list, so there is no second list to keep in step.
  *  Getters, so the words follow the language. */

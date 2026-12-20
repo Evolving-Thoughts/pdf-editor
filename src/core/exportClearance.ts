@@ -11,7 +11,7 @@ import { msg, type Msg } from '../i18n'
 export type ClearancePoint = `structure:${Assessment['kind']}` | 'text' | 'cut' | 'residue'
 
 /** What is known before the file may go out. */
-export type ExportClearance =
+type ExportClearance =
   /** The check still runs: nothing goes out yet. */
   | { kind: 'checking' }
   /** The check refuses the file outright. */

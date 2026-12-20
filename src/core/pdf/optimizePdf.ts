@@ -6,7 +6,7 @@ import {
 } from 'pdf-lib'
 import { checkExportAbort } from './compressPdf'
 
-export type OptimizationOutcome = 'smaller' | 'not-smaller' | 'not-verified'
+type OptimizationOutcome = 'smaller' | 'not-smaller' | 'not-verified'
 export interface OptimizationResult { bytes: Uint8Array; originalSize: number; outcome: OptimizationOutcome }
 
 const key = PDFName.of

@@ -41,7 +41,6 @@ import { SensitiveDialog } from './SensitiveDialog'
 import type { SearchHit } from '../core/search'
 import type { Redaction } from '../core/redactions'
 import { PendingRedactions } from '../core/pendingRedactions'
-import { PendingRedactionsContext } from './pendingRedactionsContext'
 import { measuredBoxes, PageCarryContext, type PageCarry } from './carryDrag'
 import { PageObjects, type ActionResult } from '../core/objectActions'
 import { keyRouter, KEY_ORDER, useKeys } from './keyRouter'
@@ -155,7 +154,6 @@ const SAVE_DAY_TIME: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'shor
 const saveTime = (at: number) =>
   new Intl.DateTimeFormat(intlLocale(getLocale()), new Date(at).toDateString() === new Date().toDateString() ? SAVE_TIME : SAVE_DAY_TIME).format(at)
 
-/** After laying the foil back: the focus goes to the foil's switch, else the phone's counter, else the collapsed panel's tab. */
 /** No page text to place a textbox by (other tools, or the text cannot be read). */
 const NO_TEXT = { glyphs: [], lines: [] }
 /** How long the hint after the first lock stays when left alone (T28.4); a close button and „Mehr dazu“ end it sooner. */
@@ -735,12 +733,12 @@ export default function App() {
   // Without the file name: the title lands unencrypted in the browser history and in synced tabs (Claude 5, Gemini 15).
   useEffect(() => { document.title = appTitle }, [appTitle])
 
-  // Release the worker document when the app goes away. React may take the effects down and set them up again at once with the
-  // same session (Strict Mode in the dev server, Fast Refresh): only an app still gone after that releases it, so a file chosen
-  // in between still opens (T37).
   // A focus asked for in the old document does not land in the new one (T37).
   useEffect(() => session.onDocument(documentReplaced), [session])
 
+  // Release the worker document when the app goes away. React may take the effects down and set them up again at once with the
+  // same session (Strict Mode in the dev server, Fast Refresh): only an app still gone after that releases it, so a file chosen
+  // in between still opens (T37).
   const mounted = useRef(0)
   useEffect(() => {
     mounted.current += 1
@@ -782,12 +780,12 @@ export default function App() {
     return result
   }, [fieldKind, markerStyle, mode, objects, readySignature, redactionFill, settle, shapeStyle, stamp, store, symbol, textStyle, zoom])
 
-  /** A picture picked, dropped or pasted: read in turn with the others, then decided anew with the state of that moment (a
-   *  lifted foil is laid back, a lock is said, a document or page gone away meanwhile drops it in silence). */
   /** One more problem in the line, after those already said (several pasted files each say theirs). */
   const addProblem = useCallback((text: string) => setError(before => before ? `${before} ${text}` : text), [])
 
-  /** `among`: one of several pasted files; its problem is added to the others' and names it. */
+  /** A picture picked, dropped or pasted: read in turn with the others, then decided anew with the state of that moment (a
+   *  lifted foil is laid back, a lock is said, a document or page gone away meanwhile drops it in silence). `among`: one of
+   *  several pasted files; its problem is added to the others' and names it. */
   const onImportImage = useCallback((file: File, targetPage?: number, dropPoint?: { x: number; y: number }, among = false): Promise<void> => {
     const pageIndex = targetPage ?? visiblePageIndex()
     const page = store.state.pages?.[pageIndex]
@@ -1003,26 +1001,35 @@ export default function App() {
     return () => pagesSession.detach(screen)
   }, [mode, pageManagerOpen, pagesSession, session])
 
+  /** Strg+Z undoes, Strg+Umschalt+Z and Strg+Y redo. */
+  const historyKey = (event: KeyboardEvent) => {
+    const key = event.key.toLowerCase()
+    if (key !== 'z' && key !== 'y') return
+    event.preventDefault()
+    if (key === 'y' || event.shiftKey) store.redo(); else store.undo()
+  }
   // Global shortcuts. While a textarea is focused, it keeps its own editing
   // keys (Escape goes to the box's grip there, see TextboxView).
   useKeys('late', KEY_ORDER.editor, (event, owner) => {
       const target = event.target as HTMLElement
       if (owner.kind === 'dialog') return
       // In Text ändern, Strg+F searches like in the editor: the mode ends first (with its own questions).
-      if (sourceTextOpen && pdf && !busy && !pageBusy && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+      const find = pdf && !busy && !pageBusy && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f'
+      if (sourceTextOpen && find) {
         event.preventDefault()
         openSearch()
         return
       }
       // Pages that could not be rebuilt: undo and redo stay, they lead back (T35.2).
       if (pageState.kind === 'failed' && !sourceTextOpen && !busy && owner.kind !== 'field' && (event.ctrlKey || event.metaKey) && !event.altKey) {
-        const key = event.key.toLowerCase()
-        if (key === 'z' || key === 'y') { event.preventDefault(); if (key === 'y' || event.shiftKey) store.redo(); else store.undo() }
+        historyKey(event)
         return
       }
       if (sourceTextOpen || busy || pageBusy || (pageManagerOpen && cropActive)) return
-      if (pdf && (event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='f') {
-        event.preventDefault();openSearch();return
+      if (find) {
+        event.preventDefault()
+        openSearch()
+        return
       }
       // A lifted foil is only looked at: Escape lays it back, nothing else edits.
       if (lifted) {
@@ -1081,18 +1088,7 @@ export default function App() {
           return
         }
       }
-      if (!(event.ctrlKey || event.metaKey)) return
-      const key = event.key.toLowerCase()
-      if (key === 'z' && event.shiftKey) {
-        event.preventDefault()
-        store.redo()
-      } else if (key === 'z') {
-        event.preventDefault()
-        store.undo()
-      } else if (key === 'y') {
-        event.preventDefault()
-        store.redo()
-      }
+      if (event.ctrlKey || event.metaKey) historyKey(event)
   })
 
   const lock = (action: LockedAction) => lockReason({
@@ -1683,7 +1679,6 @@ export default function App() {
   return (
     <OpenHelpContext.Provider value={openHelp}>
     <VaultContext.Provider value={vaultContext}><DetailsContext.Provider value={detailList}>
-    <PendingRedactionsContext.Provider value={pending}>
     <PageCarryContext.Provider value={pageCarry}>
     <div className="app" onDragOverCapture={event=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy'}}}
       onDropCapture={event=>{
@@ -1950,7 +1945,6 @@ export default function App() {
       {shortcutsOpen && <ShortcutsDialog setting={singleKeys} onSingleKeys={on => setSingleKeys(saveSingleKeys(browserStorage(), on))} onClose={() => setShortcutsOpen(false)} />}
     </div>
     </PageCarryContext.Provider>
-    </PendingRedactionsContext.Provider>
     </DetailsContext.Provider></VaultContext.Provider>
     </OpenHelpContext.Provider>
   )

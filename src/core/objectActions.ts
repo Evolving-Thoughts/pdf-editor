@@ -33,12 +33,12 @@ const UNCHANGED: ActionResult = { done: false, after: { kind: 'same' } }
 const same = (done: boolean): ActionResult => ({ done, after: { kind: 'same' } })
 
 /** Where a removal was asked for: on the page (its bar, Delete), in the foil panel's list, or by Strg+X (T36). */
-export type RemoveFrom = 'page' | 'foilPanel' | 'cut'
+type RemoveFrom = 'page' | 'foilPanel' | 'cut'
 
 const REMOVE_LABEL = { page: undefined, foilPanel: 'objects.undo.removeFromFoil', cut: 'objects.undo.cut' } as const
 
 /** How a resize comes: a drag on a grip (one step), or arrow keys on it (quick repeats merge into one step). */
-export type ResizeBy = 'drag' | 'keys'
+type ResizeBy = 'drag' | 'keys'
 
 /** The objects named by ids, on one layer: pending areas never mix with the foil (CONTEXT.md, Gruppe). */
 type Picked =

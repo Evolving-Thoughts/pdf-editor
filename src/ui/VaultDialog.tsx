@@ -4,7 +4,7 @@ import { t } from '../i18n'
 import { Icon } from './Icon'
 import { useModalDialog } from './useModalDialog'
 
-export const MIN_VAULT_PASSWORD = 8
+const MIN_VAULT_PASSWORD = 8
 
 interface VaultDialogProps {
   vault: VaultSession

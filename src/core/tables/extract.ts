@@ -61,7 +61,7 @@ export function detectColumns(words: TableWord[]): number[] {
   return lines
 }
 
-export interface ExtractedTable { rows: TableCell[][] }
+interface ExtractedTable { rows: TableCell[][] }
 
 export function buildTable(words: TableWord[], columnLines: number[], locale: NumberLocale): ExtractedTable {
   if (!words.length) throw new MessageError(msg('pages.tableNoText'))

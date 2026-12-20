@@ -51,7 +51,7 @@ function ascii85(input: Uint8Array): Uint8Array {
 const listOf = (value: PDFObject | undefined, dict: PDFDict) => value instanceof PDFArray ? value.asArray().map(v => dict.context.lookup(v)) : value === undefined ? [] : [value]
 
 /** The filter names of a stream, outermost first. */
-export function filtersOf(stream: PDFRawStream): string[] {
+function filtersOf(stream: PDFRawStream): string[] {
   return listOf(stream.dict.lookup(PDFName.of('Filter')), stream.dict).map(f => f instanceof PDFName ? f.decodeText() : '?')
 }
 

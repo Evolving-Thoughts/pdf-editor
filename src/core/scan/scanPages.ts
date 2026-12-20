@@ -3,11 +3,11 @@
 import { PDFDocument } from 'pdf-lib'
 import { distance, type Quad } from './geometry'
 
-export const SCAN_DPI = 200
+const SCAN_DPI = 200
 /** The short side of a scanned page: A4's 210 mm. */
 export const SCAN_SHORT_SIDE_PT = 210 * 72 / 25.4
 /** The long side of A4 at 200 dpi: no scan page gets more pixels than that along its long side. */
-export const SCAN_LONG_SIDE_PX = Math.round(297 / 25.4 * SCAN_DPI)
+const SCAN_LONG_SIDE_PX = Math.round(297 / 25.4 * SCAN_DPI)
 const MIN_LONG_SIDE_PX = 800
 /** Long side over short side of paper sizes a measured sheet snaps to: A series, US Letter. */
 const PAPER_RATIOS = [Math.SQRT2, 11 / 8.5]

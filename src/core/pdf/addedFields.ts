@@ -23,7 +23,7 @@ function writable(font: PDFFont, text: string) {
   return text
 }
 
-export interface PageSpace { unit: number; rotation: number; toPdf(x: number, y: number): { x: number; y: number } }
+interface PageSpace { unit: number; rotation: number; toPdf(x: number, y: number): { x: number; y: number } }
 
 /** Writes one field onto its page with its own appearance; returns the name it got. Upright as the page is seen: the widget turns
  *  with the page. The document's own fields are not touched (the export saves without redrawing them, Gemini review 4). */

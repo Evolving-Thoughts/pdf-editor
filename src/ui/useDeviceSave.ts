@@ -7,7 +7,7 @@ import type { VaultSession } from '../core/vault/vault'
 import type { SourceTextSession } from '../core/sourceText/session'
 
 /** The line for each problem with „Zuletzt bearbeitet“ or a save. */
-export function recentProblemText(kind: RecentProblem): string {
+function recentProblemText(kind: RecentProblem): string {
   const drafts = t.pages.drafts, main = t.app.main
   switch (kind) {
     case 'unavailable': return drafts.unavailable

@@ -19,13 +19,13 @@ export interface SearchSource {
 }
 
 /** The index of the shown document's page text. */
-export type SearchIndex =
+type SearchIndex =
   | { kind: 'none' }
   | { kind: 'loading'; source: SearchSource }
   | { kind: 'ready'; source: SearchSource; groups: SearchGroup[]; sizes: Size[]; glyphs: GlyphBox[][] }
   | { kind: 'failed'; source: SearchSource }
 
-export interface SearchState {
+interface SearchState {
   index: SearchIndex
   query: string
   wholeWords: boolean
@@ -37,9 +37,9 @@ export interface SearchState {
 }
 
 /** Why one hit, or all of them, cannot be marked from the search: a textbox's text, already marked, or only textboxes found. */
-export type RedactOneBlock = 'inTextbox' | 'alreadyMarked' | null
-export type RedactAllBlock = 'allMarked' | 'onlyTextboxes' | null
-export interface SearchRedaction {
+type RedactOneBlock = 'inTextbox' | 'alreadyMarked' | null
+type RedactAllBlock = 'allMarked' | 'onlyTextboxes' | null
+interface SearchRedaction {
   /** Hits of the PDF's text that no pending area covers yet. */
   open: SearchHit[]
   inTextboxes: number
@@ -48,7 +48,7 @@ export interface SearchRedaction {
   all: RedactAllBlock
 }
 
-export interface SearchPorts {
+interface SearchPorts {
   store: { readonly state: EditorState; subscribe(listener: () => void): () => void }
   /** How the editor's fonts draw a textbox's line; without it, lines are as wide as their area estimates. */
   measure?: MeasureLine

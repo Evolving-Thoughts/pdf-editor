@@ -8,7 +8,7 @@ import { lineBaseline } from './textboxes'
 import { msg, type Msg } from '../i18n'
 
 /** A signature is set from the pad, not by its tool (see `placeSignature`). */
-export type PlaceableTool = 'text' | 'comment' | 'symbol' | 'redact' | 'field' | Exclude<ShapeKind, 'signature'>
+type PlaceableTool = 'text' | 'comment' | 'symbol' | 'redact' | 'field' | Exclude<ShapeKind, 'signature'>
 
 const PLACEABLE = new Set<string>(['text', 'comment', 'symbol', 'redact', 'field', 'rect', 'ellipse', 'line', 'arrow', 'marker'])
 export const isPlaceableTool = (tool: string): tool is PlaceableTool => PLACEABLE.has(tool)
@@ -31,8 +31,8 @@ export function fillLines(fragments: readonly SearchFragment[]): GlyphBox[] {
   }))
 }
 
-export type TextSpotKind = 'selection' | 'line' | 'middle'
-export interface TextSpot { at: TextSpotKind; point: StrokePoint }
+type TextSpotKind = 'selection' | 'line' | 'middle'
+interface TextSpot { at: TextSpotKind; point: StrokePoint }
 
 interface TextSpotInput {
   /** The middle of what is visible of the page, in PDF points (y upwards). */

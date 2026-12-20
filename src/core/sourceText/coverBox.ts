@@ -22,7 +22,7 @@ export function hexColor(css: string): string | null {
   return `#${rgb.slice(1).map(v => Math.min(255, Number(v)).toString(16).padStart(2, '0')).join('')}`
 }
 
-export interface CoverInput {
+interface CoverInput {
   pageId: string
   /** The new text, one entry per line. */
   lines: string[]
