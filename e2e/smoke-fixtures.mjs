@@ -1,0 +1,114 @@
+// What every smoke gets from Playwright Test: `launchBrowser()` as the smokes knew it, an artifact folder of its own, and the
+// browser Playwright launched, so traces, timeouts and the worker's isolation hold for every context a smoke opens.
+import { test as base } from '@playwright/test'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
+import { cssRules, keepVaultOpen, withPasswordVault } from '../scripts/browser-helper.mjs'
+
+const ARTIFACTS = resolve(process.env.QA_ARTIFACT_DIR ?? 'qa-artifacts')
+
+export const test = base.extend({
+  /** Appended to the folder name when one spec holds tests that write the same files (the font groups). */
+  artifactSuffix: ['', { option: true }],
+  /** SMOKE_ARTIFACT_DIR: qa-artifacts/<spec>[-<suffix>][-webkit], made before the test; the CI reads exported PDFs there. */
+  artifactDir: [async ({ artifactSuffix }, use, testInfo) => {
+    const name = [basename(testInfo.file, '.spec.mjs'), artifactSuffix, testInfo.project.name === 'webkit' ? 'webkit' : '']
+      .filter(Boolean).join('-')
+    const dir = join(ARTIFACTS, name)
+    mkdirSync(dir, { recursive: true })
+    const before = process.env.SMOKE_ARTIFACT_DIR
+    process.env.SMOKE_ARTIFACT_DIR = dir
+    await use(dir)
+    if (before === undefined) delete process.env.SMOKE_ARTIFACT_DIR
+    else process.env.SMOKE_ARTIFACT_DIR = before
+  }, { auto: true }],
+  /**
+   * The browser of this worker, set up as the smokes expect it. Every context starts as a German browser (T30.2) unless a test
+   * asks for another `locale` (en-smoke); `newPage` goes through `newContext`. T39.1: the app remembers nothing without a vault,
+   * so contexts keep drafts in a password vault (no authenticator in a headless browser), set up on the first visit and unlocked
+   * after every reload. `vault: false` leaves the vault to the smoke (vault-smoke); `passkeys: true` keeps the browser's own
+   * answer about passkeys. `close()` closes what this test opened, not the browser the next test gets.
+   */
+  launchBrowser: async ({ browser, artifactDir, baseURL }, use, testInfo) => {
+    if (testInfo.project.name === 'build' && !process.env.SMOKE_URL && !existsSync('dist/index.html'))
+      throw new Error(`${baseURL} serves dist/, which is missing: npm run build first.`)
+    const coverage = process.env.SMOKE_COVERAGE ? new Coverage(artifactDir) : null
+    const contexts = new Set()
+    const newContext = browser.newContext.bind(browser)
+    const closeAll = async () => {
+      await coverage?.stopAll()
+      await Promise.all([...contexts].map(context => context.close()))
+    }
+    browser.newContext = async ({ passkeys = false, vault = !passkeys, ...options } = {}) => {
+      const context = await newContext({ locale: 'de-DE', ...options })
+      contexts.add(context)
+      context.once('close', () => contexts.delete(context))
+      if (!passkeys) await withPasswordVault(context)
+      if (vault) {
+        const newPage = context.newPage.bind(context)
+        context.newPage = async () => keepVaultOpen(await newPage())
+      }
+      coverage?.record(context)
+      return context
+    }
+    browser.close = closeAll
+    try {
+      await use(async () => browser)
+    } finally {
+      await closeAll()
+      delete browser.newContext
+      delete browser.close
+    }
+  },
+})
+
+/** SMOKE_COVERAGE=1: the app's JS coverage of every page (main thread, Chromium only) goes to <artifact folder>/coverage, as
+ *  covered lines of the served source, and which built CSS rules matched, for scripts/css-usage.mjs. */
+class Coverage {
+  pages = new Set()
+  constructor(dir) { this.dir = join(dir, 'coverage') }
+  record(context) {
+    const newPage = context.newPage.bind(context)
+    context.newPage = async (...args) => {
+      const page = await newPage(...args)
+      if (context.browser()?.browserType().name() !== 'chromium') return page
+      await page.coverage.startJSCoverage({ resetOnNavigation: false })
+      await page.coverage.startCSSCoverage({ resetOnNavigation: false })
+      this.pages.add(page)
+      const close = page.close.bind(page)
+      page.close = async (...a) => { await this.stop(page); return close(...a) }
+      return page
+    }
+    const close = context.close.bind(context)
+    context.close = async (...a) => { await Promise.all([...this.pages].filter(p => p.context() === context).map(p => this.stop(p))); return close(...a) }
+  }
+  stopAll() { return Promise.all([...this.pages].map(page => this.stop(page))) }
+  async stop(page) {
+    if (!this.pages.delete(page)) return
+    const entries = await page.coverage.stopJSCoverage().catch(() => [])
+    const sheets = await page.coverage.stopCSSCoverage().catch(() => [])
+    const lines = {}
+    for (const { url, source, functions } of entries) {
+      const path = new URL(url).pathname
+      if (!path.startsWith('/src/') || !source) continue
+      const counts = new Uint32Array(source.length)
+      // Inner blocks after the outer ones that contain them.
+      const ranges = functions.flatMap(fn => fn.ranges).sort((a, b) => (b.endOffset - b.startOffset) - (a.endOffset - a.startOffset))
+      for (const r of ranges) counts.fill(r.count, r.startOffset, r.endOffset)
+      const covered = new Set(lines[path] ?? [])
+      let line = 1
+      for (let i = 0; i < source.length; i++) { if (source[i] === '\n') line++; else if (counts[i] > 0 && source[i] !== ' ') covered.add(line) }
+      lines[path] = [...covered]
+    }
+    mkdirSync(this.dir, { recursive: true })
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    writeFileSync(join(this.dir, `${stamp}.json`), JSON.stringify(lines))
+    // Built stylesheets only (the dev server injects styles without a URL): selector → used.
+    const rules = {}
+    for (const { url, text, ranges } of sheets) {
+      if (!text || !new URL(url).pathname.endsWith('.css')) continue
+      for (const rule of cssRules(text)) rules[rule.selector] = (rules[rule.selector] ?? false) || ranges.some(r => r.start < rule.end && r.end > rule.start)
+    }
+    if (Object.keys(rules).length) writeFileSync(join(this.dir, `${stamp}.css.json`), JSON.stringify(rules))
+  }
+}

@@ -369,7 +369,7 @@ export async function vaultReady(page, password = VAULT_PASSWORD) {
   await button.click()
   await fillVaultDialog(page, setUp, password)
 }
-function keepVaultOpen(page) {
+export function keepVaultOpen(page) {
   for (const name of ['goto', 'reload']) {
     const navigate = page[name].bind(page)
     page[name] = async (...args) => {
