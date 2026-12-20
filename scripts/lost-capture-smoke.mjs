@@ -1,6 +1,6 @@
 // Gemini 14: a drag of a freehand line (a group drag on the page) whose pointer capture is lost without a pointercancel (screen
 // lock, an OS gesture) ends: the line rests where it was, no ghost stays, and the next drag works.
-import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput, returnToSelection } from './browser-helper.mjs'
+import { chooseTool, collectErrors, launchBrowser, pageReady, pdfInput, returnToSelection, steadyBox } from './browser-helper.mjs'
 import assert from 'node:assert/strict'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 
@@ -42,7 +42,8 @@ try {
   assert.ok(lost, 'the page held the capture of the drag')
   await page.mouse.move(before.x + before.width / 2 + 200, before.y + before.height / 2 + 200, { steps: 6 })
   await page.mouse.up()
-  await page.waitForTimeout(100)
+  // The line glides back from where the drag had carried it; under load that outlasts any fixed wait.
+  await steadyBox(stroke)
   assert.equal(await page.locator('.carry-ghost').count(), 0, 'no ghost stays')
   const rested = await stroke.boundingBox()
   assert.ok(Math.abs(rested.x - before.x) < 1 && Math.abs(rested.y - before.y) < 1, `the line rests where it was: ${JSON.stringify(rested)} vs ${JSON.stringify(before)}`)
