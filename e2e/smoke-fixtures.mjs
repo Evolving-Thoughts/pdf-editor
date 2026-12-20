@@ -12,7 +12,7 @@ export const test = base.extend({
   artifactSuffix: ['', { option: true }],
   /** SMOKE_ARTIFACT_DIR: qa-artifacts/<spec>[-<suffix>][-webkit], made before the test; the CI reads exported PDFs there. */
   artifactDir: [async ({ artifactSuffix }, use, testInfo) => {
-    const name = [basename(testInfo.file, '.spec.mjs'), artifactSuffix, testInfo.project.name === 'webkit' ? 'webkit' : '']
+    const name = [basename(testInfo.file, '.spec.mjs'), artifactSuffix, ['webkit', 'firefox'].includes(testInfo.project.name) ? testInfo.project.name : '']
       .filter(Boolean).join('-')
     const dir = join(ARTIFACTS, name)
     mkdirSync(dir, { recursive: true })

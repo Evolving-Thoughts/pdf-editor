@@ -22,6 +22,9 @@ const SOLO = ['export-worker']
 /** Run once more in Playwright's WebKit build, the engine of Safari: the clipboard (T36) and one PDF, one writing tab (Web
  *  Locks and BroadcastChannel between tabs). */
 const WEBKIT = ['clipboard', 'draft-one-tab']
+/** Once more in Playwright's Firefox, on demand only (npx playwright install firefox; --project=firefox): qa and the CI do
+ *  not run it. Without the phone variants: Firefox has no `isMobile`. */
+const FIREFOX = ['draft-one-tab']
 /** Real public forms (npm run fixtures:real); qa:ci leaves them out. */
 const REAL = ['mvp-real']
 /** Checks dist built under /pdf-editor/ with its own server: playwright.pages.config.ts (npm run test:pages). */
@@ -75,6 +78,7 @@ const config: PlaywrightTestConfig = defineConfig({
     { name: 'dev', testMatch: pick(devSpecs), use: { ...chromiumUse, baseURL: external ?? DEV } },
     { name: 'build', testMatch: pick(buildSpecs), use: { ...chromiumUse, baseURL: external ?? BUILD } },
     { name: 'webkit', testMatch: pick(WEBKIT), use: { ...webkitUse(), baseURL: external ?? DEV } },
+    { name: 'firefox', testMatch: pick(FIREFOX), grepInvert: /on the phone/, use: { browserName: 'firefox', baseURL: external ?? DEV } },
     { name: 'solo', testMatch: pick(SOLO), outputDir: `${root}/test-results-solo`, use: { ...chromiumUse, baseURL: external ?? DEV } },
   ],
   // SMOKE_URL points every project at a server of one's own. The build preview serves dist/: without it the build project

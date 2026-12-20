@@ -16,6 +16,7 @@ npm run qa:ci          # Tests, Lint, Build und alle Smokes (~13 min)
 npm run qa:ci -- --smokes redaction,export   # nur Build und die Specs mit diesen Wörtern im Dateinamen
 npm run qa             # dazu echte PDFs (vorher npm run fixtures:real)
 npx playwright test e2e/<name>.spec.mjs --project=dev   # eine Spec (build: vorher npm run build)
+npx playwright test e2e/draft-one-tab.spec.mjs --project=firefox   # Tab-Sperre in Firefox (vorher npx playwright install firefox; nicht in qa)
 npx playwright show-trace qa-artifacts/test-results/<test>/trace.zip   # Trace eines fehlgeschlagenen Tests (lokal nur mit $env:QA_TRACE = "1", in der CI immer)
 ```
 
