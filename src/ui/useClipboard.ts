@@ -176,26 +176,39 @@ export function useClipboard(inputs: ClipboardScreen) {
     if (cut) settle(objects.remove(chosen, 'cut'), 'key')
   }
 
+  // The focus decides, as for keys; a key's clipboard event may be sent to the body or a text selection instead.
+  const ownerOf = (event: Event) => {
+    const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : event.target instanceof Element ? event.target : null
+    return { target, owner: keyOwner(focusFacts(target)) }
+  }
+  const onClipboard = (event: ClipboardEvent) => {
+    const data = event.clipboardData
+    if (!data || !pdf || event.defaultPrevented) return
+    const { target, owner } = ownerOf(event)
+    if (event.type === 'paste') pasteFrom(event, data, owner)
+    else copyFrom(event, data, owner, target)
+  }
+  // Safari offers Cmd+C, Cmd+X and Cmd+V outside a text field only when the page says it takes them, in these events
+  // (Chromium sends them for its context menu only). Said only where the copy, cut or paste that follows is the app's.
+  const offer = (event: Event) => {
+    if (!pdf || event.defaultPrevented) return
+    const { target, owner } = ownerOf(event)
+    if (event.type === 'beforepaste' ? pasteTaken(owner) : copied(owner, target, event.type === 'beforecut')) event.preventDefault()
+  }
+  // A press on free paper chooses the spot for the next paste (T36).
+  const pressed = (event: PointerEvent) => {
+    if (!event.isPrimary || event.button !== 0 || pressOf(event, { tool }).kind !== 'paper') return
+    const at = pageAt(event.clientX, event.clientY), page = at && store.state.pages?.[at.pageIndex]
+    if (at && page) chosenSpotRef.current = { pageId: page.id, point: at.point, sameDocument: session.watch().sameDocument }
+  }
+  // The listeners stay for the life of the app and call what the last render made.
+  const handlers = { onClipboard, offer, pressed }
+  const latest = useRef(handlers)
+  useEffect(() => { latest.current = handlers })
+
   useEffect(() => {
-    // The focus decides, as for keys; a key's clipboard event may be sent to the body or a text selection instead.
-    const ownerOf = (event: Event) => {
-      const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : event.target instanceof Element ? event.target : null
-      return { target, owner: keyOwner(focusFacts(target)) }
-    }
-    const onClipboard = (event: ClipboardEvent) => {
-      const data = event.clipboardData
-      if (!data || !pdf || event.defaultPrevented) return
-      const { target, owner } = ownerOf(event)
-      if (event.type === 'paste') pasteFrom(event, data, owner)
-      else copyFrom(event, data, owner, target)
-    }
-    // Safari offers Cmd+C, Cmd+X and Cmd+V outside a text field only when the page says it takes them, in these events
-    // (Chromium sends them for its context menu only). Said only where the copy, cut or paste that follows is the app's.
-    const offer = (event: Event) => {
-      if (!pdf || event.defaultPrevented) return
-      const { target, owner } = ownerOf(event)
-      if (event.type === 'beforepaste' ? pasteTaken(owner) : copied(owner, target, event.type === 'beforecut')) event.preventDefault()
-    }
+    const onClipboard = (event: ClipboardEvent) => latest.current.onClipboard(event)
+    const offer = (event: Event) => latest.current.offer(event)
     const kinds = ['copy', 'cut', 'paste'] as const, offers = ['beforecopy', 'beforecut', 'beforepaste'] as const
     for (const kind of kinds) document.addEventListener(kind, onClipboard)
     for (const kind of offers) document.addEventListener(kind, offer)
@@ -203,17 +216,13 @@ export function useClipboard(inputs: ClipboardScreen) {
       for (const kind of kinds) document.removeEventListener(kind, onClipboard)
       for (const kind of offers) document.removeEventListener(kind, offer)
     }
-  })
+  }, [])
 
   // Where the mouse is, and the spot last chosen by a press on free paper (T36).
   useEffect(() => {
     const moved = (event: PointerEvent) => { pointerRef.current = event.pointerType === 'touch' ? null : { x: event.clientX, y: event.clientY } }
     const left = (event: PointerEvent) => { if (!event.relatedTarget) pointerRef.current = null }
-    const pressed = (event: PointerEvent) => {
-      if (!event.isPrimary || event.button !== 0 || pressOf(event, { tool }).kind !== 'paper') return
-      const at = pageAt(event.clientX, event.clientY), page = at && store.state.pages?.[at.pageIndex]
-      if (at && page) chosenSpotRef.current = { pageId: page.id, point: at.point, sameDocument: session.watch().sameDocument }
-    }
+    const pressed = (event: PointerEvent) => latest.current.pressed(event)
     document.addEventListener('pointermove', moved, true)
     document.addEventListener('pointerdown', pressed, true)
     document.addEventListener('pointerout', left, true)
@@ -222,7 +231,7 @@ export function useClipboard(inputs: ClipboardScreen) {
       document.removeEventListener('pointerdown', pressed, true)
       document.removeEventListener('pointerout', left, true)
     }
-  })
+  }, [])
 
   // The page flows report here while the page manager is closed (a pasted PDF, T36); the open manager takes them over.
   const pagesTold = useRef<(outcome: PagesOutcome) => void>(() => undefined)
