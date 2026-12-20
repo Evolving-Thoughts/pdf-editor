@@ -64,11 +64,11 @@ import { editHeights, foilItems, foilSummary, openDraftsNote, type FoilItem } fr
 import { isLifted } from '../core/foilLift'
 import { isSecure } from '../core/pdf/documentOutput'
 import { exportChange } from '../core/exportName'
+import { PHONE_QUERY, RAIL_YIELDS_QUERY, TOUCH_OR_PHONE_QUERY } from './breakpoints'
 import { foilPanelOpen, initialFoilPanel, PHONE_WIDTH, saveFoilPanel, type FoilPanelChoice } from './foilPanelPreference'
 import { isPhoneLayout, touchPins, useKeysAtHand, usePhoneLayout } from './device'
 
 /** Where the page rail gives its room to the open foil panel (app.css). */
-const RAIL_YIELDS = '(min-width: 641px) and (max-width: 1023px)'
 /** Touch screens: nothing hovers, so nothing follows a pointer. */
 const NO_HOVER = '(hover: none)'
 import { DRAFT_SIZE_WARN_BYTES } from '../core/persistence/drafts'
@@ -716,7 +716,7 @@ export default function App() {
     if (!panel?.parentElement) return null
     // Below 1024 px the page rail gives its room to the open panel (app.css).
     const rail = panel.parentElement.querySelector<HTMLElement>(':scope > .page-rail')
-    const railRoom = rail && window.matchMedia(RAIL_YIELDS).matches ? rail.offsetWidth : 0
+    const railRoom = rail && window.matchMedia(RAIL_YIELDS_QUERY).matches ? rail.offsetWidth : 0
     return parseFloat(getComputedStyle(panel.parentElement).getPropertyValue('--foil-panel-w')) - panel.offsetWidth - railRoom
   }), [viewport])
   const fitWidth = useCallback(() => viewport.fitWidth(), [viewport])
@@ -726,7 +726,7 @@ export default function App() {
 
   // Crossing the phone width fits the page again: narrower only shrinks, wider undoes a phone fit.
   useEffect(() => {
-    const phone = window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`)
+    const phone = window.matchMedia(PHONE_QUERY)
     let frame = 0
     const change = () => {
       cancelAnimationFrame(frame)
@@ -871,7 +871,7 @@ export default function App() {
     setSourceScroller(sourceTextOpen ? workspaceRef.current?.querySelector<HTMLElement>('.source-scroller') ?? null : null)
   }, [sourceTextOpen, activeDraftId])
   const pageShift = usePageShift(workspaceRef, documentView ? pagesElement : sourceScroller, widestPage, (sourceTextOpen || (documentView && !pageBusy)) && !phoneLayout)
-  const touchNotes = window.matchMedia('(pointer: coarse), (max-width: 640px)').matches
+  const touchNotes = window.matchMedia(TOUCH_OR_PHONE_QUERY).matches
   const notesOf = (page: { width: number; height: number }, id: string) => notePlace({ width: page.width * zoom, height: page.height * zoom },
     centeredGutter(pagesWidth, page.width * zoom) - pageShift, notesPerPage.get(id) ?? 0, touchNotes)
   const labelsOf = (page: { width: number; height: number }) => pageMargin(page.width * zoom, centeredGutter(pagesWidth, page.width * zoom) - pageShift)
