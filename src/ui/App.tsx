@@ -3,7 +3,7 @@ import { ExportDialog } from './ExportDialog'
 import { useDeviceSave } from './useDeviceSave'
 import { useExportFlow } from './useExportFlow'
 import { ExportButton, ToolTabs, TopBar, ViewControls, type BarDocument } from './TopBar'
-import type { FileMenuItem } from './FileMenu'
+import { useFileMenu } from './useFileMenu'
 import { PageRail, type RailNote } from './PageRail'
 import { textLockNote, useTextLocks, type TextLocks } from './useTextLocks'
 import { pageMark } from './pageMarks'
@@ -1022,23 +1022,16 @@ export default function App() {
   // On a touch phone there are no keys to learn; the overview stays reachable with „?“ from a keyboard.
   const showsKeys = keysAtHand
   const highlightToggle = documentView && !pageBusy && nativeWidgets.length > 0
-  const fileItems: FileMenuItem[] = [
-    { label: t.fileMenu.open, onSelect: () => fileInputRef.current?.click() },
-    { label: t.fileMenu.scan, detail: t.fileMenu.scanDetail, lock: lock('managePages'), onSelect: () => scan.open({ kind: 'either', gap: visiblePageIndex() + 1 }) },
-    { label: t.fileMenu.drafts, onSelect: () => {}, drafts: true },
-    { label: t.details.open, onSelect: () => void openDetails() },
-    { label: visibleSave.kind === 'saving' ? t.fileMenu.saving : t.fileMenu.save, onSelect: () => void onManualSave(), disabled: visibleSave.kind === 'saving',
-      detail: t.fileMenu.saveDetail, ...(showsKeys ? { keys: { shown: t.fileMenu.saveKeys, aria: 'Control+S' } } : {}) },
-    { label: t.fileMenu.pages, checked: pageManagerOpen, lock: lock('managePages'),
-      onSelect: () => mode.togglePages() },
-    { label: t.fileMenu.info, lock: lock('documentDialog'), onSelect: () => views.openDialog('info', visiblePageIndex()) },
-    { label: t.fileMenu.labels, lock: lock('documentDialog'), onSelect: () => views.openDialog('labels', visiblePageIndex()) },
-    { label: t.fileMenu.watermark, lock: lock('documentDialog'), onSelect: () => views.openDialog('watermark', visiblePageIndex()) },
-    ...(showsKeys ? [{ label: t.fileMenu.shortcuts, onSelect: () => setShortcutsOpen(true) }] : []),
-    // Phones (T28.6): no row of its own over the tabs, so at most two bars stand at the bottom with form fields too.
-    ...(highlightToggle && phoneLayout ? [{ label: t.fileMenu.highlightFields, checked: highlightFields, detail: t.fileMenu.highlightFieldsDetail,
-      lock: lock('highlightFields'), onSelect: () => setHighlightFields(on => !on) }] : []),
-  ]
+  const fileItems = useFileMenu({
+    lock, views, mode, visiblePageIndex, pageManagerOpen, saving: visibleSave.kind === 'saving', showsKeys,
+    highlightEntry: highlightToggle && phoneLayout, highlightFields,
+    onOpen: () => fileInputRef.current?.click(),
+    onScan: gap => scan.open({ kind: 'either', gap }),
+    onDetails: () => void openDetails(),
+    onSave: () => void onManualSave(),
+    onShortcuts: () => setShortcutsOpen(true),
+    onHighlightFields: () => setHighlightFields(on => !on),
+  })
   const barDocument: BarDocument | null = pdf ? {
     fileName: pdf.fileName,
     pageCount,
