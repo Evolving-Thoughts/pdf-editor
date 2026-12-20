@@ -21,36 +21,12 @@ import type { structureLocks } from './structureLocks'
 const n = PDFName.of
 
 export async function readContent(doc: PDFDocument, page: PDFPage, pageIndex: number, bounds: PageBounds, structure: ReturnType<typeof structureLocks>) {
-  const { lockedMcids, lockAllTagged } = structure
   // /Rotate and UserUnit only change how the page is shown: the analysis runs in its unturned user space (T38).
   // Text drawn turned stays a protected obstacle like any rotated text.
   const resources = page.node.Resources(),
     objects = resources?.lookupMaybe(n('XObject'), PDFDict),
-    obstacles: Rect[] = [],
+    obstacles: Rect[] = annotationObstacles(page, bounds),
     runs: Run[] = []
-  // Every annotation (links, comments, form widgets, stamps) is a protected
-  // area: corrected text may neither grow into it nor reduce its distance.
-  const annots = page.node.Annots()
-  for (let i = 0; i < Math.min(annots?.size() ?? 0, 5000); i++) {
-    const a = annots!.lookup(i)
-    if (!(a instanceof PDFDict) || a.lookup(n('Subtype'))?.toString() === '/Popup') continue
-    const r = a.lookup(n('Rect'))
-    if (!(r instanceof PDFArray) || r.size() !== 4)
-      fail(msg('sourceText.pdf.annotationBounds'))
-    const v = r
-      .asArray()
-      .map((x) => (x instanceof PDFNumber ? x.asNumber() : NaN))
-    if (!v.every(Number.isFinite)) fail(msg('sourceText.pdf.annotationArea'))
-    obstacles.push({
-      left: Math.min(v[0], v[2]),
-      right: Math.max(v[0], v[2]),
-      bottom: Math.min(v[1], v[3]),
-      top: Math.max(v[1], v[3]),
-      decor: true,
-    })
-  }
-  // Applied redactions: nothing may be set under them, they count like annotations.
-  for (const r of bounds.keepOut ?? []) obstacles.push({ ...r, decor: true, keep: true })
   const annotationCount = obstacles.length
   const contents = page.node.get(n('Contents')),
     resolved = doc.context.lookup(contents),
@@ -73,13 +49,6 @@ export async function readContent(doc: PDFDocument, page: PDFPage, pageIndex: nu
     btId = 0,
     mcCounter = 0,
     paint = 0
-  interface Mark {
-    id: number
-    tagged: boolean
-    mcid?: number
-    actual?: string
-    lock?: Msg
-  }
   const marks: Mark[] = [],
     spans = new Map<number, number>(),
     barriers: PageRect[] = []
@@ -279,37 +248,8 @@ export async function readContent(doc: PDFDocument, page: PDFPage, pageIndex: nu
             state.dx = 0
           }
           const target = ops[quoted - 1],
-            items =
-              op === 'TJ' && target.kind === 'array'
-                ? target.items
-                : op !== 'TJ' && target.kind === 'string'
-                  ? [target]
-                  : undefined
-          if (!items) fail(msg('sourceText.pdf.arrayItems'))
-          const font = state.font
-          const codes: number[] = [],
-            adjustments: number[] = []
-          for (const item of items) {
-            if (item.kind === 'number') {
-              adjustments[codes.length] =
-                (adjustments[codes.length] ?? 0) + numeric(item)
-              continue
-            }
-            if (
-              item.kind !== 'string' ||
-              !item.bytes ||
-              item.bytes.length % font.codeBytes
-            )
-              fail(msg('sourceText.pdf.arrayCodes'))
-            for (let k = 0; k < item.bytes.length; k += font.codeBytes)
-              codes.push(
-                font.codeBytes === 1
-                  ? item.bytes[k]
-                  : item.bytes[k] * 256 + item.bytes[k + 1],
-              )
-          }
-          if (codes.length > 4096)
-            fail(msg('sourceText.pdf.runLength'))
+            font = state.font,
+            { codes, adjustments } = showCodes(op, target, font)
           // ActualText spans own the meaning of the glyphs they enclose.
           // A span whose text equals the decoded glyphs adds no meaning.
           const span = [...marks].reverse().find((m) => m.actual !== undefined)
@@ -329,20 +269,7 @@ export async function readContent(doc: PDFDocument, page: PDFPage, pageIndex: nu
             fail(msg('sourceText.pdf.tooManyChars'))
           const structural = [...marks].reverse().find((m) => m.actual === undefined)
           const scale = textScale(matrix)
-          const locked =
-            state.locked ??
-            (state.pattern ? msg('sourceText.locked.pattern') : undefined) ??
-            marks.find((m) => m.lock)?.lock ??
-            font.locked ??
-            (state.render !== 0
-              ? msg('sourceText.locked.invisible')
-              : undefined) ??
-            (structural?.mcid !== undefined && lockedMcids.has(structural.mcid)
-              ? msg('sourceText.locked.structureAlt')
-              : undefined) ??
-            (lockAllTagged && structural?.tagged
-              ? msg('sourceText.locked.structureSize')
-              : undefined)
+          const locked = runLock(state, marks, font, structural, structure)
           const view: SourceRun = {
             id: `mixed:${pageIndex}:${runs.length}`,
             pageIndex,
@@ -387,44 +314,7 @@ export async function readContent(doc: PDFDocument, page: PDFPage, pageIndex: nu
         case 'Do': {
           if (inText || ops.length !== 1)
             fail(msg('sourceText.pdf.xobjectCall'))
-          const object = objects?.lookup(n(name(ops[0])))
-          if (!(object instanceof PDFRawStream))
-            fail(msg('sourceText.pdf.xobjectResolve'))
-          const subtype = object.dict.lookup(n('Subtype'))?.toString()
-          let r: Rect
-          if (subtype === '/Image') r = box(state.ctm, 0, 0, 1, 1)
-          else if (subtype === '/Form') {
-            const b = object.dict.lookup(n('BBox')),
-              m = object.dict.lookup(n('Matrix'))
-            if (
-              !(b instanceof PDFArray) ||
-              b.size() !== 4 ||
-              (m && (!(m instanceof PDFArray) || m.size() !== 6))
-            )
-              fail(msg('sourceText.pdf.formBounds'))
-            const v = b
-                .asArray()
-                .map((x) => (x instanceof PDFNumber ? x.asNumber() : NaN)),
-              mv =
-                m instanceof PDFArray
-                  ? m
-                      .asArray()
-                      .map((x) => (x instanceof PDFNumber ? x.asNumber() : NaN))
-                  : identity()
-            if (
-              ![...v, ...mv].every(Number.isFinite) ||
-              v[2] < v[0] ||
-              v[3] < v[1]
-            )
-              fail(msg('sourceText.pdf.formBoundsInvalid'))
-            r = box(
-              mul(state.ctm, mv as Matrix),
-              v[0],
-              v[1],
-              v[2] - v[0],
-              v[3] - v[1],
-            )
-          } else fail(msg('sourceText.pdf.xobjectType'))
+          const r = xobjectBox(objects, ops[0], state.ctm)
           obstacles.push(r)
           barriers.push(r)
           paintCount()
@@ -432,30 +322,7 @@ export async function readContent(doc: PDFDocument, page: PDFPage, pageIndex: nu
         }
         case 'gs': {
           if (ops.length !== 1) fail(msg('sourceText.pdf.graphicsState'))
-          const g = resources
-            ?.lookupMaybe(n('ExtGState'), PDFDict)
-            ?.lookup(n(name(ops[0])))
-          if (!(g instanceof PDFDict))
-            fail(msg('sourceText.pdf.graphicsStateResolve'))
-          // Corrections are written at the original position in the stream, so
-          // transparency, blend and overprint settings apply unchanged. Only
-          // states that redefine the font or mask by shape lock the text.
-          // Effective compositing parameters (not the operator history).
-          const effective = new Map<string, string>(state.gs ? (JSON.parse(state.gs) as [string, string][]) : [])
-          for (const [key, val] of g.entries())
-            if (!['/Type', '/LW', '/LC', '/LJ', '/ML', '/D', '/RI', '/FL', '/SM', '/SA'].includes(key.toString()))
-              effective.set(key.toString(), val.toString())
-          // Default values are equivalent to never having set them.
-          const defaults: Record<string, string> = { '/BM': '/Normal', '/CA': '1', '/ca': '1', '/SMask': '/None', '/AIS': 'false', '/OP': 'false', '/op': 'false', '/OPM': '0', '/TK': 'true' }
-          for (const [k, v] of effective) if (defaults[k] === v) effective.delete(k)
-          state.gs = effective.size ? JSON.stringify([...effective].sort()) : ''
-          for (const [key, val] of g.entries()) {
-            const k = key.toString()
-            if (k === '/Font') fail(msg('sourceText.pdf.graphicsStateFont'))
-            if (k === '/LW' && val instanceof PDFNumber) state.lineWidth = Math.max(0, val.asNumber())
-            if (k === '/SMask' && val.toString() !== '/None')
-              state.locked = msg('sourceText.locked.softMask')
-          }
+          graphicsState(resources, ops[0], state)
           break
         }
         case 'm':
@@ -558,45 +425,7 @@ export async function readContent(doc: PDFDocument, page: PDFPage, pageIndex: nu
           marks.push({ id: ++mcCounter, tagged: false })
           break
         case 'BDC': {
-          if (ops.length !== 2) fail(msg('sourceText.pdf.tag'))
-          name(ops[0])
-          const props = ops[1],
-            mark: Mark = { id: ++mcCounter, tagged: false }
-          if (props.kind === 'dict') {
-            const items = props.items ?? []
-            for (let k = 0; k + 1 < items.length; k += 2) {
-              const key = items[k].raw,
-                value = items[k + 1]
-              if (key === '/MCID' && value.kind === 'number') {
-                mark.tagged = true
-                mark.mcid = Number(value.raw)
-              } else if (key === '/ActualText') {
-                const text = value.kind === 'string' && value.bytes ? textString(value.bytes) : undefined
-                if (text === undefined) mark.lock = msg('sourceText.locked.actualUnreadable')
-                else mark.actual = text
-              } else if (key === '/Alt' || key === '/E')
-                mark.lock = msg('sourceText.locked.altText')
-            }
-          } else if (props.kind === 'name') {
-            const prop = resources
-              ?.lookupMaybe(n('Properties'), PDFDict)
-              ?.lookup(n(name(props)))
-            if (!(prop instanceof PDFDict)) mark.lock = msg('sourceText.locked.properties')
-            else {
-              const type = prop.lookup(n('Type'))?.toString()
-              if (type === '/OCG' || type === '/OCMD')
-                mark.lock = msg('sourceText.locked.optional')
-              const id = prop.lookup(n('MCID'))
-              if (id instanceof PDFNumber) {
-                mark.tagged = true
-                mark.mcid = id.asNumber()
-              }
-              const actual = prop.lookup(n('ActualText'))
-              if (actual instanceof PDFString || actual instanceof PDFHexString) mark.actual = actual.decodeText()
-              if (prop.has(n('Alt')) || prop.has(n('E')))
-                mark.lock = msg('sourceText.locked.altText')
-            }
-          } else fail(msg('sourceText.pdf.tag'))
+          const mark = markedContent(ops, resources, ++mcCounter)
           if (++markDepth > 64) fail(msg('sourceText.pdf.tagDepth'))
           marks.push(mark)
           break
@@ -664,4 +493,204 @@ export async function readContent(doc: PDFDocument, page: PDFPage, pageIndex: nu
     if (run.span !== undefined && (spans.get(run.span)! > 1 || run.codes.length !== 1))
       run.locked ??= msg('sourceText.locked.actualSpan')
   return { runs, obstacles, annotationCount, barriers, refs }
+}
+interface Mark {
+  id: number
+  tagged: boolean
+  mcid?: number
+  actual?: string
+  lock?: Msg
+}
+/** Every annotation (links, comments, form widgets, stamps) and every applied redaction is a protected area. */
+function annotationObstacles(page: PDFPage, bounds: PageBounds) {
+  const obstacles: Rect[] = []
+  // Every annotation (links, comments, form widgets, stamps) is a protected
+  // area: corrected text may neither grow into it nor reduce its distance.
+  const annots = page.node.Annots()
+  for (let i = 0; i < Math.min(annots?.size() ?? 0, 5000); i++) {
+    const a = annots!.lookup(i)
+    if (!(a instanceof PDFDict) || a.lookup(n('Subtype'))?.toString() === '/Popup') continue
+    const r = a.lookup(n('Rect'))
+    if (!(r instanceof PDFArray) || r.size() !== 4)
+      fail(msg('sourceText.pdf.annotationBounds'))
+    const v = r
+      .asArray()
+      .map((x) => (x instanceof PDFNumber ? x.asNumber() : NaN))
+    if (!v.every(Number.isFinite)) fail(msg('sourceText.pdf.annotationArea'))
+    obstacles.push({
+      left: Math.min(v[0], v[2]),
+      right: Math.max(v[0], v[2]),
+      bottom: Math.min(v[1], v[3]),
+      top: Math.max(v[1], v[3]),
+      decor: true,
+    })
+  }
+  // Applied redactions: nothing may be set under them, they count like annotations.
+  for (const r of bounds.keepOut ?? []) obstacles.push({ ...r, decor: true, keep: true })
+  return obstacles
+}
+/** The marked-content sequence a BDC opens: its MCID, its ActualText, or why it locks its text. */
+function markedContent(ops: readonly ContentToken[], resources: PDFDict | undefined, id: number): Mark {
+  if (ops.length !== 2) fail(msg('sourceText.pdf.tag'))
+  name(ops[0])
+  const props = ops[1],
+    mark: Mark = { id, tagged: false }
+  if (props.kind === 'dict') {
+    const items = props.items ?? []
+    for (let k = 0; k + 1 < items.length; k += 2) {
+      const key = items[k].raw,
+        value = items[k + 1]
+      if (key === '/MCID' && value.kind === 'number') {
+        mark.tagged = true
+        mark.mcid = Number(value.raw)
+      } else if (key === '/ActualText') {
+        const text = value.kind === 'string' && value.bytes ? textString(value.bytes) : undefined
+        if (text === undefined) mark.lock = msg('sourceText.locked.actualUnreadable')
+        else mark.actual = text
+      } else if (key === '/Alt' || key === '/E')
+        mark.lock = msg('sourceText.locked.altText')
+    }
+  } else if (props.kind === 'name') {
+    const prop = resources
+      ?.lookupMaybe(n('Properties'), PDFDict)
+      ?.lookup(n(name(props)))
+    if (!(prop instanceof PDFDict)) mark.lock = msg('sourceText.locked.properties')
+    else {
+      const type = prop.lookup(n('Type'))?.toString()
+      if (type === '/OCG' || type === '/OCMD')
+        mark.lock = msg('sourceText.locked.optional')
+      const id = prop.lookup(n('MCID'))
+      if (id instanceof PDFNumber) {
+        mark.tagged = true
+        mark.mcid = id.asNumber()
+      }
+      const actual = prop.lookup(n('ActualText'))
+      if (actual instanceof PDFString || actual instanceof PDFHexString) mark.actual = actual.decodeText()
+      if (prop.has(n('Alt')) || prop.has(n('E')))
+        mark.lock = msg('sourceText.locked.altText')
+    }
+  } else fail(msg('sourceText.pdf.tag'))
+  return mark
+}
+/** The page area an image or form XObject paints. */
+function xobjectBox(objects: PDFDict | undefined, operand: ContentToken, ctm: Matrix): Rect {
+  const object = objects?.lookup(n(name(operand)))
+  if (!(object instanceof PDFRawStream))
+    fail(msg('sourceText.pdf.xobjectResolve'))
+  const subtype = object.dict.lookup(n('Subtype'))?.toString()
+  let r: Rect
+  if (subtype === '/Image') r = box(ctm, 0, 0, 1, 1)
+  else if (subtype === '/Form') {
+    const b = object.dict.lookup(n('BBox')),
+      m = object.dict.lookup(n('Matrix'))
+    if (
+      !(b instanceof PDFArray) ||
+      b.size() !== 4 ||
+      (m && (!(m instanceof PDFArray) || m.size() !== 6))
+    )
+      fail(msg('sourceText.pdf.formBounds'))
+    const v = b
+        .asArray()
+        .map((x) => (x instanceof PDFNumber ? x.asNumber() : NaN)),
+      mv =
+        m instanceof PDFArray
+          ? m
+              .asArray()
+              .map((x) => (x instanceof PDFNumber ? x.asNumber() : NaN))
+          : identity()
+    if (
+      ![...v, ...mv].every(Number.isFinite) ||
+      v[2] < v[0] ||
+      v[3] < v[1]
+    )
+      fail(msg('sourceText.pdf.formBoundsInvalid'))
+    r = box(
+      mul(ctm, mv as Matrix),
+      v[0],
+      v[1],
+      v[2] - v[0],
+      v[3] - v[1],
+    )
+  } else fail(msg('sourceText.pdf.xobjectType'))
+  return r
+}
+/** Applies an ExtGState to the text state: compositing that members must share, line width, soft-mask lock. */
+function graphicsState(resources: PDFDict | undefined, operand: ContentToken, state: State) {
+  const g = resources
+    ?.lookupMaybe(n('ExtGState'), PDFDict)
+    ?.lookup(n(name(operand)))
+  if (!(g instanceof PDFDict))
+    fail(msg('sourceText.pdf.graphicsStateResolve'))
+  // Corrections are written at the original position in the stream, so
+  // transparency, blend and overprint settings apply unchanged. Only
+  // states that redefine the font or mask by shape lock the text.
+  // Effective compositing parameters (not the operator history).
+  const effective = new Map<string, string>(state.gs ? (JSON.parse(state.gs) as [string, string][]) : [])
+  for (const [key, val] of g.entries())
+    if (!['/Type', '/LW', '/LC', '/LJ', '/ML', '/D', '/RI', '/FL', '/SM', '/SA'].includes(key.toString()))
+      effective.set(key.toString(), val.toString())
+  // Default values are equivalent to never having set them.
+  const defaults: Record<string, string> = { '/BM': '/Normal', '/CA': '1', '/ca': '1', '/SMask': '/None', '/AIS': 'false', '/OP': 'false', '/op': 'false', '/OPM': '0', '/TK': 'true' }
+  for (const [k, v] of effective) if (defaults[k] === v) effective.delete(k)
+  state.gs = effective.size ? JSON.stringify([...effective].sort()) : ''
+  for (const [key, val] of g.entries()) {
+    const k = key.toString()
+    if (k === '/Font') fail(msg('sourceText.pdf.graphicsStateFont'))
+    if (k === '/LW' && val instanceof PDFNumber) state.lineWidth = Math.max(0, val.asNumber())
+    if (k === '/SMask' && val.toString() !== '/None')
+      state.locked = msg('sourceText.locked.softMask')
+  }
+}
+/** Character codes and TJ adjustments of a text-show operand. */
+function showCodes(op: string, target: ContentToken, font: SourceFont) {
+  const items =
+      op === 'TJ' && target.kind === 'array'
+        ? target.items
+        : op !== 'TJ' && target.kind === 'string'
+          ? [target]
+          : undefined
+  if (!items) fail(msg('sourceText.pdf.arrayItems'))
+  const codes: number[] = [],
+    adjustments: number[] = []
+  for (const item of items) {
+    if (item.kind === 'number') {
+      adjustments[codes.length] =
+        (adjustments[codes.length] ?? 0) + numeric(item)
+      continue
+    }
+    if (
+      item.kind !== 'string' ||
+      !item.bytes ||
+      item.bytes.length % font.codeBytes
+    )
+      fail(msg('sourceText.pdf.arrayCodes'))
+    for (let k = 0; k < item.bytes.length; k += font.codeBytes)
+      codes.push(
+        font.codeBytes === 1
+          ? item.bytes[k]
+          : item.bytes[k] * 256 + item.bytes[k + 1],
+      )
+  }
+  if (codes.length > 4096)
+    fail(msg('sourceText.pdf.runLength'))
+  return { codes, adjustments }
+}
+/** Why a run is only a protected obstacle, if it is: graphics state, pattern, marked content, font, render mode, structure. */
+function runLock(state: State, marks: readonly Mark[], font: SourceFont, structural: Mark | undefined, structure: ReturnType<typeof structureLocks>): Msg | undefined {
+  const { lockedMcids, lockAllTagged } = structure
+  return (
+    state.locked ??
+    (state.pattern ? msg('sourceText.locked.pattern') : undefined) ??
+    marks.find((m) => m.lock)?.lock ??
+    font.locked ??
+    (state.render !== 0
+      ? msg('sourceText.locked.invisible')
+      : undefined) ??
+    (structural?.mcid !== undefined && lockedMcids.has(structural.mcid)
+      ? msg('sourceText.locked.structureAlt')
+      : undefined) ??
+    (lockAllTagged && structural?.tagged
+      ? msg('sourceText.locked.structureSize')
+      : undefined)
+  )
 }
