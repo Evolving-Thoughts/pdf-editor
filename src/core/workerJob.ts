@@ -59,7 +59,9 @@ export class WorkerJobs<Request, Reply> {
   run<T>(job: WorkerJob<Request, Reply, T>): Promise<T> {
     const { signal, timeoutMs } = job
     if (signal?.aborted) return Promise.reject(this.failures.aborted())
-    const worker = (this.worker ??= this.started())
+    let worker: WorkerLike<Request, Reply>
+    // A worker that cannot be made (a bad script address) fails this job, never its caller's code.
+    try { worker = this.worker ??= this.started() } catch (problem) { return Promise.reject(problem) }
     return new Promise<T>((resolve, reject) => {
       const entry: Waiting<Reply> = {
         read: job.read,

@@ -66,6 +66,12 @@ test('aborting a running job ends its worker at once; a late answer changes noth
   expect(worker.onmessage).toBe(null)
 })
 
+test('a worker that cannot be made fails the job instead of throwing', async () => {
+  const problem = new Error('no script')
+  const run = runWorkerJob(() => { throw problem }, job(1), failures)
+  await expect(run).rejects.toBe(problem)
+})
+
 test('a missed deadline ends the job and the worker and leaves no timer or listener', async () => {
   vi.useFakeTimers()
   const worker = new FakeWorker(), controller = new AbortController()
