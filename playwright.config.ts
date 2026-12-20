@@ -2,7 +2,7 @@
 import { availableParallelism } from 'node:os'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { defineConfig, type PlaywrightTestConfig, type Project } from '@playwright/test'
-import { chromiumPath, webkitPath } from './scripts/browser-paths.mjs'
+import { chromiumPath, webkitPath } from './e2e/browser-paths.mjs'
 
 const DEV = 'http://127.0.0.1:5334'
 const BUILD = 'http://127.0.0.1:5336'

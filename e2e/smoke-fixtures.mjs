@@ -3,7 +3,7 @@
 import { test as base } from '@playwright/test'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
-import { cssRules, keepVaultOpen, withPasswordVault } from '../scripts/browser-helper.mjs'
+import { cssRules, keepVaultOpen, withPasswordVault } from './browser-helper.mjs'
 
 const ARTIFACTS = resolve(process.env.QA_ARTIFACT_DIR ?? 'qa-artifacts')
 
