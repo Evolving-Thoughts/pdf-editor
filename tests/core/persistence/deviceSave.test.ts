@@ -37,6 +37,9 @@ async function holdQueue() {
   return release!
 }
 
+/** A vault that is always open, for the tests about saving rather than about the vault. */
+const openVault = { isOpen: () => true, subscribe: () => () => undefined }
+
 beforeEach(async () => {
   store = new EditorStore()
   store.dispatch(addOverlay(box))
@@ -45,7 +48,7 @@ beforeEach(async () => {
   answerUnsaved = false
   documents.guards = []
   documents.listeners.clear()
-  device = new DeviceSave({
+  device = new DeviceSave({ vault: openVault,
     open: async () => (db = await openDraftDb()), store, draft: () => draft,
     confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) },
   })
@@ -110,7 +113,7 @@ describe('Speichern auf dem Gerät (T34.2)', () => {
   test('a failed manual save ends once a later save covers it; one begun before it does not end it (Codex 7, Gemini 8.1)', async () => {
     const told: boolean[] = []
     disconnect()
-    device = new DeviceSave({
+    device = new DeviceSave({ vault: openVault,
       open: async () => (db = await openDraftDb()), store, draft: () => draft,
       confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) }, unsaved: unsaved => { told.push(unsaved) },
     })
@@ -135,7 +138,7 @@ describe('Speichern auf dem Gerät (T34.2)', () => {
     let drafts: Record<string, string> | undefined = { 'p\u0001x': 'eins' }
     const listeners = new Set<() => void>()
     disconnect()
-    device = new DeviceSave({
+    device = new DeviceSave({ vault: openVault,
       open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
       sourceDrafts: { current: () => drafts, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener) } } },
     })
@@ -203,7 +206,7 @@ describe('Speichern auf dem Gerät (T34.2)', () => {
     const listeners = new Set<() => void>()
     const change = (next: Record<string, string> | undefined) => { drafts = next; listeners.forEach(listener => listener()) }
     disconnect()
-    device = new DeviceSave({
+    device = new DeviceSave({ vault: openVault,
       open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
       sourceDrafts: { current: () => drafts, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener) } } },
     })
@@ -229,7 +232,7 @@ describe('Speichern auf dem Gerät (T34.2)', () => {
   test('going out of sight writes what waits at once, typed text included; nothing waits, nothing is written (Claude 2, Codex 1, Gemini 1)', async () => {
     let hide = () => undefined as void
     disconnect()
-    device = new DeviceSave({
+    device = new DeviceSave({ vault: openVault,
       open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
       hidden: listener => { hide = listener; return () => undefined },
     })
@@ -267,7 +270,7 @@ describe('T35.2: a page state that was never shown is not saved', () => {
     disconnect()
     let view: 'shown' | 'building' | 'failed' = 'failed'
     const pageListeners = new Set<() => void>()
-    device = new DeviceSave({
+    device = new DeviceSave({ vault: openVault,
       open: async () => (db = await openDraftDb()), store, draft: () => draft,
       confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) },
       pages: { view: () => view, subscribe: listener => { pageListeners.add(listener); return () => { pageListeners.delete(listener) } } },
@@ -287,7 +290,7 @@ describe('T35.2: a page state that was never shown is not saved', () => {
   test('pages shown again without a word from them (undo to the pages drawn): the next save ends „held back“ (Gemini 8.2)', async () => {
     disconnect()
     let view: 'shown' | 'failed' = 'failed'
-    device = new DeviceSave({
+    device = new DeviceSave({ vault: openVault,
       open: async () => (db = await openDraftDb()), store, draft: () => draft,
       confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
       pages: { view: () => view, subscribe: () => () => undefined },
@@ -303,7 +306,7 @@ describe('T35.2: a page state that was never shown is not saved', () => {
 
   test('a rebuild that is only running is not said as held back', async () => {
     disconnect()
-    device = new DeviceSave({
+    device = new DeviceSave({ vault: openVault,
       open: async () => (db = await openDraftDb()), store, draft: () => draft,
       confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) },
       pages: { view: () => 'building', subscribe: () => () => undefined },
@@ -317,7 +320,7 @@ describe('T35.2: a page state that was never shown is not saved', () => {
     disconnect()
     let view: 'shown' | 'building' | 'failed' = 'building'
     const pageListeners = new Set<() => void>()
-    device = new DeviceSave({
+    device = new DeviceSave({ vault: openVault,
       open: async () => (db = await openDraftDb()), store, draft: () => draft,
       confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
       pages: { view: () => view, subscribe: listener => { pageListeners.add(listener); return () => { pageListeners.delete(listener) } } },
@@ -338,7 +341,7 @@ describe('T35.2: a page state that was never shown is not saved', () => {
     disconnect()
     let view: 'shown' | 'building' | 'failed' = 'building'
     const pageListeners = new Set<() => void>()
-    device = new DeviceSave({
+    device = new DeviceSave({ vault: openVault,
       open: async () => (db = await openDraftDb()), store, draft: () => draft,
       confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) },
       pages: { view: () => view, subscribe: listener => { pageListeners.add(listener); return () => { pageListeners.delete(listener) } } },
@@ -359,7 +362,7 @@ describe('T35.2: a page state that was never shown is not saved', () => {
     disconnect()
     let view: 'shown' | 'building' | 'failed' = 'failed'
     const pageListeners = new Set<() => void>()
-    device = new DeviceSave({
+    device = new DeviceSave({ vault: openVault,
       open: async () => (db = await openDraftDb()), store, draft: () => draft,
       confirmUnsaved: async () => answerUnsaved, warn: (_problem, kind) => { warned.push(kind) },
       pages: { view: () => view, subscribe: listener => { pageListeners.add(listener); return () => { pageListeners.delete(listener) } } },

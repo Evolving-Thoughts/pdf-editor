@@ -52,9 +52,8 @@ interface DeviceSavePorts {
    *  built, „Zuletzt bearbeitet“ keeps the last state that could, so the entry still opens. Saved once the pages show;
    *  leaving the document waits while they are still being built. */
   pages?: { view(): PageViewKind; subscribe(listener: () => void): () => void }
-  /** Whether the vault is open (T39.1). While it is not, nothing is saved and the list is empty; nothing counts as a failure.
-   *  Without this port the vault counts as open. */
-  vault?: { isOpen(): boolean; subscribe(listener: () => void): () => void
+  /** Whether the vault is open (T39.1). While it is not, nothing is saved and the list is empty; nothing counts as a failure. */
+  vault: { isOpen(): boolean; subscribe(listener: () => void): () => void
     /** The vault this browser holds, also while locked (null: none, or reset). What was saved into it stays there. */
     id?(): string | null }
   /** Another tab had saved the open draft since: this tab's state was saved as a new entry, which the document now is. */
@@ -154,13 +153,13 @@ export class DeviceSave implements LeaveGuard {
       store.subscribe(() => this.storeChanged()),
       store.typed.subscribe(() => { if (store.typed.current.size) this.outdated(); this.saveSoon() }),
       this.ports.pages?.subscribe(() => this.pagesChanged()) ?? (() => undefined),
-      this.ports.vault?.subscribe(() => this.vaultChanged()) ?? (() => undefined),
+      this.ports.vault.subscribe(() => this.vaultChanged()),
       this.ports.sourceDrafts?.subscribe(() => this.sourceDraftsChanged()) ?? (() => undefined),
       this.ports.hidden?.(() => this.flush()) ?? (() => undefined),
       this.subscribe(() => this.review()), store.subscribe(() => this.review()), store.typed.subscribe(() => this.review()),
       // Also without a vault, where no save follows a change (Codex 5, Gemini 4).
       this.ports.sourceDrafts?.subscribe(() => this.review()) ?? (() => undefined),
-      this.ports.vault?.subscribe(() => this.review()) ?? (() => undefined),
+      this.ports.vault.subscribe(() => this.review()),
       documents.onDocument(() => this.review()),
       documents.onDocument(() => this.tookOver()),
       documents.guard(this),
@@ -183,8 +182,8 @@ export class DeviceSave implements LeaveGuard {
     this.saveSoon()
   }
 
-  private vaultOpen() { return this.ports.vault?.isOpen() ?? true }
-  private vaultId() { return this.ports.vault?.id?.() ?? null }
+  private vaultOpen() { return this.ports.vault.isOpen() }
+  private vaultId() { return this.ports.vault.id?.() ?? null }
 
   /** Opened: the list is read and the shown document saved. Locked or reset: what waited is dropped and the list is empty,
    *  because its names are sealed too. */
