@@ -1,5 +1,11 @@
 import type { AutoSave } from '../core/persistence/autoSave'
-import { t } from '../i18n'
+import { getLocale, intlLocale, t } from '../i18n'
+
+const SAVE_TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
+const SAVE_DAY_TIME: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+/** „10:42“ for today, with the day for an older draft; in the chosen language. */
+export const saveTime = (at: number) =>
+  new Intl.DateTimeFormat(intlLocale(getLocale()), new Date(at).toDateString() === new Date().toDateString() ? SAVE_TIME : SAVE_DAY_TIME).format(at)
 
 interface SaveStatusInput {
   /** A save the user asked for, while it is current. */

@@ -1,0 +1,59 @@
+// The save line and its „Details“: in the footer, on phones under the file name in the head (T26.10).
+import { t } from '../i18n'
+import { HelpLink } from './HelpLink'
+import { Icon } from './Icon'
+import { onDevice, onDeviceWords, type SaveStatusLine } from './saveStatus'
+
+function SaveText({ text }: { text: string }) {
+  const where = onDevice()
+  return text.endsWith(where) ? <>{text.slice(0, -where.length)}<span className="save-where">{where}</span></> : text
+}
+
+/** Phones (T27.4): short and whole, „Gespeichert · nur auf diesem Gerät“, the time behind ⓘ; below 384 px the word gives way
+ *  to the icon (app.css). A screen reader hears the full line, as on wider screens. */
+function PhoneSaveText({ line }: { line: SaveStatusLine }) {
+  if (!line.text) return null
+  return <>
+    <span className="save-spoken">{line.text}</span>
+    <span className="save-brief" aria-hidden="true">
+      {line.brief && <span className="save-brief-word">{line.brief}{' · '}</span>}<span className="save-brief-where">{onDeviceWords()}</span>
+    </span>
+  </>
+}
+
+interface Props {
+  line: SaveStatusLine
+  phone: boolean
+  /** No open vault: a way to set it up or unlock it. */
+  vault: 'open' | 'none' | 'locked'
+  onRetry: () => void
+  onVault: () => void
+  /** A new version of the app waits: a way to take it now. */
+  update: { ready: boolean; apply: () => void }
+}
+
+export function SaveLine({ line: saveLine, phone: phoneLayout, vault: vaultLine, onRetry, onVault, update }: Props) {
+  const lineText = saveLine.text && (phoneLayout ? <PhoneSaveText line={saveLine} /> : <SaveText text={saveLine.text} />)
+  return <>
+    <p id="draft-save-status" className="draft-save-status" tabIndex={-1} data-problem={saveLine.problem ? '' : undefined}>
+      {/* Phones below 384 px show this icon in place of the word (app.css), so there it carries the word (T28.6). */}
+      <Icon name={saveLine.problem ? 'warning' : phoneLayout && saveLine.at ? 'check' : saveLine.icon} size={16} className="status-icon"
+        word={phoneLayout && !saveLine.problem ? saveLine.brief ?? undefined : undefined} />
+      {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
+      <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off">{lineText}</span> : lineText)}</span>
+      <span role="alert">{saveLine.problem}</span>
+      {saveLine.problem && <button type="button" className="save-retry" onClick={onRetry}>{t.app.main.retry}</button>}
+      {vaultLine !== 'open' && <button type="button" className="save-retry vault-open" onClick={onVault}>
+        {vaultLine === 'none' ? t.vault.setUp : t.vault.unlock}</button>}
+      {update.ready && <span className="app-update">{t.appUpdate.ready}
+        <button type="button" className="save-retry" data-tip={t.appUpdate.reloadTip} onClick={update.apply}>{t.appUpdate.reload}</button></span>}
+    </p>
+    <details className="save-details">
+      <summary data-tip={t.app.main.saveDetailsTip}><span className="save-details-label">{t.app.main.saveDetails}</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
+      <p>{phoneLayout && saveLine.at && <span className="save-details-time">{t.app.main.lastSaved(saveLine.at)}</span>}{t.app.main.draftsEncrypted}
+        {/* Phones: the note stands under the head, the link with it (in the head row it lay over the file name). */}
+        {phoneLayout && <span className="save-details-more"><HelpLink topic="datenschutz" /></span>}</p>
+      {!phoneLayout && <HelpLink topic="datenschutz" />}
+    </details>
+  </>
+}

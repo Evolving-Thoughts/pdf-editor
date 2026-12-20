@@ -11,7 +11,6 @@ import { reasonOf, type BarCommand, type CommandOutcome } from '../core/editorMo
 import { loadSingleKeys, saveSingleKeys, type SingleKeySetting } from './shortcutPreference'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { HelpPanel } from './HelpPanel'
-import { HelpLink } from './HelpLink'
 import { OpenHelpContext } from './helpContext'
 import { holdTextSelection, type HeldSelection } from './objectFocus'
 import { lockReason, type LockedAction, type PendingPageChange } from '../core/locks'
@@ -86,7 +85,7 @@ import { Latest } from './latest'
 import { fieldsRefusal } from '../core/formFields/fields'
 import { StartPage } from './StartPage'
 import { ConfirmDialog } from './ConfirmDialog'
-import { onDevice, onDeviceWords, saveStatus, type SaveStatusLine } from './saveStatus'
+import { saveStatus, saveTime } from './saveStatus'
 import { autoSaveFor } from '../core/persistence/autoSave'
 import { manualFor } from '../core/persistence/deviceSave'
 import { SignatureMemory } from '../core/signatureMemory'
@@ -107,34 +106,12 @@ import { PageList } from './PageList'
 import { useToolSettings } from './useToolSettings'
 import { useDocumentForms } from './useDocumentForms'
 import { useLockNote } from './useLockNote'
+import { SaveLine } from './SaveLine'
 import { LockNote } from './LockNote'
-import { errorText, getLocale, intlLocale, say, sayText, t } from '../i18n'
+import { errorText, say, sayText, t } from '../i18n'
 import { useLocale } from './useLocale'
 import './app.css'
 
-const SAVE_TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
-const SAVE_DAY_TIME: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
-/** „10:42“ for today, with the day for an older draft; in the chosen language. */
-const saveTime = (at: number) =>
-  new Intl.DateTimeFormat(intlLocale(getLocale()), new Date(at).toDateString() === new Date().toDateString() ? SAVE_TIME : SAVE_DAY_TIME).format(at)
-
-
-function SaveText({ text }: { text: string }) {
-  const where = onDevice()
-  return text.endsWith(where) ? <>{text.slice(0, -where.length)}<span className="save-where">{where}</span></> : text
-}
-
-/** Phones (T27.4): short and whole, „Gespeichert · nur auf diesem Gerät“, the time behind ⓘ; below 384 px the word gives way
- *  to the icon (app.css). A screen reader hears the full line, as on wider screens. */
-function PhoneSaveText({ line }: { line: SaveStatusLine }) {
-  if (!line.text) return null
-  return <>
-    <span className="save-spoken">{line.text}</span>
-    <span className="save-brief" aria-hidden="true">
-      {line.brief && <span className="save-brief-word">{line.brief}{' · '}</span>}<span className="save-brief-where">{onDeviceWords()}</span>
-    </span>
-  </>
-}
 
 const NO_MARKS: Redaction[] = []
 
@@ -526,30 +503,9 @@ export default function App() {
   }
 
   /** The save line and its „Details“: in the footer, on phones under the file name in the head (T26.10). */
-  const lineText = saveLine.text && (phoneLayout ? <PhoneSaveText line={saveLine} /> : <SaveText text={saveLine.text} />)
-  const saveStatusLine = pdf && <>
-    <p id="draft-save-status" className="draft-save-status" tabIndex={-1} data-problem={saveLine.problem ? '' : undefined}>
-      {/* Phones below 384 px show this icon in place of the word (app.css), so there it carries the word (T28.6). */}
-      <Icon name={saveLine.problem ? 'warning' : phoneLayout && saveLine.at ? 'check' : saveLine.icon} size={16} className="status-icon"
-        word={phoneLayout && !saveLine.problem ? saveLine.brief ?? undefined : undefined} />
-      {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
-      <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off">{lineText}</span> : lineText)}</span>
-      <span role="alert">{saveLine.problem}</span>
-      {saveLine.problem && <button type="button" className="save-retry"
-        onClick={() => { if (heldForPages) session.retryPages(); else void onManualSave() }}>{t.app.main.retry}</button>}
-      {vaultLine !== 'open' && <button type="button" className="save-retry vault-open" onClick={() => void requestVault()}>
-        {vaultLine === 'none' ? t.vault.setUp : t.vault.unlock}</button>}
-      {appUpdate.state.kind === 'ready' && <span className="app-update">{t.appUpdate.ready}
-        <button type="button" className="save-retry" data-tip={t.appUpdate.reloadTip} onClick={() => void appUpdate.apply()}>{t.appUpdate.reload}</button></span>}
-    </p>
-    <details className="save-details">
-      <summary data-tip={t.app.main.saveDetailsTip}><span className="save-details-label">{t.app.main.saveDetails}</span><Icon name="chevron-up" size={16} /><Icon name="info" size={18} className="save-details-info" /></summary>
-      <p>{phoneLayout && saveLine.at && <span className="save-details-time">{t.app.main.lastSaved(saveLine.at)}</span>}{t.app.main.draftsEncrypted}
-        {/* Phones: the note stands under the head, the link with it (in the head row it lay over the file name). */}
-        {phoneLayout && <span className="save-details-more"><HelpLink topic="datenschutz" /></span>}</p>
-      {!phoneLayout && <HelpLink topic="datenschutz" />}
-    </details>
-  </>
+  const saveStatusLine = pdf && <SaveLine line={saveLine} phone={phoneLayout} vault={vaultLine}
+    onRetry={() => { if (heldForPages) session.retryPages(); else void onManualSave() }} onVault={() => void requestVault()}
+    update={{ ready: appUpdate.state.kind === 'ready', apply: () => void appUpdate.apply() }} />
 
   const helpOpen = help.kind === 'open'
   const helpPanel = helpOpen && <HelpPanel open={help} singleKeys={singleKeys.on} onClose={closeHelp} onShortcuts={() => setShortcutsOpen(true)} />
