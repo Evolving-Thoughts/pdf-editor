@@ -8,6 +8,7 @@
 import { glyphNameUnicode } from '../sourceText/fontTables'
 import { cleanCffProgram } from './fontCleanCff'
 import { broken, unsupported, type CleanedProgram } from './fontCleanTypes'
+import { msg } from '../../i18n'
 
 interface Sfnt { version: number; tables: Map<string, Uint8Array> }
 /** Tables PDF renderers use for embedded programs; everything else is dropped when cleaning. */
@@ -15,14 +16,14 @@ const SFNT_TABLES = new Set(['head', 'hhea', 'hmtx', 'maxp', 'loca', 'glyf', 'cm
 const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength)
 
 export function readSfnt(bytes: Uint8Array): Sfnt {
-  if (bytes.length < 12) broken('Schriftprogramm ist zu kurz.')
+  if (bytes.length < 12) broken(msg('redaction.program.tooShort'))
   const v = view(bytes), version = v.getUint32(0)
-  if (![0x00010000, 0x74727565, 0x4f54544f].includes(version)) broken('Schriftprogramm ist kein TrueType/OpenType.')
+  if (![0x00010000, 0x74727565, 0x4f54544f].includes(version)) broken(msg('redaction.program.notTruetypeOpentype'))
   const count = v.getUint16(4), tables = new Map<string, Uint8Array>()
-  if (12 + 16 * count > bytes.length) broken('Das Tabellenverzeichnis der Schrift ist beschädigt.')
+  if (12 + 16 * count > bytes.length) broken(msg('redaction.program.tableDirectoryFontDamaged'))
   for (let i = 0; i < count; i++) {
     const at = 12 + 16 * i, tag = String.fromCharCode(...bytes.subarray(at, at + 4)), offset = v.getUint32(at + 8), length = v.getUint32(at + 12)
-    if (offset + length > bytes.length) broken(`Tabelle ${tag} reicht über das Schriftprogramm hinaus.`)
+    if (offset + length > bytes.length) broken(msg('redaction.program.tableExtendsBeyondFontProgram', tag))
     tables.set(tag, bytes.subarray(offset, offset + length))
   }
   return { version, tables }
@@ -50,22 +51,22 @@ export function writeSfnt(version: number, tables: ReadonlyMap<string, Uint8Arra
 interface Glyf { count: number; long: boolean; offsets: number[]; parts: Map<number, number[]> }
 function readGlyf(sfnt: Sfnt): Glyf {
   const head = sfnt.tables.get('head'), maxp = sfnt.tables.get('maxp'), loca = sfnt.tables.get('loca'), glyf = sfnt.tables.get('glyf')
-  if (!head || !maxp || !loca || !glyf || head.length < 54 || maxp.length < 6) return broken('TrueType-Schrift ohne glyf/loca.')
+  if (!head || !maxp || !loca || !glyf || head.length < 54 || maxp.length < 6) return broken(msg('redaction.program.truetypeFontWithoutGlyfLoca'))
   const long = view(head).getInt16(50) === 1, count = view(maxp).getUint16(4), l = view(loca), g = view(glyf)
-  if (loca.length < (count + 1) * (long ? 4 : 2)) broken('TrueType-Schrift: loca ist zu kurz.')
+  if (loca.length < (count + 1) * (long ? 4 : 2)) broken(msg('redaction.program.truetypeFontLocaTooShort'))
   const offsets = Array.from({ length: count + 1 }, (_, i) => long ? l.getUint32(4 * i) : 2 * l.getUint16(2 * i))
   const parts = new Map<number, number[]>()
   for (let gid = 0; gid < count; gid++) {
     const start = offsets[gid], end = offsets[gid + 1]
-    if (end < start || end > glyf.length) broken('TrueType-Schrift: loca zeigt aus glyf hinaus.')
+    if (end < start || end > glyf.length) broken(msg('redaction.program.truetypeFontLocaPointsOutsideGlyf'))
     if (end - start < 10 || g.getInt16(start) >= 0) continue
     const used: number[] = []
     let at = start + 10, flags: number
     do {
-      if (at + 4 > end) broken('TrueType-Schrift: zusammengesetzte Glyphe ist beschädigt.')
+      if (at + 4 > end) broken(msg('redaction.program.truetypeFontCompositeGlyphDamaged'))
       flags = g.getUint16(at)
       const part = g.getUint16(at + 2)
-      if (part >= count) broken('TrueType-Schrift: zusammengesetzte Glyphe zeigt auf eine fehlende Glyphe.')
+      if (part >= count) broken(msg('redaction.program.truetypeFontCompositeGlyphPointsMissing'))
       used.push(part)
       at += 4 + (flags & 1 ? 4 : 2) + (flags & 8 ? 2 : flags & 0x40 ? 4 : flags & 0x80 ? 8 : 0)
     } while (flags & 0x20)
@@ -83,13 +84,13 @@ function readCmapSubtable(data: Uint8Array, at: number): Map<number, number> | u
     const n = v.getUint16(at + 6) / 2, ends = at + 14, starts = ends + 2 * n + 2, deltas = starts + 2 * n, ranges = deltas + 2 * n
     for (let s = 0; s < n; s++) {
       const end = v.getUint16(ends + 2 * s), start = v.getUint16(starts + 2 * s), delta = v.getUint16(deltas + 2 * s), range = v.getUint16(ranges + 2 * s)
-      if (end - start > 0xffff) broken('Eine cmap ist beschädigt.')
+      if (end - start > 0xffff) broken(msg('redaction.program.cmapDamaged'))
       for (let c = start; c <= end && c !== 0xffff; c++) {
         let g: number
         if (!range) g = (c + delta) & 0xffff
         else {
           const pos = ranges + 2 * s + range + 2 * (c - start)
-          if (pos + 2 > data.length) broken('Eine cmap ist beschädigt.')
+          if (pos + 2 > data.length) broken(msg('redaction.program.cmapDamaged'))
           g = v.getUint16(pos); if (g) g = (g + delta) & 0xffff
         }
         if (g) map.set(c, g)
@@ -100,14 +101,14 @@ function readCmapSubtable(data: Uint8Array, at: number): Map<number, number> | u
     for (let i = 0; i < count; i++) { const g = v.getUint16(at + 10 + 2 * i); if (g) map.set(first + i, g) }
   } else if (format === 12) {
     const groups = v.getUint32(at + 12)
-    if (groups > 1 << 16) broken('Eine cmap ist zu groß.')
+    if (groups > 1 << 16) broken(msg('redaction.program.cmapTooLarge'))
     for (let i = 0; i < groups; i++) {
       const g0 = at + 16 + 12 * i, start = v.getUint32(g0), end = v.getUint32(g0 + 4), gid = v.getUint32(g0 + 8)
-      if (end < start || end - start > 1 << 16) broken('Eine cmap ist beschädigt.')
+      if (end < start || end - start > 1 << 16) broken(msg('redaction.program.cmapDamaged'))
       for (let c = start; c <= end; c++) if (gid + c - start) map.set(c, gid + c - start)
     }
   } else if (format === 14) return undefined
-  else unsupported(`Eine cmap im Format ${format} wird nicht unterstützt.`)
+  else unsupported(msg('redaction.program.cmapInFormatNotSupported', format))
   return map
 }
 export function readCmap(sfnt: Sfnt): CmapTable[] {
@@ -119,7 +120,7 @@ export function readCmap(sfnt: Sfnt): CmapTable[] {
       const platform = v.getUint16(4 + 8 * i), encoding = v.getUint16(6 + 8 * i), map = readCmapSubtable(data, v.getUint32(8 + 8 * i))
       if (map) out.push({ platform, encoding, map })
     }
-  } catch (error) { if (error instanceof RangeError) broken('Eine cmap ist beschädigt.'); throw error }
+  } catch (error) { if (error instanceof RangeError) broken(msg('redaction.program.cmapDamaged')); throw error }
   return out
 }
 const u16 = (v: number) => [(v >> 8) & 255, v & 255]
@@ -150,13 +151,13 @@ interface Post { version: number; indices?: number[]; custom?: string[] }
 function readPost(sfnt: Sfnt): Post | undefined {
   const data = sfnt.tables.get('post')
   if (!data) return undefined
-  if (data.length < 32) broken('Die post-Tabelle ist beschädigt.')
+  if (data.length < 32) broken(msg('redaction.program.postTableDamaged'))
   const v = view(data), version = v.getUint32(0)
   if (version === 0x00010000 || version === 0x00030000) return { version }
-  if (version !== 0x00020000) return unsupported('Diese post-Tabelle wird nicht unterstützt.')
+  if (version !== 0x00020000) return unsupported(msg('redaction.program.thisPostTableNotSupported'))
   const count = v.getUint16(32), indices = Array.from({ length: count }, (_, i) => v.getUint16(34 + 2 * i)), custom: string[] = []
-  for (let at = 34 + 2 * count; at < data.length;) { const len = data[at]; if (at + 1 + len > data.length) broken('Die post-Tabelle ist beschädigt.'); custom.push(String.fromCharCode(...data.subarray(at + 1, at + 1 + len))); at += 1 + len }
-  if (indices.some(i => i >= 258 + custom.length)) broken('Die post-Tabelle ist beschädigt.')
+  for (let at = 34 + 2 * count; at < data.length;) { const len = data[at]; if (at + 1 + len > data.length) broken(msg('redaction.program.postTableDamaged')); custom.push(String.fromCharCode(...data.subarray(at + 1, at + 1 + len))); at += 1 + len }
+  if (indices.some(i => i >= 258 + custom.length)) broken(msg('redaction.program.postTableDamaged'))
   return { version, indices, custom }
 }
 /** Glyph names of a post table (format 1 and 2), by glyph id. */
@@ -188,14 +189,14 @@ export function simpleGlyphIds(cmaps: readonly CmapTable[], names: readonly (str
   if (!cmaps.length && code < count) out.add(code)
   return [...out].filter(g => g < count)
 }
-export function glyphCount(sfnt: Sfnt) { const maxp = sfnt.tables.get('maxp'); if (!maxp || maxp.length < 6) return broken('Schrift ohne maxp.'); return view(maxp).getUint16(4) }
+export function glyphCount(sfnt: Sfnt) { const maxp = sfnt.tables.get('maxp'); if (!maxp || maxp.length < 6) return broken(msg('redaction.program.fontWithoutMaxp')); return view(maxp).getUint16(4) }
 
 /** Advance and side bearing of every emptied glyph become 0 (hmtx is rewritten, hhea follows). */
 function zeroAdvances(sfnt: Sfnt, tables: Map<string, Uint8Array>, kept: ReadonlySet<number>) {
   const hhea = sfnt.tables.get('hhea'), hmtx = sfnt.tables.get('hmtx')!, count = glyphCount(sfnt)
-  if (!hhea || hhea.length < 36) return broken('Schrift ohne gültige hhea-Tabelle.')
+  if (!hhea || hhea.length < 36) return broken(msg('redaction.program.fontWithoutValidHheaTable'))
   const long = view(hhea).getUint16(34), h = view(hmtx)
-  if (!long || hmtx.length < 4 * long) broken('Die hmtx-Tabelle der Schrift ist zu kurz.')
+  if (!long || hmtx.length < 4 * long) broken(msg('redaction.program.hmtxTableFontTooShort'))
   // Subsetters (Word) often cut the trailing side bearings; viewers read the missing ones as 0, and so does the rewrite.
   const trailing = (g: number) => { const at = 4 * long + 2 * (g - long); return at + 2 <= hmtx.length ? h.getUint16(at) : 0 }
   const advance: number[] = [], bearing: number[] = []
@@ -215,7 +216,7 @@ function zeroAdvances(sfnt: Sfnt, tables: Map<string, Uint8Array>, kept: Readonl
 /** Empties every glyph that `used` does not reach (glyph 0 stays), drops its cmap entries, post name and advance, and keeps only `SFNT_TABLES`. */
 export function cleanSfntProgram(bytes: Uint8Array, used: ReadonlySet<number>, shown?: ReadonlySet<number>): CleanedProgram {
   const sfnt = readSfnt(bytes), tables = new Map<string, Uint8Array>()
-  if (sfnt.tables.has('CFF2')) unsupported('OpenType-Schriften mit CFF2 werden nicht unterstützt.')
+  if (sfnt.tables.has('CFF2')) unsupported(msg('redaction.font.opentypeFontsWithCff2NotSupported'))
   for (const [tag, data] of sfnt.tables) if (SFNT_TABLES.has(tag)) tables.set(tag, data)
   let kept: Set<number>, emptied: number[]
   const cff = sfnt.tables.get('CFF ')

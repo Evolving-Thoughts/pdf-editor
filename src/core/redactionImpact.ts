@@ -81,7 +81,6 @@ export function redactionPlanLines(plans: readonly PagePlan[], pageIds: readonly
   const byReason = new Map<FallbackReason, number[]>()
   for (const plan of plans) if (plan.kind === 'raster') byReason.set(plan.reason, [...byReason.get(plan.reason) ?? [], number(plan)])
   const groups = [...byReason].map(([reason, numbers]) => ({ reason, numbers: numbers.sort((a, b) => a - b) })).sort((a, b) => a.numbers[0] - b.numbers[0])
-  // The engine's German sentence travels as it is; the English dictionary translates it (engineText).
   for (const { reason, numbers } of groups) lines.push(msg('export.plan.raster', numbers, numbers.length === 1 ? FALLBACK_SENTENCES[reason].one : FALLBACK_SENTENCES[reason].many))
   return lines
 }

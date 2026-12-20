@@ -16,6 +16,7 @@ import { bytesOf } from './removeStreams'
 import { stripObjects, stripStructure } from './removeStructure'
 import { planAnnotations, scrubReferences } from './removeAnnotations'
 import { CopyBook, vanishing } from './removeShared'
+import { MessageError, msg } from '../../i18n'
 
 export { FALLBACK_REASONS, type FallbackReason, type PagePlan, type RemovedCounts } from './removePlan'
 export type { RemovalArea } from './removeGeometry'
@@ -44,7 +45,7 @@ function planPage(page: PDFPage, areas: readonly AreaBox[], fonts: RemovalFonts,
   const walked = walk(scope, contentOf(page.node.lookup(PDFName.of('Contents')), context), resources, IDENTITY, 0)
   const annotations = planAnnotations(page, scope, resources)
   const own = page.node.get(PDFName.of('Resources'))
-  if (resources.changed && (own === undefined || shared(own))) fallback('shared-object', 'Die Seite teilt ihre Ressourcen mit anderen Seiten.')
+  if (resources.changed && (own === undefined || shared(own))) fallback('shared-object', msg('redaction.file.pageSharesResourcesWithOtherPages'))
   return {
     counts,
     apply(): PDFRef[] {
@@ -99,14 +100,14 @@ export function dropUnreachable(doc: PDFDocument) {
 
 export async function removeUnderAreas(bytes: Uint8Array, areas: readonly RemovalArea[], options: RemovalOptions = {}): Promise<RemovalResult> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false })
-  if (doc.isEncrypted) throw new Error('Verschlüsselte Dateien werden vor dem Schwärzen entsperrt.')
+  if (doc.isEncrypted) throw new MessageError(msg('redaction.file.encryptedFilesUnlockedBeforeRedacting'))
   const form = doc.catalog.lookup(PDFName.of('AcroForm'))
   // XFA keeps field values outside the pages, where no area reaches them.
-  if (form instanceof PDFDict && form.has(PDFName.of('XFA'))) throw new Error('XFA-Formulare können nicht geschwärzt werden.')
+  if (form instanceof PDFDict && form.has(PDFName.of('XFA'))) throw new MessageError(msg('redaction.file.xfaFormsCannotRedacted'))
   const pages = doc.getPages()
   for (const area of areas) {
     if (!Number.isInteger(area.pageIndex) || area.pageIndex < 0 || area.pageIndex >= pages.length || ![area.x, area.y, area.width, area.height].every(Number.isFinite) || area.width <= 0 || area.height <= 0)
-      throw new Error('Ein Schwärzungsbereich passt zu keiner Seite.')
+      throw new MessageError(msg('redaction.file.redactionAreaDoesNotFitAny'))
   }
   const fonts = new RemovalFonts(), plans: PagePlan[] = [], removed = new Set<PDFRef>(), shared = sharedTest(doc), copies = new CopyBook()
   let precise = 0

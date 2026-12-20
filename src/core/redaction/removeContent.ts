@@ -14,6 +14,7 @@ import { cutClip, cutPath, CUT_MARGIN, pointsOf, type Subpath } from './removePa
 import { fallback, type RemovedCounts } from './removePlan'
 import { bytesOf, CONTENT_LIMIT, decode, latin1 } from './removeStreams'
 import type { CopyBook } from './removeShared'
+import { msg } from '../../i18n'
 
 /** A marked-content sequence with an MCID whose content was changed; `stream` is the form it lives in (absent: the page). */
 export interface MarkedTouch { stream?: PDFRef; mcid: number }
@@ -106,9 +107,9 @@ export function contentOf(value: PDFObject | undefined, context: PDFContext): st
   const parts = value === undefined ? [] : value instanceof PDFArray ? value.asArray().map(v => context.lookup(v)) : [value]
   let text = ''
   for (const part of parts) {
-    if (!(part instanceof PDFRawStream)) return fallback('unknown-operator', 'Ein Inhaltsstrom fehlt.')
+    if (!(part instanceof PDFRawStream)) return fallback('unknown-operator', msg('redaction.content.streamMissing'))
     text += latin1(decode(part, CONTENT_LIMIT, 'content-too-large', 'unknown-operator')) + '\n'
-    if (text.length > CONTENT_LIMIT) fallback('content-too-large', 'Der Inhalt der Seite ist zu groß.')
+    if (text.length > CONTENT_LIMIT) fallback('content-too-large', msg('redaction.content.pageContentTooLarge'))
   }
   return text
 }
@@ -121,10 +122,10 @@ function streamEntries(dict: PDFDict): Record<string, PDFObject> {
 }
 
 export function walk(scope: PageScope, text: string, resources: StreamResources, start: Matrix, depth: number, stream?: PDFRef, inherited?: InheritedState): Walked {
-  if (depth > MAX_DEPTH) fallback('unknown-operator', 'Formulare sind zu tief verschachtelt.')
-  if (text.length > CONTENT_LIMIT) fallback('content-too-large', 'Ein Inhaltsstrom ist zu groß.')
+  if (depth > MAX_DEPTH) fallback('unknown-operator', msg('redaction.content.formsNestedTooDeeply'))
+  if (text.length > CONTENT_LIMIT) fallback('content-too-large', msg('redaction.content.streamTooLarge'))
   let tokens: ContentToken[]
-  try { tokens = contentTokens(text, 0, { length: CONTENT_LIMIT, tokens: 4_000_000 }) } catch { return fallback('unknown-operator', 'Der Inhalt ist nicht lesbar.') }
+  try { tokens = contentTokens(text, 0, { length: CONTENT_LIMIT, tokens: 4_000_000 }) } catch { return fallback('unknown-operator', msg('redaction.content.cannotRead')) }
   const { areas, counts } = scope
   const edits: Edit[] = []
   const stack: GState[] = [], spans: Span[] = []
@@ -137,7 +138,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
 
   const need = (op: string, count: number) => {
     const values = operands.slice(-count).map(t => t.kind === 'number' ? Number(t.raw) : NaN)
-    if (values.length < count || !values.every(Number.isFinite)) fallback('unknown-operator', `Operator ${op} hat ungültige Werte.`)
+    if (values.length < count || !values.every(Number.isFinite)) fallback('unknown-operator', msg('redaction.content.operatorHasInvalidValues', op))
     return values
   }
   const nameOperand = (index = 0) => { const t = operands[index]; return t?.kind === 'name' ? decodeName(t.raw) : undefined }
@@ -149,14 +150,14 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
 
   /** Shows a string: returns the pieces to write when a glyph was removed, otherwise undefined. */
   const show = (bytes: Uint8Array): Piece[] | undefined => {
-    const font = gs.font ?? fallback('unknown-operator', 'Text ohne gewählte Schrift.')
+    const font = gs.font ?? fallback('unknown-operator', msg('redaction.content.textWithoutSelectedFont'))
     const pieces: Piece[] = []
     let removedAny = false, offset = 0
     for (const { code, length } of font.split(bytes)) {
       const own = Array.from(bytes.subarray(offset, offset + length))
       offset += length
       const advance = font.advance(code)
-      if (advance === undefined) fallback('unknown-operator', 'Die Breite eines Zeichens ist nicht nachgewiesen.')
+      if (advance === undefined) fallback('unknown-operator', msg('redaction.content.widthCharacterNotEstablished'))
       const spacing = gs.Tc + (length === 1 && code === 32 ? gs.Tw : 0)
       const moved = (advance * gs.size + spacing) * gs.Th, boxed = (font.boxWidth(code) * gs.size + spacing) * gs.Th, plain = font.boxWidth(code) * gs.size * gs.Th
       const x0 = Math.min(0, plain, boxed, moved), x1 = Math.max(0, plain, boxed, moved)
@@ -168,13 +169,13 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         if (!hit) hit = hitsArea(quad(compose(font.type3.matrix, compose([gs.size * gs.Th, 0, 0, gs.size, 0, gs.Ts], m)), font.type3.bbox))
       }
       if (hit) {
-        if (gs.Tr >= 4) fallback('unknown-operator', 'Text, der als Clip dient, würde den Clip außerhalb des Bereichs ändern.')
+        if (gs.Tr >= 4) fallback('unknown-operator', msg('redaction.content.textUsedAsClipWouldChange'))
         removedAny = true
         counts.glyphs++
         let shift = 0
         if (gs.Th !== 0) {
           if (gs.size !== 0) shift = -(advance * gs.size + spacing) * 1000 / gs.size
-          else if (spacing !== 0) fallback('unknown-operator', 'Text mit Schriftgröße 0 und Abstand lässt sich nicht ausgleichen.')
+          else if (spacing !== 0) fallback('unknown-operator', msg('redaction.content.textWithFontSize0And'))
         }
         const last = pieces[pieces.length - 1]
         if (last?.kind === 'number' && last.raw === undefined) last.value += shift
@@ -214,7 +215,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   /** Later text depends on the position (`needed`) or a new line, matrix or text object starts. */
   const settle = (needed: boolean) => {
     if (owed && needed && Math.abs(owed.dx) > 1e-9) {
-      if (owed.scale === 0) fallback('unknown-operator', 'Ein Abstand lässt sich bei Schriftgröße 0 nicht ausgleichen.')
+      if (owed.scale === 0) fallback('unknown-operator', msg('redaction.content.spacingCannotBalancedAtFontSize'))
       owed.edit.text = (owed.prefix + writeTJ([...owed.head, { kind: 'number', value: -owed.dx * 1000 / owed.scale }], owed.Tc)).trim() || ' '
     }
     owed = undefined
@@ -237,7 +238,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     if (op !== 'n' && points.length) {
       const reach = stroke ? gs.lineWidth / 2 * stretch(gs.ctm) + 0.02 : 0.02
       if (((fill && gs.fillPattern) || (stroke && gs.strokePattern)) && hitsArea(quad(IDENTITY, boundsOf(points)), reach))
-        fallback('pattern-or-shading', 'Ein Muster liegt unter einem Bereich.')
+        fallback('pattern-or-shading', msg('redaction.content.patternLiesUnderArea'))
     }
     if (points.length) {
       const painted = { subs, source: text, fill, stroke, closing: ['s', 'b', 'b*'].includes(op), evenOdd: op.endsWith('*'), ctm: gs.ctm, dashed: gs.dashed }, boxes = areas.map(a => grow(a.box, CUT_MARGIN))
@@ -245,7 +246,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       const clipCut = clip ? cutClip({ ...painted, evenOdd: clip.raw === 'W*' }, boxes) : undefined
       if (cut || clipCut) {
         const last = subs[subs.length - 1], original = text.slice(subs[0].from, last.to)
-        if (pathDirty || (clip && clip.start < last.to)) fallback('filled-path-crossing', 'Eine Zeichnung ist nicht sicher lesbar.')
+        if (pathDirty || (clip && clip.start < last.to)) fallback('filled-path-crossing', msg('redaction.content.drawingCannotReadSafely'))
         const paintText = op === 'n' ? '' : cut ? cut.text : `${original} ${op}`
         const clipText = clip ? `${clipCut ? clipCut.text : original} ${clipCut ? 'W' : clip.raw} n` : ''
         replace(subs[0].from, token.end, [paintText, clipText].filter(Boolean).join('\n') || ' ')
@@ -258,7 +259,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     subs = []
     pathDirty = false
   }
-  const current = () => subs[subs.length - 1] ?? fallback('unknown-operator', 'Ein Pfad hat keinen Startpunkt.')
+  const current = () => subs[subs.length - 1] ?? fallback('unknown-operator', msg('redaction.content.pathHasNoStartingPoint'))
   /** The subpath a segment continues; after h a new one starts at the same point. */
   const open = (from: number) => {
     const sub = current()
@@ -273,7 +274,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   const drawForm = (key: string, object: PDFRawStream, token: ContentToken, source: PDFRef | undefined) => {
     const matrix = object.dict.lookup(PDFName.of('Matrix'))
     const values = matrix instanceof PDFArray ? matrix.asArray().map(v => Number(object.dict.context.lookup(v)?.toString())) : [1, 0, 0, 1, 0, 0]
-    if (values.length !== 6 || !values.every(Number.isFinite)) fallback('unknown-operator', 'Ein Formular hat eine ungültige Matrix.')
+    if (values.length !== 6 || !values.every(Number.isFinite)) fallback('unknown-operator', msg('redaction.content.formHasInvalidMatrix'))
     const own = object.dict.lookup(PDFName.of('Resources'))
     const inner = new StreamResources(own instanceof PDFDict ? own : resources.source, object.dict.context)
     const ref = resources.entry('XObject', key)
@@ -282,7 +283,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     // A form without resources of its own uses the caller's names: those it draws unchanged stay there.
     if (!own) { for (const use of result.uses) kept.add(use); for (const name of result.replaced) replaced.add(name) }
     if (!result.changed) { kept.add(`XObject/${key}`); return }
-    if (inner.changed && own && scope.shared(object.dict.get(PDFName.of('Resources')))) fallback('shared-object', 'Ein Formular teilt seine Ressourcen mit anderen Objekten.')
+    if (inner.changed && own && scope.shared(object.dict.get(PDFName.of('Resources')))) fallback('shared-object', msg('redaction.content.formSharesResourcesWithOtherObjects'))
     replaced.add(`XObject/${key}`)
     const entries = streamEntries(object.dict)
     // The copy always names its resources, so the caller can drop the original form.
@@ -332,20 +333,20 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     if (subs.length && !PATH_OPERATORS.has(op)) pathDirty = true
     switch (op) {
       case 'q': stack.push({ ...gs }); break
-      case 'Q': gs = stack.pop() ?? fallback('unknown-operator', 'Q ohne passendes q.'); break
+      case 'Q': gs = stack.pop() ?? fallback('unknown-operator', msg('redaction.content.qWithoutMatchingQ')); break
       case 'cm': gs.ctm = compose(need(op, 6) as unknown as Matrix, gs.ctm); break
       case 'w': gs.lineWidth = Math.abs(need(op, 1)[0]); break
       case 'J': case 'j': case 'M': case 'ri': case 'i': case 'MP': case 'DP': case 'd0': case 'd1': break
-      case 'd': { const dash = operands[0]; if (dash?.kind !== 'array') fallback('unknown-operator', 'Operator d hat ungültige Werte.'); gs.dashed = (dash.items ?? []).length > 0; break }
+      case 'd': { const dash = operands[0]; if (dash?.kind !== 'array') fallback('unknown-operator', msg('redaction.content.operatorHasInvalidValues', 'd')); gs.dashed = (dash.items ?? []).length > 0; break }
       case 'BX': compat++; break
       case 'EX': compat = Math.max(0, compat - 1); break
       case 'gs': {
         const state = resources.lookup('ExtGState', nameOperand())
-        if (!(state instanceof PDFDict)) fallback('unknown-operator', 'Ein Grafikzustand fehlt.')
+        if (!(state instanceof PDFDict)) fallback('unknown-operator', msg('redaction.content.graphicsStateMissing'))
         const font = state.lookup(PDFName.of('Font'))
         if (font instanceof PDFArray) {
           const dict = state.context.lookup(font.get(0)), size = Number(state.context.lookup(font.get(1))?.toString())
-          if (!(dict instanceof PDFDict) || !Number.isFinite(size)) fallback('unknown-operator', 'Ein Grafikzustand setzt eine ungültige Schrift.')
+          if (!(dict instanceof PDFDict) || !Number.isFinite(size)) fallback('unknown-operator', msg('redaction.content.graphicsStateSetsInvalidFont'))
           gs.font = scope.fonts.get(dict); gs.size = size
         }
         const width = Number(state.lookup(PDFName.of('LW'))?.toString())
@@ -356,8 +357,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         if (group instanceof PDFRawStream) {
           const own = group.dict.lookup(PDFName.of('Resources'))
           const result = walk({ ...scope, counts: { glyphs: 0, images: 0, paths: 0, annotations: 0 }, marked: [] }, latin1(decode(group, CONTENT_LIMIT, 'content-too-large', 'unknown-operator')), new StreamResources(own instanceof PDFDict ? own : resources.source, group.dict.context), gs.ctm, depth + 1)
-          if (result.changed) fallback('unknown-operator', 'Eine weiche Maske berührt einen Bereich.')
-        } else if (mask !== undefined && nameOf(mask) !== 'None') fallback('unknown-operator', 'Eine weiche Maske ist nicht lesbar.')
+          if (result.changed) fallback('unknown-operator', msg('redaction.content.softMaskTouchesArea'))
+        } else if (mask !== undefined && nameOf(mask) !== 'None') fallback('unknown-operator', msg('redaction.content.softMaskCannotRead'))
         break
       }
       case 'CS': case 'cs': {
@@ -386,14 +387,14 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       case 'S': case 's': case 'f': case 'F': case 'f*': case 'B': case 'B*': case 'b': case 'b*': case 'n': paint(op, token); break
       case 'sh': {
         const shading = resources.lookup('Shading', nameOperand())
-        const dict = shading instanceof PDFRawStream ? shading.dict : shading instanceof PDFDict ? shading : fallback('unknown-operator', 'Eine Schattierung fehlt.')
+        const dict = shading instanceof PDFRawStream ? shading.dict : shading instanceof PDFDict ? shading : fallback('unknown-operator', msg('redaction.content.shadingMissing'))
         const bbox = dict.lookup(PDFName.of('BBox'))
         let region = gs.clip
         if (bbox instanceof PDFArray) {
           const b = bbox.asArray().map(v => Number(dict.context.lookup(v)?.toString()))
           if (b.length === 4 && b.every(Number.isFinite)) region = meet(region, boundsOf(quad(gs.ctm, { x0: b[0], y0: b[1], x1: b[2], y1: b[3] })))
         }
-        if (!region || (region.x1 > region.x0 && region.y1 > region.y0 && hitsArea(quad(IDENTITY, region)))) fallback('pattern-or-shading', 'Eine Schattierung liegt unter einem Bereich.')
+        if (!region || (region.x1 > region.x0 && region.y1 > region.y0 && hitsArea(quad(IDENTITY, region)))) fallback('pattern-or-shading', msg('redaction.content.shadingLiesUnderArea'))
         break
       }
       case 'Do': {
@@ -401,17 +402,17 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         // An object an earlier drawing redacted is drawn as that copy (the original goes from the file).
         const source = entry instanceof PDFRef ? scope.copies.latest(entry) ?? entry : undefined
         const found = resources.lookup('XObject', key), object = source && found instanceof PDFRawStream ? found.dict.context.lookup(source) : found
-        if (!(object instanceof PDFRawStream) || key === undefined) return fallback('unknown-operator', 'Ein gezeichnetes Objekt fehlt.')
+        if (!(object instanceof PDFRawStream) || key === undefined) return fallback('unknown-operator', msg('redaction.file.drawnObjectMissing'))
         const subtype = nameOf(object.dict.lookup(PDFName.of('Subtype')))
         if (subtype === 'Image') {
           const copy = redactImage(object, gs.ctm, areas)
           if (copy && source) scope.copies.record(source, copy)
           if (copy) { replace(operands[0].start, operands[0].end, `/${resources.add('XObject', copy)}`); counts.images++; touch(); replaced.add(`XObject/${key}`) } else kept.add(`XObject/${key}`)
         } else if (subtype === 'Form') drawForm(key, object, operands[0], source)
-        else fallback('unknown-operator', `Nicht unterstütztes Objekt ${subtype ?? '?'}.`)
+        else fallback('unknown-operator', msg('redaction.file.unsupportedObject', subtype ?? '?'))
         break
       }
-      case 'BI': if (hitsArea(unitSquare(gs.ctm))) fallback('inline-image', 'Ein eingebettetes Bild liegt unter einem Bereich.'); break
+      case 'BI': if (hitsArea(unitSquare(gs.ctm))) fallback('inline-image', msg('redaction.image.embeddedImageLiesUnderArea')); break
       case 'BT': settle(false); tm = tlm = IDENTITY; break
       case 'ET': settle(false); break
       case 'Tc': gs.Tc = need(op, 1)[0]; break
@@ -422,7 +423,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       case 'Tr': gs.Tr = need(op, 1)[0]; break
       case 'Tf': {
         const dict = resources.lookup('Font', nameOperand())
-        if (!(dict instanceof PDFDict)) fallback('unknown-operator', 'Eine Schrift fehlt.')
+        if (!(dict instanceof PDFDict)) fallback('unknown-operator', msg('redaction.font.missing'))
         gs.size = need(op, 1)[0]; gs.font = scope.fonts.get(dict)
         break
       }
@@ -433,12 +434,12 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         let prefix = ''
         if (op === '"') {
           const [aw, ac] = operands.slice(-3, -1).map(t => t.kind === 'number' ? Number(t.raw) : NaN)
-          if (operands.length < 3 || !Number.isFinite(aw) || !Number.isFinite(ac)) fallback('unknown-operator', 'Operator " hat ungültige Werte.')
+          if (operands.length < 3 || !Number.isFinite(aw) || !Number.isFinite(ac)) fallback('unknown-operator', msg('redaction.content.operatorHasInvalidValues', '"'))
           gs.Tw = aw; gs.Tc = ac; prefix = `${operands[operands.length - 3].raw} Tw ${operands[operands.length - 2].raw} Tc T* ` }
         else if (op === "'") prefix = 'T* '
         if (op !== 'Tj') { settle(false); tm = tlm = compose(translate(0, -gs.TL), tlm) }
         const str = operands[operands.length - 1]
-        if (str?.kind !== 'string' || !str.bytes) return fallback('unknown-operator', `Operator ${op} ohne Text.`)
+        if (str?.kind !== 'string' || !str.bytes) return fallback('unknown-operator', msg('redaction.content.operatorWithoutText', op))
         const pieces = show(str.bytes)
         if (pieces) { rewrite(operands[operands.length - (op === '"' ? 3 : 1)].start, token.end, prefix, pieces); touch() }
         else if (str.bytes.length) settle(true)
@@ -446,7 +447,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       }
       case 'TJ': {
         const array = operands[operands.length - 1]
-        if (array?.kind !== 'array' || !array.items) return fallback('unknown-operator', 'TJ ohne Feld.')
+        if (array?.kind !== 'array' || !array.items) return fallback('unknown-operator', msg('redaction.content.tjWithoutArray'))
         const pieces: Piece[] = []
         let removed = false
         for (const item of array.items) {
@@ -456,7 +457,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
           } else if (item.kind === 'number' && Number.isFinite(Number(item.raw))) {
             pieces.push({ kind: 'number', value: Number(item.raw), raw: item.raw })
             tm = compose(translate(-Number(item.raw) / 1000 * gs.size * gs.Th, 0), tm)
-          } else return fallback('unknown-operator', 'TJ enthält einen ungültigen Eintrag.')
+          } else return fallback('unknown-operator', msg('redaction.content.tjContainsInvalidEntry'))
         }
         if (removed) { rewrite(array.start, token.end, '', pieces); touch() }
         else if (pieces.some(p => p.kind === 'bytes' && p.bytes.length)) settle(true)
@@ -465,7 +466,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       case 'BMC': spans.push({ touched: false }); break
       case 'BDC': { const props = operands[operands.length - 1]; spans.push({ touched: false, props, mcid: mcidOf(props) }); break }
       case 'EMC': { const span = spans.pop(); if (span) closeSpan(span); break }
-      default: if (!compat) fallback('unknown-operator', `Unbekannter Operator ${op}.`)
+      default: if (!compat) fallback('unknown-operator', msg('redaction.content.unknownOperator', op))
     }
     operands = []
   }
@@ -475,7 +476,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   edits.sort((a, b) => a.start - b.start)
   let out = '', cursor = 0
   for (const edit of edits) {
-    if (edit.start < cursor) fallback('unknown-operator', 'Änderungen überlappen sich.')
+    if (edit.start < cursor) fallback('unknown-operator', msg('redaction.file.changesOverlap'))
     out += text.slice(cursor, edit.start) + edit.text
     cursor = edit.end
   }

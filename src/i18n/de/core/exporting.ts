@@ -1,6 +1,7 @@
 // Texts the core names by key for exporting and redacting (ADR-004, T30.2): the check before the export, the dry run,
 // what applying does, and the failures people read.
 import type { StructureKind } from '../../../core/pdf/preflight'
+import { sayRedaction, type RedactionText } from './redaction'
 
 const listed = (parts: readonly string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
 const numbers = (pages: readonly number[]) => listed(pages.map(String))
@@ -107,9 +108,9 @@ export const exportingCore = {
   /** Words found only in fields or comments the app can name (Claude review 3). */
   'export.residueOutside': (residues: readonly { kind: 'field' | 'comment'; name: string; pages: readonly number[] }[]) =>
     `Die Gegenprüfung hat geschwärzten Text noch außerhalb der Bereiche gefunden: ${listed(residues.map(r => `${r.kind === 'field' ? `im Formularfeld „${r.name}“` : 'in einem Kommentar'} auf ${pagesNamed(r.pages)}`))}. Es wurde nichts angewendet.`,
-  /** `fonts`: each font with its pages (from 1, may be empty); `content`: the pages of each content stream that cannot be read safely. */
-  'export.fontsFailed': (fonts: readonly { name: string; pages: readonly number[] }[], content: readonly (readonly number[])[]) => {
-    const named = fonts.map(font => `„${font.name}“${font.pages.length ? ` (${pagesNamed(font.pages)})` : ''}`)
+  /** `fonts`: each font with its pages (from 1, may be empty), `name` null for a font without one; `content`: the pages of each content stream that cannot be read safely. */
+  'export.fontsFailed': (fonts: readonly { name: string | null; pages: readonly number[] }[], content: readonly (readonly number[])[]) => {
+    const named = fonts.map(font => `„${font.name ?? 'Schrift'}“${font.pages.length ? ` (${pagesNamed(font.pages)})` : ''}`)
     const sentences = ['Es wurde nichts angewendet.']
     if (named.length) sentences.push(`${named.length === 1 ? 'Die Schrift' : 'Die Schriften'} ${listed(named)} kann die App nicht sicher bereinigen. Ohne Bereinigung ${named.length === 1 ? 'könnte sie' : 'könnten sie'} verraten, welche Zeichen geschwärzt wurden.`)
     for (const pages of content) sentences.push(`${pages.length ? `Auf ${pagesNamed(pages)}` : 'Im Dokument'} lässt sich nicht sicher lesen, welche Zeichen die Schriften zeigen.`)
@@ -158,9 +159,9 @@ export const exportingCore = {
   'export.impact.kept': (count: number) => count === 1 ? '1 Kommentar bleibt als Kommentar erhalten.' : `${count} Kommentare bleiben als Kommentar erhalten.`,
   'export.plan.precise': (count: number) => `${count === 1 ? '1 Seite wird' : `${count} Seiten werden`} genau geschwärzt. Text und Bilder daneben bleiben erhalten.`,
   /** `reason`: the engine's sentence for why these pages become images. */
-  'export.plan.raster': (pages: readonly number[], reason: string) => pages.length === 1
-    ? `Seite ${numbers(pages)} wird zum Bild: ${reason} Text auf dieser Seite ist danach nicht mehr markier- oder durchsuchbar.`
-    : `Seiten ${numbers(pages)} werden zum Bild: ${reason} Text auf diesen Seiten ist danach nicht mehr markier- oder durchsuchbar.`,
+  'export.plan.raster': (pages: readonly number[], reason: RedactionText) => pages.length === 1
+    ? `Seite ${numbers(pages)} wird zum Bild: ${sayRedaction(reason)} Text auf dieser Seite ist danach nicht mehr markier- oder durchsuchbar.`
+    : `Seiten ${numbers(pages)} werden zum Bild: ${sayRedaction(reason)} Text auf diesen Seiten ist danach nicht mehr markier- oder durchsuchbar.`,
   'export.summary.pages': (count: number) => count === 1 ? '1 Seite geschwärzt' : `${count} Seiten geschwärzt`,
   'export.summary.burned': (count: number) => count === 1 ? '1 Ergänzung fest in die Seite übernommen' : `${count} Ergänzungen fest in die Seite übernommen`,
   'export.page': (number: number) => `Seite ${number}`,

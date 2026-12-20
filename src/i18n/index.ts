@@ -3,7 +3,6 @@
 import { de } from './de'
 import type { Dict } from './dict'
 import { en } from './en'
-import { engineText } from './engine'
 import { getLocale, type Locale } from './locale'
 
 export type { Dict } from './dict'
@@ -57,9 +56,9 @@ export class MessageError extends Error {
   }
 }
 
-/** What a caught failure says to people: a core text in the chosen language, an engine sentence translated, else `fallback`. */
+/** What a caught failure says to people: a core text in the chosen language, else its message, else `fallback`. */
 export function errorText(problem: unknown, fallback: string): string {
   if (problem instanceof MessageError) return say(problem.msg)
-  if (problem instanceof Error && problem.message) return engineText(problem.message)
+  if (problem instanceof Error && problem.message) return problem.message
   return fallback
 }

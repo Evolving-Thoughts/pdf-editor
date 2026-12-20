@@ -1,7 +1,6 @@
 // A failure reason in words people use (T26.14): deep technical reasons (fonts, data streams, form kinds, programming
 // errors) become one everyday sentence; the reason itself stays readable under „Mehr dazu“. Framework-free.
 import { msg, say, type Msg, type Text } from '../i18n'
-import { engineText } from '../i18n/engine'
 
 interface PlainProblem {
   text: string
@@ -18,12 +17,12 @@ const KINDS: [RegExp, Msg][] = [
 const UNEXPECTED = msg('export.problem.unexpected')
 
 /**
- * `message`: a core text, or a sentence of the engine or of a library. It is sorted by its German wording; the text is said
+ * `message`: a core text, or a sentence of a library. It is sorted by its German wording; the text is said
  * in the chosen language. `after`: what that means for the user's work, e.g. „Es wurde nichts geschwärzt.“, added to a rewritten reason.
  */
 export function plainProblem(message: Text, after: string): PlainProblem {
   const reason = (typeof message === 'string' ? message : say(message, 'de')).trim()
-  const shown = () => (typeof message === 'string' ? engineText(reason) : say(message))
+  const shown = () => (typeof message === 'string' ? reason : say(message))
   if (!reason) return { text: `${say(UNEXPECTED)} ${after}`, more: null }
   if (!TECHNICAL.test(reason)) return { text: shown(), more: null }
   const kind = KINDS.find(([pattern]) => pattern.test(reason))?.[1] ?? UNEXPECTED

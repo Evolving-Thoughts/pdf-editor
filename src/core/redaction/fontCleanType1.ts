@@ -6,6 +6,7 @@
  */
 import { STANDARD_ENCODING } from '../sourceText/fontTables'
 import { broken, unsupported, type CleanedProgram } from './fontCleanTypes'
+import { msg } from '../../i18n'
 
 export interface Type1Lengths { length1: number; length2: number; length3: number }
 interface Entries { start: number; end: number; rd: string; close: string }
@@ -49,9 +50,9 @@ function readEntries(text: string, at: number, subrs: boolean) {
     const m = head.exec(text.slice(p, p + 300))
     if (!m) break
     const length = Number(m[2]), dataAt = p + m[0].length
-    if (dataAt + length > text.length) broken('Ein Type1-Programm ist beschädigt.')
+    if (dataAt + length > text.length) broken(msg('redaction.type1.programDamaged'))
     const c = close.exec(text.slice(dataAt + length, dataAt + length + 40))
-    if (!c) broken('Ein Type1-Programm ist beschädigt.')
+    if (!c) broken(msg('redaction.type1.programDamaged'))
     rd = m[3]; closing = c![1]
     found.push({ key: m[1], data: bytesOf(text.slice(dataAt, dataAt + length)) })
     p = dataAt + length + c![0].length
@@ -62,9 +63,9 @@ function readEntries(text: string, at: number, subrs: boolean) {
 export function readType1(bytes: Uint8Array, lengths?: Partial<Type1Lengths>): Type1 {
   let clearEnd = lengths?.length1 ?? 0
   const text0 = latin1(bytes.subarray(0, Math.min(bytes.length, 1 << 20)))
-  if (!/^%!(PS-AdobeFont|FontType1)/.test(text0)) broken('Type1-Programm ist beschädigt.')
+  if (!/^%!(PS-AdobeFont|FontType1)/.test(text0)) broken(msg('redaction.type1.programDamagedShort'))
   const eexec = /currentfile\s+eexec\s/.exec(text0)
-  if (!eexec) return broken('Type1-Programm ohne eexec-Teil.')
+  if (!eexec) return broken(msg('redaction.type1.programWithoutEexecPart'))
   // Length1 is trusted only when it ends right after "eexec" and its line end.
   if (!(clearEnd > eexec.index && clearEnd <= eexec.index + eexec[0].length + 2 && /^\s*$/.test(text0.slice(eexec.index + eexec[0].length - 1, clearEnd)))) {
     clearEnd = eexec.index + eexec[0].length
@@ -81,7 +82,7 @@ export function readType1(bytes: Uint8Array, lengths?: Partial<Type1Lengths>): T
   const plain = decrypt(encrypted, 55665, 0), prefix = plain.subarray(0, 4), text = latin1(plain.subarray(4))
   const lenIV = Number(/\/lenIV\s+(-?\d+)/.exec(text)?.[1] ?? 4)
   const subrsAt = /\/Subrs\s+\d+\s+array\s/.exec(text), charAt = /\/CharStrings\s+\d+\s+dict\s+dup\s+begin\s/.exec(text)
-  if (!charAt) return broken('Type1-Programm ohne CharStrings.')
+  if (!charAt) return broken(msg('redaction.type1.programWithoutCharstrings'))
   const plainCs = (data: Uint8Array) => lenIV < 0 ? data : decrypt(data, 4330, lenIV)
   const subrs: Uint8Array[] = []
   let subrEntries: Entries | undefined
@@ -90,10 +91,10 @@ export function readType1(bytes: Uint8Array, lengths?: Partial<Type1Lengths>): T
     for (const { key, data } of read.found) subrs[Number(key)] = plainCs(data)
     for (let i = 0; i < subrs.length; i++) if (!subrs[i]) subrs[i] = Uint8Array.of(11)
     subrEntries = read.entries
-    if (subrEntries.end > charAt.index) broken('Ein Type1-Programm ist beschädigt.')
+    if (subrEntries.end > charAt.index) broken(msg('redaction.type1.programDamaged'))
   }
   const read = readEntries(text, charAt.index + charAt[0].length, false)
-  if (!/^\s*end/.test(text.slice(read.entries.end, read.entries.end + 20))) broken('Die CharStrings eines Type1-Programms sind nicht lesbar.')
+  if (!/^\s*end/.test(text.slice(read.entries.end, read.entries.end + 20))) broken(msg('redaction.type1.charstringsType1ProgramCannotRead'))
   const charStrings = new Map(read.found.map(({ key, data }) => [key, plainCs(data)]))
   return { clear, charStrings, subrs, trailer: bytes.subarray(encEnd), lenIV, template: { text, prefix, subrs: subrEntries, charStrings: read.entries } }
 }
@@ -126,7 +127,7 @@ function type1Calls(font: Type1, name: string): { subrs: Set<number>; seac?: [st
   const stack: number[] = [], ps: number[] = []
   let ended = false
   const run = (cs: Uint8Array, depth: number) => {
-    if (depth > 10) broken('Ein Type1-Charstring ist zu tief verschachtelt.')
+    if (depth > 10) broken(msg('redaction.type1.charstringNestedTooDeeply'))
     for (let i = 0; i < cs.length && !ended;) {
       const b = cs[i]
       if (b >= 32) {
@@ -134,13 +135,13 @@ function type1Calls(font: Type1, name: string): { subrs: Set<number>; seac?: [st
         else if (b <= 250) { stack.push((b - 247) * 256 + cs[i + 1] + 108); i += 2 }
         else if (b <= 254) { stack.push(-(b - 251) * 256 - cs[i + 1] - 108); i += 2 }
         else { stack.push((cs[i + 1] << 24) | (cs[i + 2] << 16) | (cs[i + 3] << 8) | cs[i + 4]); i += 5 }
-        if (stack.length > 32) broken('Ein Type1-Charstring ist beschädigt.')
+        if (stack.length > 32) broken(msg('redaction.type1.charstringDamaged'))
         continue
       }
       i++
       if (b === 10) {
         const index = stack.pop()
-        if (index === undefined || !Number.isInteger(index) || index < 0 || index >= font.subrs.length) return broken('Ein Type1-Charstring ruft eine fehlende Subroutine.')
+        if (index === undefined || !Number.isInteger(index) || index < 0 || index >= font.subrs.length) return broken(msg('redaction.type1.charstringCallsMissingSubroutine'))
         out.subrs.add(index)
         run(font.subrs[index], depth + 1)
       } else if (b === 11) return
@@ -151,18 +152,18 @@ function type1Calls(font: Type1, name: string): { subrs: Set<number>; seac?: [st
           const [bchar, achar] = stack.slice(-2)
           out.seac = [STANDARD_ENCODING[bchar] ?? '', STANDARD_ENCODING[achar] ?? '']
           ended = true
-        } else if (x === 12) { const d = stack.pop(), n = stack.pop(); if (d === undefined || n === undefined || !d) broken('Ein Type1-Charstring teilt durch null.'); stack.push(n! / d!) }
+        } else if (x === 12) { const d = stack.pop(), n = stack.pop(); if (d === undefined || n === undefined || !d) broken(msg('redaction.type1.charstringDividesByZero')); stack.push(n! / d!) }
         else if (x === 16) {
           const other = stack.pop(), n = stack.pop()
-          if (other === undefined || n === undefined || n < 0 || n > stack.length) return broken('Ein Type1-Charstring ist beschädigt.')
+          if (other === undefined || n === undefined || n < 0 || n > stack.length) return broken(msg('redaction.type1.charstringDamaged'))
           const args = stack.splice(stack.length - n, n)
           ps.push(...args.reverse())
           if (other === 3) out.subrs.add(3)
         } else if (x === 17) stack.push(ps.pop() ?? 0)
         else if ([0, 1, 2, 7, 33].includes(x)) stack.length = 0
-        else unsupported(`Ein Type1-Charstring nutzt den Operator 12 ${x}.`)
+        else unsupported(msg('redaction.type1.charstringUsesOperator12', x))
       } else if ([1, 3, 4, 5, 6, 7, 8, 9, 13, 21, 22, 30, 31].includes(b)) stack.length = 0
-      else broken(`Ein Type1-Charstring enthält den unbekannten Operator ${b}.`)
+      else broken(msg('redaction.type1.charstringContainsUnknownOperator', b))
     }
   }
   const cs = font.charStrings.get(name)
@@ -186,7 +187,7 @@ export function cleanType1Program(bytes: Uint8Array, lengths: Partial<Type1Lengt
     kept.add(name)
     const calls = type1Calls(font, name)
     calls.subrs.forEach(s => subrs.add(s))
-    if (calls.seac) for (const part of calls.seac) { if (!font.charStrings.has(part)) broken('Eine zusammengesetzte Type1-Glyphe zeigt auf eine fehlende Glyphe.'); queue.push(part) }
+    if (calls.seac) for (const part of calls.seac) { if (!font.charStrings.has(part)) broken(msg('redaction.type1.compositeType1GlyphPointsMissingGlyph')); queue.push(part) }
   }
   const removed = order.filter(n => !kept.has(n))
   for (const name of removed) font.charStrings.delete(name)
