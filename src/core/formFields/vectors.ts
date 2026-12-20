@@ -3,11 +3,14 @@
 // error for the person. Framework-free (ADR-004).
 import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream, type PDFDocument, type PDFObject } from 'pdf-lib'
 import { contentTokens, type ContentToken } from '../sourceText/contentTokens'
-import { decodeStream, latin1 } from '../redaction/streams'
+import { latin1 } from '../sourceText/bytes'
+import { streamBytes } from '../sourceText/streams'
 
 /** 16 MB of drawing per stream is plenty for a form page. */
 const STREAM_LIMIT = 16 * 1024 * 1024
-const streamText = async (stream: PDFRawStream) => latin1(decodeStream(stream, STREAM_LIMIT).bytes)
+/** Keys of a form XObject that say where and with what it draws, not how its bytes are stored. */
+const FORM_KEYS = new Set(['/BBox', '/Resources', '/Matrix', '/FormType', '/Group', '/Name', '/LastModified', '/PieceInfo', '/StructParent', '/StructParents', '/OC', '/Ref', '/Measure', '/PtData'])
+const streamText = async (stream: PDFRawStream) => latin1(await streamBytes(stream, STREAM_LIMIT, FORM_KEYS))
 
 /** A straight piece in the page's user space (y up), with the width it is drawn with. */
 export interface Segment { x0: number; y0: number; x1: number; y1: number; width: number }
