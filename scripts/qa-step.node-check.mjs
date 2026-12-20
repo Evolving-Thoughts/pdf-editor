@@ -114,3 +114,15 @@ test('a --smokes word selects exactly the files the check expects', async () => 
   assert.ok(!pattern.test('/repo/e2e/xa4.spec.mjs'))
   assert.ok(!pattern.test('/repo/e2e/a4xspec.mjs'))
 })
+
+test('the parts of a sharded run pass together only if every spec ran in one of them', async () => {
+  const { mergeParts } = await import('./qa-merge.mjs')
+  const files = ['a.spec.mjs', 'b.spec.mjs', 'mvp-real.spec.mjs', 'pages-deployment.spec.mjs']
+  const one = { results: [{ name: 'test', status: 'PASS' }, { name: 'lint', status: 'PASS' }, { name: 'x', file: 'a.spec.mjs', status: 'PASS' }] }
+  const two = { results: [{ name: 'test', status: 'NOT_RUN' }, { name: 'y', file: 'b.spec.mjs', status: 'PASS' }] }
+  assert.deepEqual(mergeParts([one, two], files), [])
+  assert.deepEqual(mergeParts([one], files), ['b.spec.mjs: no test of this spec ran in any part'])
+  assert.deepEqual(mergeParts([two], files), ['test did not run in any part', 'lint did not run in any part', 'a.spec.mjs: no test of this spec ran in any part'])
+  const failed = { results: [{ name: 'y', file: 'b.spec.mjs', status: 'FAIL', error: 'boom' }] }
+  assert.deepEqual(mergeParts([one, failed], files), ['y: boom'])
+})

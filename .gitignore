@@ -33,6 +33,7 @@ public/pdfjs/
 
 # Local QA evidence and downloaded public forms
 qa-artifacts/
+qa-parts/
 
 # impeccable: lokale Engine-Binaries und Hook-Einstellungen
 .claude/skills/impeccable/scripts/bin/

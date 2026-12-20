@@ -13,6 +13,12 @@ const syntheticOnly = process.argv.includes('--synthetic-only')
  *  lint are left out (they run in npm test and npm run lint). For an area while working on it, never instead of the full run. */
 const smokesArg = process.argv.find((arg, index) => process.argv[index - 1] === '--smokes')
 const onlySmokes = smokesArg ? smokesArg.split(',').map(word => word.trim()).filter(Boolean) : null
+/** `--shard 2/2`: this run's part of the smokes (the CI runs the parts side by side). Unit tests and lint run in part 1;
+ *  whether every spec ran is checked over all parts afterwards (scripts/qa-merge.mjs). */
+const shardArg = process.argv.find((arg, index) => process.argv[index - 1] === '--shard')
+const shard = shardArg && /^\d+\/\d+$/.test(shardArg) ? shardArg : null
+if (shardArg && !shard) throw new Error(`--shard wants a part like 1/2, not ${shardArg}`)
+const firstShard = !shard || shard.startsWith('1/')
 const results = []
 function notRun(name, reason) {
   results.push({ name, status: 'NOT_RUN', reason })
@@ -79,9 +85,10 @@ try {
     ])
   }
   // Unit tests take half the cores and some PDF tests run close to their 60 s limit on four cores: they run alone.
-  if (onlySmokes) {
-    notRun('test', `Only the smokes for: ${onlySmokes.join(', ')}`)
-    notRun('lint', `Only the smokes for: ${onlySmokes.join(', ')}`)
+  if (onlySmokes || !firstShard) {
+    const why = onlySmokes ? `Only the smokes for: ${onlySmokes.join(', ')}` : `Run in part 1 of ${shard}`
+    notRun('test', why)
+    notRun('lint', why)
     await run('build', npm, ['run', 'build'])
   } else {
     await run('test', npm, ['run', 'test'])
@@ -95,13 +102,14 @@ try {
   // Every spec that should run must report a test that ran: nothing renamed, filtered or `test.only` away passes as less.
   const expected = expectedSpecs(readdirSync('e2e'), { only: onlySmokes, leftOut: ['pages-deployment', ...(syntheticOnly ? ['mvp-real'] : [])] })
   if (!expected.length) throw new Error(`No smoke matches ${onlySmokes?.join(', ')}`)
-  const filter = onlySmokes ? expected.map(fileFilter) : []
+  const filter = [...(onlySmokes ? expected.map(fileFilter) : []), ...(shard ? [`--shard=${shard}`] : [])]
   const before = results.length
   // --pass-with-no-tests: a filter may pick specs of only one of the two runs; missingSpecs below decides.
   await playwright('playwright-results', ['--project=dev', '--project=build', '--project=webkit', '--forbid-only', '--pass-with-no-tests', ...filter])
   // export-worker measures main-thread stalls and worker lifetimes: alone, after the others.
   await playwright('playwright-solo', ['--project=solo', '--workers=1', '--forbid-only', '--pass-with-no-tests', ...filter])
-  for (const name of missingSpecs(expected, results.slice(before)))
+  // A part runs only some specs: qa-merge.mjs checks them all together.
+  if (!shard) for (const name of missingSpecs(expected, results.slice(before)))
     results.push({ name, status: 'FAIL', error: 'no test of this spec ran (renamed, left out of every project, skipped or test.only elsewhere)' })
   if (syntheticOnly) notRun('mvp-real', 'Real PDFs are checked manually/locally, not in CI.')
 } catch (error) {

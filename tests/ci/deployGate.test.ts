@@ -21,3 +21,14 @@ test('a step that pipes a check into tee fails when the check fails', () => {
     for (const step of steps.filter(step => /\|\s*tee\b/.test(step))) expect(step, step.split('\n')[0]).toMatch(/\n {8}shell: bash\n/)
   }
 })
+
+test('the QA check passes only after both parts of the smokes passed and every spec ran in one of them', () => {
+  const qa = workflow('mvp-qa.yml'), check = job(qa, 'mvp-qa')
+  expect(job(qa, 'smokes')).toMatch(/npm run qa:ci -- --shard \$\{\{ matrix\.shard \}\}\/2/)
+  expect(job(qa, 'smokes')).toMatch(/shard: \[1, 2\]/)
+  expect(check).toMatch(/needs: \[smokes\]/)
+  expect(check).toMatch(/if: needs\.smokes\.result != 'success'\n {8}run: exit 1/)
+  expect(check).toMatch(/node scripts\/qa-merge\.mjs qa-parts\/qa-part-1 qa-parts\/qa-part-2/)
+  expect(check).toMatch(/verify-protected-export\.py/)
+  expect(check).toMatch(/verify-table-export\.py/)
+})
