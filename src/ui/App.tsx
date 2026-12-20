@@ -19,7 +19,7 @@ import { useLockHint } from './useLockHint'
 import { ToolSwitchNote } from './ToolSwitchNote'
 import { TooltipLayer } from './TooltipLayer'
 import { browserStorage, loadRecentTool, saveRecentTool } from './recentTool'
-import { checkedSignature, outputSignature, sourcesKey } from '../core/pdf/signedSources'
+import { checkedSignature } from '../core/pdf/signedSources'
 import { setMetadataCommand } from '../core/pdf/metadata'
 import { leaveFailure } from '../core/pdf/openFailure'
 import { LeaveFailedError } from '../core/documentSwitch'
@@ -46,8 +46,6 @@ import { browserRedactionEnv } from '../core/pdf/redactionEnv'
 import { redactedPagesSummary, redactionCheck } from '../core/redactionImpact'
 import { NO_TEXT as NO_DOCUMENT_TEXT, textOf } from '../core/textCache'
 import { RedactionBar } from './RedactionBar'
-import type { NativeWidget } from '../core/forms'
-import { inspectNativeForms, needsNativeFormInspection } from '../core/pdf/acroForm'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { clearDrawing } from '../core/commands'
 import { Workspace } from '../core/workspace'
@@ -78,15 +76,14 @@ import { DrawingToolbar } from './DrawingToolbar'
 import { withDevHooks } from './devHooks'
 import { pageToText } from '../core/viewport'
 import { PagesManager } from './PagesManager'
-import { pageSize, type DocumentPage } from '../core/pages'
+import { pageSize } from '../core/pages'
 import { focusOn, goalElement } from './focusGoal'
 import { documentReplaced } from './focusWhenShown'
 import { focusGoalOf, type FocusGoal } from '../core/focusGoal'
 import { Icon } from './Icon'
 import { FieldBanner } from './FieldView'
 import { Latest } from './latest'
-import { fieldsRefusal, type SignatureCheck } from '../core/formFields/fields'
-import { useFieldSuggestions } from './useFieldSuggestions'
+import { fieldsRefusal } from '../core/formFields/fields'
 import { StartPage } from './StartPage'
 import { ConfirmDialog } from './ConfirmDialog'
 import { onDevice, onDeviceWords, saveStatus, type SaveStatusLine } from './saveStatus'
@@ -108,6 +105,7 @@ import { usePageGeometry } from './usePageGeometry'
 import { usePlacing } from './usePlacing'
 import { PageList } from './PageList'
 import { useToolSettings } from './useToolSettings'
+import { useDocumentForms } from './useDocumentForms'
 import { keepsLockNote, lockNoticeFor, watchLocks, type LockNotice } from './lockNotice'
 import { LockNote } from './LockNote'
 import { errorText, getLocale, intlLocale, say, sayText, t } from '../i18n'
@@ -178,15 +176,12 @@ export default function App() {
   useSyncExternalStore(views.subscribe, views.getVersion)
   const storeVersion = useSyncExternalStore(store.subscribe, store.getVersion)
   useSyncExternalStore(session.subscribe, session.getVersion)
+  const [error, setError] = useState<string | null>(null)
+  const forms = useDocumentForms(workspace, refusedFields, setError)
+  const { signature: signatureCheck, fieldsRefused, nativeWidgets, fields } = forms
   // Everything per document below is useDocumentState or follows the session's signal (T34.1): nothing lists it for a reset.
   const { dialog: documentDialog, searchOpen } = views
   const pageManagerOpen = views.main === 'pages', sourceTextOpen = views.main === 'sourceText', tableOpen = views.main === 'table'
-  // The answer holds the files it checked: pages from another file make it pending until they are checked too.
-  const [signatureHeld, setSignatureHeld] = useDocumentState<{ key: string; answer: Exclude<SignatureCheck, 'pending'> } | null>(session, null)
-  const signatureCheck = checkedSignature(signatureHeld, store.state.pages ?? [])
-  // Signed, not yet known unsigned, or XFA: no new form fields (T39.4), for the tool and the suggestions alike.
-  const fieldsRefused = fieldsRefusal({ signature: signatureCheck, xfa: !!store.state.pages?.some(page => page.hasXfa) })
-  useEffect(() => refusedFields.set(fieldsRefused))
   useSyncExternalStore(search.subscribe, search.getVersion)
   const { request: passwordRequest, epoch: passwordEpoch, ask: askPassword, cancel: cancelPassword } = usePasswordRequest()
   const { request: confirmRequest, ask: askConfirm } = useConfirm()
@@ -205,11 +200,9 @@ export default function App() {
   const [wordKeep, setWordKeepState] = useState(() => loadWordKeep(browserStorage()))
   const setWordKeep = useCallback((keep: typeof wordKeep) => setWordKeepState(saveWordKeep(browserStorage(), keep)), [])
   const [highlightFields, setHighlightFields] = useState(true)
-  const [formInfo, setFormInfo] = useDocumentState<{ pages: DocumentPage[]; widgets: NativeWidget[]; unsupported: string[] } | null>(session, null)
   const [singleKeys, setSingleKeys] = useState<SingleKeySetting>(() => loadSingleKeys(browserStorage()))
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const { help, openHelp, closeHelp } = useHelp()
-  const [error, setError] = useState<string | null>(null)
   const {
     vaultKind, vaultOpen, leftoversKind, vaultContext, ownDetails, detailList, detailsOpen, closeDetails, openDetails,
     resetVault, leftoverWords, encryptLeftovers, deleteLeftovers, deleteSavedSignature,
@@ -294,32 +287,9 @@ export default function App() {
   const redactions = store.state.redactions ?? NO_MARKS
   const overlays = store.state.overlays
   const documentPages = store.state.pages
-  const documentSources = store.state.pageSources
-  const nativeWidgets = formInfo?.pages === documentPages ? formInfo?.widgets ?? [] : []
-  useEffect(() => {
-    if (!originalBytes || !documentPages || !documentPages.some(needsNativeFormInspection)) return
-    let cancelled = false
-    void inspectNativeForms(new Uint8Array(originalBytes), documentSources ?? [], documentPages).then(result => {
-      if (!cancelled) setFormInfo({ pages: documentPages, ...result })
-    }).catch(problem => { if (!cancelled) setError(errorText(problem, t.app.main.formsUnreadable)) })
-    return () => { cancelled = true }
-  }, [originalBytes, documentPages, documentSources, setFormInfo])
-  useEffect(() => {
-    if (!originalBytes || !documentPages?.length) return
-    // An answer for the document before a switch does not count for the next one.
-    let cancelled = false
-    const generation = session.generation
-    // Every file of the document counts, as in the export (outputSignature); asked again when pages come or go.
-    const key = sourcesKey(documentPages)
-    void outputSignature(originalBytes, documentSources ?? [], documentPages).then(answer => {
-      if (!cancelled && session.generation === generation) setSignatureHeld({ key, answer })
-    })
-    return () => { cancelled = true }
-  }, [originalBytes, documentSources, documentPages, session, setSignatureHeld])
   const exporting = useExportDialog(workspace, pageBusy), exportDialogOpen = exporting.open
   const loadText = useMemo(() => pdf ? textOf(pdf).text : NO_DOCUMENT_TEXT, [pdf])
-  const fieldSuggestions = useFieldSuggestions({ store, pdf: pdf ?? null, original: originalBytes, nativeWidgets, signature: signatureCheck,
-    formsKnown: !documentPages?.some(needsNativeFormInspection) || formInfo?.pages === documentPages })
+  const fieldSuggestions = forms.suggestions
   /** Objects onto another page (T31.2): one step, then chosen on the target page with the focus, like a jump from the foil list. */
   const pageCarry = useMemo<PageCarry>(() => ({
     store,
@@ -345,7 +315,6 @@ export default function App() {
   useEffect(() => session.refreshPages(problem => console.warn(t.app.main.pagesNotUpdated, problem)), [documentPages, session])
   const chosenShapes = selected.chosenShapes
   const selectedShape = chosenShapes[0]
-  const fields = formInfo?.pages === documentPages ? formInfo?.widgets : undefined
   const foilPanel = useFoilPanel(workspace, { phone: phoneLayout, selected, fields, fitForPanel, button: foilButtonRef })
   const { items: foil, open: foilOpen, toggle: toggleFoil, closeSheet: closeFoilSheet } = foilPanel
   const { locks: textLocks, known: textLocksKnown } = useTextLocks(store.state, originalBytes, storeVersion)
@@ -744,7 +713,7 @@ export default function App() {
         {pdf && !pageBusy && shapeBarSubject && <ShapeToolbar
           workspaceRef={workspaceRef} subject={shapeBarSubject}
           onStyle={(kind, next) => { if (kind === 'marker') tools.setMarkerStyle(next); else tools.setShapeStyle(next) }} />}
-        {formInfo?.pages === documentPages && !!formInfo?.unsupported.length && <p className="hint" role="status">{t.app.main.unsupportedFields(formInfo.unsupported.join(', '))}</p>}
+        {!!forms.unsupported.length && <p className="hint" role="status">{t.app.main.unsupportedFields(forms.unsupported.join(', '))}</p>}
         {tool === 'signature' && readySignature && !lifted && <div className="lift-banner signature-ready">
           <SignaturePreview signature={readySignature} height={24} />
           <span><span className="on-pointer">{t.app.main.signatureClick}</span><span className="on-touch">{t.app.main.signatureTap}</span>
