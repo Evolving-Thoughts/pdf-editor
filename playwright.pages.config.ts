@@ -15,6 +15,10 @@ export default defineConfig({
     browserName: 'chromium',
     locale: 'de-DE',
     trace: 'retain-on-failure',
+    // Playwright's own default outside Playwright Test, which the smokes were written for: some wait for a control and go on
+    // when it does not come (`.click().catch(() => {})`); Playwright Test would wait until the test times out.
+    actionTimeout: 30_000,
+    navigationTimeout: 30_000,
     launchOptions: { executablePath: chromiumPath(), args: ['--no-sandbox', '--lang=de-DE'] },
   },
 })

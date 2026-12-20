@@ -62,6 +62,10 @@ const config: PlaywrightTestConfig = defineConfig({
   use: {
     locale: 'de-DE',
     trace: 'retain-on-failure',
+    // Playwright's own default outside Playwright Test, which the smokes were written for: some wait for a control and go on
+    // when it does not come (`.click().catch(() => {})`); Playwright Test would wait until the test times out.
+    actionTimeout: 30_000,
+    navigationTimeout: 30_000,
   },
   projects: [
     { name: 'dev', testMatch: pick(devSpecs), use: { ...chromiumUse, baseURL: external ?? DEV } },
