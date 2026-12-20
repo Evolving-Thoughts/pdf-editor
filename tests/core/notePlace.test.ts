@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { MARGIN_GAP, centeredGutter, stateColumn } from '../../src/core/pageMargin'
-import { NOTE_COLUMN_MIN, STRIP_GAP, STRIP_ROW, STRIP_ROW_TOUCH, noteLine, notePlace, pageShift, stripHeight } from '../../src/core/notePlace'
+import { MARGIN_GAP, centeredGutter, pageMargin, stateColumn } from '../../src/core/pageMargin'
+import { NOTE_COLUMN_MIN, STRIP_GAP, STRIP_ROW, STRIP_ROW_TOUCH, noteLine, notePlace, pageFrame, pageShift, stripHeight } from '../../src/core/notePlace'
 
 const a4 = { width: 595, height: 842 }
 
@@ -93,5 +93,23 @@ describe('opening the panel moves the page no further than it must', () => {
   test('with the panel closed nothing moves', () => {
     expect(pageShift(1071, 595, 0)).toBe(0)
     expect(pageShift(1071, 595, -10)).toBe(0)
+  })
+})
+
+describe('a page in the room of the pages', () => {
+  test('at its zoom, centred in the room and moved by the panel: the notes and the labels share the same gutter', () => {
+    const room = { zoom: 1.5, width: 1600, shift: 40 }
+    const frame = pageFrame(a4, room, 2, false)
+    const width = a4.width * 1.5, gutter = centeredGutter(1600, width) - 40
+    expect(frame.notes).toEqual(notePlace({ width, height: a4.height * 1.5 }, gutter, 2, false))
+    expect(frame.labels).toEqual(pageMargin(width, gutter))
+    expect(frame.notes.kind).toBe('column')
+  })
+
+  test('no room beside the page: the notes go under it, the labels have no column', () => {
+    const frame = pageFrame(a4, { zoom: 1, width: 600, shift: 0 }, 1, true)
+    expect(frame.notes).toEqual({ kind: 'strip', height: stripHeight(1, true) })
+    expect(frame.labels.kind).not.toBe('column')
+    expect(pageFrame(a4, { zoom: 1, width: 600, shift: 0 }, 0, true).notes).toEqual({ kind: 'none' })
   })
 })
