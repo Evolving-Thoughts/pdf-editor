@@ -1,7 +1,7 @@
 /** Page-scoped content adapter. Original operators/resources/tags are preserved;
  * only one supported text-show operand is replaced. Unknown painting fails the
  * selected page, never an unrelated page. This is not a general PDF interpreter. */
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRef } from 'pdf-lib'
+import { PDFDict, PDFName, PDFRef } from 'pdf-lib'
 import { fail } from './refusal'
 import { MessageError, msg } from '../../i18n'
 import type { SourceRun, SourceSelection } from './sourceTypes'
@@ -16,10 +16,14 @@ import { editable, offeredBlocks } from './eligibility'
 export { textString } from './contentState'
 import { analyze } from './analysis'
 import type { Analysis } from './analysis'
+import { expectedRun, verifyMoved, verifyResult } from './verifyEdit'
+import type { ExpectedRun } from './verifyEdit'
+import { addFontResources, emitAt, showPrefix, writeStreams } from './writeContent'
+import type { FontResource } from './writeContent'
 import type { PageBounds } from './checkedBounds'
 export type { PageBounds } from './checkedBounds'
 export { MAX_KEEP_OUT } from './checkedBounds'
-import { emitBlock, hidden, glyphBox, inkBox, layoutEdit, pdfNumber, placeLine } from './mixedBlocks'
+import { hidden, glyphBox, inkBox, layoutEdit, placeLine } from './mixedBlocks'
 import type { BlockGlyph, PlacedLine, SourceBlock } from './mixedBlocks'
 import { donorFont, editModels } from './editModel'
 import type { EditFont } from './editModel'
@@ -239,73 +243,6 @@ export async function previewPageSource(
   return bytes
 }
 
-interface ExpectedRun { text: string; fontName: string; fontRaw: string; fill: string; x: number; baseline: number; advance?: number; lead?: number }
-
-/** What a run untouched by an edit must still look like afterwards. */
-const expectedRun = (r: Analysis['runs'][number]): ExpectedRun => ({
-  text: r.view.text, fontName: r.view.fontName, fontRaw: r.fontRaw, fill: r.fill, x: r.view.x, baseline: r.view.baseline, advance: r.advance, lead: r.adjustments[0] ?? 0,
-})
-
-/** Every edit ends here: the written PDF is analyzed again and has to match, text by text. */
-function verifyResult(checked: Analysis, expected: readonly ExpectedRun[], obstacles: Analysis['obstacles']) {
-  if (checked.runs.length !== expected.length)
-    fail(msg('sourceText.edit.verifyCount'))
-  checked.runs.forEach((after, i) => {
-    const e = expected[i]
-    if (
-      after.view.text !== e.text ||
-      after.view.fontName !== e.fontName ||
-      after.fontRaw !== e.fontRaw ||
-      after.fill !== e.fill ||
-      Math.abs(after.view.x - e.x) > 1e-4 ||
-      Math.abs(after.view.baseline - e.baseline) > 1e-4 ||
-      (e.advance !== undefined && Math.abs(after.advance - e.advance) > 1e-5) ||
-      (e.lead !== undefined && Math.abs((after.adjustments[0] ?? 0) - e.lead) > 1e-5)
-    )
-      fail(msg('sourceText.edit.verifyText'))
-  })
-  // Images, graphics and annotations are untouched by construction; prove it.
-  if (
-    checked.obstacles.length !== obstacles.length ||
-    checked.obstacles.some((o, i) => (['left', 'right', 'bottom', 'top'] as const).some((k) => Math.abs(o[k] - obstacles[i][k]) > 1e-6))
-  )
-    fail(msg('sourceText.edit.verifyGraphics'))
-}
-/** Replace changed content streams in place when unshared, copy-on-write otherwise. */
-function writeStreams(
-  doc: PDFDocument,
-  page: Analysis['page'],
-  refs: Analysis['refs'],
-  changes: { stream: Run['stream']; text: string }[],
-) {
-  const newRefs = [...refs]
-  let replaced = false
-  for (const { stream, text } of changes) {
-    let uses = 0
-    for (const p of doc.getPages()) {
-      const c = p.node.get(n('Contents')),
-        v = doc.context.lookup(c),
-        values = v instanceof PDFArray ? v.asArray() : c ? [c] : []
-      uses += values.filter((r) => r.toString() === stream.ref.toString()).length
-    }
-    if (uses === 1) doc.context.assign(stream.ref, doc.context.flateStream(text))
-    else {
-      newRefs[stream.index] = doc.context.register(doc.context.flateStream(text))
-      replaced = true
-    }
-  }
-  if (replaced) page.node.set(n('Contents'), doc.context.obj(newRefs))
-}
-/** Operators that a replaced ' or " show still has to perform. */
-const showPrefix = (r: Run) =>
-  r.op === "'"
-    ? 'T* '
-    : r.op === '"'
-      ? `${pdfNumber(r.quote!.aw)} Tw ${pdfNumber(r.quote!.ac)} Tc T* `
-      : ''
-/** An invisible show with the same text-space advance as `dx`. */
-const advanceShow = (r: Run, dx: number) =>
-  `[${pdfNumber((-dx * 1000) / (r.state.size * r.state.hz))}] TJ\n`
 
 /** Geometry shared by the worker check and the inline fit display. */
 function layoutContext(result: Analysis, block: SourceBlock, edited: readonly BlockGlyph[], moved?: { members: ReadonlySet<number>; dy: number }) {
@@ -391,35 +328,6 @@ function planPush(result: Analysis, block: SourceBlock, shift: number) {
   const plan = pushPlan({ block: own, leading: block.leading, shift, items, fixed, limits: result.limits })
   if (!plan.ok) fail(plan.reason)
   return plan.moved.map((id) => items.find((i) => i.id === id)!.block)
-}
-/** Emission of one laid-out block at its first member; every other member
- * show is replaced by an invisible show of the same advance and the text
- * state of the first member is restored afterwards. */
-function emitAt(result: Analysis, block: SourceBlock, glyphs: readonly BlockGlyph[], placed: readonly PlacedLine[]) {
-  const { runs } = result
-  const first = runs[block.members[0]],
-    ctm = first.state.ctm,
-    det = ctm[0] * ctm[3] - ctm[1] * ctm[2]
-  const emitted = emitBlock(glyphs, placed, {
-    linear: first.state.tm.slice(0, 4),
-    toText: (x, y) => {
-      const X = x - ctm[4],
-        Y = y - ctm[5]
-      return [(ctm[3] * X - ctm[2] * Y) / det, (-ctm[1] * X + ctm[0] * Y) / det]
-    },
-    toPage: (e, f) => [ctm[0] * e + ctm[2] * f + ctm[4], ctm[1] * e + ctm[3] * f + ctm[5]],
-  })
-  const restore =
-    `${first.fontRaw} ${pdfNumber(first.state.size)} Tf\n${first.fill}\n` +
-    `${pdfNumber(first.state.tc)} Tc\n${pdfNumber(first.state.tw)} Tw\n` +
-    `${first.state.lm.map(pdfNumber).join(' ')} Tm\n` +
-    advanceShow(first, first.state.dx + first.advance)
-  const edits = block.members.map((index, i) => {
-    const r = runs[index]
-    // Operands may directly follow an operator (e.g. `0.2 Tc[...]TJ`): always delimit.
-    return { stream: r.stream, start: r.token.start, end: r.end, text: i ? ` ${showPrefix(r)}${advanceShow(r, r.advance)}` : `\n${emitted.content}${restore}` }
-  })
-  return { expected: emitted.expected, edits }
 }
 /** Re-lay out a reconstructed paragraph block: whole words move between its
  * lines, following fragments move with the text, and nothing outside the block
@@ -520,7 +428,6 @@ export async function findGlyphSources(input: Uint8Array, selection: SourceSelec
 }
 /** Fonts of the block whose typeface may lend a missing character. */
 const blockFonts = (block: SourceBlock) => [...new Set(block.glyphs.filter((g) => !g.actual).map((g) => g.font))]
-interface FontResource { raw: string; value: PDFRef | PDFDict }
 /** T21.8: the block's own fonts first; a character they lack is taken from
  * another subset of the same typeface in this document (sameFont.ts), placed
  * on the page as an additional font resource. The re-analysis then proves the
@@ -552,28 +459,4 @@ function donorResource(result: Analysis, donor: Donor, resources: FontResource[]
   const resource = { raw: `/T21F${i}`, value: value instanceof PDFRef ? value : result.doc.context.register(value as PDFDict) }
   resources.push(resource)
   return resource.raw
-}
-/** Copy-on-write: only this page gets the additional fonts, shared or inherited resources stay. */
-function addFontResources(result: Analysis, resources: readonly FontResource[]) {
-  if (!resources.length) return
-  const { doc, page } = result,
-    current = page.node.Resources(),
-    fonts = current?.lookupMaybe(n('Font'), PDFDict)
-  const nextFonts = fonts ? fonts.clone(doc.context) : doc.context.obj({})
-  for (const r of resources) nextFonts.set(n(r.raw.slice(1)), r.value)
-  const next = current ? current.clone(doc.context) : doc.context.obj({})
-  next.set(n('Font'), nextFonts)
-  page.node.set(n('Resources'), next)
-}
-/** A moved paragraph must look exactly as before, only `dy` lower. */
-function verifyMoved(checked: Analysis, b: SourceBlock, dy: number) {
-  const top = b.lines[0]
-  const found = checked.blocks.filter((c) => c.text === b.text && Math.abs(c.lines[0].left - top.left) < 1e-3 && Math.abs(c.lines[0].baseline - (top.baseline - dy)) < 1e-3)
-  const same = found.length === 1 && found[0].lines.length === b.lines.length && b.lines.every((l, i) => {
-    const c = found[0].lines[i]
-    if (c.to - c.from !== l.to - l.from || Math.abs(c.left - l.left) > 1e-3 || Math.abs(c.baseline - (l.baseline - dy)) > 1e-3) return false
-    const before = placeLine(b.glyphs, l.from, l.to, l.left).positions, after = placeLine(found[0].glyphs, c.from, c.to, c.left).positions
-    return before.every((x, k) => Math.abs(x - after[k]) <= 0.01)
-  })
-  if (!same) fail(msg('sourceText.edit.verifyMoved'))
 }
