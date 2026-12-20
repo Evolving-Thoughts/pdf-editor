@@ -28,10 +28,11 @@ import { checkedSignature, outputSignature, sourcesKey } from '../core/pdf/signe
 import { setMetadataCommand } from '../core/pdf/metadata'
 import { leaveFailure, openFailure } from '../core/pdf/openFailure'
 import { LeaveFailedError } from '../core/documentSwitch'
-import { PasswordDialog, type PasswordRequest } from './PasswordDialog'
+import { PasswordDialog } from './PasswordDialog'
 import { SearchWindow } from './SearchWindow'
 import { measureLine } from './measureLine'
 import { useClipboard } from './useClipboard'
+import { useConfirm, usePasswordRequest } from './useQuestions'
 import { useEditorKeys } from './useEditorKeys'
 import { useShortcutKeys } from './useShortcutKeys'
 import { loadWholeWords, saveWholeWords } from './searchPreference'
@@ -107,7 +108,7 @@ import { fieldsRefusal, type SignatureCheck } from '../core/formFields/fields'
 import { useFieldSuggestions } from './useFieldSuggestions'
 import type { FieldKind } from '../core/model'
 import { StartPage } from './StartPage'
-import { ConfirmDialog, type ConfirmQuestion, type ConfirmRequest } from './ConfirmDialog'
+import { ConfirmDialog } from './ConfirmDialog'
 import { draftDetails, draftNames } from './draftLabels'
 import { onDevice, onDeviceWords, saveStatus, type SaveStatusLine } from './saveStatus'
 import { autoSaveFor } from '../core/persistence/autoSave'
@@ -229,25 +230,11 @@ export default function App() {
   const fieldsRefused = fieldsRefusal({ signature: signatureCheck, xfa: !!store.state.pages?.some(page => page.hasXfa) })
   useEffect(() => refusedFields.set(fieldsRefused))
   useSyncExternalStore(search.subscribe, search.getVersion)
-  const [passwordRequest, setPasswordRequest] = useState<PasswordRequest | null>(
-    null,
-  )
-  const passwordPending = useRef<((password: string | null) => void) | null>(null)
-  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null)
-  const confirmPending = useRef<ConfirmRequest | null>(null)
-  const askConfirm = useCallback((question: ConfirmQuestion) => new Promise<boolean>(resolve => {
-    confirmPending.current?.resolve(false)
-    const request: ConfirmRequest = { ...question, resolve: confirmed => {
-      if (confirmPending.current === request) { confirmPending.current = null; setConfirmRequest(null) }
-      resolve(confirmed)
-    } }
-    confirmPending.current = request
-    setConfirmRequest(request)
-  }), [])
+  const { request: passwordRequest, epoch: passwordEpoch, ask: askPassword, cancel: cancelPassword } = usePasswordRequest()
+  const { request: confirmRequest, ask: askConfirm } = useConfirm()
   /** Said once after a draft was deleted; the start page also shows it. */
   const [notice, setNotice] = useState<string | null>(null)
   const [focusRecent, setFocusRecent] = useState(0)
-  const [passwordEpoch, setPasswordEpoch] = useState(0)
   const searchButtonRef = useRef<HTMLButtonElement>(null)
   const closeSearch = useCallback(() => {
     views.closeSearch()
@@ -572,20 +559,9 @@ export default function App() {
       ? { kind: 'shape', shape: selectedShape, pageSize: pageSize(shapePage), others: chosenShapes.slice(1) }
       : isShapeTool(tool) ? { kind: 'next', tool, style: tool === 'marker' ? markerStyle : shapeStyle } : null
 
-  const askPassword = useCallback((fileName: string, problem: string | null) => new Promise<string | null>((resolve) => {
-    const finish = (value: string | null) => {
-      passwordPending.current = null
-      setPasswordRequest(null)
-      resolve(value)
-    }
-    passwordPending.current = finish
-    setPasswordEpoch(epoch => epoch + 1)
-    setPasswordRequest({ fileName, error: problem, resolve: finish })
-  }), [])
-
   const onOpenFile = useCallback(
     async (file: File, madeHere = false) => {
-      passwordPending.current?.(null)
+      cancelPassword()
       setError(null)
       setNotice(null)
       try {
@@ -597,7 +573,7 @@ export default function App() {
         return false
       }
     },
-    [askPassword, persistActiveDraft, reportDraftProblem, session],
+    [askPassword, cancelPassword, persistActiveDraft, reportDraftProblem, session],
   )
 
   /** Scanned pages: a new PDF, or inserted pages in one undo step; afterwards text recognition for exactly them, if wanted. */
@@ -698,11 +674,11 @@ export default function App() {
       mounted.current -= 1
       queueMicrotask(() => {
         if (mounted.current > 0) return
-        passwordPending.current?.(null)
+        cancelPassword()
         workspace.dispose()
       })
     }
-  }, [workspace])
+  }, [cancelPassword, workspace])
 
   /** Setzen (T33.2): with the active tool at a spot, or what a gesture, a picture or a paste made, as one named step. The tool
    *  hands over as it should (E1); what was set is chosen and takes the focus. */
