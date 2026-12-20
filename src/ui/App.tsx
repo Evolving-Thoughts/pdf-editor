@@ -46,10 +46,8 @@ import { redactedPagesSummary, redactionCheck } from '../core/redactionImpact'
 import { NO_TEXT as NO_DOCUMENT_TEXT, textOf } from '../core/textCache'
 import { RedactionBar } from './RedactionBar'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
-import { clearDrawing } from '../core/commands'
 import { Workspace } from '../core/workspace'
-import { isMarker, isShape, isSignature, isStroke } from '../core/model'
-import { FoilPanel, LiftBanner, TypedFoilPanel } from './FoilPanel'
+import { FoilPanel, TypedFoilPanel } from './FoilPanel'
 import { useFoilPanel } from './useFoilPanel'
 import { foilSummary, openDraftsNote } from '../core/foil'
 import { isLifted } from '../core/foilLift'
@@ -63,15 +61,13 @@ import { DRAFT_SIZE_WARN_BYTES } from '../core/persistence/drafts'
 import { loadPdf } from '../core/pdf/loadPdf'
 import { OpeningStatus } from './OpeningStatus'
 import { pagesPorts } from './pagesFlow'
-import { ShapeToolbar, type ShapeBarSubject } from './ShapeToolbar'
-import { commandForTool, isShapeTool } from './tools'
+import { commandForTool } from './tools'
 import { DocumentInfoDialog } from './DocumentInfoDialog'
 import { PageLabelsDialog } from './PageLabelsDialog'
 import { WatermarkDialog } from './WatermarkDialog'
 import { OcrDialog } from './OcrDialog'
 import { ScanDialog } from './ScanDialog'
 import { TablePanel } from './TablePanel'
-import { DrawingToolbar } from './DrawingToolbar'
 import { withDevHooks } from './devHooks'
 import { pageToText } from '../core/viewport'
 import { PagesManager } from './PagesManager'
@@ -80,7 +76,6 @@ import { focusOn, goalElement } from './focusGoal'
 import { documentReplaced } from './focusWhenShown'
 import { focusGoalOf, type FocusGoal } from '../core/focusGoal'
 import { Icon } from './Icon'
-import { FieldBanner } from './FieldView'
 import { Latest } from './latest'
 import { fieldsRefusal } from '../core/formFields/fields'
 import { StartPage } from './StartPage'
@@ -98,11 +93,12 @@ import { DetailsContext } from './detailsContext'
 import { VaultContext } from './vaultContext'
 import { VaultDialog } from './VaultDialog'
 import type { Signature } from '../core/signature'
-import { SignatureDialog, SignaturePreview } from './SignatureDialog'
+import { SignatureDialog } from './SignatureDialog'
 import { useSelection, useSelectionState } from './useSelection'
 import { usePageGeometry } from './usePageGeometry'
 import { usePlacing } from './usePlacing'
 import { PageList } from './PageList'
+import { PageBars } from './PageBars'
 import { useToolSettings } from './useToolSettings'
 import { useDocumentForms } from './useDocumentForms'
 import { useLockNote } from './useLockNote'
@@ -169,7 +165,7 @@ export default function App() {
   }, [views])
 
   const tools = useToolSettings(session)
-  const { redactionFill, setRedactionFill, symbol, setSymbol, markerStyle, textStyle, fieldKind, setFieldKind } = tools
+  const { redactionFill, setRedactionFill, symbol, setSymbol, markerStyle, textStyle } = tools
   // T39.12: a setting of this browser, not of the document.
   const [wordKeep, setWordKeepState] = useState(() => loadWordKeep(browserStorage()))
   const setWordKeep = useCallback((keep: typeof wordKeep) => setWordKeepState(saveWordKeep(browserStorage(), keep)), [])
@@ -259,7 +255,6 @@ export default function App() {
   const selected = useSelection(selectionState, store, { tool, lifted, pageBusy })
   const { selection, selectedId, chosenMarks, announced, settle, setSelection } = selected
   const redactions = store.state.redactions ?? NO_MARKS
-  const overlays = store.state.overlays
   const documentPages = store.state.pages
   const exporting = useExportDialog(workspace, pageBusy), exportDialogOpen = exporting.open
   const loadText = useMemo(() => pdf ? textOf(pdf).text : NO_DOCUMENT_TEXT, [pdf])
@@ -287,19 +282,11 @@ export default function App() {
   const redaction = pending.snapshot
   // A failure stays as the page view (T35.2): said with „Erneut versuchen“, and undo leads back.
   useEffect(() => session.refreshPages(problem => console.warn(t.app.main.pagesNotUpdated, problem)), [documentPages, session])
-  const chosenShapes = selected.chosenShapes
-  const selectedShape = chosenShapes[0]
   const foilPanel = useFoilPanel(workspace, { phone: phoneLayout, selected, fields, fitForPanel, button: foilButtonRef })
   const { items: foil, open: foilOpen, toggle: toggleFoil, closeSheet: closeFoilSheet } = foilPanel
   const textLocking = useTextLocks(store.state, originalBytes, storeVersion), textLocks = textLocking.locks
   const lockNote = useLockNote(workspace, textLocking)
   const rail = useMemo(() => railNotes(documentPages, foil, textLocks, sourceTextOpen ? sourceDrafts : null), [foil, documentPages, textLocks, sourceTextOpen, sourceDrafts])
-  const shapePage = selectedShape ? documentPages?.find(page => page.id === selectedShape.pageId) : undefined
-  // The shape bar is there as soon as a shape tool is chosen (T24.3), so it docks before the first shape is drawn.
-  const shapeBarSubject: ShapeBarSubject | null =
-    (tool === 'select' || isShapeTool(tool)) && selectedShape && isShape(selectedShape) && !isSignature(selectedShape) && shapePage
-      ? { kind: 'shape', shape: selectedShape, pageSize: pageSize(shapePage), others: chosenShapes.slice(1) }
-      : isShapeTool(tool) ? { kind: 'next', tool, style: tool === 'marker' ? markerStyle : tools.shapeStyle } : null
 
   const { onOpenFile, onOpenDraft, onDeleteDraft } = useDraftActions({
     workspace, vault, saving: { device, drafts, saver, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem },
@@ -625,26 +612,7 @@ export default function App() {
         {pdf && tableOpen && documentPages && <TablePanel pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} blocked={() => lock('export')} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
         {pageState.kind === 'building' && <p role="status" className="hint">{t.app.main.pagesUpdating}</p>}
-        {pdf && !pageBusy && (
-          <DrawingToolbar workspaceRef={workspaceRef} tool={tool} color={tools.strokeColor} width={tools.strokeWidth}
-            eraserRadius={tools.eraserRadius} onColor={tools.setStrokeColor} onWidth={tools.setStrokeWidth} onEraserRadius={tools.setEraserRadius}
-            canClear={overlays.some(o => isStroke(o) || isMarker(o))}
-            onClear={() => { if (store.state.overlays.some(o => isStroke(o) || isMarker(o))) store.dispatch(clearDrawing(store.state.overlays)) }} />
-        )}
-        {pdf && !pageBusy && shapeBarSubject && <ShapeToolbar
-          workspaceRef={workspaceRef} subject={shapeBarSubject}
-          onStyle={(kind, next) => { if (kind === 'marker') tools.setMarkerStyle(next); else tools.setShapeStyle(next) }} />}
-        {!!forms.unsupported.length && <p className="hint" role="status">{t.app.main.unsupportedFields(forms.unsupported.join(', '))}</p>}
-        {tool === 'signature' && readySignature && !lifted && <div className="lift-banner signature-ready">
-          <SignaturePreview signature={readySignature} height={24} />
-          <span><span className="on-pointer">{t.app.main.signatureClick}</span><span className="on-touch">{t.app.main.signatureTap}</span>
-            <small>{t.app.main.signatureEnter}</small></span>
-          <button type="button" onClick={() => mode.settle('select')}>{t.common.cancel}</button>
-        </div>}
-        {pdf && !pageBusy && !lifted && documentPages && tool !== 'signature' && <FieldBanner session={fieldSuggestions.session} store={store} tool={tool}
-          pageId={documentPages[currentPage]?.id} pageIndex={currentPage} pageHeight={documentPages[currentPage] ? pageSize(documentPages[currentPage]).height : 0}
-          kind={fieldKind} onKind={setFieldKind} />}
-        {lifted && <LiftBanner state={foilPanel.liftState} onLand={foilPanel.landFromBanner} />}
+        <PageBars workspace={workspace} workspaceRef={workspaceRef} tools={tools} selected={selected} forms={forms} foil={foilPanel} currentPage={currentPage} />
         <PageList workspace={workspace} geometry={{ pagesRef, onPagesScroll, zoom, frameOf, restingGhost }} selected={selected} foil={foilPanel} tools={tools}
           forms={{ nativeWidgets, highlightFields, suggestions: fieldSuggestions }} loadText={loadText} place={place} onImportImage={onImportImage} onError={setError}
           selectionTo={{ redact: textRedactLock ? undefined : redactSelection, mark: toolsLock ? undefined : markSelection }} />
