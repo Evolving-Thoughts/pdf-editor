@@ -37,7 +37,7 @@ export function setNativeFieldValue(state: EditorState, field: NativeWidget, val
   const before = state.formValues ? structuredClone(state.formValues) : undefined
   const after = { ...before, [field.key]: structuredClone(value) }
   const build = (first: FormValues | undefined): FieldCommand => ({
-    label: 'Edit PDF form field', edit: { key: field.key, session, before: first },
+    label: msg('objects.undo.formField'), edit: { key: field.key, session, before: first },
     apply: s => { s.formValues = structuredClone(after) },
     revert: s => { s.formValues = first ? structuredClone(first) : undefined },
     merge: previous => {

@@ -25,6 +25,7 @@ export const objectsCore: typeof De = {
   'objects.undo.textStyle': 'Change font',
   'objects.undo.reshape': 'Adjust picture or shape',
   'objects.undo.keyboardEdit': 'Edit object by keyboard',
+  'objects.undo.formField': 'Fill in form field',
   'objects.undo.moveGroup': 'Move group',
   'objects.undo.keyboardMoveGroup': 'Move group by keyboard',
   'objects.undo.arrangeGroup': 'Arrange group',

@@ -24,6 +24,7 @@ export const objectsCore = {
   'objects.undo.textStyle': 'Schrift ändern',
   'objects.undo.reshape': 'Bild oder Form anpassen',
   'objects.undo.keyboardEdit': 'Objekt per Tastatur ändern',
+  'objects.undo.formField': 'Formularfeld ausfüllen',
   'objects.undo.moveGroup': 'Gruppe verschieben',
   'objects.undo.keyboardMoveGroup': 'Gruppe per Tastatur verschieben',
   'objects.undo.arrangeGroup': 'Gruppe ausrichten',

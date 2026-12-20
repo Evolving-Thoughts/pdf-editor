@@ -50,6 +50,8 @@ export const bar: typeof De.bar = {
   undoTip: 'Undo (Ctrl+Z)',
   redo: 'Redo',
   redoTip: 'Redo (Ctrl+Y)',
+  undoStepTip: (step: string) => `Undo: ${step} (Ctrl+Z)`,
+  redoStepTip: (step: string) => `Redo: ${step} (Ctrl+Y)`,
   foilCount: edits => `On the foil: ${edits}`,
   foilWord: 'Foil · ',
   zoom: 'Zoom',

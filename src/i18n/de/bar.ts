@@ -50,6 +50,8 @@ export const bar = {
   undoTip: 'Rückgängig (Strg+Z)',
   redo: 'Wiederholen',
   redoTip: 'Wiederholen (Strg+Y)',
+  undoStepTip: (step: string) => `Rückgängig: ${step} (Strg+Z)`,
+  redoStepTip: (step: string) => `Wiederholen: ${step} (Strg+Y)`,
   foilCount: (edits: string) => `Auf der Folie: ${edits}`,
   foilWord: 'Folie · ',
   zoom: 'Zoom',

@@ -42,6 +42,11 @@ export class CommandStack {
     return this.done[this.done.length - 1]?.label ?? null
   }
 
+  /** The label of the step Wiederholen would redo next. */
+  get redoLabel(): Text | null {
+    return this.undone[this.undone.length - 1]?.label ?? null
+  }
+
   execute(command: Command): void {
     command.apply(this.state)
     const previous = this.done[this.done.length - 1]

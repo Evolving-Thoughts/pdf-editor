@@ -1608,6 +1608,8 @@ export default function App() {
     history: {
       undoDisabled: !undoStep,
       redoDisabled: !redoStep,
+      undoStep: undoStep === 'document' && store.undoLabel ? sayText(store.undoLabel) : null,
+      redoStep: redoStep === 'document' && store.redoLabel ? sayText(store.redoLabel) : null,
       lock: lock('history'),
       onUndo: () => sourceSession.stepHistory(false),
       onRedo: () => sourceSession.stepHistory(true),

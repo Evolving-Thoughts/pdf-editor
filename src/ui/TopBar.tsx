@@ -50,7 +50,9 @@ export interface BarDocument {
   search: { open: boolean; lock: LockReason; onToggle: () => void }
   zoom: { value: number; visible: boolean; onOut: () => void; onIn: () => void; onFit: () => void }
   /** Nothing to undo/redo stays plainly disabled; a lock explains a temporary block. */
-  history: { undoDisabled: boolean; redoDisabled: boolean; lock: LockReason; onUndo: () => void; onRedo: () => void }
+  history: { undoDisabled: boolean; redoDisabled: boolean; lock: LockReason; onUndo: () => void; onRedo: () => void
+    /** What the next step undoes or redoes, for the tooltip; null: the plain tooltip. */
+    undoStep?: string | null; redoStep?: string | null }
   exportLock: LockReason
   /** Another action is the one heavy button on screen (One Foil Rule): Export stays available, without its fill. */
   exportQuiet?: boolean
@@ -112,9 +114,9 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef, saveStatus }
   )
   const history = (
     <div className="bar-history" role="group" aria-label={t.bar.history}>
-      <LockableButton className="bar-icon" aria-label={t.bar.undo} data-tip={t.bar.undoTip} aria-keyshortcuts="Control+Z"
+      <LockableButton className="bar-icon" aria-label={t.bar.undo} data-tip={doc.history.undoStep ? t.bar.undoStepTip(doc.history.undoStep) : t.bar.undoTip} aria-keyshortcuts="Control+Z"
         disabled={doc.history.undoDisabled} reason={doc.history.undoDisabled ? null : doc.history.lock} onClick={doc.history.onUndo}><Icon name="undo" /></LockableButton>
-      <LockableButton className="bar-icon" aria-label={t.bar.redo} data-tip={t.bar.redoTip} aria-keyshortcuts="Control+Y"
+      <LockableButton className="bar-icon" aria-label={t.bar.redo} data-tip={doc.history.redoStep ? t.bar.redoStepTip(doc.history.redoStep) : t.bar.redoTip} aria-keyshortcuts="Control+Y"
         disabled={doc.history.redoDisabled} reason={doc.history.redoDisabled ? null : doc.history.lock} onClick={doc.history.onRedo}><Icon name="redo" /></LockableButton>
     </div>
   )
