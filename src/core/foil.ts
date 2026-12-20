@@ -244,3 +244,24 @@ export const shownFilter = (filter: FoilFilter, options: readonly FoilFilterOpti
 
 export const filterFoil = <T extends Pick<FoilItem, 'kind'>>(items: readonly T[], filter: FoilFilter): readonly T[] =>
   filter === 'all' ? items : items.filter(item => CATEGORY[item.kind] === filter)
+
+/** The entry an edit on the page stands under in the list: by the id of an addition or a pending redaction area. */
+export const foilEntryOf = (items: readonly FoilItem[], id: string): FoilItem | undefined =>
+  items.find(entry => entry.target.type === 'redaction' ? entry.target.id === id : entry.target.type === 'overlay' && entry.target.ids.includes(id))
+
+/** What a jump from the list chooses on the page: one edit the page can select (a watermark is changed in its dialog only),
+ *  or a drawing as a whole, like a press on one of its lines (T27.7); and which focus rule the jump follows. */
+export function foilJump(item: FoilItem): { select: string | null; drawing: string[] | null; what: 'ink' | 'comment' | 'other' } {
+  const select = item.target.type === 'redaction' ? item.target.id
+    : item.target.type === 'overlay' && item.target.ids.length === 1 && item.kind !== 'watermark' ? item.target.ids[0] : null
+  const drawing = item.kind === 'ink' && item.target.type === 'overlay' ? item.target.ids : null
+  return { select, drawing, what: item.kind === 'ink' ? 'ink' : item.kind === 'comment' ? 'comment' : 'other' }
+}
+
+/** What removing the entry takes off the page; null for what the list cannot remove (fields, redacted pages, drafts). */
+export const foilRemoves = (item: FoilItem): readonly string[] | null =>
+  item.target.type === 'redaction' ? [item.target.id] : item.target.type === 'overlay' ? item.target.ids : null
+
+/** The outlines of the drawings on one page, in page points. */
+export const inkBoundsOn = (items: readonly FoilItem[], pageIndex: number): PageRect[] =>
+  items.flatMap(item => item.kind === 'ink' && item.pageIndex === pageIndex && item.bounds ? [item.bounds] : [])

@@ -12,7 +12,7 @@ interface OriginalPages {
   pageNumber: ReadonlyMap<string, number>
 }
 
-type LiftState =
+export type LiftState =
   | { kind: 'laid' }
   /** Edits are hidden; the original of changed pages is still being prepared. */
   | { kind: 'lifting' }

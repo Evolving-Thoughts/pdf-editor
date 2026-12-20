@@ -1,6 +1,6 @@
 // Where the notes of a page stand (T26.7): in the column beside it, or in a strip under it where the column has no room.
 // Screen pixels. Pure, no React.
-import { MARGIN_MAX, centeredGutter, pageMargin } from './pageMargin'
+import { MARGIN_MAX, centeredGutter, pageMargin, type PageMargin } from './pageMargin'
 
 /** Narrower than this, a note column cuts every note to a few words (97 px at 1280 with the panel). */
 export const NOTE_COLUMN_MIN = 120
@@ -48,4 +48,14 @@ export function pageShift(view: number, page: number, taken: number, open = take
   const opened = view - Math.max(0, open - taken)
   if (pageMargin(page, centeredGutter(opened, page), MARGIN_MAX, NOTE_COLUMN_MIN).kind === 'column') return 0
   return Math.max(0, Math.min(taken / 2, (view - 2 * PAGES_PADDING - page) / 2))
+}
+
+/** The room the pages have now: their zoom, their inner width, and how far the open panel moved them (`pageShift`). */
+export interface PagesRoom { zoom: number; width: number; shift: number }
+
+/** A page (in page points) in that room: where its notes go and the column beside it for its labels. */
+export function pageFrame(page: { width: number; height: number }, room: PagesRoom, notes: number, touch: boolean): { notes: NotePlace; labels: PageMargin } {
+  const size = { width: page.width * room.zoom, height: page.height * room.zoom }
+  const gutter = centeredGutter(room.width, size.width) - room.shift
+  return { notes: notePlace(size, gutter, notes, touch), labels: pageMargin(size.width, gutter) }
 }
