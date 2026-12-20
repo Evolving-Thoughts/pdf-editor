@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import { t } from '../i18n'
 import { Icon } from './Icon'
+import { watchNear } from './nearView'
 import type { PageMark } from './pageMarks'
 import { tapped, useLockHint } from './useLockHint'
 
@@ -111,13 +112,12 @@ function RailSheet({ pdf, index, width, height, scale }: { pdf: PdfHandle; index
     const element = ref.current
     if (!element) return
     let timer = 0
-    const observer = new IntersectionObserver(([entry]) => {
+    const stop = watchNear(element, element.closest('ol'), '150px 0px', near => {
       window.clearTimeout(timer)
-      if (entry.isIntersecting) timer = window.setTimeout(() => setShow(true), RENDER_DELAY_MS)
+      if (near) timer = window.setTimeout(() => setShow(true), RENDER_DELAY_MS)
       else setShow(false)
-    }, { root: element.closest('ol'), rootMargin: '150px 0px' })
-    observer.observe(element)
-    return () => { window.clearTimeout(timer); observer.disconnect() }
+    })
+    return () => { window.clearTimeout(timer); stop() }
   }, [])
   useEffect(() => {
     const canvas = canvasRef.current

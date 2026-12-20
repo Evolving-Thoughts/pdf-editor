@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { watchNear } from './nearView'
 
 const INITIAL_PAGES = 3
 
@@ -20,12 +21,7 @@ export function VirtualPage({ index, size, zoom, below = 0, keepMounted, childre
   useEffect(() => {
     const element = slot.current
     if (!element) return
-    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), {
-      root: element.closest('.pages'),
-      rootMargin: '100% 0px',
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
+    return watchNear(element, element.closest('.pages'), '100% 0px', setNear)
   }, [])
   const mounted = near || keepMounted || focused || !size
   const style = size ? { width: size.width * zoom, height: size.height * zoom } : undefined
