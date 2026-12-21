@@ -29,6 +29,11 @@ export function chromiumPath() {
       )
     return process.env.CHROMIUM_PATH
   }
+  // Playwright's own Chromium does not start under Windows here (spawn UNKNOWN); Edge does.
+  if (process.platform === 'win32') {
+    const edge = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
+    if (existsSync(edge)) return edge
+  }
   if (existsSync(chromium.executablePath())) return chromium.executablePath()
   for (const name of ['chromium', 'chromium-browser', 'google-chrome']) {
     try {

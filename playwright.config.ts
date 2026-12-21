@@ -38,9 +38,15 @@ const devSpecs = specs.filter(name => onDevServer.has(name) && !leftOut.includes
 const buildSpecs = specs.filter(name => !onDevServer.has(name) && !leftOut.includes(name))
 
 const external = process.env.SMOKE_URL
-export const chromiumUse: Project['use'] = {
-  browserName: 'chromium',
-  launchOptions: { executablePath: chromiumPath(), args: ['--no-sandbox', '--lang=de-DE'] },
+export const chromiumUse: Project['use'] = chromiumProjectUse()
+function chromiumProjectUse(): Project['use'] {
+  const args = ['--no-sandbox', '--lang=de-DE']
+  try {
+    return { browserName: 'chromium', launchOptions: { executablePath: chromiumPath(), args } }
+  } catch {
+    // A run of only the webkit or firefox project needs no Chromium; a Chromium project then fails with Playwright's message.
+    return { browserName: 'chromium', launchOptions: { args } }
+  }
 }
 function webkitUse(): Project['use'] {
   try {
