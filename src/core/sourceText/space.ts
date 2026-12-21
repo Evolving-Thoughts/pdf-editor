@@ -2,6 +2,7 @@
  * the inline editor's fit display, so both judge a layout identically. */
 import type { PageRect } from '../rects'
 import { msg, type Msg } from '../../i18n'
+import type { EditName } from './paragraphLocks'
 export const union = (a: PageRect, b: PageRect): PageRect => ({
   left: Math.min(a.left, b.left),
   right: Math.max(a.right, b.right),
@@ -28,6 +29,8 @@ export interface BlockSpace {
   bandTop: number
   /** Other content: text runs, images, graphics, annotations. */
   others: PageRect[]
+  /** The edits on the page (paragraphLocks.ts), kept like other content and named when one is in the way. */
+  edits?: readonly { box: PageRect; name: EditName }[]
 }
 /** Original line slot (full-font band from the unchanged origin). */
 export const slotBox = (band: Pick<BlockSpace, 'bandBottom' | 'bandTop'>, left: number, baseline: number, right: number): PageRect => ({
@@ -36,30 +39,37 @@ export const slotBox = (band: Pick<BlockSpace, 'bandBottom' | 'bandTop'>, left: 
 /** Why `rect` (a changed original line slot with its `old` slot, or the ink of
  * a new line) is not allowed; undefined when it is. */
 export function blockedBy(space: BlockSpace, rect: PageRect, old: PageRect | undefined, ink = rect): Msg | undefined {
-  const { limits, clip, whole } = space
+  const { limits, clip } = space
   if (limits.some((l) => !contains(l, ink))) return msg('sourceText.space.pageEdge')
   if (clip && !contains(clip, ink)) return msg('sourceText.space.clip')
   for (const other of space.others) {
-    // Backgrounds contain the whole original block (page fills, boxes).
-    if (whole && contains(other, whole)) {
-      // Stay inside the background with its original margin (up to 3 pt).
-      const margin = Math.max(0, Math.min(3, whole.left - other.left, other.right - whole.right, whole.bottom - other.bottom, other.top - whole.top))
-      const inner = { left: other.left + margin, right: other.right - margin, bottom: other.bottom + margin, top: other.top - margin }
-      if (!contains(inner, ink)) return msg('sourceText.space.background')
-      continue
-    }
-    if (old && overlap(old, other)) {
-      // Existing overlaps (e.g. the bounding box of an image beside a
-      // contour-wrapped line) may not grow toward that content.
-      if (overlap(rect, other) && Math.min(rect.right, other.right) > Math.min(old.right, other.right) + 0.001)
-        return msg('sourceText.space.overlap')
-      continue
-    }
-    const need = old ? Math.min(3, separation(old, other)) : Math.max(3, Math.min(whole ? separation(whole, other) : 3, space.leading / 2))
-    if (overlap(rect, other, Math.max(0, need - 0.001)))
-      return old
-        ? msg('sourceText.edit.gap')
-        : msg('sourceText.space.newLine')
+    const conflict = conflictWith(space, other, rect, old, ink)
+    if (conflict) return msg(conflict === 'background' ? 'sourceText.space.background' : conflict === 'overlap' ? 'sourceText.space.overlap' : conflict === 'gap' ? 'sourceText.edit.gap' : 'sourceText.space.newLine')
   }
+  // Edits follow the same rules as other content; the sentence names the one in the way.
+  for (const { box, name } of space.edits ?? []) {
+    const conflict = conflictWith(space, box, rect, old, ink)
+    if (conflict) return conflict === 'newLine' ? msg('sourceText.space.newLineEdit', name) : conflict === 'overlap' ? msg('sourceText.space.overlapEdit', name) : conflict === 'gap' ? msg('sourceText.space.nearEdit', name) : msg('sourceText.space.background')
+  }
+  return undefined
+}
+
+type Conflict = 'background' | 'overlap' | 'gap' | 'newLine'
+function conflictWith(space: BlockSpace, other: PageRect, rect: PageRect, old: PageRect | undefined, ink: PageRect): Conflict | undefined {
+  const { whole } = space
+  // Backgrounds contain the whole original block (page fills, boxes).
+  if (whole && contains(other, whole)) {
+    // Stay inside the background with its original margin (up to 3 pt).
+    const margin = Math.max(0, Math.min(3, whole.left - other.left, other.right - whole.right, whole.bottom - other.bottom, other.top - whole.top))
+    const inner = { left: other.left + margin, right: other.right - margin, bottom: other.bottom + margin, top: other.top - margin }
+    return contains(inner, ink) ? undefined : 'background'
+  }
+  if (old && overlap(old, other)) {
+    // Existing overlaps (e.g. the bounding box of an image beside a
+    // contour-wrapped line) may not grow toward that content.
+    return overlap(rect, other) && Math.min(rect.right, other.right) > Math.min(old.right, other.right) + 0.001 ? 'overlap' : undefined
+  }
+  const need = old ? Math.min(3, separation(old, other)) : Math.max(3, Math.min(whole ? separation(whole, other) : 3, space.leading / 2))
+  if (overlap(rect, other, Math.max(0, need - 0.001))) return old ? 'gap' : 'newLine'
   return undefined
 }

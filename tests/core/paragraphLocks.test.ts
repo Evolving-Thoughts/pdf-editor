@@ -103,7 +103,8 @@ test('growth stops before an edit below the paragraph: it is an obstacle and the
   // A comment pin 40 pt below: its top is at 650, the next baselines are 673, 653, …
   const areas = editAreas(state([comment(100, 650)]), 'p')
   const next = limitsWithEdits(limits, block, areas)
-  expect(next.space.others).toEqual([areas[0].box])
+  expect(next.space.others).toEqual([])
+  expect(next.space.edits).toEqual([{ box: areas[0].box, name: areas[0].name }])
   expect(next.room).toBe(1)
   // Beside the paragraph (not below it) or nothing at all: the room stays.
   expect(limitsWithEdits(limits, block, editAreas(state([comment(400, 650)]), 'p')).room).toBe(10)

@@ -114,7 +114,7 @@ export function limitsWithEdits(limits: BlockLimits, block: { lastBaseline: numb
     if (box.left >= block.right || box.right <= block.left || box.top > lowest) continue
     room = Math.min(room, Math.max(0, Math.floor((lowest - box.top - GAP) / block.leading)))
   }
-  return { ...limits, room, space: { ...limits.space, others: [...limits.space.others, ...areas.map(area => area.box)] } }
+  return { ...limits, room, space: { ...limits.space, edits: [...(limits.space.edits ?? []), ...areas.map(({ box, name }) => ({ box, name }))] } }
 }
 
 interface AnalysedRun { id: string; x: number; baseline: number; width: number; fontSize: number; selection?: { groupId?: string } }

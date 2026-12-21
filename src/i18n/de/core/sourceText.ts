@@ -27,6 +27,8 @@ const NAMES: Record<EditAreaKind, [string, string, string]> = {
 }
 /** Kinds whose own text names them in a sentence, with the definite article. */
 const NAMED_BY_TEXT: Partial<Record<EditAreaKind, string>> = { field: 'das Formularfeld', textbox: 'das Textfeld', label: 'die Seitenbeschriftung', image: 'das Bild', stamp: 'der Stempel' }
+/** As the object of „an …“: only the masculine article changes. */
+const accusative = (edit: EditName) => inSentence(edit).replace(/^der /, 'den ').replace(/^ein /, 'einen ')
 const listed = (parts: string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
 /** Alone: „Kommentar #2“, „Unterschrift“. */
 const short = (edit: EditName) => edit.kind === 'comment' ? `Kommentar #${edit.number}` : NAMES[edit.kind][0]
@@ -203,6 +205,11 @@ export const sourceTextCore = {
   'sourceText.space.background': 'Der Absatz würde über seine hinterlegte Fläche hinausragen.',
   'sourceText.space.overlap': 'Der Absatz würde stärker als bisher mit anderen Inhalten überlappen.',
   'sourceText.space.newLine': 'Für die zusätzliche Absatzzeile ist unter dem Absatz nicht genug freier Platz. Nachfolgende Inhalte werden nicht verschoben.',
+  // The same, when an edit on the page is what is in the way: it is named.
+  /** „Die geänderte Zeile käme zu nah an das Textfeld „Name“.“ */
+  'sourceText.space.nearEdit': (edit: EditName) => `Die geänderte Zeile käme zu nah an ${accusative(edit)}.`,
+  'sourceText.space.overlapEdit': (edit: EditName) => `Die geänderte Zeile würde weiter als bisher in ${accusative(edit)} hineinragen.`,
+  'sourceText.space.newLineEdit': (edit: EditName) => `Für die zusätzliche Absatzzeile ist kein Platz, weil ${inSentence(edit)} im Weg liegt.`,
 
   // „Absätze darunter nachrücken“.
   'sourceText.push.nothingBelow': 'Unter dem Absatz folgt kein Absatz, der nachrücken kann.',
