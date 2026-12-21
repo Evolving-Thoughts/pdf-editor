@@ -1,11 +1,14 @@
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { focusWhenShown } from './focusWhenShown'
+import { focusOn } from './focusGoal'
+import { focusGoalOf } from '../core/focusGoal'
 import type { CSSProperties, MutableRefObject, ReactNode } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { addOverlays } from '../core/commands'
-import { placePageTop } from '../core/steadyScroll'
+import { handBack, placePageTop } from '../core/steadyScroll'
 import { contentMax, leadOf, scrollSteadily, setSteadyLead, setSteadyTail, settleSteadyLead, useSteadyContent } from './useSteadyContent'
-import { NO_NOTICE, noticeOnOpen, noticeText, said, type HeadNotice } from './headNotice'
+import { NO_NOTICE, noticeOnOpen, noticeText, said, saidChecked, type HeadNotice } from './headNotice'
+import { useAppear } from './useAppear'
 import type { DirectSelection } from '../core/sourceText/directSelection'
 import { cachedInspection, glyphSources, prefetchInspection, previewSource, previewSources, warmSourceWorkers } from '../core/sourceText/client'
 import { liveBlock, liveFont } from '../core/sourceText/editModel'
@@ -24,6 +27,7 @@ import { wordHelp } from '../core/help'
 import { sourceWording } from './sourceWording'
 import { errorText, getLocale, msg, say, sayText, t } from '../i18n'
 import { roomLeft, roomMessage } from '../core/sourceText/textRoom'
+import { openElsewhere } from '../core/sourceText/openPages'
 import { TIGHTEN_MAX, tightenBlock, tighteningFor } from '../core/sourceText/tighten'
 import { coverOverlays, hexColor } from '../core/sourceText/coverBox'
 import type { PageRect } from '../core/rects'
@@ -178,6 +182,14 @@ const isPhone = () => window.matchMedia(PHONE_QUERY).matches
 /** The width the view gives a paragraph: inside its padding. */
 const roomIn = (view: HTMLElement) => { const style = getComputedStyle(view); return view.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) }
 
+/** The head's status line. „Geprüft · passt …“ comes in once, when it is said; its other states change without motion. */
+function StatusLine({ text, notice }: { text: string; notice: HeadNotice }) {
+  const own = useRef<HTMLParagraphElement>(null)
+  useAppear(own, notice.kind === 'said' && notice.checked && text === notice.text ? notice : null)
+  // tabIndex -1: the focus can be put here after a way out was taken (focusGoal `sourceStatus`), Tab passes it by.
+  return <p ref={own} role="status" className="source-status" tabIndex={-1} title={text || undefined}>{text}</p>
+}
+
 /** The question before open changes are dropped, as the app's dialog asks it. */
 type AskQuestion = { title: string; message: string; confirmLabel: string; danger: true }
 
@@ -186,8 +198,9 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   /** The session holds the drafts, their checks and the page shown; the panel shows and lays them out. */
   session: SourceTextSession
   confirm: (question: AskQuestion) => Promise<boolean>
-  /** `top`: where the page's top edge stands on screen, so the document shows it there again (T26.9). */
-  onClose: (top?: number) => void
+  /** `top`: where the page's top edge goes on screen, so the document shows it there again (T26.9), or where it stood before
+   *  it rode up under the head (T28.2); `from`: where it is seen now, if that differs. */
+  onClose: (top?: number, from?: number) => void
   /** The editor's zoom from the bar: the page is shown at the same size as in the document view. */
   zoom: number
   /** On phones an opened paragraph is zoomed to its width, and closing it gives the zoom back. */
@@ -394,8 +407,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     let last = session.state
     return session.subscribe(() => {
       const now = session.state
-      if (now.passed && now.passed !== last.passed) setNotice(said(t.sourceText.passed))
-      if (now.news.fragmentPassed !== last.news.fragmentPassed) setNotice(said(t.sourceText.passed))
+      if (now.passed && now.passed !== last.passed) setNotice(saidChecked(t.sourceText.passed))
+      if (now.news.fragmentPassed !== last.news.fragmentPassed) setNotice(saidChecked(t.sourceText.passed))
       if (now.news.dropped && now.news.dropped !== last.news.dropped) setNotice(said(t.sourceText.dropped(now.news.dropped.count)))
       if (now.restored !== last.restored) setWay({ kind: 'closed' })
       last = now
@@ -544,6 +557,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     if (!previewing) return
     session.choose(previewing.key, previewing.text, previewing.kind === 'tighten' ? { kind: 'tighten', percent: previewing.percent } : { kind: 'push', shift: previewing.shift })
     setWay({ kind: 'closed' })
+    focusOn(focusGoalOf({ kind: 'wayTaken' }, []))
   }
   /** Back to the locked paragraph the card was about. */
   const closeLock = () => {
@@ -582,7 +596,12 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   }
   // The session reaches the panel through its screen (page rail, foil, finishing), always with the latest state.
   // It opens once per panel: opening again would start the drafts over.
-  const close = () => onClose(scroller.current?.querySelector(':scope > .source-page-stage')?.getBoundingClientRect().top)
+  const close = () => {
+    const shownTop = scroller.current?.querySelector(':scope > .source-page-stage')?.getBoundingClientRect().top
+    if (shownTop === undefined) { onClose(); return }
+    const back = handBack(shownTop, ridden.current)
+    onClose(back.top, back.from)
+  }
   const latest = useRef({ beforeFinish, showPage, openDraft, escape, close, worker, confirm })
   useLayoutEffect(() => { latest.current = { beforeFinish, showPage, openDraft, escape, close, worker, confirm } })
   useLayoutEffect(() => {
@@ -621,6 +640,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const entryTop = useRef(initialTop)
   /** Another page was chosen: it is shown from its start, like a page chosen in the document. */
   const pageTurned = useRef(false)
+  /** How far the page handed over rode up under the head (T28.2): „Beenden“ gives that back. 0 once another page is shown. */
+  const ridden = useRef(0)
   // The free width beside the page: there the states stand instead of on the text (T25.3), on the left where the page moved right (T26.13b).
   const [gutter, setGutter] = useState({ left: 0, right: 0 })
   const stageShown = !!source && !!page
@@ -691,6 +712,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     entryTop.current = undefined
     if (pageTurned.current && view) {
       pageTurned.current = false
+      ridden.current = 0
       setSteadyLead(view, 0)
       setSteadyTail(view, 0)
       scrollSteadily(view, 0)
@@ -700,7 +722,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       setSteadyLead(view, place.lead)
       setSteadyTail(view, place.tail)
       scrollSteadily(view, place.top)
-      settleSteadyLead(view)
+      ridden.current = settleSteadyLead(view)
     }
     if (!hold || !view || Math.abs(stage.width / stage.size.width - hold.zoom) > .001) return
     holdPlace.current = null
@@ -755,7 +777,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     const screen = (box: PageRect): ScreenRect => { const r = stageBox(stage, box); return { left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height } }
     const wide = (text: string, extra = 0) => text.length * 6.6 + 24 + extra
     const firstLine = (m: EditModel, v: InlineView | null): PageRect => ({ ...m.slots[0], right: Math.max(m.slots[0].right, v?.lines[0]?.extent ?? 0) })
-    const chips: (Chip & { text: string; tone?: string; room?: number; checked?: boolean })[] = []
+    const chips: (Chip & { text: string; tone?: string; room?: number; checked?: boolean; appear?: object | null })[] = []
     if (active && model && view && !previewing && fitOk(baseView)) {
       const room = roomText(model, view)
       chips.push({ id: 'room', text: room.text, room: room.lines, block: screen(paragraphBox(model, view)), line: screen(firstLine(model, view)), width: wide(room.text, 24), height: CHIP_HEIGHT, mark: false })
@@ -764,7 +786,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       const key = keyOf(pageId, blockIdentity(m)), label = draftLabel(key), v = views.get(m.id) ?? null
       chips.push({ id: `draft-${key}`, text: label.text, tone: label.tone, block: screen(paragraphBox(m, v)), line: screen(firstLine(m, v)), width: wide(label.text), height: CHIP_HEIGHT })
     }
-    if (flagged) chips.push({ id: 'checked', text: t.sourceText.checked, checked: true, block: screen(unionBox(flagged.slots)!), line: screen(flagged.slots[0]), width: wide(t.sourceText.checked, 20), height: CHIP_HEIGHT })
+    if (flagged) chips.push({ id: 'checked', text: t.sourceText.checked, checked: true, appear: passed, block: screen(unionBox(flagged.slots)!), line: screen(flagged.slots[0]), width: wide(t.sourceText.checked, 20), height: CHIP_HEIGHT })
     // A lock explains itself in the column; without one, its label shows on hover/focus where the paper has room.
     if (margin.kind === 'column') for (const [id, tag] of lockTags) {
       const place = placesOf.get(id)
@@ -779,7 +801,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     const marks: ReactNode[] = []
     const flags = chips.map(chip => {
       const place = places.get(chip.id)!
-      const flag = (style: CSSProperties) => <ParagraphFlag key={chip.id} style={style} place={place.kind} lines={place.kind === 'margin' && chip.height === CHIP_HEIGHT_TWO ? 2 : undefined} tone={chip.tone} room={chip.room} checked={chip.checked}>{chip.text}</ParagraphFlag>
+      const flag = (style: CSSProperties) => <ParagraphFlag key={chip.id} style={style} place={place.kind} lines={place.kind === 'margin' && chip.height === CHIP_HEIGHT_TWO ? 2 : undefined} tone={chip.tone} room={chip.room} checked={chip.checked} appear={chip.appear}>{chip.text}</ParagraphFlag>
       if (place.kind === 'margin' && margin.kind === 'column') {
         const middle = place.top + Math.min(chip.height, CHIP_HEIGHT) / 2, near = Math.max(chip.block.top + 2, Math.min(chip.block.bottom - 2, middle))
         marks.push(<g key={chip.id} data-tone={chip.tone ?? (chip.checked ? 'checked' : chip.room !== undefined ? 'room' : undefined)}>
@@ -828,6 +850,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
 
   const pageIndex = pageNumberOf(pageId) - 1
   const turn = (to: number) => { if (to >= 0 && to < pages.length) showPage(to) }
+  // Phones have no page rail and its „offen“ marks: the page switch carries a dot while other pages hold open changes.
+  const openOther = openElsewhere(allKeys, pageId)
   return <section className="source-correction" aria-labelledby="source-title">
     <header className="source-head" data-more={moreOpen || undefined} data-waiting={waiting || undefined} data-guide={!guided && !waiting && !refusal || undefined} data-fit={fit && fit.tone === 'bad' && !besideShown ? 'bad' : undefined}>
       <div className="source-intro">
@@ -837,7 +861,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       {/* Phones have no page rail: the same page switch sits in the head. */}
       {pages.length > 1 && <nav className="source-page-switch" aria-label={t.sourceText.pageSwitch}>
         <button type="button" aria-label={t.sourceText.previousPage} aria-disabled={pageIndex <= 0 || undefined} onClick={() => turn(pageIndex - 1)}><Icon name="chevron-left" size={20} /></button>
-        <span className="source-page-count" aria-live="polite"><span aria-hidden="true">{pageIndex + 1}/{pages.length}</span><span className="visually-hidden">{t.sourceText.pageOf(pageIndex + 1, pages.length)}</span></span>
+        <span className="source-page-count" aria-live="polite"><span aria-hidden="true">{pageIndex + 1}/{pages.length}</span>{openOther && <span className="source-page-open" aria-hidden="true" />}<span className="visually-hidden">{(openOther ? t.sourceText.pageOfOpenElsewhere : t.sourceText.pageOf)(pageIndex + 1, pages.length)}</span></span>
         <button type="button" aria-label={t.sourceText.nextPage} aria-disabled={pageIndex >= pages.length - 1 || undefined} onClick={() => turn(pageIndex + 1)}><Icon name="chevron-right" size={20} /></button>
       </nav>}
       <button type="button" className="source-more-toggle" aria-expanded={moreOpen} aria-controls="source-more" onClick={() => setMoreOpen(open => !open)}>{t.sourceText.more}<Icon name="chevron-down" size={16} /></button>
@@ -845,7 +869,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       <div className="source-now">
         {active && model && <p id="source-fit" className={`source-fit source-fit-${fit!.tone}`} role="status" title={fit!.text}>{fit!.text}</p>}
         {active && model && <p className="source-font">{t.sourceText.fontLine(model.lines.length, model.size.toFixed(1).replace('.0', ''), !!model.justified)}</p>}
-        <p role="status" className="source-status" title={statusText || undefined}>{statusText}</p>
+        <StatusLine text={statusText} notice={notice} />
       </div>
       {moreOpen && <ul id="source-more" className="source-more">
         <li>{wordHelp(sourceWording().kindsLine, wording)}</li>

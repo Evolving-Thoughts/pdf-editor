@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { changesOutsideContent, followContent, followAboveStart, leadFrames, placePageTop, scrollBefore, settleLead, steadyTail, UNMEASURED } from '../../src/core/steadyScroll'
+import { changesOutsideContent, followContent, followAboveStart, handBack, leadFrames, placePageTop, scrollBefore, settleLead, steadyTail, UNMEASURED } from '../../src/core/steadyScroll'
 
 test('the first measurement only remembers where the content starts', () => {
   expect(followContent(UNMEASURED, 130)).toEqual({ origin: { kind: 'measured', top: 130 }, scrollBy: 0 })
@@ -110,4 +110,19 @@ test('the page rides up from where it stood, or with reduced motion fades out th
   // A move of less than a pixel is no move.
   expect(leadFrames(0.3, 'ride')).toEqual([])
   expect(leadFrames(0, 'fade')).toEqual([])
+})
+
+test('a page laid out lower than it was seen rides down from there (back from „Text ändern“, T28.2)', () => {
+  expect(leadFrames(-251, 'ride')).toEqual([{ transform: 'translateY(-251px)' }, { transform: 'none' }])
+  expect(leadFrames(-251, 'fade')[0]).toEqual({ transform: 'translateY(-251px)', opacity: 1 })
+  expect(leadFrames(-0.3, 'ride')).toEqual([])
+})
+
+test('„Beenden“ gives the place from before the page rode up under the head, and says where it is seen now (T28.2)', () => {
+  // The page stood at 380 px, rode up 251 px to 129 px under the head: back to 380, riding down from 129.
+  expect(handBack(129, 251)).toEqual({ top: 380, from: 129 })
+  // Scrolled meanwhile: the same distance is given back, so what was read stays in the same relation.
+  expect(handBack(-300, 251)).toEqual({ top: -49, from: -300 })
+  // No ride (or another page shown since): the page stays where „Text ändern“ shows it.
+  expect(handBack(129, 0)).toEqual({ top: 129 })
 })

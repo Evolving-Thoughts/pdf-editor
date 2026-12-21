@@ -204,7 +204,7 @@ export default function App() {
   const onPageChange = useCallback((change: PendingPageChange | null) => mode.pageChange(change), [mode])
   const takeSnapshot = useCallback(() => session.snapshot(), [session])
   const onViewedPage = useCallback((index: number) => { views.rememberPage(index) }, [views])
-  const closeSource = useCallback((top?: number) => views.closeMain(top), [views])
+  const closeSource = useCallback((top?: number, from?: number) => views.closeMain(top, from), [views])
 
   const { pdf, activeDraftId, loadingDraftId, busy, pagesStale: pageBusy, pageView: pageState, original: originalBytes } = session
   // Consent to „Neu laden“ covers this document as edited now; a switch or an edit before the takeover is asked about again.

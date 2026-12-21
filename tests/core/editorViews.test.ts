@@ -115,6 +115,14 @@ test('text correction opens with the page where the document showed it, and the 
   expect(views.handedTop).toEqual(PAGE_START)
 })
 
+test('after the page rode up under the head, the document gets it back where it was before, riding from where it is seen (T28.2)', () => {
+  views.toggleSourceText(2, 380)
+  views.closeMain(380, 60)
+  expect(views.handedTop).toEqual({ kind: 'at', top: 380, from: 60 })
+  views.returned()
+  expect(views.handedTop).toEqual(PAGE_START)
+})
+
 test('a view switch without a place starts the page at the top of the view, as before', () => {
   views.toggleSourceText(2, 80)
   views.closeMain()

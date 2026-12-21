@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { DocumentPage } from '../../src/core/pages'
-import { pageMark, railNotes } from '../../src/ui/pageMarks'
+import { pageMark, railNotes, railPageName } from '../../src/ui/pageMarks'
 import type { FoilItem } from '../../src/core/foil'
 import { msg } from '../../src/i18n'
 
@@ -61,6 +61,18 @@ describe('„gesperrt“ only in „Text ändern“ (T27.6)', () => {
     for (let total = 1; total <= 4; total++) for (let locked = 1; locked <= total; locked++)
       expect(pageMark(page(), { kind: 'paragraphs', locked, total }, 'edit')?.word).toBeNull()
     for (const mode of ['edit', 'sourceText'] as const) expect(pageMark(precise, one, mode)?.word).toBe('geschwärzt')
+  })
+})
+
+describe('the thumbnail’s name says what the wordless lock means (T27.6)', () => {
+  test('a page with the sign: the name says it, the reason stays in the description', () => {
+    expect(railPageName(2, pageMark(page(), one, 'edit')!)).toBe('Seite 2, Text ändern: Absätze gesperrt')
+  })
+
+  test('a lock with a word, or none, leaves the name as the page number', () => {
+    expect(railPageName(2, pageMark(page(), one, 'sourceText')!)).toBe('Seite 2')
+    expect(railPageName(2, pageMark(precise, undefined, 'edit')!)).toBe('Seite 2')
+    expect(railPageName(2, undefined)).toBe('Seite 2')
   })
 })
 

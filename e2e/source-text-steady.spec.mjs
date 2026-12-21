@@ -2,7 +2,7 @@
 // T27.3: „Text ändern“ in the middle of the document. It opens the page the reader sees most of, where the document showed it
 // (at most 2 px at 390 and 768 px, whichever page fills more of the view). T28.2: then the page rides up to its place under
 // the head and no room stays above it (with reduced motion it fades in there); scrolling ends the ride at once. „Beenden“
-// gives the document the page where „Text ändern“ showed it last. From 1280 px the head is one row and covers no text at
+// gives the document the place from before opening: the page rides back down there (with reduced motion it fades). From 1280 px the head is one row and covers no text at
 // the start of the page; on a phone the head shows the instruction until a paragraph is opened, the paragraph zoom keeps
 // line ends on screen while typing, and a paragraph that would zoom by a small step keeps the zoom.
 import { chooseTool, collectErrors, finishSourceButton, frameDrawn, pageReady, pdfInput } from './browser-helper.mjs'
@@ -98,14 +98,26 @@ async function steadyInTheMiddle(width, height, touch, reducedMotion) {
     assert.ok(!room.lead && room.running === 0 && (!lower || (room.gap <= 1 && room.scroll === 0)), `${width}, page ${index + 1}: after the move no room stays above the page (${JSON.stringify(room)})`)
     const settled = await sourceTop(page)
     if (lower) assert.ok(settled < before - 40, `${width}, page ${index + 1}: the page has moved up to the head (${before} → ${settled})`)
+    // How the document's page moves on from where „Text ändern“ showed it (`data-lead-motion` on the document's scroller).
+    await page.evaluate(() => {
+      const seen = window.__back = { motion: 'none' }
+      const watch = new MutationObserver(() => {
+        const motion = document.querySelector('.pages')?.dataset.leadMotion
+        if (motion) { seen.motion = motion; watch.disconnect() }
+      })
+      watch.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-lead-motion'] })
+      setTimeout(() => watch.disconnect(), 3000)
+    })
     await finishSourceButton(page)[action]()
     await page.locator('.source-correction').waitFor({ state: 'detached' })
     await pageReady(page)
     await frameDrawn(page)
     await page.waitForTimeout(300)
-    const after = await docTop(page, index)
-    assert.ok(Math.abs(after - settled) <= STEADY, `${width}, page ${index + 1} at ${share} of the view: „Beenden“ gives the document the page where „Text ändern“ showed it (${settled} → ${after})`)
-    moves.push({ page: index + 1, open: Math.round(seen.first - before), rose: Math.round(before - settled), end: Math.round(after - settled) })
+    const after = await docTop(page, index), back = await page.evaluate(() => window.__back.motion)
+    assert.ok(Math.abs(after - before) <= STEADY, `${width}, page ${index + 1} at ${share} of the view: „Beenden“ gives the document the place from before opening (${before} → ${settled} → ${after})`)
+    assert.equal(back, lower ? (reducedMotion === 'reduce' ? 'fade' : 'ride') : 'none', `${width}, page ${index + 1}: how the page goes back to its place (${reducedMotion ?? 'motion'})`)
+    assert.equal(await page.locator('.pages').evaluate(el => el.dataset.leadMotion ?? 'none'), 'none', 'nothing keeps riding')
+    moves.push({ page: index + 1, open: Math.round(seen.first - before), rose: Math.round(before - settled), end: Math.round(after - before), back })
   }
   await context.close()
   return moves

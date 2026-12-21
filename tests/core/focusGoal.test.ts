@@ -39,6 +39,7 @@ describe('where the focus goes after an outcome (T32.5, V5)', () => {
     ['tool switch undone: the pressed tool', { kind: 'switchUndone' }, { kind: 'activeTool' }],
     ['lifted: the banner', { kind: 'lifted' }, { kind: 'liftBanner' }],
     ['laid back: „Folie abheben“', { kind: 'landed' }, { kind: 'foilLift' }],
+    ['a way out taken in „Text ändern“: the status line that says what happened, not the page', { kind: 'wayTaken' }, { kind: 'sourceStatus' }],
   ]
   for (const [what, outcome, goal] of table) it(what, () => expect(focusGoalOf(outcome, overlays)).toEqual(goal))
 })

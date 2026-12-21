@@ -57,9 +57,10 @@ export function settleLead(lead: number, top: number): { top: number; by: number
 /** How the page reaches its place under the head (T28.2): it rides up, or with reduced motion it fades from where it stood to there. */
 export type LeadMotion = 'ride' | 'fade'
 type LeadFrame = { transform: string; opacity?: number; offset?: number }
-/** Keyframes for a page laid out `by` pixels higher than it stood: drawn where it stood first, then at its place; none under a pixel. */
+/** Keyframes for a page laid out `by` pixels higher than it stood (negative: lower): drawn where it stood first, then at its
+ *  place; none under a pixel. */
 export function leadFrames(by: number, motion: LeadMotion): LeadFrame[] {
-  if (by < 0.5) return []
+  if (Math.abs(by) < 0.5) return []
   const stood = `translateY(${by}px)`
   if (motion === 'ride') return [{ transform: stood }, { transform: 'none' }]
   return [
@@ -69,6 +70,16 @@ export function leadFrames(by: number, motion: LeadMotion): LeadFrame[] {
 }
 /** How far the page fades out where it stood before it fades in at its place: never quite gone. */
 const FADED = 0.2
+
+/**
+ * Where „Beenden“ hands the page back to the document (T28.2): where it stood before the page rode up under the head, so the
+ * document is where it was before „Text ändern“ opened. `shown`: the page's top edge on screen now; `ridden`: how far it rode
+ * up after opening (0 when it did not, or when another page was shown since). `from`: where it is seen now, so the document
+ * can let it ride back down from there.
+ */
+export function handBack(shown: number, ridden: number): { top: number; from?: number } {
+  return Math.abs(ridden) < 0.5 ? { top: shown } : { top: shown + ridden, from: shown }
+}
 
 /**
  * Room below the content, so the view can scroll to `top` although the content alone lets it go only to `max` (T26.9).

@@ -58,7 +58,7 @@ try {
   await page.keyboard.press('Escape')
 
   // Document view: the rail notes the edits and, once the pages are analysed, the locked paragraphs.
-  await page.waitForFunction(() => [1, 2].every(n => document.querySelector(`.rail-page[aria-label="Seite ${n}"]`)?.getAttribute('aria-description')?.includes('gesperrt')))
+  await page.waitForFunction(() => [1, 2].every(n => document.querySelector(`.page-rail [data-rail-index="${n - 1}"] .rail-page`)?.getAttribute('aria-description')?.includes('gesperrt')))
   assert.equal(await railSays(1), '1 Bearbeitung · Text ändern: 1 Absatz gesperrt, weil darauf etwas ergänzt ist')
   assert.equal(await railSays(2), '1 Bearbeitung · Text ändern: alle Absätze gesperrt, weil darauf etwas ergänzt ist')
   assert.equal(await pageRail(page).locator('.rail-edits').count(), 2, 'both pages show their edits')
@@ -194,7 +194,7 @@ async function signatureLocksOne() {
   await signing.mouse.click(box.x + 150 * k, box.y + (842 - 690) * k)
   await signatureObjects(signing).first().waitFor()
   await signing.keyboard.press('Escape')
-  await signing.waitForFunction(() => document.querySelector('.rail-page[aria-label="Seite 1"]')?.getAttribute('aria-description')?.includes('gesperrt'))
+  await signing.waitForFunction(() => document.querySelector('.page-rail [data-rail-index="0"] .rail-page')?.getAttribute('aria-description')?.includes('gesperrt'))
   assert.equal(await sourcePageButton(signing, 1).getAttribute('aria-description'), '1 Bearbeitung · Text ändern: 1 Absatz gesperrt, weil darauf etwas ergänzt ist', 'the signature locks one paragraph, not two')
   const note = signing.locator('.lock-note[data-visible]')
   await note.waitFor()
@@ -241,7 +241,7 @@ async function tapExplainsLock() {
       assert.match(await hint.innerText(), /^Auf Seite 2 liegt auf dem einzigen Absatz eine Ergänzung/, `${width}: a tap on the locked tab says why`)
       await touch.locator('.source-correction').waitFor()
     } else {
-      await touch.waitForFunction(() => document.querySelector('.rail-page[aria-label="Seite 1"]')?.getAttribute('aria-description')?.includes('gesperrt'))
+      await touch.waitForFunction(() => document.querySelector('.page-rail [data-rail-index="0"] .rail-page')?.getAttribute('aria-description')?.includes('gesperrt'))
       await touch.keyboard.press('Escape')
       await sourcePageButton(touch, 1).tap()
       await hint.waitFor()

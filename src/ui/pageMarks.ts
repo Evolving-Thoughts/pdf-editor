@@ -27,6 +27,14 @@ export function pageMark(page: DocumentPage, lock: PageTextLock | undefined, mod
 }
 
 /**
+ * The name of a page's thumbnail button. The lock without a word (T27.6) says in the name what it means, as its tooltip does;
+ * a lock with a word is read with the word.
+ */
+export function railPageName(pageNumber: number, mark: PageMark | undefined): string {
+  return mark && mark.word === null ? t.pages.rail.pageWithSign(pageNumber) : t.pages.rail.page(pageNumber)
+}
+
+/**
  * What the rail notes beside each page: its edits and how far down they lie, its lock, and while „Text ändern“ is open
  * (`openChanges`: its unchecked paragraphs) the open changes too. The rail notes edits everywhere; what Text ändern must leave
  * alone it says in words only there (T27.6).

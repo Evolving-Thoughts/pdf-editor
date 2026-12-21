@@ -5,16 +5,11 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 ## Entscheidung beim Nutzer
 
 - **Produktname:** Oberfläche, Seitentitel und Manifest heißen weiter „PDF-Editor“ (`src/i18n/de/shell.ts`, `index.html`, `public/manifest.webmanifest`); Klarsicht/Clearsheet steht nur in den Entwürfen unter `.impeccable/`.
-- „Geprüft · passt“ in „Text ändern“ erscheint ohne eigene Bewegung.
-- Der Seitenwechsel ‹ n/m › in „Text ändern“ am Handy zeigt nicht, auf welchen Seiten noch offene Absätze liegen.
-- Ob das wortlose Schloss außerhalb von „Text ändern“ bleibt (T27.6).
-- Nach einer Absatzfahrt gibt „Beenden“ die Seite unter dem Kopf zurück, nicht die Lage vor dem Öffnen (T28.2).
 
 ## Technisch offen
 
 - Textfelder betten ihre Schriften nur in der Teilmenge Latin ein: Zeichen wie „Ł“ fehlen in allen mitgelieferten Textfeld-Schriften (`src/core/fonts.ts`). Die getippte Unterschrift lädt dafür Latin Extended und Kyrillisch nach; für Textfelder müsste der Export Läufe auf mehrere eingebettete Schriften verteilen.
 - Die Sperrfläche eines Textfelds in einer mitgelieferten Schrift (Noto, Lato, Caveat …) ist weiter geschätzt; nur Helvetica, Times, Courier und Symbole messen wie der Export (`src/core/standardFonts.ts`). Die Schriftdatei lädt erst der Export, `areaOf` ist synchron.
-- Nach „Nachrücken übernehmen“ (und „Enger setzen übernehmen“) schließt der Absatz, der Fokus fällt auf die Seite (`body`), wie nach Esc. Ob er stattdessen auf den Absatz oder die Statuszeile gehen soll, ist nicht entschieden.
 - Nie an echten Word- oder LibreOffice-PDFs gemessen: wie oft einem Absatz ein Zeichen fehlt, das eine andere Teilmenge derselben Schrift hat (`scripts/measure-missing-glyphs.mjs`).
 
 ## Auf echtem Gerät prüfen

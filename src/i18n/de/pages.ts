@@ -7,6 +7,8 @@ export const pages = {
   rail: {
     label: 'Seiten',
     page: (page: number) => `Seite ${page}`,
+    /** A page with the wordless lock (T27.6): its name says what the lock means, the description says why. */
+    pageWithSign: (page: number) => `Seite ${page}, Text ändern: Absätze gesperrt`,
     openChange: 'Text ändern: Änderung offen',
     open: 'offen',
   },

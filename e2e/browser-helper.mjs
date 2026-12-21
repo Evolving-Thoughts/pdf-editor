@@ -165,7 +165,8 @@ export const draftDeleteButton = (page, fileName) =>
 export const fontSizeButton = scope => scope.getByRole('button', { name: /^Schriftgröße \d/ })
 /* T22.3: Text ändern keeps the editor frame – the page rail, the bar's zoom, the foil panel. */
 export const pageRail = page => page.getByRole('navigation', { name: 'Seiten', exact: true })
-export const sourcePageButton = (page, n) => pageRail(page).getByRole('button', { name: `Seite ${n}`, exact: true })
+/** A page in the rail; while editing, a page with the wordless lock adds its meaning to the name („Seite 1, Text ändern: …“). */
+export const sourcePageButton = (page, n) => pageRail(page).getByRole('button', { name: new RegExp(`^Seite ${n}(,|$)`) })
 /** Messages of Text ändern (refused selection, failed check), above the page. */
 export const sourceAlert = page => page.locator('.source-correction .source-alert')
 /** Open changes of Text ändern: their own group „Offen“ on the foil (being typed, checked or open). */
