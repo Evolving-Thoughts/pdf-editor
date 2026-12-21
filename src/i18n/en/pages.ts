@@ -6,6 +6,7 @@ export const pages: typeof De = {
   rail: {
     label: 'Pages',
     page: (page: number) => `Page ${page}`,
+    pageWithSign: (page: number) => `Page ${page}, Edit text: paragraphs locked`,
     openChange: 'Edit text: change open',
     open: 'open',
   },

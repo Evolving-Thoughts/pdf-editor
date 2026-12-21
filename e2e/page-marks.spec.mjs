@@ -1,5 +1,6 @@
 // T27.6: „gesperrt“ only in „Text ändern“. After a signature on text the thumbnail carries no word, only a sign whose tooltip
-// says which paragraphs „Text ändern“ must leave alone and why; in „Text ändern“ the word is there. The label stays inside the
+// says which paragraphs „Text ändern“ must leave alone and why (the sign has its own tooltip, and the thumbnail's name says
+// what it means); in „Text ändern“ the word is there. The label stays inside the
 // thumbnail's button.
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -59,11 +60,17 @@ try {
     await page.keyboard.press('Escape')
 
     // Editing: the lock is known (the description says so), the thumbnail shows a sign without a word.
-    await page.waitForFunction(() => document.querySelector('.rail-page[aria-label="Seite 1"]')?.getAttribute('aria-description')?.includes('gesperrt'))
+    await page.waitForFunction(() => document.querySelector('.page-rail [data-rail-index="0"] .rail-page')?.getAttribute('aria-description')?.includes('gesperrt'))
     const thumb = sourcePageButton(page, 1)
     assert.equal(await thumb.getAttribute('data-tip'), '1 Bearbeitung · Text ändern: 1 Absatz gesperrt, weil darauf etwas ergänzt ist', 'the tooltip says what is locked and why')
     assert.equal(await thumb.getAttribute('aria-description'), await thumb.getAttribute('data-tip'), 'and screen readers hear the same')
     assert.equal(await pageRail(page).locator('.rail-lock').count(), 1, 'the page carries a sign')
+    // The sign stays, and says what it means: in the thumbnail's name, and in its own tooltip on hover.
+    assert.equal(await thumb.getAttribute('aria-label'), 'Seite 1, Text ändern: Absätze gesperrt', 'the name says what the lock means')
+    await pageRail(page).locator('.rail-lock').hover()
+    await page.locator('#app-tip[data-shown]').waitFor()
+    assert.equal(await page.locator('#app-tip').innerText(), 'Text ändern: 1 Absatz gesperrt, weil darauf etwas ergänzt ist', 'the lock’s own tooltip says what is locked and why')
+    await page.mouse.move(0, 0)
     assert.equal(await pageRail(page).locator('.rail-lock-word').count(), 0, 'without a word')
     assert.doesNotMatch(await railText(page), /gesperrt/, `no „gesperrt“ to read under the thumbnail after the signature (${width})`)
     assert.deepEqual(await overflow(page), [], 'the label stays inside the thumbnail’s button and under the thumbnail')
@@ -79,6 +86,7 @@ try {
     await page.getByRole('button', { name: 'Text ändern beenden', exact: true }).click()
     await page.locator('.source-correction').waitFor({ state: 'detached' })
     assert.equal(await pageRail(page).locator('.rail-lock-word').count(), 0, 'after „Text ändern“ the word goes again')
+    assert.equal(await sourcePageButton(page, 1).getAttribute('aria-label'), 'Seite 1, Text ändern: Absätze gesperrt', 'and the name says the sign’s meaning again')
     await context.close()
   }
   assert.deepEqual(errors, [])
