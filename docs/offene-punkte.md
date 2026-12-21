@@ -10,7 +10,7 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 
 - Textfelder betten ihre Schriften nur in der Teilmenge Latin ein: Zeichen wie „Ł“ fehlen in allen mitgelieferten Textfeld-Schriften (`src/core/fonts.ts`). Die getippte Unterschrift lädt dafür Latin Extended und Kyrillisch nach; für Textfelder müsste der Export Läufe auf mehrere eingebettete Schriften verteilen.
 - Die Sperrfläche eines Textfelds in einer mitgelieferten Schrift (Noto, Lato, Caveat …) ist weiter geschätzt; nur Helvetica, Times, Courier und Symbole messen wie der Export (`src/core/standardFonts.ts`). Die Schriftdatei lädt erst der Export, `areaOf` ist synchron.
-- Nie an echten Word- oder LibreOffice-PDFs gemessen: wie oft einem Absatz ein Zeichen fehlt, das eine andere Teilmenge derselben Schrift hat (`scripts/measure-missing-glyphs.mjs`).
+- Gemessen an 40 LibreOffice-PDFs (26.8, je 20 aus Writer und aus DOCX, zehn Schriften, deutsche Geschäftstexte; `scripts/measure-missing-glyphs.mjs`, 2026-12-21): Von allen Absatz×Zeichen-Paaren fehlen 35 % (die Schriften sind Teilmengen), davon lassen sich 1,3 % aus einer anderen Teilmenge derselben Schrift holen; 16 der 40 PDFs haben mindestens einen solchen Fall. Nicht gemessen: PDFs aus Microsoft Word (nicht installiert).
 
 ## Auf echtem Gerät prüfen
 

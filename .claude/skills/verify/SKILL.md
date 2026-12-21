@@ -45,9 +45,9 @@ $env:CHROMIUM_PATH = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.e
 npm run qa:ci
 ```
 
-- `qa:ci` führt in dieser Reihenfolge aus: Runner-Selbsttest, Fixtures, `npm test`, `lint` + `build`, dann `playwright test` (Projekte `dev`, `build`, `webkit`; Dev-Server auf `127.0.0.1:5334`, Vorschau auf `5336`) und zuletzt `export-worker` allein (Projekt `solo`). Ergebnis in der letzten Zeile: `QA total … s: N PASS, 0 FAIL, 2 NOT_RUN`. Die zwei NOT_RUN (echte PDFs: `real-fixture-hashes`, `mvp-real`) sind in `qa:ci` gewollt.
+- `qa:ci` führt in dieser Reihenfolge aus: Runner-Selbsttest, Fixtures, `npm test`, `lint` + `build`, dann `playwright test` (Projekte `dev`, `build`, `webkit`; Dev-Server und Vorschau auf dem Portpaar der Arbeitskopie aus `e2e/ports.mjs`) und zuletzt `export-worker` allein (Projekt `solo`). Ergebnis in der letzten Zeile: `QA total … s: N PASS, 0 FAIL, 2 NOT_RUN`. Die zwei NOT_RUN (echte PDFs: `real-fixture-hashes`, `mvp-real`) sind in `qa:ci` gewollt.
 - Screenshots und Exporte je Test liegen unter `qa-artifacts/<spec>/`, die Übersicht in `qa-artifacts/results.json`, die Ausgabe in `qa-artifacts/playwright-results.log`. Bei einem FAIL zuerst die Fehlermeldung, dann den Trace lesen: `npx playwright show-trace qa-artifacts/test-results/<test>/trace.zip`.
-- Ports 5334 und 5336 müssen frei sein. Läuft schon ein `qa:ci` (auch aus einer anderen Arbeitskopie), scheitert der zweite beim Start des Web-Servers („port … is already used“).
+- Jede Arbeitskopie hat ihr eigenes Portpaar (`node -e "import('./e2e/ports.mjs').then(m=>console.log(m.smokePorts()))"` zeigt es). Zwei `qa:ci` in derselben Arbeitskopie stören sich weiter („port … is already used“); `$env:QA_PORT` gibt dem zweiten ein anderes Paar.
 - Während `qa:ci` läuft, keine Dateien unter `src/` ändern: Vite lädt sonst neu, und Smokes scheitern ohne Fehler im Code. Wer parallel weiterarbeiten will, lässt `qa:ci` in einer zweiten Arbeitskopie mit eigenem `npm ci` laufen (kein Junction auf `node_modules`, das bricht Vitest-Pfade zu `@fontsource`).
 - Läuft es lange im Vordergrund, im Hintergrund starten und auf die Meldung warten, nicht pollen.
 

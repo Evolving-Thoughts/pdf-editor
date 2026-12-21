@@ -2,10 +2,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { defineConfig, type PlaywrightTestConfig, type Project } from '@playwright/test'
 import { chromiumPath, webkitPath } from './e2e/browser-paths.mjs'
+import { smokePorts } from './e2e/ports.mjs'
 import { workerCount } from './e2e/workers.mjs'
 
-const DEV = 'http://127.0.0.1:5334'
-const BUILD = 'http://127.0.0.1:5336'
+const ports = smokePorts()
+const DEV = `http://127.0.0.1:${ports.dev}`
+const BUILD = `http://127.0.0.1:${ports.build}`
 const root = process.env.QA_ARTIFACT_DIR ?? 'qa-artifacts'
 
 /** A spec runs against the build unless its first line says `// qa: dev-server`: only the dev server has the test hooks
@@ -90,9 +92,9 @@ const config: PlaywrightTestConfig = defineConfig({
   // SMOKE_URL points every project at a server of one's own. The build preview serves dist/: without it the build project
   // stops with a note to build first (e2e/smoke-fixtures.mjs).
   webServer: external ? undefined : [
-    { command: 'node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5334 --strictPort', url: DEV, reuseExistingServer: false, timeout: 60_000 },
+    { command: `node node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${ports.dev} --strictPort`, url: DEV, reuseExistingServer: false, timeout: 60_000 },
     ...(existsSync('dist/index.html')
-      ? [{ command: 'node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5336 --strictPort', url: BUILD, reuseExistingServer: false, timeout: 60_000 }]
+      ? [{ command: `node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port ${ports.build} --strictPort`, url: BUILD, reuseExistingServer: false, timeout: 60_000 }]
       : []),
   ],
 })
