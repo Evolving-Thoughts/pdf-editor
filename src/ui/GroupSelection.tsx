@@ -38,6 +38,12 @@ const SPREAD: { axis: SpreadAxis; path: string }[] = [
 const Glyph = ({ path }: { path: string }) => <svg className="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
 
+/** The `translate` a drag gives an element, in pixels. */
+function dragOffset(element: HTMLElement | null): { x: number; y: number } {
+  const [x = '0', y = '0'] = element?.style.translate.split(/\s+/).filter(Boolean) ?? []
+  return { x: parseFloat(x) || 0, y: parseFloat(y) || 0 }
+}
+
 const CHOICES = 'button:not(:disabled), select'
 /** Phones (T28.6): „Mehr für die Auswahl“ covers the lower part of the screen; the page moves the chosen ones above it. Where the
  *  page cannot scroll that far, the list gets shorter (it scrolls itself), down to three rows. */
@@ -118,11 +124,16 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, pic
   // What the person counts: a drawing of several strokes is one (T27.7).
   const units: SelectionUnit[] = layer === 'overlay' ? selectionUnits(store.state.overlays, ids) : ids.map(id => ({ key: id, ids: [id] }))
 
-  /** Where each unit stands on screen: a drawing by the outline of its strokes, anything else as drawn. */
+  /** Where each unit stands on screen without a running drag: a drawing by the outline of its strokes, anything else as drawn.
+   *  While the group is dragged its members and the frame carry the same `translate` (usePageSelection); the frame adds its own. */
   const unitRects = (element: HTMLElement) => {
     const origin = element.getBoundingClientRect()
+    const { x, y } = dragOffset(frame.current)
     return units.flatMap(unit => {
-      if (!unit.box) return members(element, [unit.key]).map(member => ({ key: unit.key, rect: member.getBoundingClientRect() }))
+      if (!unit.box) return members(element, [unit.key]).map(member => {
+        const r = member.getBoundingClientRect()
+        return { key: unit.key, rect: new DOMRect(r.left - x, r.top - y, r.width, r.height) }
+      })
       const box = inWindow(pageRectToScreen(unit.box, pageSize.height, zoom), screenRectOf(origin))
       return [{ key: unit.key, rect: new DOMRect(box.left, box.top, box.right - box.left, box.bottom - box.top) }]
     })
