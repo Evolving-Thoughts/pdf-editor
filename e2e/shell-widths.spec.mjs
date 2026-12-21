@@ -43,7 +43,9 @@ test('focus follows a control across 640 px', async ({ launchBrowser, baseURL })
     ['.tab-dock [data-command="comment"]', 'header [data-command="comment"]', 'the tab „Notiz“'],
     ['.app-footer .export-button', 'header .export-button', '„Exportieren“'],
     ['.tab-dock .more-menu > button', 'header .more-menu > button', '„Mehr“'],
-    ['.view-dock .bar-foil', 'header .bar-foil', 'the foil counter'],
+    ['.view-dock .bar-foil', '.foil-panel .foil-expand', 'the foil counter (wider: the closed panel)'],
+    ['.view-dock button[aria-label="Vergrößern"]', 'header button[aria-label="Vergrößern"]', 'zoom in'],
+    ['header .bar-search', 'header .bar-search', 'search, drawn anew in the head'],
   ]
   for (const [phone, wide, what] of moves) {
     await page.locator(phone).focus()
