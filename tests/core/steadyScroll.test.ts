@@ -126,3 +126,8 @@ test('„Beenden“ gives the place from before the page rode up under the head,
   // No ride (or another page shown since): the page stays where „Text ändern“ shows it.
   expect(handBack(129, 0)).toEqual({ top: 129 })
 })
+
+test('„Beenden“ during the ride gives the same place: the page counts where it is laid out, it rides back from where it is seen', () => {
+  // Laid out at 129 px, but still drawn 200 px lower on its way up: back to 380 as after the ride, riding down from 329.
+  expect(handBack(129, 251, 329)).toEqual({ top: 380, from: 329 })
+})

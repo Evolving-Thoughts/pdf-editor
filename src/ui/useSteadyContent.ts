@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { changesOutsideContent, followAboveStart, followContent, leadFrames, scrollBefore, settleLead, steadyTail, UNMEASURED, type ContentOrigin, type LeadMotion } from '../core/steadyScroll'
 import { cssTime } from '../core/paragraphZoom'
+import { screenRectOf } from '../core/rects'
 
 const originOf = (scroller: HTMLElement) => scroller.getBoundingClientRect().top + parseFloat(getComputedStyle(scroller).paddingTop)
 
@@ -78,6 +79,16 @@ export function rideContent(scroller: HTMLElement, by: number, start: 'now' | 'a
   }
   rides.forEach(ride => { ride.onfinish = done; ride.oncancel = done })
 }
+/** Where a page is laid out, a ride that only draws it elsewhere for a moment left out (`rideContent`, T28.2). */
+export function laidOut(page: HTMLElement) {
+  // The ride moves the scroller's children: the page itself or what holds it.
+  let rider: HTMLElement = page
+  while (rider.parentElement && !rider.parentElement.dataset.leadMotion && rider.parentElement !== document.body) rider = rider.parentElement
+  const riding = !!rider.parentElement?.dataset.leadMotion && rider.getAnimations().length > 0
+  const box = screenRectOf(page.getBoundingClientRect()), shift = riding ? new DOMMatrixReadOnly(getComputedStyle(rider).transform).m42 : 0
+  return shift ? { ...box, top: box.top - shift, bottom: box.bottom - shift } : box
+}
+
 /** How far the content alone, without the added room, lets the view scroll (negative when it ends before the view does). */
 export function contentMax(scroller: HTMLElement) {
   const box = scroller.getBoundingClientRect()
