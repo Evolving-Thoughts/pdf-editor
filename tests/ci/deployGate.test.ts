@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 
 const workflow = (name: string) => readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
@@ -31,4 +31,12 @@ test('the QA check passes only after both parts of the smokes passed and every s
   expect(check).toMatch(/node scripts\/qa-merge\.mjs qa-parts\/qa-part-1 qa-parts\/qa-part-2/)
   expect(check).toMatch(/verify-protected-export\.py/)
   expect(check).toMatch(/verify-table-export\.py/)
+})
+
+test('the job that runs the smokes installs the command-line tools the specs call', () => {
+  const smokes = job(workflow('mvp-qa.yml'), 'smokes')
+  const specs = readdirSync(new URL('../../e2e/', import.meta.url)).filter(name => name.endsWith('.mjs'))
+  const calls = (tool: string) => specs.some(name => readFileSync(new URL(`../../e2e/${name}`, import.meta.url), 'utf8').includes(`'${tool}'`))
+  for (const [tool, pkg] of [['pdftotext', 'poppler-utils'], ['qpdf', 'qpdf']])
+    if (calls(tool)) expect(smokes, `${tool} needs ${pkg}`).toMatch(new RegExp(`apt-get install -y[^\\n]*\\b${pkg}\\b`))
 })

@@ -28,6 +28,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
+      # pdftotext: pages-edges reads the extracted form with a reader other than pdf-lib.
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: npm run qa:ci -- --shard ${{ matrix.shard }}/2
       - name: Hand the results to the QA job (synthetic PDFs only, kept one day)
         if: always()
