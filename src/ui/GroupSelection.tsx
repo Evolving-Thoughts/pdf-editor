@@ -58,7 +58,7 @@ function keepInSight(frame: HTMLElement | null, list: HTMLElement) {
   if (Math.abs(by) >= 1) pages.scrollBy({ top: by, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
 /** A button of the group bar that opens a short list with words (T27.7): arrows walk it, Tab goes through, Esc back to the button. */
-function BarPopover({ label, tip, icon, open, onOpen, onShown, children }: {
+function BarPopover({ label, tip, icon, open, onOpen, onShown, clearOf, children }: {
   label: string
   tip: string
   icon: ReactNode
@@ -66,10 +66,12 @@ function BarPopover({ label, tip, icon, open, onOpen, onShown, children }: {
   onOpen: (open: boolean) => void
   /** Called once the list stands, with the list. */
   onShown?: (list: HTMLElement) => void
+  /** The group the bar floats at: the list opens on the bar's other side, so it covers none of the chosen ones. */
+  clearOf?: RefObject<HTMLElement | null>
   children: ReactNode
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
-  const popover = usePopoverPlace(open)
+  const popover = usePopoverPlace(open, clearOf)
   const shown = useRef(onShown)
   useLayoutEffect(() => { shown.current = onShown })
   useEffect(() => {
@@ -256,7 +258,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, pic
         {done}
       </> : <>
         {formatting}
-        {canArrange && <BarPopover label={text.arrange} tip={text.arrange} icon={<Glyph path={ALIGN[0].path} />} open={popover} onOpen={setPopover}>
+        {canArrange && <BarPopover label={text.arrange} tip={text.arrange} icon={<Glyph path={ALIGN[0].path} />} open={popover} onOpen={setPopover} clearOf={frame}>
           {arranging}
         </BarPopover>}
         {layer === 'overlay' && count > 0 && <button type="button" aria-label={text.duplicate} data-tip={text.duplicateShort} onClick={duplicate}><Icon name="layers" size={18} /></button>}

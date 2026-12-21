@@ -99,7 +99,9 @@ test('„Ausrichten und verteilen“ leaves every chosen one in sight', async ({
     .filter(r => r.left < list.right && r.right > list.left && r.top < list.bottom && r.bottom > list.top).length, shown)
   assert.equal(covered, 0, `the list covers none of the chosen ones (${JSON.stringify(shown)})`)
   const frame = await rect(groupFrame(page))
-  assert.ok(shown.bottom <= frame.top || shown.top >= frame.bottom, 'the list opens away from the group')
+  // Away from the group, or – at the top of the page, where there is no room above the bar – next to it.
+  assert.ok(shown.bottom <= frame.top || shown.top >= frame.bottom || shown.right <= frame.left || shown.left >= frame.right,
+    `the list stays off the group's frame: ${JSON.stringify({ shown, frame })}`)
   // Still a short list under the keyboard: the first choice has the focus, Esc goes back to the button.
   assert.equal(await list.evaluate(el => el.contains(document.activeElement)), true)
   await page.keyboard.press('Escape')
