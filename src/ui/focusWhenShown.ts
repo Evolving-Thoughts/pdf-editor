@@ -58,15 +58,21 @@ export function documentReplaced() {
 
 const lostNow = () => !document.activeElement || document.activeElement === document.body
 
-/** Focuses `find()`'s element after the render that follows the action, as `FocusRequest` says. */
-export function focusWhenShown(find: () => HTMLElement | null, options?: FocusOptions, onlyIfLost = false) {
+/** Focuses `find()`'s element after the render that follows the action, as `FocusRequest` says; `then` runs once it has the
+ *  focus (a caret to place). */
+export function focusWhenShown<E extends HTMLElement>(find: () => E | null, options?: FocusOptions, onlyIfLost = false, then?: (element: E) => void) {
   pending?.({ kind: 'superseded' })
   let state: FocusRequest = { kind: 'afterRender', onlyIfLost }
   let observer: MutationObserver | null = null
   const step = (event: FocusEvent) => {
     if (state.kind === 'focused' || state.kind === 'dropped') return
     state = nextFocus(state, event)
-    if (state.kind === 'focused') { stop(); find()?.focus(options) }
+    if (state.kind === 'focused') {
+      stop()
+      const element = find()
+      element?.focus(options)
+      if (element && then) then(element)
+    }
     else if (state.kind === 'dropped') stop()
     else if (state.kind === 'waiting' && !observer) {
       observer = new MutationObserver(() => { if (find()) step({ kind: 'shown', lost: lostNow() }) })
