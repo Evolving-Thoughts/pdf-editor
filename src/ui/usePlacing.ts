@@ -2,18 +2,21 @@
 // a picture or a paste made. The rules for where and what live in `core/placing.ts` and `core/keyboardPlacement.ts`.
 import { useCallback, useSyncExternalStore } from 'react'
 import { seenPin } from '../core/commentPins'
+import { drawnFillLines } from '../core/formFields/pageInput'
 import { isPlaceableTool, textSpot, textSpotNotice } from '../core/keyboardPlacement'
 import { isComment } from '../core/model'
 import type { ActionResult } from '../core/objectActions'
-import { pageSize } from '../core/pages'
+import { pageSize, type DocumentPage } from '../core/pages'
 import { toolAfterPlacing, type Made, type PlaceSettings, type PlaceSpot, type PlaceTool } from '../core/placing'
-import type { LoadPageText } from '../core/textCache'
+import type { LoadPageText, PageText } from '../core/textCache'
+import type { GlyphBox } from '../core/textCover'
 import { newTextStyle, surroundingStyle } from '../core/textboxes'
 import { pageView, visibleArea, visibleCenter } from '../core/viewport'
 import type { Workspace } from '../core/workspace'
 import { errorText, say, t } from '../i18n'
 import { touchPins } from './device'
 import { selectedTextEnd, type HeldSelection } from './objectFocus'
+import { pageSourceBytes, sourceDocument } from './sourceDocuments'
 import { renderStampImage } from './stampImage'
 import type { PageGeometry } from './usePageGeometry'
 import type { EditorSelection } from './useSelection'
@@ -22,6 +25,9 @@ import type { ToolSettings } from './useToolSettings'
 /** No page text to place a textbox by (other tools, or the text cannot be read). */
 const NO_TEXT = { glyphs: [], lines: [] }
 
+/** The drawn lines of a page one writes on, read once per page text (a changed document is a new text). */
+const drawnLines = new WeakMap<PageText, Promise<GlyphBox[]>>()
+
 export type Place = (tool: PlaceTool, what: { at: PlaceSpot; settings?: Partial<PlaceSettings> } | { made: Made }) => ActionResult
 
 interface PlacingScreen {
@@ -29,11 +35,13 @@ interface PlacingScreen {
   geometry: Pick<PageGeometry, 'zoom' | 'pageElement' | 'scrollerBox' | 'visiblePageIndex'>
   settle: EditorSelection['settle']
   loadText: LoadPageText
+  /** The bytes of the opened file, where the drawn lines of its pages are read. */
+  original: ArrayBuffer | null | undefined
   setError: (problem: string) => void
   setNotice: (notice: string) => void
 }
 
-export function usePlacing(workspace: Workspace<HeldSelection>, { tools, geometry, settle, loadText, setError, setNotice }: PlacingScreen) {
+export function usePlacing(workspace: Workspace<HeldSelection>, { tools, geometry, settle, loadText, original, setError, setNotice }: PlacingScreen) {
   const { store, mode, objects } = workspace
   const { tool, stamp, signature: readySignature } = useSyncExternalStore(mode.subscribe, () => mode.state)
   const { textStyle, textSource, symbol, shapeStyle, markerStyle, redactionFill, fieldKind } = tools
@@ -69,6 +77,16 @@ export function usePlacing(workspace: Workspace<HeldSelection>, { tools, geometr
 
   /** Enter with a tool that sets something: the object lands in the middle of what is visible of the page, selected and focused.
    * A textbox goes after a selected text or onto a fill line in sight first, and says where it stands (T28.1). */
+  const drawnLinesOf = useCallback((page: DocumentPage, text: PageText) => {
+    let lines = drawnLines.get(text)
+    if (!lines) {
+      const bytes = pageSourceBytes(page, original, store.state.pageSources)
+      drawnLines.set(text, (lines = bytes ? sourceDocument(bytes).then(source => drawnFillLines(page, source, text)) : Promise.resolve([])))
+      lines.catch(() => { if (drawnLines.get(text) === lines) drawnLines.delete(text) })
+    }
+    return lines
+  }, [original, store])
+
   const placeByKey = useCallback(async (target: HTMLElement | null) => {
     const pages = store.state.pages
     const own = target?.closest<HTMLElement>('.pages .page[data-page-index]')
@@ -77,7 +95,10 @@ export function usePlacing(workspace: Workspace<HeldSelection>, { tools, geometr
     if (!page) return
     const size = pageSize(page)
     // Read the page's text first, then measure: the view may still move while the text arrives.
-    const { glyphs, lines } = tool === 'text' ? await loadText(index).catch(() => NO_TEXT) : NO_TEXT
+    const text = tool === 'text' ? await loadText(index).catch(() => null) : null
+    const { glyphs } = text ?? NO_TEXT
+    // Fill lines are „____“ in the text and lines drawn to write on; a drawing this reader cannot read adds none.
+    const lines = text ? [...text.lines, ...await drawnLinesOf(page, text).catch(() => [])] : NO_TEXT.lines
     if (store.state.pages?.[index]?.id !== page.id) return
     const element = pageElement(index), rect = element?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
     const seen = !!rect && !!view && visibleArea(rect, view) > 0
@@ -98,7 +119,7 @@ export function usePlacing(workspace: Workspace<HeldSelection>, { tools, geometr
     const style = newTextStyle(textStyle, textSource, surroundingStyle(glyphs, { x: point.x, y: size.height - point.y }))
     const { done } = place(tool, { at: { pageId: page.id, page: size, point, via: 'key' }, settings: { textStyle: style } })
     if (done && spot) { window.getSelection()?.removeAllRanges(); setNotice(say(textSpotNotice(spot.at, index + 1))) }
-  }, [loadText, mode, pageElement, place, scrollerBox, setNotice, store, textSource, textStyle, tool, visiblePageIndex, zoom])
+  }, [drawnLinesOf, loadText, mode, pageElement, place, scrollerBox, setNotice, store, textSource, textStyle, tool, visiblePageIndex, zoom])
 
   return { place, placeByKey }
 }
