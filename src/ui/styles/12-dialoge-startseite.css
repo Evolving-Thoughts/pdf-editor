@@ -104,6 +104,9 @@
 .recent-row { display: flex; align-items: center; gap: var(--space-2); padding: 10px 0; border-bottom: 1px solid var(--line2); }
 .recent-row .recent-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 4px; border: 0; border-radius: var(--radius); background: transparent; color: inherit; text-align: left; }
 .recent-sheet { flex: none; display: grid; place-items: center; width: 40px; height: 48px; border-radius: var(--radius-xs); background: var(--paper); color: var(--mut); box-shadow: 0 0 0 1px var(--line), 3px 3px 0 -1px var(--edge); }
+/* The first page fills the sheet from its top: a tall page shows its head, where the title stands. */
+.recent-sheet:has(.recent-preview) { overflow: hidden; }
+.recent-preview { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .recent-text { flex: 1; min-width: 0; }
 .recent-name, .recent-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent-name { font-size: var(--text-base); font-weight: 600; color: var(--ink); }

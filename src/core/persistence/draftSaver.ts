@@ -2,12 +2,20 @@
 // so delete-after-autosave and document switches stay deterministic even with a save in flight.
 // Each step asks for the vault again: it may have been locked or reset since the last one (T39.1).
 import { copyEditorState, createId, type EditorState } from '../model'
-import { deleteDraft, DraftConflictError, loadDraft, revisionOf, saveDraft, type DraftRecord, type DraftRevision } from './drafts'
+import { deleteDraft, DraftConflictError, loadDraft, readPreview, revisionOf, saveDraft, savePreview, type DraftRecord, type DraftRevision } from './drafts'
 
 /** What a draft keeps beside the document state: open „Text ändern“ drafts, which are no edit (ADR-006). */
 type Aside = Pick<DraftRecord, 'sourceDrafts'>
 import { VaultChangedError, type VaultHandle } from '../vault/vaultDb'
 import { lostConnection } from '../vault/vault'
+
+/** The picture of the shown document's first page for „Zuletzt bearbeitet“. */
+export interface PreviewPort {
+  /** The first page as the shown document has it now: `key` names what it shows, `make` draws it (a data URL, null: none). */
+  source(): { key: string; make(): Promise<string | null> } | null
+  /** A new picture lies stored for this draft. */
+  stored(id: string, image: string): void
+}
 
 const SAVE_DELAY_MS = 500
 /** Typing on and on still saves this often: a pause may never come before the phone puts the tab away. */
@@ -69,10 +77,15 @@ export class DraftSaver {
   private moved: (draft: OpenDraft, id: string) => void
   /** Rises with every pause: a save from before it no longer counts. */
   generation = 0
+  private readonly preview: PreviewPort | null
+  /** What the stored picture of each draft shows, as far as this tab knows, and the pictures being made. */
+  private readonly previewed = new Map<string, string>()
+  private readonly previewing = new Map<string, string>()
 
   constructor(open: (fresh?: boolean) => Promise<VaultHandle>, state: () => EditorState, draft: () => OpenDraft | null, version: () => number,
-    moved: (draft: OpenDraft, id: string) => void = (draft, id) => { draft.id = id }, aside: () => Aside = () => ({})) {
+    moved: (draft: OpenDraft, id: string) => void = (draft, id) => { draft.id = id }, aside: () => Aside = () => ({}), preview: PreviewPort | null = null) {
     this.open = open
+    this.preview = preview
     this.aside = aside
     this.state = state
     this.draft = draft
@@ -104,6 +117,7 @@ export class DraftSaver {
       this.revisions.delete(id)
       this.opened.delete(id)
       this.untouched.delete(id)
+      this.previewed.delete(id)
     })
   }
 
@@ -147,6 +161,28 @@ export class DraftSaver {
   forget() {
     this.forgotten += 1
     this.opened.clear()
+    this.previewed.clear()
+  }
+
+  /** Stores a picture of the shown draft's first page when the stored one shows something else or there is none. Beside the
+   *  draft, not in it: no new state of the draft, so another tab working on it finds nothing changed. Never fails a save. */
+  private previewSoon(id: string) {
+    const source = this.preview && this.draft()?.id === id ? this.preview.source() : null
+    if (!source || this.previewed.get(id) === source.key || this.previewing.get(id) === source.key) return
+    const port = this.preview!, forgotten = this.forgotten
+    this.previewing.set(id, source.key)
+    void (async () => {
+      const stored = await this.enqueue(vault => readPreview(vault, id))
+      if (stored?.key !== source.key) {
+        const image = await source.make()
+        // Locked or reset meanwhile: what was drawn is not stored.
+        if (!image || forgotten !== this.forgotten) return
+        if (!await this.enqueue(vault => savePreview(vault, id, { key: source.key, image }))) return
+        port.stored(id, image)
+      }
+      if (forgotten === this.forgotten) this.previewed.set(id, source.key)
+    })().catch(problem => console.warn('No picture of the first page', problem))
+      .finally(() => { if (this.previewing.get(id) === source.key) this.previewing.delete(id) })
   }
 
   /** Describes this moment, even if editing goes on while the write waits. Null when nothing was saved.
@@ -158,7 +194,7 @@ export class DraftSaver {
     if (!draft) return null
     const stored = this.opened.get(draft.id)
     if (unchanged && this.last.kind === 'none') {
-      if (stored) return stored
+      if (stored) { this.previewSoon(draft.id); return stored }
       if (this.untouched.has(draft.id)) return null
     }
     const moment: Moment = { draft, version: this.version(), generation: this.generation }
@@ -198,7 +234,10 @@ export class DraftSaver {
     this.last = { kind: 'writing', moment, done }
     this.newest = done
     done.then(
-      record => { if (this.last.kind === 'writing' && this.last.done === done) this.last = { kind: 'written', moment, record } },
+      record => {
+        if (this.last.kind === 'writing' && this.last.done === done) this.last = { kind: 'written', moment, record }
+        if (record) this.previewSoon(record.id)
+      },
       () => { if (this.last.kind === 'writing' && this.last.done === done) this.last = { kind: 'none' } },
     )
     return done

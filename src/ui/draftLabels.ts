@@ -1,4 +1,5 @@
 import type { DraftSummary } from '../core/persistence/drafts'
+import { shownNumbers } from '../core/persistence/draftNumbers'
 import { getLocale, intlLocale, t } from '../i18n'
 
 export const pageCountText = (count: number) => t.common.pages(count)
@@ -20,16 +21,14 @@ export function draftTime(at: number, now = Date.now()): string {
 }
 
 /**
- * The name each draft is shown with. Drafts sharing a file name get a running number
- * by age, the oldest keeps the plain name: „Vertrag.pdf“, „Vertrag.pdf (2)“.
+ * The name each draft is shown with. Drafts sharing a file name carry the running number each got when it was made, number 1
+ * the plain name: „Vertrag.pdf“, „Vertrag.pdf (2)“. Deleting one changes no other name.
  */
 export function draftNames(drafts: readonly DraftSummary[]): Map<string, string> {
-  const byName = new Map<string, DraftSummary[]>()
-  for (const draft of drafts) byName.set(draft.name, [...(byName.get(draft.name) ?? []), draft])
-  const names = new Map<string, string>()
-  for (const [name, group] of byName) {
-    const byAge = [...group].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
-    byAge.forEach((draft, index) => names.set(draft.id, index === 0 ? name : `${name} (${index + 1})`))
+  const numbers = shownNumbers(drafts), names = new Map<string, string>()
+  for (const draft of drafts) {
+    const number = numbers.get(draft.id) ?? 1
+    names.set(draft.id, number === 1 ? draft.name : `${draft.name} (${number})`)
   }
   return names
 }

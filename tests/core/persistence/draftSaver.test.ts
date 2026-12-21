@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { EditorState } from '../../../src/core/model'
 import { DraftSaver, saveBeforeLeaving, UnsavedDraftError } from '../../../src/core/persistence/draftSaver'
-import { deleteDraft, DraftConflictError, listDrafts, loadDraft } from '../../../src/core/persistence/drafts'
+import { deleteDraft, DraftConflictError, listDrafts, loadDraft, revisionOf } from '../../../src/core/persistence/drafts'
 import { openDraftDb } from '../vault/testVault'
 
 let state: EditorState, version: number, draft: { id: string; name: string; createdAt: number; bytes: ArrayBuffer } | null, saver: DraftSaver, db: { close(): void } | undefined
@@ -282,4 +282,27 @@ test('only the shown draft is held as opened: another one opened, a switch, a lo
   const put = vi.spyOn(IDBObjectStore.prototype, 'put')
   expect(await saver.save({ unchanged: true })).toBeNull()
   expect(put).not.toHaveBeenCalled()
+})
+
+test('a save stores a picture of the first page beside the draft, and draws it again only when the first page changes', async () => {
+  let key = 'seite-1', drawn = 0
+  const stored: string[] = []
+  const pictured = new DraftSaver(async () => (db = await openDraftDb()), () => state, () => draft, () => version, undefined, undefined, {
+    source: () => ({ key, make: async () => `data:image/jpeg;base64,BILD${++drawn}` }),
+    stored: (_id, image) => stored.push(image),
+  })
+  const before = (await pictured.save())!
+  await vi.waitFor(() => expect(stored).toEqual(['data:image/jpeg;base64,BILD1']))
+  version += 1
+  await pictured.save()
+  key = 'seite-2'
+  version += 1
+  const last = (await pictured.save())!
+  await vi.waitFor(() => expect(stored).toEqual(['data:image/jpeg;base64,BILD1', 'data:image/jpeg;base64,BILD2']))
+  expect(drawn).toBe(2)
+  const [entry] = await pictured.queue(listDrafts)
+  expect(entry.preview).toBe('data:image/jpeg;base64,BILD2')
+  // The picture is no new state of the draft: what this tab last wrote is still what lies stored.
+  expect(entry.revision).toEqual(revisionOf(last))
+  expect(before.id).toBe('d')
 })
