@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { EditorState } from '../core/model'
 import { cachedInspection } from '../core/sourceText/client'
+import { sourceBounds } from '../core/sourceText/pageBounds'
 import { editAreas, pageLockSummary, paragraphBoxes } from '../core/sourceText/paragraphLocks'
 import { refusalText, sourceTextRefusal, type RefusalReason } from '../core/sourceText/revision'
 import { sayText, t, type Text } from '../i18n'
@@ -39,7 +40,7 @@ export function useTextLocks(state: EditorState, original: ArrayBuffer | null, v
         if (!bytes) continue
         analysed++
         try {
-          const boxes = paragraphBoxes(await cachedInspection(bytes, page.sourceIndex, controller.signal)).map(item => item.box)
+          const boxes = paragraphBoxes(await cachedInspection(bytes, page.sourceIndex, controller.signal, sourceBounds(state, page.id))).map(item => item.box)
           const summary = pageLockSummary(areas, boxes)
           if (summary.locked) locks.set(page.id, { kind: 'paragraphs', ...summary })
         } catch { /* An unreadable page simply has no marks; Text ändern says why when it is opened. */ }

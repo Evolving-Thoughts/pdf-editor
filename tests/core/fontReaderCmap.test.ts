@@ -1,7 +1,7 @@
 // A symbolic TrueType subset (Word) with only a Mac cmap (1,0): fontkit re-encodes lookups in
 // such a table as MacRoman, so 0xF000 + code became "?" and every code drew the "?" glyph.
 import { expect, test } from 'vitest'
-import { PDFDocument, PDFDict } from 'pdf-lib'
+import { PDFDocument, PDFDict, PDFName } from 'pdf-lib'
 import { readFontDict } from '../../src/core/sourceText/fontReader'
 import { readSfnt, writeSfnt } from '../../src/core/redaction/fontCleanSfnt'
 import { minimalTrueType } from '../../scripts/fixtures/minimal-fonts.mjs'
@@ -25,4 +25,12 @@ test('a symbolic subset with a Mac cmap draws each code with its own glyph, not 
   expect(font.boxes?.get(65)).toEqual([40, 0, 560, 700])
   expect(font.boxes?.get(67)).toEqual([60, 0, 540, 700])
   expect(new Set([65, 66, 67].map(c => font.outline?.(c))).size).toBe(3)
+})
+
+test('Differences count on after each name, also past an out-of-range start (as PDF.js reads them)', async () => {
+  const doc = await PDFDocument.create(), { context } = doc
+  const encoding = context.obj({ Type: 'Encoding', BaseEncoding: 'WinAnsiEncoding', Differences: [-1, PDFName.of('a'), PDFName.of('B')] })
+  const dict = context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', FirstChar: 0, LastChar: 0, Widths: [667], Encoding: encoding }) as PDFDict
+  const font = await readFontDict(dict, 'F1')
+  expect(font.decode.get(0)).toBe('B')
 })

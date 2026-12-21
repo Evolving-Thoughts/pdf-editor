@@ -8,13 +8,18 @@ import { pageSize, type DocumentPage, type PageRedaction, type PageSource } from
 import type { Redaction } from '../redactions'
 import type { SearchFragment } from '../search'
 import { canaryTexts, textInAreas } from '../redaction/areaText'
-import type { FontCleanFailure } from '../redaction/fontClean'
+import { initialsLeaks, whole, widenLeaks } from '../initialsCheck'
+import { glyphCover, markArea, pageGlyphs, type GlyphBox } from '../textCover'
+import { wordUnits } from '../initials'
+import { UNNAMED_FONT, type FontCleanFailure } from '../redaction/fontClean'
 import type { PagePlan, RemovalArea } from '../redaction/remove'
 import type { RedactionStep } from '../redactionRun'
 import { snapshotDocument, type DocumentSnapshot } from './documentOutput'
+import { reframeArea } from '../sourceText/pageBounds'
 import type { RasterizedPage } from './loadPdf'
 import type { Replacement } from './pageText'
 import type { ComposedRedaction, FinishInput, FinishOutput, RasterRow } from './redactionPipeline'
+import type { Residue } from '../redaction/types'
 import { MessageError, msg, type Msg } from '../../i18n'
 
 /** pdf.js on a composed file: text geometry, page images, replacement starts. Page indices from 0. */
@@ -42,28 +47,60 @@ export interface PreparedRedaction {
   plans: PagePlan[]
   /** Additions drawn into the pages because they reach into an area; all others stay additions. */
   burned: string[]
+  /** The areas as applied: the pending ones, or more where words were made whole (Review A, Codex 4). Which fields and
+   *  comments go, and what the confirmation says, follows these (Review Codex r2 2). */
+  marks: Redaction[]
 }
 
 export const VERIFICATION_FAILED = msg('export.verificationFailed')
+
+/** A field or comment that still holds a redacted word, with its places as areas of its page (as `Redaction`). */
+export interface PlacedResidue {
+  kind: Residue['kind']
+  /** A field's full name or a comment's kind. */
+  name: string
+  places: { pageId: string; pageNumber: number; x: number; y: number; width: number; height: number }[]
+}
+/** The verifier found the redacted words only in fields or comments it can name (Claude review 3): nothing is applied, as with
+ *  any finding, but the message says where they are and the confirmation offers to redact them too. */
+export class ResidueError extends MessageError {
+  readonly residues: readonly PlacedResidue[]
+  constructor(residues: readonly PlacedResidue[]) {
+    super(msg('export.residueOutside', residues.map(r => ({ kind: r.kind, name: r.name, pages: [...new Set(r.places.map(p => p.pageNumber))] }))))
+    this.residues = residues
+  }
+}
+const placed = (residues: readonly Residue[], pages: readonly DocumentPage[]): PlacedResidue[] => residues.map(residue => ({
+  kind: residue.kind,
+  name: residue.kind === 'field' ? residue.name : residue.subtype,
+  places: residue.places.map(({ pageIndex, ...area }) => ({ pageId: pages[pageIndex].id, pageNumber: pageIndex + 1, ...area })),
+}))
 
 /** R34: fonts that cannot be cleaned, named with their pages; nothing is applied. */
 export function fontFailureMessage(failures: readonly FontCleanFailure[]): Msg {
   const pages = (indices: readonly number[]) => indices.map(index => index + 1)
   const content = failures.filter(f => f.font === 'Inhalt'), fonts = failures.filter(f => f.font !== 'Inhalt')
-  return msg('export.fontsFailed', fonts.map(f => ({ name: f.font.replace(/^[A-Z]{6}\+/, ''), pages: pages(f.pageIndices) })), content.map(f => pages(f.pageIndices)))
+  return msg('export.fontsFailed', fonts.map(f => ({ name: f.font === UNNAMED_FONT ? null : f.font.replace(/^[A-Z]{6}\+/, ''), pages: pages(f.pageIndices) })), content.map(f => pages(f.pageIndices)))
 }
 
-function pageRedaction(before: PageRedaction | undefined, plan: PagePlan, areas: readonly RemovalArea[], frame: PageRedaction['frame']): PageRedaction {
+type Frame = PageRedaction['frame']
+/**
+ * The page's redaction after this run. The new areas are in the frame the page has now (`current`);
+ * areas of an earlier run were stored in the frame of that run and are mapped into it first, so all
+ * areas share one frame. A page image is the page as shown now, so `current` coordinates stay valid in `frame`.
+ */
+function pageRedaction(before: PageRedaction | undefined, plan: PagePlan, areas: readonly RemovalArea[], current: Frame, frame: Frame): PageRedaction {
   const raster = plan.kind === 'raster' || before?.as === 'raster'
   return {
     as: raster ? 'raster' : 'precise',
     ...(plan.kind === 'raster' ? { reason: plan.reason } : before?.reason ? { reason: before.reason } : {}),
-    areas: [...(before?.areas ?? []), ...areas.map(({ x, y, width, height, fill }) => ({ x, y, width, height, fill }))],
+    areas: [...(before?.areas ?? []).map(area => reframeArea(area, before!.frame, current)), ...areas.map(({ x, y, width, height, fill }) => ({ x, y, width, height, fill }))],
     frame,
   }
 }
 
-export async function prepareRedaction(original: Uint8Array, state: EditorState, env: RedactionEnv, onStep?: (step: RedactionStep) => void): Promise<PreparedRedaction> {
+/** `widened`: the run again after words that showed more than their initials were made whole (Review A); once only. */
+export async function prepareRedaction(original: Uint8Array, state: EditorState, env: RedactionEnv, onStep?: (step: RedactionStep) => void, widened = false): Promise<PreparedRedaction> {
   const snapshot = snapshotDocument(original, state), pages = snapshot.state.pages ?? [], marks = snapshot.state.redactions ?? []
   onStep?.('reading')
   const composed = await env.compose(snapshot)
@@ -75,9 +112,16 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
   const view = await env.open(composed.composite)
   try {
     // Read before anything is removed; text that stays visible elsewhere is no canary.
-    const canaries = canaryTexts(await Promise.all(pages.map(async (_, index) => ({ fragments: await view.text(index), height: (await view.size(index)).height, areas: areasOn(index) }))))
+    const read = await Promise.all(pages.map(async (_, index) => ({ fragments: await view.text(index), size: await view.size(index) })))
+    const canaries = canaryTexts(read.map(({ fragments, size }, index) => ({ fragments, height: size.height, areas: areasOn(index) })))
+    const initialsOn = (index: number) => marksOn(index).filter(mark => mark.keep === 'initials')
+    const wordsBefore = new Map(affected.filter(index => initialsOn(index).length).map(index => [index, pageGlyphs(read[index].fragments, read[index].size)]))
     for (let round = 0; ; round++) {
       const rasterPages = affected.filter(index => planOf(index).kind === 'raster'), rasters: RasterRow[] = [], replacements: { index: number; at: Replacement }[] = []
+      // A page image cannot be read again, so the estimated boundary after an initial is not checked there (Review Codex 4):
+      // such words are redacted whole before painting. Each run has fewer initials areas, so this ends.
+      const guessed = rasterPages.filter(index => initialsOn(index).length)
+      if (guessed.length) return prepareRedaction(original, { ...state, redactions: wholeWords(marks, guessed.map(index => ({ index, pageId: pages[index].id, ...read[index] }))) }, env, onStep, widened)
       if (rasterPages.length) onStep?.('images')
       for (const index of rasterPages) {
         const image = await view.rasterize(index, marksOn(index))
@@ -92,27 +136,53 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       for (const finding of finished.findings) { if ('pageIndex' in finding) failing.add(finding.pageIndex); else anywhere = true }
       // pdf.js reads the finished pages anew: no text element with a box in an area.
       const result = await env.open(finished.bytes)
+      const leaks: { pageId: string; size: { width: number; height: number }; units: GlyphBox[][] }[] = []
       try {
         for (const index of affected) {
-          if (textInAreas({ fragments: await result.text(index), height: (await result.size(index)).height, areas: areasOn(index) }).length) failing.add(index)
+          const fragments = await result.text(index), size = await result.size(index)
+          if (textInAreas({ fragments, height: size.height, areas: areasOn(index) }).length) failing.add(index)
+          // Initials kept on purpose: the word must show nothing but them, wherever the boundary was estimated (Review A).
+          const before = wordsBefore.get(index)
+          if (!before || planOf(index).kind !== 'precise') continue
+          const units = initialsLeaks(before, pageGlyphs(fragments, size), initialsOn(index).map(mark => markArea(mark, size.height)))
+          if (units.length) leaks.push({ pageId: pages[index].id, size, units })
         }
       } finally { await result.destroy() }
+      if (leaks.length && !failing.size && !anywhere) {
+        if (widened) throw new MessageError(VERIFICATION_FAILED)
+        return prepareRedaction(original, { ...state, redactions: widenLeaks(marks, leaks) }, env, onStep, true)
+      }
       if (!failing.size && !anywhere) {
         for (const index of affected) if (planOf(index).kind === 'precise' && marksOn(index).some(m => m.fill === 'white'))
           replacements.push(...(await view.suggest(index, marksOn(index))).map(at => ({ index, at })))
-        return assemble(pages, plans, affected, areasOn, finished.bytes, replacements, composed.burned)
+        return assemble(pages, plans, affected, areasOn, finished.bytes, replacements, composed.burned, marks)
       }
+      // Words left only in fields or comments the verifier names: an image of a redacted page cannot take them away when
+      // they lie on other pages, so the run ends here and says where they are.
+      const residues = finished.residues && !failing.size ? placed(finished.residues, pages) : undefined
+      if (residues && finished.residues!.every(r => r.places.every(p => !affected.includes(p.pageIndex)))) throw new ResidueError(residues)
       // A failing page falls back to its image once; anything else fails the whole run.
       const precise = affected.filter(index => planOf(index).kind === 'precise')
       const switching = anywhere ? precise : precise.filter(index => failing.has(index))
       const stuck = [...failing].some(index => !precise.includes(index))
-      if (round > 0 || stuck || !switching.length) throw new MessageError(VERIFICATION_FAILED)
+      if (round > 0 || stuck || !switching.length) throw residues ? new ResidueError(residues) : new MessageError(VERIFICATION_FAILED)
       for (const index of switching) plans.set(pages[index].id, { kind: 'raster', pageId: pages[index].id, reason: 'verification-failed' })
     }
   } finally { await view.destroy() }
 }
 
-function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, PagePlan>, affected: readonly number[], areasOn: (index: number) => RemovalArea[], bytes: Uint8Array, replacements: readonly { index: number; at: Replacement }[], burned: string[]): PreparedRedaction {
+/** The marks with every word an initials area touches on these pages redacted whole, and no initials kept there; never less area. */
+function wholeWords(marks: readonly Redaction[], onPages: readonly { pageId: string; fragments: SearchFragment[]; size: { width: number; height: number } }[]): Redaction[] {
+  const leaks = onPages.map(({ pageId, fragments, size }) => {
+    const areas = marks.filter(mark => mark.pageId === pageId && mark.keep === 'initials').map(mark => markArea(mark, size.height))
+    const units = wordUnits(pageGlyphs(fragments, size)).filter(unit => unit.some(glyph => areas.some(area => glyphCover(area, glyph) !== 'none')))
+    return { pageId, size, units }
+  })
+  const pageIds = new Set(onPages.map(page => page.pageId))
+  return widenLeaks(marks, leaks).map(mark => pageIds.has(mark.pageId) && mark.keep === 'initials' ? whole(mark) : mark)
+}
+
+function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, PagePlan>, affected: readonly number[], areasOn: (index: number) => RemovalArea[], bytes: Uint8Array, replacements: readonly { index: number; at: Replacement }[], burned: string[], marks: Redaction[]): PreparedRedaction {
   const source: PageSource = { id: `redacted-${createId()}`, bytes: bytes.slice().buffer as ArrayBuffer }
   const rebuilt = pages.map((page, index): DocumentPage => {
     const plan = plans.get(page.id)
@@ -120,9 +190,9 @@ function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, Pag
       ? { box: { x: 0, y: 0, ...pageSize(page) }, unit: 1, rotation: 0, cropped: false, previewBox: undefined, hasForms: false, hasXfa: false }
       : { box: page.box, unit: page.unit, rotation: page.rotation }
     const next: DocumentPage = { ...page, ...geometry, sourceId: source.id, sourceIndex: index, ocr: undefined, revisionOf: undefined }
-    if (plan) Object.assign(next, { redacted: true, redaction: pageRedaction(page.redaction, plan, areasOn(index), { box: next.box, unit: next.unit, rotation: next.rotation }) })
+    if (plan) Object.assign(next, { redacted: true, redaction: pageRedaction(page.redaction, plan, areasOn(index), { box: page.box, unit: page.unit, rotation: page.rotation }, { box: next.box, unit: next.unit, rotation: next.rotation }) })
     return next
   })
   const newText: Textbox[] = replacements.map(({ index, at }) => ({ id: createId(), pageId: pages[index].id, x: at.x, y: at.y, text: '', font: at.font, fontSize: at.fontSize, rotation: at.rotation, bold: false, italic: false, underline: false }))
-  return { source, replacements: rebuilt, newText, plans: affected.map(index => plans.get(pages[index].id)!), burned }
+  return { source, replacements: rebuilt, newText, plans: affected.map(index => plans.get(pages[index].id)!), burned, marks }
 }

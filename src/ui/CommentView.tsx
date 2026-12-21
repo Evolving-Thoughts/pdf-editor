@@ -11,6 +11,7 @@ import { commentNoteSide } from '../core/comments'
 import type { GestureStep } from '../core/objectDrag'
 import { FloatingBar } from './FloatingBar'
 import { nextInTabOrder } from './focusOrder'
+import { focusWhenShown } from './focusWhenShown'
 import { Icon } from './Icon'
 import type { Tool } from './tools'
 import { isLinked, linkTo, unlink, type NoteLink } from './noteLink'
@@ -117,7 +118,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
     }
     if (note !== current.note) store.dispatch(updateOverlay(current.id, { note: current.note }, { note }, msg('objects.undo.note')))
   }
-  useTypedPreview(store, comment.id, typing, draft ?? '', () => commit(false))
+  useTypedPreview(store, comment.id, typing, draft ?? '', () => commit(false), 'note')
   // Deselecting by clicking elsewhere removes the popover before its textarea
   // could blur: keep what was typed instead of losing it.
   const commitRef = useRef(commit)
@@ -158,17 +159,15 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
   }
 
   /** Into the note from the keyboard: the caret at the end, ready to go on writing. */
+  const caretAtEnd = (field: HTMLTextAreaElement) => field.setSelectionRange(field.value.length, field.value.length)
   const typeInNote = () => {
     const field = textareaRef.current
     if (!field) return
     field.focus()
-    field.setSelectionRange(field.value.length, field.value.length)
+    caretAtEnd(field)
   }
   /** A tap on a pin with a note (T27.1): the caret at the start, so a tap meant for a new comment never adds to this one. */
-  const editFromStart = () => {
-    const field = textareaRef.current
-    if (!field) return
-    field.focus()
+  const caretAtStart = (field: HTMLTextAreaElement) => {
     field.setSelectionRange(0, 0)
     field.scrollTop = 0
   }
@@ -225,7 +224,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
           // Shift+Tab from what follows the pin comes back through the note, the mirror of Tab.
           const backwards = event.relatedTarget instanceof HTMLElement && event.relatedTarget === nextInTabOrder(event.currentTarget, barRef.current)
           onSelect(comment.id)
-          if (backwards) requestAnimationFrame(() => [...barRef.current?.querySelectorAll<HTMLElement>('button') ?? []].at(-1)?.focus())
+          if (backwards) focusWhenShown(() => [...barRef.current?.querySelectorAll<HTMLElement>('button') ?? []].at(-1) ?? null)
         }}
         onClick={(event) => {
           if (pressedBeside.current) { pressedBeside.current = false; return }
@@ -238,7 +237,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
           const tapped = pressedBy.current === 'touch' && comment.note.trim() !== ''
           pressedBy.current = null
           if (clickFocus(COMMENT, { part: 'text', dragged }) === 'object') pinRef.current?.focus({ preventScroll: true })
-          else requestAnimationFrame(tapped ? editFromStart : typeInNote)
+          else focusWhenShown(() => textareaRef.current, undefined, false, tapped ? caretAtStart : caretAtEnd)
         }}
         onKeyDown={(event) => {
           if (event.key === 'Tab' && !event.shiftKey && selected && textareaRef.current) {
@@ -258,7 +257,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
         const point = pagePointToScreen(comment, pageSize.height, zoom), pin = pagePointToScreen(position, pageSize.height, zoom)
         const from = { x: point.left, y: point.top }
         const to = { x: pin.left + middle, y: pin.top + middle }
-        return <svg className="comment-anchor" aria-hidden="true" data-linked={isLinked(link, comment.id) || selected || undefined}>
+        return <svg className="comment-anchor" aria-hidden="true" data-anchor-of={comment.id} data-linked={isLinked(link, comment.id) || selected || undefined}>
           <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
           <circle cx={from.x} cy={from.y} r={2} />
         </svg>

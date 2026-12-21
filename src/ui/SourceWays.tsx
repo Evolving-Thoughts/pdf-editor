@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
 import type { PageRect } from '../core/rects'
 import { Icon } from './Icon'
+import { useAppear } from './useAppear'
 import { useHelpWording } from './device'
 import { wordHelp } from '../core/help'
 import { sourceWording } from './sourceWording'
@@ -13,8 +14,11 @@ export type WayOffer = { available: true; text: string } | { available: false; t
 
 /** Small label beside a paragraph: room left, its state („Offen · …“), or „Geprüft · passt“. */
 /** `place`: a one-line flag at a changed paragraph (right of its first line or on it) or at the open one (right, above or below; see the panel). */
-export function ParagraphFlag({ style, room, checked, tone, place, lines, children }: { style: CSSProperties; room?: number; checked?: boolean; tone?: string; place?: 'margin' | 'paper' | 'mark' | 'none'; lines?: 2; children: ReactNode }) {
-  return <p className={`source-flag${checked ? ' source-flag-checked' : ''}`} data-tone={tone} data-place={place} data-lines={lines} style={style}>
+/** `appear`: the state the flag shows (the session's `passed`); when it is new the flag fades in once (`useAppear`). */
+export function ParagraphFlag({ style, room, checked, tone, place, lines, appear, children }: { style: CSSProperties; room?: number; checked?: boolean; tone?: string; place?: 'margin' | 'paper' | 'mark' | 'none'; lines?: 2; appear?: object | null; children: ReactNode }) {
+  const own = useRef<HTMLParagraphElement>(null)
+  useAppear(own, appear)
+  return <p ref={own} className={`source-flag${checked ? ' source-flag-checked' : ''}`} data-tone={tone} data-place={place} data-lines={lines} style={style}>
     {checked && <Icon name="check" size={16} />}
     {room !== undefined && <span className="source-room" aria-hidden="true">{[0, 1, 2].map(i => <i key={i} data-free={i < room || undefined} />)}</span>}
     {children}
@@ -131,7 +135,7 @@ export function PushPreview({ canvas, size, area, shift, fill, note }: {
 }
 
 /** A way to the edit that locks a paragraph: its label and what it does. */
-export interface CauseWay { label: string; onClick: () => void }
+interface CauseWay { label: string; onClick: () => void }
 
 /** This page or paragraph cannot be changed: the reason, and the ways that still work. Beside a
  * paragraph it is a small card that takes the focus and closes with Esc or its close button.

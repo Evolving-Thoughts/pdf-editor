@@ -8,9 +8,9 @@ import { lineBaseline } from './textboxes'
 import { msg, type Msg } from '../i18n'
 
 /** A signature is set from the pad, not by its tool (see `placeSignature`). */
-export type PlaceableTool = 'text' | 'comment' | 'symbol' | 'redact' | Exclude<ShapeKind, 'signature'>
+type PlaceableTool = 'text' | 'comment' | 'symbol' | 'redact' | 'field' | Exclude<ShapeKind, 'signature'>
 
-const PLACEABLE = new Set<string>(['text', 'comment', 'symbol', 'redact', 'rect', 'ellipse', 'line', 'arrow', 'marker'])
+const PLACEABLE = new Set<string>(['text', 'comment', 'symbol', 'redact', 'field', 'rect', 'ellipse', 'line', 'arrow', 'marker'])
 export const isPlaceableTool = (tool: string): tool is PlaceableTool => PLACEABLE.has(tool)
 
 /** A run of underscores or dots that asks to be filled in („Name: ________“, „Ort ........“). */
@@ -31,8 +31,14 @@ export function fillLines(fragments: readonly SearchFragment[]): GlyphBox[] {
   }))
 }
 
-export type TextSpotKind = 'selection' | 'line' | 'middle'
-export interface TextSpot { at: TextSpotKind; point: StrokePoint }
+/** The lines Enter may set a textbox on: the fill lines of the text, and the lines drawn to write on unless the page has its own
+ *  form fields: those sit on its drawn lines, as the form field suggestions also assume. */
+export function placementLines(text: readonly GlyphBox[], drawn: readonly GlyphBox[], nativeFields: boolean): GlyphBox[] {
+  return nativeFields ? [...text] : [...text, ...drawn]
+}
+
+type TextSpotKind = 'selection' | 'line' | 'middle'
+interface TextSpot { at: TextSpotKind; point: StrokePoint }
 
 interface TextSpotInput {
   /** The middle of what is visible of the page, in PDF points (y upwards). */

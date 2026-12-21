@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { draftFoilItem as draftItem, filterFoil, foilFilters, foilItems as listFoil, foilSummary, editHeights, shownFilter, openDraftsNote, shapeName, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
+import { draftFoilItem as draftItem, filterFoil, foilEntryOf, foilJump, foilRemoves, inkBoundsOn, foilFilters, foilItems as listFoil, foilSummary, editHeights, shownFilter, openDraftsNote, shapeName, type FoilField, type FoilItem, type FoilKind } from '../../src/core/foil'
 import { sayText, setLocale } from '../../src/i18n'
 import type { EditorState, ImageOverlay, Overlay, ShapeOverlay, Stroke, Textbox } from '../../src/core/model'
 import type { DocumentPage } from '../../src/core/pages'
@@ -251,4 +251,37 @@ test('in English the foil names the same edits with the same values', () => {
   } finally {
     setLocale('de')
   }
+})
+
+test('a checkbox, made or of the form, is marked as one, so the list does not show it like a text field', async () => {
+  const { makeField } = await import('../../src/core/formFields/fields')
+  const box = makeField({ field: 'checkbox', pageId: 'p0', x: 10, y: 10, width: 12, height: 12, name: 'Mitglied' })
+  const line = makeField({ field: 'text', pageId: 'p0', x: 10, y: 100, width: 150, height: 18, name: 'Name' })
+  const native: FoilField[] = [{ key: 'ja', label: 'ja', kind: 'checkbox', pageIndex: 0, x: 10, y: 300, value: false }, { key: 'n', label: 'Ort', kind: 'text', pageIndex: 0, x: 10, y: 400, value: '' }]
+  const items = listFoil({ pages: [sheet('p0')], overlays: [box, line], formValues: { ja: true, n: 'Tübingen' } }, native)
+  expect(items.map(item => [item.target.type === 'field' ? item.target.key : item.key === box.id ? 'box' : 'line', item.checkbox ?? false]).sort())
+    .toEqual([['box', true], ['ja', true], ['line', false], ['n', false]])
+})
+
+test('a jump from the list: one edit chosen, a drawing as a whole, a watermark not on the page', () => {
+  const state: EditorState = { pages: [sheet('p0')], overlays: [
+    textbox({ id: 't', pageId: 'p0' }),
+    { id: 's1', pageId: 'p0', points: [{ x: 10, y: 10 }, { x: 20, y: 10 }], color: '#000', width: 2 } as Stroke,
+    { id: 's2', pageId: 'p0', points: [{ x: 10, y: 14 }, { x: 20, y: 14 }], color: '#000', width: 2 } as Stroke,
+  ], redactions: [{ id: 'r', pageId: 'p0', x: 0, y: 0, width: 5, height: 5, fill: 'black' }] }
+  const items = listFoil(state)
+  const entry = (id: string) => foilEntryOf(items, id)!
+  expect(foilJump(entry('t'))).toEqual({ select: 't', drawing: null, what: 'other' })
+  expect(foilJump(entry('r'))).toEqual({ select: 'r', drawing: null, what: 'other' })
+  const ink = entry('s2')
+  expect(ink).toBe(entry('s1'))
+  expect(foilJump(ink)).toEqual({ select: null, drawing: ['s1', 's2'], what: 'ink' })
+  expect(foilRemoves(ink)).toEqual(['s1', 's2'])
+  expect(foilRemoves(entry('r'))).toEqual(['r'])
+  expect(inkBoundsOn(items, 0)).toEqual([ink.bounds])
+  expect(inkBoundsOn(items, 1)).toEqual([])
+  expect(foilEntryOf(items, 'none')).toBeUndefined()
+  const watermark: FoilItem = { ...items[0], kind: 'watermark' }
+  expect(foilJump(watermark).select).toBeNull()
+  expect(foilRemoves({ ...items[0], target: { type: 'page', id: 'p0' } })).toBeNull()
 })

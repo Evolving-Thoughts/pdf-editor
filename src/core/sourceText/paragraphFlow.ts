@@ -6,7 +6,7 @@ import type { Text } from '../../i18n'
 
 /** How a paragraph is fitted: as typed, a little tighter, or with the following paragraphs moved down. */
 export type Way = { kind: 'plain' } | { kind: 'tighten'; percent: number } | { kind: 'push'; shift: number }
-export type ParagraphCheck =
+type ParagraphCheck =
   | { kind: 'draft' }
   | { kind: 'queued'; text: string; way: Way }
   | { kind: 'checking'; run: number; text: string; way: Way }

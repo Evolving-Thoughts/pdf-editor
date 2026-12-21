@@ -7,7 +7,7 @@ import { fitWidthZoom, zoomIn, zoomOut } from './viewerState'
 import { FREE, OPENED, WIDTH, zoomAfterResize, zoomForLoadedPdf, type ZoomFit } from './zoomFit'
 
 /** A place on a page in page points (y upwards) or text points (y downwards), as the name of the parameter says. */
-export interface PagePoint { x: number; y: number }
+interface PagePoint { x: number; y: number }
 
 // --- Converting between the systems --------------------------------------------------------------------------------
 
@@ -147,7 +147,7 @@ const DETACHED: ViewportPorts = {
 }
 
 /** How many frames a jump waits for a page to get its size (its geometry comes with the PDF worker). */
-export const MEASURE_FRAMES = 30
+const MEASURE_FRAMES = 30
 /** A return from another view is set again for this many frames: bars and the page's own layout may still settle. */
 const SETTLE_FRAMES = 3
 /** Room above a page shown from its start. */
@@ -264,7 +264,11 @@ export class Viewport {
    * loaded again (text taken over, pages edited) keeps its fit. */
   loaded(pdf: unknown, draftId: string | null) {
     if (!pdf) { this.fitted = { kind: 'none' }; return }
-    if (this.fitted.kind === 'fitted' && this.fitted.pdf === pdf) return
+    if (this.fitted.kind === 'fitted' && this.fitted.pdf === pdf) {
+      // The same document saved on under another id (a conflict copy): it stays the same one for the next load.
+      if (this.fitted.draftId !== draftId) this.fitted = { ...this.fitted, draftId }
+      return
+    }
     const next = this.widthZoom()
     if (next === null) return
     const loaded = draftId !== null && this.fitted.kind === 'fitted' && this.fitted.draftId === draftId ? 'same' : 'new'

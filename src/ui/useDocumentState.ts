@@ -18,14 +18,3 @@ export function useDocumentState<T>(session: Generation, initial: T): [T, (next:
   return [value, set]
 }
 
-/** A value of one document kept outside rendering (like a ref): read as `initial` after Dokument wechseln. */
-export function useDocumentRef<T>(session: Pick<DocumentSession, 'generation'>, initial: T) {
-  const [ref] = useState(() => {
-    let held = { generation: session.generation, value: initial }
-    return {
-      get current(): T { return held.generation === session.generation ? held.value : initial },
-      set current(value: T) { held = { generation: session.generation, value } },
-    }
-  })
-  return ref
-}

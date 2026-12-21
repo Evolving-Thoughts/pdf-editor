@@ -5,6 +5,7 @@ import { createId } from '../model'
 import type { Overlay, OverlayFont, ShapeOverlay, Textbox } from '../model'
 import { baseFontName } from './sourceTypes'
 import type { PageRect } from '../rects'
+import { sourcePointToShown, sourceToShown, type PageFrame } from './pageBounds'
 
 export function paragraphFont(name: string): { font: OverlayFont; bold: boolean; italic: boolean } {
   const base = baseFontName(name)
@@ -21,7 +22,7 @@ export function hexColor(css: string): string | null {
   return `#${rgb.slice(1).map(v => Math.min(255, Number(v)).toString(16).padStart(2, '0')).join('')}`
 }
 
-export interface CoverInput {
+interface CoverInput {
   pageId: string
   /** The new text, one entry per line. */
   lines: string[]
@@ -31,27 +32,27 @@ export interface CoverInput {
   left: number
   firstBaseline: number
   area: PageRect
-  /** Source page → displayed page (y down), and the displayed height. */
-  transform: readonly number[]
-  height: number
+  /** How the document shows the page (its box, scale and turn): overlays live on the shown page. */
+  frame: PageFrame
   /** Page colour under the paragraph as hex; null when it is not one plain colour. */
   fill: string | null
 }
 
 export function coverOverlays(input: CoverInput, ids: [string, string] = [createId(), createId()]): Overlay[] {
-  const t = input.transform
-  const shown = (x: number, y: number) => ({ x: t[0] * x + t[2] * y + t[4], y: input.height - (t[1] * x + t[3] * y + t[5]) })
-  const start = shown(input.left, input.firstBaseline)
+  const { frame } = input
+  const start = sourcePointToShown(frame, input.left, input.firstBaseline)
+  // On a turned page the text runs along the source lines: the box turns with the page.
+  const turn = ((frame.rotation % 360) + 360) % 360
   const box: Textbox = {
     id: ids[1], pageId: input.pageId, x: start.x, y: start.y, text: input.lines.join('\n'),
-    fontSize: Math.round(input.size * 10) / 10, underline: false, ...paragraphFont(input.fontName),
+    fontSize: Math.round(input.size * frame.unit * 10) / 10, underline: false, ...paragraphFont(input.fontName), ...(turn ? { rotation: turn } : {}),
   }
   if (!input.fill) return [box]
-  const a = shown(input.area.left, input.area.bottom), b = shown(input.area.right, input.area.top)
+  const area = sourceToShown(frame, input.area)
   const pad = 1
   const cover: ShapeOverlay = {
     kind: 'shape', shape: 'rect', id: ids[0], pageId: input.pageId,
-    x: Math.min(a.x, b.x) - pad, y: Math.min(a.y, b.y) - pad, width: Math.abs(b.x - a.x) + 2 * pad, height: Math.abs(b.y - a.y) + 2 * pad,
+    x: area.left - pad, y: area.bottom - pad, width: area.right - area.left + 2 * pad, height: area.top - area.bottom + 2 * pad,
     rotation: 0, fill: input.fill, strokeColor: null, strokeWidth: 1,
   }
   return [cover, box]

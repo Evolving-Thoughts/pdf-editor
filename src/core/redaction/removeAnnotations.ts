@@ -11,8 +11,9 @@ import { StreamResources, walk, type PageScope } from './removeContent'
 import { boundsOf, compose, IDENTITY, overlaps, pdfNumber, quad, type Box, type Matrix } from './removeGeometry'
 import { Fallback, fallback } from './removePlan'
 import { CONTENT_LIMIT, decode, latin1 } from './removeStreams'
+import { msg } from '../../i18n'
 
-export interface AnnotationPlan {
+interface AnnotationPlan {
   /** Content that draws the flattened widgets, already walked (appended after the page content). */
   draws: string
   apply(): PDFRef[]
@@ -23,14 +24,14 @@ const numbersOf = (dict: PDFDict, key: string) => { const v = dict.lookup(PDFNam
 /** The matrix that maps an appearance stream into its annotation rectangle (ISO 32000, 12.5.5). */
 function appearanceMatrix(form: PDFRawStream, rect: Box): Matrix {
   const bbox = numbersOf(form.dict, 'BBox'), matrix = (numbersOf(form.dict, 'Matrix') ?? [...IDENTITY]) as unknown as Matrix
-  if (!bbox || bbox.length !== 4 || !bbox.every(Number.isFinite) || matrix.length !== 6 || !matrix.every(Number.isFinite)) return fallback('annotation-appearance', 'Eine Anmerkung hat eine ungültige Erscheinung.')
+  if (!bbox || bbox.length !== 4 || !bbox.every(Number.isFinite) || matrix.length !== 6 || !matrix.every(Number.isFinite)) return fallback('annotation-appearance', msg('redaction.annotation.hasInvalidAppearance'))
   const b = boundsOf(quad(matrix, { x0: bbox[0], y0: bbox[1], x1: bbox[2], y1: bbox[3] }))
   const sx = b.x1 - b.x0 > 1e-9 ? (rect.x1 - rect.x0) / (b.x1 - b.x0) : 1, sy = b.y1 - b.y0 > 1e-9 ? (rect.y1 - rect.y0) / (b.y1 - b.y0) : 1
   return compose(matrix, [sx, 0, 0, sy, rect.x0 - b.x0 * sx, rect.y0 - b.y0 * sy])
 }
 function rectOf(annot: PDFDict): Box {
   const values = numbersOf(annot, 'Rect') ?? []
-  if (values.length !== 4 || !values.every(Number.isFinite)) return fallback('annotation-appearance', 'Eine Anmerkung hat kein gültiges Rechteck.')
+  if (values.length !== 4 || !values.every(Number.isFinite)) return fallback('annotation-appearance', msg('redaction.annotation.hasNoValidRectangle'))
   return { x0: Math.min(values[0], values[2]), y0: Math.min(values[1], values[3]), x1: Math.max(values[0], values[2]), y1: Math.max(values[1], values[3]) }
 }
 /** Every appearance stream of an annotation (all states of /N, /R, /D). */
@@ -53,7 +54,7 @@ function shownAppearance(annot: PDFDict): PDFRef | undefined {
     if (chosen === undefined) return undefined
   }
   if (normal === undefined) return undefined
-  return fallback('annotation-appearance', 'Die Erscheinung eines Felds ist nicht lesbar.')
+  return fallback('annotation-appearance', msg('redaction.annotation.appearanceFieldCannotRead'))
 }
 const flags = (annot: PDFDict) => { const f = annot.lookup(PDFName.of('F')); return f instanceof PDFNumber ? f.asNumber() : 0 }
 /** The field a widget belongs to: the widget itself when it carries the field entries. */
@@ -61,14 +62,36 @@ function fieldOf(widget: PDFDict, ref: PDFObject): { dict: PDFDict; ref: PDFObje
   const parent = widget.get(PDFName.of('Parent'))
   if (widget.has(PDFName.of('T')) || !(parent instanceof PDFRef)) return { dict: widget, ref }
   const dict = widget.context.lookup(parent)
-  return dict instanceof PDFDict ? { dict, ref: parent } : fallback('annotation-appearance', 'Ein Formularfeld ist nicht lesbar.')
+  return dict instanceof PDFDict ? { dict, ref: parent } : fallback('annotation-appearance', msg('redaction.annotation.formFieldCannotRead'))
+}
+/** Entries of a field that hold what it shows or says: inherited by its kids, so they stay with any kid that stays. */
+const FIELD_CONTENT = ['V', 'DV', 'TU', 'TM', 'Opt', 'RV', 'AA']
+/** Whether every widget below `node` is removed (the node itself, or all its kids, all the way down). */
+function allRemoved(node: PDFDict, removed: ReadonlySet<PDFDict>, depth = 0): boolean {
+  if (removed.has(node)) return true
+  const kids = node.lookup(PDFName.of('Kids'))
+  if (!(kids instanceof PDFArray) || depth > 32) return false
+  return kids.asArray().every(kid => { const dict = node.context.lookup(kid); return dict instanceof PDFDict && allRemoved(dict, removed, depth + 1) })
+}
+/** Gemini review 12: a value higher up the field tree, kept alive by a field outside the area, would stay in the file. The whole
+ *  chain is checked; one that cannot be read, or that holds content and keeps living, sends the page to its image. */
+function checkAncestors(field: PDFDict, removed: ReadonlySet<PDFDict>) {
+  const seen = new Set<PDFDict>([field])
+  for (let up = field.get(PDFName.of('Parent')); up !== undefined;) {
+    const parent = field.context.lookup(up)
+    if (!(parent instanceof PDFDict) || seen.has(parent)) return fallback('annotation-appearance', msg('redaction.annotation.formFieldCannotRead'))
+    seen.add(parent)
+    if (FIELD_CONTENT.some(name => parent.has(PDFName.of(name))) && !allRemoved(parent, removed))
+      fallback('annotation-appearance', msg('redaction.annotation.parentFieldWouldKeepValueOutside'))
+    up = parent.get(PDFName.of('Parent'))
+  }
 }
 const hasValue = (field: PDFDict) => { const v = field.lookup(PDFName.of('V')); return v !== undefined && v !== PDFNull && v.toString() !== '()' && v.toString() !== '<>' }
 
 export function planAnnotations(page: PDFPage, scope: PageScope, resources: StreamResources): AnnotationPlan {
   const context = page.doc.context, annots = page.node.lookup(PDFName.of('Annots'))
   if (annots === undefined) return { draws: '', apply: () => [] }
-  if (!(annots instanceof PDFArray)) return fallback('annotation-appearance', 'Die Anmerkungen der Seite sind nicht lesbar.')
+  if (!(annots instanceof PDFArray)) return fallback('annotation-appearance', msg('redaction.annotation.annotationsPageCannotRead'))
   const entries = annots.asArray(), removed = new Set<PDFDict>(), draws: string[] = []
   const widgets: { annot: PDFDict; ref: PDFObject }[] = []
   for (const ref of entries) {
@@ -86,9 +109,9 @@ export function planAnnotations(page: PDFPage, scope: PageScope, resources: Stre
         const own = form.dict.lookup(PDFName.of('Resources'))
         const probe: PageScope = { ...scope, counts: { glyphs: 0, images: 0, paths: 0, annotations: 0 }, marked: [] }
         const text = latin1(decode(form, CONTENT_LIMIT, 'annotation-appearance', 'annotation-appearance'))
-        if (walk(probe, text, new StreamResources(own instanceof PDFDict ? own : undefined, context), appearanceMatrix(form, rect), 1).changed) fallback('annotation-appearance', 'Eine Erscheinung zeichnet in einen Bereich.')
+        if (walk(probe, text, new StreamResources(own instanceof PDFDict ? own : undefined, context), appearanceMatrix(form, rect), 1).changed) fallback('annotation-appearance', msg('redaction.annotation.appearanceDrawsIntoArea'))
       } catch (error) {
-        if (error instanceof Fallback && error.reason !== 'annotation-appearance') fallback('annotation-appearance', error.message)
+        if (error instanceof Fallback && error.reason !== 'annotation-appearance') fallback('annotation-appearance', error.msg)
         throw error
       }
     }
@@ -100,17 +123,18 @@ export function planAnnotations(page: PDFPage, scope: PageScope, resources: Stre
   const fields: { dict: PDFDict; ref: PDFObject }[] = []
   if (widgets.length) {
     const form = page.doc.catalog.lookup(PDFName.of('AcroForm')), need = form instanceof PDFDict ? form.lookup(PDFName.of('NeedAppearances')) : undefined
-    if (need instanceof PDFBool && need.asBoolean()) fallback('annotation-appearance', 'Die Felder werden vom Betrachter neu gezeichnet.')
+    if (need instanceof PDFBool && need.asBoolean()) fallback('annotation-appearance', msg('redaction.annotation.fieldsRedrawnByViewer'))
     for (const { annot, ref } of widgets) {
       const field = fieldOf(annot, ref)
       if (field.dict !== annot) {
         const kids = field.dict.lookup(PDFName.of('Kids'))
-        if (!(kids instanceof PDFArray) || kids.asArray().some(k => !removed.has(context.lookup(k) as PDFDict))) fallback('annotation-appearance', 'Ein Feld hätte außerhalb des Bereichs weiter seinen Wert.')
+        if (!(kids instanceof PDFArray) || kids.asArray().some(k => !removed.has(context.lookup(k) as PDFDict))) fallback('annotation-appearance', msg('redaction.annotation.fieldWouldKeepValueOutsideArea'))
       }
+      checkAncestors(field.dict, removed)
       if (!fields.some(f => f.dict === field.dict)) fields.push(field)
       if (flags(annot) & (2 | 32)) continue
       const shown = shownAppearance(annot)
-      if (!shown) { if (hasValue(field.dict)) fallback('annotation-appearance', 'Ein Feld mit Wert hat keine Erscheinung.'); continue }
+      if (!shown) { if (hasValue(field.dict)) fallback('annotation-appearance', msg('redaction.annotation.fieldWithValueHasNoAppearance')); continue }
       const matrix = appearanceMatrix(context.lookup(shown) as PDFRawStream, rectOf(annot))
       draws.push(`q ${matrix.map(pdfNumber).join(' ')} cm /${resources.add('XObject', shown)} Do Q`)
     }

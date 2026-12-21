@@ -5,8 +5,8 @@
  * not evidence that a glyph exists. No fallback font or UTF-8 substitution.
  */
 export interface SourceGlyph { character: string; code: string; advance: number }
-export type SourceTextError = 'invalid-font-map' | 'unsupported-text' | 'missing-glyph' | 'invalid-geometry' | 'overflow'
-export type SourceTextResult<T> = { ok: true; value: T } | { ok: false; error: SourceTextError }
+type SourceTextError = 'invalid-font-map' | 'unsupported-text' | 'missing-glyph' | 'invalid-geometry' | 'overflow'
+type SourceTextResult<T> = { ok: true; value: T } | { ok: false; error: SourceTextError }
 export interface SourceFontCodec {
   /** Hex PDF character codes (not Unicode), and width in 1/1000 font units. */
   encode(text: string): SourceTextResult<{ hex: string; advance: number }>
@@ -16,7 +16,7 @@ const MAX_TEXT = 4096
 /** Precomposed Latin text only: ASCII, Latin-1 (incl. no-break space and soft
  * hyphen), Latin Extended-A and common typographic punctuation. Combining
  * marks, bidi controls, CJK and other shaping-sensitive scripts stay excluded. */
-export const SOURCE_ALPHABET = /^[\x20-\x7e\u00a0-\u017f\u0192\u02c6\u02dc\u1e9e\u2010-\u2022\u2026\u2030\u2032\u2033\u2039\u203a\u20ac\u2122\u2212\ufb00-\ufb04]+$/u
+const SOURCE_ALPHABET = /^[\x20-\x7e\u00a0-\u017f\u0192\u02c6\u02dc\u1e9e\u2010-\u2022\u2026\u2030\u2032\u2033\u2039\u203a\u20ac\u2122\u2212\ufb00-\ufb04]+$/u
 export function supportedSourceText(text: string): boolean {
   return text.length > 0 && text.length <= MAX_TEXT && SOURCE_ALPHABET.test(text)
 }

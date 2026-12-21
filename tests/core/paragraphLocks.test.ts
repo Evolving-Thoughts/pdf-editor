@@ -103,19 +103,20 @@ test('growth stops before an edit below the paragraph: it is an obstacle and the
   // A comment pin 40 pt below: its top is at 650, the next baselines are 673, 653, …
   const areas = editAreas(state([comment(100, 650)]), 'p')
   const next = limitsWithEdits(limits, block, areas)
-  expect(next.space.others).toEqual([areas[0].box])
+  expect(next.space.others).toEqual([])
+  expect(next.space.edits).toEqual([{ box: areas[0].box, name: areas[0].name }])
   expect(next.room).toBe(1)
   // Beside the paragraph (not below it) or nothing at all: the room stays.
   expect(limitsWithEdits(limits, block, editAreas(state([comment(400, 650)]), 'p')).room).toBe(10)
   expect(limitsWithEdits(limits, block, [])).toBe(limits)
 })
 
-test('edits on a page no longer refuse the whole page; a redacted page still does', () => {
+test('edits on a page no longer refuse the whole page; a page redacted as an image still does', () => {
   expect(sourceTextRefusal(state([comment(100, 712)]), 'p')).toBeNull()
   expect(sourceTextRefusal(state([], { redactions: [{ id: 'm', pageId: 'p', x: 0, y: 0, width: 5, height: 5, fill: 'black' }] }), 'p')).toBeNull()
   const refusal = sourceTextRefusal(state([], {}, { redacted: true }), 'p')
   expect(refusal?.reason).toBe('redacted')
-  expect(say(refusal!.text)).toBe('Auf dieser Seite kannst du den Originaltext nicht ändern, weil sie geschwärzt wurde.')
+  expect(say(refusal!.text)).toBe('Auf dieser Seite kannst du den Originaltext nicht ändern, weil sie als Bild geschwärzt wurde.')
 })
 
 test('a revision on a page with edits must say what it touched, and must not touch an edit', () => {

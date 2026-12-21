@@ -1,17 +1,18 @@
 // The DOM side of carrying objects onto another page (T31.2): which page the pointer is over, an outline that follows it
 // there, and scrolling at the window edge. The move itself is one command from core/pageCarry.ts.
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useMemo } from 'react'
 import type { StrokePoint } from '../core/model'
 import type { PageRect } from '../core/rects'
 import { isTextbox } from '../core/model'
 import type { EditorStore } from '../core/editorStore'
-import { pageRectToScreen, screenToPagePoint } from '../core/viewport'
+import { pageRectToScreen, pageToText, screenToPagePoint, type Viewport } from '../core/viewport'
+import { pageSize } from '../core/pages'
 import { objectElement } from './focusPlace'
 import type { ActionResult, PageObjects } from '../core/objectActions'
 import type { ActionVia } from '../core/focusGoal'
 
 /** `measured`: the textboxes as they stood when the drag began, not where its preview has them now. */
-export interface CarryDrop { pageIndex: number; at: StrokePoint; measured: ReadonlyMap<string, PageRect> }
+interface CarryDrop { pageIndex: number; at: StrokePoint; measured: ReadonlyMap<string, PageRect> }
 
 /** What the app does with a carry: one step, then the objects are selected on the target page and have the focus. */
 export interface PageCarry {
@@ -25,6 +26,27 @@ export interface PageCarry {
 }
 export const PageCarryContext = createContext<PageCarry | null>(null)
 export const usePageCarry = () => useContext(PageCarryContext)
+
+/** Objects onto another page (T31.2): one step, then chosen on the target page with the focus, like a jump from the foil list.
+ *  Given to the pages through `PageCarryContext`. */
+export function usePageCarryFor(store: EditorStore, objects: PageObjects, viewport: Viewport, settle: PageCarry['settle']): PageCarry {
+  return useMemo<PageCarry>(() => ({
+    store,
+    objects,
+    settle,
+    carry(ids, pageIndex, options = {}) {
+      const page = store.state.pages?.[pageIndex], layer = objects.layerOf(ids)
+      if (!page || !layer) return false
+      const result = objects.carry(ids, pageIndex, { at: options.at, measured: options.measured ?? measuredBoxes(store, ids, viewport.getZoom()) })
+      if (result.after.kind !== 'chosen') return false
+      settle(result)
+      const size = pageSize(page), moved = result.after.ids
+      const box = options.reveal ? objects.boxOf(moved) : null
+      if (box) viewport.showPoint(pageIndex, pageToText({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }, size.height))
+      return true
+    },
+  }), [store, objects, settle, viewport])
+}
 /** The page objects' actions of the open document: views send their intents here (T32.2). */
 export function usePageObjects(): PageObjects {
   const carry = useContext(PageCarryContext)
@@ -61,7 +83,8 @@ export function measuredBoxes(store: EditorStore, ids: readonly string[], zoom: 
 interface Running {
   source: HTMLElement
   scroller: HTMLElement | null
-  scrollStart: number
+  /** Where the page the drag began on stood on screen at the press (its top, CSS pixels). */
+  pageTop: number
   measured: ReadonlyMap<string, PageRect>
   zoom: number
   /** From the pointer to the box's top left corner, and the box's size, in CSS pixels. */
@@ -84,7 +107,7 @@ export class CarryDrag {
     const rect = pageRectToScreen(box, origin.height / zoom, zoom)
     const scroller = source.closest<HTMLElement>('.pages')
     this.run = {
-      source, zoom, measured, scroller, scrollStart: scroller?.scrollTop ?? 0, target: null, ghost: null, scrolling: null, pointer: { x: clientX, y: clientY },
+      source, zoom, measured, scroller, pageTop: source.getBoundingClientRect().top, target: null, ghost: null, scrolling: null, pointer: { x: clientX, y: clientY },
       grab: { x: clientX - (origin.left + rect.left), y: clientY - (origin.top + rect.top) },
       size: { width: rect.right - rect.left, height: rect.bottom - rect.top },
     }
@@ -120,10 +143,12 @@ export class CarryDrag {
     return this.run?.target ? pageIndexOf(this.run.target) : null
   }
 
-  /** How far the view has scrolled since the drag began, in CSS pixels: a move within the page adds it to the pointer's way. */
+  /** How far the page has moved up under the pointer since the drag began, in CSS pixels: a move within the page adds it to the
+   *  pointer's way. Scrolling at the edge and with the wheel both move the page; a bar docking over the page as it is chosen
+   *  scrolls the view by its height and leaves the page where it was, so a tap moves nothing. */
   scrolled(): number {
     const run = this.run
-    return run?.scroller ? run.scroller.scrollTop - run.scrollStart : 0
+    return run ? run.pageTop - run.source.getBoundingClientRect().top : 0
   }
 
   cancel() {

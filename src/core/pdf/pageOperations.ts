@@ -1,8 +1,11 @@
 import { sanitizeRedactedSource } from './redactionSafety'
+import { detachOmittedPages } from './omittedPages'
+import { thinOmittedResources } from './omittedResources'
 import type { FormValues } from '../forms'
 import { applyFormValues, carriesXfa, updateFormAppearances } from './acroForm'
 import { PDFDocument, PDFName, PDFNumber, PDFObjectCopier, PDFPage, PDFPageLeaf, PDFRef, StandardFonts, degrees } from 'pdf-lib'
 import { copyOutlines, copyTags, keepsTagOrder, pageOrigin } from './preserveStructure'
+import { transplantRevisions } from './revisedContent'
 import { cloneOverlay, createId, type Overlay } from '../model'
 import { exportPdf } from './exportPdf'
 import { pageSize, XFA_UNSUPPORTED, type DocumentPage, type PageSource } from '../pages'
@@ -51,9 +54,10 @@ export async function inspectPages(
 }
 
 /** True when an export keeps the original page tree, and so its document-level
- * structures (forms, metadata, outlines, tags). */
+ * structures (forms, metadata, outlines, tags). Corrected text counts as the original's
+ * page: its content is put back into the original (`transplantRevisions`). */
 export async function keepsPageTree(original: Uint8Array, pages: DocumentPage[], secure: boolean): Promise<boolean> {
-  if (secure || !pages.every((page, index) => page.sourceId === 'original' && page.sourceIndex === index)) return false
+  if (secure || !pages.every((page, index) => pageOrigin(page) === 'original' && page.sourceIndex === index)) return false
   const initial = await inspectPages(original, 'original')
   return initial.length === pages.length && initial.every((page, index) =>
     JSON.stringify(page.box) === JSON.stringify(pages[index].box) &&
@@ -62,6 +66,34 @@ export async function keepsPageTree(original: Uint8Array, pages: DocumentPage[],
 }
 
 const sourceBytes = (id: string, original: Uint8Array, sources: PageSource[]) => (id === 'original' ? original : sources.find(source => source.id === id)?.bytes)
+
+/** The corrected pages among `pages` whose content goes back into source `id`. */
+function revisionsInto(id: string, pages: readonly DocumentPage[], sources: PageSource[]) {
+  return pages.filter(page => page.revisionOf === id && page.sourceId !== id).map(page => {
+    const bytes = sources.find(source => source.id === page.sourceId)?.bytes
+    if (!bytes) throw new MessageError(msg('pages.sourceMissing'))
+    return { index: page.sourceIndex, bytes }
+  })
+}
+
+/**
+ * Which document a page is copied from. A corrected page comes from its origin, with the
+ * corrected content put back in, so forms and fields stay one. Only when the same origin page
+ * is also wanted in another state (an uncorrected copy, another correction) does the
+ * correction stay its own document.
+ */
+function loadedFrom(pages: readonly DocumentPage[], original: Uint8Array, sources: PageSource[]) {
+  const states = new Map<string, Set<string>>()
+  for (const page of pages) {
+    const key = `${pageOrigin(page)}\u0000${page.sourceIndex}`
+    states.set(key, (states.get(key) ?? new Set()).add(page.sourceId))
+  }
+  return (page: DocumentPage) => {
+    const origin = pageOrigin(page)
+    if (origin === page.sourceId || !sourceBytes(origin, original, sources)) return page.sourceId
+    return states.get(`${origin}\u0000${page.sourceIndex}`)!.size === 1 ? origin : page.sourceId
+  }
+}
 
 /** Whether a rebuilt document can keep its tags: all pages of one source, complete and in order. */
 export async function tagsSurvive(original: Uint8Array, sources: PageSource[], pages: DocumentPage[], secure: boolean): Promise<boolean> {
@@ -100,33 +132,43 @@ async function composeBase(
   // An ordinary overlay edit must not rebuild the page tree: preserve forms,
   // metadata, outlines and other document-level structures when no page changed.
   if (keptTree ?? await keepsPageTree(original, pages, secure)) {
-    if (!Object.keys(formValues).length) return original.slice()
+    const revised = revisionsInto('original', pages, sources)
+    if (!Object.keys(formValues).length && !revised.length) return original.slice()
     const doc = await PDFDocument.load(original, { updateMetadata: false })
     if (carriesXfa(doc)) throw new MessageError(XFA_UNSUPPORTED)
+    await transplantRevisions(doc, revised)
     if (applyFormValues(doc, 'original', formValues)) { await updateFormAppearances(doc); return doc.save({ updateFieldAppearances: false }) }
-    return original.slice()
+    return revised.length ? doc.save({ updateFieldAppearances: false }) : original.slice()
   }
 
   const output = await PDFDocument.create({ updateMetadata: false })
   const loaded = new Map<string, { doc: PDFDocument; copier: PDFObjectCopier }>()
   const outputRefs: PDFRef[] = []
+  const base = loadedFrom(pages, original, sources)
   for (const page of pages) {
-    let source = loaded.get(page.sourceId)
+    const id = base(page)
+    let source = loaded.get(id)
     if (!source) {
-      const bytes = page.sourceId === 'original' ? original : sources.find(s => s.id === page.sourceId)?.bytes
+      const bytes = sourceBytes(id, original, sources)
       if (!bytes) throw new MessageError(msg('pages.sourceMissing'))
       const doc = await PDFDocument.load(bytes)
       if (carriesXfa(doc))
         throw new MessageError(msg('pages.xfaUnsupportedKept'))
-      if (applyFormValues(doc, page.sourceId, formValues)) await updateFormAppearances(doc)
-      const indices = new Set(pages.filter(p => p.sourceId === page.sourceId).map(p => p.sourceIndex))
-      retainPageWidgets(doc, indices)
+      await transplantRevisions(doc, revisionsInto(id, pages.filter(p => base(p) === id), sources))
+      // Values belong to the source a page stems from, so a correction of its text keeps them.
+      if (applyFormValues(doc, pageOrigin(pages.find(p => base(p) === id)!), formValues)) await updateFormAppearances(doc)
+      const indices = new Set(pages.filter(p => base(p) === id).map(p => p.sourceIndex))
+      detachOmittedPages(doc, indices, retainPageWidgets(doc, indices))
       if (secure) sanitizeRedactedSource(doc, indices)
+      else thinOmittedResources(doc, indices)
       namespaceFormResources(doc, `Source${loaded.size}`)
       source = { doc, copier: PDFObjectCopier.for(doc.context, output.context) }
-      loaded.set(page.sourceId, source)
+      loaded.set(id, source)
     }
     const sourcePage = source.doc.getPage(page.sourceIndex)
+    // A corrected page kept as its own file: its thumbnail would still show the old text. Gone before
+    // copying, so the copier does not carry the image along (Codex council 5).
+    if (page.revisionOf) sourcePage.node.delete(PDFName.of('Thumb'))
     const ref = source.copier.copy(sourcePage.ref)
     const copied = PDFPage.of(output.context.lookup(ref) as PDFPageLeaf, ref, output)
     copied.setRotation(degrees(page.rotation))

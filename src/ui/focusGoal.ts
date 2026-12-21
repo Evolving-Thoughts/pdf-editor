@@ -6,7 +6,7 @@ import { focusWhenShown } from './focusWhenShown'
 import { nextInTabOrder } from './focusOrder'
 
 /** A goal, or an element the caller holds (the foil counter, the opener of the help). */
-export type FocusChoice = FocusGoal | HTMLElement | null | undefined
+type FocusChoice = FocusGoal | HTMLElement | null | undefined
 
 const shown = (element: HTMLElement | null | undefined) =>
   element && element.isConnected && element.getClientRects().length > 0 && !element.closest('[inert]') ? element : null
@@ -38,6 +38,7 @@ export function goalElement(goal: FocusGoal): HTMLElement | null {
     case 'foilSheet': return shown(one('.foil-panel .foil-collapse'))
     case 'helpOpener': return firstShown(one('.toolbar .more-menu > button'), one('.toolbar .bar-help'))
     case 'saveStatus': return shown(one('#draft-save-status'))
+    case 'sourceStatus': return shown(one('.source-correction .source-status'))
   }
 }
 
@@ -61,3 +62,6 @@ export function focusIfLost(...given: FocusChoice[]) {
   if (!given.some(Boolean)) return
   focusWhenShown(() => given.map(elementOf).find(Boolean) ?? null, { preventScroll: true }, true)
 }
+
+/** Back to the way the foil was lifted: its switch on the page, else the foil's counter, else the panel. */
+export const focusLiftAgain = (counter: HTMLElement | null) => focusOn({ kind: 'foilLift' }, counter, { kind: 'foilPanel' })

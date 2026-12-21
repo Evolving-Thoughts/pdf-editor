@@ -31,6 +31,8 @@ export type FocusGoal =
   /** „Mehr“ or „Hilfe“ in the bar: where the help is opened from. */
   | { kind: 'helpOpener' }
   | { kind: 'saveStatus' }
+  /** The status line in the head of „Text ändern“: it says what was just done (and is not in the Tab order). */
+  | { kind: 'sourceStatus' }
 
 export type ActionVia = 'pointer' | 'key' | 'list'
 
@@ -41,8 +43,8 @@ export type FocusOutcome =
   | { kind: 'action'; after: AfterAction; via?: ActionVia }
   /** Made from a selection (areas, markers): the first of them. */
   | { kind: 'made'; ids: readonly string[] }
-  /** A jump from the foil list: a drawing as a group, a comment opens its note (no focus), on a phone the sheet keeps it. */
-  | { kind: 'jumped'; what: 'ink' | 'comment' | 'other'; id: string | null; pageIndex: number; phone: boolean }
+  /** A jump from the foil list: a drawing as a group, a comment opens its note (no focus). On a phone the sheet closes first. */
+  | { kind: 'jumped'; what: 'ink' | 'comment' | 'other'; id: string | null; pageIndex: number }
   /** The redaction was applied: replacement text, if any, is chosen. */
   | { kind: 'applied'; ids: readonly string[] }
   /** The redaction can be applied again after a repair. */
@@ -56,6 +58,8 @@ export type FocusOutcome =
   /** The foil was lifted, or laid back from the banner. */
   | { kind: 'lifted' }
   | { kind: 'landed' }
+  /** „Nachrücken übernehmen“ or „Enger setzen übernehmen“ in „Text ändern“: the preview bar and the paragraph close. */
+  | { kind: 'wayTaken' }
 
 /** The one rule (V5): which goal follows an outcome; null leaves the focus where it is. */
 export function focusGoalOf(outcome: FocusOutcome, overlays: readonly Overlay[]): FocusGoal | null {
@@ -75,7 +79,7 @@ export function focusGoalOf(outcome: FocusOutcome, overlays: readonly Overlay[])
     }
     case 'made': return outcome.ids[0] ? { kind: 'object', id: outcome.ids[0] } : null
     case 'jumped':
-      if (outcome.phone || outcome.what === 'comment') return null
+      if (outcome.what === 'comment') return null
       if (outcome.what === 'ink') return { kind: 'groupFrame', pageIndex: outcome.pageIndex }
       return outcome.id ? { kind: 'object', id: outcome.id } : null
     case 'applied': return outcome.ids[0] ? { kind: 'object', id: outcome.ids[0] } : { kind: 'export' }
@@ -85,5 +89,7 @@ export function focusGoalOf(outcome: FocusOutcome, overlays: readonly Overlay[])
     case 'switchUndone': return { kind: 'activeTool' }
     case 'lifted': return { kind: 'liftBanner' }
     case 'landed': return { kind: 'foilLift' }
+    // Not the page (as after Esc): the status line says what happened, the paragraph is being checked.
+    case 'wayTaken': return { kind: 'sourceStatus' }
   }
 }

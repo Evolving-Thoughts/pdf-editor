@@ -22,7 +22,7 @@ export function standardFont(family: string): StandardFont {
 }
 
 /** Fine print is raised to a readable size; above `max` the text is a headline, not what one fills in. Reach in line heights. */
-export const SURROUNDING_SIZE = { min: 6, max: 36, above: 1.5, beside: 20 } as const
+const SURROUNDING_SIZE = { min: 6, max: 36, above: 1.5, beside: 20 } as const
 
 /**
  * The glyph a click lands on or beside (origin at the top): a line at the click's height first, however far to the side,
@@ -51,7 +51,7 @@ export function surroundingFontSize(glyphs: readonly GlyphBox[], point: { x: num
 export const surroundingFont = (glyphs: readonly GlyphBox[], point: { x: number; y: number }): StandardFont | null =>
   nearestGlyph(glyphs, point, glyph => !!glyph.font)?.font ?? null
 
-export interface Surrounding { fontSize: number | null; font: StandardFont | null }
+interface Surrounding { fontSize: number | null; font: StandardFont | null }
 export const surroundingStyle = (glyphs: readonly GlyphBox[], point: { x: number; y: number }): Surrounding =>
   ({ fontSize: surroundingFontSize(glyphs, point), font: surroundingFont(glyphs, point) })
 

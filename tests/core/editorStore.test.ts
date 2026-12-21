@@ -84,3 +84,13 @@ test('names the step Rückgängig would undo next, so the export can offer to un
   store.undo()
   expect(store.undoLabel).toBeNull()
 })
+
+test('names the step Wiederholen would redo next, for the tooltip of the button', () => {
+  const store = new EditorStore()
+  store.dispatch(addOverlay(makeBox('a'), msg('objects.undo.placeText')))
+  expect(store.redoLabel).toBeNull()
+  store.undo()
+  expect(store.redoLabel).toBe(msg('objects.undo.placeText'))
+  store.redo()
+  expect(store.redoLabel).toBeNull()
+})

@@ -1,8 +1,10 @@
+import { WIDTHS } from './breakpoints'
+
 /** Comfort setting per device and browser: whether „Auf der Folie“ is open beside the document. */
 export const FOIL_PANEL_KEY = 'pdf-editor.foilPanel'
 
 /** Up to here the panel is a sheet that opens on request; it never starts open. */
-export const PHONE_WIDTH = 640
+export const PHONE_WIDTH = WIDTHS.phone
 /** Narrower desktops start with the panel closed, so document and page rail keep their room. */
 const OPEN_BY_DEFAULT_FROM = 1400
 

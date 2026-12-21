@@ -1,0 +1,104 @@
+// T24: document info through the real menu, undo, draft restore and an
+// independently read export.
+import { clickExport, collectErrors, draftEntry, fileMenu, openDrafts, pageReady, pdfInput, saveDraft } from './browser-helper.mjs'
+import { confirmDefaultExport } from './export-smoke-helper.mjs'
+import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib'
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { test } from './smoke-fixtures.mjs'
+
+test('metadata', async ({ launchBrowser, baseURL }) => {
+const XMP = `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator><rdf:Seq><rdf:li>Mira Muster</rdf:li></rdf:Seq></dc:creator></rdf:Description></rdf:RDF></x:xmpmeta>`
+
+async function source() {
+  const doc = await PDFDocument.create({ updateMetadata: false })
+  doc.addPage([400, 500])
+  doc.addPage([400, 500])
+  doc.setTitle('Größenbericht')
+  doc.setAuthor('Mira Muster')
+  doc.setProducer('Druckwerk 3')
+  doc.catalog.set(PDFName.of('Metadata'), doc.context.register(PDFRawStream.of(doc.context.obj({ Type: 'Metadata', Subtype: 'XML' }), new TextEncoder().encode(XMP))))
+  return doc.save({ useObjectStreams: false })
+}
+const read = async bytes => {
+  const task = getDocument({ data: bytes.slice() })
+  const { info, metadata } = await (await task.promise).getMetadata()
+  await task.destroy()
+  return { info, xmp: metadata?.getRaw() ?? '', raw: new TextDecoder('latin1').decode(bytes) }
+}
+
+const browser = await launchBrowser()
+const page = await browser.newPage({ viewport: { width: 1280, height: 1000 }, acceptDownloads: true })
+const errors = []
+collectErrors(page, errors)
+await page.goto(baseURL ?? 'http://localhost:5199')
+await pdfInput(page).setInputFiles({ name: 'info.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await source()) })
+await pageReady(page)
+
+const info = () => page.getByRole('dialog', { name: 'Dokumentinfo', exact: true })
+const openInfo = async () => {
+  await fileMenu(page, 'Dokumentinfo …')
+  await info().getByLabel('Titel').waitFor()
+}
+const exported = async () => {
+  await clickExport(page)
+  const [download] = await Promise.all([page.waitForEvent('download'), confirmDefaultExport(page)])
+  return new Uint8Array(readFileSync(await download.path()))
+}
+
+// Reading: values from the file, empty fields as empty, technical data apart.
+await openInfo()
+assert.equal(await info().getByLabel('Titel').inputValue(), 'Größenbericht')
+assert.equal(await info().getByLabel('Betreff').inputValue(), '')
+assert.match(await info().textContent(), /Druckwerk 3/)
+assert.match(await info().textContent(), /keine vollständige Anonymisierung/)
+
+// Cancelling changes nothing.
+await info().getByLabel('Titel').fill('Verworfen')
+await info().getByRole('button', { name: 'Abbrechen', exact: true }).click()
+await openInfo()
+assert.equal(await info().getByLabel('Titel').inputValue(), 'Größenbericht')
+
+// Editing is one undo step.
+await info().getByLabel('Titel').fill('Neuer Titel äöü')
+await info().getByRole('button', { name: 'Übernehmen', exact: true }).click()
+await page.getByRole('button', { name: 'Rückgängig', exact: true }).click()
+await openInfo()
+assert.equal(await info().getByLabel('Titel').inputValue(), 'Größenbericht')
+await info().getByRole('button', { name: 'Abbrechen', exact: true }).click()
+await page.getByRole('button', { name: 'Wiederholen', exact: true }).click()
+
+// The decision survives a reload through the draft.
+await saveDraft(page)
+await page.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Gespeichert ·'))
+await page.reload()
+await openDrafts(page)
+await draftEntry(page, /info\.pdf/).first().click()
+await pageReady(page)
+await openInfo()
+assert.equal(await info().getByLabel('Titel').inputValue(), 'Neuer Titel äöü')
+await info().getByRole('button', { name: 'Abbrechen', exact: true }).click()
+
+const edited = await read(await exported())
+assert.equal(edited.info.Title, 'Neuer Titel äöü')
+assert.equal(edited.info.Author, 'Mira Muster', 'other fields stay')
+assert.match(edited.xmp, /Neuer Titel/)
+assert.equal(edited.info.Producer, 'Druckwerk 3', 'the export adds no software name of its own')
+
+// Removing everything asks first, then leaves nothing to find in the output.
+await openInfo()
+await info().getByRole('button', { name: 'Alle entfernen', exact: true }).click()
+await info().getByRole('button', { name: 'Jetzt alle entfernen', exact: true }).click()
+const cleaned = await read(await exported())
+for (const text of ['Mira Muster', 'Druckwerk', 'pdf-lib', 'Größenbericht', 'Neuer Titel']) assert.equal(`${cleaned.raw}${cleaned.xmp}`.includes(text), false, text)
+assert.equal(cleaned.info.Title, undefined)
+
+// Undo brings the decision back; the source draft never changed.
+await page.getByRole('button', { name: 'Rückgängig', exact: true }).click()
+await openInfo()
+assert.equal(await info().getByLabel('Titel').inputValue(), 'Neuer Titel äöü')
+assert.deepEqual(errors, [])
+console.log('PASS metadata: Lesen, Ändern, Undo, Entwurf, Entfernen, unabhängiges Auslesen')
+await browser.close()
+})

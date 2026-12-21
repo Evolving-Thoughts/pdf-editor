@@ -2,14 +2,15 @@
 // Framework-free (ADR-004).
 import { commentLabel, documentComments, touchedAreas } from './comments'
 import { foilItems, type FoilItem } from './foil'
-import { isComment, type CommentOverlay, type EditorState } from './model'
+import { isComment, isField, type CommentOverlay, type EditorState, type FieldOverlay } from './model'
+import { fieldInRedaction } from './redactions'
 import { knownCut, pageSize, type DocumentPage } from './pages'
 import type { AppliedCheck } from './pdf/redactionPipeline'
 import { FALLBACK_SENTENCES, type FallbackReason, type PagePlan } from './redaction/removePlan'
 import { msg, say, sayText, type Msg } from '../i18n'
 import type { BurnedKind } from '../i18n/de/core/exporting'
 
-export interface RedactionImpact {
+interface RedactionImpact {
   /** The pages with an area. */
   pageIds: string[]
   /** Additions drawn into the pages because they reach into an area (known after the dry run). */
@@ -22,6 +23,8 @@ export interface RedactionImpact {
   touched: number
   /** Comments on those pages that stay real comments. */
   kept: CommentOverlay[]
+  /** Form fields an area touches: applying removes them with what they hold (T39.4); known before the dry run. */
+  fields: FieldOverlay[]
   /** The number each comment's pin shows (reading order in the document). */
   numbers: ReadonlyMap<string, number>
 }
@@ -35,20 +38,21 @@ export function redactionImpact(state: EditorState, burned?: ReadonlySet<string>
   const pageIds = pages.filter(page => marks.some(mark => mark.pageId === page.id)).map(page => page.id), affected = new Set(pageIds)
   const onAffected = state.overlays.filter(overlay => affected.has(overlay.pageId))
   const additions = burned ? foilItems({ ...state, overlays: onAffected.filter(overlay => !isComment(overlay)), redactions: [] }).filter(item => item.target.type === 'overlay') : []
+  const fields = onAffected.filter(isField).filter(field => fieldInRedaction(field, marks)), gone = new Set(fields.map(field => field.id))
   const drawn = (item: FoilItem) => item.target.type === 'overlay' && item.target.ids.some(id => burned?.has(id))
   const sizes = new Map(pages.map(page => [page.id, pageSize(page)]))
   const comments = onAffected.filter(isComment)
   const touched = new Map(comments.map(comment => [comment, touchedAreas(comment, marks, sizes.get(comment.pageId)!)]))
   const dropped = comments.filter(comment => touched.get(comment)!.length)
   return {
-    pageIds, burned: additions.filter(drawn), editable: additions.filter(item => !drawn(item)), dropped, kept: comments.filter(comment => !dropped.includes(comment)),
+    pageIds, burned: additions.filter(drawn), editable: additions.filter(item => !drawn(item) && !(item.target.type === 'overlay' && item.target.ids.some(id => gone.has(id)))), dropped, fields, kept: comments.filter(comment => !dropped.includes(comment)),
     numbers: new Map(documentComments(state).map((comment, index) => [comment.id, index + 1])),
     touched: new Set(dropped.flatMap(comment => touched.get(comment)!.map(mark => mark.id))).size,
   }
 }
 
 /** The additions applying can draw into the pages, in the order the foil names them. */
-const BURNED: readonly BurnedKind[] = ['textbox', 'signature', 'ink', 'symbol', 'shape', 'marker', 'image', 'stamp', 'label']
+const BURNED: readonly BurnedKind[] = ['textbox', 'signature', 'ink', 'symbol', 'shape', 'marker', 'image', 'stamp', 'label', 'watermark']
 
 /** One whole sentence per consequence, for the confirmation; empty when the pages carry no edits. */
 export function redactionImpactLines(impact: RedactionImpact): Msg[] {
@@ -63,6 +67,7 @@ export function redactionImpactLines(impact: RedactionImpact): Msg[] {
   const dropped = [...impact.dropped].sort((a, b) => (impact.numbers.get(a.id) ?? 0) - (impact.numbers.get(b.id) ?? 0))
   if (dropped.length && dropped.length <= 3) lines.push(msg('export.impact.dropped', dropped.map(comment => sayText(commentLabel(impact.numbers.get(comment.id) ?? 0, comment.note))), impact.touched))
   else if (dropped.length) lines.push(msg('export.impact.droppedMany', dropped.map(comment => impact.numbers.get(comment.id) ?? 0), impact.touched))
+  if (impact.fields.length) lines.push(msg('export.impact.fields', impact.fields.map(field => field.name)))
   const kept = impact.kept.length
   if (kept) lines.push(msg('export.impact.kept', kept))
   return lines
@@ -76,7 +81,6 @@ export function redactionPlanLines(plans: readonly PagePlan[], pageIds: readonly
   const byReason = new Map<FallbackReason, number[]>()
   for (const plan of plans) if (plan.kind === 'raster') byReason.set(plan.reason, [...byReason.get(plan.reason) ?? [], number(plan)])
   const groups = [...byReason].map(([reason, numbers]) => ({ reason, numbers: numbers.sort((a, b) => a - b) })).sort((a, b) => a.numbers[0] - b.numbers[0])
-  // The engine's German sentence travels as it is; the English dictionary translates it (engineText).
   for (const { reason, numbers } of groups) lines.push(msg('export.plan.raster', numbers, numbers.length === 1 ? FALLBACK_SENTENCES[reason].one : FALLBACK_SENTENCES[reason].many))
   return lines
 }
@@ -130,10 +134,7 @@ export function appliedCheckLines(check: AppliedCheck | null | undefined): { ras
   const raster = check.raster.length ? msg('export.applied.raster', numbered(check.raster)) : null
   const residue = check.residue.length ? msg('export.applied.residue', numbered(check.residue)) : null
   const clean = check.checked.filter(index => !check.residue.includes(index))
-  const checked = [
-    ...(clean.length ? [msg('export.applied.clean', numbered(clean))] : []),
-    ...(check.skipped.length ? [msg('export.applied.skipped', numbered(check.skipped))] : []),
-  ]
+  const checked = clean.length ? [msg('export.applied.clean', numbered(clean))] : []
   return { raster, residue, checked }
 }
 

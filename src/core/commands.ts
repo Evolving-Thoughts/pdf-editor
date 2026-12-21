@@ -2,7 +2,7 @@
 // Every state change goes through a reversible Command; no direct mutations
 // from the UI. A running gesture is only a preview in its view.
 // Commands replace the overlay list and changed overlays: views compare by reference.
-import type { CommentOverlay, EditorState, ImageOverlay, Overlay, Textbox } from './model'
+import type { CommentOverlay, EditorState, FieldOverlay, ImageOverlay, Overlay, Textbox } from './model'
 import type { ShapeChanges } from './shapes'
 import { cloneOverlay, isMarker, isStroke } from './model'
 import { msg, type Msg, type Text } from '../i18n'
@@ -40,6 +40,11 @@ export class CommandStack {
   /** The label of the step Rückgängig would undo next. */
   get undoLabel(): Text | null {
     return this.done[this.done.length - 1]?.label ?? null
+  }
+
+  /** The label of the step Wiederholen would redo next. */
+  get redoLabel(): Text | null {
+    return this.undone[this.undone.length - 1]?.label ?? null
   }
 
   execute(command: Command): void {
@@ -137,7 +142,7 @@ export function removeOverlay(overlay: Overlay, label: Msg): Command {
 
 /** Source data is immutable; edits only change geometry and proportion locking. */
 export type ImageChanges = Pick<ImageOverlay, 'x' | 'y' | 'width' | 'height' | 'lockAspectRatio' | 'rotation'>
-export type OverlayChanges = Partial<Textbox> | ImageChanges | ShapeChanges | Partial<Pick<CommentOverlay, 'x' | 'y' | 'note'>>
+export type OverlayChanges = Partial<Textbox> | ImageChanges | ShapeChanges | Partial<Pick<CommentOverlay, 'x' | 'y' | 'note'>> | Partial<Pick<FieldOverlay, 'x' | 'y' | 'width' | 'height' | 'name' | 'value'>>
 
 export function updateOverlay(id: string, before: OverlayChanges, after: OverlayChanges, label: Msg): Command {
   const from = { ...before }, to = { ...after }
@@ -150,7 +155,7 @@ export function updateOverlay(id: string, before: OverlayChanges, after: Overlay
 /** Repeats within this gap merge into one undo step. */
 const NUDGE_MERGE_MS = 1000
 
-export type ImageKeyboardAction = 'move' | 'rotate' | 'resize:nw' | 'resize:ne' | 'resize:sw' | 'resize:se'
+type ImageKeyboardAction = 'move' | 'rotate' | 'resize:nw' | 'resize:ne' | 'resize:sw' | 'resize:se'
 export type ShapeKeyboardAction = ImageKeyboardAction | 'endpoint:start' | 'endpoint:end'
 interface NudgeData { id: string; action: ShapeKeyboardAction; before: OverlayChanges; after: OverlayChanges; time: number }
 

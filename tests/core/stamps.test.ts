@@ -2,17 +2,12 @@ import { expect, test } from 'vitest'
 import { PDFDocument } from 'pdf-lib'
 import { addOverlay, CommandStack } from '../../src/core/commands'
 import { exportPdf } from './exportFixture'
-import { customStamp, formatStampDate, loadCustomStamps, saveCustomStamps, STAMP_TEMPLATES, stampGeometry, stampLines, stampOverlay, todayValue } from '../../src/core/stamps'
+import { customStamp, formatStampDate, parseCustomStamps, serializeCustomStamps, STAMP_TEMPLATES, stampGeometry, stampLines, stampOverlay, todayValue } from '../../src/core/stamps'
 import type { EditorState } from '../../src/core/model'
 import { PNG_DATA_URL } from '../imageFixtures.js'
 import { say } from '../../src/i18n'
 
 const picture = { dataUrl: PNG_DATA_URL, pixelWidth: 400, pixelHeight: 120 }
-
-function memoryStorage() {
-  const data = new Map<string, string>()
-  return { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value) }, data }
-}
 
 test('the start set holds the agreed stamps and one dated stamp', () => {
   expect(STAMP_TEMPLATES.map(stamp => say(stamp.text))).toEqual(expect.arrayContaining(['ERLEDIGT', 'GEPRÜFT', 'ENTWURF', 'VERTRAULICH', 'KOPIE']))
@@ -48,25 +43,15 @@ test('own stamps are cleaned up and checked', () => {
   expect(() => customStamp('Test', 'url(evil)', false)).toThrow(/Farbe/)
 })
 
-test('own stamps come back from storage', () => {
-  const storage = memoryStorage(), stamp = customStamp('Bezahlt', '#1f6a3a', false)
-  expect(saveCustomStamps(storage, [stamp])).toBe(true)
-  expect(loadCustomStamps(storage)).toEqual([stamp])
+test('own stamps come back from what the vault stored', () => {
+  const stamp = customStamp('Bezahlt', '#1f6a3a', false)
+  expect(parseCustomStamps(serializeCustomStamps([stamp]))).toEqual([stamp])
 })
 
-test('damaged or foreign storage content is ignored', () => {
-  const storage = memoryStorage()
-  storage.setItem('pdf-editor-stamps', 'kein json')
-  expect(loadCustomStamps(storage)).toEqual([])
-  storage.setItem('pdf-editor-stamps', JSON.stringify([{ id: 'a', text: 'Gut', color: '#333333', dated: false }, { id: 'b', text: 'Böse', color: 'red', dated: false }, 7]))
-  expect(loadCustomStamps(storage).map(stamp => stamp.id)).toEqual(['a'])
-})
-
-test('blocked storage costs only the list', () => {
-  const blocked = { getItem: () => { throw new Error('verboten') }, setItem: () => { throw new Error('verboten') } }
-  expect(loadCustomStamps(blocked)).toEqual([])
-  expect(saveCustomStamps(blocked, [])).toBe(false)
-  expect(loadCustomStamps(undefined)).toEqual([])
+test('damaged or foreign stored content is ignored', () => {
+  expect(parseCustomStamps('kein json')).toEqual([])
+  expect(parseCustomStamps(null)).toEqual([])
+  expect(parseCustomStamps(JSON.stringify([{ id: 'a', text: 'Gut', color: '#333333', dated: false }, { id: 'b', text: 'Böse', color: 'red', dated: false }, 7])).map(stamp => stamp.id)).toEqual(['a'])
 })
 
 test('a stamp is centered on the click and keeps its proportions', () => {

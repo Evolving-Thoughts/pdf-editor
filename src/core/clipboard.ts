@@ -1,10 +1,11 @@
 // Strg+C, Strg+X and Strg+V (T36): what a paste brings and where it goes. Framework-free (ADR-004). Copied objects lie only
 // in the page's memory, never stored; the system clipboard carries a mark naming them, so whatever was copied last wins.
 import type { Bounds } from './images/geometry'
-import { cloneOverlay, createId, isComment, isTextbox, type Overlay, type StrokePoint, type Textbox } from './model'
+import { cloneOverlay, createId, isComment, isField, isTextbox, type Overlay, type StrokePoint, type Textbox } from './model'
 import { around, boxOf, carried, changesPage, estimatedLineWidth } from './objectGeometry'
 import { createTextbox, PASTE_OFFSET, type TextStyle } from './textboxes'
 import { TEXT_LINE_HEIGHT } from './textLayout'
+import type { Msg } from '../i18n'
 
 /** Our own type on the clipboard; its data is the mark of the objects held in memory. */
 export const OBJECTS_TYPE = 'application/x-pdf-editor-objects'
@@ -12,8 +13,8 @@ export const OBJECTS_TYPE = 'application/x-pdf-editor-objects'
 const HTML_MARK = 'data-pdf-editor-objects'
 
 /** What the clipboard offers, as a paste or copy event shows it. */
-export interface ClipboardRead { getData(type: string): string }
-export interface ClipboardWrite { setData(type: string, data: string): void }
+interface ClipboardRead { getData(type: string): string }
+interface ClipboardWrite { setData(type: string, data: string): void }
 
 /** Copied objects and the page they were copied from. */
 export interface Copied {
@@ -23,25 +24,26 @@ export interface Copied {
 }
 
 /** A file from the clipboard, as far as the decision needs it. */
-export interface PastedFile { type: string; name: string }
+interface PastedFile { type: string; name: string }
 /** What a file becomes: a picture on the page, pages of the document, or nothing (its type cannot be pasted). */
-export type FileUse = 'image' | 'pdf' | 'none'
+type FileUse = 'image' | 'pdf' | 'none'
 export const fileUse = (file: PastedFile): FileUse =>
   file.type.startsWith('image/') ? 'image' : file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? 'pdf' : 'none'
 
 /** What Strg+V brings, in this order: our objects (only when the clipboard names them), files (pictures, PDFs), text, or
  *  nothing usable. */
-export type PasteContent<F> =
+type PasteContent<F> =
   | { kind: 'objects'; copied: Copied }
   | { kind: 'files'; files: readonly F[] }
   | { kind: 'text'; text: string }
   | { kind: 'none' }
 
 /** Where something pasted goes: a page and the point its middle is set on (page points, y up). */
-export interface PasteTarget { pageId: string; page: Bounds; centre: StrokePoint }
+/** `fieldsRefused`: why this document takes no new form fields (signed, XFA, still checking); copied fields then stay out. */
+interface PasteTarget { pageId: string; page: Bounds; centre: StrokePoint; fieldsRefused?: Msg | null }
 
 /** Pasted objects (`left`: Textmarkers left behind, they belong to their text), or none of them at all. */
-export type PastedObjects = { kind: 'placed'; overlays: Overlay[]; left: number } | { kind: 'bound' }
+type PastedObjects = { kind: 'placed'; overlays: Overlay[]; left: number } | { kind: 'bound' } | { kind: 'refused'; reason: Msg }
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
@@ -87,7 +89,9 @@ export class ObjectClipboard {
 
   /** The held objects pasted with their middle on the target point. */
   paste(target: PasteTarget, newId: () => string = createId): PastedObjects {
-    return this.held ? pastedObjects(this.held, target, newId) : { kind: 'bound' }
+    if (!this.held) return { kind: 'bound' }
+    if (target.fieldsRefused && this.held.overlays.some(isField)) return { kind: 'refused', reason: target.fieldsRefused }
+    return pastedObjects(this.held, target, newId)
   }
 }
 
@@ -121,8 +125,8 @@ export function pastedObjects(copied: Copied, target: PasteTarget, newId: () => 
 /** A page and a point on it (page points, y up). */
 export interface PageAt { pageIndex: number; point: StrokePoint }
 /** The spot last chosen by a press on the free paper of a page: kept while its page and its document stay the same. */
-export interface ChosenSpot { pageId: string; point: StrokePoint; sameDocument: boolean }
-export type PasteSpotKind = 'pointer' | 'chosen' | 'middle'
+interface ChosenSpot { pageId: string; point: StrokePoint; sameDocument: boolean }
+type PasteSpotKind = 'pointer' | 'chosen' | 'middle'
 
 /** Where a paste goes (the person's rule): the page under the mouse pointer and its point there; else the spot chosen last
  *  on a page that is still there in the same document; else the middle of what is seen of the page in view. */

@@ -153,12 +153,12 @@ test('dropped comments are named by the number their pin shows and the start of 
 
 test('the export check says which pages became an image, only those, and what the verification found', () => {
   expect(applied(null)).toEqual({ raster: null, residue: null, checked: null })
-  expect(applied({ checked: [0], skipped: [], residue: [], raster: [] })).toEqual({ raster: null, residue: null, checked: 'Gegenprüfung: Unter den geschwärzten Bereichen auf Seite 1 steht nichts mehr.' })
-  expect(applied({ checked: [0, 1, 3], skipped: [2], residue: [], raster: [1, 3] })).toEqual({
+  expect(applied({ checked: [0], residue: [], raster: [] })).toEqual({ raster: null, residue: null, checked: 'Gegenprüfung: Unter den geschwärzten Bereichen auf Seite 1 steht nichts mehr.' })
+  expect(applied({ checked: [0, 1, 3], residue: [], raster: [1, 3] })).toEqual({
     raster: 'Seiten 2 und 4 wurden zum Bild.', residue: null,
-    checked: 'Gegenprüfung: Unter den geschwärzten Bereichen auf Seiten 1, 2 und 4 steht nichts mehr. Seite 3 wurde nach dem Schwärzen gedreht oder zugeschnitten, dort ließ sich die Gegenprüfung nicht wiederholen.',
+    checked: 'Gegenprüfung: Unter den geschwärzten Bereichen auf Seiten 1, 2 und 4 steht nichts mehr.',
   })
-  expect(applied({ checked: [0, 1], skipped: [], residue: [1], raster: [1] })).toEqual({
+  expect(applied({ checked: [0, 1], residue: [1], raster: [1] })).toEqual({
     raster: 'Seite 2 wurde zum Bild.', residue: 'Die Gegenprüfung findet auf Seite 2 wieder Inhalte unter einem geschwärzten Bereich.',
     checked: 'Gegenprüfung: Unter den geschwärzten Bereichen auf Seite 1 steht nichts mehr.',
   })
@@ -184,8 +184,28 @@ test('in English the same lines read in English, the engine reason too', () => {
   try {
     const state: EditorState = { pages: [sheet('p0')], redactions: [area()], overlays: [textbox(), signature({ y: 300 })] }
     expect(impactLines(redactionImpact(state, new Set(['t1', 's1'])))[0]).toBe('1 text box and 1 signature reach into the areas and are written into the page for good.')
-    expect(applied({ checked: [0, 1, 3], skipped: [2], residue: [], raster: [1, 3] }).raster).toBe('Pages 2 and 4 became images.')
+    expect(applied({ checked: [0, 1, 3], residue: [], raster: [1, 3] }).raster).toBe('Pages 2 and 4 became images.')
     expect(redactedPagesSummary([sheet('p0', { redacted: true, burned: 2 })])).toBe('1 page redacted · 2 additions written into the page')
     expect(planLines([{ kind: 'raster', pageId: 'p0', reason: 'inline-image' }], ['p0'])[0]).toMatch(/^Page 1 becomes an image: .* Text on this page can no longer be selected or searched afterwards\.$/)
   } finally { setLocale('de') }
+})
+
+test('T39.4: form fields an area touches are named before applying and go; the others stay editable', async () => {
+  const { makeField } = await import('../../src/core/formFields/fields')
+  const field = (name: string, x: number, y: number, pageId = 'p0') => ({ ...makeField({ field: 'text', pageId, x, y, width: 80, height: 18, name }), id: name })
+  const state: EditorState = {
+    pages: [sheet('p0'), sheet('p1')], redactions: [area()],
+    overlays: [field('Name', 150, 450), field('Ort', 120, 700), field('Andere Seite', 150, 450, 'p1')],
+  }
+  const before = redactionImpact(state)
+  expect(before.fields.map(item => item.name)).toEqual(['Name'])
+  expect(impactLines(before)).toEqual(['Das Formularfeld „Name“ liegt im geschwärzten Bereich und entfällt.'])
+  const after = redactionImpact(state, new Set())
+  expect(after.editable.map(item => item.key)).toEqual(['Ort'])
+  expect(impactLines(after)).toEqual(['1 Ergänzung außerhalb der Bereiche bleibt bearbeitbar.', 'Das Formularfeld „Name“ liegt im geschwärzten Bereich und entfällt.'])
+  const many = { ...state, overlays: ['A', 'B', 'C', 'D'].map(name => field(name, 150, 420)) }
+  expect(impactLines(redactionImpact(many))).toEqual(['4 Formularfelder liegen in geschwärzten Bereichen und entfallen.'])
+  expect(impactLines(redactionImpact({ ...state, overlays: many.overlays.slice(0, 2) }))).toEqual(['Die Formularfelder „A“ und „B“ liegen in geschwärzten Bereichen und entfallen.'])
+  setLocale('en')
+  try { expect(impactLines(before)).toEqual(['The form field “Name” lies in the redacted area and is removed.']) } finally { setLocale('de') }
 })

@@ -17,7 +17,7 @@ describe('„Mehr“ in groups (T26.12)', () => {
     const groups = moreGroups()
     expect(groups.map(group => group.entries.map(entry => entry.label))).toEqual([
       ['Rechteck', 'Ellipse', 'Linie', 'Pfeil'],
-      ['Bild einfügen', 'Symbol', 'Stempel'],
+      ['Bild einfügen', 'Symbol', 'Stempel', 'Formularfeld'],
       ['Markieren', 'Stift', 'Radierer'],
       ['Schwärzen', 'Tabelle exportieren', 'Text erkennen'],
       ['Hilfe'],

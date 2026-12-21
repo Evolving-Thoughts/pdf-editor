@@ -1,0 +1,176 @@
+/* T22.3 Text ändern in the editor frame: a slim head over the page, the page in the same place and size as in the editor. */
+.source-correction { display:flex; flex-direction:column; height:100%; min-height:0; text-align:left; background:var(--canvas); container:source-mode / inline-size; }
+.source-correction * { box-sizing:border-box; }
+.source-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-template-areas:"intro intro actions" "toggle now now" "more more more" "fragment fragment fragment"; align-items:start; gap:2px var(--space-3); padding:10px 16px 6px 20px; background:var(--paper); border-bottom:1px solid var(--line); color:var(--ink); }
+.source-intro { grid-area:intro; min-width:0; text-wrap:balance; }
+.source-intro h2 { display:inline; margin:0 10px 0 0; font-size:var(--text-base); font-weight:650; color:var(--ink); }
+.source-intro > p { display:inline; margin:0; font-size:var(--text-sm); line-height:1.45; color:var(--ink2); }
+/* One line of fixed height (T25.2): a long message is cut short with its whole text in the tooltip, so the head never grows. */
+.source-now { grid-area:now; display:flex; flex-wrap:nowrap; align-items:center; gap:4px 12px; min-width:0; min-height:36px; }
+.source-now p { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.source-now .source-font { flex:none; }
+.source-now .source-status { flex:1 1 0; }
+.source-page-switch { grid-area:pages; display:none; }
+.source-now p { margin:0; font-size:var(--text-sm); }
+.source-more-toggle { grid-area:toggle; align-self:center; display:inline-flex; align-items:center; gap:4px; min-height:36px; margin-left:-4px; padding:0 4px; border:0; border-radius:var(--radius-xs); background:transparent; color:var(--acc-ink); font:inherit; font-size:var(--text-label); font-weight:600; cursor:pointer; }
+.source-more-toggle .icon { transition:transform var(--dur) var(--ease); }
+.source-more-toggle[aria-expanded="true"] .icon { transform:rotate(180deg); }
+.source-more-toggle:hover { text-decoration:underline; }
+.source-more-toggle:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.source-more { grid-area:more; max-width:72ch; margin:0 0 6px; padding-left:18px; font-size:var(--text-sm); color:var(--ink2); line-height:1.5; }
+.source-more li + li { margin-top:4px; }
+.source-fit { padding:3px 10px; border-radius:var(--radius-sm); border:1px solid var(--line); font-weight:600; }
+.source-fit-good { border-color:var(--acc); color:var(--acc-ink); background:var(--wash); }
+.source-fit-bad { border-color:var(--warn); color:var(--warn); background:var(--warn-wash); }
+.source-fit-neutral { color:var(--ink2); }
+.source-font { color:var(--mut); }
+.source-status { color:var(--ink2); }
+.source-status:empty { display:none; }
+/* Focused after a way out was taken: the line says what happened. The ring as on the head's other controls. */
+.source-status:focus { outline:none; }
+.source-status:focus-visible { outline:2px solid var(--focus); outline-offset:2px; border-radius:var(--radius-xs); }
+.source-actions { grid-area:actions; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.source-actions button { min-height:40px; padding:0 14px; border:1px solid var(--line-strong); border-radius:var(--radius); background:var(--paper); color:var(--ink); font:inherit; font-size:var(--text-label); font-weight:600; cursor:pointer; transition:background-color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.source-actions button:hover:not(:disabled) { background:var(--surf); }
+.source-actions button:disabled { opacity:.5; cursor:not-allowed; }
+.source-finish-short { display:none; }
+/* A narrow head (768 px with the foil panel): title and „Beenden“ in one row, the instruction under „Mehr dazu“. */
+@container source-mode (max-width:560px) {
+  .source-head { grid-template-areas:"title title actions" "toggle now now" "lead lead lead" "more more more" "fragment fragment fragment"; }
+  .source-intro { display:contents; }
+  .source-intro > h2 { grid-area:title; align-self:center; }
+  .source-intro > .source-lead { grid-area:lead; display:none; }
+  .source-head[data-more] .source-intro > .source-lead { display:block; margin:2px 0 4px; }
+  .source-font { display:none; }
+}
+/* A wide head (T27.3): one row, so the head covers no more of the page start than it must. The paragraph's state takes the
+   place of the instruction, in the same row. */
+@container source-mode (min-width:780px) {
+  .source-head { grid-template-columns:auto minmax(0,1fr) auto auto; grid-template-areas:"title now toggle actions" "more more more more" "fragment fragment fragment fragment"; align-items:center; padding:6px 16px 6px 20px; }
+  .source-intro { display:contents; }
+  .source-intro > h2 { grid-area:title; }
+  .source-intro > .source-lead { grid-area:now; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .source-head:has(.source-now p:not(:empty)) .source-intro > .source-lead { visibility:hidden; }
+  .source-more-toggle { margin-left:0; }
+  .source-actions { flex-wrap:nowrap; }
+}
+.source-fragment-edit { grid-area:fragment; max-width:640px; padding-top:6px; }
+.source-fragment-edit label { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline; font-size:var(--text-label); font-weight:600; }
+.source-fragment-edit label small { font-weight:400; color:var(--mut); font-size:var(--text-xs); }
+.source-fragment-edit textarea { display:block; width:100%; min-height:64px; margin-top:6px; padding:8px 10px; border:1px solid var(--field-edge); border-radius:var(--radius-sm); font:inherit; font-size:var(--text-label); background:var(--paper); color:var(--ink); resize:vertical; }
+.source-hint { margin:4px 0 0; font-size:var(--text-xs); color:var(--mut); }
+/* Same padding as .pages, so „Breite“ fits the page exactly as in the editor. */
+.source-scroller { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; gap:12px; padding:16px; overflow:auto; color:var(--ink); }
+/* Room below the pages, so they can stay where they are read (useSteadyContent, T26.9). Not padding: a padding would keep the
+   scroller from getting smaller when a bar or the head above it grows. The negative margin takes back the gap before it. */
+.pages::after, .source-scroller::after { content:""; flex:none; height:var(--steady-tail, 0px); margin-top:-16px; }
+.source-scroller::after { margin-top:-12px; }
+/* Room above the page where the document showed it lower than this view starts its page (T27.3). */
+.source-scroller::before { content:""; flex:none; height:var(--steady-lead, 0px); margin-bottom:-12px; }
+.source-scroller > .source-page-stage { align-self:safe center; }
+.source-alerts { align-self:stretch; display:flex; flex-direction:column; gap:8px; max-width:720px; margin:0 auto; }
+.source-alert { margin:0; padding:10px 12px; border:1px solid var(--warn); border-radius:var(--radius-sm); background:var(--warn-wash); color:var(--ink); font-size:var(--text-sm); line-height:1.45; }
+.source-page-stage canvas:not(.source-push-copy) { display:block; background:white; box-shadow:var(--shadow-page); }
+@media (max-width:640px) {
+  /* One row stays on top: page switch, „Mehr dazu“, „Beenden“. The paragraph's state stands beside it on the page. */
+  .source-head { grid-template-areas:"pages toggle actions" "now now now" "lead lead lead" "more more more" "discard discard discard" "fragment fragment fragment"; align-items:center; gap:0 8px; padding:2px 8px 2px 2px; }
+  .source-intro > h2 { grid-area:auto; position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .source-page-switch { display:flex; align-items:center; }
+  .source-page-switch button { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:var(--radius); background:transparent; color:var(--ink); cursor:pointer; }
+  .source-page-switch button:hover:not([aria-disabled]) { background:var(--surf); }
+  .source-page-switch button[aria-disabled] { color:var(--mut); opacity:.5; cursor:default; }
+  .source-page-switch button:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+  .source-page-count { position:relative; min-width:3.2ch; font-size:var(--text-label); font-weight:600; font-variant-numeric:tabular-nums; text-align:center; }
+  /* Open changes on other pages: the amber of „offen“ in the rail, as a dot at the count (its words are in the count's name). */
+  .source-page-open { position:absolute; top:-1px; right:-7px; width:6px; height:6px; border-radius:50%; background:var(--warn); forced-color-adjust:none; }
+  @media (forced-colors: active) { .source-page-open { background:CanvasText; } }
+  .source-more-toggle { justify-self:start; min-height:44px; margin-left:0; }
+  .source-actions { display:contents; }
+  .source-finish { grid-area:actions; }
+  .source-discard { grid-area:discard; display:none; justify-self:start; margin:0 0 8px 8px; }
+  .source-head[data-more] .source-discard { display:block; }
+  .source-finish-long { display:none; }
+  .source-finish-short { display:inline; }
+  .source-actions button { min-height:44px; padding:0 14px; }
+  .source-now { min-height:0; padding:0 0 6px 8px; flex-wrap:wrap; }
+  .source-now p { overflow:visible; white-space:normal; }
+  .source-head:not([data-fit]):not([data-waiting]) .source-now:not(:has(.source-status:focus-visible)) { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .source-more { margin-left:8px; }
+  .source-intro > .source-lead, .source-fragment-edit { margin-left:8px; }
+  /* Until the first paragraph is opened the instruction stands in the head (T28.2), in the row „Absätze werden erkannt …“ had,
+     at that row's height: when the recognition ends the head keeps its size and the page under it does not move. */
+  .source-head[data-guide] .source-intro > .source-lead { display:block; margin:0 8px 6px; line-height:1.5; }
+  .source-scroller { align-items:flex-start; padding:12px 8px; }
+}
+
+/* PDF-backed direct selection: source geometry authorizes hits, extraction only dims. */
+.source-page-stage { position:relative; flex-shrink:0; background:white; }
+.source-selection-layer,.source-support-mask { position:absolute; inset:0; width:100%; height:100%; }
+.source-selection-layer { overflow:hidden; user-select:none; }
+.source-support-mask { pointer-events:none; }
+.source-run-hit { position:absolute; z-index:2; border:1px solid var(--on-page-edge); container-type:size; color:transparent; cursor:text; user-select:text; white-space:pre; line-height:1; }
+.source-run-hit.source-fragment { border:1px dashed var(--on-page-warn); }
+/* Touch (T25.4): an invisible target around each line, towards 44 px but only halfway to the next line (touchReach);
+   the reach is a share of the line's height (100% is the box inside the 1 px border). */
+@media (pointer: coarse), (max-width: 640px) { .source-run-hit::before { content:''; position:absolute; left:calc(-1px - (100% + 2px) * var(--reach-left, 0)); right:calc(-1px - (100% + 2px) * var(--reach-right, 0)); top:calc(-1px - (100% + 2px) * var(--reach-up, 0)); bottom:calc(-1px - (100% + 2px) * var(--reach-down, 0)); } }
+.source-run-hit:hover,.source-run-hit:focus-visible { outline:2px solid var(--on-page-acc); outline-offset:2px; background:var(--on-page-tint); }
+.source-run-hit span { color:transparent; user-select:text; line-height:1.25; }
+.source-run-hit span::selection { background:var(--on-page-select); color:transparent; }
+.source-run-hit.source-picked { outline:2px solid var(--on-page-acc); outline-offset:1px; }
+.source-char-picked { background:var(--on-page-select); }
+.source-block { position:absolute; inset:0; pointer-events:none; }
+.source-block > .source-run-hit { pointer-events:auto; }
+.source-block-outline { position:absolute; z-index:1; border:1px solid var(--on-page-edge); border-radius:2px; pointer-events:none; }
+.source-run-hit.source-member { border-color:transparent; }
+.source-run-hit.source-member:hover,.source-run-hit.source-member:focus-visible { outline:none; background:transparent; }
+.source-block:hover .source-block-outline,.source-block:focus-within .source-block-outline { outline:2px solid var(--on-page-acc); outline-offset:2px; background:var(--on-page-tint); }
+.source-unknown-hit { position:absolute; z-index:1; opacity:0; border:0; padding:0; background:transparent; cursor:not-allowed; }
+.source-unknown-hit:focus-visible { opacity:1; outline:2px dotted var(--mut); background:color-mix(in srgb, var(--mut) 15%, transparent); }
+/* Inline paragraph editor (T16): drawn over the rendered page. */
+.source-inline { position:absolute; inset:0; z-index:3; pointer-events:none; }
+.source-inline-svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+.source-inline-frame { fill:transparent; stroke:var(--on-page-acc); stroke-width:1.5px; stroke-dasharray:4 3; vector-effect:non-scaling-stroke; pointer-events:all; cursor:text; }
+.source-inline-selection { fill:var(--on-page-select); }
+/* Text beyond the available room: hatched and faded, cut off at a marked edge; the next paragraph stays faintly visible below. */
+.source-inline-overflow-cover { opacity:.6; }
+.source-inline-overflow { fill:var(--on-page-warn-wash); }
+.source-inline-hatch line { stroke:var(--on-page-warn); stroke-width:1px; vector-effect:non-scaling-stroke; }
+.source-inline-over-text { opacity:.42; }
+.source-inline-limit { stroke:var(--on-page-warn); stroke-width:1.5px; stroke-dasharray:5 3; vector-effect:non-scaling-stroke; }
+/* The markings explain themselves: a short label at a paragraph or text spot on hover and focus. */
+.source-tag { position:absolute; z-index:4; transform:translateY(calc(-100% - 6px)); padding:2px 8px; border-radius:var(--radius-sm); background:var(--paper); box-shadow:0 0 0 1px var(--line), var(--shadow-1); color:var(--ink2); font-size:var(--text-xs); font-weight:500; line-height:1.5; white-space:nowrap; pointer-events:none; user-select:none; opacity:0; transition:opacity var(--dur-short) var(--ease); }
+.source-block:hover > .source-tag, .source-block:focus-within > .source-tag, .source-fragment:hover + .source-tag, .source-fragment:focus-visible + .source-tag { opacity:1; }
+/* T23.2: a paragraph an edit lies on – dashed amber edge, a lock in the margin, the reason on hover/focus and in a card on click. */
+.source-block-locked .source-block-outline { border:1px dashed var(--on-page-warn); }
+.source-block-locked:hover .source-block-outline, .source-block-locked:focus-within .source-block-outline { outline:2px solid var(--on-page-warn); background:none; }
+.source-block-locked > .source-run-hit { cursor:help; }
+.source-tag-locked { color:var(--warn); background:var(--warn-wash); box-shadow:0 0 0 1px var(--warn), var(--shadow-1); }
+.source-tag-locked[data-place="right"] { transform:translate(8px, -2px); }
+/* T25.3: with a column beside the page the labels stand there, at the paragraph's first line, never over the text. */
+.source-selection-layer[data-column] { overflow:visible; clip-path:inset(0 -100vw 0 0); }
+.source-selection-layer[data-column="left"] { clip-path:inset(0 0 0 -100vw); }
+.source-tag[data-place="margin"] { transform:translateY(-2px); }
+/* T26.8: without the column the hint stands beside the lines near the paragraph, not over the line above it. */
+.source-tag[data-place="beside"] { transform:none; }
+.source-lock-badge { position:absolute; z-index:4; display:grid; place-items:center; width:20px; height:20px; transform:translate(calc(-100% - 6px), 0); border-radius:50%; background:var(--warn-wash); color:var(--warn); box-shadow:inset 0 0 0 1px var(--warn); pointer-events:none; }
+/* Edits lie on the foil, which „Text ändern“ lifts off: their places stay as faint outlines, so a lock is seen together with its cause. */
+.source-edit-ghosts { position:absolute; inset:0; z-index:1; pointer-events:none; }
+/* A crop lives only in the app: the panel shows the whole source page and dims what the crop hides (T38). */
+.source-crop-veil { position:absolute; inset:0; z-index:1; overflow:hidden; pointer-events:none; }
+.source-crop-veil span { position:absolute; box-shadow:0 0 0 100vmax var(--scrim); outline:1px dashed var(--on-page-acc); }
+.source-edit-ghost { position:absolute; border:1px dashed var(--on-page-acc); border-radius:2px; background:var(--on-page-foil-tone); }
+.source-edit-ghost[data-kind="redaction"] { border-color:var(--on-page-redact-line); background:var(--on-page-redact-pending); opacity:.5; }
+.source-inline-missing { fill:var(--on-page-red-strong); }
+.source-inline-caret { stroke:var(--on-page-acc); stroke-width:1.5px; vector-effect:non-scaling-stroke; animation:source-blink 1.05s steps(1) infinite; }
+@keyframes source-blink { 50% { opacity:0; } }
+@media (prefers-reduced-motion:reduce) { .source-inline-caret { animation:none; } }
+.source-inline-input { position:absolute; width:2px; height:1em; padding:0; border:0; margin:0; opacity:0; resize:none; overflow:hidden; font-size:16px; pointer-events:none; white-space:pre; }
+/* Correction panel: canvas swapped in after an off-screen render. */
+.source-canvas-host { width:100%; height:100%; }
+.source-canvas-host canvas { max-width:none; width:100%!important; height:100%!important; }
+.source-page-stage.source-page-loading { opacity:.55; transition:opacity .15s ease .15s; }
+/* Changed paragraphs that are not being edited. */
+.source-inline-passive { z-index:2; }
+.source-inline-frame.source-inline-draft { stroke:var(--on-page-acc-strong); stroke-dasharray:none; pointer-events:none; }
+.source-inline-open { position:absolute; z-index:3; pointer-events:auto; margin:0; padding:0; border:0; border-radius:2px; background:transparent; cursor:text; min-height:0!important; }
+.source-inline-open:hover,.source-inline-open:focus-visible { outline:2px solid var(--on-page-acc-strong); outline-offset:1px; background:var(--on-page-tint); }

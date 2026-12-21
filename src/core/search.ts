@@ -16,6 +16,8 @@ export interface SearchFragment {
   baseline?: number
   /** The nearest of the three fonts a new textbox can take, where the PDF names a family. */
   font?: StandardFont
+  /** Ranges of `text` (start, end in UTF-16 units) that one drawn glyph shows: a ligature („ﬁ“ read as „fi“, Codex r4 3). */
+  ligatures?: [number, number][]
 }
 export interface SearchGroup {
   pageIndex: number
@@ -30,7 +32,7 @@ export interface SearchHit {
   /** The hit is part of a longer word, like „miete“ in „Vermietet“. */
   inWord?: boolean
 }
-export interface SearchOptions {
+interface SearchOptions {
   /** „Nur ganze Wörter“: hits inside a longer word are left out. */
   wholeWords?: boolean
 }
@@ -40,7 +42,7 @@ const WORD_CHAR = /[\p{L}\p{N}]/u
 export const WORD_GAP = 0.15
 
 /** Where an item starts at a visible distance from the one before it: a word boundary although no space is in the text. */
-function gapBefore(previous: SearchFragment, next: SearchFragment): boolean {
+export function gapBefore(previous: SearchFragment, next: SearchFragment): boolean {
   const [, tr] = previous.quad, [tl, , , bl] = next.quad
   const height = Math.hypot(bl.x - tl.x, bl.y - tl.y)
   return Math.hypot(tl.x - tr.x, tl.y - tr.y) > height * WORD_GAP
@@ -233,6 +235,8 @@ export function visibleFragments(
         breakAfter:
           i + char.length === fragment.text.length && fragment.breakAfter,
         ...(fragment.baseline !== undefined ? { baseline: fragment.baseline } : {}),
+        // A letter one glyph drew with its neighbours stays one (Gemini r3 2).
+        ...(fragment.ligatures?.some(([start, end]) => i >= start && i < end) ? { ligatures: [[0, char.length] as [number, number]] } : {}),
       })
       i += char.length
     }

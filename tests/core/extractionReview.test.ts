@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { say, type Msg } from '../../src/i18n'
-import { reviewExtraction, type Assessment, type PreflightReport, type TextIssue } from '../../src/core/pdf/preflight'
+import { reviewExtraction } from '../../src/core/exportClearance'
+import { type Assessment, type PreflightReport, type TextIssue } from '../../src/core/pdf/preflight'
 
 const item = (decision: Assessment['decision'], message: string) => ({ decision, message: message as unknown as Msg }) as Assessment
 const report = (assessments: Assessment[], textIssues: TextIssue[] = []): PreflightReport => ({ rebuilt: false, assessments, textIssues, xmpDropped: false })

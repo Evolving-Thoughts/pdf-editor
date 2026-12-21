@@ -9,6 +9,7 @@ import type { OverlayFont } from '../core/model'
 import { selectableItems, selectedIds, selectionUnits, showsGroup, type Selection, type SelectionUnit } from '../core/selection'
 import { usePhoneLayout } from './device'
 import { FloatingBar } from './FloatingBar'
+import { TABBABLE, tabIntoGroupBar } from './groupBarTab'
 import { PageMoveButton } from './PageMoveButton'
 import { FONT_OPTIONS } from './fontStacks'
 import { Icon } from './Icon'
@@ -19,7 +20,6 @@ import { screenRectOf } from '../core/rects'
 import { inWindow, onPage, pageRectToScreen, screenRectToPage } from '../core/viewport'
 import { t } from '../i18n'
 
-const TABBABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 const SIZES = [8, 10, 12, 14, 18, 24, 36]
 const MIXED = 'mixed'
 
@@ -38,6 +38,12 @@ const SPREAD: { axis: SpreadAxis; path: string }[] = [
 const Glyph = ({ path }: { path: string }) => <svg className="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
 
+/** The `translate` a drag gives an element, in pixels. */
+function dragOffset(element: HTMLElement | null): { x: number; y: number } {
+  const [x = '0', y = '0'] = element?.style.translate.split(/\s+/).filter(Boolean) ?? []
+  return { x: parseFloat(x) || 0, y: parseFloat(y) || 0 }
+}
+
 const CHOICES = 'button:not(:disabled), select'
 /** Phones (T28.6): „Mehr für die Auswahl“ covers the lower part of the screen; the page moves the chosen ones above it. Where the
  *  page cannot scroll that far, the list gets shorter (it scrolls itself), down to three rows. */
@@ -52,7 +58,7 @@ function keepInSight(frame: HTMLElement | null, list: HTMLElement) {
   if (Math.abs(by) >= 1) pages.scrollBy({ top: by, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
 /** A button of the group bar that opens a short list with words (T27.7): arrows walk it, Tab goes through, Esc back to the button. */
-function BarPopover({ label, tip, icon, open, onOpen, onShown, children }: {
+function BarPopover({ label, tip, icon, open, onOpen, onShown, clearOf, children }: {
   label: string
   tip: string
   icon: ReactNode
@@ -60,10 +66,12 @@ function BarPopover({ label, tip, icon, open, onOpen, onShown, children }: {
   onOpen: (open: boolean) => void
   /** Called once the list stands, with the list. */
   onShown?: (list: HTMLElement) => void
+  /** The group the bar floats at: the list opens on the bar's other side, so it covers none of the chosen ones. */
+  clearOf?: RefObject<HTMLElement | null>
   children: ReactNode
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
-  const popover = usePopoverPlace(open)
+  const popover = usePopoverPlace(open, clearOf)
   const shown = useRef(onShown)
   useLayoutEffect(() => { shown.current = onShown })
   useEffect(() => {
@@ -118,11 +126,16 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, pic
   // What the person counts: a drawing of several strokes is one (T27.7).
   const units: SelectionUnit[] = layer === 'overlay' ? selectionUnits(store.state.overlays, ids) : ids.map(id => ({ key: id, ids: [id] }))
 
-  /** Where each unit stands on screen: a drawing by the outline of its strokes, anything else as drawn. */
+  /** Where each unit stands on screen without a running drag: a drawing by the outline of its strokes, anything else as drawn.
+   *  While the group is dragged its members and the frame carry the same `translate` (usePageSelection); the frame adds its own. */
   const unitRects = (element: HTMLElement) => {
     const origin = element.getBoundingClientRect()
+    const { x, y } = dragOffset(frame.current)
     return units.flatMap(unit => {
-      if (!unit.box) return members(element, [unit.key]).map(member => ({ key: unit.key, rect: member.getBoundingClientRect() }))
+      if (!unit.box) return members(element, [unit.key]).map(member => {
+        const r = member.getBoundingClientRect()
+        return { key: unit.key, rect: new DOMRect(r.left - x, r.top - y, r.width, r.height) }
+      })
       const box = inWindow(pageRectToScreen(unit.box, pageSize.height, zoom), screenRectOf(origin))
       return [{ key: unit.key, rect: new DOMRect(box.left, box.top, box.right - box.left, box.bottom - box.top) }]
     })
@@ -146,6 +159,8 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, pic
   useEffect(() => {
     const focused = document.activeElement
     if (!shown || !ids.length || picking || !frame.current) return
+    // A drawing reached by Tab keeps the focus where it is in the order of the page (PageView's .ink-focus).
+    if (focused?.matches('.ink-focus')) return
     if (!focused || focused === document.body || page.current?.contains(focused)) frame.current.focus({ preventScroll: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a changed group takes the focus
   }, [key, shown, picking, page])
@@ -168,21 +183,17 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, pic
     const command = shiftGroup(store.state.overlays, unitDeltas(deltas, units), pageSize)
     if (command) store.dispatch(command)
   }
-  const toBar = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Tab' || event.shiftKey) return
-    const first = bar.current?.querySelector<HTMLElement>(TABBABLE)
-    if (!first) return
-    event.preventDefault()
-    first.focus()
-  }
   const inBar = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Tab') return
     const items = [...bar.current?.querySelectorAll<HTMLElement>(TABBABLE) ?? []]
-    if (event.shiftKey && document.activeElement === items[0] && ids.length) { event.preventDefault(); frame.current?.focus({ preventScroll: true }); return }
-    if (!event.shiftKey && document.activeElement === items.at(-1) && ids.length) {
-      // On past the bar: to what follows the group's frame on the page.
+    // A drawing alone goes back to its own place in the page's order (PageView's .ink-focus), anything else to the frame.
+    const drawing = units.length === 1 && units[0].box ? page.current?.querySelector<HTMLElement>(`.ink-focus[data-ink-of="${CSS.escape(units[0].key)}"]`) : null
+    const back = drawing ?? frame.current
+    if (event.shiftKey && document.activeElement === items[0] && ids.length) { event.preventDefault(); back?.focus({ preventScroll: true }); return }
+    if (!event.shiftKey && document.activeElement === items.at(-1) && ids.length && back) {
+      // On past the bar: to what follows the frame, or the drawing it came from, on the page.
       const order = [...document.querySelectorAll<HTMLElement>(TABBABLE)].filter(element => element.offsetParent !== null && !bar.current?.contains(element))
-      const next = order[order.indexOf(frame.current!) + 1]
+      const next = order[order.indexOf(back) + 1]
       if (next) { event.preventDefault(); next.focus() }
     }
   }
@@ -229,7 +240,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, pic
   return <>
     <div ref={frame} className="group-frame" tabIndex={count ? 0 : -1} role="group" aria-label={groupName(count, layer)} hidden={!count}
       aria-description={text.keys}
-      onKeyDown={toBar} />
+      onKeyDown={tabIntoGroupBar} />
     <FloatingBar anchor={count ? frame : page} barRef={bar} className="minibar group-bar" label={text.actions} dock onKeyDown={inBar}>
       <span className="group-count">{picking && !count ? text.tapToPick : text.chosen(count)}</span>
       {phone ? <>
@@ -245,7 +256,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, pic
         {done}
       </> : <>
         {formatting}
-        {canArrange && <BarPopover label={text.arrange} tip={text.arrange} icon={<Glyph path={ALIGN[0].path} />} open={popover} onOpen={setPopover}>
+        {canArrange && <BarPopover label={text.arrange} tip={text.arrange} icon={<Glyph path={ALIGN[0].path} />} open={popover} onOpen={setPopover} clearOf={frame}>
           {arranging}
         </BarPopover>}
         {layer === 'overlay' && count > 0 && <button type="button" aria-label={text.duplicate} data-tip={text.duplicateShort} onClick={duplicate}><Icon name="layers" size={18} /></button>}

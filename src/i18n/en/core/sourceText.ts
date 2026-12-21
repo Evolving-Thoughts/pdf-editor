@@ -11,6 +11,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 const NAMES: Record<EditAreaKind, [string, string, string]> = {
   comment: ['comment', 'a comment', 'comments'],
+  field: ['form field', 'a form field', 'form fields'],
   textbox: ['text box', 'a text box', 'text boxes'],
   symbol: ['symbol', 'a symbol', 'symbols'],
   label: ['page label', 'a page label', 'page labels'],
@@ -22,7 +23,7 @@ const NAMES: Record<EditAreaKind, [string, string, string]> = {
   stamp: ['stamp', 'a stamp', 'stamps'],
   redaction: ['redaction', 'a redaction', 'redactions'],
 }
-const NAMED_BY_TEXT: Partial<Record<EditAreaKind, string>> = { textbox: 'the text box', label: 'the page label', image: 'the image', stamp: 'the stamp' }
+const NAMED_BY_TEXT: Partial<Record<EditAreaKind, string>> = { field: 'the form field', textbox: 'the text box', label: 'the page label', image: 'the image', stamp: 'the stamp' }
 const listed = (parts: string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
 const short = (edit: EditName) => edit.kind === 'comment' ? `comment #${edit.number}` : NAMES[edit.kind][0]
 function inSentence(edit: EditName): string {
@@ -44,11 +45,8 @@ const kindsOf = (edits: readonly EditName[]) => new Set(edits.map(edit => edit.k
 
 const BECAUSE: Record<RefusalReason, string> = {
   missing: 'it no longer exists',
-  form: 'it is a fillable form',
-  rotated: 'it is rotated',
-  cropped: 'it is cropped',
-  scaled: 'its size has been changed',
-  redacted: 'it has been redacted',
+  form: 'it belongs to an XFA form',
+  redacted: 'it was redacted as an image',
 }
 
 export const sourceTextCore: typeof De = {
@@ -74,10 +72,10 @@ export const sourceTextCore: typeof De = {
   'sourceText.pdf.formTooLarge': 'The form is too large to rule out signatures safely.',
   'sourceText.pdf.signed': 'Signed PDFs cannot be rewritten as original text.',
   'sourceText.pdf.noPage': 'The chosen page does not exist or the document has more than 2000 pages.',
-  'sourceText.pdf.rotation': 'The chosen page has a rotation or UserUnit scaling that is not supported yet.',
   'sourceText.pdf.annotationBounds': 'An annotation has no safe bounds.',
   'sourceText.pdf.annotationArea': 'An annotation area is invalid.',
   'sourceText.pdf.tooManyStreams': 'The page has too many content streams.',
+  'sourceText.pdf.tooManyRedactions': 'This page has more than 10,000 redacted areas. “Edit text” cannot respect that many limits.',
   'sourceText.pdf.streamReference': 'A page content stream is not referenced unambiguously.',
   'sourceText.pdf.contentLimit': 'The unpacked page contents exceed 2 MiB.',
   'sourceText.pdf.tooManyOperands': 'A PDF operator has too many operands.',
@@ -166,7 +164,7 @@ export const sourceTextCore: typeof De = {
   'sourceText.edit.pageEdge': 'The correction would reach beyond the edge of the page.',
   'sourceText.edit.clip': 'The correction would lie outside the original clipping area.',
   'sourceText.edit.overlapsAlready': 'This piece of text already overlaps other content; correct it only within its previous safe area.',
-  'sourceText.edit.gap': 'The correction would come closer than the protected distance to neighbouring text, an image, a link or a graphic.',
+  'sourceText.edit.gap': 'The correction would come closer than the protected distance to neighbouring text, an image, a link, a form field or a graphic.',
   'sourceText.edit.verifyCount': 'The check of the result found an unexpected number of pieces of text.',
   'sourceText.edit.verifyText': 'The check of the result found an unexpected change of text or position.',
   'sourceText.edit.verifyGraphics': 'The check of the result found a change to images, graphics or annotations.',
@@ -177,6 +175,8 @@ export const sourceTextCore: typeof De = {
   'sourceText.edit.wordWide': 'A word is wider than the paragraph. It is not made smaller, squeezed or hyphenated anew.',
   'sourceText.edit.pinnedMoves': 'Text under a background, an underline or a link would move. These places stay fixed; please only change text that does not move them.',
   'sourceText.edit.intoDecoration': 'Text would run into a background, an underline or a link.',
+  'sourceText.edit.intoRedaction': 'Text would run into a redacted area. Nothing new may stand there.',
+  'sourceText.edit.redactionMoves': 'Text at a redacted area would move. Only change text that does not touch it.',
   'sourceText.edit.donorGone': 'The font for a missing character can no longer be found.',
 
   'sourceText.batch.samePage': 'Several paragraphs can only be checked together when they are proved paragraphs of the same page.',
@@ -190,6 +190,9 @@ export const sourceTextCore: typeof De = {
   'sourceText.space.background': 'The paragraph would reach beyond its background.',
   'sourceText.space.overlap': 'The paragraph would overlap other content more than before.',
   'sourceText.space.newLine': 'There is not enough free space below the paragraph for the extra line. Content below is not moved.',
+  'sourceText.space.nearEdit': edit => `The changed line would come too close to ${inSentence(edit)}.`,
+  'sourceText.space.overlapEdit': edit => `The changed line would reach further into ${inSentence(edit)} than before.`,
+  'sourceText.space.newLineEdit': edit => `There is no room for the extra line because ${inSentence(edit)} is in the way.`,
 
   'sourceText.push.nothingBelow': 'No paragraph follows below this one that could move down.',
   'sourceText.push.blocked': 'Between the following paragraphs lies something that cannot move along (an image, a line, a field or text that is no paragraph).',
@@ -203,11 +206,7 @@ export const sourceTextCore: typeof De = {
 
   'sourceText.refusal': (reason, page) => `${page ? `On page ${page}` : 'On this page'} you cannot change the original text because ${BECAUSE[reason]}.`,
   'sourceText.refusalWhy.missing': 'The page was removed or replaced.',
-  'sourceText.refusalWhy.form': 'Form fields and text are tied together here. If you change the text, fields can shift or lose their content.',
-  'sourceText.refusalWhy.rotated': 'Text is only set anew on pages that are not rotated, so every line stays exactly where it belongs.',
-  'sourceText.refusalWhy.cropped': 'After cropping it can no longer be checked safely whether new text still fits on the visible page.',
-  'sourceText.refusalWhy.scaled': 'On scaled pages the position of each line cannot be proved safely.',
-  'sourceText.refusalWhy.redactedPrecise': 'The redaction is fixed in the page: what lay under the bars is removed. After that, “Edit text” can no longer set the remaining text anew.',
+  'sourceText.refusalWhy.form': 'An XFA form describes fields and content outside the pages. This app cannot write that safely. Ordinary form fields are no obstacle: text beside them can be changed.',
   'sourceText.refusalWhy.redactedImage': 'The redaction rewrote the page as an image. Text on it can no longer be changed after that.',
   'sourceText.undo': 'Correct the original text',
   'sourceText.revisionInvalid': 'Invalid correction of the original text.',

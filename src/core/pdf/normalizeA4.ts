@@ -1,7 +1,8 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFString, PDFHexString,
   clip, concatTransformationMatrix, endPath, popGraphicsState, pushGraphicsState, rectangle,
 } from 'pdf-lib'
-import { a4Size, pageSize, XFA_UNSUPPORTED } from '../pages'
+import { a4Size, pageSize, XFA_UNSUPPORTED, type DocumentPage, type PageRedaction } from '../pages'
+import { reframeArea } from '../sourceText/pageBounds'
 import { cloneOverlay, isComment, isShape, isStroke, isTextbox } from '../model'
 import { capturePageClip } from '../overlayClipping'
 import { clipAnnotation } from './clipAnnotation'
@@ -20,10 +21,12 @@ export async function normalizeA4({ original, state }: DocumentSnapshot) {
     throw new MessageError(XFA_UNSUPPORTED)
   const factors = new Map<PDFDict, number>()
   const mapped = overlays.map(cloneOverlay)
+  const placed: { factor: number; dx: number; dy: number }[] = []
   for (let index = 0; index < pages.length; index++) {
     const page = doc.getPage(index), plan = pages[index], size = pageSize(plan), target = a4Size(size)
     const factor = Math.min(target.width / size.width, target.height / size.height)
     const dx = (target.width - size.width * factor) / 2, dy = (target.height - size.height * factor) / 2
+    placed.push({ factor, dx, dy })
     const rotated = plan.rotation % 180 !== 0
     const width = rotated ? target.height : target.width, height = rotated ? target.width : target.height
     const pdfScale = factor * plan.unit
@@ -75,7 +78,22 @@ export async function normalizeA4({ original, state }: DocumentSnapshot) {
     if (text) field.acroField.setDefaultAppearance(text.replace(/([\d.+-]+)\s+Tf\b/g, (_, value) => `${scales.every(s => Math.abs(s - scales[0]) < 1e-8) ? Number(value) * scales[0] : 0} Tf`))
   }
   const prepared = await preparePages(await doc.save({ updateFieldAppearances: false }), 'A4')
-  return { ...prepared, pages: prepared.pages.map((p, i) => ({ ...p, id: pages[i].id, name: pages[i].name, redacted: pages[i].redacted, burned: pages[i].burned, cut: pages[i].cut })), overlays: mapped }
+  return {
+    ...prepared,
+    pages: prepared.pages.map((p, i) => ({
+      ...p, id: pages[i].id, name: pages[i].name, redacted: pages[i].redacted, burned: pages[i].burned, cut: pages[i].cut,
+      ...(pages[i].redaction ? { redaction: onA4(pages[i].redaction!, pages[i], p, placed[i]) } : {}),
+    })),
+    overlays: mapped,
+  }
+}
+/** The applied areas where the page now shows them: first in the frame the page had before A4, then scaled and centred like the overlays. */
+function onA4(redaction: PageRedaction, before: DocumentPage, after: DocumentPage, { factor, dx, dy }: { factor: number; dx: number; dy: number }): PageRedaction {
+  const areas = redaction.areas.map(area => {
+    const shown = reframeArea(area, redaction.frame, before)
+    return { ...shown, x: shown.x * factor + dx, y: shown.y * factor + dy, width: shown.width * factor, height: shown.height * factor }
+  })
+  return { ...redaction, areas, frame: { box: after.box, unit: after.unit, rotation: after.rotation } }
 }
 function transformArray(value: unknown, factor: number, x: number, y: number) {
   if (!(value instanceof PDFArray)) return

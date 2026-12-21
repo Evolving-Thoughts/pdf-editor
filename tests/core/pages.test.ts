@@ -1,23 +1,9 @@
 import { expect, test } from 'vitest'
 import { EditorStore } from '../../src/core/editorStore'
-import {
-  movePage,
-  deletePage,
-  insertPages,
-  insertionPageSize,
-  rotatePage,
-  cropFits,
-  cropPage,
-  dragCropCorner,
-  pageSize,
-  pagePreviewSize,
-  commonPreviewScale,
-  A4_WIDTH,
-  A4_HEIGHT,
-  type DocumentPage,
-} from '../../src/core/pages'
+import { movePage, insertPages, insertionPageSize, cropFits, cropPage, dragCropCorner, pageSize, pagePreviewSize, commonPreviewScale, A4_WIDTH, A4_HEIGHT, type DocumentPage } from '../../src/core/pages'
 import { addOverlay } from '../../src/core/commands'
-import { overlayPageIndex, type Textbox } from '../../src/core/model'
+import { type Textbox } from '../../src/core/model'
+import { deletePage, overlayPageIndex, rotatePage } from './singleCommands'
 const pages = (): DocumentPage[] =>
   ['a', 'b', 'c'].map((id) => ({
     id,

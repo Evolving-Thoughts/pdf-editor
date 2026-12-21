@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { changesOutsideContent, followAboveStart, followContent, leadFrames, scrollBefore, settleLead, steadyTail, UNMEASURED, type ContentOrigin, type LeadMotion } from '../core/steadyScroll'
 import { cssTime } from '../core/paragraphZoom'
+import { screenRectOf } from '../core/rects'
 
 const originOf = (scroller: HTMLElement) => scroller.getBoundingClientRect().top + parseFloat(getComputedStyle(scroller).paddingTop)
 
@@ -37,20 +38,35 @@ const SETTLE_NOW = ['wheel', 'touchmove', 'keydown'] as const
  * The page handed over stood where the document showed it; now the room above it goes and it rides up to its place under
  * the head (T28.2), after a beat (`--dur`) in `--dur` with `--ease`; with reduced motion it fades in there instead. The layout
  * is final at once and the page is only drawn where it stood (Web Animations on the scroller's children, `data-lead-motion`
- * while it runs), so the scroll is never set under a swipe: scrolling or a key ends the ride at its end.
+ * while it runs), so the scroll is never set under a swipe: scrolling or a key ends the ride at its end. Returns how far the
+ * page rose (0 without room above it), so „Beenden“ can give the document the place from before (`handBack`).
  */
-export function settleSteadyLead(scroller: HTMLElement) {
+export function settleSteadyLead(scroller: HTMLElement): number {
   const lead = leadOf(scroller)
-  if (!lead) return
+  if (!lead) return 0
   const plan = settleLead(lead, scroller.scrollTop)
   setSteadyLead(scroller, 0)
   scrollSteadily(scroller, plan.top)
+  rideContent(scroller, plan.by, 'after-a-beat')
+  return plan.by
+}
+/**
+ * The content of a scroller is laid out `by` pixels higher than it was seen (negative: lower) and rides there from where it
+ * was seen, in `--dur` with `--ease` (`after-a-beat`: once `--dur` has passed); with reduced motion it fades out there and in
+ * at its place, without a way. Only what is in view rides. Scrolling, a wheel or a key end the ride at once; a tap does not.
+ */
+export function rideContent(scroller: HTMLElement, by: number, start: 'now' | 'after-a-beat' = 'now') {
   const style = getComputedStyle(scroller), duration = cssTime(style.getPropertyValue('--dur'))
   const motion: LeadMotion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'fade' : 'ride'
-  const frames = leadFrames(plan.by, motion), children = Array.from(scroller.children)
-  if (!frames.length || !duration || children.some(child => typeof child.animate !== 'function')) return
+  const seen = scroller.getBoundingClientRect(), reach = Math.abs(by)
+  const children = Array.from(scroller.children).filter(child => {
+    const box = child.getBoundingClientRect()
+    return box.bottom >= seen.top - reach && box.top <= seen.bottom + reach
+  })
+  const frames = leadFrames(by, motion)
+  if (!frames.length || !duration || !children.length || children.some(child => typeof child.animate !== 'function')) return
   const easing = style.getPropertyValue('--ease').trim() || 'ease-out'
-  const rides = children.map(child => child.animate(frames, { duration, delay: duration, easing, fill: 'backwards' }))
+  const rides = children.map(child => child.animate(frames, { duration, delay: start === 'now' ? 0 : duration, easing, fill: 'backwards' }))
   const now = () => rides.forEach(ride => ride.finish())
   const view = scroller.ownerDocument.defaultView ?? window
   SETTLE_NOW.forEach(type => view.addEventListener(type, now, { capture: true, passive: true }))
@@ -63,6 +79,16 @@ export function settleSteadyLead(scroller: HTMLElement) {
   }
   rides.forEach(ride => { ride.onfinish = done; ride.oncancel = done })
 }
+/** Where a page is laid out, a ride that only draws it elsewhere for a moment left out (`rideContent`, T28.2). */
+export function laidOut(page: HTMLElement) {
+  // The ride moves the scroller's children: the page itself or what holds it.
+  let rider: HTMLElement = page
+  while (rider.parentElement && !rider.parentElement.dataset.leadMotion && rider.parentElement !== document.body) rider = rider.parentElement
+  const riding = !!rider.parentElement?.dataset.leadMotion && rider.getAnimations().length > 0
+  const box = screenRectOf(page.getBoundingClientRect()), shift = riding ? new DOMMatrixReadOnly(getComputedStyle(rider).transform).m42 : 0
+  return shift ? { ...box, top: box.top - shift, bottom: box.bottom - shift } : box
+}
+
 /** How far the content alone, without the added room, lets the view scroll (negative when it ends before the view does). */
 export function contentMax(scroller: HTMLElement) {
   const box = scroller.getBoundingClientRect()

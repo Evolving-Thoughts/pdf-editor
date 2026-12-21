@@ -14,6 +14,7 @@ export const tools: typeof De.tools = {
   image: { label: 'Insert image', hint: 'Insert a PNG or JPG image{ · also by drag and drop|}' },
   symbol: { label: 'Symbol', hint: '{Click|Tap} to place a check mark or another symbol', place: place('the symbol') },
   stamp: { label: 'Stamp', hint: 'Choose a stamp and {click|tap} to place it', place: place('the stamp') },
+  field: { label: 'Form field', hint: 'Draw a text field or checkbox, move and name it; check suggestions' },
   marker: { label: 'Highlight', hint: 'Drag the highlighter over text', place: place('a highlight') },
   pen: { label: 'Pen', hint: 'Draw freely, with your finger or the mouse' },
   eraser: { label: 'Eraser', hint: 'Erase freehand lines' },
@@ -49,6 +50,8 @@ export const bar: typeof De.bar = {
   undoTip: 'Undo (Ctrl+Z)',
   redo: 'Redo',
   redoTip: 'Redo (Ctrl+Y)',
+  undoStepTip: (step: string) => `Undo: ${step} (Ctrl+Z)`,
+  redoStepTip: (step: string) => `Redo: ${step} (Ctrl+Y)`,
   foilCount: edits => `On the foil: ${edits}`,
   foilWord: 'Foil · ',
   zoom: 'Zoom',
@@ -76,6 +79,8 @@ export const bar: typeof De.bar = {
 
 export const fileMenu: typeof De.fileMenu = {
   open: 'Open PDF …',
+  scan: 'Scan …',
+  scanDetail: 'Take paper with the camera, straighten it and add it as pages.',
   drafts: 'Recent PDFs …',
   saving: 'Saving …',
   save: 'Save now',
@@ -84,6 +89,7 @@ export const fileMenu: typeof De.fileMenu = {
   pages: 'Manage pages',
   info: 'Document info …',
   labels: 'Page numbers, header and footer …',
+  watermark: 'Watermark …',
   shortcuts: 'Keyboard shortcuts …',
   highlightFields: 'Highlight fields',
   highlightFieldsDetail: 'Give the PDF’s fillable fields a coloured background',

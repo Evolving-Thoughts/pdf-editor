@@ -13,7 +13,7 @@ export const PAGE_OBJECT = PAGE_OBJECTS.map(ownerSelector).join(', ')
 export const OBJECT_ATTRIBUTES = PAGE_OBJECTS.map(kind => kind.attribute)
 
 /** The kind and id of the page object the element belongs to, if it lies on a page of the document. */
-export function pageObjectOf(element: Element | null): { kind: PageObjectKind; id: string; element: HTMLElement } | null {
+function pageObjectOf(element: Element | null): { kind: PageObjectKind; id: string; element: HTMLElement } | null {
   const owner = element?.closest<HTMLElement>(PAGE_OBJECT)
   if (!owner?.closest('.pages')) return null
   for (const kind of PAGE_OBJECTS) {
@@ -45,7 +45,8 @@ export function focusFacts(target: Element | null): FocusFacts {
     dialogOpen: !!document.querySelector('dialog[open]'),
     inSourceText: !!target?.closest('.source-text'),
     objectId: pageObjectOf(target)?.id ?? null,
-    groupFrame: !!target?.closest('.pages .group-frame'),
+    // A drawing's own focus (PageView) stands for the drawing chosen with it, like the frame of a group.
+    groupFrame: !!target?.closest('.pages .group-frame, .pages .ink-focus'),
     inBar: !!target?.closest(BAR),
     pageIndex: page ? Number(page.dataset.pageIndex) : null,
   }
@@ -56,7 +57,7 @@ export const PRESS_SURFACE = { 'data-press-surface': '' }
 const CONTROL = 'button, input, textarea, select, [contenteditable]:not([contenteditable="false"])'
 
 /** What the page knows about its own state while a press is read: the active tool, the group shown, the object being typed in. */
-export interface PressContext { tool: string; grouped?: (id: string) => boolean; typing?: (id: string) => boolean }
+interface PressContext { tool: string; grouped?: (id: string) => boolean; typing?: (id: string) => boolean }
 
 /** Who a pointer press belongs to (core/keyOwner.ts pressOwner), read from the element it reached. */
 export function pressOf(event: { target: EventTarget | null; clientX: number; clientY: number; pointerType: string }, context: PressContext): PressOwner {

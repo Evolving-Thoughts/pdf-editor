@@ -35,7 +35,7 @@ export interface GestureStep<Data> {
 interface Press<Data> { start: PointerSample; scene: GestureScene; data: Data }
 
 /** Ready · pressed (not yet past the threshold) · dragging · carrying over another page. */
-export type DragState<Data> =
+type DragState<Data> =
   | { kind: 'ready' }
   | { kind: 'pressed'; press: Press<Data> }
   | { kind: 'dragging'; press: Press<Data>; step: GestureStep<Data> }
@@ -43,13 +43,13 @@ export type DragState<Data> =
   | { kind: 'carrying'; press: Press<Data>; step: GestureStep<Data>; pageIndex: number }
 
 /** What a pointer move means for the view. */
-export type DragMove<Data> =
+type DragMove<Data> =
   | { kind: 'none' }
   | { kind: 'preview'; step: GestureStep<Data> }
   | { kind: 'cancel' }
 
 /** How a drag ended. `click`: let go without passing the threshold. */
-export type DragEnd<Data> =
+type DragEnd<Data> =
   | { kind: 'none' }
   | { kind: 'click'; data: Data }
   | { kind: 'cancel' }

@@ -94,7 +94,7 @@ export function duplicateGroup(overlays: readonly Overlay[], ids: readonly strin
 }
 
 /** What the group bar can change for all of them; `'mixed'` where they differ. */
-export type GroupStyle =
+type GroupStyle =
   | { kind: 'none' }
   | { kind: 'text'; font: OverlayFont | 'mixed'; fontSize: number | 'mixed' }
   | { kind: 'shape'; strokeColor: string | null | 'mixed'; strokeWidth: number | 'mixed' }

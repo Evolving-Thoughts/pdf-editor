@@ -30,16 +30,16 @@ describe('where the focus goes after an outcome (T32.5, V5)', () => {
     ['a note placed: its own field', { kind: 'action', after: { kind: 'chosen', ids: ['note'], pageIndex: 2, placed: 'comment' } }, null],
     ['made from a selection: the first', { kind: 'made', ids: ['m1', 'm2'] }, { kind: 'object', id: 'm1' }],
     ['made nothing: the focus stays', { kind: 'made', ids: [] }, null],
-    ['jumped to a picture: it', { kind: 'jumped', what: 'other', id: 'img', pageIndex: 3, phone: false }, { kind: 'object', id: 'img' }],
-    ['jumped to a drawing: the group frame', { kind: 'jumped', what: 'ink', id: null, pageIndex: 3, phone: false }, { kind: 'groupFrame', pageIndex: 3 }],
-    ['jumped to a comment: its note opens', { kind: 'jumped', what: 'comment', id: 'c', pageIndex: 3, phone: false }, null],
-    ['jumped on a phone: the sheet keeps it', { kind: 'jumped', what: 'other', id: 'img', pageIndex: 3, phone: true }, null],
+    ['jumped to a picture: it', { kind: 'jumped', what: 'other', id: 'img', pageIndex: 3 }, { kind: 'object', id: 'img' }],
+    ['jumped to a drawing: the group frame', { kind: 'jumped', what: 'ink', id: null, pageIndex: 3 }, { kind: 'groupFrame', pageIndex: 3 }],
+    ['jumped to a comment: its note opens', { kind: 'jumped', what: 'comment', id: 'c', pageIndex: 3 }, null],
     ['repaired: „Schwärzung anwenden …“', { kind: 'repaired' }, { kind: 'redactionPrimary' }],
     ['export closed: „Exportieren“', { kind: 'exportClosed' }, { kind: 'export' }],
     ['signing menu: „Unterschreiben“', { kind: 'signing' }, { kind: 'command', command: 'sign' }],
     ['tool switch undone: the pressed tool', { kind: 'switchUndone' }, { kind: 'activeTool' }],
     ['lifted: the banner', { kind: 'lifted' }, { kind: 'liftBanner' }],
     ['laid back: „Folie abheben“', { kind: 'landed' }, { kind: 'foilLift' }],
+    ['a way out taken in „Text ändern“: the status line that says what happened, not the page', { kind: 'wayTaken' }, { kind: 'sourceStatus' }],
   ]
   for (const [what, outcome, goal] of table) it(what, () => expect(focusGoalOf(outcome, overlays)).toEqual(goal))
 })

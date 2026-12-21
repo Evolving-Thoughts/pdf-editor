@@ -40,8 +40,18 @@ export function rasterPng(view: { width: number; height: number }, areas: Verify
     const v = 40 + ((i * 7 + j * 13) % 180); return [v, v, 255 - v]
   })
 }
-/** Today's raster path (prepareRedaction minus the pdf.js rendering): raster source + secure composition. */
+/** Today's raster path (prepareRedaction minus the pdf.js rendering): raster source + secure composition.
+ *  Without a leak it is built once per file and input; every caller gets its own copy. */
 export async function rasterOutput(bytes: Uint8Array, areas: VerifyArea[], { leak = false } = {}) {
+  if (leak) return freshRasterOutput(bytes, areas, true)
+  const byAreas = rasterOutputs.get(bytes) ?? new WeakMap<VerifyArea[], Promise<Uint8Array>>()
+  rasterOutputs.set(bytes, byAreas)
+  let run = byAreas.get(areas)
+  if (!run) byAreas.set(areas, run = freshRasterOutput(bytes, areas, false))
+  return (await run).slice()
+}
+const rasterOutputs = new WeakMap<Uint8Array, WeakMap<VerifyArea[], Promise<Uint8Array>>>()
+async function freshRasterOutput(bytes: Uint8Array, areas: VerifyArea[], leak: boolean) {
   const pages = await inspectPages(bytes, 'fixture'), rows = []
   for (const [index, page] of pages.entries()) {
     const marks = areas.filter(area => area.pageIndex === index)

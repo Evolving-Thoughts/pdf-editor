@@ -1,10 +1,3 @@
-import { focusOn } from './focusGoal'
-
-/** Puts the focus on the object once it is drawn (a grip appears with the selection), without scrolling. */
-export function focusObject(id: string) {
-  focusOn({ kind: 'object', id })
-}
-
 /** The focused object is losing its selection (and with it its grip): the focus moves to its page now, before the grip goes,
  * so no key in between falls to the body. */
 export function keepFocusOnPage(page: Element | null) {

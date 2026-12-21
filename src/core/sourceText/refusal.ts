@@ -9,7 +9,7 @@ export function fail(reason: Msg): never {
 }
 
 /** The reason alone, without „Es wurde nichts verändert.“. */
-export const bareReason = (reason: Msg): Text => (reason.key === UNCHANGED ? reason.args[0] as Text : reason)
+const bareReason = (reason: Msg): Text => (reason.key === UNCHANGED ? reason.args[0] as Text : reason)
 
 /** Why a change was refused, without „Es wurde nichts verändert.“: a core text, else the message of a plain error. */
 export function refusalReason(problem: unknown): Text | undefined {
@@ -23,7 +23,7 @@ export const innerReason = (problem: unknown, fallback: Msg): Msg | string =>
   problem instanceof MessageError ? bareReason(problem.msg) : problem instanceof Error ? problem.message : fallback
 
 /** A failure as the worker posts it (structured clone): the German sentence for logs and, for a core text, its key and values. */
-export interface PostedFailure { error: string; msg?: Msg }
+interface PostedFailure { error: string; msg?: Msg }
 export function postedFailure(problem: unknown): PostedFailure {
   if (problem instanceof MessageError) return { error: problem.message, msg: problem.msg }
   if (problem instanceof Error) return { error: problem.message }

@@ -18,26 +18,29 @@ import { broken, FontProgramError, unsupported, type FontCleanReason } from './f
 import { collectUsage, encodingNames, rebuiltFieldFonts, streamData, type FontUse } from './fontCleanUsage'
 import { dropUnreachable } from './remove'
 import { bytesOf, latin1 } from './removeStreams'
+import { MessageError, msg, say } from '../../i18n'
+import { nameOf } from '../sourceText/bytes'
 
 export type { FontCleanReason } from './fontCleanTypes'
 export interface FontCleanFailure { font: string; reason: FontCleanReason; pageIndices: number[]; detail: string }
 /** Nothing was applied: these fonts cannot be cleaned (the dialog names font and pages). */
-export class FontCleanError extends Error {
+export class FontCleanError extends MessageError {
   readonly failures: FontCleanFailure[]
   constructor(failures: FontCleanFailure[]) {
-    super(`Schriften können nicht bereinigt werden: ${failures.map(f => f.font).join(', ')}. Es wurde nichts angewendet.`)
+    super(msg('redaction.font.cannotClean', failures.map(f => f.font)))
     this.failures = failures
   }
 }
-export type CleanedFontFormat = 'TrueType' | 'OpenType' | 'CFF' | 'CIDFontType0C' | 'Type1' | 'Type3' | 'none'
-export interface CleanedFont { font: string; format: CleanedFontFormat; emptied: number }
-export interface FontCleanResult { bytes: Uint8Array; fonts: CleanedFont[] }
+type CleanedFontFormat = 'TrueType' | 'OpenType' | 'CFF' | 'CIDFontType0C' | 'Type1' | 'Type3' | 'none'
+interface CleanedFont { font: string; format: CleanedFontFormat; emptied: number }
+interface FontCleanResult { bytes: Uint8Array; fonts: CleanedFont[] }
 
 const name = (key: string) => PDFName.of(key)
-const nameOf = (v: PDFObject | undefined) => v instanceof PDFName ? v.decodeText() : undefined
 const FONT_SUBTYPES = new Set(['Type0', 'Type1', 'MMType1', 'TrueType', 'Type3'])
 const PROGRAM_KEYS = ['FontFile', 'FontFile2', 'FontFile3']
-const fontLabel = (dict: PDFDict) => nameOf(dict.lookup(name('BaseFont'))) ?? nameOf(dict.lookup(name('Name'))) ?? nameOf(dict.lookup(name('Subtype'))) ?? 'Schrift'
+/** The label of a font without a name of its own; the dialog says it in the chosen language. */
+export const UNNAMED_FONT = 'Schrift'
+const fontLabel = (dict: PDFDict) => nameOf(dict.lookup(name('BaseFont'))) ?? nameOf(dict.lookup(name('Name'))) ?? nameOf(dict.lookup(name('Subtype'))) ?? UNNAMED_FONT
 const descriptorOf = (dict: PDFDict) => { const d = dict.lookup(name('FontDescriptor')); return d instanceof PDFDict ? d : undefined }
 const add = <K, V>(map: Map<K, Set<V>>, key: K, values: Iterable<V>) => { let set = map.get(key); if (!set) map.set(key, set = new Set()); for (const v of values) set.add(v) }
 
@@ -61,13 +64,13 @@ class Plan {
 
   program(font: PDFDict, holder: PDFDict, key: string, kind: ProgramKind): Program {
     const stream = holder.lookup(name(key))
-    if (!(stream instanceof PDFRawStream)) return broken('Ein Schriftprogramm ist kein Datenstrom.')
+    if (!(stream instanceof PDFRawStream)) return broken(msg('redaction.program.notDataStream'))
     let p = this.programs.get(stream)
     if (!p) {
       const n = (k: string) => { const v = stream.dict.lookup(name(k)); return v && 'asNumber' in v ? (v as unknown as { asNumber(): number }).asNumber() : undefined }
       this.programs.set(stream, p = { kind, stream, holder, key, bytes: streamData(stream), gids: new Set(), names: new Set(), shown: new Set(), fonts: [], lengths: kind === 'type1' ? { length1: n('Length1') ?? 0, length2: n('Length2') ?? 0, length3: n('Length3') ?? 0 } : undefined })
     }
-    if (p.kind !== kind) unsupported('Ein Schriftprogramm wird unterschiedlich verwendet.')
+    if (p.kind !== kind) unsupported(msg('redaction.program.usedDifferently'))
     p.fonts.push(font)
     return p
   }
@@ -88,7 +91,7 @@ function cidMapper(font: PDFDict): (code: number) => number {
 function cidToGid(kid: PDFDict): (cid: number) => number {
   const map = kid.lookup(name('CIDToGIDMap'))
   if (map === undefined || nameOf(map) === 'Identity') return cid => cid
-  if (!(map instanceof PDFRawStream)) return broken('Ungültige CIDToGIDMap.')
+  if (!(map instanceof PDFRawStream)) return broken(msg('redaction.font.invalidCidtogidmap'))
   const table = streamData(map, 1 << 20)
   return cid => 2 * cid + 1 < table.length ? (table[2 * cid] << 8) | table[2 * cid + 1] : 0
 }
@@ -100,22 +103,22 @@ function planFont(plan: Plan, font: PDFDict, use: FontUse) {
     let entry = plan.toUnicode.get(toUnicode)
     if (!entry) plan.toUnicode.set(toUnicode, entry = { codes: new Set(), cmap: readCMap(latin1(streamData(toUnicode, 4 << 20))) })
     codes.forEach(c => entry!.codes.add(c))
-  } else if (toUnicode !== undefined && nameOf(toUnicode) !== 'Identity-H') broken('ToUnicode ist kein Datenstrom.')
+  } else if (toUnicode !== undefined && nameOf(toUnicode) !== 'Identity-H') broken(msg('redaction.font.tounicodeNotDataStream'))
 
   if (subtype === 'Type0') {
     const kids = font.lookup(name('DescendantFonts')), kid = kids instanceof PDFArray ? font.context.lookup(kids.get(0)) : undefined
-    if (!(kid instanceof PDFDict)) return broken('Type0-Schrift ohne Nachfolge-Schrift.')
+    if (!(kid instanceof PDFDict)) return broken(msg('redaction.font.type0FontWithoutDescendantFont'))
     const cid = cidMapper(font), cids = codes.map(cid), descriptor = descriptorOf(kid)
     plan.formats.set(font, 'none')
     add(plan.cidMetrics, kid, cids)
     if (!descriptor) return
     plan.descriptors.add(descriptor)
     if (descriptor.lookup(name('CIDSet')) instanceof PDFRawStream) add(plan.cidSets, descriptor, cids)
-    if (descriptor.has(name('FontFile'))) unsupported('CID-Schrift mit Type1-Programm.')
+    if (descriptor.has(name('FontFile'))) unsupported(msg('redaction.font.cidFontWithType1Program'))
     const file3 = descriptor.lookup(name('FontFile3')), kind3 = file3 instanceof PDFRawStream ? nameOf(file3.dict.lookup(name('Subtype'))) : undefined
     if (descriptor.has(name('FontFile2')) || kind3 === 'OpenType') {
       const p = plan.program(font, descriptor, descriptor.has(name('FontFile2')) ? 'FontFile2' : 'FontFile3', 'sfnt'), sfnt = plan.parse(p, readSfnt)
-      if (sfnt.tables.has('CFF2')) unsupported('OpenType-Schriften mit CFF2 werden nicht unterstützt.')
+      if (sfnt.tables.has('CFF2')) unsupported(msg('redaction.font.opentypeFontsWithCff2NotSupported'))
       const cff = sfnt.tables.get('CFF ')
       cids.forEach(c => p.shown.add(c))
       if (cff) { const inner = readCff(cff); cids.forEach(c => { const g = inner.cid ? cffGlyphOf(inner, c) : c; if (g !== undefined) p.gids.add(g) }) }
@@ -125,7 +128,7 @@ function planFont(plan: Plan, font: PDFDict, use: FontUse) {
       const p = plan.program(font, descriptor, 'FontFile3', 'cff'), cff = plan.parse(p, readCff)
       cids.forEach(c => { const g = cff.cid ? cffGlyphOf(cff, c) : c; if (g !== undefined) p.gids.add(g); p.shown.add(c) })
       plan.formats.set(font, 'CIDFontType0C')
-    } else if (file3 !== undefined) unsupported('Unbekanntes Schriftprogramm.')
+    } else if (file3 !== undefined) unsupported(msg('redaction.font.unknownFontProgram'))
     return
   }
 
@@ -135,7 +138,7 @@ function planFont(plan: Plan, font: PDFDict, use: FontUse) {
   if (encoding instanceof PDFDict && encoding.lookup(name('Differences')) instanceof PDFArray) add(plan.encodings, encoding, codes)
   if (subtype === 'Type3') {
     const procs = font.lookup(name('CharProcs'))
-    if (!(procs instanceof PDFDict)) return broken('Type3-Schrift ohne CharProcs.')
+    if (!(procs instanceof PDFDict)) return broken(msg('redaction.font.type3FontWithoutCharprocs'))
     add(plan.charProcs, procs, usedNames)
     plan.formats.set(font, 'Type3')
     return
@@ -154,7 +157,7 @@ function planFont(plan: Plan, font: PDFDict, use: FontUse) {
     plan.formats.set(font, 'Type1')
   } else if (descriptor.has(name('FontFile2')) || kind3 === 'OpenType') {
     const p = plan.program(font, descriptor, descriptor.has(name('FontFile2')) ? 'FontFile2' : 'FontFile3', 'sfnt'), sfnt = plan.parse(p, readSfnt)
-    if (sfnt.tables.has('CFF2')) unsupported('OpenType-Schriften mit CFF2 werden nicht unterstützt.')
+    if (sfnt.tables.has('CFF2')) unsupported(msg('redaction.font.opentypeFontsWithCff2NotSupported'))
     const cmaps = readCmap(sfnt), post = postNames(sfnt), cffTable = sfnt.tables.get('CFF ')
     const cff = cffTable ? readCff(cffTable) : undefined, count = cff ? cff.charstrings.length : glyphCount(sfnt)
     for (const code of codes) {
@@ -167,11 +170,11 @@ function planFont(plan: Plan, font: PDFDict, use: FontUse) {
     const p = plan.program(font, descriptor, 'FontFile3', 'cff'), cff = plan.parse(p, readCff)
     for (const code of codes) { cffGlyphs(cff, code, names[code]).forEach(g => p.gids.add(g)); p.shown.add(code) }
     plan.formats.set(font, 'CFF')
-  } else if (file3 !== undefined) unsupported('Unbekanntes Schriftprogramm.')
+  } else if (file3 !== undefined) unsupported(msg('redaction.font.unknownFontProgram'))
 }
 /** Glyphs a simple CFF font may draw for a code: through the PDF's glyph name and through the font's own encoding. */
 function cffGlyphs(cff: Cff, code: number, glyph: string | undefined): number[] {
-  if (cff.cid) unsupported('Eine einfache Schrift nutzt ein CID-CFF.')
+  if (cff.cid) unsupported(msg('redaction.font.simpleFontUsesCidKeyedCff'))
   return [glyph ? cffGlyphOf(cff, glyph) : undefined, cffBuiltinGlyph(cff, code)].filter((g): g is number => g !== undefined && g > 0)
 }
 
@@ -188,24 +191,24 @@ const numberOf = (context: PDFContext, v: PDFObject | undefined) => { const o = 
 /** /Widths: codes nobody shows get MissingWidth (0 without it). */
 function writeWidths(font: PDFDict, codes: ReadonlySet<number>) {
   const widths = font.lookup(name('Widths'))
-  if (!(widths instanceof PDFArray)) return broken('/Widths ist kein Array.')
+  if (!(widths instanceof PDFArray)) return broken(msg('redaction.font.widthsNotArray'))
   const first = numberOf(font.context, font.get(name('FirstChar'))) ?? 0, missing = numberOf(font.context, descriptorOf(font)?.get(name('MissingWidth'))) ?? 0
   font.set(name('Widths'), font.context.obj(widths.asArray().map((w, i) => codes.has(first + i) ? font.context.lookup(w) ?? w : missing)))
 }
 /** Metrics per CID of /W (one number) or /W2 (three): `c [m…]` and `cfirst clast m`. */
 function readCidMetrics(context: PDFContext, array: PDFArray, stride: number): Map<number, number[]> {
   const items = array.asArray().map(v => context.lookup(v) ?? v), out = new Map<number, number[]>()
-  const num = (v: PDFObject | undefined) => { const n = numberOf(context, v); return n === undefined ? broken('Ungültige Breiten einer CID-Schrift.') : n }
+  const num = (v: PDFObject | undefined) => { const n = numberOf(context, v); return n === undefined ? broken(msg('redaction.font.invalidWidthsCidFont')) : n }
   for (let i = 0; i < items.length;) {
     const first = num(items[i]), next = items[i + 1]
     if (next instanceof PDFArray) {
       const values = next.asArray().map(num)
-      if (values.length % stride) broken('Ungültige Breiten einer CID-Schrift.')
+      if (values.length % stride) broken(msg('redaction.font.invalidWidthsCidFont'))
       for (let k = 0; k < values.length / stride; k++) out.set(first + k, values.slice(k * stride, k * stride + stride))
       i += 2
     } else {
       const last = num(next), values = items.slice(i + 2, i + 2 + stride).map(num)
-      if (last - first > 0xffff || values.length !== stride) broken('Ungültige Breiten einer CID-Schrift.')
+      if (last - first > 0xffff || values.length !== stride) broken(msg('redaction.font.invalidWidthsCidFont'))
       for (let c = first; c <= last; c++) out.set(c, values)
       i += 2 + stride
     }
@@ -218,7 +221,7 @@ function writeCidMetrics(kid: PDFDict, shown: ReadonlySet<number>) {
   for (const [key, stride] of [['W', 1], ['W2', 3]] as const) {
     const array = kid.lookup(name(key))
     if (array === undefined) continue
-    if (!(array instanceof PDFArray)) return broken(`/${key} ist kein Array.`)
+    if (!(array instanceof PDFArray)) return broken(msg('redaction.font.keyNotArray', key))
     const all = readCidMetrics(kid.context, array, stride), kept = [...cids].filter(c => all.has(c)).sort((a, b) => a - b), out: (number | number[])[] = []
     for (const c of kept) {
       const last = out.length ? out[out.length - 2] as number + (out[out.length - 1] as number[]).length / stride : undefined
@@ -250,7 +253,7 @@ function writePlan(doc: PDFDocument, plan: Plan) {
   for (const [stream, { codes, cmap }] of plan.toUnicode) {
     const kept = new Map([...cmap.unicode].filter(([code]) => codes.has(code)))
     const ref = doc.context.getObjectRef(stream), fresh = doc.context.flateStream(bytesOf(writeToUnicode(kept, code => cmap.codeBytes.get(code) ?? 1, cmap.codespace)))
-    if (!ref) unsupported('ToUnicode ist kein eigenes Objekt.')
+    if (!ref) unsupported(msg('redaction.font.tounicodeNotObjectOwn'))
     doc.context.assign(ref!, fresh)
   }
   for (const [encoding, codes] of plan.encodings) {
@@ -315,7 +318,7 @@ function listedOn(doc: PDFDocument): Map<PDFDict, Set<number>> {
 
 export async function cleanFonts(bytes: Uint8Array): Promise<FontCleanResult> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false })
-  if (doc.isEncrypted) throw new Error('Verschlüsselte Dateien werden vor dem Schwärzen entsperrt.')
+  if (doc.isEncrypted) throw new MessageError(msg('redaction.file.encryptedFilesUnlockedBeforeRedacting'))
   dropUnreachable(doc)
   let uses: Map<PDFDict, FontUse>
   try { uses = collectUsage(doc) } catch (error) {
@@ -324,7 +327,7 @@ export async function cleanFonts(bytes: Uint8Array): Promise<FontCleanResult> {
   }
   const rebuilt = new Map<PDFDict, Set<number>>()
   for (const { font, pageIndex } of rebuiltFieldFonts(doc)) add(rebuilt, font, [pageIndex])
-  if (rebuilt.size) throw new FontCleanError([...rebuilt].map(([font, pages]) => ({ font: fontLabel(font), reason: 'usage' as const, pageIndices: [...pages].sort((a, b) => a - b), detail: 'Ein Formularfeld wird beim Anzeigen aus seinem Wert neu gezeichnet.' })))
+  if (rebuilt.size) throw new FontCleanError([...rebuilt].map(([font, pages]) => ({ font: fontLabel(font), reason: 'usage' as const, pageIndices: [...pages].sort((a, b) => a - b), detail: say(msg('redaction.annotation.formFieldRedrawnFromValue'), 'de') })))
   const fonts = new Set(uses.keys())
   for (const [, object] of doc.context.enumerateIndirectObjects()) if (object instanceof PDFDict && FONT_SUBTYPES.has(nameOf(object.lookup(name('Subtype'))) ?? '') && (nameOf(object.lookup(name('Type'))) === 'Font' || object.has(name('BaseFont')) || object.has(name('CharProcs')))) fonts.add(object)
   const plan = new Plan(), failures: FontCleanFailure[] = [], empty: FontUse = { codes: new Set(), pages: new Set() }

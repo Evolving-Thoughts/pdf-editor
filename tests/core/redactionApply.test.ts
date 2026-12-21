@@ -206,28 +206,28 @@ describe('RedactionRun (R28)', () => {
 test('every fallback reason has its everyday sentence, singular and plural', () => {
   expect(Object.keys(FALLBACK_SENTENCES).sort()).toEqual([...FALLBACK_REASONS].sort())
   for (const reason of FALLBACK_REASONS) {
-    expect(FALLBACK_SENTENCES[reason].one).toMatch(/^[A-ZÄÖÜ].*\.$/)
-    expect(FALLBACK_SENTENCES[reason].many).toMatch(/^[A-ZÄÖÜ].*\.$/)
+    expect(say(FALLBACK_SENTENCES[reason].one, 'de')).toMatch(/^[A-ZÄÖÜ].*\.$/)
+    expect(say(FALLBACK_SENTENCES[reason].many, 'de')).toMatch(/^[A-ZÄÖÜ].*\.$/)
   }
 })
 
 describe('the export check uses the same verification (Teil B)', () => {
-  test('after applying, the check finds nothing; a raster page is named, a page moved since is left out', async () => {
+  test('after applying, the check finds nothing; a raster page is named, a page turned since is checked in its new frame', async () => {
     const f = await fixture('R1'), state = await stateOf(f.bytes, f.areas)
     const prepared = await prepareRedaction(f.bytes, state, nodeEnv())
     const store = new EditorStore()
     store.restore(state)
     store.dispatch(applyRedactionResult(store.state, prepared))
     const snapshot = snapshotDocument(f.bytes, store.state)
-    expect(await checkAppliedRedactions(snapshot)).toEqual({ checked: [0], skipped: [], residue: [], raster: [] })
+    expect(await checkAppliedRedactions(snapshot)).toEqual({ checked: [0], residue: [], raster: [] })
     const turned = { ...store.state, pages: store.state.pages!.map(p => ({ ...p, rotation: 90 })) }
-    expect(await checkAppliedRedactions(snapshotDocument(f.bytes, turned))).toEqual({ checked: [], skipped: [0], residue: [], raster: [] })
+    expect(await checkAppliedRedactions(snapshotDocument(f.bytes, turned))).toEqual({ checked: [0], residue: [], raster: [] })
   })
 
   test('counter-test: areas over the original page are found', async () => {
     const f = await fixture('R1'), state = await stateOf(f.bytes, f.areas), page = state.pages![0]
     const pages = [{ ...page, redacted: true, redaction: { as: 'raster' as const, reason: 'inline-image' as const, areas: f.areas.map(({ x, y, width, height, fill }) => ({ x, y, width, height, fill })), frame: { box: page.box, unit: page.unit, rotation: page.rotation } } }]
-    expect(await checkAppliedRedactions(snapshotDocument(f.bytes, { ...state, redactions: [], pages }))).toEqual({ checked: [0], skipped: [], residue: [0], raster: [0] })
+    expect(await checkAppliedRedactions(snapshotDocument(f.bytes, { ...state, redactions: [], pages }))).toEqual({ checked: [0], residue: [0], raster: [0] })
   })
 
   test('without redacted pages there is nothing to check', async () => {

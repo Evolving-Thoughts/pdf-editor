@@ -7,13 +7,14 @@ import { composeRedaction, finishRedaction } from './redactionPipeline'
 import { encodeCompressedImage } from '../images/compressImage'
 import { encryptPdf } from './unlockPdf'
 import { MessageError, msg } from '../../i18n'
+import { APP_PART_MISSING, missingAppPart } from './appPart'
 
 const buffersOf = (result: JobResult): ArrayBuffer[] => {
   if ('assessments' in result) return []
   const views = result instanceof Uint8Array ? [result]
     : 'composite' in result ? [result.composite, result.removed]
       : 'kind' in result ? (result.kind === 'done' ? [result.bytes] : [])
-        : [result.original, result.compression?.bytes, result.optimization?.bytes]
+        : [result.original, result.compression?.bytes, result.optimization?.bytes, result.target?.bytes]
   const buffers = new Set(views.flatMap(view => (view ? [view.buffer as ArrayBuffer] : [])))
   return [...buffers]
 }
@@ -35,7 +36,8 @@ export async function executeJob(job: ExportJob, post: (message: ExportJobMessag
     post({ jobId, type: 'done', result }, buffersOf(result))
   } catch (problem) {
     const fallback = job.kind === 'redact-compose' || job.kind === 'redact-finish' ? msg('export.redactionFailed') : msg('export.failed')
-    const message = problem instanceof MessageError ? problem.msg : problem instanceof Error && problem.message ? problem.message : fallback
+    const message = missingAppPart(problem) ? APP_PART_MISSING
+      : problem instanceof MessageError ? problem.msg : problem instanceof Error && problem.message ? problem.message : fallback
     post({ jobId, type: 'error', message })
   }
 }

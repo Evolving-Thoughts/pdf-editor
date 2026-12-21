@@ -14,6 +14,7 @@ const ICONS = {
   redo: <path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />,
   download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
   upload: <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />,
+  share: <path d="M12 15V4M8 8l4-4 4 4M7.5 11H6a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 18 11h-1.5" />,
   lock: <><rect x="5" y="11" width="14" height="9.5" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   file: <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5" />,
@@ -47,10 +48,15 @@ const ICONS = {
   symbol: <><rect x="4" y="4" width="16" height="16" rx="2.5" /><path d="M8 12.5l2.8 2.8L16 9.5" /></>,
   stamp: <path d="M9.5 4.5h5l-.8 6.5H20v4.5H4V11h6.3zM5.5 19.5h13" />,
   table: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 9.5h17M3.5 14.5h17M10 9.5v10" /></>,
+  checkbox: <><rect x="3" y="6" width="12" height="12" rx="2" /><path d="M6 12.2l2.3 2.3L12 10.5M17.5 12H21" /></>,
+  field: <path d="M3.5 7.5h17v9h-17zM7 10.5v3M14 18.5h6.5M17.5 5.5v13" />,
   ocr: <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 9h8M12 9v7" />,
   back: <path d="M10 6l-6 6 6 6M4 12h16" />,
   'to-page': <><path d="M13 3.5H6.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2H9" /><path d="M13 3.5l4.5 4.5V11" /><path d="M12 17.5h8.5M17.5 14.5l3 3-3 3" /></>,
   move: <path d="M12 3v18M3 12h18M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5" />,
+  camera: <><path d="M4.5 7.5h3l1.6-2.5h5.8l1.6 2.5h3a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V9a1.5 1.5 0 0 1 1.5-1.5z" /><circle cx="12" cy="13" r="3.5" /></>,
+  /* A sheet set straight: the tilted outline and the upright page (T39.10). */
+  straighten: <><path d="M7.5 3.5l9.8 1.7-2.6 15.3-9.8-1.7z" strokeDasharray="2 2.5" /><rect x="6" y="4" width="12" height="16" rx="1" /></>,
   'fit-width': <path d="M3.5 5v14M20.5 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3" />,
 } satisfies Record<string, ReactNode>
 

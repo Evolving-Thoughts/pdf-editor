@@ -5,6 +5,7 @@ import { selectPages, type PageSelectionGesture } from '../core/pageSelection'
 import { downloadPdf } from '../core/pdf/downloadPdf'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Icon } from './Icon'
+import { StraightenDialog } from './StraightenDialog'
 import { EditorStore } from '../core/editorStore'
 import {
   a4Size,
@@ -61,8 +62,12 @@ interface Props {
   initialPage?: number
   onPage?: (index: number) => void
   snapshot: () => DocumentSnapshot
+  /** „Mit der Kamera scannen“ in „Seiten einfügen“: the scan dialog takes over, pages go before `gap` (T39.10). */
+  onScan?: (gap: number) => void
+  /** The original's size, for the budget when a page is straightened. */
+  originalSize?: number
 }
-export function PagesManager({ nativeWidgets = [], pdf, store, session, snapshot, busy, failed = false, onPendingChange, initialPage = 0, onPage }: Props) {
+export function PagesManager({ nativeWidgets = [], pdf, store, session, snapshot, busy, failed = false, onPendingChange, initialPage = 0, onPage, onScan, originalSize = 0 }: Props) {
   const pages = store.state.pages ?? []
   const first = pages[initialPage] ?? pages[0]
   const [selected, setSelected] = useState(first?.id ?? '')
@@ -85,6 +90,7 @@ export function PagesManager({ nativeWidgets = [], pdf, store, session, snapshot
   const [position, setPosition] = useState(0)
   const [file, setFile] = useState<File | null>(null)
   const [text, setText] = useState('')
+  const [straightenId, setStraightenId] = useState<string | null>(null)
   // The flows that wait on something (T33.5): the session reports to the open manager, its state drawn here.
   const tell = (outcome: PagesOutcome) => {
     if (outcome.kind === 'failed') { setProblem(errorText(outcome.error, saidOf(outcome).text)); return }
@@ -338,6 +344,9 @@ export function PagesManager({ nativeWidgets = [], pdf, store, session, snapshot
             >
               {t.pages.manager.crop}
             </button>
+            <button disabled={selection.length !== 1 || locked} onClick={() => { setProblem(null); setStraightenId(selection[0]) }}>
+              <Icon name="straighten" size={18} className="tool-icon" />{t.pages.manager.straighten}
+            </button>
             <button disabled={!selection.length || locked} onClick={() => void session.extract(selection)}>
               {t.pages.manager.extract}
             </button>
@@ -507,8 +516,9 @@ export function PagesManager({ nativeWidgets = [], pdf, store, session, snapshot
           >
             <option value="file">{t.pages.manager.sourceFile}</option>
             <option value="text">{t.pages.manager.sourceText}</option>
+            {onScan && <option value="scan">{t.pages.manager.sourceScan}</option>}
           </select>
-          {source === 'file' ? (
+          {source === 'scan' ? null : source === 'file' ? (
             <label>
               {t.pages.manager.file}
               <input
@@ -563,15 +573,21 @@ export function PagesManager({ nativeWidgets = [], pdf, store, session, snapshot
             >
               {t.common.cancel}
             </button>
-            <button disabled={working} onClick={() => { setProblem(null); 
-              if (source === 'text') void session.insert({ kind: 'text', text }, position)
+            <button disabled={working} onClick={() => { setProblem(null)
+              if (source === 'scan') { setInserting(false); onScan?.(position) }
+              else if (source === 'text') void session.insert({ kind: 'text', text }, position)
               else if (file) void session.insert({ kind: 'file', file }, position)
               else setProblem(t.pages.manager.chooseFile)
             }}>
-              {working ? t.pages.manager.inserting : t.pages.manager.insertButton}
+              {working ? t.pages.manager.inserting : source === 'scan' ? t.pages.manager.scanNext : t.pages.manager.insertButton}
             </button>
           </div>
         </dialog>
+      )}
+      {straightenId && pages.some(p => p.id === straightenId) && (
+        <StraightenDialog pdf={pdf} store={store} pageId={straightenId} originalBytes={originalSize} snapshot={snapshot}
+          pageHasFields={nativeWidgets.some(widget => widget.pageIndex === pages.findIndex(p => p.id === straightenId))}
+          onDone={said => { setProblem(null); setMessage(said) }} onClose={() => setStraightenId(null)} />
       )}
     </section>
   )

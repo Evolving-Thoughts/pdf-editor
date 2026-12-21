@@ -5,9 +5,9 @@ import { CarryDrag, measuredBoxes, pageElementOf, usePageCarry } from './carryDr
 import { pressOf } from './focusPlace'
 
 /** The objects a drag carries along when it ends over another page (T31.2); whether they may go, the actions decide. */
-export type Carried = readonly string[]
+type Carried = readonly string[]
 
-export interface ObjectDragOptions<Data, Result> {
+interface ObjectDragOptions<Data, Result> {
   /** The object whose own presses (on it or its grips) may start this drag; null: the caller decided (a member of a group). */
   id: string | null
   scene: () => GestureScene

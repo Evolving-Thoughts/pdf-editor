@@ -15,7 +15,7 @@ export const SHAPE_TOOLS: { tool: ShapeKind; label: string; path: string }[] = [
 export const isShapeTool = (tool: Tool): tool is Exclude<ShapeKind, 'signature'> =>
   SHAPE_TOOLS.some((option) => option.tool === tool)
 
-export interface BarItem<Id extends string> {
+interface BarItem<Id extends string> {
   id: Id
   label: string
   /** Shorter word for the phone tab bar, where five names share 320–390 px; the accessible name keeps `label`. */
@@ -45,6 +45,7 @@ export const MORE_ITEMS: BarItem<MoreItemId>[] = [
   { id: 'image', get label() { return t.tools.image.label }, key: 'B', icon: 'image', get hint() { return t.tools.image.hint } },
   { id: 'symbol', get label() { return t.tools.symbol.label }, key: 'H', icon: 'symbol', get hint() { return t.tools.symbol.hint }, get place() { return t.tools.symbol.place } },
   { id: 'stamp', get label() { return t.tools.stamp.label }, key: 'G', icon: 'stamp', get hint() { return t.tools.stamp.hint }, get place() { return t.tools.stamp.place } },
+  { id: 'field', get label() { return t.tools.field.label }, key: 'N', icon: 'field', get hint() { return t.tools.field.hint } },
   { id: 'marker', get label() { return t.tools.marker.label }, key: 'M', icon: 'marker', get hint() { return t.tools.marker.hint }, get place() { return t.tools.marker.place } },
   { id: 'pen', get label() { return t.tools.pen.label }, key: 'Z', icon: 'pen', get hint() { return t.tools.pen.hint } },
   { id: 'eraser', get label() { return t.tools.eraser.label }, key: 'W', icon: 'eraser', get hint() { return t.tools.eraser.hint } },
@@ -65,10 +66,10 @@ export const isMoreAction = (id: MoreEntryId): id is MoreActionId => MORE_ACTION
 /** „Mehr“ in groups with a heading each (T26.12), in the order of `MORE_ITEMS`; the help comes last, set apart without a
  *  heading (a heading „Hilfe“ over the one entry „Hilfe“ would say it twice). A later group (e.g. „Ansicht“ with zoom on
  *  phones) brings its own entries the same way. */
-export type MoreGroupId = 'shapes' | 'insert' | 'draw' | 'content' | 'help'
+type MoreGroupId = 'shapes' | 'insert' | 'draw' | 'content' | 'help'
 export const MORE_GROUPS: { id: MoreGroupId; label: string; heading: boolean; items: MoreEntryId[] }[] = [
   { id: 'shapes', get label() { return t.moreGroups.shapes }, heading: true, items: ['rect', 'ellipse', 'line', 'arrow'] },
-  { id: 'insert', get label() { return t.moreGroups.insert }, heading: true, items: ['image', 'symbol', 'stamp'] },
+  { id: 'insert', get label() { return t.moreGroups.insert }, heading: true, items: ['image', 'symbol', 'stamp', 'field'] },
   { id: 'draw', get label() { return t.moreGroups.draw }, heading: true, items: ['marker', 'pen', 'eraser'] },
   { id: 'content', get label() { return t.moreGroups.content }, heading: true, items: ['redact', 'table', 'ocr'] },
   { id: 'help', get label() { return t.moreGroups.help }, heading: false, items: ['help'] },
@@ -85,6 +86,8 @@ const shortWord = (item: BarItem<string>): string | undefined => (item.short && 
 
 /** The tooltip in the device's words: „Tipp“ on phones, no drag and drop there. */
 export const visibleHint = (item: BarItem<string>, wording: HelpWording): string => wordHelp(item.hint, wording, `Tooltip ${item.id}`)
+/** What Enter sets, for `aria-description`: only where a keyboard is at hand; a touch phone has no Enter. */
+export const placeHint = (item: BarItem<string>, wording: HelpWording): string | undefined => wording.keys ? item.place : undefined
 
 export type NamedTask = BarCommand | MoreActionId
 const NAMED: BarItem<NamedTask>[] = [...TASKS, ...MORE_ITEMS, ...MORE_ACTIONS]

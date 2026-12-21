@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { fillLines, isPlaceableTool, textSpot, textSpotNotice } from '../../src/core/keyboardPlacement'
+import { fillLines, isPlaceableTool, placementLines, textSpot, textSpotNotice } from '../../src/core/keyboardPlacement'
 import { placementAt, type PlaceSettings } from '../../src/core/placing'
 import type { StrokePoint } from '../../src/core/model'
 import type { SearchFragment } from '../../src/core/search'
@@ -165,5 +165,17 @@ describe('where Enter sets a textbox (T28.1)', () => {
   test('a selection at the right edge keeps the box on the page', () => {
     const spot = textSpot({ middle, pageSize: page, view, glyphs: [], lines: [], selection: { left: 500, top: 200, right: 594, bottom: 212 } })
     expect(spot.point.x).toBeLessThanOrEqual(page.width - 20)
+  })
+})
+
+describe('which lines Enter may fill on a page', () => {
+  const typed: GlyphBox = { left: 50, top: 100, right: 200, bottom: 112, baseline: 110 }
+  const drawn: GlyphBox = { left: 50, top: 300, right: 300, bottom: 300.7, baseline: 300 }
+  test('a page without form fields: the fill lines of its text and the lines drawn to write on', () => {
+    expect(placementLines([typed], [drawn], false)).toEqual([typed, drawn])
+  })
+  // The form field suggestions leave such a page alone for the same reason: its drawn lines are where its own fields sit.
+  test('a page with native form fields keeps only the fill lines of its text', () => {
+    expect(placementLines([typed], [drawn], true)).toEqual([typed])
   })
 })

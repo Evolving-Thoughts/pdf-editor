@@ -37,10 +37,13 @@ jobs:
         with:
           path: dist
 
+  qa:
+    uses: ./.github/workflows/mvp-qa.yml
+
   deploy:
-    # PRs validate the exact build but must never publish it.
+    # PRs validate the exact build but must never publish it; main publishes only after the build and the full QA passed.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, qa]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

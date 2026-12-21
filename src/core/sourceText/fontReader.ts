@@ -11,15 +11,15 @@ import { noCodec, sourceFontCodec, supportedSourceText } from './encoding'
 import type { SourceGlyph } from './encoding'
 import { baseFontName, type SourceFont } from './sourceTypes'
 import { streamBytes } from './streams'
-import { glyphNameUnicode, MAC_ROMAN_ENCODING, STANDARD_ENCODING, WIN_ANSI_ENCODING } from './fontTables'
+import { baseEncoding, glyphNameUnicode, STANDARD_ENCODING } from './fontTables'
 import { parseType1, type1Outline } from './type1'
 import { MessageError, msg, type Msg } from '../../i18n'
+import { latin1, nameOf } from './bytes'
 
 const n = PDFName.of
 const MAX_FONT = 8 * 1024 * 1024
-export class UnmeasurableFont extends MessageError {}
+class UnmeasurableFont extends MessageError {}
 const unmeasurable = (reason: Msg): never => { throw new UnmeasurableFont(reason) }
-const nameOf = (value: unknown) => (value instanceof PDFName ? value.decodeText() : undefined)
 const num = (value: unknown) => (value instanceof PDFNumber && Number.isFinite(value.asNumber()) ? value.asNumber() : undefined)
 const items = (value: PDFArray) => Array.from({ length: value.size() }, (_, i) => value.lookup(i))
 const numbers = (value: unknown) => (value instanceof PDFArray ? items(value).map(num) : undefined)
@@ -36,7 +36,7 @@ interface Program {
 
 /** Lenient but bounded ToUnicode parser. Unusable entries (controls, U+0000,
  * lone surrogates) are skipped so that the code simply stays undecoded. */
-export function lenientToUnicode(text: string, codeBytes: 1 | 2) {
+function lenientToUnicode(text: string, codeBytes: 1 | 2) {
   const map = new Map<number, string>()
   const utf16 = (hex: string) => {
     if (!hex.length || hex.length % 4 || hex.length > 32) return undefined
@@ -282,7 +282,7 @@ async function readType0(font: PDFDict, name: string): Promise<SourceFont> {
   const fd = descriptor instanceof PDFDict ? descriptor : undefined
   const bbox = bboxOf(fd)
   const toUni = font.lookup(n('ToUnicode'))
-  let decode = toUni instanceof PDFRawStream ? lenientToUnicode(new TextDecoder('latin1').decode(await streamBytes(toUni, 1024 * 1024)), 2) : new Map<number, string>()
+  let decode = toUni instanceof PDFRawStream ? lenientToUnicode(latin1(await streamBytes(toUni, 1024 * 1024)), 2) : new Map<number, string>()
   const subtype = nameOf((cid as PDFDict).lookup(n('Subtype')))
   try {
     let program: Program | undefined, gidOf: ((code: number) => number) | undefined
@@ -337,8 +337,7 @@ async function readSimple(font: PDFDict, subtype: string, name: string): Promise
   const encoding = font.lookup(n('Encoding'))
   const symbolic = fd ? ((num(fd.lookup(n('Flags'))) ?? 0) & 4) !== 0 : false
   const encName = nameOf(encoding) ?? nameOf(encoding instanceof PDFDict ? encoding.lookup(n('BaseEncoding')) : undefined)
-  const tableFor = (e?: string) => e === 'WinAnsiEncoding' ? WIN_ANSI_ENCODING : e === 'MacRomanEncoding' ? MAC_ROMAN_ENCODING : e === 'StandardEncoding' ? STANDARD_ENCODING : undefined
-  let base = tableFor(encName)
+  let base = baseEncoding(encName)
   const builtin = !base
   if (!base && standard && !['Symbol', 'ZapfDingbats'].includes(standard)) base = STANDARD_ENCODING
   const names: (string | undefined)[] = Array.from({ length: 256 }, (_, c) => base?.[c])
@@ -348,7 +347,7 @@ async function readSimple(font: PDFDict, subtype: string, name: string): Promise
       let code = 0
       for (const item of items(diff)) {
         if (item instanceof PDFNumber) code = item.asNumber()
-        else if (item instanceof PDFName && code >= 0 && code < 256) names[code++] = item.decodeText()
+        else if (item instanceof PDFName) { if (code >= 0 && code < 256) names[code] = item.decodeText(); code++ }
       }
     }
   }
@@ -357,7 +356,7 @@ async function readSimple(font: PDFDict, subtype: string, name: string): Promise
   else if (embedder) for (let c = 0; c < 256; c++) { const g = names[c]; const w = g ? embedder.font.getWidthOfGlyph(g) : undefined; if (w !== undefined) widths.set(c, w) }
   else unmeasurable(msg('sourceText.font.widthsMissing'))
   const toUni = font.lookup(n('ToUnicode'))
-  const fromCMap = toUni instanceof PDFRawStream ? lenientToUnicode(new TextDecoder('latin1').decode(await streamBytes(toUni, 1024 * 1024)), 1) : new Map<number, string>()
+  const fromCMap = toUni instanceof PDFRawStream ? lenientToUnicode(latin1(await streamBytes(toUni, 1024 * 1024)), 1) : new Map<number, string>()
   const decode = new Map<number, string>()
   const fill = (glyphName: (c: number) => string | undefined) => {
     decode.clear()

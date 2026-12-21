@@ -16,7 +16,7 @@ export interface PageObjectKind {
   readonly stands: readonly string[]
 }
 
-/** The one list of page objects. Textbox, picture, shape, drawing, comment and pending area; a signature is a shape, a stamp a picture, a Textmarker a shape. */
+/** The one list of page objects. Textbox, picture, shape, drawing, comment, pending area and form field; a signature is a shape, a stamp a picture, a Textmarker a shape. */
 export const PAGE_OBJECTS: readonly PageObjectKind[] = [
   { attribute: 'data-textbox-id', element: '.textbox', focus: '.textbox-grip', takesText: true, stands: ['Textfeld', 'Symbol', 'Seitenbeschriftung'] },
   { attribute: 'data-image-id', element: '.image-overlay', focus: '', takesText: false, stands: ['Bild', 'Stempel'] },
@@ -24,6 +24,7 @@ export const PAGE_OBJECTS: readonly PageObjectKind[] = [
   { attribute: 'data-stroke-id', element: '.stroke-hit', focus: '', takesText: false, stands: ['Zeichnung'] },
   { attribute: 'data-comment-id', element: '.comment-pin', focus: '', takesText: true, stands: ['Kommentar'] },
   { attribute: 'data-redaction-id', element: '.redaction-overlay', focus: '', takesText: false, stands: ['Schwärzungsbereich'] },
+  { attribute: 'data-field-id', element: '.field-overlay', focus: '', takesText: false, stands: ['Formularfeld'] },
 ]
 
 /** What the UI tells about the element that has the focus (or the target of a key press), read from the DOM once. */

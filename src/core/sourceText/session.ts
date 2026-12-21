@@ -11,6 +11,8 @@ import { pushPlan } from './pushDown'
 import { editAreas, runBox } from './paragraphLocks'
 import { selectedReplacement } from './directSelection'
 import { sourceRevisions, sourceTextBlocker } from './revision'
+import { sourceBounds } from './pageBounds'
+import type { PageBounds } from './mixedPdf'
 import type { PageRect } from '../rects'
 import { MessageError, msg, type Msg, type Text } from '../../i18n'
 import { refusalReason } from './refusal'
@@ -30,7 +32,7 @@ export const splitKey = (key: string) => { const i = key.indexOf(SEP); return { 
 const NONE: DraftState = { drafts: {}, active: null }
 
 /** One changed paragraph's check, as one value. */
-export type ParagraphStatus =
+type ParagraphStatus =
   | { kind: 'unchanged' }
   | { kind: 'draft' }
   | { kind: 'queued' }
@@ -43,27 +45,28 @@ export interface FragmentRequest { pageId: string; bytes: ArrayBuffer; sourceInd
 /** What „Text ändern“ asks outside itself (T33.4): reading a page, the page as an edit would make it, rendering that once as
  *  proof, and looking for glyphs. Finding the paragraph, the push plan, what was touched and the new identities are the session's. */
 export interface SourceWorker {
-  inspect(bytes: ArrayBuffer, sourceIndex: number, signal: AbortSignal): Promise<SourceAnalysis>
+  /** `bounds`: what the app adds to the page's own limits (`sourceBounds`: its visible part, applied redactions). */
+  inspect(bytes: ArrayBuffer, sourceIndex: number, signal: AbortSignal, bounds?: PageBounds): Promise<SourceAnalysis>
   /** One edit (a fragment) or the paragraphs of one page together. */
-  preview(bytes: ArrayBuffer, edit: SourceEdit | readonly SourceEdit[], signal: AbortSignal): Promise<ArrayBuffer>
+  preview(bytes: ArrayBuffer, edit: SourceEdit | readonly SourceEdit[], signal: AbortSignal, bounds?: PageBounds): Promise<ArrayBuffer>
   /** The result page must render before it can be taken over. */
   render(bytes: ArrayBuffer, sourceIndex: number, signal: AbortSignal): Promise<void>
-  glyphs(bytes: ArrayBuffer, selection: SourceSelection, chars: readonly string[], signal: AbortSignal): Promise<ReadonlyMap<string, EditFont | null>>
+  glyphs(bytes: ArrayBuffer, selection: SourceSelection, chars: readonly string[], signal: AbortSignal, bounds?: PageBounds): Promise<ReadonlyMap<string, EditFont | null>>
 }
 
 /** The page as read for editing; the last one stays while the next is read, so an open paragraph keeps its editor. */
-export interface PageReading { pageId: string; bytes: ArrayBuffer; analysis: SourceAnalysis; problem: ReadingProblem | null }
+interface PageReading { pageId: string; bytes: ArrayBuffer; analysis: SourceAnalysis; problem: ReadingProblem | null }
 export type ReadingProblem = { kind: 'noText' } | { kind: 'failed'; problem: unknown }
 export const EMPTY_ANALYSIS: SourceAnalysis = { digest: '', runs: [], blocks: [], fonts: [], rects: [] }
 
 /** The check of a changed fragment (T35.1): none running, or checked (one run at a time), or refused with its problem.
  *  A check belongs to its fragment (`id`, see `fragmentKey`): only a change of that fragment drops it. */
-export type FragmentCheck = { kind: 'editing' } | { kind: 'checking'; id: string; run: number } | { kind: 'failed'; id: string; problem: unknown }
+type FragmentCheck = { kind: 'editing' } | { kind: 'checking'; id: string; run: number } | { kind: 'failed'; id: string; problem: unknown }
 /** A fragment's identity: the page and the run of text it was chosen in. */
 export const fragmentKey = (pageId: string, runId: string) => keyOf(pageId, runId)
 
 /** What the panel says in its head once: drafts dropped after a page changed, a fragment taken into the PDF. */
-export interface SessionNews { dropped: { count: number; at: number } | null; fragmentPassed: number }
+interface SessionNews { dropped: { count: number; at: number } | null; fragmentPassed: number }
 
 export interface FinishQuestion { title: Msg; message: Msg; confirmLabel: Msg; danger: true }
 
@@ -81,9 +84,9 @@ export interface SessionScreen {
 }
 
 /** `finishing`: „Beenden“ (or leaving the document) runs, from its first step on: a second one does nothing (T35.1). */
-export type SessionPhase = { kind: 'closed' } | { kind: 'open' } | { kind: 'finishing' }
+type SessionPhase = { kind: 'closed' } | { kind: 'open' } | { kind: 'finishing' }
 
-export interface SessionState {
+interface SessionState {
   phase: SessionPhase
   pageId: string
   drafts: DraftState
@@ -101,11 +104,13 @@ export interface SessionState {
   news: SessionNews
 }
 
-export interface SessionPorts {
+interface SessionPorts {
   original(): ArrayBuffer | null
   now(): number
   /** Dokument wechseln (T34.1): the session answers whether its drafts may go with the document. */
-  documents?: Pick<DocumentSwitch, 'guard' | 'onDocument'>
+  documents?: Pick<DocumentSwitch, 'guard' | 'onDocument' | 'onStay'>
+  /** Drafts saved with the document (a reload, a tab the phone put away): handed over once, when the session opens on it. */
+  restored?(): Readonly<Record<string, string>> | undefined
 }
 
 /** „Text ändern“ as one session (T29.5): open drafts with their history, the check queue (one check at a time, abortable),
@@ -124,8 +129,20 @@ export class SourceTextSession {
   private screen: SessionScreen | null = null
   /** The fragment whose field holds a change not checked yet, as the panel reports it. */
   private fragmentOpen: string | null = null
+  /** The person agreed to leave the document without the open drafts: they are not kept with it any more. */
+  private dropping = false
+  /** Where `takeFitting` left things: a question right after it need not take anything over again. */
+  private settled: { work: number; store: number } | null = null
+  /** The drafts saved with the document that this session opened with; once a step changes them they are the session's. */
+  private restoredDrafts: Readonly<Record<string, string>> | null = null
+  /** Restored drafts the panel went away from untouched (React mounting it again, another start page): the next opening on the
+   *  same document takes them, and saving keeps them meanwhile (Claude r3 2). */
+  private unclaimed: Readonly<Record<string, string>> | null = null
   private listeners = new Set<() => void>()
   private version = 0
+  /** Rises only when typed work changes (a draft's text, the fragment in its field, a new session): asking and finishing do
+   *  not count, so the consent to „Neu laden“ survives its own question (Gemini 8, Claude 8). */
+  private workVersion = 0
   private foil: { version: number; pages: unknown; items: FoilItem[] } | null = null
   private readonly store: EditorStore
   private readonly ports: SessionPorts
@@ -135,6 +152,14 @@ export class SourceTextSession {
     this.ports = ports
     ports.documents?.guard({ mayLeave: () => this.mayLeave() })
     ports.documents?.onDocument(() => this.reset())
+    ports.documents?.onStay?.(() => this.stay())
+  }
+
+  /** The document stays after all (a no from another holder, a failed or cancelled opening): the drafts are kept with it again. */
+  private stay() {
+    if (!this.dropping) return
+    this.dropping = false
+    this.set({})
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -144,9 +169,12 @@ export class SourceTextSession {
 
   getVersion = (): number => this.version
 
+  getWorkVersion = (): number => this.workVersion
+
   get state(): SessionState { return this.current }
 
   private set(next: Partial<SessionState>) {
+    if (next.drafts && next.drafts.drafts !== this.current.drafts.drafts) this.workVersion += 1
     this.current = { ...this.current, ...next, canUndo: this.history.past.length > 0, canRedo: this.history.future.length > 0 }
     this.version += 1
     this.listeners.forEach(listener => listener())
@@ -165,27 +193,41 @@ export class SourceTextSession {
     return page.sourceId === 'original' ? this.ports.original() ?? undefined : this.store.state.pageSources?.find(value => value.id === page.sourceId)?.bytes
   }
 
-  /** The panel opens on this page; a session starts empty. */
+  /** The panel opens on this page; a session starts empty, or with the drafts saved with the document. */
   open(pageId: string, screen: SessionScreen) {
+    const restored = this.unclaimed ?? this.ports.restored?.()
     this.reset()
     this.screen = screen
-    this.set({ phase: { kind: 'open' }, pageId })
+    this.restoredDrafts = restored && Object.keys(restored).length ? restored : null
+    this.set({ phase: { kind: 'open' }, pageId, ...(restored && Object.keys(restored).length ? { drafts: { drafts: restored, active: null } } : {}) })
+  }
+
+  /** The open drafts as they are kept with the document while saving; none once leaving without them was agreed to. */
+  get keptDrafts(): Readonly<Record<string, string>> | undefined {
+    if (this.current.phase.kind === 'closed') return this.unclaimed ?? undefined
+    return this.dropping ? undefined : this.current.drafts.drafts
   }
 
   /** The panel is gone: whatever it held ends with it. */
   detach(screen: SessionScreen) {
     if (this.screen !== screen) return
+    const untouched = !this.dropping && this.restoredDrafts !== null && this.current.drafts.drafts === this.restoredDrafts
     this.screen = null
-    this.reset()
+    this.reset(untouched ? this.restoredDrafts : null)
   }
 
-  reset() {
+  /** `keep`: restored drafts that wait for the next opening on the same document. */
+  reset(keep: Readonly<Record<string, string>> | null = null) {
     for (const controller of this.requests.values()) controller.abort()
     this.requests.clear()
     this.stopWork()
     for (const done of this.waiting.splice(0)) done()
     this.history = emptyHistory()
     this.fragmentOpen = null
+    this.dropping = false
+    this.restoredDrafts = null
+    this.unclaimed = keep
+    this.workVersion += 1
     this.current = closed(this.current.pageId)
     this.set({})
   }
@@ -215,7 +257,7 @@ export class SourceTextSession {
       const news = lost ? { ...this.current.news, dropped: { count: lost, at: this.version } } : this.current.news
       this.set({ reading: { pageId, bytes, analysis, problem }, glyphs: glyphStep(this.current.glyphs, { type: 'scope', scope: bytes }), news })
     }
-    worker.inspect(bytes, sourceIndex, controller.signal).then(
+    worker.inspect(bytes, sourceIndex, controller.signal, sourceBounds(this.store.state, pageId)).then(
       analysis => done(analysis, analysis.runs.some(run => run.selection) ? null : { kind: 'noText' }),
       problem => done(EMPTY_ANALYSIS, { kind: 'failed', problem }),
     )
@@ -231,22 +273,29 @@ export class SourceTextSession {
     this.set({ fragment: { kind: 'editing' } })
   }
 
+  /** A letter typed into fragment `id`'s field: typed work, so the consent to „Neu laden“ and a settled step no longer
+   *  cover it, also while the fragment stays open under the same id (Codex r5 4). */
+  typeFragment(id: string) {
+    this.workVersion += 1
+    this.editFragment(id)
+  }
+
   /** A changed fragment, checked and taken into the PDF as one command when it passes; one check at a time. */
   async checkFragment(request: FragmentRequest): Promise<void> {
     const worker = this.screen?.worker
     if (!worker || this.current.fragment.kind === 'checking') return
-    const { pageId, bytes, sourceIndex, digest, run: chosen, selection, text } = request, id = fragmentKey(pageId, chosen.id)
+    const { pageId, bytes, sourceIndex, digest, run: chosen, selection, text } = request, id = fragmentKey(pageId, chosen.id), bounds = sourceBounds(this.store.state, pageId)
     const controller = new AbortController(), run = ++this.fragmentRun, signal = controller.signal
     this.fragmentRequest = controller
     this.set({ fragment: { kind: 'checking', id, run } })
     const mine = () => !signal.aborted && this.fragmentRun === run
     try {
-      const result = await worker.preview(bytes, { selection: { digest, runId: chosen.id, expectedText: chosen.text }, replacement: selectedReplacement(chosen, selection, text) }, signal)
+      const result = await worker.preview(bytes, { selection: { digest, runId: chosen.id, expectedText: chosen.text }, replacement: selectedReplacement(chosen, selection, text) }, signal, bounds)
       await worker.render(result, sourceIndex, signal)
       // With edits on the page, what the change touched goes along: the guard compares it with every edit.
       let touched: PageRect[] | undefined
       if (editAreas(this.store.state, pageId).length) {
-        const after = await worker.inspect(result, sourceIndex, signal), was = runBox(chosen)
+        const after = await worker.inspect(result, sourceIndex, signal, bounds), was = runBox(chosen)
         const same = after.runs.find(r => Math.abs(r.x - chosen.x) < .01 && Math.abs(r.baseline - chosen.baseline) < .01)
         touched = [was, same ? runBox(same) : { ...was, right: Infinity }]
       }
@@ -266,12 +315,12 @@ export class SourceTextSession {
 
   /** Missing characters of a paragraph, looked for in the typeface's other subsets on the page read (T21.8). */
   searchGlyphs(block: string, chars: readonly string[], selection: SourceSelection) {
-    const worker = this.screen?.worker, scope = this.current.glyphs.scope, bytes = this.current.reading?.bytes
-    if (!worker || !chars.length || !bytes || scope !== bytes) return
+    const worker = this.screen?.worker, scope = this.current.glyphs.scope, reading = this.current.reading, bytes = reading?.bytes
+    if (!worker || !chars.length || !reading || !bytes || scope !== bytes) return
     this.glyph({ type: 'search', scope, block, chars })
     const run = this.current.glyphs.run, controller = new AbortController()
     this.glyphRequests.add(controller)
-    worker.glyphs(bytes, selection, chars, controller.signal).then(
+    worker.glyphs(bytes, selection, chars, controller.signal, sourceBounds(this.store.state, reading.pageId)).then(
       fonts => { if (!controller.signal.aborted) this.glyph({ type: 'answer', scope, run, block, fonts }) },
       () => { if (!controller.signal.aborted) this.glyph({ type: 'failed', scope, run, block, chars }) },
     ).finally(() => this.glyphRequests.delete(controller))
@@ -294,6 +343,7 @@ export class SourceTextSession {
 
   /** Typing in a paragraph: one draft step (words coalesce); a check of an older text is dropped. */
   edit(key: string, text: string, original: string, range: DraftRange) {
+    this.dropping = false
     const before = this.current.drafts
     this.history = recordEdit(this.history, before, key, before.drafts[key] ?? original, text, this.ports.now())
     this.abort(key)
@@ -391,7 +441,10 @@ export class SourceTextSession {
 
   /** The fragment whose field holds a change (null: none). It counts as unchecked: the document's undo waits for it, and
    *  finishing counts it as open work (T35.1). */
-  setFragmentOpen(id: string | null) { this.fragmentOpen = id }
+  setFragmentOpen(id: string | null) {
+    if (id !== this.fragmentOpen) this.workVersion += 1
+    this.fragmentOpen = id
+  }
 
   /** Who takes „Rückgängig“ or „Wiederholen“ now: the drafts first, the document only when nothing unchecked is open. */
   historyTarget(redo: boolean): 'draft' | 'document' | null {
@@ -430,6 +483,8 @@ export class SourceTextSession {
     if (!screen) return true
     if (this.current.phase.kind !== 'open') return false
     if (await this.askToEnd(screen) !== 'end') return false
+    // Agreed to let them go: restored ones too.
+    this.restoredDrafts = null
     this.stopWork()
     screen.close()
     return true
@@ -443,21 +498,50 @@ export class SourceTextSession {
     if (this.current.phase.kind !== 'open') return false
     const answer = await this.askToEnd(screen)
     if (answer === 'kept') return false
-    if (answer === 'end') this.set({ phase: { kind: 'open' } })
+    if (answer === 'end') {
+      // Saving before the switch keeps the document without them, as agreed; typing on keeps them again.
+      this.dropping = this.openWork() > 0
+      this.set({ phase: { kind: 'open' } })
+    }
     return true
   }
 
   /** Checks what fits (paragraphs and a changed fragment), then asks before open work goes. 'gone': the panel went away
    *  meanwhile. `finishing` is set before the first wait, so a second finish (a double click, Esc) does nothing. */
   private async askToEnd(screen: SessionScreen): Promise<'end' | 'kept' | 'gone'> {
+    const settled = this.settled
+    this.settled = null
     this.set({ phase: { kind: 'finishing' } })
-    await screen.beforeFinish()
+    // Settled just before and nothing changed since: leaving it again would only check the same once more.
+    if (!settled || settled.work !== this.workVersion || settled.store !== this.store.getVersion()) await screen.beforeFinish()
     if (this.screen !== screen) return 'gone'
     if (this.checking()) await new Promise<void>(done => this.waiting.push(done))
     if (this.screen !== screen) return 'gone'
     const open = this.openWork()
     if (open && !await screen.confirm(finishQuestion(open))) { this.set({ phase: { kind: 'open' } }); return 'kept' }
     return 'end'
+  }
+
+  /** Before the question about leaving the document (Neu laden): what fits goes into the document now, as finishing would
+   *  take it (the open paragraph left and checked, a changed fragment checked), and running checks are waited for. Nothing
+   *  is asked and the session stays open; the question after it then changes nothing by itself (Gemini 5). */
+  async takeFitting(): Promise<void> {
+    const screen = this.screen
+    const phase = () => this.current.phase
+    if (!screen || phase().kind !== 'open') return
+    const finishing: SessionPhase = { kind: 'finishing' }
+    this.set({ phase: finishing })
+    try {
+      await screen.beforeFinish()
+      if (this.screen !== screen) return
+      if (this.checking()) await new Promise<void>(done => this.waiting.push(done))
+    } finally {
+      // Still this step's: nothing finished or closed meanwhile.
+      if (this.screen === screen && phase() === finishing) {
+        this.set({ phase: { kind: 'open' } })
+        this.settled = { work: this.workVersion, store: this.store.getVersion() }
+      }
+    }
   }
 
   /** What finishing would lose: open drafts and the changed fragment in its field, checked or refused (T35.1). A refusal
@@ -510,24 +594,24 @@ export class SourceTextSession {
     const blocker = sourceTextBlocker(this.store.state, pageId)
     const worker = this.screen?.worker
     if (!page || !bytes || blocker || !worker) { this.step({ type: 'refused', key, run, reason: blocker ?? msg('sourceText.pageGone') }); return }
-    const controller = new AbortController(), signal = controller.signal
+    const controller = new AbortController(), signal = controller.signal, bounds = sourceBounds(this.store.state, pageId)
     this.abort(key)
     this.requests.set(key, controller)
     const current = () => !signal.aborted && isCurrent(this.current.checks, key, run, text)
     try {
       const read = this.current.reading
-      const found = read?.bytes === bytes && !read.problem ? read.analysis : await worker.inspect(bytes, page.sourceIndex, signal)
+      const found = read?.bytes === bytes && !read.problem ? read.analysis : await worker.inspect(bytes, page.sourceIndex, signal, bounds)
       if (!current()) return
       const model = this.found(found, ident)
       if (!model) { this.step({ type: 'refused', key, run, reason: msg('sourceText.paragraphGone') }); return }
       const selection: SourceSelection = { digest: found.digest, runId: model.runId, expectedText: model.expectedText, scope: 'paragraph' }
-      const result = await worker.preview(bytes, [{ selection, replacement: text, way: wayEdit(way) }], signal)
+      const result = await worker.preview(bytes, [{ selection, replacement: text, way: wayEdit(way) }], signal, bounds)
       await worker.render(result, page.sourceIndex, signal)
       const areas = editAreas(this.store.state, pageId), shift = way.kind === 'push' ? way.shift : 0
       const input = way.kind === 'push' ? pushInputs(model, found.blocks, found.rects, shift, areas) : null
       const plan = input ? pushPlan(input) : null
       const moved = plan?.ok ? found.blocks.filter(block => plan.moved.includes(block.id)) : []
-      const touched = areas.length ? touchedBy(model, await worker.inspect(result, page.sourceIndex, signal), moved, shift) : undefined
+      const touched = areas.length ? touchedBy(model, await worker.inspect(result, page.sourceIndex, signal, bounds), moved, shift) : undefined
       if (!current()) return
       if (this.bytesOf(pageId) !== bytes) { this.step({ type: 'stale', key, run }); return }
       this.store.dispatch(sourceRevisions(this.store.state, [{ pageId, bytes: result, touched }]))

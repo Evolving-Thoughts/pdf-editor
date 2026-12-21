@@ -4,7 +4,8 @@
 import { COMMENT_PIN_SIZE, createComment } from './comments'
 import { clearOfPins, type SeenPin } from './commentPins'
 import type { Bounds } from './images/geometry'
-import type { Overlay, ShapeKind, StrokePoint } from './model'
+import { drawnField } from './formFields/fields'
+import type { FieldKind, Overlay, ShapeKind, StrokePoint } from './model'
 import { createRedaction, type Redaction } from './redactions'
 import { createShape, type ShapeStyle } from './shapes'
 import { placeSignature, type Signature } from './signature'
@@ -13,9 +14,9 @@ import type { GlyphBox } from './textCover'
 import { createSymbolBox, createTextbox, lineBaseline, type TextStyle } from './textboxes'
 import { msg, type Msg } from '../i18n'
 
-export type DrawnShape = Exclude<ShapeKind, 'signature' | 'marker'>
+type DrawnShape = Exclude<ShapeKind, 'signature' | 'marker'>
 /** Every way something new comes onto a page: the tools by click or Enter, and a picture, a paste, Textmarker from a selection. */
-export type PlaceTool = 'text' | 'comment' | 'symbol' | 'stamp' | 'signature' | 'pen' | 'redact' | 'marker' | DrawnShape | 'image' | 'paste' | 'markText'
+export type PlaceTool = 'text' | 'comment' | 'symbol' | 'stamp' | 'signature' | 'pen' | 'redact' | 'marker' | 'field' | DrawnShape | 'image' | 'paste' | 'markText'
 /** By pointer (a click, a press, a drawn gesture) or by keyboard (Enter in the middle of what is visible). */
 export type PlaceVia = 'pointer' | 'key'
 
@@ -39,6 +40,8 @@ export interface PlaceSettings {
   stamp?: { picture: { dataUrl: string; pixelWidth: number; pixelHeight: number }; text: string }
   /** The signature waiting to be set. */
   signature?: Signature
+  /** What the tool „Formularfeld“ sets: a text field or a checkbox. */
+  fieldKind?: FieldKind
 }
 
 /** Where: the page, its size and the point (PDF points, y upwards). By pointer the press; by Enter the middle of what is seen. */
@@ -81,6 +84,7 @@ export function placementAt(tool: PlaceTool, { pageId, page, point, via }: Place
       return overlay(createComment(pageId, clearOfPins(corner, settings.pins ?? [], page, settings.seen), page))
     }
     case 'stamp': return settings.stamp ? overlay(stampOverlay(settings.stamp.picture, settings.stamp.text, pageId, point, page)) : null
+    case 'field': return overlay(drawnField(settings.fieldKind ?? 'text', pageId, [point], page, via === 'key'))
     case 'signature': return settings.signature ? overlay(placeSignature(settings.signature, pageId, point, page)) : null
     case 'redact': {
       const [start, end] = span(point, SIZE.redact, page)
@@ -108,6 +112,7 @@ export function placeLabel(tool: PlaceTool, count: number): Msg {
     case 'image': return msg('objects.undo.placeImage')
     case 'paste': return msg('objects.undo.paste')
     case 'redact': return msg('export.undo.mark')
+    case 'field': return msg('fields.undo.add')
     default: return count > 1 ? msg('objects.undo.placeShapes') : msg('objects.undo.placeShape')
   }
 }

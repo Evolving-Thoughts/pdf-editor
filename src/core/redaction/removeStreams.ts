@@ -2,6 +2,7 @@
 import { Inflate, Unzlib } from 'fflate'
 import { PDFArray, PDFDict, PDFName, PDFNumber, type PDFObject, type PDFRawStream } from 'pdf-lib'
 import { Fallback, fallback, type FallbackReason } from './removePlan'
+import { msg } from '../../i18n'
 
 /** What content (page, form, Type3 procedure) may weigh decoded before the page falls back. */
 export const CONTENT_LIMIT = 512 * 1024
@@ -51,7 +52,7 @@ function ascii85(input: Uint8Array): Uint8Array {
 const listOf = (value: PDFObject | undefined, dict: PDFDict) => value instanceof PDFArray ? value.asArray().map(v => dict.context.lookup(v)) : value === undefined ? [] : [value]
 
 /** The filter names of a stream, outermost first. */
-export function filtersOf(stream: PDFRawStream): string[] {
+function filtersOf(stream: PDFRawStream): string[] {
   return listOf(stream.dict.lookup(PDFName.of('Filter')), stream.dict).map(f => f instanceof PDFName ? f.decodeText() : '?')
 }
 
@@ -60,15 +61,15 @@ function unpredict(data: Uint8Array, param: PDFDict, unsupported: FallbackReason
   const value = (key: string, otherwise: number) => { const v = param.lookup(PDFName.of(key)); return v instanceof PDFNumber ? v.asNumber() : otherwise }
   const predictor = value('Predictor', 1), colors = value('Colors', 1), bpc = value('BitsPerComponent', 8), columns = value('Columns', 1)
   if (predictor === 1) return data
-  if (![1, 2, 4, 8, 16].includes(bpc) || !Number.isInteger(colors) || colors < 1 || colors > 32 || !Number.isInteger(columns) || columns < 1) return fallback(unsupported, 'Vorhersagefilter mit ungültigen Werten')
+  if (![1, 2, 4, 8, 16].includes(bpc) || !Number.isInteger(colors) || colors < 1 || colors > 32 || !Number.isInteger(columns) || columns < 1) return fallback(unsupported, msg('redaction.stream.predictorFilterWithInvalidValues'))
   const pixel = Math.max(1, Math.ceil(colors * bpc / 8)), row = Math.ceil(colors * bpc * columns / 8)
   if (predictor === 2) {
-    if (bpc !== 8) return fallback(unsupported, 'TIFF-Vorhersage mit dieser Bittiefe')
+    if (bpc !== 8) return fallback(unsupported, msg('redaction.stream.tiffPredictorWithThisBitDepth'))
     const out = data.slice()
     for (let start = 0; start + row <= out.length; start += row) for (let i = colors; i < row; i++) out[start + i] = (out[start + i] + out[start + i - colors]) & 255
     return out
   }
-  if (predictor < 10 || predictor > 15) return fallback(unsupported, 'Vorhersagefilter')
+  if (predictor < 10 || predictor > 15) return fallback(unsupported, msg('redaction.stream.predictorFilter'))
   const rows = Math.floor(data.length / (row + 1)), out = new Uint8Array(rows * row)
   for (let r = 0; r < rows; r++) {
     const type = data[r * (row + 1)], src = r * (row + 1) + 1, at = r * row
@@ -80,7 +81,7 @@ function unpredict(data: Uint8Array, param: PDFDict, unsupported: FallbackReason
       else if (type === 2) v = raw + up
       else if (type === 3) v = raw + ((left + up) >> 1)
       else if (type === 4) { const p = left + up - corner, pa = Math.abs(p - left), pb = Math.abs(p - up), pc = Math.abs(p - corner); v = raw + (pa <= pb && pa <= pc ? left : pb <= pc ? up : corner) }
-      else return fallback(unsupported, 'Unbekannte PNG-Vorhersage')
+      else return fallback(unsupported, msg('redaction.stream.unknownPngPredictor'))
       out[at + i] = v & 255
     }
   }
@@ -98,22 +99,22 @@ export function applyFilter(bytes: Uint8Array, name: string, param: PDFDict | un
   if (name === 'FlateDecode' || name === 'Fl') { const raw = inflate(bytes, limit); return param ? unpredict(raw, param, unsupported) : raw }
   if (name === 'ASCIIHexDecode' || name === 'AHx') return asciiHex(bytes)
   if (name === 'ASCII85Decode' || name === 'A85') return ascii85(bytes)
-  return fallback(unsupported, `Filter ${name}`)
+  return fallback(unsupported, msg('redaction.stream.filter', name))
 }
 
 /** Runs `step` and maps size and damage errors onto the fallback reasons. */
 export function bounded<T>(step: () => T, tooLarge: FallbackReason, unsupported: FallbackReason): T {
   try { return step() } catch (error) {
-    if (error instanceof TooLarge) fallback(tooLarge, 'Ein Datenstrom ist zu groß.')
+    if (error instanceof TooLarge) fallback(tooLarge, msg('redaction.stream.tooLarge'))
     if (error instanceof Fallback) throw error
-    return fallback(unsupported, 'Ein Datenstrom ist beschädigt.')
+    return fallback(unsupported, msg('redaction.stream.damaged'))
   }
 }
 
 /** Decodes Flate (with PNG/TIFF predictors), ASCIIHex and ASCII85; everything else falls back with `unsupported`. */
 export function decode(stream: PDFRawStream, limit: number, tooLarge: FallbackReason, unsupported: FallbackReason): Uint8Array {
   const dict = stream.dict
-  if (dict.has(PDFName.of('F'))) fallback(unsupported, 'Ein Datenstrom verweist auf eine externe Datei.')
+  if (dict.has(PDFName.of('F'))) fallback(unsupported, msg('redaction.stream.refersExternalFile'))
   const bytes = bounded(() => {
     let out: Uint8Array = stream.contents
     for (const { name, param } of filterChain(stream)) {
@@ -125,9 +126,4 @@ export function decode(stream: PDFRawStream, limit: number, tooLarge: FallbackRe
   return bytes
 }
 
-export function latin1(bytes: Uint8Array): string {
-  let text = ''
-  for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192))
-  return text
-}
-export const bytesOf = (text: string) => Uint8Array.from(text, c => c.charCodeAt(0) & 255)
+export { bytesOf, latin1 } from '../sourceText/bytes'

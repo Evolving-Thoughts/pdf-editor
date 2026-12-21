@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { effectiveField, METADATA_FIELDS, readMetadata, type DocumentMetadata, type MetadataEdit, type MetadataField } from '../core/pdf/metadata'
+import { effectiveField, METADATA_FIELDS, metadataBase, type DocumentMetadata, type MetadataEdit, type MetadataField } from '../core/pdf/metadata'
 import { t } from '../i18n'
 import { useModalDialog } from './useModalDialog'
 
@@ -17,8 +17,10 @@ const dateText = (value: string | undefined) => {
 }
 
 /** Shows the chosen state; it takes effect in the export and stays undoable until then. */
-export function DocumentInfoDialog({ original, edit, onApply, onClose }: {
+export function DocumentInfoDialog({ original, redacted = false, edit, onApply, onClose }: {
   original: ArrayBuffer
+  /** Pages are redacted: the export carries nothing of the original's info, so the dialog starts from nothing. */
+  redacted?: boolean
   edit: MetadataEdit | undefined
   onApply: (edit: MetadataEdit | undefined) => void
   onClose: () => void
@@ -32,13 +34,13 @@ export function DocumentInfoDialog({ original, edit, onApply, onClose }: {
   useModalDialog(dialog)
   useEffect(() => {
     let current = true
-    void readMetadata(new Uint8Array(original)).then(result => {
+    void metadataBase(new Uint8Array(original), redacted).then(result => {
       if (!current) return
       setMetadata(result)
       setValues(shownValues(result, edit))
     }).catch(() => { if (current) setFailed(true) })
     return () => { current = false }
-  }, [original, edit])
+  }, [original, redacted, edit])
 
   const apply = () => {
     if (!metadata || !values) return
@@ -73,6 +75,7 @@ export function DocumentInfoDialog({ original, edit, onApply, onClose }: {
               </label>
             )
           })}
+          {redacted && <p className="export-detail">{t.pages.info.redactedNote}</p>}
           {metadata.xmpUnreadable && <p className="password-warning">{t.pages.info.xmpUnreadable}</p>}
           <dl className="document-info-technical" aria-label={t.pages.info.technical}>
             <div><dt>{t.pages.info.creator}</dt><dd>{metadata.technical.creator ?? t.pages.info.notGiven}</dd></div>

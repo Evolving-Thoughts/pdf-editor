@@ -7,7 +7,7 @@ type DownRect = ScreenRect | PageTextRect
 
 
 /** How far a line's target reaches beyond the line on each side. */
-export interface Reach { up: number; down: number; left: number; right: number }
+interface Reach { up: number; down: number; left: number; right: number }
 
 const sharesWidth = (a: DownRect, b: DownRect) => a.left < b.right && b.left < a.right
 const sharesHeight = (a: DownRect, b: DownRect) => a.top < b.bottom && b.top < a.bottom
@@ -143,7 +143,7 @@ export function spotOnPage(spot: ScreenRect, origin: { x: number; y: number }, d
   return { left: Math.min(...corners.map(c => c.x)), top: Math.min(...corners.map(c => c.y)), right: Math.max(...corners.map(c => c.x)), bottom: Math.max(...corners.map(c => c.y)) }
 }
 
-export interface HandleOptions {
+interface HandleOptions {
   /** The box's text baseline: a handle beside a low box ends there, above a form line under the text. */
   baseline?: number
   /** The box is turned by this many degrees around `origin`; the spots are checked where they stand on the page. */

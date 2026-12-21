@@ -62,15 +62,20 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
     back: opener => opener ?? document.querySelector<HTMLElement>('.toolbar [data-command="sign"]'),
   })
 
+  // Strokes drawn in a taller field (a phone upright) stay whole when the field gets lower (turned): the view grows to hold
+  // them and the drawing shows smaller, instead of being cut off below (Gemini 14).
+  const lineUnits = PAD_LINES.find(line => line.id === pad.line)!.units
+  const viewHeight = pad.strokes.reduce((most, stroke) => stroke.reduce((top, p) => Math.max(top, Math.ceil(p.y + lineUnits)), most), height)
   const point = (clientX: number, clientY: number): StrokePoint => {
-    const box = surface.current!.getBoundingClientRect()
-    return {
-      x: Math.max(0, Math.min(PAD.width, (clientX - box.left) * PAD.width / box.width)),
-      y: Math.max(0, Math.min(height, (clientY - box.top) * height / box.height)),
-    }
+    const element = surface.current!, matrix = element.getScreenCTM()
+    const at = matrix ? new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse()) : (() => {
+      const box = element.getBoundingClientRect()
+      return { x: (clientX - box.left) * PAD.width / box.width, y: (clientY - box.top) * viewHeight / box.height }
+    })()
+    return { x: Math.max(0, Math.min(PAD.width, at.x)), y: Math.max(0, Math.min(viewHeight, at.y)) }
   }
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
-    if (event.button !== 0 || pad.phase.kind === 'preparing') return
+    if (event.button !== 0 || !event.isPrimary || pad.phase.kind === 'preparing') return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     dispatch({ type: 'start', pointerId: event.pointerId, point: point(event.clientX, event.clientY) })
@@ -112,7 +117,6 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
   }
 
   const drawing = pad.phase.kind === 'drawing' ? pad.phase.points : null
-  const lineUnits = PAD_LINES.find(line => line.id === pad.line)!.units
   return (
     <dialog ref={dialog} className="signature-dialog" data-state={status} aria-labelledby="signature-title" aria-describedby="signature-intro"
       onCancel={event => { event.preventDefault(); if (pad.phase.kind !== 'preparing') onClose() }}>
@@ -129,14 +133,15 @@ export function SignatureDialog({ loadProblem, onSet, onClose }: {
       <div className="signature-panel" role="tabpanel" id={`signature-panel-${pad.tab}`} aria-labelledby={`signature-tab-${pad.tab}`}>
         {pad.tab === 'draw' ? (
           <div className="signature-pad">
-            <svg ref={surface} className="signature-surface" viewBox={`0 0 ${PAD.width} ${height}`} role="img"
+            <svg ref={surface} className="signature-surface" viewBox={`0 0 ${PAD.width} ${viewHeight}`} role="img"
               aria-label={pad.strokes.length ? t.objects.signature.surfaceSigned : t.objects.signature.surfaceEmpty}
               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd}
               onPointerCancel={event => dispatch({ type: 'cancel', pointerId: event.pointerId })}
-              onLostPointerCapture={onPointerEnd}>
+              // Lost without a pointerup (palm rejection, a back swipe): the stroke was interrupted, not finished (Gemini 14).
+              onLostPointerCapture={event => dispatch({ type: 'cancel', pointerId: event.pointerId })}>
               <line className="signature-baseline" x1="40" x2={PAD.width - 40} y1={height * 0.74} y2={height * 0.74} />
               {[...pad.strokes, ...(drawing ? [drawing] : [])].map((stroke, index) => (
-                <path key={index} d={strokeToSvgPath(stroke.map(p => ({ x: p.x, y: height - p.y })), height)} fill="none" stroke={pad.color}
+                <path key={index} d={strokeToSvgPath(stroke.map(p => ({ x: p.x, y: viewHeight - p.y })), viewHeight)} fill="none" stroke={pad.color}
                   strokeWidth={lineUnits} strokeLinecap="round" strokeLinejoin="round" />
               ))}
             </svg>

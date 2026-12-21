@@ -9,7 +9,7 @@
  * scope and run; one for another scope or an older run is dropped. */
 import type { EditFont } from './editModel'
 
-export type CharSearch =
+type CharSearch =
   | { kind: 'searching'; run: number }
   | { kind: 'found'; font: EditFont }
   | { kind: 'absent' }

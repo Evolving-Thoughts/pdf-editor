@@ -23,7 +23,7 @@ export function openedZoom(zoom: number, widthZoom: number): { zoom: number; fit
 }
 
 /** Whether a loaded PDF is a document just opened, or the open one again after a change (text taken over, pages edited). */
-export type LoadedPdf = 'new' | 'same'
+type LoadedPdf = 'new' | 'same'
 
 /** A document loaded again keeps its fit and only follows the room; a new one starts as opened. */
 export function zoomForLoadedPdf(loaded: LoadedPdf, fit: ZoomFit, zoom: number, widthZoom: number): { zoom: number; fit: ZoomFit } {

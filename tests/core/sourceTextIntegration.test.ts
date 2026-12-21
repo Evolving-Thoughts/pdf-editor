@@ -4,14 +4,16 @@ import { expect, test, vi } from 'vitest'
 import { PDFDocument, StandardFonts, PDFName, PDFDict, PDFRawStream, PDFArray, PDFNumber, PDFString } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { sourceRevision, sourceRevisions } from '../../src/core/sourceText/revision'
+import { sourceRevisions } from '../../src/core/sourceText/revision'
 import { EditorStore } from '../../src/core/editorStore'
 import { inspectPages, exportPageDocument } from '../../src/core/pdf/pageOperations'
 import { sourceTextRequest } from '../../src/core/sourceText/client'
 import { streamBytes } from '../../src/core/sourceText/streams'
 import { inspectPageSource, previewPageSource, textString } from '../../src/core/sourceText/mixedPdf'
-import { openDraftDb, saveDraft, loadDraft } from '../../src/core/persistence/drafts'
+import { saveDraft, loadDraft } from '../../src/core/persistence/drafts'
 import { indexedDB, IDBKeyRange } from 'fake-indexeddb'
+import { openDraftDb } from './vault/testVault'
+import { sourceRevision } from './singleCommands'
 
 const inspectPage = (bytes: Uint8Array) => inspectPageSource(bytes, 0)
 const previewEdit = previewPageSource

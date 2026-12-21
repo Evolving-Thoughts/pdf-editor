@@ -1,0 +1,201 @@
+/* Narrower desktops: the key hints and the label of the recent tool go first, then the bar wraps. */
+@media (max-width: 1439px) {
+  .toolbar .bar-task kbd { display: none; }
+  .toolbar { gap: 6px; }
+  .toolbar .bar-task { padding: 0 9px; }
+  :is(.toolbar, .app-footer) .export-button .icon { display: none; }
+  .toolbar :is(.symbol-picker, .stamp-picker) .bar-chevron { display: none; }
+}
+.bar-fit-icon { display: none; }
+/* Two rows up to 1439 px: in one row at 1280 the file name kept only 199 px. */
+@media (max-width: 1439px) {
+  .toolbar { flex-wrap: wrap; row-gap: 0; padding-block: 6px; }
+  .bar-tasks { order: 3; width: 100%; justify-content: center; margin: 0; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--on2) 20%, transparent); }
+  .bar-end { margin-left: auto; }
+  .more-menu-popover, .symbol-popover { left: auto; right: 0; }
+  /* Two rows: the file name shares the first row only with the right group (T25.6). */
+  .toolbar .bar-file { max-width: min(320px, calc(100vw - var(--bar-rest))); }
+  .toolbar { --bar-rest: 472px; }
+}
+@media (max-width: 760px) {
+  .toolbar .bar-task .bar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .toolbar .bar-task { min-width: 44px; padding: 0 9px; }
+  .bar-tasks { gap: var(--space-1); }
+  .bar-end .bar-sep { display: none; }
+}
+
+/* Phone (T21.4, T26.10 Variante A): one head row – file with the save line under it, history, search; the row above the tabs –
+   foil, zoom, „Exportieren“ in thumb reach; the tasks as a 56 px tab bar. Fixed in all: 56 + 48 + 56 = 160 of 844 px.
+   Same buttons and handlers as the desktop bar, only arranged differently. */
+.app { --tabbar-h: 56px; }
+/* Phones render the view row and the tab bar after the page (focus order); the wrappers only carry the bar's inherited look. */
+.tab-dock, .view-dock { display: contents; }
+.bar-sub { display: contents; }
+.bar-fit-zoom { display: none; }
+.bar-menu-icon { display: none; }
+@media (max-width: 640px) {
+  .app:has(.bar-tasks) { box-sizing: border-box; padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+  header.toolbar { flex-wrap: nowrap; gap: 2px; box-sizing: border-box; min-height: 0; height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 4px 0; }
+  .bar-start { position: relative; flex: 1 1 0; height: 56px; gap: 0; }
+  .toolbar .bar-file { flex: 1; max-width: none; justify-content: flex-start; gap: 10px; padding: 0 8px 0 10px; font-size: var(--text-base); }
+  .toolbar .bar-file :is(.bar-file-icon, .bar-chevron) { display: none; }
+  .bar-menu-icon { display: block; flex-shrink: 0; }
+  .bar-end { gap: 0; }
+  /* The save line under the file name: part of the file block to look at, a tap there opens the file menu. */
+  .toolbar .bar-file .file-info { padding-bottom: 16px; }
+  /* T27.4: short and whole, „Gespeichert · nur auf diesem Gerät“. It runs on under ⓘ, whose icon sits on the name's row; the time
+     waits behind ⓘ. Below 384 px the word gives way to its icon, „nur auf diesem Gerät“ stays. A screen reader hears the full line. */
+  .toolbar .draft-save-status { position: absolute; left: 44px; right: 0; top: 31px; display: flex; align-items: center; gap: 0 4px; margin: 0; padding: 0; border: 0; color: var(--on2); line-height: 16px; pointer-events: none; }
+  .toolbar .draft-save-status:not([data-problem]) .status-icon { display: none; }
+  .toolbar .save-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .toolbar .save-brief { white-space: nowrap; }
+  .toolbar .save-details summary { box-sizing: border-box; height: 44px; align-items: flex-start; padding-top: 7px; }
+  /* ⓘ's 44 px target reaches over „nur auf diesem Gerät“: the press shows on the icon alone, never as a box over the words. */
+  .toolbar .save-details summary { -webkit-tap-highlight-color: transparent; }
+  .toolbar .save-details-info { border-radius: 50%; transition: background-color var(--dur-short) var(--ease); }
+  .toolbar .save-details summary:active .save-details-info { background: var(--shell2); }
+  @media (max-width: 383px) {
+    .toolbar .save-brief-word { display: none; }
+    .toolbar .draft-save-status:not([data-problem]) .status-icon { display: block; flex-shrink: 0; width: 12px; height: 12px; margin: 0; color: inherit; }
+    /* T28.6: the icon is the word here – „Gespeichert“ as its name and tooltip (a long press or the mouse shows it). */
+    .toolbar .draft-save-status:not([data-problem]) .status-icon[data-tip] { pointer-events: auto; }
+  }
+  .bar-start:has(.bar-file[aria-expanded="true"]) .draft-save-status { color: var(--ink2); }
+  /* A problem needs room and its button: a band under the head until saving works again. */
+  .toolbar .draft-save-status[data-problem] {
+    position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 29; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px;
+    padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--paper); color: var(--red); line-height: 1.35; pointer-events: auto;
+  }
+  .toolbar .draft-save-status[data-problem] .status-icon { color: var(--red); }
+  .toolbar .draft-save-status[data-problem] [role="alert"] { flex: 1 1 0; min-width: 0; }
+  .toolbar .save-retry { min-height: 44px; }
+  .toolbar .save-details summary { color: var(--on2); }
+  .toolbar .save-details summary:hover { color: var(--on); }
+  .toolbar .save-details[open] summary { color: var(--on); }
+  .toolbar .save-details p { position: fixed; top: calc(56px + env(safe-area-inset-top) + 6px); bottom: auto; left: 8px; right: 8px; z-index: 40; text-align: left; white-space: normal; user-select: text; }
+  .save-details-more { display: block; margin-top: 4px; }
+  .save-details-more .help-link { margin: 0; }
+
+  /* The row above the tabs: [Folie · N] [− Zoom +] [Breite] … [Exportieren]. */
+  .app-footer .bar-sub { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; height: 47px; color: var(--ink2); }
+  .bar-sub .bar-sep { display: none; }
+  .toolbar .bar-sub :is(.bar-icon, .bar-fit, .bar-fit-zoom) { color: var(--ink2); }
+  .toolbar .bar-sub :is(.bar-icon, .bar-fit, .bar-fit-zoom):hover:not(:disabled, [aria-disabled="true"]) { background: var(--surf); }
+  .toolbar .bar-sub .bar-fit { margin-left: var(--space-1); }
+  .toolbar .bar-sub .bar-fit::before { border-color: var(--line-strong); }
+  /* With 44 px zoom steps (T23.5) the row fits only if „Breite“ shows as its icon below 400 px (the name stays). */
+  @media (max-width: 400px) {
+    .toolbar .bar-sub .bar-fit { width: 44px; margin-left: 0; padding: 0; }
+    .toolbar .bar-sub .bar-fit .bar-fit-icon { display: block; }
+    .toolbar .bar-sub .bar-fit .bar-fit-label { display: none; }
+    .bar-sub .zoom-label { min-width: 36px; }
+  }
+  /* Below 360 px „Breite“ moves into the zoom display: one framed button with its icon and the zoom, between the steps.
+     The output stays for screen readers (it reads the zoom out), the button is named „An Breite anpassen“. */
+  @media (max-width: 359px) {
+    .toolbar .bar-sub .bar-fit { display: none; }
+    .bar-sub .zoom-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .toolbar .bar-sub .bar-fit-zoom {
+      position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 60px; min-height: 44px; padding: 0 6px;
+      border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-label); font-weight: 500;
+      font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; touch-action: manipulation;
+    }
+    .toolbar .bar-sub .bar-fit-zoom .icon { color: var(--ink2); }
+    .toolbar .bar-sub .bar-fit-zoom::before { content: ''; position: absolute; inset: 7px 0; border: 1px solid var(--line-strong); border-radius: var(--radius); pointer-events: none; }
+  }
+  .bar-sub .zoom-label { color: var(--ink); }
+  .toolbar .bar-sub :focus-visible, .toolbar .bar-tasks :focus-visible { outline-color: var(--focus); }
+
+  .bar-tasks {
+    position: fixed; left: env(safe-area-inset-left); right: env(safe-area-inset-right); bottom: 0; z-index: 30;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch; gap: 0;
+    width: auto; height: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); margin: 0;
+    padding: 2px 4px calc(2px + env(safe-area-inset-bottom)); box-sizing: border-box;
+    background: var(--paper); border-top: 1px solid var(--line2);
+  }
+  .bar-tasks .bar-seg { display: contents; }
+  .bar-tasks > .bar-sep, .bar-tasks .bar-recent, .bar-tasks :is(.symbol-picker, .stamp-picker) > .bar-task { display: none; }
+  .bar-tasks :is(.symbol-picker, .stamp-picker) { display: contents; }
+  .bar-recent-slot { display: contents; }
+  .bar-tasks .more-menu { display: flex; }
+  /* Short names on phones (T23.4), so the labels keep the 12 px floor down to 320 px. */
+  .toolbar .bar-tasks .bar-task {
+    flex: 1; flex-direction: column; gap: 3px; min-width: 0; min-height: 52px; padding: 0 2px;
+    border: 0; border-radius: var(--radius-lg); background: transparent; box-shadow: none;
+    color: var(--ink2); font-size: var(--text-xs); font-weight: 500;
+  }
+  .toolbar .bar-tasks .bar-task .bar-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  .toolbar .bar-tasks .bar-task { position: relative; }
+  .bar-tasks .bar-limit { top: 2px; left: calc(50% + 12px); }
+  @media (max-width: 374px) {
+    /* „Text ändern“, the longest name, gets a little more room than „Notiz“ and „Mehr“. */
+    .bar-tasks { padding-inline: 0; grid-template-columns: 1fr 1fr .9fr 1.2fr .9fr; }
+    .toolbar .bar-tasks .bar-task { padding: 0; }
+  }
+  .bar-tasks .bar-task > .icon { width: 44px; height: 28px; padding: 4px 12px; box-sizing: border-box; border-radius: var(--radius-xl); transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+  .toolbar .bar-tasks .bar-task:hover:not(:disabled, [aria-disabled="true"]) { background: transparent; }
+  .toolbar .bar-tasks .bar-task:hover:not(:disabled, [aria-disabled="true"]) > .icon { background: var(--surf); }
+  .toolbar .bar-tasks .bar-task:is([aria-pressed="true"], [aria-expanded="true"]),
+  .toolbar .bar-tasks .more-menu[data-active] > .bar-task { background: transparent; box-shadow: none; color: var(--acc-ink); font-weight: 600; }
+  .toolbar .bar-tasks .bar-task:is([aria-pressed="true"], [aria-expanded="true"]) > .icon,
+  .toolbar .bar-tasks .more-menu[data-active] > .bar-task > .icon { background: var(--wash); box-shadow: inset 0 0 0 1px var(--edge); }
+  /* In page management the bar holds only the way back. */
+  .bar-tasks:not([role="group"]) { display: flex; justify-content: center; align-items: center; }
+  .toolbar .bar-tasks:not([role="group"]) .bar-task { flex: 0 1 auto; flex-direction: row; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line-strong); color: var(--ink); font-size: var(--text-label); letter-spacing: 0; }
+  .bar-tasks:not([role="group"]) .bar-task > .icon { width: 20px; height: 20px; padding: 0; }
+
+  /* Menus as sheets above the tab bar: „Mehr“, pickers and (T23.6) the file menu with its drafts list, like the foil and search sheets. */
+  .menu-popover { position: fixed; top: auto; left: 8px; right: 8px; min-width: 0; margin-top: 6px; }
+  .more-menu-popover, .bar-tasks .symbol-popover, .file-menu-popover, .toolbar .file-menu .drafts-menu {
+    position: fixed; top: auto; left: 0; right: 0; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+    max-height: calc(100svh - var(--tabbar-h) - 64px); overflow-y: auto; overscroll-behavior: contain;
+    margin: 0; padding: var(--space-2) var(--space-2) var(--space-3); border-width: 1px 0 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    box-shadow: var(--shadow-dialog);
+  }
+  .toolbar :is(.more-menu-popover, .file-menu-popover) button { min-height: 44px; }
+  .bar-tasks .symbol-popover:not(.stamp-popover) { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; }
+  .toolbar .bar-tasks .symbol-popover:not(.stamp-popover) button { width: auto; height: 44px; font-size: var(--text-title); }
+  .bar-tasks .symbol-popover.stamp-popover { width: auto; }
+  .page-rail { display: none; }
+  .drafts-menu { position: fixed; top: 58px; left: 8px; right: 8px; min-width: 0; max-width: none; }
+  .toolbar .file-menu .drafts-menu { top: auto; width: auto; }
+  .app-footer { flex-wrap: wrap; box-sizing: border-box; min-height: 48px; padding: 0 4px; gap: 0 4px; }
+  .app-footer .drawing-footer { order: 3; flex-basis: 100%; }
+  .app .draft-save-status { font-size: var(--text-xs); }
+  /* One line (T24.6, T27.4: short enough to stand whole). A problem may wrap. */
+  .app .draft-save-status:not([data-problem]) { flex-wrap: nowrap; }
+  .app .draft-save-status:not([data-problem]) [role="status"] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .save-details summary { min-width: 44px; padding: 0; justify-content: center; }
+  .save-details summary .save-details-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .save-details summary .icon:not(.save-details-info) { display: none; }
+  .save-details-info { display: block; }
+  /* The drawing switches take a row only when they can do something. */
+  .drawing-footer:not(:has(button:enabled, input)) { display: none; }
+  .drawing-footer { padding: 4px 0; gap: 8px; }
+  .drawing-footer button { font-size: var(--text-xs); padding: 6px 8px; }
+  .pages { align-items: flex-start; padding: 24px 8px 12px; }
+  .page { align-self: flex-start; }
+}
+
+.pages canvas {
+  background: #fff;
+  box-shadow: var(--shadow-page);
+}
+
+/* Skip links (T23.5): out of sight until focused, then a paper chip over the bar. */
+.skip-links a { position: fixed; z-index: 120; top: 6px; left: 8px; display: inline-flex; align-items: center; box-sizing: border-box; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--acc-ink); font-size: var(--text-label); font-weight: 600; text-decoration: none; box-shadow: var(--shadow-pop); transform: translateY(calc(-100% - 12px)); }
+.skip-links a:focus { transform: none; }
+#foil-title:focus-visible, #draft-save-status:focus-visible { outline-offset: 4px; border-radius: var(--radius-xs); }
+
+/* Visually hidden but keyboard-focusable (a11y: hidden would remove it from the tab order) */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

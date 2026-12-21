@@ -7,7 +7,7 @@ import type { Msg } from '../../i18n'
  *  with the state of that moment (not of the press): held while an export, a redaction or a page rebuild runs, then decided
  *  again; set (a lifted foil laid back first), refused with a reason, or dropped in silence when its
  *  document or its page went away meanwhile, or no page is shown (Text ändern, the table view). */
-export type ImageWay =
+type ImageWay =
   | { kind: 'waiting' }
   | { kind: 'reading' }
   | { kind: 'held' }
@@ -18,7 +18,7 @@ export type ImageWay =
 
 /** How things stand when something arrives. `working`: an export, a redaction or a page rebuild runs; what arrives then waits
  *  for its end. */
-export interface ArrivalNow {
+interface ArrivalNow {
   sameDocument: boolean
   working: boolean
 }
@@ -35,7 +35,7 @@ export function imageLanding(now: ArrivalNow & { pageThere: boolean }, arrival: 
 
 /** Where a pasted PDF stands when its turn comes: held like a picture, dropped when its document went away, refused for a lock
  *  of „Seiten einfügen“ (`locked`, already decided by the caller), else its pages go in. */
-export type PdfWay =
+type PdfWay =
   | { kind: 'held' }
   | { kind: 'dropped'; why: 'otherDocument' }
   | { kind: 'refused'; reason: Msg }

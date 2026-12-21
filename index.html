@@ -3,12 +3,53 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#12343b" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>PDF-Editor</title>
     <meta name="description" content="PDFs im Browser ausfüllen, unterschreiben, kommentieren, schwärzen und ihren Text ändern. Die Datei verlässt dein Gerät nicht." />
+    <style>
+      .boot { display: grid; place-items: center; min-height: 100svh; margin: 0; padding: 24px; box-sizing: border-box; text-align: center;
+        font: 16px/1.5 system-ui, sans-serif; color: #1f2a2e; }
+      .boot button { font: inherit; padding: 10px 18px; min-height: 44px; border-radius: 8px; border: 1px solid #12343b; background: #12343b; color: #fff; }
+      @media (prefers-color-scheme: dark) { .boot { color: #e6eef0; background: #11181a; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Codex 12: until the app has started, a plain note; if its files do not arrive, help instead of an empty page. -->
+    <div id="root"><div id="boot" class="boot"><div><p id="boot-text">PDF-Editor wird geladen …</p></div></div></div>
+    <script>
+      (function () {
+        var english = false
+        try { english = (localStorage.getItem('pdf-editor.locale') || navigator.language || '').toLowerCase().indexOf('de') !== 0 } catch (e) { english = false }
+        var text = document.getElementById('boot-text')
+        if (english && text) { text.textContent = 'PDF Editor is loading …'; document.documentElement.lang = 'en' }
+        var helped = false
+        function help() {
+          var boot = document.getElementById('boot')
+          if (helped || !boot) return
+          helped = true
+          boot.firstChild.innerHTML = ''
+          var said = document.createElement('p')
+          said.textContent = english
+            ? 'The app did not load completely. Please check the internet connection and load the page again.'
+            : 'Die App wurde nicht vollständig geladen. Bitte prüfe die Internetverbindung und lade die Seite neu.'
+          var again = document.createElement('button')
+          again.type = 'button'
+          again.textContent = english ? 'Load again' : 'Neu laden'
+          again.onclick = function () { location.reload() }
+          boot.firstChild.appendChild(said)
+          boot.firstChild.appendChild(again)
+        }
+        // A file of the app that fails to load (connection cut): help at once; anything else slow: help after a while.
+        window.addEventListener('error', function (event) {
+          var target = event.target
+          if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) help()
+        }, true)
+        setTimeout(help, 15000)
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

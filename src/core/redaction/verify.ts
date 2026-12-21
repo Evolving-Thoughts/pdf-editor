@@ -6,6 +6,7 @@
  */
 import { PDFDocument, PDFName, PDFNumber } from 'pdf-lib'
 import { checkCanaries } from './canary'
+import { locateResidues } from './residues'
 import { checkFonts } from './fontCheck'
 import { FontRegistry } from './fonts'
 import { areaInUserSpace, type PageFrame } from './geometry'
@@ -13,7 +14,7 @@ import { paintPage, type PaintContext } from './paint'
 import type { VerifyArea, VerifyCanaries, VerifyFinding, VerifyReport } from './types'
 
 export { deriveCanaries } from './canary'
-export type { VerifyArea, VerifyCanaries, VerifyFinding, VerifyReport } from './types'
+export type { Residue, ResiduePlace, VerifyArea, VerifyCanaries, VerifyFinding, VerifyReport } from './types'
 
 function frameOf(page: ReturnType<PDFDocument['getPage']>): PageFrame {
   const media = page.getMediaBox(), crop = page.getCropBox()
@@ -45,5 +46,6 @@ export async function verifyRedaction(bytes: Uint8Array, areas: readonly VerifyA
   })
   findings.push(...checkCanaries(doc, bytes, canaries, ctx.texts))
   findings.push(...checkFonts(doc, ctx.fonts, ctx.usage))
-  return done()
+  const residues = locateResidues(doc, findings, ctx.texts, pages.map(frameOf))
+  return residues ? { ...done(), residues } : done()
 }

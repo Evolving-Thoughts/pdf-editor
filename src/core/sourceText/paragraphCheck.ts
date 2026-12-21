@@ -8,9 +8,9 @@ import { draftSpace, liveBlock, liveFont, type EditModel } from './editModel'
 import { donorsFor, searchPhase, type GlyphSearch } from './glyphSearch'
 import { inlineLayout, modelLimits, type BlockLimits, type FitStatus } from './inlineLayout'
 import type { EditWay } from './mixedPdf'
-import { limitsWithEdits, type EditArea } from './paragraphLocks'
+import { limitsWithEdits, pushBlockers, type EditArea } from './paragraphLocks'
 import { paragraphIdentity, type Way } from './paragraphFlow'
-import type { PushInput } from './pushDown'
+import { pushPlan, pushShift, type PushInput } from './pushDown'
 import { union } from './space'
 
 /** A paragraph's identity: its original text and the origin of its first line. The one place it is taken from a model. */
@@ -22,7 +22,7 @@ export const identityAfter = (m: EditModel, { text = m.text, shift = 0 }: { text
 export const unionBox = (boxes: readonly PageRect[]) => boxes.reduce<PageRect | undefined>((a, b) => (a ? union(a, b) : b), undefined)
 
 /** Where a paragraph's new lines can go: below its last line, as wide as it may set. */
-export const reach = (m: EditModel) => ({ lastBaseline: m.lines.at(-1)!.baseline, leading: m.leading, left: Math.min(...m.slots.map(s => s.left)), right: Math.max(m.right, ...m.slots.map(s => s.right)) })
+const reach = (m: EditModel) => ({ lastBaseline: m.lines.at(-1)!.baseline, leading: m.leading, left: Math.min(...m.slots.map(s => s.left)), right: Math.max(m.right, ...m.slots.map(s => s.right)) })
 
 /** How a way out is told to the PDF edit. */
 export const wayEdit = (way: Way): EditWay => (way.kind === 'tighten' ? { tighten: way.percent } : way.kind === 'push' ? { push: way.shift } : {})
@@ -34,6 +34,25 @@ export function pushInputs(model: EditModel, models: readonly EditModel[], rects
   const items = models.filter(m => m !== model).flatMap(m => { const box = unionBox(m.space.own.map(i => rects[i])); return box ? [{ id: m.id, box, clip: m.space.clip }] : [] })
   const block = unionBox(model.space.own.map(i => rects[i]))
   return block ? { block, leading: model.leading, shift, items, fixed: [...rects.filter((_, i) => !owned.has(i)), ...areas.map(a => a.box)], limits: model.space.limits } : null
+}
+
+/** „Absätze darunter nachrücken“ for `lines` lines too many: offered with the smallest shift that `fits` (the paragraph laid
+ *  out with `moved` lowered by `shift`); `blocked` when the paragraphs below could move without the edits on the page, `by`
+ *  the edits that alone already keep them (empty: only several together); else the push plan's own reason, or not enough room
+ *  for a layout that fits. */
+export type PushWay =
+  | { kind: 'offer'; shift: number; moved: string[]; free: number }
+  | { kind: 'blocked'; by: EditArea[] }
+  | { kind: 'refused'; reason: Msg }
+  | { kind: 'notEnough' }
+export function pushWay(model: EditModel, models: readonly EditModel[], rects: readonly PageRect[], lines: number, areas: readonly EditArea[], fits: (moved: readonly string[], shift: number) => boolean): PushWay {
+  const planAt = (shift: number, obstacles: readonly EditArea[] = areas) => { const input = pushInputs(model, models, rects, shift, obstacles); return input ? pushPlan(input) : null }
+  const shift = pushShift(lines, model.leading, s => { const plan = planAt(s); return !!plan?.ok && fits(plan.moved, s) })
+  const plan = planAt(shift ?? lines * model.leading)
+  if (shift !== null && plan?.ok) return { kind: 'offer', shift, moved: plan.moved, free: Math.floor(plan.room / model.leading) }
+  if (plan && !plan.ok && planAt(lines * model.leading, [])?.ok)
+    return { kind: 'blocked', by: pushBlockers(areas, only => !planAt(lines * model.leading, only)?.ok) }
+  return plan && !plan.ok ? { kind: 'refused', reason: plan.reason } : { kind: 'notEnough' }
 }
 
 /** The fit of `model` with the paragraphs in `moved` lowered by `shift`. */

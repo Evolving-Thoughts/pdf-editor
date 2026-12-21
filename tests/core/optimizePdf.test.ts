@@ -166,7 +166,8 @@ async function longOutline(count: number, lastTitle = 'Letzter Punkt') {
   doc.context.assign(root, doc.context.obj({ Type: 'Outlines', First: items[0], Last: items[count - 1], Count: count }))
   doc.catalog.set(key('Outlines'), root)
   doc.context.register(doc.context.stream('x'.repeat(50_000)))
-  return doc.save({ useObjectStreams: false })
+  // pdf-lib pauses every 50 objects by default; building the input needs no pauses (the optimizer under test keeps its own).
+  return doc.save({ useObjectStreams: false, objectsPerTick: Infinity })
 }
 
 test('a long bookmark list neither blocks the optimization nor hides a difference', async () => {

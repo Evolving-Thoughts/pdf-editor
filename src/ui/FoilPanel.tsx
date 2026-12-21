@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { filterFoil, foilFilters, foilItems, shownFilter, type FoilField, type FoilFilter, type FoilItem, type FoilKind } from '../core/foil'
-import { sayText, t } from '../i18n'
+import type { LiftState } from '../core/foilLift'
+import { say, sayText, t } from '../i18n'
+import { PHONE_QUERY } from './breakpoints'
 import { Icon, type IconName } from './Icon'
 import { chosenWord } from './usePageSelection'
 
 const KIND_ICON: Record<FoilKind, IconName> = {
   textbox: 'type', symbol: 'symbol', label: 'file', field: 'type', ink: 'pen', signature: 'sign', comment: 'comment',
-  shape: 'rect', marker: 'marker', image: 'image', stamp: 'stamp', redaction: 'redact', retext: 'retext', draft: 'retext',
+  shape: 'rect', marker: 'marker', image: 'image', stamp: 'stamp', redaction: 'redact', retext: 'retext', draft: 'retext', watermark: 'file',
 }
 
 interface Props {
@@ -81,7 +83,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, chosenKeys, li
               aria-current={chosenKeys.size === 1 && chosenKeys.has(item.key) ? 'true' : undefined}
               aria-description={chosenKeys.size > 1 && chosenKeys.has(item.key) ? chosenWord() : undefined}
               data-tip={t.pages.foil.jump} onClick={() => onJump(item)}>
-              <span className="foil-icon"><Icon name={KIND_ICON[item.kind]} size={18} /></span>
+              <span className="foil-icon"><Icon name={item.checkbox ? 'checkbox' : KIND_ICON[item.kind]} size={18} /></span>
               <span className="foil-text"><span className="foil-title" data-whole={item.whole ? '' : undefined}>{sayText(item.whole ?? item.title)}</span><small>{sayText(item.detail)}</small></span>
             </button>
             {remove && <button type="button" className="foil-remove" aria-label={remove} data-tip={t.pages.foil.removeTip(remove)}
@@ -105,7 +107,7 @@ export function FoilPanel({ items, open: panelOpen, onOpenChange, chosenKeys, li
     <aside id="foil-panel" className="foil-panel" aria-label={t.pages.foil.title}
       onKeyDown={event => {
         // On phones the panel is a sheet; Escape closes it unless the foil is lifted (Escape lays it back first).
-        if (event.key === 'Escape' && !lifted && window.matchMedia('(max-width: 640px)').matches) {
+        if (event.key === 'Escape' && !lifted && window.matchMedia(PHONE_QUERY).matches) {
           event.stopPropagation()
           toggle(false)
         }
@@ -170,6 +172,18 @@ export function FoilGrip({ lifted, onLift }: { lifted: boolean; onLift: () => vo
         <svg className="foil-grip-ear" viewBox="0 0 16 16" aria-hidden="true"><path d="M.5 .5 15.5 15.5H.5Z" /></svg>
         <span className="foil-grip-label">{lifted ? t.pages.foil.layBack : t.pages.foil.lift}</span>
       </button>
+    </div>
+  )
+}
+
+/** The foil is lifted: the original shows, with the way back (T26.13). */
+export function LiftBanner({ state, onLand }: { state: LiftState; onLand: () => void }) {
+  return (
+    <div className="lift-banner" role="status">
+      <Icon name="eye" size={18} />
+      <span>{state.kind === 'lifting' ? t.app.main.originalLoading : t.app.main.originalShown}
+        {state.kind === 'lifted' && state.problem && <small>{say(state.problem)}</small>}</span>
+      <button type="button" onClick={onLand}>{t.app.main.layFoilBack}</button>
     </div>
   )
 }

@@ -1,0 +1,361 @@
+.app {
+  height: 100svh;
+  display: flex;
+  flex-direction: column;
+  /* viewport-fit=cover (T23.6): the safe-area insets are real numbers, so the tab bar clears the home indicator; sideways the notch stays free. */
+  box-sizing: border-box;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Shell bar (T21.2): file left, tasks in the middle, find, zoom, history and export right. */
+/* Bar labels are controls, not text: dragging across them selects nothing. Fields inside keep their text selection. */
+:is(.toolbar, .drawing-toolbar, .redaction-bar) { -webkit-user-select: none; user-select: none; }
+:is(.toolbar, .drawing-toolbar, .redaction-bar) :is(input, textarea, select) { -webkit-user-select: text; user-select: text; }
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 56px;
+  padding: 0 var(--space-3);
+  background: var(--shell);
+  color: var(--on);
+  flex-shrink: 0;
+}
+.toolbar :focus-visible { outline: 2px solid var(--focus-on-shell); outline-offset: 2px; }
+.toolbar :is(.menu-popover, .drafts-menu, .symbol-popover) :focus-visible { outline-color: var(--focus); }
+.bar-start, .bar-tasks, .bar-end, .bar-seg, .bar-zoom, .bar-history { display: flex; align-items: center; }
+.bar-history { gap: 2px; }
+.bar-start { gap: var(--space-1); min-width: 0; flex: 0 1 auto; }
+.bar-tasks { gap: var(--space-2); margin: 0 auto; }
+.bar-end { gap: 2px; flex-shrink: 0; }
+.bar-seg { gap: 2px; padding: 3px; border-radius: var(--radius-lg); background: var(--shell3); }
+.bar-sep { width: 1px; height: 24px; margin: 0 2px; flex-shrink: 0; background: color-mix(in srgb, var(--on2) 30%, transparent); }
+.bar-brand { display: flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-3) 0 var(--space-1); font-weight: 600; white-space: nowrap; }
+
+.toolbar :is(.bar-btn, .bar-file, .bar-task, .bar-icon, .bar-fit) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--on);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.toolbar :is(.bar-btn, .bar-file, .bar-task, .bar-icon, .bar-fit):hover:not(:disabled, [aria-disabled="true"], [aria-pressed="true"], [aria-expanded="true"]) { background: var(--shell2); }
+.toolbar .bar-task[aria-pressed="true"],
+.toolbar :is(.bar-btn, .bar-file, .bar-task, .bar-icon)[aria-expanded="true"] {
+  background: var(--wash);
+  color: var(--shell);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+/* Dark: the bar is lighter than --wash, so pressed buttons take the stronger selection tone. */
+@media (prefers-color-scheme: dark) {
+  .toolbar .bar-task[aria-pressed="true"],
+  .toolbar :is(.bar-btn, .bar-file, .bar-task, .bar-icon)[aria-expanded="true"] { background: var(--select); color: var(--ink); }
+}
+.toolbar .bar-task.outlined { border-color: color-mix(in srgb, var(--on2) 40%, transparent); }
+.toolbar .bar-task.outlined[aria-pressed="true"] { border-color: transparent; }
+.toolbar kbd { font: 600 var(--text-xs) var(--font-ui); color: var(--on2); margin-left: 1px; }
+.toolbar .bar-task[aria-pressed="true"] kbd { color: var(--acc-ink); }
+.toolbar .bar-file { min-width: 0; max-width: 320px; padding: 0 10px; font-weight: 600; }
+.bar-file .file-info { display: flex; min-width: 0; overflow: hidden; }
+/* Shortened in the middle (T23.6, T24.7): the start gives way with „…“; the last word stays whole beside at least
+   10 characters of the start, else only „.pdf“ stays (`nameFit`). Never a piece of the last word. */
+.bar-file .file-name { position: relative; display: grid; grid-template-columns: minmax(0, max-content); min-width: 0; }
+/* The whole name sizes the room, without height; the cut start in `.file-name-shown` never changes it (no measuring loop). */
+.bar-file .file-name-size { height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
+.bar-file .file-name-shown { display: flex; min-width: 0; }
+.bar-file .file-name-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.bar-file :is(.file-name-word, .file-name-ext) { flex: none; white-space: pre; }
+.bar-file .file-name-probe { position: absolute; top: 0; left: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; white-space: pre; }
+/* At least about 16 characters of the file name stay readable; longer names end in „…“ with the full name as title. */
+@media (min-width: 641px) { .toolbar .bar-file { min-width: 172px; } }
+/* The last tool from „Mehr“ has a fixed place (T22.2): it never shifts the tasks. From 1800 px it shows its name, below as its icon. */
+.bar-recent-slot { display: flex; flex: none; width: 168px; }
+@media (max-width: 1799px) {
+  .bar-recent-slot { width: 44px; }
+  .toolbar :is(.bar-recent, .symbol-picker, .stamp-picker) .bar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .toolbar .bar-recent, .toolbar :is(.symbol-picker, .stamp-picker) .bar-task { padding: 0 9px; }
+  .toolbar :is(.symbol-picker, .stamp-picker) .bar-chevron { display: none; }
+}
+/* One row, 1440–1799 (T25.6): the file name, the tasks and the right group share every pixel. The tasks follow the file
+   name instead of being centred, so the place of the last tool takes nothing while it is still empty and, once filled,
+   grows into the room on its right: nothing to its left moves. The file name's room is what is left with the place
+   filled (`--bar-rest`), so the first fill never shortens it either. */
+@media (min-width: 1440px) and (max-width: 1799px) {
+  .bar-tasks { margin-left: 0; }
+  .bar-recent-slot[data-empty] { display: none; }
+  .toolbar .bar-file { max-width: min(320px, calc(100vw - var(--bar-rest))); gap: 5px; padding-inline: 8px; }
+}
+/* Measured with the place filled (qa-artifacts/t25/probe-rest.mjs). A pixel too few only lets the file name shrink by it. */
+@media (min-width: 1600px) and (max-width: 1799px) { .toolbar { --bar-rest: 1267px; } }
+@media (min-width: 1440px) and (max-width: 1599px) {
+  .toolbar .bar-task kbd { display: none; }
+  :is(.toolbar, .app-footer) .export-button .icon { display: none; }
+  /* „Breite“ as its icon: the room goes to the file name, which then keeps its last word more often. */
+  .toolbar .bar-zoom .bar-fit { width: 40px; padding: 0; }
+  .toolbar .bar-fit .bar-fit-icon { display: block; }
+  .toolbar .bar-fit .bar-fit-label { display: none; }
+  .toolbar { --bar-rest: 1162px; }
+}
+.bar-recent-slot > *, .bar-recent-slot :is(.symbol-picker, .stamp-picker) > .bar-task { min-width: 0; max-width: 100%; }
+/* „Zuletzt“ (T26.12): from 1800 px in front of the tool's name, below as a caption under its icon, inside the same 44 px. */
+.bar-recent-slot { position: relative; }
+.bar-recent-word { order: -1; flex: none; align-self: center; margin-right: 2px; color: var(--on2); font-size: var(--text-xs); font-weight: 500; white-space: nowrap; pointer-events: none; }
+@media (max-width: 1799px) {
+  .bar-recent-word { position: absolute; left: 0; right: 0; bottom: 3px; margin: 0; line-height: 14px; text-align: center; }
+  /* Under the icon it stands on the button: on a pressed one in the button's text colour. */
+  .bar-recent-slot:has([aria-pressed="true"]) .bar-recent-word { color: var(--shell); }
+  /* The button fills the place (its icon alone made it 40 px): the caption, centred on the place, then lies on it whole (T26.13b). */
+  .toolbar .bar-recent-slot > :not(.bar-recent-word) { flex: 1 0 auto; }
+  .toolbar .bar-recent-slot > .bar-recent, .toolbar .bar-recent-slot :is(.symbol-picker, .stamp-picker) > .bar-task { width: 100%; align-items: flex-start; padding-top: 5px; }
+}
+@media (max-width: 1799px) and (prefers-color-scheme: dark) { .bar-recent-slot:has([aria-pressed="true"]) .bar-recent-word { color: var(--ink); } }
+@media (max-width: 640px) { .bar-recent-word { display: none; } }
+/* „Text ändern“ when nothing on the shown page can be changed: a small lock on the corner of its icon, so the button keeps its width
+   and the file name its room (T26.11); the reason is in the tooltip and the description. */
+.toolbar .bar-task[data-limit] { position: relative; }
+.bar-limit { position: absolute; top: 4px; left: 22px; display: grid; place-items: center; padding: 1px; border-radius: 50%; background: inherit; }
+.bar-recent-slot .bar-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bar-chevron { color: var(--on2); flex-shrink: 0; }
+[aria-expanded="true"] > .bar-chevron { color: inherit; }
+.toolbar .bar-icon { width: 44px; padding: 0; }
+.toolbar .bar-icon.narrow { width: 32px; }
+/* Touch (T23.5): zoom steps and „Breite“ are 44 px targets too. */
+@media (pointer: coarse), (max-width: 640px) { .toolbar .bar-icon.narrow { width: 44px; } .toolbar .bar-fit { min-width: 44px; } }
+.bar-zoom { font-size: var(--text-label); }
+.zoom-label { min-width: 46px; text-align: center; font-weight: 500; }
+.toolbar .bar-fit { position: relative; margin-left: var(--space-1); padding: 0 9px; font-size: var(--text-sm); }
+.toolbar .bar-fit::before { content: ''; position: absolute; inset: 7px 0; border: 1px solid color-mix(in srgb, var(--on2) 40%, transparent); border-radius: var(--radius); pointer-events: none; }
+:is(.toolbar, .app-footer) .export-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  margin-left: var(--space-2);
+  padding: 0 15px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--acc-btn);
+  color: var(--on-acc);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--focus-on-shell) 45%, transparent);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease);
+}
+:is(.toolbar, .app-footer) .export-button:hover:not(:disabled, [aria-disabled="true"], [data-quiet]) { background: var(--acc-btn-hover); }
+.toolbar button:is(:disabled, [aria-disabled="true"]), .app-footer .export-button[aria-disabled="true"] { opacity: .42; cursor: default; }
+.app-footer .export-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Locked, Export gives up its fill (T23.6): the action that lifts the lock (e.g. „Schwärzung anwenden …“) is the one heavy button. */
+.toolbar .export-button:is([aria-disabled="true"], [data-quiet]) { background: transparent; color: var(--on); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on2) 55%, transparent); }
+.app-footer .export-button:is([aria-disabled="true"], [data-quiet]) { background: var(--paper); color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line-strong); }
+/* Quiet but available while the foil is lifted (T24.6): „Folie wieder auflegen“ is the one filled button. */
+.toolbar .export-button[data-quiet]:hover { background: var(--shell2); }
+.app-footer .export-button[data-quiet] { color: var(--ink); }
+.app-footer .export-button[data-quiet]:hover { box-shadow: inset 0 0 0 1px var(--ink2); }
+
+/* Hint at a control that cannot act right now (T21.3): pressed anyway, it says why. */
+.lock-hint {
+  position: fixed;
+  z-index: 60;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: normal;
+  text-align: left;
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity var(--dur-short) var(--ease), transform var(--dur) var(--ease);
+}
+.lock-hint:not([data-visible]) { width: 1px; height: 1px; padding: 0; overflow: hidden; }
+.lock-hint[data-visible] { opacity: 1; transform: none; padding-right: 28px; pointer-events: auto; cursor: pointer; }
+/* Any tap closes the hint; the × says so on touch, where a button keeps no focus to lose. */
+.lock-hint-close { position: absolute; top: 8px; right: 8px; opacity: .75; }
+.lock-hint[data-visible]::before { content: ''; position: absolute; top: -5px; width: 10px; height: 10px; background: inherit; transform: rotate(45deg); }
+.lock-hint[data-above]::before { top: auto; bottom: -5px; }
+.lock-hint[data-side="left"]::before { left: calc(var(--hint-arrow) - 5px); }
+.lock-hint[data-side="right"]::before { right: calc(var(--hint-arrow) - 5px); }
+
+/* Tooltips (T26.12): one for the whole app, on hover after a short wait, at once on keyboard focus, on touch by a long press.
+   Same face as the lock hint (ink on paper, inverted), smaller and without the ×; it takes no pointer events, so it never
+   swallows a click. Keys as `kbd` whenever single keys are on, also below 1600 px where the bar has no room for them. */
+.app-tip {
+  position: fixed;
+  z-index: 70;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: none;
+  align-items: baseline;
+  gap: 8px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: pre-line;
+  text-align: left;
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.app-tip[data-shown] { display: flex; animation: app-tip-in var(--dur-short) var(--ease); }
+.app-tip-text { min-width: 0; }
+.app-tip-key { flex: none; }
+.app-tip kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--paper) 45%, transparent); border-radius: var(--radius-xs); font: 600 var(--text-xs)/18px var(--font-ui); text-align: center; }
+.app-tip::before { content: ''; position: absolute; top: -5px; left: calc(var(--tip-arrow) - 5px); width: 10px; height: 10px; background: inherit; transform: rotate(45deg); }
+.app-tip[data-above]::before { top: auto; bottom: -5px; }
+.app-tip:is([data-side="right"], [data-side="left"])::before { top: calc(var(--tip-arrow) - 5px); }
+.app-tip[data-side="right"]::before { left: -5px; }
+.app-tip[data-side="left"]::before { left: auto; right: -5px; }
+@keyframes app-tip-in { from { opacity: 0; } }
+/* Without a keyboard a key means nothing, as in the menus. */
+@media (hover: none) and (pointer: coarse) { .app-tip-key { display: none; } }
+/* A long press must not open the system's text menu over the tip. */
+[data-tip] { -webkit-touch-callout: none; }
+
+/* After a tool key (T26.5): „Rechteck gewählt · Rückgängig“ above the footer, in the bar's shell colours (it speaks for the bar),
+   so it stands off the white page and the canvas in both schemes. */
+.tool-switch-note {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  bottom: 52px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: min(480px, calc(100vw - 16px));
+  text-wrap: balance;
+  padding: 4px 6px 4px 12px;
+  border-radius: var(--radius);
+  background: var(--shell);
+  color: var(--on);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 4px);
+  transition: opacity var(--dur-short) var(--ease), transform var(--dur) var(--ease);
+}
+.tool-switch-note:not([data-visible]) { width: 1px; height: 1px; padding: 0; overflow: hidden; }
+.tool-switch-note[data-visible] { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.tool-switch-note > span:only-child { padding: 6px 6px 6px 0; }
+.tool-switch-dot { opacity: .6; }
+.tool-switch-note button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.tool-switch-note button:hover { background: var(--shell2); }
+.tool-switch-note button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+@media (pointer: coarse), (max-width: 640px) { .tool-switch-note button { min-height: 44px; } }
+@media (max-width: 640px) { .tool-switch-note { bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tabbar-h) + 59px); } }
+/* After an edit first locks a paragraph for „Text ändern“ (T28.4): the same quiet note, a row higher, so both can stand. */
+.lock-note { bottom: 104px; }
+.lock-note button { flex: none; white-space: nowrap; }
+.lock-note .lock-note-close { display: grid; place-items: center; min-width: 36px; padding: 0; text-decoration: none; }
+@media (max-width: 640px) { .lock-note { bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tabbar-h) + 111px); } }
+@media (pointer: coarse), (max-width: 640px) { .lock-note .lock-note-close { min-width: 44px; } }
+
+/* Popovers in the bar stay light surfaces. */
+.toolbar :where(.drafts-menu, .symbol-popover, .menu-popover) button {
+  font: inherit;
+  font-size: var(--text-label);
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text-h);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.toolbar :where(.drafts-menu, .symbol-popover, .menu-popover) button:hover { border-color: var(--line-strong); }
+.file-menu, .more-menu { position: relative; min-width: 0; display: flex; }
+.menu-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  display: grid;
+  min-width: 260px;
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+}
+.toolbar .menu-popover button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  white-space: nowrap;
+}
+.toolbar .menu-popover button:hover:not(:disabled, [aria-disabled="true"]) { background: var(--wash); }
+.toolbar .menu-popover button:is(:disabled, [aria-disabled="true"]) { opacity: .42; cursor: default; }
+.menu-popover .menu-label, .file-menu-popover button > span { flex: 1; }
+/* „Entwurf jetzt speichern“ says how it differs from automatic saving and the export. */
+.file-menu-text { display: grid; gap: 2px; padding-block: 7px; }
+.file-menu-text small { max-width: 34ch; color: var(--mut); font-size: var(--text-xs); line-height: 1.4; white-space: normal; }
+.menu-popover .icon { color: var(--ink2); flex-shrink: 0; }
+.toolbar .menu-popover kbd { min-width: 22px; padding: 1px 5px; border: 1px solid var(--line); border-radius: var(--radius-xs); color: var(--mut); font-size: var(--text-xs); text-align: center; }
+@media (hover: none) and (pointer: coarse) { .toolbar .menu-popover kbd { display: none; } }
+.toolbar .menu-popover [aria-current="true"] { color: var(--acc-ink); font-weight: 600; }
+.toolbar .menu-popover [aria-current="true"] .icon { color: var(--acc-ink); }
+.menu-separator { height: 1px; margin: var(--space-1) 6px; background: var(--line2); }
+/* „Mehr“ in groups (T26.12): a quiet heading over each group, the separator between them. */
+.menu-group { display: grid; }
+.menu-heading { padding: 6px 10px 3px; color: var(--mut); font-size: var(--text-xs); font-weight: 600; line-height: 1.3; user-select: none; }

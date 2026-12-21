@@ -110,12 +110,12 @@ describe('snapping an area to the text it touches', () => {
 describe('glyph boxes from the page text', () => {
   it('splits a text item into one box per drawn character, using the measured advances, and skips spaces', () => {
     const fragment: SearchFragment = { text: 'AB C', quad: [{ x: 100, y: 200 }, { x: 140, y: 200 }, { x: 140, y: 220 }, { x: 100, y: 220 }], advances: [0, .25, .5, .75, 1] }
-    expect(pageGlyphs([fragment], size)).toEqual([{ ...area(100, 200, 110, 220), word: 0 }, { ...area(110, 200, 120, 220), word: 0 }, { ...area(130, 200, 140, 220), word: 1 }])
+    expect(pageGlyphs([fragment], size)).toEqual([{ ...area(100, 200, 110, 220), word: 0, char: 'A' }, { ...area(110, 200, 120, 220), word: 0, char: 'B' }, { ...area(130, 200, 140, 220), word: 1, char: 'C' }])
   })
 
   it('clips glyphs to the page, so an area on the page can cover them', () => {
     const fragment: SearchFragment = { text: 'X', quad: [{ x: 595, y: 10 }, { x: 605, y: 10 }, { x: 605, y: 30 }, { x: 595, y: 30 }] }
-    expect(pageGlyphs([fragment], size)).toEqual([{ ...area(595, 10, 600, 30), word: 0 }])
+    expect(pageGlyphs([fragment], size)).toEqual([{ ...area(595, 10, 600, 30), word: 0, char: 'X' }])
   })
 })
 

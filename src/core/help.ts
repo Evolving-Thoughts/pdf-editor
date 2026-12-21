@@ -5,7 +5,7 @@ export const HELP_TOPICS = ['ausfuellen', 'unterschreiben', 'kommentieren', 'tex
 export type HelpTopic = typeof HELP_TOPICS[number]
 
 /** Something the section shows after its text that comes from the code, not from the file. */
-export type HelpExtra = 'shortcuts'
+type HelpExtra = 'shortcuts'
 const EXTRAS: readonly HelpExtra[] = ['shortcuts']
 
 export interface HelpSection {

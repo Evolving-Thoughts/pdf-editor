@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
 import { EditorStore } from '../../src/core/editorStore'
 import { deletePages, rotatePages, type DocumentPage } from '../../src/core/pages'
-import { overlayPageIndex, type Textbox } from '../../src/core/model'
+import { type Textbox } from '../../src/core/model'
+import { overlayPageIndex } from './singleCommands'
 const pages = (): DocumentPage[] => ['a','b','c','d'].map(id => ({ id, name: id, sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 200, height: 300 }, unit: 1, rotation: 0 }))
 const box = (index: number): Textbox => ({ id: 't'+index, pageId: 'abcd'[index], x: 20, y: 250, text: 'text', font: 'helvetica', fontSize: 12, bold: false, italic: false, underline: false })
 test('batch deletion removes only selected pages and remaps overlays, atomically undoable', () => {

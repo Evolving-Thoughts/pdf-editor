@@ -32,12 +32,6 @@ export function documentComments(state: Pick<EditorState, 'overlays' | 'pages'>)
     .sort((a, b) => order.get(a.pageId)! - order.get(b.pageId)! || b.y - a.y || a.x - b.x)
 }
 
-/** First line, shortened for the list. */
-export function commentExcerpt(note: string, length = 80): string {
-  const line = note.trim().split('\n')[0] ?? ''
-  return line.length > length ? `${line.slice(0, length - 1)}…` : line
-}
-
 /** Length of a note's start where a comment is named in a sentence. */
 const LABEL_EXCERPT = 24
 /** A comment as a sentence names it: „Kommentar #2 „Bitte prüfen…““, or „Kommentar #2“ without text. */

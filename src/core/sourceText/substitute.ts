@@ -14,7 +14,7 @@ const ALTERNATIVES: Readonly<Record<string, readonly string[]>> = {
   'ﬁ': ['fi'], 'ﬂ': ['fl'], 'ﬀ': ['ff'], 'ﬃ': ['ffi'], 'ﬄ': ['ffl'],
 }
 
-export interface Swap { from: string; to: string; count: number }
+interface Swap { from: string; to: string; count: number }
 
 /** The text with every missing character replaced by its first stand-in that
  * the font has, or null when one of them has none. */

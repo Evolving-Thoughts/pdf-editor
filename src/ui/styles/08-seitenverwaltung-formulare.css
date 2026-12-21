@@ -1,0 +1,128 @@
+/* T7: dedicated page-management view (approved variant C). */
+.page-manager { display: flex; height: 100%; min-height: 0; }
+.page-manager-panel { width: 340px; flex-shrink: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 14px; border-right: 1px solid var(--border); background: var(--bg); box-sizing: border-box; }
+.page-manager h2 { margin: 0 0 12px; font-size: var(--text-title); }
+.page-manager h3 { margin: 8px 0; font-size: var(--text-base); }
+.page-manager button, .page-insert-dialog button { font: inherit; color: var(--text-h); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); min-height: 44px; padding: 8px; cursor: pointer; }
+.page-manager button:disabled, .page-insert-dialog button:disabled { opacity: .4; cursor: default; }
+.page-manager-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.page-manager-actions button { flex: 1; }
+.page-manager-list { display: flex; flex-direction: column; flex: 1; min-height: 100px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; gap: 8px; margin-top: 12px; padding-right: 4px; scrollbar-color: var(--text) var(--code-bg); }
+.page-manager-row { display: grid; flex-shrink: 0; grid-template-columns: 40px minmax(0,1fr) 40px; gap: 4px; border: 1px solid var(--border); border-radius: var(--radius); padding: 4px; }
+.page-manager-row.selected { border-color: var(--accent-border); background: var(--accent-bg); }
+.page-manager-select { display: flex; align-items: center; gap: 8px; text-align: left; border: 0 !important; background: transparent !important; min-width: 0; }
+.page-manager-select > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.page-manager-select small { display: block; font-size: var(--text-xs); }
+.page-miniature { display: block; width: 42px; height: 54px; overflow: hidden; flex-shrink: 0; pointer-events: none; background: white; }
+.page-manager-preview { flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: 24px; box-sizing: border-box; background: var(--code-bg); }
+.page-manager-preview > p { font-size: var(--text-sm); }
+.page-preview-paper { position: relative; flex-shrink: 0; box-shadow: var(--shadow-page); }
+.page-preview-paper > .page { overflow: hidden; width: 100%; height: 100%; }
+.page-miniature .page { overflow: hidden; }
+.page-crop-layer { position: absolute; inset: 0; pointer-events: none; }
+.page-crop-frame { position: absolute; border: 2px solid var(--accent-border); box-sizing: border-box; background: color-mix(in srgb, var(--acc) 4%, transparent); }
+.page-manager .page-crop-grip { position: absolute; width: 44px; height: 44px; min-height: 44px; padding: 0; background: transparent; border: 0; border-radius: 0; transform: translate(-50%,-50%); display: grid; place-items: center; touch-action: none; pointer-events: auto; }
+.page-crop-grip.tl { left: 0; top: 0; cursor: nwse-resize; }
+.page-crop-grip.tr { left: 100%; top: 0; cursor: nesw-resize; }
+.page-crop-grip.bl { left: 0; top: 100%; cursor: nesw-resize; }
+.page-crop-grip.br { left: 100%; top: 100%; cursor: nwse-resize; }
+.page-crop-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.page-crop-controls p,.page-crop-controls small,.page-manager-message { font-size: var(--text-sm); }
+.page-manager label,.page-insert-dialog label { display: block; font-size: var(--text-label); }
+.page-manager input,.page-insert-dialog input,.page-insert-dialog select,.page-insert-dialog textarea { display: block; width: 100%; font: inherit; min-height: 44px; color: var(--text-h); background: var(--bg); border: 1px solid var(--field-edge); border-radius: var(--radius-sm); padding: 8px; box-sizing: border-box; }
+.page-insert-dialog { width: min(500px,calc(100vw - 32px)); max-height: 90svh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-xl); padding: 18px; background: var(--bg); color: var(--text); }
+.page-insert-dialog::backdrop { background: var(--scrim); }
+.page-insert-dialog label { margin-top: 12px; }
+.page-insert-dialog textarea { min-height: 100px; }
+.page-insert-dialog p { font-size: var(--text-sm); }
+.page-manager-error { color: var(--red); }
+.page-manager button:focus-visible,.page-manager input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media(max-width:700px) {
+  .page-manager { flex-direction: column; overflow: auto; }
+  .page-manager-panel { width: 100%; height: min(720px, max(600px, calc(100svh - 20px))); flex-shrink: 0; border-right: 0; border-bottom: 1px solid var(--border); }
+  .page-manager-row { min-width: 0; }
+  .page-manager-preview { flex: none; min-height: 440px; overflow: visible; }
+}
+.page-manager-panel { text-align: left; }
+.page-insert-dialog { text-align: left; }
+
+/* A4 conversion retains each existing element's previously visible fragment. */
+.overlay-clip { position: absolute; inset: 0; pointer-events: none; }
+.overlay-clip > .textbox, .overlay-clip > .image-overlay, .overlay-clip > .shape-overlay { pointer-events: auto; }
+.page.drawing-tool .overlay-clip > .textbox, .page.drawing-tool .overlay-clip > .image-overlay, .page.drawing-tool .overlay-clip > .shape-overlay,
+.page.text-tool .overlay-clip > .image-overlay, .page.text-tool .overlay-clip > .shape-overlay,
+.page.symbol-tool .overlay-clip > .image-overlay, .page.symbol-tool .overlay-clip > .shape-overlay { pointer-events: none; }
+.page-a4-global { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 12px; }
+.page-a4-global button { width: 100%; }
+.page-a4-global small { display: block; margin-top: 8px; }
+
+/* Only the page list scrolls; management actions retain their position. */
+.page-manager-controls { flex-shrink: 0; max-height: calc(100% - 120px); overflow-y: auto; }
+.page-selection-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.page-selection-tools button { flex: 1; font-size: var(--text-xs); }
+.page-selection-count { width: 100%; margin: 0 0 4px; padding: 7px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--accent-bg); font-size: var(--text-xs); }
+.page-selection-help { display: block; font-size: var(--text-xs); color: var(--text); margin: 8px 0 0; }
+.page-manager .page-manager-check { display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.page-manager .page-manager-check input { width: 19px; height: 19px; min-height: 19px; padding: 0; accent-color: var(--accent); cursor: pointer; }
+.page-manager-moves { display: flex; flex-direction: column; gap: 4px; }
+.page-manager .page-manager-moves button { min-height: 36px; height: 36px; padding: 2px; }
+.page-manager-row.previewed .page-manager-select > span:last-child { text-decoration: underline; text-decoration-color: var(--accent-border); text-underline-offset: 3px; }
+.page-manager-row.previewed small { text-decoration: none; }
+.page-delete-confirm { padding: 10px; border: 1px solid var(--accent-border); border-radius: var(--radius); margin: 10px 0; background: var(--accent-bg); font-size: var(--text-sm); }
+.page-manager-list:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+.page-manager-panel { font-size: var(--text-label); }
+.page-form-info { margin: 8px 0; font-size: var(--text-xs); }
+.page-form-info summary { cursor: pointer; }
+.page-form-info p { font-size: var(--text-xs); }
+.page-a4-global { margin-top: 10px; padding-top: 8px; }
+.page-a4-global h3 { font-size: var(--text-sm); margin: 0 0 6px; }
+.page-a4-global small { font-size: var(--text-xs); margin-top: 4px; }
+
+/* T9 / variant C: native widgets share document coordinates, below editable overlays. */
+.native-form-layer { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.native-widget { position:absolute; overflow:hidden; }
+.native-widget-content { position:absolute; left:50%; top:50%; transform-origin:center; }
+.native-widget input, .native-widget select, .native-widget textarea { display:block; width:100%; height:100%; min-height:0; margin:0; padding:1px 3px; box-sizing:border-box; border:1px solid transparent; border-radius:0; background:#fff; color:#111; font-family:Arial,sans-serif; line-height:1.15; resize:none; opacity:1; }
+.native-widget input[type=checkbox], .native-widget input[type=radio] { padding:0; accent-color:var(--acc-btn); cursor:pointer; }
+.native-form-layer.highlighted .native-widget input, .native-form-layer.highlighted .native-widget select, .native-form-layer.highlighted .native-widget textarea { background:var(--on-page-wash); border-color:var(--on-page-edge); }
+.native-widget :focus-visible { outline:2px solid var(--on-page-acc); outline-offset:-2px; }
+/* T39.4: form fields of the foil and suggestions. Fields lie on the foil (its tint and edge); a suggestion is dashed until it is taken. */
+.field-overlay { position:absolute; box-sizing:border-box; border:1px solid var(--on-page-foil-edge); background:var(--on-page-tint); }
+.field-overlay :is(input[type=text], textarea), .field-suggestion input[type=text] { display:block; width:100%; height:100%; min-height:0; margin:0; padding:0 2px; box-sizing:border-box; border:0; border-radius:0; background:transparent; color:#111; font-family:Helvetica,Arial,sans-serif; line-height:1.15; resize:none; }
+.field-overlay input[type=checkbox], .field-suggestion input[type=checkbox] { display:block; width:100%; height:100%; margin:0; accent-color:var(--acc-btn); cursor:pointer; }
+.field-overlay :focus-visible, .field-suggestion input:focus-visible { outline:2px solid var(--on-page-acc); outline-offset:-2px; }
+.field-overlay.editing { cursor:grab; touch-action:none; user-select:none; border-color:var(--on-page-acc); outline:none; }
+.field-overlay.editing:active { cursor:grabbing; }
+.field-overlay.editing.selected { outline:2px solid var(--on-page-acc-strong); }
+.field-overlay.editing:focus-visible { outline:2px dashed var(--on-page-acc); outline-offset:3px; }
+.field-name { position:absolute; left:2px; top:50%; translate:0 -50%; max-width:calc(100% - 4px); overflow:hidden; color:var(--on-page-mut); white-space:nowrap; text-overflow:ellipsis; pointer-events:none; }
+.field-suggestion { position:absolute; box-sizing:border-box; border:1px dashed var(--on-page-acc); border-radius:2px; background:var(--on-page-tint); }
+.field-suggestion input[type=checkbox] { opacity:.55; }
+.field-suggestion-actions { position:absolute; left:100%; top:50%; z-index:3; display:flex; gap:2px; translate:4px -50%; opacity:0; transition:opacity var(--dur-short) var(--ease); }
+.field-suggestion:is(:hover, :focus-within) .field-suggestion-actions { opacity:1; }
+@media (hover: none) { .field-suggestion-actions { opacity:1; } }
+.field-suggestion-actions button { display:grid; place-items:center; width:28px; height:28px; padding:0; border:1px solid var(--on-page-edge); border-radius:6px; background:#fff; color:var(--on-page-acc-strong); box-shadow:var(--shadow-1); cursor:pointer; }
+.field-suggestion-actions button:hover { border-color:var(--on-page-acc); }
+.field-suggestion-actions button:focus-visible { outline:2px solid var(--on-page-acc); outline-offset:2px; }
+@media (pointer: coarse) { .field-suggestion-actions button { width:40px; height:40px; } }
+.field-preview { position:absolute; box-sizing:border-box; border:1px dashed var(--on-page-acc); background:var(--on-page-tint); pointer-events:none; }
+.field-preview[data-field=checkbox] { border-style:solid; }
+.field-banner .field-kinds { display:flex; flex:none; gap:2px; padding:2px; border-radius:18px; background:var(--surf); }
+.lift-banner.field-banner .field-kinds button { min-height:32px; padding:0 12px; background:transparent; color:var(--ink2); font-weight:500; }
+.lift-banner.field-banner .field-kinds button[aria-pressed=true] { background:var(--wash); color:var(--acc-ink); box-shadow:inset 0 0 0 1px var(--edge); }
+.lift-banner.field-banner .field-dismiss-all { background:transparent; color:var(--ink2); box-shadow:inset 0 0 0 1px var(--line-strong); }
+.field-banner > span { min-width:0; }
+/* Narrow (T39.4): the sentence takes the banner's whole width, the two buttons share one row under it, so the banner stays
+   two short rows over the page. „Hineinschreiben oder Ankreuzen …“ waits for wide screens; each suggestion says it as its
+   description. */
+@media (max-width: 640px) {
+  .lift-banner.field-banner { flex-wrap: wrap; gap: 6px 8px; width: auto; left: 12px; right: 12px; transform: none; padding: 8px 8px 8px 14px; border-radius: var(--radius-lg); }
+  .field-banner > span { flex: 1 1 100%; text-wrap: pretty; }
+  .field-banner > span small { display: none; }
+  .lift-banner.field-banner > button { flex: 1 1 0; }
+}
+.field-rename { display:flex; align-items:center; gap:6px; font-size:var(--text-sm); }
+.field-rename input { width:16ch; }
+.native-highlight-toggle { display:flex; align-items:center; gap:6px; font-size:var(--text-sm); white-space:nowrap; }
+.native-highlight-toggle input { width:18px; height:18px; accent-color:var(--accent); }

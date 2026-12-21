@@ -1,6 +1,6 @@
 # T26 – Genaues Schwärzen und alle übrigen Findings der Critique 29/40
 
-Grundlage: `.impeccable/critique/2026-12-05T18-34-55Z__src-ui-app-tsx.md` (29/40, ein P1, vier P2, ein P3, Persona Red Flags, Minor Observations), offene Punkte in `docs/t25-critique-fixes.md`, `docs/t10-redaction.md`, `DESIGN.md`. Auftrag des Nutzers (2026-12-06), nach dem Vorschlag, Schwärzen ohne Seitenbild umzusetzen: „ja mach das. Aber plane alle anderen findings (groß und klein) auch direkt mit ein, dass sie geändert bzw. gefixt werden. Der Rest deiner vorschläge war ok so“.
+Grundlage: `.impeccable/critique/2026-12-05T18-34-55Z__src-ui-app-tsx.md` (29/40, ein P1, vier P2, ein P3, Persona Red Flags, Minor Observations), offene Punkte aus T25 (heute in `docs/offene-punkte.md`), `docs/t10-redaction.md`, `DESIGN.md`. Auftrag des Nutzers (2026-12-06), nach dem Vorschlag, Schwärzen ohne Seitenbild umzusetzen: „ja mach das. Aber plane alle anderen findings (groß und klein) auch direkt mit ein, dass sie geändert bzw. gefixt werden. Der Rest deiner vorschläge war ok so“.
 
 Der P1 der Critique (Klick auf einen Pin verschluckt die Eingabe) ist schon in PR #27 behoben (T25.8, `comment-pin-focus-smoke`).
 

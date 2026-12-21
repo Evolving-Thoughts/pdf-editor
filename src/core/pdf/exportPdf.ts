@@ -4,44 +4,16 @@ import {
   BlendMode, LineCapStyle, LineJoinStyle, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, popGraphicsState, pushGraphicsState,
   clip, endPath, moveTo, lineTo, closePath, degrees, rgb, setLineJoin, StandardFonts, type Color, type PDFFont, type PDFImage, type PDFPage,
 } from 'pdf-lib'
-import { bundledFontUrl, isBundledFont, loadBundledFont, type BundledFont } from '../fonts'
+import { bundledFontUrl, isBundledFont, loadBundledFont } from '../fonts'
+import { standardFontOf } from '../standardFonts'
 import { MessageError, msg } from '../../i18n'
 import { resolvedOverlayClips } from '../overlayClipping'
 import { COMMENT_PIN_SIZE } from '../comments'
 import { TEXT_LINE_HEIGHT } from '../textLayout'
 import { strokeToSvgPath } from '../drawing'
 import { MARKER_OPACITY, shapeToSvgPath } from '../shapes'
-import { isComment, isImage, isShape, isStroke, type CommentOverlay, type Overlay, type OverlayFont, type ShapeOverlay, type Stroke, type Textbox } from '../model'
-
-// Bold/italic map to the matching PDF standard font; underline has no font
-// variant and is drawn as a line below the text.
-const FONT_VARIANTS: Record<Exclude<OverlayFont, BundledFont>, { plain: StandardFonts; bold: StandardFonts; italic: StandardFonts; boldItalic: StandardFonts }> = {
-  helvetica: {
-    plain: StandardFonts.Helvetica,
-    bold: StandardFonts.HelveticaBold,
-    italic: StandardFonts.HelveticaOblique,
-    boldItalic: StandardFonts.HelveticaBoldOblique,
-  },
-  times: {
-    plain: StandardFonts.TimesRoman,
-    bold: StandardFonts.TimesRomanBold,
-    italic: StandardFonts.TimesRomanItalic,
-    boldItalic: StandardFonts.TimesRomanBoldItalic,
-  },
-  courier: {
-    plain: StandardFonts.Courier,
-    bold: StandardFonts.CourierBold,
-    italic: StandardFonts.CourierOblique,
-    boldItalic: StandardFonts.CourierBoldOblique,
-  },
-  // Symbols live in ZapfDingbats; it has no bold/italic variants.
-  zapfdingbats: {
-    plain: StandardFonts.ZapfDingbats,
-    bold: StandardFonts.ZapfDingbats,
-    italic: StandardFonts.ZapfDingbats,
-    boldItalic: StandardFonts.ZapfDingbats,
-  },
-}
+import { writeAddedField, takenFieldNames, fieldFont } from './addedFields'
+import { isComment, isField, isImage, isShape, isStroke, type CommentOverlay, type Overlay, type OverlayFont, type ShapeOverlay, type Stroke, type Textbox } from '../model'
 
 /** Characters without a glyph, in text order and once each. The preflight shows these before export. */
 export function unsupportedCharacters(font: PDFFont, text: string): string[] {
@@ -67,12 +39,9 @@ function sanitizeFor(font: PDFFont, text: string, fontKey: OverlayFont): string 
 }
 
 function variantFor(overlay: Textbox): StandardFonts {
-  if (isBundledFont(overlay.font)) throw new MessageError(msg('export.fontSeparate'))
-  const variants = FONT_VARIANTS[overlay.font]
-  if (overlay.bold && overlay.italic) return variants.boldItalic
-  if (overlay.bold) return variants.bold
-  if (overlay.italic) return variants.italic
-  return variants.plain
+  const font = isBundledFont(overlay.font) ? null : standardFontOf(overlay)
+  if (!font) throw new MessageError(msg('export.fontSeparate'))
+  return font
 }
 
 /** The one place that picks an overlay's font, shared by export and preflight. */
@@ -97,10 +66,17 @@ export async function exportPdf(bytes: Uint8Array, overlays: Overlay[], pageIds:
   const doc = await PDFDocument.load(bytes, { updateMetadata: false })
   const fonts = new Map<string, PDFFont>()
   const images = new Map<string, PDFImage>()
+  // Form fields of the foil become real fields (T39.4), named apart from the fields the document has already.
+  let fields: { taken: Set<string>; font: PDFFont } | undefined
   for (const overlay of overlays) {
     const page = doc.getPage(pageIds.indexOf(overlay.pageId))
     if (isComment(overlay)) {
       addCommentAnnotation(doc, page, overlay)
+      continue
+    }
+    if (isField(overlay)) {
+      fields ??= { taken: takenFieldNames(doc), font: await fieldFont(doc) }
+      writeAddedField(doc, page, displayedPageSpace(page), overlay, fields.font, fields.taken)
       continue
     }
     const polygons = resolvedOverlayClips(overlay)
@@ -153,6 +129,8 @@ export async function exportPdf(bytes: Uint8Array, overlays: Overlay[], pageIds:
         lineHeight: overlay.fontSize * TEXT_LINE_HEIGHT / space.unit,
         rotate: degrees(space.rotation - (overlay.rotation ?? 0)),
         font,
+        ...(overlay.color ? { color: colorFromHex(overlay.color) } : {}),
+        ...(overlay.opacity !== undefined && overlay.opacity < 1 ? { opacity: overlay.opacity } : {}),
       })
       if (overlay.underline && overlay.font !== 'zapfdingbats') {
         const underlineFont = font
@@ -172,7 +150,9 @@ export async function exportPdf(bytes: Uint8Array, overlays: Overlay[], pageIds:
       }
     } finally { if (polygons.length) page.pushOperators(popGraphicsState()) }
   }
-  return doc.save()
+  // New fields drew their own appearance; the document's fields keep theirs (pdf-lib would redraw every field without one in
+  // Helvetica, and fail on letters it cannot write, Gemini review 4).
+  return doc.save({ updateFieldAppearances: false })
 }
 
 /**

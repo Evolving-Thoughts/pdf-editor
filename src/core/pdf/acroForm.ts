@@ -1,6 +1,7 @@
 import { PDFCheckBox, PDFDict, PDFDocument, PDFString, PDFHexString, layoutMultilineText, layoutSinglelineText, layoutCombedText, TextAlignment, type PDFFont, PDFDropdown, PDFName, PDFOptionList, PDFRadioGroup, PDFTextField, StandardFonts, type PDFField } from 'pdf-lib'
 import { formKey, validateFieldValue, type FormValues, type NativeFieldValue, type NativeWidget } from '../forms'
 import { pageSize, type DocumentPage, type PageSource } from '../pages'
+import { pageOrigin } from './preserveStructure'
 import { MessageError, msg, say } from '../../i18n'
 let metricFont: PDFFont | undefined
 let metricPromise: Promise<PDFFont> | undefined
@@ -53,11 +54,33 @@ function point(page: DocumentPage, x: number, y: number) {
   const w = page.box.width * page.unit, h = page.box.height * page.unit
   switch (page.rotation) { case 90: return { x: y, y: w - x }; case 180: return { x: w - x, y: h - y }; case 270: return { x: h - y, y: x }; default: return { x, y } }
 }
+/**
+ * Whether the page has form widgets in its file (and in the file a corrected page stems from), of any kind: push buttons and
+ * signature fields too, which the editor does not show, and widgets no field names. Read from the file itself, not from an
+ * inspection that may still be running; a file that cannot be read counts as having them (Gemini review 7).
+ */
+export async function pageHasWidgets(original: Uint8Array, sources: readonly PageSource[], page: DocumentPage): Promise<boolean> {
+  // Always the page's annotations: a widget outside the field tree leaves `hasForms` false (Codex review 4).
+  for (const sourceId of new Set([page.sourceId, pageOrigin(page)])) {
+    const bytes = sourceId === 'original' ? original : sources.find(source => source.id === sourceId)?.bytes
+    if (!bytes) return true
+    try {
+      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })
+      const annots = doc.getPage(page.sourceIndex).node.Annots()
+      if (annots?.asArray().some(item => doc.context.lookupMaybe(item, PDFDict)?.lookupMaybe(PDFName.of('Subtype'), PDFName) === PDFName.of('Widget'))) return true
+    } catch {
+      return true
+    }
+  }
+  return false
+}
+
 /** Missing metadata from older drafts is unknown, not proof that a source has no fields. */
 export const carriesXfa = (doc: PDFDocument) => !!doc.catalog.lookupMaybe(PDFName.of('AcroForm'), PDFDict)?.has(PDFName.of('XFA'))
 
 export const needsNativeFormInspection = (page: DocumentPage) => page.hasForms !== false || page.hasXfa === true
-/** Source keys never depend on document order or collision-renamed export field names. */
+/** Source keys never depend on document order or collision-renamed export field names. A corrected page keys its
+ * fields by its origin (`pageOrigin`): a text correction must not drop what was entered. */
 export async function inspectNativeForms(original: Uint8Array, sources: PageSource[], pages: DocumentPage[]): Promise<{ widgets: NativeWidget[]; unsupported: string[] }> {
   const sourceIds = new Set(pages.filter(needsNativeFormInspection).map(page => page.sourceId))
   if (!sourceIds.size) return { widgets: [], unsupported: [] }
@@ -95,10 +118,11 @@ export async function inspectNativeForms(original: Uint8Array, sources: PageSour
           if (![0, 90, 180, 270].includes(own)) { unsupported.push(field.getName()); continue }
           const alignment = field instanceof PDFTextField ? ['left', 'center', 'right'][field.getAlignment()] as 'left' | 'center' | 'right' : 'left'
           widgets.push({ ...info, value: structuredClone(info.value) as NativeFieldValue,
-            id: `${formKey(sourceId, info.name)}:${wi}:${plan.id}`, key: formKey(sourceId, info.name), label, pageIndex,
+            id: `${formKey(pageOrigin(plan), info.name)}:${wi}:${plan.id}`, key: formKey(pageOrigin(plan), info.name), label, pageIndex,
             x: minX, y: pageSize(plan).height - maxY, width: maxX - minX, height: maxY - minY,
             inputWidth: (own % 180 ? r.height : r.width) * plan.unit, inputHeight: (own % 180 ? r.width : r.height) * plan.unit,
-            rotation: (plan.rotation + own) % 360,
+            // /Rotate turns the page clockwise, /MK /R the widget counterclockwise on it (PDF 32000 12.5.6.19).
+            rotation: (plan.rotation - own + 360) % 360,
             ...(info.kind === 'radio' ? { option: info.options[wi] } : {}),
             autoFont: declaredSize === 0, unit: plan.unit, borderWidth: widget.getBorderStyle()?.getWidth() ?? 0, combed: field instanceof PDFTextField && field.isCombed(),
             fontSize: (declaredSize || Math.min(14, r.height * .65)) * plan.unit, alignment,

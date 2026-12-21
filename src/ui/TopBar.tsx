@@ -7,7 +7,7 @@ import { MoreMenu } from './MoreMenu'
 import { StampPicker } from './StampPicker'
 import type { ChosenStamp } from '../core/stamps'
 import { SymbolPicker } from './SymbolPicker'
-import { barItem, isMoreItem, phoneTabName, TASKS, visibleHint, visibleName, type BarCommand } from './tools'
+import { barItem, isMoreItem, phoneTabName, placeHint, TASKS, visibleHint, visibleName, type BarCommand } from './tools'
 import { useHelpWording } from './device'
 import type { RecentToolId } from '../core/editorMode'
 import { MenuPopover } from './Menu'
@@ -18,7 +18,7 @@ import { t } from '../i18n'
 import { LanguageSwitch } from './LanguageSwitch'
 
 /** „Unterschreiben“ with a remembered signature opens a small menu; without one, the pad. */
-export interface SignControls {
+interface SignControls {
   saved: Signature | null
   menuOpen: boolean
   onMenuClose: (restoreFocus: boolean) => void
@@ -50,7 +50,9 @@ export interface BarDocument {
   search: { open: boolean; lock: LockReason; onToggle: () => void }
   zoom: { value: number; visible: boolean; onOut: () => void; onIn: () => void; onFit: () => void }
   /** Nothing to undo/redo stays plainly disabled; a lock explains a temporary block. */
-  history: { undoDisabled: boolean; redoDisabled: boolean; lock: LockReason; onUndo: () => void; onRedo: () => void }
+  history: { undoDisabled: boolean; redoDisabled: boolean; lock: LockReason; onUndo: () => void; onRedo: () => void
+    /** What the next step undoes or redoes, for the tooltip; null: the plain tooltip. */
+    undoStep?: string | null; redoStep?: string | null }
   exportLock: LockReason
   /** Another action is the one heavy button on screen (One Foil Rule): Export stays available, without its fill. */
   exportQuiet?: boolean
@@ -112,9 +114,9 @@ function DocumentBar({ doc, drafts, searchButtonRef, foilButtonRef, saveStatus }
   )
   const history = (
     <div className="bar-history" role="group" aria-label={t.bar.history}>
-      <LockableButton className="bar-icon" aria-label={t.bar.undo} data-tip={t.bar.undoTip} aria-keyshortcuts="Control+Z"
+      <LockableButton className="bar-icon" aria-label={t.bar.undo} data-tip={doc.history.undoStep ? t.bar.undoStepTip(doc.history.undoStep) : t.bar.undoTip} aria-keyshortcuts="Control+Z"
         disabled={doc.history.undoDisabled} reason={doc.history.undoDisabled ? null : doc.history.lock} onClick={doc.history.onUndo}><Icon name="undo" /></LockableButton>
-      <LockableButton className="bar-icon" aria-label={t.bar.redo} data-tip={t.bar.redoTip} aria-keyshortcuts="Control+Y"
+      <LockableButton className="bar-icon" aria-label={t.bar.redo} data-tip={doc.history.redoStep ? t.bar.redoStepTip(doc.history.redoStep) : t.bar.redoTip} aria-keyshortcuts="Control+Y"
         disabled={doc.history.redoDisabled} reason={doc.history.redoDisabled ? null : doc.history.lock} onClick={doc.history.onRedo}><Icon name="redo" /></LockableButton>
     </div>
   )
@@ -207,7 +209,7 @@ export function ToolTabs({ doc }: { doc: BarDocument | null }) {
     return (
       <LockableButton key={id} data-command={id} className={`bar-task${outlined ? ' outlined' : ''}`} aria-label={shown !== item.label ? phoneTabName(item) : undefined} aria-pressed={active === id}
         aria-haspopup={popup?.kind} aria-expanded={popup?.kind === 'menu' ? popup.open : undefined}
-        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={note || item.place}
+        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={note || placeHint(item, wording)}
         data-limit={note ? '' : undefined}
         data-tip={note ? `${hint}
 ${note}` : hint} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(id)} explain={note || undefined} onClick={() => onCommand(id)}>
@@ -225,7 +227,7 @@ ${note}` : hint} data-tip-key={singleKeys ? item.key : undefined} reason={comman
     const toggles = recent !== 'image' && recent !== 'ocr'
     return (
       <LockableButton data-command={recent} className="bar-task bar-recent" aria-label={t.bar.recentNamed(item.label)} aria-pressed={toggles ? active === recent : undefined}
-        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={item.place}
+        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={placeHint(item, wording)}
         data-tip={t.bar.recentTip(visibleHint(item, wording))} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(recent)}
         onClick={() => onCommand(recent)}>
         <Icon name={item.icon} /><span className="bar-label">{item.label}</span>

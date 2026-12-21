@@ -8,9 +8,10 @@
 import { STANDARD_ENCODING } from '../sourceText/fontTables'
 import { CFF_STANDARD_STRINGS } from './cffStandardStrings'
 import { broken, unsupported, type CleanedProgram } from './fontCleanTypes'
+import { msg } from '../../i18n'
 
-export interface CffEntry { op: number; operands: number[]; raw: Uint8Array }
-export interface CffPrivate { dict: CffEntry[]; subrs: Uint8Array[] }
+interface CffEntry { op: number; operands: number[]; raw: Uint8Array }
+interface CffPrivate { dict: CffEntry[]; subrs: Uint8Array[] }
 export interface Cff {
   header: Uint8Array
   names: Uint8Array[]
@@ -31,16 +32,16 @@ export interface Cff {
 const OP = { charset: 15, encoding: 16, charStrings: 17, private: 18, subrs: 19, ros: 1230, charstringType: 1206, syntheticBase: 1220, fdArray: 1236, fdSelect: 1237 }
 
 function readIndex(data: Uint8Array, at: number): { items: Uint8Array[]; end: number } {
-  if (at + 2 > data.length) broken('Ein CFF-INDEX ist beschädigt.')
+  if (at + 2 > data.length) broken(msg('redaction.cff.indexDamaged'))
   const count = (data[at] << 8) | data[at + 1]
   if (!count) return { items: [], end: at + 2 }
   const size = data[at + 2], base = at + 3 + (count + 1) * size - 1
-  if (size < 1 || size > 4 || at + 3 + (count + 1) * size > data.length) broken('Ein CFF-INDEX ist beschädigt.')
+  if (size < 1 || size > 4 || at + 3 + (count + 1) * size > data.length) broken(msg('redaction.cff.indexDamaged'))
   const offset = (i: number) => { let v = 0; for (let k = 0; k < size; k++) v = v * 256 + data[at + 3 + i * size + k]; return v }
   const items: Uint8Array[] = []
   for (let i = 0; i < count; i++) {
     const start = base + offset(i), end = base + offset(i + 1)
-    if (end < start || end > data.length) broken('Ein CFF-INDEX ist beschädigt.')
+    if (end < start || end > data.length) broken(msg('redaction.cff.indexDamaged'))
     items.push(data.subarray(start, end))
   }
   return { items, end: base + offset(count) }
@@ -79,9 +80,9 @@ function readDict(data: Uint8Array): CffEntry[] {
     } else if (b >= 32 && b <= 246) { operands.push(b - 139); i++ }
     else if (b >= 247 && b <= 250) { operands.push((b - 247) * 256 + data[i + 1] + 108); i += 2 }
     else if (b >= 251 && b <= 254) { operands.push(-(b - 251) * 256 - data[i + 1] - 108); i += 2 }
-    else broken('Ein CFF-DICT ist beschädigt.')
+    else broken(msg('redaction.cff.dictDamaged'))
   }
-  if (operands.length) broken('Ein CFF-DICT ist beschädigt.')
+  if (operands.length) broken(msg('redaction.cff.dictDamaged'))
   return entries
 }
 const int32 = (v: number) => [29, (v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]
@@ -98,39 +99,39 @@ function writeDict(entries: readonly CffEntry[], offsets: ReadonlyMap<number, nu
 const entry = (dict: readonly CffEntry[], op: number) => dict.find(e => e.op === op)?.operands
 
 function readPrivate(data: Uint8Array, operands: number[] | undefined): CffPrivate {
-  if (!operands || operands.length !== 2) return broken('Ein CFF-Font hat kein Private-DICT.')
+  if (!operands || operands.length !== 2) return broken(msg('redaction.cff.fontHasNoPrivateDict'))
   const [size, offset] = operands
-  if (offset < 0 || size < 0 || offset + size > data.length) broken('Das Private-DICT eines CFF-Fonts ist beschädigt.')
+  if (offset < 0 || size < 0 || offset + size > data.length) broken(msg('redaction.cff.privateDictCffFontDamaged'))
   const dict = readDict(data.subarray(offset, offset + size)), subrs = entry(dict, OP.subrs)
   return { dict, subrs: subrs ? readIndex(data, offset + subrs[0]).items : [] }
 }
 
 export function readCff(data: Uint8Array): Cff {
   try {
-    if (data.length < 4 || data[0] !== 1) unsupported('Nur CFF-Version 1 wird unterstützt.')
+    if (data.length < 4 || data[0] !== 1) unsupported(msg('redaction.cff.onlyCffVersion1Supported'))
     const header = data.subarray(0, data[2])
     const names = readIndex(data, data[2]), tops = readIndex(data, names.end), strings = readIndex(data, tops.end), gsubrs = readIndex(data, strings.end)
-    if (tops.items.length !== 1) unsupported('CFF-Programme mit mehreren Schriften werden nicht unterstützt.')
+    if (tops.items.length !== 1) unsupported(msg('redaction.cff.programsWithSeveralFontsNotSupported'))
     const top = readDict(tops.items[0])
-    if ((entry(top, OP.charstringType)?.[0] ?? 2) !== 2 || entry(top, OP.syntheticBase)) unsupported('Diese CFF-Variante wird nicht unterstützt.')
+    if ((entry(top, OP.charstringType)?.[0] ?? 2) !== 2 || entry(top, OP.syntheticBase)) unsupported(msg('redaction.cff.thisCffVariantNotSupported'))
     const cs = entry(top, OP.charStrings)
-    if (!cs) broken('CFF-Font ohne CharStrings.')
+    if (!cs) broken(msg('redaction.cff.fontWithoutCharstrings'))
     const charstrings = readIndex(data, cs![0]).items, count = charstrings.length, cid = !!entry(top, OP.ros)
     const charset = [0], charsetAt = entry(top, OP.charset)?.[0] ?? 0
     if (charsetAt === 0) for (let g = 1; g < count; g++) charset.push(g)
-    else if (charsetAt <= 2) unsupported('Ein vordefinierter Experten-Zeichensatz wird nicht unterstützt.')
+    else if (charsetAt <= 2) unsupported(msg('redaction.cff.predefinedExpertCharsetNotSupported'))
     else {
       const format = data[charsetAt]
       let at = charsetAt + 1
       while (charset.length < count) {
-        if (at >= data.length) broken('Der Zeichensatz eines CFF-Fonts ist beschädigt.')
+        if (at >= data.length) broken(msg('redaction.cff.charsetCffFontDamaged'))
         const first = (data[at] << 8) | data[at + 1]
         if (format === 0) { charset.push(first); at += 2 }
         else if (format === 1 || format === 2) {
           const left = format === 1 ? data[at + 2] : (data[at + 2] << 8) | data[at + 3]
           for (let k = 0; k <= left && charset.length < count; k++) charset.push(first + k)
           at += format === 1 ? 3 : 4
-        } else broken('Der Zeichensatz eines CFF-Fonts ist beschädigt.')
+        } else broken(msg('redaction.cff.charsetCffFontDamaged'))
       }
     }
     let encoding: Cff['encoding']
@@ -142,7 +143,7 @@ export function readCff(data: Uint8Array): Cff {
         let p = at + 1
         if (format === 0) { const n = data[p++]; for (let g = 1; g <= n && g < count; g++) codes[g] = data[p++] }
         else if (format === 1) { const ranges = data[p++]; let g = 1; for (let r = 0; r < ranges; r++) { const first = data[p], left = data[p + 1]; p += 2; for (let k = 0; k <= left && g < count; k++) codes[g++] = first + k } }
-        else broken('Die Kodierung eines CFF-Fonts ist beschädigt.')
+        else broken(msg('redaction.cff.encodingCffFontDamaged'))
         if (data[at] & 0x80) { const n = data[p++]; for (let s = 0; s < n; s++, p += 3) supplements.push([data[p], (data[p + 1] << 8) | data[p + 2]]) }
         encoding = { codes, supplements }
       }
@@ -150,7 +151,7 @@ export function readCff(data: Uint8Array): Cff {
     let privates: CffPrivate[], fds: CffEntry[][] | undefined, fdSelect: number[] | undefined
     if (cid) {
       const fdArray = entry(top, OP.fdArray)?.[0], select = entry(top, OP.fdSelect)?.[0]
-      if (fdArray === undefined || select === undefined) return broken('CID-CFF ohne FDArray oder FDSelect.')
+      if (fdArray === undefined || select === undefined) return broken(msg('redaction.cff.cidKeyedCffWithoutFdarrayOr'))
       fds = readIndex(data, fdArray).items.map(readDict)
       privates = fds.map(fd => readPrivate(data, entry(fd, OP.private)))
       const format = data[select]
@@ -162,12 +163,12 @@ export function readCff(data: Uint8Array): Cff {
           const at = select + 3 + 3 * r, first = (data[at] << 8) | data[at + 1], next = (data[at + 3] << 8) | data[at + 4]
           for (let g = first; g < next && g < count; g++) fdSelect[g] = data[at + 2]
         }
-      } else broken('FDSelect eines CID-CFF ist beschädigt.')
-      if (fdSelect.length !== count || fdSelect.some(fd => fd === undefined || fd >= fds!.length)) broken('FDSelect eines CID-CFF ist beschädigt.')
+      } else broken(msg('redaction.cff.fdselectCidKeyedCffDamaged'))
+      if (fdSelect.length !== count || fdSelect.some(fd => fd === undefined || fd >= fds!.length)) broken(msg('redaction.cff.fdselectCidKeyedCffDamaged'))
     } else privates = [readPrivate(data, entry(top, OP.private))]
     return { header, names: names.items, top, strings: strings.items, gsubrs: gsubrs.items, charstrings, charset, encoding, privates, fds, fdSelect, cid }
   } catch (error) {
-    if (error instanceof RangeError || error instanceof TypeError) broken('Ein CFF-Programm ist beschädigt.')
+    if (error instanceof RangeError || error instanceof TypeError) broken(msg('redaction.cff.programDamaged'))
     throw error
   }
 }
@@ -214,13 +215,13 @@ export function writeCff(cff: Cff): Uint8Array {
 
 const bias = (count: number) => count < 1240 ? 107 : count < 33900 ? 1131 : 32768
 /** What a Type 2 charstring calls: subroutines (with their own calls) and the glyphs of a seac-like endchar. */
-export function charstringCalls(cff: Cff, gid: number): { subrs: Set<number>; gsubrs: Set<number>; seac?: [number, number] } {
+function charstringCalls(cff: Cff, gid: number): { subrs: Set<number>; gsubrs: Set<number>; seac?: [number, number] } {
   const local = cff.privates[cff.fdSelect ? cff.fdSelect[gid] : 0]?.subrs ?? []
   const out: { subrs: Set<number>; gsubrs: Set<number>; seac?: [number, number] } = { subrs: new Set(), gsubrs: new Set() }
   const stack: number[] = []
   let stems = 0, ended = false
   const run = (cs: Uint8Array, depth: number) => {
-    if (depth > 10) broken('Ein CFF-Charstring ist zu tief verschachtelt.')
+    if (depth > 10) broken(msg('redaction.cff.charstringNestedTooDeeply'))
     for (let i = 0; i < cs.length && !ended;) {
       const b = cs[i]
       if (b >= 32 || b === 28) {
@@ -229,7 +230,7 @@ export function charstringCalls(cff: Cff, gid: number): { subrs: Set<number>; gs
         else if (b <= 250) { stack.push((b - 247) * 256 + cs[i + 1] + 108); i += 2 }
         else if (b <= 254) { stack.push(-(b - 251) * 256 - cs[i + 1] - 108); i += 2 }
         else { stack.push(((cs[i + 1] << 24) | (cs[i + 2] << 16) | (cs[i + 3] << 8) | cs[i + 4]) / 65536); i += 5 }
-        if (stack.length > 48) broken('Ein CFF-Charstring ist beschädigt.')
+        if (stack.length > 48) broken(msg('redaction.cff.charstringDamaged'))
         continue
       }
       i++
@@ -237,7 +238,7 @@ export function charstringCalls(cff: Cff, gid: number): { subrs: Set<number>; gs
       else if (b === 19 || b === 20) { stems += stack.length >> 1; stack.length = 0; i += (stems + 7) >> 3 }
       else if (b === 10 || b === 29) {
         const list = b === 10 ? local : cff.gsubrs, index = (stack.pop() ?? NaN) + bias(list.length)
-        if (!Number.isInteger(index) || index < 0 || index >= list.length) broken('Ein CFF-Charstring ruft eine fehlende Subroutine.')
+        if (!Number.isInteger(index) || index < 0 || index >= list.length) broken(msg('redaction.cff.charstringCallsMissingSubroutine'))
         ;(b === 10 ? out.subrs : out.gsubrs).add(index)
         run(list[index], depth + 1)
       } else if (b === 11) return
@@ -248,16 +249,16 @@ export function charstringCalls(cff: Cff, gid: number): { subrs: Set<number>; gs
         const x = cs[i++]
         if (x >= 34 && x <= 37) stack.length = 0
         else if (x === 0) stack.length = 0
-        else unsupported(`Ein CFF-Charstring nutzt den Operator 12 ${x}.`)
+        else unsupported(msg('redaction.cff.charstringUsesOperator12', x))
       } else if ([4, 5, 6, 7, 8, 21, 22, 24, 25, 26, 27, 30, 31].includes(b)) { stack.length = 0 }
-      else broken(`Ein CFF-Charstring enthält den unbekannten Operator ${b}.`)
+      else broken(msg('redaction.cff.charstringContainsUnknownOperator', b))
     }
   }
   run(cff.charstrings[gid], 0)
   return out
 }
 /** Glyph name of a glyph id (non-CID fonts). */
-export function cffName(cff: Cff, gid: number): string | undefined {
+function cffName(cff: Cff, gid: number): string | undefined {
   const sid = cff.charset[gid]
   if (sid === undefined) return undefined
   if (sid < CFF_STANDARD_STRINGS.length) return CFF_STANDARD_STRINGS[sid]
@@ -284,7 +285,7 @@ export function cffBuiltinGlyph(cff: Cff, code: number): number | undefined {
 /** Top and font DICT operators whose operands are SIDs (ROS: the first two; BaseFontBlend: deltas). */
 const SID_OPS = new Set([0, 1, 2, 3, 4, 1200, 1221, 1222, 1238])
 /** Every SID the font still uses: font information, ROS, font names, glyph names (non-CID) and encoding supplements. */
-export function stringRefs(cff: Cff): Set<number> {
+function stringRefs(cff: Cff): Set<number> {
   const out = new Set<number>()
   for (const dict of [cff.top, ...(cff.fds ?? [])]) for (const e of dict) {
     if (SID_OPS.has(e.op)) e.operands.forEach(v => out.add(v))
@@ -318,10 +319,10 @@ export function cleanCffProgram(bytes: Uint8Array, used: ReadonlySet<number>, sh
     calls.subrs.forEach(s => subrs[cff.fdSelect ? cff.fdSelect[g] : 0].add(s))
     calls.gsubrs.forEach(s => gsubrs.add(s))
     if (calls.seac) {
-      if (cff.cid) unsupported('Ein CID-CFF nutzt Akzent-Zusammensetzung.')
+      if (cff.cid) unsupported(msg('redaction.cff.cidKeyedCffUsesAccentComposition'))
       for (const code of calls.seac) {
         const part = cffGlyphOf(cff, STANDARD_ENCODING[code] ?? '')
-        if (part === undefined) broken('Eine zusammengesetzte CFF-Glyphe zeigt auf eine fehlende Glyphe.')
+        if (part === undefined) broken(msg('redaction.cff.compositeCffGlyphPointsMissingGlyph'))
         queue.push(part!)
       }
     }
@@ -335,12 +336,12 @@ export function cleanCffProgram(bytes: Uint8Array, used: ReadonlySet<number>, sh
     cff.charstrings[g] = Uint8Array.of(14)
     cff.charset[g] = cff.cid ? neutral++ : 0
   }
-  if (neutral > 0x10000) unsupported('Ein CID-CFF hat zu viele CIDs, um geleerte Glyphen neutral zu nummerieren.')
+  if (neutral > 0x10000) unsupported(msg('redaction.cff.cidKeyedCffHasTooMany'))
   cff.privates.forEach((p, i) => { p.subrs = p.subrs.map((s, k) => subrs[i].has(k) ? s : Uint8Array.of(11)) })
   cff.gsubrs = cff.gsubrs.map((s, k) => gsubrs.has(k) ? s : Uint8Array.of(11))
   if (typeof cff.encoding === 'object') {
     const enc = cff.encoding
-    if (shown.has(0)) unsupported('Code 0 wird gezeigt, die CFF-Schrift hat aber eine eigene Kodierung.')
+    if (shown.has(0)) unsupported(msg('redaction.cff.code0ShownButCffFont'))
     enc.codes = enc.codes.map((code, g) => g > 0 && !kept.has(g) ? 0 : code)
     const emptiedSids = new Set(emptied.map(g => originalSids[g]))
     enc.supplements = enc.supplements.filter(([code, sid]) => !emptiedSids.has(sid) && code !== 0)

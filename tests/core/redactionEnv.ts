@@ -3,7 +3,7 @@
 // with the same mask rounding (maskPixels) and the same text geometry (searchFragments).
 import { resolve } from 'node:path'
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas'
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { getDocument, normalizeUnicode } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { TextContent } from 'pdfjs-dist/types/src/display/api'
 import type { PageViewport } from 'pdfjs-dist'
 import { composeRedaction, finishRedaction } from '../../src/core/pdf/redactionPipeline'
@@ -24,7 +24,9 @@ export async function openView(bytes: Uint8Array, dpi = 100): Promise<RedactionV
   return {
     async text(index) {
       const page = await doc.getPage(index + 1)
-      return searchFragments(await page.getTextContent() as TextContent, page.getViewport({ scale: 1 }) as unknown as PageViewport, measure)
+      // As the app reads it (loadPdf.getSearchText): pdf.js's text, plus the drawn glyphs for ligatures (Codex r4 3, r5 1).
+      return searchFragments(await page.getTextContent() as TextContent, page.getViewport({ scale: 1 }) as unknown as PageViewport, measure,
+        { content: await page.getTextContent({ disableNormalization: true }) as TextContent, normalize: normalizeUnicode })
     },
     async size(index) { const v = (await doc.getPage(index + 1)).getViewport({ scale: 1 }); return { width: v.width, height: v.height } },
     async rasterize(index, marks) {

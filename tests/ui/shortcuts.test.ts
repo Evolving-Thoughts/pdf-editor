@@ -15,7 +15,7 @@ describe('single-key tool shortcuts', () => {
   })
 
   test('keys a German speaker can remember (T26.5)', () => {
-    const expected = { h: 'symbol', g: 'stamp', z: 'pen', w: 'eraser', d: 'ocr', x: 'table', b: 'image', o: 'ellipse', l: 'line', p: 'arrow' }
+    const expected = { h: 'symbol', g: 'stamp', z: 'pen', w: 'eraser', d: 'ocr', x: 'table', b: 'image', o: 'ellipse', l: 'line', p: 'arrow', n: 'field' }
     for (const [key, command] of Object.entries(expected))
       expect(resolveShortcut(press(key), editing)).toEqual({ type: 'command', command })
     for (const key of ['a', 'y', 'f', 'c']) expect(resolveShortcut(press(key), editing)).toBeNull()

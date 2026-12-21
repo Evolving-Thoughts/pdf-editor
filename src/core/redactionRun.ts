@@ -2,7 +2,7 @@
 // „Zustand als Typ“). The work runs in the export worker and pdf.js; this type only
 // says which result belongs to which document state. Framework-free (ADR-004).
 import type { PagePlan } from './redaction/removePlan'
-import type { PreparedRedaction } from './pdf/redactDocument'
+import type { PlacedResidue, PreparedRedaction } from './pdf/redactDocument'
 import type { Text } from '../i18n'
 
 /** What the dialog says while the dry run works. */
@@ -14,14 +14,14 @@ export type RedactionRun =
   | { phase: 'planning'; runId: string; version: number; step: RedactionStep }
   /** The finished result, verified; published only while the document stays at `version`. */
   | { phase: 'ready'; runId: string; version: number; plans: PagePlan[]; result: PreparedRedaction }
-  /** Nothing applied. */
-  | { phase: 'failed'; runId: string; version: number; message: Text }
+  /** Nothing applied. `residues`: the fields and comments that still hold redacted words, when that is all it found. */
+  | { phase: 'failed'; runId: string; version: number; message: Text; residues?: readonly PlacedResidue[] }
 
 export type RedactionRunEvent =
   | { type: 'start'; runId: string; version: number }
   | { type: 'step'; runId: string; step: RedactionStep }
   | { type: 'ready'; runId: string; result: PreparedRedaction }
-  | { type: 'fail'; runId: string; message: Text }
+  | { type: 'fail'; runId: string; message: Text; residues?: readonly PlacedResidue[] }
   /** The document changed: a result for the old state expires. */
   | { type: 'changed'; version: number }
   | { type: 'close' }
@@ -38,7 +38,7 @@ export function redactionRun(run: RedactionRun, event: RedactionRunEvent): Redac
       if (run.phase !== 'planning' || run.runId !== event.runId) return run
       if (event.type === 'step') return { ...run, step: event.step }
       if (event.type === 'ready') return { phase: 'ready', runId: run.runId, version: run.version, plans: event.result.plans, result: event.result }
-      return { phase: 'failed', runId: run.runId, version: run.version, message: event.message }
+      return { phase: 'failed', runId: run.runId, version: run.version, message: event.message, ...(event.residues ? { residues: event.residues } : {}) }
   }
 }
 

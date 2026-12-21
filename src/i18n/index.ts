@@ -3,7 +3,6 @@
 import { de } from './de'
 import type { Dict } from './dict'
 import { en } from './en'
-import { engineText } from './engine'
 import { getLocale, type Locale } from './locale'
 
 export type { Dict } from './dict'
@@ -21,7 +20,7 @@ export const t: Dict = new Proxy({} as Dict, {
 })
 
 type Core = Dict['core']
-export type CoreKey = keyof Core
+type CoreKey = keyof Core
 type ArgsOf<K extends CoreKey> = Core[K] extends (...args: infer A) => string ? A : []
 
 /** A text of the core, named by key with its values; `say` words it. */
@@ -43,9 +42,6 @@ export function say(message: Msg, locale: Locale = getLocale()): string {
   return typeof entry === 'function' ? entry(...message.args) : entry
 }
 
-export const isMsg = (value: unknown): value is Msg =>
-  typeof value === 'object' && value !== null && 'key' in value && 'args' in value
-
 /** A text that is either said already or still a key. */
 export type Text = string | Msg
 export const sayText = (value: Text): string => (typeof value === 'string' ? value : say(value))
@@ -60,9 +56,9 @@ export class MessageError extends Error {
   }
 }
 
-/** What a caught failure says to people: a core text in the chosen language, an engine sentence translated, else `fallback`. */
+/** What a caught failure says to people: a core text in the chosen language, else its message, else `fallback`. */
 export function errorText(problem: unknown, fallback: string): string {
   if (problem instanceof MessageError) return say(problem.msg)
-  if (problem instanceof Error && problem.message) return engineText(problem.message)
+  if (problem instanceof Error && problem.message) return problem.message
   return fallback
 }

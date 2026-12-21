@@ -2,7 +2,7 @@
 // PDF contains and what an operation does to it. "unknown" never reads as safe,
 // and a finding is not a security or conformance statement.
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFStream, type PDFObject } from 'pdf-lib'
-import { isTextbox, type Overlay, type Textbox } from '../model'
+import { isField, isTextbox, type Overlay, type Textbox } from '../model'
 import { embedOverlayFont, unsupportedCharacters } from './exportPdf'
 import { keepsPageTree, tagsSurvive } from './pageOperations'
 import { applyMetadata, hasMetadataEdit } from './metadata'
@@ -11,9 +11,9 @@ import { checkAppliedRedactions, type AppliedCheck } from './redactionPipeline'
 import { msg, type Msg } from '../../i18n'
 
 export type StructureKind = 'signature' | 'activeContent' | 'attachments' | 'xfa' | 'forms' | 'outline' | 'tags'
-export type StructureState = 'none' | 'present' | 'unknown'
+type StructureState = 'none' | 'present' | 'unknown'
 export interface StructureFinding { kind: StructureKind; state: StructureState; count: number }
-export type Decision = 'ok' | 'confirm' | 'reject'
+type Decision = 'ok' | 'confirm' | 'reject'
 /** `message` in everyday words; `more`: what it is technically, for „Mehr dazu“ (T26.14). Both cross the worker as plain objects. */
 export interface Assessment { kind: StructureKind; state: StructureState; decision: Decision; message: Msg; more?: Msg }
 export interface TextIssue { overlayId: string; pageIndex: number; characters: string[]; font: string; excerpt: string }
@@ -25,6 +25,9 @@ export interface PreflightReport {
   xmpDropped: boolean
   /** The verifier of the redaction on the pages as they are now; absent without redacted pages. */
   redaction?: AppliedCheck | null
+  /** A redacted export leaves out bookmarks and link targets (they could name what was blacked out): whether the document as
+   *  opened had any, so the export result can say so (Claude review 3). */
+  navigationDropped?: { outline: boolean; links: boolean }
 }
 
 const key = PDFName.of
@@ -202,28 +205,36 @@ export async function findTextIssues(overlays: Overlay[], pages: readonly { id: 
   return issues
 }
 
+/** Bookmarks and links that go somewhere, in the given files; a file that cannot be read counts as having none. */
+async function navigationIn(files: readonly Uint8Array[]): Promise<{ outline: boolean; links: boolean }> {
+  const found = { outline: false, links: false }
+  for (const bytes of files) {
+    try {
+      const doc = await PDFDocument.load(bytes.slice(), { updateMetadata: false, throwOnInvalidObject: false })
+      if (dict(doc, doc.catalog.get(key('Outlines')))?.has(key('First'))) found.outline = true
+      if (annotations(doc).some(item => item.get(key('Subtype'))?.toString() === '/Link' && (item.has(key('A')) || item.has(key('Dest'))))) found.links = true
+    } catch { /* nothing to say about it */ }
+  }
+  return found
+}
+
 export async function preflightExport({ original, state }: DocumentSnapshot): Promise<PreflightReport> {
   const { overlays, metadata } = state, pages = state.pages ?? [], sources = state.pageSources ?? [], secure = isSecure(state)
   const rebuilt = !await keepsPageTree(original, pages, secure)
   const used = new Set(pages.map(page => page.sourceId))
   const inputs = [...(used.has('original') ? [original] : []), ...sources.filter(source => used.has(source.id)).map(source => new Uint8Array(source.bytes))]
-  const findings = mergeFindings(await Promise.all(inputs.map(inspectStructures)))
+  // Fields placed in the app (T39.4) become form fields of the export as well.
+  const added = overlays.filter(isField).filter(field => pages.some(page => page.id === field.pageId)).length
+  const findings = mergeFindings(await Promise.all(inputs.map(inspectStructures))).map(finding =>
+    finding.kind === 'forms' && added && finding.state !== 'unknown' ? { ...finding, state: 'present' as const, count: finding.count + added } : finding)
   const kept = { outline: !secure, tags: await tagsSurvive(original, sources, pages, secure) }
   // A rebuilt document has no packet that could go.
   const xmpDropped = !rebuilt && hasMetadataEdit(metadata) && (await applyMetadata(original, metadata!)).xmpRemoved
-  return { rebuilt, assessments: findings.map(finding => assessExport(finding, rebuilt, kept)), textIssues: await findTextIssues(overlays, pages), xmpDropped, redaction: await checkAppliedRedactions({ original, state }) }
+  const navigation = secure ? await navigationIn([original, ...sources.map(source => new Uint8Array(source.bytes))]) : undefined
+  return { rebuilt, assessments: findings.map(finding => assessExport(finding, rebuilt, kept)), textIssues: await findTextIssues(overlays, pages), xmpDropped, redaction: await checkAppliedRedactions({ original, state }),
+    ...(navigation && (navigation.outline || navigation.links) ? { navigationDropped: navigation } : {}) }
 }
 
 export const CHECK_INCOMPLETE = msg('export.check.incomplete')
-export const needsConfirmation = (report: PreflightReport) => report.assessments.filter(item => item.decision === 'confirm')
 export const rejection = (report: PreflightReport) => report.assessments.find(item => item.decision === 'reject')
 
-/** What extracting pages takes: a refusal, or what the user must confirm first. Null means the check failed. */
-export function reviewExtraction(report: PreflightReport | null): { rejected?: Msg; confirm: Msg[] } {
-  if (!report) return { confirm: [CHECK_INCOMPLETE] }
-  const rejected = rejection(report)
-  if (rejected) return { rejected: rejected.message, confirm: [] }
-  const confirm = needsConfirmation(report).map(item => item.message)
-  if (report.textIssues.length) confirm.push(msg('export.check.unrenderable'))
-  return { confirm }
-}

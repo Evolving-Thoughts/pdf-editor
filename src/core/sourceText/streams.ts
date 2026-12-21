@@ -1,5 +1,6 @@
 import { MessageError, msg } from '../../i18n'
 import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream } from 'pdf-lib'
+import { latin1 } from './bytes'
 const MAX_STREAM = 512 * 1024
 function limit(): never { throw new MessageError(msg('sourceText.pdf.streamLimit')) }
 function unsupported(): never { throw new MessageError(msg('sourceText.pdf.streamEncoding')) }
@@ -109,12 +110,13 @@ function predictor(params: unknown) {
   const p = params.lookup(PDFName.of('Predictor'))
   if (p && !(p instanceof PDFNumber && p.asNumber() === 1)) unsupported()
 }
-export async function streamBytes(raw: PDFRawStream, maximum = MAX_STREAM): Promise<Uint8Array> {
+/** `alsoAllowed`: further keys the caller knows not to change the bytes (a form XObject's /BBox, /Resources …). */
+export async function streamBytes(raw: PDFRawStream, maximum = MAX_STREAM, alsoAllowed?: ReadonlySet<string>): Promise<Uint8Array> {
   // Native streaming inflate stops at the output limit. Never use unbounded
   // pdf-lib decode(): a single compressed DEFLATE block may expand enormously.
   if (raw.contents.length > maximum) limit()
   // Other dictionary keys (e.g. external /F files) change how the bytes are obtained.
-  if (raw.dict.keys().some(key => !allowed.has(key.toString()))) unsupported()
+  if (raw.dict.keys().some(key => !allowed.has(key.toString()) && !alsoAllowed?.has(key.toString()))) unsupported()
   const filter = raw.dict.lookup(PDFName.of('Filter')), parms = raw.dict.lookup(PDFName.of('DecodeParms'))
   const filters = filter instanceof PDFArray ? filter.asArray().map(f => raw.dict.context.lookup(f)) : filter ? [filter] : []
   const params = parms instanceof PDFArray ? parms.asArray().map(f => raw.dict.context.lookup(f)) : [parms]
@@ -139,8 +141,5 @@ export async function streamBytes(raw: PDFRawStream, maximum = MAX_STREAM): Prom
   return Uint8Array.from(bytes)
 }
 export async function streamText(raw: PDFRawStream): Promise<string> {
-  const bytes = await streamBytes(raw)
-  let text = ''
-  for (let offset = 0; offset < bytes.length; offset += 8192) text += String.fromCharCode(...bytes.subarray(offset, offset + 8192))
-  return text
+  return latin1(await streamBytes(raw))
 }

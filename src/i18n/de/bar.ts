@@ -14,6 +14,7 @@ export const tools = {
   image: { label: 'Bild einfügen', hint: 'PNG- oder JPG-Bild einfügen{ · auch per Drag & Drop|}' },
   symbol: { label: 'Symbol', hint: 'Häkchen oder anderes Symbol per {Klick|Tipp} setzen', place: place('das Symbol') },
   stamp: { label: 'Stempel', hint: 'Stempel auswählen und per {Klick|Tipp} setzen', place: place('den Stempel') },
+  field: { label: 'Formularfeld', hint: 'Textfeld oder Ankreuzfeld aufziehen, verschieben und benennen; Vorschläge prüfen' },
   marker: { label: 'Markieren', hint: 'Textmarker über Text ziehen', place: place('eine Markierung') },
   pen: { label: 'Stift', hint: 'Frei zeichnen, mit dem Finger oder der Maus' },
   eraser: { label: 'Radierer', hint: 'Freihandstriche wegradieren' },
@@ -49,6 +50,8 @@ export const bar = {
   undoTip: 'Rückgängig (Strg+Z)',
   redo: 'Wiederholen',
   redoTip: 'Wiederholen (Strg+Y)',
+  undoStepTip: (step: string) => `Rückgängig: ${step} (Strg+Z)`,
+  redoStepTip: (step: string) => `Wiederholen: ${step} (Strg+Y)`,
   foilCount: (edits: string) => `Auf der Folie: ${edits}`,
   foilWord: 'Folie · ',
   zoom: 'Zoom',
@@ -76,6 +79,8 @@ export const bar = {
 
 export const fileMenu = {
   open: 'PDF öffnen …',
+  scan: 'Scannen …',
+  scanDetail: 'Papier mit der Kamera aufnehmen, gerade rücken und als Seiten einfügen.',
   drafts: 'Zuletzt bearbeitet …',
   saving: 'Wird gespeichert …',
   save: 'Jetzt speichern',
@@ -84,6 +89,7 @@ export const fileMenu = {
   pages: 'Seiten verwalten',
   info: 'Dokumentinfo …',
   labels: 'Seitenzahlen, Kopf- und Fußzeile …',
+  watermark: 'Wasserzeichen …',
   shortcuts: 'Tastenkürzel …',
   highlightFields: 'Felder hervorheben',
   highlightFieldsDetail: 'Füllbare Felder des PDFs farbig hinterlegen',

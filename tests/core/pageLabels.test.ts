@@ -5,7 +5,8 @@ import { CommandStack, replaceOverlays } from '../../src/core/commands'
 import { labelCollisions, labelOverlays, labelPosition, labelText, parsePageRange, planLabels, withoutLabelGroup, type LabelConfig, type MeasureText } from '../../src/core/pageLabels'
 import { exportPageDocument, inspectPages } from '../../src/core/pdf/pageOperations'
 import { cropPage, deletePages, movePage, rotatePages, type DocumentPage } from '../../src/core/pages'
-import { overlayPageIndex, type CommentOverlay, type EditorState, type ShapeOverlay, type Stroke, type Textbox } from '../../src/core/model'
+import { type CommentOverlay, type EditorState, type ShapeOverlay, type Stroke, type Textbox } from '../../src/core/model'
+import { overlayPageIndex } from './singleCommands'
 
 const fixedWidth: MeasureText = text => text.length * 6
 const config = (overrides: Partial<LabelConfig> = {}): LabelConfig => ({ template: 'Seite {n} von {gesamt}', range: '', start: 1, position: 'bottom-center', margin: 30, font: 'helvetica', fontSize: 10, ...overrides })

@@ -1,6 +1,6 @@
 // Shared limit for page rendering. One PDF.js document decodes all its pages in
 // one worker, so unbounded parallel renders only cost memory, not time.
-export const MAX_PARALLEL_RENDERS = 3
+const MAX_PARALLEL_RENDERS = 3
 
 function aborted() {
   return new DOMException('Darstellung abgebrochen.', 'AbortError')

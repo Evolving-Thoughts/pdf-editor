@@ -8,20 +8,20 @@ import type { Signature } from './signature'
 import type { ChosenStamp } from './stamps'
 
 /** 'signature': a signature from the pad waits to be set by a click on a page or by Enter. */
-export type Tool = 'redact' | 'select' | 'text' | 'comment' | 'symbol' | 'stamp' | 'pen' | 'eraser' | ShapeKind
+export type Tool = 'redact' | 'select' | 'text' | 'comment' | 'symbol' | 'stamp' | 'pen' | 'eraser' | 'field' | ShapeKind
 /** The three tasks and „Text ändern“ always stand in the bar. */
 export type TaskId = 'text' | 'sign' | 'comment' | 'sourceText'
 /** Everything else waits in „Mehr“; the last one used gets its own button. */
-export type MoreItemId = 'rect' | 'ellipse' | 'line' | 'arrow' | 'image' | 'symbol' | 'stamp' | 'marker' | 'pen' | 'eraser' | 'redact' | 'table' | 'ocr'
+export type MoreItemId = 'rect' | 'ellipse' | 'line' | 'arrow' | 'image' | 'symbol' | 'stamp' | 'field' | 'marker' | 'pen' | 'eraser' | 'redact' | 'table' | 'ocr'
 export type BarCommand = TaskId | MoreItemId
 
-export const MORE_COMMANDS: readonly MoreItemId[] = ['rect', 'ellipse', 'line', 'arrow', 'image', 'symbol', 'stamp', 'marker', 'pen', 'eraser', 'redact', 'table', 'ocr']
+export const MORE_COMMANDS: readonly MoreItemId[] = ['rect', 'ellipse', 'line', 'arrow', 'image', 'symbol', 'stamp', 'field', 'marker', 'pen', 'eraser', 'redact', 'table', 'ocr']
 export const isMoreItem = (value: unknown): value is MoreItemId => MORE_COMMANDS.includes(value as MoreItemId)
 
 /** Commands that switch a placement tool; the rest open a view, dialog or file chooser. */
 export const COMMAND_TOOL: Partial<Record<BarCommand, Tool>> = {
   text: 'text', sign: 'signature', pen: 'pen', comment: 'comment', rect: 'rect', ellipse: 'ellipse', line: 'line', arrow: 'arrow',
-  symbol: 'symbol', stamp: 'stamp', marker: 'marker', eraser: 'eraser', redact: 'redact',
+  symbol: 'symbol', stamp: 'stamp', field: 'field', marker: 'marker', eraser: 'eraser', redact: 'redact',
 }
 
 export function commandForTool(tool: Tool): BarCommand | null {
@@ -31,7 +31,7 @@ export function commandForTool(tool: Tool): BarCommand | null {
 
 /** Commands that open another view instead of a tool on the page. */
 const VIEW_COMMANDS = new Set<BarCommand>(['sourceText', 'table', 'ocr'])
-export const opensView = (command: BarCommand) => VIEW_COMMANDS.has(command)
+const opensView = (command: BarCommand) => VIEW_COMMANDS.has(command)
 
 /** Tools with a bar of their own (Schwärzen) need no second button; the slot keeps the previous tool. */
 export type RecentToolId = Exclude<MoreItemId, 'redact'>
@@ -47,10 +47,10 @@ export type ToolHint =
   | { kind: 'none' }
   | { kind: 'switched'; from: Tool; to: Tool }
   | { kind: 'held' }
-export const NO_HINT: ToolHint = { kind: 'none' }
+const NO_HINT: ToolHint = { kind: 'none' }
 
 /** Whether letters wait: right after a press on the page a field or note may be about to take the focus. */
-export type KeyHold = { kind: 'free' } | { kind: 'held'; until: number }
+type KeyHold = { kind: 'free' } | { kind: 'held'; until: number }
 export const KEYS_FREE: KeyHold = { kind: 'free' }
 export const holdAfterPagePress = (now: number): KeyHold => ({ kind: 'held', until: now + KEY_HOLD_MS })
 
@@ -78,6 +78,8 @@ export interface ModeFacts {
   lifted: boolean
   redactionsPending: boolean
   hasPages: boolean
+  /** Why the tool „Formularfeld“ may not add fields to this document (`fieldsRefusal`: signed, XFA); absent or null: it may. */
+  fieldsRefused?: Msg | null
 }
 
 /** One answer for every tool control and key: `absent` means there are no tools to speak of (no document, the page manager),
@@ -86,7 +88,7 @@ export type Availability = { kind: 'available' } | { kind: 'locked'; reason: Msg
 const AVAILABLE: Availability = { kind: 'available' }
 const ABSENT: Availability = { kind: 'absent' }
 
-export function viewOf(main: MainView, facts: Pick<ModeFacts, 'lifted'>, change: PendingPageChange | null): ModeView {
+function viewOf(main: MainView, facts: Pick<ModeFacts, 'lifted'>, change: PendingPageChange | null): ModeView {
   if (main === 'pages') return { kind: 'pages', change }
   if (main === 'sourceText' || main === 'table') return { kind: main }
   return facts.lifted ? { kind: 'lifted' } : { kind: 'document' }
@@ -99,7 +101,9 @@ export function availability(view: ModeView, facts: ModeFacts, command?: BarComm
     pages: facts.pages, pendingPageChange: null, redactionsPending: facts.redactionsPending, pagesOpen: false,
     hasPages: facts.hasPages, lifted: view.kind === 'lifted',
   }, command && opensView(command) ? 'otherView' : 'tools')
-  return reason ? { kind: 'locked', reason } : AVAILABLE
+  if (reason) return { kind: 'locked', reason }
+  if (command === 'field' && facts.fieldsRefused) return { kind: 'locked', reason: facts.fieldsRefused }
+  return AVAILABLE
 }
 
 export const reasonOf = (answer: Availability): LockReason => answer.kind === 'locked' ? answer.reason : null
@@ -122,14 +126,14 @@ export function objectArrival(view: ModeView, facts: ModeFacts): ObjectArrival {
 }
 
 /** What stands open next to the tool: a picker, or a step of the way to a signature. */
-export type ModePanel =
+type ModePanel =
   | { kind: 'none' }
   | { kind: 'picker'; picker: 'symbol' | 'stamp' }
   | { kind: 'signing'; step: 'menu' | 'pad' }
 const NO_PANEL: ModePanel = { kind: 'none' }
 
 /** The editor mode as one value. `tool` is 'stamp' only with a stamp chosen and 'signature' only with a signature ready. */
-export interface ModeState {
+interface ModeState {
   tool: Tool
   panel: ModePanel
   stamp: ChosenStamp | null
@@ -147,7 +151,7 @@ export type CommandOutcome =
   | { kind: 'opened'; view: 'sourceText'; byKey: boolean }
   | { kind: 'done' }
 
-export interface ModeSettings {
+interface ModeSettings {
   loadRecent(): RecentToolId | null
   saveRecent(id: RecentToolId): void
 }

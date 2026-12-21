@@ -58,8 +58,3 @@ export function barContent(areas: readonly { box: Box; fill: 'black' | 'white' }
   return out.join('\n')
 }
 
-/** Whether a black and a white area overlap: their bars cannot both stay off the other's area. */
-export function mixedOverlap(areas: readonly { box: Box; fill: 'black' | 'white' }[]): boolean {
-  return areas.some((a, n) => areas.some((b, m) => m > n && a.fill !== b.fill &&
-    a.box.x0 < b.box.x1 && b.box.x0 < a.box.x1 && a.box.y0 < b.box.y1 && b.box.y0 < a.box.y1))
-}

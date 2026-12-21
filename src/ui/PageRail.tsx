@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import { t } from '../i18n'
 import { Icon } from './Icon'
-import type { PageMark } from './pageMarks'
+import { watchNear } from './nearView'
+import { railPageName, type PageMark } from './pageMarks'
 import { tapped, useLockHint } from './useLockHint'
 
 /** What the rail notes at a page: its edits, paragraphs „Text ändern“ must leave alone, an open change. */
@@ -72,7 +73,7 @@ export function PageRail({ pdf, sizes, pageCount, current, onJump, notes }: {
           const size = sizes?.[index] ?? FALLBACK, note = notes?.get(index), said = railNoteText(note)
           return (
             <li key={index} data-rail-index={index}>
-              <button type="button" className="rail-page" aria-label={t.pages.rail.page(index + 1)} aria-description={said || undefined} data-tip={said || undefined}
+              <button type="button" className="rail-page" aria-label={railPageName(index + 1, note?.mark)} aria-description={said || undefined} data-tip={said || undefined}
                 aria-current={index === current ? 'page' : undefined} tabIndex={index === tabIndexPage ? 0 : -1}
                 onFocus={() => setFocused({ index, seen: current })} onClick={event => {
                   setFocused(null)
@@ -88,7 +89,7 @@ export function PageRail({ pdf, sizes, pageCount, current, onJump, notes }: {
                   </span>}
                 </span>
                 <span className="rail-label" aria-hidden="true">
-                  {note?.mark && <span className="rail-lock" data-mark={note.mark.word ?? 'sign'}><Icon name="lock" size={12} />{note.mark.word && <span className="rail-lock-word">{note.mark.word}</span>}</span>}
+                  {note?.mark && <span className="rail-lock" data-mark={note.mark.word ?? 'sign'} data-tip={note.mark.word === null ? note.mark.text : undefined}><Icon name="lock" size={12} />{note.mark.word && <span className="rail-lock-word">{note.mark.word}</span>}</span>}
                   <span className="rail-number">{index + 1}</span>
                   {note?.open && <span className="rail-mark">{t.pages.rail.open}</span>}
                   {!!note?.edits && <span className="rail-edits">{note.edits}</span>}
@@ -111,13 +112,12 @@ function RailSheet({ pdf, index, width, height, scale }: { pdf: PdfHandle; index
     const element = ref.current
     if (!element) return
     let timer = 0
-    const observer = new IntersectionObserver(([entry]) => {
+    const stop = watchNear(element, element.closest('ol'), '150px 0px', near => {
       window.clearTimeout(timer)
-      if (entry.isIntersecting) timer = window.setTimeout(() => setShow(true), RENDER_DELAY_MS)
+      if (near) timer = window.setTimeout(() => setShow(true), RENDER_DELAY_MS)
       else setShow(false)
-    }, { root: element.closest('ol'), rootMargin: '150px 0px' })
-    observer.observe(element)
-    return () => { window.clearTimeout(timer); observer.disconnect() }
+    })
+    return () => { window.clearTimeout(timer); stop() }
   }, [])
   useEffect(() => {
     const canvas = canvasRef.current

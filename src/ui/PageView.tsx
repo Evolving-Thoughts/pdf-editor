@@ -4,12 +4,12 @@ import { RedactionView } from './RedactionView'
 import { createRedaction,type Redaction } from '../core/redactions'
 import type { NativeWidget } from '../core/forms'
 import { NativeFormLayer } from './NativeFormLayer'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
 import { resolvedOverlayClips } from '../core/overlayClipping'
 import { replaceOverlays } from '../core/commands'
 import { eraseStrokes, strokeToSvgPath } from '../core/drawing'
 import type { EditorStore } from '../core/editorStore'
-import { createId, isComment, isImage, isShape, isStroke, isTextbox, type Overlay, type ShapeOverlay, type StrokePoint } from '../core/model'
+import { createId, isComment, isField, isImage, isShape, isStroke, isTextbox, isWatermark, type Overlay, type ShapeOverlay, type StrokePoint } from '../core/model'
 import { pinSpots, seenPin, type PinSpot } from '../core/commentPins'
 import { useTouchPins } from './device'
 import type { Made, PlaceSettings, PlaceSpot, PlaceTool } from '../core/placing'
@@ -31,13 +31,19 @@ import { createShape, MARKER_OPACITY, shapeToSvgPath, type ShapeStyle } from '..
 import { ShapeView } from './ShapeView'
 import { isShapeTool } from './tools'
 import { TextboxView } from './TextboxView'
+import { WatermarkView } from './WatermarkView'
+import { FieldSuggestionLayer, FieldView } from './FieldView'
+import type { FieldSuggestionPort } from './useFieldSuggestions'
+import { drawnField } from '../core/formFields/fields'
+import type { FieldKind } from '../core/model'
 import type { Tool } from './tools'
 import { boxStyle, pageRectOf, type PageRect } from '../core/rects'
 import { pageRectToScreen } from '../core/viewport'
 import { Icon } from './Icon'
 import { GroupFrame } from './GroupSelection'
+import { tabIntoGroupBar } from './groupBarTab'
 import { usePageSelection } from './usePageSelection'
-import { isSelected, NO_SELECTION, NOT_PICKING, selectedIds, selectionUnits, showsGroup, soleId, type Picking, type Selection } from '../core/selection'
+import { isSelected, NO_SELECTION, NOT_PICKING, selectedIds, selectIds, selectionUnits, showsGroup, soleId, type Picking, type Selection, type SelectionUnit } from '../core/selection'
 import { placeSignature, type Signature } from '../core/signature'
 import { snapMarks, wordBoxes, type GlyphBox } from '../core/textCover'
 import { bandMarkers, markerBands } from '../core/textHighlight'
@@ -112,6 +118,10 @@ interface PageViewProps {
   loadText?: LoadPageText
   /** What lies under each pending area. */
   areaText?: (id: string) => AreaText
+  /** What the tool „Formularfeld“ draws. */
+  fieldKind?: FieldKind
+  /** The field suggestions of the document (T39.4); absent: none. */
+  fieldSuggestions?: FieldSuggestionPort
 }
 
 /** The text a drawn redaction area snaps to; `glyphs` null: the text could not be read, so areas stay as drawn. */
@@ -136,7 +146,7 @@ export function PageView({
   searchHits = [], activeSearchHit, redactionFill = 'black', nativeWidgets = [], highlightFields = false, onFormError,
   pdf, readOnly = false, pageIndex, pageId, zoom, tool, overlays, store, selection, onSelection, onSelect, picking = false, onPicking = noPicking,
   shapeStyle, markerStyle, onImageDrop, onPlace, readySignature = null, strokeColor = '#111111', strokeWidth = 3, eraserRadius = 8,
-  textStyle = DEFAULT_TEXT_STYLE, textSource = SURROUNDING, onTextStyle, commentNumbers, notes, labelMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, onMarkSelection, restingGhost, loadText, areaText,
+  textStyle = DEFAULT_TEXT_STYLE, textSource = SURROUNDING, onTextStyle, commentNumbers, notes, labelMargin, lifted = false, original, onFoil = false, inkBounds = [], placeHint, onRedactSelection, onMarkSelection, restingGhost, loadText, areaText, fieldKind = 'text', fieldSuggestions,
 }: PageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -149,6 +159,13 @@ export function PageView({
   const units = groupShown ? selectionUnits(overlays.filter(overlay => overlay.pageId === pageId), selectedIds(selection)) : []
   const chosenInk = picking || units.length > 1 ? units.flatMap(unit => unit.box ? [unit] : []) : []
   const inkPickable = !readOnly && !lifted && tool === 'select'
+  // A freehand drawing has no element of its own to focus: one over its outline, in the order of its first stroke, takes Tab like
+  // any other object and chooses it.
+  const drawings = useMemo(() => {
+    if (!inkPickable) return new Map<string, SelectionUnit>()
+    const strokes = overlays.filter(overlay => overlay.pageId === pageId && isStroke(overlay))
+    return new Map(selectionUnits(strokes, strokes.map(stroke => stroke.id)).filter(unit => unit.box).map(unit => [unit.key, unit]))
+  }, [inkPickable, overlays, pageId])
   const [hasText, setHasText] = useState<{ pdf: PdfHandle; pageIndex: number; value: boolean } | null>(null)
   const [noTextHint, setNoTextHint] = useState(false)
   const selectableText = !readOnly && tool === 'select'
@@ -164,7 +181,10 @@ export function PageView({
   const [ghostAt, setGhostAt] = useState<StrokePoint | null>(null)
   const ghostPoint = ghostAt ?? restingGhost
   const ghost = tool === 'signature' && readySignature && ghostPoint && pageSize ? placeSignature(readySignature, pageId, ghostPoint, pageSize, 'ghost') : null
-  const drawing = tool === 'redact' || tool === 'pen' || tool === 'eraser' || isShapeTool(tool)
+  const drawing = tool === 'redact' || tool === 'pen' || tool === 'eraser' || tool === 'field' || isShapeTool(tool)
+  const suggestionKey = !readOnly && pageSize ? fieldSuggestions?.keyFor(pageId) ?? null : null
+  const suggestionSession = fieldSuggestions?.session
+  useEffect(() => { if (suggestionKey) suggestionSession?.search(pageId, suggestionKey) }, [suggestionKey, suggestionSession, pageId])
   const [snapText, setSnapText] = useState<SnapText | null>(null)
   const glyphs = snapText?.pdf === pdf && snapText.pageIndex === pageIndex ? snapText.glyphs : null
   // A selected textbox keeps its handles off the text around it (T25.4).
@@ -397,6 +417,8 @@ export function PageView({
     } else if (gesture.tool === 'redact') {
       const { mark, more } = drawnRedaction(gesture.points, gesture.free)
       if (mark) onPlace?.('redact', { made: { kind: 'redaction', marks: [mark, ...more] } })
+    } else if (gesture.tool === 'field') {
+      onPlace?.('field', { made: { kind: 'overlay', overlays: [drawnField(fieldKind, pageId, gesture.points, pageSize!)] } })
     } else if (gesture.tool === 'marker') {
       const markers = drawnMarkers(gesture.points, gesture.free, gesture.style)
       onPlace?.('marker', { made: { kind: 'overlay', overlays: markers } })
@@ -411,6 +433,7 @@ export function PageView({
   }
 
   const redactionPreview = tool === 'redact' && previewPoints.length ? drawnRedaction(previewPoints, preview!.free) : null
+  const fieldPreview = tool === 'field' && previewPoints.length > 1 && pageSize ? drawnField(fieldKind, pageId, previewPoints, pageSize) : null
   const shapePreviews = !isShapeTool(tool) || !previewPoints.length ? []
     : tool === 'marker' ? drawnMarkers(previewPoints, preview!.free, preview!.style) : [createShape(tool, previewPoints, pageId, preview!.style)].filter(shape => !!shape)
   const notesInteractive = !readOnly && (tool === 'select' || tool === 'comment')
@@ -520,19 +543,33 @@ export function PageView({
             <CommentView key={overlay.id} comment={overlay} number={commentNumbers?.get(overlay.id) ?? 0} zoom={zoom} pageSize={pageSize}
               selected={overlay.id === selectedId} grouped={grouped(overlay.id)} tool={tool} store={store} onSelect={onSelect} inMargin={notes?.kind === 'column'}
               spot={pins.get(overlay.id)} pins={pageComments} seen={seen} link={link} onLink={setLink} words={words} preview={pinPreview} />
+          ) : isField(overlay) ? (
+            <FieldView key={overlay.id} field={overlay} zoom={zoom} pageSize={pageSize} selected={overlay.id === selectedId} tool={readOnly ? 'select' : tool} store={store} onSelect={onSelect} />
+          ) : isWatermark(overlay) ? (
+            <WatermarkView key={overlay.id} mark={overlay} pageSize={pageSize} />
           ) : (
             <TextboxView key={overlay.id} box={overlay} zoom={zoom} pageSize={pageSize}
               selected={overlay.id === selectedId} grouped={grouped(overlay.id)} tool={tool} store={store} onSelect={onSelect} onStyle={onTextStyle} text={overlay.id === selectedId ? glyphs : null} />
           )
-            return resolvedOverlayClips(overlay).reduceRight<ReactNode>((child, polygon, clipIndex) => (
+            const clipped = resolvedOverlayClips(overlay).reduceRight<ReactNode>((child, polygon, clipIndex) => (
               <div key={`${overlay.id}-clip-${clipIndex}`} className="overlay-clip" style={{ clipPath: `polygon(${polygon.map(p => { const at = pagePointToScreen(p, pageSize.height, zoom); return `${at.left}px ${at.top}px` }).join(',')})` }}>{child}</div>
             ), element)
+            const drawing = drawings.get(overlay.id)
+            if (!drawing?.box) return clipped
+            const chosen = drawing.ids.every(id => isSelected(selection, id))
+            return <Fragment key={overlay.id}>{clipped}
+              <div className="ink-focus" data-ink-of={drawing.key} tabIndex={0} role="group" aria-label={t.objects.drawing.name}
+                style={boxStyle(pageRectToScreen(drawing.box, pageSize.height, zoom), 2)}
+                onFocus={() => { if (!chosen) onSelection(selectIds(drawing.ids)) }} onKeyDown={tabIntoGroupBar} />
+            </Fragment>
           })}
+      {pageSize && suggestionSession && suggestionKey && <FieldSuggestionLayer session={suggestionSession} pageId={pageId} pageSize={pageSize} zoom={zoom} tool={tool} store={store} onSelect={onSelect} />}
+      {pageSize && fieldPreview && <div className="field-preview" data-field={fieldPreview.field} aria-hidden="true" style={boxStyle(pageRectToScreen(pageRectOf(fieldPreview), pageSize.height, zoom))} />}
       {pageSize && inkBounds.length > 0 && <svg className="foil-edges" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
         {inkBounds.map((box, index) => { const edge = boxStyle(pageRectToScreen(box, pageSize.height, 1), 3)
           return <rect key={index} className="foil-edge" x={edge.left} y={edge.top} width={edge.width} height={edge.height} rx="2" /> })}
       </svg>}
-      {pageSize && previewPoints.length > 0 && tool!=='redact' && !isShapeTool(tool) && (
+      {pageSize && previewPoints.length > 0 && tool!=='redact' && tool !== 'field' && !isShapeTool(tool) && (
         <svg className="stroke-layer" viewBox={`0 0 ${pageSize.width} ${pageSize.height}`} aria-hidden="true">
           <path className="stroke-preview" d={strokeToSvgPath(previewPoints, pageSize.height)} fill="none"
             stroke={tool === 'eraser' ? '#2783de' : preview?.color}

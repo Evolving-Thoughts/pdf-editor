@@ -5,8 +5,8 @@ import type { Command } from './commands'
 import type { EditorStore } from './editorStore'
 import type { Bounds } from './images/geometry'
 import { createId, type EditorState } from './model'
-import type { DocumentPage } from './pages'
-import type { PreparedRedaction } from './pdf/redactDocument'
+import { pageSize, type DocumentPage } from './pages'
+import { ResidueError, type PreparedRedaction } from './pdf/redactDocument'
 import { carryLabel } from './groupEdit'
 import { carried, groupStep, type CarryTarget } from './objectGeometry'
 import { redactionImpact, redactionImpactLines, redactionPlanLines } from './redactionImpact'
@@ -15,6 +15,7 @@ import { APPLY_REDACTION, applyRedactionResult, moveRedaction, replaceRedactions
 import type { LoadPageText, PageText } from './textCache'
 import { coverLines, markCoverage, snapMark, type Cover, type Cut } from './textCover'
 import { redactionMarks, type RedactionTarget } from './textRedaction'
+import { APP_PART_MISSING, missingAppPart } from './pdf/appPart'
 import { MessageError, msg, type Msg, type Text } from '../i18n'
 
 /** What lies under a pending area, as far as known. `cut` is set exactly when `cover` is partial; `snapped`: the area grown over the lines and words it cuts. */
@@ -29,7 +30,7 @@ const CHECKING: AreaText = { kind: 'checking' }
 interface Measured { areas: Map<string, AreaText>; texts: Map<string, PageText> }
 
 /** Reads the text of every page with areas; a page whose text cannot be read leaves its areas unreadable, the others still count. */
-export async function measureMarks(marks: readonly Redaction[], pages: readonly DocumentPage[], load: LoadPageText): Promise<Measured> {
+async function measureMarks(marks: readonly Redaction[], pages: readonly DocumentPage[], load: LoadPageText): Promise<Measured> {
   const areas = new Map<string, AreaText>(), texts = new Map<string, PageText>()
   await Promise.all([...new Set(marks.map(mark => mark.pageId))].map(async pageId => {
     const index = pages.findIndex(page => page.id === pageId), own = marks.filter(mark => mark.pageId === pageId)
@@ -49,7 +50,7 @@ export async function measureMarks(marks: readonly Redaction[], pages: readonly 
 }
 
 /** Where the confirmation, the apply and the repair stand. Measuring runs beside it for every state of the areas. */
-export type PendingPhase =
+type PendingPhase =
   | { kind: 'ready' }
   /** The confirmation is open; the dry run belongs to it (and starts again when the document changes). */
   | { kind: 'confirming'; run: RedactionRun }
@@ -60,7 +61,7 @@ export type PendingPhase =
   /** Undone and covered; said in the bar until the areas change. */
   | { kind: 'repaired'; marks: readonly Redaction[]; grown: number }
 
-export interface PendingSnapshot {
+interface PendingSnapshot {
   readonly marks: readonly Redaction[]
   readonly phase: PendingPhase
   /** What lies under each area; `checking` until the current state is measured. */
@@ -76,7 +77,7 @@ export interface PendingSnapshot {
   readonly notice: Msg | undefined
 }
 
-export type ApplyOutcome =
+type ApplyOutcome =
   | { kind: 'applied'; newText: readonly { id: string }[] }
   | { kind: 'failed'; message: Text }
   /** Nothing to apply right now (no ready dry run for this state, or already applying). */
@@ -94,14 +95,14 @@ export interface PendingPorts {
 }
 
 /** What the pending redactions follow of the document session. */
-export interface PendingDocuments {
+interface PendingDocuments {
   readonly generation: number
   readonly pagesFailed: boolean
   onDocument(listener: () => void): () => void
   subscribe(listener: () => void): () => void
 }
 
-export const repairSentence = (grown: number) => msg('export.repaired', grown)
+const repairSentence = (grown: number) => msg('export.repaired', grown)
 
 /** Names of the steps on the stack, one per intent. */
 export const PENDING_LABELS = {
@@ -111,6 +112,7 @@ export const PENDING_LABELS = {
   clear: msg('export.undo.clear'),
   cover: msg('export.undo.cover'),
   move: msg('export.undo.move'),
+  residues: msg('export.undo.residues'),
   resize: msg('export.undo.resize'),
 }
 
@@ -196,7 +198,7 @@ export class PendingRedactions {
       marks, phase, area, run,
       cut: { count: cuts.length, kind: cuts.every(cut => cut === 'word') ? 'word' : 'line' },
       plan: ready ? redactionPlanLines(ready.plans, (state.pages ?? []).map(page => page.id)) : [],
-      impact: ready && marks.length ? redactionImpactLines(redactionImpact(state, new Set(ready.burned))) : [],
+      impact: ready && marks.length ? redactionImpactLines(redactionImpact({ ...state, redactions: ready.marks ?? state.redactions }, new Set(ready.burned))) : [],
       notice: phase.kind === 'repaired' && phase.marks === marks ? repairSentence(phase.grown) : undefined,
     }
     return this.cache
@@ -270,6 +272,23 @@ export class PendingRedactions {
     const next = coverLines(marks, texts), grown = marks.filter(mark => !next.includes(mark)).length
     if (grown) this.write(PENDING_LABELS.cover, next)
     return grown
+  }
+
+  /** The fields and comments the failed dry run named are redacted too, as one step; the dry run then starts again.
+   *  Returns how many areas were added. */
+  coverResidues(): number {
+    const phase = this.phaseNow
+    if (phase.kind !== 'confirming' || phase.run.phase !== 'failed' || !phase.run.residues) return 0
+    const sizes = new Map((this.store.state.pages ?? []).map(page => [page.id, pageSize(page)]))
+    const added = phase.run.residues.flatMap(residue => residue.places.flatMap((place): Redaction[] => {
+      const size = sizes.get(place.pageId)
+      if (!size) return []
+      const x = Math.max(0, place.x), y = Math.max(0, place.y)
+      const width = Math.min(size.width, place.x + place.width) - x, height = Math.min(size.height, place.y + place.height) - y
+      return width >= 2 && height >= 2 ? [{ id: createId(), pageId: place.pageId, x, y, width, height, fill: 'black', origin: 'drawn' }] : []
+    }))
+    if (added.length) this.write(PENDING_LABELS.residues, [...this.marks, ...added])
+    return added.length
   }
 
   // ——— Confirmation, dry run, apply, repair ———
@@ -391,7 +410,7 @@ export class PendingRedactions {
     this.send({ type: 'start', runId, version })
     work.then(
       result => this.send({ type: 'ready', runId, result }),
-      problem => { if (!controller.signal.aborted) this.send({ type: 'fail', runId, message: failure(problem, FAILED) }) },
+      problem => { if (!controller.signal.aborted) this.send({ type: 'fail', runId, message: failure(problem, FAILED), ...(problem instanceof ResidueError ? { residues: problem.residues } : {}) }) },
     )
   }
 
@@ -422,6 +441,7 @@ const FAILED = msg('export.prepareFailed')
 
 /** A caught failure as the bar says it: a core text by key, an engine or library sentence as it came, else `fallback`. */
 function failure(problem: unknown, fallback: Text): Text {
+  if (missingAppPart(problem)) return APP_PART_MISSING
   if (problem instanceof MessageError) return problem.msg
   return problem instanceof Error && problem.message ? problem.message : fallback
 }

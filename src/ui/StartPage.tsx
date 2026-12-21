@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import { OfflineStatus } from './OfflineStatus'
 import type { DraftSummary } from '../core/persistence/drafts'
+import type { Leftovers } from '../core/vault/leftovers'
+import type { Vault } from '../core/vault/vault'
 import { focusAfterRemoval } from './draftFocus'
 import { draftDetails, draftNames } from './draftLabels'
 import { HelpLink } from './HelpLink'
 import { Icon } from './Icon'
+import { OpeningStatus } from './OpeningStatus'
 import { t } from '../i18n'
 
 interface StartPageProps {
@@ -18,19 +22,40 @@ interface StartPageProps {
   /** Rises when focus should land on „Zuletzt bearbeitet“, e.g. after the open draft was deleted. */
   focusRecent: number
   onOpenPdf: () => void
+  /** Ends the opening under way; focus goes back to „PDF öffnen“. */
+  onCancelOpening: () => void
+  /** „Mit der Kamera scannen“ (T39.10). */
+  onScan: () => void
   onOpenDraft: (id: string) => void
   onDeleteDraft: (id: string) => Promise<boolean>
+  /** The vault (T39.1): the list shows only while it is open. */
+  vault: Vault
+  /** Set up or unlock. */
+  onVault: () => void
+  onLockVault: () => void
+  /** „Eigene Angaben …“ (T39.3). */
+  onDetails: () => void
+  onResetVault: () => void
+  /** Unencrypted data from an earlier version, said with what it is. */
+  leftovers: Leftovers
+  leftoverWords: string | null
+  onEncryptLeftovers: () => void
+  onDeleteLeftovers: () => void
 }
 
 /** Without a document: what the editor promises, a place to drop a PDF, and the drafts on this device. */
 export function StartPage({
-  drafts, draftsLoaded, draftsError, loadingDraftId, openingFile, problem, notice, focusRecent, onOpenPdf, onOpenDraft, onDeleteDraft,
+  drafts, draftsLoaded, draftsError, loadingDraftId, openingFile, problem, notice, focusRecent, onOpenPdf, onCancelOpening, onScan, onOpenDraft, onDeleteDraft,
+  vault, onVault, onLockVault, onDetails, onResetVault, leftovers, leftoverWords, onEncryptLeftovers, onDeleteLeftovers,
 }: StartPageProps) {
+  const open = vault.kind === 'open'
+  const noVault = vault.kind === 'none' || (vault.kind === 'failed' && vault.method === null)
   const recentTitle = useRef<HTMLHeadingElement>(null)
+  const openButton = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const dragging = useFileDrag()
   const names = draftNames(drafts)
-  const noDrafts = draftsLoaded && !draftsError && drafts.length === 0
+  const noDrafts = open && draftsLoaded && !draftsError && drafts.length === 0
   useEffect(() => { if (focusRecent) recentTitle.current?.focus() }, [focusRecent])
 
   return (
@@ -43,26 +68,46 @@ export function StartPage({
           <span className="drop-icon" aria-hidden="true"><Icon name="upload" size={24} /></span>
           <p className="drop-big">{dragging ? t.start.dropRelease : t.start.dropHere}</p>
           <p className="drop-or">{t.start.or}</p>
-          <button type="button" className="drop-button" onClick={onOpenPdf}><Icon name="file" />{t.start.open}</button>
+          <button ref={openButton} type="button" className="drop-button" onClick={onOpenPdf}><Icon name="file" />{t.start.open}</button>
+          <button type="button" className="drop-button drop-scan" onClick={onScan}><Icon name="camera" />{t.start.scan}</button>
         </div>
-        {openingFile && <p role="status" className="start-status">{t.start.opening}</p>}
+        {openingFile && <OpeningStatus className="start-status" onCancel={() => { openButton.current?.focus(); onCancelOpening() }} />}
         {problem && <p role="alert" className="error start-error">{problem}</p>}
 
         <h2 id="recent-title" ref={recentTitle} tabIndex={-1} className="recent-title">{t.start.recent}</h2>
         {notice && <p className="recent-notice"><Icon name="check" size={16} />{notice}</p>}
-        <div className="recent" aria-busy={!draftsLoaded}>
+        {leftoverWords && <div className="vault-leftovers" role="group" aria-label={t.vault.name}>
+          <p><Icon name="warning" size={16} />{t.vault.leftovers(leftoverWords)}</p>
+          {leftovers.kind === 'present' && leftovers.failed.length > 0 &&
+            <p>{t.vault.leftoverFailed(leftovers.failed.map(name => name === 'signature' ? t.vault.leftoverSignatureName : name === 'stamps' ? t.vault.leftoverStampsName : name).join(', '))}</p>}
+          {leftovers.kind === 'moving' ? <p role="status">{t.vault.moving}</p> : <div className="vault-actions">
+            <button type="button" className="vault-go" disabled={leftovers.kind !== 'present'} onClick={onEncryptLeftovers}><Icon name="lock" size={16} />{t.vault.encryptLeftovers}</button>
+            <button type="button" disabled={leftovers.kind !== 'present'} onClick={onDeleteLeftovers}>{t.vault.deleteLeftovers}</button>
+          </div>}
+        </div>}
+        {!open && <div className="vault-state" aria-busy={vault.kind === 'checking' || vault.kind === 'unlocking'}>
+          <p className="recent-empty"><Icon name="lock" size={16} />{noVault ? t.vault.noneNote : vault.kind === 'unlocking' ? t.vault.unlocking : vault.kind === 'checking' ? '' : t.vault.lockedNote}</p>
+          {vault.kind !== 'checking' && <div className="vault-actions">
+            <button type="button" className="vault-go" disabled={vault.kind === 'unlocking'} onClick={onVault}>{noVault ? t.vault.setUp : t.vault.unlock}</button>
+            {!noVault && <button type="button" className="vault-reset" onClick={onResetVault}>{t.vault.reset}</button>}
+          </div>}
+        </div>}
+        {open && <div className="recent" aria-busy={!draftsLoaded}>
           {draftsError && <p className="recent-empty" role="status">{draftsError}</p>}
           {!draftsError && draftsLoaded && drafts.length === 0 && (
             <p className="recent-empty">{t.start.noDrafts}</p>
           )}
-          {!draftsError && drafts.length > 0 && (
+          {/* A problem stands above the list, which stays: deleting older entries is how a full storage is freed (Gemini 5). */}
+          {drafts.length > 0 && (
             <ul ref={list} className="recent-list" aria-labelledby="recent-title">
               {drafts.map((draft, index) => {
                 const name = names.get(draft.id) ?? draft.name
                 return (
                   <li key={draft.id} className="recent-row">
                     <button type="button" className="draft-open recent-open" onClick={() => onOpenDraft(draft.id)}>
-                      <span className="recent-sheet" aria-hidden="true"><Icon name="file" /></span>
+                      <span className="recent-sheet" aria-hidden="true">
+                        {draft.preview ? <img className="recent-preview" src={draft.preview} alt="" decoding="async" /> : <Icon name="file" />}
+                      </span>
                       <span className="recent-text">
                         <span className="recent-name">{name}</span>
                         <span className="recent-meta">{draftDetails(draft)}{draft.id === loadingDraftId && t.start.draftOpening}</span>
@@ -81,11 +126,13 @@ export function StartPage({
               })}
             </ul>
           )}
-        </div>
+        </div>}
         <div className="start-note">
-          <Icon name="device" size={18} />
+          <Icon name="lock" size={18} />
           <div>
             {t.start.draftsHere}
+            {open && <button type="button" className="vault-lock" onClick={onDetails}>{t.details.open}</button>}
+            {open && <button type="button" className="vault-lock" onClick={onLockVault}>{t.vault.lock}</button>}
             <details>
               <summary>{t.common.moreAbout}<Icon name="chevron-down" size={16} /></summary>
               <p>{t.start.draftsMore}</p>
@@ -115,6 +162,7 @@ export function StartPage({
           </p>
         </section>
       </div>
+      <OfflineStatus />
     </main>
   )
 }

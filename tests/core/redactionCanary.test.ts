@@ -1,0 +1,169 @@
+// Codex review 15: a redacted word that is also a field or structure name is still searched everywhere else.
+import { expect, test } from 'vitest'
+import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib'
+import { finishRedaction } from '../../src/core/pdf/redactionPipeline'
+import { inspectPages } from '../../src/core/pdf/pageOperations'
+import { verifyRedaction } from '../../src/core/redaction/verify'
+
+/** A page whose area holds nothing any more; a field is called like the redacted word. */
+async function document(extra?: (doc: PDFDocument) => void) {
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), page = doc.addPage([595, 842])
+  page.drawText('Vertrag', { x: 72, y: 760, size: 12, font })
+  const form = doc.getForm(), named = form.createTextField('Mieter')
+  named.setText('ja'); named.addToPage(page, { x: 72, y: 300, width: 200, height: 24 })
+  extra?.(doc)
+  return doc.save()
+}
+const area = { pageIndex: 0, x: 60, y: 60, width: 300, height: 40, fill: 'black' as const }
+
+async function finish(bytes: Uint8Array, canaries: string[]) {
+  const pages = await inspectPages(bytes, 'fixture')
+  const result = await finishRedaction({ removed: bytes, pages, rasters: [], areas: [area], canaries, vanish: [] })
+  if (result.kind !== 'done') throw new Error(result.kind)
+  return result.findings.filter(finding => finding.kind === 'canary')
+}
+
+test('the field name alone is no finding: only that structural occurrence is left out', async () => {
+  expect(await finish(await document(), ['Mieter'])).toEqual([])
+})
+
+test('the same word in another field\'s value is still found (it was not searched at all before)', async () => {
+  const bytes = await document(doc => {
+    const other = doc.getForm().createTextField('Bemerkung')
+    other.setText('Mieter Erika'); other.addToPage(doc.getPage(0), { x: 72, y: 200, width: 200, height: 24 })
+  })
+  expect((await finish(bytes, ['Mieter'])).length).toBeGreaterThan(0)
+})
+
+test('the same word as a comment\'s author (/T of an annotation, not a field) is found too', async () => {
+  const bytes = await document(doc => {
+    const note = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [400, 700, 420, 720], T: PDFString.of('Mieter'), Contents: PDFString.of('ok') }))
+    doc.getPage(0).node.addAnnot(note)
+  })
+  expect((await finish(bytes, ['Mieter'])).length).toBeGreaterThan(0)
+})
+
+test('a longer name that merely contains the word is not exempt; and without the flag nothing is exempt', async () => {
+  const bytes = await document(doc => { const list = doc.getForm().createTextField('MieterListe'); list.addToPage(doc.getPage(0), { x: 72, y: 200, width: 200, height: 24 }) })
+  expect((await finish(bytes, ['Mieter'])).length).toBeGreaterThan(0)
+  const plain = await document()
+  expect((await verifyRedaction(plain, [area], { texts: ['Mieter'] })).findings.some(f => f.kind === 'canary')).toBe(true)
+})
+
+test('a number that is no name keeps being searched as before (the known 780 case is unchanged)', async () => {
+  const bytes = await document(doc => { doc.getForm().getTextField('Mieter').setText('780') })
+  expect((await finish(bytes, ['780'])).length).toBeGreaterThan(0)
+})
+
+/** A page with only text, no field and no name equal to the word anywhere in its objects. */
+async function plainDocument(extra?: (doc: PDFDocument) => void) {
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), page = doc.addPage([595, 842])
+  page.drawText('Vertrag', { x: 72, y: 760, size: 12, font })
+  extra?.(doc)
+  return doc.save({ useObjectStreams: false })
+}
+
+test('a word that is no name of the file is not blanked as a name inside a content stream (a tag /Mieter is still found)', async () => {
+  const bytes = await plainDocument(doc => {
+    const tag = doc.context.register(doc.context.stream('/Mieter BMC EMC'))
+    doc.getPage(0).node.addContentStream(tag)
+  })
+  const findings = (await verifyRedaction(bytes, [area], { texts: ['Mieter'], structural: true })).findings
+  expect(findings.some(f => f.kind === 'canary')).toBe(true)
+})
+
+test('a word that is no field name of the file is not blanked as /T in leftovers of the file (an old comment author is still found)', async () => {
+  const saved = await plainDocument()
+  const tail = new TextEncoder().encode('\n%alte Fassung /T (Mieter)\n')
+  const bytes = new Uint8Array(saved.length + tail.length); bytes.set(saved); bytes.set(tail, saved.length)
+  const findings = (await verifyRedaction(bytes, [area], { texts: ['Mieter'], structural: true })).findings
+  expect(findings.some(f => f.kind === 'canary')).toBe(true)
+})
+
+// Council 5 (Codex 1): at 36de5bb a field name that looks like a name pdf-lib makes up was no structure; it is searched as before.
+test('a field name that looks generated (Account-12345) is no exemption: the word is found as at 36de5bb', async () => {
+  const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
+  doc.getForm().createTextField('Account-12345').addToPage(page, { x: 72, y: 300, width: 200, height: 24 })
+  expect((await finish(await doc.save(), ['Account-12345'])).length).toBeGreaterThan(0)
+  const saved = await plainDocument(), tail = new TextEncoder().encode('\n%alte Fassung /FT /Tx /T (Account-12345)\n')
+  const bytes = new Uint8Array(saved.length + tail.length); bytes.set(saved); bytes.set(tail, saved.length)
+  expect((await verifyRedaction(bytes, [area], { texts: ['Account-12345'], structural: true })).findings.some(f => f.kind === 'canary')).toBe(true)
+})
+
+// Council 5 (Gemini 1): only keys and the /T of real form fields are structure. A redacted value that survives as a name
+// (/V, /AS, an appearance state) does not exempt itself, and a name elsewhere does not blank other streams or leftovers.
+/** Where the word is found: object numbers, or 'Datei' for the whole file (leftovers). */
+const foundIn = async (bytes: Uint8Array, word: string) =>
+  (await verifyRedaction(bytes, [area], { texts: [word], structural: true })).findings.flatMap(f => f.kind === 'canary' ? [f.object] : [])
+const inObject = async (bytes: Uint8Array, word: string) => (await foundIn(bytes, word)).some(where => where !== 'Datei')
+/** A key /Mieter that is plain structure of the file (a private dictionary of the catalog). */
+const mieterKey = (doc: PDFDocument) => doc.catalog.set(PDFName.of('PieceInfo'), doc.context.obj({ Mieter: { Private: 1 } }))
+
+test('a checked box whose state is the redacted word (/V /Positiv, /AS, the appearance key) is found', async () => {
+  const bytes = await plainDocument(doc => {
+    const look = doc.context.register(doc.context.stream('', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 10, 10] }))
+    const box = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Widget', FT: 'Btn', T: PDFString.of('Befund'), V: 'Positiv', AS: 'Positiv', Rect: [72, 300, 82, 310], AP: { N: { Positiv: look, Off: look } } }))
+    doc.getPage(0).node.addAnnot(box)
+    doc.catalog.set(PDFName.of('AcroForm'), doc.context.obj({ Fields: [box] }))
+  })
+  expect(await inObject(bytes, 'Positiv')).toBe(true)
+})
+
+test('a value name is found even when the same word is a key elsewhere', async () => {
+  const bytes = await plainDocument(doc => {
+    mieterKey(doc)
+    doc.catalog.set(PDFName.of('Kunde'), doc.context.obj({ V: 'Mieter' }))
+  })
+  expect(await inObject(bytes, 'Mieter')).toBe(true)
+})
+
+test('/T on the page tree (it has /Kids, but is no form field) is found', async () => {
+  const bytes = await plainDocument(doc => { doc.catalog.Pages().set(PDFName.of('T'), PDFString.of('Mieter')) })
+  expect(await inObject(bytes, 'Mieter')).toBe(true)
+})
+
+test('a key elsewhere does not blank the word in metadata, which is no content stream', async () => {
+  const bytes = await plainDocument(doc => {
+    mieterKey(doc)
+    doc.catalog.set(PDFName.of('Metadata'), doc.context.register(doc.context.stream('<x:a>/Mieter</x:a>', { Type: 'Metadata', Subtype: 'XML' })))
+  })
+  expect(await inObject(bytes, 'Mieter')).toBe(true)
+})
+
+test('a key elsewhere does not blank /T (Mieter) in leftovers: only a real field name does', async () => {
+  const doc = await PDFDocument.create(); doc.addPage([595, 842]); mieterKey(doc)
+  const saved = await doc.save(), tail = new TextEncoder().encode('\n%alte Fassung /T (Mieter)\n')
+  const bytes = new Uint8Array(saved.length + tail.length); bytes.set(saved); bytes.set(tail, saved.length)
+  expect(await foundIn(bytes, 'Mieter')).toEqual(['Datei'])
+})
+
+test('a resource name in a page\'s content stays structure when it is a key of the resources', async () => {
+  const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
+  const look = doc.context.register(doc.context.flateStream('', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 10, 10] }))
+  page.node.set(PDFName.of('Resources'), doc.context.obj({ XObject: { Mieter: look } }))
+  page.node.addContentStream(doc.context.register(doc.context.flateStream('q /Mieter Do Q')))
+  expect(await foundIn(await doc.save(), 'Mieter')).toEqual([])
+})
+
+// Council 5, follow-up: names under structural keys (/Type /Page, /Subtype /Text, /BaseFont, /Filter, /S) are structure like keys;
+// a redacted English word must not hit every PDF. Under content keys (/V, /AS) and unknown keys a name stays a value.
+test('a redacted "Page" or "Text" is no finding in an ordinary PDF (/Type /Page, /Subtype /Text), compressed or not', async () => {
+  for (const useObjectStreams of [true, false]) {
+    const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), page = doc.addPage([595, 842])
+    page.drawText('Vertrag', { x: 72, y: 760, size: 12, font })
+    const note = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [400, 700, 420, 720], Contents: PDFString.of('ok'), A: { S: 'GoTo', D: [page.ref, 'Fit'] } }))
+    page.node.addAnnot(note)
+    const bytes = await doc.save({ useObjectStreams })
+    expect(await foundIn(bytes, 'Page')).toEqual([])
+    expect(await foundIn(bytes, 'Text')).toEqual([])
+    expect(await foundIn(bytes, 'Helvetica')).toEqual([])
+  }
+})
+
+test('/AS /Positiv alone (no appearance key, no /V) is still found', async () => {
+  const doc = await PDFDocument.create(), page = doc.addPage([595, 842])
+  const box = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Widget', FT: 'Btn', T: PDFString.of('Befund'), AS: 'Positiv', Rect: [72, 300, 82, 310] }))
+  page.node.addAnnot(box)
+  doc.catalog.set(PDFName.of('AcroForm'), doc.context.obj({ Fields: [box] }))
+  expect(await inObject(await doc.save(), 'Positiv')).toBe(true)
+})

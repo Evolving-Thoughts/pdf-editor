@@ -7,11 +7,11 @@ import { fragmentRange, type SearchFragment } from '../search'
 import { deriveCanaries } from './canary'
 
 /** An area in page display points, origin bottom left (as `Redaction`). */
-export interface TextArea { x: number; y: number; width: number; height: number }
-export interface AreaPage { fragments: readonly SearchFragment[]; height: number; areas: readonly TextArea[] }
+interface TextArea { x: number; y: number; width: number; height: number }
+interface AreaPage { fragments: readonly SearchFragment[]; height: number; areas: readonly TextArea[] }
 
 /** Touching an edge, or a hair of estimation noise, is not a character in the area. In points. */
-export const TEXT_TOLERANCE = 0.25
+const TEXT_TOLERANCE = 0.25
 
 interface Char { char: string; under: boolean; space: boolean }
 

@@ -3,7 +3,7 @@ import { MessageError, msg } from '../../i18n'
 
 export const MAX_RENDER_PIXELS = 16_000_000
 export const MAX_RENDER_SIDE = 8192
-export const MAX_PAGE_SIDE = 32_768
+const MAX_PAGE_SIDE = 32_768
 
 export function validatePageSize(width: number, height: number): void {
   if (![width, height].every(value => Number.isFinite(value) && value > 0 && value <= MAX_PAGE_SIDE)) {

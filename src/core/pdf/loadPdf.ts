@@ -1,15 +1,17 @@
 // Core module: load, render and release PDFs (PDF.js).
 // The UI only ever talks to the PdfHandle, never to pdfjs-dist directly
 // (core/UI boundary, ADR-004).
-import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist'
+import { getDocument, GlobalWorkerOptions, normalizeUnicode, PDFWorker, TextLayer } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { Redaction } from '../redactions'
 import { MAX_RENDER_PIXELS, renderPlan, validatePageSize } from './renderBudget'
 import { RenderQueue } from './renderQueue'
 import { MessageError, msg } from '../../i18n'
+import { appPartMissing, APP_PART_WAIT_MS } from './appPart'
 import type { SearchFragment } from '../search'
 import { maskPixels } from './rasterMask'
 import { replacementsFor, searchFragments, type Replacement } from './pageText'
+import { IMAGE_FORMATS, type PageRasterizer } from '../pageImages'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 const OCR_DPI = 300
@@ -19,8 +21,10 @@ export interface PageSize {
   height: number
 }
 export interface SourcePageGeometry extends PageSize {
-  /** Source-PDF to displayed page coordinates, including native CropBox. */
+  /** Source-PDF user space to the page drawn plain (`renderPage` with `'plain'`): unturned, unscaled by UserUnit, from its CropBox corner. */
   sourceTransform: number[]
+  /** Source-PDF user space to the page as PDF.js shows it at scale 1 (with /Rotate and UserUnit), as `getSearchText` measures. */
+  shownTransform: number[]
 }
 
 export interface RasterizedPage { png: Uint8Array; replacements: Replacement[] }
@@ -28,7 +32,7 @@ export interface PdfHandle {
   readonly fileName: string
   readonly pageCount: number
   /** Renders a page (1-based) into the canvas. Per canvas in order; all canvases share a parallelism limit. */
-  renderPage(pageNumber: number, canvas: HTMLCanvasElement, zoom: number, signal?: AbortSignal): Promise<void>
+  renderPage(pageNumber: number, canvas: HTMLCanvasElement, zoom: number, signal?: AbortSignal, view?: 'plain'): Promise<void>
   /** Page size in PDF points (1-based page number), cached after first call. */
   getPageSize(pageNumber: number): Promise<PageSize>
   /** Opt-in source mapping; keep the existing size-only contract unchanged. */
@@ -57,11 +61,69 @@ export const PDFJS_ASSETS = {
   iccUrl: `${PDFJS_BASE}iccs/`,
 }
 
-export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfHandle> {
+/** A PDF.js worker of its own for each document (Claude 7). PDF.js, when its worker fails to load once, falls back to running in
+ *  the page and remembers a failed fallback for good: every later PDF would then read as damaged until the page is reloaded.
+ *  This one fails alone, is said as a missing part of the app, and the next opening tries a new one. Its start has a deadline
+ *  (a stalled request on a first visit, Claude r3 3) and ends when the opening is cancelled. */
+async function ownWorker(signal?: AbortSignal): Promise<{ worker: PDFWorker; end(): void } | null> {
+  // Without workers (tests in Node) PDF.js runs in the process, as before.
+  if (typeof Worker === 'undefined') return null
+  signal?.throwIfAborted()
+  let script: Worker
+  try { script = new Worker(workerUrl, { type: 'module' }) } catch (problem) { throw appPartMissing(problem) }
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const done = () => {
+        clearTimeout(timer)
+        script.removeEventListener('message', ready)
+        script.removeEventListener('error', failed)
+        signal?.removeEventListener('abort', cancelled)
+      }
+      const ready = (event: MessageEvent) => { if (event.data?.action === 'ready') { done(); resolve() } }
+      const failed = (event: Event) => { event.preventDefault(); done(); reject(appPartMissing()) }
+      const cancelled = () => { done(); reject(signal!.reason) }
+      const timer = setTimeout(() => { done(); reject(appPartMissing()) }, APP_PART_WAIT_MS)
+      script.addEventListener('message', ready)
+      script.addEventListener('error', failed)
+      signal?.addEventListener('abort', cancelled)
+    })
+    return { worker: PDFWorker.create({ port: script }), end: () => script.terminate() }
+  } catch (problem) {
+    script.terminate()
+    throw problem
+  }
+}
+
+/** Opens the bytes in PDF.js with a worker of their own; `close` ends both. Cancelling ends the opening at any point. */
+async function openDocument(bytes: Uint8Array, signal?: AbortSignal) {
+  const own = await ownWorker(signal)
   // getDocument transfers the buffer to the worker, which detaches it —
   // so PDF.js gets a copy and the original stays usable for export.
-  const loadingTask = getDocument({ data: bytes.slice(), ...PDFJS_ASSETS })
-  const pdfDocument = await loadingTask.promise
+  const task = getDocument({ data: bytes.slice(), ...PDFJS_ASSETS, ...(own ? { worker: own.worker } : {}) })
+  const close = async () => {
+    try { await task.destroy() } finally {
+      own?.worker.destroy()
+      own?.end()
+    }
+  }
+  let cancelled = () => {}
+  try {
+    const pdfDocument = await Promise.race([task.promise, new Promise<never>((_, reject) => {
+      cancelled = () => reject(signal!.reason)
+      if (signal?.aborted) cancelled()
+      else signal?.addEventListener('abort', cancelled, { once: true })
+    })])
+    return { pdfDocument, close }
+  } catch (problem) {
+    await close().catch(() => undefined)
+    throw problem
+  } finally {
+    signal?.removeEventListener('abort', cancelled)
+  }
+}
+
+export async function loadPdf(fileName: string, bytes: Uint8Array, signal?: AbortSignal): Promise<PdfHandle> {
+  const { pdfDocument, close } = await openDocument(bytes, signal)
 
   // Per-canvas promise chain: PDF.js throws when a canvas is rendered
   // concurrently, and cancel-then-register leaves a race window across the
@@ -76,14 +138,16 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
     fileName,
     pageCount: pdfDocument.numPages,
 
-    renderPage(pageNumber, canvas, zoom, signal) {
+    renderPage(pageNumber, canvas, zoom, signal, view) {
       canvas.dataset.renderState = 'loading'
       const queued = renderQueues.get(canvas) ?? Promise.resolve()
       const run = queued.catch(() => undefined).then(() => queue.run(async active => {
         const page = await pdfDocument.getPage(pageNumber)
-        const base = page.getViewport({ scale: 1 })
+        // Plain: unturned and without UserUnit, as „Text ändern“ works on the source (T38).
+        const plain = view === 'plain' ? { unit: 1 / (page.userUnit || 1), rotation: 0 } : { unit: 1, rotation: undefined }
+        const base = page.getViewport({ scale: plain.unit, rotation: plain.rotation })
         const plan = renderPlan(base.width, base.height, zoom, window.devicePixelRatio ?? 1)
-        const viewport = page.getViewport({ scale: plan.scale })
+        const viewport = page.getViewport({ scale: plan.scale * plain.unit, rotation: plain.rotation })
         canvas.width = Math.max(1, Math.floor(viewport.width + 1e-6))
         canvas.height = Math.max(1, Math.floor(viewport.height + 1e-6))
         canvas.style.width = `${Math.floor(plan.cssWidth + 1e-6)}px`
@@ -145,17 +209,18 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
 
     async getPageGeometry(pageNumber) {
       const page = await pdfDocument.getPage(pageNumber)
-      const viewport = page.getViewport({ scale: 1 })
+      const viewport = page.getViewport({ scale: 1 / (page.userUnit || 1), rotation: 0 })
       validatePageSize(viewport.width, viewport.height)
-      return { width: viewport.width, height: viewport.height, sourceTransform: [...viewport.transform] }
+      return { width: viewport.width, height: viewport.height, sourceTransform: [...viewport.transform], shownTransform: [...page.getViewport({ scale: 1 }).transform] }
     },
 
     async getSearchText(pageNumber) {
       const page = await pdfDocument.getPage(pageNumber)
       const viewport = page.getViewport({scale:1})
-      const content = await page.getTextContent()
+      // The text as pdf.js and the text layer give it; a second reading as drawn only says where one glyph was a ligature.
+      const [content, drawn] = await Promise.all([page.getTextContent(), page.getTextContent({ disableNormalization: true })])
       const context = document.createElement('canvas').getContext('2d')
-      return searchFragments(content, viewport, context ? (font, text) => { context.font = font; return context.measureText(text).width } : undefined)
+      return searchFragments(content, viewport, context ? (font, text) => { context.font = font; return context.measureText(text).width } : undefined, { content: drawn, normalize: normalizeUnicode })
     },
 
     async suggestReplacements(pageNumber, marks) {
@@ -187,7 +252,36 @@ export async function loadPdf(fileName: string, bytes: Uint8Array): Promise<PdfH
 
     destroy() {
       queue.clear()
-      return loadingTask.destroy()
+      return close()
     },
+  }
+}
+
+/** The export PDF as pictures (T39.11): one page at a time, white paper, encoded by the browser. */
+export const rasterizeExport: PageRasterizer = async (pdf) => {
+  const { pdfDocument, close } = await openDocument(pdf)
+  return {
+    pageCount: pdfDocument.numPages,
+    async pageSize(index) {
+      const viewport = (await pdfDocument.getPage(index + 1)).getViewport({ scale: 1 })
+      return { width: viewport.width, height: viewport.height }
+    },
+    async render(index, scale, format, signal) {
+      const page = await pdfDocument.getPage(index + 1)
+      const viewport = page.getViewport({ scale })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(viewport.width))
+      canvas.height = Math.max(1, Math.round(viewport.height))
+      try {
+        const rendering = page.render({ canvas, viewport, background: 'rgb(255,255,255)' })
+        const cancel = () => rendering.cancel()
+        signal?.addEventListener('abort', cancel, { once: true })
+        try { await rendering.promise } finally { signal?.removeEventListener('abort', cancel) }
+        const { type, quality } = IMAGE_FORMATS[format]
+        const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new MessageError(msg('pages.imageRenderFailed'))), type, quality))
+        return new Uint8Array(await blob.arrayBuffer())
+      } finally { canvas.width = 1; canvas.height = 1; page.cleanup() }
+    },
+    close,
   }
 }

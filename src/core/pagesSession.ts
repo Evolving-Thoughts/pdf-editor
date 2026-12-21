@@ -4,15 +4,16 @@ import type { PendingPageChange } from './locks'
 import type { Overlay } from './model'
 import { cropPage, deletePages, insertionPageSize, insertPages, replacePageDocument, type CropMargins, type DocumentPage, type PageSource } from './pages'
 import { selectDocument, type DocumentSnapshot } from './pdf/documentOutput'
-import { reviewExtraction, type PreflightReport } from './pdf/preflight'
+import type { PreflightReport } from './pdf/preflight'
+import { reviewExtraction } from './exportClearance'
 
 /** Pages made ready for the document: what an import, a text page or the A4 change hands over. */
 export interface PreparedPages { pages: DocumentPage[]; source: PageSource; overlays: Overlay[] }
 /** What „Einfügen“ makes pages from. */
-export type InsertFrom = { kind: 'text'; text: string } | { kind: 'file'; file: File }
+type InsertFrom = { kind: 'text'; text: string } | { kind: 'file'; file: File }
 /** A loaded preview document: it has to be let go. */
 export interface PreviewDocument { destroy(): Promise<void> }
-export interface A4Preview<P extends PreviewDocument = PreviewDocument> { pdf: P; prepared: PreparedPages; version: number }
+interface A4Preview<P extends PreviewDocument = PreviewDocument> { pdf: P; prepared: PreparedPages; version: number }
 
 /** What the page manager asks outside itself (T33.5): workers, files, the original's size. */
 export interface PagesPorts<P extends PreviewDocument = PreviewDocument> {
@@ -35,7 +36,7 @@ export interface PagesScreen {
   told(outcome: PagesOutcome): void
 }
 
-export type PagesFlow = 'crop' | 'a4' | 'delete' | 'extract' | 'insert'
+type PagesFlow = 'crop' | 'a4' | 'delete' | 'extract' | 'insert'
 export type PagesOutcome =
   | { kind: 'done'; what: PagesFlow; count: number; first?: string }
   /** `byKey`: Esc, which keeps the page as it was; otherwise „Abbrechen“. */
@@ -47,7 +48,7 @@ export type PagesOutcome =
   | { kind: 'failed'; what: PagesFlow; error: unknown }
 
 /** Everything the page manager can be in: one at a time. */
-export type PagesState<P extends PreviewDocument = PreviewDocument> =
+type PagesState<P extends PreviewDocument = PreviewDocument> =
   | { kind: 'free' }
   | { kind: 'crop'; id: string; margins: CropMargins }
   | { kind: 'a4'; step: 'preparing' }
@@ -60,7 +61,7 @@ export type PagesState<P extends PreviewDocument = PreviewDocument> =
 const ZERO: CropMargins = { left: 0, top: 0, right: 0, bottom: 0 }
 
 /** The change the rest of the app waits on. */
-export function pendingOf(state: PagesState<PreviewDocument>): PendingPageChange | null {
+function pendingOf(state: PagesState<PreviewDocument>): PendingPageChange | null {
   return state.kind === 'free' ? null : state.kind
 }
 /** A worker answer is awaited. */
@@ -194,17 +195,24 @@ export class PagesSession<P extends PreviewDocument = PreviewDocument> {
 
   async extract(ids: readonly string[]) {
     if (isLocked(this.current) || !ids.length) return
-    const run = this.start(), version = this.store.getVersion(), chosen = [...ids]
+    // Pending areas (an applied redaction undone in the page manager) never leave, as with the export (Codex r4 1).
+    if (this.store.state.redactions?.length) { this.tell({ kind: 'rejected', reason: msg('export.redactionsPending') }); return }
+    const chosen = [...ids]
+    // Chosen before the check starts: a page gone meanwhile fails here and locks nothing (Codex r5 3).
+    let selected: ReturnType<typeof selectDocument>
+    try { selected = selectDocument(this.snapshot(), chosen) } catch (error) { this.tell({ kind: 'failed', what: 'extract', error }); return }
+    const run = this.start(), version = this.store.getVersion()
     this.set({ kind: 'extract', step: 'checking', ids: chosen, version })
     let messages: readonly Msg[]
     try {
-      const review = reviewExtraction(await this.ports.preflight(selectDocument(this.snapshot(), chosen)))
+      const review = reviewExtraction(await this.ports.preflight(selected), selected.state.pages)
       if (!this.live(run)) return
       if (review.rejected) { this.set({ kind: 'free' }); this.tell({ kind: 'rejected', reason: review.rejected }); return }
       messages = review.confirm
     } catch {
       if (!this.live(run)) return
-      messages = reviewExtraction(null).confirm
+      // What is known without the check still counts: the cut areas of the chosen pages (Codex r4 2).
+      messages = reviewExtraction(null, selected.state.pages).confirm
     }
     if (messages.length) this.set({ kind: 'extract', step: 'confirm', ids: chosen, version, messages })
     else await this.save(run, chosen, version)

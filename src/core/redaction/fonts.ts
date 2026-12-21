@@ -4,13 +4,14 @@ import { MAC_ROMAN_ENCODING, STANDARD_ENCODING, WIN_ANSI_ENCODING, glyphNameUnic
 import { parseCMap, splitCodes, type ParsedCMap } from './cmap'
 import type { Matrix } from './geometry'
 import { decodeStream, latin1, VerifyError } from './streams'
+import { msg, type Msg } from '../../i18n'
 
 export interface FontInfo {
   dict: PDFDict
   label: string
   kind: 'simple' | 'type0' | 'type3'
   /** Set when text in this font cannot be measured; showing text with it fails closed. */
-  problem?: string
+  problem?: Msg
   split(bytes: Uint8Array): { code: number; length: number }[]
   /** Horizontal displacement per unit font size (text space). */
   width(code: number): number
@@ -35,7 +36,7 @@ const STANDARD = new Map<string, StandardFonts>([
 ])
 type StandardName = Parameters<typeof StandardFontEmbedder.for>[0]
 const metricsOf = (standard: StandardFonts) => StandardFontEmbedder.for(standard as unknown as StandardName)
-export function standardFont(dict: PDFDict) { const base = nameOf(dict.lookup(name('BaseFont'))); return base ? STANDARD.get(base.replace(/^[A-Z]{6}\+/, '')) : undefined }
+function standardFont(dict: PDFDict) { const base = nameOf(dict.lookup(name('BaseFont'))); return base ? STANDARD.get(base.replace(/^[A-Z]{6}\+/, '')) : undefined }
 export const descriptorOf = (dict: PDFDict) => { const d = dict.lookup(name('FontDescriptor')); return d instanceof PDFDict ? d : undefined }
 const embedded = (dict: PDFDict) => ['FontFile', 'FontFile2', 'FontFile3'].some(key => descriptorOf(dict)?.has(name(key)))
 const builtinNames = (standard: StandardFonts) => {
@@ -67,7 +68,7 @@ export function simpleEncoding(dict: PDFDict): { names: (string | undefined)[]; 
 export function readCMapStream(value: PDFObject | undefined): ParsedCMap | undefined {
   if (!(value instanceof PDFRawStream)) return undefined
   const decoded = decodeStream(value, 4 * 1024 * 1024)
-  if (decoded.imageFilter) throw new VerifyError('Eine CMap ist ungültig kodiert.')
+  if (decoded.imageFilter) throw new VerifyError(msg('redaction.cmap.encodedInvalidly'))
   return parseCMap(latin1(decoded.bytes))
 }
 function heights(dict: PDFDict, standard: StandardFonts | undefined, scale = 1 / 1000) {
@@ -106,15 +107,15 @@ function simpleFont(dict: PDFDict, label: string): FontInfo {
 
 function type0Font(dict: PDFDict, label: string): FontInfo {
   const kids = dict.lookup(name('DescendantFonts')), kid = kids instanceof PDFArray ? dict.context.lookup(kids.get(0)) : undefined
-  if (!(kid instanceof PDFDict)) throw new VerifyError(`Schrift ${label} hat keine Nachfolge-Schrift.`)
+  if (!(kid instanceof PDFDict)) throw new VerifyError(msg('redaction.font.hasNoDescendantFont', label))
   const encoding = dict.lookup(name('Encoding'))
   let cmap: ParsedCMap | undefined
   const encodingName = nameOf(encoding)
-  if (encodingName === 'Identity-V') throw new VerifyError(`Schrift ${label} schreibt senkrecht.`)
+  if (encodingName === 'Identity-V') throw new VerifyError(msg('redaction.font.writesVertically', label))
   if (encodingName !== 'Identity-H') {
     cmap = readCMapStream(encoding)
-    if (!cmap || !cmap.codespace.length) throw new VerifyError(`Schrift ${label} nutzt eine nicht unterstützte CMap.`)
-    if (encoding instanceof PDFRawStream && encoding.dict.lookup(name('WMode')) instanceof PDFNumber && (encoding.dict.lookup(name('WMode')) as PDFNumber).asNumber() === 1) throw new VerifyError(`Schrift ${label} schreibt senkrecht.`)
+    if (!cmap || !cmap.codespace.length) throw new VerifyError(msg('redaction.font.usesUnsupportedCmap', label))
+    if (encoding instanceof PDFRawStream && encoding.dict.lookup(name('WMode')) instanceof PDFNumber && (encoding.dict.lookup(name('WMode')) as PDFNumber).asNumber() === 1) throw new VerifyError(msg('redaction.font.writesVertically', label))
   }
   const ranges = cmap?.codespace ?? [{ bytes: 2, low: 0, high: 0xffff }]
   const widths = new Map<number, number>(), ranged: { low: number; high: number; w: number }[] = []
@@ -123,9 +124,9 @@ function type0Font(dict: PDFDict, label: string): FontInfo {
     const items = w.asArray().map(x => kid.context.lookup(x))
     for (let i = 0; i < items.length;) {
       const start = numberOf(items[i]), next = items[i + 1]
-      if (start === undefined) throw new VerifyError(`Schrift ${label} hat ungültige Breiten.`)
+      if (start === undefined) throw new VerifyError(msg('redaction.font.hasInvalidWidths', label))
       if (next instanceof PDFArray) { next.asArray().forEach((v, k) => widths.set(start + k, numberOf(kid.context.lookup(v)) ?? 0)); i += 2 }
-      else { const end = numberOf(next), value = numberOf(items[i + 2]); if (end === undefined || value === undefined) throw new VerifyError(`Schrift ${label} hat ungültige Breiten.`); ranged.push({ low: start, high: end, w: value }); i += 3 }
+      else { const end = numberOf(next), value = numberOf(items[i + 2]); if (end === undefined || value === undefined) throw new VerifyError(msg('redaction.font.hasInvalidWidths', label)); ranged.push({ low: start, high: end, w: value }); i += 3 }
     }
   }
   const dw = numberOf(kid.lookup(name('DW'))) ?? 1000
@@ -146,7 +147,7 @@ function type0Font(dict: PDFDict, label: string): FontInfo {
 
 function type3Font(dict: PDFDict, label: string): FontInfo {
   const matrix = numbers(dict, 'FontMatrix') ?? [0.001, 0, 0, 0.001, 0, 0]
-  if (matrix.length !== 6 || !matrix.every(Number.isFinite)) throw new VerifyError(`Schrift ${label} hat eine ungültige FontMatrix.`)
+  if (matrix.length !== 6 || !matrix.every(Number.isFinite)) throw new VerifyError(msg('redaction.font.hasInvalidFontmatrix', label))
   const encoding = simpleEncoding(dict), widths = numbers(dict, 'Widths') ?? [], first = numberOf(dict.lookup(name('FirstChar'))) ?? 0
   const procsDict = dict.lookup(name('CharProcs')), procs = new Map<number, PDFRawStream>()
   if (procsDict instanceof PDFDict) for (let code = 0; code < 256; code++) { const glyph = encoding.names[code]; const proc = glyph ? procsDict.lookup(name(glyph)) : undefined; if (proc instanceof PDFRawStream) procs.set(code, proc) }
@@ -174,15 +175,15 @@ export class FontRegistry {
     const label = fontLabel(dict), subtype = nameOf(dict.lookup(name('Subtype')))
     let info: FontInfo
     try {
-      info = subtype === 'Type0' ? type0Font(dict, label) : subtype === 'Type3' ? type3Font(dict, label) : subtype === 'Type1' || subtype === 'TrueType' || subtype === 'MMType1' ? simpleFont(dict, label) : unreadable(dict, label, `Schrift ${label} hat einen unbekannten Typ.`)
+      info = subtype === 'Type0' ? type0Font(dict, label) : subtype === 'Type3' ? type3Font(dict, label) : subtype === 'Type1' || subtype === 'TrueType' || subtype === 'MMType1' ? simpleFont(dict, label) : unreadable(dict, label, msg('redaction.font.hasUnknownType', label))
     } catch (error) {
-      info = unreadable(dict, label, error instanceof VerifyError ? error.message : `Schrift ${label} ist nicht lesbar.`)
+      info = unreadable(dict, label, error instanceof VerifyError ? error.msg : msg('redaction.font.cannotRead', label))
     }
     this.cache.set(dict, info)
     return info
   }
   known() { return [...this.cache.values()] }
 }
-function unreadable(dict: PDFDict, label: string, problem: string): FontInfo {
+function unreadable(dict: PDFDict, label: string, problem: Msg): FontInfo {
   return { dict, label, kind: 'simple', problem, ascent: 1, descent: -0.25, split: () => [], width: () => 1, cid: c => c, unicode: () => undefined }
 }

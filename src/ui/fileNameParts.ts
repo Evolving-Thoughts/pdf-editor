@@ -27,7 +27,7 @@ export function fileNameParts(name: string): { head: string; word: string; exten
  * („Mietvertrag… endgültig.pdf“); the start given up for the last words („…Wohnung Garten.pdf“); the same without
  * „.pdf“, which stays in the tooltip (`bare`); only the start (`start`), never „…“ right before „.pdf“.
  */
-export type NameFit = 'whole' | 'word' | 'end' | 'bare' | 'start'
+type NameFit = 'whole' | 'word' | 'end' | 'bare' | 'start'
 /** What the file button shows: `head + word + extension`. */
 export interface ShownName { fit: NameFit; head: string; word: string; extension: string }
 /** Characters of the start that stay readable beside the last word (T24.7). */

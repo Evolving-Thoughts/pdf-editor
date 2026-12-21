@@ -7,11 +7,12 @@
  */
 import { boundsOf, inverse, map, overlaps, pdfNumber, stretch, type Box, type Matrix, type Point } from './removeGeometry'
 import { fallback } from './removePlan'
+import { msg } from '../../i18n'
 
-export type Segment = { kind: 'l'; p: Point } | { kind: 'c'; p1: Point; p2: Point; p3: Point }
+type Segment = { kind: 'l'; p: Point } | { kind: 'c'; p1: Point; p2: Point; p3: Point }
 /** One subpath as built by the content, in device space, with the source text range of its operators. */
 export interface Subpath { start: Point; segs: Segment[]; closed: boolean; rect: boolean; implicit: boolean; from: number; to: number }
-export interface PaintedPath { subs: readonly Subpath[]; source: string; fill: boolean; stroke: boolean; closing: boolean; evenOdd: boolean; ctm: Matrix; dashed: boolean }
+interface PaintedPath { subs: readonly Subpath[]; source: string; fill: boolean; stroke: boolean; closing: boolean; evenOdd: boolean; ctm: Matrix; dashed: boolean }
 
 /** How far outside an area a cut is made, so the verifier (area shrunk by 0.01 pt, curves flattened to 0.02 pt) sees nothing inside. */
 export const CUT_MARGIN = 0.015
@@ -178,9 +179,9 @@ export function cutPath(path: PaintedPath, boxes: readonly Box[]): { text: strin
   const { subs, fill, stroke, closing } = path
   const hit = subs.map(sub => touches(sub, sub.closed || fill || closing, boxes))
   if (!hit.some(Boolean)) return undefined
-  if (stroke && path.dashed) fallback('filled-path-crossing', 'Eine gestrichelte Linie berührt einen Bereich.')
+  if (stroke && path.dashed) fallback('filled-path-crossing', msg('redaction.content.dashedLineTouchesArea'))
   const inv = inverse(path.ctm)
-  if (!inv || stretch(path.ctm) * 1e-6 > 0.002) return fallback('filled-path-crossing', 'Eine Zeichnung lässt sich nicht genau genug zurückschreiben.')
+  if (!inv || stretch(path.ctm) * 1e-6 > 0.002) return fallback('filled-path-crossing', msg('redaction.content.drawingCannotWrittenBackPreciselyEnough'))
   const user = (p: Point) => { const [x, y] = map(inv, p[0], p[1]); return `${pdfNumber(x)} ${pdfNumber(y)}` }
   const original = (sub: Subpath, close: boolean) => `${sub.implicit ? `${user(sub.start)} m ` : ''}${path.source.slice(sub.from, sub.to)}${close && !sub.closed ? ' h' : ''}`
   const fills: string[] = [], strokes: string[] = []
@@ -194,7 +195,7 @@ export function cutPath(path: PaintedPath, boxes: readonly Box[]): { text: strin
         if (box) {
           // Corners mapped one by one: the pieces stay exact under any matrix.
           for (const p of subtract(box, boxes)) fills.push(`${user([p.x0, p.y0])} m ${user([p.x1, p.y0])} l ${user([p.x1, p.y1])} l ${user([p.x0, p.y1])} l h`)
-        } else if (!boxes.some(b => controlPoints(sub).every(p => inside(p, b)))) fallback('filled-path-crossing', 'Eine gefüllte Fläche kreuzt die Grenze eines Bereichs.')
+        } else if (!boxes.some(b => controlPoints(sub).every(p => inside(p, b)))) fallback('filled-path-crossing', msg('redaction.content.filledShapeCrossesEdgeArea'))
         changed = true
       }
     }
@@ -209,7 +210,7 @@ export function cutPath(path: PaintedPath, boxes: readonly Box[]): { text: strin
   if (fill && subs.length > 1) {
     const bounds = subs.map(s => boundsOf(polyline(s, true)))
     for (let a = 0; a < bounds.length; a++) for (let b = a + 1; b < bounds.length; b++)
-      if (bounds[a].x0 < bounds[b].x1 && bounds[a].x1 > bounds[b].x0 && bounds[a].y0 < bounds[b].y1 && bounds[a].y1 > bounds[b].y0) fallback('filled-path-crossing', 'Überlappende Teilflächen hängen von der Füllregel ab.')
+      if (bounds[a].x0 < bounds[b].x1 && bounds[a].x1 > bounds[b].x0 && bounds[a].y0 < bounds[b].y1 && bounds[a].y1 > bounds[b].y0) fallback('filled-path-crossing', msg('redaction.content.overlappingPartsDependOnFillRule'))
   }
   const parts: string[] = []
   if (fill && fills.length) parts.push(`${fills.join('\n')} ${path.evenOdd ? 'f*' : 'f'}`)

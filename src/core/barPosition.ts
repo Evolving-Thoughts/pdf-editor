@@ -16,7 +16,7 @@ export function boundBar(next: BarPosition, space: Size, bar: Size): BarPosition
 
 const GUTTER = 16
 /** Up to this workspace width the bar docks at the top of the workspace (phones, or beside an open panel). */
-export const NARROW_WORKSPACE = 640
+const NARROW_WORKSPACE = 640
 
 /** Where a bar sits until someone moves it. */
 export type BarHome =
@@ -95,4 +95,28 @@ export function clearOfList(chosen: Span, room: Span, scroll: { top: number; max
     : chosen.top < room.top ? chosen.top - room.top
     : 0
   return Math.max(-scroll.top, Math.min(scroll.max - scroll.top, want))
+}
+
+/** Where a short list opens at its bar: above or below it, and – only to keep clear of the group – moved sideways by `shift`
+ *  pixels from its place under the trigger (right edges aligned); null keeps that place. */
+export interface ListPlace { side: 'top' | 'bottom'; shift: number | null }
+
+/**
+ * Desktop: where a short list opens at the bar of a group. The bar floats above or below the group, so the list goes the other
+ * way, never over the chosen ones. Where it does not fit there it opens towards the group, but moved sideways next to it if
+ * the area has room. With room on neither side vertically it takes the larger one.
+ */
+export function listPlace(bar: Span, trigger: { left: number; right: number }, group: ScreenRect, list: Size, area: ScreenRect): ListPlace {
+  const above = bar.top - GAP - area.top, below = area.bottom - bar.bottom - GAP
+  const away = bar.bottom <= group.top + 1 ? 'top' : 'bottom'
+  const fits = (side: 'top' | 'bottom') => (side === 'top' ? above : below) >= list.height
+  const other = away === 'top' ? 'bottom' : 'top'
+  const side = fits(away) ? away : fits(other) ? other : above > below ? 'top' : 'bottom'
+  const home = trigger.right - list.width
+  const inside = (left: number) => left >= area.left + EDGE_INSET && left + list.width <= area.right - EDGE_INSET
+  const clear = (left: number) => left >= group.right || left + list.width <= group.left
+  if (side === away || (inside(home) && clear(home))) return { side, shift: null }
+  const beside = [group.right + GAP, group.left - GAP - list.width].filter(left => inside(left))
+    .sort((a, b) => Math.abs(a - home) - Math.abs(b - home))[0]
+  return { side, shift: beside === undefined ? null : beside - home }
 }

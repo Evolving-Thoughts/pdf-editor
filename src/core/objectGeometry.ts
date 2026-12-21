@@ -1,7 +1,7 @@
 // What every kind of page object is in space (T32.2, T33.3): one entry per kind – its box, how it moves while staying on its
 // page, how it is carried with a scale onto another page, how a corner resizes it and what a change of its place writes.
 // Moving, carrying and arranging groups are written once over these entries. Foil and pending areas alike; framework-free (ADR-004).
-import { cloneOverlay, isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type CommentOverlay, type ImageOverlay, type Overlay, type ShapeOverlay, type Stroke, type StrokePoint, type Textbox } from './model'
+import { cloneOverlay, isComment, isField, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type CommentOverlay, type FieldOverlay, type ImageOverlay, type Overlay, type ShapeOverlay, type Stroke, type StrokePoint, type Textbox } from './model'
 import { moveRedaction, resizeRedaction, type Redaction } from './redactions'
 import { imageBounds, imageGeometry, moveImage, resizeImage, type Bounds, type Corner } from './images/geometry'
 import { moveShape, resizeShape, shapeGeometry } from './shapes'
@@ -9,6 +9,7 @@ import { COMMENT_PIN_SIZE, moveComment } from './comments'
 import { strokeBox } from './foil'
 import { pageRectOf, type PageRect } from './rects'
 import { TEXT_LINE_HEIGHT } from './textLayout'
+import { standardLineWidth } from './standardFonts'
 
 export interface Step { dx: number; dy: number }
 export interface Delta extends Step { id: string }
@@ -19,16 +20,16 @@ export type ObjectLayer = 'overlay' | 'redaction'
 export type PageThing = Overlay | Redaction
 
 /** Where a group is carried: its box placed on the target page, and how each point gets there (scaled when it is larger). */
-export interface CarryPlace { scale: number; point(p: StrokePoint): StrokePoint; placed: PageRect }
+interface CarryPlace { scale: number; point(p: StrokePoint): StrokePoint; placed: PageRect }
 
 /** One kind of page object in space. `box`: what it covers on its page (`measured`: as the view drew it); `move`: by a step,
  *  kept on the page; `carry`: onto page `to` by a place; `resize`: by a corner, where the kind has corners; `changes`: what a
  *  change of its place writes (an undo step's before and after); `at`: the point a group's common step is measured from;
  *  `changesPage`: whether it may go to another page. */
-export interface Kind<T> {
+interface Kind<T> {
   box(item: T, measured?: PageRect): PageRect
   /** Its area (Fläche, E3): what it covers on its page as drawn, with its turn and a shape's line; a textbox's text estimated
-   *  generously. Null when it covers nothing. The lock in „Text ändern“, page labels and the search ask this. */
+   *  as the export draws it (estimated generously in a bundled font). Null when it covers nothing. The lock in „Text ändern“, page labels and the search ask this. */
   area(item: T): PageRect | null
   move(item: T, step: Step, page: Bounds): T
   carry(item: T, to: string, place: CarryPlace): T
@@ -67,6 +68,12 @@ const CHAR_WIDTH = 0.62, BOLD_CHAR_WIDTH = 0.68
 /** How wide a line of a textbox is estimated, where no font is measured. */
 export const estimatedLineWidth = (line: string, box: Pick<Textbox, 'fontSize' | 'bold'>) =>
   line.length * box.fontSize * (box.bold ? BOLD_CHAR_WIDTH : CHAR_WIDTH)
+/** How wide a line of a textbox is drawn: in a standard font as the export writes it, in a bundled font (its file is loaded only
+ *  for the export) estimated. Symbols show in a system font on screen, so for them the wider of both counts. */
+export function textLineWidth(line: string, box: Pick<Textbox, 'font' | 'fontSize' | 'bold' | 'italic'>): number {
+  const estimated = estimatedLineWidth(line, box), drawn = standardLineWidth(line, box, c => estimatedLineWidth(c, box))
+  return drawn === null ? estimated : box.font === 'zapfdingbats' ? Math.max(drawn, estimated) : drawn
+}
 
 /** A point of a textbox's text, `along` its first line and `below` its baseline, turned with the box around its anchor (page
  *  points, y up). The view turns the box clockwise on screen around the start of its baseline. */
@@ -83,7 +90,7 @@ const bounds = (points: readonly { x: number; y: number }[]): PageRect => ({
 function textboxArea(box: Textbox): PageRect | null {
   if (!box.text.trim()) return null
   const size = box.fontSize, lines = box.text.split('\n')
-  const width = Math.max(...lines.map(line => estimatedLineWidth(line, box)))
+  const width = Math.max(...lines.map(line => textLineWidth(line, box)))
   const above = size, below = (lines.length - 1) * size * TEXT_LINE_HEIGHT + size * 0.3
   return bounds([textPoint(box, 0, -above), textPoint(box, width, -above), textPoint(box, width, below), textPoint(box, 0, below)])
 }
@@ -165,6 +172,24 @@ const textbox: Kind<Textbox> = {
   changesPage: item => !(item.label || item.labelGroup),
 }
 
+/** A form field (T39.4) is an upright frame like a picture without a turn; a checkbox stays square when resized. */
+const fieldFrame = (item: FieldOverlay) => ({ x: item.x, y: item.y, width: item.width, height: item.height, lockAspectRatio: item.field === 'checkbox', rotation: 0 })
+const fieldRect = (item: FieldOverlay): PageRect => ({ left: item.x, right: item.x + item.width, bottom: item.y, top: item.y + item.height })
+const fieldPlace = (geometry: { x: number; y: number; width: number; height: number }) => ({ x: geometry.x, y: geometry.y, width: geometry.width, height: geometry.height })
+const field: Kind<FieldOverlay> = {
+  box: (item, measured) => measured ?? fieldRect(item),
+  area: fieldRect,
+  move: (item, { dx, dy }, page) => ({ ...item, ...fieldPlace(moveImage(fieldFrame(item), dx, dy, page)) }),
+  carry(item, to, { point, scale }) {
+    const corner = point({ x: item.x, y: item.y + item.height }), width = item.width * scale, height = item.height * scale
+    return { ...copy(item), pageId: to, x: corner.x, y: corner.y - height, width, height }
+  },
+  resize: (item, corner, { dx, dy }, page) => ({ ...item, ...fieldPlace(resizeImage(fieldFrame(item), corner, dx, dy, page)) }),
+  changes: item => ({ x: item.x, y: item.y, width: item.width, height: item.height }),
+  at: anchor,
+  changesPage: () => true,
+}
+
 const redaction: Kind<Redaction> = {
   box: (item, measured) => measured ?? pageRectOf(item),
   area: pageRectOf,
@@ -181,7 +206,7 @@ const redaction: Kind<Redaction> = {
 }
 
 /** Every kind, once (T33.3). */
-export const KINDS = { stroke, image, shape, comment, textbox, redaction }
+export const KINDS = { stroke, image, shape, comment, textbox, field, redaction }
 export type KindName = keyof typeof KINDS
 
 /** The kind of an object: a pending area has neither points, a `kind` nor text, so it is what is left. */
@@ -192,6 +217,7 @@ export function kindOf(item: PageThing): KindName {
   if (isShape(overlay)) return 'shape'
   if (isComment(overlay)) return 'comment'
   if (isTextbox(overlay)) return 'textbox'
+  if (isField(overlay)) return 'field'
   return 'redaction'
 }
 

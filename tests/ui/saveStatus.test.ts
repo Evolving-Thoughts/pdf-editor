@@ -59,3 +59,27 @@ test('in English the line keeps its shape and still ends with where the draft li
     setLocale('de')
   }
 })
+
+test('without an open vault the line says that nothing is saved, as a state and not as an alert (T39.1)', () => {
+  const none = saveStatus({ manual: null, auto: { kind: 'idle' }, time: null, vault: 'none' })
+  expect(none).toMatchObject({ text: 'Nicht gespeichert – ohne Tresor merkt sich die App nichts', problem: null, icon: 'lock', at: null })
+  expect(saveStatus({ manual: 'saved', auto: { kind: 'idle' }, time: '10:42', vault: 'locked' }).text).toBe('Nicht gespeichert – der Tresor ist gesperrt')
+})
+
+test('a reopened draft with edits is not called unchanged on phones, before anything was saved in this visit', () => {
+  expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: '10:42', edited: true }).brief).toBe('Bearbeitet')
+  expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: null, edited: false }).brief).toBe('Unverändert')
+  setLocale('en')
+  try { expect(saveStatus({ manual: null, auto: { kind: 'idle' }, time: null, edited: true }).brief).toBe('Edited') } finally { setLocale('de') }
+})
+
+test('typed or changed but not written yet: the line does not name the time of an older save (Claude 1)', () => {
+  const line = saveStatus({ manual: null, auto: { kind: 'saved', draftId: 'a', recovered: false }, time: '10:42', pending: true })
+  expect(line.text).toBe('Automatisches Speichern ist aktiv · nur auf diesem Gerät')
+  expect(line.at).toBeNull()
+})
+
+test('a newer pending or failed automatic save speaks before an older manual „Gespeichert“ (Codex 8)', () => {
+  expect(saveStatus({ manual: 'saved', auto: { kind: 'failed', draftId: 'a' }, time: '10:42' }).problem).toMatch(/^Nicht gespeichert – /)
+  expect(saveStatus({ manual: 'saved', auto: { kind: 'saved', draftId: 'a', recovered: false }, time: '10:42', pending: true }).at).toBeNull()
+})

@@ -23,6 +23,15 @@ test('drafts with the same name are numbered by age, the oldest keeps the plain 
   expect(names.get('x')).toBe('Antrag.pdf')
 })
 
+test('a stored number names the draft, whatever was deleted before it; one held twice gets the next', () => {
+  const names = draftNames([draft('b', 'Vertrag.pdf', 200, { number: 2 }), draft('c', 'Vertrag.pdf', 300, { number: 3 })])
+  expect(names.get('b')).toBe('Vertrag.pdf (2)')
+  expect(names.get('c')).toBe('Vertrag.pdf (3)')
+  // Two tabs made a draft of the same name at once.
+  const twice = draftNames([draft('d', 'A.pdf', 1, { number: 1 }), draft('e', 'A.pdf', 2, { number: 1 })])
+  expect([twice.get('d'), twice.get('e')]).toEqual(['A.pdf', 'A.pdf (2)'])
+})
+
 test('details name the save time and the page count when the draft knows it', () => {
   expect(draftDetails(draft('a', 'A.pdf', 1, { updatedAt: new Date(2026, 11, 3, 10, 42).getTime(), pageCount: 3 }), now)).toBe('heute, 10:42 · 3 Seiten')
   expect(draftDetails(draft('a', 'A.pdf', 1, { pageCount: 1 }), now)).toBe('heute, 15:00 · 1 Seite')

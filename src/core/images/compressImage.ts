@@ -1,7 +1,6 @@
 import {
   checkExportAbort,
   compressionDimensions,
-  COMPRESSION_PRESETS,
   type ImageEncoder,
 } from '../pdf/compressPdf'
 import { MessageError, msg } from '../../i18n'
@@ -9,12 +8,12 @@ import { MessageError, msg } from '../../i18n'
 /** Local adapter for window and worker. Opaque images only; no upload, no PDF-page rastering. */
 export const encodeCompressedImage: ImageEncoder = async (
   image,
-  preset,
+  level,
   signal,
 ) => {
   checkExportAbort(signal)
   const source = new OffscreenCanvas(image.width, image.height)
-  const size = compressionDimensions(image.width, image.height, preset)
+  const size = compressionDimensions(image.width, image.height, level)
   const output = new OffscreenCanvas(size.width, size.height)
   let bitmap: ImageBitmap | undefined
   try {
@@ -59,7 +58,7 @@ export const encodeCompressedImage: ImageEncoder = async (
       rgb[p + 1] = rgba[i + 1]
       rgb[p + 2] = rgba[i + 2]
     }
-    const blob = await output.convertToBlob({ type: 'image/jpeg', quality: COMPRESSION_PRESETS[preset].jpegQuality })
+    const blob = await output.convertToBlob({ type: 'image/jpeg', quality: level.jpegQuality })
     if (blob.type !== 'image/jpeg') throw new MessageError(msg('pages.compressJpegFailed'))
     checkExportAbort(signal)
     return { ...size, rgb, jpeg: new Uint8Array(await blob.arrayBuffer()) }

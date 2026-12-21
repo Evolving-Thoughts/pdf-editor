@@ -4,14 +4,14 @@ import { documentComments } from './comments'
 import type { NativeFieldValue, NativeWidget } from './forms'
 import { pageSize } from './pages'
 import { STAMP_NAME_PREFIX } from './stamps'
-import { isComment, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, type EditorState, type ShapeKind, type Stroke, type StrokePoint } from './model'
+import { isComment, isField, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, isWatermark, type EditorState, type ShapeKind, type Stroke, type StrokePoint } from './model'
 import type { PageRect } from './rects'
 import { msg, say, type Msg, type Text } from '../i18n'
 
-export type FoilKind = 'textbox' | 'symbol' | 'label' | 'field' | 'ink' | 'signature' | 'comment' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction' | 'retext' | 'draft'
+export type FoilKind = 'textbox' | 'symbol' | 'label' | 'field' | 'ink' | 'signature' | 'comment' | 'shape' | 'marker' | 'image' | 'stamp' | 'redaction' | 'retext' | 'draft' | 'watermark'
 
 
-export type FoilTarget =
+type FoilTarget =
   | { type: 'overlay'; ids: string[] }
   | { type: 'redaction'; id: string }
   | { type: 'field'; key: string }
@@ -37,6 +37,8 @@ export interface FoilItem {
   number?: number
   /** Comments only, when the title shortens the note: the whole note, its lines joined. */
   whole?: Text
+  /** Fields only: a box to tick (or a radio button), not a line to write on. */
+  checkbox?: true
 }
 
 const excerpt = (text: string, length = 40) => {
@@ -91,6 +93,8 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
   const commentNumber = new Map(documentComments(state).map((comment, index) => [comment.id, index + 1]))
   const items: FoilItem[] = []
   const strokes = new Map<number, Stroke[]>(), labels = new Map<string, { ids: string[]; pages: Set<number>; at: StrokePoint; pageIndex: number }>()
+  // The watermark is one thing on the foil, however many pages carry it.
+  const watermark = { ids: [] as string[], pages: new Set<number>() }
   for (const overlay of state.overlays) {
     const pageIndex = pageOf.get(overlay.pageId)
     if (pageIndex === undefined) continue
@@ -103,6 +107,9 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
         ...(text && joined !== text ? { whole: msg('pages.foilComment', joined) } : {}) })
     } else if (isStroke(overlay)) {
       strokes.set(pageIndex, [...strokes.get(pageIndex) ?? [], overlay])
+    } else if (isWatermark(overlay)) {
+      watermark.ids.push(overlay.id)
+      watermark.pages.add(pageIndex)
     } else if (isTextbox(overlay) && overlay.labelGroup) {
       const group = labels.get(overlay.labelGroup) ?? { ids: [], pages: new Set<number>(), at: { x: overlay.x, y: overlay.y + overlay.fontSize }, pageIndex }
       group.ids.push(overlay.id)
@@ -113,6 +120,9 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
       const symbol = overlay.font === 'zapfdingbats', text = typed.get(overlay.id) ?? overlay.text
       items.push({ key: overlay.id, kind: symbol ? 'symbol' : 'textbox', pageIndex, at: { x: overlay.x, y: overlay.y + overlay.fontSize }, target,
         title: symbol ? (excerpt(text) ? msg('pages.foilSymbol', excerpt(text)) : msg('pages.foilSymbolEmpty')) : named('pages.foilTextbox', text, msg('pages.foilTextboxEmpty')), detail: onPage(pageIndex) })
+    } else if (isField(overlay)) {
+      items.push({ key: overlay.id, kind: 'field', pageIndex, at: { x: overlay.x, y: overlay.y + overlay.height }, target,
+        title: msg('pages.foilNewField', overlay.name), detail: onPage(pageIndex), ...(overlay.field === 'checkbox' ? { checkbox: true as const } : {}) })
     } else if (isShape(overlay) || isImage(overlay)) {
       const at = { x: overlay.x, y: overlay.y + overlay.height }, detail = onPage(pageIndex)
       if (isShape(overlay)) items.push({ key: overlay.id, kind: isSignature(overlay) ? 'signature' : isMarker(overlay) ? 'marker' : 'shape', pageIndex, at, target, title: shapeMsg(overlay.shape), detail })
@@ -138,7 +148,8 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
     const shown = fieldValue(value)
     items.push({ key: `field-${field.key}`, kind: 'field', pageIndex: field.pageIndex, at: { x: field.x, y: pageSize(page).height - field.y },
       target: { type: 'field', key: field.key }, title: excerpt(field.label) ? msg('pages.foilField', excerpt(field.label)) : msg('pages.foilFieldEmpty'),
-      detail: shown === '' ? onPage(field.pageIndex) : msg('pages.foilFieldDetail', field.pageIndex + 1, shown) })
+      detail: shown === '' ? onPage(field.pageIndex) : msg('pages.foilFieldDetail', field.pageIndex + 1, shown),
+      ...(field.kind === 'checkbox' || field.kind === 'radio' ? { checkbox: true as const } : {}) })
   }
   for (const [pageIndex, page] of strokes)
     for (const group of inkGroups(page))
@@ -147,6 +158,11 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
   for (const [group, { ids, pages, at, pageIndex }] of labels)
     items.push({ key: group, kind: 'label', pageIndex, at, target: { type: 'overlay', ids }, title: msg('pages.foilLabel'),
       detail: pages.size > 1 ? msg('pages.foilLabelPages', pages.size) : onPage(pageIndex) })
+  if (watermark.ids.length) {
+    const pageIndex = Math.min(...watermark.pages), page = state.pages![pageIndex]
+    items.push({ key: 'watermark', kind: 'watermark', pageIndex, at: { x: 0, y: pageSize(page).height / 2 }, target: { type: 'overlay', ids: watermark.ids },
+      title: msg('pages.foilWatermark'), detail: watermark.pages.size > 1 ? msg('pages.foilLabelPages', watermark.pages.size) : onPage(pageIndex) })
+  }
   return items.sort((a, b) => a.pageIndex - b.pageIndex || b.at.y - a.at.y || a.at.x - b.at.x)
 }
 
@@ -167,7 +183,7 @@ export function openDraftsNote(count: number): string {
 }
 
 /** The order the summary names the kinds in. */
-const SUMMARY = ['field', 'textbox', 'signature', 'ink', 'comment', 'retext', 'symbol', 'shape', 'marker', 'image', 'stamp', 'label', 'redaction'] as const
+const SUMMARY = ['field', 'textbox', 'signature', 'ink', 'comment', 'retext', 'symbol', 'shape', 'marker', 'image', 'stamp', 'label', 'watermark', 'redaction'] as const
 
 /** „1 Feld ausgefüllt · 2 Kommentare“ in the current language; empty when nothing lies on the foil. */
 export function foilSummary(items: readonly FoilItem[]): string {
@@ -197,19 +213,19 @@ export function editHeights(items: readonly Pick<FoilItem, 'pageIndex' | 'at'>[]
 }
 
 /** What the panel can be narrowed to (T26.14): the kinds of edit people look for, not the fourteen kinds of the foil. */
-export type FoilCategory = 'text' | 'signature' | 'drawing' | 'shape' | 'redaction' | 'comment'
+type FoilCategory = 'text' | 'signature' | 'drawing' | 'shape' | 'redaction' | 'comment'
 /** The panel's filter: everything, or one category. */
 export type FoilFilter = 'all' | FoilCategory
 
 const CATEGORY: Record<FoilKind, FoilCategory> = {
-  textbox: 'text', symbol: 'text', label: 'text', field: 'text', retext: 'text', draft: 'text',
+  textbox: 'text', symbol: 'text', label: 'text', field: 'text', retext: 'text', draft: 'text', watermark: 'text',
   signature: 'signature', ink: 'drawing',
   shape: 'shape', marker: 'shape', image: 'shape', stamp: 'shape',
   redaction: 'redaction', comment: 'comment',
 }
 const CATEGORY_ORDER: readonly FoilCategory[] = ['text', 'signature', 'drawing', 'shape', 'redaction', 'comment']
 
-export interface FoilFilterOption { category: FoilCategory; label: string; count: number }
+interface FoilFilterOption { category: FoilCategory; label: string; count: number }
 
 /** The categories on the foil, in a fixed order; none while one category holds everything (a filter would not narrow it).
  * `redacted`: the redacted pages, listed as redactions. */
@@ -228,3 +244,24 @@ export const shownFilter = (filter: FoilFilter, options: readonly FoilFilterOpti
 
 export const filterFoil = <T extends Pick<FoilItem, 'kind'>>(items: readonly T[], filter: FoilFilter): readonly T[] =>
   filter === 'all' ? items : items.filter(item => CATEGORY[item.kind] === filter)
+
+/** The entry an edit on the page stands under in the list: by the id of an addition or a pending redaction area. */
+export const foilEntryOf = (items: readonly FoilItem[], id: string): FoilItem | undefined =>
+  items.find(entry => entry.target.type === 'redaction' ? entry.target.id === id : entry.target.type === 'overlay' && entry.target.ids.includes(id))
+
+/** What a jump from the list chooses on the page: one edit the page can select (a watermark is changed in its dialog only),
+ *  or a drawing as a whole, like a press on one of its lines (T27.7); and which focus rule the jump follows. */
+export function foilJump(item: FoilItem): { select: string | null; drawing: string[] | null; what: 'ink' | 'comment' | 'other' } {
+  const select = item.target.type === 'redaction' ? item.target.id
+    : item.target.type === 'overlay' && item.target.ids.length === 1 && item.kind !== 'watermark' ? item.target.ids[0] : null
+  const drawing = item.kind === 'ink' && item.target.type === 'overlay' ? item.target.ids : null
+  return { select, drawing, what: item.kind === 'ink' ? 'ink' : item.kind === 'comment' ? 'comment' : 'other' }
+}
+
+/** What removing the entry takes off the page; null for what the list cannot remove (fields, redacted pages, drafts). */
+export const foilRemoves = (item: FoilItem): readonly string[] | null =>
+  item.target.type === 'redaction' ? [item.target.id] : item.target.type === 'overlay' ? item.target.ids : null
+
+/** The outlines of the drawings on one page, in page points. */
+export const inkBoundsOn = (items: readonly FoilItem[], pageIndex: number): PageRect[] =>
+  items.flatMap(item => item.kind === 'ink' && item.pageIndex === pageIndex && item.bounds ? [item.bounds] : [])

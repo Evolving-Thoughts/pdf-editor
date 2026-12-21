@@ -235,7 +235,7 @@ npx playwright install chromium
 npm run qa:ci
 ```
 
-Zusätzlich benötigt `pages-edges-smoke` **Poppler (`pdftotext`) im PATH**.
+Zusätzlich benötigt `e2e/pages-edges.spec.mjs` **Poppler (`pdftotext`) im PATH**.
 `CHROMIUM_PATH` kann alternativ auf einen installierten Chromium zeigen.
 Der Runner startet einen eigenen lokalen Dev-Server auf Port 5234, führt die
 Smokes nacheinander aus und schreibt Logs, PDF-Ausgaben sowie `results.json` und

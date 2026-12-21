@@ -44,6 +44,10 @@ export class EditorStore {
     return this.stack.undoLabel
   }
 
+  get redoLabel(): Text | null {
+    return this.stack.redoLabel
+  }
+
   dispatch(command: Command): void {
     this.stack.execute(command)
     this.notify()

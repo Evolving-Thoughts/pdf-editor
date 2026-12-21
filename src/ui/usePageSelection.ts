@@ -19,7 +19,7 @@ import { t } from '../i18n'
 
 /** Everything on a page that can be selected carries its id in one of these. */
 const ITEM = PAGE_OBJECT
-export const itemId = (element: Element) => OBJECT_ATTRIBUTES.map(name => element.getAttribute(name)).find(id => id !== null) ?? null
+const itemId = (element: Element) => OBJECT_ATTRIBUTES.map(name => element.getAttribute(name)).find(id => id !== null) ?? null
 /** A finger that moves further than this is scrolling or dragging, not holding. */
 const HOLD_SLOP_PX = 10
 
@@ -124,7 +124,9 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     const element = page.current
     if (!element) return
     const translate = step.dx || step.dy ? `${step.dx * zoom}px ${-step.dy * zoom}px` : ''
-    const moving = [...members(element, ids).map(dragged), ...element.querySelectorAll<HTMLElement>('.group-frame, .ink-chosen')]
+    // A pin beside the words takes its dot and line along: they mark its point, which moves with it.
+    const anchors = [...element.querySelectorAll<SVGElement>('.comment-anchor[data-anchor-of]')].filter(anchor => ids.includes(anchor.dataset.anchorOf ?? ''))
+    const moving = [...members(element, ids).map(dragged), ...anchors, ...element.querySelectorAll<HTMLElement>('.group-frame, .ink-chosen')]
     for (const member of new Set(moving)) {
       // The preview follows the pointer at once (the foil's lift animates `translate`); back at rest, the next frame animates again.
       member.style.transition = 'none'
@@ -228,6 +230,14 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     if (press.current.kind !== 'idle' && press.current.pointerId === event.pointerId) endBand(event)
   }
 
+  /** The page lost the capture of a drag or frame without a pointercancel (screen lock, an OS gesture): it ends like a cancel,
+   *  so the drag does not stay stuck or follow a pointer it no longer holds (Gemini 14). Captures of the page's children
+   *  (grips) end their own drags. */
+  const onLostPointerCaptureCapture = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return
+    onPointerCancelCapture(event)
+  }
+
   /** A press on free paper with the select tool: a frame starts where there is something to catch; true when it took the press. */
   const startBand = (event: PointerEvent<HTMLDivElement>) => {
     if (tool !== 'select' || event.pointerType === 'touch' || !pageSize) return false
@@ -247,6 +257,6 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     event.preventDefault(); event.stopPropagation()
   }
 
-  return { band, startBand, capture: { onPointerDownCapture, onPointerMoveCapture, onPointerUpCapture, onPointerCancelCapture, onClickCapture } }
+  return { band, startBand, capture: { onPointerDownCapture, onPointerMoveCapture, onPointerUpCapture, onPointerCancelCapture, onLostPointerCaptureCapture, onClickCapture } }
 }
 

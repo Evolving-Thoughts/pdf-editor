@@ -1,43 +1,97 @@
 name: MVP QA
 
+# Called by deploy-pages.yml for every pull request and every push to main, so the website is published only after the full
+# QA passed; main's branch protection requires it before a merge.
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  mvp-qa:
+  smokes:
+    # The smokes in two parts side by side: one run took about 16 of its 20 minutes. Unit tests and lint run in part 1.
+    name: smokes (${{ matrix.shard }}/2)
     # Fixed, not ubuntu-latest: Playwright 1.64 installs WebKit's system packages for Ubuntu 24.04; on 26.04 they are missing.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
+      # pdftotext: pages-edges reads the extracted form with a reader other than pdf-lib.
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
-      - run: python -m pip install PyMuPDF==1.28.2 openpyxl==3.1.5 odfpy==1.4.1
-      - run: npm run qa:ci
-      - name: Independent PDF reader checks
-        run: |
-          python scripts/verify-protected-export.py qa-artifacts/search-import-smoke | tee qa-artifacts/independent-protected.log
-          python scripts/verify-table-export.py qa-artifacts/table-smoke | tee qa-artifacts/independent-table.log
+      - run: npm run qa:ci -- --shard ${{ matrix.shard }}/2
+      - name: Hand the results to the QA job (synthetic PDFs only, kept one day)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-part-${{ matrix.shard }}
+          path: |
+            qa-artifacts/results.json
+            qa-artifacts/search-import
+            qa-artifacts/table
+          retention-days: 1
+          if-no-files-found: warn
       - name: Keep test logs (no source PDFs or exported forms)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mvp-qa-logs
+          name: mvp-qa-logs-${{ matrix.shard }}
           path: |
             qa-artifacts/*.log
             qa-artifacts/results.json
             qa-artifacts/results.md
+            qa-artifacts/playwright-*.json
           if-no-files-found: warn
+      - name: Keep the traces of failed smokes (synthetic PDFs only; npx playwright show-trace <trace.zip>)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mvp-qa-traces-${{ matrix.shard }}
+          path: qa-artifacts/test-results*/**/trace.zip
+          if-no-files-found: ignore
+
+  mvp-qa:
+    # The check main's branch protection requires: both parts passed, every spec ran in one of them, and the exports read
+    # right in independent PDF and spreadsheet readers.
+    needs: [smokes]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Both parts passed
+        if: needs.smokes.result != 'success'
+        run: exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyMuPDF==1.28.2 openpyxl==3.1.5 odfpy==1.4.1
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: qa-part-*
+          path: qa-parts
+      - name: Every spec ran in one of the parts
+        run: node scripts/qa-merge.mjs qa-parts/qa-part-1 qa-parts/qa-part-2
+      - name: Independent PDF reader checks
+        # bash with pipefail: a failing check must fail the step, not the tee after it.
+        shell: bash
+        run: |
+          protected=$(ls -d qa-parts/*/search-import | head -1)
+          table=$(ls -d qa-parts/*/table | head -1)
+          test -n "$protected" && test -n "$table"
+          python scripts/verify-protected-export.py "$protected" | tee independent-protected.log
+          python scripts/verify-table-export.py "$table" | tee independent-table.log

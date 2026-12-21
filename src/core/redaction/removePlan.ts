@@ -1,4 +1,5 @@
 /** Page plan of the precise redaction (docs/t26-precise-redaction-and-fixes.md, Teil A). */
+import { MessageError, msg, type Msg } from '../../i18n'
 
 export const FALLBACK_REASONS = [
   'unknown-operator', 'content-too-large', 'type3-geometry',
@@ -14,28 +15,28 @@ export type PagePlan =
   | { kind: 'raster'; pageId: string; reason: FallbackReason }
 
 /** Thrown while reading a page: the page falls back to the image with this reason. */
-export class Fallback extends Error {
+export class Fallback extends MessageError {
   readonly reason: FallbackReason
-  constructor(reason: FallbackReason, detail: string) {
+  constructor(reason: FallbackReason, detail: Msg) {
     super(detail)
     this.reason = reason
   }
 }
-export function fallback(reason: FallbackReason, detail: string): never { throw new Fallback(reason, detail) }
+export function fallback(reason: FallbackReason, detail: Msg): never { throw new Fallback(reason, detail) }
 
 /**
  * One everyday sentence per reason, as the confirmation says it after „Seite 4 wird
  * zum Bild:“ (`one`) or „Seiten 2 und 4 werden zum Bild:“ (`many`).
  */
-export const FALLBACK_SENTENCES: Record<FallbackReason, { one: string; many: string }> = {
-  'unknown-operator': { one: 'Sie enthält Inhalte oder eine Schrift, die die App nicht sicher lesen kann.', many: 'Sie enthalten Inhalte oder Schriften, die die App nicht sicher lesen kann.' },
-  'content-too-large': { one: 'Ihr Inhalt ist zu umfangreich, um ihn Zeichen für Zeichen zu prüfen.', many: 'Ihr Inhalt ist zu umfangreich, um ihn Zeichen für Zeichen zu prüfen.' },
-  'type3-geometry': { one: 'Sie enthält eine Schrift, deren Zeichen die App nicht sicher vermessen kann.', many: 'Sie enthalten Schriften, deren Zeichen die App nicht sicher vermessen kann.' },
-  'inline-image': { one: 'Sie enthält ein eingebettetes Bild, das die App nicht einzeln bearbeiten kann.', many: 'Sie enthalten eingebettete Bilder, die die App nicht einzeln bearbeiten kann.' },
-  'image-filter': { one: 'Unter einem Bereich liegt ein Bild in einem Format, das die App nicht sicher bearbeiten kann.', many: 'Unter den Bereichen liegen Bilder in einem Format, das die App nicht sicher bearbeiten kann.' },
-  'pattern-or-shading': { one: 'Unter einem Bereich liegt ein Muster oder Farbverlauf, den die App nicht zuschneiden kann.', many: 'Unter den Bereichen liegen Muster oder Farbverläufe, die die App nicht zuschneiden kann.' },
-  'filled-path-crossing': { one: 'Unter einem Bereich liegt eine gefüllte Form, die die App nicht genau an der Kante abschneiden kann.', many: 'Unter den Bereichen liegen gefüllte Formen, die die App nicht genau an der Kante abschneiden kann.' },
-  'shared-object': { one: 'Sie teilt Inhalte mit anderen Seiten, die die App nicht getrennt ändern kann.', many: 'Sie teilen Inhalte mit anderen Seiten, die die App nicht getrennt ändern kann.' },
-  'annotation-appearance': { one: 'Ein Formularfeld oder eine Anmerkung reicht in einen Bereich und lässt sich nicht sicher abtrennen.', many: 'Formularfelder oder Anmerkungen reichen in die Bereiche und lassen sich nicht sicher abtrennen.' },
-  'verification-failed': { one: 'Die Gegenprüfung hat nach dem Entfernen noch Reste gefunden.', many: 'Die Gegenprüfung hat nach dem Entfernen noch Reste gefunden.' },
+export const FALLBACK_SENTENCES: Record<FallbackReason, { one: Msg; many: Msg }> = {
+  'unknown-operator': { one: msg('redaction.fallback.unknownOperator.one'), many: msg('redaction.fallback.unknownOperator.many') },
+  'content-too-large': { one: msg('redaction.fallback.contentTooLarge.one'), many: msg('redaction.fallback.contentTooLarge.many') },
+  'type3-geometry': { one: msg('redaction.fallback.type3Geometry.one'), many: msg('redaction.fallback.type3Geometry.many') },
+  'inline-image': { one: msg('redaction.fallback.inlineImage.one'), many: msg('redaction.fallback.inlineImage.many') },
+  'image-filter': { one: msg('redaction.fallback.imageFilter.one'), many: msg('redaction.fallback.imageFilter.many') },
+  'pattern-or-shading': { one: msg('redaction.fallback.patternOrShading.one'), many: msg('redaction.fallback.patternOrShading.many') },
+  'filled-path-crossing': { one: msg('redaction.fallback.filledPathCrossing.one'), many: msg('redaction.fallback.filledPathCrossing.many') },
+  'shared-object': { one: msg('redaction.fallback.sharedObject.one'), many: msg('redaction.fallback.sharedObject.many') },
+  'annotation-appearance': { one: msg('redaction.fallback.annotationAppearance.one'), many: msg('redaction.fallback.annotationAppearance.many') },
+  'verification-failed': { one: msg('redaction.fallback.verificationFailed.one'), many: msg('redaction.fallback.verificationFailed.many') },
 }
