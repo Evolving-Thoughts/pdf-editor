@@ -5,7 +5,6 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 ## Entscheidung beim Nutzer
 
 - **Produktname:** Oberfläche, Seitentitel und Manifest heißen weiter „PDF-Editor“ (`src/i18n/de/shell.ts`, `index.html`, `public/manifest.webmanifest`); Klarsicht/Clearsheet steht nur in den Entwürfen unter `.impeccable/`.
-- Der Bestätigungsdialog beim Schwärzen zeigt keine Miniatur der Seite; die Füllung (Schwarz/Weiß) ist eine Auswahlliste statt eines Umschalters (`src/ui/RedactionBar.tsx`).
 - Die laufende Nummer gleichnamiger Einträge in „Zuletzt bearbeitet“ wird beim Anzeigen berechnet und ändert sich, wenn der älteste gelöscht wird; die Startseite zeigt keine Seitenvorschau (`src/ui/draftLabels.ts`).
 - „Geprüft · passt“ in „Text ändern“ erscheint ohne eigene Bewegung.
 - Namen mit Zeichen, die Caveat nicht hat (z. B. „Ł“), lassen sich nicht als getippte Unterschrift setzen; die App lehnt verständlich ab, eine Ersatzschrift gibt es nicht (`src/core/signature.ts`).
