@@ -1,5 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { focusWhenShown } from './focusWhenShown'
+import { focusOn } from './focusGoal'
+import { focusGoalOf } from '../core/focusGoal'
 import type { CSSProperties, MutableRefObject, ReactNode } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { addOverlays } from '../core/commands'
@@ -184,7 +186,8 @@ const roomIn = (view: HTMLElement) => { const style = getComputedStyle(view); re
 function StatusLine({ text, notice }: { text: string; notice: HeadNotice }) {
   const own = useRef<HTMLParagraphElement>(null)
   useAppear(own, notice.kind === 'said' && notice.checked && text === notice.text ? notice : null)
-  return <p ref={own} role="status" className="source-status" title={text || undefined}>{text}</p>
+  // tabIndex -1: the focus can be put here after a way out was taken (focusGoal `sourceStatus`), Tab passes it by.
+  return <p ref={own} role="status" className="source-status" tabIndex={-1} title={text || undefined}>{text}</p>
 }
 
 /** The question before open changes are dropped, as the app's dialog asks it. */
@@ -554,6 +557,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     if (!previewing) return
     session.choose(previewing.key, previewing.text, previewing.kind === 'tighten' ? { kind: 'tighten', percent: previewing.percent } : { kind: 'push', shift: previewing.shift })
     setWay({ kind: 'closed' })
+    focusOn(focusGoalOf({ kind: 'wayTaken' }, []))
   }
   /** Back to the locked paragraph the card was about. */
   const closeLock = () => {

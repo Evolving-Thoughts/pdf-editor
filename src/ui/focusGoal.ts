@@ -38,6 +38,7 @@ export function goalElement(goal: FocusGoal): HTMLElement | null {
     case 'foilSheet': return shown(one('.foil-panel .foil-collapse'))
     case 'helpOpener': return firstShown(one('.toolbar .more-menu > button'), one('.toolbar .bar-help'))
     case 'saveStatus': return shown(one('#draft-save-status'))
+    case 'sourceStatus': return shown(one('.source-correction .source-status'))
   }
 }
 

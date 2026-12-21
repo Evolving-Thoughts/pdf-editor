@@ -14,7 +14,6 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 ## Technisch offen
 
 - Die Sperrfläche eines Textfelds in einer mitgelieferten Schrift (Noto, Lato, Caveat …) ist weiter geschätzt; nur Helvetica, Times, Courier und Symbole messen wie der Export (`src/core/standardFonts.ts`). Die Schriftdatei lädt erst der Export, `areaOf` ist synchron.
-- Nach „Nachrücken übernehmen“ (und „Enger setzen übernehmen“) schließt der Absatz, der Fokus fällt auf die Seite (`body`), wie nach Esc. Ob er stattdessen auf den Absatz oder die Statuszeile gehen soll, ist nicht entschieden.
 - Nie an echten Word- oder LibreOffice-PDFs gemessen: wie oft einem Absatz ein Zeichen fehlt, das eine andere Teilmenge derselben Schrift hat (`scripts/measure-missing-glyphs.mjs`).
 
 ## Auf echtem Gerät prüfen

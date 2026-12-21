@@ -26,6 +26,9 @@
 .source-font { color:var(--mut); }
 .source-status { color:var(--ink2); }
 .source-status:empty { display:none; }
+/* Focused after a way out was taken: the line says what happened. The ring as on the head's other controls. */
+.source-status:focus { outline:none; }
+.source-status:focus-visible { outline:2px solid var(--focus); outline-offset:2px; border-radius:var(--radius-xs); }
 .source-actions { grid-area:actions; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .source-actions button { min-height:40px; padding:0 14px; border:1px solid var(--line-strong); border-radius:var(--radius); background:var(--paper); color:var(--ink); font:inherit; font-size:var(--text-label); font-weight:600; cursor:pointer; transition:background-color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
 .source-actions button:hover:not(:disabled) { background:var(--surf); }
@@ -91,7 +94,7 @@
   .source-actions button { min-height:44px; padding:0 14px; }
   .source-now { min-height:0; padding:0 0 6px 8px; flex-wrap:wrap; }
   .source-now p { overflow:visible; white-space:normal; }
-  .source-head:not([data-fit]):not([data-waiting]) .source-now { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .source-head:not([data-fit]):not([data-waiting]) .source-now:not(:has(.source-status:focus-visible)) { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .source-more { margin-left:8px; }
   .source-intro > .source-lead, .source-fragment-edit { margin-left:8px; }
   /* Until the first paragraph is opened the instruction stands in the head (T28.2), in the row „Absätze werden erkannt …“ had,

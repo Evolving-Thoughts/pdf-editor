@@ -1,7 +1,8 @@
 // How „Text ändern“ answers: „Geprüft · passt“ fades in once when a change is taken over (with reduced motion only the fade),
 // never while typing. On a phone the page switch ‹ n/m › carries a dot while other pages hold open paragraphs, and its name
-// says so.
-import { chooseTool, collectErrors, pageReady, pdfInput } from './browser-helper.mjs'
+// says so. After „Nachrücken übernehmen“ or „Enger setzen übernehmen“ the focus goes to the status line, which says what
+// happened, with the app's focus ring; not to the page.
+import { chooseTool, collectErrors, pageReady, pdfInput, previewBar, sourceWay, sourceWays } from './browser-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -105,6 +106,43 @@ async function pageSwitchShowsOpenPages(browser, errors, baseURL) {
   return elsewhere
 }
 
+/** Takes a way out by keyboard and returns where the focus is and how it is drawn, while checking and once checked. */
+async function wayTakenFocus(browser, errors, baseURL, way, confirm, text) {
+  const { context, page } = await open(browser, errors, baseURL)
+  await openInline(page, 'This paragraph')
+  if (typeof text === 'string') await setInlineText(page, text)
+  else {
+    // Just too long: words are added until it no longer fits, so setting it a little tighter can make it fit.
+    await setInlineText(page, text.start)
+    while (!/^Passt nicht/.test(await page.locator('#source-fit').innerText())) await page.keyboard.type(' more')
+  }
+  await sourceWays(page).waitFor()
+  const offer = sourceWay(page, way)
+  assert.notEqual(await offer.getAttribute('aria-disabled'), 'true', `${way} is offered`)
+  await offer.focus()
+  await page.keyboard.press('Enter')
+  await previewBar(page).waitFor()
+  await previewBar(page).getByRole('button', { name: confirm, exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.activeElement?.classList.contains('source-status'))
+  const focused = () => page.evaluate(() => {
+    const element = document.activeElement, style = getComputedStyle(element)
+    const focus = getComputedStyle(document.querySelector('.source-correction')).getPropertyValue('--focus').trim()
+    return { role: element.getAttribute('role'), text: element.textContent, ring: style.outlineStyle === 'solid' && style.outlineWidth === '2px', focus, color: style.outlineColor, visible: element.getClientRects().length > 0 }
+  })
+  const checking = await focused()
+  await checked(page)
+  const done = await focused()
+  assert.ok(checking.role === 'status' && checking.visible && checking.ring, `${confirm}: the focus is on the status line, with a ring (${JSON.stringify(checking)})`)
+  assert.match(done.text, /^Geprüft · passt/, `${confirm}: the status line says what happened, still focused (${JSON.stringify(done)})`)
+  assert.equal(await page.evaluate(() => document.activeElement === document.body), false, 'not on the page body')
+  // Tab goes on from there, the line itself is not in the Tab order.
+  assert.equal(await page.locator('.source-status').getAttribute('tabindex'), '-1')
+  await page.locator('.source-head').screenshot({ path: `${process.env.SMOKE_ARTIFACT_DIR ?? 'qa-artifacts/source-text-feedback'}/focus-${way.split(' ')[1]}.png` })
+  await context.close()
+  return { checking: checking.text, done: done.text }
+}
+
 test('source-text-feedback', async ({ launchBrowser, baseURL }) => {
   mkdirSync(process.env.SMOKE_ARTIFACT_DIR ?? 'qa-artifacts/source-text-feedback', { recursive: true })
   const browser = await launchBrowser()
@@ -114,6 +152,8 @@ test('source-text-feedback', async ({ launchBrowser, baseURL }) => {
     results.checked = await checkedFadesInOnce(browser, errors, baseURL, 'no-preference')
     results.checkedReduced = await checkedFadesInOnce(browser, errors, baseURL, 'reduce')
     results.pageSwitch = await pageSwitchShowsOpenPages(browser, errors, baseURL)
+    results.push = await wayTakenFocus(browser, errors, baseURL, 'Absätze darunter nachrücken', 'Nachrücken übernehmen', [first, first, first].join(' '))
+    results.tighten = await wayTakenFocus(browser, errors, baseURL, 'Etwas enger setzen', 'Enger setzen übernehmen', { start: [first, first].join(' ') })
     assert.deepEqual(errors, [])
     console.log(`PASS source-text-feedback ${JSON.stringify(results)}`)
   } finally {
