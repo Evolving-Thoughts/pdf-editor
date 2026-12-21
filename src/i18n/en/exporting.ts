@@ -192,6 +192,13 @@ export const exporting: typeof De = {
     fill: 'Fill',
     black: 'Black',
     white: 'White · for replacement text',
+    whiteShort: 'White',
+    preview: {
+      alt: (page: number, count: number, fill: 'black' | 'white' | 'mixed') =>
+        `Page ${page}: ${count === 1 ? 'one area is' : `${count} areas are`} filled ${fill === 'black' ? 'black' : fill === 'white' ? 'white' : 'partly black, partly white'}.`,
+      page: (page: number) => `Page ${page}`,
+      more: (count: number) => `and ${count} more ${count === 1 ? 'page' : 'pages'}`,
+    },
     discardShort: 'Discard',
     discard: 'Discard pending redactions',
     applyShort: 'Apply …',

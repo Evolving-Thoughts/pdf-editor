@@ -158,3 +158,44 @@
 .sensitive-group ul { list-style: none; margin: 6px 0 0; padding: 0 0 0 26px; display: grid; gap: 4px; }
 .sensitive-group li span { overflow-wrap: anywhere; font-size: var(--text-label); }
 .sensitive-dialog .export-confirm input { margin-top: 3px !important; }
+
+/* The fill as two segments of one radio group (bar and confirmation). The radio covers its whole segment, so a press anywhere
+   on it chooses, the arrow keys move between the two, and its focus ring is the segment's. The chosen one reads at a glance:
+   wash, accent edge, full ink. */
+.fill-choice { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.fill-choice-legend { float: left; padding: 0; font-size: var(--text-sm); color: var(--ink2); }
+.fill-choice-segments { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--field-edge); background: var(--paper); }
+.fill-choice label { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px 0 10px; border-radius: calc(var(--radius) - 2px); color: var(--ink2); font-size: var(--text-label); cursor: pointer; transition: background-color var(--dur-short) var(--ease), box-shadow var(--dur-short) var(--ease), color var(--dur-short) var(--ease); }
+.fill-choice label:has(input:checked) { background: var(--wash); box-shadow: inset 0 0 0 2px var(--acc); color: var(--ink); font-weight: 600; }
+.fill-choice input[type="radio"] { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border-radius: inherit; background: transparent; cursor: pointer; }
+.fill-choice input[type="radio"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.fill-choice:disabled label { opacity: .5; cursor: default; }
+.fill-chip { flex: none; width: 16px; height: 16px; border-radius: var(--radius-xs); box-shadow: 0 0 0 1px var(--line-strong); }
+.fill-chip[data-fill="black"] { background: #000; }
+.fill-chip[data-fill="white"] { background: #fff; }
+@media (forced-colors: active) { .fill-choice label:has(input:checked) { outline: 2px solid Highlight; } .fill-chip { forced-color-adjust: none; } }
+/* In the bar (only its own: the confirmation sits inside it) below 1100 px only the chips; the words stay the radios' names. */
+.redaction-bar > .fill-choice { flex: none; }
+/* As tall as the bar's buttons (44 px) and no taller, so the bar keeps its rows. */
+.redaction-bar > .fill-choice .fill-choice-segments { padding: 0; gap: 0; }
+.redaction-bar > .fill-choice label { min-height: 44px; border-radius: var(--radius); }
+@media (max-width: 1099px) {
+  .redaction-bar > .fill-choice :is(.fill-choice-legend, .fill-choice-word) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .redaction-bar > .fill-choice label { width: 40px; padding: 0; justify-content: center; }
+}
+
+/* The confirmation shows the first page with areas, small, in the fill they get; the fill switches beside it. */
+.redaction-confirm .redaction-look { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 14px; }
+@media (max-width: 640px) { .redaction-confirm .redaction-look { gap: 10px 12px; } .redaction-confirm .fill-choice label { padding-inline: 8px; } }
+.redaction-miniature { display: grid; justify-items: center; gap: 6px; width: min-content; min-width: 6rem; margin: 0; }
+.redaction-miniature-paper { position: relative; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-pop); }
+.redaction-miniature-paper canvas { display: block; }
+.redaction-miniature-area { position: absolute; box-sizing: border-box; min-width: 2px; min-height: 2px; transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.redaction-miniature-area[data-fill="black"] { background: #000; }
+/* White on white paper would vanish: a hairline shows where it lies (the export has none). */
+.redaction-miniature-area[data-fill="white"] { background: #fff; box-shadow: 0 0 0 1px var(--on-page-mut); }
+.redaction-miniature figcaption { font-size: var(--text-xs); line-height: 1.4; color: var(--ink2); text-align: center; }
+.redaction-confirm .fill-choice { flex-wrap: wrap; }
+.redaction-confirm .fill-choice-legend { float: none; width: 100%; margin-bottom: 4px; font-weight: 600; color: var(--ink); font-size: var(--text-label); }
+@media (pointer: coarse), (max-width: 640px) { .fill-choice label { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .redaction-miniature-area, .fill-choice label { transition-duration: var(--dur-short); } }

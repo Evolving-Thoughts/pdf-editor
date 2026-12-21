@@ -195,6 +195,14 @@ export const exporting = {
     fill: 'Füllung',
     black: 'Schwarz',
     white: 'Weiß · für Ersatztext',
+    whiteShort: 'Weiß',
+    /** The miniature in the confirmation: the first page with areas, in the fill they get. */
+    preview: {
+      alt: (page: number, count: number, fill: 'black' | 'white' | 'mixed') =>
+        `Seite ${page}: ${count === 1 ? 'ein Bereich wird' : `${count} Bereiche werden`} ${fill === 'black' ? 'schwarz' : fill === 'white' ? 'weiß' : 'teils schwarz, teils weiß'} gefüllt.`,
+      page: (page: number) => `Seite ${page}`,
+      more: (count: number) => `und ${count} ${count === 1 ? 'weitere Seite' : 'weitere Seiten'}`,
+    },
     discardShort: 'Verwerfen',
     discard: 'Vormerkungen verwerfen',
     applyShort: 'Anwenden …',

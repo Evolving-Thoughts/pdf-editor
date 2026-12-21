@@ -323,7 +323,8 @@ export const savedStatus = page => page.locator('.draft-save-status:not(:has(.sa
 /** The footer while only automatic saving speaks, before or after its first write. */
 export const AUTO_SAVE_STATUS = /^(Automatisch gespeichert · [^·]+|Automatisches Speichern ist aktiv) · nur auf diesem Gerät$/
 export const confirmRedaction = page => page.getByRole('button', { name: 'Jetzt endgültig schwärzen', exact: true }).click()
-export const redactionFill = page => page.getByRole('combobox', { name: 'Füllung', exact: true })
+/** One segment of the bar's „Füllung“ (a radio group, not a list): `.check()` chooses it. */
+export const redactionFill = (page, fill) => page.getByRole('region', { name: 'Schwärzung vormerken und anwenden', exact: true }).getByRole('group', { name: 'Füllung', exact: true }).getByRole('radio', { name: fill === 'white' ? 'Weiß' : 'Schwarz', exact: true })
 /* T22.2: text becomes pending redaction areas from a selection or from search hits. */
 export const redactSelectionButton = page => page.getByRole('button', { name: 'Auswahl schwärzen', exact: true })
 export const redactHitButton = page => page.getByRole('group', { name: 'Treffer schwärzen', exact: true }).getByRole('button', { name: 'Diesen Treffer schwärzen', exact: true })

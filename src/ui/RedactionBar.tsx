@@ -15,6 +15,11 @@ import type { WordKeep } from '../core/initials'
 import { WordKeepChoice } from './WordKeepChoice'
 import { usePopoverPlace } from './usePopoverPlace'
 import { useDismiss } from './useDismiss'
+import type { PdfHandle } from '../core/pdf/loadPdf'
+import type { DocumentPage } from '../core/pages'
+import { sharedFill } from '../core/redactionPreview'
+import { FillChoice } from './FillChoice'
+import { RedactionMiniature } from './RedactionMiniature'
 interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: boolean
   /** The chosen areas; one alone can go onto another page from here (a group from its own bar). */
   chosen?: readonly string[]; onRemove: () => void; onClear: () => void; onApply: () => void; busy: boolean
@@ -41,11 +46,16 @@ interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Re
   onFindSensitive?: () => void
   /** T39.12: whether words are redacted whole or keep their initials. */
   wordKeep?: WordKeep
-  onWordKeep?: (keep: WordKeep) => void }
+  onWordKeep?: (keep: WordKeep) => void
+  /** The shown document and its pages: the confirmation draws the first page with areas from it. */
+  pdf?: PdfHandle | null
+  pages?: readonly DocumentPage[]
+  /** The fill chosen in the confirmation: it goes for every area (one step), and the dry run starts again. */
+  onFillAll?: (fill: Redaction['fill']) => void }
 /** The buttons that resolve a pending redaction; a lock hint elsewhere never covers them. */
 const solves = { [KEEP_CLEAR]: '' }
 
-export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRemove, onClear, onApply, busy, confirming, onConfirming, run, plan = [], impact = [], cut = 0, cutKind = 'line', onCoverLines, onCoverResidues, notice, onFindWords, onFindSensitive, wordKeep = 'whole', onWordKeep }: Props) {
+export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRemove, onClear, onApply, busy, confirming, onConfirming, run, plan = [], impact = [], cut = 0, cutKind = 'line', onCoverLines, onCoverResidues, notice, onFindWords, onFindSensitive, wordKeep = 'whole', onWordKeep, pdf = null, pages = [], onFillAll }: Props) {
   // Said once after „Zeile/Wort ganz abdecken“ while the dialog stays open; cleared when it opens again.
   const [covered, setCovered] = useState<{ count: number; kind: Cut } | null>(null)
   const texts = t.exporting.redaction, words = texts.cut[cutKind], emptyHint = texts.emptyHint
@@ -83,7 +93,7 @@ export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRem
     {phone && find}
     {phone && carry}
     {narrow && remove}
-    <label><span className="redaction-fill-label">{texts.fill}</span> <select value={fill} disabled={busy} onChange={e => onFill(e.target.value as Redaction['fill'])}><option value="black">{texts.black}</option><option value="white">{texts.white}</option></select></label>
+    <FillChoice className="redaction-bar-fill" value={fill} disabled={busy} onChange={onFill} />
     {!phone && carry}
     {!narrow && remove}
     {!phone && find}
@@ -93,6 +103,11 @@ export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRem
     <dialog ref={dialog} className="redaction-confirm" aria-labelledby="redaction-title" aria-describedby={described} onCancel={() => onConfirming(false)} onClose={() => onConfirming(false)}>
       <h2 id="redaction-title">{texts.confirmTitle}</h2>
       <p id="redaction-core" className="redaction-core">{texts.confirmCore}</p>
+      {/* What is redacted and in which fill; switching the fill here changes every area and checks again. */}
+      {marks.length > 0 && <div className="redaction-look">
+        <RedactionMiniature pdf={pdf} pages={pages} marks={marks} shown={confirming} />
+        {onFillAll && <FillChoice className="redaction-confirm-fill" value={sharedFill(marks) ?? fill} disabled={busy} onChange={onFillAll} />}
+      </div>}
       <p aria-live="polite" className="redaction-progress">{run.phase === 'planning' ? texts.checking(texts.steps[run.step]) : ''}</p>
       {ready && plan.length > 0 && <ul id="redaction-plan" className="redaction-plan">{plan.map(line => say(line)).map(line => <li key={line}>{line}</li>)}</ul>}
       {ready && impact.length > 0 && <ul id="redaction-impact" className="redaction-impact">{impact.map(line => say(line)).map(line => <li key={line}>{line}</li>)}</ul>}
