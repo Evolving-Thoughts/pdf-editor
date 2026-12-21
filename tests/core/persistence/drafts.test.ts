@@ -199,8 +199,9 @@ test('deleting one draft deletes only its image assets; missing assets fail rath
   const tx = db.db.transaction('image-assets', 'readwrite')
   const request = tx.objectStore('image-assets').getAll()
   await new Promise<void>((resolve) => { tx.oncomplete = () => resolve() })
-  expect(request.result).toHaveLength(1)
-  expect(request.result[0].draftId).toBe('two')
+  // Nothing of the deleted draft stays: its picture and its number go; „two“ keeps its picture and its number.
+  expect(request.result.map(asset => asset.draftId)).toEqual(['two', 'two'])
+  expect(request.result.filter(asset => !asset.key[1].startsWith('#'))).toHaveLength(1)
   const remove = db.db.transaction('image-assets', 'readwrite')
   remove.objectStore('image-assets').clear()
   await new Promise<void>((resolve) => { remove.oncomplete = () => resolve() })
@@ -218,11 +219,12 @@ test('arbitrary image angles survive draft save, reopen and geometry edits', asy
   expect((await loadDraft(reopened, 'angle'))!.overlays).toEqual([{ ...rotated, rotation: 270, x: 150 }])
 })
 
+/** The keys of overlay pictures; a draft's number and first-page picture lie beside them under names starting with „#“. */
 async function imageAssetKeys({ db }: VaultHandle): Promise<IDBValidKey[]> {
   const tx = db.transaction('image-assets', 'readonly')
   const request = tx.objectStore('image-assets').getAllKeys()
   return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve(request.result)
+    tx.oncomplete = () => resolve((request.result as string[][]).filter(key => !key[1].startsWith('#')))
     tx.onerror = () => reject(tx.error)
   })
 }

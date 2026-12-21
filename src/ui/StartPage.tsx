@@ -105,7 +105,9 @@ export function StartPage({
                 return (
                   <li key={draft.id} className="recent-row">
                     <button type="button" className="draft-open recent-open" onClick={() => onOpenDraft(draft.id)}>
-                      <span className="recent-sheet" aria-hidden="true"><Icon name="file" /></span>
+                      <span className="recent-sheet" aria-hidden="true">
+                        {draft.preview ? <img className="recent-preview" src={draft.preview} alt="" decoding="async" /> : <Icon name="file" />}
+                      </span>
                       <span className="recent-text">
                         <span className="recent-name">{name}</span>
                         <span className="recent-meta">{draftDetails(draft)}{draft.id === loadingDraftId && t.start.draftOpening}</span>

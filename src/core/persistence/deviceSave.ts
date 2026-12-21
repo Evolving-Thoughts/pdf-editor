@@ -5,9 +5,9 @@ import type { DocumentSwitch, LeaveGuard, LeaveReason } from '../documentSwitch'
 import type { PageViewKind } from '../locks'
 import type { EditorStore } from '../editorStore'
 import { autoSaveStep, NO_AUTO_SAVE, type AutoSave, type AutoSaveEvent } from './autoSave'
-import { DraftSaver, saveBeforeLeaving, UnsavedDraftError } from './draftSaver'
+import { DraftSaver, saveBeforeLeaving, UnsavedDraftError, type PreviewPort } from './draftSaver'
 import type { VaultHandle } from '../vault/vaultDb'
-import { draftSizeBytes, listDrafts, revisionOf, type DraftRecord, type DraftSummary } from './drafts'
+import { draftSizeBytes, listDrafts, numberOf, revisionOf, type DraftRecord, type DraftSummary } from './drafts'
 
 interface OpenDraft { id: string; name: string; createdAt: number; bytes: ArrayBuffer; madeHere?: boolean }
 
@@ -64,6 +64,8 @@ interface DeviceSavePorts {
   unsaved?(unsaved: boolean): void
   /** Open paragraph drafts of „Text ändern“ (ADR-006): no edit, but typed work that is saved beside the document. */
   sourceDrafts?: { current(): Readonly<Record<string, string>> | undefined; subscribe(listener: () => void): () => void }
+  /** The shown document's first page, for the picture in „Zuletzt bearbeitet“. */
+  preview?: PreviewPort['source']
 }
 
 const NO_DRAFTS: Readonly<Record<string, string>> = {}
@@ -79,6 +81,7 @@ function draftSummary(record: DraftRecord): DraftSummary {
   return {
     id: record.id, name: record.name, createdAt: record.createdAt, updatedAt: record.updatedAt,
     sizeBytes: draftSizeBytes(record), overlayCount: record.overlays.length, pageCount: record.pages?.length, revision: revisionOf(record),
+    ...(numberOf(record) === undefined ? {} : { number: numberOf(record) }),
   }
 }
 
@@ -109,6 +112,8 @@ export class DeviceSave implements LeaveGuard {
   /** What `unsaved` was last told. */
   private told = false
   private readonly ports: DeviceSavePorts
+  /** The picture of an entry not in the list yet. */
+  private picture: { id: string; image: string } | null = null
   private wasOpen: boolean
 
   constructor(ports: DeviceSavePorts) {
@@ -117,8 +122,10 @@ export class DeviceSave implements LeaveGuard {
     const { store } = ports
     // What is typed is saved as typed, without ending the typing: the field and its focus stay (Claude 1, Codex 1, Gemini 1).
     this.sourceDrafts = ports.sourceDrafts?.current()
+    const preview = ports.preview
     this.saver = new DraftSaver(ports.open, () => store.typed.apply(store.state), ports.draft,
-      () => this.moment(), ports.moved, () => ({ sourceDrafts: ports.sourceDrafts?.current() }))
+      () => this.moment(), ports.moved, () => ({ sourceDrafts: ports.sourceDrafts?.current() }),
+      preview ? { source: preview, stored: (id, image) => this.pictured(id, image) } : null)
   }
 
   /** What a save describes: the document, the typed text and the „Text ändern“ drafts. Each only rises, so does the sum. */
@@ -197,6 +204,7 @@ export class DeviceSave implements LeaveGuard {
     } else {
       this.saver.pause()
       this.saver.forget()
+      this.picture = null
       this.waitingForPages = false
       this.set({ recent: [], loaded: true, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false, pending: false })
     }
@@ -315,9 +323,23 @@ export class DeviceSave implements LeaveGuard {
     this.set({ problem: said })
   }
 
+  /** The entry keeps its number and picture: a later save of a draft does not know them. */
   remember(record: DraftRecord) {
-    const summary = draftSummary(record)
+    const before = this.state.recent.find(item => item.id === record.id), made = draftSummary(record)
+    const early = this.picture?.id === record.id ? this.picture.image : undefined
+    this.picture = null
+    const summary: DraftSummary = { ...made, number: made.number ?? before?.number, preview: early ?? before?.preview }
+    if (summary.number === undefined) delete summary.number
+    if (summary.preview === undefined) delete summary.preview
     this.set({ recent: [summary, ...this.state.recent.filter(item => item.id !== summary.id)].sort((a, b) => b.updatedAt - a.updatedAt), problem: null })
+  }
+
+  /** A new picture of the first page lies stored for this entry. */
+  private pictured(id: string, image: string) {
+    if (!this.vaultOpen()) return
+    // Drawn before the save that made the entry was taken into the list: it waits for it.
+    if (!this.state.recent.some(item => item.id === id)) { this.picture = { id, image }; return }
+    this.set({ recent: this.state.recent.map(item => item.id === id ? { ...item, preview: image } : item) })
   }
 
   forget(id: string) {
