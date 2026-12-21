@@ -4,7 +4,8 @@ import {
   BlendMode, LineCapStyle, LineJoinStyle, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, popGraphicsState, pushGraphicsState,
   clip, endPath, moveTo, lineTo, closePath, degrees, rgb, setLineJoin, StandardFonts, type Color, type PDFFont, type PDFImage, type PDFPage,
 } from 'pdf-lib'
-import { bundledFontUrl, isBundledFont, loadBundledFont, type BundledFont } from '../fonts'
+import { bundledFontUrl, isBundledFont, loadBundledFont } from '../fonts'
+import { standardFontOf } from '../standardFonts'
 import { MessageError, msg } from '../../i18n'
 import { resolvedOverlayClips } from '../overlayClipping'
 import { COMMENT_PIN_SIZE } from '../comments'
@@ -13,36 +14,6 @@ import { strokeToSvgPath } from '../drawing'
 import { MARKER_OPACITY, shapeToSvgPath } from '../shapes'
 import { writeAddedField, takenFieldNames, fieldFont } from './addedFields'
 import { isComment, isField, isImage, isShape, isStroke, type CommentOverlay, type Overlay, type OverlayFont, type ShapeOverlay, type Stroke, type Textbox } from '../model'
-
-// Bold/italic map to the matching PDF standard font; underline has no font
-// variant and is drawn as a line below the text.
-const FONT_VARIANTS: Record<Exclude<OverlayFont, BundledFont>, { plain: StandardFonts; bold: StandardFonts; italic: StandardFonts; boldItalic: StandardFonts }> = {
-  helvetica: {
-    plain: StandardFonts.Helvetica,
-    bold: StandardFonts.HelveticaBold,
-    italic: StandardFonts.HelveticaOblique,
-    boldItalic: StandardFonts.HelveticaBoldOblique,
-  },
-  times: {
-    plain: StandardFonts.TimesRoman,
-    bold: StandardFonts.TimesRomanBold,
-    italic: StandardFonts.TimesRomanItalic,
-    boldItalic: StandardFonts.TimesRomanBoldItalic,
-  },
-  courier: {
-    plain: StandardFonts.Courier,
-    bold: StandardFonts.CourierBold,
-    italic: StandardFonts.CourierOblique,
-    boldItalic: StandardFonts.CourierBoldOblique,
-  },
-  // Symbols live in ZapfDingbats; it has no bold/italic variants.
-  zapfdingbats: {
-    plain: StandardFonts.ZapfDingbats,
-    bold: StandardFonts.ZapfDingbats,
-    italic: StandardFonts.ZapfDingbats,
-    boldItalic: StandardFonts.ZapfDingbats,
-  },
-}
 
 /** Characters without a glyph, in text order and once each. The preflight shows these before export. */
 export function unsupportedCharacters(font: PDFFont, text: string): string[] {
@@ -68,12 +39,9 @@ function sanitizeFor(font: PDFFont, text: string, fontKey: OverlayFont): string 
 }
 
 function variantFor(overlay: Textbox): StandardFonts {
-  if (isBundledFont(overlay.font)) throw new MessageError(msg('export.fontSeparate'))
-  const variants = FONT_VARIANTS[overlay.font]
-  if (overlay.bold && overlay.italic) return variants.boldItalic
-  if (overlay.bold) return variants.bold
-  if (overlay.italic) return variants.italic
-  return variants.plain
+  const font = isBundledFont(overlay.font) ? null : standardFontOf(overlay)
+  if (!font) throw new MessageError(msg('export.fontSeparate'))
+  return font
 }
 
 /** The one place that picks an overlay's font, shared by export and preflight. */

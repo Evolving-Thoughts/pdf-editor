@@ -17,10 +17,8 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 
 ## Technisch offen
 
-- Ersatzzeichen für fehlende Glyphen werden nur in den Seitenschriften gesucht, nicht in Form-XObjects (`src/core/sourceText/sameFont.ts`).
-- Rückt eine geänderte Zeile zu nah an eine Ergänzung, nennt die Meldung nur allgemein „benachbarten Text, Bild …“; die Sperrfläche eines Textfelds ist geschätzt (`src/core/sourceText/paragraphLocks.ts`).
-- Die Erklärung, warum das Nachrücken an einer Ergänzung scheitert (`pushBlockedBy`), prüft kein Test.
-- Unklar, erst ein Lauf zeigt es: ob der aktive Absatz beim Nachrücken eine neue Kennung bekommt und sein Editor neu einhängt (`mixedBlocks.ts`).
+- Die Sperrfläche eines Textfelds in einer mitgelieferten Schrift (Noto, Lato, Caveat …) ist weiter geschätzt; nur Helvetica, Times, Courier und Symbole messen wie der Export (`src/core/standardFonts.ts`). Die Schriftdatei lädt erst der Export, `areaOf` ist synchron.
+- Nach „Nachrücken übernehmen“ (und „Enger setzen übernehmen“) schließt der Absatz, der Fokus fällt auf die Seite (`body`), wie nach Esc. Ob er stattdessen auf den Absatz oder die Statuszeile gehen soll, ist nicht entschieden.
 - Nicht nachgeprüft (T27.7, T28): die schwebende Gruppenleiste springt erst nach dem Loslassen zum Rahmen; der Punkt eines Pins wandert beim Gruppen-Ziehen nicht mit; einzelne Zeichnungen sind per Tastatur nur über Strg+A und das Panel erreichbar; am Handy behält das Folien-Blatt den Fokus nach einem Panel-Eintrag; „Ausrichten und verteilen“ verdeckt am Desktop das erste Objekt.
 - Nie an echten Word- oder LibreOffice-PDFs gemessen: wie oft einem Absatz ein Zeichen fehlt, das eine andere Teilmenge derselben Schrift hat (`scripts/measure-missing-glyphs.mjs`).
 

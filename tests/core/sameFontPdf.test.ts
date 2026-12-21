@@ -56,3 +56,27 @@ test('the inline editor learns which missing characters another subset lends, wi
   expect(font.outlines.find(([k]) => k === code)?.[1]).toMatch(/^M/)
   expect(font.advances.find(([k]) => k === code)?.[1]).toBeGreaterThan(400)
 })
+test.each([
+  ['a Form XObject', { forms: 1 }],
+  ['Form XObjects nested three deep', { forms: 3 }],
+  ['a Form XObject whose resources lead back to itself', { forms: 2, cycle: true }],
+])('a subset found only in %s lends its character', async (_, options) => {
+  const bytes: Uint8Array = await twoSubsetsPdf(options)
+  expect(await pageText(bytes, 2)).toBe('Grüße aus der Hauptstraße')
+  const a = await inspectPageSource(bytes, 0)
+  const run = a.runs.find(r => r.paragraph?.text === FIRST_PAGE_TEXT)!
+  const reply = await findGlyphSources(bytes, { digest: a.digest, runId: run.id, expectedText: run.text, scope: 'paragraph' }, ['ß'])
+  expect(reply.found.map(([c]) => c)).toEqual(['ß'])
+  const result = await editFirstPage(bytes, 'Die Ost-West-Straße ist lang und breit.')
+  expect(await pageText(result, 1)).toBe('Die Ost-West-Straße ist lang und breit.')
+  expect(await fontKeys(result, 0)).toHaveLength(2)
+  expect(await pageText(result, 2)).toBe(await pageText(bytes, 2))
+})
+test('forms nested deeper than the search goes are not looked into', async () => {
+  const bytes: Uint8Array = await twoSubsetsPdf({ forms: 14 })
+  expect(await pageText(bytes, 2)).toBe('Grüße aus der Hauptstraße')
+  const a = await inspectPageSource(bytes, 0)
+  const run = a.runs.find(r => r.paragraph?.text === FIRST_PAGE_TEXT)!
+  const reply = await findGlyphSources(bytes, { digest: a.digest, runId: run.id, expectedText: run.text, scope: 'paragraph' }, ['ß'])
+  expect(reply.absent).toEqual(['ß'])
+})

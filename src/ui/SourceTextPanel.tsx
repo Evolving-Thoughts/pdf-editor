@@ -14,9 +14,8 @@ import { donorsFor, NO_SEARCH, searchPhase, unsearched } from '../core/sourceTex
 import { substituteSuggestion } from '../core/sourceText/substitute'
 import { caretStops, hitOffset, inlineLayout } from '../core/sourceText/inlineLayout'
 import type { InlineView } from '../core/sourceText/inlineLayout'
-import { blockIdentity, limitsOf as limitsWithRoom, pushedLimits, pushInputs, unionBox } from '../core/sourceText/paragraphCheck'
+import { blockIdentity, limitsOf as limitsWithRoom, pushedLimits, pushWay, unionBox } from '../core/sourceText/paragraphCheck'
 import { fragmentKey, keyOf, splitKey, type ReadingProblem, type SessionScreen, type SourceTextSession, type SourceWorker } from '../core/sourceText/session'
-import { pushPlan, pushShift } from '../core/sourceText/pushDown'
 import { closeParagraph, cssTime, holdSide, NOT_ZOOMED, openParagraph, paragraphZoomFor, refitParagraph, releaseSide, SIDE_FREE, zoomFlight, type Spot, type ZoomMotion } from '../core/paragraphZoom'
 import type { ParagraphZoom, SideScroll } from '../core/paragraphZoom'
 import { NARROW_QUERY, PHONE_QUERY } from './breakpoints'
@@ -32,7 +31,7 @@ import { union } from '../core/sourceText/space'
 import { fitMessage, overflowTitle } from './sourceFit'
 import { sourceTextBlocker, sourceTextRefusal } from '../core/sourceText/revision'
 import { sourceBounds } from '../core/sourceText/pageBounds'
-import { editAreas, editName, editsNamed, freeByMoving, paragraphBoxes, paragraphLock, pushBlockers, runBox } from '../core/sourceText/paragraphLocks'
+import { editAreas, editName, editsNamed, freeByMoving, paragraphBoxes, paragraphLock, runBox } from '../core/sourceText/paragraphLocks'
 import type { ParagraphLock } from '../core/sourceText/paragraphLocks'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
 import type { SearchFragment } from '../core/search'
@@ -269,10 +268,21 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const search = currentBytes && glyphs.scope === currentBytes ? glyphs : NO_SEARCH
   const lives = useMemo(() => new Map([...models.values()].map(m => [m.id, liveBlock(m, fonts, donorsFor(search, m.id).map(liveDonor))])), [models, fonts, search])
   const live = useCallback((m: EditModel) => lives.get(m.id) ?? liveBlock(m, fonts), [lives, fonts])
-  const textOf = useCallback((m: EditModel) => draft.drafts[keyOf(pageId, blockIdentity(m))] ?? m.text, [draft.drafts, pageId])
   const activeKey = draft.active ? splitKey(draft.active.id) : null
-  const model = draft.active && activeKey!.pageId === pageId ? byIdent.get(activeKey!.ident) : undefined
-  const active = model && draft.active ? { key: draft.active.id, range: draft.active.range } : null
+  const found = draft.active && activeKey!.pageId === pageId ? byIdent.get(activeKey!.ident) : undefined
+  // A change of the page can give the open paragraph a new identity (a push moved it down). Until the new analysis knows it,
+  // the paragraph stays as last shown, in the same editor: focus, caret and the keys typed meanwhile stay with it.
+  const shown = useRef<{ id: string; pageId: string; model: EditModel; editor: string } | null>(null)
+  const last = shown.current?.pageId === pageId ? shown.current : null
+  const carried = !found && stale && draft.active && last ? last.model : undefined
+  const model = found ?? carried
+  const active = model && draft.active
+    ? { key: draft.active.id, range: draft.active.range, editor: last && (carried || last.id === draft.active.id) ? last.editor : draft.active.id }
+    : null
+  useLayoutEffect(() => { shown.current = active && model ? { id: active.key, pageId, model, editor: active.editor } : null })
+  /** A paragraph's draft; the open one's by its own key, also while it is carried. */
+  const keyFor = useCallback((m: EditModel) => (m === model && draft.active ? draft.active.id : keyOf(pageId, blockIdentity(m))), [model, draft.active, pageId])
+  const textOf = useCallback((m: EditModel) => draft.drafts[keyFor(m)] ?? m.text, [draft.drafts, keyFor])
   const activeText = model ? textOf(model) : ''
   // Phones show the instruction in the head until the first paragraph is opened (T28.2); later it is under „Mehr dazu“.
   const [guided, setGuided] = useState(false)
@@ -320,19 +330,12 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     let push: (WayOffer & { shift?: number; moved?: string[] }) | undefined
     if (status.kind === 'overflow') {
       const all = current.blocks, lines = Math.max(1, status.after - status.before - model.room)
-      const planAt = (shift: number, obstacles = areas) => { const input = pushInputs(model, all, current.rects, shift, obstacles); return input ? pushPlan(input) : null }
-      const shift = pushShift(lines, model.leading, s => {
-        const plan = planAt(s)
-        return !!plan?.ok && inlineLayout(block, activeText, pushedLimits(model, all, current.rects, plan.moved, s, areas))?.status.kind === 'ok'
-      })
-      const plan = planAt(shift ?? lines * model.leading)
-      if (shift !== null && plan?.ok) {
-        const free = Math.floor(plan.room / model.leading)
-        push = { available: true, text: words.pushOffer(free), shift, moved: plan.moved }
-      } else if (plan && !plan.ok && planAt(lines * model.leading, [])?.ok) {
-        const blockers = pushBlockers(areas, only => !planAt(lines * model.leading, [...only])?.ok), named = editsNamed(blockers)
-        push = { available: false, text: blockers.length ? words.pushBlockedBy(say(named.text), named.many) : words.pushBlockedByEdits }
-      } else push = { available: false, text: plan && !plan.ok ? say(plan.reason) : words.pushNotEnough }
+      const found = pushWay(model, all, current.rects, lines, areas, (moved, s) => inlineLayout(block, activeText, pushedLimits(model, all, current.rects, moved, s, areas))?.status.kind === 'ok')
+      if (found.kind === 'offer') push = { available: true, text: words.pushOffer(found.free), shift: found.shift, moved: found.moved }
+      else if (found.kind === 'blocked') {
+        const named = editsNamed(found.by)
+        push = { available: false, text: found.by.length ? words.pushBlockedBy(say(named.text), named.many) : words.pushBlockedByEdits }
+      } else push = { available: false, text: found.kind === 'refused' ? say(found.reason) : words.pushNotEnough }
     }
     return { title: overflowTitle(status), tighten, percent, push }
   }, [model, current, baseView, settledText, activeText, live, limitsOf, areas])
@@ -495,7 +498,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   }, [current, stale, byIdent, pageId])
   function edit(m: EditModel, value: string, range: TextRange) {
     if (!current) return
-    session.edit(keyOf(pageId, blockIdentity(m)), value, m.text, range)
+    session.edit(keyFor(m), value, m.text, range)
   }
   /** The suggestion becomes one undo step of the draft; the paragraph stays open. */
   function takeSubstitute(m: EditModel, value: string) {
@@ -887,7 +890,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
             note={label.text}
             onChange={() => undefined} onRange={() => undefined} onSubmit={() => undefined} onCancel={() => undefined} onActivate={at => openBlock(m.id, at)} /> })}
           {moving && previewing?.kind === 'push' && <PushPreview canvas={stage.canvas} size={stage.size} area={moving} shift={previewing.shift} fill={pageBackground(stage.canvas, [moving], stage.size)} note={movedNote(previewing.moved, previewing.shift)} />}
-          {active && model && <InlineSourceEditor key={active.key} model={model} view={view} text={activeText} range={active.range} size={stage.size} canvas={stage.canvas} beneath={textBoxes}
+          {active && model && <InlineSourceEditor key={active.editor} model={model} view={view} text={activeText} range={active.range} size={stage.size} canvas={stage.canvas} beneath={textBoxes}
             onChange={(value, range) => edit(model, value, range)}
             onRange={range => session.moveCaret(range)}
             onUndo={() => stepHistory(false)} onRedo={() => stepHistory(true)}

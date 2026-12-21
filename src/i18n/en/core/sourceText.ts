@@ -190,6 +190,9 @@ export const sourceTextCore: typeof De = {
   'sourceText.space.background': 'The paragraph would reach beyond its background.',
   'sourceText.space.overlap': 'The paragraph would overlap other content more than before.',
   'sourceText.space.newLine': 'There is not enough free space below the paragraph for the extra line. Content below is not moved.',
+  'sourceText.space.nearEdit': edit => `The changed line would come too close to ${inSentence(edit)}.`,
+  'sourceText.space.overlapEdit': edit => `The changed line would reach further into ${inSentence(edit)} than before.`,
+  'sourceText.space.newLineEdit': edit => `There is no room for the extra line because ${inSentence(edit)} is in the way.`,
 
   'sourceText.push.nothingBelow': 'No paragraph follows below this one that could move down.',
   'sourceText.push.blocked': 'Between the following paragraphs lies something that cannot move along (an image, a line, a field or text that is no paragraph).',
