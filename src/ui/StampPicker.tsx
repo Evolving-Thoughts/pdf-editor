@@ -3,7 +3,7 @@ import { useDismiss, useFocusBack } from './useDismiss'
 import { customStamp, STAMP_COLORS, STAMP_TEMPLATES, stampLines, todayValue, type ChosenStamp, type StampDesign } from '../core/stamps'
 import { Icon } from './Icon'
 import { useCustomStamps } from './useCustomStamps'
-import { barItem } from './tools'
+import { barItem, placeHint } from './tools'
 import { useHelpWording } from './device'
 import { wordHelp } from '../core/help'
 import { errorText, say, t } from '../i18n'
@@ -57,7 +57,7 @@ export function StampPicker({ active, open, onOpenChange, onPick, singleKeys = f
 
   return (
     <span className="symbol-picker stamp-picker" ref={wrapRef} onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false); focusBack() } }}>
-      <button ref={buttonRef} type="button" className="bar-task" aria-label={t.bar.recentNamed(t.objects.stamp.choose)} aria-expanded={open} aria-pressed={active} aria-keyshortcuts={singleKeys ? barItem('stamp').key : undefined} aria-description={barItem('stamp').place} data-tip={wordHelp(t.objects.stamp.chooseTip, wording)} data-tip-key={singleKeys ? barItem('stamp').key : undefined} onClick={() => setOpen(!open)}>
+      <button ref={buttonRef} type="button" className="bar-task" aria-label={t.bar.recentNamed(t.objects.stamp.choose)} aria-expanded={open} aria-pressed={active} aria-keyshortcuts={singleKeys ? barItem('stamp').key : undefined} aria-description={placeHint(barItem('stamp'), wording)} data-tip={wordHelp(t.objects.stamp.chooseTip, wording)} data-tip-key={singleKeys ? barItem('stamp').key : undefined} onClick={() => setOpen(!open)}>
         <Icon name="stamp" /><span className="bar-label">{t.objects.stamp.label}</span>
         <Icon name="chevron-down" size={16} className="bar-chevron" />
       </button>

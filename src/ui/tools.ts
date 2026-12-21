@@ -86,6 +86,8 @@ const shortWord = (item: BarItem<string>): string | undefined => (item.short && 
 
 /** The tooltip in the device's words: „Tipp“ on phones, no drag and drop there. */
 export const visibleHint = (item: BarItem<string>, wording: HelpWording): string => wordHelp(item.hint, wording, `Tooltip ${item.id}`)
+/** What Enter sets, for `aria-description`: only where a keyboard is at hand; a touch phone has no Enter. */
+export const placeHint = (item: BarItem<string>, wording: HelpWording): string | undefined => wording.keys ? item.place : undefined
 
 export type NamedTask = BarCommand | MoreActionId
 const NAMED: BarItem<NamedTask>[] = [...TASKS, ...MORE_ITEMS, ...MORE_ACTIONS]

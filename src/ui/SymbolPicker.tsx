@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { Icon } from './Icon'
-import { barItem } from './tools'
+import { barItem, placeHint } from './tools'
 import { useHelpWording } from './device'
 import { wordHelp } from '../core/help'
 import { useDismiss, useFocusBack } from './useDismiss'
@@ -62,7 +62,7 @@ export function SymbolPicker({ value, active, open, onOpenChange, onPick, single
         aria-expanded={open}
         aria-pressed={active}
         aria-keyshortcuts={singleKeys ? barItem('symbol').key : undefined}
-        aria-description={barItem('symbol').place}
+        aria-description={placeHint(barItem('symbol'), wording)}
         data-tip={wordHelp(t.objects.symbol.chooseTip, wording)} data-tip-key={singleKeys ? barItem('symbol').key : undefined}
         onClick={() => onOpenChange(!open)}
       >
