@@ -21,7 +21,7 @@ if (unmarked.length) throw new Error(`These specs use what only the dev server h
 const SOLO = ['export-worker']
 /** Run once more in Playwright's WebKit build, the engine of Safari: the clipboard (T36) and one PDF, one writing tab (Web
  *  Locks and BroadcastChannel between tabs). */
-const WEBKIT = ['clipboard', 'draft-one-tab']
+const WEBKIT = ['clipboard', 'draft-one-tab', 'group-webkit']
 /** Once more in Playwright's Firefox, on demand only (npx playwright install firefox; --project=firefox): qa and the CI do
  *  not run it. Without the phone variants: Firefox has no `isMobile`. */
 const FIREFOX = ['draft-one-tab']
