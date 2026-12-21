@@ -31,6 +31,12 @@ export function fillLines(fragments: readonly SearchFragment[]): GlyphBox[] {
   }))
 }
 
+/** The lines Enter may set a textbox on: the fill lines of the text, and the lines drawn to write on unless the page has its own
+ *  form fields: those sit on its drawn lines, as the form field suggestions also assume. */
+export function placementLines(text: readonly GlyphBox[], drawn: readonly GlyphBox[], nativeFields: boolean): GlyphBox[] {
+  return nativeFields ? [...text] : [...text, ...drawn]
+}
+
 type TextSpotKind = 'selection' | 'line' | 'middle'
 interface TextSpot { at: TextSpotKind; point: StrokePoint }
 

@@ -3,7 +3,8 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { seenPin } from '../core/commentPins'
 import { drawnFillLines } from '../core/formFields/pageInput'
-import { isPlaceableTool, textSpot, textSpotNotice } from '../core/keyboardPlacement'
+import { isPlaceableTool, placementLines, textSpot, textSpotNotice } from '../core/keyboardPlacement'
+import type { NativeWidget } from '../core/forms'
 import { isComment } from '../core/model'
 import type { ActionResult } from '../core/objectActions'
 import { pageSize, type DocumentPage } from '../core/pages'
@@ -37,11 +38,13 @@ interface PlacingScreen {
   loadText: LoadPageText
   /** The bytes of the opened file, where the drawn lines of its pages are read. */
   original: ArrayBuffer | null | undefined
+  /** The document's own form fields: a page with some sets no textbox on its drawn lines. */
+  nativeWidgets: readonly NativeWidget[]
   setError: (problem: string) => void
   setNotice: (notice: string) => void
 }
 
-export function usePlacing(workspace: Workspace<HeldSelection>, { tools, geometry, settle, loadText, original, setError, setNotice }: PlacingScreen) {
+export function usePlacing(workspace: Workspace<HeldSelection>, { tools, geometry, settle, loadText, original, nativeWidgets, setError, setNotice }: PlacingScreen) {
   const { store, mode, objects } = workspace
   const { tool, stamp, signature: readySignature } = useSyncExternalStore(mode.subscribe, () => mode.state)
   const { textStyle, textSource, symbol, shapeStyle, markerStyle, redactionFill, fieldKind } = tools
@@ -98,7 +101,8 @@ export function usePlacing(workspace: Workspace<HeldSelection>, { tools, geometr
     const text = tool === 'text' ? await loadText(index).catch(() => null) : null
     const { glyphs } = text ?? NO_TEXT
     // Fill lines are „____“ in the text and lines drawn to write on; a drawing this reader cannot read adds none.
-    const lines = text ? [...text.lines, ...await drawnLinesOf(page, text).catch(() => [])] : NO_TEXT.lines
+    const nativeFields = nativeWidgets.some(widget => widget.pageIndex === index)
+    const lines = text ? placementLines(text.lines, nativeFields ? [] : await drawnLinesOf(page, text).catch(() => []), nativeFields) : NO_TEXT.lines
     if (store.state.pages?.[index]?.id !== page.id) return
     const element = pageElement(index), rect = element?.getBoundingClientRect(), view = scrollerBox()?.getBoundingClientRect()
     const seen = !!rect && !!view && visibleArea(rect, view) > 0
@@ -119,7 +123,7 @@ export function usePlacing(workspace: Workspace<HeldSelection>, { tools, geometr
     const style = newTextStyle(textStyle, textSource, surroundingStyle(glyphs, { x: point.x, y: size.height - point.y }))
     const { done } = place(tool, { at: { pageId: page.id, page: size, point, via: 'key' }, settings: { textStyle: style } })
     if (done && spot) { window.getSelection()?.removeAllRanges(); setNotice(say(textSpotNotice(spot.at, index + 1))) }
-  }, [drawnLinesOf, loadText, mode, pageElement, place, scrollerBox, setNotice, store, textSource, textStyle, tool, visiblePageIndex, zoom])
+  }, [drawnLinesOf, loadText, mode, nativeWidgets, pageElement, place, scrollerBox, setNotice, store, textSource, textStyle, tool, visiblePageIndex, zoom])
 
   return { place, placeByKey }
 }

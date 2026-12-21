@@ -289,7 +289,7 @@ export default function App() {
     }
   }, [cancelPassword, workspace])
 
-  const { place, placeByKey } = usePlacing(workspace, { tools, geometry: { zoom, pageElement, scrollerBox, visiblePageIndex }, settle, loadText, original: originalBytes, setError, setNotice })
+  const { place, placeByKey } = usePlacing(workspace, { tools, geometry: { zoom, pageElement, scrollerBox, visiblePageIndex }, settle, loadText, original: originalBytes, nativeWidgets, setError, setNotice })
   /** One more problem in the line, after those already said (several pasted files each say theirs). */
   const addProblem = useCallback((text: string) => setError(before => before ? `${before} ${text}` : text), [])
 

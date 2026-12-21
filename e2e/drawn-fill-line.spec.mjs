@@ -36,3 +36,27 @@ test('drawn-fill-line', async ({ launchBrowser, baseURL }) => {
     console.log('PASS drawn fill line: Enter sets the textbox on a drawn line after its caption, not on a box edge or a page rule')
   } finally { await browser.close() }
 })
+
+// A form with its own fields sits them on its drawn lines (the review of the merge): Enter keeps off those lines.
+test('drawn-fill-line under a native form field', async ({ launchBrowser, baseURL }) => {
+  const browser = await launchBrowser()
+  const p = await browser.newPage({ viewport: { width: 1440, height: 900 } }), errors = []
+  collectErrors(p, errors)
+  try {
+    const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica)
+    const sheet = doc.addPage([595, 842])
+    sheet.drawText('Unterschrift:', { x: 70, y: 560, size: 11, font })
+    sheet.drawLine({ start: { x: 70, y: 557 }, end: { x: 330, y: 557 }, thickness: 0.7 })
+    doc.getForm().createTextField('name').addToPage(sheet, { x: 140, y: 557, width: 190, height: 16, borderWidth: 0 })
+    await p.goto(baseURL ?? 'http://localhost:5199')
+    await pdfInput(p).setInputFiles({ name: 'linie-mit-feld.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) })
+    await pageReady(p)
+    await topBar(p).getByRole('button', { name: 'Ausfüllen', exact: true }).focus()
+    await p.keyboard.press('Enter'); await p.keyboard.press('Enter')
+    await p.waitForFunction(() => document.querySelector('p.visually-hidden[role="status"]')?.textContent.startsWith('Textfeld auf Seite 1 gesetzt'))
+    const said = await p.locator('p.visually-hidden[role="status"]').textContent()
+    assert.ok(!said.includes('Linie zum Ausfüllen'), `the textbox does not go onto the field's line: ${said}`)
+    assert.deepEqual(errors, [])
+    console.log('PASS drawn fill line under a native field: Enter leaves the line of the form field alone')
+  } finally { await browser.close() }
+})
