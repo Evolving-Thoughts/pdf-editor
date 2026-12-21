@@ -190,9 +190,10 @@ try {
   await expectFocus(page, dialog.getByRole('textbox', { name: 'Name' }), 'A click on „Tippen“ goes to the name')
   const typedBox = await dialog.boundingBox()
   assert.ok(Math.abs(typedBox.height - drawnBox.height) <= 1 && Math.abs(typedBox.y - drawnBox.y) <= 1, `The dialog keeps its height: ${drawnBox.height} → ${typedBox.height}`)
-  await dialog.getByRole('textbox', { name: 'Name' }).fill('Łukasz')
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Łukasz 日')
   await setSignature(page).click()
-  await dialog.getByRole('alert').filter({ hasText: 'Diese Zeichen gibt es in der Schreibschrift nicht: Ł' }).waitFor()
+  // „Ł“ comes from Caveat's Latin Extended part; only a character no part has is refused.
+  await dialog.getByRole('alert').filter({ hasText: /Diese Zeichen gibt es in der Schreibschrift nicht: 日\./ }).waitFor()
   await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
   await page.screenshot({ path: join(artifactDir, 'signature-placed.png') })

@@ -249,9 +249,10 @@ try {
   await page.waitForTimeout(200)
   await chooseTool(page, 'Schwärzen')
   const sheetOne = await page.locator('.pages .page[data-page-index="0"]').boundingBox()
-  await page.mouse.move(sheetOne.x + 100, sheetOne.y + 500)
+  // High enough that the note „Das liegt auf Text“ at the bottom of the view does not cover the area at 1280 × 860 (two-row bar).
+  await page.mouse.move(sheetOne.x + 100, sheetOne.y + 380)
   await page.mouse.down()
-  await page.mouse.move(sheetOne.x + 300, sheetOne.y + 560, { steps: 4 })
+  await page.mouse.move(sheetOne.x + 300, sheetOne.y + 440, { steps: 4 })
   await page.mouse.up()
   await page.locator('.redaction-overlay.selected').waitFor()
   assert.equal(await markCarry.count(), 1, 'An area set by hand offers „Auf Seite verschieben“')

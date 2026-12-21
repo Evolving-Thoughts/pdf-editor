@@ -42,7 +42,7 @@ async function assetCount(page) {
       const db = request.result
       const tx = db.transaction('image-assets', 'readonly')
       const keys = tx.objectStore('image-assets').getAllKeys()
-      tx.oncomplete = () => { db.close(); resolve(keys.result.length) }
+      tx.oncomplete = () => { db.close(); resolve(keys.result.filter(key => !String(key[1]).startsWith('#')).length) }
       tx.onerror = () => { db.close(); reject(tx.error) }
     }
   }))

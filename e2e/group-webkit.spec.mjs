@@ -56,6 +56,8 @@ test('group on the phone', async ({ launchBrowser, baseURL, artifactDir, browser
   await shapes(page).nth(2).tap({ modifiers: ['Shift'] })
   await groupBar(page).getByText('3 gewählt', { exact: true }).waitFor()
   assert.equal(await page.locator('.pages [data-grouped]').count(), 3)
+  // The bar slides in when it docks: measured mid-way it sits a pixel or two low (seen under load in qa:ci).
+  await groupBar(page).evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)))
   const bar = await groupBar(page).boundingBox(), tabs = await page.locator('.bar-tasks').boundingBox()
   assert.ok(bar.height <= 48.5 && bar.y + bar.height <= tabs.y + 1, `the group bar is one row over the tabs (${JSON.stringify(bar)})`)
   await shapes(page).nth(2).tap({ modifiers: ['Shift'] })

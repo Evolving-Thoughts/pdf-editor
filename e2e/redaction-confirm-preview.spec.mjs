@@ -20,7 +20,10 @@ test('redaction confirmation preview and fill switch', async ({ launchBrowser, b
   /** A frame over the top half of a page, from its top left corner. */
   async function frameTopHalf(index) {
     const sheet = p.locator('.pages .page').nth(index)
-    await sheet.scrollIntoViewIfNeeded()
+    // The page's top must be in view (a centred page taller than the view hides it under the bar).
+    await sheet.evaluate(el => el.scrollIntoView({ block: 'start' }))
+    // A page still being drawn is a placeholder, which takes no frames.
+    await sheet.locator('canvas').waitFor()
     const box = await sheet.boundingBox()
     await p.mouse.move(box.x + 16, box.y + 16); await p.mouse.down()
     await p.mouse.move(box.x + box.width - 16, box.y + box.height / 2, { steps: 4 }); await p.mouse.up()
