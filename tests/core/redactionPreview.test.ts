@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { DocumentPage } from '../../src/core/pages'
 import type { Redaction } from '../../src/core/redactions'
-import { fitZoom, redactionPreview, sharedFill } from '../../src/core/redactionPreview'
+import { fitZoom, redactionPreview, sharedFill, shownMarks } from '../../src/core/redactionPreview'
+import { IDLE, redactionRun } from '../../src/core/redactionRun'
+import type { PreparedRedaction } from '../../src/core/pdf/redactDocument'
 
 const page = (id: string, rotation = 0): DocumentPage => ({ id, name: id, sourceId: 'original', sourceIndex: 0, box: { x: 0, y: 0, width: 600, height: 800 }, unit: 1, rotation })
 const mark = (id: string, pageId: string, fill: Redaction['fill'] = 'black'): Redaction => ({ id, pageId, x: 10, y: 10, width: 50, height: 20, fill })
@@ -35,5 +37,17 @@ describe('redaction preview', () => {
     expect(fitZoom({ width: 600, height: 800 }, { width: 120, height: 120 })).toBeCloseTo(0.15)
     expect(fitZoom({ width: 600, height: 800 }, { width: 300, height: 1000 })).toBeCloseTo(0.5)
     expect(fitZoom({ width: 50, height: 50 }, { width: 120, height: 120 })).toBe(1)
+  })
+
+  it('shows the areas the dry run will redact once it is done (a word made whole), the drawn ones before and after a failure', () => {
+    const drawn = [{ ...mark('1', 'a'), keep: 'initials' as const }]
+    const whole = [{ ...mark('1', 'a'), x: 4, width: 120 }]
+    const planning = redactionRun(IDLE, { type: 'start', runId: 'r', version: 3 })
+    expect(shownMarks(planning, drawn)).toBe(drawn)
+    const ready = redactionRun(planning, { type: 'ready', runId: 'r', result: { plans: [], marks: whole } as unknown as PreparedRedaction })
+    expect(shownMarks(ready, drawn)).toBe(whole)
+    expect(redactionPreview(shownMarks(ready, drawn), [page('a')])?.marks[0].width).toBe(120)
+    const failed = redactionRun(planning, { type: 'fail', runId: 'r', message: { de: 'x' } as never })
+    expect(shownMarks(failed, drawn)).toBe(drawn)
   })
 })

@@ -2,6 +2,7 @@
 // Only a view of the areas; what is redacted stays with the dry run (pendingRedactions, ADR-005).
 import { pageSize, type DocumentPage } from './pages'
 import type { Redaction } from './redactions'
+import type { RedactionRun } from './redactionRun'
 
 /** The fill all areas share, or `mixed` when some are black and some white. */
 export type SharedFill = Redaction['fill'] | 'mixed'
@@ -21,6 +22,12 @@ export function sharedFill(marks: readonly Redaction[]): SharedFill | null {
   if (!marks.length) return null
   const first = marks[0].fill
   return marks.every(mark => mark.fill === first) ? first : 'mixed'
+}
+
+/** The areas the confirmation shows: once the dry run is done, the ones it will redact (words made whole, initials), before
+ *  that and after a failure the drawn ones. */
+export function shownMarks(run: RedactionRun, drawn: readonly Redaction[]): readonly Redaction[] {
+  return run.phase === 'ready' ? run.result.marks : drawn
 }
 
 /** The first page in document order that has areas; areas on pages no longer in the document are not counted. */
