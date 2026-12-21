@@ -267,10 +267,21 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const search = currentBytes && glyphs.scope === currentBytes ? glyphs : NO_SEARCH
   const lives = useMemo(() => new Map([...models.values()].map(m => [m.id, liveBlock(m, fonts, donorsFor(search, m.id).map(liveDonor))])), [models, fonts, search])
   const live = useCallback((m: EditModel) => lives.get(m.id) ?? liveBlock(m, fonts), [lives, fonts])
-  const textOf = useCallback((m: EditModel) => draft.drafts[keyOf(pageId, blockIdentity(m))] ?? m.text, [draft.drafts, pageId])
   const activeKey = draft.active ? splitKey(draft.active.id) : null
-  const model = draft.active && activeKey!.pageId === pageId ? byIdent.get(activeKey!.ident) : undefined
-  const active = model && draft.active ? { key: draft.active.id, range: draft.active.range } : null
+  const found = draft.active && activeKey!.pageId === pageId ? byIdent.get(activeKey!.ident) : undefined
+  // A change of the page can give the open paragraph a new identity (a push moved it down). Until the new analysis knows it,
+  // the paragraph stays as last shown, in the same editor: focus, caret and the keys typed meanwhile stay with it.
+  const shown = useRef<{ id: string; pageId: string; model: EditModel; editor: string } | null>(null)
+  const last = shown.current?.pageId === pageId ? shown.current : null
+  const carried = !found && stale && draft.active && last ? last.model : undefined
+  const model = found ?? carried
+  const active = model && draft.active
+    ? { key: draft.active.id, range: draft.active.range, editor: last && (carried || last.id === draft.active.id) ? last.editor : draft.active.id }
+    : null
+  useLayoutEffect(() => { shown.current = active && model ? { id: active.key, pageId, model, editor: active.editor } : null })
+  /** A paragraph's draft; the open one's by its own key, also while it is carried. */
+  const keyFor = useCallback((m: EditModel) => (m === model && draft.active ? draft.active.id : keyOf(pageId, blockIdentity(m))), [model, draft.active, pageId])
+  const textOf = useCallback((m: EditModel) => draft.drafts[keyFor(m)] ?? m.text, [draft.drafts, keyFor])
   const activeText = model ? textOf(model) : ''
   // Phones show the instruction in the head until the first paragraph is opened (T28.2); later it is under „Mehr dazu“.
   const [guided, setGuided] = useState(false)
@@ -486,7 +497,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   }, [current, stale, byIdent, pageId])
   function edit(m: EditModel, value: string, range: TextRange) {
     if (!current) return
-    session.edit(keyOf(pageId, blockIdentity(m)), value, m.text, range)
+    session.edit(keyFor(m), value, m.text, range)
   }
   /** The suggestion becomes one undo step of the draft; the paragraph stays open. */
   function takeSubstitute(m: EditModel, value: string) {
@@ -878,7 +889,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
             note={label.text}
             onChange={() => undefined} onRange={() => undefined} onSubmit={() => undefined} onCancel={() => undefined} onActivate={at => openBlock(m.id, at)} /> })}
           {moving && previewing?.kind === 'push' && <PushPreview canvas={stage.canvas} size={stage.size} area={moving} shift={previewing.shift} fill={pageBackground(stage.canvas, [moving], stage.size)} note={movedNote(previewing.moved, previewing.shift)} />}
-          {active && model && <InlineSourceEditor key={active.key} model={model} view={view} text={activeText} range={active.range} size={stage.size} canvas={stage.canvas} beneath={textBoxes}
+          {active && model && <InlineSourceEditor key={active.editor} model={model} view={view} text={activeText} range={active.range} size={stage.size} canvas={stage.canvas} beneath={textBoxes}
             onChange={(value, range) => edit(model, value, range)}
             onRange={range => session.moveCaret(range)}
             onUndo={() => stepHistory(false)} onRedo={() => stepHistory(true)}
