@@ -30,6 +30,7 @@ export const objects: typeof De = {
     resetPosition: 'Reset position',
     clearTip: 'Delete freehand lines and highlights · shapes, text, images and the PDF stay',
     clear: 'Delete drawing',
+    name: 'Drawing',
   },
   shape: {
     fallback: 'Shape',

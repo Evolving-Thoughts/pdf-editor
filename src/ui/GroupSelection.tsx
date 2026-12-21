@@ -9,6 +9,7 @@ import type { OverlayFont } from '../core/model'
 import { selectableItems, selectedIds, selectionUnits, showsGroup, type Selection, type SelectionUnit } from '../core/selection'
 import { usePhoneLayout } from './device'
 import { FloatingBar } from './FloatingBar'
+import { TABBABLE, tabIntoGroupBar } from './groupBarTab'
 import { PageMoveButton } from './PageMoveButton'
 import { FONT_OPTIONS } from './fontStacks'
 import { Icon } from './Icon'
@@ -19,7 +20,6 @@ import { screenRectOf } from '../core/rects'
 import { inWindow, onPage, pageRectToScreen, screenRectToPage } from '../core/viewport'
 import { t } from '../i18n'
 
-const TABBABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 const SIZES = [8, 10, 12, 14, 18, 24, 36]
 const MIXED = 'mixed'
 
@@ -159,6 +159,8 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, pic
   useEffect(() => {
     const focused = document.activeElement
     if (!shown || !ids.length || picking || !frame.current) return
+    // A drawing reached by Tab keeps the focus where it is in the order of the page (PageView's .ink-focus).
+    if (focused?.matches('.ink-focus')) return
     if (!focused || focused === document.body || page.current?.contains(focused)) frame.current.focus({ preventScroll: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a changed group takes the focus
   }, [key, shown, picking, page])
@@ -181,21 +183,17 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, pic
     const command = shiftGroup(store.state.overlays, unitDeltas(deltas, units), pageSize)
     if (command) store.dispatch(command)
   }
-  const toBar = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Tab' || event.shiftKey) return
-    const first = bar.current?.querySelector<HTMLElement>(TABBABLE)
-    if (!first) return
-    event.preventDefault()
-    first.focus()
-  }
   const inBar = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Tab') return
     const items = [...bar.current?.querySelectorAll<HTMLElement>(TABBABLE) ?? []]
-    if (event.shiftKey && document.activeElement === items[0] && ids.length) { event.preventDefault(); frame.current?.focus({ preventScroll: true }); return }
-    if (!event.shiftKey && document.activeElement === items.at(-1) && ids.length) {
-      // On past the bar: to what follows the group's frame on the page.
+    // A drawing alone goes back to its own place in the page's order (PageView's .ink-focus), anything else to the frame.
+    const drawing = units.length === 1 && units[0].box ? page.current?.querySelector<HTMLElement>(`.ink-focus[data-ink-of="${CSS.escape(units[0].key)}"]`) : null
+    const back = drawing ?? frame.current
+    if (event.shiftKey && document.activeElement === items[0] && ids.length) { event.preventDefault(); back?.focus({ preventScroll: true }); return }
+    if (!event.shiftKey && document.activeElement === items.at(-1) && ids.length && back) {
+      // On past the bar: to what follows the frame, or the drawing it came from, on the page.
       const order = [...document.querySelectorAll<HTMLElement>(TABBABLE)].filter(element => element.offsetParent !== null && !bar.current?.contains(element))
-      const next = order[order.indexOf(frame.current!) + 1]
+      const next = order[order.indexOf(back) + 1]
       if (next) { event.preventDefault(); next.focus() }
     }
   }
@@ -242,7 +240,7 @@ export function GroupFrame({ page, pageId, pageSize, zoom, selection, store, pic
   return <>
     <div ref={frame} className="group-frame" tabIndex={count ? 0 : -1} role="group" aria-label={groupName(count, layer)} hidden={!count}
       aria-description={text.keys}
-      onKeyDown={toBar} />
+      onKeyDown={tabIntoGroupBar} />
     <FloatingBar anchor={count ? frame : page} barRef={bar} className="minibar group-bar" label={text.actions} dock onKeyDown={inBar}>
       <span className="group-count">{picking && !count ? text.tapToPick : text.chosen(count)}</span>
       {phone ? <>

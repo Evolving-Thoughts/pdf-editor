@@ -4,7 +4,7 @@ import { RedactionView } from './RedactionView'
 import { createRedaction,type Redaction } from '../core/redactions'
 import type { NativeWidget } from '../core/forms'
 import { NativeFormLayer } from './NativeFormLayer'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
 import { resolvedOverlayClips } from '../core/overlayClipping'
 import { replaceOverlays } from '../core/commands'
 import { eraseStrokes, strokeToSvgPath } from '../core/drawing'
@@ -41,8 +41,9 @@ import { boxStyle, pageRectOf, type PageRect } from '../core/rects'
 import { pageRectToScreen } from '../core/viewport'
 import { Icon } from './Icon'
 import { GroupFrame } from './GroupSelection'
+import { tabIntoGroupBar } from './groupBarTab'
 import { usePageSelection } from './usePageSelection'
-import { isSelected, NO_SELECTION, NOT_PICKING, selectedIds, selectionUnits, showsGroup, soleId, type Picking, type Selection } from '../core/selection'
+import { isSelected, NO_SELECTION, NOT_PICKING, selectedIds, selectIds, selectionUnits, showsGroup, soleId, type Picking, type Selection, type SelectionUnit } from '../core/selection'
 import { placeSignature, type Signature } from '../core/signature'
 import { snapMarks, wordBoxes, type GlyphBox } from '../core/textCover'
 import { bandMarkers, markerBands } from '../core/textHighlight'
@@ -158,6 +159,13 @@ export function PageView({
   const units = groupShown ? selectionUnits(overlays.filter(overlay => overlay.pageId === pageId), selectedIds(selection)) : []
   const chosenInk = picking || units.length > 1 ? units.flatMap(unit => unit.box ? [unit] : []) : []
   const inkPickable = !readOnly && !lifted && tool === 'select'
+  // A freehand drawing has no element of its own to focus: one over its outline, in the order of its first stroke, takes Tab like
+  // any other object and chooses it.
+  const drawings = useMemo(() => {
+    if (!inkPickable) return new Map<string, SelectionUnit>()
+    const strokes = overlays.filter(overlay => overlay.pageId === pageId && isStroke(overlay))
+    return new Map(selectionUnits(strokes, strokes.map(stroke => stroke.id)).filter(unit => unit.box).map(unit => [unit.key, unit]))
+  }, [inkPickable, overlays, pageId])
   const [hasText, setHasText] = useState<{ pdf: PdfHandle; pageIndex: number; value: boolean } | null>(null)
   const [noTextHint, setNoTextHint] = useState(false)
   const selectableText = !readOnly && tool === 'select'
@@ -543,9 +551,17 @@ export function PageView({
             <TextboxView key={overlay.id} box={overlay} zoom={zoom} pageSize={pageSize}
               selected={overlay.id === selectedId} grouped={grouped(overlay.id)} tool={tool} store={store} onSelect={onSelect} onStyle={onTextStyle} text={overlay.id === selectedId ? glyphs : null} />
           )
-            return resolvedOverlayClips(overlay).reduceRight<ReactNode>((child, polygon, clipIndex) => (
+            const clipped = resolvedOverlayClips(overlay).reduceRight<ReactNode>((child, polygon, clipIndex) => (
               <div key={`${overlay.id}-clip-${clipIndex}`} className="overlay-clip" style={{ clipPath: `polygon(${polygon.map(p => { const at = pagePointToScreen(p, pageSize.height, zoom); return `${at.left}px ${at.top}px` }).join(',')})` }}>{child}</div>
             ), element)
+            const drawing = drawings.get(overlay.id)
+            if (!drawing?.box) return clipped
+            const chosen = drawing.ids.every(id => isSelected(selection, id))
+            return <Fragment key={overlay.id}>{clipped}
+              <div className="ink-focus" data-ink-of={drawing.key} tabIndex={0} role="group" aria-label={t.objects.drawing.name}
+                style={boxStyle(pageRectToScreen(drawing.box, pageSize.height, zoom), 2)}
+                onFocus={() => { if (!chosen) onSelection(selectIds(drawing.ids)) }} onKeyDown={tabIntoGroupBar} />
+            </Fragment>
           })}
       {pageSize && suggestionSession && suggestionKey && <FieldSuggestionLayer session={suggestionSession} pageId={pageId} pageSize={pageSize} zoom={zoom} tool={tool} store={store} onSelect={onSelect} />}
       {pageSize && fieldPreview && <div className="field-preview" data-field={fieldPreview.field} aria-hidden="true" style={boxStyle(pageRectToScreen(pageRectOf(fieldPreview), pageSize.height, zoom))} />}

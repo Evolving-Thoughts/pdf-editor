@@ -32,6 +32,8 @@ export const objects = {
     resetPosition: 'Position zurücksetzen',
     clearTip: 'Freihandstriche und Textmarker löschen · Formen, Texte, Bilder und PDF bleiben erhalten',
     clear: 'Zeichnung löschen',
+    /** A drawing on the page, reached by Tab like any other object. */
+    name: 'Zeichnung',
   },
   shape: {
     fallback: 'Form',
