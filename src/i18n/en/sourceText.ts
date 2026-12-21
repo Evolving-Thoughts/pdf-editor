@@ -22,6 +22,7 @@ export const sourceText: typeof De = {
   previousPage: 'Previous page',
   nextPage: 'Next page',
   pageOf: (page, total) => `Page ${page} of ${total}`,
+  pageOfOpenElsewhere: (page, total) => `Page ${page} of ${total}, paragraphs on other pages are still open`,
   more: 'More about this',
   moreChecks: 'When you leave a paragraph, the app checks whether it fits into the PDF. If a text does not fit, there are ways out: set it a little tighter, move the paragraphs below down or lay a text box over it. What does not fit stays open and does not go into the export.',
   moreRoom: 'Shorter text leaves room free below the paragraph. The room shown is an estimate with the fonts of the PDF; the check in a copy of the PDF decides.',

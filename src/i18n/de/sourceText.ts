@@ -24,6 +24,8 @@ export const sourceText = {
   previousPage: 'Vorherige Seite',
   nextPage: 'Nächste Seite',
   pageOf: (page: number, total: number) => `Seite ${page} von ${total}`,
+  /** The page switch, while paragraphs on other pages are still open (changed, not taken over). */
+  pageOfOpenElsewhere: (page: number, total: number) => `Seite ${page} von ${total}, auf anderen Seiten sind noch Absätze offen`,
   more: 'Mehr dazu',
   moreChecks: 'Beim Verlassen eines Absatzes prüft die App, ob er in die PDF passt. Passt ein Text nicht, bieten sich Auswege an: etwas enger setzen, die Absätze darunter nachrücken oder ein Textfeld darüberlegen. Was nicht passt, bleibt offen und kommt nicht in den Export.',
   moreRoom: 'Kürzerer Text lässt unter dem Absatz Platz frei. Die Platzanzeige schätzt mit den Schriften der PDF; verbindlich ist die Prüfung in einer Kopie der PDF.',

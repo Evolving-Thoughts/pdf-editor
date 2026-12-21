@@ -77,7 +77,10 @@
   .source-page-switch button:hover:not([aria-disabled]) { background:var(--surf); }
   .source-page-switch button[aria-disabled] { color:var(--mut); opacity:.5; cursor:default; }
   .source-page-switch button:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
-  .source-page-count { min-width:3.2ch; font-size:var(--text-label); font-weight:600; font-variant-numeric:tabular-nums; text-align:center; }
+  .source-page-count { position:relative; min-width:3.2ch; font-size:var(--text-label); font-weight:600; font-variant-numeric:tabular-nums; text-align:center; }
+  /* Open changes on other pages: the amber of „offen“ in the rail, as a dot at the count (its words are in the count's name). */
+  .source-page-open { position:absolute; top:-1px; right:-7px; width:6px; height:6px; border-radius:50%; background:var(--warn); forced-color-adjust:none; }
+  @media (forced-colors: active) { .source-page-open { background:CanvasText; } }
   .source-more-toggle { justify-self:start; min-height:44px; margin-left:0; }
   .source-actions { display:contents; }
   .source-finish { grid-area:actions; }

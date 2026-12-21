@@ -9,7 +9,6 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 - Die laufende Nummer gleichnamiger Einträge in „Zuletzt bearbeitet“ wird beim Anzeigen berechnet und ändert sich, wenn der älteste gelöscht wird; die Startseite zeigt keine Seitenvorschau (`src/ui/draftLabels.ts`).
 - Namen mit Zeichen, die Caveat nicht hat (z. B. „Ł“), lassen sich nicht als getippte Unterschrift setzen; die App lehnt verständlich ab, eine Ersatzschrift gibt es nicht (`src/core/signature.ts`).
 - Der Text nach dem Export („Dort, wo dein Browser Downloads ablegt“, `src/i18n/de/exporting.ts`) stimmt nicht, wenn der Browser jedes Mal nach dem Ort fragt.
-- Der Seitenwechsel ‹ n/m › in „Text ändern“ am Handy zeigt nicht, auf welchen Seiten noch offene Absätze liegen.
 - Ob das wortlose Schloss außerhalb von „Text ändern“ bleibt (T27.6).
 - Nach einer Absatzfahrt gibt „Beenden“ die Seite unter dem Kopf zurück, nicht die Lage vor dem Öffnen (T28.2).
 - 1280 px: Der Dateiknopf ist 199 px breit (Name „…Garten 2026.pdf“), bei 768 px 296 px, weil die Leiste ab 1280 einzeilig ist und mit belegtem „Zuletzt“-Platz nur 6 px frei bleiben (`e2e/shell-widths.spec.mjs`). Mehr Platz gäbe es nur, wenn etwas anderes weicht (Datei-Icon oder Pfeil am Dateiknopf, „Breite“, oder zweizeilig bis 1439 px).

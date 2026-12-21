@@ -25,6 +25,7 @@ import { wordHelp } from '../core/help'
 import { sourceWording } from './sourceWording'
 import { errorText, getLocale, msg, say, sayText, t } from '../i18n'
 import { roomLeft, roomMessage } from '../core/sourceText/textRoom'
+import { openElsewhere } from '../core/sourceText/openPages'
 import { TIGHTEN_MAX, tightenBlock, tighteningFor } from '../core/sourceText/tighten'
 import { coverOverlays, hexColor } from '../core/sourceText/coverBox'
 import type { PageRect } from '../core/rects'
@@ -836,6 +837,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
 
   const pageIndex = pageNumberOf(pageId) - 1
   const turn = (to: number) => { if (to >= 0 && to < pages.length) showPage(to) }
+  // Phones have no page rail and its „offen“ marks: the page switch carries a dot while other pages hold open changes.
+  const openOther = openElsewhere(allKeys, pageId)
   return <section className="source-correction" aria-labelledby="source-title">
     <header className="source-head" data-more={moreOpen || undefined} data-waiting={waiting || undefined} data-guide={!guided && !waiting && !refusal || undefined} data-fit={fit && fit.tone === 'bad' && !besideShown ? 'bad' : undefined}>
       <div className="source-intro">
@@ -845,7 +848,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       {/* Phones have no page rail: the same page switch sits in the head. */}
       {pages.length > 1 && <nav className="source-page-switch" aria-label={t.sourceText.pageSwitch}>
         <button type="button" aria-label={t.sourceText.previousPage} aria-disabled={pageIndex <= 0 || undefined} onClick={() => turn(pageIndex - 1)}><Icon name="chevron-left" size={20} /></button>
-        <span className="source-page-count" aria-live="polite"><span aria-hidden="true">{pageIndex + 1}/{pages.length}</span><span className="visually-hidden">{t.sourceText.pageOf(pageIndex + 1, pages.length)}</span></span>
+        <span className="source-page-count" aria-live="polite"><span aria-hidden="true">{pageIndex + 1}/{pages.length}</span>{openOther && <span className="source-page-open" aria-hidden="true" />}<span className="visually-hidden">{(openOther ? t.sourceText.pageOfOpenElsewhere : t.sourceText.pageOf)(pageIndex + 1, pages.length)}</span></span>
         <button type="button" aria-label={t.sourceText.nextPage} aria-disabled={pageIndex >= pages.length - 1 || undefined} onClick={() => turn(pageIndex + 1)}><Icon name="chevron-right" size={20} /></button>
       </nav>}
       <button type="button" className="source-more-toggle" aria-expanded={moreOpen} aria-controls="source-more" onClick={() => setMoreOpen(open => !open)}>{t.sourceText.more}<Icon name="chevron-down" size={16} /></button>

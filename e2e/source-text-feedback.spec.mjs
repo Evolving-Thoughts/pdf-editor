@@ -1,8 +1,10 @@
 // How „Text ändern“ answers: „Geprüft · passt“ fades in once when a change is taken over (with reduced motion only the fade),
-// never while typing.
+// never while typing. On a phone the page switch ‹ n/m › carries a dot while other pages hold open paragraphs, and its name
+// says so.
 import { chooseTool, collectErrors, pageReady, pdfInput } from './browser-helper.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
 import { checked, inlineInput, openInline, setInlineText } from './source-inline-helper.mjs'
 import { test } from './smoke-fixtures.mjs'
 
@@ -73,13 +75,45 @@ async function checkedFadesInOnce(browser, errors, baseURL, reducedMotion) {
   return once
 }
 
+/** The phone's page switch: what it shows, whether it has the dot, and what a screen reader hears. */
+const pageSwitch = page => page.locator('.source-page-count').evaluate(el => ({
+  shown: el.querySelector('[aria-hidden="true"]').textContent,
+  dot: !!el.querySelector('.source-page-open') && getComputedStyle(el.querySelector('.source-page-open')).display !== 'none',
+  said: el.querySelector('.visually-hidden').textContent,
+}))
+
+async function pageSwitchShowsOpenPages(browser, errors, baseURL) {
+  const { context, page } = await open(browser, errors, baseURL, { width: 390, height: 844, touch: true })
+  assert.deepEqual(await pageSwitch(page), { shown: '1/2', dot: false, said: 'Seite 1 von 2' }, 'nothing open: no dot')
+  // A paragraph on page 1 that does not fit is left: it stays open (changed, not taken over).
+  await openInline(page, 'This paragraph')
+  await setInlineText(page, [first, first, first, first].join(' '))
+  await page.locator('#source-fit, .source-ways').first().waitFor()
+  await inlineInput(page).focus()
+  await page.keyboard.press('Escape')
+  await page.locator('.source-flag[data-tone="bad"]').filter({ hasText: /^Offen · / }).waitFor({ state: 'attached' })
+  assert.equal((await pageSwitch(page)).dot, false, 'the open paragraph is on the page shown: no dot')
+  await page.getByRole('button', { name: 'Nächste Seite', exact: true }).tap()
+  await page.waitForFunction(() => document.querySelector('.source-page-count [aria-hidden="true"]')?.textContent === '2/2')
+  const elsewhere = await pageSwitch(page)
+  assert.deepEqual(elsewhere, { shown: '2/2', dot: true, said: 'Seite 2 von 2, auf anderen Seiten sind noch Absätze offen' }, 'page 2: the dot, and the words for it')
+  await page.locator('.source-page-switch').screenshot({ path: `${process.env.SMOKE_ARTIFACT_DIR ?? 'qa-artifacts/source-text-feedback'}/page-switch-open.png` })
+  await page.getByRole('button', { name: 'Vorherige Seite', exact: true }).tap()
+  await page.waitForFunction(() => document.querySelector('.source-page-count [aria-hidden="true"]')?.textContent === '1/2')
+  assert.deepEqual(await pageSwitch(page), { shown: '1/2', dot: false, said: 'Seite 1 von 2' }, 'back on page 1 nothing is open elsewhere')
+  await context.close()
+  return elsewhere
+}
+
 test('source-text-feedback', async ({ launchBrowser, baseURL }) => {
+  mkdirSync(process.env.SMOKE_ARTIFACT_DIR ?? 'qa-artifacts/source-text-feedback', { recursive: true })
   const browser = await launchBrowser()
   const errors = []
   const results = {}
   try {
     results.checked = await checkedFadesInOnce(browser, errors, baseURL, 'no-preference')
     results.checkedReduced = await checkedFadesInOnce(browser, errors, baseURL, 'reduce')
+    results.pageSwitch = await pageSwitchShowsOpenPages(browser, errors, baseURL)
     assert.deepEqual(errors, [])
     console.log(`PASS source-text-feedback ${JSON.stringify(results)}`)
   } finally {
