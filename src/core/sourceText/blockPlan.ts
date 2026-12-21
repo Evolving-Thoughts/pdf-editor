@@ -8,7 +8,7 @@ import { glyphBox, hidden, layoutEdit, placeLine } from './mixedBlocks'
 import type { BlockGlyph, PlacedLine, SourceBlock } from './mixedBlocks'
 import { pushPlan } from './pushDown'
 import { fail } from './refusal'
-import { findDonors } from './sameFont'
+import { donorValue, findDonors } from './sameFont'
 import type { Donor } from './sameFont'
 import type { Rect } from './sourceGeometry'
 import { blockedBy, contains, overlap, separation, slotBox, union } from './space'
@@ -157,8 +157,7 @@ export async function layoutWithDonors(result: Analysis, block: SourceBlock, rep
   return { layout, resources }
 }
 function donorResource(result: Analysis, donor: Donor, resources: FontResource[]) {
-  const pages = result.doc.getPages(),
-    value = pages[donor.page]?.node.Resources()?.lookupMaybe(n('Font'), PDFDict)?.get(n(donor.key))
+  const value = donorValue(result.doc, donor)
   if (!value) fail(msg('sourceText.edit.donorGone'))
   const own = result.page.node.Resources()?.lookupMaybe(n('Font'), PDFDict)
   for (const [key, existing] of own?.entries() ?? [])

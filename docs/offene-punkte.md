@@ -17,7 +17,6 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 ## Technisch offen
 
 - Wer beim Wechsel über 640 px auf einem Handy-Tab oder dem Handy-„Exportieren“ steht, verliert den Fokus, weil das Element an anderer Stelle neu entsteht (`.view-dock` gegen TopBar).
-- Ersatzzeichen für fehlende Glyphen werden nur in den Seitenschriften gesucht, nicht in Form-XObjects (`src/core/sourceText/sameFont.ts`).
 - Rückt eine geänderte Zeile zu nah an eine Ergänzung, nennt die Meldung nur allgemein „benachbarten Text, Bild …“; die Sperrfläche eines Textfelds ist geschätzt (`src/core/sourceText/paragraphLocks.ts`).
 - Die Erklärung, warum das Nachrücken an einer Ergänzung scheitert (`pushBlockedBy`), prüft kein Test.
 - Die Hinweise zum Setzen per Enter hängen als `aria-description` auch am Touch-Handy, wo es kein Enter gibt (`src/ui/TopBar.tsx`).
