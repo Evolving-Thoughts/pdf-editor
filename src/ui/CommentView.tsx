@@ -11,6 +11,7 @@ import { commentNoteSide } from '../core/comments'
 import type { GestureStep } from '../core/objectDrag'
 import { FloatingBar } from './FloatingBar'
 import { nextInTabOrder } from './focusOrder'
+import { focusWhenShown } from './focusWhenShown'
 import { Icon } from './Icon'
 import type { Tool } from './tools'
 import { isLinked, linkTo, unlink, type NoteLink } from './noteLink'
@@ -158,17 +159,15 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
   }
 
   /** Into the note from the keyboard: the caret at the end, ready to go on writing. */
+  const caretAtEnd = (field: HTMLTextAreaElement) => field.setSelectionRange(field.value.length, field.value.length)
   const typeInNote = () => {
     const field = textareaRef.current
     if (!field) return
     field.focus()
-    field.setSelectionRange(field.value.length, field.value.length)
+    caretAtEnd(field)
   }
   /** A tap on a pin with a note (T27.1): the caret at the start, so a tap meant for a new comment never adds to this one. */
-  const editFromStart = () => {
-    const field = textareaRef.current
-    if (!field) return
-    field.focus()
+  const caretAtStart = (field: HTMLTextAreaElement) => {
     field.setSelectionRange(0, 0)
     field.scrollTop = 0
   }
@@ -225,7 +224,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
           // Shift+Tab from what follows the pin comes back through the note, the mirror of Tab.
           const backwards = event.relatedTarget instanceof HTMLElement && event.relatedTarget === nextInTabOrder(event.currentTarget, barRef.current)
           onSelect(comment.id)
-          if (backwards) requestAnimationFrame(() => [...barRef.current?.querySelectorAll<HTMLElement>('button') ?? []].at(-1)?.focus())
+          if (backwards) focusWhenShown(() => [...barRef.current?.querySelectorAll<HTMLElement>('button') ?? []].at(-1) ?? null)
         }}
         onClick={(event) => {
           if (pressedBeside.current) { pressedBeside.current = false; return }
@@ -238,7 +237,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
           const tapped = pressedBy.current === 'touch' && comment.note.trim() !== ''
           pressedBy.current = null
           if (clickFocus(COMMENT, { part: 'text', dragged }) === 'object') pinRef.current?.focus({ preventScroll: true })
-          else requestAnimationFrame(tapped ? editFromStart : typeInNote)
+          else focusWhenShown(() => textareaRef.current, undefined, false, tapped ? caretAtStart : caretAtEnd)
         }}
         onKeyDown={(event) => {
           if (event.key === 'Tab' && !event.shiftKey && selected && textareaRef.current) {

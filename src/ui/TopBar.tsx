@@ -7,7 +7,7 @@ import { MoreMenu } from './MoreMenu'
 import { StampPicker } from './StampPicker'
 import type { ChosenStamp } from '../core/stamps'
 import { SymbolPicker } from './SymbolPicker'
-import { barItem, isMoreItem, phoneTabName, TASKS, visibleHint, visibleName, type BarCommand } from './tools'
+import { barItem, isMoreItem, phoneTabName, placeHint, TASKS, visibleHint, visibleName, type BarCommand } from './tools'
 import { useHelpWording } from './device'
 import type { RecentToolId } from '../core/editorMode'
 import { MenuPopover } from './Menu'
@@ -209,7 +209,7 @@ export function ToolTabs({ doc }: { doc: BarDocument | null }) {
     return (
       <LockableButton key={id} data-command={id} className={`bar-task${outlined ? ' outlined' : ''}`} aria-label={shown !== item.label ? phoneTabName(item) : undefined} aria-pressed={active === id}
         aria-haspopup={popup?.kind} aria-expanded={popup?.kind === 'menu' ? popup.open : undefined}
-        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={note || item.place}
+        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={note || placeHint(item, wording)}
         data-limit={note ? '' : undefined}
         data-tip={note ? `${hint}
 ${note}` : hint} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(id)} explain={note || undefined} onClick={() => onCommand(id)}>
@@ -227,7 +227,7 @@ ${note}` : hint} data-tip-key={singleKeys ? item.key : undefined} reason={comman
     const toggles = recent !== 'image' && recent !== 'ocr'
     return (
       <LockableButton data-command={recent} className="bar-task bar-recent" aria-label={t.bar.recentNamed(item.label)} aria-pressed={toggles ? active === recent : undefined}
-        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={item.place}
+        aria-keyshortcuts={singleKeys ? item.key : undefined} aria-description={placeHint(item, wording)}
         data-tip={t.bar.recentTip(visibleHint(item, wording))} data-tip-key={singleKeys ? item.key : undefined} reason={commandLock(recent)}
         onClick={() => onCommand(recent)}>
         <Icon name={item.icon} /><span className="bar-label">{item.label}</span>

@@ -6,7 +6,7 @@ import { MenuPopover } from './Menu'
 import { useDismiss } from './useDismiss'
 import { useHelpWording, useKeysAtHand } from './device'
 import { t, sayText } from '../i18n'
-import { isMoreAction, visibleHint, MORE_ENTRIES, MORE_ITEMS, moreGroups, type MoreActionId, type MoreEntryId, type MoreItemId } from './tools'
+import { isMoreAction, placeHint, visibleHint, MORE_ENTRIES, MORE_ITEMS, moreGroups, type MoreActionId, type MoreEntryId, type MoreItemId } from './tools'
 
 /** „Mehr“: every tool beyond the three tasks, each with its single key, in groups with a heading (T26.12); the help last (T26.17). */
 export function MoreMenu({ active, lock, singleKeys, onChoose, onAction }: {
@@ -69,7 +69,7 @@ export function MoreMenu({ active, lock, singleKeys, onChoose, onAction }: {
                 const action = isMoreAction(item.id)
                 const keyShown = action ? keys : singleKeys
                 return (
-                  <LockableButton key={item.id} role="menuitem" data-item={item.id} aria-keyshortcuts={keyShown ? item.key : undefined} data-tip={visibleHint(item, wording)} aria-description={item.place}
+                  <LockableButton key={item.id} role="menuitem" data-item={item.id} aria-keyshortcuts={keyShown ? item.key : undefined} data-tip={visibleHint(item, wording)} aria-description={placeHint(item, wording)}
                     aria-current={active === item.id ? 'true' : undefined} reason={action ? null : lock(item.id as MoreItemId)}
                     onClick={() => choose(item.id)}>
                     <Icon name={item.icon} />

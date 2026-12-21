@@ -49,6 +49,7 @@ import { isLifted } from '../core/foilLift'
 import { exportChange } from '../core/exportName'
 import { PHONE_WIDTH } from './foilPanelPreference'
 import { useKeysAtHand, usePhoneLayout } from './device'
+import { useFocusAcrossLayouts } from './useFocusAcrossLayouts'
 
 /** Where the page rail gives its room to the open foil panel (app.css). */
 import { loadPdf } from '../core/pdf/loadPdf'
@@ -169,6 +170,7 @@ export default function App() {
   // Text ändern opened by its key starts on the page's first paragraph (T25.5).
   const [sourceByKey, setSourceByKey] = useState(false)
   const phoneLayout = usePhoneLayout()
+  useFocusAcrossLayouts(phoneLayout)
   const keysAtHand = useKeysAtHand()
   // Scanning (T39.10): where the pages go while the dialog is open, and the recognition to offer once they are drawn.
   const scan = useScan(workspace)

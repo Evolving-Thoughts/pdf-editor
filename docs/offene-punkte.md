@@ -13,24 +13,20 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 - Der Seitenwechsel ‹ n/m › in „Text ändern“ am Handy zeigt nicht, auf welchen Seiten noch offene Absätze liegen.
 - Ob das wortlose Schloss außerhalb von „Text ändern“ bleibt (T27.6).
 - Nach einer Absatzfahrt gibt „Beenden“ die Seite unter dem Kopf zurück, nicht die Lage vor dem Öffnen (T28.2).
+- 1280 px: Der Dateiknopf ist 199 px breit (Name „…Garten 2026.pdf“), bei 768 px 296 px, weil die Leiste ab 1280 einzeilig ist und mit belegtem „Zuletzt“-Platz nur 6 px frei bleiben (`e2e/shell-widths.spec.mjs`). Mehr Platz gäbe es nur, wenn etwas anderes weicht (Datei-Icon oder Pfeil am Dateiknopf, „Breite“, oder zweizeilig bis 1439 px).
 
 ## Technisch offen
 
-- Wer beim Wechsel über 640 px auf einem Handy-Tab oder dem Handy-„Exportieren“ steht, verliert den Fokus, weil das Element an anderer Stelle neu entsteht (`.view-dock` gegen TopBar).
 - Ersatzzeichen für fehlende Glyphen werden nur in den Seitenschriften gesucht, nicht in Form-XObjects (`src/core/sourceText/sameFont.ts`).
 - Rückt eine geänderte Zeile zu nah an eine Ergänzung, nennt die Meldung nur allgemein „benachbarten Text, Bild …“; die Sperrfläche eines Textfelds ist geschätzt (`src/core/sourceText/paragraphLocks.ts`).
 - Die Erklärung, warum das Nachrücken an einer Ergänzung scheitert (`pushBlockedBy`), prüft kein Test.
-- Die Hinweise zum Setzen per Enter hängen als `aria-description` auch am Touch-Handy, wo es kein Enter gibt (`src/ui/TopBar.tsx`).
-- Einige Fokus-Sprünge nutzen einen einzelnen Frame statt `focusWhenShown` (`src/ui/CommentView.tsx`, `src/ui/SourceTextPanel.tsx`).
 - Unklar, erst ein Lauf zeigt es: ob der aktive Absatz beim Nachrücken eine neue Kennung bekommt und sein Editor neu einhängt (`mixedBlocks.ts`).
-- Nicht nachgeprüft (T27.7, T28): die schwebende Gruppenleiste springt erst nach dem Loslassen zum Rahmen; der Punkt eines Pins wandert beim Gruppen-Ziehen nicht mit; einzelne Zeichnungen sind per Tastatur nur über Strg+A und das Panel erreichbar; am Handy behält das Folien-Blatt den Fokus nach einem Panel-Eintrag; ein Tipp genau auf das 12-px-Häkchen öffnet das Dateimenü nicht; „Ausrichten und verteilen“ verdeckt am Desktop das erste Objekt.
+- Nicht nachgeprüft (T27.7, T28): die schwebende Gruppenleiste springt erst nach dem Loslassen zum Rahmen; der Punkt eines Pins wandert beim Gruppen-Ziehen nicht mit; einzelne Zeichnungen sind per Tastatur nur über Strg+A und das Panel erreichbar; am Handy behält das Folien-Blatt den Fokus nach einem Panel-Eintrag; „Ausrichten und verteilen“ verdeckt am Desktop das erste Objekt.
 - Nie an echten Word- oder LibreOffice-PDFs gemessen: wie oft einem Absatz ein Zeichen fehlt, das eine andere Teilmenge derselben Schrift hat (`scripts/measure-missing-glyphs.mjs`).
 
 ## Auf echtem Gerät prüfen
 
 - iPhone: Abbruch der Absatzfahrt beim Wischen; Mehrfachauswahl und Gruppen-Gesten in WebKit; der leere Raum über der Seite in „Text ändern“ (`--steady-lead`).
 - Ob die Touch-Anpassung des Browsers (ein Tipp neben einem Knopf landet auf dem Knopf) auch bei Textfeld-Griffen stört; untersucht ist nur der Pin.
-- 320 px: nur 3 px Luft für „nur auf diesem Gerät“; die Tipp-Hervorhebung auf ⓘ verdeckt kurz „Gerät“.
-- 1280 px: Der Dateiknopf zeigt weniger vom Namen als bei 768 px.
-- Höhe der Schwärzen-Leiste bei 390 px; ob der Absatz-Zoom am Handy den linken Rahmen um 1–2 px anschneidet; ob die Seiten nach dem Schwärzen auf einem langsamen Gerät kurz leer erscheinen.
+- Ob die Seiten nach dem Schwärzen auf einem langsamen Gerät kurz leer erscheinen.
 - Exporte in Acrobat, macOS Vorschau und dem PDF-Viewer des Browsers, dazu ein unabhängig beschaffter echter Scan (`docs/T13-MVP-QA.md`).

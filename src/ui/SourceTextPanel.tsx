@@ -1,4 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { focusWhenShown } from './focusWhenShown'
 import type { CSSProperties, MutableRefObject, ReactNode } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { addOverlays } from '../core/commands'
@@ -502,7 +503,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     const end = Math.min(value.length, session.state.drafts.active?.range.end ?? value.length)
     edit(m, value, { start: end, end })
     session.breakGroup()
-    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.source-inline-input')?.focus({ preventScroll: true }))
+    focusWhenShown(() => document.querySelector<HTMLTextAreaElement>('.source-inline-input'), { preventScroll: true })
   }
   function discardAll() { session.discardAll(); setWay({ kind: 'closed' }) }
   /** The page rail (through the session) and the phone head's page switch. */
@@ -545,7 +546,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const closeLock = () => {
     const id = lockShown
     setLockShown(null)
-    if (id) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] [role="button"], [data-source-id="${CSS.escape(id)}"][role="button"]`)?.focus({ preventScroll: true }))
+    if (id) focusWhenShown(() => document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] [role="button"], [data-source-id="${CSS.escape(id)}"][role="button"]`), { preventScroll: true })
   }
   /** „Kommentar #2 neben den Absatz schieben“: one undoable command; the freed paragraph opens at once. */
   function moveAside(id: string) {
@@ -559,7 +560,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     setLockShown(null)
     if (!paragraphLock(editAreas(store.state, pageId), place.box)) {
       if (!place.fragment) openBlock(id, undefined, undefined, true)
-      else requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-source-id="${CSS.escape(id)}"][role="button"]`)?.focus({ preventScroll: true }))
+      else focusWhenShown(() => document.querySelector<HTMLElement>(`[data-source-id="${CSS.escape(id)}"][role="button"]`), { preventScroll: true })
     }
     // After opening the freed paragraph, which clears the message of the one before.
     setNotice(said(`${t.sourceText.movedAside(say(named.text), named.many, place.fragment)} ${wordHelp(sourceWording().undo, wording)}`, id))
@@ -568,7 +569,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const showEdit = (id: string) => { void finish().then(closed => { if (closed) onShowEdit?.(id) }) }
   /** Continue with a textbox: like „Text ändern beenden“ first (checks, asks), then the text tool on this page. */
   const textboxInstead = () => { if (page) { const index = pageNumberOf(page.id) - 1; void finish().then(closed => { if (closed) onTextTool?.(index) }) } }
-  const backToText = () => { setWay({ kind: 'closed' }); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.source-inline-input')?.focus({ preventScroll: true })) }
+  const backToText = () => { setWay({ kind: 'closed' }); focusWhenShown(() => document.querySelector<HTMLTextAreaElement>('.source-inline-input'), { preventScroll: true }) }
   /** Esc as in the editor: the first leaves the paragraph (it is checked), the next one ends Text ändern. */
   function escape() {
     if (lockShown) closeLock()

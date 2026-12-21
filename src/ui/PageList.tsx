@@ -10,7 +10,8 @@ import type { Workspace } from '../core/workspace'
 import { FoilGrip } from './FoilPanel'
 import type { HeldSelection } from './objectFocus'
 import { PageView } from './PageView'
-import { barItem, commandForTool } from './tools'
+import { barItem, commandForTool, placeHint as enterHint } from './tools'
+import { useHelpWording } from './device'
 import type { FieldSuggestionPort } from './useFieldSuggestions'
 import type { useFoilPanel } from './useFoilPanel'
 import type { PageGeometry } from './usePageGeometry'
@@ -43,7 +44,8 @@ export function PageList({ workspace, geometry, selected, foil, tools, forms, se
   const { searchOpen } = views
   const redactionBusy = session.running('redacting')
   const { lifted } = foil
-  const placeHint = mode.placing ? barItem(commandForTool(tool)!).place : undefined
+  const wording = useHelpWording()
+  const placeHint = mode.placing ? enterHint(barItem(commandForTool(tool)!), wording) : undefined
   const comments = useMemo(() => documentComments({ overlays, pages: documentPages }), [overlays, documentPages])
   const commentNumbers = useMemo(() => new Map(comments.map((comment, index) => [comment.id, index + 1])), [comments])
   /** How many notes with text each page has: their column or strip (T26.7). */
