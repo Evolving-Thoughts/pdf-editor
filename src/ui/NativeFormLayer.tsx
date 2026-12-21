@@ -7,6 +7,7 @@ import { errorText, t } from '../i18n'
 import { PRESS_SURFACE } from './focusPlace'
 import { DetailSuggestions } from './DetailSuggestions'
 import { useFocusWithin } from './detailsContext'
+import { keepFocusOnPage } from './objectFocus'
 function NativeControl({ field, store, interactive, zoom, onSelect, onError }: { field: NativeWidget; store: EditorStore; interactive: boolean; zoom: number; onSelect: (id: string | null) => void; onError?: (message: string) => void }) {
   const session = useRef('')
   const value = store.state.formValues?.[field.key] ?? field.value
@@ -22,7 +23,14 @@ function NativeControl({ field, store, interactive, zoom, onSelect, onError }: {
     title: t.pages.form.title(field.label, field.readOnly),
     disabled,
     onFocus: () => { session.current = createId(); onSelect(null) },
-    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => { if (event.key === 'Escape') event.currentTarget.blur(); event.stopPropagation() },
+    // Esc ends the entry like in a textbox (T28.1): what was typed stays (one undo takes it back) and the focus stays on the page.
+    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+      event.stopPropagation()
+      if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+      event.preventDefault()
+      const page = event.currentTarget.closest('.pages .page')
+      event.currentTarget.blur(); keepFocusOnPage(page)
+    },
     style: { fontSize: nativeDisplayFontSize(field, value) * zoom, textAlign: field.alignment },
   }
   return <div className="native-widget" {...PRESS_SURFACE} style={{ left: field.x * zoom, top: field.y * zoom, width: field.width * zoom, height: field.height * zoom, pointerEvents: disabled ? 'none' : 'auto' }}
