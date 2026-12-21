@@ -83,7 +83,8 @@ export function measuredBoxes(store: EditorStore, ids: readonly string[], zoom: 
 interface Running {
   source: HTMLElement
   scroller: HTMLElement | null
-  scrollStart: number
+  /** How far the drag itself has scrolled the view (at the edge), in CSS pixels. */
+  edgeScrolled: number
   measured: ReadonlyMap<string, PageRect>
   zoom: number
   /** From the pointer to the box's top left corner, and the box's size, in CSS pixels. */
@@ -106,7 +107,7 @@ export class CarryDrag {
     const rect = pageRectToScreen(box, origin.height / zoom, zoom)
     const scroller = source.closest<HTMLElement>('.pages')
     this.run = {
-      source, zoom, measured, scroller, scrollStart: scroller?.scrollTop ?? 0, target: null, ghost: null, scrolling: null, pointer: { x: clientX, y: clientY },
+      source, zoom, measured, scroller, edgeScrolled: 0, target: null, ghost: null, scrolling: null, pointer: { x: clientX, y: clientY },
       grab: { x: clientX - (origin.left + rect.left), y: clientY - (origin.top + rect.top) },
       size: { width: rect.right - rect.left, height: rect.bottom - rect.top },
     }
@@ -142,10 +143,11 @@ export class CarryDrag {
     return this.run?.target ? pageIndexOf(this.run.target) : null
   }
 
-  /** How far the view has scrolled since the drag began, in CSS pixels: a move within the page adds it to the pointer's way. */
+  /** How far the drag has scrolled the view at the edge since it began, in CSS pixels: a move within the page adds it to the
+   *  pointer's way. Only its own scrolling counts: a bar docking over the page as it is chosen scrolls the view by its height so
+   *  the page keeps its place, and a tap would have moved the object that far. */
   scrolled(): number {
-    const run = this.run
-    return run?.scroller ? run.scroller.scrollTop - run.scrollStart : 0
+    return this.run?.edgeScrolled ?? 0
   }
 
   cancel() {
@@ -192,7 +194,9 @@ export class CarryDrag {
     const step = () => {
       const by = speed()
       if (this.run !== run || by === 0) { run.scrolling = null; return }
+      const was = scroller.scrollTop
       scroller.scrollTop += by
+      run.edgeScrolled += scroller.scrollTop - was
       this.follow(run)
       run.scrolling = requestAnimationFrame(step)
     }
