@@ -83,7 +83,7 @@ export const exporting = {
     navigation: (outline: boolean, links: boolean) => `${outline && links ? 'Lesezeichen und Links' : outline ? 'Lesezeichen' : 'Links'} des Originals sind nicht in der Datei: Eine geschwärzte Datei nimmt sie nicht mit, weil sie Geschwärztes verraten könnten.`,
     where: (protectedFile: boolean, shared = false) => shared
       ? `An die gewählte App übergeben${protectedFile ? ', mit Passwort geschützt' : ''}. Die App hier hat nichts hochgeladen; was die gewählte App damit tut, entscheidet sie.`
-      : `Dort, wo dein Browser Downloads ablegt${protectedFile ? ', mit Passwort geschützt' : ''}. Nichts wurde hochgeladen.`,
+      : `Gespeichert, wie dein Browser es eingestellt hat (meist im Ordner Downloads)${protectedFile ? ', mit Passwort geschützt' : ''}. Nichts wurde hochgeladen.`,
     close: 'Schließen',
   },
   check: {
