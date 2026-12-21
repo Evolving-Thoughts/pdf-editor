@@ -24,12 +24,12 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 - Als Formularlinie für Enter-Setzen gelten nur `___` und `....` im Seitentext, keine gezeichneten Linien (`src/core/keyboardPlacement.ts`); Esc in echten Formularfeldern macht nur `blur()` (`src/ui/NativeFormLayer.tsx`).
 - Einige Fokus-Sprünge nutzen einen einzelnen Frame statt `focusWhenShown` (`src/ui/CommentView.tsx`, `src/ui/SourceTextPanel.tsx`).
 - Unklar, erst ein Lauf zeigt es: ob der aktive Absatz beim Nachrücken eine neue Kennung bekommt und sein Editor neu einhängt (`mixedBlocks.ts`); ob `e2e/field-edge.spec.mjs` auch die Felder der seltenen Dialoge misst (OCR, Passwort, Seitenbeschriftung, Winkel).
-- Nicht nachgeprüft (T27.7, T28): die schwebende Gruppenleiste springt erst nach dem Loslassen zum Rahmen; der Punkt eines Pins wandert beim Gruppen-Ziehen nicht mit; einzelne Zeichnungen sind per Tastatur nur über Strg+A und das Panel erreichbar; am Handy behält das Folien-Blatt den Fokus nach einem Panel-Eintrag; ein Tipp genau auf das 12-px-Häkchen öffnet das Dateimenü nicht; „Ausrichten und verteilen“ verdeckt am Desktop das erste Objekt.
+- Nicht nachgeprüft (T27.7, T28): ein Tipp genau auf das 12-px-Häkchen öffnet das Dateimenü nicht. (Gruppenleiste beim Ziehen, Pin-Punkt, Zeichnungen per Tab, Fokus nach dem Folien-Blatt und „Ausrichten und verteilen“ sind geprüft und behoben: `e2e/group-follow`, `drawing-tab`, `foil-sheet-focus`.)
 - Nie an echten Word- oder LibreOffice-PDFs gemessen: wie oft einem Absatz ein Zeichen fehlt, das eine andere Teilmenge derselben Schrift hat (`scripts/measure-missing-glyphs.mjs`).
 
 ## Auf echtem Gerät prüfen
 
-- iPhone: Abbruch der Absatzfahrt beim Wischen; Mehrfachauswahl und Gruppen-Gesten in WebKit; der leere Raum über der Seite in „Text ändern“ (`--steady-lead`).
+- iPhone: Abbruch der Absatzfahrt beim Wischen; langer Druck („Auswählen“) und eine Gruppe mit dem Finger ziehen (Tippen, Umschalt+Tippen, Leiste und Ziehen per Zeiger prüft `e2e/group-webkit.spec.mjs` in WebKit; Playwrights WebKit kennt nur Tipps); Safari fokussiert beim Tippen keinen Knopf, Esc nach einem Tipp in „Mehr für die Auswahl“ geht deshalb an die Seite und hebt die Auswahl auf (nur mit Hardware-Tastatur relevant); der leere Raum über der Seite in „Text ändern“ (`--steady-lead`).
 - Ob die Touch-Anpassung des Browsers (ein Tipp neben einem Knopf landet auf dem Knopf) auch bei Textfeld-Griffen stört; untersucht ist nur der Pin.
 - 320 px: nur 3 px Luft für „nur auf diesem Gerät“; die Tipp-Hervorhebung auf ⓘ verdeckt kurz „Gerät“.
 - 1280 px: Der Dateiknopf zeigt weniger vom Namen als bei 768 px.
