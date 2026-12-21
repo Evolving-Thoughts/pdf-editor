@@ -35,7 +35,13 @@ interface Props {
 export function SaveLine({ line: saveLine, phone: phoneLayout, vault: vaultLine, onRetry, onVault, update }: Props) {
   const lineText = saveLine.text && (phoneLayout ? <PhoneSaveText line={saveLine} /> : <SaveText text={saveLine.text} />)
   return <>
-    <p id="draft-save-status" className="draft-save-status" tabIndex={-1} data-problem={saveLine.problem ? '' : undefined}>
+    <p id="draft-save-status" className="draft-save-status" tabIndex={-1} data-problem={saveLine.problem ? '' : undefined}
+      onClick={event => {
+        // Phones: the save line is part of the file block and lets a tap through to the file button; only the icon that stands
+        // for the word below 384 px takes presses (its tooltip), so a tap on it is handed on.
+        if (!phoneLayout || saveLine.problem || !(event.target instanceof Element && event.target.closest('.status-icon'))) return
+        event.currentTarget.closest('.bar-start')?.querySelector<HTMLButtonElement>('.bar-file')?.click()
+      }}>
       {/* Phones below 384 px show this icon in place of the word (app.css), so there it carries the word (T28.6). */}
       <Icon name={saveLine.problem ? 'warning' : phoneLayout && saveLine.at ? 'check' : saveLine.icon} size={16} className="status-icon"
         word={phoneLayout && !saveLine.problem ? saveLine.brief ?? undefined : undefined} />

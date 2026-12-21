@@ -89,12 +89,14 @@ test('Enter hints only where there are keys', async ({ launchBrowser, baseURL })
 test('a tap on the save line check opens the file menu', async ({ launchBrowser, baseURL }) => {
   const browser = await launchBrowser(), errors = []
   const { context, page } = await open(browser, baseURL, errors, { width: 320, height: 640 }, true)
-  // „Gespeichert“ after the first change: the check stands for the word.
+  // Below 384 px the icon stands for the word („Unverändert“, after a save the check for „Gespeichert“) and takes presses for its tooltip.
   await page.locator('header .draft-save-status .status-icon').waitFor()
   const check = await page.locator('header .draft-save-status .status-icon').boundingBox()
   assert.ok(check.width <= 12.5 && check.height <= 12.5, `the check is 12 px (${check.width}×${check.height})`)
   await page.touchscreen.tap(check.x + check.width / 2, check.y + check.height / 2)
   await page.locator('.bar-file[aria-expanded="true"]').waitFor({ timeout: 2000 })
+  await page.waitForTimeout(300)
+  assert.equal(await page.locator('.app-tip[data-shown]').count(), 0, 'a tap opens the menu, not the tooltip as well')
   assert.deepEqual(errors, [])
   await context.close()
 })
