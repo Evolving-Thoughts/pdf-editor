@@ -402,7 +402,7 @@ try {
   await phone(320, 640)
   await narrowBars()
   await wide(768, 1024, 113)
-  await wide(1280, 900, 56)
+  await wide(1280, 900, 113)
   await wide(1440, 900, 56)
   assert.deepEqual(errors, [], `no page errors (${errors.join(' | ')})`)
 } finally {

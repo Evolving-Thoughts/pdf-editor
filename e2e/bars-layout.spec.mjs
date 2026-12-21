@@ -256,8 +256,8 @@ try {
     : (shown.fit === 'end' || shown.fit === 'bare') && shown.head === '…' && / endgültig$|^endgültig$/.test(shown.word) && LONG.includes(shown.word),
   `1280: a readable start with the last word, or the last words whole (${JSON.stringify(shown)})`)
 
-  // T25.6: „Mehr“ shows its word; the keys are named in the tooltips; the empty place of the last tool takes no room,
-  // and filling it moves neither the tasks nor the file name.
+  // T25.6: „Mehr“ shows its word; the keys are named in the tooltips. Up to 1439 the bar is two rows: the place of the last
+  // tool keeps its 44 px in the second row, and filling it moves neither the tasks nor the file name.
   const shellBox = () => page.evaluate(() => {
     const r = s => document.querySelector(s).getBoundingClientRect()
     return { tasks: r('header .bar-tasks').left, more: r('header .more-menu').left, file: r('header .bar-file').width, slot: r('header .bar-recent-slot').width,
@@ -268,12 +268,12 @@ try {
   assert.match(await page.locator('header .more-menu > button').getAttribute('data-tip'), /^Weitere Werkzeuge: Formen, Stift, Schwärzen, Tabelle/)
   assert.equal(await page.locator('header [data-command="text"]').getAttribute('data-tip-key'), 'T', 'the tooltip shows the key below 1600 px (T26.12)')
   const empty = await shellBox()
-  assert.equal(empty.slot, 0, `1280: the empty place of the last tool takes no room (${JSON.stringify(empty)})`)
+  assert.equal(empty.slot, 44, `1280: the empty place of the last tool keeps its room in the second row (${JSON.stringify(empty)})`)
   await chooseTool(page, 'Rechteck')
   await page.waitForTimeout(150)
   const filled = await shellBox()
   assert.ok(filled.slot >= 44 && Math.abs(filled.tasks - empty.tasks) <= 0.5 && Math.abs(filled.more - empty.more) <= 0.5 && Math.abs(filled.file - empty.file) <= 1.5
-    && filled.end <= 1280 && filled.height <= 60, `1280: the first fill moves nothing and the bar stays one row (${JSON.stringify({ empty, filled })})`)
+    && filled.end <= 1280 && Math.abs(filled.height - empty.height) <= 0.5 && filled.height > 80, `1280: the first fill moves nothing and the bar stays two rows (${JSON.stringify({ empty, filled })})`)
   assert.deepEqual(await fileShown(), shown, '1280: the file name keeps its cut when the place fills')
   await returnToSelection(page)
 

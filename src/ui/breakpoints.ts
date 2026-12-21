@@ -26,12 +26,10 @@ export const WIDTHS = {
   redactionShortWords: 1099,
   /** The start page's narrower two columns. */
   startNarrow: 1180,
-  /** The shell bar wraps into two rows. */
-  barTwoRows: 1279,
   /** The open panel narrows, so the page keeps its place (T26.7). */
   panelNarrow: 1299,
-  /** Narrower desktops: key hints and the export icon go first. */
-  barCompact: 1439,
+  /** Narrower desktops: the shell bar wraps into two rows, key hints and the export icon go first. */
+  barTwoRows: 1439,
   /** The shell bar between 1440 and 1599 px. */
   barMedium: 1599,
   /** From 1800 px the last tool from „Mehr“ shows its name. */

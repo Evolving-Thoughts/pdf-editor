@@ -6,21 +6,9 @@
   :is(.toolbar, .app-footer) .export-button .icon { display: none; }
   .toolbar :is(.symbol-picker, .stamp-picker) .bar-chevron { display: none; }
 }
-/* 1280–1439: one row with room to spare (T22.6) – the file name keeps about 18 characters in every mode. */
 .bar-fit-icon { display: none; }
-@media (min-width: 1280px) and (max-width: 1439px) {
-  .toolbar { padding-inline: 10px; }
-  .toolbar .bar-file { min-width: 180px; }
-  .bar-tasks { gap: var(--space-1); }
-  .toolbar .bar-fit { width: 40px; padding: 0; }
-  .toolbar .bar-fit .bar-fit-icon { display: block; }
-  .toolbar .bar-fit .bar-fit-label { display: none; }
-  .toolbar .export-button { margin-left: var(--space-1); padding: 0 12px; }
-  /* „Mehr“ as its word, without the dots (T25.6): the word says there is more; the dots alone said nothing. */
-  .toolbar .more-menu .bar-task > .icon { display: none; }
-  .toolbar { --bar-rest: 1081px; }
-}
-@media (max-width: 1279px) {
+/* Two rows up to 1439 px: in one row at 1280 the file name kept only 199 px. */
+@media (max-width: 1439px) {
   .toolbar { flex-wrap: wrap; row-gap: 0; padding-block: 6px; }
   .bar-tasks { order: 3; width: 100%; justify-content: center; margin: 0; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--on2) 20%, transparent); }
   .bar-end { margin-left: auto; }
