@@ -1,7 +1,7 @@
 // The text of the foil's textboxes for the search (T34.3): one fragment per line, turned with its box like its area.
 // Framework-free (ADR-004); the font measurement is a port.
 import { isTextbox, type Overlay, type Textbox } from './model'
-import { estimatedLineWidth, textPoint } from './objectGeometry'
+import { textLineWidth, textPoint } from './objectGeometry'
 import { resolvedOverlayClips } from './overlayClipping'
 import type { DocumentPage } from './pages'
 import { visibleFragments, type SearchFragment, type SearchGroup } from './search'
@@ -11,14 +11,14 @@ import { TEXT_LINE_HEIGHT } from './textLayout'
 export type MeasureLine = (text: string, box: Textbox) => number
 
 /** The lines of one textbox, in screen page points (y down). Measured, a hit lies on its letters; without a measurement the
- *  lines are as wide as the area estimates them. */
+ *  lines are as wide as the area takes them. */
 export function textboxFragments(box: Textbox, pageHeight: number, measure?: MeasureLine): SearchFragment[] {
   const point = (along: number, below: number) => {
     const at = textPoint(box, along, below)
     return { x: at.x, y: pageHeight - at.y }
   }
   return box.text.split('\n').map((text, line) => {
-    const width = measure ? measure(text, box) : estimatedLineWidth(text, box)
+    const width = measure ? measure(text, box) : textLineWidth(text, box)
     const top = line * box.fontSize * TEXT_LINE_HEIGHT - box.fontSize * 0.85, bottom = top + box.fontSize
     const advances = measure && width > 0
       ? Array.from({ length: text.length + 1 }, (_, i) => measure(text.slice(0, i), box) / width)
