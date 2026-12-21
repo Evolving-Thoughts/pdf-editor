@@ -3,7 +3,7 @@ import { focusWhenShown } from './focusWhenShown'
 import type { CSSProperties, MutableRefObject, ReactNode } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { addOverlays } from '../core/commands'
-import { placePageTop } from '../core/steadyScroll'
+import { handBack, placePageTop } from '../core/steadyScroll'
 import { contentMax, leadOf, scrollSteadily, setSteadyLead, setSteadyTail, settleSteadyLead, useSteadyContent } from './useSteadyContent'
 import { NO_NOTICE, noticeOnOpen, noticeText, said, saidChecked, type HeadNotice } from './headNotice'
 import { useAppear } from './useAppear'
@@ -195,8 +195,9 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   /** The session holds the drafts, their checks and the page shown; the panel shows and lays them out. */
   session: SourceTextSession
   confirm: (question: AskQuestion) => Promise<boolean>
-  /** `top`: where the page's top edge stands on screen, so the document shows it there again (T26.9). */
-  onClose: (top?: number) => void
+  /** `top`: where the page's top edge goes on screen, so the document shows it there again (T26.9), or where it stood before
+   *  it rode up under the head (T28.2); `from`: where it is seen now, if that differs. */
+  onClose: (top?: number, from?: number) => void
   /** The editor's zoom from the bar: the page is shown at the same size as in the document view. */
   zoom: number
   /** On phones an opened paragraph is zoomed to its width, and closing it gives the zoom back. */
@@ -591,7 +592,12 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   }
   // The session reaches the panel through its screen (page rail, foil, finishing), always with the latest state.
   // It opens once per panel: opening again would start the drafts over.
-  const close = () => onClose(scroller.current?.querySelector(':scope > .source-page-stage')?.getBoundingClientRect().top)
+  const close = () => {
+    const shownTop = scroller.current?.querySelector(':scope > .source-page-stage')?.getBoundingClientRect().top
+    if (shownTop === undefined) { onClose(); return }
+    const back = handBack(shownTop, ridden.current)
+    onClose(back.top, back.from)
+  }
   const latest = useRef({ beforeFinish, showPage, openDraft, escape, close, worker, confirm })
   useLayoutEffect(() => { latest.current = { beforeFinish, showPage, openDraft, escape, close, worker, confirm } })
   useLayoutEffect(() => {
@@ -630,6 +636,8 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   const entryTop = useRef(initialTop)
   /** Another page was chosen: it is shown from its start, like a page chosen in the document. */
   const pageTurned = useRef(false)
+  /** How far the page handed over rode up under the head (T28.2): „Beenden“ gives that back. 0 once another page is shown. */
+  const ridden = useRef(0)
   // The free width beside the page: there the states stand instead of on the text (T25.3), on the left where the page moved right (T26.13b).
   const [gutter, setGutter] = useState({ left: 0, right: 0 })
   const stageShown = !!source && !!page
@@ -700,6 +708,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     entryTop.current = undefined
     if (pageTurned.current && view) {
       pageTurned.current = false
+      ridden.current = 0
       setSteadyLead(view, 0)
       setSteadyTail(view, 0)
       scrollSteadily(view, 0)
@@ -709,7 +718,7 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
       setSteadyLead(view, place.lead)
       setSteadyTail(view, place.tail)
       scrollSteadily(view, place.top)
-      settleSteadyLead(view)
+      ridden.current = settleSteadyLead(view)
     }
     if (!hold || !view || Math.abs(stage.width / stage.size.width - hold.zoom) > .001) return
     holdPlace.current = null

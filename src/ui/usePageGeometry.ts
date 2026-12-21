@@ -14,7 +14,7 @@ import type { HeldSelection } from './objectFocus'
 import { useClientWidth } from './useClientWidth'
 import { useDocumentState } from './useDocumentState'
 import { usePageShift } from './usePageShift'
-import { scrollSteadily, useSteadyContent } from './useSteadyContent'
+import { rideContent, scrollSteadily, useSteadyContent } from './useSteadyContent'
 
 /** Touch screens: nothing hovers, so nothing follows a pointer. */
 const NO_HOVER = '(hover: none)'
@@ -24,6 +24,16 @@ const measureScroller = (scroller: HTMLElement | null): ScrollerMeasure | null =
   box: screenRectOf(scroller.getBoundingClientRect()), width: scroller.clientWidth, height: scroller.clientHeight,
   get padding() { const style = getComputedStyle(scroller); return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) },
   left: scroller.scrollLeft, top: scroller.scrollTop,
+}
+
+/** Where a page is laid out, a ride that only draws it elsewhere for a moment left out (`rideContent`, T28.2). */
+function laidOut(page: HTMLElement) {
+  // The ride moves the scroller's children: the page itself or what holds it.
+  let rider: HTMLElement = page
+  while (rider.parentElement && !rider.parentElement.dataset.leadMotion && rider.parentElement !== document.body) rider = rider.parentElement
+  const riding = !!rider.parentElement?.dataset.leadMotion && rider.getAnimations().length > 0
+  const box = screenRectOf(page.getBoundingClientRect()), shift = riding ? new DOMMatrixReadOnly(getComputedStyle(rider).transform).m42 : 0
+  return shift ? { ...box, top: box.top - shift, bottom: box.bottom - shift } : box
 }
 
 /** `ghost`: a ready signature waits for its spot (touch shows it resting where Enter would set it). */
@@ -53,9 +63,9 @@ export function usePageGeometry(workspace: Workspace<HeldSelection>, { phone, gh
   // The view onto the pages (T29.6): the zoom and its fit, the reading position, jumps to a place on a page.
   useLayoutEffect(() => viewport.connect({
     scroller: () => measureScroller(scrollerBox()),
-    page: index => { const page = pageElement(index); return page?.offsetHeight ? screenRectOf(page.getBoundingClientRect()) : null },
+    page: index => { const page = pageElement(index); return page?.offsetHeight ? laidOut(page) : null },
     pages: () => Array.from(scrollerBox()?.querySelectorAll<HTMLElement>('.page[data-page-index]') ?? [], page =>
-      ({ index: Number(page.dataset.pageIndex), box: screenRectOf(page.getBoundingClientRect()) })),
+      ({ index: Number(page.dataset.pageIndex), box: laidOut(page) })),
     viewedPage: () => views.viewedPage,
     pageWidths: () => (store.state.pages ?? []).map(page => pageSize(page).width),
     scrollTo: (left, top) => scrollerBox()?.scrollTo({ left, top }),
@@ -175,8 +185,17 @@ export function usePageGeometry(workspace: Workspace<HeldSelection>, { phone, gh
   useLayoutEffect(() => {
     const index = views.returnPage
     if (index === null || pageManagerOpen || sourceTextOpen || tableOpen || pageBusy || !pdf) return
-    return viewport.returnTo(index, views.handedTop, () => views.returned())
-  }, [pageManagerOpen, sourceTextOpen, tableOpen, pageBusy, pdf, viewport, views])
+    // Back from „Text ändern“ after its page rode up under the head: the page stands where it was before opening and rides
+    // there from where „Text ändern“ showed it (T28.2), once.
+    const handed = views.handedTop
+    let ride = handed.kind === 'at' ? handed.from : undefined
+    return viewport.returnTo(index, handed, () => {
+      const scroller = scrollerBox(), page = pageElement(index), at = page && laidOut(page).top
+      if (ride !== undefined && scroller && at != null) rideContent(scroller, ride - at)
+      ride = undefined
+      views.returned()
+    })
+  }, [pageManagerOpen, sourceTextOpen, tableOpen, pageBusy, pdf, viewport, views, scrollerBox, pageElement])
 
   const widestPage = documentPages?.length ? Math.max(...documentPages.map(page => pageSize(page).width)) * zoom : 0
   useLayoutEffect(() => {

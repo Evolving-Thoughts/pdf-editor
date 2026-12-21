@@ -3,8 +3,9 @@
 
 export type MainView = 'document' | 'pages' | 'sourceText' | 'table'
 type DocumentDialog = 'info' | 'labels' | 'watermark' | 'ocr' | 'sensitive'
-/** Where the viewed page's top edge stood on screen (px from the window top) in the view that was left (T26.9). */
-export type PageTop = { kind: 'page-start' } | { kind: 'at'; top: number }
+/** Where the viewed page's top edge stood on screen (px from the window top) in the view that was left (T26.9). `from`: where
+ *  it is seen now, when that differs (T28.2: back from „Text ändern“ it rides from there to `top`, where it stood before). */
+export type PageTop = { kind: 'page-start' } | { kind: 'at'; top: number; from?: number }
 export const PAGE_START: PageTop = { kind: 'page-start' }
 
 export class EditorViews {
@@ -35,10 +36,10 @@ export class EditorViews {
     this.listeners.forEach(listener => listener())
   }
 
-  private go(main: MainView, visiblePage: number, top?: number) {
+  private go(main: MainView, visiblePage: number, top?: number, from?: number) {
     if (this.main === 'document' && main !== 'document') this.viewedPage = visiblePage
     if (this.main !== 'document' && main === 'document') this.returnPage = this.viewedPage
-    if (this.main !== main) this.handedTop = top === undefined ? PAGE_START : { kind: 'at', top }
+    if (this.main !== main) this.handedTop = top === undefined ? PAGE_START : from === undefined ? { kind: 'at', top } : { kind: 'at', top, from }
     this.main = main
   }
 
@@ -54,9 +55,10 @@ export class EditorViews {
   toggleSourceText(visiblePage: number, top?: number) { this.show(this.main === 'sourceText' ? 'document' : 'sourceText', visiblePage, top) }
   openTable(visiblePage: number) { this.show('table', visiblePage) }
 
-  /** The table or text correction asks to be closed; `top`: where its page's top edge stands on screen. */
-  closeMain(top?: number) {
-    this.go('document', this.viewedPage, top)
+  /** The table or text correction asks to be closed; `top`: where its page's top edge goes on screen, `from`: where it is
+   *  seen now, if elsewhere. */
+  closeMain(top?: number, from?: number) {
+    this.go('document', this.viewedPage, top, from)
     this.changed()
   }
 
