@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { say } from '../../src/i18n'
 import { EditorStore } from '../../src/core/editorStore'
+import type { EditorState } from '../../src/core/model'
 import type { DocumentPage } from '../../src/core/pages'
 import type { PreparedRedaction } from '../../src/core/pdf/redactDocument'
 import { PENDING_LABELS, PendingRedactions, type PendingPorts } from '../../src/core/pendingRedactions'
@@ -42,11 +43,11 @@ function playedText() {
 
 /** A played dry run and document session. */
 function playedPorts(store: EditorStore) {
-  const runs: { resolve: (result: PreparedRedaction) => void; signal: AbortSignal }[] = []
+  const runs: { resolve: (result: PreparedRedaction) => void; signal: AbortSignal; state: EditorState }[] = []
   const applied: string[] = []
   const ports: PendingPorts = {
-    prepare(_state, signal) {
-      return new Promise(resolve => runs.push({ resolve, signal }))
+    prepare(state, signal) {
+      return new Promise(resolve => runs.push({ resolve, signal, state }))
     },
     begin: () => {
       const version = store.getVersion()
@@ -177,6 +178,25 @@ describe('pending redactions', () => {
     expect(pending.snapshot.run.phase).toBe('planning')
     expect(await pending.apply()).toEqual({ kind: 'skipped' })
     played.finishRun(1)
+    await tick()
+    expect(await pending.apply()).toMatchObject({ kind: 'applied' })
+    expect(store.state.redactions).toEqual([])
+  })
+
+  it('the fill chosen in the confirmation is the one the dry run redacts with, for every area, and the one applied', async () => {
+    // The confirmation's switch recolours every area (RedactionBar onFillAll → recolor of all ids), mixed fills included.
+    const { store, played, pending } = setUp([area('a', 90, 210, 200, 230), area('b', 300, 400, 360, 420, 'white')])
+    pending.confirm(true)
+    expect(played.runs[0].state.redactions?.map(mark => mark.fill)).toEqual(['black', 'white'])
+    pending.recolor(pending.marks.map(mark => mark.id), 'white')
+    expect(played.runs[0].signal.aborted).toBe(true)
+    expect(played.runs[1].state.redactions?.map(mark => mark.fill)).toEqual(['white', 'white'])
+    pending.recolor(pending.marks.map(mark => mark.id), 'black')
+    const last = played.runs[played.runs.length - 1]
+    expect(last.state.redactions?.map(mark => mark.fill)).toEqual(['black', 'black'])
+    expect(last.state.redactions?.map(({ id, x, y, width, height }) => ({ id, x, y, width, height }))).toEqual(
+      [area('a', 90, 210, 200, 230), area('b', 300, 400, 360, 420)].map(({ id, x, y, width, height }) => ({ id, x, y, width, height })))
+    played.finishRun()
     await tick()
     expect(await pending.apply()).toMatchObject({ kind: 'applied' })
     expect(store.state.redactions).toEqual([])

@@ -62,7 +62,7 @@ try{
  await p.screenshot({path:join(out,'desktop-black.png')})
  // White mask: uses the exact existing textbox implementation and PDF.js-derived starting size/baseline.
  await pdfInput(p).setInputFiles({name:'white.pdf',mimeType:'application/pdf',buffer:Buffer.from(bytes)})
- await p.getByRole('textbox',{name:'Private',exact:true}).waitFor();await chooseTool(p, 'Schwärzen');await redactionFill(p).selectOption('white');await drag(0,30,160,390,310)
+ await p.getByRole('textbox',{name:'Private',exact:true}).waitFor();await chooseTool(p, 'Schwärzen');await redactionFill(p, 'white').check();await drag(0,30,160,390,310)
  await btn('Schwärzung anwenden …').click();await confirmRedaction(p);await p.locator('.textbox textarea').waitFor();await p.locator('.textbox textarea').fill('REPLACEMENT-VISIBLE');await p.locator('.textbox textarea').press('Escape')
  const white=await parsed(await exported('white.pdf'));assert.ok(white[0].text.includes('REPLACEMENT-VISIBLE'));assert.ok(!white[0].text.includes('SECRET'));assert.deepEqual(white[0].pixel,[255,255,255,255]);assert.ok(white[1].text.includes('PUBLIC-VECTOR-PAGE'))
  await p.screenshot({path:join(out,'desktop-white.png')});await p.setViewportSize({width:390,height:900});await p.screenshot({path:join(out,'mobile-white.png'),fullPage:true})
