@@ -18,7 +18,6 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 
 - Wer beim Wechsel über 640 px auf einem Handy-Tab oder dem Handy-„Exportieren“ steht, verliert den Fokus, weil das Element an anderer Stelle neu entsteht (`.view-dock` gegen TopBar).
 - Rückt eine geänderte Zeile zu nah an eine Ergänzung, nennt die Meldung nur allgemein „benachbarten Text, Bild …“; die Sperrfläche eines Textfelds ist geschätzt (`src/core/sourceText/paragraphLocks.ts`).
-- Die Erklärung, warum das Nachrücken an einer Ergänzung scheitert (`pushBlockedBy`), prüft kein Test.
 - Die Hinweise zum Setzen per Enter hängen als `aria-description` auch am Touch-Handy, wo es kein Enter gibt (`src/ui/TopBar.tsx`).
 - Als Formularlinie für Enter-Setzen gelten nur `___` und `....` im Seitentext, keine gezeichneten Linien (`src/core/keyboardPlacement.ts`); Esc in echten Formularfeldern macht nur `blur()` (`src/ui/NativeFormLayer.tsx`).
 - Einige Fokus-Sprünge nutzen einen einzelnen Frame statt `focusWhenShown` (`src/ui/CommentView.tsx`, `src/ui/SourceTextPanel.tsx`).

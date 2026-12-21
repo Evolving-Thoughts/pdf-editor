@@ -13,9 +13,8 @@ import { donorsFor, NO_SEARCH, searchPhase, unsearched } from '../core/sourceTex
 import { substituteSuggestion } from '../core/sourceText/substitute'
 import { caretStops, hitOffset, inlineLayout } from '../core/sourceText/inlineLayout'
 import type { InlineView } from '../core/sourceText/inlineLayout'
-import { blockIdentity, limitsOf as limitsWithRoom, pushedLimits, pushInputs, unionBox } from '../core/sourceText/paragraphCheck'
+import { blockIdentity, limitsOf as limitsWithRoom, pushedLimits, pushWay, unionBox } from '../core/sourceText/paragraphCheck'
 import { fragmentKey, keyOf, splitKey, type ReadingProblem, type SessionScreen, type SourceTextSession, type SourceWorker } from '../core/sourceText/session'
-import { pushPlan, pushShift } from '../core/sourceText/pushDown'
 import { closeParagraph, cssTime, holdSide, NOT_ZOOMED, openParagraph, paragraphZoomFor, refitParagraph, releaseSide, SIDE_FREE, zoomFlight, type Spot, type ZoomMotion } from '../core/paragraphZoom'
 import type { ParagraphZoom, SideScroll } from '../core/paragraphZoom'
 import { NARROW_QUERY, PHONE_QUERY } from './breakpoints'
@@ -31,7 +30,7 @@ import { union } from '../core/sourceText/space'
 import { fitMessage, overflowTitle } from './sourceFit'
 import { sourceTextBlocker, sourceTextRefusal } from '../core/sourceText/revision'
 import { sourceBounds } from '../core/sourceText/pageBounds'
-import { editAreas, editName, editsNamed, freeByMoving, paragraphBoxes, paragraphLock, pushBlockers, runBox } from '../core/sourceText/paragraphLocks'
+import { editAreas, editName, editsNamed, freeByMoving, paragraphBoxes, paragraphLock, runBox } from '../core/sourceText/paragraphLocks'
 import type { ParagraphLock } from '../core/sourceText/paragraphLocks'
 import type { SourcePageGeometry } from '../core/pdf/loadPdf'
 import type { SearchFragment } from '../core/search'
@@ -319,19 +318,12 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
     let push: (WayOffer & { shift?: number; moved?: string[] }) | undefined
     if (status.kind === 'overflow') {
       const all = current.blocks, lines = Math.max(1, status.after - status.before - model.room)
-      const planAt = (shift: number, obstacles = areas) => { const input = pushInputs(model, all, current.rects, shift, obstacles); return input ? pushPlan(input) : null }
-      const shift = pushShift(lines, model.leading, s => {
-        const plan = planAt(s)
-        return !!plan?.ok && inlineLayout(block, activeText, pushedLimits(model, all, current.rects, plan.moved, s, areas))?.status.kind === 'ok'
-      })
-      const plan = planAt(shift ?? lines * model.leading)
-      if (shift !== null && plan?.ok) {
-        const free = Math.floor(plan.room / model.leading)
-        push = { available: true, text: words.pushOffer(free), shift, moved: plan.moved }
-      } else if (plan && !plan.ok && planAt(lines * model.leading, [])?.ok) {
-        const blockers = pushBlockers(areas, only => !planAt(lines * model.leading, [...only])?.ok), named = editsNamed(blockers)
-        push = { available: false, text: blockers.length ? words.pushBlockedBy(say(named.text), named.many) : words.pushBlockedByEdits }
-      } else push = { available: false, text: plan && !plan.ok ? say(plan.reason) : words.pushNotEnough }
+      const found = pushWay(model, all, current.rects, lines, areas, (moved, s) => inlineLayout(block, activeText, pushedLimits(model, all, current.rects, moved, s, areas))?.status.kind === 'ok')
+      if (found.kind === 'offer') push = { available: true, text: words.pushOffer(found.free), shift: found.shift, moved: found.moved }
+      else if (found.kind === 'blocked') {
+        const named = editsNamed(found.by)
+        push = { available: false, text: found.by.length ? words.pushBlockedBy(say(named.text), named.many) : words.pushBlockedByEdits }
+      } else push = { available: false, text: found.kind === 'refused' ? say(found.reason) : words.pushNotEnough }
     }
     return { title: overflowTitle(status), tighten, percent, push }
   }, [model, current, baseView, settledText, activeText, live, limitsOf, areas])
