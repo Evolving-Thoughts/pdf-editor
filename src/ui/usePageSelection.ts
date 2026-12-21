@@ -124,7 +124,9 @@ export function usePageSelection({ page, pageId, pageSize, zoom, tool, readOnly,
     const element = page.current
     if (!element) return
     const translate = step.dx || step.dy ? `${step.dx * zoom}px ${-step.dy * zoom}px` : ''
-    const moving = [...members(element, ids).map(dragged), ...element.querySelectorAll<HTMLElement>('.group-frame, .ink-chosen')]
+    // A pin beside the words takes its dot and line along: they mark its point, which moves with it.
+    const anchors = [...element.querySelectorAll<SVGElement>('.comment-anchor[data-anchor-of]')].filter(anchor => ids.includes(anchor.dataset.anchorOf ?? ''))
+    const moving = [...members(element, ids).map(dragged), ...anchors, ...element.querySelectorAll<HTMLElement>('.group-frame, .ink-chosen')]
     for (const member of new Set(moving)) {
       // The preview follows the pointer at once (the foil's lift animates `translate`); back at rest, the next frame animates again.
       member.style.transition = 'none'

@@ -257,7 +257,7 @@ export function CommentView({ comment, number, zoom, pageSize, selected, grouped
         const point = pagePointToScreen(comment, pageSize.height, zoom), pin = pagePointToScreen(position, pageSize.height, zoom)
         const from = { x: point.left, y: point.top }
         const to = { x: pin.left + middle, y: pin.top + middle }
-        return <svg className="comment-anchor" aria-hidden="true" data-linked={isLinked(link, comment.id) || selected || undefined}>
+        return <svg className="comment-anchor" aria-hidden="true" data-anchor-of={comment.id} data-linked={isLinked(link, comment.id) || selected || undefined}>
           <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
           <circle cx={from.x} cy={from.y} r={2} />
         </svg>

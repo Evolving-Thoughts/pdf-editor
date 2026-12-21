@@ -45,7 +45,8 @@ export function focusFacts(target: Element | null): FocusFacts {
     dialogOpen: !!document.querySelector('dialog[open]'),
     inSourceText: !!target?.closest('.source-text'),
     objectId: pageObjectOf(target)?.id ?? null,
-    groupFrame: !!target?.closest('.pages .group-frame'),
+    // A drawing's own focus (PageView) stands for the drawing chosen with it, like the frame of a group.
+    groupFrame: !!target?.closest('.pages .group-frame, .pages .ink-focus'),
     inBar: !!target?.closest(BAR),
     pageIndex: page ? Number(page.dataset.pageIndex) : null,
   }

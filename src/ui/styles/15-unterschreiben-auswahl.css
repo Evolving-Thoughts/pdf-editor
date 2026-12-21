@@ -112,6 +112,9 @@
 /* Freehand lines (T27.7): an unseen wider line takes the press; a chosen drawing in a group gets the outline of its strokes. */
 .stroke-hit { pointer-events: stroke; cursor: move; }
 .ink-chosen { position: absolute; z-index: 2; border-radius: 2px; pointer-events: none; }
+/* A drawing's place in the Tab order: over its outline, unseen until it has the keyboard focus; presses go to its lines. */
+.ink-focus { position: absolute; z-index: 2; border-radius: 2px; pointer-events: none; }
+.ink-focus:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .group-frame {
   position: absolute;
   z-index: 3;

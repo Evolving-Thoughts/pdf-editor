@@ -62,8 +62,10 @@ export function useFoilPanel(workspace: Workspace<HeldSelection>, { phone, selec
     const { select, drawing, what } = foilJump(item)
     mode.settle('select', { keep: item.kind === 'comment' ? 'comment' : undefined, ...(drawing ? {} : { select }) })
     if (drawing) choose(drawing)
-    // The focus goes along to the object, so the arrow keys move it (T28.1); a comment opens its note, the phone's sheet keeps it.
-    focusOn(focusGoalOf({ kind: 'jumped', what, id: select, pageIndex: item.pageIndex, phone: isPhoneLayout() }, store.state.overlays))
+    // The focus goes along to the object, so the arrow keys move it (T28.1); a comment opens its note. On a phone the sheet goes
+    // first: its scrim lies over the object.
+    if (isPhoneLayout()) setChoice({ open: false, phone: true })
+    focusOn(focusGoalOf({ kind: 'jumped', what, id: select, pageIndex: item.pageIndex }, store.state.overlays))
     viewport.showPoint(item.pageIndex, pageToText(item.at, pageSize(page).height))
   }, [choose, lift, mode, store, viewport])
   /** From the foil list to the edit; from Text ändern only once it has ended. */

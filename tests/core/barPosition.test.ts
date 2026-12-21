@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { BAR_HOME, barKeyTarget, boundBar, homeLayout, homePosition } from '../../src/core/barPosition'
+import { BAR_HOME, barKeyTarget, boundBar, homeLayout, homePosition, listPlace } from '../../src/core/barPosition'
 
 const space = { width: 500, height: 400 }, bar = { width: 100, height: 50 }
 
@@ -67,4 +67,27 @@ test('every home has a place to start from', () => {
   expect(homePosition({ kind: 'docked' })).toEqual({ x: 8, y: 8 })
   expect(homePosition({ kind: 'corner', position: BAR_HOME })).toBe(BAR_HOME)
   expect(homePosition({ kind: 'beside', position: { x: 54, y: 16 }, compact: true })).toEqual({ x: 54, y: 16 })
+})
+
+// „Ausrichten und verteilen“ at a group (desktop): the list opens on the side of the bar away from the group, where it fits.
+const area = { left: 0, top: 60, right: 1200, bottom: 900 }
+const list = { width: 250, height: 160 }
+const group = (top: number, bottom: number) => ({ left: 400, top, right: 600, bottom })
+const trigger = { left: 480, right: 516 }
+test('a list at a bar above its group opens upwards when it fits', () => {
+  expect(listPlace({ top: 300, bottom: 340 }, trigger, group(346, 700), list, area)).toEqual({ side: 'top', shift: null })
+})
+test('a list at a bar below its group opens downwards', () => {
+  expect(listPlace({ top: 600, bottom: 640 }, trigger, group(300, 594), list, area)).toEqual({ side: 'bottom', shift: null })
+})
+test('without room on the far side it opens towards the group, but next to it', () => {
+  // Under the trigger it would span 266–516 over the group (400–600): it moves to the nearer free side, here the left (394 − 250).
+  expect(listPlace({ top: 100, bottom: 140 }, trigger, group(146, 500), list, area)).toEqual({ side: 'bottom', shift: 394 - 266 - 250 })
+  expect(listPlace({ top: 800, bottom: 840 }, { left: 560, right: 596 }, group(300, 794), list, area)).toEqual({ side: 'top', shift: 144 - 346 })
+})
+test('next to the group only where the list stays inside the area', () => {
+  expect(listPlace({ top: 100, bottom: 140 }, trigger, group(146, 500), list, { ...area, left: 200, right: 700 })).toEqual({ side: 'bottom', shift: null })
+})
+test('with room on neither side it takes the larger one', () => {
+  expect(listPlace({ top: 200, bottom: 240 }, trigger, group(246, 500), { width: 250, height: 900 }, area).side).toBe('bottom')
 })
