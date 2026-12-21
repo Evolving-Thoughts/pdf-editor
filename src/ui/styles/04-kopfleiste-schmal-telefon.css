@@ -62,6 +62,10 @@
   .toolbar .save-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .toolbar .save-brief { white-space: nowrap; }
   .toolbar .save-details summary { box-sizing: border-box; height: 44px; align-items: flex-start; padding-top: 7px; }
+  /* ⓘ's 44 px target reaches over „nur auf diesem Gerät“: the press shows on the icon alone, never as a box over the words. */
+  .toolbar .save-details summary { -webkit-tap-highlight-color: transparent; }
+  .toolbar .save-details-info { border-radius: 50%; transition: background-color var(--dur-short) var(--ease); }
+  .toolbar .save-details summary:active .save-details-info { background: var(--shell2); }
   @media (max-width: 383px) {
     .toolbar .save-brief-word { display: none; }
     .toolbar .draft-save-status:not([data-problem]) .status-icon { display: block; flex-shrink: 0; width: 12px; height: 12px; margin: 0; color: inherit; }
