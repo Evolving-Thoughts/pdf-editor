@@ -19,6 +19,6 @@ function part(index: number): Promise<GlyphFont> {
 /** The name in Caveat, loading further parts in order until every character has a glyph or none is left. */
 export async function typedSignatureInCaveat(name: string, color: string): Promise<Signature> {
   const fonts = [await part(0)]
-  while (fonts.length < PARTS.length && missingCharacters(fonts, name).length) fonts.push(await part(fonts.length))
+  while (fonts.length < PARTS.length && missingCharacters(fonts, name.normalize('NFC')).length) fonts.push(await part(fonts.length))
   return typedSignature(fontParts(fonts), name, color)
 }

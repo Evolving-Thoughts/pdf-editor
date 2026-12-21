@@ -88,7 +88,8 @@ export function fontParts(fonts: GlyphFont[]): GlyphFont {
     glyphForCodePoint: codePoint => fonts[partFor(String.fromCodePoint(codePoint))].glyphForCodePoint(codePoint),
     layout(text) {
       const runs: { part: number; text: string }[] = []
-      for (const char of text) {
+      // A letter typed as base and combining mark („A“ + „̈“) is one glyph, not two from different parts.
+      for (const char of text.normalize('NFC')) {
         const last = runs.at(-1)
         const part = last && (char === ' ' || partFor(char) === last.part) && hasGlyph(fonts[last.part], char) ? last.part : partFor(char)
         if (last?.part === part) last.text += char
@@ -104,7 +105,7 @@ const OPS: Record<string, OutlineCommand['op']> ={ moveTo: 'M', lineTo: 'L', qua
 
 /** A typed name as the filled outline of a handwriting font. Throws a `SignatureProblem` it cannot write. */
 export function typedSignature(font: GlyphFont, name: string, color: string): Signature {
-  const text = name.trim().replace(/\s+/g, ' ')
+  const text = name.normalize('NFC').trim().replace(/\s+/g, ' ')
   if (!text) throw new SignatureProblem(msg('objects.signature.noName'))
   if ([...text].length > MAX_NAME_LENGTH) throw new SignatureProblem(msg('objects.signature.nameTooLong', MAX_NAME_LENGTH))
   const missing = missingCharacters([font], text)

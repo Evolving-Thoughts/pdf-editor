@@ -313,10 +313,13 @@ export async function listDrafts(vault: VaultHandle, { previews = true }: { prev
   }
   await done(transaction)
   const summaries: DraftSummary[] = []
+  /** Numbers that no longer open, by the value found: given anew like a missing one, and written over only if still that one. */
+  const damaged = new Map<string, Uint8Array>()
   for (const [index, key] of (keysRequest.result as string[]).entries()) {
     try {
       const record = upToDate(await unsealJson<StoredDraft>(vault.key, metaPlace(vault, key), valuesRequest.result[index] as Sealed))
-      const { number, preview } = await unsealExtras(vault, extras.get(key))
+      const { number, preview, damagedNumber } = await unsealExtras(vault, extras.get(key))
+      if (damagedNumber) damaged.set(key, damagedNumber)
       summaries.push({
         id: record.id, name: record.name, createdAt: record.createdAt, updatedAt: record.updatedAt,
         sizeBytes: record.sizeBytes, overlayCount: record.overlays.length, pageCount: record.pages?.length,
@@ -331,40 +334,46 @@ export async function listDrafts(vault: VaultHandle, { previews = true }: { prev
   if (missing.size) {
     for (const summary of summaries) if (missing.has(summary.id)) summary.number = missing.get(summary.id)
     // Shown as before either way; stored, the numbers stay when an entry is deleted. Tried again with the next list.
-    await storeNumbers(vault, missing).catch(problem => console.warn('Draft numbers not stored', problem))
+    await storeNumbers(vault, missing, damaged).catch(problem => console.warn('Draft numbers not stored', problem))
   }
   return summaries.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
+/** A number or picture that does not open is only a missing one: the entry stays in the list. */
 async function unsealExtras(vault: VaultHandle, requests: { number: IDBRequest; preview?: IDBRequest } | undefined) {
   const number = requests?.number.result as StoredAsset | undefined, preview = requests?.preview?.result as StoredAsset | undefined
+  const opened = number && await unsealJson<number>(vault.key, assetPlace(vault, number.key), number.sealed).then(value => ({ value }), () => null)
   return {
-    number: number && await unsealJson<number>(vault.key, assetPlace(vault, number.key), number.sealed),
-    // A picture that does not open is only a missing picture.
+    number: opened?.value,
+    damagedNumber: number && !opened ? number.sealed.iv : undefined,
     preview: preview && await unsealJson<DraftPreview>(vault.key, assetPlace(vault, preview.key), preview.sealed).catch(() => undefined),
   }
 }
 
-/** Stores numbers for drafts that have none, each only while the draft is there and still has none (checked in the write). */
-async function storeNumbers(vault: VaultHandle, missing: ReadonlyMap<string, number>) {
+/** Stores numbers for drafts that have none, each only while the draft is there and still has none (checked in the write).
+ *  `damaged`: drafts whose number did not open, by the value found; that one is written over, a newer one stays. */
+async function storeNumbers(vault: VaultHandle, missing: ReadonlyMap<string, number>, damaged: ReadonlyMap<string, Uint8Array>) {
   const sealed = await Promise.all([...missing].map(([id, number]) => numberAsset(vault, id, number)))
   const transaction = vault.db.transaction([META, DRAFTS, ASSETS], 'readwrite')
   guard(transaction, vault.id)
   const drafts = transaction.objectStore(DRAFTS), assets = transaction.objectStore(ASSETS)
   for (const asset of sealed) {
-    const draft = drafts.getKey(asset.draftId), there = assets.getKey(asset.key)
-    there.onsuccess = () => { if (draft.result !== undefined && there.result === undefined) assets.put(asset) }
+    const draft = drafts.getKey(asset.draftId), there = assets.get(asset.key), spoilt = damaged.get(asset.draftId)
+    there.onsuccess = () => {
+      const found = there.result as StoredAsset | undefined
+      if (draft.result !== undefined && (found === undefined || (spoilt && sameRevision(found.sealed.iv, spoilt)))) assets.put(asset)
+    }
   }
   await done(transaction)
 }
 
-/** The stored picture of a draft's first page, null without one. */
+/** The stored picture of a draft's first page, null without one or with one that does not open (then drawn anew). */
 export async function readPreview(vault: VaultHandle, id: string): Promise<DraftPreview | null> {
   const transaction = vault.db.transaction(ASSETS, 'readonly')
   const request = transaction.objectStore(ASSETS).get([id, PREVIEW])
   await done(transaction)
   const asset = request.result as StoredAsset | undefined
-  return asset ? unsealJson<DraftPreview>(vault.key, assetPlace(vault, asset.key), asset.sealed) : null
+  return asset ? unsealJson<DraftPreview>(vault.key, assetPlace(vault, asset.key), asset.sealed).catch(() => null) : null
 }
 
 /** Stores the picture of a draft's first page, sealed. Only while the draft is there (checked in the write): false when it was

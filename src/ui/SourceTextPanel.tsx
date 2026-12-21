@@ -6,7 +6,7 @@ import type { CSSProperties, MutableRefObject, ReactNode } from 'react'
 import type { EditorStore } from '../core/editorStore'
 import { addOverlays } from '../core/commands'
 import { handBack, placePageTop } from '../core/steadyScroll'
-import { contentMax, leadOf, scrollSteadily, setSteadyLead, setSteadyTail, settleSteadyLead, useSteadyContent } from './useSteadyContent'
+import { contentMax, laidOut, leadOf, scrollSteadily, setSteadyLead, setSteadyTail, settleSteadyLead, useSteadyContent } from './useSteadyContent'
 import { NO_NOTICE, noticeOnOpen, noticeText, said, saidChecked, type HeadNotice } from './headNotice'
 import { useAppear } from './useAppear'
 import type { DirectSelection } from '../core/sourceText/directSelection'
@@ -597,9 +597,10 @@ export function SourceTextPanel({ store, original, session, confirm, zoom, onZoo
   // The session reaches the panel through its screen (page rail, foil, finishing), always with the latest state.
   // It opens once per panel: opening again would start the drafts over.
   const close = () => {
-    const shownTop = scroller.current?.querySelector(':scope > .source-page-stage')?.getBoundingClientRect().top
-    if (shownTop === undefined) { onClose(); return }
-    const back = handBack(shownTop, ridden.current)
+    const stage = scroller.current?.querySelector<HTMLElement>(':scope > .source-page-stage')
+    if (!stage) { onClose(); return }
+    // A ride under way only draws the page elsewhere: the place counts as laid out, the ride back starts where it is seen.
+    const back = handBack(laidOut(stage).top, ridden.current, stage.getBoundingClientRect().top)
     onClose(back.top, back.from)
   }
   const latest = useRef({ beforeFinish, showPage, openDraft, escape, close, worker, confirm })

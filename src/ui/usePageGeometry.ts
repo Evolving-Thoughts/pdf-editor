@@ -14,7 +14,7 @@ import type { HeldSelection } from './objectFocus'
 import { useClientWidth } from './useClientWidth'
 import { useDocumentState } from './useDocumentState'
 import { usePageShift } from './usePageShift'
-import { rideContent, scrollSteadily, useSteadyContent } from './useSteadyContent'
+import { laidOut, rideContent, scrollSteadily, useSteadyContent } from './useSteadyContent'
 
 /** Touch screens: nothing hovers, so nothing follows a pointer. */
 const NO_HOVER = '(hover: none)'
@@ -24,16 +24,6 @@ const measureScroller = (scroller: HTMLElement | null): ScrollerMeasure | null =
   box: screenRectOf(scroller.getBoundingClientRect()), width: scroller.clientWidth, height: scroller.clientHeight,
   get padding() { const style = getComputedStyle(scroller); return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) },
   left: scroller.scrollLeft, top: scroller.scrollTop,
-}
-
-/** Where a page is laid out, a ride that only draws it elsewhere for a moment left out (`rideContent`, T28.2). */
-function laidOut(page: HTMLElement) {
-  // The ride moves the scroller's children: the page itself or what holds it.
-  let rider: HTMLElement = page
-  while (rider.parentElement && !rider.parentElement.dataset.leadMotion && rider.parentElement !== document.body) rider = rider.parentElement
-  const riding = !!rider.parentElement?.dataset.leadMotion && rider.getAnimations().length > 0
-  const box = screenRectOf(page.getBoundingClientRect()), shift = riding ? new DOMMatrixReadOnly(getComputedStyle(rider).transform).m42 : 0
-  return shift ? { ...box, top: box.top - shift, bottom: box.bottom - shift } : box
 }
 
 /** `ghost`: a ready signature waits for its spot (touch shows it resting where Enter would set it). */

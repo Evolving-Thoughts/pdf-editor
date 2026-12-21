@@ -17,7 +17,7 @@ import { usePopoverPlace } from './usePopoverPlace'
 import { useDismiss } from './useDismiss'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import type { DocumentPage } from '../core/pages'
-import { sharedFill } from '../core/redactionPreview'
+import { sharedFill, shownMarks } from '../core/redactionPreview'
 import { FillChoice } from './FillChoice'
 import { RedactionMiniature } from './RedactionMiniature'
 interface Props { marks: Redaction[]; fill: Redaction['fill']; onFill: (fill: Redaction['fill']) => void; selected: boolean
@@ -105,7 +105,7 @@ export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRem
       <p id="redaction-core" className="redaction-core">{texts.confirmCore}</p>
       {/* What is redacted and in which fill; switching the fill here changes every area and checks again. */}
       {marks.length > 0 && <div className="redaction-look">
-        <RedactionMiniature pdf={pdf} pages={pages} marks={marks} shown={confirming} />
+        <RedactionMiniature pdf={pdf} pages={pages} marks={shownMarks(run, marks)} shown={confirming} />
         {onFillAll && <FillChoice className="redaction-confirm-fill" value={sharedFill(marks) ?? fill} disabled={busy} onChange={onFillAll} />}
       </div>}
       <p aria-live="polite" className="redaction-progress">{run.phase === 'planning' ? texts.checking(texts.steps[run.step]) : ''}</p>

@@ -12,6 +12,13 @@ export function previewKey(pages: readonly DocumentPage[] | undefined): string {
   return JSON.stringify([sourceId, sourceIndex, box.x, box.y, box.width, box.height, rotation, !!redacted])
 }
 
+/** The first page for „Zuletzt bearbeitet“: what names it (`key`) and how to draw it (`make`), both of the shown document.
+ *  None while the viewer still shows other pages (undo or redo of a page change): the next save after they show draws it. */
+export function previewSource(session: { pdf: PdfHandle | null; pagesStale: boolean }, pages: readonly DocumentPage[] | undefined) {
+  const pdf = session.pdf
+  return pdf && !session.pagesStale ? { key: previewKey(pages), make: () => firstPagePreview(pdf) } : null
+}
+
 /** A small JPEG of the shown document's first page, on white paper, as a data URL. */
 export async function firstPagePreview(pdf: PdfHandle): Promise<string | null> {
   if (pdf.pageCount < 1) return null

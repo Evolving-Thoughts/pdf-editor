@@ -97,6 +97,43 @@ test('the picture of the first page lies only sealed, and goes when its draft is
   expect(all.result).toEqual([])
 })
 
+/** Spoils the sealed value under `[id, name]`, as a damaged disk or an interrupted write would. */
+async function spoil(vault: VaultHandle, id: string, name: string) {
+  const transaction = vault.db.transaction(ASSETS, 'readwrite'), store = transaction.objectStore(ASSETS)
+  const read = store.get([id, name])
+  read.onsuccess = () => {
+    const asset = read.result
+    const data = new Uint8Array(asset.sealed.data.slice(0))
+    data[0] ^= 0xff
+    store.put({ ...asset, sealed: { ...asset.sealed, data: data.buffer } })
+  }
+  await new Promise(resolve => { transaction.oncomplete = resolve })
+}
+
+test('a number that no longer opens counts as missing: the entry stays in the list, gets one again, and no other name changes', async () => {
+  const vault = await openTestVault()
+  await saveDraft(vault, draft('a', 'Vertrag.pdf', 1))
+  await saveDraft(vault, draft('b', 'Vertrag.pdf', 2))
+  await saveDraft(vault, draft('c', 'Vertrag.pdf', 3))
+  await spoil(vault, 'b', '#number')
+  expect(await namesOf(vault)).toEqual({ a: 'Vertrag.pdf', b: 'Vertrag.pdf (2)', c: 'Vertrag.pdf (3)' })
+  // Stored again, sealed: the next read finds it without giving a new one.
+  await spoil(vault, 'a', '#number')
+  await spoil(vault, 'c', '#number')
+  await listDrafts(vault)
+  expect((await listDrafts(vault)).map(entry => [entry.id, entry.number]).sort()).toEqual([['a', 1], ['b', 2], ['c', 3]])
+})
+
+test('a picture of the first page that no longer opens counts as missing and is drawn anew', async () => {
+  const vault = await openTestVault()
+  await saveDraft(vault, draft('a', 'Vertrag.pdf', 1))
+  await savePreview(vault, 'a', { key: 'erste-seite', image: 'data:image/jpeg;base64,ALT' })
+  await spoil(vault, 'a', '#preview')
+  expect(await readPreview(vault, 'a')).toBeNull()
+  expect(await savePreview(vault, 'a', { key: 'erste-seite', image: 'data:image/jpeg;base64,NEU' })).toBe(true)
+  expect((await listDrafts(vault))[0].preview).toBe('data:image/jpeg;base64,NEU')
+})
+
 test('the next number is one above the highest', () => {
   expect(nextNumber([])).toBe(1)
   expect(nextNumber([1, undefined, 3])).toBe(4)

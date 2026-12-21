@@ -5,7 +5,7 @@ import type { EditorStore } from '../core/editorStore'
 import { DeviceSave, type RecentProblem } from '../core/persistence/deviceSave'
 import type { VaultSession } from '../core/vault/vault'
 import type { SourceTextSession } from '../core/sourceText/session'
-import { firstPagePreview, previewKey } from './draftPreview'
+import { previewSource } from './draftPreview'
 
 /** The line for each problem with „Zuletzt bearbeitet“ or a save. */
 function recentProblemText(kind: RecentProblem): string {
@@ -56,10 +56,7 @@ export function useDeviceSave(store: EditorStore, session: DocumentSession, vaul
       current: () => sourceText.state.phase.kind === 'closed' ? sourceText.keptDrafts ?? session.draft?.sourceDrafts : sourceText.keptDrafts,
       subscribe: listener => { const stops = [sourceText.subscribe(listener), session.subscribe(listener)]; return () => stops.forEach(stop => stop()) },
     },
-    preview: () => {
-      const pdf = session.pdf
-      return pdf ? { key: previewKey(store.state.pages), make: () => firstPagePreview(pdf) } : null
-    },
+    preview: () => previewSource(session, store.state.pages),
     warn: (problem, kind) => console.warn(recentProblemText(kind), problem),
     // Only while something would be lost: a page without the listener can stay in the back/forward cache.
     unsaved: unsaved => {

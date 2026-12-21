@@ -73,12 +73,13 @@ const FADED = 0.2
 
 /**
  * Where „Beenden“ hands the page back to the document (T28.2): where it stood before the page rode up under the head, so the
- * document is where it was before „Text ändern“ opened. `shown`: the page's top edge on screen now; `ridden`: how far it rode
- * up after opening (0 when it did not, or when another page was shown since). `from`: where it is seen now, so the document
+ * document is where it was before „Text ändern“ opened. `shown`: the page's top edge as laid out now; `ridden`: how far it rode
+ * up after opening (0 when it did not, or when another page was shown since). `seen`: where it is drawn now, still on its way
+ * while the ride runs (a press on „Beenden“ does not end it). `from`: where it is seen now, so the document
  * can let it ride back down from there.
  */
-export function handBack(shown: number, ridden: number): { top: number; from?: number } {
-  return Math.abs(ridden) < 0.5 ? { top: shown } : { top: shown + ridden, from: shown }
+export function handBack(shown: number, ridden: number, seen = shown): { top: number; from?: number } {
+  return Math.abs(ridden) < 0.5 ? { top: shown } : { top: shown + ridden, from: seen }
 }
 
 /**

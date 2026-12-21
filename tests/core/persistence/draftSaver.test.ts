@@ -306,3 +306,19 @@ test('a save stores a picture of the first page beside the draft, and draws it a
   expect(entry.revision).toEqual(revisionOf(last))
   expect(before.id).toBe('d')
 })
+
+test('a save while the viewer still shows other pages stores no picture; the next save once they show draws it', async () => {
+  let shown = false
+  const stored: string[] = []
+  const pictured = new DraftSaver(async () => (db = await openDraftDb()), () => state, () => draft, () => version, undefined, undefined, {
+    source: () => shown ? { key: 'geschwärzt', make: async () => 'data:image/jpeg;base64,NEU' } : null,
+    stored: (_id, image) => stored.push(image),
+  })
+  await pictured.save()
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(stored).toEqual([])
+  shown = true
+  version += 1
+  await pictured.save()
+  await vi.waitFor(() => expect(stored).toEqual(['data:image/jpeg;base64,NEU']))
+})
