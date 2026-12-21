@@ -1,10 +1,12 @@
 // T27.5: every input, text area and select the app shows has an edge of at least 3:1 to its own fill and to the surface
-// around it (WCAG 1.4.11), light and dark: text box bar, redaction bar, search, comment, help search, export, signature pad.
+// around it (WCAG 1.4.11), light and dark: text box bar, redaction bar, search, comment, help search, export, signature pad,
+// and the rarer ones: text recognition, page numbers, the angle of an image and of a shape, the password of a protected PDF.
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
-import { chooseTool, clickExport, collectErrors, exportDialog, pageReady, pdfInput, SIGN_BUTTON, signatureDialog, topBar, transitionsDone } from './browser-helper.mjs'
+import { chooseTool, clickExport, collectErrors, exportDialog, fileMenu, openShapeMore, pageReady, pdfInput, SIGN_BUTTON, signatureDialog, topBar, transitionsDone } from './browser-helper.mjs'
+import { PNG_DATA_URL } from '../tests/imageFixtures.js'
 import { test } from './smoke-fixtures.mjs'
 
 test('field-edge', async ({ launchBrowser, baseURL }) => {
@@ -15,6 +17,8 @@ mkdirSync(artifacts, { recursive: true })
 const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica)
 doc.addPage([595, 842]).drawText('Die Kaution beträgt drei Monatsmieten.', { x: 60, y: 700, size: 12, font })
 const pdf = Buffer.from(await doc.save())
+const encrypted = Buffer.from(JSON.parse(readFileSync(new URL('../tests/pdfEncryptionFixtures.json', import.meta.url), 'utf8')).pdfs.aes256, 'base64')
+const picture = { name: 'bild.png', mimeType: 'image/png', buffer: Buffer.from(PNG_DATA_URL.split(',')[1], 'base64') }
 
 /** Fields on screen with the contrast of their edge to their fill and to what surrounds them; text on the page itself
  *  (a text box, a form field of the PDF, the hidden input of „Text ändern“) is the document, not a control. */
@@ -46,6 +50,8 @@ const fields = page => page.evaluate(() => {
 const browser = await launchBrowser()
 const errors = []
 const seen = new Set()
+/** Where at least one field was measured: a dialog that shows none would pass unseen. */
+const measured = new Set()
 try {
   for (const scheme of ['light', 'dark']) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme })
@@ -60,7 +66,7 @@ try {
       await transitionsDone(page)
       await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity))
       for (const field of await fields(page)) {
-        seen.add(field.name)
+        seen.add(field.name); measured.add(where)
         if (field.width < 1) failing.push(`${where}: ${field.name} has no edge`)
         else if (Math.min(field.fill, field.around) + 1e-6 < 3) failing.push(`${where}: ${field.name} ${field.fill.toFixed(2)}:1 to its fill, ${field.around.toFixed(2)}:1 around`)
       }
@@ -111,6 +117,41 @@ try {
     await exportDialog(page).waitFor()
     await check('export')
     await page.keyboard.press('Escape')
+    await exportDialog(page).waitFor({ state: 'detached' })
+
+    await chooseTool(page, 'Text erkennen')
+    const ocr = page.getByRole('dialog', { name: 'Text erkennen', exact: true })
+    await ocr.getByRole('button', { name: 'Erkennung starten', exact: true }).waitFor()
+    await check('ocr')
+    await page.keyboard.press('Escape')
+    await ocr.waitFor({ state: 'detached' })
+
+    await fileMenu(page, 'Seitenzahlen, Kopf- und Fußzeile …')
+    const labels = page.getByRole('dialog', { name: 'Seitenzahlen, Kopf- und Fußzeile', exact: true })
+    await labels.waitFor()
+    await check('labels')
+    await page.keyboard.press('Escape')
+    await labels.waitFor({ state: 'detached' })
+
+    await page.locator('input[accept="image/png,image/jpeg"]').setInputFiles(picture)
+    await page.getByRole('spinbutton', { name: 'Winkel in Grad', exact: true }).waitFor()
+    await check('image-angle')
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+
+    await chooseTool(page, 'Rechteck')
+    const area = await sheet.boundingBox()
+    await page.mouse.move(area.x + 200, area.y + 600); await page.mouse.down()
+    await page.mouse.move(area.x + 300, area.y + 660, { steps: 5 }); await page.mouse.up()
+    await (await openShapeMore(page)).getByRole('textbox', { name: 'Formwinkel in Grad', exact: true }).waitFor()
+    await check('shape-angle')
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+
+    await pdfInput(page).setInputFiles({ name: 'geschuetzt.pdf', mimeType: 'application/pdf', buffer: encrypted })
+    await page.getByLabel('PDF-Passwort', { exact: true }).waitFor()
+    await check('password')
+    await page.keyboard.press('Escape')
 
     assert.deepEqual(failing, [], `${scheme}: every field edge is at least 3:1`)
     await context.close()
@@ -118,6 +159,7 @@ try {
   for (const expected of ['input „Dateiname“', 'input „Suchtext“', 'textarea „Kommentartext“', 'input „In der Hilfe suchen“'])
     assert.ok([...seen].some(name => name.startsWith(expected)), `measured ${expected} (${[...seen].join(', ')})`)
   assert.ok([...seen].some(name => name.startsWith('select')), 'measured selects too')
+  for (const where of ['ocr', 'labels', 'image-angle', 'shape-angle', 'password']) assert.ok(measured.has(where), `measured the fields of ${where} (${[...measured].join(', ')})`)
   assert.deepEqual(errors, [])
   console.log(`PASS field-edge: ${seen.size} fields at 3:1 or more to fill and surface, light and dark (${[...seen].join(', ')})`)
 } finally {

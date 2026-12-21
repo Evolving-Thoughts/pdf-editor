@@ -21,9 +21,8 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 - Rückt eine geänderte Zeile zu nah an eine Ergänzung, nennt die Meldung nur allgemein „benachbarten Text, Bild …“; die Sperrfläche eines Textfelds ist geschätzt (`src/core/sourceText/paragraphLocks.ts`).
 - Die Erklärung, warum das Nachrücken an einer Ergänzung scheitert (`pushBlockedBy`), prüft kein Test.
 - Die Hinweise zum Setzen per Enter hängen als `aria-description` auch am Touch-Handy, wo es kein Enter gibt (`src/ui/TopBar.tsx`).
-- Als Formularlinie für Enter-Setzen gelten nur `___` und `....` im Seitentext, keine gezeichneten Linien (`src/core/keyboardPlacement.ts`); Esc in echten Formularfeldern macht nur `blur()` (`src/ui/NativeFormLayer.tsx`).
 - Einige Fokus-Sprünge nutzen einen einzelnen Frame statt `focusWhenShown` (`src/ui/CommentView.tsx`, `src/ui/SourceTextPanel.tsx`).
-- Unklar, erst ein Lauf zeigt es: ob der aktive Absatz beim Nachrücken eine neue Kennung bekommt und sein Editor neu einhängt (`mixedBlocks.ts`); ob `e2e/field-edge.spec.mjs` auch die Felder der seltenen Dialoge misst (OCR, Passwort, Seitenbeschriftung, Winkel).
+- Unklar, erst ein Lauf zeigt es: ob der aktive Absatz beim Nachrücken eine neue Kennung bekommt und sein Editor neu einhängt (`mixedBlocks.ts`).
 - Nicht nachgeprüft (T27.7, T28): die schwebende Gruppenleiste springt erst nach dem Loslassen zum Rahmen; der Punkt eines Pins wandert beim Gruppen-Ziehen nicht mit; einzelne Zeichnungen sind per Tastatur nur über Strg+A und das Panel erreichbar; am Handy behält das Folien-Blatt den Fokus nach einem Panel-Eintrag; ein Tipp genau auf das 12-px-Häkchen öffnet das Dateimenü nicht; „Ausrichten und verteilen“ verdeckt am Desktop das erste Objekt.
 - Nie an echten Word- oder LibreOffice-PDFs gemessen: wie oft einem Absatz ein Zeichen fehlt, das eine andere Teilmenge derselben Schrift hat (`scripts/measure-missing-glyphs.mjs`).
 

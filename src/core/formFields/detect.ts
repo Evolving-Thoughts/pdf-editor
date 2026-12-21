@@ -213,11 +213,47 @@ function suggestion(field: FieldKind, rect: Rect, caption: readonly Word[], sour
   return { id: nextId(), field, rect, label, name: fieldNameFrom(label), source }
 }
 
+const innerRegions = (mask: LineMask, size: { width: number; height: number }) =>
+  enclosedRegions(mask).filter(r => width(r) < size.width * 0.95 || height(r) < size.height * 0.95)
+
+/** Drawn lines to write on (rule „line“): a horizontal line at least `writeLine` long that is not the top or bottom edge of a
+ *  closed space (boxes, table cells, frames), not nearly as wide as the page (rules between sections), not under text that
+ *  covers most of it (underlined text) and with room above it. `rect` is the space to write in, standing on the line. */
+function lineRule(mask: LineMask, words: readonly Word[], regions: readonly Rect[], size: { width: number; height: number }) {
+  const found: { rect: Rect; line: Line; caption: Word[] }[] = []
+  for (const line of horizontalLines(mask)) {
+    const span: Rect = { left: line.x0, right: line.x1, top: line.y0 - 1, bottom: line.y0 + 1 }
+    const edge = regions.filter(r => Math.abs(r.bottom - line.y0) < 3 || Math.abs(r.top - line.y0) < 3).reduce((sum, r) => sum + overlapX(r, span), 0) > 0.5 * width(span)
+    if (edge || width(span) > size.width * 0.9) continue
+    const above = words.filter(word => overlapX(word, span) > 0 && word.bottom <= line.y0 + 2 && word.bottom > line.y0 - T.lineField.height)
+    const covered = above.reduce((sum, word) => sum + overlapX(word, span), 0)
+    let left = line.x0
+    if (above.length) {
+      // A caption may stand on the start of the line („Name: ______“ drawn as one line); text over the rest is underlined text.
+      const start = above.filter(word => word.left < line.x0 + width(span) * 0.4).sort((a, b) => b.right - a.right)[0]
+      if (covered > 0.5 * width(span) || !start || above.some(word => word.left > start.right + 2)) continue
+      left = start.right + 2
+    }
+    const room = Math.min(T.lineField.height, line.y0 - roofAbove(mask, words, { left, right: line.x1, top: line.y0 - T.lineField.height, bottom: line.y0 - 1 }))
+    if (room < T.lineField.least || line.x1 - left < T.writeLine * 0.6) continue
+    const rect = { left, right: line.x1, top: line.y0 - room, bottom: line.y0 - Math.max(0.5, line.width / 2) }
+    const before = wordsBefore(words, rect, left)
+    const below = words.filter(word => overlapX(word, span) > 0.3 * width(word) && word.top >= line.y0 && word.top - line.y0 < T.caption.below)
+    found.push({ rect, line, caption: named(before) ? before : below.length ? below : aboveCaption(words, rect) })
+  }
+  return found
+}
+
+/** The drawn lines of a page one writes on, by the same rule the field search uses for them (`lineRule`). */
+export function writeLines({ size, mask, words, fills = [] }: Omit<PageInput, 'avoid'>): { rect: Rect; line: Line }[] {
+  return lineRule(mask, captionWords(words, fills), innerRegions(mask, size), size).map(({ rect, line }) => ({ rect, line }))
+}
+
 /** Every suggestion of one page, best first; none overlaps another or a field the page has. */
 export function suggestFields({ size, mask, words: allWords, fills = [], avoid = [] }: PageInput): Suggestion[] {
   const words = captionWords(allWords, fills)
   const out: Suggestion[] = []
-  const regions = enclosedRegions(mask).filter(r => width(r) < size.width * 0.95 || height(r) < size.height * 0.95)
+  const regions = innerRegions(mask, size)
   const inside = (r: Rect) => words.filter(word => centreIn(word, r) || intersection(word, r) > 0.5 * area(word))
 
   // Small squares: boxes to tick; three or more side by side are boxes for single letters (a comb), one text field.
@@ -263,26 +299,7 @@ export function suggestFields({ size, mask, words: allWords, fills = [], avoid =
   }
 
   // Lines to write on: long, not the edge of a box, not under text, with room above.
-  for (const line of horizontalLines(mask)) {
-    const span: Rect = { left: line.x0, right: line.x1, top: line.y0 - 1, bottom: line.y0 + 1 }
-    const edge = regions.filter(r => Math.abs(r.bottom - line.y0) < 3 || Math.abs(r.top - line.y0) < 3).reduce((sum, r) => sum + overlapX(r, span), 0) > 0.5 * width(span)
-    if (edge || width(span) > size.width * 0.9) continue
-    const above = words.filter(word => overlapX(word, span) > 0 && word.bottom <= line.y0 + 2 && word.bottom > line.y0 - T.lineField.height)
-    const covered = above.reduce((sum, word) => sum + overlapX(word, span), 0)
-    let left = line.x0
-    if (above.length) {
-      // A caption may stand on the start of the line („Name: ______“ drawn as one line); text over the rest is underlined text.
-      const start = above.filter(word => word.left < line.x0 + width(span) * 0.4).sort((a, b) => b.right - a.right)[0]
-      if (covered > 0.5 * width(span) || !start || above.some(word => word.left > start.right + 2)) continue
-      left = start.right + 2
-    }
-    const room = Math.min(T.lineField.height, line.y0 - roofAbove(mask, words, { left, right: line.x1, top: line.y0 - T.lineField.height, bottom: line.y0 - 1 }))
-    if (room < T.lineField.least || line.x1 - left < T.writeLine * 0.6) continue
-    const rect = { left, right: line.x1, top: line.y0 - room, bottom: line.y0 - Math.max(0.5, line.width / 2) }
-    const before = wordsBefore(words, rect, left)
-    const below = words.filter(word => overlapX(word, span) > 0.3 * width(word) && word.top >= line.y0 && word.top - line.y0 < T.caption.below)
-    out.push(suggestion('text', rect, named(before) ? before : below.length ? below : aboveCaption(words, rect), 'line'))
-  }
+  for (const { rect, caption } of lineRule(mask, words, regions, size)) out.push(suggestion('text', rect, caption, 'line'))
 
   // Runs of „____“ in the text: the field stands on their baseline. Dots that lead to a page number are a table of contents.
   for (const fill of fills) {

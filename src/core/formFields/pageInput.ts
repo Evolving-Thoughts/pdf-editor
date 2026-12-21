@@ -5,7 +5,8 @@ import { pageSize, type DocumentPage } from '../pages'
 import type { PageText } from '../textCache'
 import type { Gray } from '../scan/raster'
 import { pageSegments, type Segment } from './vectors'
-import { maskFromLines, maskFromPicture, suggestFields, type Line, type Rect, type Suggestion } from './detect'
+import { maskFromLines, maskFromPicture, suggestFields, writeLines, type Line, type Rect, type Suggestion } from './detect'
+import type { GlyphBox } from '../textCover'
 
 /** A point of the page's source (user space, y up) on the page as seen, in text points (origin top left, y down). */
 export function textPointOf(page: DocumentPage, sx: number, sy: number) {
@@ -37,4 +38,16 @@ export function suggestForPicture(page: DocumentPage, picture: Gray, text: PageT
   const size = pageSize(page)
   const mask = maskFromPicture(picture, picture.width / size.width)
   return suggestFields({ size, mask, words: wordsOf(text), fills: fillsOf(text), avoid })
+}
+
+/** How far above a drawn line a textbox set on it has its baseline, in points: its descenders stay clear of the line. */
+const ABOVE_LINE = 2
+
+/** The drawn lines of a digital page one writes on (by the field search's rule „line“), as fill lines for Enter (T28.1): from
+ *  where the writing starts (after a caption on the line) to the line's end, the baseline just above the line. */
+export async function drawnFillLines(page: DocumentPage, source: PDFDocument, text: PageText): Promise<GlyphBox[]> {
+  const size = pageSize(page)
+  const mask = maskFromLines(linesOf(page, await pageSegments(source, page.sourceIndex)), size)
+  return writeLines({ size, mask, words: wordsOf(text), fills: fillsOf(text) })
+    .map(({ rect, line }) => ({ left: rect.left, top: rect.top, right: rect.right, bottom: line.y0, baseline: rect.bottom - ABOVE_LINE }))
 }

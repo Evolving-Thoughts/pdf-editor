@@ -2,7 +2,6 @@
 // documents for their drawn lines, and the page picture for a scanned page with recognized text. The search itself and its
 // state live in core (formFields/suggestionSession.ts); a page asks for it when it is shown.
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { PDFDocument } from 'pdf-lib'
 import type { EditorStore } from '../core/editorStore'
 import type { NativeWidget } from '../core/forms'
 import { FieldSuggestions } from '../core/formFields/suggestionSession'
@@ -12,6 +11,7 @@ import type { PdfHandle } from '../core/pdf/loadPdf'
 import { grayOf, shrink, type Gray } from '../core/scan/raster'
 import { textOf } from '../core/textCache'
 import { Latest } from './latest'
+import { pageSourceBytes, sourceDocument } from './sourceDocuments'
 
 /** What a page needs: the session, and whether (and as what) it is searched now; null: no suggestions on this page. */
 export interface FieldSuggestionPort {
@@ -56,7 +56,6 @@ interface Inputs {
 export function useFieldSuggestions(inputs: Inputs): FieldSuggestionPort {
   const [latest] = useState(() => new Latest(inputs))
   useEffect(() => latest.set(inputs))
-  const [sources] = useState(() => new WeakMap<object, Promise<PDFDocument>>())
   const [session] = useState(() => new FieldSuggestions(async (pageId, signal) => {
     const { store, pdf, original } = latest.value
     const pages = store.state.pages ?? [], index = pages.findIndex(page => page.id === pageId), page = pages[index]
@@ -69,11 +68,9 @@ export function useFieldSuggestions(inputs: Inputs): FieldSuggestionPort {
       return suggestForPicture(page, shrink(await grayOfBlob(image), PICTURE_SIDE).gray, text, [])
     }
     if (!text.hasText) return []
-    const bytes = page.sourceId === 'original' ? original : store.state.pageSources?.find(source => source.id === page.sourceId)?.bytes
+    const bytes = pageSourceBytes(page, original, store.state.pageSources)
     if (!bytes) return []
-    let source = sources.get(bytes)
-    if (!source) sources.set(bytes, (source = PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })))
-    const document = await source
+    const document = await sourceDocument(bytes)
     if (signal.aborted) throw aborted()
     return suggestForDigitalPage(page, document, text, [])
   }))
