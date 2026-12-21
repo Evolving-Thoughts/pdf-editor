@@ -80,7 +80,7 @@ export const exporting: typeof De = {
     navigation: (outline: boolean, links: boolean) => `${outline && links ? 'Bookmarks and links' : outline ? 'Bookmarks' : 'Links'} of the original are not in this file: a redacted file leaves them out because they could give away what was redacted.`,
     where: (protectedFile, shared = false) => shared
       ? `Handed to the app you chose${protectedFile ? ', protected with a password' : ''}. This app uploaded nothing; what the chosen app does with it is up to that app.`
-      : `Wherever your browser puts downloads${protectedFile ? ', protected with a password' : ''}. Nothing was uploaded.`,
+      : `Saved the way your browser is set up (usually in the Downloads folder)${protectedFile ? ', protected with a password' : ''}. Nothing was uploaded.`,
     close: 'Close',
   },
   check: {

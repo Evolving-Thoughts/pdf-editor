@@ -138,14 +138,15 @@ try {
   await page.waitForSelector('.page canvas')
   assert.equal(await bar.getByRole('button', { name: 'Zuletzt: Rechteck', exact: true }).count(), 1, 'The fifth button survives a reload')
 
-  // One row at desktop widths.
+  // One row from 1440 px; up to 1439 two rows, so the file name has room.
   for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 960 })
     const rows = await bar.evaluate(header => {
       const boxes = [...header.querySelectorAll('button, output')].filter(el => el.offsetParent && !el.closest('[role="menu"], .drafts-menu, .symbol-popover')).map(el => el.getBoundingClientRect())
       return { spread: Math.max(...boxes.map(b => b.top + b.height / 2)) - Math.min(...boxes.map(b => b.top + b.height / 2)), height: header.getBoundingClientRect().height }
     })
-    assert.ok(rows.spread < 2 && rows.height <= 60, `The bar is one row at ${width}px (${JSON.stringify(rows)})`)
+    if (width >= 1440) assert.ok(rows.spread < 2 && rows.height <= 60, `The bar is one row at ${width}px (${JSON.stringify(rows)})`)
+    else assert.ok(rows.height > 80, `The bar is two rows at ${width}px (${JSON.stringify(rows)})`)
     assert.ok(await bar.locator('.bar-file .file-info').evaluate(el => el.scrollWidth <= el.clientWidth), `The file name stays readable beside the fifth button at ${width}px`)
   }
 
@@ -384,7 +385,7 @@ try {
   await phone.close()
 
   assert.deepEqual(errors, [], 'No runtime errors')
-  console.log('PASS T21.5 start page and title; T21.2/T21.4 shell bar: tasks, „Mehr“ menu with keys, fifth button, single keys, zoom, page rail, one row at 1280, six widths, touch targets; phone tab bar, sheets, fit to width, pin targets')
+  console.log('PASS T21.5 start page and title; T21.2/T21.4 shell bar: tasks, „Mehr“ menu with keys, fifth button, single keys, zoom, page rail, one row at 1440, six widths, touch targets; phone tab bar, sheets, fit to width, pin targets')
 } finally {
   await browser.close()
 }

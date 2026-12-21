@@ -92,11 +92,11 @@
   .toolbar .bar-recent, .toolbar :is(.symbol-picker, .stamp-picker) .bar-task { padding: 0 9px; }
   .toolbar :is(.symbol-picker, .stamp-picker) .bar-chevron { display: none; }
 }
-/* One row, 1280–1799 (T25.6): the file name, the tasks and the right group share every pixel. The tasks follow the file
+/* One row, 1440–1799 (T25.6): the file name, the tasks and the right group share every pixel. The tasks follow the file
    name instead of being centred, so the place of the last tool takes nothing while it is still empty and, once filled,
    grows into the room on its right: nothing to its left moves. The file name's room is what is left with the place
    filled (`--bar-rest`), so the first fill never shortens it either. */
-@media (min-width: 1280px) and (max-width: 1799px) {
+@media (min-width: 1440px) and (max-width: 1799px) {
   .bar-tasks { margin-left: 0; }
   .bar-recent-slot[data-empty] { display: none; }
   .toolbar .bar-file { max-width: min(320px, calc(100vw - var(--bar-rest))); gap: 5px; padding-inline: 8px; }
@@ -106,7 +106,7 @@
 @media (min-width: 1440px) and (max-width: 1599px) {
   .toolbar .bar-task kbd { display: none; }
   :is(.toolbar, .app-footer) .export-button .icon { display: none; }
-  /* „Breite“ as its icon, as below 1440: the room goes to the file name, which then keeps its last word more often. */
+  /* „Breite“ as its icon: the room goes to the file name, which then keeps its last word more often. */
   .toolbar .bar-zoom .bar-fit { width: 40px; padding: 0; }
   .toolbar .bar-fit .bar-fit-icon { display: block; }
   .toolbar .bar-fit .bar-fit-label { display: none; }

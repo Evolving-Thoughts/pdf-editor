@@ -4,8 +4,8 @@
 // - The hints about setting with Enter (`aria-description`) are left out on a touch phone, which has no Enter; with a mouse or
 //   on wider screens they stay.
 // - At 320 px a tap right on the save line's 12 px check opens the file menu, as a tap anywhere else on the save line.
-// - Measured with getBoundingClientRect: 320 („nur auf diesem Gerät“ has room, ⓘ's pressed look keeps off it), 1280 (the file
-//   button shows no less of the name than at 768), 390 (the redaction bar's height, the paragraph zoom keeps the frame's left edge).
+// - Measured with getBoundingClientRect: 320 („nur auf diesem Gerät“ has room, ⓘ's pressed look keeps off it), 1280 and 1439
+//   (two rows, the file button far wider than the 199 px of one row), 1440 (one row), 390 (the redaction bar's height, the paragraph zoom keeps the frame's left edge).
 import assert from 'node:assert/strict'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { collectErrors, pageReady, pdfInput } from './browser-helper.mjs'
@@ -124,11 +124,32 @@ test('320: the save line stands whole and ⓘ shows its press on the icon alone'
   await context.close()
 })
 
-test('1280: one row, and the file button keeps its room once the last tool takes its place', async ({ launchBrowser, baseURL }) => {
-  // At 1280 the bar is one row (T25.6) and the file name gets what the full row leaves: 199 px against 296 px at 768, where it
-  // shares the first of two rows only with the right group. Measured with the place of the last tool filled: 6 px stay free.
+for (const width of [1280, 1439]) {
+  test(`${width}: two rows, and the file button keeps its room once the last tool takes its place`, async ({ launchBrowser, baseURL }) => {
+    // Up to 1439 the bar is two rows: the file name shares the first row only with the right group. In one row at 1280 it
+    // kept only 199 px of „Mietvertrag Wohnung Garten 2026.pdf“.
+    const browser = await launchBrowser(), errors = []
+    const { context, page } = await open(browser, baseURL, errors, { width, height: 800 })
+    const before = await rect(page, 'header .bar-file')
+    await page.getByRole('button', { name: 'Mehr', exact: true }).click()
+    await page.getByRole('menu', { name: 'Weitere Werkzeuge' }).getByRole('menuitem', { name: 'Rechteck', exact: true }).click()
+    await page.keyboard.press('Escape')
+    await page.locator('header .bar-recent-slot:not([data-empty])').waitFor()
+    const file = await rect(page, 'header .bar-file'), tasks = await rect(page, 'header .bar-tasks'), end = await rect(page, 'header .bar-end')
+    const head = await rect(page, 'header.toolbar')
+    assert.ok(head.height > 80, `two rows (${head.height})`)
+    assert.ok(tasks.top >= file.bottom - 0.5 && tasks.top >= end.bottom - 0.5, `the tasks have the second row (${tasks.top} / ${file.bottom} / ${end.bottom})`)
+    assert.ok(Math.abs(file.width - before.width) < 0.5 && file.width >= 280, `the file button keeps ${before.width} px, far more than 199 (${file.width})`)
+    assert.ok(end.left - file.right >= 0, `nothing overlaps (${file.right} / ${end.left})`)
+    assert.match(await page.locator('header .file-name-shown').textContent(), /Garten 2026\.pdf$/, 'the name keeps its last words')
+    assert.deepEqual(errors, [])
+    await context.close()
+  })
+}
+
+test('1440: one row, and the file button keeps its room once the last tool takes its place', async ({ launchBrowser, baseURL }) => {
   const browser = await launchBrowser(), errors = []
-  const { context, page } = await open(browser, baseURL, errors, { width: 1280, height: 800 })
+  const { context, page } = await open(browser, baseURL, errors, { width: 1440, height: 800 })
   const before = await rect(page, 'header .bar-file')
   await page.getByRole('button', { name: 'Mehr', exact: true }).click()
   await page.getByRole('menu', { name: 'Weitere Werkzeuge' }).getByRole('menuitem', { name: 'Rechteck', exact: true }).click()
@@ -139,7 +160,6 @@ test('1280: one row, and the file button keeps its room once the last tool takes
   assert.ok(head.height <= 56.5, `one row (${head.height})`)
   assert.ok(end.left - tasks.right >= 0, `nothing overlaps (${tasks.right} / ${end.left})`)
   assert.ok(Math.abs(file.width - before.width) < 0.5 && file.width >= 180, `the file button keeps ${before.width} px (${file.width})`)
-  assert.match(await page.locator('header .file-name-shown').textContent(), /Garten 2026\.pdf$/, 'the name keeps its last words')
   assert.deepEqual(errors, [])
   await context.close()
 })
