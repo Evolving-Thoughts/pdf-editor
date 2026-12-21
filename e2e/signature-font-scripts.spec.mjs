@@ -10,7 +10,7 @@ const url = baseURL ?? 'http://localhost:5199'
 const browser = await launchBrowser()
 const errors = []
 try {
-  const context = await browser.newContext({ viewport: { width: 900, height: 700 }, serviceWorkers: 'block' })
+  const context = await browser.newContext({ viewport: { width: 900, height: 700 } })
   const page = await context.newPage()
   collectErrors(page, errors)
   await page.goto(url)
