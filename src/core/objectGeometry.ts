@@ -9,6 +9,7 @@ import { COMMENT_PIN_SIZE, moveComment } from './comments'
 import { strokeBox } from './foil'
 import { pageRectOf, type PageRect } from './rects'
 import { TEXT_LINE_HEIGHT } from './textLayout'
+import { bundledLineWidth } from './bundledLineWidth'
 import { standardLineWidth } from './standardFonts'
 
 export interface Step { dx: number; dy: number }
@@ -28,8 +29,8 @@ interface CarryPlace { scale: number; point(p: StrokePoint): StrokePoint; placed
  *  `changesPage`: whether it may go to another page. */
 interface Kind<T> {
   box(item: T, measured?: PageRect): PageRect
-  /** Its area (Fläche, E3): what it covers on its page as drawn, with its turn and a shape's line; a textbox's text estimated
-   *  as the export draws it (estimated generously in a bundled font). Null when it covers nothing. The lock in „Text ändern“, page labels and the search ask this. */
+  /** Its area (Fläche, E3): what it covers on its page as drawn, with its turn and a shape's line; a textbox's text
+   *  as wide as the export draws it. Null when it covers nothing. The lock in „Text ändern“, page labels and the search ask this. */
   area(item: T): PageRect | null
   move(item: T, step: Step, page: Bounds): T
   carry(item: T, to: string, place: CarryPlace): T
@@ -71,7 +72,8 @@ export const estimatedLineWidth = (line: string, box: Pick<Textbox, 'fontSize' |
 /** How wide a line of a textbox is drawn: in a standard font as the export writes it, in a bundled font (its file is loaded only
  *  for the export) estimated. Symbols show in a system font on screen, so for them the wider of both counts. */
 export function textLineWidth(line: string, box: Pick<Textbox, 'font' | 'fontSize' | 'bold' | 'italic'>): number {
-  const estimated = estimatedLineWidth(line, box), drawn = standardLineWidth(line, box, c => estimatedLineWidth(c, box))
+  const estimated = estimatedLineWidth(line, box), one = (c: string) => estimatedLineWidth(c, box)
+  const drawn = standardLineWidth(line, box, one) ?? bundledLineWidth(line, box, one)
   return drawn === null ? estimated : box.font === 'zapfdingbats' ? Math.max(drawn, estimated) : drawn
 }
 
