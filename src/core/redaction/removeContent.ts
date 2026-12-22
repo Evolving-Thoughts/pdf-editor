@@ -26,8 +26,8 @@ export interface PageScope {
   /** True when an object is referenced from more than one place (a copy would leave the original reachable). */
   shared(ref: PDFObject | undefined): boolean
 }
-/** `uses`: the XObject and Properties names the stream draws unchanged (kept in an inheriting caller's resources); `replaced`: the names it drew and replaced (dropped there unless kept). */
-interface Walked { text: string; changed: boolean; depth: number; uses: ReadonlySet<string>; replaced: ReadonlySet<string> }
+/** `uses`: the XObject and Properties names the stream draws unchanged (kept in an inheriting caller's resources); `replaced`: the names it drew and replaced (dropped there unless kept); `lost`: more went than clip frames. */
+interface Walked { text: string; changed: boolean; lost: boolean; depth: number; uses: ReadonlySet<string>; replaced: ReadonlySet<string> }
 /** The graphics state a form inherits from where it is drawn (ISO 32000, 8.10.1). */
 type InheritedState = Omit<GState, 'ctm'>
 
@@ -133,6 +133,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   let tm: Matrix = IDENTITY, tlm: Matrix = IDENTITY, subs: Subpath[] = [], pathDirty = false, clip: ContentToken | undefined, compat = 0
   let operands: ContentToken[] = []
   const kept = new Set<string>(), replaced = new Set<string>()
+  let lost = false
   const touch = () => { for (const span of spans) span.touched = true }
   const hitsArea = (shape: readonly Point[], by = 0) => areas.some(a => overlaps(shape, by ? grow(a.box, by) : a.box))
 
@@ -170,7 +171,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       }
       if (hit) {
         if (gs.Tr >= 4) fallback('unknown-operator', msg('redaction.content.textUsedAsClipWouldChange'))
-        removedAny = true
+        removedAny = lost = true
         counts.glyphs++
         let shift = 0
         if (gs.Th !== 0) {
@@ -251,6 +252,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         const clipText = clip ? `${clipCut ? clipCut.text : original} ${clipCut ? 'W' : clip.raw} n` : ''
         replace(subs[0].from, token.end, [paintText, clipText].filter(Boolean).join('\n') || ' ')
         counts.paths += Math.max(cut?.count ?? 0, clipCut?.count ?? 0)
+        // A clip of one rectangle is a frame; any other shape could itself be what the area covers.
+        if (cut || subs.length > 1 || !subs[0].rect) lost = true
         touch()
       }
     }
@@ -290,7 +293,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     const innerResources = own ? inner.result() : inner.pruned(result.uses)
     if (innerResources) entries.Resources = innerResources
     const copy = object.dict.context.register(object.dict.context.flateStream(bytesOf(result.text), entries))
-    if (source) scope.copies.record(source, copy)
+    if (source) scope.copies.record(source, copy, result.lost)
+    if (result.lost) lost = true
     replace(token.start, token.end, `/${resources.add('XObject', copy)}`)
     touch()
   }
@@ -306,7 +310,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         if (props.items[k].kind === 'name' && ATTRIBUTES.has(decodeName(props.items[k].raw))) { dropped = true; continue }
         pairs.push(`${props.items[k].raw} ${props.items[k + 1].raw}`)
       }
-      if (dropped) replace(props.start, props.end, `<< ${pairs.join(' ')} >>`)
+      if (dropped) { lost = true; replace(props.start, props.end, `<< ${pairs.join(' ')} >>`) }
     } else if (props?.kind === 'name') {
       const dict = resources.lookup('Properties', decodeName(props.raw))
       if (dict instanceof PDFDict && [...ATTRIBUTES].some(key => dict.has(PDFName.of(key)))) {
@@ -314,6 +318,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         for (const [key, value] of dict.entries()) if (!ATTRIBUTES.has(key.decodeText())) copy.set(key, value)
         replace(props.start, props.end, `/${resources.add('Properties', copy)}`)
         replaced.add(named!)
+        lost = true
       } else if (named) kept.add(named)
     }
   }
@@ -406,8 +411,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         const subtype = nameOf(object.dict.lookup(PDFName.of('Subtype')))
         if (subtype === 'Image') {
           const copy = redactImage(object, gs.ctm, areas)
-          if (copy && source) scope.copies.record(source, copy)
-          if (copy) { replace(operands[0].start, operands[0].end, `/${resources.add('XObject', copy)}`); counts.images++; touch(); replaced.add(`XObject/${key}`) } else kept.add(`XObject/${key}`)
+          if (copy && source) scope.copies.record(source, copy, true)
+          if (copy) { replace(operands[0].start, operands[0].end, `/${resources.add('XObject', copy)}`); counts.images++; lost = true; touch(); replaced.add(`XObject/${key}`) } else kept.add(`XObject/${key}`)
         } else if (subtype === 'Form') drawForm(key, object, operands[0], source)
         else fallback('unknown-operator', msg('redaction.file.unsupportedObject', subtype ?? '?'))
         break
@@ -481,5 +486,5 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     cursor = edit.end
   }
   out += text.slice(cursor)
-  return { text: out, changed: edits.length > 0, depth: stack.length, uses: kept, replaced }
+  return { text: out, changed: edits.length > 0, lost, depth: stack.length, uses: kept, replaced }
 }

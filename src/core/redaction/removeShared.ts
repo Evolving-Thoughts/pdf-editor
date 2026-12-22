@@ -12,20 +12,29 @@ import { PDFArray, PDFDict, PDFRawStream, PDFRef, PDFStream, type PDFDocument, t
 export class CopyBook {
   private readonly latestOf = new Map<PDFRef, PDFRef>()
   private readonly rootOf = new Map<PDFRef, PDFRef>()
+  /** Originals whose copy lacks something they show or say. */
+  private readonly lossy = new Set<PDFRef>()
   private stagedLatest = new Map<PDFRef, PDFRef>()
   private stagedRoot = new Map<PDFRef, PDFRef>()
+  private stagedLossy = new Set<PDFRef>()
   private root = (ref: PDFRef) => this.stagedRoot.get(ref) ?? this.rootOf.get(ref) ?? ref
   /** The copy a drawing of `ref` must use now (copies of the page being read included). */
   latest(ref: PDFRef): PDFRef | undefined { const root = this.root(ref); return this.stagedLatest.get(root) ?? this.latestOf.get(root) }
-  record(source: PDFRef, copy: PDFRef) { const root = this.root(source); this.stagedRoot.set(copy, root); this.stagedLatest.set(root, copy) }
+  /** `lost`: the copy lacks content of the original; false when only a clip frame was cut (an empty field). */
+  record(source: PDFRef, copy: PDFRef, lost: boolean) { const root = this.root(source); this.stagedRoot.set(copy, root); this.stagedLatest.set(root, copy); if (lost) this.stagedLossy.add(root) }
   commit() {
     for (const [copy, root] of this.stagedRoot) this.rootOf.set(copy, root)
     for (const [root, copy] of this.stagedLatest) this.latestOf.set(root, copy)
+    for (const root of this.stagedLossy) this.lossy.add(root)
     this.discard()
   }
-  discard() { this.stagedLatest = new Map(); this.stagedRoot = new Map() }
-  /** Every original that got a copy. */
-  originals() { return [...this.latestOf.keys()] }
+  discard() { this.stagedLatest = new Map(); this.stagedRoot = new Map(); this.stagedLossy = new Set() }
+  /**
+   * Every original whose copy lacks content. The others held nothing under an area: every drawing
+   * still moves to the copy, but the same bytes may stand elsewhere as an object of their own
+   * (each empty field of a form has the same appearance), and that is no leftover.
+   */
+  originals() { return [...this.latestOf.keys()].filter(root => this.lossy.has(root)) }
   /** Points every reference to an original or an older copy at the latest copy. */
   redirect(doc: PDFDocument) {
     const target = new Map<PDFRef, PDFRef>()
@@ -44,7 +53,7 @@ export class CopyBook {
   }
 }
 
-/** Stream data of every original that got a copy: the finished file is checked for it (an original must not survive). */
+/** Stream data of every original that lost content to its copy: the finished file is checked for it (an original must not survive). */
 export function vanishing(doc: PDFDocument, copies: CopyBook): Uint8Array[] {
   return copies.originals().map(ref => doc.context.lookup(ref)).filter((o): o is PDFRawStream => o instanceof PDFRawStream).map(o => o.contents.slice())
 }
