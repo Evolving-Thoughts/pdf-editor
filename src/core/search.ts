@@ -6,7 +6,7 @@ export interface SearchPoint {
 }
 export interface SearchFragment {
   text: string
-  /** The glyphs drawn for it were not found: its place is what PDF.js says, which may be off. */
+  /** The glyphs drawn for it were not found: each character takes everything on its line that may be it. */
   unplaced?: boolean
   quad: SearchPoint[]
   breakAfter?: boolean

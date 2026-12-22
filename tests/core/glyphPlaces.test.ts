@@ -55,13 +55,13 @@ describe('places of the characters', () => {
     expectClose(items.find(i => i.text === 'Will')?.at, start(font, 'Will', 10))
     expectClose(items.find(i => i.text === 'Wald')?.at, start(font, 'Wald', 20))
   })
-  it('stay unknown where the drawn glyphs do not match the text', async () => {
+  it('take the whole line where the drawn glyphs do not match the text', async () => {
     const { bytes } = await pdf(() => 'BT /F 20 Tf 50 300 Td (Willi) Tj ET')
     const task = getDocument({ data: bytes.slice(), verbosity: 0 }), page = await (await task.promise).getPage(1)
     const content = await page.getTextContent() as TextContent, list = await page.getOperatorList()
     const changed = (change: object) => ({ ...content, items: content.items.map(item => ({ ...item, ...change })) }) as TextContent
     expect(glyphPlaces(content, list, OPS, normalizeUnicode)[0]).toBeDefined()
-    expect(glyphPlaces(changed({ str: 'Walli' }), list, OPS, normalizeUnicode)).toEqual([undefined])
+    expect(glyphPlaces(changed({ str: 'Walli' }), list, OPS, normalizeUnicode)).toEqual([expect.objectContaining({ unsure: true, x: 50, spans: Array.from({ length: 5 }, () => [0, 1]) })])
     // PDF.js may lose its place or measure short; what was drawn counts.
     expect(glyphPlaces(changed({ width: 9, transform: [20, 0, 0, 20, 51, 300] }), list, OPS, normalizeUnicode)).toEqual(glyphPlaces(content, list, OPS, normalizeUnicode))
     await task.destroy()

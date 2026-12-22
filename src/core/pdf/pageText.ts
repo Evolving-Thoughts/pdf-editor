@@ -58,7 +58,7 @@ export function searchFragments(content: TextContent, viewport: PageViewport, me
     const style = content.styles[item.fontName], down = !!style?.vertical
     const { x, y, width: itemWidth } = places ?? { x: item.transform[4], y: item.transform[5], width: down ? item.height : item.width }
     const advance = Math.hypot(a, b) || 1
-    const ascent = Math.min(MAX_ASCENT, finite(style?.ascent) ?? .8), descent = Math.max(-MAX_DESCENT, finite(style?.descent) ?? -.2)
+    const ascent = places?.flipped ? 1 : Math.min(MAX_ASCENT, finite(style?.ascent) ?? .8), descent = places?.flipped ? -1 : Math.max(-MAX_DESCENT, finite(style?.descent) ?? -.2)
     let advances: number[] | undefined
     // A fixed-pitch font (Courier) draws every glyph equally wide: that is exact, where a measuring font only estimates and
     // a boundary inside a word (initials, T39.12) could land a glyph off (Review A).
@@ -76,7 +76,7 @@ export function searchFragments(content: TextContent, viewport: PageViewport, me
       [x + a / advance * itemWidth + c * descent, y + b / advance * itemWidth + d * descent], [x + c * descent, y + d * descent]]
     const size = Math.hypot(c, d) * viewport.scale
     const baseline = !down && ascent - descent > 0 ? ascent / (ascent - descent) : undefined
-    return { text: item.str, ...(drawn?.places && !places && item.str.trim() ? { unplaced: true } : {}), breakAfter: item.hasEOL, advances, ...(places?.spans ? { spans: places.spans } : {}), ...(read.ligatures.length ? { ligatures: read.ligatures } : {}), ...(size > 0 ? { size } : {}), ...(style?.fontFamily ? { font: standardFont(style.fontFamily) } : {}), ...(baseline !== undefined ? { baseline } : {}), quad: corners.map(([px, py]) => { const [qx, qy] = viewport.convertToViewportPoint(px, py); return { x: qx, y: qy } }) }
+    return { text: item.str, ...(places?.unsure ? { unplaced: true } : {}), breakAfter: item.hasEOL, advances, ...(places?.spans ? { spans: places.spans } : {}), ...(read.ligatures.length ? { ligatures: read.ligatures } : {}), ...(size > 0 ? { size } : {}), ...(style?.fontFamily ? { font: standardFont(style.fontFamily) } : {}), ...(baseline !== undefined ? { baseline } : {}), quad: corners.map(([px, py]) => { const [qx, qy] = viewport.convertToViewportPoint(px, py); return { x: qx, y: qy } }) }
   })
 }
 

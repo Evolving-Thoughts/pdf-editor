@@ -17,6 +17,10 @@ interface State { ctm: Matrix; font: string; size: number; Tc: number; Tw: numbe
 
 /** Where a font that writes downwards has the origin of a glyph below its top, unless it says otherwise (ISO 32000, DW2). */
 const USUAL_TOP = 880
+/** What PDF.js looks at to leave a character out of the text (its SpecialCharRegExp): white space, or a character that ends in
+ *  an invisible format mark (a soft hyphen, drawn or not) with no accent before it. */
+const SPECIAL = /^(\s)|(\p{Mn})|(\p{Cf})$/u
+const leftOut = (unicode: string) => { const found = SPECIAL.exec(unicode); return !unicode.trim() || !!(found?.[1] ?? found?.[3]) }
 
 /** Every glyph the page draws, in drawing order, in user space. Spacing counts to the gap after a glyph, not to the glyph. */
 function drawnGlyphs(list: OperatorList, OPS: Operators, normalize: (text: string) => string, unitOf: (font: string) => number, vertical: (font: string) => boolean): DrawnGlyph[] {
@@ -54,14 +58,13 @@ function drawnGlyphs(list: OperatorList, OPS: Operators, normalize: (text: strin
             if (typeof glyph === 'number') { tm = compose(translate(0, -glyph * gs.size / 1000), tm); continue }
             const at = compose(tm, gs.ctm), em = gs.size * .001, [advance, middle, top] = glyph.vmetric ?? [NaN, NaN, NaN], text = normalize(glyph.unicode ?? '')
             const from = gs.rise + (USUAL_TOP - top) * em
-            if (text.trim() && !/^\p{Cf}+$/u.test(text)) glyphs.push({ text, start: map(at, 0, from), end: map(at, 0, from + Math.min(advance, -1000) * em), sides: [-middle / 1000, ((glyph.width ?? 1000) - middle) / 1000] })
+            if (text.trim() && !leftOut(glyph.unicode ?? '')) glyphs.push({ text, start: map(at, 0, from), end: map(at, 0, from + Math.min(advance, -1000) * em), sides: [-middle / 1000, ((glyph.width ?? 1000) - middle) / 1000] })
             tm = compose(translate(0, advance * em + gs.Tc + (glyph.isSpace ? gs.Tw : 0)), tm)
             continue
           }
           if (typeof glyph === 'number') { tm = compose(translate(-glyph * gs.size / 1000 * gs.Th, 0), tm); continue }
           const at = compose(tm, gs.ctm), width = (glyph.width ?? NaN) * gs.size * (glyph.operatorListId == null ? .001 : unitOf(gs.font)), text = normalize(glyph.unicode ?? '')
-          // PDF.js leaves invisible format marks (a soft hyphen, drawn or not) out of the text.
-          if (text.trim() && !/^\p{Cf}+$/u.test(text)) glyphs.push({ text, start: map(at, 0, gs.rise), end: map(at, width * gs.Th, gs.rise) })
+          if (text.trim() && !leftOut(glyph.unicode ?? '')) glyphs.push({ text, start: map(at, 0, gs.rise), end: map(at, width * gs.Th, gs.rise) })
           tm = compose(translate((width + gs.Tc + (glyph.isSpace ? gs.Tw : 0)) * gs.Th, 0), tm)
         }
         break
@@ -77,8 +80,11 @@ const cell = (value: number) => Math.floor(value)
 /** Where an item was really drawn: `starts`, per character, and `width` in user space units along its line, from `x`, `y`.
  *  `spans` instead (start and end per character) where the characters are not drawn one after the other as they are read:
  *  right-to-left text, letters set back, characters written downwards that stand closer than they are high.
- *  `sides`: how far characters written downwards reach left and right of their line, in font sizes. */
-export interface ItemPlaces { x: number; y: number; width: number; starts?: number[]; spans?: [number, number][]; sides?: readonly [number, number] }
+ *  `sides`: how far characters written downwards reach left and right of their line, in font sizes.
+ *  `unsure`: the text does not agree with the glyphs. Each character then takes the whole line: every glyph on it that no other
+ *  item claims, and the place PDF.js gives. An area over it covers too much rather than the wrong letters.
+ *  `flipped`: a Type 3 font drawn upside down in its own units; its characters may lie on either side of the baseline. */
+export interface ItemPlaces { x: number; y: number; width: number; starts?: number[]; spans?: [number, number][]; sides?: readonly [number, number]; unsure?: boolean; flipped?: boolean }
 
 /** Where each item of `content` was drawn, read from the page itself. */
 export async function placesOnPage(page: PDFPageProxy, content: TextContent, OPS: Operators, normalize: (text: string) => string, annotationMode: number) {
@@ -94,8 +100,7 @@ export async function placesOnPage(page: PDFPageProxy, content: TextContent, OPS
   return glyphPlaces(content, list, OPS, normalize, name => units.get(name) ?? NaN)
 }
 
-/** For each item of `content` (as normalized by PDF.js) where it was drawn, or undefined where its text does not agree with
- *  the glyphs. PDF.js itself loses its place after a character it leaves out or takes
+/** For each item of `content` (as normalized by PDF.js) where it was drawn; undefined for white space. PDF.js itself loses its place after a character it leaves out or takes
  *  for one without width; then the item is found as the text drawn next after the one before it, and the drawn place counts. */
 export function glyphPlaces(content: TextContent, list: OperatorList, OPS: Operators, normalize: (text: string) => string, unitOf: (font: string) => number = () => NaN): (ItemPlaces | undefined)[] {
   const downwards = (font: string) => !!content.styles[font]?.vertical
@@ -107,35 +112,64 @@ export function glyphPlaces(content: TextContent, list: OperatorList, OPS: Opera
   const startingAt = (x: number, y: number) => [...new Set([-SAME, SAME].flatMap(dx => [-SAME, SAME].map(dy => `${cell(x + dx)} ${cell(y + dy)}`)))]
     .flatMap(key => starts.get(key) ?? []).filter(index => Math.abs(glyphs[index].start[0] - x) <= SAME && Math.abs(glyphs[index].start[1] - y) <= SAME)
   let next: number | undefined = 0
-  return content.items.map(entry => {
+  const claimed = new Set<number>()
+  const found = content.items.map(entry => {
     if (!('str' in entry) || !entry.str.trim()) return undefined
     const item = entry as TextItem, [a, b, c, d, x, y] = item.transform as number[], down = downwards(item.fontName)
     const along: Point = down ? [-c, -d] : [a, b], length = down ? item.height : item.width
-    const found = [...new Set([...startingAt(x, y), ...(next === undefined ? [] : [next])])].map(index => follow(item.str, glyphs, index, along, length)).filter(places => !!places)
+    const runs = [...new Set([...startingAt(x, y), ...(next === undefined ? [] : [next])])].map(index => follow(item.str, glyphs, index, along, length)).filter(places => !!places)
     const agrees = ({ places: { width } }: { places: ItemPlaces }) => Math.abs(width - length) <= SAME
-    const best = found.find(agrees) ?? found[0]
+    const best = runs.find(agrees) ?? runs[0]
     // The thread is kept past an item whose letters are the next ones drawn, only not one after the other in a row.
-    const whole = best ?? (next === undefined ? undefined : stretch(item.str, glyphs, next, along))
+    const whole = best ?? (next === undefined ? undefined : stretch(item.str, glyphs, next, along)) ?? onlyRun(item.str, glyphs, along, length)
     next = whole?.next
+    if (whole?.places) for (let index = whole.first; index < whole.next; index++) claimed.add(index)
     return whole?.places
+  })
+  const unclaimed = glyphs.filter((_, index) => !claimed.has(index))
+  return content.items.map((entry, n) => {
+    if (!('str' in entry) || !entry.str.trim()) return undefined
+    const item = entry as TextItem, [a, b, c, d] = item.transform as number[], places = found[n] ?? wholeLine(item, downwards(item.fontName), unclaimed)
+    return a * d - b * c < 0 && Number.isFinite(unitOf(item.fontName)) ? { ...places, flipped: true } : places
   })
 }
 
+/** The one place on the page where the glyphs read like the item: PDF.js leaves out letters beside the page and loses its place. */
+function onlyRun(text: string, glyphs: readonly DrawnGlyph[], along: Point, measured: number) {
+  let only: ReturnType<typeof follow>
+  for (let index = 0; index < glyphs.length; index++) {
+    const run = follow(text, glyphs, index, along, measured)
+    if (run && only) return undefined
+    only ??= run
+  }
+  return only
+}
+
+/** Everything on the line of an item whose own glyphs are not known. */
+function wholeLine(item: TextItem, down: boolean, glyphs: readonly DrawnGlyph[]): ItemPlaces {
+  const [a, b, c, d, x, y] = item.transform as number[], [ax, ay]: Point = down ? [-c, -d] : [a, b], length = Math.hypot(ax, ay) || 1
+  const along = ([px, py]: Point) => ((px - x) * ax + (py - y) * ay) / length
+  const own = glyphs.filter(({ start: [px, py] }) => Math.abs((py - y) * ax - (px - x) * ay) / length <= length / 2)
+  const ends = [0, down ? item.height : item.width, ...own.flatMap(({ start, end }) => [along(start), along(end)])].filter(Number.isFinite)
+  const low = Math.min(...ends), width = Math.max(...ends) - low, sides = sidesOf(own)
+  return { x: x + low * ax / length, y: y + low * ay / length, width, unsure: true, spans: Array.from({ length: item.str.length }, (): [number, number] => [0, 1]), ...(sides ? { sides } : {}) }
+}
+
 /** The stretch the next glyphs take when they are the item's characters in any order. */
-function stretch(text: string, glyphs: readonly DrawnGlyph[], from: number, [a, b]: Point): { places: ItemPlaces | undefined; next: number } | undefined {
+function stretch(text: string, glyphs: readonly DrawnGlyph[], from: number, [a, b]: Point): { places: ItemPlaces | undefined; first: number; next: number } | undefined {
   const wanted = [...text.replace(/\s/gu, '')].sort().join(''), length = Math.hypot(a, b)
   let next = from, drawn = ''
   while (next < glyphs.length && drawn.length < wanted.length) drawn += glyphs[next++].text
   if ([...drawn].sort().join('') !== wanted) return undefined
   const own = glyphs.slice(from, next), origin = own[0]?.start
-  if (!origin || !(length > 0)) return { places: undefined, next }
+  if (!origin || !(length > 0)) return { places: undefined, first: from, next }
   const along = own.flatMap(({ start, end }) => [start, end]).map(([x, y]) => ((x - origin[0]) * a + (y - origin[1]) * b) / length)
   const low = Math.min(...along), width = Math.max(...along) - low
   const sides = sidesOf(own)
   const straight = own.every(({ start: [x, y] }) => Math.abs((y - origin[1]) * a - (x - origin[0]) * b) / length <= length)
-  if (!straight || !(width > 0)) return { places: undefined, next }
+  if (!straight || !(width > 0)) return { places: undefined, first: from, next }
   const shares = own.map((_, n): [number, number] => [(Math.min(along[2 * n], along[2 * n + 1]) - low) / width, (Math.max(along[2 * n], along[2 * n + 1]) - low) / width])
-  return { places: { x: origin[0] + low * a / length, y: origin[1] + low * b / length, width, spans: wordSpans(text, own.map(glyph => glyph.text), shares), ...(sides ? { sides } : {}) }, next }
+  return { places: { x: origin[0] + low * a / length, y: origin[1] + low * b / length, width, spans: wordSpans(text, own.map(glyph => glyph.text), shares), ...(sides ? { sides } : {}) }, first: from, next }
 }
 
 /** Finds each word among the glyphs, forwards or backwards, the longest first. One that could be in several places takes all of
@@ -169,7 +203,7 @@ function sidesOf(glyphs: readonly DrawnGlyph[]): readonly [number, number] | und
   return known.length ? [Math.min(-.5, ...known.map(([left]) => left)), Math.max(.5, ...known.map(([, right]) => right))] : undefined
 }
 
-function follow(text: string, glyphs: readonly DrawnGlyph[], index: number, [a, b]: Point, measured: number): { places: ItemPlaces; next: number } | undefined {
+function follow(text: string, glyphs: readonly DrawnGlyph[], index: number, [a, b]: Point, measured: number): { places: ItemPlaces; first: number; next: number } | undefined {
   const length = Math.hypot(a, b), origin = glyphs[index]?.start
   if (!(length > 0) || !origin) return undefined
   const along = ([x, y]: Point) => ((x - origin[0]) * a + (y - origin[1]) * b) / length
@@ -191,5 +225,5 @@ function follow(text: string, glyphs: readonly DrawnGlyph[], index: number, [a, 
   const width = /\s$/u.test(text) ? Math.max(end, measured) : end
   if (!(width > 0)) return undefined
   const share = (place: number) => Math.min(1, Math.max(0, place / width)), sides = sidesOf(glyphs.slice(first, index))
-  return { places: { x: origin[0], y: origin[1], width, starts: [...places.map(share), 1], ...(sides ? { sides, spans: places.map((place, n): [number, number] => [share(place), share(ends[n])]) } : {}) }, next: index }
+  return { places: { x: origin[0], y: origin[1], width, starts: [...places.map(share), 1], ...(sides ? { sides, spans: places.map((place, n): [number, number] => [share(place), share(ends[n])]) } : {}) }, first, next: index }
 }

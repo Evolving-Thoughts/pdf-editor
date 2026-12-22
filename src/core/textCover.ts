@@ -64,6 +64,11 @@ export function glyphCover(area: CoverArea, glyph: GlyphBox): Cover {
   return whole ? 'full' : 'partial'
 }
 
+/** Covered whole, also where the glyph is too thin to count as touched: an accent without width, a letter cut off by the page's edge. */
+const covers = (area: CoverArea, glyph: GlyphBox) => glyphCover(area, glyph) === 'full' ||
+  Math.min(glyph.right - glyph.left, glyph.bottom - glyph.top) <= TOLERANCE && area.left - (area.margin?.left ?? 0) <= glyph.left + TOLERANCE &&
+  area.right + (area.margin?.right ?? 0) >= glyph.right - TOLERANCE && !cutInHeight(area, glyph)
+
 const union = (a: GlyphBox, b: GlyphBox): GlyphBox =>
   ({ left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) })
 
@@ -112,7 +117,7 @@ export function textCoverage(area: CoverArea, glyphs: readonly GlyphBox[], other
       if (cutInHeight(area, glyph)) line = true
     }
   }
-  const covered = (piece: GlyphBox) => glyphCover(area, piece) === 'full' || others.some(other => glyphCover(other, piece) === 'full')
+  const covered = (piece: GlyphBox) => covers(area, piece) || others.some(other => covers(other, piece))
   const word = (wordBoxes(glyphs).some(unit => glyphCover(area, unit) === 'partial' && !(leans(unit) && covered(unit))) ||
     dividedWords(glyphs).some(pieces => pieces.some(piece => glyphCover(area, piece) !== 'none') && !pieces.every(covered))) &&
     (!keepsInitials || initialsCut(area, glyphs, others))
@@ -160,7 +165,7 @@ export function snapToText(area: CoverArea, glyphs: readonly GlyphBox[]): CoverA
     }
     for (const letters of slantedWords.values()) {
       if (letters.every(letter => glyphCover(snapped, letter) === 'none')) continue
-      for (const letter of letters) if (glyphCover(snapped, letter) !== 'full') { snapped = over(snapped, letter); grown = true }
+      for (const letter of letters) if (!covers(snapped, letter)) { snapped = over(snapped, letter); grown = true }
     }
   }
   return snapped
