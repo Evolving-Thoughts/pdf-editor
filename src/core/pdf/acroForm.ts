@@ -1,7 +1,9 @@
-import { PDFCheckBox, PDFDict, PDFDocument, PDFString, PDFHexString, layoutMultilineText, layoutSinglelineText, layoutCombedText, TextAlignment, defaultDropdownAppearanceProvider, defaultOptionListAppearanceProvider, type PDFFont, PDFDropdown, PDFName, PDFOptionList, PDFTextField, StandardFonts, type PDFField } from 'pdf-lib'
+import { PDFCheckBox, PDFDict, PDFDocument, PDFString, PDFHexString, layoutMultilineText, layoutSinglelineText, layoutCombedText, TextAlignment, type PDFFont, PDFDropdown, PDFName, PDFTextField, StandardFonts, type PDFField } from 'pdf-lib'
 import { buttonNeedsDrawing, buttonStates, isButtonField, selectedState, writeButton } from './formButtons'
-import { choiceOptions, chosenValues, isChoiceField, shownChoice, writeChoice } from './formChoices'
+import { drawField, fieldLabel, isDrawnField, notShown } from './fieldDrawing'
+import { choiceOptions, chosenValues, isChoiceField, writeChoice } from './formChoices'
 import { enteredFieldValue, formKey, validateFieldValue, type FormValues, type NativeFieldValue, type NativeWidget } from '../forms'
+import { writableText } from '../plainText'
 import { pageSize, type DocumentPage, type PageSource } from '../pages'
 import { pageOrigin } from './preserveStructure'
 import { MessageError, msg, say } from '../../i18n'
@@ -18,7 +20,9 @@ export function nativeDisplayFontSize(field: NativeWidget, value: NativeFieldVal
   const bounds = { x: inset, y: inset, width: field.inputWidth / unit - 2 * inset, height: field.inputHeight / unit - 2 * inset }
   const options = { font: metricFont, fontSize: 0, bounds, alignment: TextAlignment.Left }
   try {
-    const text = String(value)
+    // A letter the font has not is measured as an „n“: the size stays while it is typed.
+    const known = new Set(metricFont.getCharacterSet())
+    const text = writableText(String(value)).replace(/[^\n\r]/gu, char => known.has(char.codePointAt(0)!) ? char : 'n')
     const size = field.multiline ? layoutMultilineText(text, options).fontSize : field.combed ? layoutCombedText(text, { ...options, cellCount: field.maxLength ?? 1 }).fontSize : layoutSinglelineText(text, options).fontSize
     return size * unit
   } catch { return field.fontSize } // Unsupported glyphs remain editable/savable; export explains the limitation.
@@ -40,6 +44,11 @@ function fieldInfo(field: PDFField) {
   }
   return null
 }
+/** Text the person typed, as it is written; the values of a list and of boxes are the file's own and stay as they are. */
+function asWritten(info: NonNullable<ReturnType<typeof fieldInfo>>, value: NativeFieldValue): NativeFieldValue {
+  const free = (text: string) => info.kind === 'text' || (info.kind === 'choice' && info.editable && !info.options.some(option => option.value === text)) ? writableText(text) : text
+  return typeof value === 'boolean' ? value : Array.isArray(value) ? value.map(free) : free(value)
+}
 export function applyFormValues(doc: PDFDocument, sourceId: string, values: FormValues): boolean {
   let changed = false
   for (const field of doc.getForm().getFields()) {
@@ -47,8 +56,9 @@ export function applyFormValues(doc: PDFDocument, sourceId: string, values: Form
     if (!Object.hasOwn(values, key)) continue
     const info = fieldInfo(field)
     if (!info) throw new MessageError(msg('export.fieldUnsupported', field.getName()))
-    const value = enteredFieldValue(info, values[key])
-    if (value === undefined) continue
+    const entered = enteredFieldValue(info, values[key])
+    if (entered === undefined) continue
+    const value = asWritten(info, entered)
     validateFieldValue(info, value)
     if (field instanceof PDFTextField) field.setText(value as string)
     else if (isButtonField(field)) writeButton(field, typeof value === 'boolean' ? value ? buttonStates(field).states[0].value : '' : value as string)
@@ -57,19 +67,18 @@ export function applyFormValues(doc: PDFDocument, sourceId: string, values: Form
   }
   return changed
 }
-function drawField(field: PDFField, font: PDFFont) {
-  // A fresh view per widget: the list drawing walks through it line by line.
-  if (field instanceof PDFDropdown) field.updateAppearances(font, (own, widget) => defaultDropdownAppearanceProvider(shownChoice(own), widget, font))
-  else if (field instanceof PDFOptionList) field.updateAppearances(font, (own, widget) => defaultOptionListAppearanceProvider(shownChoice(own), widget, font))
-  else field.defaultUpdateAppearances(font)
-}
-export async function updateFormAppearances(doc: PDFDocument) {
-  try {
-    const font = await doc.embedFont(StandardFonts.Helvetica)
-    for (const field of doc.getForm().getFields())
-      if (isButtonField(field) ? buttonNeedsDrawing(field) : field.needsAppearancesUpdate()) drawField(field, font)
+/** Draws the fields whose entry changed; `missing`: every field without a drawing instead. Fields nobody touched keep their
+ *  drawing or their lack of one: a value the export cannot draw there is not its business. */
+export async function updateFormAppearances(doc: PDFDocument, which: 'changed' | 'missing' = 'changed') {
+  const form = doc.getForm(), embedded = new Map<string, PDFFont>()
+  for (const field of form.getFields()) {
+    if (which === 'changed' && !form.fieldIsDirty(field.ref)) continue
+    if (isButtonField(field) ? !buttonNeedsDrawing(field) : !field.needsAppearancesUpdate()) continue
+    if (isDrawnField(field)) await drawField(doc, field, embedded)
+    else try { field.defaultUpdateAppearances(form.getDefaultFont()) } catch { throw notShown(field) }
   }
-  catch { throw new MessageError(msg('export.fieldFont')) }
+  // Pages may be copied to another document before this one is saved: the fonts must be in it by then.
+  for (const font of embedded.values()) await font.embed()
 }
 function point(page: DocumentPage, x: number, y: number) {
   x = (x - page.box.x) * page.unit; y = (y - page.box.y) * page.unit
@@ -120,9 +129,7 @@ export async function inspectNativeForms(original: Uint8Array, sources: PageSour
       const appearances = field.acroField.getDefaultAppearance() ?? ''
       const match = [...appearances.matchAll(/([\d.]+)\s+Tf/g)].at(-1)
       const declaredSize = match ? Number(match[1]) : 0
-      const alternateRaw = field.acroField.getInheritableAttribute(PDFName.of('TU'))
-      const alternate = alternateRaw ? doc.context.lookup(alternateRaw) : undefined
-      const label = textOf(alternate) ?? info.name
+      const label = fieldLabel(field)
       const { ofWidget, ...shown } = { ofWidget: undefined, ...info }
       for (const [wi, widget] of field.acroField.getWidgets().entries()) {
         if (widget.getFlags() & (1 | 2 | 32)) continue

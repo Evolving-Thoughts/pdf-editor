@@ -14,6 +14,7 @@ import { moved, resized } from '../../src/core/objectGeometry'
 import { editAreas } from '../../src/core/sourceText/paragraphLocks'
 import type { EditorState, FieldOverlay } from '../../src/core/model'
 import { rotatePage } from './singleCommands'
+import { serveFontFiles } from './fontFiles'
 
 const encodeImage = () => { throw new Error('not used') }
 
@@ -33,6 +34,8 @@ async function stateFor(bytes: Uint8Array): Promise<EditorState> {
 
 const field = (state: EditorState, shape: Partial<FieldOverlay> & Pick<FieldOverlay, 'field'>) =>
   makeField({ pageId: state.pages![0].id, x: 100, y: 698, width: 200, height: 16, ...shape })
+
+serveFontFiles()
 
 describe('T39.4: form fields on the foil', () => {
   test('the name comes from the caption', () => {
@@ -131,10 +134,13 @@ describe('T39.4: export writes real fields', () => {
     expect(native.find(w => w.name === 'ja')?.value).toBe(true)
   })
 
-  test('a value the field font cannot write stops the export with a message, it is never changed to „?“ (Review Codex 8)', async () => {
+  test('a value no font can write stops the export with a message, it is never changed to „?“ (Review Codex 8)', async () => {
     const original = await plainForm(), state = await stateFor(original)
-    state.overlays = [{ ...field(state, { field: 'text', name: 'Name' }), value: 'Łukasz Żółć' }]
-    await expect(exported(state, original)).rejects.toThrow(say(msg('export.fieldFont')))
+    state.overlays = [{ ...field(state, { field: 'text', name: 'Name' }), value: 'Łukasz 日本' }]
+    await expect(exported(state, original)).rejects.toThrow(say(msg('export.fieldCharacters', 'Name', '日 本')))
+    // Letters beyond Western Europe come from a bundled font.
+    state.overlays = [{ ...field(state, { field: 'text', name: 'Name' }), value: 'Łukasz Z\u0307ółć' }]
+    expect(((await PDFDocument.load(await exported(state, original))).getForm().getField('Name') as PDFTextField).getText()).toBe('Łukasz Żółć')
     // German umlauts and ß are in the font and stay as typed.
     state.overlays = [{ ...field(state, { field: 'text', name: 'Name' }), value: 'Jürgen Weiß' }]
     const doc = await PDFDocument.load(await exported(state, original))

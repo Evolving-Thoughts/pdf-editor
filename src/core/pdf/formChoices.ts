@@ -2,6 +2,7 @@
 // PDF 32000 12.7.4.4); pdf-lib writes the text as the value.
 import { PDFArray, PDFDropdown, PDFHexString, PDFName, PDFNumber, PDFOptionList, PDFString, type PDFField } from 'pdf-lib'
 import { optionValue, type FieldOption } from '../forms'
+import { writableText } from '../plainText'
 
 export type ChoiceField = PDFDropdown | PDFOptionList
 export const isChoiceField = (field: PDFField): field is ChoiceField => field instanceof PDFDropdown || field instanceof PDFOptionList
@@ -54,8 +55,8 @@ export function writeChoice(field: ChoiceField, entered: string | string[]) {
 
 /** The field as pdf-lib's drawing should see it: with the texts of its entries instead of their values. */
 export function shownChoice<T extends ChoiceField>(field: T): T {
-  const options = choiceOptions(field), chosen = chosenValues(field, options)
-  const labels = chosen.map(value => options.find(option => option.value === value)?.label ?? value)
+  const options = choiceOptions(field).map(option => ({ ...option, label: writableText(option.label) })), chosen = chosenValues(field, options)
+  const labels = chosen.map(value => options.find(option => option.value === value)?.label ?? writableText(value))
   const asked = new Map<string, number>()
   const selected = Object.assign(labels, {
     // The list drawing asks line by line whether a text is chosen; of two entries with the same text only the chosen one is.
@@ -66,5 +67,5 @@ export function shownChoice<T extends ChoiceField>(field: T): T {
       return !!option && chosen.includes(option.value)
     },
   })
-  return Object.create(field, { getSelected: { value: () => selected } }) as T
+  return Object.create(field, { getSelected: { value: () => selected }, getOptions: { value: () => options.map(({ label }) => label) } }) as T
 }

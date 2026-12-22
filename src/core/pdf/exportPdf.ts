@@ -12,7 +12,7 @@ import { COMMENT_PIN_SIZE } from '../comments'
 import { TEXT_LINE_HEIGHT } from '../textLayout'
 import { strokeToSvgPath } from '../drawing'
 import { MARKER_OPACITY, shapeToSvgPath } from '../shapes'
-import { writeAddedField, takenFieldNames, fieldFont } from './addedFields'
+import { writeAddedField, takenFieldNames } from './addedFields'
 import { isComment, isField, isImage, isShape, isStroke, type CommentOverlay, type Overlay, type OverlayFont, type ShapeOverlay, type Stroke, type Textbox } from '../model'
 
 /** Characters without a glyph, in text order and once each. The preflight shows these before export. */
@@ -67,7 +67,7 @@ export async function exportPdf(bytes: Uint8Array, overlays: Overlay[], pageIds:
   const fonts = new Map<string, PDFFont>()
   const images = new Map<string, PDFImage>()
   // Form fields of the foil become real fields (T39.4), named apart from the fields the document has already.
-  let fields: { taken: Set<string>; font: PDFFont } | undefined
+  let taken: Set<string> | undefined
   for (const overlay of overlays) {
     const page = doc.getPage(pageIds.indexOf(overlay.pageId))
     if (isComment(overlay)) {
@@ -75,8 +75,8 @@ export async function exportPdf(bytes: Uint8Array, overlays: Overlay[], pageIds:
       continue
     }
     if (isField(overlay)) {
-      fields ??= { taken: takenFieldNames(doc), font: await fieldFont(doc) }
-      writeAddedField(doc, page, displayedPageSpace(page), overlay, fields.font, fields.taken)
+      taken ??= takenFieldNames(doc)
+      await writeAddedField(doc, page, displayedPageSpace(page), overlay, fonts, taken)
       continue
     }
     const polygons = resolvedOverlayClips(overlay)

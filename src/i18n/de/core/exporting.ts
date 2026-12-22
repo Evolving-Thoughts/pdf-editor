@@ -54,7 +54,8 @@ export const exportingCore = {
   'export.changedDuring': 'Das Dokument hat sich während des Exports geändert. Bitte erneut exportieren.',
   'export.fieldUnsupported': (name: string) => `Das Formularfeld „${name}“ wird noch nicht unterstützt.`,
   'export.fieldNotDrawn': 'Ein Formularfeld lässt sich nicht als fester Seiteninhalt zeichnen, seine Lage in der Datei ist nicht lesbar. „Formulare reduzieren“ ausschalten, dann bleiben die Felder ausfüllbar; deine Änderungen bleiben erhalten.',
-  'export.fieldFont': 'Ein Formularwert kann mit der unterstützten PDF-Standardschrift nicht dargestellt werden. Bitte Sonderzeichen prüfen; deine Änderungen bleiben erhalten.',
+  'export.fieldCharacters': (field: string, characters: string) => `Das Formularfeld „${field}“ enthält Zeichen, für die keine Schrift der App eine Form hat: ${characters}. Bitte dort ändern; deine Änderungen bleiben erhalten.`,
+  'export.fieldNotShown': (field: string) => `Der Wert im Formularfeld „${field}“ lässt sich nicht darstellen. Bitte dort ändern; deine Änderungen bleiben erhalten.`,
   'export.formSource': 'Formular-Quelldaten fehlen.',
   /** Named among the form fields the app cannot fill. */
   'export.xfaForm': 'XFA-Formular',

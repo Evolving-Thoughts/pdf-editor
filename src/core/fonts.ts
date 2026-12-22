@@ -26,6 +26,32 @@ import roboto_mono_italic from '@fontsource/roboto-mono/files/roboto-mono-latin-
 import roboto_mono_boldItalic from '@fontsource/roboto-mono/files/roboto-mono-latin-700-italic.woff?url'
 import caveat_plain from '@fontsource/caveat/files/caveat-latin-400-normal.woff?url'
 import caveat_bold from '@fontsource/caveat/files/caveat-latin-700-normal.woff?url'
+import noto_sans_plain_ext from '@fontsource/noto-sans/files/noto-sans-latin-ext-400-normal.woff?url'
+import noto_sans_bold_ext from '@fontsource/noto-sans/files/noto-sans-latin-ext-700-normal.woff?url'
+import noto_sans_italic_ext from '@fontsource/noto-sans/files/noto-sans-latin-ext-400-italic.woff?url'
+import noto_sans_boldItalic_ext from '@fontsource/noto-sans/files/noto-sans-latin-ext-700-italic.woff?url'
+import noto_serif_plain_ext from '@fontsource/noto-serif/files/noto-serif-latin-ext-400-normal.woff?url'
+import noto_serif_bold_ext from '@fontsource/noto-serif/files/noto-serif-latin-ext-700-normal.woff?url'
+import noto_serif_italic_ext from '@fontsource/noto-serif/files/noto-serif-latin-ext-400-italic.woff?url'
+import noto_serif_boldItalic_ext from '@fontsource/noto-serif/files/noto-serif-latin-ext-700-italic.woff?url'
+import carlito_plain_ext from '@fontsource/carlito/files/carlito-latin-ext-400-normal.woff?url'
+import carlito_bold_ext from '@fontsource/carlito/files/carlito-latin-ext-700-normal.woff?url'
+import carlito_italic_ext from '@fontsource/carlito/files/carlito-latin-ext-400-italic.woff?url'
+import carlito_boldItalic_ext from '@fontsource/carlito/files/carlito-latin-ext-700-italic.woff?url'
+import lato_plain_ext from '@fontsource/lato/files/lato-latin-ext-400-normal.woff?url'
+import lato_bold_ext from '@fontsource/lato/files/lato-latin-ext-700-normal.woff?url'
+import lato_italic_ext from '@fontsource/lato/files/lato-latin-ext-400-italic.woff?url'
+import lato_boldItalic_ext from '@fontsource/lato/files/lato-latin-ext-700-italic.woff?url'
+import eb_garamond_plain_ext from '@fontsource/eb-garamond/files/eb-garamond-latin-ext-400-normal.woff?url'
+import eb_garamond_bold_ext from '@fontsource/eb-garamond/files/eb-garamond-latin-ext-700-normal.woff?url'
+import eb_garamond_italic_ext from '@fontsource/eb-garamond/files/eb-garamond-latin-ext-400-italic.woff?url'
+import eb_garamond_boldItalic_ext from '@fontsource/eb-garamond/files/eb-garamond-latin-ext-700-italic.woff?url'
+import roboto_mono_plain_ext from '@fontsource/roboto-mono/files/roboto-mono-latin-ext-400-normal.woff?url'
+import roboto_mono_bold_ext from '@fontsource/roboto-mono/files/roboto-mono-latin-ext-700-normal.woff?url'
+import roboto_mono_italic_ext from '@fontsource/roboto-mono/files/roboto-mono-latin-ext-400-italic.woff?url'
+import roboto_mono_boldItalic_ext from '@fontsource/roboto-mono/files/roboto-mono-latin-ext-700-italic.woff?url'
+import caveat_plain_ext from '@fontsource/caveat/files/caveat-latin-ext-400-normal.woff?url'
+import caveat_bold_ext from '@fontsource/caveat/files/caveat-latin-ext-700-normal.woff?url'
 
 const assets = {
   'noto-sans': { plain: noto_sans_plain, bold: noto_sans_bold, italic: noto_sans_italic, boldItalic: noto_sans_boldItalic },
@@ -37,17 +63,34 @@ const assets = {
   'caveat': { plain: caveat_plain, bold: caveat_bold, italic: caveat_plain, boldItalic: caveat_bold },
 }
 export type BundledFont = keyof typeof assets
+/** Latin Extended („Ł“, „ő“, „ž“) of the same families, as Fontsource ships it apart: loaded only when a text needs it. */
+const latinExt: Record<BundledFont, Record<'plain' | 'bold' | 'italic' | 'boldItalic', string>> = {
+  'noto-sans': { plain: noto_sans_plain_ext, bold: noto_sans_bold_ext, italic: noto_sans_italic_ext, boldItalic: noto_sans_boldItalic_ext },
+  'noto-serif': { plain: noto_serif_plain_ext, bold: noto_serif_bold_ext, italic: noto_serif_italic_ext, boldItalic: noto_serif_boldItalic_ext },
+  'carlito': { plain: carlito_plain_ext, bold: carlito_bold_ext, italic: carlito_italic_ext, boldItalic: carlito_boldItalic_ext },
+  'lato': { plain: lato_plain_ext, bold: lato_bold_ext, italic: lato_italic_ext, boldItalic: lato_boldItalic_ext },
+  'eb-garamond': { plain: eb_garamond_plain_ext, bold: eb_garamond_bold_ext, italic: eb_garamond_italic_ext, boldItalic: eb_garamond_boldItalic_ext },
+  'roboto-mono': { plain: roboto_mono_plain_ext, bold: roboto_mono_bold_ext, italic: roboto_mono_italic_ext, boldItalic: roboto_mono_boldItalic_ext },
+  'caveat': { plain: caveat_plain_ext, bold: caveat_bold_ext, italic: caveat_plain_ext, boldItalic: caveat_bold_ext },
+}
+/** Who writes the letters a family has not: the PDF standard fonts end at Western Europe, Lato and Caveat a little later. */
+const STAND_IN: Partial<Record<OverlayFont, BundledFont>> = { helvetica: 'noto-sans', times: 'noto-serif', courier: 'roboto-mono', lato: 'noto-sans', caveat: 'noto-sans' }
 export const BUNDLED_FONTS = Object.keys(assets) as BundledFont[]
 export function isBundledFont(font: OverlayFont): font is BundledFont {
   return Object.hasOwn(assets, font)
 }
 /** Caveat has no native italic; never synthesize a style that the PDF cannot reproduce. */
 export function fontSupportsItalic(font: OverlayFont) { return font !== 'caveat' }
-export function bundledFontUrl(box: Pick<Textbox, 'font' | 'bold' | 'italic'>) {
+type FontStyle = Pick<Textbox, 'font' | 'bold' | 'italic'>
+const variantOf = ({ bold, italic }: Omit<FontStyle, 'font'>) => bold ? (italic ? 'boldItalic' : 'bold') : (italic ? 'italic' : 'plain')
+export function bundledFontUrl(box: FontStyle) {
   if (!isBundledFont(box.font)) throw new MessageError(msg('export.fontNotBundled'))
-  const italic = box.italic && fontSupportsItalic(box.font)
-  const variant = box.bold ? (italic ? 'boldItalic' : 'bold') : (italic ? 'italic' : 'plain')
-  return assets[box.font][variant]
+  return assets[box.font][variantOf({ bold: box.bold, italic: box.italic && fontSupportsItalic(box.font) })]
+}
+/** Further font files for letters the font itself has not, in the order to try them. */
+export function furtherFontUrls(box: FontStyle): string[] {
+  const variant = variantOf(box), standIn = STAND_IN[box.font]
+  return [...(isBundledFont(box.font) ? [latinExt[box.font][variant]] : []), ...(standIn ? [assets[standIn][variant], latinExt[standIn][variant]] : [])]
 }
 const bytes = new Map<string, Promise<Uint8Array>>()
 export function loadBundledFont(url: string): Promise<Uint8Array> {

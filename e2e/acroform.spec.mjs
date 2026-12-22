@@ -77,10 +77,10 @@ try {
   await saveDraft(p); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Gespeichert ·'))
   await p.reload(); await openDrafts(p); await p.locator('.draft-open').first().click(); await name().waitFor(); assert.equal(await name().inputValue(), 'After A4')
   await p.setViewportSize({ width: 390, height: 1000 }); await name().fill('Mobile edit'); await p.screenshot({ path: join(out, 'mobile.png'), fullPage: true }); full = await exportDoc('Exportieren', 'mobile.pdf'); checkValues(full, 'Mobile edit')
-  // A value outside the standard font must remain recoverable in a local draft.
+  // A value no font has must remain recoverable in a local draft.
   await name().fill('Unsupported 🙂'); await saveDraft(p); await p.waitForFunction(() => document.querySelector('.draft-save-status')?.textContent.includes('Gespeichert ·'))
   await p.reload(); await openDrafts(p); await p.locator('.draft-open').first().click(); await name().waitFor(); assert.equal(await name().inputValue(), 'Unsupported 🙂')
-  await btn('Exportieren').click(); await confirmExportRisks(p); await p.getByRole('dialog').getByRole('button', { name: /herunterladen$/ }).click(); await p.getByRole('alert').filter({ hasText: 'Standardschrift' }).waitFor(); await p.keyboard.press('Escape')
+  await btn('Exportieren').click(); await confirmExportRisks(p); await p.getByRole('dialog').getByRole('button', { name: /herunterladen$/ }).click(); await p.getByRole('alert').filter({ hasText: 'Das Formularfeld „Name“ enthält Zeichen, für die keine Schrift der App eine Form hat: 🙂.' }).waitFor(); await p.keyboard.press('Escape')
   await name().fill('Recovered'); full = await exportDoc('Exportieren', 'recovered.pdf'); checkValues(full, 'Recovered')
   assert.equal((await PDFDocument.load(original)).getForm().getTextField('Name').getText(), 'Ada'); assert.deepEqual(errors, [])
   console.log('PASS T9 variant C: real native text/multiline/check/radio/single+multi-choice/read-only/shared widgets, grouped undo/redo, mixed overlay text, independent PDF.js values and later native edit, draft reload, rotation/subset export, A4 + subsequent edit/reload, mobile viewport; no page errors. Original immutable.')
