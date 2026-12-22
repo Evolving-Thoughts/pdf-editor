@@ -74,3 +74,12 @@ it('damaged fax data makes the page an image, as before', async () => {
   const result = await prepareRedaction(bytes, { overlays: [], pages, redactions: [{ id: 'a', pageId: pages[0].id, x: 54, y: 54, width: 20, height: 20, fill }] } as never, nodeEnv())
   expect(result.plans[0]).toMatchObject({ kind: 'raster', reason: 'image-filter' })
 })
+
+it.each([['fax', 'CCITTFaxDecode', fax, { DecodeParms: { K: -1, Columns: WIDTH, Rows: HEIGHT } }], ['JBIG2', 'JBIG2Decode', jbig2, {}]] as const)('a second object with the same scan (%s) does not carry the original out of the file', async (_, filter, data, extra) => {
+  const doc = await PDFDocument.load(await file(filter, data(), extra, 2)), second = doc.getPage(1), objects = second.node.normalizedEntries().XObject
+  const scan = objects.lookup(n('Scan')) as PDFRawStream
+  objects.set(n('Scan'), doc.context.register(PDFRawStream.of(scan.dict.clone(), scan.contents)))
+  second.node.set(n('Contents'), doc.context.register(doc.context.stream('q 0 0 50 200 re W n q 128 0 0 128 20 20 cm /Scan Do Q Q')))
+  const bytes = new Uint8Array(await doc.save({ useObjectStreams: false })), pages = await inspectPages(bytes, 'original')
+  await expect(prepareRedaction(bytes, { overlays: [], pages, redactions: [{ id: 'a', pageId: pages[0].id, x: 60, y: 60, width: 30, height: 30, fill }] } as never, nodeEnv())).rejects.toThrow()
+})

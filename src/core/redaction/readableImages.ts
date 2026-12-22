@@ -65,6 +65,8 @@ export async function withReadableImages(bytes: Uint8Array, areas: readonly Remo
     try { for (const image of imagesUnder(page, boxes)) found.add(image) } catch { /* The remover says why. */ }
   }
   for (const image of [...found]) for (const mask of ['SMask', 'Mask']) { const own = image.dict.lookup(key(mask)); if (own instanceof PDFRawStream) found.add(own) }
+  // A second object with the same data becomes the same pixels: the check that no original stays compares them.
+  for (const [, twin] of context.enumerateIndirectObjects()) if (twin instanceof PDFRawStream && [...found].some(image => image !== twin && image.contents.length === twin.contents.length && image.contents.every((byte, n) => byte === twin.contents[n]))) found.add(twin)
   let changed = false
   for (const image of found) {
     const ref = context.getObjectRef(image), data = ref && await pixels(image)
