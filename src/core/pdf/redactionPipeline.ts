@@ -139,8 +139,9 @@ export async function finishRedaction({ removed, pages, rasters, areas, canaries
   // Every canary is searched; only a word's occurrence as a whole name or a field's name is structure (Codex review 15).
   const check = () => verifyRedaction(bytes, areas, { texts: canaries, structural: true })
   let report = await check()
-  // A word left in hints is the person's choice; the file without them has to pass the same check.
-  const cleaned = report.findings.some(finding => finding.kind === 'canary') ? await withoutHints(bytes, deriveCanaries(canaries)) : undefined
+  // A word left in hints is the person's choice, also where the check passes over it (a name that is the word itself, other
+  // capitals); the file without them has to pass the same check.
+  const cleaned = canaries.length ? await withoutHints(bytes, deriveCanaries(canaries)) : undefined
   if (cleaned) { bytes = cleaned.bytes; report = await check() }
   // Said by the names the person knows, not by the neutral ones.
   const known = (name: string) => name.split('.').map(part => cleaned?.kept.renamed.get(part) ?? part).join('.')

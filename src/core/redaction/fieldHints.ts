@@ -1,5 +1,5 @@
 /**
- * Redacted words in the hints of form fields the file keeps: a field's tooltip (/TU) and its name (/T). Nobody sees them on the
+ * Redacted words in the hints of form fields the file keeps: a field's tooltip (/TU) and its name (/T, and /TM for exports). Nobody sees them on the
  * page, but they are in the file. Whether such a word is confidential only the person redacting knows, so both files are made:
  * one without these tooltips and with neutral names, which the cross-check has to pass, and one that differs from it in nothing else.
  */
@@ -21,7 +21,7 @@ export interface KeptHints {
   bytes: Uint8Array
 }
 
-const TU = PDFName.of('TU'), T = PDFName.of('T'), save = (doc: PDFDocument) => doc.save({ useObjectStreams: false, updateFieldAppearances: false })
+const TU = PDFName.of('TU'), T = PDFName.of('T'), TM = PDFName.of('TM'), save = (doc: PDFDocument) => doc.save({ useObjectStreams: false, updateFieldAppearances: false })
 const isWidget = (dict: PDFDict) => dict.lookup(PDFName.of('Subtype')) === PDFName.of('Widget')
 const listOf = (dict: PDFDict, key: string) => { const list = dict.lookup(PDFName.of(key)); return list instanceof PDFArray ? list.asArray().map(item => dict.context.lookup(item)) : [] }
 const lower = (text: string) => text.toLocaleLowerCase('de')
@@ -79,17 +79,18 @@ function onItsOwn(word: string, text: string, longer: readonly string[]): boolea
 
 /** `words`: the redacted words as the cross-check searches them (`deriveCanaries`). Undefined when no hint holds one. */
 export async function withoutHints(bytes: Uint8Array, words: readonly string[]): Promise<{ bytes: Uint8Array; kept: KeptHints } | undefined> {
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false }), tips = new Map<PDFDict, string>(), names = new Map<PDFDict, string>()
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false }), tips = new Map<PDFDict, string>(), names = new Map<PDFDict, string>(), mappings = new Map<PDFDict, string>()
   const all = fieldDicts(doc), taken = new Set<string>(), holds = (text: string) => words.some(word => lower(text).includes(lower(word)))
   for (const dict of all) {
-    const text = textOf(dict.lookup(TU)), name = textOf(dict.lookup(T))
+    const text = textOf(dict.lookup(TU)), name = textOf(dict.lookup(T)), mapping = textOf(dict.lookup(TM))
     // Regardless of case: „FAMILIENKASSE“ gives the redacted „Familienkasse“ away as well.
     if (text !== undefined && holds(text)) tips.set(dict, text)
     if (name !== undefined) { taken.add(name); if (holds(name)) names.set(dict, name) }
+    if (mapping !== undefined && holds(mapping)) mappings.set(dict, mapping)
   }
-  const holders = new Set([...tips.keys(), ...names.keys()])
+  const holders = new Set([...tips.keys(), ...names.keys(), ...mappings.keys()])
   if (!holders.size) return undefined
-  const texts = [...new Set(tips.values())], held = [...new Set(names.values())], searched = [...texts, ...held].map(lower)
+  const texts = [...new Set(tips.values())], held = [...new Set([...names.values(), ...mappings.values()])], searched = [...texts, ...held].map(lower)
   const byLength = words.filter(word => searched.some(text => text.includes(lower(word)))).sort((a, b) => b.length - a.length)
   const named = byLength.filter((word, index) => searched.some(text => onItsOwn(lower(word), text, byLength.slice(0, index).map(lower))))
   const pageIndices = doc.getPages().flatMap((page, index) => {
@@ -104,7 +105,7 @@ export async function withoutHints(bytes: Uint8Array, words: readonly string[]):
   const fields = new Set([...holders].map(dict => { const parent = dict.lookup(PDFName.of('Parent')); return !dict.has(T) && parent instanceof PDFDict ? parent : dict }))
   const withTips = await save(doc), refs = new Set<PDFRef>()
   const free = freeNames(taken, words), renamed = new Map<string, string>(), given = new Map<PDFObject | undefined, Map<string, string>>()
-  for (const dict of tips.keys()) { const own = dict.get(TU); if (own instanceof PDFRef) refs.add(own); dict.delete(TU) }
+  for (const [key, dicts] of [[TU, tips], [TM, mappings]] as const) for (const dict of dicts.keys()) { const own = dict.get(key); if (own instanceof PDFRef) refs.add(own); dict.delete(key) }
   for (const [dict, name] of names) {
     // Two entries of one name below the same parent are one field: they stay one.
     const parent = dict.lookup(PDFName.of('Parent')), siblings = given.get(parent) ?? new Map<string, string>(), next = siblings.get(name) ?? free.next().value

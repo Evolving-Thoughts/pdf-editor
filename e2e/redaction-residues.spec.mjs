@@ -1,7 +1,7 @@
 // Claude review 3, finding 1: the redacted word is also a form field's value or a comment on another page. The cross-check
 // still applies nothing, but it says where the word is, and „Diese Stellen mitschwärzen“ adds those places so the run passes.
 // In a tooltip of a kept field it is the person's choice: „Jetzt endgültig schwärzen“ waits for it.
-// Controls: the same word as page text or as a field name elsewhere never stopped the run and still does not.
+// Controls: the same word as page text never stopped the run and still does not; a field named like it is asked about.
 import { chooseTool, collectErrors, confirmRedaction, pageReady, pdfInput, pendingRedactions } from './browser-helper.mjs'
 import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
@@ -63,6 +63,11 @@ try {
       await question.scrollIntoViewIfNeeded()
       await p.screenshot({ path: `${process.env.SMOKE_ARTIFACT_DIR ?? 'qa-artifacts'}/${variant}.png` })
       await question.getByRole('radio', { name: variant === 'tooltip-keep' ? /^Hilfetexte behalten/ : /^Hilfetexte entfernen/ }).check()
+    } else if (variant === 'fieldname') {
+      const question = dialog.getByRole('group', { name: /„.*MUELLERX.*“ steht noch unsichtbar im internen Namen von einem Formularfeld \(Seite 2\)/ })
+      await question.waitFor()
+      assert.equal(await final.isDisabled(), true, 'the choice comes first')
+      await question.getByRole('radio', { name: /^Feldnamen ersetzen/ }).check()
     } else assert.equal(await dialog.locator('.redaction-hints').count(), 0)
     assert.equal(await final.isDisabled(), false, `${variant}: the run passes`)
     await confirmRedaction(p)
@@ -72,9 +77,10 @@ try {
       const label = await p.locator('.pages .page').nth(1).locator('input[type=text]').getAttribute('aria-label')
       assert.equal(label?.includes(WORD), variant === 'tooltip-keep', `${variant}: ${label}`)
     }
+    if (variant === 'fieldname') assert.equal(await p.locator('.pages .page').nth(1).locator('input[type=text]').inputValue(), 'x', 'the value stays')
     assert.deepEqual(errors, [])
     await p.close()
   }
-  console.log('PASS redaction-residues: a redacted word left in a field value or comment on another page is named with its place, „Diese Stellen mitschwärzen“ adds it and the run passes; page text and a field name elsewhere pass as before.')
+  console.log('PASS redaction-residues: a redacted word left in a field value or comment on another page is named with its place, „Diese Stellen mitschwärzen“ adds it and the run passes; page text elsewhere passes as before, a field name is replaced on request.')
 } finally { await browser.close() }
 })

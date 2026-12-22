@@ -141,6 +141,13 @@ describe('redacted words in hints of fields that stay', () => {
     const error = await run().then(() => null, (problem: unknown) => problem) as ResidueError
     expect(error.residues.map(residue => residue.name)).toEqual([`Kunde ${WORD}`])
   })
+  test.each([['the word itself as the name', 'T', WORD], ['other capitals in a name', 'T', `Kunde ${WORD.toLowerCase()}`], ['other capitals in a tooltip', 'TU', WORD.toLowerCase()], ['the name for exports', 'TM', `x ${WORD}`]])('asked as well: %s', async (_, key, text) => {
+    const { run } = await form((_, dicts) => { dicts.forEach(dict => dict.delete(TU)); dicts[1].set(PDFName.of(key), PDFString.of(text)) })
+    const result = await run()
+    expect(result.plans.map(plan => plan.kind)).toEqual(['precise'])
+    expect(result.hints).toMatchObject(key === 'TU' ? { texts: [text], names: [], fields: 1 } : { texts: [], names: [text], fields: 1 })
+    expect(Buffer.from(result.source.bytes).toString('latin1').toLowerCase()).not.toContain(WORD.toLowerCase())
+  })
   test('no question without such a tooltip', async () => {
     const { run } = await form((_, dicts) => { dicts.forEach(dict => dict.set(TU, PDFString.of('Angabe'))) })
     expect((await run()).hints).toBeUndefined()
