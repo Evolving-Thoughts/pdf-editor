@@ -31,7 +31,7 @@ const touched = (m: Redaction, glyphs: GlyphBox[]) => [...new Set(glyphs.filter(
   .map(word => glyphs.filter(g => g.word === word).map(g => g.char).join(''))
 
 describe('a hit between tightly set lines takes only its own word', () => {
-  for (const [name, pitch] of [['the margin reaches the next line', 21], ['the lines touch', 20], ['the boxes overlap', 17]] as const) it(name, () => {
+  for (const [name, pitch] of [['the margin reaches the next line', 21], ['the lines touch', 20], ['the boxes overlap', 17], ['7 pt text on 6 pt lines (form 1040)', 14.6]] as const) it(name, () => {
     const { fragments, glyphs } = page(pitch), [m, ...more] = mark(fragments, glyphs, 'GEHEIM')
     expect(more).toEqual([])
     expect(touched(m, glyphs)).toEqual(['GEHEIM'])

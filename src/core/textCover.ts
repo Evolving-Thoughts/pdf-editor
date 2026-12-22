@@ -161,8 +161,8 @@ function over(area: CoverArea, unit: GlyphBox): CoverArea {
 
 /** How far an area stays off a neighbouring word, in points: touching its box would remove it. */
 const CLEARANCE = 0.1
-/** The most of a glyph's height that tight line spacing may take: more is text set over the word, which is covered with it. */
-const MOST_CUT = 0.25
+/** The most of a glyph's height that tight line spacing may take (7 pt text on 6 pt lines: 27 %): more is text set over the word, which is covered with it. */
+const MOST_CUT = 0.3
 /** Words this far apart or less, in points, may really touch: where one ends is only estimated. */
 const LEAST_GAP = 0.5
 
@@ -189,7 +189,7 @@ function between(core: PageTextRect, padded: PageTextRect, units: readonly Glyph
       else bottom = Math.min(bottom, unit.top - CLEARANCE)
     }
   }
-  // Glyph by glyph: a quarter of a word's height can be all of a small raised or lowered figure in it.
+  // Glyph by glyph: that share of a word's height can be all of a small raised or lowered figure in it.
   const inside = (glyph: GlyphBox) => own.some(unit => glyph.left >= unit.left && glyph.right <= unit.right && glyph.top >= unit.top && glyph.bottom <= unit.bottom)
   if ([...own, ...glyphs.filter(inside)].some(box => Math.max(top - box.top, box.bottom - bottom) > (box.bottom - box.top) * MOST_CUT)) return null
   const margin = { above: top - wanted.top, below: wanted.bottom - bottom }

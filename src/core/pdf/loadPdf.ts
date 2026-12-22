@@ -1,7 +1,7 @@
 // Core module: load, render and release PDFs (PDF.js).
 // The UI only ever talks to the PdfHandle, never to pdfjs-dist directly
 // (core/UI boundary, ADR-004).
-import { getDocument, GlobalWorkerOptions, normalizeUnicode, PDFWorker, TextLayer } from 'pdfjs-dist'
+import { AnnotationMode, getDocument, GlobalWorkerOptions, normalizeUnicode, OPS, PDFWorker, TextLayer } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { Redaction } from '../redactions'
 import { MAX_RENDER_PIXELS, renderPlan, validatePageSize } from './renderBudget'
@@ -10,6 +10,7 @@ import { MessageError, msg } from '../../i18n'
 import { appPartMissing, APP_PART_WAIT_MS } from './appPart'
 import type { SearchFragment } from '../search'
 import { maskRects } from './rasterMask'
+import { glyphPlaces } from './glyphPlaces'
 import { replacementsFor, searchFragments, type Replacement } from './pageText'
 import { IMAGE_FORMATS, type PageRasterizer } from '../pageImages'
 
@@ -220,7 +221,12 @@ export async function loadPdf(fileName: string, bytes: Uint8Array, signal?: Abor
       // The text as pdf.js and the text layer give it; a second reading as drawn only says where one glyph was a ligature.
       const [content, drawn] = await Promise.all([page.getTextContent(), page.getTextContent({ disableNormalization: true })])
       const context = document.createElement('canvas').getContext('2d')
-      return searchFragments(content, viewport, context ? (font, text) => { context.font = font; return context.measureText(text).width } : undefined, { content: drawn, normalize: normalizeUnicode })
+      // Where each character starts, from the glyphs as drawn; what cannot be read there stays an estimate.
+      const places = !content.items.some(item => 'str' in item && item.str.trim()) ? undefined
+        : await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE }).then(list => glyphPlaces(content, list, OPS, normalizeUnicode), () => undefined)
+      // The list also holds the page's pictures: not to be kept for every page of a long document.
+      page.cleanup()
+      return searchFragments(content, viewport, context ? (font, text) => { context.font = font; return context.measureText(text).width } : undefined, { content: drawn, normalize: normalizeUnicode, places })
     },
 
     async suggestReplacements(pageNumber, marks) {
