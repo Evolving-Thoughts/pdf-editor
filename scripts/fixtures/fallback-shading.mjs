@@ -1,5 +1,5 @@
 // T26.4: a white full-page shading drawn first. It looks like a plain page, but the
-// precise remover cannot cut a shading, so every area on this page takes the image
+// precise remover cannot cut a shading without a clip, so every area on this page takes the image
 // fallback (`pattern-or-shading`). Smokes of the image path use it.
 import { PDFName, PDFOperator } from 'pdf-lib'
 

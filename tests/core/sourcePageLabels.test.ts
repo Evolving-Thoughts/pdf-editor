@@ -53,7 +53,7 @@ test('a redacted file keeps the numbers without the prefix, also on a page that 
   const { bytes, pages } = await labelled(), area = { x: 15, y: 145, width: 90, height: 30, fill: 'black' as const }
   const doc = await PDFDocument.load(bytes)
   doc.getPage(1).node.normalize()
-  doc.getPage(1).node.addContentStream(doc.context.register(doc.context.flateStream('[3 3] 0 d 10 155 m 150 155 l S')))
+  doc.getPage(1).node.addContentStream(doc.context.register(doc.context.flateStream('[3 3] 0 d 10 155 m 50 175 100 135 150 155 c S')))
   const run = await prepareRedaction(await doc.save({ useObjectStreams: false }), { overlays: [], pages, pageSources: [], redactions: [{ ...area, id: 'a', pageId: pages[1].id }, { ...area, id: 'b', pageId: pages[3].id }] }, nodeEnv(72))
   expect(run.plans.map(plan => plan.kind)).toEqual(['raster', 'precise'])
   const redacted = new Uint8Array(run.source.bytes)
