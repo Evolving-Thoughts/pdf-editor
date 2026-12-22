@@ -208,6 +208,15 @@ export class SourceTextSession {
     return this.dropping ? undefined : this.current.drafts.drafts
   }
 
+  /** A display error is about to take the panel away: its drafts then wait, kept with the document, for the next opening, like
+   *  those of a reopened one. `field`: text in a fragment's field was lost with it. */
+  survive(): { field: boolean } {
+    const field = this.looseText, { drafts } = this.current.drafts
+    this.setFragmentOpen(null)
+    if (!this.dropping && Object.keys(drafts).length) this.restoredDrafts = drafts
+    return { field }
+  }
+
   /** The panel is gone: whatever it held ends with it. */
   detach(screen: SessionScreen) {
     if (this.screen !== screen) return

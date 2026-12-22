@@ -22,6 +22,8 @@ export class UnloadQuestion {
   private readonly target: () => Pick<Window, 'addEventListener' | 'removeEventListener'>
   constructor(target?: Pick<Window, 'addEventListener' | 'removeEventListener'>) { this.target = () => target ?? window }
 
+  holds(holder: Holder): boolean { return this.holders.has(holder) }
+
   set(holder: Holder, unsaved: boolean) {
     const asked = this.holders.size > 0
     if (unsaved) this.holders.add(holder)

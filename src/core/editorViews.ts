@@ -110,6 +110,16 @@ export class EditorViews {
     this.handedTop = PAGE_START
   }
 
+  /** Shown again after a display error: the document at the page last seen, with nothing open over it. */
+  restart() {
+    this.main = 'document'
+    this.dialog = null
+    this.searchOpen = false
+    this.returnPage = this.viewedPage
+    this.handedTop = PAGE_START
+    this.changed()
+  }
+
   /** Another document was opened. */
   reset() {
     this.main = 'document'

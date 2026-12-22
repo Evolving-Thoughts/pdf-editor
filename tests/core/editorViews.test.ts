@@ -139,3 +139,15 @@ test('a jump or a new document forgets the place', () => {
   views.reset()
   expect(views.handedTop).toEqual(PAGE_START)
 })
+
+test('shown again after a display error: the document at the page last seen, nothing open over it', () => {
+  const views = new EditorViews()
+  views.toggleSourceText(3, 120)
+  views.rememberPage(4)
+  views.openDialog('info', 4)
+  let told = 0
+  views.subscribe(() => { told += 1 })
+  views.restart()
+  expect(views).toMatchObject({ main: 'document', dialog: null, searchOpen: false, returnPage: 4 })
+  expect(told).toBe(1)
+})

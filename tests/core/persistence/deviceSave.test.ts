@@ -551,6 +551,27 @@ describe('closing the tab asks only while something would be lost (Claude 3)', (
     expect(await device.handOver()).toBe(true)
   })
 
+  test('where the changes stand, for the page after a display error', async () => {
+    expect(device.standing).toBe('saved')
+    store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'neu' }, msg('objects.undo.text')))
+    expect(device.standing).toBe('saving')
+    await device.persist()
+    expect(device.standing).toBe('saved')
+    vi.spyOn(device.saver, 'save').mockRejectedValueOnce(new Error('kaputt'))
+    await device.saveNow()
+    expect(device.standing).toBe('kept')
+  })
+
+  test('where the changes stand without a vault: kept only here, or nothing to save; without a document nothing', () => {
+    vaultOpen = false
+    connect(draftOf('a'))
+    expect(device.standing).toBe('unchanged')
+    store.dispatch(addOverlay(box))
+    expect(device.standing).toBe('kept')
+    connect(null)
+    expect(device.standing).toBe('none')
+  })
+
   test('locking after the state was saved asks nothing; an edit after it, or a reset vault, does (Gemini 8.3)', async () => {
     vaultOpen = true
     let vaultId: string | null = 'v1'

@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { t } from '../i18n'
-import type { DocumentSession } from '../core/documentSession'
-import type { EditorStore } from '../core/editorStore'
 import { DeviceSave, type RecentProblem } from '../core/persistence/deviceSave'
 import type { VaultSession } from '../core/vault/vault'
-import type { SourceTextSession } from '../core/sourceText/session'
+import type { Workspace } from '../core/workspace'
 import { previewSource } from './draftPreview'
 import { unloadQuestion } from './unloadQuestion'
 
@@ -25,11 +23,11 @@ function recentProblemText(kind: RecentProblem): string {
   }
 }
 
-/** Speichern auf dem Gerät (T34.2): the framework-free holder, connected to the document session while the app runs.
+/** Speichern auf dem Gerät (T34.2): the framework-free holder, connected to the document session while the app runs (appCore).
  *  Saves only into the open vault (T39.1). `confirmUnsaved` asks whether a document with unsaved changes may be left anyway. */
-export function useDeviceSave(store: EditorStore, session: DocumentSession, vault: VaultSession, sourceText: SourceTextSession,
-  confirmUnsaved: (why: 'failed' | 'noVault') => Promise<boolean>) {
-  const [device] = useState(() => new DeviceSave({
+export function createDeviceSave({ store, session, sourceText }: Pick<Workspace, 'store' | 'session' | 'sourceText'>, vault: VaultSession,
+  confirmUnsaved: (why: 'failed' | 'noVault') => Promise<boolean>): DeviceSave {
+  return new DeviceSave({
     open: fresh => vault.ready(fresh), store, draft: () => session.draft, confirmUnsaved, moved: (draft, id) => session.moveDraft(draft, id),
     vault: { isOpen: () => vault.state.kind === 'open', subscribe: vault.subscribe, id: () => vault.vaultId },
     pages: { view: () => session.pageView.kind, subscribe: session.subscribe },
@@ -48,10 +46,12 @@ export function useDeviceSave(store: EditorStore, session: DocumentSession, vaul
     preview: () => previewSource(session, store.state.pages),
     warn: (problem, kind) => console.warn(recentProblemText(kind), problem),
     unsaved: unsaved => unloadQuestion.set('document', unsaved),
-  }))
-  useEffect(() => () => unloadQuestion.set('document', false), [])
+  })
+}
+
+/** What the screen shows of saving, and what it can ask for. */
+export function useDeviceSave(device: DeviceSave) {
   useSyncExternalStore(device.subscribe, device.getVersion)
-  useEffect(() => device.connect(session), [device, session])
   const { recent, unreadable, loaded, problem, auto, manual, heldForPages, pending, loose } = device.state
   return {
     device,

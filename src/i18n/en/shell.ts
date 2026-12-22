@@ -67,3 +67,23 @@ export const drafts: typeof De.drafts = {
   opening: 'Opening…',
   openNew: 'Open a new PDF…',
 }
+
+export const crash: typeof De.crash = {
+  title: 'The display has stopped',
+  again: 'The display has stopped again',
+  lede: 'Something went wrong in the app. Your PDF file itself is unchanged.',
+  standing: {
+    none: 'No PDF was open.',
+    unchanged: 'There was nothing to save in your PDF.',
+    saved: 'Your changes are saved, only on this device. After “Reload” the PDF is under “Recent PDFs”.',
+    saving: 'Your changes are still here and are being saved …',
+    kept: 'Your changes are still here, but not saved. “Show again” lets you go on with them, “Reload” discards them.',
+  },
+  lostField: 'The text still in the field in “Edit text” is lost.',
+  lostScan: 'The scanned pages not yet added are lost.',
+  lastStep: 'The last step may be the cause. You can take it back; “Redo” brings it back.',
+  show: 'Show again',
+  showWithoutLast: 'Show without the last step',
+  reload: 'Reload',
+  note: 'Open tools and windows are closed afterwards. Nothing about the error is sent anywhere.',
+}

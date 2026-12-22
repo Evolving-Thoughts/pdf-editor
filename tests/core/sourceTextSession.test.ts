@@ -548,6 +548,19 @@ describe('T35.1: a changed fragment is open work', () => {
     expect(session.looseText).toBe(true)
   })
 
+  test('a display error takes the panel away: paragraph drafts wait for the next opening, only the field is lost', () => {
+    const { session, screen } = setup()
+    session.edit(KEY, 'Neuer Text', 'Alter Text', { start: 10, end: 10 })
+    session.setFragmentOpen(FRAGMENT)
+    expect(session.survive()).toEqual({ field: true })
+    session.detach(screen)
+    expect(session.looseText).toBe(false)
+    expect(session.keptDrafts).toEqual({ [KEY]: 'Neuer Text' })
+    session.open('p1', screen)
+    expect(session.state.drafts.drafts).toEqual({ [KEY]: 'Neuer Text' })
+    expect(session.survive()).toEqual({ field: false })
+  })
+
   test('C1: finishing while its check runs waits for it; refused, it asks before the change goes', async () => {
     const { session, worker, questions, log } = setup({ confirm: false })
     session.setFragmentOpen(FRAGMENT)

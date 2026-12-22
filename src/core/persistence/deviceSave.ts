@@ -75,6 +75,9 @@ interface DeviceSavePorts {
   preview?: PreviewPort['source']
 }
 
+/** No document; nothing to save; all of it in the vault; being written; only in this tab. */
+export type Standing = 'none' | 'unchanged' | 'saved' | 'saving' | 'kept'
+
 const NO_DRAFTS: Readonly<Record<string, string>> = {}
 const draftCount = (drafts: Readonly<Record<string, string>> | undefined) => Object.keys(drafts ?? NO_DRAFTS).length
 
@@ -239,6 +242,15 @@ export class DeviceSave implements LeaveGuard {
       return store.canUndo || store.canRedo || store.typed.current.size > 0 || draftCount(this.ports.sourceDrafts?.current()) > 0 || !!draft.madeHere
     }
     return this.state.pending || this.state.heldForPages || manual.kind === 'saving' || manual.kind === 'failed' || auto.kind === 'failed'
+  }
+
+  /** Where the changes of the shown document are, in one word. */
+  get standing(): Standing {
+    if (!this.ports.draft()) return 'none'
+    const { auto, manual, pending, heldForPages, loose } = this.state
+    if (!this.unsaved) return this.vaultOpen() || this.saved?.draft === this.ports.draft() ? 'saved' : 'unchanged'
+    return this.vaultOpen() && (pending || manual.kind === 'saving') && !loose && !heldForPages && this.pagesShown() && auto.kind !== 'failed' && manual.kind !== 'failed'
+      ? 'saving' : 'kept'
   }
 
   private review() {
