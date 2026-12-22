@@ -34,6 +34,8 @@ export interface SaveStatusLine {
   icon: 'check' | 'device' | 'lock'
   /** Phones (T27.4): the word or two before „nur auf diesem Gerät“; null while a problem is shown. */
   brief: string | null
+  /** Nothing is saved: phones say `brief` alone, whole, and not where a saved state would lie. */
+  unsaved?: true
   /** The time the line names, which phones show behind ⓘ instead. */
   at: string | null
   /** The storage is full: „Zuletzt bearbeitet“, where older entries can go, helps; trying again does not. */
@@ -50,7 +52,7 @@ const PROBLEM = { text: null, quiet: false, icon: 'device', brief: null, at: nul
  *  before an older „Gespeichert“. */
 export function saveStatus({ manual, auto, time, heldForPages = false, pending = false, loose = false, vault = 'open', edited = false }: SaveStatusInput): SaveStatusLine {
   // Said in the line, not as an alert: it is the chosen state, not a failure.
-  if (vault !== 'open') return { text: vault === 'none' ? t.vault.lineNone : t.vault.lineLocked, quiet: true, problem: null, icon: 'lock', brief: t.vault.lineBriefNone, at: null }
+  if (vault !== 'open') return { text: vault === 'none' ? t.vault.lineNone : t.vault.lineLocked, quiet: true, problem: null, icon: 'lock', brief: t.vault.lineBriefNone, unsaved: true, at: null }
   const at = time ? ` · ${time}` : '', words = t.pages.save, where = onDevice()
   if (heldForPages) return { ...PROBLEM, problem: words.heldForPages }
   // Every failed save also ends the automatic one, so the reason stands there.
@@ -58,7 +60,7 @@ export function saveStatus({ manual, auto, time, heldForPages = false, pending =
   if (manual === 'failed') return { ...PROBLEM, problem: words.manualFailed }
   if (manual === 'saving') return { text: words.saving, quiet: false, problem: null, icon: 'device', brief: words.savingBrief, at: null }
   if (auto.kind === 'failed') return { ...PROBLEM, problem: words.autoFailed }
-  if (loose) return { text: words.loose, quiet: true, problem: null, icon: 'device', brief: t.vault.lineBriefNone, at: null }
+  if (loose) return { text: words.loose, quiet: true, problem: null, icon: 'device', brief: t.vault.lineBriefNone, unsaved: true, at: null }
   // Typed or changed, not written yet: the time of an older save would claim too much (Claude 1).
   if (pending) return { text: `${words.active}${where}`, quiet: true, problem: null, icon: 'device', brief: edited ? words.edited : words.unchanged, at: null }
   // After a newer failure or what still waits: „Gespeichert“ speaks of an older state (Codex 8).
