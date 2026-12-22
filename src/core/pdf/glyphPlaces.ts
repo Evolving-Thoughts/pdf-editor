@@ -9,12 +9,16 @@ interface OperatorList { fnArray: readonly number[]; argsArray: readonly unknown
 type Operators = Readonly<Record<'save' | 'restore' | 'transform' | 'paintFormXObjectBegin' | 'paintFormXObjectEnd' | 'beginText' | 'setFont' | 'setGState' | 'setCharSpacing' | 'setWordSpacing'
   | 'setHScale' | 'setLeading' | 'setTextRise' | 'moveText' | 'setLeadingMoveText' | 'setTextMatrix' | 'nextLine' | 'showText', number>>
 interface DrawnGlyph { text: string; start: Point; end: Point }
-/** `operatorListId`: the drawing of a Type 3 glyph; its width counts in units of the font's own matrix. */
-interface FontGlyph { unicode?: string; width?: number; isSpace?: boolean; operatorListId?: unknown }
+/** `operatorListId`: the drawing of a Type 3 glyph; its width counts in units of the font's own matrix. `vmetric`: in a font that
+ *  writes downwards the advance (negative) and where the glyph's own origin lies, as seen from the top centre. */
+interface FontGlyph { unicode?: string; width?: number; vmetric?: readonly [number, number, number]; isSpace?: boolean; operatorListId?: unknown }
 interface State { ctm: Matrix; font: string; size: number; Tc: number; Tw: number; Th: number; TL: number; rise: number }
 
+/** Where a font that writes downwards has the origin of a glyph below its top, unless it says otherwise (ISO 32000, DW2). */
+const USUAL_TOP = 880
+
 /** Every glyph the page draws, in drawing order, in user space. Spacing counts to the gap after a glyph, not to the glyph. */
-function drawnGlyphs(list: OperatorList, OPS: Operators, normalize: (text: string) => string, unitOf: (font: string) => number): DrawnGlyph[] {
+function drawnGlyphs(list: OperatorList, OPS: Operators, normalize: (text: string) => string, unitOf: (font: string) => number, vertical: (font: string) => boolean): DrawnGlyph[] {
   const glyphs: DrawnGlyph[] = [], stack: State[] = []
   let gs: State = { ctm: IDENTITY, font: '', size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, rise: 0 }, tm: Matrix = IDENTITY, line: Matrix = IDENTITY
   const move = (x: number, y: number) => { line = compose(translate(x, y), line); tm = line }
@@ -45,6 +49,14 @@ function drawnGlyphs(list: OperatorList, OPS: Operators, normalize: (text: strin
       case OPS.nextLine: move(0, -gs.TL); break
       case OPS.showText:
         for (const glyph of args[0] as (FontGlyph | number)[]) {
+          if (vertical(gs.font)) {
+            if (typeof glyph === 'number') { tm = compose(translate(0, -glyph * gs.size / 1000), tm); continue }
+            const at = compose(tm, gs.ctm), em = gs.size * .001, [advance, , top] = glyph.vmetric ?? [NaN, NaN, NaN], text = normalize(glyph.unicode ?? '')
+            const from = gs.rise + (USUAL_TOP - top) * em
+            if (text.trim() && !/^\p{Cf}+$/u.test(text)) glyphs.push({ text, start: map(at, 0, from), end: map(at, 0, from + advance * em) })
+            tm = compose(translate(0, advance * em + gs.Tc + (glyph.isSpace ? gs.Tw : 0)), tm)
+            continue
+          }
           if (typeof glyph === 'number') { tm = compose(translate(-glyph * gs.size / 1000 * gs.Th, 0), tm); continue }
           const at = compose(tm, gs.ctm), width = (glyph.width ?? NaN) * gs.size * (glyph.operatorListId == null ? .001 : unitOf(gs.font)), text = normalize(glyph.unicode ?? '')
           // PDF.js leaves invisible format marks (a soft hyphen, drawn or not) out of the text.
@@ -81,10 +93,11 @@ export async function placesOnPage(page: PDFPageProxy, content: TextContent, OPS
 }
 
 /** For each item of `content` (as normalized by PDF.js) where it was drawn, or undefined where its text does not agree with
- *  the glyphs (vertical writing). PDF.js itself loses its place after a character it leaves out or takes
+ *  the glyphs. PDF.js itself loses its place after a character it leaves out or takes
  *  for one without width; then the item is found as the text drawn next after the one before it, and the drawn place counts. */
 export function glyphPlaces(content: TextContent, list: OperatorList, OPS: Operators, normalize: (text: string) => string, unitOf: (font: string) => number = () => NaN): (ItemPlaces | undefined)[] {
-  const glyphs = drawnGlyphs(list, OPS, normalize, unitOf), starts = new Map<string, number[]>()
+  const downwards = (font: string) => !!content.styles[font]?.vertical
+  const glyphs = drawnGlyphs(list, OPS, normalize, unitOf, downwards), starts = new Map<string, number[]>()
   glyphs.forEach(({ start: [x, y] }, index) => {
     const key = `${cell(x)} ${cell(y)}`, there = starts.get(key)
     if (there) there.push(index); else starts.set(key, [index])
@@ -94,13 +107,13 @@ export function glyphPlaces(content: TextContent, list: OperatorList, OPS: Opera
   let next: number | undefined = 0
   return content.items.map(entry => {
     if (!('str' in entry) || !entry.str.trim()) return undefined
-    const item = entry as TextItem, [a, b, , , x, y] = item.transform as number[]
-    const found = content.styles[item.fontName]?.vertical ? undefined
-      : [...new Set([...startingAt(x, y), ...(next === undefined ? [] : [next])])].map(index => follow(item.str, glyphs, index, [a, b], item.width)).filter(places => !!places)
-    const agrees = ({ places: { width } }: { places: ItemPlaces }) => Math.abs(width - item.width) <= SAME
-    const best = found?.find(agrees) ?? found?.[0]
+    const item = entry as TextItem, [a, b, c, d, x, y] = item.transform as number[], down = downwards(item.fontName)
+    const along: Point = down ? [-c, -d] : [a, b], length = down ? item.height : item.width
+    const found = [...new Set([...startingAt(x, y), ...(next === undefined ? [] : [next])])].map(index => follow(item.str, glyphs, index, along, length)).filter(places => !!places)
+    const agrees = ({ places: { width } }: { places: ItemPlaces }) => Math.abs(width - length) <= SAME
+    const best = found.find(agrees) ?? found[0]
     // The thread is kept past an item whose letters are the next ones drawn, only not one after the other in a row.
-    const whole = best ?? (next === undefined ? undefined : stretch(item.str, glyphs, next, [a, b]))
+    const whole = best ?? (next === undefined ? undefined : stretch(item.str, glyphs, next, along))
     next = whole?.next
     return whole?.places
   })

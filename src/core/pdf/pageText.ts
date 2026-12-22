@@ -55,24 +55,26 @@ export function searchFragments(content: TextContent, viewport: PageViewport, me
       : drawnAnywhere ? [[0, item.str.length] as [number, number]] : []
     const read = { ligatures }
     const [a, b, c, d] = item.transform, places = drawn?.places?.[index]
-    const { x, y, width: itemWidth } = places ?? { x: item.transform[4], y: item.transform[5], width: item.width }
+    const style = content.styles[item.fontName], down = !!style?.vertical
+    const { x, y, width: itemWidth } = places ?? { x: item.transform[4], y: item.transform[5], width: down ? item.height : item.width }
     const advance = Math.hypot(a, b) || 1
-    const style = content.styles[item.fontName]
     const ascent = Math.min(MAX_ASCENT, finite(style?.ascent) ?? .8), descent = Math.max(-MAX_DESCENT, finite(style?.descent) ?? -.2)
     let advances: number[] | undefined
     // A fixed-pitch font (Courier) draws every glyph equally wide: that is exact, where a measuring font only estimates and
     // a boundary inside a word (initials, T39.12) could land a glyph off (Review A).
     if (places?.starts) advances = places.starts
-    else if (style?.fontFamily === 'monospace' && item.str.length > 1) advances = Array.from({ length: item.str.length + 1 }, (_, i) => i / item.str.length)
+    else if ((down || style?.fontFamily === 'monospace') && item.str.length > 1) advances = Array.from({ length: item.str.length + 1 }, (_, i) => i / item.str.length)
     else if (measure && item.str.length) {
       const font = `${Math.hypot(c, d) || item.height || 12}px ${style?.fontFamily ?? 'sans-serif'}`
       const width = measure(font, item.str)
       if (width > 0) advances = Array.from({ length: item.str.length + 1 }, (_, i) => measure(font, item.str.slice(0, i)) / width)
     }
-    const corners = [[x + c * ascent, y + d * ascent], [x + a / advance * itemWidth + c * ascent, y + b / advance * itemWidth + d * ascent],
+    // Characters written one below the other: the line runs down from the item's origin, which is the middle of its first character.
+    const tall = Math.hypot(c, d) || 1, [dx, dy] = [-c / tall * itemWidth, -d / tall * itemWidth]
+    const corners = down ? [[x + a / 2, y + b / 2], [x + a / 2 + dx, y + b / 2 + dy], [x - a / 2 + dx, y - b / 2 + dy], [x - a / 2, y - b / 2]] : [[x + c * ascent, y + d * ascent], [x + a / advance * itemWidth + c * ascent, y + b / advance * itemWidth + d * ascent],
       [x + a / advance * itemWidth + c * descent, y + b / advance * itemWidth + d * descent], [x + c * descent, y + d * descent]]
     const size = Math.hypot(c, d) * viewport.scale
-    const baseline = ascent - descent > 0 ? ascent / (ascent - descent) : undefined
+    const baseline = !down && ascent - descent > 0 ? ascent / (ascent - descent) : undefined
     return { text: item.str, ...(drawn?.places && !places && item.str.trim() ? { unplaced: true } : {}), breakAfter: item.hasEOL, advances, ...(places?.spans ? { spans: places.spans } : {}), ...(read.ligatures.length ? { ligatures: read.ligatures } : {}), ...(size > 0 ? { size } : {}), ...(style?.fontFamily ? { font: standardFont(style.fontFamily) } : {}), ...(baseline !== undefined ? { baseline } : {}), quad: corners.map(([px, py]) => { const [qx, qy] = viewport.convertToViewportPoint(px, py); return { x: qx, y: qy } }) }
   })
 }
