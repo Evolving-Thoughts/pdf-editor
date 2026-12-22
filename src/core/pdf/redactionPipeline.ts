@@ -6,6 +6,7 @@ import { isComment, isField, type Overlay } from '../model'
 import type { DocumentPage } from '../pages'
 import { validateRedactions } from '../redactions'
 import { FontCleanError, cleanFonts, type FontCleanFailure } from '../redaction/fontClean'
+import { cleanImages } from '../redaction/imageMetadata'
 import { originalsToDrop } from '../redaction/sharedObjects'
 import { removeUnderAreas, type PagePlan, type RemovalArea } from '../redaction/remove'
 import { verifyRedaction, type Residue, type VerifyFinding } from '../redaction/verify'
@@ -130,6 +131,8 @@ export async function finishRedaction({ removed, pages, rasters, areas, canaries
     throw error
   }
   await refuseKept(bytes, vanish)
+  // After the check for kept originals, which compares bytes: a cleaned original would no longer be recognised.
+  bytes = await cleanImages(bytes)
   // Every canary is searched; only a word's occurrence as a whole name or a field's name is structure (Codex review 15).
   const report = await verifyRedaction(bytes, areas, { texts: canaries, structural: true })
   return { kind: 'done', bytes, findings: report.findings, ...(report.residues ? { residues: report.residues } : {}) }
