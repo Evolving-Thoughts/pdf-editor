@@ -168,9 +168,9 @@ test('redacting another page keeps layers hidden but takes every name and note a
 
 test('a redacted page as an image shows no hidden layer, also in a document whose pages were moved', async () => {
   const { bytes, pages } = await layered((doc) => {
-    // A dashed curve through the area: this page can only be redacted as an image.
+    // Draws an object the page does not have: this page can only be redacted as an image.
     const page = doc.getPage(0)
-    page.node.set(key('Contents'), doc.context.obj([...page.node.Contents()!.asArray(), doc.context.register(doc.context.flateStream('[3 3] 0 d 10 155 m 50 175 100 135 150 155 c S'))]))
+    page.node.set(key('Contents'), doc.context.obj([...page.node.Contents()!.asArray(), doc.context.register(doc.context.flateStream('/Missing Do'))]))
   })
   const run = await prepareRedaction(bytes, { overlays: [], pages: [pages[1], pages[0]], pageSources: [], redactions: [{ ...secret, pageId: pages[0].id }] }, nodeEnv(72))
   expect(run.plans.map(plan => plan.kind)).toEqual(['raster'])
@@ -184,7 +184,7 @@ test('what is hidden under an area is removed, what is hidden beside it stays in
     const { bytes, pages } = await layered((doc, layers) => {
       const page = doc.getPage(0), font = page.node.newFontDictionary('F', doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', Encoding: 'WinAnsiEncoding' })))
       page.node.lookup(key('Resources'), PDFDict).lookup(key('Properties'), PDFDict).set(key('Hid'), layers[0])
-      const text = `/OC /Hid BDC BT ${font} 12 Tf 20 150 Td (Darunter) Tj ET BT ${font} 12 Tf 20 50 Td (Daneben) Tj ET EMC${kind === 'raster' ? ' [3 3] 0 d 10 155 m 50 175 100 135 150 155 c S' : ''}`
+      const text = `/OC /Hid BDC BT ${font} 12 Tf 20 150 Td (Darunter) Tj ET BT ${font} 12 Tf 20 50 Td (Daneben) Tj ET EMC${kind === 'raster' ? ' /Missing Do' : ''}`
       page.node.set(key('Contents'), doc.context.obj([...page.node.Contents()!.asArray(), doc.context.register(doc.context.flateStream(text))]))
     })
     const run = await prepareRedaction(bytes, { overlays: [], pages, pageSources: [], redactions: [{ ...secret, pageId: pages[0].id }] }, nodeEnv(72))
