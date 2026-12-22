@@ -6,10 +6,14 @@ export interface SearchPoint {
 }
 export interface SearchFragment {
   text: string
+  /** The glyphs drawn for it were not found: its place is what PDF.js says, which may be off. */
+  unplaced?: boolean
   quad: SearchPoint[]
   breakAfter?: boolean
   clips?: SearchPoint[][]
   advances?: number[]
+  /** Start and end of each character along the quad, where they are not drawn in reading order; goes before `advances`. */
+  spans?: [number, number][]
   /** Font size in page points, where the PDF says it. */
   size?: number
   /** Where the baseline lies, as a share of the quad's height from its top (the font's ascent over ascent and descent). */
@@ -79,8 +83,10 @@ export function fragmentRange(
   to: number,
 ) {
   const [tl, tr, br, bl] = fragment.quad
-  const start = fragment.advances?.[from] ?? from / fragment.text.length,
-    end = fragment.advances?.[to] ?? to / fragment.text.length
+  // Spaces are drawn by no glyph: they take no place among characters out of order.
+  const out = fragment.spans?.slice(from, to).filter((_, i) => !/\s/u.test(fragment.text[from + i]))
+  const start = out ? Math.min(1, ...out.map(span => span[0])) : fragment.advances?.[from] ?? from / fragment.text.length,
+    end = out ? Math.max(start, ...out.map(span => span[1])) : fragment.advances?.[to] ?? to / fragment.text.length
   return [
     lerp(tl, tr, start),
     lerp(tl, tr, end),

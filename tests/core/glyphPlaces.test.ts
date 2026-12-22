@@ -25,7 +25,7 @@ async function places(bytes: Uint8Array) {
   const task = getDocument({ data: bytes.slice(), verbosity: 0 }), page = await (await task.promise).getPage(1)
   const content = await page.getTextContent() as TextContent
   const found = glyphPlaces(content, await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE }), OPS, normalizeUnicode)
-  const items = content.items.flatMap((item, n) => 'str' in item && item.str.trim() ? [{ text: item.str, at: found[n]?.starts.map(share => share * found[n]!.width) }] : [])
+  const items = content.items.flatMap((item, n) => 'str' in item && item.str.trim() ? [{ text: item.str, at: found[n]?.starts?.map(share => share * found[n]!.width) }] : [])
   await task.destroy()
   return items
 }
@@ -109,6 +109,28 @@ describe('nothing of a word stays where PDF.js measures its text wrongly', () =>
   it('drawn hyphens read as soft hyphens', async () => {
     expect(await redacted(await page('BT /F 12 Tf 50 300 Td (Tel 030-12-34-56 ja) Tj ET', { '-': '\u00ad' }), '030123456')).toBe('Tel ja')
     expect(await redacted(await page('BT /F 12 Tf 50 300 Td (Karl-Heinz-Peter kam) Tj ( und Willi ging) Tj ET', { '-': '\u00ad' }), 'Willi')).toMatch(/^Karl\s?Heinz\s?Peter kam und ging$/)
+  })
+  // Text that is not drawn letter by letter in a row (right to left, a letter set back) must not lose the place of what follows.
+  it.each([['(A-B-C ) Tj /F 11 Tf (#%$ ) Tj', 'Hebrew'], ['(Tel 03-04-05 ) Tj [(.) 190 (, )] TJ', 'a letter set back']])('soft hyphens, then %s (%s)', async before => {
+    for (const name of ['Peter', 'Willi', 'Albert']) for (const after of ['', ' geht heim']) {
+      const bytes = await page(`BT /F 12 Tf 50 300 Td ${before} /F 12 Tf (${name}${after}) Tj ET`, { '-': '\u00ad', '#': '\u05d0', '%': '\u05d1', '$': '\u05d2' })
+      // Every letter of the name is gone, every other one stays.
+      const small = (text: string) => text.replace(/[^a-z]/g, '')
+      expect(small(await redacted(bytes, name))).toBe(small((before.includes('Tel') ? 'el' : '') + after))
+    }
+  })
+  it.each([['(#%$ ) Tj ( im ZZ) Tj', 'im', /^[^a-z]*ZZ[^a-z]*$/], ['(A--B ) Tj (#%$ ) Tj ( Albert #% ZZ) Tj', 'Albert', /^[^a-z]*ZZ[^a-z]*$/], ['(#%$ ) Tj (Willi und Peter ) Tj (%# ) Tj', 'Willi', /und Peter/], ['(#%$ %## $%) Tj', '\u05d2\u05d1\u05d0', /^(?!.*\u05d2\u05d1\u05d0)(?=.*\u05d1)/]])('a word in one item with right-to-left text goes whole: %s', async (shown, word, left) => {
+    expect(await redacted(await page(`BT /F 12 Tf 50 300 Td ${shown} ET`, { '-': '\u00ad', '#': '\u05d0', '%': '\u05d1', '$': '\u05d2' }), word)).toMatch(left)
+  })
+  it('text whose drawn place is not found is checked by the measure its area came from, and becomes an image when a letter is left', async () => {
+    const bytes = await page('BT /F 12 Tf 50 300 Td (A-B-C ) Tj /F 11 Tf (#%$ ) Tj /F 12 Tf (Peter) Tj ET', { '-': '\u00ad', '#': '\u05d0', '%': '\u05d1', '$': '\u05d2' }), pages = await inspectPages(bytes, 'original'), env = nodeEnv()
+    const view = await openView(bytes), size = await view.size(0), read = (await view.text(0, true)).map(fragment => ({ ...fragment, unplaced: true }))
+    await view.destroy()
+    const marks = redactionMarks([], searchDocument([{ pageIndex: 0, fragments: read }], 'Peter').map(hit => ({ pageId: pages[0].id, size, polygons: hit.polygons, glyphs: pageGlyphs(read, size) })), 'black')
+    let opened = 0
+    const lost = nodeEnv(undefined, { open: async file => { const real = await env.open(file); return opened++ ? real : { ...real, text: async () => read } } })
+    const result = await prepareRedaction(bytes, { overlays: [], pages, redactions: marks } as never, lost)
+    expect(result.plans.map(p => p.kind)).toEqual(['raster'])
   })
   it('a negative font size', async () => {
     expect(await redacted(await page('BT /F -12 Tf -1 0 0 -1 50 300 Tm (Herr Willi drin im Haus) Tj ET', {}), 'Willi')).toBe('Herr drin im Haus')

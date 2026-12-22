@@ -24,7 +24,8 @@ import { MessageError, msg, type Msg } from '../../i18n'
 
 /** pdf.js on a composed file: text geometry, page images, replacement starts. Page indices from 0. */
 export interface RedactionView {
-  text(pageIndex: number): Promise<SearchFragment[]>
+  /** `asMeasured`: only as pdf.js measures it, without the glyphs drawn. */
+  text(pageIndex: number, asMeasured?: boolean): Promise<SearchFragment[]>
   size(pageIndex: number): Promise<{ width: number; height: number }>
   rasterize(pageIndex: number, marks: Redaction[]): Promise<RasterizedPage>
   suggest(pageIndex: number, marks: Redaction[]): Promise<Replacement[]>
@@ -104,6 +105,11 @@ function pageRedaction(before: PageRedaction | undefined, plan: PagePlan, areas:
   }
 }
 
+const overBox = (area: RemovalArea, quad: SearchFragment['quad'], height: number) => {
+  const xs = quad.map(p => p.x), ys = quad.map(p => height - p.y)
+  return area.x < Math.max(...xs) && area.x + area.width > Math.min(...xs) && area.y < Math.max(...ys) && area.y + area.height > Math.min(...ys)
+}
+
 /** `widened`: the run again after words that showed more than their initials were made whole (Review A); once only. */
 export async function prepareRedaction(original: Uint8Array, state: EditorState, env: RedactionEnv, onStep?: (step: RedactionStep) => void, widened = false): Promise<PreparedRedaction> {
   const snapshot = snapshotDocument(original, state), pages = snapshot.state.pages ?? [], marks = snapshot.state.redactions ?? []
@@ -125,6 +131,7 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
     // Read before anything is removed; text that stays visible elsewhere is no canary.
     const read = await Promise.all(pages.map(async (_, index) => ({ fragments: await view.text(index), size: await view.size(index) })))
     const canaries = canaryTexts(read.map(({ fragments, size }, index) => ({ fragments, height: size.height, areas: askedOn(index) })))
+    const doubted = read.map(({ fragments }) => fragments.filter(fragment => fragment.unplaced).map(fragment => fragment.quad))
     const initialsOn = (index: number) => marksOn(index).filter(mark => mark.keep === 'initials')
     const wordsBefore = new Map(affected.filter(index => initialsOn(index).length).map(index => [index, pageGlyphs(read[index].fragments, read[index].size)]))
     for (let round = 0; ; round++) {
@@ -162,6 +169,11 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
         for (const index of affected) {
           const fragments = await result.text(index), size = await result.size(index)
           if (textInAreas({ fragments, height: size.height, areas: askedOn(index) }).length) failing.add(index)
+          // Text whose drawn place was not found gave its area by pdf.js's measure, which may be off: what is left there is looked
+          // for by the same measure, or it would be seen beside the area and pass. Text that lost its place only now is not trusted.
+          const doubtful = askedOn(index).filter(area => doubted[index].some(quad => overBox(area, quad, size.height)))
+          if (doubtful.length && textInAreas({ fragments: await result.text(index, true), height: size.height, areas: doubtful }).length) failing.add(index)
+          if (planOf(index).kind === 'precise' && !doubted[index].length && fragments.some(fragment => fragment.unplaced)) failing.add(index)
           // Initials kept on purpose: the word must show nothing but them, wherever the boundary was estimated (Review A).
           const before = wordsBefore.get(index)
           if (!before || planOf(index).kind !== 'precise') continue

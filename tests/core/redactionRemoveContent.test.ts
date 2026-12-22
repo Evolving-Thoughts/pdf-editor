@@ -423,9 +423,10 @@ describe('R18: link, note and form field in the area; a field outside', () => {
   test.each(['DV', 'RV', 'AA'])('an empty field shown twice that holds more (/%s): fallback', async key => {
     expect((await removeUnderAreas(await twice(1, key), [rect(60, 570, 230, 40)])).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'annotation-appearance' }])
   })
-  test('an empty field shown twice whose text only its appearance or its caption holds: fallback', async () => {
+  test('an empty field shown twice whose text only one widget holds (appearance, comment, caption): fallback', async () => {
     for (const change of [
       (doc: PDFDocument, widget: PDFDict) => widget.set(PDFName.of('AP'), doc.context.obj({ N: doc.context.register(doc.context.stream('BT /Helv 12 Tf 2 6 Td (Geheim) Tj ET', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 200, 24] })) })),
+      (_: PDFDocument, widget: PDFDict) => widget.set(PDFName.of('Contents'), PDFString.of('Geheim')),
       (doc: PDFDocument, widget: PDFDict) => widget.set(PDFName.of('MK'), doc.context.obj({ CA: PDFString.of('Geheim') })),
     ]) {
       const doc = await PDFDocument.load(await twice(1), { updateMetadata: false })

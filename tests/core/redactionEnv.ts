@@ -23,13 +23,13 @@ export async function openView(bytes: Uint8Array, dpi = 100): Promise<RedactionV
   const task = getDocument({ data: bytes.slice(), standardFontDataUrl: resolve('node_modules/pdfjs-dist/standard_fonts') + '/', verbosity: 0 })
   const doc = await task.promise
   return {
-    async text(index) {
+    async text(index, asMeasured = false) {
       const page = await doc.getPage(index + 1)
       // As the app reads it (loadPdf.getSearchText): pdf.js's text, plus the drawn glyphs for ligatures (Codex r4 3, r5 1).
       // And the glyphs as drawn, for where each character starts.
       const content = await page.getTextContent() as TextContent
       return searchFragments(content, page.getViewport({ scale: 1 }) as unknown as PageViewport, measure,
-        { content: await page.getTextContent({ disableNormalization: true }) as TextContent, normalize: normalizeUnicode, places: glyphPlaces(content, await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE }), OPS, normalizeUnicode) })
+        { content: await page.getTextContent({ disableNormalization: true }) as TextContent, normalize: normalizeUnicode, places: asMeasured ? undefined : glyphPlaces(content, await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE }), OPS, normalizeUnicode) })
     },
     async size(index) { const v = (await doc.getPage(index + 1)).getViewport({ scale: 1 }); return { width: v.width, height: v.height } },
     async rasterize(index, marks) {

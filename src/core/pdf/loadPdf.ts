@@ -40,8 +40,8 @@ export interface PdfHandle {
   getPageGeometry(pageNumber: number): Promise<SourcePageGeometry>
   /** Fills the container with transparent, selectable spans over the page (`data-fragment`: index into `getSearchText`). Says whether the page has text. */
   renderTextLayer(pageNumber: number, container: HTMLElement, zoom: number, signal: AbortSignal): Promise<boolean>
-  /** Text and geometry from PDF.js; raster/image pages return no text. */
-  getSearchText(pageNumber: number): Promise<SearchFragment[]>
+  /** Text and geometry from PDF.js; raster/image pages return no text. `asMeasured`: only as PDF.js measures it, without the glyphs drawn. */
+  getSearchText(pageNumber: number, asMeasured?: boolean): Promise<SearchFragment[]>
   /** The displayed page as a picture for text recognition. `scale` is pixels per page point. */
   renderForOcr(pageNumber: number): Promise<{ image: Blob; scale: number }>
   /** Lossless 300-dpi pixels with outward-rounded opaque masks; never returns source content. */
@@ -215,14 +215,14 @@ export async function loadPdf(fileName: string, bytes: Uint8Array, signal?: Abor
       return { width: viewport.width, height: viewport.height, sourceTransform: [...viewport.transform], shownTransform: [...page.getViewport({ scale: 1 }).transform] }
     },
 
-    async getSearchText(pageNumber) {
+    async getSearchText(pageNumber, asMeasured = false) {
       const page = await pdfDocument.getPage(pageNumber)
       const viewport = page.getViewport({scale:1})
       // The text as pdf.js and the text layer give it; a second reading as drawn only says where one glyph was a ligature.
       const [content, drawn] = await Promise.all([page.getTextContent(), page.getTextContent({ disableNormalization: true })])
       const context = document.createElement('canvas').getContext('2d')
       // Where each character starts, from the glyphs as drawn; what cannot be read there stays an estimate.
-      const places = !content.items.some(item => 'str' in item && item.str.trim()) ? undefined
+      const places = asMeasured || !content.items.some(item => 'str' in item && item.str.trim()) ? undefined
         : await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE }).then(list => glyphPlaces(content, list, OPS, normalizeUnicode), () => undefined)
       // The list also holds the page's pictures: not to be kept for every page of a long document.
       page.cleanup()

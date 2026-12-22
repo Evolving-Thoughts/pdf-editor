@@ -113,7 +113,7 @@ function sharedEmptyField(field: PDFDict): boolean {
   if (!(kids instanceof PDFArray) || field.has(PDFName.of('MK')) || field.has(PDFName.of('AP'))) return false
   for (const kid of kids.asArray()) {
     const widget = field.context.lookup(kid), look = widget instanceof PDFDict ? widget.lookup(PDFName.of('MK')) : undefined
-    if (!(widget instanceof PDFDict) || look instanceof PDFDict && ['CA', 'RC', 'AC', 'I', 'RI', 'IX'].some(key => look.has(PDFName.of(key))) || appearances(widget).some(drawsText)) return false
+    if (!(widget instanceof PDFDict) || widget !== field && [...FIELD_CONTENT, 'Contents'].some(key => saysSomething(widget, key)) || look instanceof PDFDict && ['CA', 'RC', 'AC', 'I', 'RI', 'IX'].some(key => look.has(PDFName.of(key))) || appearances(widget).some(drawsText)) return false
   }
   const seen = new Set<PDFDict>()
   for (let node: PDFObject | undefined = field; node !== undefined; node = node.lookup(PDFName.of('Parent'))) {

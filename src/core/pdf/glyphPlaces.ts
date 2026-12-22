@@ -60,11 +60,13 @@ function drawnGlyphs(list: OperatorList, OPS: Operators, normalize: (text: strin
 const SAME = 0.02
 const cell = (value: number) => Math.floor(value)
 
-/** Where an item was really drawn: `starts`, per character, and `width` in user space units along its line, from `x`, `y`. */
-export interface ItemPlaces { x: number; y: number; width: number; starts: number[] }
+/** Where an item was really drawn: `starts`, per character, and `width` in user space units along its line, from `x`, `y`.
+ *  `spans` instead (start and end per character) where the characters are not drawn one after the other as they are read:
+ *  right-to-left text, letters set back. */
+export interface ItemPlaces { x: number; y: number; width: number; starts?: number[]; spans?: [number, number][] }
 
 /** For each item of `content` (as normalized by PDF.js) where it was drawn, or undefined where its text does not agree with
- *  the glyphs (right-to-left text, vertical writing). PDF.js itself loses its place after a character it leaves out or takes
+ *  the glyphs (vertical writing). PDF.js itself loses its place after a character it leaves out or takes
  *  for one without width; then the item is found as the text drawn next after the one before it, and the drawn place counts. */
 export function glyphPlaces(content: TextContent, list: OperatorList, OPS: Operators, normalize: (text: string) => string): (ItemPlaces | undefined)[] {
   const glyphs = drawnGlyphs(list, OPS, normalize), starts = new Map<string, number[]>()
@@ -82,9 +84,52 @@ export function glyphPlaces(content: TextContent, list: OperatorList, OPS: Opera
       : [...new Set([...startingAt(x, y), ...(next === undefined ? [] : [next])])].map(index => follow(item.str, glyphs, index, [a, b], item.width)).filter(places => !!places)
     const agrees = ({ places: { width } }: { places: ItemPlaces }) => Math.abs(width - item.width) <= SAME
     const best = found?.find(agrees) ?? found?.[0]
-    next = best?.next
-    return best?.places
+    // The thread is kept past an item whose letters are the next ones drawn, only not one after the other in a row.
+    const whole = best ?? (next === undefined ? undefined : stretch(item.str, glyphs, next, [a, b]))
+    next = whole?.next
+    return whole?.places
   })
+}
+
+/** The stretch the next glyphs take when they are the item's characters in any order. */
+function stretch(text: string, glyphs: readonly DrawnGlyph[], from: number, [a, b]: Point): { places: ItemPlaces | undefined; next: number } | undefined {
+  const wanted = [...text.replace(/\s/gu, '')].sort().join(''), length = Math.hypot(a, b)
+  let next = from, drawn = ''
+  while (next < glyphs.length && drawn.length < wanted.length) drawn += glyphs[next++].text
+  if ([...drawn].sort().join('') !== wanted) return undefined
+  const own = glyphs.slice(from, next), origin = own[0]?.start
+  if (!origin || !(length > 0)) return { places: undefined, next }
+  const along = own.flatMap(({ start, end }) => [start, end]).map(([x, y]) => ((x - origin[0]) * a + (y - origin[1]) * b) / length)
+  const low = Math.min(...along), width = Math.max(...along) - low
+  const straight = own.every(({ start: [x, y] }) => Math.abs((y - origin[1]) * a - (x - origin[0]) * b) / length <= length)
+  if (!straight || !(width > 0)) return { places: undefined, next }
+  const shares = own.map((_, n): [number, number] => [(Math.min(along[2 * n], along[2 * n + 1]) - low) / width, (Math.max(along[2 * n], along[2 * n + 1]) - low) / width])
+  return { places: { x: origin[0] + low * a / length, y: origin[1] + low * b / length, width, spans: wordSpans(text, own.map(glyph => glyph.text), shares) }, next }
+}
+
+/** Finds each word among the glyphs, forwards or backwards, the longest first. One that could be in several places takes all of
+ *  them, one that is in none the whole stretch: an area then covers too much rather than the wrong letters. */
+function wordSpans(text: string, glyphs: readonly string[], shares: readonly [number, number][]): [number, number][] {
+  const spans = Array.from({ length: text.length }, (): [number, number] => [0, 1]), used = new Set<number>()
+  const words = [...text.matchAll(/[\p{L}\p{M}\p{N}]+|[^\s]/gu)].sort((one, other) => other[0].length - one[0].length)
+  for (const { 0: word, index: at } of words) {
+    const found: { glyph: number; from: number; to: number }[][] = []
+    for (let first = 0; first < glyphs.length; first++) for (const step of glyphs[first] === word ? [1] : [1, -1]) {
+      const run: { glyph: number; from: number; to: number }[] = []
+      let done = 0
+      for (let n = first; done < word.length && glyphs[n] !== undefined && !used.has(n) && word.startsWith(glyphs[n], done); n += step) {
+        run.push({ glyph: n, from: done, to: done + glyphs[n].length })
+        done += glyphs[n].length
+      }
+      if (done === word.length) found.push(run)
+    }
+    if (found.length === 1) for (const { glyph, from, to } of found[0]) { used.add(glyph); spans.fill(shares[glyph], at + from, at + to) }
+    else if (found.length) {
+      const all = found.flat().map(({ glyph }) => shares[glyph])
+      spans.fill([Math.min(...all.map(([start]) => start)), Math.max(...all.map(([, end]) => end))], at, at + word.length)
+    }
+  }
+  return spans
 }
 
 function follow(text: string, glyphs: readonly DrawnGlyph[], index: number, [a, b]: Point, measured: number): { places: ItemPlaces; next: number } | undefined {

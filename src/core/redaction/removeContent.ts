@@ -45,7 +45,7 @@ const MAX_DEPTH = 12
 const MOST_FRAME_SHAPES = 8
 /** An outline whose every side runs along one side of the field: its background or border. A stroke across it is a drawing. */
 function alongEdge(outline: readonly Point[], box: Box): boolean {
-  const inset = (low: number, high: number) => Math.min(4, (high - low) / 4), dx = inset(box.x0, box.x1), dy = inset(box.y0, box.y1)
+  const inset = (low: number, high: number) => Math.min(4, (high - low) / 8), dx = inset(box.x0, box.x1), dy = inset(box.y0, box.y1)
   const sides = ([x, y]: Point) => [Math.abs(x - box.x0) <= dx, Math.abs(x - box.x1) <= dx, Math.abs(y - box.y0) <= dy, Math.abs(y - box.y1) <= dy]
   return outline.length > 0 && outline.every((point, n) => { const a = sides(point), b = sides(outline[(n + 1) % outline.length]); return a.some((near, side) => near && b[side]) })
 }
