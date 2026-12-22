@@ -98,7 +98,7 @@ try {
       assert.equal(await p.locator('.password-dialog').count(), 0)
       await p
         .getByText(
-          /Nicht unterstützte Formularfelder bleiben unverändert: XFA-Formular/,
+          /Die Felder dieses Formulars lassen sich hier nicht ausfüllen \(XFA-Formular\)/,
         )
         .waitFor()
       assert.equal(
