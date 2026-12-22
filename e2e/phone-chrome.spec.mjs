@@ -173,7 +173,7 @@ async function phone(width, height) {
     await page.evaluate(() => {
       const put = IDBObjectStore.prototype.put
       IDBObjectStore.prototype.put = function (...args) {
-        if (this.name === 'drafts' && window.failWrites) throw new DOMException('Synthetic quota failure', 'QuotaExceededError')
+        if (this.name === 'drafts' && window.failWrites) throw new DOMException('Synthetic write failure', 'UnknownError')
         return put.apply(this, args)
       }
       window.failWrites = true
