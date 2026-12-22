@@ -502,6 +502,7 @@ export class SourceTextSession {
     if (await this.askToEnd(screen) !== 'end') return false
     // Agreed to let them go: restored ones too.
     this.restoredDrafts = null
+    this.dropping = true
     this.stopWork()
     screen.close()
     return true
@@ -535,8 +536,13 @@ export class SourceTextSession {
     if (this.checking()) await new Promise<void>(done => this.waiting.push(done))
     if (this.screen !== screen) return 'gone'
     const open = this.openWork()
-    if (open && !await screen.confirm(finishQuestion(open))) { this.set({ phase: { kind: 'open' } }); return 'kept' }
-    return 'end'
+    if (!open) return 'end'
+    const agreed = await screen.confirm(finishQuestion(open))
+    // The display fell while it asked: the drafts were kept then (survive), and this answer is none about them.
+    if (this.screen !== screen) return agreed ? 'gone' : 'kept'
+    if (agreed) return 'end'
+    this.set({ phase: { kind: 'open' } })
+    return 'kept'
   }
 
   /** Before the question about leaving the document (Neu laden): what fits goes into the document now, as finishing would

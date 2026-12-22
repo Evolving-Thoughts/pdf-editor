@@ -248,7 +248,7 @@ export class DeviceSave implements LeaveGuard {
   get standing(): Standing {
     if (!this.ports.draft()) return 'none'
     const { auto, manual, pending, heldForPages, loose } = this.state
-    if (!this.unsaved) return this.vaultOpen() || this.saved?.draft === this.ports.draft() ? 'saved' : 'unchanged'
+    if (!this.unsaved) return this.vaultOpen() || (this.saved?.draft === this.ports.draft() && this.saved?.vault !== null && this.saved?.vault === this.vaultId()) ? 'saved' : 'unchanged'
     return this.vaultOpen() && (pending || manual.kind === 'saving') && !loose && !heldForPages && this.pagesShown() && auto.kind !== 'failed' && manual.kind !== 'failed'
       ? 'saving' : 'kept'
   }
@@ -506,8 +506,10 @@ export class DeviceSave implements LeaveGuard {
   /** Leaving with changes that are not saved: only the person can decide to lose them. */
   private async leaveUnsaved(why: 'failed' | 'noVault'): Promise<boolean> {
     const draft = this.ports.draft()
+    // „Text ändern“ asks about its drafts itself, but not while they wait without it (after a display error). Those agreed to go are none.
+    const drafts = this.sourceChanged && draftCount(this.ports.sourceDrafts?.current()) > 0
     // A PDF made here (a scan) is lost entirely, even without edits (Gemini review 2).
-    const changed = this.ports.store.canUndo || this.ports.store.canRedo || !!draft?.madeHere
+    const changed = this.ports.store.canUndo || this.ports.store.canRedo || !!draft?.madeHere || drafts
     return !changed || !draft || this.ports.confirmUnsaved(why)
   }
 }
