@@ -1,7 +1,8 @@
+import { hiddenLayers } from '../../src/core/pdf/optionalContent'
 import { preflightExport } from '../../src/core/pdf/preflight'
 import type { PageSource } from '../../src/core/pages'
 import { expect, test } from 'vitest'
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts, type PDFRef } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef, PDFString, StandardFonts, type PDFObject } from 'pdf-lib'
 import { composePages, exportPageDocument, inspectPages, preparePages } from '../../src/core/pdf/pageOperations'
 import { normalizeA4 } from '../../src/core/pdf/normalizeA4'
 import { prepareRedaction } from '../../src/core/pdf/redactDocument'
@@ -192,4 +193,24 @@ test('what is hidden under an area is removed, what is hidden beside it stays in
     const ink = (x0: number, x1: number, y0: number, y1: number) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (data[(y * width + x) * 4 + 2] < 128) return true; return false }
     expect(ink(15, 90, 140, 155)).toBe(false)
   }
+})
+
+test('whatever hides content counts as a hidden layer, however the file says so', async () => {
+  const cases: Record<string, (doc: PDFDocument, on: PDFRef) => PDFObject> = {
+    shown: (_, on) => on,
+    'shown by a condition': (doc, on) => doc.context.obj({ Type: 'OCMD', OCGs: [on], P: 'AllOn', VE: ['And', on] }),
+    'off on screen': doc => layer(doc, 'Vermerk', { Usage: doc.context.obj({ View: { ViewState: 'OFF' }, Print: { PrintState: 'ON' } }) }),
+    'off on paper': doc => layer(doc, 'Vermerk', { Usage: doc.context.obj({ Print: { PrintState: 'OFF' } }) }),
+    'unless all are off': (doc, on) => doc.context.obj({ Type: 'OCMD', OCGs: on, P: 'AllOff' }),
+    'negated expression': (doc, on) => doc.context.register(doc.context.obj({ Type: 'OCMD', VE: ['Or', ['Not', on]] })),
+  }
+  const found: Record<string, [boolean, boolean]> = {}
+  for (const [name, target] of Object.entries(cases)) {
+    const doc = await PDFDocument.create(), page = doc.addPage([200, 200]), on = layer(doc, 'An'), drawn = target(doc, on)
+    square(page, 0, drawn)
+    doc.catalog.set(key('OCProperties'), doc.context.obj({ OCGs: drawn instanceof PDFRef && drawn !== on && name.startsWith('off') ? [on, drawn] : [on], D: {} }))
+    const bytes = await doc.save({ useObjectStreams: false })
+    found[name] = [(await shown(bytes, 0, 1))[0], hiddenLayers(await PDFDocument.load(bytes)) > 0]
+  }
+  expect(found).toEqual({ shown: [true, false], 'shown by a condition': [true, false], 'off on screen': [false, true], 'off on paper': [true, true], 'unless all are off': [false, true], 'negated expression': [false, true] })
 })

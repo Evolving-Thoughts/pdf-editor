@@ -63,12 +63,18 @@ function replaceEntries(dict: PDFDict, entries: Record<string, PDFObject | undef
   for (const name of dict.keys()) dict.delete(name)
   for (const [name, value] of Object.entries(entries)) if (value) dict.set(key(name), value)
 }
-function neutralize(doc: PDFDocument, layers: ReadonlySet<PDFObject | undefined>) {
+/** Every dictionary of the file; `done`: nothing below this one matters. */
+function visitDicts(doc: PDFDocument, done: (dict: PDFDict) => boolean) {
   const visit = (value: PDFObject, depth = 0) => {
     if (depth > MAX_DEPTH) return
-    if (value instanceof PDFStream) { visit(value.dict, depth); return }
-    if (value instanceof PDFArray) { for (const item of value.asArray()) if (!(item instanceof PDFRef)) visit(item, depth + 1); return }
-    if (!(value instanceof PDFDict)) return
+    if (value instanceof PDFStream) visit(value.dict, depth)
+    else if (value instanceof PDFArray) { for (const item of value.asArray()) if (!(item instanceof PDFRef)) visit(item, depth + 1) }
+    else if (value instanceof PDFDict && !done(value)) for (const item of value.values()) if (!(item instanceof PDFRef)) visit(item, depth + 1)
+  }
+  for (const [, object] of doc.context.enumerateIndirectObjects()) visit(object)
+}
+function neutralize(doc: PDFDocument, layers: ReadonlySet<PDFObject | undefined>) {
+  visitDicts(doc, value => {
     const type = nameOf(value.lookup(key('Type')))
     if (type === 'OCG' || layers.has(value)) {
       const intents = intentsOf(value).filter(intent => ['View', 'Design', 'All'].includes(intent))
@@ -76,15 +82,33 @@ function neutralize(doc: PDFDocument, layers: ReadonlySet<PDFObject | undefined>
     } else if (type === 'OCMD') {
       const policy = value.lookup(key('P'))
       replaceEntries(value, { Type: key('OCMD'), OCGs: value.get(key('OCGs')), P: ['AllOn', 'AnyOn', 'AnyOff', 'AllOff'].includes(nameOf(policy) ?? '') ? policy : undefined, VE: neutralExpression(doc, value.get(key('VE'))) })
-    } else for (const item of value.values()) if (!(item instanceof PDFRef)) visit(item, depth + 1)
-  }
-  for (const [, object] of doc.context.enumerateIndirectObjects()) visit(object)
+    } else return false
+    return true
+  })
 }
 
-/** How many layers the file starts with switched off. */
+/** Whether the layer is off on screen, on paper or at some zoom, by what it says about itself. */
+function hiddenByUsage(layer: PDFDict): boolean {
+  const usage = neutralUsage(layer)
+  return !!usage && (usage.has(key('Zoom')) || USAGE_STATES.some(([category, state]) => nameOf(usage.lookupMaybe(key(category), PDFDict)?.lookup(key(state))) === 'OFF'))
+}
+/** A condition that may hide its content although every layer is on. What cannot be read counts. */
+function hidesWhenOn(doc: PDFDocument, membership: PDFDict): boolean {
+  if (['AnyOff', 'AllOff'].includes(nameOf(membership.lookup(key('P'))) ?? '')) return true
+  const expression = membership.get(key('VE'))
+  return !!expression && (neutralExpression(doc, expression)?.toString().includes('/Not') ?? true)
+}
+
+/** How many layers and conditions may hide content: on screen, when printed or in another program. In doubt it counts. */
 export function hiddenLayers(doc: PDFDocument): number {
+  let conditions = 0
+  visitDicts(doc, dict => {
+    const membership = nameOf(dict.lookup(key('Type'))) === 'OCMD'
+    if (membership && hidesWhenOn(doc, dict)) conditions++
+    return membership
+  })
   const config = configOf(doc), on = new Set(listOf(config, 'ON')), off = new Set(listOf(config, 'OFF')), start = nameOf(config?.lookup(key('BaseState'))) !== 'OFF'
-  return layersOf(doc).filter(ref => off.has(ref) || (!start && !on.has(ref))).length
+  return conditions + layersOf(doc).filter(ref => off.has(ref) || (!start && !on.has(ref)) || hiddenByUsage(doc.context.lookup(ref, PDFDict))).length
 }
 
 /**
