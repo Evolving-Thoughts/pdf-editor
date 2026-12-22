@@ -101,7 +101,12 @@
 .field-suggestion input[type=checkbox] { opacity:.55; }
 .field-suggestion-actions { position:absolute; left:100%; top:50%; z-index:3; display:flex; gap:2px; translate:4px -50%; opacity:0; transition:opacity var(--dur-short) var(--ease); }
 .field-suggestion:is(:hover, :focus-within) .field-suggestion-actions { opacity:1; }
-@media (hover: none) { .field-suggestion-actions { opacity:1; } }
+/* Touch: always there, except where they would lie over a neighbour (`crowdedActions`); there tapping the field brings them. */
+.field-suggestion:focus-within { z-index:4; }
+@media (hover: none) {
+  .field-suggestion-actions { opacity:1; }
+  .field-suggestion[data-crowded]:not(:focus-within) .field-suggestion-actions { opacity:0; pointer-events:none; }
+}
 .field-suggestion-actions button { display:grid; place-items:center; width:28px; height:28px; padding:0; border:1px solid var(--on-page-edge); border-radius:6px; background:#fff; color:var(--on-page-acc-strong); box-shadow:var(--shadow-1); cursor:pointer; }
 .field-suggestion-actions button:hover { border-color:var(--on-page-acc); }
 .field-suggestion-actions button:focus-visible { outline:2px solid var(--on-page-acc); outline-offset:2px; }
