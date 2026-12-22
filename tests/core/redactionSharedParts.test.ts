@@ -117,7 +117,7 @@ describe('field appearances', () => {
 
 describe('a logo several pages draw, when one of them becomes an image', () => {
   const pixels = Uint8Array.from({ length: 64 }, (_, i) => 20 + i * 3)
-  const LOGO = 'q 50 0 0 50 20 330 cm /X Do Q', FORCED = 'q 100 100 20 20 re W n /Sh sh Q', TEXT = (word: string) => `BT /F1 12 Tf 50 250 Td (${word}) Tj ET`
+  const LOGO = 'q 50 0 0 50 20 330 cm /X Do Q', /* A gradient without a clip has no known extent: the page becomes an image. */ FORCED = 'q /Sh sh Q', TEXT = (word: string) => `BT /F1 12 Tf 50 250 Td (${word}) Tj ET`
   async function doc(contents: string[], edit?: (d: PDFDocument, image: ReturnType<PDFDocument['context']['register']>) => void) {
     const d = await PDFDocument.create(), font = await d.embedFont(StandardFonts.Helvetica)
     const mask = d.context.register(d.context.flateStream(pixels, { Type: 'XObject', Subtype: 'Image', Width: 8, Height: 8, ColorSpace: 'DeviceGray', BitsPerComponent: 8 }))
@@ -207,11 +207,16 @@ describe('a logo several pages draw, when one of them becomes an image', () => {
     const bytes = await doc([`${LOGO} ${content} ${FORCED}`, LOGO], d => edit(d))
     expect((await run(bytes, [beside])).plans.map(p => p.slice(0, 2))).toEqual(['1:'])
   })
-  test('a page key of its own that leads to the logo counts too', async () => {
-    const bytes = await doc([`${LOGO} ${FORCED}`, ''], (d, image) => { d.getPage(1).node.set(N('Foo'), image as never) })
+  test('entries a program left at a page (history, author, file paths, the logo) leave the file; the page stays as it is', async () => {
+    const bytes = await doc([`${LOGO} ${FORCED}`, TEXT('Bleibt')], (d, image) => {
+      const info = d.context.register(d.context.obj({ Author: PDFHexString.fromText('Geheim'), Logo: image }))
+      d.getPage(1).node.set(N('QITE_pageid'), d.context.obj({ F: PDFHexString.fromText('C:/Akten/Geheim.pdf'), I: info }))
+    })
     const { plans, output } = await run(bytes, [beside, onLogo])
-    expect(plans.map(p => p.slice(0, 2))).toEqual(['1:', '2:'])
+    expect(plans.map(p => p.slice(0, 2))).toEqual(['1:'])
     expect(await logos(output)).toBe(0)
+    expect(await words(output, 1)).toContain('Bleibt')
+    expect((await PDFDocument.load(output)).context.enumerateIndirectObjects().some(([, o]) => /QITE|Author/.test(String(o)))).toBe(false)
   })
   test('a sibling widget on the image page does not travel along with the field', async () => {
     const bytes = await doc([FORCED, ''], d => {

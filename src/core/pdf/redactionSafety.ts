@@ -86,6 +86,10 @@ export function resourceUses(text: string): Uses {
   return uses
 }
 
+/** The entries of a page a viewer or printer uses (ISO 32000, table 31). */
+const PAGE_KEYS = new Set(['Type', 'Parent', 'Resources', 'MediaBox', 'CropBox', 'BleedBox', 'TrimBox', 'ArtBox', 'BoxColorInfo', 'Contents', 'Rotate', 'Group',
+  'Dur', 'Trans', 'Annots', 'StructParents', 'PZ', 'SeparationInfo', 'Tabs', 'UserUnit', 'OutputIntents'])
+
 /** Kept pages draw an object that has to leave the file; `pageIndices` names them (empty: reached from outside the pages). */
 export class SharedObjectsError extends MessageError {
   readonly pageIndices: readonly number[]
@@ -170,6 +174,8 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>, d
   for (const index of indices) {
     const page = pages[index], resources = page.node.Resources(), contents = page.node.get(name('Contents'))
     page.node.set(name('Resources'), prune(resources, contents ? resourceUses(textOf(contents)) : new Map()))
+    // Programs leave entries of their own at a page (history, file paths, author): only what a page needs to be shown stays.
+    for (const key of page.node.keys()) if (!PAGE_KEYS.has(key.decodeText())) page.node.delete(key)
     cleanDict(page.node)
     const annotations = page.node.Annots()
     if (annotations) for (const raw of annotations.asArray()) {
