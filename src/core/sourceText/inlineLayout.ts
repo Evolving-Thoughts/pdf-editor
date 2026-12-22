@@ -178,3 +178,11 @@ export function selectionRects(view: InlineView, stops: ReturnType<typeof caretS
 export const modelLimits = (m: EditModel, rects: readonly PageRect[]): BlockLimits =>
   ({ room: m.room, pinned: m.pinned, slots: m.slots, space: modelSpace(m, rects) })
 
+/** What each line says: missing characters as typed, not their stand-ins; a soft hyphen only where the line breaks at it. */
+export function shownLines(view: InlineView, text: string): string[] {
+  return view.lines.map(line => view.glyphs.slice(line.from, line.to).map((glyph, at) => {
+    const k = line.from + at
+    if (view.missing.has(k)) return text.slice(view.offsets[k], view.offsets[k + 1])
+    return glyph.char === '\u00ad' ? (k === line.to - 1 ? '-' : '') : glyph.char
+  }).join('').trimEnd())
+}
