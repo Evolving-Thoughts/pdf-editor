@@ -16,7 +16,7 @@ mkdirSync(out, { recursive: true })
 const ROWS = [
   ['Artikel', 'Menge', 'Preis', 'Nummer'],
   ['Papier', '12,5', '1.234,50', '0042'],
-  ['Toner', '3', '89,90', '4012345678901234'],
+  ['Toner', '3', '89,90 €', '4012345678901234'],
   ['Unklar', '1.234', '=SUM(A1)', '7'],
 ]
 async function source() {
@@ -66,7 +66,7 @@ for (const [rowIndex, row] of ROWS.entries()) for (const [column, text] of row.e
 assert.match(await page.locator('.table-review').textContent(), /markiert/)
 for (const [row, column] of [[2, 4], [3, 4], [4, 2], [4, 3]])
   assert.ok(await cell(row, column).evaluate(input => input.closest('td').classList.contains('table-cell-note')), `marked ${row}/${column}`)
-assert.ok(await cell(2, 3).evaluate(input => input.closest('td').classList.contains('table-cell-number')))
+for (const row of [2, 3]) assert.ok(await cell(row, 3).evaluate(input => input.closest('td').classList.contains('table-cell-number')), `a number in row ${row}`)
 
 // Export needs an explicit check, and any change takes it back.
 const saveXlsx = page.getByRole('button', { name: 'Als XLSX speichern', exact: true })
@@ -116,6 +116,8 @@ const xlsx = await download(saveXlsx, 'tabelle.xlsx')
 const ods = await download(saveOds, 'tabelle.ods')
 const sheet = strFromU8(unzipSync(xlsx)['xl/worksheets/sheet1.xml'])
 assert.match(sheet, /<v>1234\.5<\/v>/)
+// An amount with its currency is a number with a currency format.
+assert.match(sheet, /<c r="C3" s="1"><v>89\.9<\/v>/)
 assert.match(strFromU8(unzipSync(ods)['content.xml']), /office:value="12\.5"/)
 writeFileSync(join(out, 'expected.json'), JSON.stringify({
   rows: [
