@@ -7,8 +7,11 @@ import { beforeAll, expect, test } from 'vitest'
 import { bundledLineWidth } from '../../src/core/bundledLineWidth'
 import { BUNDLED_FONTS } from '../../src/core/fonts'
 import type { Textbox } from '../../src/core/model'
+import { embedOverlayFont } from '../../src/core/pdf/exportPdf'
+import { serveFontFiles } from './fontFiles'
 import { textLineWidth } from '../../src/core/objectGeometry'
 
+serveFontFiles()
 const fonts = new Map<string, PDFFont>()
 const variant = (bold: boolean, italic: boolean) => `${bold ? 700 : 400}-${italic ? 'italic' : 'normal'}`
 beforeAll(async () => {
@@ -37,8 +40,15 @@ test('narrow letters no longer cover half as much again', () => {
   }
 })
 
-test('letters from another file count as estimated, other fonts are not answered here', () => {
-  const style: Style = { font: 'lato', bold: false, italic: false, fontSize: 10 }
-  expect(bundledLineWidth('Ł', style, () => 7)).toBe(7)
-  expect(bundledLineWidth('A', { ...style, font: 'helvetica' }, () => 7)).toBeNull()
+test('letters from a further file or the stand-in font are as wide as the export draws them', async () => {
+  const doc = await PDFDocument.create(), known = new Map<string, PDFFont>()
+  for (const font of ['helvetica', 'times', ...BUNDLED_FONTS] as const) for (const bold of [false, true]) for (const text of ['ŒUVRE', 'ĐĐĐ ŴŴŴ', '™', 'Œil', 'ŽĚŇ ĲŊ', 'Łódź Ÿ']) {
+    const box: Textbox = { id: 't', pageId: 'p', x: 0, y: 0, text, font, bold, italic: false, underline: false, fontSize: 100 }
+    const embedded = await embedOverlayFont(doc, box, known)
+    expect(textLineWidth(text, box), `${font} ${bold} ${text}`).toBeGreaterThanOrEqual(embedded.widthOfTextAtSize(text, 100) - 1e-6)
+  }
+})
+
+test('other fonts are not answered here', () => {
+  expect(bundledLineWidth('A', { font: 'helvetica', bold: false, italic: false, fontSize: 10 }, () => 7)).toBeNull()
 })

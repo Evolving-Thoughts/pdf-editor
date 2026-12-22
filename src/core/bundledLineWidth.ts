@@ -20,7 +20,7 @@ function metricsOf({ font, bold, italic }: Pick<Textbox, 'font' | 'bold' | 'ital
   return metrics
 }
 
-/** Null for a font that is not bundled. A letter the measured file has not comes from another one and counts as estimated. */
+/** Null for a font that is not bundled. A letter none of the measured files has counts as `fallback` says. */
 export function bundledLineWidth(line: string, box: Pick<Textbox, 'font' | 'bold' | 'italic' | 'fontSize'>, fallback: (c: string) => number): number | null {
   const metrics = metricsOf(box)
   if (!metrics) return null
