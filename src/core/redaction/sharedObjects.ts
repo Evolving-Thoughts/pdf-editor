@@ -8,7 +8,7 @@ import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, PDFStream, type PDFCo
 import { contentTokens, type ContentToken } from '../sourceText/contentTokens'
 import { nameOf } from '../sourceText/bytes'
 import { contentOf } from './removeContent'
-import { compose, grow, IDENTITY, overlaps, userBox, type Box, type Matrix, type RemovalArea } from './removeGeometry'
+import { compose, grow, IDENTITY, overlaps, pixelArea, userBox, type Box, type Matrix, type RemovalArea } from './removeGeometry'
 import { unitSquare } from './removeImages'
 import { CONTENT_LIMIT, decode, latin1 } from './removeStreams'
 
@@ -154,7 +154,7 @@ export function originalsToDrop(doc: PDFDocument, imagePages: readonly number[],
   for (const index of imagePages) {
     const own = areas.filter(area => area.pageIndex === index)
     if (!own.length) continue
-    const page = doc.getPage(index), boxes = own.map(area => grow(userBox(area, page.node, box(page.getMediaBox()), box(page.getCropBox()), page.getRotation().angle), MARGIN))
+    const page = doc.getPage(index), boxes = own.map(area => grow(userBox(pixelArea(area), page.node, box(page.getMediaBox()), box(page.getCropBox()), page.getRotation().angle), MARGIN))
     const objects = drawnObjects(page.node.Resources()), side = sideObjects(page, objects, boxes)
     const kept = side.borrows ? new Set<PDFRawStream>() : untouched(page, objects, side.objects, boxes)
     for (const object of [...objects, ...side.drawings]) { const ref = doc.context.getObjectRef(object); if (ref && !kept.has(object)) drop.add(ref) }

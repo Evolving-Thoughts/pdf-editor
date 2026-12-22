@@ -13,7 +13,8 @@ import { applyFilter, bounded, decode, filterChain } from './removeStreams'
 import { msg, type Msg } from '../../i18n'
 import { nameOf } from '../sourceText/bytes'
 
-export interface AreaBox { box: Box; fill: 'black' | 'white' }
+/** `wide`: the box as far as pixels are painted, where the area was cut short of a neighbouring line. */
+export interface AreaBox { box: Box; fill: 'black' | 'white'; wide?: Box }
 type Base = { kind: 'gray' | 'rgb' | 'cmyk'; n: number }
 type Space = Base | { kind: 'indexed'; n: 1; base: Base; hival: number; lookup: Uint8Array }
 interface Raster { width: number; height: number; n: number; bpc: number; rowBytes: number; data: Uint8Array }
@@ -140,9 +141,12 @@ function register(dict: PDFDict, data: Uint8Array, extra: Record<string, PDFObje
   return dict.context.register(dict.context.flateStream(data, { ...entries, ...extra }))
 }
 
+/** What is painted into pixels, in order: first as far as `wide`, then the areas themselves, so none lies under another's margin. */
+export const pixelBoxes = (areas: readonly AreaBox[]): AreaBox[] => [...areas.flatMap(({ wide, fill }) => wide ? [{ box: wide, fill }] : []), ...areas]
+
 /** A redacted copy of the image, or undefined when no area touches it. */
 export function redactImage(stream: PDFRawStream, ctm: Matrix, areas: readonly AreaBox[]): PDFRef | undefined {
-  const touched = areas.filter(a => overlaps(unitSquare(ctm), a.box))
+  const touched = pixelBoxes(areas).filter(a => overlaps(unitSquare(ctm), a.box))
   if (!touched.length) return undefined
   const dict = stream.dict, get = (key: string) => dict.lookup(PDFName.of(key))
   if (dict.has(PDFName.of('SMaskInData')) && numberOf(get('SMaskInData')) !== 0) unsupported(msg('redaction.image.carriesMaskInData'))

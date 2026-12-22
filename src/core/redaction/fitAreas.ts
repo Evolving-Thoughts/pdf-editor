@@ -1,0 +1,65 @@
+/**
+ * Areas made from text (a search hit, a selection) shortened to the line they are meant for. Many files state an ascent and
+ * descent far taller than the letters (Arial 1.04/−0.33 instead of 0.91/−0.21), and every glyph whose stated box touches an
+ * area is removed: in ordinary line spacing that took the lines above and below, where no bar lies. The baseline of a glyph
+ * is exact, so which line an area means is known; only its height is changed, never its width, and never so far that a glyph
+ * of its own line would no longer be touched. What was cut off is kept as the margin that pixels are painted with.
+ */
+import { boundsOf, corners, grow, inverse, map, overlaps, type Box, type Matrix, type Point, type RemovalArea } from './removeGeometry'
+
+/** A glyph an area touches, in user space: its stated box and the part between the baseline and the height of an „x“. `hidden`: invisible text (Tr 3). */
+export interface TouchedGlyph { area: number; box: readonly Point[]; core: readonly Point[]; along: Point; hidden?: boolean }
+
+/** The part of the em above the baseline that every line of text has to itself. */
+export const CORE = { from: 0.1, to: 0.45 }
+/** How far an area stays off the stated box of a neighbouring line, in points. */
+const CLEARANCE = 0.05
+const LEAST_HEIGHT = 2
+
+/** Whether an outline could be a letter, or a piece of one, in the strip above or below the area that it was cut short by.
+ *  Only rectangles and lines along the page can be rules, frames and backgrounds, told by their size; any other outline
+ *  counts as soon as it runs through the strip, however wide (joined script). The full margin only takes more away. */
+export function letterShape(outline: readonly Point[], reach: number, { box, wide }: { box: Box; wide?: Box }): boolean {
+  if (!wide || !outline.length) return false
+  // Across the line of text, also on a page whose lines run upwards in the file.
+  const lying = wide.y0 < box.y0 || wide.y1 > box.y1
+  const strips = (lying ? [{ ...wide, y1: box.y0 }, { ...wide, y0: box.y1 }] : [{ ...wide, x1: box.x0 }, { ...wide, x0: box.x1 }])
+    .filter(b => b.x1 > b.x0 && b.y1 > b.y0).map(b => grow(b, reach))
+  const bounds = boundsOf(outline), next = (n: number) => outline[(n + 1) % outline.length], close = (a: number, b: number) => Math.abs(a - b) < 0.01
+  const straight = outline.every(([x, y], n) => (close(x, bounds.x0) || close(x, bounds.x1)) && (close(y, bounds.y0) || close(y, bounds.y1)) && (close(x, next(n)[0]) || close(y, next(n)[1])))
+  if (!straight) return outline.some((point, n) => strips.some(strip => overlaps([point, next(n)], strip)))
+  const shape = grow(bounds, reach)
+  if (!strips.some(strip => overlaps(corners(bounds), strip))) return false
+  const turn = (b: Box): Box => lying ? b : { x0: b.y0, x1: b.y1, y0: b.x0, y1: b.x1 }
+  const s = turn(shape), a = turn(box), w = turn(wide), tall = w.y1 - w.y0
+  if (s.x0 <= a.x0 && s.x1 >= a.x1 || s.y0 < w.y0 - tall / 2 || s.y1 > w.y1 + tall / 2) return false
+  if (s.x0 < a.x0 - tall || s.x1 > a.x1 + tall) return false
+  return !(s.x1 - s.x0 > tall && s.y1 - s.y0 < tall * 0.15)
+}
+
+/** `areas` in the order of the glyphs' `area`; `toUser`: page display coordinates to user space. The areas again, shortened where needed. */
+export function fitAreas(areas: readonly RemovalArea[], glyphs: readonly TouchedGlyph[], toUser: Matrix): RemovalArea[] {
+  const shown = inverse(toUser)
+  if (!shown) return [...areas]
+  const bounds = (points: readonly Point[]): Box => boundsOf(points.map(([x, y]) => map(shown, x, y)))
+  return areas.map((area, index) => {
+    if (!area.fromText) return area
+    const own = glyphs.filter(glyph => glyph.area === index)
+    // Only text running along the page's lines: for any other, height is not what separates the lines.
+    if (own.some(({ along: [x, y] }) => { const dx = shown[0] * x + shown[2] * y, dy = shown[1] * x + shown[3] * y; return !(Math.abs(dy) < Math.abs(dx) * 0.01) })) return area
+    const low = area.y, high = area.y + area.height, middle = (low + high) / 2
+    const lines = own.map(glyph => ({ box: bounds(glyph.box), core: bounds(glyph.core) }))
+    const meant = lines.filter(({ core }) => (core.y0 + core.y1) / 2 > low && (core.y0 + core.y1) / 2 < high)
+    if (!meant.length || meant.length === lines.length) return area
+    // The lowest the top may go and the highest the bottom may go: every glyph meant stays touched in its middle.
+    const leastTop = Math.max(...meant.map(({ core }) => core.y1)), mostBottom = Math.min(...meant.map(({ core }) => core.y0))
+    let top = high, bottom = low
+    for (const line of lines) {
+      if (meant.includes(line)) continue
+      if ((line.core.y0 + line.core.y1) / 2 > middle) { const edge = line.box.y0 - CLEARANCE; if (edge >= leastTop) top = Math.min(top, edge) }
+      else { const edge = line.box.y1 + CLEARANCE; if (edge <= mostBottom) bottom = Math.max(bottom, edge) }
+    }
+    if ((top === high && bottom === low) || top - bottom < LEAST_HEIGHT) return area
+    return { ...area, y: bottom, height: top - bottom, margin: { above: (area.margin?.above ?? 0) + high - top, below: (area.margin?.below ?? 0) + bottom - low } }
+  })
+}

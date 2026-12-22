@@ -6,7 +6,7 @@ import { MessageError, msg } from '../i18n'
 import { createId } from './model'
 import type { Redaction } from './redactions'
 import { keptGlyphs, wordUnits } from './initials'
-import { glyphCover, markArea, type GlyphBox } from './textCover'
+import { glyphCover, markArea, type CoverArea, type GlyphBox } from './textCover'
 import { INITIALS_PADDING, onPage } from './textRedaction'
 
 /** How far a glyph's middle may lie outside the word's span and still count as part of it, in points. */
@@ -24,7 +24,7 @@ const pieces = (unit: readonly GlyphBox[]) => [...new Set(unit.map(glyph => glyp
  * The words an initials area was meant for (`before`: the page before removal) that show more than their initials in the
  * finished page (`after`): a readable glyph on the word's line within its span that is not one of its initials.
  */
-export function initialsLeaks(before: readonly GlyphBox[], after: readonly GlyphBox[], areas: readonly GlyphBox[]): GlyphBox[][] {
+export function initialsLeaks(before: readonly GlyphBox[], after: readonly GlyphBox[], areas: readonly CoverArea[]): GlyphBox[][] {
   if (!areas.length) return []
   return wordUnits(before).filter(unit => {
     const kept = keptGlyphs(unit)
@@ -64,8 +64,11 @@ export function widenLeaks(marks: readonly Redaction[], leaks: readonly { pageId
       }
       for (const piece of pieces(unit)) {
         const span = box(piece), height = span.bottom - span.top, along = INITIALS_PADDING.along(height), across = INITIALS_PADDING.across(height)
-        const placed = onPage({ left: span.left - along, top: span.top - across, right: span.right + along, bottom: span.bottom + across }, size)
-        if (placed) next.push({ id: createId(), pageId, x: placed.left, y: size.height - placed.bottom, width: placed.right - placed.left, height: placed.bottom - placed.top, fill, origin: 'text' })
+        // Up to the lines around the word as far as the area shown did, with its margin for pixels.
+        const shown = initials.find(mark => mark.margin && piece.some(glyph => glyphCover(markArea(mark, size.height), glyph) !== 'none'))
+        const lines = shown ? markArea(shown, size.height) : { top: span.top - across, bottom: span.bottom + across }
+        const placed = onPage({ left: span.left - along, top: lines.top, right: span.right + along, bottom: lines.bottom }, size)
+        if (placed) next.push({ id: createId(), pageId, x: placed.left, y: size.height - placed.bottom, width: placed.right - placed.left, height: placed.bottom - placed.top, fill, origin: 'text', ...(shown ? { margin: shown.margin } : {}), ...(initials.some(mark => mark.adjusted) ? { adjusted: true } : {}) })
       }
     }
   }

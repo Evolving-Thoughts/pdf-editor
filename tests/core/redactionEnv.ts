@@ -9,7 +9,7 @@ import type { PageViewport } from 'pdfjs-dist'
 import { composeRedaction, finishRedaction } from '../../src/core/pdf/redactionPipeline'
 import type { RedactionEnv, RedactionView } from '../../src/core/pdf/redactDocument'
 import { replacementsFor, searchFragments } from '../../src/core/pdf/pageText'
-import { maskPixels } from '../../src/core/pdf/rasterMask'
+import { maskRects } from '../../src/core/pdf/rasterMask'
 
 // One bundled font for every OS: a generic family without a matching system font (Linux CI)
 // measures nothing, and the geometry silently falls back to equal character widths.
@@ -35,7 +35,7 @@ export async function openView(bytes: Uint8Array, dpi = 100): Promise<RedactionV
       context.fillStyle = '#ffffff'; context.fillRect(0, 0, width, height)
       await page.render({ canvas: canvas as never, canvasContext: context as never, viewport }).promise
       context.setTransform(1, 0, 0, 1, 0, 0)
-      for (const mark of marks) { const px = maskPixels(mark, view, { width, height }); context.fillStyle = mark.fill === 'white' ? '#ffffff' : '#000000'; context.fillRect(px.left, px.top, px.width, px.height) }
+      for (const px of maskRects(marks, view, { width, height })) { context.fillStyle = px.fill === 'white' ? '#ffffff' : '#000000'; context.fillRect(px.left, px.top, px.width, px.height) }
       const replacements = marks.some(m => m.fill === 'white') ? replacementsFor(await page.getTextContent() as TextContent, view as unknown as PageViewport, page.userUnit, marks) : []
       return { png: new Uint8Array(canvas.toBuffer('image/png')), replacements }
     },

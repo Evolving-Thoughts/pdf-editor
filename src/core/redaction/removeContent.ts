@@ -7,9 +7,10 @@
  */
 import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, type PDFContext, type PDFObject } from 'pdf-lib'
 import { contentTokens, type ContentToken } from '../sourceText/contentTokens'
-import { redactImage, unitSquare, type AreaBox } from './removeImages'
+import { pixelBoxes, redactImage, unitSquare, type AreaBox } from './removeImages'
 import { RemovalFonts, type RemovalFont } from './removeFonts'
 import { boundsOf, grow, IDENTITY, map, meet, overlaps, pdfNumber, quad, stretch, compose, translate, type Box, type Matrix, type Point } from './removeGeometry'
+import { CORE, letterShape, type TouchedGlyph } from './fitAreas'
 import { cutClip, cutPath, CUT_MARGIN, fillAround, lappedPieces, pieceOutline, pointsOf, userSpace, type Dash, type Subpath } from './removePaths'
 import { inlineObject } from './removeInline'
 import { fallback, type RemovedCounts } from './removePlan'
@@ -23,6 +24,10 @@ export interface MarkedTouch { stream?: PDFRef; mcid: number }
 export interface PageScope {
   context: PDFContext
   areas: readonly AreaBox[]; fonts: RemovalFonts; counts: RemovedCounts; marked: MarkedTouch[]
+  /** Collects every removed glyph with the areas it touches. */
+  touchedGlyphs: TouchedGlyph[]
+  /** Collects the areas (by index) with a shape that may be part of a letter in the strip they were cut short by. */
+  outlined: Set<number>
   /** Redacted copies of drawn objects, across pages: a drawing of an original uses its latest copy. */
   copies: CopyBook
   /** True when an object is referenced from more than one place (a copy would leave the original reachable). */
@@ -201,6 +206,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         if (gs.Tr >= 4) fallback('unknown-operator', msg('redaction.content.textUsedAsClipWouldChange'))
         removedAny = lost = true
         counts.glyphs++
+        const box = quad(m, { x0, y0: Math.min(ya, yd) + gs.Ts, x1, y1: Math.max(ya, yd) + gs.Ts }), core = quad(m, { x0, y0: CORE.from * gs.size + gs.Ts, x1, y1: CORE.to * gs.size + gs.Ts })
+        areas.forEach((a, area) => { if (overlaps(box, a.box)) scope.touchedGlyphs.push({ area, box, core, along: [m[0], m[1]], hidden: gs.Tr === 3 }) })
         let shift = 0
         if (gs.Th !== 0) {
           if (gs.size !== 0) shift = -(advance * gs.size + spacing) * 1000 / gs.size
@@ -265,6 +272,11 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     const fill = ['f', 'F', 'f*', 'B', 'B*', 'b', 'b*'].includes(op), stroke = ['S', 's', 'B', 'B*', 'b', 'b*'].includes(op)
     const points = pointsOf(subs)
     const reach = stroke ? gs.lineWidth / 2 * stretch(gs.ctm) + 0.02 : 0.02
+    // Letters may also be what a colour or gradient is clipped to; a clip of one rectangle is a frame.
+    if (fill || stroke || clip && (subs.length > 1 || subs[0] && !subs[0].rect)) for (const sub of subs) {
+      const own = pointsOf([sub])
+      areas.forEach((area, n) => { if (letterShape(own, reach, area)) scope.outlined.add(n) })
+    }
     const patterned = op !== 'n' && points.length > 0 && ((fill && gs.fillPattern) || (stroke && gs.strokePattern)) && hitsArea(quad(IDENTITY, boundsOf(points)), reach)
     if (patterned && ((stroke && gs.strokePattern) || !gs.fillShading || !opaque())) fallback('pattern-or-shading', msg('redaction.content.patternLiesUnderArea'))
     if (points.length) {
@@ -466,7 +478,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         break
       }
       case 'BI': {
-        if (!hitsArea(unitSquare(gs.ctm))) break
+        if (!pixelBoxes(areas).some(a => overlaps(unitSquare(gs.ctm), a.box))) break
         const copy = redactImage(inlineObject(text, token.start + 2, scope.context, name => resources.lookup('ColorSpace', name)), gs.ctm, areas)
         if (copy) { replace(token.start, token.end, `/${resources.add('XObject', copy)} Do`); counts.images++; lost = true; touch() }
         break

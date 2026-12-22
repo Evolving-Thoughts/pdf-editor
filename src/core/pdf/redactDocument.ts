@@ -111,6 +111,9 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
   const composed = await env.compose(snapshot)
   const areasOn = (index: number) => composed.areas.filter(a => a.pageIndex === index)
   const marksOn = (index: number) => marks.filter(m => m.pageId === pages[index].id)
+  /** The areas as the person sees them. The remover may have shortened one to its line (`composed.areas`); what pdf.js reads is
+   *  judged by these, so a glyph the remover took for another line's by mistake is still found. */
+  const askedOn = (index: number): RemovalArea[] => marksOn(index).map(({ x, y, width, height, fill }) => ({ pageIndex: index, x, y, width, height, fill }))
   const affected = [...new Set(composed.areas.map(a => a.pageIndex))].sort((a, b) => a - b)
   /** Every page with a plan: the affected ones and those that become an image for the sake of another. */
   const planned = () => pages.flatMap((page, index) => plans.has(page.id) ? [index] : [])
@@ -121,7 +124,7 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
   try {
     // Read before anything is removed; text that stays visible elsewhere is no canary.
     const read = await Promise.all(pages.map(async (_, index) => ({ fragments: await view.text(index), size: await view.size(index) })))
-    const canaries = canaryTexts(read.map(({ fragments, size }, index) => ({ fragments, height: size.height, areas: areasOn(index) })))
+    const canaries = canaryTexts(read.map(({ fragments, size }, index) => ({ fragments, height: size.height, areas: askedOn(index) })))
     const initialsOn = (index: number) => marksOn(index).filter(mark => mark.keep === 'initials')
     const wordsBefore = new Map(affected.filter(index => initialsOn(index).length).map(index => [index, pageGlyphs(read[index].fragments, read[index].size)]))
     for (let round = 0; ; round++) {
@@ -158,7 +161,7 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       try {
         for (const index of affected) {
           const fragments = await result.text(index), size = await result.size(index)
-          if (textInAreas({ fragments, height: size.height, areas: areasOn(index) }).length) failing.add(index)
+          if (textInAreas({ fragments, height: size.height, areas: askedOn(index) }).length) failing.add(index)
           // Initials kept on purpose: the word must show nothing but them, wherever the boundary was estimated (Review A).
           const before = wordsBefore.get(index)
           if (!before || planOf(index).kind !== 'precise') continue
@@ -185,6 +188,11 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       // A failing page falls back to its image once; anything else fails the whole run.
       const precise = affected.filter(index => planOf(index).kind === 'precise')
       const switching = anywhere ? precise : precise.filter(index => failing.has(index))
+      // Areas the remover shortened there are first taken as they stand: more goes, but the page need not become an image.
+      // First only on pages a finding names, so the lines around the areas of the others stay.
+      const shortened = switching.filter(index => marksOn(index).some(m => m.origin === 'text' && !m.adjusted) && areasOn(index).some((area, n) => area.height !== askedOn(index)[n].height)), named = shortened.filter(index => failing.has(index))
+      const again = new Set((named.length ? named : shortened).map(index => pages[index].id))
+      if (again.size) return prepareRedaction(original, { ...state, redactions: marks.map(m => again.has(m.pageId) ? { ...m, adjusted: true } : m) }, env, onStep, widened)
       const stuck = [...failing].some(index => !precise.includes(index))
       if (round > 0 || stuck || !switching.length) throw residues ? new ResidueError(residues) : new MessageError(VERIFICATION_FAILED)
       for (const index of switching) plans.set(pages[index].id, { kind: 'raster', pageId: pages[index].id, reason: 'verification-failed' })

@@ -14,6 +14,7 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 - **Schwärzen in echten Formularen** (gemessen 2026-12-22 mit kg1, fw9, dod_character, W-4, 1040, I-9, Bonn und Marburg; je sechs ganze Wörter und neun Probebereiche): Wegen Formen, Verläufen, Bildern oder Feldern wird dort keine Seite mehr zum Bild. Offen bleibt:
   - Steht das geschwärzte Wort in einem Namen, den ein Programm selbst vergeben hat (Name einer eigenen Schrift, Formatvorlage oder Kennzeichnung), wird die Seite weiter zum Bild oder die Schwärzung abgelehnt.
   - Weiter zum Bild führen: Bilder in JBIG2, JPEG 2000 und Fax-Kodierung (Scans), Kachelmuster, durchscheinende Verläufe, Verläufe ohne Ausschnitt oder aus Netzen und Abtasttabellen, gestrichelte Kurven an der Kante, durchscheinende Umrandungen gefüllter Formen.
+  - Neben einem gefundenen Wort geht manchmal ein einzelner Buchstabe des Nachbarworts mit („sonder[n] folgender“): Wo in einer Zeile ein Wort beginnt, schätzt die Suche aus der Breite des ganzen Textstücks, und die Schätzung liegt um Bruchteile eines Buchstabens daneben. Zeilen darüber und darunter sind nicht betroffen.
   - Wer Seiten löscht und danach schwärzt, bekommt weiter eine Absage (`export.sharedObjects`), wenn eine gelöschte und eine behaltene Seite dasselbe Bild nutzen: Bei einer gelöschten Seite ist alles Entfernte vertraulich, auch ein Bildteil, den nur sie zeigte.
 
 ## Auf echtem Gerät prüfen

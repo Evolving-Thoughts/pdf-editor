@@ -9,7 +9,7 @@ import { RenderQueue } from './renderQueue'
 import { MessageError, msg } from '../../i18n'
 import { appPartMissing, APP_PART_WAIT_MS } from './appPart'
 import type { SearchFragment } from '../search'
-import { maskPixels } from './rasterMask'
+import { maskRects } from './rasterMask'
 import { replacementsFor, searchFragments, type Replacement } from './pageText'
 import { IMAGE_FORMATS, type PageRasterizer } from '../pageImages'
 
@@ -241,9 +241,8 @@ export async function loadPdf(fileName: string, bytes: Uint8Array, signal?: Abor
         await page.render({canvas,viewport,background:'rgb(255,255,255)'}).promise
         // Masks must be opaque regardless of the renderer's last graphics state.
         context.setTransform(1,0,0,1,0,0);context.globalAlpha=1;context.globalCompositeOperation='source-over';context.filter='none';context.shadowBlur=0;context.shadowColor='transparent'
-        for(const mark of marks) {
-          const px=maskPixels(mark,view,{width,height})
-          context.fillStyle=mark.fill==='white'?'#ffffff':'#000000';context.fillRect(px.left,px.top,px.width,px.height)
+        for(const px of maskRects(marks,view,{width,height})) {
+          context.fillStyle=px.fill==='white'?'#ffffff':'#000000';context.fillRect(px.left,px.top,px.width,px.height)
         }
         const replacements=marks.some(mark=>mark.fill==='white')?replacementsFor(await page.getTextContent(),view,page.userUnit,marks):[]
         const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new MessageError(msg('pages.rasterSaveFailed'))),'image/png'))

@@ -79,7 +79,7 @@ const overlapping = (a: RemovalArea, b: RemovalArea) => a.pageIndex === b.pageIn
 export async function composeRedaction({ original, state }: DocumentSnapshot): Promise<ComposedRedaction> {
   const pages = state.pages ?? [], marks = state.redactions ?? [], pageIds = pages.map(p => p.id)
   validateRedactions(marks, pages)
-  const areas: RemovalArea[] = marks.map(m => ({ pageIndex: pageIds.indexOf(m.pageId), x: m.x, y: m.y, width: m.width, height: m.height, fill: m.fill }))
+  const areas: RemovalArea[] = marks.map(m => ({ pageIndex: pageIds.indexOf(m.pageId), x: m.x, y: m.y, width: m.width, height: m.height, fill: m.fill, ...(m.margin ? { margin: m.margin } : {}), ...(m.origin === 'text' && !m.adjusted ? { fromText: true } : {}) }))
   if (areas.some((a, n) => areas.some((b, m) => m > n && a.fill !== b.fill && overlapping(a, b)))) throw new MessageError(MIXED_OVERLAP)
   const affected = new Set(marks.map(m => m.pageId)), frames = await skeleton(pages), burned: Overlay[] = []
   for (const overlay of state.overlays) {
@@ -88,7 +88,7 @@ export async function composeRedaction({ original, state }: DocumentSnapshot): P
   }
   const composite = await exportPageDocument(original, state.pageSources ?? [], pages, burned, { formValues: state.formValues, secure: isSecure(state) })
   const removed = await removeUnderAreas(composite, areas, { pageIds })
-  return { composite, removed: removed.bytes, plans: removed.plans, burned: burned.map(o => o.id), areas, vanish: removed.vanish, fieldPages: await pagesWithFields(removed.bytes) }
+  return { composite, removed: removed.bytes, plans: removed.plans, burned: burned.map(o => o.id), areas: removed.areas, vanish: removed.vanish, fieldPages: await pagesWithFields(removed.bytes) }
 }
 
 export interface RasterRow { pageIndex: number; png: Uint8Array }
