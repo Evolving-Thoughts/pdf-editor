@@ -112,6 +112,7 @@ export function RedactionBar({ marks, fill, onFill, selected, chosen = [], onRem
         {onFillAll && <FillChoice className="redaction-confirm-fill" value={sharedFill(marks) ?? fill} disabled={busy} onChange={onFillAll} />}
       </div>}
       <p aria-live="polite" className="redaction-progress">{run.phase === 'planning' ? texts.checking(texts.steps[run.step]) : ''}</p>
+      <p role="status" className="visually-hidden">{asksForTooltips(run) ? texts.tooltips.waiting : ''}</p>
       {ready && plan.length > 0 && <ul id="redaction-plan" className="redaction-plan">{plan.map(line => say(line)).map(line => <li key={line}>{line}</li>)}</ul>}
       {ready && impact.length > 0 && <ul id="redaction-impact" className="redaction-impact">{impact.map(line => say(line)).map(line => <li key={line}>{line}</li>)}</ul>}
       {ready && run.result.tooltips && onTooltips && <TooltipQuestion tooltips={run.result.tooltips} value={run.tooltips} disabled={busy} onChange={onTooltips} />}

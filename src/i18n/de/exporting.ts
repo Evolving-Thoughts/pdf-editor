@@ -238,9 +238,11 @@ export const exporting = {
         return `${list(more ? [...named, `${more} weitere`] : named)} ${words.length === 1 ? 'steht' : 'stehen'} noch im unsichtbaren Hilfetext von ${fields === 1 ? 'einem Formularfeld' : `${fields} Formularfeldern`}${where}. Was soll damit passieren?`
       },
       remove: 'Hilfetexte entfernen',
-      removeWhy: 'Der geschwärzte Text ist dann ganz aus der Datei. Den Feldern fehlt der Hinweis beim Überfahren und für Vorleseprogramme.',
+      removeWhy: 'Diese Texte sind dann aus der Datei. Den Feldern fehlt der Hinweis beim Überfahren und für Vorleseprogramme.',
       keep: 'Hilfetexte behalten',
       keepWhy: 'Am Formular ändert sich nichts. Der geschwärzte Text lässt sich in der Datei aber weiter finden.',
+      show: 'Hilfetexte ansehen',
+      waiting: 'Geprüft. Vor dem Schwärzen ist noch eine Frage zu Hilfetexten offen.',
     },
   },
   /** A pending area on the page, for screen readers. */

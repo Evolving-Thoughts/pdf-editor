@@ -233,9 +233,11 @@ export const exporting: typeof De = {
         return `${list(more ? [...named, `${more} more`] : named)} ${words.length === 1 ? 'is' : 'are'} still in the hidden help text of ${fields === 1 ? 'one form field' : `${fields} form fields`}${where}. What should happen to it?`
       },
       remove: 'Remove the help texts',
-      removeWhy: 'The redacted text is then gone from the file completely. The fields lose the hint shown on hover and read by screen readers.',
+      removeWhy: 'These texts are then gone from the file. The fields lose the hint shown on hover and read by screen readers.',
       keep: 'Keep the help texts',
       keepWhy: 'The form stays as it is. The redacted text can still be found in the file, though.',
+      show: 'Show the help texts',
+      waiting: 'Checked. A question about help texts is still open before redacting.',
     },
   },
   area: {

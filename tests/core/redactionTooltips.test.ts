@@ -6,6 +6,7 @@ import { inspectPages } from '../../src/core/pdf/pageOperations'
 import { prepareRedaction, ResidueError, type PreparedRedaction } from '../../src/core/pdf/redactDocument'
 import { asksForTooltips, IDLE, publishable, redactionRun } from '../../src/core/redactionRun'
 import type { Redaction } from '../../src/core/redactions'
+import { withoutTooltips } from '../../src/core/redaction/tooltips'
 import { verifyRedaction } from '../../src/core/redaction/verify'
 import { nodeEnv } from './redactionEnv'
 
@@ -72,10 +73,42 @@ describe('redacted words in tooltips of fields that stay', () => {
     const result = await run([...marks, ...error.residues[0].places.map((p, n): Redaction => ({ id: `r${n}`, pageId: p.pageId, x: p.x, y: p.y, width: p.width, height: p.height, fill: 'black' }))])
     expect(result.tooltips).toMatchObject({ fields: 1, pages: [2] })
   })
-  test('the question names each word once, not the lines around it', async () => {
-    const { run, marks } = await form((_, dicts) => { dicts[1].set(TU, PDFString.of(`Name: ${WORD}`)); dicts[2].delete(TU) }), word = { ...marks[0], x: 95, width: 200 }
-    const words = (await run([word, { ...marks[0], id: 'b', x: 30, width: 60 }])).tooltips!.words
-    expect(words.some(one => words.some(other => other !== one && one.includes(other)))).toBe(false)
+  test('a word is left out only where it stands inside a longer one, and every wording is shown', async () => {
+    const doc = await PDFDocument.create()
+    doc.addPage()
+    const add = (n: string, tip: string) => { const field = doc.getForm().createTextField(n); field.acroField.dict.set(TU, PDFHexString.fromText(tip)) }
+    const words = ['Kind', 'Kindesmissbrauch']
+    add('a', 'Verdacht auf Kindesmissbrauch')
+    expect((await withoutTooltips(await doc.save(), words))!.kept).toMatchObject({ words: ['Kindesmissbrauch'], texts: ['Verdacht auf Kindesmissbrauch'] })
+    add('b', 'Name vom Kind')
+    expect((await withoutTooltips(await doc.save(), words))!.kept).toMatchObject({ words: ['Kindesmissbrauch', 'Kind'], texts: ['Verdacht auf Kindesmissbrauch', 'Name vom Kind'] })
+  })
+  test('other capitals, a text object of its own, UTF-8, and a field directly in the page: all go with the choice', async () => {
+    const { run } = await form((doc, dicts) => {
+      dicts[0].set(TU, PDFString.of(`Feld ${WORD.toLowerCase()}`))
+      dicts[1].set(TU, doc.context.register(PDFString.of(`Anschrift ${WORD}`)))
+      dicts[2].set(TU, PDFHexString.of(Buffer.from(`\uFEFF${WORD} Müllerin`, 'utf8').toString('hex')))
+      doc.getPage(1).node.Annots()!.push(doc.context.obj({ Type: 'Annot', Subtype: 'Widget', FT: 'Tx', T: PDFString.of('direkt'), Rect: [40, 400, 240, 426], TU: PDFString.of(`Direkt ${WORD}`) }))
+    })
+    const result = await run()
+    expect(result.plans.map(plan => plan.kind)).toEqual(['precise'])
+    expect(result.tooltips).toMatchObject({ fields: 4, pages: [1, 2] })
+    expect(result.tooltips!.texts).toContain(`${WORD} Müllerin`)
+    expect(Buffer.from(result.source.bytes).toString('latin1').toLowerCase()).not.toContain(WORD.toLowerCase())
+  })
+  test('a text object something else still uses stays', async () => {
+    const doc = await PDFDocument.create()
+    doc.addPage()
+    const shared = doc.context.register(PDFString.of(WORD)), field = doc.getForm().createTextField('a').acroField.dict
+    field.set(TU, shared); field.set(PDFName.of('V'), shared)
+    const out = await PDFDocument.load((await withoutTooltips(await doc.save(), [WORD]))!.bytes)
+    expect(out.getForm().getTextField('a').getText()).toBe(WORD)
+  })
+  test('two boxes of one field count as one', async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage(), field = doc.getForm().createTextField('a')
+    field.addToPage(page, { x: 10, y: 10 }); field.addToPage(page, { x: 10, y: 90 })
+    for (const widget of field.acroField.getWidgets()) widget.dict.set(TU, PDFString.of(WORD))
+    expect((await withoutTooltips(await doc.save(), [WORD]))!.kept).toMatchObject({ fields: 1, pageIndices: [0] })
   })
   test('no question without such a tooltip', async () => {
     const { run } = await form((_, dicts) => { dicts.forEach(dict => dict.set(TU, PDFString.of('Angabe'))) })

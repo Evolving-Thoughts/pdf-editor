@@ -11,6 +11,10 @@ export function TooltipQuestion({ tooltips, value, disabled, onChange }: { toolt
   const texts = t.exporting.redaction.tooltips
   return <fieldset className="redaction-tooltips" disabled={disabled}>
     <legend id="redaction-tooltips">{texts.question(tooltips.words, tooltips.fields, tooltips.pages)}</legend>
+    <details>
+      <summary>{texts.show}</summary>
+      <ul>{tooltips.texts.map(text => <li key={text}>{text}</li>)}</ul>
+    </details>
     {CHOICES.map(choice => <label key={choice}>
       <input type="radio" name={name} value={choice} checked={value === choice} onChange={() => onChange(choice)} />
       <span>{texts[choice]}<small>{texts[`${choice}Why`]}</small></span>
