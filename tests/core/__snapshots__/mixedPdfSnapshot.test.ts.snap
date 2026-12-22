@@ -1199,26 +1199,26 @@ exports[`mixedPdf snapshot: fixture real/fw9.pdf 1`] = `
 {
   "page 0": {
     "analysis": {
-      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.encrypted","args":[]}]}",
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.signedOrXfa","args":[]}]}",
     },
     "inspect": {
-      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.encrypted","args":[]}]}",
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.signedOrXfa","args":[]}]}",
     },
   },
   "page 1": {
     "analysis": {
-      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.encrypted","args":[]}]}",
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.signedOrXfa","args":[]}]}",
     },
     "inspect": {
-      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.encrypted","args":[]}]}",
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.signedOrXfa","args":[]}]}",
     },
   },
   "page 2": {
     "analysis": {
-      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.encrypted","args":[]}]}",
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.signedOrXfa","args":[]}]}",
     },
     "inspect": {
-      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.encrypted","args":[]}]}",
+      "refused": "{"key":"sourceText.unchanged","args":[{"key":"sourceText.pdf.signedOrXfa","args":[]}]}",
     },
   },
 }
