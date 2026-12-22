@@ -1,5 +1,6 @@
-import { PDFCheckBox, PDFDict, PDFDocument, PDFString, PDFHexString, layoutMultilineText, layoutSinglelineText, layoutCombedText, TextAlignment, type PDFFont, PDFDropdown, PDFName, PDFOptionList, PDFTextField, StandardFonts, type PDFField } from 'pdf-lib'
+import { PDFCheckBox, PDFDict, PDFDocument, PDFString, PDFHexString, layoutMultilineText, layoutSinglelineText, layoutCombedText, TextAlignment, defaultDropdownAppearanceProvider, defaultOptionListAppearanceProvider, type PDFFont, PDFDropdown, PDFName, PDFOptionList, PDFTextField, StandardFonts, type PDFField } from 'pdf-lib'
 import { buttonNeedsDrawing, buttonStates, isButtonField, selectedState, writeButton } from './formButtons'
+import { choiceOptions, chosenValues, isChoiceField, shownChoice, writeChoice } from './formChoices'
 import { enteredFieldValue, formKey, validateFieldValue, type FormValues, type NativeFieldValue, type NativeWidget } from '../forms'
 import { pageSize, type DocumentPage, type PageSource } from '../pages'
 import { pageOrigin } from './preserveStructure'
@@ -33,7 +34,10 @@ function fieldInfo(field: PDFField) {
     return { ...base, kind: field instanceof PDFCheckBox ? 'checkbox' as const : 'radio' as const, value: selected?.value ?? '',
       options: buttons.states.map(({ value, label }) => ({ value, label })), ofWidget: buttons.ofWidget.map(state => state.value) }
   }
-  if (field instanceof PDFDropdown || field instanceof PDFOptionList) return { ...base, kind: 'choice' as const, value: field.getSelected(), options: field.getOptions().map(text => ({ value: text, label: text })), multiple: field.isMultiselect(), editable: field instanceof PDFDropdown && field.isEditable() }
+  if (isChoiceField(field)) {
+    const options = choiceOptions(field)
+    return { ...base, kind: 'choice' as const, value: chosenValues(field, options), options: options.map(({ value, label }) => ({ value, label })), multiple: field.isMultiselect(), editable: field instanceof PDFDropdown && field.isEditable() }
+  }
   return null
 }
 export function applyFormValues(doc: PDFDocument, sourceId: string, values: FormValues): boolean {
@@ -48,16 +52,22 @@ export function applyFormValues(doc: PDFDocument, sourceId: string, values: Form
     validateFieldValue(info, value)
     if (field instanceof PDFTextField) field.setText(value as string)
     else if (isButtonField(field)) writeButton(field, typeof value === 'boolean' ? value ? buttonStates(field).states[0].value : '' : value as string)
-    else if (field instanceof PDFDropdown || field instanceof PDFOptionList) { const selected = Array.isArray(value) ? value : value ? [value as string] : []; if (selected.length) field.select(selected); else field.clear() }
+    else if (isChoiceField(field)) writeChoice(field, value as string | string[])
     changed = true
   }
   return changed
+}
+function drawField(field: PDFField, font: PDFFont) {
+  // A fresh view per widget: the list drawing walks through it line by line.
+  if (field instanceof PDFDropdown) field.updateAppearances(font, (own, widget) => defaultDropdownAppearanceProvider(shownChoice(own), widget, font))
+  else if (field instanceof PDFOptionList) field.updateAppearances(font, (own, widget) => defaultOptionListAppearanceProvider(shownChoice(own), widget, font))
+  else field.defaultUpdateAppearances(font)
 }
 export async function updateFormAppearances(doc: PDFDocument) {
   try {
     const font = await doc.embedFont(StandardFonts.Helvetica)
     for (const field of doc.getForm().getFields())
-      if (isButtonField(field) ? buttonNeedsDrawing(field) : field.needsAppearancesUpdate()) field.defaultUpdateAppearances(font)
+      if (isButtonField(field) ? buttonNeedsDrawing(field) : field.needsAppearancesUpdate()) drawField(field, font)
   }
   catch { throw new MessageError(msg('export.fieldFont')) }
 }
