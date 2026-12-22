@@ -2,7 +2,7 @@
 import { PDFArray, PDFDict, PDFHexString, PDFName, PDFRawStream, PDFString, type PDFDocument, type PDFObject } from 'pdf-lib'
 import { nameOf } from './fonts'
 import type { StreamText } from './paint'
-import { isCollection, isGlyphName, isPdfName, isTypeface, withoutCMapFrame, withoutFormatWords } from './pdfVocabulary'
+import { isCollection, isContentName, isGlyphName, isPdfName, isTypeface, withoutCMapFrame, withoutFormatWords } from './pdfVocabulary'
 import { decodeStream, latin1, VerifyError } from './streams'
 import type { VerifyCanaries, VerifyFinding } from './types'
 
@@ -35,6 +35,10 @@ function binary(stream: PDFRawStream, fontFiles: Set<PDFRawStream>) {
 interface Name { raw?: string; text: string; kind: 'key' | 'field' | 'value' }
 /** A name of the PDF language itself; a glyph's name counts only where a font lists glyphs, a typeface's only where a font is named. */
 const ofFormat = (text: string, key: string) => isPdfName(text) || (key === 'Differences' && isGlyphName(text)) || ((key === 'BaseFont' || key === 'FontName') && isTypeface(text))
+/** The strings in which a font names a character collection or its typeface. */
+const formatString = (dict: PDFDict, key: string, text: string) =>
+  (key === 'Registry' || key === 'Ordering') && dict.has(PDFName.of('Supplement')) && isCollection(text) ||
+  key === 'FontFamily' && nameOf(dict.lookup(PDFName.of('Type'))) === 'FontDescriptor' && isTypeface(text)
 /** What one object holds: byte strings, Unicode text, and names with their bytes. */
 interface Found { raw: string[]; text: string[]; names: Name[] }
 /** What the parsed file says about its dictionaries: the form fields of its AcroForm tree (a comment's /T is its author, a
@@ -89,7 +93,6 @@ const STRUCTURE_VALUES = new Set(['FontStretch', 'Type', 'Subtype', 'S', 'FT', '
   'PageLayout', 'PageMode', 'NonFullScreenPageMode', 'Direction', 'PrintScaling', 'Duplex', 'Tabs', 'Version', 'CFM', 'SubFilter'])
 function walk(value: PDFObject | undefined, scope: Scope, found: Found, depth = 0, parentKey = '') {
   if (depth > 32 || value === undefined) return
-  if (value instanceof PDFString && scope.structural && ((parentKey === 'Registry' || parentKey === 'Ordering') && isCollection(value.asString()) || parentKey === 'FontFamily' && isTypeface(value.asString()))) return
   if (value instanceof PDFString || value instanceof PDFHexString) { found.raw.push(bytesToString(value.asBytes())); try { found.text.push(value.decodeText()) } catch { /* raw bytes are searched */ } }
   else if (value instanceof PDFName) { if (!isGeneratedName(value.decodeText()) && !(scope.structural && (STRUCTURE_VALUES.has(parentKey) || parentKey === 'Differences') && ofFormat(value.decodeText(), parentKey))) found.names.push({ text: value.decodeText(), kind: STRUCTURE_VALUES.has(parentKey) ? 'key' : 'value' }) }
   else if (value instanceof PDFArray) for (const item of value.asArray()) walk(item, scope, found, depth + 1, parentKey)
@@ -105,13 +108,14 @@ function walk(value: PDFObject | undefined, scope: Scope, found: Found, depth = 
         found.names.push({ raw: bytesToString(item.asBytes()), text, kind: 'field' })
         continue
       }
+      if (scope.structural && item instanceof PDFString && formatString(value, key.decodeText(), item.asString())) continue
       walk(item, scope, found, depth + 1, key.decodeText())
     }
   }
 }
 const squeeze = (text: string) => text.replace(/\s+/g, '').toLocaleLowerCase('de')
 const decodeName = (name: string) => name.replace(/#([\da-f]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
-/** Content with the whole names that are `word` or belong to the PDF language blanked, outside strings only: what a string shows is always searched. */
+/** Content with the whole names that are `word` or belong to the operators of a content stream blanked, outside strings only: what a string shows is always searched. */
 function withoutName(content: string, word?: string): string {
   let out = '', i = 0
   while (i < content.length) {
@@ -132,7 +136,7 @@ function withoutName(content: string, word?: string): string {
       let j = i + 1
       while (j < content.length && !/[\s\0/[\]<>(){}%]/.test(content[j])) j++
       const name = decodeName(content.slice(i + 1, j))
-      out += word !== undefined && squeeze(name) === word || isPdfName(name) ? '/' : content.slice(i, j); i = j; continue
+      out += word !== undefined && squeeze(name) === word || isContentName(name) ? '/' : content.slice(i, j); i = j; continue
     }
     out += c; i++
   }

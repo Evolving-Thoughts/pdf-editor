@@ -29,6 +29,9 @@ Default Perceptual RelativeColorimetric AbsoluteColorimetric ActualText Artifact
 const GLYPHS = new Set(CFF_STANDARD_STRINGS)
 
 export const isPdfName = (name: string): boolean => NAMES.has(name)
+/** Names that operators of a content stream need. Not the ordinary words of NAMES: a tag or property such as `/Design` is what a program wrote there. */
+const CONTENT = new Set('Artifact Span MCID ActualText Lang Type Subtype Pagination BBox Pattern DeviceGray DeviceRGB DeviceCMYK Indexed FlateDecode DCTDecode LZWDecode RunLengthDecode CCITTFaxDecode ASCIIHexDecode ASCII85Decode DecodeParms Predictor Columns Colors'.split(' '))
+export const isContentName = (name: string): boolean => CONTENT.has(name)
 export const isGlyphName = (name: string): boolean => GLYPHS.has(name)
 
 /** Widespread typefaces and what their makers append to them: `ABCDEF+TimesNewRomanPS-BoldMT`. */
@@ -42,8 +45,26 @@ export const isCollection = (text: string): boolean => COLLECTIONS.has(text)
 
 const CMAP = new Set(`CIDInit ProcSet findresource begin end dict def dup pop currentdict defineresource begincmap endcmap usecmap CIDSystemInfo Registry Ordering Supplement Adobe Identity Identity-H UCS Adobe-Identity-UCS
 CMapName CMapType CMap WMode begincodespacerange endcodespacerange beginbfchar endbfchar beginbfrange endbfrange begincidchar endcidchar begincidrange endcidrange beginnotdefrange endnotdefrange`.trim().split(/\s+/))
-/** A character map without its fixed frame; its strings of codes stay. */
-export const withoutCMapFrame = (content: string): string => content.replace(/[A-Za-z][\w-]*/g, word => CMAP.has(word) ? '' : word)
+/** A character map without its fixed frame. Comments and strings stay, but for the collection behind /Registry and /Ordering. */
+export function withoutCMapFrame(content: string): string {
+  let out = '', i = 0, before = ''
+  while (i < content.length) {
+    const start = i, c = content[i]
+    if (c === '%') { while (i < content.length && content[i] !== '\r' && content[i] !== '\n') i++; out += content.slice(start, i) }
+    else if (c === '(') {
+      let depth = 0
+      do { if (content[i] === '\\') i++; else if (content[i] === '(') depth++; else if (content[i] === ')') depth--; i++ } while (i < content.length && depth)
+      const text = content.slice(start, i)
+      out += (before === 'Registry' || before === 'Ordering') && isCollection(text.slice(1, -1)) ? '()' : text
+      before = ''
+    } else if (/[A-Za-z]/.test(c)) {
+      while (i < content.length && /[\w-]/.test(content[i])) i++
+      before = content.slice(start, i)
+      if (!CMAP.has(before)) out += before
+    } else { out += c; i++ }
+  }
+  return out
+}
 
 const decoded = (name: string) => name.replace(/#([\da-f]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
 /**
@@ -52,7 +73,7 @@ const decoded = (name: string) => name.replace(/#([\da-f]{2})/gi, (_, h: string)
  */
 export function withoutFormatWords(file: string): string {
   return file
-    .replace(/\/Differences\s*\[[^\]]*\]/g, list => list.replace(/\/([^\s\0/[\]<>(){}%]+)/g, (all, name: string) => isGlyphName(decoded(name)) ? '/' : all))
+    .replace(/\/Differences\s*\[[^[\]]*\]/g, list => list.replace(/\/([^\s\0/[\]<>(){}%]+)/g, (all, name: string) => isGlyphName(decoded(name)) ? '/' : all))
     .replace(/\/(Registry|Ordering)\s*\((\w+)\)/g, (all, key: string, text: string) => isCollection(text) ? `/${key} ()` : all)
     .replace(/\/FontFamily\s*\(([\w -]+)\)/g, (all, text: string) => isTypeface(text) ? '/FontFamily ()' : all)
     .replace(/\/([^\s\0/[\]<>(){}%]+)/g, (all, name: string) => isPdfName(decoded(name)) || isTypeface(decoded(name)) ? '/' : all)

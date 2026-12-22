@@ -5,6 +5,7 @@ import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib'
 import { finishRedaction } from '../../src/core/pdf/redactionPipeline'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
 import { withoutDelimiters } from '../../src/core/redaction/canary'
+import { withoutFormatWords } from '../../src/core/redaction/pdfVocabulary'
 import { verifyRedaction } from '../../src/core/redaction/verify'
 
 /** A page whose area holds nothing any more; a field is called like the redacted word. */
@@ -238,12 +239,23 @@ describe('words of the PDF language are no leftover', () => {
     ['a string', 'sources', doc => { doc.catalog.set(PDFName.of('Eigenes'), PDFString.of('/Resources')) }],
     ['a word in a character map that is not its frame', 'source', doc => { doc.context.register(doc.context.obj({ Type: 'Font', ToUnicode: doc.context.register(doc.context.flateStream('% sources of Meier')) })) }],
     ['text drawn on a page', 'sources', doc => { const page = doc.getPage(0); page.node.addContentStream(doc.context.register(doc.context.flateStream('q (/Resources) pop Q'))) }],
+    ['a tag that is an ordinary word', 'Design', doc => { doc.getPage(0).node.addContentStream(doc.context.register(doc.context.flateStream('/Design BMC EMC'))) }],
+    ['a property that is an ordinary word', 'Design', doc => { doc.getPage(0).node.addContentStream(doc.context.register(doc.context.flateStream('/Akte <</Abteilung /Design>> BDC EMC'))) }],
+    ...['% Identity Meier', '/Note (Adobe Meier) def', '/Note (Adobe (x) Meier) def', '/Note (Adobe) def'].map((map): [string, string, (doc: PDFDocument) => void] =>
+      [`in a character map: ${map}`, map.includes('Meier') ? map.replace(/^\S+ \(?|\) def$/g, '') : 'Adobe', doc => { doc.context.register(doc.context.obj({ Type: 'Font', ToUnicode: doc.context.register(doc.context.flateStream(map)) })) }]),
+    ['a collection\'s name elsewhere', 'Adobe', doc => { doc.catalog.set(PDFName.of('Eigenes'), doc.context.obj({ Ordering: PDFString.of('Adobe') })) }],
+    ['a typeface\'s name elsewhere', 'Georgia', doc => { doc.catalog.set(PDFName.of('Eigenes'), doc.context.obj({ FontFamily: PDFString.of('Georgia') })) }],
     ['a tag of the program\'s own in the content', 'sources', doc => { const page = doc.getPage(0); page.node.addContentStream(doc.context.register(doc.context.flateStream('/MyResources BMC EMC'))) }],
   ]
   test.each(kept)('still found: %s', async (_, text, add) => {
     const doc = await PDFDocument.load(await document()); add(doc)
     const found = (await verifyRedaction(await doc.save({ useObjectStreams: false, updateFieldAppearances: false }), [area], { texts: [text], structural: true })).findings
     expect(found.some(f => f.kind === 'canary')).toBe(true)
+  })
+  test('a crafted file does not stall the search', () => {
+    const started = performance.now()
+    withoutFormatWords('/Differences [ '.repeat(100_000))
+    expect(performance.now() - started).toBeLessThan(2000)
   })
   test('still found: leftovers of an old version of the file', async () => {
     const bytes = await document(), old = new TextEncoder().encode('\n% 9 0 obj << /Personen (resources) >> endobj\n')
