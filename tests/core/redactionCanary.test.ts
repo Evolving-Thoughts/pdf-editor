@@ -212,3 +212,42 @@ describe('a redacted word with a bracket', () => {
     }))
   })
 })
+
+describe('words of the PDF language are no leftover', () => {
+  // Found with real forms: „sources“ in /Resources (W-4), „get“ in /Widget (1040), „period“ in /periodcentered (I-9).
+  const withFont = (doc: PDFDocument) => {
+    const cmap = '/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def 1 begincodespacerange <00> <FF> endcodespacerange endcmap end end'
+    doc.context.register(doc.context.obj({
+      Type: 'Font', Subtype: 'TrueType', BaseFont: 'ABCDEF+TimesNewRomanPS-BoldMT', ToUnicode: doc.context.register(doc.context.flateStream(cmap)),
+      Encoding: { Type: 'Encoding', Differences: [183, 'periodcentered'] },
+      FontDescriptor: { Type: 'FontDescriptor', FontName: 'ABCDEF+TimesNewRomanPS-BoldMT', FontFamily: PDFString.of('Times New Roman'), FontStretch: 'Condensed' },
+    }))
+  }
+  test.each(['sources', 'get', 'period', 'Roman', 'New', 'code', 'space', 'source', 'Adobe', 'end', 'stream', 'Contents', 'age'])('„%s“', async text => {
+    const doc = await PDFDocument.load(await document()); withFont(doc)
+    const found = (await verifyRedaction(await doc.save({ useObjectStreams: false }), [area], { texts: [text], structural: true })).findings
+    expect(found.filter(f => f.kind === 'canary')).toEqual([])
+  })
+  const kept: [string, string, (doc: PDFDocument) => void][] = [
+    ['a program\'s own key', 'sources', doc => { doc.getPage(0).node.set(PDFName.of('HumanResourcesFile'), doc.context.obj(1)) }],
+    ['a value that is spelled like a key', 'get', doc => { doc.getForm().getTextField('Mieter').acroField.dict.set(PDFName.of('V'), PDFName.of('Widget')) }],
+    ['a state of a box', 'get', doc => { doc.getPage(0).node.addAnnot(doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Widget', Rect: [0, 0, 9, 9], AP: { N: { Widget: doc.context.register(doc.context.flateStream('')) } } }))) }],
+    ['a glyph name outside a font', 'period', doc => { doc.catalog.set(PDFName.of('Eigenes'), PDFName.of('periodcentered')) }],
+    ['a glyph name of the program\'s own', 'Meier', doc => { doc.context.register(doc.context.obj({ Type: 'Encoding', Differences: [1, 'MeierLogo'] })) }],
+    ['a font called after someone', 'Meier', doc => { doc.context.register(doc.context.obj({ Type: 'Font', BaseFont: 'ABCDEF+MeierSans-Bold' })) }],
+    ['a string', 'sources', doc => { doc.catalog.set(PDFName.of('Eigenes'), PDFString.of('/Resources')) }],
+    ['a word in a character map that is not its frame', 'source', doc => { doc.context.register(doc.context.obj({ Type: 'Font', ToUnicode: doc.context.register(doc.context.flateStream('% sources of Meier')) })) }],
+    ['text drawn on a page', 'sources', doc => { const page = doc.getPage(0); page.node.addContentStream(doc.context.register(doc.context.flateStream('q (/Resources) pop Q'))) }],
+    ['a tag of the program\'s own in the content', 'sources', doc => { const page = doc.getPage(0); page.node.addContentStream(doc.context.register(doc.context.flateStream('/MyResources BMC EMC'))) }],
+  ]
+  test.each(kept)('still found: %s', async (_, text, add) => {
+    const doc = await PDFDocument.load(await document()); add(doc)
+    const found = (await verifyRedaction(await doc.save({ useObjectStreams: false, updateFieldAppearances: false }), [area], { texts: [text], structural: true })).findings
+    expect(found.some(f => f.kind === 'canary')).toBe(true)
+  })
+  test('still found: leftovers of an old version of the file', async () => {
+    const bytes = await document(), old = new TextEncoder().encode('\n% 9 0 obj << /Personen (resources) >> endobj\n')
+    const found = (await verifyRedaction(Uint8Array.from([...bytes, ...old]), [area], { texts: ['sources'], structural: true })).findings
+    expect(found.some(f => f.kind === 'canary')).toBe(true)
+  })
+})
