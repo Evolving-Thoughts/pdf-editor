@@ -289,6 +289,33 @@ function writePlan(doc: PDFDocument, plan: Plan) {
   }
 }
 
+/**
+ * Gives every font its own copy of what speaks about its characters. Subsets of one form often share
+ * a descendant font (its /W and CIDSet), a ToUnicode or an Encoding while each shows other characters;
+ * cleaned together, each would keep naming the characters of the others. The font program stays shared:
+ * it keeps the characters of all.
+ */
+function separateShared(doc: PDFDocument, fonts: Iterable<PDFDict>) {
+  const claimed = new Set<PDFObject>()
+  const own = (value: PDFObject | undefined, replace: (ref: PDFObject) => void): PDFDict | undefined => {
+    if (!(value instanceof PDFDict || value instanceof PDFRawStream)) return undefined
+    let object = value
+    if (claimed.has(object)) { object = object.clone(doc.context); replace(doc.context.register(object)) }
+    claimed.add(object)
+    return object instanceof PDFDict ? object : undefined
+  }
+  const ownEntry = (holder: PDFDict, key: string) => own(holder.lookup(name(key)), ref => holder.set(name(key), ref))
+  for (const font of fonts) {
+    if (font.lookup(name('ToUnicode')) instanceof PDFRawStream) ownEntry(font, 'ToUnicode')
+    const encoding = font.lookup(name('Encoding'))
+    if (encoding instanceof PDFDict && encoding.has(name('Differences'))) ownEntry(font, 'Encoding')
+    const kids = font.lookup(name('DescendantFonts'))
+    const kid = kids instanceof PDFArray ? own(kids.lookup(0), ref => font.set(name('DescendantFonts'), doc.context.obj([ref]))) : undefined
+    const descriptor = kid && ownEntry(kid, 'FontDescriptor')
+    if (descriptor) ownEntry(descriptor, 'CIDSet')
+  }
+}
+
 /** Pages whose resources (forms included) list the font: named when the font no longer draws anything. */
 function listedOn(doc: PDFDocument): Map<PDFDict, Set<number>> {
   const out = new Map<PDFDict, Set<number>>()
@@ -330,6 +357,7 @@ export async function cleanFonts(bytes: Uint8Array): Promise<FontCleanResult> {
   if (rebuilt.size) throw new FontCleanError([...rebuilt].map(([font, pages]) => ({ font: fontLabel(font), reason: 'usage' as const, pageIndices: [...pages].sort((a, b) => a - b), detail: say(msg('redaction.annotation.formFieldRedrawnFromValue'), 'de') })))
   const fonts = new Set(uses.keys())
   for (const [, object] of doc.context.enumerateIndirectObjects()) if (object instanceof PDFDict && FONT_SUBTYPES.has(nameOf(object.lookup(name('Subtype'))) ?? '') && (nameOf(object.lookup(name('Type'))) === 'Font' || object.has(name('BaseFont')) || object.has(name('CharProcs')))) fonts.add(object)
+  separateShared(doc, fonts)
   const plan = new Plan(), failures: FontCleanFailure[] = [], empty: FontUse = { codes: new Set(), pages: new Set() }
   const listed = listedOn(doc)
   const pagesOf = (font: PDFDict) => [...((uses.get(font)?.pages.size ? uses.get(font)!.pages : listed.get(font)) ?? empty.pages)].sort((a, b) => a - b)
