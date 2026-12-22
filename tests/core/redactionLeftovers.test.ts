@@ -191,12 +191,12 @@ describe('finding 7: canaries are not dropped for matching part of a resource na
 
 describe('finding 6: an image or form redacted on one page is not kept as original for another drawing', () => {
   const pixels = Uint8Array.from({ length: 64 }, (_, i) => 20 + i * 3)
-  /** Page contents (one per page) drawing the image /X and the form /Fm; /Sh is a shading. */
+  /** Page contents (one per page) drawing the image /X and the form /Fm; /Sh is a gradient of too many parts to be cut. */
   async function sharedDoc(contents: string[]) {
     const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica)
     const image = doc.context.register(doc.context.flateStream(pixels, { Type: 'XObject', Subtype: 'Image', Width: 8, Height: 8, ColorSpace: 'DeviceGray', BitsPerComponent: 8 }))
     const form = doc.context.register(doc.context.flateStream(bytesOf('BT /F1 12 Tf 0 5 Td (Kopf Geheim) Tj ET'), { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 200, 20], Resources: { Font: { F1: font.ref } } }))
-    const shading = doc.context.obj({ ShadingType: 2, ColorSpace: 'DeviceGray', Coords: [0, 0, 1, 0], Function: { FunctionType: 2, Domain: [0, 1], C0: [0], C1: [1], N: 1 } })
+    const shading = doc.context.obj({ ShadingType: 2, ColorSpace: 'DeviceGray', Coords: [0, 0, 1, 0], Function: { FunctionType: 3, Domain: [0, 1], Functions: Array(9).fill({ FunctionType: 2, Domain: [0, 1], C0: [0], C1: [1], N: 1 }), Bounds: [1, 2, 3, 4, 5, 6, 7, 8].map(n => n / 9), Encode: Array(9).fill([0, 1]).flat() } })
     for (const content of contents) {
       const page = doc.addPage([400, 400])
       page.node.set(PDFName.of('Resources'), doc.context.obj({ Font: { F1: font.ref }, XObject: { X: image, Fm: form }, Shading: { Sh: shading } }))

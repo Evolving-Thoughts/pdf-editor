@@ -117,13 +117,13 @@ describe('field appearances', () => {
 
 describe('a logo several pages draw, when one of them becomes an image', () => {
   const pixels = Uint8Array.from({ length: 64 }, (_, i) => 20 + i * 3)
-  const LOGO = 'q 50 0 0 50 20 330 cm /X Do Q', /* A gradient without a clip has no known extent: the page becomes an image. */ FORCED = 'q /Sh sh Q', TEXT = (word: string) => `BT /F1 12 Tf 50 250 Td (${word}) Tj ET`
+  const LOGO = 'q 50 0 0 50 20 330 cm /X Do Q', /* A gradient of more than eight parts may be a drawing: the page becomes an image. */ FORCED = 'q /Sh sh Q', TEXT = (word: string) => `BT /F1 12 Tf 50 250 Td (${word}) Tj ET`
   async function doc(contents: string[], edit?: (d: PDFDocument, image: ReturnType<PDFDocument['context']['register']>) => void) {
     const d = await PDFDocument.create(), font = await d.embedFont(StandardFonts.Helvetica)
     const mask = d.context.register(d.context.flateStream(pixels, { Type: 'XObject', Subtype: 'Image', Width: 8, Height: 8, ColorSpace: 'DeviceGray', BitsPerComponent: 8 }))
     const image = d.context.register(d.context.flateStream(pixels, { Type: 'XObject', Subtype: 'Image', Width: 8, Height: 8, ColorSpace: 'DeviceGray', BitsPerComponent: 8, SMask: mask }))
     const form = d.context.register(d.context.flateStream(bytesOf('0 0 10 10 re f'), { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 10, 10] }))
-    const shading = d.context.obj({ ShadingType: 2, ColorSpace: 'DeviceGray', Coords: [0, 0, 1, 0], Function: { FunctionType: 2, Domain: [0, 1], C0: [0], C1: [1], N: 1 } })
+    const shading = d.context.obj({ ShadingType: 2, ColorSpace: 'DeviceGray', Coords: [0, 0, 1, 0], Function: { FunctionType: 3, Domain: [0, 1], Functions: Array(9).fill({ FunctionType: 2, Domain: [0, 1], C0: [0], C1: [1], N: 1 }), Bounds: [1, 2, 3, 4, 5, 6, 7, 8].map(n => n / 9), Encode: Array(9).fill([0, 1]).flat() } })
     for (const content of contents) {
       const page = d.addPage([400, 400])
       page.node.set(N('Resources'), d.context.obj({ Font: { F1: font.ref }, XObject: { X: image, Fm: form }, Shading: { Sh: shading } }))
