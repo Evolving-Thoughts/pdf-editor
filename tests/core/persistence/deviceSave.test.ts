@@ -669,3 +669,15 @@ test('a save refused by a full storage is known as that, and deleting an older e
   await vi.waitFor(() => expect(device.state.auto).toMatchObject({ kind: 'saved', recovered: true }), 5000)
   expect((await device.saver.queue(open => loadDraft(open, 'a')))!.overlays).toMatchObject([{ text: 'voll' }])
 })
+
+test('entries that do not open are counted beside the list, also when nothing else is there', async () => {
+  expect(device.state.unreadable).toBe(0)
+  await device.saver.queue(async open => {
+    const write = open.db.transaction('drafts', 'readwrite')
+    write.objectStore('drafts').put({ iv: new Uint8Array(12), data: new ArrayBuffer(20) }, 'kaputt')
+    await new Promise(resolve => { write.oncomplete = resolve })
+  })
+  await device.load()
+  expect(device.state).toMatchObject({ recent: [], unreadable: 1, problem: null })
+  await device.saver.queue(open => deleteDraft(open, 'kaputt'))
+})

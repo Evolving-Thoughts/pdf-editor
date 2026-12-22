@@ -61,6 +61,7 @@ export const drafts: typeof De.drafts = {
   menu: 'Recent PDFs',
   menuEmpty: 'Recent PDFs · none',
   none: 'No PDFs edited yet.',
+  unreadable: n => n === 1 ? 'One entry cannot be opened. It stays saved.' : `${n} entries cannot be opened. They stay saved.`,
   changes: count => (count === 1 ? '1 change' : `${count} changes`),
   active: 'Active',
   opening: 'Opening…',

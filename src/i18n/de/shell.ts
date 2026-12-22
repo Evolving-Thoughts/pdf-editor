@@ -64,6 +64,8 @@ export const drafts = {
   menu: 'Zuletzt bearbeitete PDFs',
   menuEmpty: 'Zuletzt bearbeitete PDFs · keine',
   none: 'Noch keine PDFs bearbeitet.',
+  /** Stored entries that are damaged or from a newer version: left out of the list, never deleted. */
+  unreadable: (n: number) => n === 1 ? 'Ein Eintrag lässt sich nicht öffnen. Er bleibt gespeichert.' : `${n} Einträge lassen sich nicht öffnen. Sie bleiben gespeichert.`,
   changes: (count: number) => (count === 1 ? '1 Änderung' : `${count} Änderungen`),
   active: 'Aktiv',
   opening: 'Öffnet…',

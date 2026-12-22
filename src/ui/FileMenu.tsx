@@ -27,6 +27,8 @@ export interface FileMenuItem {
 
 export interface DraftsMenuData {
   drafts: DraftSummary[]
+  /** Stored entries that do not open and are missing in the list. */
+  unreadable: number
   activeDraftId: string | null
   loadingDraftId: string | null
   error: string | null

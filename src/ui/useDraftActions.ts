@@ -1,9 +1,9 @@
 // Dokument wechseln from the screen: a PDF chosen or dropped, a draft from „Zuletzt bearbeitet“ opened, and a draft deleted
 // after asking (docs/unumkehrbare-aktionen.md). The document session decides the switch itself.
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
-import { LeaveFailedError } from '../core/documentSwitch'
-import { leaveFailure, openFailure } from '../core/pdf/openFailure'
+import { openFailure } from '../core/pdf/openFailure'
 import { browserClaimPorts, DraftClaims } from '../core/persistence/draftClaims'
+import { draftOpenFailure } from '../core/persistence/draftOpenFailure'
 import { DraftConflictError } from '../core/persistence/drafts'
 import type { Workspace } from '../core/workspace'
 import { t } from '../i18n'
@@ -113,8 +113,8 @@ export function useDraftActions(inputs: DraftActionsScreen) {
       setError(null)
       setNotice(null)
       const claims = claimsRef.current
+      const name = draftNames(drafts).get(id) ?? t.confirm.draftFallbackName
       if (id !== session.activeDraftId) {
-        const name = draftNames(drafts).get(id) ?? t.confirm.draftFallbackName
         takingOver.current = true
         try {
           if (!await claimForOpening(id, name)) return
@@ -134,7 +134,8 @@ export function useDraftActions(inputs: DraftActionsScreen) {
           setError(t.app.main.draftMissing)
         }
       } catch (problem) {
-        setError(problem instanceof LeaveFailedError ? leaveFailure() : t.app.main.draftNotOpened)
+        console.warn('A saved draft did not open', problem)
+        setError(draftOpenFailure(name, problem, session.draft !== null))
       } finally {
         // Held on only while it is the shown document.
         claims?.unpin(id)

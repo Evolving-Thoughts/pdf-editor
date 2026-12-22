@@ -298,10 +298,16 @@ export async function loadDraft(vault: VaultHandle, id: string): Promise<DraftRe
   return record
 }
 
-/** The list „Zuletzt bearbeitet“. An entry that does not open with this key (damaged) is left out and named in the console.
+/** The list „Zuletzt bearbeitet“ and how many entries are missing in it because they do not open. */
+interface DraftList { drafts: DraftSummary[]; unreadable: number }
+
+export const listDrafts = async (vault: VaultHandle, options?: { previews?: boolean }): Promise<DraftSummary[]> =>
+  (await readDraftList(vault, options)).drafts
+
+/** Reads the list. An entry that does not open (damaged, or from a newer version) is left out, counted and named in the console.
  *  Entries saved before numbers were stored get theirs now, the one they were shown with (stored, so it stays). `previews`:
  *  false leaves the pictures sealed. */
-export async function listDrafts(vault: VaultHandle, { previews = true }: { previews?: boolean } = {}): Promise<DraftSummary[]> {
+export async function readDraftList(vault: VaultHandle, { previews = true }: { previews?: boolean } = {}): Promise<DraftList> {
   const transaction = vault.db.transaction([DRAFTS, ASSETS], 'readonly')
   const store = transaction.objectStore(DRAFTS), assets = transaction.objectStore(ASSETS)
   const keysRequest = store.getAllKeys(), valuesRequest = store.getAll()
@@ -336,7 +342,8 @@ export async function listDrafts(vault: VaultHandle, { previews = true }: { prev
     // Shown as before either way; stored, the numbers stay when an entry is deleted. Tried again with the next list.
     await storeNumbers(vault, missing, damaged).catch(problem => console.warn('Draft numbers not stored', problem))
   }
-  return summaries.sort((a, b) => b.updatedAt - a.updatedAt)
+  const drafts = summaries.sort((a, b) => b.updatedAt - a.updatedAt)
+  return { drafts, unreadable: keysRequest.result.length - drafts.length }
 }
 
 /** A number or picture that does not open is only a missing one: the entry stays in the list. */

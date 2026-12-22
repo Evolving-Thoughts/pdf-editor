@@ -12,7 +12,6 @@ export const app: typeof De = {
     unsavedConfirm: 'Discard and open',
     newDraftNotSaved: 'The new PDF could not be saved in this browser.',
     draftMissing: 'This PDF is no longer in Recent PDFs.',
-    draftNotOpened: 'The recent PDF could not be opened.',
     draftNotSaved: 'The PDF could not be saved in this browser.',
     takingOver: name => `Taking over “${name}” from the other tab …`,
     takeOverKept: 'The other tab could not save this PDF and keeps it. Please look there.',

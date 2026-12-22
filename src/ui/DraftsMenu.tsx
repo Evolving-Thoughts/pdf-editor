@@ -18,6 +18,7 @@ function formatDraftMeta(draft: DraftSummary): string {
 
 interface DraftsPopoverProps {
   drafts: DraftSummary[]
+  unreadable: number
   activeDraftId: string | null
   loadingDraftId: string | null
   error: string | null
@@ -32,7 +33,7 @@ interface DraftsPopoverProps {
 }
 
 /** The list of locally stored drafts in the file menu; the start page shows the same drafts. */
-export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, onOpenDraft, onDeleteDraft, onNewPdf, vault, onClose }: DraftsPopoverProps) {
+export function DraftsPopover({ drafts, unreadable, activeDraftId, loadingDraftId, error, onOpenDraft, onDeleteDraft, onNewPdf, vault, onClose }: DraftsPopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
   const footer = useRef<HTMLButtonElement>(null)
   useEffect(() => { ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus() }, [])
@@ -51,7 +52,7 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
           <Icon name="lock" size={18} className="tool-icon" />{vault.action}
         </button>
       </>}
-      {!vault && !error && drafts.length === 0 && <p className="draft-menu-message">{t.drafts.none}</p>}
+      {!vault && !error && drafts.length === 0 && !unreadable && <p className="draft-menu-message">{t.drafts.none}</p>}
       {/* The list stays under a problem: deleting older entries frees a full storage (Gemini 5). */}
       {!vault &&
         drafts.map((draft, index) => {
@@ -92,6 +93,7 @@ export function DraftsPopover({ drafts, activeDraftId, loadingDraftId, error, on
             </div>
           )
         })}
+      {!vault && unreadable > 0 && <p className="draft-menu-message">{t.drafts.unreadable(unreadable)}</p>}
       <button
         ref={footer}
         type="button"

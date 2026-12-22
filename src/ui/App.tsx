@@ -227,7 +227,7 @@ export default function App() {
   })
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const {
-    device, drafts, draftsError, draftsLoaded, manual, autoSave, heldForPages, savePending, saver, forgetDraft,
+    device, drafts, draftsUnreadable, draftsError, draftsLoaded, manual, autoSave, heldForPages, savePending, saver, forgetDraft,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave: saveOnDevice, onDraftsMenuOpen,
   } = useDeviceSave(store, session, vault, sourceSession, why => askConfirm(why === 'noVault' ? {
     title: t.vault.unsavedTitle,
@@ -496,7 +496,7 @@ export default function App() {
       <TopBar inert={exportDialogOpen || busy} document={barDocument} help={{ open: helpOpen, onOpen: () => { if (helpOpen) closeHelp(); else openHelp(null) } }} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef}
         saveStatus={phoneLayout ? saveStatusLine : undefined}
         drafts={{
-          drafts, activeDraftId, loadingDraftId, error: draftsError, open: fileList, onOpen: showFileList,
+          drafts, unreadable: draftsUnreadable, activeDraftId, loadingDraftId, error: draftsError, open: fileList, onOpen: showFileList,
           onOpenDraft: id => void onOpenDraft(id), onDeleteDraft, onNewPdf: () => fileInputRef.current?.click(),
           vault: vaultLine === 'open' ? undefined : { note: vaultLine === 'none' ? t.vault.noneNote : t.vault.lockedNote,
             action: vaultLine === 'none' ? t.vault.setUp : t.vault.unlock, onAction: () => void requestVault() },
@@ -513,7 +513,7 @@ export default function App() {
       {pdf && <LockNote shown={lockNote.shown} onMore={() => { lockNote.close(); openHelp('text-aendern') }} onClose={lockNote.close} />}
       <TooltipLayer />
       {!pdf && <div className="start-body">
-        <StartPage drafts={drafts} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
+        <StartPage drafts={drafts} draftsUnreadable={draftsUnreadable} draftsLoaded={draftsLoaded} draftsError={draftsError} loadingDraftId={loadingDraftId}
           openingFile={openingFile} problem={error} notice={notice} focusRecent={focusRecent} onOpenPdf={() => fileInputRef.current?.click()} onCancelOpening={() => session.cancelOpening()}
           onScan={() => scan.open({ kind: 'new' })}
           onOpenDraft={id => void onOpenDraft(id)} onDeleteDraft={onDeleteDraft}

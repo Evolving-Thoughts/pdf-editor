@@ -7,7 +7,7 @@ import type { EditorStore } from '../editorStore'
 import { autoSaveStep, NO_AUTO_SAVE, type AutoSave, type AutoSaveEvent } from './autoSave'
 import { DraftSaver, saveBeforeLeaving, UnsavedDraftError, type PreviewPort } from './draftSaver'
 import type { VaultHandle } from '../vault/vaultDb'
-import { draftSizeBytes, listDrafts, numberOf, revisionOf, type DraftRecord, type DraftSummary } from './drafts'
+import { draftSizeBytes, numberOf, readDraftList, revisionOf, type DraftRecord, type DraftSummary } from './drafts'
 
 interface OpenDraft { id: string; name: string; createdAt: number; bytes: ArrayBuffer; madeHere?: boolean }
 
@@ -28,6 +28,8 @@ export type RecentProblem =
 interface DeviceSaveState {
   /** „Zuletzt bearbeitet“, newest first. */
   recent: DraftSummary[]
+  /** Stored entries the list leaves out because they do not open; they stay stored. */
+  unreadable: number
   /** The first list from the database has arrived (or failed), so an empty list really is empty. */
   loaded: boolean
   problem: RecentProblem | null
@@ -91,7 +93,7 @@ export const manualFor = (manual: ManualSave, draftId: string | null): ManualSav
 
 export class DeviceSave implements LeaveGuard {
   readonly saver: DraftSaver
-  state: DeviceSaveState = { recent: [], loaded: false, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false, pending: false }
+  state: DeviceSaveState = { recent: [], unreadable: 0, loaded: false, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false, pending: false }
   /** Rises with every manual save and every pause: an answer for an older one no longer counts. */
   private request = 0
   /** A save was left out while the pages were not shown: it follows once they are. */
@@ -206,7 +208,7 @@ export class DeviceSave implements LeaveGuard {
       this.saver.forget()
       this.picture = null
       this.waitingForPages = false
-      this.set({ recent: [], loaded: true, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false, pending: false })
+      this.set({ recent: [], unreadable: 0, loaded: true, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false, pending: false })
     }
   }
 
@@ -294,13 +296,13 @@ export class DeviceSave implements LeaveGuard {
 
   async load(): Promise<void> {
     if (!this.vaultOpen()) {
-      if (!this.state.loaded || this.state.recent.length) this.set({ recent: [], loaded: true })
+      if (!this.state.loaded || this.state.recent.length || this.state.unreadable) this.set({ recent: [], unreadable: 0, loaded: true })
       return
     }
     try {
-      const recent = await this.saver.queue(listDrafts)
+      const { drafts: recent, unreadable } = await this.saver.queue(open => readDraftList(open))
       // Locked or reset while the list was read: its names stay sealed (Gemini 15).
-      if (this.vaultOpen()) this.set({ recent })
+      if (this.vaultOpen()) this.set({ recent, unreadable })
     } catch (problem) {
       if (this.vaultOpen()) this.report(problem, 'unavailable')
     } finally {
@@ -421,9 +423,9 @@ export class DeviceSave implements LeaveGuard {
       unsaved = problem ?? new Error('not saved')
     }
     try {
-      const recent = await this.saver.queue(listDrafts)
+      const { drafts: recent, unreadable } = await this.saver.queue(open => readDraftList(open))
       if (!this.vaultOpen()) return
-      this.set({ recent, problem: null })
+      this.set({ recent, unreadable, problem: null })
     } catch (problem) {
       this.report(problem, 'listFailed')
       return

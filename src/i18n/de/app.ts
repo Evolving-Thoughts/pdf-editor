@@ -13,7 +13,6 @@ export const app = {
     unsavedConfirm: 'Verwerfen und öffnen',
     newDraftNotSaved: 'Das neue PDF konnte nicht in diesem Browser gespeichert werden.',
     draftMissing: 'Dieses PDF steht nicht mehr unter „Zuletzt bearbeitet“.',
-    draftNotOpened: 'Das zuletzt bearbeitete PDF konnte nicht geöffnet werden.',
     draftNotSaved: 'Das PDF konnte nicht in diesem Browser gespeichert werden.',
     takingOver: (name: string) => `„${name}“ wird aus dem anderen Tab übernommen …`,
     takeOverKept: 'Der andere Tab konnte dieses PDF nicht speichern und behält es. Bitte dort nachsehen.',
