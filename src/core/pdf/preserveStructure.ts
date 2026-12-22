@@ -19,12 +19,18 @@ export function keepsTagOrder(pages: DocumentPage[], sourcePageCount: number): b
 
 const lookup = (doc: PDFDocument, value: PDFObject | undefined) => (value instanceof PDFRef ? doc.context.lookup(value) : value)
 
-function namedDestination(doc: PDFDocument, name: string): PDFObject | undefined {
-  const direct = lookup(doc, doc.catalog.get(key('Dests')))
-  if (direct instanceof PDFDict) {
-    const entry = lookup(doc, direct.get(key(name)))
-    if (entry) return entry instanceof PDFDict ? lookup(doc, entry.get(key('D'))) : entry
+const destinationNames = new WeakMap<PDFDocument, Map<string, PDFObject>>()
+/** Every named destination, read once: the old dictionary (/Dests) first, then the name tree. */
+function namedDestinations(doc: PDFDocument): Map<string, PDFObject> {
+  const known = destinationNames.get(doc)
+  if (known) return known
+  const found = new Map<string, PDFObject>()
+  const add = (name: string, value: PDFObject | undefined) => {
+    const entry = lookup(doc, value), destination = entry instanceof PDFDict ? lookup(doc, entry.get(key('D'))) : entry
+    if (destination && !found.has(name)) found.set(name, destination)
   }
+  const direct = lookup(doc, doc.catalog.get(key('Dests')))
+  if (direct instanceof PDFDict) for (const [name, value] of direct.entries()) add(name.decodeText(), value)
   const names = lookup(doc, doc.catalog.get(key('Names')))
   const pending = [names instanceof PDFDict ? lookup(doc, names.get(key('Dests'))) : undefined]
   const seen = new Set<PDFObject>()
@@ -34,16 +40,55 @@ function namedDestination(doc: PDFDocument, name: string): PDFObject | undefined
     seen.add(node)
     const pairs = lookup(doc, node.get(key('Names')))
     if (pairs instanceof PDFArray) for (let index = 0; index + 1 < pairs.size(); index += 2) {
-      const entryName = lookup(doc, pairs.get(index))
-      if ((entryName instanceof PDFString || entryName instanceof PDFHexString) && entryName.decodeText() === name) {
-        const entry = lookup(doc, pairs.get(index + 1))
-        return entry instanceof PDFDict ? lookup(doc, entry.get(key('D'))) : entry
-      }
+      const name = lookup(doc, pairs.get(index))
+      if (name instanceof PDFString || name instanceof PDFHexString) add(name.decodeText(), pairs.get(index + 1))
     }
     const kids = lookup(doc, node.get(key('Kids')))
-    if (kids instanceof PDFArray) for (let index = 0; index < kids.size(); index++) pending.push(lookup(doc, kids.get(index)))
+    if (kids instanceof PDFArray) for (let index = kids.size() - 1; index >= 0; index--) pending.push(lookup(doc, kids.get(index)))
   }
-  return undefined
+  destinationNames.set(doc, found)
+  return found
+}
+const namedDestination = (doc: PDFDocument, name: string) => namedDestinations(doc).get(name)
+
+/**
+ * Before pages are copied out of `doc`: links on the pages at `indices` that go to a name go straight to the page behind it,
+ * since the rebuilt file has no names (and two files may use the same one). A name that leads nowhere, or to a page outside
+ * the page tree, stays as it was: a dead link.
+ */
+export function directLinkTargets(doc: PDFDocument, indices: ReadonlySet<number>): void {
+  const pages = doc.getPages(), known = new Set<PDFObject>(pages.map(page => page.ref)), seen = new Set<PDFObject>()
+  const rewrite = (owner: PDFDict, name: 'Dest' | 'D') => {
+    const raw = lookup(doc, owner.get(key(name)))
+    if (!(raw instanceof PDFString || raw instanceof PDFHexString || raw instanceof PDFName)) return
+    const destination = namedDestination(doc, raw.decodeText())
+    if (!(destination instanceof PDFArray) || !destination.size()) return
+    const first = destination.get(0), number = lookup(doc, first), page = number instanceof PDFNumber ? pages[number.asNumber()]?.ref : first
+    if (page && known.has(page)) owner.set(key(name), doc.context.obj([page, ...destination.asArray().slice(1)]))
+  }
+  const action = (value: PDFObject | undefined) => {
+    const pending = [value]
+    while (pending.length) {
+      const object = lookup(doc, pending.pop())
+      if (!object || seen.has(object)) continue
+      seen.add(object)
+      if (object instanceof PDFArray) { pending.push(...object.asArray()); continue }
+      if (!(object instanceof PDFDict)) continue
+      if (lookup(doc, object.get(key('S'))) === key('GoTo')) rewrite(object, 'D')
+      pending.push(object.get(key('Next')))
+    }
+  }
+  pages.forEach((page, index) => {
+    if (!indices.has(index)) return
+    for (const item of page.node.Annots()?.asArray() ?? []) {
+      const annotation = lookup(doc, item)
+      if (!(annotation instanceof PDFDict)) continue
+      rewrite(annotation, 'Dest')
+      action(annotation.get(key('A')))
+      const triggers = lookup(doc, annotation.get(key('AA')))
+      if (triggers instanceof PDFDict) for (const trigger of triggers.values()) action(trigger)
+    }
+  })
 }
 
 function destinationOf(doc: PDFDocument, item: PDFDict): PDFArray | undefined {

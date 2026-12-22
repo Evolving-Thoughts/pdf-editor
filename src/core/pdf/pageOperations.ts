@@ -4,7 +4,7 @@ import { thinOmittedResources } from './omittedResources'
 import type { FormValues } from '../forms'
 import { applyFormValues, carriesXfa, updateFormAppearances } from './acroForm'
 import { PDFDocument, PDFName, PDFNumber, PDFObjectCopier, PDFPage, PDFPageLeaf, PDFRef, StandardFonts, degrees } from 'pdf-lib'
-import { copyOutlines, copyTags, keepsTagOrder, pageOrigin } from './preserveStructure'
+import { copyOutlines, copyTags, directLinkTargets, keepsTagOrder, pageOrigin } from './preserveStructure'
 import { carryLayers, prepareLayers } from './optionalContent'
 import { carryPageLabels } from './sourcePageLabels'
 import { transplantRevisions } from './revisedContent'
@@ -163,6 +163,8 @@ async function composeBase(
       // Values belong to the source a page stems from, so a correction of its text keeps them.
       if (applyFormValues(doc, pageOrigin(pages.find(p => base(p) === id)!), formValues)) await updateFormAppearances(doc)
       const indices = new Set(pages.filter(p => base(p) === id).map(p => p.sourceIndex))
+      // A redacted export carries no links (sanitizeRedactedSource).
+      if (!secure) directLinkTargets(doc, indices)
       detachOmittedPages(doc, indices, retainPageWidgets(doc, indices))
       if (secure) sanitizeRedactedSource(doc, indices)
       else thinOmittedResources(doc, indices)
