@@ -70,9 +70,21 @@ export function userBox(area: RemovalArea, page: PDFPageLeaf, mediaBox: Box, cro
   return boundsOf(quad(displayToUser(page, mediaBox, cropBox, rotation), { x0: area.x, y0: area.y, x1: area.x + area.width, y1: area.y + area.height }))
 }
 
+/** The part of a page that is shown. */
+export function shownFrame(mediaBox: Box, cropBox: Box): Box {
+  const shown = meet(mediaBox, cropBox)
+  return shown.x1 > shown.x0 && shown.y1 > shown.y0 ? shown : mediaBox
+}
+
+/** Does the rest of a word lie here, off the page, that an area covers up to the edge? `line`: its line of text, far to both sides. */
+export function runsOff(glyph: readonly Point[], line: readonly Point[], area: Box, frame: Box): boolean {
+  const b = boundsOf(glyph), edge = 0.01
+  return (b.x1 <= frame.x0 && area.x0 <= frame.x0 + edge || b.x0 >= frame.x1 && area.x1 >= frame.x1 - edge || b.y1 <= frame.y0 && area.y0 <= frame.y0 + edge || b.y0 >= frame.y1 && area.y1 >= frame.y1 - edge) && overlaps(line, area)
+}
+
 /** From page display coordinates (as areas have them) to default user space. */
 export function displayToUser(page: PDFPageLeaf, mediaBox: Box, cropBox: Box, rotation: number): Matrix {
-  const shown = meet(mediaBox, cropBox), frame = shown.x1 > shown.x0 && shown.y1 > shown.y0 ? shown : mediaBox
+  const frame = shownFrame(mediaBox, cropBox)
   const unitValue = page.lookup(PDFName.of('UserUnit')), unit = unitValue instanceof PDFNumber && unitValue.asNumber() > 0 ? unitValue.asNumber() : 1
   const w = frame.x1 - frame.x0, h = frame.y1 - frame.y0, turn = ((rotation % 360) + 360) % 360
   const toUser = (dx: number, dy: number): Point => {

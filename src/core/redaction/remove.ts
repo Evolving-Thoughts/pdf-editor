@@ -10,7 +10,7 @@ import { contentOf, StreamResources, walk, type PageScope } from './removeConten
 import { barContent } from './removeBars'
 import { RemovalFonts } from './removeFonts'
 import { fitAreas } from './fitAreas'
-import { displayToUser, IDENTITY, pixelArea, type Box, type RemovalArea, userBox } from './removeGeometry'
+import { displayToUser, IDENTITY, pixelArea, shownFrame, type Box, type RemovalArea, userBox } from './removeGeometry'
 import type { AreaBox } from './removeImages'
 import { Fallback, fallback, type PagePlan, type RemovedCounts } from './removePlan'
 import { bytesOf } from './removeStreams'
@@ -40,10 +40,10 @@ interface RemovalResult {
 const toBox = (rect: { x: number; y: number; width: number; height: number }): Box => ({ x0: rect.x, y0: rect.y, x1: rect.x + rect.width, y1: rect.y + rect.height })
 
 /** Reads and rewrites one page; changes reach the page only through `apply`, after everything was understood. */
-function planPage(page: PDFPage, areas: readonly AreaBox[], fonts: RemovalFonts, paintBars: boolean, shared: PageScope['shared'], copies: CopyBook, removed: ReadonlySet<PDFRef>) {
+function planPage(page: PDFPage, frame: Box, areas: readonly AreaBox[], fonts: RemovalFonts, paintBars: boolean, shared: PageScope['shared'], copies: CopyBook, removed: ReadonlySet<PDFRef>) {
   const counts: RemovedCounts = { glyphs: 0, images: 0, paths: 0, annotations: 0 }
   const context = page.doc.context
-  const scope: PageScope = { context, areas, fonts, counts, marked: [], shared, copies, touchedGlyphs: [], outlined: new Set() }
+  const scope: PageScope = { context, frame, areas, fonts, counts, marked: [], shared, copies, touchedGlyphs: [], outlined: new Set() }
   const resources = new StreamResources(page.node.Resources(), context)
   const walked = walk(scope, contentOf(page.node.lookup(PDFName.of('Contents')), context), resources, IDENTITY, 0)
   const annotations = planAnnotations(page, scope, resources, removed)
@@ -120,16 +120,17 @@ export async function removeUnderAreas(bytes: Uint8Array, areas: readonly Remova
   for (const index of [...new Set(areas.map(a => a.pageIndex))].sort((a, b) => a - b)) {
     const page = pages[index], pageId = options.pageIds?.[index] ?? String(index)
     const frame = [page.node, toBox(page.getMediaBox()), toBox(page.getCropBox()), page.getRotation().angle] as const
+    const visible = shownFrame(frame[1], frame[2])
     const boxesOf = (list: readonly RemovalArea[]): AreaBox[] => list.map(a => ({ box: userBox(a, ...frame), fill: a.fill, ...(a.margin ? { wide: userBox(pixelArea(a), ...frame) } : {}) }))
     const own = areas.filter(a => a.pageIndex === index)
     let boxes = boxesOf(own)
     try {
-      let plan = planPage(page, boxes, fonts, options.paintBars ?? true, shared, copies, removed)
+      let plan = planPage(page, visible, boxes, fonts, options.paintBars ?? true, shared, copies, removed)
       const fitted = fitAreas(own, plan.touched, displayToUser(...frame))
       if (fitted.some((area, n) => area !== own[n])) {
         copies.discard()
         boxes = boxesOf(fitted)
-        plan = planPage(page, boxes, fonts, options.paintBars ?? true, shared, copies, removed)
+        plan = planPage(page, visible, boxes, fonts, options.paintBars ?? true, shared, copies, removed)
         own.forEach((area, n) => done.set(area, fitted[n]))
       }
       // Shapes may show the word instead of the text over them (outlines, a scan's hidden text): where one could be part of a
@@ -138,7 +139,7 @@ export async function removeUnderAreas(bytes: Uint8Array, areas: readonly Remova
       const overShapes = (n: number) => !!boxes[n].wide && (outlined.has(n) || allHidden(n))
       if (boxes.some((_, n) => overShapes(n))) {
         copies.discard()
-        plan = planPage(page, boxes.map((area, n) => overShapes(n) ? { box: area.wide!, fill: area.fill } : area), fonts, options.paintBars ?? true, shared, copies, removed)
+        plan = planPage(page, visible, boxes.map((area, n) => overShapes(n) ? { box: area.wide!, fill: area.fill } : area), fonts, options.paintBars ?? true, shared, copies, removed)
       }
       for (const ref of plan.apply()) removed.add(ref)
       copies.commit()

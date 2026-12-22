@@ -9,7 +9,7 @@ import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, type PDFContext, type
 import { contentTokens, type ContentToken } from '../sourceText/contentTokens'
 import { pixelBoxes, redactImage, unitSquare, type AreaBox } from './removeImages'
 import { RemovalFonts, type RemovalFont } from './removeFonts'
-import { boundsOf, grow, IDENTITY, map, meet, overlaps, pdfNumber, quad, stretch, compose, translate, type Box, type Matrix, type Point } from './removeGeometry'
+import { boundsOf, grow, IDENTITY, map, meet, overlaps, pdfNumber, quad, runsOff, stretch, compose, translate, type Box, type Matrix, type Point } from './removeGeometry'
 import { CORE, letterShape, type TouchedGlyph } from './fitAreas'
 import { cutClip, cutPath, CUT_MARGIN, fillAround, lappedPieces, pieceOutline, pointsOf, userSpace, type Dash, type Subpath } from './removePaths'
 import { inlineObject } from './removeInline'
@@ -23,6 +23,8 @@ import { nameOf } from '../sourceText/bytes'
 export interface MarkedTouch { stream?: PDFRef; mcid: number }
 export interface PageScope {
   context: PDFContext
+  /** The part of the page that is shown. */
+  frame: Box
   areas: readonly AreaBox[]; fonts: RemovalFonts; counts: RemovedCounts; marked: MarkedTouch[]
   /** Collects every removed glyph with the areas it touches. */
   touchedGlyphs: TouchedGlyph[]
@@ -41,6 +43,8 @@ interface Walked { text: string; changed: boolean; lost: boolean; content: boole
 type InheritedState = Omit<GState, 'ctm'>
 
 const MAX_DEPTH = 12
+/** How far along its line a letter off the page is looked for, in units of text space. */
+const OFF_PAGE = 5000
 /** An empty field shows a background and a border with its light and dark edges: what has more outlines may be a drawing. */
 const MOST_FRAME_SHAPES = 8
 /** An outline whose every side runs along one side of the field: its background or border. A stroke across it is a drawing. */
@@ -237,6 +241,12 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       if (font.type3) {
         font.type3.check(code)
         if (!hit) hit = hitsArea(quad(compose(font.type3.matrix, compose([gs.size * gs.Th, 0, 0, gs.size, 0, gs.Ts], m)), font.type3.bbox))
+      }
+      // The end of a word that leaves the page is never seen, but would stay in the file.
+      if (!hit) {
+        const far = (low: number, high: number) => [low - OFF_PAGE, high + OFF_PAGE], [from, to] = down ? far(place.y0, place.y1) : far(place.x0, place.x1), lies = quad(m, place)
+        const middle = (place.x0 + place.x1) / 2, line = quad(m, down ? { x0: middle, x1: middle, y0: from, y1: to } : { x0: from, x1: to, y0: CORE.from * gs.size + gs.Ts, y1: CORE.to * gs.size + gs.Ts })
+        hit = areas.some(a => runsOff(lies, line, a.box, scope.frame))
       }
       if (hit) {
         if (gs.Tr >= 4) fallback('unknown-operator', msg('redaction.content.textUsedAsClipWouldChange'))
