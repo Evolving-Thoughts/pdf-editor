@@ -42,6 +42,8 @@ export const WIDTHS = {
 export const HEIGHTS = {
   /** A phone held sideways: the signature dialog takes the whole screen. */
   shortLandscape: 520,
+  /** „Mehr“ in one column would reach past the bottom edge: it takes two. */
+  menuTwoColumns: 880,
 } as const
 
 const upTo = (width: number) => `(max-width: ${width}px)`
