@@ -10,13 +10,12 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 
 - Gemessen an 40 LibreOffice-PDFs (26.8, je 20 aus Writer und aus DOCX, zehn Schriften, deutsche Geschäftstexte; `scripts/measure-missing-glyphs.mjs`, 2026-12-21): Von allen Absatz×Zeichen-Paaren fehlen 35 % (die Schriften sind Teilmengen), davon lassen sich 1,3 % aus einer anderen Teilmenge derselben Schrift holen; 16 der 40 PDFs haben mindestens einen solchen Fall. Nicht gemessen: PDFs aus Microsoft Word (nicht installiert).
 
-- **Kennzeichnungen im Seiteninhalt:** In einer geschwärzten Datei werden die Kürzel der Ebenen neutral, nicht aber selbst erfundene Kennzeichnungen von Abschnitten (`/Akte_Meier BMC`). Programme schreiben dort meist `Span`, `Artifact` oder den Namen einer Formatvorlage.
-- **Schwärzen in echten Formularen** (gemessen 2026-12-22 mit kg1, fw9, dod_character, W-4, 1040, I-9, Bonn und Marburg; je sechs ganze Wörter und neun Probebereiche): Wegen Formen, Verläufen, Bildern oder Feldern wird dort keine Seite mehr zum Bild. Offen bleibt:
-  - Steht das geschwärzte Wort in einem Namen, den ein Programm selbst vergeben hat (Name einer eigenen Schrift, Formatvorlage oder Kennzeichnung), wird die Seite weiter zum Bild oder die Schwärzung abgelehnt.
-  - Weiter zum Bild führen: Bilder in JBIG2, JPEG 2000 und Fax-Kodierung (Scans), Kachelmuster, durchscheinende Verläufe, Verläufe ohne Ausschnitt oder aus Netzen und Abtasttabellen, gestrichelte Kurven an der Kante, durchscheinende Umrandungen gefüllter Formen.
-  - Text, der wirklich über ein gefundenes Wort gesetzt ist, geht mit, und der Balken zeigt es: ein zweiter Druck desselben Worts, Zeichen, die sich in der Höhe um mehr als 40 % überdecken, und ein Zeichen, das mehr als 70 % des Worts verdeckt. Hohe Klammern, hochkant und schräg gesetzter Text verlieren seit 2026-12-22 nur noch das gesuchte Wort. Wer eine hohe Klammer selbst schwärzt oder einen Rahmen über schrägen Text zieht, nimmt weiter die Zeilen daneben mit.
-  - Seiten mit Schriften, die untereinander schreiben (Japanisch, Chinesisch), werden weiter zum Bild: Die Gegenprüfung liest diese Schriften nicht.
-  - Wer Seiten löscht und danach schwärzt, bekommt weiter eine Absage (`export.sharedObjects`), wenn eine gelöschte und eine behaltene Seite dasselbe Bild nutzen: Bei einer gelöschten Seite ist alles Entfernte vertraulich, auch ein Bildteil, den nur sie zeigte.
+- **Schwärzen** (gemessen 2026-12-23 mit kg1, fw9, dod_character, W-4, 1040, I-9, Bonn und Marburg: keine Seite wird zum Bild, kein Buchstabe eines geschwärzten Worts bleibt). Bewusst so, die Gründe stehen in ADR-005:
+  - Weiter zum Bild führen: Kachelmuster, Verläufe aus Netzen oder unruhigen Abtasttabellen, durchscheinende Verläufe, durchscheinende Umrandungen gefüllter Formen.
+  - Text, der wirklich über ein gefundenes Wort gesetzt ist, geht mit, und der Balken zeigt es. Wer eine hohe Klammer selbst schwärzt oder einen Rahmen über schrägen Text zieht, nimmt die Zeilen daneben mit: Der Balken ist ein Rechteck, und was unter ihm liegt, muss gehen.
+- **Schwärzen, noch offen:**
+  - Bilder in JPEG 2000 machen die Seite weiter zum Bild; zum Prüfen fehlt eine echte Beispieldatei.
+  - Nennt eine Schrift ihre Zeichen viel schmaler, als sie sie zeichnet, ragt auf Seiten, die zum Bild werden, der letzte Buchstabe über den Balken hinaus (nachgestellt mit halbierten Breiten, in echten Dateien nicht gesehen).
 
 ## Auf echtem Gerät prüfen
 
