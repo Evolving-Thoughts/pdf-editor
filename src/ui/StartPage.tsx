@@ -17,6 +17,8 @@ interface StartPageProps {
   draftsError: string | null
   loadingDraftId: string | null
   openingFile: boolean
+  /** The editor behind the page is still loading and something of it was asked for (Start.tsx). */
+  loading?: boolean
   problem: string | null
   notice: string | null
   /** Rises when focus should land on „Zuletzt bearbeitet“, e.g. after the open draft was deleted. */
@@ -45,7 +47,7 @@ interface StartPageProps {
 
 /** Without a document: what the editor promises, a place to drop a PDF, and the drafts on this device. */
 export function StartPage({
-  drafts, draftsLoaded, draftsError, loadingDraftId, openingFile, problem, notice, focusRecent, onOpenPdf, onCancelOpening, onScan, onOpenDraft, onDeleteDraft,
+  drafts, draftsLoaded, draftsError, loadingDraftId, openingFile, loading, problem, notice, focusRecent, onOpenPdf, onCancelOpening, onScan, onOpenDraft, onDeleteDraft,
   vault, onVault, onLockVault, onDetails, onResetVault, leftovers, leftoverWords, onEncryptLeftovers, onDeleteLeftovers,
 }: StartPageProps) {
   const open = vault.kind === 'open'
@@ -72,6 +74,7 @@ export function StartPage({
           <button type="button" className="drop-button drop-scan" onClick={onScan}><Icon name="camera" />{t.start.scan}</button>
         </div>
         {openingFile && <OpeningStatus className="start-status" onCancel={() => { openButton.current?.focus(); onCancelOpening() }} />}
+        {loading && <p role="status" className="start-status">{t.start.loading}</p>}
         {problem && <p role="alert" className="error start-error">{problem}</p>}
 
         <h2 id="recent-title" ref={recentTitle} tabIndex={-1} className="recent-title">{t.start.recent}</h2>

@@ -66,6 +66,7 @@ import { focusGoalOf, type FocusGoal } from '../core/focusGoal'
 import { Latest } from './latest'
 import { fieldsRefusal } from '../core/formFields/fields'
 import { StartPage } from './StartPage'
+import { earlyWishes } from './earlyWishes'
 import { ConfirmDialog } from './ConfirmDialog'
 import { saveStatus, saveTime } from './saveStatus'
 import { autoSaveFor } from '../core/persistence/autoSave'
@@ -97,7 +98,6 @@ import { SaveLine } from './SaveLine'
 import { LockNote } from './LockNote'
 import { errorText, sayText, t } from '../i18n'
 import { useLocale } from './useLocale'
-import './app.css'
 
 const NO_MARKS: Redaction[] = []
 
@@ -467,6 +467,13 @@ export default function App() {
   const helpOpen = help.kind === 'open'
   const helpPanel = helpOpen && <HelpPanel open={help} singleKeys={singleKeys.on} onClose={closeHelp} onShortcuts={() => setShortcutsOpen(true)} />
 
+  // What was asked of the start page while this editor was still loading (Start.tsx).
+  useEffect(() => earlyWishes.follow(wish => {
+    if (wish.kind === 'pdf') void onOpenFile(wish.file)
+    else if (wish.kind === 'refused') setError(t.app.main.dropOnePdf)
+    else if (wish.kind === 'scan') scan.open({ kind: 'new' })
+    else openHelp(wish.topic)
+  }))
   return (
     <OpenHelpContext.Provider value={openHelp}>
     <VaultContext.Provider value={vaultContext}><DetailsContext.Provider value={detailList}>
