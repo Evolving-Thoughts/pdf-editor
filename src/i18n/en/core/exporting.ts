@@ -22,6 +22,7 @@ const BURNED: Record<BurnedKind, [string, string]> = {
 }
 
 const LABELS: Record<StructureKind, string> = {
+  hiddenLayers: 'Hidden layers',
   signature: 'Digital signature',
   activeContent: 'Built-in actions',
   attachments: 'Attached files',
@@ -32,6 +33,7 @@ const LABELS: Record<StructureKind, string> = {
 }
 
 const ABOUT: Record<StructureKind, string> = {
+  hiddenLayers: 'Layers (optional content) that are switched off when the file opens. Many programs can switch them on again.',
   signature: 'A digital signature is a seal of authenticity in the file. It confirms that nothing has changed since signing, and any change makes it invalid. Visible signatures on the page stay.',
   activeContent: 'Built-in actions are small programs in the PDF (JavaScript, launch and media actions), such as buttons that calculate or send something. The editor never runs them.',
   attachments: 'A PDF can contain other files, such as a spreadsheet or an image (embedded files).',
@@ -77,6 +79,7 @@ export const exportingCore: typeof De = {
   'export.check.activeDropped': 'Built-in actions, such as buttons that calculate or send something, are dropped because pages have changed.',
   'export.check.activeKept': 'Built-in actions (JavaScript): stay in the file. The editor does not run them.',
   'export.check.outlineKeptWhere': 'Bookmarks: kept as long as their target pages stay in the document.',
+  'export.check.hiddenLayers': 'This PDF has hidden layers. There too, only what lies under your areas is redacted; the rest stays in the file unseen and can be shown again.',
   'export.check.outlineLost': 'Bookmarks are lost because pages have changed.',
   'export.check.outlineKept': 'Bookmarks: kept.',
   'export.check.tagsLost': 'The reading aid for screen readers is lost because pages have changed.',

@@ -72,7 +72,7 @@ function neutralize(doc: PDFDocument, layers: ReadonlySet<PDFObject | undefined>
     const type = nameOf(value.lookup(key('Type')))
     if (type === 'OCG' || layers.has(value)) {
       const intents = intentsOf(value).filter(intent => ['View', 'Design', 'All'].includes(intent))
-      replaceEntries(value, { Type: key('OCG'), Name: PDFString.of('Ebene'), Intent: doc.context.obj((intents.length ? intents : ['Design']).map(key)), Usage: neutralUsage(value) })
+      replaceEntries(value, { Type: key('OCG'), Name: PDFString.of('#'), Intent: doc.context.obj((intents.length ? intents : ['Design']).map(key)), Usage: neutralUsage(value) })
     } else if (type === 'OCMD') {
       const policy = value.lookup(key('P'))
       replaceEntries(value, { Type: key('OCMD'), OCGs: value.get(key('OCGs')), P: ['AllOn', 'AnyOn', 'AnyOff', 'AllOff'].includes(nameOf(policy) ?? '') ? policy : undefined, VE: neutralExpression(doc, value.get(key('VE'))) })
@@ -81,9 +81,15 @@ function neutralize(doc: PDFDocument, layers: ReadonlySet<PDFObject | undefined>
   for (const [, object] of doc.context.enumerateIndirectObjects()) visit(object)
 }
 
+/** How many layers the file starts with switched off. */
+export function hiddenLayers(doc: PDFDocument): number {
+  const config = configOf(doc), on = new Set(listOf(config, 'ON')), off = new Set(listOf(config, 'OFF')), start = nameOf(config?.lookup(key('BaseState'))) !== 'OFF'
+  return layersOf(doc).filter(ref => off.has(ref) || (!start && !on.has(ref))).length
+}
+
 /**
  * Before pages are copied out of `doc`. Files may count different intents, the rebuilt one counts /View: a layer that had a
- * say keeps it. `secure`: names and notes on the layers go, they could say what was blacked out.
+ * say keeps it. `secure`: names and notes on the layers go, they could say what was blacked out; „#1“ is no word a redaction looks for.
  */
 export function prepareLayers(doc: PDFDocument, secure: boolean): void {
   const counted = new Set(intentsOf(configOf(doc))), layers = layersOf(doc).map(ref => doc.context.lookup(ref, PDFDict))
@@ -151,7 +157,7 @@ export function carryLayers(sources: readonly { doc: PDFDocument; copier: PDFObj
     }
   }
   if (!all.length) return
-  if (secure) all.forEach((ref, index) => output.context.lookup(ref, PDFDict).set(key('Name'), PDFString.of(`Ebene ${index + 1}`)))
+  if (secure) all.forEach((ref, index) => output.context.lookup(ref, PDFDict).set(key('Name'), PDFString.of(`#${index + 1}`)))
   const config = output.context.obj({ Order: order })
   if (off.length) config.set(key('OFF'), output.context.obj(off))
   if (locked.length) config.set(key('Locked'), output.context.obj(locked))

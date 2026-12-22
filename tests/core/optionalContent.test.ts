@@ -1,3 +1,5 @@
+import { preflightExport } from '../../src/core/pdf/preflight'
+import type { PageSource } from '../../src/core/pages'
 import { expect, test } from 'vitest'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts, type PDFRef } from 'pdf-lib'
 import { composePages, exportPageDocument, inspectPages, preparePages } from '../../src/core/pdf/pageOperations'
@@ -149,11 +151,15 @@ test('redacting another page keeps layers hidden but takes every name and note a
     expect([await shown(file), await shown(file, 1, 2)]).toEqual([[true, false, true], [true, false]])
     expect((await paint(file)).data).toEqual((await paint(bytes)).data)
     const { doc, groups, off, order } = await read(file)
-    expect({ groups, off, order }).toEqual({ groups: ['Ebene 1', 'Ebene 2', 'Ebene 3'], off: ['Ebene 1', 'Ebene 3'], order: ['Ebene 1', 'Ebene 2', 'Ebene 3'] })
+    expect({ groups, off, order }).toEqual({ groups: ['#1', '#2', '#3'], off: ['#1', '#3'], order: ['#1', '#2', '#3'] })
     const everything = doc.context.enumerateIndirectObjects().map(([, object]) => object.toString()).join('\n')
     expect(everything).not.toMatch(/Vertraulich|Entwurf|Loesung|Zweite|Zeichner|Ansicht|\/User\s/)
     expect(everything).toMatch(/\/PrintState \/OFF/)
   }
+  // What stays unseen in a redacted file is asked about; an ordinary export has nothing to say.
+  const asked = async (state: { pages: DocumentPage[]; pageSources: PageSource[] }) => (await preflightExport({ original: bytes, state: { overlays: [], ...state } })).assessments.find(item => item.kind === 'hiddenLayers')
+  expect(await asked({ pages: run.replacements, pageSources: [run.source] })).toMatchObject({ state: 'present', decision: 'confirm' })
+  expect(await asked({ pages, pageSources: [] })).toBeUndefined()
 })
 
 test('a redacted page as an image shows no hidden layer, also in a document whose pages were moved', async () => {
@@ -166,7 +172,7 @@ test('a redacted page as an image shows no hidden layer, also in a document whos
   expect(run.plans.map(plan => plan.kind)).toEqual(['raster'])
   const file = new Uint8Array(run.source.bytes)
   expect([await shown(file, 0, 2), await shown(file, 1)]).toEqual([[true, false], [true, false, true]])
-  expect((await read(file)).groups).toEqual(['Ebene 1'])
+  expect((await read(file)).groups).toEqual(['#1'])
 })
 
 test('what is hidden under an area is removed, what is hidden beside it stays in the file and stays hidden; an image keeps neither', async () => {

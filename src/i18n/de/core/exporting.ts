@@ -23,6 +23,7 @@ const BURNED: Record<BurnedKind, [string, string]> = {
 }
 
 const LABELS: Record<StructureKind, string> = {
+  hiddenLayers: 'Ausgeblendete Ebenen',
   signature: 'Digitale Signatur',
   activeContent: 'Eingebaute Abläufe',
   attachments: 'Angehängte Dateien',
@@ -34,6 +35,7 @@ const LABELS: Record<StructureKind, string> = {
 
 /** What each structure is, technically and in a few words: shown under „Mehr dazu“. */
 const ABOUT: Record<StructureKind, string> = {
+  hiddenLayers: 'Ebenen (Optional Content), die beim Öffnen ausgeschaltet sind. Viele Programme können sie wieder einschalten.',
   signature: 'Eine digitale Signatur ist ein Echtheitssiegel in der Datei. Es bestätigt, dass seit der Signatur nichts geändert wurde, und wird durch jede Änderung ungültig. Sichtbare Unterschriften auf der Seite bleiben.',
   activeContent: 'Eingebaute Abläufe sind kleine Programme in der PDF (JavaScript, Start- und Medienaktionen), etwa Knöpfe, die rechnen oder etwas abschicken. Der Editor führt sie nie aus.',
   attachments: 'In einer PDF können andere Dateien stecken, etwa eine Tabelle oder ein Bild (eingebettete Dateien).',
@@ -83,6 +85,7 @@ export const exportingCore = {
   'export.check.activeDropped': 'Eingebaute Abläufe, etwa Knöpfe, die rechnen oder etwas abschicken, fallen weg, weil sich Seiten geändert haben.',
   'export.check.activeKept': 'Eingebaute Abläufe (JavaScript): bleiben in der Datei. Der Editor führt sie nicht aus.',
   'export.check.outlineKeptWhere': 'Lesezeichen: bleiben erhalten, soweit ihre Zielseiten im Dokument bleiben.',
+  'export.check.hiddenLayers': 'Diese PDF hat ausgeblendete Ebenen. Geschwärzt ist auch dort nur, was unter deinen Bereichen liegt; der Rest bleibt unsichtbar in der Datei und lässt sich wieder einblenden.',
   'export.check.outlineLost': 'Lesezeichen gehen verloren, weil sich Seiten geändert haben.',
   'export.check.outlineKept': 'Lesezeichen: bleiben erhalten.',
   'export.check.tagsLost': 'Die Vorlesehilfe für Screenreader geht verloren, weil sich Seiten geändert haben.',

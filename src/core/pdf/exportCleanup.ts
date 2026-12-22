@@ -67,6 +67,21 @@ function placement(doc: PDFDocument, stream: PDFStream, rect: number[]): number[
   return [sx, 0, 0, sy, x1 - minX * sx, y1 - minY * sy]
 }
 
+/** A field on a layer stays on it: its picture shows and hides with the layer instead of becoming plain page content. */
+function onLayer(doc: PDFDocument, widget: PDFDict, appearance: { ref: PDFRef; stream: PDFStream }): PDFRef {
+  const layer = widget.get(key('OC'))
+  if (!layer) return appearance.ref
+  const box = appearance.stream.dict.get(key('BBox'))!, matrix = appearance.stream.dict.get(key('Matrix'))
+  // The outer form shares the inner one's space; the matrix is applied once, by the inner form.
+  const [a, b, c, d, e, f] = matrix === undefined ? [1, 0, 0, 1, 0, 0] : numbers(doc, matrix, 6)!
+  const [x1, y1, x2, y2] = numbers(doc, box, 4)!
+  const xs = [x1, x2].flatMap(x => [y1, y2].map(y => a * x + c * y + e)), ys = [x1, x2].flatMap(x => [y1, y2].map(y => b * x + d * y + f))
+  return doc.context.register(doc.context.formXObject([drawObject('Field')], {
+    BBox: doc.context.obj([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]),
+    Resources: doc.context.obj({ XObject: { Field: appearance.ref } }), OC: layer,
+  }))
+}
+
 function widgetsOf(doc: PDFDocument, page: PDFPage): { ref: PDFRef | undefined; dict: PDFDict }[] {
   const annots = page.node.Annots()
   if (!annots) return []
@@ -99,7 +114,7 @@ export async function reduceForms(bytes: Uint8Array): Promise<ReducedForms> {
       if (appearance && !rect) throw notDrawable()
       const matrix = appearance && rect ? placement(doc, appearance.stream, rect) : null
       if (appearance && matrix) {
-        const name = page.node.newXObject('Field', appearance.ref)
+        const name = page.node.newXObject('Field', onLayer(doc, dict, appearance))
         page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...(matrix as [number, number, number, number, number, number])), drawObject(name), popGraphicsState())
       }
       if (ref) { gone.add(ref); page.node.removeAnnot(ref) }

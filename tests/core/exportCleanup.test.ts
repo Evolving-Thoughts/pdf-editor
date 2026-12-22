@@ -8,6 +8,8 @@ import { cleanMetadata, reduceForms } from '../../src/core/pdf/exportCleanup'
 import { formKey } from '../../src/core/forms'
 import { XFA_UNSUPPORTED } from '../../src/core/pages'
 
+import { key, layer, paint } from './layerFixture'
+
 const encodeImage = () => { throw new Error('not used') }
 const AUTHOR = 'Erika-Musterfrau-Kanzlei'
 
@@ -292,4 +294,19 @@ describe('Gemini review 11: reducing forms in tagged files and on pages that lea
     expect(x).toBeGreaterThan(299)
     expect(y).toBeGreaterThan(599)
   })
+})
+
+test('a field on a hidden layer stays hidden when forms are reduced, one on a shown layer stays shown', async () => {
+  const doc = await PDFDocument.create(), page = doc.addPage([300, 200]), hidden = layer(doc, 'Aus'), visible = layer(doc, 'An')
+  for (const [name, x, oc] of [['geheim', 20, hidden], ['offen', 160, visible]] as const) {
+    const field = doc.getForm().createTextField(name)
+    field.setText('MMMMMMMM')
+    field.addToPage(page, { x, y: 80, width: 100, height: 24, borderWidth: 0 })
+    field.acroField.getWidgets()[0].dict.set(key('OC'), oc)
+  }
+  doc.catalog.set(key('OCProperties'), doc.context.obj({ OCGs: [hidden, visible], D: { OFF: [hidden] } }))
+  const { data, width } = await paint((await reduceForms(await doc.save())).bytes)
+  const ink = (from: number, to: number) => { let dark = 0; for (let i = 0; i < data.length; i += 4) { const x = (i / 4) % width; if (x >= from && x < to && data[i] < 128) dark++ } return dark }
+  expect(ink(0, 140)).toBe(0)
+  expect(ink(150, 300)).toBeGreaterThan(50)
 })
