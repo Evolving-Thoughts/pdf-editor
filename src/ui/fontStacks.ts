@@ -7,10 +7,11 @@ export const FONT_CSS: Record<OverlayFont, string> = {
   'noto-sans': "'Noto Sans', sans-serif",
   'noto-serif': "'Noto Serif', serif",
   'carlito': "'Carlito', sans-serif",
-  'lato': "'Lato', sans-serif",
+  // Letters Lato and Caveat have not come from Noto Sans, as in the export (`furtherFontUrls`).
+  'lato': "'Lato', 'Noto Sans', sans-serif",
   'eb-garamond': "'EB Garamond', serif",
   'roboto-mono': "'Roboto Mono', monospace",
-  'caveat': "'Caveat', cursive",
+  'caveat': "'Caveat', 'Noto Sans', cursive",
   // Browsers have no ZapfDingbats; the box stores Unicode symbols anyway,
   // so the editor renders them with system fonts. Export maps to the font.
   zapfdingbats: 'system-ui, sans-serif',

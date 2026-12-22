@@ -1,7 +1,7 @@
 // What lies on the foil over the original: every edit of the document, derived from the
 // editing state alone (no second truth). Framework-free (ADR-004).
 import { documentComments } from './comments'
-import type { NativeFieldValue, NativeWidget } from './forms'
+import { enteredFieldValue, type NativeFieldValue, type NativeWidget } from './forms'
 import { pageSize } from './pages'
 import { STAMP_NAME_PREFIX } from './stamps'
 import { isComment, isField, isImage, isMarker, isShape, isSignature, isStroke, isTextbox, isWatermark, type EditorState, type ShapeKind, type Stroke, type StrokePoint } from './model'
@@ -20,7 +20,7 @@ type FoilTarget =
   | { type: 'draft'; key: string }
 
 /** What the foil needs to know about a native form field: its original value and where it sits (CSS-style top-left, page points). */
-export type FoilField = Pick<NativeWidget, 'key' | 'label' | 'kind' | 'value' | 'pageIndex' | 'x' | 'y'>
+export type FoilField = Pick<NativeWidget, 'key' | 'label' | 'kind' | 'value' | 'pageIndex' | 'x' | 'y'> & Pick<NativeWidget, 'options' | 'option'>
 
 export interface FoilItem {
   key: string
@@ -82,9 +82,15 @@ export function inkGroups(strokes: Stroke[]): { ids: string[]; bounds: PageRect 
 }
 
 /** A ticked box stays true or false: the language says it. */
-const fieldValue = (value: NativeFieldValue) =>
-  typeof value === 'boolean' ? value : excerpt(Array.isArray(value) ? value.join(', ') : value)
-const sameValue = (a: NativeFieldValue, b: NativeFieldValue) => JSON.stringify(a) === JSON.stringify(b)
+const fieldValue = ({ kind, options }: FoilField, value: NativeFieldValue) => {
+  if (typeof value === 'boolean') return value
+  if (kind === 'checkbox' && value === '') return false
+  const label = (text: string) => options?.find(option => option.value === text)?.label ?? text
+  return excerpt(Array.isArray(value) ? value.map(label).join(', ') : label(value))
+}
+/** A single choice is a text or a list of one, depending on who wrote it. */
+const plain = (value: NativeFieldValue) => Array.isArray(value) && value.length < 2 ? value[0] ?? '' : value
+const sameValue = (a: NativeFieldValue, b: NativeFieldValue) => JSON.stringify(plain(a)) === JSON.stringify(plain(b))
 
 /** All edits in reading order: by page, then top to bottom, then left to right.
  * `typed`: text being typed into a textbox or comment, by overlay id, that is not in the state yet. */
@@ -141,11 +147,15 @@ export function foilItems(state: EditorState, fields: readonly FoilField[] = [],
       target: { type: 'page', id: page.id }, title: msg('pages.foilRetext'), detail: onPage(pageIndex) })
   })
   const listed = new Set<string>()
-  for (const field of fields) {
-    const page = state.pages?.[field.pageIndex], value = state.formValues?.[field.key]
-    if (!page || value === undefined || listed.has(field.key) || sameValue(value, field.value)) continue
+  for (const first of fields) {
+    const value = enteredFieldValue(first, state.formValues?.[first.key])
+    if (value === undefined || listed.has(first.key)) continue
+    // Of several boxes the one that is on stands for the field.
+    const field = fields.find(other => other.key === first.key && other.option !== undefined && other.option === value) ?? first
+    const page = state.pages?.[field.pageIndex]
+    if (!page || sameValue(value, field.value)) continue
     listed.add(field.key)
-    const shown = fieldValue(value)
+    const shown = fieldValue(field, value)
     items.push({ key: `field-${field.key}`, kind: 'field', pageIndex: field.pageIndex, at: { x: field.x, y: pageSize(page).height - field.y },
       target: { type: 'field', key: field.key }, title: excerpt(field.label) ? msg('pages.foilField', excerpt(field.label)) : msg('pages.foilFieldEmpty'),
       detail: shown === '' ? onPage(field.pageIndex) : msg('pages.foilFieldDetail', field.pageIndex + 1, shown),

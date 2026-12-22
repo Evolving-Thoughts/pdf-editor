@@ -3,6 +3,9 @@ import { PDFDocument } from 'pdf-lib'
 import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { exportPdf } from './exportFixture'
 import type { Stroke, Textbox } from '../../src/core/model'
+import { serveFontFiles } from './fontFiles'
+
+serveFontFiles()
 
 function box(overrides: Partial<Textbox>): Textbox {
   return { id: 'x', pageId: 'p0', x: 50, y: 700, text: '', font: 'helvetica', fontSize: 14, bold: false, italic: false, underline: false, ...overrides }

@@ -1,5 +1,5 @@
 import {
-  PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFObjectCopier,
+  PDFAcroButton, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFObjectCopier,
   PDFRef, PDFString,
 } from 'pdf-lib'
 
@@ -16,6 +16,8 @@ export function retainPageWidgets(source: PDFDocument, indices: Set<number>): Se
       return widget.dict.get(PDFName.of('Subtype'))?.toString() !== '/Widget' &&
         !sourcePages.some(p => ref && p.node.Annots()?.indexOf(ref) !== undefined)
     })) continue
+    // /Opt of check boxes and radio buttons holds one text per widget, in the same order.
+    const { acroField } = field, optioned = acroField instanceof PDFAcroButton && acroField.Opt() instanceof PDFArray && acroField.getExportValues()?.length === widgets.length ? acroField : null
     for (let i = widgets.length - 1; i >= 0; i--) {
       const widget = widgets[i]
       const ref = source.context.getObjectRef(widget.dict)
@@ -27,6 +29,7 @@ export function retainPageWidgets(source: PDFDocument, indices: Set<number>): Se
         if (ref && pageIndex >= 0) sourcePages[pageIndex].node.removeAnnot(ref)
         dropped.add(widget.dict)
         field.acroField.removeWidget(i)
+        optioned?.removeExportValue(i)
       }
     }
     if (!field.acroField.getWidgets().length) { dropped.add(field.acroField.dict); form.acroForm.removeField(field.acroField) }

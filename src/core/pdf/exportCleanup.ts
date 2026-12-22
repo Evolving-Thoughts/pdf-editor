@@ -101,7 +101,7 @@ export async function reduceForms(bytes: Uint8Array): Promise<ReducedForms> {
   if (!hasForm && !pages.some(page => widgetsOf(doc, page).length)) return { bytes, fields: 0 }
   const fields = hasForm ? doc.getForm().getFields().length : 0
   // Fields without an appearance (or with values the export entered) get one first, the same way the export draws them.
-  if (fields) await updateFormAppearances(doc)
+  if (fields) await updateFormAppearances(doc, 'missing')
   // What goes: every widget and every field. A tagged file still points at them from its structure tree (Gemini review 11).
   const gone = new Set<PDFRef>(hasForm ? doc.getForm().acroForm.getAllFields().map(([, ref]) => ref) : [])
   for (const page of pages) {
