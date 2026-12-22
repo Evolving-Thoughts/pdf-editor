@@ -8,7 +8,7 @@ import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, PDFStream, type PDFCo
 import { contentTokens, type ContentToken } from '../sourceText/contentTokens'
 import { nameOf } from '../sourceText/bytes'
 import { contentOf } from './removeContent'
-import { compose, grow, IDENTITY, overlaps, pixelArea, userBox, type Box, type Matrix, type RemovalArea } from './removeGeometry'
+import { compose, grow, IDENTITY, inverse, map, overlaps, pixelArea, userBox, type Box, type Matrix, type Point, type RemovalArea } from './removeGeometry'
 import { unitSquare } from './removeImages'
 import { CONTENT_LIMIT, decode, latin1 } from './removeStreams'
 
@@ -35,15 +35,59 @@ const isImage = (stream: PDFRawStream) => nameOf(stream.dict.lookup(name('Subtyp
 
 /** The images an area touches, read from the page's drawing instructions; throws when they cannot be followed. */
 export function imagesUnder(page: PDFPage, areas: readonly Box[]): Set<PDFRawStream> {
-  const touched = new Set<PDFRawStream>(), context = page.doc.context
+  const touched = new Set<PDFRawStream>()
+  eachImage(page, (image, ctm) => { if (areas.some(area => overlaps(unitSquare(ctm), area))) touched.add(image) })
+  return touched
+}
+
+const around = (points: readonly Point[], by = 0): Box => ({ x0: Math.min(...points.map(p => p[0])) - by, y0: Math.min(...points.map(p => p[1])) - by, x1: Math.max(...points.map(p => p[0])) + by, y1: Math.max(...points.map(p => p[1])) + by })
+const meet = (a: Box, b: Box) => !(a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1)
+
+/**
+ * The images the page shows in full, without a mask: inside `frame`, with no clip, layer or transparency that could hide a part
+ * and nothing but text drawn over them later.
+ */
+export function imagesInFull(page: PDFPage, frame: Box): Set<PDFRawStream> {
+  let shown: { image: PDFRawStream; box: Box }[] = []
+  try {
+    const cover = (box: Box | undefined) => { shown = box ? shown.filter(({ box: own }) => !meet(own, box)) : [] }
+    eachImage(page, (image, ctm, plain) => {
+      const box = around(unitSquare(ctm))
+      cover(box)
+      if (plain && inverse(ctm) && box.x0 >= frame.x0 && box.x1 <= frame.x1 && box.y0 >= frame.y0 && box.y1 <= frame.y1 && !MASKS.some(key => image.dict.has(name(key)))) shown.push({ image, box })
+    }, cover)
+    return new Set(shown.filter(({ box }) => !touchedAppearances(page, [box]).length).map(({ image }) => image))
+  } catch { return new Set() }
+}
+
+const PAINTS = new Set(['f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'S', 's'])
+const PATHS = new Set(['m', 'l', 'c', 'v', 'y', 're'])
+
+/** Calls `visit` for every image the page draws; `plain`: directly on the page, before anything was set that may hide a part of it.
+ *  `cover`: for what else is painted but text, with the box around it; undefined where that is not known. */
+function eachImage(page: PDFPage, visit: (image: PDFRawStream, ctm: Matrix, plain: boolean) => void, cover?: (box: Box | undefined) => void): void {
+  const context = page.doc.context
   const walk = (text: string, resources: PDFDict | undefined, start: Matrix, depth: number) => {
     if (depth > MAX_DEPTH) throw new Error('depth')
-    const stack: Matrix[] = []
-    let ctm = start, operands: ContentToken[] = []
+    const stack: { ctm: Matrix; plain: boolean; pen: number }[] = []
+    let ctm = start, plain = depth === 0, pen = 1, layers = 0, operands: ContentToken[] = [], path: Point[] = []
     for (const token of contentTokens(text, 0, { length: CONTENT_LIMIT, tokens: 4_000_000 })) {
       if (token.kind !== 'operator' || ['true', 'false', 'null'].includes(token.raw)) { operands.push(token); continue }
-      if (token.raw === 'q') stack.push(ctm)
-      else if (token.raw === 'Q') { const last = stack.pop(); if (!last) throw new Error('Q'); ctm = last }
+      if (token.raw === 'q') stack.push({ ctm, plain, pen })
+      else if (token.raw === 'Q') { const last = stack.pop(); if (!last) throw new Error('Q'); ({ ctm, plain, pen } = last) }
+      else if (token.raw === 'W' || token.raw === 'W*' || token.raw === 'gs' || token.raw === 'Tr') plain = false
+      else if (token.raw === 'BDC') layers++
+      else if (token.raw === 'w') pen = Number(operands[0]?.raw)
+      else if (PATHS.has(token.raw)) {
+        const values = operands.map(t => Number(t.raw))
+        if (token.raw === 're') { const [x, y, w, h] = values; path.push(map(ctm, x, y), map(ctm, x + w, y), map(ctm, x, y + h), map(ctm, x + w, y + h)) }
+        else for (let n = 0; n + 1 < values.length; n += 2) path.push(map(ctm, values[n], values[n + 1]))
+      } else if (PAINTS.has(token.raw)) {
+        const box = path.length ? around(path, /[fF]/.test(token.raw) ? 0 : pen * Math.max(Math.hypot(ctm[0], ctm[1]), Math.hypot(ctm[2], ctm[3])) * 10) : undefined
+        if (path.length) cover?.(box && Object.values(box).every(Number.isFinite) ? box : undefined)
+        path = []
+      } else if (token.raw === 'n') path = []
+      else if (token.raw === 'sh' || token.raw === 'BI' || token.raw === 'EI') cover?.(undefined)
       else if (token.raw === 'cm') {
         const values = operands.map(t => t.kind === 'number' ? Number(t.raw) : NaN)
         if (values.length !== 6 || !values.every(Number.isFinite)) throw new Error('cm')
@@ -54,7 +98,7 @@ export function imagesUnder(page: PDFPage, areas: readonly Box[]): Set<PDFRawStr
         const key = operands[0]?.kind === 'name' ? operands[0].raw.slice(1).replace(/#([\da-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))) : undefined
         const object = key === undefined ? undefined : resources?.lookupMaybe(name('XObject'), PDFDict)?.lookup(name(key))
         if (!(object instanceof PDFRawStream)) throw new Error('Do')
-        if (isImage(object)) { if (areas.some(area => overlaps(unitSquare(ctm), area))) touched.add(object) }
+        if (isImage(object)) visit(object, ctm, plain && !layers)
         else {
           const matrix = object.dict.lookup(name('Matrix')), values = matrix instanceof PDFArray ? matrix.asArray().map(v => Number(context.lookup(v)?.toString())) : IDENTITY
           if (values.length !== 6 || !values.every(Number.isFinite)) throw new Error('Matrix')
@@ -65,7 +109,6 @@ export function imagesUnder(page: PDFPage, areas: readonly Box[]): Set<PDFRawStr
     }
   }
   walk(contentOf(page.node.lookup(name('Contents')), context), page.node.Resources(), IDENTITY, 0)
-  return touched
 }
 
 /** Every object reachable from `roots`, without crossing into pages or up a field tree. */

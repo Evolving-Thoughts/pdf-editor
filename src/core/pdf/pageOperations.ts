@@ -171,7 +171,12 @@ async function composeBase(
       // A redacted export carries no links (sanitizeRedactedSource).
       if (!secure) directLinkTargets(doc, indices)
       detachOmittedPages(doc, indices, retainPageWidgets(doc, indices))
-      if (secure) { sanitizeRedactedSource(doc, indices, id === 'original' ? drop : undefined); neutralPropertyNames(doc, indices) }
+      if (secure) {
+        // A page of this file that stands here as a redacted image was not deleted: its original has to go whole.
+        const deleted = !drop && !pages.some(p => p.redacted && base(p) !== id) ? pages.filter(p => base(p) === id && !p.revisionOf) : []
+        sanitizeRedactedSource(doc, indices, id === 'original' ? drop : undefined, new Map(deleted.map(({ sourceIndex, box }) => [sourceIndex, { x0: box.x, y0: box.y, x1: box.x + box.width, y1: box.y + box.height }])))
+        neutralPropertyNames(doc, indices)
+      }
       else thinOmittedResources(doc, indices)
       prepareLayers(doc, secure)
       namespaceFormResources(doc, `Source${loaded.size}`)

@@ -1,6 +1,7 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, type PDFObject, PDFRawStream, type PDFRef, PDFString, decodePDFRawStream } from 'pdf-lib'
 import { inlineImage, type ContentToken } from '../sourceText/contentTokens'
-import { drawnObjects, reachable } from '../redaction/sharedObjects'
+import { drawnObjects, imagesInFull, reachable } from '../redaction/sharedObjects'
+import type { Box } from '../redaction/removeGeometry'
 import { MessageError, msg } from '../../i18n'
 
 const name = PDFName.of
@@ -99,14 +100,17 @@ export class SharedObjectsError extends MessageError {
 /**
  * Secure mode only: do not carry unused resources or navigation/action references into the new document.
  * `drop`: the original objects that must not stay (`originalsToDrop`); without it, all of the pages left out.
+ * `deleted`: the kept pages with their visible frame, where the pages left out were deleted and none was replaced by its redacted
+ * image. An image that such a page shows in full may stay: the deleted page can have shown no more of it.
  */
-export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>, drop?: ReadonlySet<PDFRef>) {
+export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>, drop?: ReadonlySet<PDFRef>, deleted: ReadonlyMap<number, Box> = new Map()) {
   const context = doc.context, seen = new Set<PDFRawStream>()
   // A shared image/form may contain pixels/text hidden by another page's clip.
   // Keeping it would retain the unmasked original. Fail closed rather than silently
   // changing additional pages or pretending a page-local mask removes that payload.
   const omitted = new Set<PDFRawStream>()
   if (!drop) doc.getPages().forEach((page, index) => { if (!indices.has(index)) drawnObjects(page.node.Resources(), omitted) })
+  for (const [index, frame] of deleted) for (const image of imagesInFull(doc.getPage(index), frame)) omitted.delete(image)
   const textOf = (raw: PDFObject | undefined): string => {
     const object = context.lookup(raw)
     if (object instanceof PDFArray) return object.asArray().map(textOf).join('\n')
