@@ -8,6 +8,9 @@ import { isSecure, selectDocument } from '../../src/core/pdf/documentOutput'
 import type { ExportRequest } from '../../src/core/pdf/exportPipeline'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
 import type { Textbox } from '../../src/core/model'
+import { serveFontFiles } from './fontFiles'
+
+serveFontFiles()
 
 afterEach(() => vi.useRealTimers())
 

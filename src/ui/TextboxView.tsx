@@ -47,6 +47,8 @@ function clampFontSize(raw: string): number | null {
   return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(parsed * 10) / 10))
 }
 
+const LATIN_EXTENDED = /[\u0100-\u024f\u1e00-\u1eff]/
+
 // Text measurement for the textarea autosize: field-sizing is not reliable
 // enough across browsers, so we size the box explicitly from the content.
 let measureCtx: CanvasRenderingContext2D | null = null
@@ -349,14 +351,16 @@ export function TextboxView({ box, zoom, pageSize, selected, grouped = false, to
 
   // Width and baseline are measured again once the face is there; until then they come from a fallback font.
   const fontKey = `${box.italic && fontSupportsItalic(box.font) ? 'italic' : 'normal'} ${box.bold ? 700 : 400} 16px ${FONT_CSS[box.font]}`
+  // Latin Extended is a file of its own, loaded with the first letter that needs it („Ł“ stands for all of them).
+  const sample = LATIN_EXTENDED.test(displayText) ? 'aŁ' : 'a', fontFaces = `${fontKey} ${sample}`
   const [measuredFont, setMeasuredFont] = useState<string | null>(null)
-  const fontState: TextboxFontState = measuredFont === fontKey ? 'ready' : 'loading'
+  const fontState: TextboxFontState = measuredFont === fontFaces ? 'ready' : 'loading'
   useEffect(() => {
     let cancelled = false
-    const settle = () => { if (!cancelled) setMeasuredFont(fontKey) }
-    void document.fonts.load(fontKey).then(settle, (error: unknown) => { console.warn(error); settle() })
+    const settle = () => { if (!cancelled) setMeasuredFont(fontFaces) }
+    void document.fonts.load(fontKey, sample).then(settle, (error: unknown) => { console.warn(error); settle() })
     return () => { cancelled = true }
-  }, [fontKey])
+  }, [fontKey, sample, fontFaces])
 
   // Autosize the textarea to its content (also when the font size grows
   // beyond the current box): width fits the longest line, height the lines.

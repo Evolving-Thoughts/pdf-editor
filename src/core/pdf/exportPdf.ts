@@ -2,9 +2,10 @@
 // selectable PDF text objects (see ADR-001 and the spec).
 import {
   BlendMode, LineCapStyle, LineJoinStyle, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, popGraphicsState, pushGraphicsState,
-  clip, endPath, moveTo, lineTo, closePath, degrees, rgb, setLineJoin, StandardFonts, type Color, type PDFFont, type PDFImage, type PDFPage,
+  beginText, endText, nextLine, rotateAndSkewTextRadiansAndTranslate, setFillingColor, setFontAndSize, setGraphicsState, setLineHeight, toRadians,
+  clip, endPath, moveTo, lineTo, closePath, degrees, rgb, setLineJoin, StandardFonts, type Color, type PDFFont, type PDFImage, type PDFPage, type Rotation,
 } from 'pdf-lib'
-import { bundledFontUrl, isBundledFont, loadBundledFont } from '../fonts'
+import { bundledFontUrl, furtherFontUrls, isBundledFont } from '../fonts'
 import { standardFontOf } from '../standardFonts'
 import { MessageError, msg } from '../../i18n'
 import { resolvedOverlayClips } from '../overlayClipping'
@@ -12,17 +13,13 @@ import { COMMENT_PIN_SIZE } from '../comments'
 import { TEXT_LINE_HEIGHT } from '../textLayout'
 import { strokeToSvgPath } from '../drawing'
 import { MARKER_OPACITY, shapeToSvgPath } from '../shapes'
+import { writableText } from '../plainText'
+import { embedTextFont, showRuns, type TextFont } from './textFont'
 import { writeAddedField, takenFieldNames } from './addedFields'
 import { isComment, isField, isImage, isShape, isStroke, type CommentOverlay, type Overlay, type OverlayFont, type ShapeOverlay, type Stroke, type Textbox } from '../model'
 
 /** Characters without a glyph, in text order and once each. The preflight shows these before export. */
-export function unsupportedCharacters(font: PDFFont, text: string): string[] {
-  const supported = new Set(font.getCharacterSet()), missing = new Set<string>()
-  for (const char of text.replace(/\r\n?/g, '\n'))
-    // A line break is layout, not a font glyph.
-    if (char !== '\n' && !supported.has(char.codePointAt(0)!)) missing.add(char)
-  return [...missing]
-}
+export const unsupportedCharacters = (font: TextFont, text: string): string[] => font.missing(writableText(text))
 
 /**
  * Keeps only characters the embedded font has, so one bad box can never abort
@@ -30,11 +27,11 @@ export function unsupportedCharacters(font: PDFFont, text: string): string[] {
  * ZapfDingbats (e.g. a letter typed into a symbol box). The export dialog
  * lists them first and asks before anything is replaced.
  */
-function sanitizeFor(font: PDFFont, text: string, fontKey: OverlayFont): string {
+function sanitizeFor(font: TextFont, text: string, fontKey: OverlayFont): string {
   const fallback = fontKey === 'zapfdingbats' ? '' : '?'
   const missing = new Set(unsupportedCharacters(font, text))
   let out = ''
-  for (const char of text.replace(/\r\n?/g, '\n')) out += missing.has(char) ? fallback : char
+  for (const char of writableText(text).replace(/\r\n?/g, '\n')) out += missing.has(char) ? fallback : char
   return out
 }
 
@@ -44,20 +41,20 @@ function variantFor(overlay: Textbox): StandardFonts {
   return font
 }
 
-/** The one place that picks an overlay's font, shared by export and preflight. */
-export async function embedOverlayFont(doc: PDFDocument, overlay: Textbox, fonts: Map<string, PDFFont>): Promise<PDFFont> {
-  const custom = isBundledFont(overlay.font)
-  const variant = custom ? bundledFontUrl(overlay) : variantFor(overlay)
-  let font = fonts.get(variant)
-  if (!font) {
-    if (custom) {
-      const { default: fontkit } = await import('@pdf-lib/fontkit')
-      doc.registerFontkit(fontkit)
-      font = await doc.embedFont(await loadBundledFont(variant), { subset: true })
-    } else font = await doc.embedFont(variant)
-    fonts.set(variant, font)
-  }
-  return font
+/** The one place that picks an overlay's font, shared by export and preflight; with further fonts for letters it has not. */
+export const embedOverlayFont = (doc: PDFDocument, overlay: Textbox, fonts: Map<string, PDFFont>): Promise<TextFont> =>
+  embedTextFont(doc, isBundledFont(overlay.font) ? { url: bundledFontUrl(overlay) } : { standard: variantFor(overlay) }, furtherFontUrls(overlay), writableText(overlay.text), fonts)
+
+interface TextPlace { x: number; y: number; size: number; lineHeight: number; rotate: Rotation; color?: Color; opacity?: number }
+function drawText(page: PDFPage, text: string, font: TextFont, place: TextPlace) {
+  if (font.fonts.length === 1) { page.drawText(text, { ...place, font: font.fonts[0] }); return }
+  // pdf-lib draws in one font only: the same text object, changing the font within the line.
+  const { x, y, size, lineHeight, rotate, color = rgb(0, 0, 0), opacity } = place
+  const keys = new Map(font.fonts.map(one => [one, page.node.newFontDictionary(one.name, one.ref).asString().slice(1)]))
+  const state = opacity === undefined ? [] : [setGraphicsState(page.node.newExtGState('GS', page.doc.context.obj({ Type: 'ExtGState', ca: opacity })))]
+  page.pushOperators(pushGraphicsState(), ...state, beginText(), setFillingColor(color), setFontAndSize(keys.get(font.fonts[0])!, size), setLineHeight(lineHeight),
+    rotateAndSkewTextRadiansAndTranslate(toRadians(rotate), 0, 0, x, y),
+    ...text.split('\n').flatMap(line => [...showRuns(font, line, size, keys), nextLine()]), endText(), popGraphicsState())
 }
 
 /** `pageIds` names the pages of `bytes` in file order, so overlays find their page. */
@@ -123,12 +120,11 @@ export async function exportPdf(bytes: Uint8Array, overlays: Overlay[], pageIds:
       const text = sanitizeFor(font, overlay.text, overlay.font)
       if (text.length === 0) continue
       const space = displayedPageSpace(page)
-      page.drawText(text, {
+      drawText(page, text, font, {
         ...space.toPdf(overlay.x, overlay.y),
         size: overlay.fontSize / space.unit,
         lineHeight: overlay.fontSize * TEXT_LINE_HEIGHT / space.unit,
         rotate: degrees(space.rotation - (overlay.rotation ?? 0)),
-        font,
         ...(overlay.color ? { color: colorFromHex(overlay.color) } : {}),
         ...(overlay.opacity !== undefined && overlay.opacity < 1 ? { opacity: overlay.opacity } : {}),
       })

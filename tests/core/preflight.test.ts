@@ -191,6 +191,7 @@ test('XFA with page changes is rejected', async () => {
 })
 
 test('the check never changes its input', async () => {
+  stubFontFetch()
   const doc = await withForm()
   addSignature(doc)
   const bytes = await save(doc), before = bytes.slice()
@@ -199,6 +200,7 @@ test('the check never changes its input', async () => {
 })
 
 test('names the unsupported character, its text and its font', async () => {
+  stubFontFetch()
   const issues = await findTextIssues([box({ id: 'a', pageId: 'p3', text: 'Gewicht 5 Ω und Rest' })], [{ id: 'p0' }, { id: 'p3' }])
   expect(issues).toEqual([{ overlayId: 'a', pageIndex: 1, characters: ['Ω'], font: StandardFonts.Helvetica, excerpt: 'Gewicht 5 Ω und Rest' }])
 })
