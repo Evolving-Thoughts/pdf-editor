@@ -79,7 +79,18 @@ function hasActiveTriggers(doc: PDFDocument, owner: PDFDict): boolean {
   return !!triggers && [...triggers.values()].some(action => isActiveAction(doc, action))
 }
 
-function allFields(doc: PDFDocument, form: PDFDict | undefined): PDFDict[] {
+/** A field's kind, its own or its parent's. */
+export function fieldKind(doc: PDFDocument, field: PDFDict): string | undefined {
+  let at: PDFDict | undefined = field
+  for (let depth = 0; at && depth < 64; depth++) {
+    const kind = doc.context.lookup(at.get(key('FT')))
+    if (kind) return kind.toString()
+    at = dict(doc, at.get(key('Parent')))
+  }
+  return undefined
+}
+
+export function allFields(doc: PDFDocument, form: PDFDict | undefined): PDFDict[] {
   const seen = new Set<PDFDict>(), pending = items(doc, form?.get(key('Fields'))).map(field => dict(doc, field))
   while (pending.length) {
     const field = pending.pop()
@@ -133,7 +144,7 @@ export async function inspectStructures(bytes: Uint8Array): Promise<StructureFin
   const names = () => dict(doc, catalog.get(key('Names')))
   const fields = () => allFields(doc, form())
   return [
-    count('signature', () => fields().filter(field => field.get(key('FT'))?.toString() === '/Sig' && field.has(key('V'))).length + (carriesCertification(doc) ? 1 : 0)),
+    count('signature', () => fields().filter(field => fieldKind(doc, field) === '/Sig' && field.has(key('V'))).length + (carriesCertification(doc) ? 1 : 0)),
     count('activeContent', () => {
       const tree = nameTreeSize(doc, dict(doc, dict(doc, catalog.get(key('Names')))?.get(key('JavaScript'))))
       const open = isActiveAction(doc, catalog.get(key('OpenAction'))) ? 1 : 0

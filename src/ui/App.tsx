@@ -243,7 +243,7 @@ export default function App({ core }: { core: AppCore }) {
 
   const { onOpenFile, onOpenDraft, onDeleteDraft } = useDraftActions({
     workspace, claims: useCallback(() => core.claims, [core]), vault, saving: { device, drafts, saver, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem },
-    askConfirm, askPassword, cancelPassword, setError, setNotice, setFocusRecent,
+    askConfirm, askPassword, cancelPassword, cancelConfirm, setError, setNotice, setFocusRecent,
   })
 
   const appTitle = t.meta.title

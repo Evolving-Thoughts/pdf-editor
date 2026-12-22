@@ -24,6 +24,7 @@ export interface DraftActionsScreen {
   askConfirm(question: ConfirmQuestion): Promise<boolean>
   askPassword(fileName: string, problem: string | null): Promise<string | null>
   cancelPassword(): void
+  cancelConfirm(): void
   setError(text: string | null): void
   setNotice(text: string | null): void
   /** Rises when the start page's list of drafts should take the focus. */
@@ -34,7 +35,7 @@ export interface DraftActionsScreen {
 const TAKE_OVER_MS = 15000
 
 export function useDraftActions(inputs: DraftActionsScreen) {
-  const { workspace: { session }, claims: currentClaims, vault, saving, askConfirm, askPassword, cancelPassword, setError, setNotice, setFocusRecent } = inputs
+  const { workspace: { session }, claims: currentClaims, vault, saving, askConfirm, askPassword, cancelPassword, cancelConfirm, setError, setNotice, setFocusRecent } = inputs
   const { device, drafts, saver, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem } = saving
   /** A draft being taken over from another tab: a second click waits for it. */
   const takingOver = useRef(false)
@@ -64,6 +65,7 @@ export function useDraftActions(inputs: DraftActionsScreen) {
   const onOpenFile = useCallback(
     async (file: File, madeHere = false) => {
       cancelPassword()
+      cancelConfirm()
       setError(null)
       setNotice(null)
       try {
@@ -75,7 +77,7 @@ export function useDraftActions(inputs: DraftActionsScreen) {
         return false
       }
     },
-    [askFillable, askPassword, cancelPassword, persistActiveDraft, reportDraftProblem, session, setError, setNotice],
+    [askFillable, askPassword, cancelConfirm, cancelPassword, persistActiveDraft, reportDraftProblem, session, setError, setNotice],
   )
 
   const onOpenDraft = useCallback(

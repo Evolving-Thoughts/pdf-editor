@@ -86,3 +86,23 @@ test('pages of such a form can be inserted into another document, with their fie
   expect((await root(new Uint8Array(added.source.bytes))).lookup(key('AcroForm'), PDFDict).has(key('XFA'))).toBe(false)
   await expect(preparePages(await form('dynamic'), 'dyn.pdf')).rejects.toThrow(/XFA/)
 })
+
+test('nothing to fill in, or a signature named by its parent field, is not offered', async () => {
+  const make = async (build: (doc: PDFDocument) => void) => {
+    const doc = await PDFDocument.load(await form('noFields')); build(doc)
+    // pdf-lib leaves the XFA out as soon as it is asked for the form.
+    doc.catalog.lookup(key('AcroForm'), PDFDict).set(key('XFA'), PDFString.of('x'))
+    return doc.save({ updateFieldAppearances: false })
+  }
+  const place = { x: 40, y: 400, width: 200, height: 24 }
+  const widget = (doc: PDFDocument, extra: Record<string, unknown>) => { const ref = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Widget', Rect: [0, 0, 50, 20], ...extra } as never)); doc.getPage(0).node.addAnnot(ref); return ref }
+  expect(await hasUsableFields(await make(doc => doc.getForm().createButton('Drucken').addToPage('Drucken', doc.getPage(0), place)))).toBe(false)
+  expect(await hasUsableFields(await make(doc => doc.getForm().acroForm.addField(widget(doc, { FT: 'Sig', T: PDFString.of('U') }))))).toBe(false)
+  expect(await hasUsableFields(await make(doc => { doc.getForm(); widget(doc, { FT: 'Tx', T: PDFString.of('lose') }) }))).toBe(false)
+  expect(await hasUsableFields(await make(doc => doc.getForm().createCheckBox('Ja').addToPage(doc.getPage(0), place)))).toBe(true)
+  expect(await hasUsableFields(await make(doc => {
+    const acro = doc.getForm(); acro.createTextField('Name').addToPage(doc.getPage(0), place)
+    const child = widget(doc, { V: { Type: 'Sig' } }), parent = doc.context.register(doc.context.obj({ FT: 'Sig', T: PDFString.of('U'), Kids: [child] }))
+    doc.context.lookup(child, PDFDict).set(key('Parent'), parent); acro.acroForm.addField(parent)
+  }))).toBe(false)
+})
