@@ -275,7 +275,7 @@ export function cutPath(path: PaintedPath, boxes: readonly Box[]): { text: strin
   const dash = path.dash && { pattern: path.dash, length: (a: Point, b: Point) => { const p = map(inv, a[0], a[1]), q = map(inv, b[0], b[1]); return Math.hypot(q[0] - p[0], q[1] - p[1]) } }
   const original = (sub: Subpath, close: boolean) => `${sub.implicit ? `${user(sub.start)} m ` : ''}${path.source.slice(sub.from, sub.to)}${close && !sub.closed ? ' h' : ''}`
   const fills: string[] = [], strokes: string[] = []
-  let count = 0
+  let count = 0, shifted = false
   subs.forEach((sub, i) => {
     let changed = false
     if (fill) {
@@ -288,8 +288,12 @@ export function cutPath(path: PaintedPath, boxes: readonly Box[]): { text: strin
     }
     if (stroke) {
       const close = sub.closed || closes(i), cut = hit[i] ? cutStroke(sub, close, boxes, user, dash) : undefined
-      if (cut === undefined) strokes.push(`${original(sub, closes(i))}${dash ? ' S' : ''}`)
-      else { if (cut) strokes.push(cut); changed = true }
+      if (cut === undefined) {
+        // A part cut before left its own place in the pattern set.
+        const again = dash && shifted ? `[${dash.pattern.array.map(pdfNumber).join(' ')}] ${pdfNumber(dash.pattern.phase)} d ` : ''
+        strokes.push(`${again}${original(sub, closes(i))}${dash ? ' S' : ''}`)
+        shifted = false
+      } else { if (cut) { strokes.push(cut); shifted = true } changed = true }
     }
     if (changed) count++
   })

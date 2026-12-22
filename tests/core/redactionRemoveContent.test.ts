@@ -260,6 +260,13 @@ describe('R16: a table with lines and filled re cells', () => {
       expect([...new Set(phases)]).toEqual(['1'])
     }
   })
+  test.each(['20 300 m 280 300 l 20 200 m 280 200 l', '20 300 m 280 300 l 20 200 m 280 200 l 20 180 m 280 180 l', '20 295 260 10 re 20 195 260 10 re'])('dashed parts no area touches keep their own pattern: %s', async path => {
+    const bytes = await page(`4 w [20 10] 3 d ${path} S`), { bytes: out, plans } = await removeUnderAreas(bytes, [rect(15, 290, 52, 20)], { paintBars: false })
+    expect(plans[0].kind).toBe('precise')
+    const { text } = await pageContent(out), own = text.search(/\[20 10\] 3 d\s+20 (200 m|195 260)/)
+    expect(own).toBeGreaterThan(0)
+    expect(text.slice(own + 12)).not.toMatch(/ d /)
+  })
   test('a hidden detour of a dashed line leaves no trace in the file', async () => {
     const [short, long] = await Promise.all(['250 520 l 260 500 l', '250 540 l 263 505 l 260 500 l'].map(async way => (await pageContent((await removeUnderAreas(await page(`[3 2] 0 d 72 500 m 240 500 l ${way} 500 500 l S`), [rect(200, 480, 120, 80)])).bytes)).text))
     expect(short).toBe(long)
