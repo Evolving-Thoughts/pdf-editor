@@ -150,6 +150,17 @@ describe('a logo several pages draw, when one of them becomes an image', () => {
     // Nothing is blacked out there: it does not count as redacted.
     expect(prepared.replacements.map(p => !!p.redacted)).toEqual([true, false, false])
   })
+  test('the same image as an object of its own on the other page counts like the original', async () => {
+    const twin = (d: PDFDocument, image: never) => {
+      const first = d.context.lookup(image) as PDFRawStream, objects = d.getPage(1).node.Resources()!.lookup(N('XObject')) as PDFDict
+      objects.set(N('X'), d.context.register(PDFRawStream.of(first.dict.clone(), first.contents)))
+    }
+    const bytes = await doc([`${LOGO} ${FORCED}`, CLIPPED], (d, image) => twin(d, image as never))
+    const touched = await run(bytes, [beside, onLogo])
+    expect(touched.plans).toEqual(['1:pattern-or-shading', '2:shared-object'])
+    expect(await logos(touched.output)).toBe(0)
+    expect((await run(bytes, [beside])).plans).toEqual(['1:pattern-or-shading'])
+  })
   test('a page drawing the image next to the area by less than a point counts as touched', async () => {
     expect((await run(await doc([`${LOGO} ${FORCED}`, LOGO]), [beside, rect(70.5, 340, 20, 20)])).plans).toEqual(['1:pattern-or-shading', '2:shared-object'])
   })
