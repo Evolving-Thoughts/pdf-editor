@@ -118,3 +118,17 @@ describe('columns and lines in one text object', () => {
     expect((await pageContent(out)).text).not.toMatch(/TJ|Tj/)
   })
 })
+
+it('a font that only moves the place of the next text moves it down: the bar lies on the word', async () => {
+  for (const more of ['', ' /Missing Do']) {
+    const doc = await PDFDocument.load(await page(`BT /F 12 Tf 100 300 Td [2000] TJ /H 12 Tf (Meier) Tj ( geht) Tj ET${more}`))
+    doc.getPage(0).node.setFontDictionary(PDFName.of('H'), (await doc.embedFont('Helvetica')).ref)
+    const { marks, plan } = await redact(new Uint8Array(await doc.save({ useObjectStreams: false })), 'Meier')
+    expect(plan).toBe(more ? 'raster' : 'precise')
+    // 2000 / 1000 of 12 points below 300.
+    expect(marks).toHaveLength(1)
+    expect(marks[0].x).toBeGreaterThan(95)
+    expect(marks[0].y + marks[0].height / 2).toBeGreaterThan(274)
+    expect(marks[0].y + marks[0].height / 2).toBeLessThan(286)
+  }
+})

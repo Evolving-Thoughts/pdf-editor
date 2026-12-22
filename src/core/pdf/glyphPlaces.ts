@@ -88,22 +88,26 @@ export interface ItemPlaces { x: number; y: number; width: number; starts?: numb
 
 /** Where each item of `content` was drawn, read from the page itself. */
 export async function placesOnPage(page: PDFPageProxy, content: TextContent, OPS: Operators, normalize: (text: string) => string, annotationMode: number) {
-  const list = await page.getOperatorList({ annotationMode }) as OperatorList, units = new Map<string, number>()
+  const list = await page.getOperatorList({ annotationMode }) as OperatorList, units = new Map<string, number>(), columns = new Map<string, boolean>()
+  const loaded = (name: string) => new Promise<{ fontMatrix?: number[]; vertical?: boolean } | null>(resolve => page.commonObjs.get(name, resolve))
   let font = ''
   for (const [index, fn] of list.fnArray.entries()) {
     const args = list.argsArray[index] as unknown[]
     if (fn === OPS.setFont) font = args[0] as string
     else if (fn === OPS.setGState) font = ((args[0] as [string, unknown][]).find(([key]) => key === 'Font')?.[1] as [string] | undefined)?.[0] ?? font
-    else if (fn === OPS.showText && !units.has(font) && (args[0] as (FontGlyph | number)[]).some(glyph => typeof glyph !== 'number' && glyph.operatorListId != null))
-      units.set(font, await new Promise<number>(resolve => page.commonObjs.get(font, (loaded: { fontMatrix?: number[] } | null) => resolve(loaded?.fontMatrix?.[0] ?? NaN))))
+    else if (fn !== OPS.showText || !font) continue
+    // The styles leave out a font that only moves the place the next text starts at.
+    if (fn === OPS.showText && !content.styles[font] && !columns.has(font)) columns.set(font, !!(await loaded(font))?.vertical)
+    if (fn === OPS.showText && !units.has(font) && (args[0] as (FontGlyph | number)[]).some(glyph => typeof glyph !== 'number' && glyph.operatorListId != null))
+      units.set(font, (await loaded(font))?.fontMatrix?.[0] ?? NaN)
   }
-  return glyphPlaces(content, list, OPS, normalize, name => units.get(name) ?? NaN)
+  return glyphPlaces(content, list, OPS, normalize, name => units.get(name) ?? NaN, name => columns.get(name) ?? false)
 }
 
 /** For each item of `content` (as normalized by PDF.js) where it was drawn; undefined for white space. PDF.js itself loses its place after a character it leaves out or takes
  *  for one without width; then the item is found as the text drawn next after the one before it, and the drawn place counts. */
-export function glyphPlaces(content: TextContent, list: OperatorList, OPS: Operators, normalize: (text: string) => string, unitOf: (font: string) => number = () => NaN): (ItemPlaces | undefined)[] {
-  const downwards = (font: string) => !!content.styles[font]?.vertical
+export function glyphPlaces(content: TextContent, list: OperatorList, OPS: Operators, normalize: (text: string) => string, unitOf: (font: string) => number = () => NaN, silent: (font: string) => boolean = () => false): (ItemPlaces | undefined)[] {
+  const downwards = (font: string) => content.styles[font]?.vertical ?? silent(font)
   const glyphs = drawnGlyphs(list, OPS, normalize, unitOf, downwards), starts = new Map<string, number[]>()
   glyphs.forEach(({ start: [x, y] }, index) => {
     const key = `${cell(x)} ${cell(y)}`, there = starts.get(key)
