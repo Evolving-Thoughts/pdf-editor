@@ -61,7 +61,7 @@ export const app = {
     pagesUpdating: 'Seitenansicht wird aktualisiert …',
     pagesFailedHelp: 'Erneut versuchen oder die letzte Änderung rückgängig machen.',
     retryPages: 'Erneut versuchen',
-    xfaFields: 'Die Felder dieses Formulars lassen sich hier nicht ausfüllen (XFA-Formular). Mit „Ausfüllen“ schreibst du stattdessen frei auf die Seite.',
+    xfaFields: 'Die Felder dieses Formulars lassen sich so nicht ausfüllen (XFA-Formular). Mit „Ausfüllen“ schreibst du frei auf die Seite. Öffnest du die Datei neu und die App fragt danach, wähle „Felder ausfüllen“.',
     unsupportedFields: (list: string) => `Nicht unterstützte Formularfelder bleiben unverändert: ${list}. Signaturen, XFA und PDF-JavaScript werden nicht ausgeführt oder neu erstellt.`,
     signatureClick: 'Klicke auf die Seite, wo die Unterschrift stehen soll.',
     signatureTap: 'Tippe auf die Seite, wo die Unterschrift stehen soll.',

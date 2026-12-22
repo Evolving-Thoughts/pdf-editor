@@ -6,12 +6,8 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 
 - **Produktname:** Oberfläche, Seitentitel und Manifest heißen weiter „PDF-Editor“ (`src/i18n/de/shell.ts`, `index.html`, `public/manifest.webmanifest`); Klarsicht/Clearsheet steht nur in den Entwürfen unter `.impeccable/`.
 
-- **XFA-Formulare:** Der Kindergeld-Antrag (`kg1.pdf`) und `fw9.pdf` tragen neben den gewöhnlichen Feldern ein XFA-Formular. Die App füllt dort nichts aus, schwärzt nicht und ändert keine Seiten; frei auf die Seite schreiben geht. Vorschlag: beim Öffnen anbieten, das XFA in der Arbeitskopie wegzulassen und die gewöhnlichen Felder zu nutzen (mit so abgeleiteten Dateien schrieb der App-Kern 23 von 23 und 34 von 34 gesetzten Feldern richtig).
-- **Schwärzen über einem Feld auf ausgeblendeter Ebene:** Berührt ein Bereich so ein Formularfeld, wird es sichtbar (`src/core/redaction/removeAnnotations.ts`, nur mit ausdrücklichem Auftrag zu ändern).
-
 ## Technisch offen
 
-- Die Sperrfläche eines Textfelds in einer mitgelieferten Schrift (Noto, Lato, Caveat …) ist weiter geschätzt; nur Helvetica, Times, Courier und Symbole messen wie der Export (`src/core/standardFonts.ts`). Die Schriftdatei lädt erst der Export, `areaOf` ist synchron.
 - Gemessen an 40 LibreOffice-PDFs (26.8, je 20 aus Writer und aus DOCX, zehn Schriften, deutsche Geschäftstexte; `scripts/measure-missing-glyphs.mjs`, 2026-12-21): Von allen Absatz×Zeichen-Paaren fehlen 35 % (die Schriften sind Teilmengen), davon lassen sich 1,3 % aus einer anderen Teilmenge derselben Schrift holen; 16 der 40 PDFs haben mindestens einen solchen Fall. Nicht gemessen: PDFs aus Microsoft Word (nicht installiert).
 
 ## Auf echtem Gerät prüfen

@@ -60,7 +60,7 @@ export const app: typeof De = {
     pagesUpdating: 'Updating page view …',
     pagesFailedHelp: 'Try again or undo the last change.',
     retryPages: 'Try again',
-    xfaFields: 'The fields of this form cannot be filled in here (XFA form). With “Fill in” you write freely on the page instead.',
+    xfaFields: 'The fields of this form cannot be filled in this way (XFA form). With “Fill in” you write freely on the page. If you open the file again and the app asks, choose “Fill in fields”.',
     unsupportedFields: list => `Unsupported form fields stay unchanged: ${list}. Signatures, XFA and PDF JavaScript are not run or recreated.`,
     signatureClick: 'Click the page where the signature should go.',
     signatureTap: 'Tap the page where the signature should go.',

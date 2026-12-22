@@ -58,13 +58,16 @@ export function useDraftActions(inputs: DraftActionsScreen) {
     setNotice(null)
     return true
   }, [askConfirm, currentClaims, setError, setNotice])
+  /** An XFA form with ordinary fields: filling them in needs a working copy without the XFA. */
+  const askFillable = useCallback((name: string) => askConfirm({ title: t.confirm.xfaTitle, subject: t.confirm.takeOverSubject(name), message: t.confirm.xfaMessage,
+    confirmLabel: t.confirm.xfaConfirm, cancelLabel: t.confirm.xfaCancel, preferConfirm: true }), [askConfirm])
   const onOpenFile = useCallback(
     async (file: File, madeHere = false) => {
       cancelPassword()
       setError(null)
       setNotice(null)
       try {
-        if (!await session.openFile(file, { askPassword, madeHere })) return false
+        if (!await session.openFile(file, { askPassword, askFillable, madeHere })) return false
         void persistActiveDraft().catch((problem) => reportDraftProblem(problem, 'newNotSaved'))
         return true
       } catch (problem) {
@@ -72,7 +75,7 @@ export function useDraftActions(inputs: DraftActionsScreen) {
         return false
       }
     },
-    [askPassword, cancelPassword, persistActiveDraft, reportDraftProblem, session, setError, setNotice],
+    [askFillable, askPassword, cancelPassword, persistActiveDraft, reportDraftProblem, session, setError, setNotice],
   )
 
   const onOpenDraft = useCallback(

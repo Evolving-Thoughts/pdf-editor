@@ -3,6 +3,7 @@ import { sanitizeRedactedSource } from './redactionSafety'
 import { detachOmittedPages } from './omittedPages'
 import { thinOmittedResources } from './omittedResources'
 import type { FormValues } from '../forms'
+import { hasUsableFields, withoutXfa } from './xfa'
 import { applyFormValues, carriesXfa, updateFormAppearances } from './acroForm'
 import { PDFDocument, PDFName, PDFNumber, PDFObjectCopier, PDFPage, PDFPageLeaf, PDFRef, StandardFonts, degrees } from 'pdf-lib'
 import { copyOutlines, copyTags, directLinkTargets, keepsTagOrder, pageOrigin } from './preserveStructure'
@@ -292,7 +293,9 @@ export async function importPageFile(file: File, size = { width: 595.28, height:
     ...initialImageGeometry(image.pixelWidth, image.pixelHeight, size, { x: size.width / 2, y: size.height / 2 }) }
   return { ...imported, overlays: [overlay] }
 }
-export async function preparePages(bytes: Uint8Array, name: string) {
+export async function preparePages(input: Uint8Array, name: string) {
+  // Its pages go into another document: the form cannot keep its XFA there, its ordinary fields it can.
+  const bytes = await hasUsableFields(input) ? await withoutXfa(input) : input
   const id = createId(),
     pages = await inspectPages(bytes, name, id)
   if (!pages.length) throw new MessageError(msg('pages.fileNoPages'))
