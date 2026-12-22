@@ -6,6 +6,7 @@ import { applyFormValues, carriesXfa, updateFormAppearances } from './acroForm'
 import { PDFDocument, PDFName, PDFNumber, PDFObjectCopier, PDFPage, PDFPageLeaf, PDFRef, StandardFonts, degrees } from 'pdf-lib'
 import { copyOutlines, copyTags, keepsTagOrder, pageOrigin } from './preserveStructure'
 import { carryLayers, prepareLayers } from './optionalContent'
+import { carryPageLabels } from './sourcePageLabels'
 import { transplantRevisions } from './revisedContent'
 import { cloneOverlay, createId, type Overlay } from '../model'
 import { exportPdf } from './exportPdf'
@@ -109,6 +110,8 @@ export interface ComposeOptions {
   /** Leaves out everything that could carry removed content. */
   secure?: boolean
   keptTree?: boolean
+  /** The pages as they were before some became images: those keep their page labels through these. */
+  labelPages?: readonly DocumentPage[]
 }
 
 /** Base content only. Overlays remain editable and are applied by exportPdf afterwards. */
@@ -116,9 +119,9 @@ export async function composePages(
   original: Uint8Array,
   sources: PageSource[],
   pages: DocumentPage[],
-  { formValues = {}, secure = pages.some(page => page.redacted), keptTree }: ComposeOptions = {},
+  { formValues = {}, secure = pages.some(page => page.redacted), keptTree, labelPages = pages }: ComposeOptions = {},
 ): Promise<Uint8Array> {
-  return writeOcrLayers(await composeBase(original, sources, pages, formValues, secure, keptTree), pages)
+  return writeOcrLayers(await composeBase(original, sources, pages, formValues, secure, keptTree, labelPages), pages)
 }
 
 async function composeBase(
@@ -127,7 +130,8 @@ async function composeBase(
   pages: DocumentPage[],
   formValues: FormValues,
   secure: boolean,
-  keptTree?: boolean,
+  keptTree: boolean | undefined,
+  labelPages: readonly DocumentPage[],
 ): Promise<Uint8Array> {
   if (!pages.length) throw new MessageError(msg('pages.atLeastOnePage'))
   // An ordinary overlay edit must not rebuild the page tree: preserve forms,
@@ -184,27 +188,40 @@ async function composeBase(
     const source = loaded.get(id)
     if (source) mergeAcroForm(source.doc, output, source.copier)
   }
+  const originDoc = originDocuments(original, sources, loaded)
+  carryPageLabels(await Promise.all(labelPages.map(async page => {
+    const doc = await originDoc(pageOrigin(page)) ?? await originDoc(page.sourceId)
+    return doc && { doc, index: page.sourceIndex }
+  })), output, secure)
   carryLayers([...loaded.values()], output, secure)
   // A redacted export carries no navigation: it could name what was blacked out.
-  if (!secure) await carryStructure(original, sources, pages, output, outputRefs, loaded)
+  if (!secure) await carryStructure(originDoc, pages, output, outputRefs, loaded)
   return output.save({ updateFieldAppearances: false })
 }
+type LoadedSources = ReadonlyMap<string, { doc: PDFDocument; copier: PDFObjectCopier }>
+/** Documents by source id. A fully corrected or rasterized document is not loaded for its page content, so it is read here. */
+function originDocuments(original: Uint8Array, sources: PageSource[], loaded: LoadedSources) {
+  const read = new Map<string, Promise<PDFDocument> | undefined>()
+  return async (id: string): Promise<PDFDocument | undefined> => {
+    const known = loaded.get(id)?.doc
+    if (known) return known
+    if (!read.has(id)) { const bytes = sourceBytes(id, original, sources); read.set(id, bytes && PDFDocument.load(bytes, { updateMetadata: false })) }
+    return read.get(id)
+  }
+}
 async function carryStructure(
-  original: Uint8Array,
-  sources: PageSource[],
+  originDoc: (id: string) => Promise<PDFDocument | undefined>,
   pages: DocumentPage[],
   output: PDFDocument,
   outputRefs: PDFRef[],
-  loaded: Map<string, { doc: PDFDocument; copier: PDFObjectCopier }>,
+  loaded: LoadedSources,
 ) {
   const origins = new Map<string, { doc: PDFDocument; pages: Map<PDFRef, PDFRef> }>()
   for (const [index, page] of pages.entries()) {
     const id = pageOrigin(page)
     let origin = origins.get(id)
     if (!origin) {
-      // A fully corrected document no longer loads its origin for the page content.
-      const bytes = sourceBytes(id, original, sources)
-      const doc = loaded.get(id)?.doc ?? (bytes ? await PDFDocument.load(bytes, { updateMetadata: false }) : undefined)
+      const doc = await originDoc(id)
       if (!doc) continue
       origin = { doc, pages: new Map() }
       origins.set(id, origin)
