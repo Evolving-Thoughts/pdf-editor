@@ -168,7 +168,7 @@ async function composeBase(
       // A redacted export carries no links (sanitizeRedactedSource).
       if (!secure) directLinkTargets(doc, indices)
       detachOmittedPages(doc, indices, retainPageWidgets(doc, indices))
-      if (secure) { neutralPropertyNames(doc); sanitizeRedactedSource(doc, indices) }
+      if (secure) { sanitizeRedactedSource(doc, indices); neutralPropertyNames(doc, indices) }
       else thinOmittedResources(doc, indices)
       prepareLayers(doc, secure)
       namespaceFormResources(doc, `Source${loaded.size}`)

@@ -10,6 +10,7 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 
 - Gemessen an 40 LibreOffice-PDFs (26.8, je 20 aus Writer und aus DOCX, zehn Schriften, deutsche Geschäftstexte; `scripts/measure-missing-glyphs.mjs`, 2026-12-21): Von allen Absatz×Zeichen-Paaren fehlen 35 % (die Schriften sind Teilmengen), davon lassen sich 1,3 % aus einer anderen Teilmenge derselben Schrift holen; 16 der 40 PDFs haben mindestens einen solchen Fall. Nicht gemessen: PDFs aus Microsoft Word (nicht installiert).
 
+- **Kennzeichnungen im Seiteninhalt:** In einer geschwärzten Datei werden die Kürzel der Ebenen neutral, nicht aber selbst erfundene Kennzeichnungen von Abschnitten (`/Akte_Meier BMC`). Programme schreiben dort meist `Span`, `Artifact` oder den Namen einer Formatvorlage.
 - **Schwärzen im Kindergeldantrag (`kg1.pdf`):** Muss eine Seite zum Bild werden und teilt sie ein Bild oder Formobjekt mit einer anderen Seite, lehnt die App das Schwärzen ganz ab („Gemeinsam genutzte Originalbilder oder Formobjekte …“, `sanitizeRedactedSource`); es wird nichts angewendet. Bei `kg1.pdf` trifft das einen Bereich auf Seite 1 oder 2, die Seiten 3 bis 5 lassen sich schwärzen (gemessen 2026-12-22, ohne XFA). Denkbarer Weg: die Seiten, die das Objekt teilen, ebenfalls zum Bild machen und das vorher sagen, statt die Sperre zu lockern.
 
 ## Auf echtem Gerät prüfen

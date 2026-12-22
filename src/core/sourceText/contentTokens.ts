@@ -7,7 +7,7 @@ const delimiter = (c: string) => white(c) || '()<>[]{}/%'.includes(c)
 const bad = (): never => { throw new MessageError(msg('sourceText.pdf.textStructure')) }
 
 /** Size limits; the redaction verifier reads whole pages and passes larger ones. */
-interface TokenLimits { length: number; tokens: number }
+interface TokenLimits { length: number; tokens: number; /** Bytes of one string; without it 4096. */ string?: number }
 const TEXT_LIMITS: TokenLimits = { length: 512 * 1024, tokens: 50000 }
 
 export function contentTokens(content: string, level = 0, limits: TokenLimits = TEXT_LIMITS): ContentToken[] {
@@ -62,7 +62,7 @@ export function contentTokens(content: string, level = 0, limits: TokenLimits = 
         else if (c === '\r') { if (content[i] === '\n') i++; decoded.push(10) }
         else decoded.push(c.charCodeAt(0))
       }
-      if (depth || decoded.length > 4096) bad()
+      if (depth || decoded.length > (limits.string ?? 4096)) bad()
       bytes = Uint8Array.from(decoded)
     } else if (first === '<') {
       kind = 'string'

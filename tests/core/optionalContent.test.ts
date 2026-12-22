@@ -36,6 +36,9 @@ async function read(bytes: Uint8Array) {
   const config = properties?.lookup(key('D'), PDFDict), list = (dict: PDFDict | undefined, name: string) => (dict?.has(key(name)) ? nameOf(dict.get(key(name))) : undefined)
   return { doc, config, groups: list(properties, 'OCGs'), off: list(config, 'OFF'), order: list(config, 'Order'), choices: list(config, 'RBGroups'), locked: list(config, 'Locked') }
 }
+/** All objects of a file and what its streams hold. */
+const everything = async (file: Uint8Array) => (await PDFDocument.load(file)).context.enumerateIndirectObjects().map(([, object]) =>
+  object.toString() + (object instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(object).decode()).toString('latin1') : '')).join('\n')
 const secret = { id: 'm', x: 15, y: 145, width: 90, height: 30, fill: 'black' as const }
 
 test('a hidden layer stays hidden when another page is deleted, and only layers in use arrive', async () => {
@@ -248,9 +251,43 @@ test('telling names under which pages, forms and drawings address their layers l
   const run = await prepareRedaction(bytes, { overlays: [], pages, pageSources: [], redactions: [{ ...secret, pageId: pages[2].id }] }, nodeEnv())
   const redacted = new Uint8Array(run.source.bytes), output = await composePages(bytes, [run.source], run.replacements, { secure: true })
   for (const file of [redacted, output]) {
-    const doc = await PDFDocument.load(file)
-    const all = doc.context.enumerateIndirectObjects().map(([, object]) => object.toString() + (object instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(object).decode()).toString('latin1') : '')).join('\n')
+    const all = await everything(file)
     expect(all).not.toMatch(/Mandant|Meier|Akte/)
     expect((await paint(file)).data).toEqual((await paint(bytes)).data)
   }
+})
+
+test('a stamp whose drawing says no kind is renamed like any other: it stays hidden and its telling name goes', async () => {
+  const { bytes, pages } = await layered((doc, layers) => {
+    const drawing = doc.context.register(doc.context.flateStream('/OC /Meier BDC 1 0 0 rg 0 0 60 30 re f EMC', { BBox: [0, 0, 60, 30], Resources: { Properties: { Meier: layers[0] } } }))
+    doc.getPage(0).node.addAnnot(doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Stamp', Rect: [100, 20, 160, 50], F: 4, AP: { N: drawing } })))
+  })
+  const run = await prepareRedaction(bytes, { overlays: [], pages, pageSources: [], redactions: [{ ...secret, pageId: pages[2].id }] }, nodeEnv())
+  const file = new Uint8Array(run.source.bytes)
+  expect((await paint(file)).data).toEqual((await paint(bytes)).data)
+  expect(await everything(file)).not.toContain('Meier')
+})
+
+test('an account number or a name with a year is no neutral name; removed broken pages stop nothing', async () => {
+  const { bytes, pages } = await layered((doc, layers) => {
+    const page = doc.getPage(0), properties = page.node.lookup(key('Resources'), PDFDict).lookup(key('Properties'), PDFDict)
+    properties.set(key('DE89370400440532013000'), layers[1])
+    properties.set(key('Eva1987'), layers[1])
+    const text = `/OC /DE89370400440532013000 BDC EMC /OC /Eva1987 BDC EMC`
+    page.node.set(key('Contents'), doc.context.obj([...page.node.Contents()!.asArray(), doc.context.register(doc.context.flateStream(text))]))
+    doc.getPage(1).node.set(key('Contents'), doc.context.register(doc.context.stream('kaputt', { Filter: 'FlateDecode' })))
+  })
+  const kept = [pages[0], pages[2]]
+  const run = await prepareRedaction(bytes, { overlays: [], pages: kept, pageSources: [], redactions: [{ ...secret, pageId: pages[2].id }] }, nodeEnv())
+  expect(await everything(new Uint8Array(run.source.bytes))).not.toMatch(/DE89|Eva/)
+})
+
+test('a long replacement text beside a telling name does not stop a secure export', async () => {
+  const { bytes, pages } = await layered((doc, layers) => {
+    const page = doc.getPage(0)
+    page.node.lookup(key('Resources'), PDFDict).lookup(key('Properties'), PDFDict).set(key('Meier'), layers[1])
+    const text = `/OC /Meier BDC EMC /Span <</ActualText (${'a'.repeat(5000)})>> BDC EMC`
+    page.node.set(key('Contents'), doc.context.obj([...page.node.Contents()!.asArray(), doc.context.register(doc.context.flateStream(text))]))
+  })
+  expect(await everything(await composePages(bytes, [], pages, { secure: true }))).not.toContain('Meier')
 })
