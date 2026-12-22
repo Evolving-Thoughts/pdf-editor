@@ -9,7 +9,7 @@ import { FontCleanError, cleanFonts, type FontCleanFailure } from '../redaction/
 import { cleanImages } from '../redaction/imageMetadata'
 import { originalsToDrop } from '../redaction/sharedObjects'
 import { removeUnderAreas, type PagePlan, type RemovalArea } from '../redaction/remove'
-import { withoutTooltips, type KeptTooltips } from '../redaction/tooltips'
+import { withoutHints, type KeptHints } from '../redaction/fieldHints'
 import { deriveCanaries, verifyRedaction, type Residue, type VerifyFinding } from '../redaction/verify'
 import { composePages, exportPageDocument } from './pageOperations'
 import { SharedObjectsError } from './redactionSafety'
@@ -102,8 +102,8 @@ export interface FinishInput {
 }
 export type FinishOutput =
   | { kind: 'done'; bytes: Uint8Array; findings: VerifyFinding[]; residues?: Residue[]
-    /** Redacted words are left in tooltips of kept fields: `bytes` and the findings are the file without them, this is the one with them. */
-    tooltips?: KeptTooltips }
+    /** Redacted words are left in hints of kept fields: `bytes` and the findings are the file without them, this is the one with them. */
+    hints?: KeptHints }
   /** Nothing applied: these fonts cannot be cleaned. */
   | { kind: 'fonts'; failures: FontCleanFailure[] }
   /** Nothing applied: these pages draw an original that has to go with a page that becomes an image. */
@@ -139,10 +139,13 @@ export async function finishRedaction({ removed, pages, rasters, areas, canaries
   // Every canary is searched; only a word's occurrence as a whole name or a field's name is structure (Codex review 15).
   const check = () => verifyRedaction(bytes, areas, { texts: canaries, structural: true })
   let report = await check()
-  // A word left in tooltips is the person's choice; the file without them has to pass the same check.
-  const cleaned = report.findings.some(finding => finding.kind === 'canary') ? await withoutTooltips(bytes, deriveCanaries(canaries)) : undefined
+  // A word left in hints is the person's choice; the file without them has to pass the same check.
+  const cleaned = report.findings.some(finding => finding.kind === 'canary') ? await withoutHints(bytes, deriveCanaries(canaries)) : undefined
   if (cleaned) { bytes = cleaned.bytes; report = await check() }
-  return { kind: 'done', bytes, ...(cleaned ? { tooltips: cleaned.kept } : {}), findings: report.findings, ...(report.residues ? { residues: report.residues } : {}) }
+  // Said by the names the person knows, not by the neutral ones.
+  const known = (name: string) => name.split('.').map(part => cleaned?.kept.renamed.get(part) ?? part).join('.')
+  const residues = report.residues?.map(residue => residue.kind === 'field' ? { ...residue, name: known(residue.name) } : residue)
+  return { kind: 'done', bytes, ...(cleaned ? { hints: cleaned.kept } : {}), findings: report.findings, ...(residues ? { residues } : {}) }
 }
 
 export const KEPT_ORIGINAL = msg('export.keptOriginal')

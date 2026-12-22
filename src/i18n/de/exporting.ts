@@ -3,6 +3,9 @@
 const listed = (parts: readonly string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
 const quoted = (characters: readonly string[]) => characters.map(character => `„${character}“`)
 
+/** Said of kept field names and help texts alike. */
+const KEEP_WHY = 'Am Formular ändert sich nichts. Der geschwärzte Text lässt sich in der Datei aber weiter finden.'
+
 export const exporting = {
   /** Under the name field: what becomes of the typed name. `typing`: while typing; otherwise after it was cleaned up. */
   name: {
@@ -229,20 +232,27 @@ export const exporting = {
     final: 'Jetzt endgültig schwärzen',
     residuesWhy: 'Diese Stellen lassen sich mitschwärzen. Danach läuft die Prüfung erneut.',
     residuesFix: 'Diese Stellen mitschwärzen',
-    /** Redacted words left in the tooltips of fields that stay: `pages` from 1, may be empty. */
-    tooltips: {
-      question: (words: readonly string[], fields: number, pages: readonly number[]) => {
+    /** Redacted words left in the tooltips and names of fields that stay: `pages` from 1, may be empty. */
+    hints: {
+      question: (words: readonly string[], where: 'tooltips' | 'names' | 'both', fields: number, pages: readonly number[]) => {
         const named = words.slice(0, 3).map(word => `„${word.length > 40 ? `${word.slice(0, 39)}…` : word}“`), more = words.length - named.length
         const list = (parts: readonly string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
-        const where = pages.length ? ` (${pages.length === 1 ? 'Seite' : 'Seiten'} ${list(pages.map(String))})` : ''
-        return `${list(more ? [...named, `${more} weitere`] : named)} ${words.length === 1 ? 'steht' : 'stehen'} noch im unsichtbaren Hilfetext von ${fields === 1 ? 'einem Formularfeld' : `${fields} Formularfeldern`}${where}. Was soll damit passieren?`
+        const onPages = pages.length ? ` (${pages.length === 1 ? 'Seite' : 'Seiten'} ${list(pages.map(String))})` : ''
+        const place = { tooltips: 'im Hilfetext', names: 'im internen Namen', both: 'im Hilfetext oder internen Namen' }[where]
+        return `${list(more ? [...named, `${more} weitere`] : named)} ${words.length === 1 ? 'steht' : 'stehen'} noch unsichtbar ${place} von ${fields === 1 ? 'einem Formularfeld' : `${fields} Formularfeldern`}${onPages}. Was soll damit passieren?`
       },
-      remove: 'Hilfetexte entfernen',
-      removeWhy: 'Diese Texte sind dann aus der Datei. Den Feldern fehlt der Hinweis beim Überfahren und für Vorleseprogramme.',
-      keep: 'Hilfetexte behalten',
-      keepWhy: 'Am Formular ändert sich nichts. Der geschwärzte Text lässt sich in der Datei aber weiter finden.',
-      show: 'Hilfetexte ansehen',
-      waiting: 'Geprüft. Vor dem Schwärzen ist noch eine Frage zu Hilfetexten offen.',
+      remove: { tooltips: 'Hilfetexte entfernen', names: 'Feldnamen ersetzen', both: 'Hilfetexte entfernen, Feldnamen ersetzen' },
+      removeWhy: {
+        tooltips: 'Diese Texte sind dann aus der Datei. Den Feldern fehlt der Hinweis beim Überfahren und für Vorleseprogramme.',
+        names: 'Die Felder heißen dann neutral, etwa „F1“. Programme, die das Formular nach Feldnamen auswerten, erkennen sie nicht mehr.',
+        both: 'Diese Texte sind dann aus der Datei. Den Feldern fehlt der Hinweis beim Überfahren und für Vorleseprogramme, und Programme, die nach Feldnamen auswerten, erkennen sie nicht mehr.',
+      },
+      keep: { tooltips: 'Hilfetexte behalten', names: 'Feldnamen behalten', both: 'Hilfetexte und Feldnamen behalten' },
+      keepWhy: { tooltips: KEEP_WHY, names: KEEP_WHY, both: KEEP_WHY },
+      show: 'Wortlaut ansehen',
+      tooltip: (text: string) => `Hilfetext: ${text}`,
+      name: (name: string) => `Feldname: ${name}`,
+      waiting: 'Geprüft. Vor dem Schwärzen ist noch eine Frage zu Formularfeldern offen.',
     },
   },
   /** A pending area on the page, for screen readers. */

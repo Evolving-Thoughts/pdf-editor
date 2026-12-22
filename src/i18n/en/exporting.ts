@@ -3,6 +3,9 @@ import type { exporting as De } from '../de/exporting'
 const listed = (parts: readonly string[]) => parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts.join(' and ')
 const quoted = (characters: readonly string[]) => characters.map(character => `“${character}”`)
 
+/** Said of kept field names and help texts alike. */
+const KEEP_WHY = 'The form stays as it is. The redacted text can still be found in the file, though.'
+
 export const exporting: typeof De = {
   name: {
     label: 'File name',
@@ -225,19 +228,26 @@ export const exporting: typeof De = {
     final: 'Redact for good now',
     residuesWhy: 'These places can be redacted too. The check then runs again.',
     residuesFix: 'Redact these places too',
-    tooltips: {
-      question: (words, fields, pages) => {
+    hints: {
+      question: (words, where, fields, pages) => {
         const named = words.slice(0, 3).map(word => `“${word.length > 40 ? `${word.slice(0, 39)}…` : word}”`), more = words.length - named.length
         const list = (parts: readonly string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
-        const where = pages.length ? ` (${pages.length === 1 ? 'page' : 'pages'} ${list(pages.map(String))})` : ''
-        return `${list(more ? [...named, `${more} more`] : named)} ${words.length === 1 ? 'is' : 'are'} still in the hidden help text of ${fields === 1 ? 'one form field' : `${fields} form fields`}${where}. What should happen to it?`
+        const onPages = pages.length ? ` (${pages.length === 1 ? 'page' : 'pages'} ${list(pages.map(String))})` : ''
+        const place = { tooltips: 'help text', names: 'internal name', both: 'help text or internal name' }[where]
+        return `${list(more ? [...named, `${more} more`] : named)} ${words.length === 1 ? 'is' : 'are'} still hidden in the ${place} of ${fields === 1 ? 'one form field' : `${fields} form fields`}${onPages}. What should happen to it?`
       },
-      remove: 'Remove the help texts',
-      removeWhy: 'These texts are then gone from the file. The fields lose the hint shown on hover and read by screen readers.',
-      keep: 'Keep the help texts',
-      keepWhy: 'The form stays as it is. The redacted text can still be found in the file, though.',
-      show: 'Show the help texts',
-      waiting: 'Checked. A question about help texts is still open before redacting.',
+      remove: { tooltips: 'Remove the help texts', names: 'Replace the field names', both: 'Remove the help texts, replace the field names' },
+      removeWhy: {
+        tooltips: 'These texts are then gone from the file. The fields lose the hint shown on hover and read by screen readers.',
+        names: 'The fields then have neutral names such as “F1”. Programs that read the form by field name no longer recognise them.',
+        both: 'These texts are then gone from the file. The fields lose the hint shown on hover and read by screen readers, and programs that read the form by field name no longer recognise them.',
+      },
+      keep: { tooltips: 'Keep the help texts', names: 'Keep the field names', both: 'Keep the help texts and field names' },
+      keepWhy: { tooltips: KEEP_WHY, names: KEEP_WHY, both: KEEP_WHY },
+      show: 'Show the wording',
+      tooltip: text => `Help text: ${text}`,
+      name: name => `Field name: ${name}`,
+      waiting: 'Checked. A question about form fields is still open before redacting.',
     },
   },
   area: {

@@ -22,7 +22,9 @@ async function finish(bytes: Uint8Array, canaries: string[]) {
   const pages = await inspectPages(bytes, 'fixture')
   const result = await finishRedaction({ removed: bytes, pages, rasters: [], areas: [area], canaries, vanish: [] })
   if (result.kind !== 'done') throw new Error(result.kind)
-  return result.findings.filter(finding => finding.kind === 'canary')
+  // Words in field names and tooltips become a question to the person; the cross-check itself still finds them.
+  const findings = result.hints ? (await verifyRedaction(result.hints.bytes, [area], { texts: canaries, structural: true })).findings : result.findings
+  return findings.filter(finding => finding.kind === 'canary')
 }
 
 test('the field name alone is no finding: only that structural occurrence is left out', async () => {
