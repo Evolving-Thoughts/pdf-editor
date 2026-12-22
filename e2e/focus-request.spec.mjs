@@ -15,6 +15,8 @@ collectErrors(page, errors)
 // While `__holdFrames` is set, animation frame callbacks wait: `__stepFrame()` runs those waiting now in one frame (the ones they
 // ask for wait again), `__releaseFrames()` all and ends the hold.
 await page.addInitScript(() => {
+  // The dev server hands out more modules than the browser remembers by itself (250); `__appModule` looks them up.
+  performance.setResourceTimingBufferSize(5000)
   const frame = window.requestAnimationFrame.bind(window), held = []
   window.requestAnimationFrame = callback => {
     if (!window.__holdFrames) return frame(callback)
