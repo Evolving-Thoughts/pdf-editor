@@ -1,7 +1,7 @@
 // Pending redaction areas from text: search hits or a text selection. Framework-free (ADR-004);
 // the caller dispatches the result as one `replaceRedactions` command (ADR-002).
 import { createId } from './model'
-import type { Redaction } from './redactions'
+import { withMargin, type Redaction } from './redactions'
 import { fragmentRange, type SearchFragment, type SearchPoint } from './search'
 import { glyphCover, slantedAreas, textAreas, type CoverArea, type GlyphBox } from './textCover'
 import { initialsAreas, wordUnits, type WordKeep } from './initials'
@@ -111,8 +111,12 @@ export function onPage(box: PageTextRect, size: RedactionTarget['size']): PageTe
   return { left, top, right, bottom }
 }
 
-const covers = (outer: Redaction, inner: Omit<Redaction, 'id' | 'fill'>) => outer.pageId === inner.pageId &&
+type Area = Pick<Redaction, 'x' | 'y' | 'width' | 'height' | 'margin'>
+const holds = (outer: Area, inner: Area) =>
   outer.x <= inner.x + 0.5 && outer.y <= inner.y + 0.5 && outer.x + outer.width >= inner.x + inner.width - 0.5 && outer.y + outer.height >= inner.y + inner.height - 0.5
+const painted = (area: Area) => area.margin ? withMargin(area, area.margin) : area
+/** The one area does all the other would: for text, and as far as pixels are painted. */
+const covers = (outer: Redaction, inner: Area & { pageId: string }) => outer.pageId === inner.pageId && holds(outer, inner) && holds(painted(outer), painted(inner))
 
 /** The text of the polygons as one padded box per line, in the polygons' coordinates. */
 export const lineBoxes = (polygons: readonly SearchPoint[][]): PageTextRect[] =>
@@ -166,9 +170,9 @@ export function redactionMarks(existing: readonly Redaction[], targets: readonly
       const initials = target.keep === 'initials' && glyphs && whole.length ? withInitials(whole, glyphs) : null
       const areas = initials ? initials.flatMap(clipped) : whole
       for (const box of areas) {
-        const place = { pageId: target.pageId, x: box.left, y: size.height - box.bottom, width: box.right - box.left, height: box.bottom - box.top }
+        const place = { pageId: target.pageId, x: box.left, y: size.height - box.bottom, width: box.right - box.left, height: box.bottom - box.top, ...(box.margin ? { margin: box.margin } : {}) }
         if (known.some(mark => covers(mark, place))) continue
-        const mark: Redaction = { id: createId(), ...place, fill, origin: 'text', ...(initials ? { keep: 'initials' as const } : {}), ...(box.margin ? { margin: box.margin } : {}) }
+        const mark: Redaction = { id: createId(), ...place, fill, origin: 'text', ...(initials ? { keep: 'initials' as const } : {}) }
         known.push(mark)
         added.push(mark)
       }

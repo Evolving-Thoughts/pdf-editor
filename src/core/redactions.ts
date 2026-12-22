@@ -43,8 +43,9 @@ export function resizeRedaction(mark: Redaction, corner: 'nw' | 'ne' | 'sw' | 's
   const anchorX = east ? mark.x : mark.x + mark.width, anchorY = north ? mark.y : mark.y + mark.height
   const width = Math.max(2, Math.min(east ? size.width - anchorX : anchorX, mark.width + (east ? dx : -dx)))
   const height = Math.max(2, Math.min(north ? size.height - anchorY : anchorY, mark.height + (north ? dy : -dy)))
-  // Pulled only along its line it keeps meaning that line.
-  return { ...(height === mark.height ? mark : byHand(mark)), x: east ? anchorX : anchorX - width, y: north ? anchorY : anchorY - height, width, height }
+  // Pulled only along its line it keeps meaning that line; cut short at its sides, its line runs up or down the page.
+  const { above = 0, below = 0, left = 0, right = 0 } = mark.margin ?? {}, upright = left + right > 0 && above + below === 0
+  return { ...((upright ? width === mark.width : height === mark.height) ? mark : byHand(mark)), x: east ? anchorX : anchorX - width, y: north ? anchorY : anchorY - height, width, height }
 }
 export function validateRedactions(marks: Redaction[], pages: DocumentPage[]) {
   if (!marks.length) throw new MessageError(msg('export.noArea'))

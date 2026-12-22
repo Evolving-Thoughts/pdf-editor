@@ -165,7 +165,7 @@ describe('nothing of a word stays where PDF.js measures its text wrongly', () =>
 
 describe('characters written one below the other', () => {
   /** „KONTO MEIER ENDE“ downwards from 300/350, 12 pt, in a font that says so (as Japanese and Chinese files do). */
-  async function page(metrics?: { DW2?: number[] }) {
+  async function page(metrics?: { DW2?: number[]; W2?: number[] }) {
     const doc = await PDFDocument.create()
     doc.registerFontkit(fontkit)
     const font = await doc.embedFont(readFileSync('node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf'), { subset: false }), sheet = doc.addPage([600, 400])
@@ -173,11 +173,12 @@ describe('characters written one below the other', () => {
     await doc.flush()
     const dict = doc.context.lookup(font.ref, PDFDict)
     dict.set(PDFName.of('Encoding'), PDFName.of('Identity-V'))
-    if (metrics?.DW2) (dict.lookup(PDFName.of('DescendantFonts')) as unknown as { lookup(n: number, type: typeof PDFDict): PDFDict }).lookup(0, PDFDict).set(PDFName.of('DW2'), doc.context.obj(metrics.DW2))
+    for (const [key, value] of Object.entries(metrics ?? {})) (dict.lookup(PDFName.of('DescendantFonts')) as unknown as { lookup(n: number, type: typeof PDFDict): PDFDict }).lookup(0, PDFDict).set(PDFName.of(key), doc.context.obj(value))
     return new Uint8Array(await doc.save({ useObjectStreams: false }))
   }
-  it.each([['usual', undefined, 12], ['set wider', { DW2: [880, -1500] }, 18]] as const)('are covered where they stand, and the words above and below stay (%s)', async (_, metrics, step) => {
-    const bytes = await page(metrics && { DW2: [...metrics.DW2] }), view = await openView(bytes), size = await view.size(0), read = await view.text(0), pages = await inspectPages(bytes, 'original')
+  it.each<[string, { DW2?: number[]; W2?: number[] } | undefined, number, number]>([['usual', undefined, 12, 294], ['set wider', { DW2: [880, -1500] }, 18, 294],
+    ['drawn left of the line', { W2: [0, 3000, -1000, 1000, 880] }, 12, 288], ['drawn right of the line', { W2: [0, 3000, -1000, 0, 880] }, 12, 300]])('are covered where they stand, and the words above and below stay (%s)', async (_, metrics, step, left) => {
+    const bytes = await page(metrics), view = await openView(bytes), size = await view.size(0), read = await view.text(0), pages = await inspectPages(bytes, 'original')
     expect(read.some(fragment => fragment.unplaced)).toBe(false)
     const marks = redactionMarks([], searchDocument([{ pageIndex: 0, fragments: read }], 'MEIER').map(hit => ({ pageId: pages[0].id, size, polygons: hit.polygons, glyphs: pageGlyphs(read, size) })), 'black')
     const result = await prepareRedaction(bytes, { overlays: [], pages, redactions: marks } as never, nodeEnv())
@@ -189,10 +190,15 @@ describe('characters written one below the other', () => {
     context.drawImage(image, 0, 0)
     /** The share of dark pixels where the characters `from` to `to` stand. */
     const dark = (from: number, to: number) => {
-      const { data } = context.getImageData(294, 50 + Math.ceil(from * step), 12, Math.floor((to - from) * step - (step - 12))), values = data.filter((_, n) => n % 4 === 0)
+      const { data } = context.getImageData(left, 50 + Math.ceil(from * step), 12, Math.floor((to - from) * step - (step - 12))), values = data.filter((_, n) => n % 4 === 0)
       return values.filter(value => value < 128).length / values.length
     }
     expect(dark(6, 11)).toBeGreaterThan(.98)
     for (const [from, to] of [[0, 5], [12, 16]]) { expect(dark(from, to)).toBeGreaterThan(.03); expect(dark(from, to)).toBeLessThan(.4) }
+  })
+  it('are covered down to their foot where they stand closer than they are high', async () => {
+    const view = await openView(await page({ DW2: [880, -500] })), size = await view.size(0), glyphs = pageGlyphs(await view.text(0), size)
+    await view.destroy()
+    for (const glyph of glyphs) expect(glyph.bottom - glyph.top).toBeCloseTo(12, 1)
   })
 })

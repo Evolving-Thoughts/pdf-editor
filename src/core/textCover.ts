@@ -85,14 +85,16 @@ export function wordBoxes(glyphs: readonly GlyphBox[]): GlyphBox[] {
 
 const cutInHeight = (area: CoverArea, glyph: GlyphBox) => upTo(area) > glyph.top + TOLERANCE || downTo(area) < glyph.bottom - TOLERANCE
 
-/** The pieces of each word divided at a line end, one box per piece. */
+/** The pieces of each word that only counts as covered with all of them: one box per piece of a word divided at a line end,
+ *  one per letter of a slanted word. */
 function dividedWords(glyphs: readonly GlyphBox[]): GlyphBox[][] {
-  const pieces = new Map<number, Map<number, GlyphBox>>()
+  const pieces = new Map<string, Map<number | GlyphBox, GlyphBox>>()
   for (const glyph of glyphs) {
-    if (glyph.joins === undefined || glyph.word === undefined || leans(glyph)) continue
-    const word = pieces.get(glyph.joins) ?? new Map<number, GlyphBox>()
-    word.set(glyph.word, word.has(glyph.word) ? union(word.get(glyph.word)!, glyph) : glyph)
-    pieces.set(glyph.joins, word)
+    if (glyph.word === undefined || glyph.joins === undefined && !leans(glyph)) continue
+    const id = glyph.joins === undefined ? `word ${glyph.word}` : `joined ${glyph.joins}`
+    const word = pieces.get(id) ?? new Map<number | GlyphBox, GlyphBox>(), key = leans(glyph) ? glyph : glyph.word
+    word.set(key, word.has(key) ? union(word.get(key)!, glyph) : glyph)
+    pieces.set(id, word)
   }
   return [...pieces.values()].map(word => [...word.values()])
 }
@@ -145,7 +147,8 @@ function startInside(area: CoverArea, units: readonly GlyphBox[]): CoverArea {
 /** Grows the area over every word it cuts until it cuts none: touched lines in full height, no word cut at either end.
  * Only a word barely touched at the start is left out instead (`startInside`). */
 export function snapToText(area: CoverArea, glyphs: readonly GlyphBox[]): CoverArea {
-  const whole = wordBoxes(glyphs)
+  const whole = wordBoxes(glyphs), slantedWords = new Map<number, GlyphBox[]>()
+  for (const glyph of glyphs) if (glyph.word !== undefined && leans(glyph)) slantedWords.set(glyph.word, [...slantedWords.get(glyph.word) ?? [], glyph])
   const { left, top, right, bottom, margin } = startInside(area, whole)
   let snapped: CoverArea = { left, top, right, bottom, ...(margin ? { margin } : {}) }
   for (let grown = true; grown;) {
@@ -154,6 +157,10 @@ export function snapToText(area: CoverArea, glyphs: readonly GlyphBox[]): CoverA
       if (glyphCover(snapped, unit) !== 'partial') continue
       snapped = over(snapped, unit)
       grown = true
+    }
+    for (const letters of slantedWords.values()) {
+      if (letters.every(letter => glyphCover(snapped, letter) === 'none')) continue
+      for (const letter of letters) if (glyphCover(snapped, letter) !== 'full') { snapped = over(snapped, letter); grown = true }
     }
   }
   return snapped
@@ -227,11 +234,13 @@ const middleX = (box: PageTextRect) => (box.left + box.right) / 2
 export function slantedAreas(text: readonly SearchPoint[], pad: number, glyphs: readonly GlyphBox[]): CoverArea[] | null {
   const angle = angleOf(text)
   if (angle === undefined || !slanted(angle)) return null
-  const core = turned(text, angle), mine = (glyph: GlyphBox) => !!glyph.line && Math.abs(glyph.line.angle - angle) < 0.01
+  const core = turned(text, angle), mine = (glyph: GlyphBox) => !!glyph.line && sameAngle(glyph.line.angle, angle)
   const under = (glyph: GlyphBox) => { const box = glyph.line!, y = (box.top + box.bottom) / 2; return y > core.top && y < core.bottom && Math.min(core.right, box.right) - Math.max(core.left, box.left) > TOLERANCE }
   const words = new Map<number | GlyphBox, GlyphBox[]>()
-  for (const glyph of glyphs) if (mine(glyph) && under(glyph)) words.set(glyph.word ?? glyph, [])
+  const divided = new Set<number>()
+  for (const glyph of glyphs) if (mine(glyph) && under(glyph)) { words.set(glyph.word ?? glyph, []); if (glyph.joins !== undefined) divided.add(glyph.joins) }
   if (!words.size) return null
+  for (const glyph of glyphs) if (glyph.joins !== undefined && divided.has(glyph.joins) && glyph.word !== undefined) words.set(glyph.word, [])
   for (const glyph of glyphs) words.get(glyph.word ?? glyph)?.push(glyph)
   const own = new Set([...words.values()].flat()), others = glyphs.filter(glyph => !own.has(glyph))
   const areas: CoverArea[] = []
@@ -327,6 +336,7 @@ function angleOf([from, to]: readonly SearchPoint[]): number | undefined {
 const STRAIGHT = 0.05
 /** Upright or upside down: the glyph's box on the page is then its real box. */
 const slanted = (angle: number) => Math.abs(Math.sin(2 * angle)) > 2 * STRAIGHT
+const sameAngle = (a: number, b: number) => Math.abs(Math.sin((a - b) / 2)) < 0.005
 function turnedPoints(points: readonly SearchPoint[], angle: number): SearchPoint[] {
   const cos = Math.cos(angle), sin = Math.sin(angle)
   return points.map(p => ({ x: p.x * cos + p.y * sin, y: p.y * cos - p.x * sin }))
@@ -337,7 +347,7 @@ function turned(points: readonly SearchPoint[], angle: number): PageTextRect {
 }
 /** The glyph's box as its line runs. */
 const lineBox = (glyph: GlyphBox): PageTextRect => glyph.line ?? glyph
-const sameTurn = (a: GlyphBox, b: GlyphBox) => a.line && b.line ? Math.abs(a.line.angle - b.line.angle) < 0.01 : !a.line && !b.line
+const sameTurn = (a: GlyphBox, b: GlyphBox) => a.line && b.line ? sameAngle(a.line.angle, b.line.angle) : !a.line && !b.line
 function sameLine(one: GlyphBox, other: GlyphBox): boolean {
   const a = lineBox(one), b = lineBox(other)
   return sameTurn(one, other) && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.bottom - a.top, b.bottom - b.top) / 2

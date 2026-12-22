@@ -69,9 +69,10 @@ export function searchFragments(content: TextContent, viewport: PageViewport, me
       const width = measure(font, item.str)
       if (width > 0) advances = Array.from({ length: item.str.length + 1 }, (_, i) => measure(font, item.str.slice(0, i)) / width)
     }
-    // Characters written one below the other: the line runs down from the item's origin, which is the middle of its first character.
-    const tall = Math.hypot(c, d) || 1, [dx, dy] = [-c / tall * itemWidth, -d / tall * itemWidth]
-    const corners = down ? [[x + a / 2, y + b / 2], [x + a / 2 + dx, y + b / 2 + dy], [x - a / 2 + dx, y - b / 2 + dy], [x - a / 2, y - b / 2]] : [[x + c * ascent, y + d * ascent], [x + a / advance * itemWidth + c * ascent, y + b / advance * itemWidth + d * ascent],
+    // Characters written one below the other: the line runs down from the item's origin, which is the middle of its first character
+    // unless the font sets it elsewhere.
+    const [left, right] = places?.sides ?? [-.5, .5], tall = Math.hypot(c, d) || 1, [dx, dy] = [-c / tall * itemWidth, -d / tall * itemWidth]
+    const corners = down ? [[x + a * right, y + b * right], [x + a * right + dx, y + b * right + dy], [x + a * left + dx, y + b * left + dy], [x + a * left, y + b * left]] : [[x + c * ascent, y + d * ascent], [x + a / advance * itemWidth + c * ascent, y + b / advance * itemWidth + d * ascent],
       [x + a / advance * itemWidth + c * descent, y + b / advance * itemWidth + d * descent], [x + c * descent, y + d * descent]]
     const size = Math.hypot(c, d) * viewport.scale
     const baseline = !down && ascent - descent > 0 ? ascent / (ascent - descent) : undefined
