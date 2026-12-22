@@ -4,7 +4,7 @@
  * An image may stay there only when it is proven that no area of the page touches it;
  * anything not proven has to go, and with it the original content of every page that draws it.
  */
-import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, PDFStream, type PDFDocument, type PDFObject, type PDFPage } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, PDFStream, type PDFContext, type PDFDocument, type PDFObject, type PDFPage } from 'pdf-lib'
 import { contentTokens, type ContentToken } from '../sourceText/contentTokens'
 import { nameOf } from '../sourceText/bytes'
 import { contentOf } from './removeContent'
@@ -49,6 +49,8 @@ function touchedImages(page: PDFPage, areas: readonly Box[]): Set<PDFRawStream> 
         if (values.length !== 6 || !values.every(Number.isFinite)) throw new Error('cm')
         ctm = compose(values as unknown as Matrix, ctm)
       } else if (token.raw === 'Do') {
+        // Viewers disagree on which of several names counts.
+        if (operands.length !== 1) throw new Error('Do')
         const key = operands[0]?.kind === 'name' ? operands[0].raw.slice(1).replace(/#([\da-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))) : undefined
         const object = key === undefined ? undefined : resources?.lookupMaybe(name('XObject'), PDFDict)?.lookup(name(key))
         if (!(object instanceof PDFRawStream)) throw new Error('Do')
@@ -66,27 +68,60 @@ function touchedImages(page: PDFPage, areas: readonly Box[]): Set<PDFRawStream> 
   return touched
 }
 
-/** Streams the page reaches on other ways than `Do`: annotations, patterns, masks and Type3 glyphs, whose places are not followed. */
-function sideStreams(page: PDFPage, drawn: ReadonlySet<PDFRawStream>): Set<PDFObject> {
-  const context = page.doc.context, seen = new Set<PDFObject>(), stack: PDFObject[] = []
+/** Every object reachable from `roots`, without crossing into pages or up a field tree. */
+export function reachable(context: PDFContext, roots: readonly (PDFObject | undefined)[]): Set<PDFObject> {
+  const seen = new Set<PDFObject>(), stack: PDFObject[] = []
   const push = (value: PDFObject | undefined) => { const object = value instanceof PDFRef ? context.lookup(value) : value; if (object && !seen.has(object)) { seen.add(object); stack.push(object) } }
-  for (const resources of [page.node.Resources(), ...[...drawn].map(s => s.dict.lookupMaybe(name('Resources'), PDFDict))])
-    for (const [key, value] of resources?.entries() ?? []) if (key !== name('XObject')) push(value)
-  push(page.node.get(name('Annots')))
+  roots.forEach(push)
   while (stack.length) {
     const object = stack.pop()!
     if (object instanceof PDFArray) object.asArray().forEach(push)
     else if (object instanceof PDFStream) push(object.dict)
-    else if (object instanceof PDFDict && !['Page', 'Pages', 'Catalog'].includes(nameOf(object.lookup(name('Type'))) ?? ''))
-      for (const [key, value] of object.entries()) if (!['P', 'Parent', 'Dest'].includes(key.decodeText())) push(value)
+    else if (object instanceof PDFDict && !['Page', 'Pages', 'Catalog'].includes(nameOf(object.lookup(name('Type'))) ?? '')) {
+      // Only on an annotation do these lead elsewhere; in resources they are names like any other.
+      const annotation = object.lookup(name('Rect')) instanceof PDFArray
+      for (const [key, value] of object.entries()) if (!annotation || !['P', 'Parent', 'Dest', 'Popup', 'IRT'].includes(key.decodeText())) push(value)
+    }
   }
   return seen
 }
 
+/** The appearances of annotations an area touches (one without a readable rectangle counts); the others draw nothing there. */
+function touchedAppearances(page: PDFPage, areas: readonly Box[]): PDFObject[] {
+  const annots = page.node.lookup(name('Annots'))
+  if (annots === undefined) return []
+  if (!(annots instanceof PDFArray)) throw new Error('Annots')
+  return annots.asArray().flatMap(ref => {
+    const annot = page.doc.context.lookup(ref)
+    if (!(annot instanceof PDFDict)) return []
+    const rect = annot.lookup(name('Rect')), r = rect instanceof PDFArray ? rect.asArray().map(v => Number(page.doc.context.lookup(v)?.toString())) : []
+    if (r.length === 4 && r.every(Number.isFinite) && !areas.some(a => Math.min(r[0], r[2]) < a.x1 && Math.max(r[0], r[2]) > a.x0 && Math.min(r[1], r[3]) < a.y1 && Math.max(r[1], r[3]) > a.y0)) return []
+    const look = annot.lookup(name('AP'))
+    return look ? [look] : []
+  })
+}
+
+/**
+ * What the page draws on other ways than `Do`: patterns, soft masks, Type3 glyphs and touched annotations,
+ * whose places are not followed. `borrows`: one of them has no resources of its own, so it may draw any
+ * object of the page.
+ */
+function sideObjects(page: PDFPage, drawn: ReadonlySet<PDFRawStream>, areas: readonly Box[]): { objects: Set<PDFObject>; borrows: boolean } {
+  const context = page.doc.context, looks = touchedAppearances(page, areas)
+  const resources = [page.node.Resources(), ...[...drawn].map(s => s.dict.lookupMaybe(name('Resources'), PDFDict))]
+  const objects = reachable(context, [...resources.flatMap(r => (r?.entries() ?? []).flatMap(([key, value]) => key === name('XObject') ? [] : [value])), ...looks])
+  const bare = (value: PDFObject | undefined) => value instanceof PDFStream && !value.dict.has(name('Resources'))
+  const borrows = [...objects].some(object => {
+    if (object instanceof PDFStream) return (object.dict.has(name('PatternType')) || nameOf(object.dict.lookup(name('Subtype'))) === 'Form') && bare(object)
+    return object instanceof PDFDict && ((object.has(name('CharProcs')) && !object.has(name('Resources'))) || bare(object.lookup(name('G'))))
+  }) || looks.some(look => look instanceof PDFDict && look.values().some(value => { const v = context.lookup(value); return bare(v) || (v instanceof PDFDict && v.values().some(state => bare(context.lookup(state)))) }))
+  return { objects, borrows }
+}
+
 /** The images of a page no area touches, with the masks only they use. */
-function untouched(page: PDFPage, objects: ReadonlySet<PDFRawStream>, areas: readonly Box[]): Set<PDFRawStream> {
-  let touched: Set<PDFRawStream>, side: Set<PDFObject>
-  try { touched = touchedImages(page, areas); side = sideStreams(page, objects) } catch { return new Set() }
+function untouched(page: PDFPage, objects: ReadonlySet<PDFRawStream>, side: ReadonlySet<PDFObject>, areas: readonly Box[]): Set<PDFRawStream> {
+  let touched: Set<PDFRawStream>
+  try { touched = touchedImages(page, areas) } catch { return new Set() }
   const masksOf = (image: PDFRawStream) => MASKS.map(key => image.dict.lookup(name(key))).filter((m): m is PDFRawStream => m instanceof PDFRawStream)
   const owned = new Set([...objects].flatMap(masksOf))
   const proven = new Set([...objects].filter(o => isImage(o) && !owned.has(o) && !touched.has(o) && !side.has(o)))
@@ -96,18 +131,19 @@ function untouched(page: PDFPage, objects: ReadonlySet<PDFRawStream>, areas: rea
 }
 
 /**
- * The original objects that must not stay in the file when these pages become images.
+ * The original images and forms that must not stay in the file when these pages become images.
  * A page without an area gives up its original for another page's sake and hides nothing of its own.
  */
 export function originalsToDrop(doc: PDFDocument, imagePages: readonly number[], areas: readonly RemovalArea[]): Set<PDFRef> {
-  const drop = new Set<PDFRef>()
+  const drop = new Set<PDFRef>(), box = (r: { x: number; y: number; width: number; height: number }): Box => ({ x0: r.x, y0: r.y, x1: r.x + r.width, y1: r.y + r.height })
   for (const index of imagePages) {
     const own = areas.filter(area => area.pageIndex === index)
     if (!own.length) continue
-    const page = doc.getPage(index), box = (r: { x: number; y: number; width: number; height: number }): Box => ({ x0: r.x, y0: r.y, x1: r.x + r.width, y1: r.y + r.height })
-    const objects = drawnObjects(page.node.Resources())
-    const kept = untouched(page, objects, own.map(area => grow(userBox(area, page.node, box(page.getMediaBox()), box(page.getCropBox()), page.getRotation().angle), MARGIN)))
-    for (const object of objects) { const ref = doc.context.getObjectRef(object); if (ref && !kept.has(object)) drop.add(ref) }
+    const page = doc.getPage(index), boxes = own.map(area => grow(userBox(area, page.node, box(page.getMediaBox()), box(page.getCropBox()), page.getRotation().angle), MARGIN))
+    const objects = drawnObjects(page.node.Resources()), side = sideObjects(page, objects, boxes)
+    const kept = side.borrows ? new Set<PDFRawStream>() : untouched(page, objects, side.objects, boxes)
+    const reached = [...side.objects].filter((o): o is PDFRawStream => o instanceof PDFRawStream && ['Image', 'Form'].includes(nameOf(o.dict.lookup(name('Subtype'))) ?? ''))
+    for (const object of [...objects, ...reached]) { const ref = doc.context.getObjectRef(object); if (ref && !kept.has(object)) drop.add(ref) }
   }
   return drop
 }

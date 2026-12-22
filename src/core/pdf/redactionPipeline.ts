@@ -1,7 +1,7 @@
 // Core module: the worker steps of the precise redaction (T26.4, Teil A steps 1–6).
 // Free of UI and browser document APIs, so they run in the export worker; pdf.js
 // (page images, text) stays with the caller. Messages carry bytes and plain data only.
-import { PDFDocument, PDFName, PDFNumber, PDFRawStream, degrees } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, degrees } from 'pdf-lib'
 import { isComment, isField, type Overlay } from '../model'
 import type { DocumentPage } from '../pages'
 import { validateRedactions } from '../redactions'
@@ -31,6 +31,17 @@ export interface ComposedRedaction {
   areas: RemovalArea[]
   /** Stream data that must not be in the finished file (see `RemovalResult.vanish`). */
   vanish: Uint8Array[]
+  /** Pages with form fields of the file: as an image they can no longer be filled in. */
+  fieldPages: number[]
+}
+
+/** Pages carrying a form field of their own. */
+async function pagesWithFields(bytes: Uint8Array): Promise<number[]> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false })
+  return doc.getPages().flatMap((page, index) => {
+    const annots = page.node.lookup(PDFName.of('Annots'))
+    return annots instanceof PDFArray && annots.asArray().some(ref => { const annot = doc.context.lookup(ref); return annot instanceof PDFDict && annot.lookup(PDFName.of('Subtype')) === PDFName.of('Widget') }) ? [index] : []
+  })
 }
 
 const PAINTED = new Set<VerifyFinding['kind']>(['glyph', 'image', 'path', 'shading', 'pattern', 'inline-image', 'annotation', 'unreadable'])
@@ -75,7 +86,7 @@ export async function composeRedaction({ original, state }: DocumentSnapshot): P
   }
   const composite = await exportPageDocument(original, state.pageSources ?? [], pages, burned, { formValues: state.formValues, secure: isSecure(state) })
   const removed = await removeUnderAreas(composite, areas, { pageIds })
-  return { composite, removed: removed.bytes, plans: removed.plans, burned: burned.map(o => o.id), areas, vanish: removed.vanish }
+  return { composite, removed: removed.bytes, plans: removed.plans, burned: burned.map(o => o.id), areas, vanish: removed.vanish, fieldPages: await pagesWithFields(removed.bytes) }
 }
 
 export interface RasterRow { pageIndex: number; png: Uint8Array }

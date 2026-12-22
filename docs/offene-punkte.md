@@ -12,7 +12,7 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 
 - **Kennzeichnungen im Seiteninhalt:** In einer geschwärzten Datei werden die Kürzel der Ebenen neutral, nicht aber selbst erfundene Kennzeichnungen von Abschnitten (`/Akte_Meier BMC`). Programme schreiben dort meist `Span`, `Artifact` oder den Namen einer Formatvorlage.
 - **Schwärzen in echten Formularen** (gemessen 2026-12-22 mit kg1, fw9, dod_character, W-4, 1040, I-9, Bonn und Marburg, zwei Probebereiche von 60 × 12 pt auf bis zu fünf Seiten): Keins wird mehr abgelehnt. Offen bleibt:
-  - Eine zum Bild gewordene Seite, wo ein übergeordnetes Feld seinen Wert behielte oder die Darstellung eines Nachbarfelds in den Bereich malt (W-4, 1040, fw9 je Seite 1, kg1 Seiten 2 und 3), und wo ein Hinweistext das geschwärzte Wort wiederholt (I-9 Seite 1).
+  - Eine zum Bild gewordene Seite, wo ein übergeordnetes Feld seinen Wert behielte oder die Darstellung eines Nachbarfelds in den Bereich malt (kg1 Seiten 2 und 3), wo eine gefüllte Form die Kante kreuzt (dod_character) und wo ein Hinweistext das geschwärzte Wort wiederholt (I-9 Seite 1).
   - Wer Seiten löscht und danach schwärzt, bekommt weiter eine Absage (`export.sharedObjects`), wenn eine gelöschte und eine behaltene Seite dasselbe Bild nutzen: Bei einer gelöschten Seite ist alles Entfernte vertraulich, auch ein Bildteil, den nur sie zeigte.
 
 ## Auf echtem Gerät prüfen

@@ -27,10 +27,10 @@ async function run(bytes: Uint8Array, areas: VerifyArea[]) {
 const words = async (bytes: Uint8Array, page: number) => { const view = await openView(bytes); try { return (await view.text(page)).map(f => f.text).join(' ') } finally { await view.destroy() } }
 
 describe('a symbol font without widths has its own metrics', () => {
-  async function doc(font: StandardFonts, extra: Record<string, unknown> = {}) {
+  async function doc(font: StandardFonts, extra: Record<string, unknown> = {}, content = 'BT /S 20 Tf 20 100 Td (\\267 \\267) Tj /T 20 Tf (Rest) Tj ET') {
     const d = await PDFDocument.create(), page = d.addPage([300, 200]), text = await d.embedFont(StandardFonts.Helvetica)
     page.node.set(N('Resources'), d.context.obj({ Font: { S: d.context.register(d.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: font, ...extra } as never)), T: text.ref } }))
-    page.node.set(N('Contents'), d.context.register(d.context.flateStream(bytesOf('BT /S 20 Tf 20 100 Td (\\267 \\267) Tj /T 20 Tf (Rest) Tj ET'))))
+    page.node.set(N('Contents'), d.context.register(d.context.flateStream(bytesOf(content))))
     return save(d)
   }
   test('the bullet goes, the text behind it keeps its place', async () => {
@@ -39,6 +39,15 @@ describe('a symbol font without widths has its own metrics', () => {
     expect(plans).toEqual(['1:precise'])
     const at = async (b: Uint8Array) => { const view = await openView(b); try { return (await view.text(0)).find(f => f.text.includes('Rest'))!.quad[0].x } finally { await view.destroy() } }
     expect(await at(output)).toBeCloseTo(await at(bytes), 1)
+  })
+  test('only the bullets under the area go, not every one on the page', async () => {
+    for (const font of [StandardFonts.Symbol, StandardFonts.ZapfDingbats]) {
+      const bytes = await doc(font, {}, 'BT /S 20 Tf 20 150 Td (l) Tj 0 -100 Td (ll) Tj ET')
+      const { plans, prepared, output } = await run(bytes, [rect(18, 145, 25, 25)])
+      expect(plans).toEqual(['1:precise'])
+      expect(prepared.plans[0]).toMatchObject({ removed: { glyphs: 1 } })
+      expect((await words(output, 0)).replace(/\s/g, '').length).toBe(2)
+    }
   })
   test('another base encoding on it is not measured: image', async () => {
     expect((await run(await doc(StandardFonts.Symbol, { Encoding: 'WinAnsiEncoding' }), [rect(18, 95, 5, 25)])).plans).toEqual(['1:unknown-operator'])
@@ -144,12 +153,46 @@ describe('a logo several pages draw, when one of them becomes an image', () => {
     const draw = 'q 1 0 0 1 20 20 cm /Fm Do Q'
     expect((await run(await doc([`${draw} ${FORCED}`, draw, TEXT('Dritte')]), [beside])).plans).toEqual(['1:pattern-or-shading', '2:shared-object'])
   })
-  test('an image the page also reaches through an annotation is not proven', async () => {
+  test.each([[100, ['1:pattern-or-shading', '2:shared-object']], [300, ['1:pattern-or-shading']]])('an image also drawn by an annotation at %d: only one an area touches counts', async (at, expected) => {
     const bytes = await doc([`${LOGO} ${FORCED}`, LOGO], (d, image) => {
       const look = d.context.register(d.context.flateStream(bytesOf('q 9 0 0 9 0 0 cm /X Do Q'), { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 9, 9], Resources: { XObject: { X: image } } }))
-      d.getPage(0).node.addAnnot(d.context.register(d.context.obj({ Type: 'Annot', Subtype: 'Stamp', Rect: [300, 300, 309, 309], AP: { N: look } })))
+      d.getPage(0).node.addAnnot(d.context.register(d.context.obj({ Type: 'Annot', Subtype: 'Stamp', Rect: [at, at, at + 9, at + 9], AP: { N: look } })))
     })
-    expect((await run(bytes, [beside])).plans).toEqual(['1:pattern-or-shading', '2:shared-object'])
+    expect((await run(bytes, [beside])).plans).toEqual(expected)
+  })
+
+  // Found by a fresh review: ways to an image that are not a plain Do of the page.
+  const CLIPPED = `q 20 330 5 5 re W n ${LOGO} Q`
+  const type3 = (d: PDFDocument, own?: object) => d.context.register(d.context.obj({ Type: 'Font', Subtype: 'Type3', FontBBox: [0, 0, 1, 1], FontMatrix: [1, 0, 0, 1, 0, 0], FirstChar: 65, LastChar: 65, Widths: [1], Encoding: { Type: 'Encoding', Differences: [65, 'a'] },
+    CharProcs: { a: d.context.register(d.context.flateStream(bytesOf('1 0 d0 /X Do'))) }, ...(own ? { Resources: own } : {}) } as never))
+  const add = (d: PDFDocument, page: number, category: string, key: string, value: unknown) => { const r = d.getPage(page).node.Resources()!; const group = r.lookupMaybe(N(category), PDFDict) ?? d.context.obj({}); group.set(N(key), value as never); r.set(N(category), group) }
+  const TILE = { Type: 'Pattern', PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 1, 1], XStep: 1, YStep: 1, Matrix: [50, 0, 0, 50, 20, 330] }
+  test.each<[string, string, (d: PDFDocument, image: never) => void]>([
+    ['a Type3 glyph without resources', 'BT /T3 50 Tf 20 330 Td (A) Tj ET', d => add(d, 0, 'Font', 'T3', type3(d))],
+    ['a pattern without resources', '/Pattern cs /P scn 20 330 50 50 re f', d => add(d, 0, 'Pattern', 'P', d.context.register(d.context.flateStream(bytesOf('/X Do'), TILE as never)))],
+    ['a pattern with its own resources', '/Pattern cs /P scn 20 330 50 50 re f', (d, X) => { add(d, 0, 'Pattern', 'P', d.context.register(d.context.flateStream(bytesOf('/X Do'), { ...TILE, Resources: { XObject: { X } } } as never))); (d.getPage(0).node.Resources()!.lookup(N('XObject')) as PDFDict).delete(N('X')) }],
+    ['a soft mask without resources', '/G gs', d => add(d, 0, 'ExtGState', 'G', d.context.obj({ SMask: { S: 'Luminosity', G: d.context.register(d.context.flateStream(bytesOf(LOGO), { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 400, 400], Group: { S: 'Transparency', CS: 'DeviceGray' } } as never)) } } as never))],
+    ['two names before Do', '/Fm /X Do', () => undefined],
+  ])('drawn on the image page through %s: the original leaves the file', async (_, content, edit) => {
+    const bytes = await doc([`${content} ${FORCED}`, CLIPPED], (d, image) => edit(d, image as never))
+    const { plans, output } = await run(bytes, [beside, onLogo])
+    expect(plans.map(p => p.slice(0, 2))).toEqual(['1:', '2:'])
+    expect(plans[1]).toBe('2:shared-object')
+    expect(await logos(output)).toBe(0)
+  })
+  test.each<[string, (d: PDFDocument, image: never) => void]>([
+    ['an appearance without /Subtype', (d, X) => d.getPage(1).node.addAnnot(d.context.register(d.context.obj({ Type: 'Annot', Subtype: 'Stamp', Rect: [300, 300, 309, 309], AP: { N: d.context.register(d.context.flateStream(bytesOf('/X Do'), { BBox: [0, 0, 1, 1], Resources: { XObject: { X } } } as never)) } } as never)))],
+    ['a Type3 font with its own resources', (d, X) => add(d, 1, 'Font', 'T3', type3(d, { XObject: { X } }))],
+  ])('a kept page that draws it through %s becomes an image too', async (_, edit) => {
+    const bytes = await doc([`${LOGO} ${FORCED}`, 'BT /T3 50 Tf 200 200 Td (A) Tj ET'.replace('/T3', _.includes('Type3') ? '/T3' : '/F1')], (d, image) => edit(d, image as never))
+    const { plans, output } = await run(bytes, [beside, onLogo])
+    expect(plans).toEqual(['1:pattern-or-shading', '2:shared-object'])
+    expect(await logos(output)).toBe(0)
+  })
+  test('fillable fields on a page that follows are named', async () => {
+    const bytes = await doc([`${LOGO} ${FORCED}`, LOGO], d => { d.getForm().createTextField('Name').addToPage(d.getPage(1), { x: 50, y: 100, width: 100, height: 20 }) })
+    const { prepared, state } = await run(bytes, [beside, onLogo])
+    expect(prepared.withFields).toEqual([state.pages[1].id])
   })
   test('the worker step names every page that draws the object, and applies nothing', async () => {
     const bytes = await doc([`${LOGO} ${FORCED}`, LOGO, TEXT('Dritte'), LOGO]), pages = (await inspectPages(bytes, 'x.pdf')).map(p => ({ ...p, sourceId: 'original' }))

@@ -228,11 +228,12 @@ export async function loadPdf(fileName: string, bytes: Uint8Array, signal?: Abor
       return replacementsFor(await page.getTextContent(), page.getViewport({ scale: 1 }), page.userUnit, marks)
     },
 
+    /** Without marks: a page that becomes an image only for another page's sake. */
     async rasterizePage(pageNumber, marks) {
       const page=await pdfDocument.getPage(pageNumber),view=page.getViewport({scale:1}),scale=300/72
       const viewport=page.getViewport({scale}),width=Math.ceil(viewport.width),height=Math.ceil(viewport.height)
       if(!Number.isFinite(width*height)||width*height>32_000_000)throw new MessageError(msg('pages.rasterTooLarge'))
-      if(!marks.length||marks.some(mark=>![mark.x,mark.y,mark.width,mark.height].every(Number.isFinite)||mark.x<0||mark.y<0||mark.width<2||mark.height<2||mark.x+mark.width>view.width+1e-6||mark.y+mark.height>view.height+1e-6||!['black','white'].includes(mark.fill)))throw new MessageError(msg('pages.badRedactionArea'))
+      if(marks.some(mark=>![mark.x,mark.y,mark.width,mark.height].every(Number.isFinite)||mark.x<0||mark.y<0||mark.width<2||mark.height<2||mark.x+mark.width>view.width+1e-6||mark.y+mark.height>view.height+1e-6||!['black','white'].includes(mark.fill)))throw new MessageError(msg('pages.badRedactionArea'))
       const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height
       const context=canvas.getContext('2d',{alpha:false})
       if(!context)throw new MessageError(msg('pages.rasterFailed'))

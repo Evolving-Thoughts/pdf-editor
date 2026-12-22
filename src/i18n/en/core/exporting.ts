@@ -153,6 +153,9 @@ export const exportingCore: typeof De = {
   'export.plan.raster': (pages, reason) => pages.length === 1
     ? `Page ${numbers(pages)} becomes an image: ${sayRedaction(reason)} Text on this page can no longer be selected or searched afterwards.`
     : `Pages ${numbers(pages)} become images: ${sayRedaction(reason)} Text on these pages can no longer be selected or searched afterwards.`,
+  'export.plan.rasterFields': pages => pages.length === 1
+    ? `Form fields on page ${numbers(pages)} can no longer be filled in afterwards.`
+    : `Form fields on pages ${numbers(pages)} can no longer be filled in afterwards.`,
   'export.summary.pages': count => count === 1 ? '1 page redacted' : `${count} pages redacted`,
   'export.summary.burned': count => count === 1 ? '1 addition written into the page' : `${count} additions written into the page`,
   'export.page': number => `Page ${number}`,

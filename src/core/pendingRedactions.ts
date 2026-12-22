@@ -197,7 +197,7 @@ export class PendingRedactions {
     this.cache = {
       marks, phase, area, run,
       cut: { count: cuts.length, kind: cuts.every(cut => cut === 'word') ? 'word' : 'line' },
-      plan: ready ? redactionPlanLines(ready.plans, (state.pages ?? []).map(page => page.id)) : [],
+      plan: ready ? redactionPlanLines(ready.plans, (state.pages ?? []).map(page => page.id), new Set(ready.withFields)) : [],
       impact: ready && marks.length ? redactionImpactLines(redactionImpact({ ...state, redactions: ready.marks ?? state.redactions }, new Set(ready.burned))) : [],
       notice: phase.kind === 'repaired' && phase.marks === marks ? repairSentence(phase.grown) : undefined,
     }

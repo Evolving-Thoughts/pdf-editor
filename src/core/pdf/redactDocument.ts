@@ -45,6 +45,8 @@ export interface PreparedRedaction {
   newText: Textbox[]
   /** One plan per redacted page, in page order. */
   plans: PagePlan[]
+  /** Pages that become an image and carry form fields: those can no longer be filled in. */
+  withFields: string[]
   /** Additions drawn into the pages because they reach into an area; all others stay additions. */
   burned: string[]
   /** The areas as applied: the pending ones, or more where words were made whole (Review A, Codex 4). Which fields and
@@ -127,6 +129,7 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       if (guessed.length) return prepareRedaction(original, { ...state, redactions: wholeWords(marks, guessed.map(index => ({ index, pageId: pages[index].id, ...read[index] }))) }, env, onStep, widened)
       if (rasterPages.length) onStep?.('images')
       for (const index of rasterPages) {
+        if (areasOn(index).length && !marksOn(index).length) throw new MessageError(msg('pages.badRedactionArea'))
         const image = images.get(index) ?? await view.rasterize(index, marksOn(index))
         images.set(index, image)
         rasters.push({ pageIndex: index, png: image.png })
@@ -167,7 +170,7 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       if (!failing.size && !anywhere) {
         for (const index of affected) if (planOf(index).kind === 'precise' && marksOn(index).some(m => m.fill === 'white'))
           replacements.push(...(await view.suggest(index, marksOn(index))).map(at => ({ index, at })))
-        return assemble(pages, plans, planned(), areasOn, finished.bytes, replacements, composed.burned, marks)
+        return assemble(pages, plans, planned(), areasOn, finished.bytes, replacements, composed.burned, marks, composed.fieldPages)
       }
       // Words left only in fields or comments the verifier names: an image of a redacted page cannot take them away when
       // they lie on other pages, so the run ends here and says where they are.
@@ -194,7 +197,7 @@ function wholeWords(marks: readonly Redaction[], onPages: readonly { pageId: str
   return widenLeaks(marks, leaks).map(mark => pageIds.has(mark.pageId) && mark.keep === 'initials' ? whole(mark) : mark)
 }
 
-function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, PagePlan>, planned: readonly number[], areasOn: (index: number) => RemovalArea[], bytes: Uint8Array, replacements: readonly { index: number; at: Replacement }[], burned: string[], marks: Redaction[]): PreparedRedaction {
+function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, PagePlan>, planned: readonly number[], areasOn: (index: number) => RemovalArea[], bytes: Uint8Array, replacements: readonly { index: number; at: Replacement }[], burned: string[], marks: Redaction[], fieldPages: readonly number[]): PreparedRedaction {
   const source: PageSource = { id: `redacted-${createId()}`, bytes: bytes.slice().buffer as ArrayBuffer }
   const rebuilt = pages.map((page, index): DocumentPage => {
     const plan = plans.get(page.id)
@@ -207,5 +210,5 @@ function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, Pag
     return next
   })
   const newText: Textbox[] = replacements.map(({ index, at }) => ({ id: createId(), pageId: pages[index].id, x: at.x, y: at.y, text: '', font: at.font, fontSize: at.fontSize, rotation: at.rotation, bold: false, italic: false, underline: false }))
-  return { source, replacements: rebuilt, newText, plans: planned.map(index => plans.get(pages[index].id)!), burned, marks }
+  return { source, replacements: rebuilt, newText, plans: planned.map(index => plans.get(pages[index].id)!), withFields: planned.filter(index => fieldPages.includes(index) && plans.get(pages[index].id)!.kind === 'raster').map(index => pages[index].id), burned, marks }
 }

@@ -73,8 +73,8 @@ export function redactionImpactLines(impact: RedactionImpact): Msg[] {
   return lines
 }
 
-/** The dry run in the dialog: one sentence for the precise pages, one per fallback reason with its pages. `pageIds` in document order. */
-export function redactionPlanLines(plans: readonly PagePlan[], pageIds: readonly string[]): Msg[] {
+/** The dry run in the dialog: one sentence for the precise pages, one per fallback reason with its pages, one when fillable fields go with them. `pageIds` in document order. */
+export function redactionPlanLines(plans: readonly PagePlan[], pageIds: readonly string[], withFields: ReadonlySet<string> = new Set()): Msg[] {
   const number = (plan: PagePlan) => pageIds.indexOf(plan.pageId) + 1
   const precise = plans.filter(plan => plan.kind === 'precise').length, lines: Msg[] = []
   if (precise) lines.push(msg('export.plan.precise', precise))
@@ -82,6 +82,8 @@ export function redactionPlanLines(plans: readonly PagePlan[], pageIds: readonly
   for (const plan of plans) if (plan.kind === 'raster') byReason.set(plan.reason, [...byReason.get(plan.reason) ?? [], number(plan)])
   const groups = [...byReason].map(([reason, numbers]) => ({ reason, numbers: numbers.sort((a, b) => a - b) })).sort((a, b) => a.numbers[0] - b.numbers[0])
   for (const { reason, numbers } of groups) lines.push(msg('export.plan.raster', numbers, numbers.length === 1 ? FALLBACK_SENTENCES[reason].one : FALLBACK_SENTENCES[reason].many))
+  const fields = plans.filter(plan => plan.kind === 'raster' && withFields.has(plan.pageId)).map(number).sort((a, b) => a - b)
+  if (fields.length) lines.push(msg('export.plan.rasterFields', fields))
   return lines
 }
 

@@ -167,6 +167,9 @@ export const exportingCore = {
   'export.plan.raster': (pages: readonly number[], reason: RedactionText) => pages.length === 1
     ? `Seite ${numbers(pages)} wird zum Bild: ${sayRedaction(reason)} Text auf dieser Seite ist danach nicht mehr markier- oder durchsuchbar.`
     : `Seiten ${numbers(pages)} werden zum Bild: ${sayRedaction(reason)} Text auf diesen Seiten ist danach nicht mehr markier- oder durchsuchbar.`,
+  'export.plan.rasterFields': (pages: readonly number[]) => pages.length === 1
+    ? `Formularfelder auf Seite ${numbers(pages)} lassen sich danach nicht mehr ausfüllen.`
+    : `Formularfelder auf den Seiten ${numbers(pages)} lassen sich danach nicht mehr ausfüllen.`,
   'export.summary.pages': (count: number) => count === 1 ? '1 Seite geschwärzt' : `${count} Seiten geschwärzt`,
   'export.summary.burned': (count: number) => count === 1 ? '1 Ergänzung fest in die Seite übernommen' : `${count} Ergänzungen fest in die Seite übernommen`,
   'export.page': (number: number) => `Seite ${number}`,

@@ -1,6 +1,6 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, type PDFObject, PDFRawStream, type PDFRef, PDFString, decodePDFRawStream } from 'pdf-lib'
 import { inlineImage, type ContentToken } from '../sourceText/contentTokens'
-import { drawnObjects } from '../redaction/sharedObjects'
+import { drawnObjects, reachable } from '../redaction/sharedObjects'
 import { MessageError, msg } from '../../i18n'
 
 const name = PDFName.of
@@ -102,11 +102,7 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>, d
   // Keeping it would retain the unmasked original. Fail closed rather than silently
   // changing additional pages or pretending a page-local mask removes that payload.
   const omitted = new Set<PDFRawStream>()
-  if (drop) for (const ref of drop) { const stream = context.lookup(ref); if (stream instanceof PDFRawStream) omitted.add(stream) }
   if (!drop) doc.getPages().forEach((page, index) => { if (!indices.has(index)) drawnObjects(page.node.Resources(), omitted) })
-  // Every kept page that draws one is named at once: the caller can make them images too.
-  const sharing = new Set<number>(), tainted = new Set<PDFRawStream>(), open: PDFRawStream[] = []
-  let current: number | undefined
   const textOf = (raw: PDFObject | undefined): string => {
     const object = context.lookup(raw)
     if (object instanceof PDFArray) return object.asArray().map(textOf).join('\n')
@@ -140,19 +136,9 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>, d
     return result
   }
   const cleanStream = (stream: PDFRawStream, inherited?: PDFDict) => {
-    if (omitted.has(stream) || tainted.has(stream)) {
-      if (current === undefined) throw new SharedObjectsError([])
-      sharing.add(current)
-      open.forEach(s => tainted.add(s))
-      return
-    }
+    if (omitted.has(stream)) throw new SharedObjectsError([])
     if (seen.has(stream)) return
     seen.add(stream)
-    open.push(stream)
-    cleanOpen(stream, inherited)
-    open.pop()
-  }
-  const cleanOpen = (stream: PDFRawStream, inherited?: PDFDict) => {
     const dict = stream.dict
     for (const key of ['Metadata', 'PieceInfo', 'OPI', 'Alternates', 'Ref', 'AF', 'LastModified']) dict.delete(name(key))
     if (dict.get(name('Subtype'))?.toString() === '/Form' || dict.has(name('PatternType'))) {
@@ -182,7 +168,6 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>, d
   }
   const pages = doc.getPages()
   for (const index of indices) {
-    current = index
     const page = pages[index], resources = page.node.Resources(), contents = page.node.get(name('Contents'))
     page.node.set(name('Resources'), prune(resources, contents ? resourceUses(textOf(contents)) : new Map()))
     cleanDict(page.node)
@@ -194,8 +179,6 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>, d
       if (dict.get(name('Subtype'))?.toString() !== '/Widget') { dict.delete(name('P')); dict.delete(name('Parent')) }
     }
   }
-  if (sharing.size) throw new SharedObjectsError([...sharing])
-  current = undefined
   const form = doc.getForm(), root = form.acroForm.dict, defaults: string[] = []
   const appearance = (dict: PDFDict) => {
     cleanDict(dict)
@@ -219,6 +202,12 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>, d
     const set = uses.get(category) ?? new Set<string>(); for (const key of keys) set.add(key); uses.set(category, set)
   }
   root.set(name('DR'), prune(root.lookupMaybe(name('DR'), PDFDict), uses, true))
+  if (drop) {
+    // On any way a kept page may draw: resources, fonts, patterns, masks, appearances. Every page is named at once, so the caller can make them images too.
+    const gone = [...drop].map(ref => context.lookup(ref)), reaches = (...roots: (PDFObject | undefined)[]) => { const all = reachable(context, roots); return gone.some(object => object && all.has(object)) }
+    const sharing = [...indices].filter(index => reaches(...['Resources', 'Contents', 'Annots'].map(key => pages[index].node.get(name(key)))))
+    if (sharing.length || reaches(root.get(name('DR')))) throw new SharedObjectsError(sharing)
+  }
   // Fail closed if an uncommon retained object still reaches an omitted page.
   const allowed = new Set<PDFDict>([...indices].map(index => pages[index].node)), visited = new Set<unknown>()
   const check = (raw: PDFObject | undefined) => {
