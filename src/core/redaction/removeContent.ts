@@ -201,14 +201,17 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     for (const { code, length } of font.split(bytes)) {
       const own = Array.from(bytes.subarray(offset, offset + length))
       offset += length
-      const advance = font.advance(code)
+      const down = font.down?.(code), advance = down ? down.advance : font.advance(code)
       if (advance === undefined) fallback('unknown-operator', msg('redaction.content.widthCharacterNotEstablished'))
       const spacing = gs.Tc + (length === 1 && code === 32 ? gs.Tw : 0)
-      const moved = (advance * gs.size + spacing) * gs.Th, boxed = (font.boxWidth(code) * gs.size + spacing) * gs.Th, plain = font.boxWidth(code) * gs.size * gs.Th
+      // Horizontal scaling moves nothing in a column.
+      const moved = (advance * gs.size + spacing) * (down ? 1 : gs.Th), boxed = (font.boxWidth(code) * gs.size + spacing) * gs.Th, plain = font.boxWidth(code) * gs.size * gs.Th
       const x0 = Math.min(0, plain, boxed, moved), x1 = Math.max(0, plain, boxed, moved)
       const ya = font.ascent * gs.size, yd = font.descent * gs.size
       const m = compose(tm, gs.ctm)
-      let hit = hitsArea(quad(m, { x0, y0: Math.min(ya, yd) + gs.Ts, x1, y1: Math.max(ya, yd) + gs.Ts }))
+      const cell = down && { a: down.cell.x0 * gs.size * gs.Th, b: down.cell.x1 * gs.size * gs.Th, c: down.cell.y0 * gs.size + gs.Ts, d: down.cell.y1 * gs.size + gs.Ts }
+      const place: Box = cell ? { x0: Math.min(cell.a, cell.b), x1: Math.max(cell.a, cell.b), y0: Math.min(cell.c, cell.d), y1: Math.max(cell.c, cell.d) } : { x0, y0: Math.min(ya, yd) + gs.Ts, x1, y1: Math.max(ya, yd) + gs.Ts }
+      let hit = hitsArea(quad(m, place))
       if (font.type3) {
         font.type3.check(code)
         if (!hit) hit = hitsArea(quad(compose(font.type3.matrix, compose([gs.size * gs.Th, 0, 0, gs.size, 0, gs.Ts], m)), font.type3.bbox))
@@ -217,10 +220,11 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         if (gs.Tr >= 4) fallback('unknown-operator', msg('redaction.content.textUsedAsClipWouldChange'))
         removedAny = lost = content = true
         counts.glyphs++
-        const box = quad(m, { x0, y0: Math.min(ya, yd) + gs.Ts, x1, y1: Math.max(ya, yd) + gs.Ts }), core = quad(m, { x0, y0: CORE.from * gs.size + gs.Ts, x1, y1: CORE.to * gs.size + gs.Ts })
-        areas.forEach((a, area) => { if (overlaps(box, a.box)) scope.touchedGlyphs.push({ area, box, core, along: [m[0], m[1]], hidden: gs.Tr === 3 }) })
+        const middle = (place.x0 + place.x1) / 2, half = (CORE.to - CORE.from) / 2 * Math.abs(gs.size)
+        const box = quad(m, place), core = quad(m, down ? { ...place, x0: middle - half, x1: middle + half } : { x0, y0: CORE.from * gs.size + gs.Ts, x1, y1: CORE.to * gs.size + gs.Ts })
+        areas.forEach((a, area) => { if (overlaps(box, a.box)) scope.touchedGlyphs.push({ area, box, core, along: down ? [-m[2], -m[3]] : [m[0], m[1]], hidden: gs.Tr === 3 }) })
         let shift = 0
-        if (gs.Th !== 0) {
+        if (down || gs.Th !== 0) {
           if (gs.size !== 0) shift = -(advance * gs.size + spacing) * 1000 / gs.size
           else if (spacing !== 0) fallback('unknown-operator', msg('redaction.content.textWithFontSize0And'))
         }
@@ -232,7 +236,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         if (last?.kind === 'bytes') last.bytes.push(...own)
         else pieces.push({ kind: 'bytes', bytes: own })
       }
-      tm = compose(translate(moved, 0), tm)
+      tm = compose(down ? translate(0, moved) : translate(moved, 0), tm)
     }
     return removedAny ? pieces : undefined
   }
@@ -274,9 +278,9 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     if (lastKept >= 0) settle(true)
     if (!tail.some(p => p.raw === undefined)) { replace(from, to, (prefix + writeTJ(pieces)).trim() || ' '); return }
     const edit = replace(from, to, (prefix + writeTJ(head)).trim() || ' ')
-    const dx = -tail.reduce((sum, p) => sum + p.value, 0) / 1000 * gs.size * gs.Th
+    const scale = gs.size * (gs.font?.down ? 1 : gs.Th), dx = -tail.reduce((sum, p) => sum + p.value, 0) / 1000 * scale
     if (owed && lastKept < 0) owed.dx += dx
-    else owed = { edit, prefix, head, Tc: gs.Tc, scale: gs.size * gs.Th, dx }
+    else owed = { edit, prefix, head, Tc: gs.Tc, scale, dx }
   }
 
   const paint = (op: string, token: ContentToken) => {
@@ -543,7 +547,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
             if (shown) { removed = true; pieces.push(...shown) } else pieces.push({ kind: 'bytes', bytes: Array.from(item.bytes) })
           } else if (item.kind === 'number' && Number.isFinite(Number(item.raw))) {
             pieces.push({ kind: 'number', value: Number(item.raw), raw: item.raw })
-            tm = compose(translate(-Number(item.raw) / 1000 * gs.size * gs.Th, 0), tm)
+            const by = -Number(item.raw) / 1000 * gs.size
+            tm = compose(gs.font?.down ? translate(0, by) : translate(by * gs.Th, 0), tm)
           } else return fallback('unknown-operator', msg('redaction.content.tjContainsInvalidEntry'))
         }
         if (removed) { rewrite(array.start, token.end, '', pieces); touch() }

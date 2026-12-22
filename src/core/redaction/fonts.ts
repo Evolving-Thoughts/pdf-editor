@@ -18,6 +18,8 @@ export interface FontInfo {
   /** Glyph box height per unit font size (text space). */
   ascent: number
   descent: number
+  /** Fonts that write downwards: displacement `w1` and the glyph origin (`vx`, `vy`) seen from the text position's glyph space, per unit font size. */
+  vertical?(code: number): { w1: number; vx: number; vy: number }
   cid(code: number): number
   unicode(code: number): string | undefined
   type3?: { matrix: Matrix; procs: Map<number, PDFRawStream>; resources?: PDFDict }
@@ -111,8 +113,7 @@ function type0Font(dict: PDFDict, label: string): FontInfo {
   const encoding = dict.lookup(name('Encoding'))
   let cmap: ParsedCMap | undefined
   const encodingName = nameOf(encoding)
-  if (encodingName === 'Identity-V') throw new VerifyError(msg('redaction.font.writesVertically', label))
-  if (encodingName !== 'Identity-H') {
+  if (encodingName !== 'Identity-H' && encodingName !== 'Identity-V') {
     cmap = readCMapStream(encoding)
     if (!cmap || !cmap.codespace.length) throw new VerifyError(msg('redaction.font.usesUnsupportedCmap', label))
     if (encoding instanceof PDFRawStream && encoding.dict.lookup(name('WMode')) instanceof PDFNumber && (encoding.dict.lookup(name('WMode')) as PDFNumber).asNumber() === 1) throw new VerifyError(msg('redaction.font.writesVertically', label))
@@ -137,11 +138,37 @@ function type0Font(dict: PDFDict, label: string): FontInfo {
     return 0
   }
   const toUnicode = readCMapStream(dict.lookup(name('ToUnicode')))
+  const widthOf = (c: number) => (widths.get(c) ?? ranged.find(r => c >= r.low && c <= r.high)?.w ?? dw) / 1000
   return {
     dict, label, kind: 'type0', ...heights(kid, undefined),
     split: bytes => splitCodes(bytes, ranges),
-    width(code) { const c = cid(code); return (widths.get(c) ?? ranged.find(r => c >= r.low && c <= r.high)?.w ?? dw) / 1000 },
+    width: code => widthOf(cid(code)),
+    ...(encodingName === 'Identity-V' ? { vertical: verticalMetrics(kid, label, widthOf) } : {}),
     cid, unicode: code => toUnicode?.unicode.get(code),
+  }
+}
+
+/** `DW2` and `W2` of a CID font: entries are `c [w1 vx vy …]` or `first last w1 vx vy`. */
+function verticalMetrics(kid: PDFDict, label: string, widthOf: (cid: number) => number) {
+  const bad = () => new VerifyError(msg('redaction.font.hasInvalidWidths', label)), ranges: { first: number; last: number; m: number[] }[] = []
+  const standard = kid.lookup(name('DW2')) === undefined ? [880, -1000] : numbers(kid, 'DW2') ?? []
+  if (standard.length !== 2 || standard.some(v => !Number.isFinite(v))) throw bad()
+  const raw = kid.lookup(name('W2'))
+  if (raw !== undefined && !(raw instanceof PDFArray)) throw bad()
+  const queue = raw ? raw.asArray().map(v => kid.context.lookup(v)) : []
+  while (queue.length) {
+    const first = numberOf(queue.shift()), second = queue.shift()
+    const flat = second instanceof PDFArray ? second.asArray().map(v => numberOf(kid.context.lookup(v)) ?? NaN) : queue.splice(0, 3).map(v => numberOf(v) ?? NaN)
+    const last = second instanceof PDFArray ? undefined : numberOf(second)
+    if (first === undefined || flat.length % 3 || !flat.length && last !== undefined || flat.some(v => !Number.isFinite(v)) || last === undefined && !(second instanceof PDFArray)) throw bad()
+    for (let k = 0; k < flat.length; k += 3) ranges.push({ first: first + k / 3, last: last ?? first + k / 3, m: flat.slice(k, k + 3) })
+  }
+  // Readers may take the first or the last entry for a glyph named twice: not measurable.
+  const sorted = [...ranges].sort((a, b) => a.first - b.first)
+  if (sorted.some((r, k) => k > 0 && r.first <= sorted[k - 1].last)) throw bad()
+  return (code: number) => {
+    const m = ranges.find(r => code >= r.first && code <= r.last)?.m
+    return m ? { w1: m[0] / 1000, vx: m[1] / 1000, vy: m[2] / 1000 } : { w1: standard[1] / 1000, vx: widthOf(code) / 2, vy: standard[0] / 1000 }
   }
 }
 

@@ -183,8 +183,7 @@ describe('characters written one below the other', () => {
     const marks = redactionMarks([], searchDocument([{ pageIndex: 0, fragments: read }], 'MEIER').map(hit => ({ pageId: pages[0].id, size, polygons: hit.polygons, glyphs: pageGlyphs(read, size) })), 'black')
     const result = await prepareRedaction(bytes, { overlays: [], pages, redactions: marks } as never, nodeEnv())
     await view.destroy()
-    // The check reads no font that writes downwards: the page becomes an image, and only the place of the bar hides the word.
-    expect(result.plans[0].kind).toBe('raster')
+    expect(result.plans[0].kind).toBe('precise')
     const after = await openView(new Uint8Array(result.source.bytes), 72), image = await loadImage(Buffer.from((await after.rasterize(0, [])).png)), canvas = createCanvas(600, 400), context = canvas.getContext('2d')
     await after.destroy()
     context.drawImage(image, 0, 0)

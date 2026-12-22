@@ -21,6 +21,9 @@ export interface RemovalFont {
   boxWidth(code: number): number
   ascent: number
   descent: number
+  /** A font that writes downwards: the displacement along the column (negative is down) and the cell of a glyph as seen from the
+   *  text position, both per unit font size. */
+  down?(code: number): { advance: number; cell: Box }
   /** Type3 only: FontMatrix and FontBBox (glyph space); `check` proves a glyph procedure paints inside the box. */
   type3?: { matrix: Matrix; bbox: Box; check(code: number): void }
 }
@@ -129,9 +132,41 @@ function simpleFont(dict: PDFDict, describe: (write: () => void) => void): Remov
   }
 }
 
+/** Where a glyph's origin lies in a font that writes downwards, unless it says otherwise, and how high its cell reaches above the baseline. */
+const CELL_TOP = 880
+/** The metrics for writing downwards (ISO 32000, 9.7.4.3): `W2`, else `DW2` and half the width. */
+function downwards(kid: PDFDict, width: (cid: number) => number): (cid: number) => { advance: number; cell: Box } {
+  const invalid = () => fallback('unknown-operator', msg('redaction.font.invalidCidWidths'))
+  const usual = kid.has(name('DW2')) ? numbers(kid, 'DW2') : [CELL_TOP, -1000]
+  if (usual?.length !== 2 || !usual.every(Number.isFinite)) return invalid()
+  const own = new Map<number, readonly number[]>(), list = kid.lookup(name('W2'))
+  if (list instanceof PDFArray) {
+    const items = list.asArray().map(item => kid.context.lookup(item))
+    for (let i = 0; i < items.length;) {
+      const from = numberOf(items[i]), next = items[i + 1]
+      if (from === undefined) return invalid()
+      if (next instanceof PDFArray) {
+        const values = next.asArray().map(item => numberOf(kid.context.lookup(item)) ?? NaN)
+        if (values.length % 3 || !values.every(Number.isFinite)) return invalid()
+        for (let k = 0; k < values.length; k += 3) own.set(from + k / 3, values.slice(k, k + 3))
+        i += 2
+      } else {
+        const to = numberOf(next), values = items.slice(i + 2, i + 5).map(item => numberOf(item) ?? NaN)
+        if (to === undefined || to > 0xffff || values.length !== 3 || !values.every(Number.isFinite)) return invalid()
+        for (let cid = from; cid <= to; cid++) own.set(cid, values)
+        i += 5
+      }
+    }
+  } else if (list !== undefined) return invalid()
+  return cid => {
+    const wide = width(cid), [advance, x, y] = own.get(cid) ?? [usual[1], wide * 500, usual[0]], top = (CELL_TOP - y) / 1000
+    return { advance: advance / 1000, cell: { x0: Math.min(0, wide) - x / 1000, x1: Math.max(0, wide) - x / 1000, y0: top + Math.min(advance / 1000, -1), y1: top } }
+  }
+}
+
 function type0Font(dict: PDFDict): RemovalFont {
   const encoding = nameOf(dict.lookup(name('Encoding')))
-  if (encoding !== 'Identity-H') fallback('unknown-operator', msg('redaction.font.usesCmapThatReaderDoesNot'))
+  if (encoding !== 'Identity-H' && encoding !== 'Identity-V') fallback('unknown-operator', msg('redaction.font.usesCmapThatReaderDoesNot'))
   const kids = dict.lookup(name('DescendantFonts')), kid = kids instanceof PDFArray && kids.size() === 1 ? dict.context.lookup(kids.get(0)) : undefined
   if (!(kid instanceof PDFDict)) return fallback('unknown-operator', msg('redaction.font.cidFontHasNoDescendantFont'))
   const widths = new Map<number, number>(), ranges: { low: number; high: number; w: number }[] = []
@@ -161,6 +196,7 @@ function type0Font(dict: PDFDict): RemovalFont {
     },
     advance: width,
     boxWidth: width,
+    ...(encoding === 'Identity-V' ? { down: downwards(kid, width) } : {}),
   }
 }
 
