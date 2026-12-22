@@ -88,7 +88,7 @@ export function StartPage({
         {!open && <div className="vault-state" aria-busy={vault.kind === 'checking' || vault.kind === 'unlocking'}>
           <p className="recent-empty"><Icon name="lock" size={16} />{noVault ? t.vault.noneNote : vault.kind === 'unlocking' ? t.vault.unlocking : vault.kind === 'checking' ? '' : t.vault.lockedNote}</p>
           {vault.kind !== 'checking' && <div className="vault-actions">
-            <button type="button" className="vault-go" disabled={vault.kind === 'unlocking'} onClick={onVault}>{noVault ? t.vault.setUp : t.vault.unlock}</button>
+            <button type="button" className="vault-go vault-quiet" disabled={vault.kind === 'unlocking'} onClick={onVault}>{noVault ? t.vault.setUp : t.vault.unlock}</button>
             {!noVault && <button type="button" className="vault-reset" onClick={onResetVault}>{t.vault.reset}</button>}
           </div>}
         </div>}
@@ -128,9 +128,9 @@ export function StartPage({
           )}
         </div>}
         <div className="start-note">
-          <Icon name="lock" size={18} />
+          {!noVault && <Icon name="lock" size={18} />}
           <div>
-            {t.start.draftsHere}
+            {!noVault && t.start.draftsHere}
             {open && <button type="button" className="vault-lock" onClick={onDetails}>{t.details.open}</button>}
             {open && <button type="button" className="vault-lock" onClick={onLockVault}>{t.vault.lock}</button>}
             <details>
