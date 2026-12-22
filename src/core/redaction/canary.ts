@@ -140,6 +140,24 @@ const withoutFieldName = (file: string, word: string) => file.replace(/\/T\s*(\(
   } catch { return all }
 })
 
+/**
+ * Drawing instructions with the brackets blanked that only delimit a literal string (`(zu Hause) Tj`): they are notation,
+ * and a word read as „(zu“ would match every string that starts with „zu“. Brackets that belong to a string's text stay,
+ * escaped (`\(zu`) or balanced inside it (`(bis (zu Hause))`), and so do those in a comment. Only for content streams:
+ * elsewhere (XMP, leftovers in the file) a bracket is text.
+ */
+export function withoutDelimiters(content: string): string {
+  let out = '', depth = 0, from = 0
+  for (let i = 0; i < content.length; i++) {
+    const c = content[i]
+    if (depth && c === '\\') i++
+    else if (!depth && c === '%') { while (i + 1 < content.length && content[i + 1] !== '\n' && content[i + 1] !== '\r') i++ }
+    else if (c === '(' ? depth++ === 0 : c === ')' && depth > 0 && --depth === 0) { out += content.slice(from, i) + '\0'; from = i + 1 }
+  }
+  return out + content.slice(from)
+}
+const BRACKET = /[()]/
+
 export function checkCanaries(doc: PDFDocument, file: Uint8Array, canaries: VerifyCanaries, texts: readonly StreamText[]): VerifyFinding[] {
   const words = deriveCanaries(canaries.texts), codes = (canaries.codes ?? []).filter(c => c.length >= 3).map(c => bytesToString(c))
   const forms = words.map(word => [...new Set([[...word].every(c => c.charCodeAt(0) < 256) ? word : '', utf16(word), utf8(word)].filter(Boolean))])
@@ -170,7 +188,8 @@ export function checkCanaries(doc: PDFDocument, file: Uint8Array, canaries: Veri
   const search = (object: string, bytes: readonly string[], decoded: readonly string[], minimum = 0, names: Found['names'] = [], content: readonly string[] = [], blank = false) => {
     for (const [index, variants] of forms.entries()) {
       const counted = names.filter(name => !exempt(name, index))
-      const own = blank && keyWord[index] ? content.map(text => withoutName(text, squeezed[index])) : content
+      const named = blank && keyWord[index] ? content.map(text => withoutName(text, squeezed[index])) : content
+      const own = blank && BRACKET.test(words[index]) ? named.map(withoutDelimiters) : named
       if (variants.some(v => v.length >= minimum && (bytes.some(b => b.includes(v)) || own.some(b => b.includes(v)) || counted.some(n => n.raw?.includes(v))))
         || words[index].length >= minimum && (decoded.some(d => d.includes(words[index])) || counted.some(n => n.text.includes(words[index])))) report(object, index)
     }

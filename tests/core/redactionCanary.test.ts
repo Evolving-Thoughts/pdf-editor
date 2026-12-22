@@ -1,8 +1,10 @@
 // Codex review 15: a redacted word that is also a field or structure name is still searched everywhere else.
-import { expect, test } from 'vitest'
+import * as fc from 'fast-check'
+import { describe, expect, test } from 'vitest'
 import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib'
 import { finishRedaction } from '../../src/core/pdf/redactionPipeline'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
+import { withoutDelimiters } from '../../src/core/redaction/canary'
 import { verifyRedaction } from '../../src/core/redaction/verify'
 
 /** A page whose area holds nothing any more; a field is called like the redacted word. */
@@ -166,4 +168,45 @@ test('/AS /Positiv alone (no appearance key, no /V) is still found', async () =>
   page.node.addAnnot(box)
   doc.catalog.set(PDFName.of('AcroForm'), doc.context.obj({ Fields: [box] }))
   expect(await inObject(await doc.save(), 'Positiv')).toBe(true)
+})
+
+// Kindergeldantrag and W-4: words read with a bracket, like „(zu“. In drawing instructions brackets also delimit strings.
+describe('a redacted word with a bracket', () => {
+  const content = (text: string) => document(doc => {
+    const page = doc.getPage(0), F1 = page.node.newFontDictionary('F1', doc.embedStandardFont(StandardFonts.Helvetica).ref)
+    page.node.addContentStream(doc.context.register(doc.context.flateStream(`BT ${F1} 12 Tf 72 500 Td ${text} ET`)))
+  })
+  test.each([
+    ['(zu', '(zu Hause) Tj'],
+    ['Partner)', '(mit Partner) Tj'],
+    ['(If', '[(If ) -20 (you)] TJ'],
+  ])('%s is not found in the notation %s', async (word, text) => {
+    expect(await finish(await content(text), [word])).toEqual([])
+  })
+  test.each([
+    ['(zu', '(\\(zu Hause\\)) Tj'],
+    ['(zu', '(bis (zu Hause)) Tj'],
+    ['Partner)', '(mit \\(Partner\\) hier) Tj'],
+    ['(zu', '(\\050zu Hause) Tj'],
+    ['(zu', '[(\\() 0 (zu Hause)] TJ'],
+    ['(zu', '<287A7520> Tj'],
+    ['(zu', '(ja) Tj % (zu Hause'],
+  ])('counter-test: %s as text is found in %s', async (word, text) => {
+    expect((await finish(await content(text), [word])).length).toBeGreaterThan(0)
+  })
+  test('counter-test: outside drawing instructions every bracket is text', async () => {
+    const xmp = await document(doc => { doc.catalog.set(PDFName.of('Metadata'), doc.context.register(doc.context.flateStream('<dc:title>Anna (zu Hause)</dc:title>', { Type: 'Metadata', Subtype: 'XML' }))) })
+    expect((await verifyRedaction(xmp, [area], { texts: ['(zu'], structural: true })).findings).toContainEqual(expect.objectContaining({ kind: 'canary' }))
+    const leftover = Uint8Array.from([...await document(), ...Buffer.from('\nAnna (Musterfrau) ')])
+    expect((await verifyRedaction(leftover, [area], { texts: ['(Musterfrau'], structural: true })).findings).toContainEqual(expect.objectContaining({ kind: 'canary', object: 'Datei' }))
+  })
+  test('whatever a string shows keeps its brackets, also after stray brackets in picture data', () => {
+    const text = fc.string({ unit: fc.constantFrom('(', ')', '\\', 'a', 'b', ' ', '%', '\n'), maxLength: 12 })
+    fc.assert(fc.property(text, text, fc.string({ unit: fc.constantFrom('(', 'x', ' '), maxLength: 5 }), (before, after, stray) => {
+      const escape = (s: string) => s.replace(/[()\\]/g, c => `\\${c}`)
+      const drawn = withoutDelimiters(`${stray}(${escape(before)}\\(zu${escape(after)}) Tj (zu Hause) Tj`)
+      expect(drawn).toContain('(zu' + escape(after))
+      if (!stray.includes('(')) expect(drawn.split('(zu').length).toBe(2 + escape(before + after).split('(zu').length - 1)
+    }))
+  })
 })
