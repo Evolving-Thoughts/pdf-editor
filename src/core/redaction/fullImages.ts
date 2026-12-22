@@ -20,7 +20,7 @@ const MOST_PIXELS_PER_POINT = 1200 / 72
 const EDGE = 0.01
 /** Whether an entry of a graphics state leaves an image painted after it whole. */
 const harmless = (key: string, value: PDFObject | undefined) => ['Type', 'LW', 'LC', 'LJ', 'ML', 'D', 'RI', 'SA', 'SM', 'FL', 'AIS', 'TK', 'Font', 'CA'].includes(key)
-  || key === 'ca' && value?.toString() === '1' || key === 'BM' && ['Normal', 'Compatible'].includes(nameOf(value) ?? '') || key === 'SMask' && nameOf(value) === 'None'
+  || key === 'OPM' || ['OP', 'op'].includes(key) && value?.toString() === 'false' || key === 'ca' && value?.toString() === '1' || key === 'BM' && ['Normal', 'Compatible'].includes(nameOf(value) ?? '') || key === 'SMask' && nameOf(value) === 'None'
 const PAINTS = new Set(['f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'S', 's'])
 const PATHS = new Set(['m', 'l', 'c', 'v', 'y', 're'])
 const numbersOf = (value: PDFObject | undefined): number[] => value instanceof PDFArray ? value.asArray().map((_, n) => Number(value.lookup(n)?.toString())) : []
@@ -59,7 +59,7 @@ export function imagesInFull(page: PDFPage, frame: Box): Set<PDFRawStream> {
 function shownImages(page: PDFPage, frame: Box): { image: PDFRawStream; box: Box }[] {
   const context = page.doc.context, resources = page.node.Resources(), fonts = new RemovalFonts(), stack: State[] = []
   let shown: { image: PDFRawStream; box: Box }[] = [], gs: State = { ctm: IDENTITY, plain: true, clip: frame, Tr: 0, pen: 1, miter: 10, size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0 }
-  let operands: ContentToken[] = [], path: Point[] = [], parts = '', layers = 0, tm = IDENTITY, tlm = IDENTITY
+  let operands: ContentToken[] = [], path: Point[] = [], parts = '', clips = false, layers = 0, tm = IDENTITY, tlm = IDENTITY
   const resource = (kind: string, key: string | undefined) => key === undefined ? undefined : resources?.lookupMaybe(name(kind), PDFDict)?.lookup(name(key))
   /** Something is painted here; undefined: anywhere. */
   const cover = (points: readonly Point[] | undefined, by = 0) => {
@@ -71,7 +71,7 @@ function shownImages(page: PDFPage, frame: Box): { image: PDFRawStream; box: Box
   const show = (items: readonly ContentToken[]) => {
     const { font, size } = gs
     // Letters with an outline reach as far as its width; as a clip they hide what follows.
-    if (!font || gs.Tr !== 0) { cover(undefined); return }
+    if (!font || gs.Tr !== 0 && gs.Tr !== 3) { cover(undefined); return }
     for (const item of items) {
       if (item.kind === 'number') { const by = -Number(item.raw) / 1000 * size; tm = compose(font.down ? translate(0, by) : translate(by * gs.Th, 0), tm); continue }
       if (item.kind !== 'string' || !item.bytes) { cover(undefined); return }
@@ -80,7 +80,7 @@ function shownImages(page: PDFPage, frame: Box): { image: PDFRawStream; box: Box
         if (advance === undefined) { cover(undefined); return }
         const cell = down?.cell ?? { x0: 0, x1: font.boxWidth(code), y0: font.descent, y1: font.ascent }
         // Glyphs may reach out of the box the font states, and be wider than it says.
-        cover(quad(m, { x0: cell.x0 * size * gs.Th, x1: cell.x1 * size * gs.Th, y0: cell.y0 * size + gs.Ts, y1: cell.y1 * size + gs.Ts }), Math.abs(size) * stretch(m))
+        if (gs.Tr !== 3) cover(quad(m, { x0: cell.x0 * size * gs.Th, x1: cell.x1 * size * gs.Th, y0: cell.y0 * size + gs.Ts, y1: cell.y1 * size + gs.Ts }), Math.abs(size) * stretch(m))
         const moved = (advance * size + gs.Tc + (length === 1 && code === 32 ? gs.Tw : 0)) * (down ? 1 : gs.Th)
         tm = compose(down ? translate(0, moved) : translate(moved, 0), tm)
       }
@@ -90,6 +90,13 @@ function shownImages(page: PDFPage, frame: Box): { image: PDFRawStream; box: Box
   for (const token of contentTokens(contentOf(page.node.lookup(name('Contents')), context), 0, { length: CONTENT_LIMIT, tokens: 4_000_000 })) {
     if (token.kind !== 'operator' || ['true', 'false', 'null'].includes(token.raw)) { operands.push(token); continue }
     const op = token.raw
+    // The clip takes effect with the operator that ends the path, whatever was added after `W`.
+    if (clips && (op === 'n' || PAINTS.has(op))) {
+      const inside = boundsOf(path), [a, b, c, d] = gs.ctm.map(Math.abs)
+      // A frame along the page, as most programs set one: what lies inside it is shown whole.
+      if (parts !== 're ' || b + c > 1e-9 && a + d > 1e-9) gs.plain = false
+      else gs.clip = { x0: Math.max(gs.clip.x0, inside.x0), y0: Math.max(gs.clip.y0, inside.y0), x1: Math.min(gs.clip.x1, inside.x1), y1: Math.min(gs.clip.y1, inside.y1) }
+    }
     if (PATHS.has(op)) {
       parts += `${op} `
       const values = need(op === 'c' ? 6 : op === 'm' || op === 'l' ? 2 : 4)
@@ -97,19 +104,13 @@ function shownImages(page: PDFPage, frame: Box): { image: PDFRawStream; box: Box
       else for (let n = 0; n < values.length; n += 2) path.push(map(gs.ctm, values[n], values[n + 1]))
     } else if (PAINTS.has(op)) {
       if (path.length) cover(path, /[fF]/.test(op) ? 0 : gs.pen * Math.max(gs.miter, 2) * stretch(gs.ctm))
-      path = []; parts = ''
+      path = []; parts = ''; clips = false
     } else switch (op) {
       case 'q': stack.push(gs); gs = { ...gs }; break
       case 'Q': { const last = stack.pop(); if (!last) throw new Error('Q'); gs = last; break }
       case 'cm': gs.ctm = compose(need(6) as unknown as Matrix, gs.ctm); break
-      case 'W': case 'W*': {
-        // A frame along the page, as most programs set one: what lies inside it is shown whole.
-        const inside = boundsOf(path)
-        if (parts !== 're ' || Math.abs(gs.ctm[1]) + Math.abs(gs.ctm[2]) > 1e-9 && Math.abs(gs.ctm[0]) + Math.abs(gs.ctm[3]) > 1e-9) gs.plain = false
-        else gs.clip = { x0: Math.max(gs.clip.x0, inside.x0), y0: Math.max(gs.clip.y0, inside.y0), x1: Math.min(gs.clip.x1, inside.x1), y1: Math.min(gs.clip.y1, inside.y1) }
-        break
-      }
-      case 'n': path = []; parts = ''; break
+      case 'W': case 'W*': clips = true; break
+      case 'n': path = []; parts = ''; clips = false; break
       case 'w': gs.pen = Math.abs(need(1)[0]); break
       case 'M': gs.miter = Math.abs(need(1)[0]); break
       case 'gs': {
@@ -121,7 +122,7 @@ function shownImages(page: PDFPage, frame: Box): { image: PDFRawStream; box: Box
         break
       }
       // Other marks name a paragraph or an artifact; only this one can be switched off.
-      case 'BDC': if (decodeName(operands[0]) === 'OC') layers++; break
+      case 'BDC': if (operands.length !== 2 || decodeName(operands[0]) === 'OC') layers++; break
       case 'BT': tm = tlm = IDENTITY; break
       case 'Tr': gs.Tr = need(1)[0]; if (gs.Tr >= 4) gs.plain = false; break
       case 'Tf': gs.size = need(1)[0]; gs.font = fontOf(resource('Font', decodeName(operands[0]))); break

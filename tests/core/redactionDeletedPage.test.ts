@@ -18,7 +18,7 @@ async function run(kept: string, options: { crop?: boolean; smask?: boolean; ann
   for (const content of [`${LOGO}/Own Do`, kept]) {
     const page = doc.addPage([600, 400]), resources = page.node.normalizedEntries().Resources
     resources.set(n('XObject'), doc.context.obj({ Logo: logo, ...(content === kept ? { Form: form } : { Own: own }) }))
-    resources.set(n('Font'), doc.context.obj({ F: font.ref, T: block, Z: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica-Bold', FirstChar: 77, LastChar: 77, Widths: [0] } })); resources.set(n('ExtGState'), doc.context.obj({ G: state, W: wide, N: { ca: 1, CA: 1, BM: 'Normal', SMask: 'None' } }))
+    resources.set(n('Font'), doc.context.obj({ F: font.ref, T: block, Z: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica-Bold', FirstChar: 77, LastChar: 77, Widths: [0] } })); resources.set(n('ExtGState'), doc.context.obj({ G: state, W: wide, N: { ca: 1, CA: 1, BM: 'Normal', SMask: 'None', OP: false, op: false, OPM: 1 } }))
     page.node.set(n('Contents'), doc.context.register(doc.context.stream(content)))
     if (options.crop && content === kept) page.setCropBox(80, 0, 520, 400)
     if (options.square && content === kept) page.node.addAnnot(doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Square', Rect: [30, 290, 150, 360], IC: [1, 1, 1], C: [1, 1, 1] })))
@@ -46,12 +46,15 @@ describe('after a page was deleted', () => {
   it.each([
     ['in a tagged paragraph', `/P <</MCID 0>> BDC ${LOGO}EMC ${TEXT}`], ['as an artifact', `/Artifact <</Type /Pagination>> BDC ${LOGO}EMC ${TEXT}`],
     ['within the frame of the page', `q 0 0 600 400 re W* n ${LOGO}Q ${TEXT}`], ['with a frame of its own', `q 40 300 100 50 re W n ${LOGO}Q ${TEXT}`],
+    ['with invisible text on it', `${LOGO}BT 3 Tr /F 12 Tf 50 310 Td (Logo) Tj ET ${TEXT.replace('BT', 'BT 0 Tr')}`],
     ['after a graphics state that changes nothing', `/N gs ${LOGO}${TEXT}`],
   ])('an image %s is shown in full', async (_, kept) => { expect(await run(kept)).toMatchObject({ logo: true, own: false }) })
   it.each<[string, string, Parameters<typeof run>[1]?]>([
     ['under a letter with a thick outline', `${LOGO}q 1 G 1 Tr 200 w BT /F 12 Tf 80 260 Td (l) Tj ET Q ${TEXT}`],
     ['under a letter wider than the font says', `${LOGO}1 g BT /Z 150 Tf -38 270 Td (M) Tj ET 0 g ${TEXT}`],
     ['cut by a frame', `q 40 300 90 50 re W n ${LOGO}Q ${TEXT}`],
+    ['cut by a frame that goes on after its W', `q 0 0 600 400 re W* 30 290 200 90 re n ${LOGO}Q ${TEXT}`],
+    ['on a layer with a stray name', `/X /OC /L BDC ${LOGO}EMC ${TEXT}`],
     ['cut by a triangle', `q 0 0 m 600 0 l 0 600 l h W n ${LOGO}Q ${TEXT}`],
     ['cut by a turned frame', `q .7 .7 -.7 .7 0 0 cm 0 0 600 400 re W n .714 -.714 .714 .714 0 0 cm ${LOGO}Q ${TEXT}`],
     ['with a layer of its own', LOGO + TEXT, { entries: { OC: { Type: 'OCG', Name: 'Aus' } } }],
