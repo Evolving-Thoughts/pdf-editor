@@ -67,12 +67,14 @@ export function applyFormValues(doc: PDFDocument, sourceId: string, values: Form
   }
   return changed
 }
-/** Draws the fields whose entry changed; `missing`: every field without a drawing instead. Fields nobody touched keep their
+/** Widget flags that keep a field off the page: Hidden (2) and NoView (32). Such a field leaves no trace when forms are reduced. */
+export const INVISIBLE = 2 | 32
+/** Draws the fields whose entry changed; `missing`: every field one can see and that lacks a drawing instead. Fields nobody touched keep their
  *  drawing or their lack of one: a value the export cannot draw there is not its business. */
 export async function updateFormAppearances(doc: PDFDocument, which: 'changed' | 'missing' = 'changed') {
   const form = doc.getForm(), embedded = new Map<string, PDFFont>()
   for (const field of form.getFields()) {
-    if (which === 'changed' && !form.fieldIsDirty(field.ref)) continue
+    if (which === 'changed' ? !form.fieldIsDirty(field.ref) : field.acroField.getWidgets().every(widget => widget.getFlags() & INVISIBLE)) continue
     if (isButtonField(field) ? !buttonNeedsDrawing(field) : !field.needsAppearancesUpdate()) continue
     if (isDrawnField(field)) await drawField(doc, field, embedded)
     else try { field.defaultUpdateAppearances(form.getDefaultFont()) } catch { throw notShown(field) }

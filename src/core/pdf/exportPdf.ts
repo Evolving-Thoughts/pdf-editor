@@ -14,13 +14,13 @@ import { COMMENT_PIN_SIZE } from '../comments'
 import { TEXT_LINE_HEIGHT } from '../textLayout'
 import { strokeToSvgPath } from '../drawing'
 import { MARKER_OPACITY, shapeToSvgPath } from '../shapes'
-import { writableText } from '../plainText'
+import { drawableText } from '../plainText'
 import { embedTextFont, showRuns, type TextFont } from './textFont'
 import { writeAddedField, takenFieldNames } from './addedFields'
 import { isComment, isField, isImage, isShape, isStroke, type CommentOverlay, type Overlay, type OverlayFont, type ShapeOverlay, type Stroke, type Textbox } from '../model'
 
 /** Characters without a glyph, in text order and once each. The preflight shows these before export. */
-export const unsupportedCharacters = (font: TextFont, text: string): string[] => font.missing(writableText(text))
+export const unsupportedCharacters = (font: TextFont, text: string): string[] => font.missing(drawableText(text))
 
 /**
  * Keeps only characters the embedded font has, so one bad box can never abort
@@ -32,7 +32,7 @@ function sanitizeFor(font: TextFont, text: string, fontKey: OverlayFont): string
   const fallback = fontKey === 'zapfdingbats' ? '' : '?'
   const missing = new Set(unsupportedCharacters(font, text))
   let out = ''
-  for (const char of writableText(text).replace(/\r\n?/g, '\n')) out += missing.has(char) ? fallback : char
+  for (const char of drawableText(text).replace(/\r\n?/g, '\n')) out += missing.has(char) ? fallback : char
   return out
 }
 
@@ -44,7 +44,7 @@ function variantFor(overlay: Textbox): StandardFonts {
 
 /** The one place that picks an overlay's font, shared by export and preflight; with further fonts for letters it has not. */
 export const embedOverlayFont = (doc: PDFDocument, overlay: Textbox, fonts: Map<string, PDFFont>): Promise<TextFont> =>
-  embedTextFont(doc, isBundledFont(overlay.font) ? { url: bundledFontUrl(overlay) } : { standard: variantFor(overlay) }, furtherFontUrls(overlay), writableText(overlay.text), fonts)
+  embedTextFont(doc, isBundledFont(overlay.font) ? { url: bundledFontUrl(overlay) } : { standard: variantFor(overlay) }, furtherFontUrls(overlay), drawableText(overlay.text), fonts)
 
 interface TextPlace { x: number; y: number; size: number; lineHeight: number; rotate: Rotation; color?: Color; opacity?: number }
 function drawText(page: PDFPage, text: string, font: TextFont, place: TextPlace) {

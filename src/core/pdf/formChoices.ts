@@ -2,7 +2,7 @@
 // PDF 32000 12.7.4.4); pdf-lib writes the text as the value.
 import { PDFArray, PDFDropdown, PDFHexString, PDFName, PDFNumber, PDFOptionList, PDFString, type PDFField } from 'pdf-lib'
 import { optionValue, type FieldOption } from '../forms'
-import { writableText } from '../plainText'
+import { drawableText } from '../plainText'
 
 export type ChoiceField = PDFDropdown | PDFOptionList
 export const isChoiceField = (field: PDFField): field is ChoiceField => field instanceof PDFDropdown || field instanceof PDFOptionList
@@ -16,12 +16,13 @@ interface ChoiceOption extends FieldOption {
 
 export function choiceOptions(field: ChoiceField): ChoiceOption[] {
   const raw = field.acroField.getOptions().map(({ value, display }) => ({ written: value, text: value.decodeText(), label: (display ?? value).decodeText() }))
-  const taken = new Set(raw.map(({ text }) => text)), seen = new Set<string>()
+  const labels = new Set(raw.map(({ label }) => label)), taken = new Set(raw.map(({ text }) => text)), seen = new Set<string>()
   return raw.map(({ written, text, label }, index) => {
     let value = text
-    if (seen.has(text)) {
+    // A value that reads like another entry's text („1“ for the text „2“ beside „2“ for „3“) would be taken for that entry when typed.
+    if (seen.has(text) || (text && text !== label && labels.has(text))) {
       value = label
-      for (let number = index + 1; taken.has(value); number++) value = `${label} (${number})`
+      for (let number = index + 1; taken.has(value) || (value !== label && labels.has(value)); number++) value = `${label} (${number})`
     }
     seen.add(text); taken.add(value)
     return { value, label, written, shared: raw.some((other, at) => at !== index && other.text === text) }
@@ -33,11 +34,11 @@ export function chosenValues(field: ChoiceField, options: readonly ChoiceOption[
   const values = field.acroField.getValues().map(value => value.decodeText())
   const places = field.acroField.dict.lookup(PDFName.of('I'))
   if (places instanceof PDFArray && places.size() === values.length) {
-    const at = places.asArray().map(place => place instanceof PDFNumber ? options[place.asNumber()] : undefined)
+    const at = places.asArray().map(place => place instanceof PDFNumber ? options[place.asNumber()] : undefined).filter(option => !!option)
     // Stale places, left by a program that changed only the value, are ignored.
-    if (at.map(option => option?.written.decodeText()).sort().join('\0') === [...values].sort().join('\0')) return at.map(option => option!.value)
+    if (at.length === values.length && at.map(option => option.written.decodeText()).sort().join('\0') === [...values].sort().join('\0')) return at.map(option => option.value)
   }
-  return values.map(value => optionValue(options, value))
+  return values.map(value => options.find(option => option.written.decodeText() === value)?.value ?? optionValue(options, value))
 }
 
 export function writeChoice(field: ChoiceField, entered: string | string[]) {
@@ -55,8 +56,8 @@ export function writeChoice(field: ChoiceField, entered: string | string[]) {
 
 /** The field as pdf-lib's drawing should see it: with the texts of its entries instead of their values. */
 export function shownChoice<T extends ChoiceField>(field: T): T {
-  const options = choiceOptions(field).map(option => ({ ...option, label: writableText(option.label) })), chosen = chosenValues(field, options)
-  const labels = chosen.map(value => options.find(option => option.value === value)?.label ?? writableText(value))
+  const options = choiceOptions(field).map(option => ({ ...option, label: drawableText(option.label) })), chosen = chosenValues(field, options)
+  const labels = chosen.map(value => options.find(option => option.value === value)?.label ?? drawableText(value))
   const asked = new Map<string, number>()
   const selected = Object.assign(labels, {
     // The list drawing asks line by line whether a text is chosen; of two entries with the same text only the chosen one is.

@@ -5,7 +5,7 @@ import {
   PDFStream, PDFString, PDFTextField, StandardFonts, type PDFDocument, type PDFField, type PDFFont, type PDFOperator, type PDFWidgetAnnotation,
 } from 'pdf-lib'
 import { furtherFontUrls } from '../fonts'
-import { writableText } from '../plainText'
+import { drawableText } from '../plainText'
 import { MessageError, msg } from '../../i18n'
 import { shownChoice } from './formChoices'
 import { embedTextFont, layoutFont } from './textFont'
@@ -14,7 +14,7 @@ const FURTHER = () => furtherFontUrls({ font: 'helvetica', bold: false, italic: 
 
 /** What the field draws: its text, or the texts of its entries. */
 function drawnText(field: PDFTextField | PDFDropdown | PDFOptionList) {
-  if (field instanceof PDFTextField) return writableText(field.getText() ?? '')
+  if (field instanceof PDFTextField) return drawableText(field.getText() ?? '')
   const view = shownChoice(field)
   return (field instanceof PDFOptionList ? view.getOptions() : view.getSelected()).join('\n')
 }

@@ -79,3 +79,24 @@ test('the size on screen does not jump when a letter comes that Helvetica has no
   const field = (await inspectNativeForms(bytes, [], plan)).widgets.find(widget => widget.name === 'Name')!
   expect(nativeDisplayFontSize({ ...field, autoFont: true }, 'Łukasz')).toBe(nativeDisplayFontSize({ ...field, autoFont: true }, 'nukasz'))
 })
+
+test('characters without a shape do not stop the export: the value keeps them, the drawing leaves them out', async () => {
+  const typed = 'A\u200eB\u202c Nord\u2011Süd', out = await written(await form(), { Name: typed }), doc = await PDFDocument.load(out)
+  expect(text(doc, 'Name')).toBe(typed)
+  expect(await drawn(out)).toContain('AB Nord-Süd')
+})
+
+test('a hidden field whose value cannot be drawn does not stop reducing the form', async () => {
+  const doc = await PDFDocument.create(), page = doc.addPage([400, 400])
+  for (const [index, name] of ['intern', 'offen'].entries()) {
+    const field = doc.getForm().createTextField(name)
+    field.addToPage(page, place(index))
+    field.acroField.dict.set(n('V'), PDFHexString.fromText(index ? 'offen' : 'ש'))
+    const [widget] = field.acroField.getWidgets()
+    widget.dict.delete(n('AP'))
+    if (!index) widget.dict.set(n('F'), doc.context.obj(2))
+  }
+  const { bytes, fields } = await reduceForms(await doc.save({ updateFieldAppearances: false }))
+  expect(fields).toBe(2)
+  expect((await PDFDocument.load(bytes)).getForm().getFields()).toEqual([])
+})

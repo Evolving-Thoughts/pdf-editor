@@ -6,7 +6,7 @@ import {
   concatTransformationMatrix, drawObject, PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFStream,
   popGraphicsState, pushGraphicsState, type PDFPage,
 } from 'pdf-lib'
-import { carriesXfa, updateFormAppearances } from './acroForm'
+import { carriesXfa, INVISIBLE, updateFormAppearances } from './acroForm'
 import { XFA_UNSUPPORTED } from '../pages'
 import { MessageError, msg } from '../../i18n'
 import { dropUnreachableObjects } from './optimizePdf'
@@ -14,9 +14,6 @@ import { scrubReferences } from '../redaction/removeAnnotations'
 import { stripObjects } from '../redaction/removeStructure'
 
 const key = PDFName.of
-/** Widget flags that keep a field off the page: Hidden (2) and NoView (32). Such a field leaves no trace. */
-const INVISIBLE = 2 | 32
-
 interface ReducedForms { bytes: Uint8Array; fields: number }
 
 /** A list of numbers, each of which may be written as an indirect object (Codex review 4). */

@@ -97,3 +97,19 @@ test('a plain list works as before, and the foil names what is shown', async () 
   expect(sayText(foilItems({ ...state, formValues: { [KEY]: 'DE' } }, [form.widget])[0].detail)).toBe('Seite 1 · Deutschland')
   expect(foilItems({ ...state, formValues: { [KEY]: 'AT' } }, [form.widget])).toEqual([])
 })
+
+test('an entry is found by its text even when that text is the value of another entry', async () => {
+  const children: Pair[] = [['0', '1'], ['1', '2'], ['2', '3']]
+  for (const flags of [COMBO, COMBO | EDIT]) {
+    const form = await choice(children, { flags, value: PDFString.of('2') })
+    expect(labels(form)).toEqual(['3'])
+    // Typed, or chosen in a draft from before, which holds the shown text.
+    expect(labels(form, '2')).toEqual(['2'])
+    expect(await written(form, '2')).toMatchObject({ V: '1', drawn: ['2'], again: ['2'] })
+    for (const [index, [value, label]] of children.entries()) expect(await written(form, form.widget.options![index].value)).toMatchObject({ V: value, drawn: [label], again: [label] })
+  }
+})
+
+test('places outside the list are ignored', async () => {
+  expect(labels(await choice(LANDS, { value: PDFString.of(''), chosen: [-1] }))).toEqual([''])
+})
