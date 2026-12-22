@@ -654,3 +654,18 @@ describe('Ein PDF, ein schreibender Tab: handing the shown draft to another tab'
     expect(await device.handOver()).toBe(true)
   })
 })
+
+test('a save refused by a full storage is known as that, and deleting an older entry tries it again', async () => {
+  const save = vi.spyOn(device.saver, 'save').mockRejectedValue(new DOMException('full', 'QuotaExceededError'))
+  store.dispatch(updateOverlay(box.id, { text: 'alt' }, { text: 'voll' }, msg('objects.undo.text')))
+  await device.persist().catch(problem => device.report(problem, 'saveFailed'))
+  expect(device.state.auto).toEqual({ kind: 'failed', draftId: 'a', full: true })
+  // Another reason now: the line must not go on asking for room.
+  save.mockRejectedValue(new Error('anders'))
+  await device.persist().catch(() => undefined)
+  expect(device.state.auto).toEqual({ kind: 'failed', draftId: 'a' })
+  save.mockRestore()
+  device.forget('older')
+  await vi.waitFor(() => expect(device.state.auto).toMatchObject({ kind: 'saved', recovered: true }), 5000)
+  expect((await device.saver.queue(open => loadDraft(open, 'a')))!.overlays).toMatchObject([{ text: 'voll' }])
+})

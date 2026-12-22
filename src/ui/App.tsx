@@ -91,6 +91,7 @@ import { fileDrop } from '../core/fileDrop'
 import { FilePickers } from './FilePickers'
 import { DocumentDialogs } from './DocumentDialogs'
 import { useToolSettings } from './useToolSettings'
+import { useDocumentState } from './useDocumentState'
 import { useDocumentForms } from './useDocumentForms'
 import { useLockNote } from './useLockNote'
 import { SaveLine } from './SaveLine'
@@ -161,6 +162,7 @@ export default function App() {
   const setWordKeep = useCallback((keep: typeof wordKeep) => setWordKeepState(saveWordKeep(browserStorage(), keep)), [])
   const [highlightFields, setHighlightFields] = useState(true)
   const [singleKeys, setSingleKeys] = useState<SingleKeySetting>(() => loadSingleKeys(browserStorage()))
+  const [fileList, setFileList] = useDocumentState<'menu' | 'drafts' | null>(session, null)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const { help, openHelp, closeHelp } = useHelp()
   const {
@@ -459,9 +461,15 @@ export default function App() {
     target?.scrollIntoView({ block: 'nearest' })
   }
 
+  /** The list under the file button; the drafts are read again each time they are shown. */
+  const showFileList = (list: 'menu' | 'drafts' | null) => {
+    if (list === 'drafts') onDraftsMenuOpen()
+    setFileList(list)
+  }
+
   /** The save line and its „Details“: in the footer, on phones under the file name in the head (T26.10). */
   const saveStatusLine = pdf && <SaveLine line={saveLine} phone={phoneLayout} vault={vaultLine}
-    onRetry={() => { if (heldForPages) session.retryPages(); else void onManualSave() }} onVault={() => void requestVault()}
+    onRetry={() => { if (heldForPages) session.retryPages(); else void onManualSave() }} onRecent={() => showFileList('drafts')} onVault={() => void requestVault()}
     update={{ ready: appUpdate.state.kind === 'ready', apply: () => void appUpdate.apply() }} />
 
   const helpOpen = help.kind === 'open'
@@ -488,7 +496,7 @@ export default function App() {
       <TopBar inert={exportDialogOpen || busy} document={barDocument} help={{ open: helpOpen, onOpen: () => { if (helpOpen) closeHelp(); else openHelp(null) } }} searchButtonRef={searchButtonRef} foilButtonRef={foilButtonRef}
         saveStatus={phoneLayout ? saveStatusLine : undefined}
         drafts={{
-          drafts, activeDraftId, loadingDraftId, error: draftsError, onMenuOpen: onDraftsMenuOpen,
+          drafts, activeDraftId, loadingDraftId, error: draftsError, open: fileList, onOpen: showFileList,
           onOpenDraft: id => void onOpenDraft(id), onDeleteDraft, onNewPdf: () => fileInputRef.current?.click(),
           vault: vaultLine === 'open' ? undefined : { note: vaultLine === 'none' ? t.vault.noneNote : t.vault.lockedNote,
             action: vaultLine === 'none' ? t.vault.setUp : t.vault.unlock, onAction: () => void requestVault() },

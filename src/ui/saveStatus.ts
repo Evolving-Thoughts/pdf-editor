@@ -34,6 +34,8 @@ export interface SaveStatusLine {
   brief: string | null
   /** The time the line names, which phones show behind ⓘ instead. */
   at: string | null
+  /** The storage is full: „Zuletzt bearbeitet“, where older entries can go, helps; trying again does not. */
+  full?: true
 }
 
 export const onDeviceWords = () => t.pages.save.onDevice
@@ -49,6 +51,8 @@ export function saveStatus({ manual, auto, time, heldForPages = false, pending =
   if (vault !== 'open') return { text: vault === 'none' ? t.vault.lineNone : t.vault.lineLocked, quiet: true, problem: null, icon: 'lock', brief: t.vault.lineBriefNone, at: null }
   const at = time ? ` · ${time}` : '', words = t.pages.save, where = onDevice()
   if (heldForPages) return { ...PROBLEM, problem: words.heldForPages }
+  // Every failed save also ends the automatic one, so the reason stands there.
+  if (manual !== 'saving' && auto.kind === 'failed' && auto.full) return { ...PROBLEM, problem: words.full, full: true }
   if (manual === 'failed') return { ...PROBLEM, problem: words.manualFailed }
   if (manual === 'saving') return { text: words.saving, quiet: false, problem: null, icon: 'device', brief: words.savingBrief, at: null }
   if (auto.kind === 'failed') return { ...PROBLEM, problem: words.autoFailed }

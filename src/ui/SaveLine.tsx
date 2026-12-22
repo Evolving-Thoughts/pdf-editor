@@ -27,12 +27,14 @@ interface Props {
   /** No open vault: a way to set it up or unlock it. */
   vault: 'open' | 'none' | 'locked'
   onRetry: () => void
+  /** A full storage: opens „Zuletzt bearbeitet“, where older entries can be deleted. */
+  onRecent: () => void
   onVault: () => void
   /** A new version of the app waits: a way to take it now. */
   update: { ready: boolean; apply: () => void }
 }
 
-export function SaveLine({ line: saveLine, phone: phoneLayout, vault: vaultLine, onRetry, onVault, update }: Props) {
+export function SaveLine({ line: saveLine, phone: phoneLayout, vault: vaultLine, onRetry, onRecent, onVault, update }: Props) {
   const lineText = saveLine.text && (phoneLayout ? <PhoneSaveText line={saveLine} /> : <SaveText text={saveLine.text} />)
   return <>
     <p id="draft-save-status" className="draft-save-status" tabIndex={-1} data-problem={saveLine.problem ? '' : undefined}
@@ -48,7 +50,9 @@ export function SaveLine({ line: saveLine, phone: phoneLayout, vault: vaultLine,
       {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
       <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off">{lineText}</span> : lineText)}</span>
       <span role="alert">{saveLine.problem}</span>
-      {saveLine.problem && <button type="button" className="save-retry" onClick={onRetry}>{t.app.main.retry}</button>}
+      {saveLine.problem && (saveLine.full
+        ? <button type="button" className="save-retry" aria-haspopup="menu" onClick={onRecent}>{t.pages.save.showRecent}</button>
+        : <button type="button" className="save-retry" onClick={onRetry}>{t.app.main.retry}</button>)}
       {vaultLine !== 'open' && <button type="button" className="save-retry vault-open" onClick={onVault}>
         {vaultLine === 'none' ? t.vault.setUp : t.vault.unlock}</button>}
       {update.ready && <span className="app-update">{t.appUpdate.ready}

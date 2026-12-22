@@ -342,8 +342,10 @@ export class DeviceSave implements LeaveGuard {
     this.set({ recent: this.state.recent.map(item => item.id === id ? { ...item, preview: image } : item) })
   }
 
+  /** An entry is gone; a save that found the storage full tries again in the room it left. */
   forget(id: string) {
     this.set({ recent: this.state.recent.filter(item => item.id !== id), problem: null })
+    if (this.state.auto.kind === 'failed' && this.state.auto.full) this.saveSoon()
   }
 
   /** The automatic write of the shown draft. Throws when it fails; the outcome line says so either way. Null while the pages
@@ -367,7 +369,7 @@ export class DeviceSave implements LeaveGuard {
     try {
       record = await this.saver.save({ unchanged: !changed })
     } catch (problem) {
-      if (draftId) this.autoStep({ type: 'failed', draftId })
+      if (draftId) this.autoStep({ type: 'failed', draftId, full: storageFull(problem) })
       this.settled(asked)
       throw problem
     }

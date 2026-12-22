@@ -83,3 +83,16 @@ test('a newer pending or failed automatic save speaks before an older manual „
   expect(saveStatus({ manual: 'saved', auto: { kind: 'failed', draftId: 'a' }, time: '10:42' }).problem).toMatch(/^Nicht gespeichert – /)
   expect(saveStatus({ manual: 'saved', auto: { kind: 'saved', draftId: 'a', recovered: false }, time: '10:42', pending: true }).at).toBeNull()
 })
+
+test('a full storage says so, whoever asked for the save, and offers the list instead of trying again', () => {
+  const auto = { kind: 'failed', draftId: 'a', full: true } as const
+  for (const manual of [null, 'failed'] as const) {
+    const line = saveStatus({ manual, auto, time: '10:42' })
+    expect(line.problem).toMatch(/^Nicht gespeichert – Speicher voll/)
+    expect(line.full).toBe(true)
+  }
+  expect(saveStatus({ manual: 'saving', auto, time: '10:42' }).problem).toBeNull()
+  expect(saveStatus({ manual: 'failed', auto: { kind: 'failed', draftId: 'a' }, time: null }).full).toBeUndefined()
+  setLocale('en')
+  try { expect(saveStatus({ manual: null, auto, time: null }).problem).toMatch(/^Not saved – storage full/) } finally { setLocale('de') }
+})
