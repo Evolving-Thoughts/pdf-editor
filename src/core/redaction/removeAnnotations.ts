@@ -135,7 +135,9 @@ export function planAnnotations(page: PDFPage, scope: PageScope, resources: Stre
       if (flags(annot) & (2 | 32)) continue
       const shown = shownAppearance(annot)
       if (!shown) { if (hasValue(field.dict)) fallback('annotation-appearance', msg('redaction.annotation.fieldWithValueHasNoAppearance')); continue }
-      const matrix = appearanceMatrix(context.lookup(shown) as PDFRawStream, rectOf(annot))
+      const form = context.lookup(shown) as PDFRawStream, matrix = appearanceMatrix(form, rectOf(annot))
+      // An appearance is a form by definition; drawn as page content it has to say so itself (the I-9 leaves it out).
+      if (!form.dict.has(PDFName.of('Subtype'))) form.dict.set(PDFName.of('Subtype'), PDFName.of('Form'))
       const drawn = `q ${matrix.map(pdfNumber).join(' ')} cm /${resources.add('XObject', shown)} Do Q`
       // A field on a layer stays on it: one the viewer hides must not become visible as page content.
       const layer = annot.get(PDFName.of('OC'))
