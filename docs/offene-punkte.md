@@ -10,6 +10,8 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 
 - Gemessen an 40 LibreOffice-PDFs (26.8, je 20 aus Writer und aus DOCX, zehn Schriften, deutsche Geschäftstexte; `scripts/measure-missing-glyphs.mjs`, 2026-12-21): Von allen Absatz×Zeichen-Paaren fehlen 35 % (die Schriften sind Teilmengen), davon lassen sich 1,3 % aus einer anderen Teilmenge derselben Schrift holen; 16 der 40 PDFs haben mindestens einen solchen Fall. Nicht gemessen: PDFs aus Microsoft Word (nicht installiert).
 
+- **Schwärzen im Kindergeldantrag (`kg1.pdf`):** Muss eine Seite zum Bild werden und teilt sie ein Bild oder Formobjekt mit einer anderen Seite, lehnt die App das Schwärzen ganz ab („Gemeinsam genutzte Originalbilder oder Formobjekte …“, `sanitizeRedactedSource`); es wird nichts angewendet. Bei `kg1.pdf` trifft das einen Bereich auf Seite 1 oder 2, die Seiten 3 bis 5 lassen sich schwärzen (gemessen 2026-12-22, ohne XFA). Denkbarer Weg: die Seiten, die das Objekt teilen, ebenfalls zum Bild machen und das vorher sagen, statt die Sperre zu lockern.
+
 ## Auf echtem Gerät prüfen
 
 - iPhone: Abbruch der Absatzfahrt beim Wischen; langer Druck („Auswählen“) und eine Gruppe mit dem Finger ziehen (Tippen, Umschalt+Tippen, Leiste und Ziehen per Zeiger prüft `e2e/group-webkit.spec.mjs` in WebKit; Playwrights WebKit kennt nur Tipps); Safari fokussiert beim Tippen keinen Knopf, Esc nach einem Tipp in „Mehr für die Auswahl“ geht deshalb an die Seite und hebt die Auswahl auf (nur mit Hardware-Tastatur relevant); der leere Raum über der Seite in „Text ändern“ (`--steady-lead`).
