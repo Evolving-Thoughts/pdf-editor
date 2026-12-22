@@ -53,6 +53,12 @@ function heights(dict: PDFDict, standard: StandardFonts | undefined) {
   return { ascent: 1, descent: -0.25 }
 }
 
+/** Code → glyph name of the font's own encoding: Symbol and ZapfDingbats have one each. */
+function ownNames(standard: StandardFonts): string[] {
+  const { encoding } = StandardFontEmbedder.for(standard as unknown as StandardName), names: string[] = []
+  for (const point of encoding.supportedCodePoints) { const glyph = encoding.encodeUnicodeCodePoint(point); names[glyph.code] = glyph.name }
+  return names
+}
 /** Code → glyph name from the PDF (base encoding and Differences). */
 function glyphNames(dict: PDFDict, fallbackBase: readonly string[] | undefined): (string | undefined)[] {
   const encoding = dict.lookup(name('Encoding'))
@@ -75,13 +81,16 @@ function simpleFont(dict: PDFDict): RemovalFont {
   const descriptor = descriptorOf(dict), base = nameOf(dict.lookup(name('BaseFont')))?.replace(/^[A-Z]{6}\+/, '')
   const standard = base && !embedded(descriptor) ? STANDARD[base] : undefined
   const symbolic = standard === StandardFonts.Symbol || standard === StandardFonts.ZapfDingbats
-  const names = glyphNames(dict, standard && !symbolic ? STANDARD_ENCODING : undefined)
+  const encoding = dict.lookup(name('Encoding'))
+  // Another base encoding on a symbol font: renderers disagree on what it draws, so its widths stay unproven.
+  const foreign = symbolic && (encoding instanceof PDFDict ? encoding.has(name('BaseEncoding')) : encoding !== undefined)
+  const names = glyphNames(dict, standard && (symbolic ? ownNames(standard) : STANDARD_ENCODING))
   const widths = numbers(dict, 'Widths'), first = numberOf(dict.lookup(name('FirstChar'))) ?? 0
   const missing = descriptor ? numberOf(descriptor.lookup(name('MissingWidth'))) : undefined
   const metrics = standard ? afm(standard) : undefined
   const bbox = (descriptor && numbers(descriptor, 'FontBBox')) ?? (metrics ? [...metrics.FontBBox] : undefined)
   const widest = bbox && bbox.length === 4 && bbox[2] - bbox[0] > 0 ? bbox[2] - bbox[0] : 1000
-  const fromAfm = (code: number) => { const glyph = names[code]; const w = metrics && glyph && !symbolic ? Number(metrics.getWidthOfGlyph(glyph)) : NaN; return Number.isFinite(w) ? w : undefined }
+  const fromAfm = (code: number) => { const glyph = names[code]; const w = metrics && glyph && !foreign ? Number(metrics.getWidthOfGlyph(glyph)) : NaN; return Number.isFinite(w) ? w : undefined }
   const listed = (code: number) => { const w = widths && code >= first && code < first + widths.length ? widths[code - first] : undefined; return w !== undefined && Number.isFinite(w) ? w : undefined }
   return {
     ...heights(dict, standard),
