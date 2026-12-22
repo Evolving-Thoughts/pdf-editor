@@ -165,8 +165,10 @@ export function originalsToDrop(doc: PDFDocument, imagePages: readonly number[],
     const kept = side.borrows ? new Set<PDFRawStream>() : untouched(page, objects, side.objects, boxes)
     for (const object of [...objects, ...side.drawings]) { const ref = doc.context.getObjectRef(object); if (ref && !kept.has(object)) drop.add(ref) }
   }
-  // The same image as an object of its own tells the same. (Of forms, empty fields all look alike; their words are searched for.)
-  const images = [...drop].map(ref => doc.context.lookup(ref)).filter((o): o is PDFRawStream => o instanceof PDFRawStream && isImage(o))
+  // The same image as an object of its own tells the same, unless it is of one colour (a mask that hides nothing).
+  // (Of forms, empty fields all look alike; their words are searched for.)
+  const oneColour = (image: PDFRawStream) => { try { const data = decode(image, CONTENT_LIMIT, 'content-too-large', 'unknown-operator'); return data.every(byte => byte === data[0]) } catch { return false } }
+  const images = [...drop].map(ref => doc.context.lookup(ref)).filter((o): o is PDFRawStream => o instanceof PDFRawStream && isImage(o) && !oneColour(o))
   if (images.length) for (const [ref, object] of doc.context.enumerateIndirectObjects())
     if (object instanceof PDFRawStream && !drop.has(ref) && isImage(object) && images.some(({ contents }) => contents.length === object.contents.length && contents.every((byte, n) => byte === object.contents[n]))) drop.add(ref)
   return drop

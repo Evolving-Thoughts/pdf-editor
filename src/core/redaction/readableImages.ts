@@ -4,7 +4,7 @@
  * before. Whatever cannot be read stays as it is, and the page becomes an image as before.
  */
 import { Jbig2Image } from 'pdfjs-dist/image_decoders/pdf.image_decoders.mjs'
-import { PDFBool, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, type PDFObject } from 'pdf-lib'
+import { PDFBool, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, type PDFObject, type PDFRef } from 'pdf-lib'
 import { grow, pixelArea, userBox, type Box, type RemovalArea } from './removeGeometry'
 import { applyFilter, filterChain } from './removeStreams'
 import { imagesUnder } from './sharedObjects'
@@ -65,12 +65,19 @@ export async function withReadableImages(bytes: Uint8Array, areas: readonly Remo
     try { for (const image of imagesUnder(page, boxes)) found.add(image) } catch { /* The remover says why. */ }
   }
   for (const image of [...found]) for (const mask of ['SMask', 'Mask']) { const own = image.dict.lookup(key(mask)); if (own instanceof PDFRawStream) found.add(own) }
-  // A second object with the same data becomes the same pixels: the check that no original stays compares them.
-  for (const [, twin] of context.enumerateIndirectObjects()) if (twin instanceof PDFRawStream && [...found].some(image => image !== twin && image.contents.length === twin.contents.length && image.contents.every((byte, n) => byte === twin.contents[n]))) found.add(twin)
-  let changed = false
+  const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, n) => byte === b[n])
+  const streams = context.enumerateIndirectObjects().flatMap(([ref, object]) => object instanceof PDFRawStream ? [{ ref, object }] : [])
+  const plain: { ref: PDFRef; image: PDFRawStream; data: Uint8Array }[] = []
   for (const image of found) {
-    const ref = context.getObjectRef(image), data = ref && await pixels(image)
-    if (!ref || !data) continue
+    const data = await pixels(image)
+    if (!data) continue
+    // The check that no original stays compares data. Second objects with the same data have to become the same pixels with
+    // it; where one reads them in another way, all stay as they are, and every page that shows one becomes an image.
+    const twins = streams.filter(({ object }) => same(object.contents, image.contents)), read = await Promise.all(twins.map(({ object }) => object === image ? data : pixels(object)))
+    if (read.every(own => own && same(own, data))) plain.push(...twins.map(({ ref, object }) => ({ ref, image: object, data })))
+  }
+  let changed = false
+  for (const { ref, image, data } of plain) {
     const entries: Record<string, PDFObject> = {}
     for (const [name, value] of image.dict.entries()) if (!['Length', 'Filter', 'DecodeParms', 'DL'].includes(name.decodeText())) entries[name.decodeText()] = value
     context.assign(ref, context.flateStream(data, { ...entries, BitsPerComponent: PDFNumber.of(1) }))

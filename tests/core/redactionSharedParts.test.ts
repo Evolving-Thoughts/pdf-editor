@@ -161,6 +161,15 @@ describe('a logo several pages draw, when one of them becomes an image', () => {
     expect(await logos(touched.output)).toBe(0)
     expect((await run(bytes, [beside])).plans).toEqual(['1:pattern-or-shading'])
   })
+  test('another picture with the same mask of one colour stays where it is', async () => {
+    const bytes = await doc([`${LOGO} ${FORCED}`, `${LOGO} ${TEXT('Bleibt')}`], (d, image) => {
+      const first = d.context.lookup(image as never) as PDFRawStream, objects = d.getPage(1).node.Resources()!.lookup(N('XObject')) as PDFDict
+      const mask = () => d.context.register(d.context.flateStream(new Uint8Array(64).fill(255), { Type: 'XObject', Subtype: 'Image', Width: 8, Height: 8, ColorSpace: 'DeviceGray', BitsPerComponent: 8 }))
+      const other = d.context.flateStream(pixels.map(v => 255 - v), { Type: 'XObject', Subtype: 'Image', Width: 8, Height: 8, ColorSpace: 'DeviceGray', BitsPerComponent: 8, SMask: mask() })
+      first.dict.set(N('SMask'), mask()); objects.set(N('X'), d.context.register(other))
+    })
+    expect((await run(bytes, [beside, onLogo])).plans).toEqual(['1:pattern-or-shading'])
+  })
   test('a page drawing the image next to the area by less than a point counts as touched', async () => {
     expect((await run(await doc([`${LOGO} ${FORCED}`, LOGO]), [beside, rect(70.5, 340, 20, 20)])).plans).toEqual(['1:pattern-or-shading', '2:shared-object'])
   })

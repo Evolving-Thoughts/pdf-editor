@@ -83,3 +83,21 @@ it.each([['fax', 'CCITTFaxDecode', fax, { DecodeParms: { K: -1, Columns: WIDTH, 
   const bytes = new Uint8Array(await doc.save({ useObjectStreams: false })), pages = await inspectPages(bytes, 'original')
   await expect(prepareRedaction(bytes, { overlays: [], pages, redactions: [{ id: 'a', pageId: pages[0].id, x: 60, y: 60, width: 30, height: 30, fill }] } as never, nodeEnv())).rejects.toThrow()
 })
+
+it.each<[string, Record<string, unknown>, string]>([
+  ['black and white the other way round', { DecodeParms: { K: -1, Columns: WIDTH, Rows: HEIGHT, BlackIs1: true }, Decode: [1, 0] }, ''],
+  ['one row less', { Height: 63 }, ''],
+  ['one row less, on a page that becomes an image', { Height: 63 }, 'q BT /F 12 Tf 7 Tr 62 62 Td (x) Tj ET Q '],
+])('a second object that reads the same scan differently (%s) does not keep the original in the file', async (_, change, more) => {
+  const doc = await PDFDocument.load(await file('CCITTFaxDecode', fax(), { DecodeParms: { K: -1, Columns: WIDTH, Rows: HEIGHT } }, 2)), [first, second] = doc.getPages(), objects = second.node.normalizedEntries().XObject
+  const scan = objects.lookup(n('Scan')) as PDFRawStream, dict = scan.dict.clone()
+  for (const [name, value] of Object.entries(change)) dict.set(n(name), doc.context.obj(value as never))
+  objects.set(n('Scan'), doc.context.register(PDFRawStream.of(dict, scan.contents)))
+  second.node.set(n('Contents'), doc.context.register(doc.context.stream('q 0 0 50 200 re W n q 128 0 0 128 20 20 cm /Scan Do Q Q')))
+  first.node.set(n('Contents'), doc.context.register(doc.context.stream(`q 128 0 0 128 20 20 cm /Scan Do Q ${more}`)))
+  const bytes = new Uint8Array(await doc.save({ useObjectStreams: false })), pages = await inspectPages(bytes, 'original')
+  const result = await prepareRedaction(bytes, { overlays: [], pages, redactions: [{ id: 'a', pageId: pages[0].id, x: 60, y: 60, width: 30, height: 30, fill }] } as never, nodeEnv())
+  expect(result.plans.map(plan => plan.kind)).toEqual(['raster', 'raster'])
+  const images = (await PDFDocument.load(new Uint8Array(result.source.bytes))).context.enumerateIndirectObjects().filter(([, o]) => o instanceof PDFRawStream && o.dict.get(n('Width'))?.toString() === String(WIDTH))
+  expect(images).toEqual([])
+})
