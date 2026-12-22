@@ -12,6 +12,7 @@ import { verifyRedaction } from '../../src/core/redaction/verify'
 import { searchDocument } from '../../src/core/search'
 import { pageGlyphs } from '../../src/core/textCover'
 import { redactionMarks } from '../../src/core/textRedaction'
+import { pageContent } from './redactionRemoveContentHelpers'
 import { nodeEnv, openView } from './redactionEnv'
 
 type Metrics = { DW2?: number[]; W2?: unknown[] }
@@ -109,5 +110,11 @@ describe('columns and lines in one text object', () => {
     const bytes = new Uint8Array(await doc.save({ useObjectStreams: false })), { bytes: out, plans } = await removeUnderAreas(bytes, [{ pageIndex: 0, fill: 'white', ...area }], { paintBars: false })
     expect(plans[0]).toMatchObject({ kind: 'precise' })
     expect(await moved(bytes, out, area)).toBe(0)
+  })
+  it.each(['BT /F 12 Tf 100 300 Td <AB> Tj /H 12 Tf (SECRETS) Tj ET', 'BT /H 12 Tf 100 280 Td (SECRETS) Tj /F 12 Tf <AB> Tj ET'])('where nothing follows, nothing is written that tells how far they reached: %s', async content => {
+    const doc = await PDFDocument.load(await page(content)), sheet = doc.getPage(0)
+    sheet.node.setFontDictionary(PDFName.of('H'), (await doc.embedFont('Helvetica')).ref)
+    const bytes = new Uint8Array(await doc.save({ useObjectStreams: false })), { bytes: out } = await removeUnderAreas(bytes, [{ pageIndex: 0, fill: 'white', x: 80, y: 240, width: 120, height: 80 }], { paintBars: false })
+    expect((await pageContent(out)).text).not.toMatch(/TJ|Tj/)
   })
 })

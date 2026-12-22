@@ -44,6 +44,10 @@ describe('a word that runs off the page', () => {
     expect(plans[0].kind).toBe('precise')
     expect((await shown(bytes)).trim()).toBe('Wort')
   })
+  test.each([['the text matrix', 'BT /F 2400 Tf .01 0 0 .01 700 400 Tm (Wort Donaudampf) Tj (schifffahrtsgesellschaft) Tj ET'], ['the page matrix', '.01 0 0 .01 0 0 cm BT /F 2400 Tf 70000 40000 Td (Wort Donaudampf) Tj (schifffahrtsgesellschaft) Tj ET']])('however small the units of %s are', async (_, content) => {
+    const { bytes } = await removeUnderAreas(await page(content), at({ x: 773, y: 390, width: 27, height: 30 }))
+    expect((await shown(bytes)).trim()).toBe('Wort')
+  })
   test('other lines off the page stay, and so does everything off the page where no area reaches the edge', async () => {
     const lines = `${line('Wort Geheimnis', 0, 8, 799, 400)} ${line('Zeile daneben', 0, 8, 799, 440)}`
     expect(await shown((await removeUnderAreas(await page(lines), at({ x: 745, y: 395, width: 55, height: 20 }))).bytes)).toBe('WortZeile daneben')

@@ -43,8 +43,8 @@ interface Walked { text: string; changed: boolean; lost: boolean; content: boole
 type InheritedState = Omit<GState, 'ctm'>
 
 const MAX_DEPTH = 12
-/** How far along its line a letter off the page is looked for, in units of text space. */
-const OFF_PAGE = 5000
+/** How far along its line a letter off the page is looked for, in points; a page is at most 14,400 wide. */
+const OFF_PAGE = 20_000
 /** An empty field shows a background and a border with its light and dark edges: what has more outlines may be a drawing. */
 const MOST_FRAME_SHAPES = 8
 /** An outline whose every side runs along one side of the field: its background or border. A stroke across it is a drawing. */
@@ -244,7 +244,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       }
       // The end of a word that leaves the page is never seen, but would stay in the file.
       if (!hit) {
-        const far = (low: number, high: number) => [low - OFF_PAGE, high + OFF_PAGE], [from, to] = down ? far(place.y0, place.y1) : far(place.x0, place.x1), lies = quad(m, place)
+        const reach = OFF_PAGE / Math.max(1e-6, down ? Math.hypot(m[2], m[3]) : Math.hypot(m[0], m[1]))
+        const far = (low: number, high: number) => [low - reach, high + reach], [from, to] = down ? far(place.y0, place.y1) : far(place.x0, place.x1), lies = quad(m, place)
         const middle = (place.x0 + place.x1) / 2, line = quad(m, down ? { x0: middle, x1: middle, y0: from, y1: to } : { x0: from, x1: to, y0: CORE.from * gs.size + gs.Ts, y1: CORE.to * gs.size + gs.Ts })
         hit = areas.some(a => runsOff(lies, line, a.box, scope.frame))
       }
@@ -294,14 +295,15 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     return `[${parts.join(' ')}] TJ`
   }
   const replace = (from: number, to: number, value: string) => { const edit = { start: from, end: to, text: value }; edits.push(edit); return edit }
-  let owed: Owed | undefined
+  /** One after the other, a new one where the direction of writing changes: a shift down a column cannot be paid along a line. */
+  let owed: Owed[] = []
   /** Later text depends on the position (`needed`) or a new line, matrix or text object starts. */
   const settle = (needed: boolean) => {
-    if (owed && needed && Math.abs(owed.dx) > 1e-9) {
-      if (owed.scale === 0) fallback('unknown-operator', msg('redaction.content.spacingCannotBalancedAtFontSize'))
-      owed.edit.text = (owed.prefix + writeTJ([...owed.head, { kind: 'number', value: -owed.dx * 1000 / owed.scale }], owed.Tc)).trim() || ' '
+    for (const { edit, prefix, head, Tc, scale, dx } of owed) if (needed && Math.abs(dx) > 1e-9) {
+      if (scale === 0) fallback('unknown-operator', msg('redaction.content.spacingCannotBalancedAtFontSize'))
+      edit.text = (prefix + writeTJ([...head, { kind: 'number', value: -dx * 1000 / scale }], Tc)).trim() || ' '
     }
-    owed = undefined
+    owed = []
   }
   /** Writes a text operation that lost glyphs; numbers after its last kept glyph wait until later text needs them. */
   const rewrite = (from: number, to: number, prefix: string, pieces: Piece[]) => {
@@ -311,10 +313,9 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     if (!tail.some(p => p.raw === undefined)) { replace(from, to, (prefix + writeTJ(pieces)).trim() || ' '); return }
     const edit = replace(from, to, (prefix + writeTJ(head)).trim() || ' ')
     const down = !!gs.font?.down, scale = gs.size * (down ? 1 : gs.Th), dx = -tail.reduce((sum, p) => sum + p.value, 0) / 1000 * scale
-    // A shift down a column cannot be paid along a line.
-    if (owed && owed.down !== down) settle(true)
-    if (owed && lastKept < 0) owed.dx += dx
-    else owed = { edit, prefix, head, Tc: gs.Tc, scale, dx, down }
+    const last = owed[owed.length - 1]
+    if (last?.down === down && lastKept < 0) last.dx += dx
+    else owed.push({ edit, prefix, head, Tc: gs.Tc, scale, dx, down })
   }
 
   const paint = (op: string, token: ContentToken) => {
