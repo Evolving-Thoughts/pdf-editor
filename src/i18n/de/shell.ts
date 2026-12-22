@@ -65,8 +65,31 @@ export const drafts = {
   menu: 'Zuletzt bearbeitete PDFs',
   menuEmpty: 'Zuletzt bearbeitete PDFs · keine',
   none: 'Noch keine PDFs bearbeitet.',
+  /** Stored entries that are damaged or from a newer version: left out of the list, never deleted. */
+  unreadable: (n: number) => n === 1 ? 'Ein Eintrag lässt sich nicht öffnen. Er bleibt gespeichert.' : `${n} Einträge lassen sich nicht öffnen. Sie bleiben gespeichert.`,
   changes: (count: number) => (count === 1 ? '1 Änderung' : `${count} Änderungen`),
   active: 'Aktiv',
   opening: 'Öffnet…',
   openNew: 'Neue PDF öffnen…',
+}
+
+/** In place of the app after a display error. */
+export const crash = {
+  title: 'Die Anzeige ist stehen geblieben',
+  again: 'Die Anzeige ist wieder stehen geblieben',
+  lede: 'In der App ist ein Fehler aufgetreten. Deine PDF-Datei selbst ist unverändert.',
+  standing: {
+    none: 'Es war kein PDF offen.',
+    unchanged: 'An deinem PDF gab es nichts zu speichern.',
+    saved: 'Deine Änderungen sind gespeichert, nur auf diesem Gerät. Nach „Neu laden“ steht das PDF unter „Zuletzt bearbeitet“.',
+    saving: 'Deine Änderungen sind noch da und werden gerade gespeichert …',
+    kept: 'Deine Änderungen sind noch da, aber nicht gespeichert. Mit „Erneut anzeigen“ arbeitest du damit weiter, „Neu laden“ verwirft sie.',
+  },
+  lostField: 'Verloren ist der Text, der in „Text ändern“ noch im Feld stand.',
+  lostScan: 'Verloren sind die gescannten Seiten, die noch nicht übernommen waren.',
+  lastStep: 'Vielleicht liegt es am letzten Schritt. Du kannst ihn zurücknehmen, mit „Wiederholen“ kommt er wieder.',
+  show: 'Erneut anzeigen',
+  showWithoutLast: 'Ohne den letzten Schritt anzeigen',
+  reload: 'Neu laden',
+  note: 'Offene Werkzeuge und Fenster sind danach geschlossen. Über den Fehler wird nichts verschickt.',
 }

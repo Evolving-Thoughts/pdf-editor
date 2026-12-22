@@ -9,7 +9,7 @@ import { startLanguage } from './ui/useLocale'
 startLanguage()
 
 // Asked for at once, so it loads while the start page is already up.
-const app = import('./ui/App')
+const app = import('./ui/Root')
 app.catch(() => {})
 const loadApp = () => app
 

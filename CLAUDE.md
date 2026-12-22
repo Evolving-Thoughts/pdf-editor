@@ -28,4 +28,4 @@ Die Smokes sind Specs unter Playwright Test (`e2e/*.spec.mjs`, `playwright.confi
 - **Unumkehrbare Aktionen** (Export, Löschen, unverschlüsselte Daten im Browser, Merge nach `main`): `docs/unumkehrbare-aktionen.md`. Änderungen daran brauchen einen Test und den Blick des Nutzers.
 - Ein Merge nach `main` veröffentlicht sofort auf GitHub Pages. Nicht mergen.
 - `src/core/redaction/*` nur mit ausdrücklichem Auftrag ändern.
-- Testhaken nur im Dev-Server: `window.__failPageBuilds = n` lässt die nächsten n PDF-Ladevorgänge scheitern, also Seitenaufbauten, aber auch das Öffnen (`src/ui/devHooks.ts`). Erst nach dem Öffnen setzen.
+- Testhaken nur im Dev-Server: `window.__throwIn = ({ main, overlays }) => boolean` lässt die Anzeige beim Zeichnen werfen, solange es `true` ergibt (Seite nach einem Darstellungsfehler, `e2e/display-error.spec.mjs`). `window.__failPageBuilds = n` lässt die nächsten n PDF-Ladevorgänge scheitern, also Seitenaufbauten, aber auch das Öffnen (`src/ui/devHooks.ts`). Erst nach dem Öffnen setzen.

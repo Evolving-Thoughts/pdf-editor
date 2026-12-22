@@ -7,6 +7,7 @@ import type { ConfirmQuestion } from './ConfirmDialog'
 import { CornerEditor } from './CornerEditor'
 import { Icon } from './Icon'
 import { CameraFeed, cameraSupported, shotFromFile, takenPage, type ScanShot, type TakenPage } from './scanPictures'
+import { unloadQuestion } from './unloadQuestion'
 import { useModalDialog } from './useModalDialog'
 
 const problemOf = (error: unknown, fallback: Msg) => error instanceof MessageError ? error.msg : fallback
@@ -58,6 +59,13 @@ export function ScanDialog({ target, onDeliver, confirm, onClose }: {
     session.open()
     return () => { session.close(); analyst.close() }
   }, [session, analyst])
+
+  // Until they are handed on, the scanned pages exist only here: closing the tab asks like „Abbrechen“ does.
+  const holdsPages = pages.length > 0
+  useEffect(() => {
+    unloadQuestion.set('scan', holdsPages)
+    return () => unloadQuestion.set('scan', false)
+  }, [holdsPages])
 
   const leave = async () => {
     // While the PDF is made, cancelling waits like the button does (Escape, Android Back: Codex 14).

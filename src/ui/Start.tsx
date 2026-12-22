@@ -65,10 +65,10 @@ function EarlyStartPage({ failed }: { failed: boolean }) {
           earlyWishes.ask(drop.kind === 'open' ? { kind: 'pdf', file: drop.file } : { kind: 'refused' })
         }}>
         <TopBar inert={false} document={null} help={{ open: false, onOpen: () => help(null) }} searchButtonRef={NO_REF} foilButtonRef={NO_REF}
-          drafts={{ drafts: [], activeDraftId: null, loadingDraftId: null, error: null, onMenuOpen: nothing, onOpenDraft: nothing, onDeleteDraft: async () => false, onNewPdf: nothing }}
+          drafts={{ drafts: [], unreadable: 0, activeDraftId: null, loadingDraftId: null, error: null, open: null, onOpen: nothing, onOpenDraft: nothing, onDeleteDraft: async () => false, onNewPdf: nothing }}
           inputs={<input ref={input} type="file" accept="application/pdf" className="visually-hidden" tabIndex={-1} aria-hidden="true" />} />
         <div className="start-body">
-          <StartPage drafts={[]} draftsLoaded={false} draftsError={null} loadingDraftId={null} openingFile={!failed && wish?.kind === 'pdf'}
+          <StartPage drafts={[]} draftsUnreadable={0} draftsLoaded={false} draftsError={null} loadingDraftId={null} openingFile={!failed && wish?.kind === 'pdf'}
             loading={!failed && (wish?.kind === 'scan' || wish?.kind === 'help')}
             problem={failed ? sayText(msg('pages.appPartMissing')) : wish?.kind === 'refused' ? t.app.main.dropOnePdf : null} notice={null} focusRecent={0}
             onOpenPdf={() => picker?.click()} onCancelOpening={() => earlyWishes.drop()} onScan={() => earlyWishes.ask({ kind: 'scan' })}

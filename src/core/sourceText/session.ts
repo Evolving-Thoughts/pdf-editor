@@ -208,6 +208,15 @@ export class SourceTextSession {
     return this.dropping ? undefined : this.current.drafts.drafts
   }
 
+  /** A display error is about to take the panel away: its drafts then wait, kept with the document, for the next opening, like
+   *  those of a reopened one. `field`: text in a fragment's field was lost with it. */
+  survive(): { field: boolean } {
+    const field = this.looseText, { drafts } = this.current.drafts
+    this.setFragmentOpen(null)
+    if (!this.dropping && Object.keys(drafts).length) this.restoredDrafts = drafts
+    return { field }
+  }
+
   /** The panel is gone: whatever it held ends with it. */
   detach(screen: SessionScreen) {
     if (this.screen !== screen) return
@@ -277,6 +286,8 @@ export class SourceTextSession {
    *  cover it, also while the fragment stays open under the same id (Codex r5 4). */
   typeFragment(id: string) {
     this.workVersion += 1
+    // Typing on after agreeing to leave without it: it counts again, like a paragraph's draft.
+    this.stay()
     this.editFragment(id)
   }
 
@@ -442,9 +453,15 @@ export class SourceTextSession {
   /** The fragment whose field holds a change (null: none). It counts as unchecked: the document's undo waits for it, and
    *  finishing counts it as open work (T35.1). */
   setFragmentOpen(id: string | null) {
-    if (id !== this.fragmentOpen) this.workVersion += 1
+    if (id === this.fragmentOpen) return
+    this.workVersion += 1
     this.fragmentOpen = id
+    this.set({})
   }
+
+  /** Text in a fragment's field that no save covers: it is no draft (ADR-006), only the checked change goes into the document.
+   *  Closing the tab loses it; not counted once leaving without it was agreed to. */
+  get looseText(): boolean { return this.fragmentOpen !== null && !this.dropping }
 
   /** Who takes „Rückgängig“ or „Wiederholen“ now: the drafts first, the document only when nothing unchecked is open. */
   historyTarget(redo: boolean): 'draft' | 'document' | null {

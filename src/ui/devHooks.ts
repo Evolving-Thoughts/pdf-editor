@@ -1,3 +1,5 @@
+import type { EditorStore } from '../core/editorStore'
+import type { EditorViews } from '../core/editorViews'
 import type { PdfHandle } from '../core/pdf/loadPdf'
 import { listDrafts, loadDraft } from '../core/persistence/drafts'
 import type { VaultHandle } from '../core/vault/vaultDb'
@@ -35,4 +37,12 @@ export function exposeSavedDrafts(vault: { readonly handle: VaultHandle | null }
     return records
   }
   return () => { delete hooks.__savedDrafts }
+}
+
+/** Only in the dev server: a component that throws while it draws, as long as `window.__throwIn({ main, overlays })` says so (the
+ *  open main view, how many objects the document has). It is asked whenever the app draws. */
+export function CrashHook({ views, store }: { views: EditorViews; store: EditorStore }) {
+  const hooks = window as { __throwIn?: (shown: { main: string; overlays: number }) => boolean }
+  if (hooks.__throwIn?.({ main: views.main, overlays: store.state.overlays.length })) throw new Error('Testhaken: Darstellung gescheitert')
+  return null
 }

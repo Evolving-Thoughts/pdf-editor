@@ -12,6 +12,8 @@ import { t } from '../i18n'
 
 interface StartPageProps {
   drafts: DraftSummary[]
+  /** Stored entries that do not open and are missing in the list. */
+  draftsUnreadable: number
   /** The stored drafts have been read once; before that an empty list says nothing. */
   draftsLoaded: boolean
   draftsError: string | null
@@ -47,7 +49,7 @@ interface StartPageProps {
 
 /** Without a document: what the editor promises, a place to drop a PDF, and the drafts on this device. */
 export function StartPage({
-  drafts, draftsLoaded, draftsError, loadingDraftId, openingFile, loading, problem, notice, focusRecent, onOpenPdf, onCancelOpening, onScan, onOpenDraft, onDeleteDraft,
+  drafts, draftsUnreadable, draftsLoaded, draftsError, loadingDraftId, openingFile, loading, problem, notice, focusRecent, onOpenPdf, onCancelOpening, onScan, onOpenDraft, onDeleteDraft,
   vault, onVault, onLockVault, onDetails, onResetVault, leftovers, leftoverWords, onEncryptLeftovers, onDeleteLeftovers,
 }: StartPageProps) {
   const open = vault.kind === 'open'
@@ -57,7 +59,7 @@ export function StartPage({
   const list = useRef<HTMLUListElement>(null)
   const dragging = useFileDrag()
   const names = draftNames(drafts)
-  const noDrafts = open && draftsLoaded && !draftsError && drafts.length === 0
+  const noDrafts = open && draftsLoaded && !draftsError && drafts.length === 0 && !draftsUnreadable
   useEffect(() => { if (focusRecent) recentTitle.current?.focus() }, [focusRecent])
 
   return (
@@ -97,7 +99,7 @@ export function StartPage({
         </div>}
         {open && <div className="recent" aria-busy={!draftsLoaded}>
           {draftsError && <p className="recent-empty" role="status">{draftsError}</p>}
-          {!draftsError && draftsLoaded && drafts.length === 0 && (
+          {noDrafts && (
             <p className="recent-empty">{t.start.noDrafts}</p>
           )}
           {/* A problem stands above the list, which stays: deleting older entries is how a full storage is freed (Gemini 5). */}
@@ -129,6 +131,7 @@ export function StartPage({
               })}
             </ul>
           )}
+          {draftsUnreadable > 0 && <p className="recent-empty">{t.drafts.unreadable(draftsUnreadable)}</p>}
         </div>}
         <div className="start-note">
           {!noVault && <Icon name="lock" size={18} />}

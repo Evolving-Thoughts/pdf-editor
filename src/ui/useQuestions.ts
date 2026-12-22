@@ -16,7 +16,9 @@ export function useConfirm() {
     pending.current = next
     setRequest(next)
   }), [])
-  return { request, ask }
+  /** Answers an open question with no. */
+  const cancel = useCallback(() => pending.current?.resolve(false), [])
+  return { request, ask, cancel }
 }
 
 export function usePasswordRequest() {

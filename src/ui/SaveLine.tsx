@@ -10,9 +10,13 @@ function SaveText({ text }: { text: string }) {
 }
 
 /** Phones (T27.4): short and whole, „Gespeichert · nur auf diesem Gerät“, the time behind ⓘ; below 384 px the word gives way
- *  to the icon (app.css). A screen reader hears the full line, as on wider screens. */
+ *  to the icon (app.css). Unsaved, the word is what counts: it stands alone. A screen reader hears the full line, as on wider screens. */
 function PhoneSaveText({ line }: { line: SaveStatusLine }) {
   if (!line.text) return null
+  if (line.unsaved) return <>
+    <span className="save-spoken">{line.text}</span>
+    <span className="save-brief" aria-hidden="true"><span className="save-brief-unsaved">{line.brief}</span></span>
+  </>
   return <>
     <span className="save-spoken">{line.text}</span>
     <span className="save-brief" aria-hidden="true">
@@ -27,12 +31,14 @@ interface Props {
   /** No open vault: a way to set it up or unlock it. */
   vault: 'open' | 'none' | 'locked'
   onRetry: () => void
+  /** A full storage: opens „Zuletzt bearbeitet“, where older entries can be deleted. */
+  onRecent: () => void
   onVault: () => void
   /** A new version of the app waits: a way to take it now. */
   update: { ready: boolean; apply: () => void }
 }
 
-export function SaveLine({ line: saveLine, phone: phoneLayout, vault: vaultLine, onRetry, onVault, update }: Props) {
+export function SaveLine({ line: saveLine, phone: phoneLayout, vault: vaultLine, onRetry, onRecent, onVault, update }: Props) {
   const lineText = saveLine.text && (phoneLayout ? <PhoneSaveText line={saveLine} /> : <SaveText text={saveLine.text} />)
   return <>
     <p id="draft-save-status" className="draft-save-status" tabIndex={-1} data-problem={saveLine.problem ? '' : undefined}
@@ -44,13 +50,18 @@ export function SaveLine({ line: saveLine, phone: phoneLayout, vault: vaultLine,
       }}>
       {/* Phones below 384 px show this icon in place of the word (app.css), so there it carries the word (T28.6). */}
       <Icon name={saveLine.problem ? 'warning' : phoneLayout && saveLine.at ? 'check' : saveLine.icon} size={16} className="status-icon"
-        word={phoneLayout && !saveLine.problem ? saveLine.brief ?? undefined : undefined} />
+        word={phoneLayout && !saveLine.problem && !saveLine.unsaved ? saveLine.brief ?? undefined : undefined} />
       {/* Every edit saves again: plain automatic saves are not announced, a failure is said once. */}
       <span role="status">{saveLine.text && (saveLine.quiet ? <span aria-live="off">{lineText}</span> : lineText)}</span>
       <span role="alert">{saveLine.problem}</span>
-      {saveLine.problem && <button type="button" className="save-retry" onClick={onRetry}>{t.app.main.retry}</button>}
+      {saveLine.problem && (saveLine.full
+        ? <button type="button" className="save-retry" aria-haspopup="menu" onClick={onRecent}>{t.pages.save.showRecent}</button>
+        : <button type="button" className="save-retry" onClick={onRetry}>{t.app.main.retry}</button>)}
       {vaultLine !== 'open' && <button type="button" className="save-retry vault-open" onClick={onVault}>
-        {vaultLine === 'none' ? t.vault.setUp : t.vault.unlock}</button>}
+        {/* Phones: beside the words there is room for one, the full name is read out. */}
+        {phoneLayout
+          ? <><span className="save-spoken">{vaultLine === 'none' ? t.vault.setUp : t.vault.unlockTitle}</span><span className="vault-open-short" aria-hidden="true">{t.vault.short}</span></>
+          : vaultLine === 'none' ? t.vault.setUp : t.vault.unlock}</button>}
       {update.ready && <span className="app-update">{t.appUpdate.ready}
         <button type="button" className="save-retry" data-tip={t.appUpdate.reloadTip} onClick={update.apply}>{t.appUpdate.reload}</button></span>}
     </p>

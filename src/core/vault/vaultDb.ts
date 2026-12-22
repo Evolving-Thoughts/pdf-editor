@@ -57,12 +57,11 @@ export function openVaultDb(factory: IDBFactory = indexedDB): Promise<IDBDatabas
 /** Writes that `guard` stopped because the vault changed. */
 const stopped = new WeakSet<IDBTransaction>()
 
+/** A failed transaction always ends in `abort`, and only then does it carry its reason (`error` comes before it is set). */
 export function done(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
-    const fail = () => reject(stopped.has(transaction) ? new VaultChangedError() : transaction.error ?? new Error('transaction aborted'))
     transaction.oncomplete = () => resolve()
-    transaction.onerror = fail
-    transaction.onabort = fail
+    transaction.onabort = () => reject(stopped.has(transaction) ? new VaultChangedError() : transaction.error ?? new Error('transaction aborted'))
   })
 }
 

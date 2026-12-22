@@ -45,6 +45,8 @@ export const vault = {
   setUp: 'Tresor einrichten',
   lockedNote: 'Zuletzt bearbeitete PDFs liegen verschlüsselt im Tresor.',
   unlock: 'Entsperren',
+  /** Phones, on the button beside „Nicht gespeichert“; its full name is `setUp` or `unlockTitle`. */
+  short: 'Tresor',
   openNote: 'Verschlüsselt in diesem Browser.',
   /** The footer while a document is open and nothing is saved. */
   lineNone: 'Nicht gespeichert – ohne Tresor merkt sich die App nichts',

@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { AppUpdateSession, type AppUpdatePorts } from '../core/pwa/appUpdate'
 import { watchServiceWorker, type OfflineState } from './serviceWorkerWatch'
-import { agreeToUnload } from './useDeviceSave'
+import { agreeToUnload } from './unloadQuestion'
 
 /** Whether the app starts without a network (Codex 12): one per page, as the service worker registration is. */
 class OfflineReadiness {
