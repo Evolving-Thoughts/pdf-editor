@@ -10,6 +10,7 @@ import { PDFArray, PDFBool, PDFDict, PDFHexString, PDFName, PDFNull, PDFNumber, 
 import { StreamResources, walk, type PageScope } from './removeContent'
 import { boundsOf, compose, IDENTITY, overlaps, pdfNumber, quad, type Box, type Matrix } from './removeGeometry'
 import { Fallback, fallback } from './removePlan'
+import { contentTokens } from '../sourceText/contentTokens'
 import { CONTENT_LIMIT, decode, latin1 } from './removeStreams'
 import { msg } from '../../i18n'
 
@@ -94,9 +95,26 @@ function checkAncestors(field: PDFDict, removed: ReadonlySet<PDFDict>) {
 }
 const hasValue = (field: PDFDict) => { const v = field.lookup(PDFName.of('V')); return v !== undefined && v !== PDFNull && v.toString() !== '()' && v.toString() !== '<>' }
 
+/** What the appearance of a field without content can hold at most: many fields of a form look the same then, byte for byte,
+ *  and the other ones are no leftover of the one redacted. */
+function showsNothing(field: PDFDict, widget: PDFDict): boolean {
+  const type = [widget, field].map(dict => dict.lookup(PDFName.of('FT'))?.toString()).find(Boolean)
+  if (type === '/Btn') return widget.lookup(PDFName.of('AS'))?.toString() === '/Off'
+  return (type === '/Tx' || type === '/Ch') && !hasValue(field)
+}
+/** Whether an appearance draws anything but lines and shapes. */
+const drawsText = (form: PDFRawStream) => contentTokens(latin1(decode(form, CONTENT_LIMIT, 'annotation-appearance', 'annotation-appearance')), 0, { length: CONTENT_LIMIT, tokens: 4_000_000 })
+  .some((token, index, all) => token.kind === 'operator' && (['Do', 'BI', 'sh'].includes(token.raw) || ['Tj', 'TJ', "'", '"'].includes(token.raw) && !['<>', '()', '[]'].includes(all[index - 1]?.raw.replace(/\s/g, ''))))
 /** A field shown in several places that holds nothing but its name and tooltip: those belong to the widgets that stay just as
- *  much, and nothing it shows was under an area. A value, a choice list or a script keeps the page from being rewritten. */
+ *  much, and nothing it shows was under an area. A value, a choice list, a script, or a text that only an appearance shows
+ *  keeps the page from being rewritten. */
 function sharedEmptyField(field: PDFDict): boolean {
+  const kids = field.lookup(PDFName.of('Kids'))
+  if (!(kids instanceof PDFArray) || field.has(PDFName.of('MK')) || field.has(PDFName.of('AP'))) return false
+  for (const kid of kids.asArray()) {
+    const widget = field.context.lookup(kid), look = widget instanceof PDFDict ? widget.lookup(PDFName.of('MK')) : undefined
+    if (!(widget instanceof PDFDict) || look instanceof PDFDict && ['CA', 'RC', 'AC', 'I', 'RI', 'IX'].some(key => look.has(PDFName.of(key))) || appearances(widget).some(drawsText)) return false
+  }
   const seen = new Set<PDFDict>()
   for (let node: PDFObject | undefined = field; node !== undefined; node = node.lookup(PDFName.of('Parent'))) {
     if (!(node instanceof PDFDict) || seen.has(node)) return false
@@ -161,6 +179,7 @@ export function planAnnotations(page: PDFPage, scope: PageScope, resources: Stre
       if (flags(annot) & (2 | 32)) continue
       const shown = shownAppearance(annot)
       if (!shown) { if (hasValue(field.dict)) fallback('annotation-appearance', msg('redaction.annotation.fieldWithValueHasNoAppearance')); continue }
+      if (showsNothing(field.dict, annot)) (scope.frames ??= new Map()).set(shown, rectOf(annot))
       const form = context.lookup(shown) as PDFRawStream, matrix = appearanceMatrix(form, rectOf(annot))
       // An appearance is a form by definition; drawn as page content it has to say so itself (the I-9 leaves it out).
       if (!form.dict.has(PDFName.of('Subtype'))) form.dict.set(PDFName.of('Subtype'), PDFName.of('Form'))

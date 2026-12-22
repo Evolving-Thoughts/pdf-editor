@@ -1,4 +1,6 @@
 // T26.3: images, paths, annotations and structure under redaction areas, checked by the independent verifier.
+import { prepareRedaction } from '../../src/core/pdf/redactDocument'
+import { nodeEnv } from './redactionEnv'
 import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFRef, PDFString } from 'pdf-lib'
@@ -420,6 +422,28 @@ describe('R18: link, note and form field in the area; a field outside', () => {
   })
   test.each(['DV', 'RV', 'AA'])('an empty field shown twice that holds more (/%s): fallback', async key => {
     expect((await removeUnderAreas(await twice(1, key), [rect(60, 570, 230, 40)])).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'annotation-appearance' }])
+  })
+  test('an empty field shown twice whose text only its appearance or its caption holds: fallback', async () => {
+    for (const change of [
+      (doc: PDFDocument, widget: PDFDict) => widget.set(PDFName.of('AP'), doc.context.obj({ N: doc.context.register(doc.context.stream('BT /Helv 12 Tf 2 6 Td (Geheim) Tj ET', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 200, 24] })) })),
+      (doc: PDFDocument, widget: PDFDict) => widget.set(PDFName.of('MK'), doc.context.obj({ CA: PDFString.of('Geheim') })),
+    ]) {
+      const doc = await PDFDocument.load(await twice(1), { updateMetadata: false })
+      change(doc, doc.getForm().getTextField('doppelt').acroField.getWidgets()[1].dict)
+      const bytes = new Uint8Array(await doc.save({ useObjectStreams: false, updateFieldAppearances: false }))
+      expect((await removeUnderAreas(bytes, [rect(60, 570, 230, 40)])).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'annotation-appearance' }])
+    }
+  })
+  test.each(['one field', 'two fields', 'two tick boxes'])('empty fields that look alike, byte for byte: the one inside goes, the redaction is not refused (%s)', async kind => {
+    const doc = await PDFDocument.create(), p = doc.addPage([595, 842]), form = doc.getForm(), at = (y: number) => ({ x: 72, y, width: 200, height: 24 })
+    if (kind === 'one field') { const field = form.createTextField('a'); field.addToPage(p, at(580)); field.addToPage(p, at(300)) }
+    else if (kind === 'two fields') { form.createTextField('a').addToPage(p, at(580)); form.createTextField('b').addToPage(p, at(300)) }
+    else { form.createCheckBox('a').addToPage(p, at(580)); form.createCheckBox('b').addToPage(p, at(300)) }
+    const bytes = new Uint8Array(await doc.save({ useObjectStreams: false })), pages = await inspectPages(bytes, 'x')
+    const result = await prepareRedaction(bytes, { overlays: [], pages, redactions: [{ id: 'm', pageId: pages[0].id, x: 60, y: 570, width: 230, height: 40, fill: 'black' }] } as never, nodeEnv())
+    expect(result.plans.map(plan => plan.kind)).toEqual(['precise'])
+    const after = (await PDFDocument.load(new Uint8Array(result.source.bytes), { updateMetadata: false })).getForm().getFields()
+    expect(after.flatMap(field => field.acroField.getWidgets()).map(w => Math.round(w.getRectangle().y / 10) * 10)).toEqual([300])
   })
   test('an empty field whose widgets on two pages both go leaves nothing behind, not even its tooltip', async () => {
     const areas = [rect(60, 570, 230, 40), { ...rect(60, 290, 230, 40), pageIndex: 1 }], { bytes: out, plans } = await removeUnderAreas(await twice(2), areas)

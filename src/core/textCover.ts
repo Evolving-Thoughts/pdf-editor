@@ -274,6 +274,7 @@ export function pageGlyphs(fragments: readonly SearchFragment[], size: PageText[
   for (const fragment of visibleFragments([...fragments], size)) {
     for (let i = 0; i < fragment.text.length;) {
       const char = String.fromCodePoint(fragment.text.codePointAt(i)!)
+      // A character without width of its own (an accent over the letter before it) stands in its word, not between two.
       if (char === '\0' || /\s/u.test(char)) space = true
       else {
         const quad = fragmentRange(fragment, i, i + char.length), xs = quad.map(p => p.x), ys = quad.map(p => p.y)
@@ -286,7 +287,7 @@ export function pageGlyphs(fragments: readonly SearchFragment[], size: PageText[
           if (fragment.baseline !== undefined) box.baseline = box.top + (box.bottom - box.top) * fragment.baseline
           drawn.push({ box, char, space, lineBreak })
           space = lineBreak = false
-        } else space = true
+        } else if (!(box.right === box.left && box.left > 0 && box.right < size.width && box.bottom > box.top)) space = true
       }
       i += char.length
     }

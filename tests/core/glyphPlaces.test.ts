@@ -25,7 +25,7 @@ async function places(bytes: Uint8Array) {
   const task = getDocument({ data: bytes.slice(), verbosity: 0 }), page = await (await task.promise).getPage(1)
   const content = await page.getTextContent() as TextContent
   const found = glyphPlaces(content, await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE }), OPS, normalizeUnicode)
-  const items = content.items.flatMap((item, n) => 'str' in item && item.str.trim() ? [{ text: item.str, at: found[n]?.map(share => share * item.width) }] : [])
+  const items = content.items.flatMap((item, n) => 'str' in item && item.str.trim() ? [{ text: item.str, at: found[n]?.starts.map(share => share * found[n]!.width) }] : [])
   await task.destroy()
   return items
 }
@@ -58,7 +58,9 @@ describe('places of the characters', () => {
     const content = await page.getTextContent() as TextContent, list = await page.getOperatorList()
     const changed = (change: object) => ({ ...content, items: content.items.map(item => ({ ...item, ...change })) }) as TextContent
     expect(glyphPlaces(content, list, OPS, normalizeUnicode)[0]).toBeDefined()
-    for (const change of [{ str: 'Walli' }, { width: 90 }, { transform: [20, 0, 0, 20, 51, 300] }]) expect(glyphPlaces(changed(change), list, OPS, normalizeUnicode)).toEqual([undefined])
+    expect(glyphPlaces(changed({ str: 'Walli' }), list, OPS, normalizeUnicode)).toEqual([undefined])
+    // PDF.js may lose its place or measure short; what was drawn counts.
+    expect(glyphPlaces(changed({ width: 9, transform: [20, 0, 0, 20, 51, 300] }), list, OPS, normalizeUnicode)).toEqual(glyphPlaces(content, list, OPS, normalizeUnicode))
     await task.destroy()
   })
 })
@@ -77,5 +79,46 @@ describe('a found word goes without a letter of its neighbours', () => {
     const after = await openView(new Uint8Array(result.source.bytes)), text = (await after.text(0)).map(f => f.text).join(' ').replace(/\s+/g, ' ').trim()
     await after.destroy()
     expect(text).toBe(line.replace(`${word} `, ''))
+  })
+})
+
+describe('nothing of a word stays where PDF.js measures its text wrongly', () => {
+  /** Helvetica with widths and a reading of its own for „-“ and „~“. */
+  async function page(content: string, reads: Record<string, string>, widths: Record<string, number> = {}) {
+    const doc = await PDFDocument.create(), sheet = doc.addPage([600, 400]), helvetica = await doc.embedFont(StandardFonts.Helvetica)
+    const codes = Array.from({ length: 95 }, (_, n) => String.fromCharCode(32 + n)), hex = (code: number, digits: number) => code.toString(16).padStart(digits, '0')
+    const cmap = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange ${codes.length} beginbfchar ${codes.map(char => `<${hex(char.charCodeAt(0), 2)}> <${hex((reads[char] ?? char).charCodeAt(0), 4)}>`).join('\n')} endbfchar endcmap end end`
+    const font = doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', Encoding: 'WinAnsiEncoding', FirstChar: 32, LastChar: 126,
+      Widths: codes.map(char => widths[char] ?? helvetica.widthOfTextAtSize(char, 1000)), ToUnicode: doc.context.register(doc.context.stream(cmap)),
+      FontDescriptor: doc.context.register(doc.context.obj({ Type: 'FontDescriptor', FontName: 'Helvetica', Flags: 32, FontBBox: [-166, -225, 1000, 931], ItalicAngle: 0, Ascent: 718, Descent: -207, CapHeight: 718, StemV: 88 })) }))
+    sheet.node.setFontDictionary(PDFName.of('F'), font)
+    sheet.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream(content)))
+    return new Uint8Array(await doc.save({ useObjectStreams: false }))
+  }
+  async function redacted(bytes: Uint8Array, word: string, keep?: 'initials') {
+    const view = await openView(bytes), size = await view.size(0), read = await view.text(0), pages = await inspectPages(bytes, 'original')
+    await view.destroy()
+    const marks = redactionMarks([], searchDocument([{ pageIndex: 0, fragments: read }], word).map(hit => ({ pageId: pages[0].id, size, polygons: hit.polygons, glyphs: pageGlyphs(read, size), ...(keep ? { keep } : {}) })), 'black')
+    expect(marks.length).toBeGreaterThan(0)
+    const result = await prepareRedaction(bytes, { overlays: [], pages, redactions: marks } as never, nodeEnv())
+    expect(result.plans.map(p => p.kind)).toEqual(['precise'])
+    const after = await openView(new Uint8Array(result.source.bytes)), text = (await after.text(0)).map(f => f.text).join(' ').replace(/\s+/g, ' ').trim()
+    await after.destroy()
+    return text
+  }
+  it('drawn hyphens read as soft hyphens', async () => {
+    expect(await redacted(await page('BT /F 12 Tf 50 300 Td (Tel 030-12-34-56 ja) Tj ET', { '-': '\u00ad' }), '030123456')).toBe('Tel ja')
+    expect(await redacted(await page('BT /F 12 Tf 50 300 Td (Karl-Heinz-Peter kam) Tj ( und Willi ging) Tj ET', { '-': '\u00ad' }), 'Willi')).toMatch(/^Karl\s?Heinz\s?Peter kam und ging$/)
+  })
+  it('a negative font size', async () => {
+    expect(await redacted(await page('BT /F -12 Tf -1 0 0 -1 50 300 Tm (Herr Willi drin im Haus) Tj ET', {}), 'Willi')).toBe('Herr drin im Haus')
+  })
+  it('an accent with a width of its own', async () => {
+    const line = 'Hier steht eine lange Zeile mit Text und am Ende der Name Willi'
+    expect(await redacted(await page(`BT /F 12 Tf 50 300 Td (A~nne O~zil ${line}) Tj ET`, { '~': '\u0308' }, { '~': 333 }), 'Willi')).toMatch(/der Name$/)
+  })
+  it.each(['Willi', 'Anne'])('keeps the accent with its initial and nothing more (%s)', async name => {
+    const [first, ...rest] = name
+    expect((await redacted(await page(`BT /F 11 Tf 50 300 Td (Herr ${first}~${rest.join('')} geht) Tj ET`, { '~': '\u0308' }, { '~': 0 }), rest.join(''), 'initials')).normalize('NFD').replace(/\u0308/g, '')).toBe(`Herr ${first} geht`)
   })
 })

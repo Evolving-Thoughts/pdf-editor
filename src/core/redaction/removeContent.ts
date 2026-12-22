@@ -26,6 +26,8 @@ export interface PageScope {
   areas: readonly AreaBox[]; fonts: RemovalFonts; counts: RemovedCounts; marked: MarkedTouch[]
   /** Collects every removed glyph with the areas it touches. */
   touchedGlyphs: TouchedGlyph[]
+  /** Appearances of empty fields, which show a frame at most: losing a piece of it is no loss of content. With the field's rectangle. */
+  frames?: Map<PDFRef, Box>
   /** Collects the areas (by index) with a shape that may be part of a letter in the strip they were cut short by. */
   outlined: Set<number>
   /** Redacted copies of drawn objects, across pages: a drawing of an original uses its latest copy. */
@@ -33,12 +35,20 @@ export interface PageScope {
   /** True when an object is referenced from more than one place (a copy would leave the original reachable). */
   shared(ref: PDFObject | undefined): boolean
 }
-/** `uses`: the XObject and Properties names the stream draws unchanged (kept in an inheriting caller's resources); `replaced`: the names it drew and replaced (dropped there unless kept); `lost`: more went than clip frames. */
-interface Walked { text: string; changed: boolean; lost: boolean; depth: number; uses: ReadonlySet<string>; replaced: ReadonlySet<string> }
+/** `uses`: the XObject and Properties names the stream draws unchanged (kept in an inheriting caller's resources); `replaced`: the names it drew and replaced (dropped there unless kept); `lost`: more went than clip frames; `content`: more than pieces of outlines; `outlines`: what those were; `shapes`: outlines painted. */
+interface Walked { text: string; changed: boolean; lost: boolean; content: boolean; outlines: readonly Point[][]; shapes: number; depth: number; uses: ReadonlySet<string>; replaced: ReadonlySet<string> }
 /** The graphics state a form inherits from where it is drawn (ISO 32000, 8.10.1). */
 type InheritedState = Omit<GState, 'ctm'>
 
 const MAX_DEPTH = 12
+/** An empty field shows a background and a border with its light and dark edges: what has more outlines may be a drawing. */
+const MOST_FRAME_SHAPES = 8
+/** An outline whose every side runs along one side of the field: its background or border. A stroke across it is a drawing. */
+function alongEdge(outline: readonly Point[], box: Box): boolean {
+  const inset = (low: number, high: number) => Math.min(4, (high - low) / 4), dx = inset(box.x0, box.x1), dy = inset(box.y0, box.y1)
+  const sides = ([x, y]: Point) => [Math.abs(x - box.x0) <= dx, Math.abs(x - box.x1) <= dx, Math.abs(y - box.y0) <= dy, Math.abs(y - box.y1) <= dy]
+  return outline.length > 0 && outline.every((point, n) => { const a = sides(point), b = sides(outline[(n + 1) % outline.length]); return a.some((near, side) => near && b[side]) })
+}
 const PATH_OPERATORS = new Set(['m', 'l', 'c', 'v', 'y', 'h', 're', 'W', 'W*', 'S', 's', 'f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'n'])
 /** Properties of a marked sequence that say what it shows; /Contents repeats the text of an artifact (a footer, a watermark). */
 const ATTRIBUTES = new Set(['ActualText', 'Alt', 'E', 'Lang', 'Contents'])
@@ -164,7 +174,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   let tm: Matrix = IDENTITY, tlm: Matrix = IDENTITY, subs: Subpath[] = [], pathDirty = false, clip: ContentToken | undefined, compat = 0
   let operands: ContentToken[] = []
   const kept = new Set<string>(), replaced = new Set<string>()
-  let lost = false
+  let lost = false, content = false, shapes = 0
+  const outlines: Point[][] = []
   const touch = () => { for (const span of spans) span.touched = true }
   const hitsArea = (shape: readonly Point[], by = 0) => areas.some(a => overlaps(shape, by ? grow(a.box, by) : a.box))
 
@@ -204,7 +215,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       }
       if (hit) {
         if (gs.Tr >= 4) fallback('unknown-operator', msg('redaction.content.textUsedAsClipWouldChange'))
-        removedAny = lost = true
+        removedAny = lost = content = true
         counts.glyphs++
         const box = quad(m, { x0, y0: Math.min(ya, yd) + gs.Ts, x1, y1: Math.max(ya, yd) + gs.Ts }), core = quad(m, { x0, y0: CORE.from * gs.size + gs.Ts, x1, y1: CORE.to * gs.size + gs.Ts })
         areas.forEach((a, area) => { if (overlaps(box, a.box)) scope.touchedGlyphs.push({ area, box, core, along: [m[0], m[1]], hidden: gs.Tr === 3 }) })
@@ -271,6 +282,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   const paint = (op: string, token: ContentToken) => {
     const fill = ['f', 'F', 'f*', 'B', 'B*', 'b', 'b*'].includes(op), stroke = ['S', 's', 'B', 'B*', 'b', 'b*'].includes(op)
     const points = pointsOf(subs)
+    if (fill || stroke) shapes += subs.length
     const reach = stroke ? gs.lineWidth / 2 * stretch(gs.ctm) + 0.02 : 0.02
     // Letters may also be what a colour or gradient is clipped to; a clip of one rectangle is a frame.
     if (fill || stroke || clip && (subs.length > 1 || subs[0] && !subs[0].rect)) for (const sub of subs) {
@@ -297,7 +309,10 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         replace(subs[0].from, token.end, [paintText, clipText].filter(Boolean).join('\n') || ' ')
         counts.paths += Math.max(cut?.count ?? 0, clipCut?.count ?? 0)
         // A clip of one rectangle is a frame; any other shape could itself be what the area covers.
-        if (cut || subs.length > 1 || !subs[0].rect) lost = true
+        if (cut || subs.length > 1 || !subs[0].rect) {
+          lost = true
+          outlines.push(...subs.map(sub => pointsOf([sub])))
+        }
         touch()
       }
     }
@@ -337,8 +352,10 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     const innerResources = own ? inner.result() : inner.pruned(result.uses)
     if (innerResources) entries.Resources = innerResources
     const copy = object.dict.context.register(object.dict.context.flateStream(bytesOf(result.text), entries))
-    if (source) scope.copies.record(source, copy, result.lost)
-    if (result.lost) lost = true
+    const frame = source && scope.frames?.get(source)
+    const onlyFrame = !!frame && !result.content && result.shapes <= MOST_FRAME_SHAPES && result.outlines.every(outline => alongEdge(outline, frame))
+    if (source) scope.copies.record(source, copy, result.lost && !onlyFrame)
+    if (result.lost) lost = content = true
     replace(token.start, token.end, `/${resources.add('XObject', copy)}`)
     touch()
   }
@@ -354,7 +371,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         if (props.items[k].kind === 'name' && ATTRIBUTES.has(decodeName(props.items[k].raw))) { dropped = true; continue }
         pairs.push(`${props.items[k].raw} ${props.items[k + 1].raw}`)
       }
-      if (dropped) { lost = true; replace(props.start, props.end, `<< ${pairs.join(' ')} >>`) }
+      if (dropped) { lost = content = true; replace(props.start, props.end, `<< ${pairs.join(' ')} >>`) }
     } else if (props?.kind === 'name') {
       const dict = resources.lookup('Properties', decodeName(props.raw))
       if (dict instanceof PDFDict && [...ATTRIBUTES].some(key => dict.has(PDFName.of(key)))) {
@@ -362,7 +379,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         for (const [key, value] of dict.entries()) if (!ATTRIBUTES.has(key.decodeText())) copy.set(key, value)
         replace(props.start, props.end, `/${resources.add('Properties', copy)}`)
         replaced.add(named!)
-        lost = true
+        lost = content = true
       } else if (named) kept.add(named)
     }
   }
@@ -458,7 +475,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
           if (!region || !opaque() || !plainGradient(shading)) return fallback('pattern-or-shading', msg('redaction.content.shadingLiesUnderArea'))
           const { user } = userSpace(gs.ctm)
           replace(operands[0].start, token.end, lappedPieces(region, areas.map(a => grow(a.box, CUT_MARGIN))).map(piece => `q ${pieceOutline(piece, user)} W n ${operands[0].raw} sh Q`).join('\n') || ' ')
-          counts.paths++; lost = true; touch()
+          counts.paths++; lost = content = true; touch()
         }
         break
       }
@@ -472,7 +489,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         if (subtype === 'Image') {
           const copy = redactImage(object, gs.ctm, areas)
           if (copy && source) scope.copies.record(source, copy, true)
-          if (copy) { replace(operands[0].start, operands[0].end, `/${resources.add('XObject', copy)}`); counts.images++; lost = true; touch(); replaced.add(`XObject/${key}`) } else kept.add(`XObject/${key}`)
+          if (copy) { replace(operands[0].start, operands[0].end, `/${resources.add('XObject', copy)}`); counts.images++; lost = content = true; touch(); replaced.add(`XObject/${key}`) } else kept.add(`XObject/${key}`)
         } else if (subtype === 'Form') drawForm(key, object, operands[0], source)
         else fallback('unknown-operator', msg('redaction.file.unsupportedObject', subtype ?? '?'))
         break
@@ -480,7 +497,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       case 'BI': {
         if (!pixelBoxes(areas).some(a => overlaps(unitSquare(gs.ctm), a.box))) break
         const copy = redactImage(inlineObject(text, token.start + 2, scope.context, name => resources.lookup('ColorSpace', name)), gs.ctm, areas)
-        if (copy) { replace(token.start, token.end, `/${resources.add('XObject', copy)} Do`); counts.images++; lost = true; touch() }
+        if (copy) { replace(token.start, token.end, `/${resources.add('XObject', copy)} Do`); counts.images++; lost = content = true; touch() }
         break
       }
       case 'BT': settle(false); tm = tlm = IDENTITY; break
@@ -551,5 +568,5 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     cursor = edit.end
   }
   out += text.slice(cursor)
-  return { text: out, changed: edits.length > 0, lost, depth: stack.length, uses: kept, replaced }
+  return { text: out, changed: edits.length > 0, lost, content, outlines, shapes, depth: stack.length, uses: kept, replaced }
 }
