@@ -12,6 +12,7 @@ import { removeUnderAreas, type PagePlan, type RemovalArea } from '../redaction/
 import { withoutHints, type KeptHints } from '../redaction/fieldHints'
 import { deriveCanaries, verifyRedaction, type Residue, type VerifyFinding } from '../redaction/verify'
 import { composePages, exportPageDocument } from './pageOperations'
+import { withoutTellingNames } from './propertyNames'
 import { SharedObjectsError } from './redactionSafety'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
 import { exportPdf } from './exportPdf'
@@ -136,6 +137,7 @@ export async function finishRedaction({ removed, pages, rasters, areas, canaries
   await refuseKept(bytes, vanish)
   // After the check for kept originals, which compares bytes: a cleaned original would no longer be recognised.
   bytes = await cleanImages(bytes)
+  if (canaries.length) bytes = await withoutTellingNames(bytes, deriveCanaries(canaries)) ?? bytes
   // Every canary is searched; only a word's occurrence as a whole name or a field's name is structure (Codex review 15).
   const check = () => verifyRedaction(bytes, areas, { texts: canaries, structural: true })
   let report = await check()
