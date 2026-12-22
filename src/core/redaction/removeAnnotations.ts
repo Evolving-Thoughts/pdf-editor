@@ -94,7 +94,21 @@ function checkAncestors(field: PDFDict, removed: ReadonlySet<PDFDict>) {
 }
 const hasValue = (field: PDFDict) => { const v = field.lookup(PDFName.of('V')); return v !== undefined && v !== PDFNull && v.toString() !== '()' && v.toString() !== '<>' }
 
-export function planAnnotations(page: PDFPage, scope: PageScope, resources: StreamResources): AnnotationPlan {
+/** A field shown in several places that holds nothing but its name and tooltip: those belong to the widgets that stay just as
+ *  much, and nothing it shows was under an area. A value, a choice list or a script keeps the page from being rewritten. */
+function sharedEmptyField(field: PDFDict): boolean {
+  const seen = new Set<PDFDict>()
+  for (let node: PDFObject | undefined = field; node !== undefined; node = node.lookup(PDFName.of('Parent'))) {
+    if (!(node instanceof PDFDict) || seen.has(node)) return false
+    seen.add(node)
+    const own = node
+    if (FIELD_CONTENT.some(key => key !== 'TU' && saysSomething(own, key))) return false
+  }
+  return true
+}
+
+/** `earlier`: widgets already removed from other pages; their fields still list them until the end. */
+export function planAnnotations(page: PDFPage, scope: PageScope, resources: StreamResources, earlier: ReadonlySet<PDFRef> = new Set()): AnnotationPlan {
   const context = page.doc.context, annots = page.node.lookup(PDFName.of('Annots'))
   if (annots === undefined) return { draws: '', apply: () => [] }
   if (!(annots instanceof PDFArray)) return fallback('annotation-appearance', msg('redaction.annotation.annotationsPageCannotRead'))
@@ -132,12 +146,18 @@ export function planAnnotations(page: PDFPage, scope: PageScope, resources: Stre
     if (need instanceof PDFBool && need.asBoolean()) fallback('annotation-appearance', msg('redaction.annotation.fieldsRedrawnByViewer'))
     for (const { annot, ref } of widgets) {
       const field = fieldOf(annot, ref)
+      let shared = false
       if (field.dict !== annot) {
         const kids = field.dict.lookup(PDFName.of('Kids'))
-        if (!(kids instanceof PDFArray) || kids.asArray().some(k => !removed.has(context.lookup(k) as PDFDict))) fallback('annotation-appearance', msg('redaction.annotation.fieldWouldKeepValueOutsideArea'))
+        const stays = !(kids instanceof PDFArray) || kids.asArray().some(k => !removed.has(context.lookup(k) as PDFDict) && !(k instanceof PDFRef && earlier.has(k)))
+        if (stays && !(kids instanceof PDFArray && ref instanceof PDFRef && kids.asArray().includes(ref) && sharedEmptyField(field.dict)))
+          fallback('annotation-appearance', msg('redaction.annotation.fieldWouldKeepValueOutsideArea'))
+        shared = stays
       }
-      checkAncestors(field.dict, removed)
-      if (!fields.some(f => f.dict === field.dict)) fields.push(field)
+      if (!shared) {
+        checkAncestors(field.dict, removed)
+        if (!fields.some(f => f.dict === field.dict)) fields.push(field)
+      }
       if (flags(annot) & (2 | 32)) continue
       const shown = shownAppearance(annot)
       if (!shown) { if (hasValue(field.dict)) fallback('annotation-appearance', msg('redaction.annotation.fieldWithValueHasNoAppearance')); continue }

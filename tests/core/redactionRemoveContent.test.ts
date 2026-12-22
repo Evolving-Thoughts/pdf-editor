@@ -401,6 +401,32 @@ describe('R18: link, note and form field in the area; a field outside', () => {
     const bytes = new Uint8Array(await doc.save({ useObjectStreams: false }))
     expect((await removeUnderAreas(bytes, [rect(60, 570, 230, 40)])).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'annotation-appearance' }])
   })
+  /** One field shown in two places (the I-9 repeats „Document Title 1“ on its supplement), with a tooltip. */
+  const twice = async (pagesOf: 1 | 2, key?: string) => {
+    const doc = await PDFDocument.create(), first = doc.addPage([595, 842]), second = pagesOf === 2 ? doc.addPage([595, 842]) : first, field = doc.getForm().createTextField('doppelt')
+    field.addToPage(first, { x: 72, y: 580, width: 200, height: 24 }); field.addToPage(second, { x: 72, y: 300, width: 200, height: 24 })
+    field.acroField.dict.set(PDFName.of('TU'), PDFString.of('Titel des Dokuments'))
+    if (key) field.acroField.dict.set(PDFName.of(key), key === 'AA' ? doc.context.obj({ K: { S: 'JavaScript', JS: PDFString.of('1') } }) : PDFString.of('Geheim'))
+    return new Uint8Array(await doc.save({ useObjectStreams: false }))
+  }
+  test('an empty field shown twice: the widget inside goes, the other stays a working field', async () => {
+    const areas = [rect(60, 570, 230, 40)], { bytes: out, plans } = await removeUnderAreas(await twice(1), areas)
+    expect(plans[0]).toMatchObject({ kind: 'precise', removed: { annotations: 1 } })
+    const after = await PDFDocument.load(out, { updateMetadata: false }), field = after.getForm().getTextField('doppelt')
+    expect(field.acroField.getWidgets().map(w => Math.round(w.getRectangle().y))).toEqual([300])
+    expect(after.getPage(0).node.Annots()!.size()).toBe(1)
+    field.setText('geht noch')
+    expect(field.getText()).toBe('geht noch')
+  })
+  test.each(['DV', 'RV', 'AA'])('an empty field shown twice that holds more (/%s): fallback', async key => {
+    expect((await removeUnderAreas(await twice(1, key), [rect(60, 570, 230, 40)])).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'annotation-appearance' }])
+  })
+  test('an empty field whose widgets on two pages both go leaves nothing behind, not even its tooltip', async () => {
+    const areas = [rect(60, 570, 230, 40), { ...rect(60, 290, 230, 40), pageIndex: 1 }], { bytes: out, plans } = await removeUnderAreas(await twice(2), areas)
+    expect(plans.map(p => p.kind)).toEqual(['precise', 'precise'])
+    expect((await PDFDocument.load(out, { updateMetadata: false })).getForm().getFields()).toEqual([])
+    expect(Buffer.from(out).toString('latin1')).not.toContain('Titel des Dokuments')
+  })
   test.each(['V', 'DV', 'TU'])('a value (/%s) two levels up, kept alive by a sibling outside the area, would stay in the file: fallback (Gemini review 12)', async key => {
     const doc = await PDFDocument.create(), p = doc.addPage([595, 842]), form = doc.getForm()
     const inside = form.createTextField('person.name'), outside = form.createTextField('person.ort')
