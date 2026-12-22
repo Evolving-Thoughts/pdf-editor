@@ -1,6 +1,7 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, type PDFObject, PDFRawStream, type PDFRef, PDFString, decodePDFRawStream } from 'pdf-lib'
 import { inlineImage, type ContentToken } from '../sourceText/contentTokens'
-import { drawnObjects, imagesInFull, reachable } from '../redaction/sharedObjects'
+import { imagesInFull } from '../redaction/fullImages'
+import { drawnObjects, reachable } from '../redaction/sharedObjects'
 import type { Box } from '../redaction/removeGeometry'
 import { MessageError, msg } from '../../i18n'
 
