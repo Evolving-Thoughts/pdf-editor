@@ -9,7 +9,7 @@
  * A font that cannot be cleaned fails the whole run (`FontCleanError`, no partial
  * result). Framework- and DOM-free, runs in the export worker.
  */
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRawStream, PDFString, type PDFContext, type PDFObject } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, type PDFContext, type PDFObject } from 'pdf-lib'
 import { readCMap, writeToUnicode, type CleanerCMap } from './fontCleanCMap'
 import { cffBuiltinGlyph, cffGlyphOf, cleanCffProgram, readCff, type Cff } from './fontCleanCff'
 import { cleanSfntProgram, glyphCount, postNames, readCmap, readSfnt, simpleGlyphIds } from './fontCleanSfnt'
@@ -51,7 +51,6 @@ class Plan {
   programs = new Map<PDFRawStream, Program>()
   toUnicode = new Map<PDFRawStream, { codes: Set<number>; cmap: CleanerCMap }>()
   encodings = new Map<PDFDict, Set<number>>()
-  charSets = new Map<PDFDict, Set<string>>()
   cidSets = new Map<PDFDict, Set<number>>()
   /** Simple fonts with /Widths → shown codes; CID fonts → shown CIDs (for /W, /W2 and a CIDToGIDMap stream). */
   widths = new Map<PDFDict, Set<number>>()
@@ -147,8 +146,6 @@ function planFont(plan: Plan, font: PDFDict, use: FontUse) {
   plan.formats.set(font, 'none')
   if (!descriptor) return
   plan.descriptors.add(descriptor)
-  const charSet = descriptor.lookup(name('CharSet'))
-  if (charSet instanceof PDFString || charSet instanceof PDFHexString) add(plan.charSets, descriptor, usedNames)
   const file3 = descriptor.lookup(name('FontFile3')), kind3 = file3 instanceof PDFRawStream ? nameOf(file3.dict.lookup(name('Subtype'))) : undefined
   if (descriptor.has(name('FontFile'))) {
     const p = plan.program(font, descriptor, 'FontFile', 'type1'), t1 = plan.parse<Type1>(p, b => readType1(b, p.lengths))
@@ -265,11 +262,6 @@ function writePlan(doc: PDFDocument, plan: Plan) {
     }
     encoding.set(name('Differences'), doc.context.obj(items))
   }
-  for (const [descriptor, names] of plan.charSets) {
-    const value = descriptor.lookup(name('CharSet')) as PDFString | PDFHexString
-    const kept = value.decodeText().split('/').map(s => s.trim()).filter(n => n && (n === '.notdef' || names.has(n)))
-    descriptor.set(name('CharSet'), PDFString.of(kept.map(n => `/${n}`).join('')))
-  }
   for (const [descriptor, cids] of plan.cidSets) {
     const old = descriptor.lookup(name('CIDSet')) as PDFRawStream, length = Math.max(streamData(old, 1 << 20).length, (Math.max(0, ...cids) >> 3) + 1)
     const bits = new Uint8Array(length)
@@ -283,8 +275,11 @@ function writePlan(doc: PDFDocument, plan: Plan) {
     for (const key of procs.keys()) if (!names.has(key.decodeText())) { procs.delete(key); removed++ }
     for (const [font, format] of plan.formats) if (format === 'Type3' && font.lookup(name('CharProcs')) === procs) plan.type3Emptied.set(font, removed)
   }
+  for (const descriptor of plan.descriptors) descriptor.delete(name('CharSet'))
   // A font program that no font of the file claims is never drawn: it goes.
   for (const [, object] of doc.context.enumerateIndirectObjects()) {
+    // The list of glyph names is optional and no reader draws with it, but its names are words (/four, /right).
+    if (object instanceof PDFDict && nameOf(object.lookup(name('Type'))) === 'FontDescriptor') object.delete(name('CharSet'))
     if (object instanceof PDFDict && nameOf(object.lookup(name('Type'))) === 'FontDescriptor' && !plan.descriptors.has(object)) for (const key of PROGRAM_KEYS) object.delete(name(key))
   }
 }
