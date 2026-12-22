@@ -7,6 +7,7 @@ import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { PDFDict, PDFDocument, PDFName } from 'pdf-lib'
 import { inspectPages } from '../../src/core/pdf/pageOperations'
 import { prepareRedaction } from '../../src/core/pdf/redactDocument'
+import { removeUnderAreas } from '../../src/core/redaction/remove'
 import { verifyRedaction } from '../../src/core/redaction/verify'
 import { searchDocument } from '../../src/core/search'
 import { pageGlyphs } from '../../src/core/textCover'
@@ -88,5 +89,25 @@ describe('the cross-check reads the column itself', () => {
   })
   it.each<[string, Metrics]>([['a half entry', { W2: [1, 5, -1000] }], ['an entry given twice', { W2: [1, 50, -1000, 500, 880, 40, 60, -500, 500, 880] }], ['a broken default', { DW2: [880] }]])('refuses metrics it cannot rely on: %s', async (_, metrics) => {
     expect(await found(await page(COLUMN, metrics), area(100), { texts: [] })).toContain('unreadable')
+  })
+})
+
+describe('columns and lines in one text object', () => {
+  /** Where the picture differs, in points, outside the area. */
+  const moved = async (one: Uint8Array, two: Uint8Array, area: { x: number; y: number; width: number; height: number }) => {
+    const [a, b] = await Promise.all([picture(one), picture(two)])
+    let count = 0
+    for (let at = 0; at < a.data.length; at += 4) { const x = at / 4 % a.width / 2, y = 400 - Math.floor(at / 4 / a.width) / 2; if (Math.abs(a.data[at] - b.data[at]) > 40 && (x < area.x - 14 || x > area.x + area.width + 14 || y < area.y - 14 || y > area.y + area.height + 14)) count++ }
+    return count
+  }
+  it.each([
+    ['column first', 'BT /F 12 Tf 100 300 Td <OAB> Tj /H 12 Tf (SECRETS) Tj (    KEPT) Tj ET', { x: 90, y: 261, width: 62, height: 50 }],
+    ['line first', 'BT /H 12 Tf 60 300 Td (ID SEC) Tj /F 12 Tf <ABCDEFGH> Tj /H 12 Tf (KEPT) Tj ET', { x: 76, y: 206, width: 36, height: 106 }],
+  ])('what follows both stays in its place (%s)', async (_, content, area) => {
+    const doc = await PDFDocument.load(await page(content)), sheet = doc.getPage(0)
+    sheet.node.setFontDictionary(PDFName.of('H'), (await doc.embedFont('Helvetica')).ref)
+    const bytes = new Uint8Array(await doc.save({ useObjectStreams: false })), { bytes: out, plans } = await removeUnderAreas(bytes, [{ pageIndex: 0, fill: 'white', ...area }], { paintBars: false })
+    expect(plans[0]).toMatchObject({ kind: 'precise' })
+    expect(await moved(bytes, out, area)).toBe(0)
   })
 })

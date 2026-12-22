@@ -167,7 +167,7 @@ interface Edit { start: number; end: number; text: string }
  * otherwise it would keep the width of the removed text for nothing. `dx` is the
  * text-space shift still owed; `scale` (size × Tz) turns it into a number at `edit`.
  */
-interface Owed { edit: Edit; prefix: string; head: Piece[]; Tc: number; scale: number; dx: number }
+interface Owed { edit: Edit; prefix: string; head: Piece[]; Tc: number; scale: number; dx: number; down: boolean }
 
 /** The decoded content of a page or form, bounded; too much falls back. */
 export function contentOf(value: PDFObject | undefined, context: PDFContext): string {
@@ -310,9 +310,11 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     if (lastKept >= 0) settle(true)
     if (!tail.some(p => p.raw === undefined)) { replace(from, to, (prefix + writeTJ(pieces)).trim() || ' '); return }
     const edit = replace(from, to, (prefix + writeTJ(head)).trim() || ' ')
-    const scale = gs.size * (gs.font?.down ? 1 : gs.Th), dx = -tail.reduce((sum, p) => sum + p.value, 0) / 1000 * scale
+    const down = !!gs.font?.down, scale = gs.size * (down ? 1 : gs.Th), dx = -tail.reduce((sum, p) => sum + p.value, 0) / 1000 * scale
+    // A shift down a column cannot be paid along a line.
+    if (owed && owed.down !== down) settle(true)
     if (owed && lastKept < 0) owed.dx += dx
-    else owed = { edit, prefix, head, Tc: gs.Tc, scale, dx }
+    else owed = { edit, prefix, head, Tc: gs.Tc, scale, dx, down }
   }
 
   const paint = (op: string, token: ContentToken) => {
