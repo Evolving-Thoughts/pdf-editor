@@ -96,3 +96,14 @@ test('a full storage says so, whoever asked for the save, and offers the list in
   setLocale('en')
   try { expect(saveStatus({ manual: null, auto, time: null }).problem).toMatch(/^Not saved – storage full/) } finally { setLocale('de') }
 })
+
+test('text in a field no save covers: the line does not say „Gespeichert“, a failure or a running save still speaks first', () => {
+  const saved = { kind: 'saved', draftId: 'a', recovered: false } as const
+  for (const manual of [null, 'saved'] as const) {
+    const line = saveStatus({ manual, auto: saved, time: '10:42', loose: true })
+    expect(line).toMatchObject({ problem: null, quiet: true, brief: 'Nicht gespeichert', at: null, icon: 'device' })
+    expect(line.text).toMatch(/^Noch nicht gespeichert – /)
+  }
+  expect(saveStatus({ manual: 'saving', auto: saved, time: null, loose: true }).text).toMatch(/^Wird gespeichert/)
+  expect(saveStatus({ manual: null, auto: { kind: 'failed', draftId: 'a' }, time: null, loose: true }).problem).not.toBeNull()
+})

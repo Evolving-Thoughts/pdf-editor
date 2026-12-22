@@ -42,6 +42,7 @@ export function useDeviceSave(store: EditorStore, session: DocumentSession, vaul
     // Open „Text ändern“ drafts, or those saved with the document that „Text ändern“ has not taken yet or left untouched (ADR-006).
     sourceDrafts: {
       current: () => sourceText.state.phase.kind === 'closed' ? sourceText.keptDrafts ?? session.draft?.sourceDrafts : sourceText.keptDrafts,
+      loose: () => sourceText.looseText,
       subscribe: listener => { const stops = [sourceText.subscribe(listener), session.subscribe(listener)]; return () => stops.forEach(stop => stop()) },
     },
     preview: () => previewSource(session, store.state.pages),
@@ -51,10 +52,10 @@ export function useDeviceSave(store: EditorStore, session: DocumentSession, vaul
   useEffect(() => () => unloadQuestion.set('document', false), [])
   useSyncExternalStore(device.subscribe, device.getVersion)
   useEffect(() => device.connect(session), [device, session])
-  const { recent, unreadable, loaded, problem, auto, manual, heldForPages, pending } = device.state
+  const { recent, unreadable, loaded, problem, auto, manual, heldForPages, pending, loose } = device.state
   return {
     device,
-    drafts: recent, draftsUnreadable: unreadable, draftsLoaded: loaded, draftsError: problem && recentProblemText(problem), manual, autoSave: auto, heldForPages, savePending: pending,
+    drafts: recent, draftsUnreadable: unreadable, draftsLoaded: loaded, draftsError: problem && recentProblemText(problem), manual, autoSave: auto, heldForPages, savePending: pending, looseText: loose,
     saver: device.saver,
     forgetDraft: useCallback((id: string) => device.forget(id), [device]),
     pauseSaving: useCallback(() => device.pause(), [device]),

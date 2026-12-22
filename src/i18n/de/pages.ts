@@ -392,6 +392,7 @@ export const pages = {
     onDevice: 'nur auf diesem Gerät',
     autoFailed: 'Nicht gespeichert – dieser Browser nimmt die Änderungen gerade nicht an. Neuer Versuch bei der nächsten Änderung.',
     full: 'Nicht gespeichert – Speicher voll. Lösche ältere PDFs, dann geht es weiter.',
+    loose: 'Noch nicht gespeichert – der Text im Feld zählt erst, wenn du es verlässt und er passt',
     showRecent: 'Zuletzt bearbeitet',
     manualFailed: 'Konnte nicht gespeichert werden. Bitte erneut versuchen.',
     heldForPages: 'Nicht gespeichert – die Seiten müssen erst neu aufgebaut werden.',

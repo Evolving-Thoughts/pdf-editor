@@ -17,6 +17,8 @@ interface SaveStatusInput {
   heldForPages?: boolean
   /** Something changed or was typed since the last write, which waits for its moment: nothing is called saved yet. */
   pending?: boolean
+  /** Text in a field that no save covers until it is taken (a fragment in „Text ändern“). */
+  loose?: boolean
   /** No open vault (T39.1): nothing is saved. `none` without a vault, `locked` with a locked one. */
   vault?: 'open' | 'none' | 'locked'
   /** The document differs from the file as opened (a reopened draft with edits, too): phones then do not say „Unverändert“. */
@@ -46,7 +48,7 @@ const PROBLEM = { text: null, quiet: false, icon: 'device', brief: null, at: nul
 
 /** The footer line about saving: what the user asked for first, then the automatic save; a newer failure or pending write
  *  before an older „Gespeichert“. */
-export function saveStatus({ manual, auto, time, heldForPages = false, pending = false, vault = 'open', edited = false }: SaveStatusInput): SaveStatusLine {
+export function saveStatus({ manual, auto, time, heldForPages = false, pending = false, loose = false, vault = 'open', edited = false }: SaveStatusInput): SaveStatusLine {
   // Said in the line, not as an alert: it is the chosen state, not a failure.
   if (vault !== 'open') return { text: vault === 'none' ? t.vault.lineNone : t.vault.lineLocked, quiet: true, problem: null, icon: 'lock', brief: t.vault.lineBriefNone, at: null }
   const at = time ? ` · ${time}` : '', words = t.pages.save, where = onDevice()
@@ -56,6 +58,7 @@ export function saveStatus({ manual, auto, time, heldForPages = false, pending =
   if (manual === 'failed') return { ...PROBLEM, problem: words.manualFailed }
   if (manual === 'saving') return { text: words.saving, quiet: false, problem: null, icon: 'device', brief: words.savingBrief, at: null }
   if (auto.kind === 'failed') return { ...PROBLEM, problem: words.autoFailed }
+  if (loose) return { text: words.loose, quiet: true, problem: null, icon: 'device', brief: t.vault.lineBriefNone, at: null }
   // Typed or changed, not written yet: the time of an older save would claim too much (Claude 1).
   if (pending) return { text: `${words.active}${where}`, quiet: true, problem: null, icon: 'device', brief: edited ? words.edited : words.unchanged, at: null }
   // After a newer failure or what still waits: „Gespeichert“ speaks of an older state (Codex 8).

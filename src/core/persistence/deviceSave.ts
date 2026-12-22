@@ -39,6 +39,8 @@ interface DeviceSaveState {
   heldForPages: boolean
   /** Changed or typed since the last write, and the write waits for its moment: the line does not say „gespeichert“. */
   pending: boolean
+  /** Text in a field that no save covers: the line does not say „gespeichert“ over it, and closing the tab asks. */
+  loose: boolean
 }
 
 interface DeviceSavePorts {
@@ -65,7 +67,10 @@ interface DeviceSavePorts {
   /** Told whenever it changes whether closing the tab now would lose something (`beforeunload`, Claude 3). */
   unsaved?(unsaved: boolean): void
   /** Open paragraph drafts of „Text ändern“ (ADR-006): no edit, but typed work that is saved beside the document. */
-  sourceDrafts?: { current(): Readonly<Record<string, string>> | undefined; subscribe(listener: () => void): () => void }
+  sourceDrafts?: { current(): Readonly<Record<string, string>> | undefined
+    /** Text in a field there that no save covers (a fragment typed and not taken yet). */
+    loose?(): boolean
+    subscribe(listener: () => void): () => void }
   /** The shown document's first page, for the picture in „Zuletzt bearbeitet“. */
   preview?: PreviewPort['source']
 }
@@ -93,7 +98,7 @@ export const manualFor = (manual: ManualSave, draftId: string | null): ManualSav
 
 export class DeviceSave implements LeaveGuard {
   readonly saver: DraftSaver
-  state: DeviceSaveState = { recent: [], unreadable: 0, loaded: false, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false, pending: false }
+  state: DeviceSaveState = { recent: [], unreadable: 0, loaded: false, problem: null, auto: NO_AUTO_SAVE, manual: NO_MANUAL, heldForPages: false, pending: false, loose: false }
   /** Rises with every manual save and every pause: an answer for an older one no longer counts. */
   private request = 0
   /** A save was left out while the pages were not shown: it follows once they are. */
@@ -225,6 +230,7 @@ export class DeviceSave implements LeaveGuard {
   get unsaved(): boolean {
     const draft = this.ports.draft()
     if (!draft) return false
+    if (this.state.loose) return true
     const { store } = this.ports, { auto, manual } = this.state
     if (!this.vaultOpen()) {
       // Saved before the vault was locked, and nothing since: it is all in the vault (Gemini 8.3).
@@ -280,6 +286,8 @@ export class DeviceSave implements LeaveGuard {
   }
 
   private sourceDraftsChanged() {
+    const loose = this.ports.sourceDrafts?.loose?.() ?? false
+    if (loose !== this.state.loose) this.set({ loose })
     const now = this.ports.sourceDrafts?.current()
     if (now === this.sourceDrafts || (!draftCount(now) && !draftCount(this.sourceDrafts))) { this.sourceDrafts = now; return }
     this.sourceDrafts = now
@@ -461,6 +469,8 @@ export class DeviceSave implements LeaveGuard {
    *  in the other tab. False: it could not be saved, so it stays here and the other tab says so. */
   async handOver(): Promise<boolean> {
     if (!this.ports.draft()) return true
+    // Typed into a field that no save covers: closing here would lose it.
+    if (this.state.loose) return false
     const { store } = this.ports
     store.typed.commitAll()
     const changed = () => store.canUndo || store.canRedo || !!this.ports.draft()?.madeHere || this.sourceChanged

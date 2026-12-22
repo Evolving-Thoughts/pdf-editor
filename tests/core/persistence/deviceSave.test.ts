@@ -521,6 +521,36 @@ describe('closing the tab asks only while something would be lost (Claude 3)', (
     expect(told).toEqual([true, false])
   })
 
+  test('text in the fragment field of „Text ändern“ is in no save: closing asks, and it does not go to another tab', async () => {
+    vaultOpen = true
+    let loose = false
+    const listeners = new Set<() => void>()
+    disconnect()
+    told = []
+    store = new EditorStore()
+    draft = draftOf('a')
+    device = new DeviceSave({
+      open: async () => (db = await openDraftDb()), store, draft: () => draft, confirmUnsaved: async () => answerUnsaved, warn: () => undefined,
+      vault: { isOpen: () => vaultOpen, subscribe: () => () => undefined },
+      sourceDrafts: { current: () => undefined, loose: () => loose, subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener) } } },
+      unsaved: unsaved => { told.push(unsaved) },
+    })
+    disconnect = device.connect(documentSwitch)
+    await device.persist()
+    expect(device.state.loose).toBe(false)
+    const type = (now: boolean) => { loose = now; listeners.forEach(listener => listener()) }
+    type(true)
+    await device.saveNow()
+    // Everything else is saved; the field is not.
+    expect(device.state).toMatchObject({ loose: true, pending: false })
+    expect(device.unsaved).toBe(true)
+    expect(told.at(-1)).toBe(true)
+    expect(await device.handOver()).toBe(false)
+    type(false)
+    expect(told.at(-1)).toBe(false)
+    expect(await device.handOver()).toBe(true)
+  })
+
   test('locking after the state was saved asks nothing; an edit after it, or a reset vault, does (Gemini 8.3)', async () => {
     vaultOpen = true
     let vaultId: string | null = 'v1'

@@ -227,7 +227,7 @@ export default function App() {
   })
   const redactionBusy = session.running('redacting'), openingFile = session.running('opening')
   const {
-    device, drafts, draftsUnreadable, draftsError, draftsLoaded, manual, autoSave, heldForPages, savePending, saver, forgetDraft,
+    device, drafts, draftsUnreadable, draftsError, draftsLoaded, manual, autoSave, heldForPages, savePending, looseText, saver, forgetDraft,
     pauseSaving, reportDraftProblem, persistActiveDraft, onManualSave: saveOnDevice, onDraftsMenuOpen,
   } = useDeviceSave(store, session, vault, sourceSession, why => askConfirm(why === 'noVault' ? {
     title: t.vault.unsavedTitle,
@@ -372,7 +372,7 @@ export default function App() {
   const lastSavedAt = drafts.find(draft => draft.id === activeDraftId)?.updatedAt
   const savedTime = lastSavedAt === undefined ? null : saveTime(lastSavedAt)
   const vaultLine = vaultKind === 'open' ? 'open' : vaultKind === 'none' || (vault.state.kind === 'failed' && !vault.state.method) ? 'none' : 'locked'
-  const saveLine = saveStatus({ manual: visibleSave.kind === 'none' ? null : visibleSave.kind, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime, heldForPages, pending: savePending, vault: vaultLine,
+  const saveLine = saveStatus({ manual: visibleSave.kind === 'none' ? null : visibleSave.kind, auto: autoSaveFor(autoSave, activeDraftId), time: savedTime, heldForPages, pending: savePending, loose: looseText, vault: vaultLine,
     edited: exportChange(store.state, store.canUndo, session.draft?.asOpened) !== 'unchanged' })
 
   const documentView = !pageManagerOpen && !sourceTextOpen && !tableOpen
