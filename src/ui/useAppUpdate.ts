@@ -29,7 +29,7 @@ export function useAppUpdate(documents: { mayLeave(why: 'switch'): Promise<boole
   useEffect(() => { update.documentShown(documentOpen) }, [documentOpen, update])
 
   useEffect(() => {
-    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
+    if (!import.meta.env.PROD || !navigator.serviceWorker) return
     const watch = watchServiceWorker(update, {
       workers: navigator.serviceWorker, page: document, url: `${import.meta.env.BASE_URL}sw.js`,
       reload: () => { agreeToUnload(() => update.reloadOnTakeover); location.reload() }, offline: offlineReadiness.set,

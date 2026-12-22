@@ -5,6 +5,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFStream, 
 import { isField, isTextbox, type Overlay, type Textbox } from '../model'
 import { embedOverlayFont, unsupportedCharacters } from './exportPdf'
 import { keepsPageTree, tagsSurvive } from './pageOperations'
+import { carriesCertification } from './permissions'
 import { hiddenLayers } from './optionalContent'
 import { applyMetadata, hasMetadataEdit } from './metadata'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
@@ -132,7 +133,7 @@ export async function inspectStructures(bytes: Uint8Array): Promise<StructureFin
   const names = () => dict(doc, catalog.get(key('Names')))
   const fields = () => allFields(doc, form())
   return [
-    count('signature', () => fields().filter(field => field.get(key('FT'))?.toString() === '/Sig' && field.has(key('V'))).length + (dict(doc, catalog.get(key('Perms'))) ? 1 : 0)),
+    count('signature', () => fields().filter(field => field.get(key('FT'))?.toString() === '/Sig' && field.has(key('V'))).length + (carriesCertification(doc) ? 1 : 0)),
     count('activeContent', () => {
       const tree = nameTreeSize(doc, dict(doc, dict(doc, catalog.get(key('Names')))?.get(key('JavaScript'))))
       const open = isActiveAction(doc, catalog.get(key('OpenAction'))) ? 1 : 0

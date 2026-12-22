@@ -534,7 +534,7 @@ export default function App() {
           session={sourceSession} confirm={askConfirm} onTextbox={laidOver} onTextTool={textToolOn} onShowEdit={foilPanel.showEdit} focusFirst={sourceByKey} />}
         {pdf && tableOpen && documentPages && <TablePanel pdf={pdf} pages={documentPages} fileName={pdf.fileName} initialPage={views.viewedPage} blocked={() => lock('export')} onClose={() => views.closeMain()} />}
         {!pageManagerOpen && !sourceTextOpen && !tableOpen && <>
-        {pageState.kind === 'building' && <p role="status" className="hint">{t.app.main.pagesUpdating}</p>}
+        {pageState.kind === 'building' && <p role="status" className="hint hint-alone">{t.app.main.pagesUpdating}</p>}
         <PageBars workspace={workspace} workspaceRef={workspaceRef} tools={tools} selected={selected} forms={forms} foil={foilPanel} currentPage={currentPage} />
         <PageList workspace={workspace} geometry={{ pagesRef, onPagesScroll, zoom, frameOf, restingGhost }} selected={selected} foil={foilPanel} tools={tools}
           forms={{ nativeWidgets, highlightFields, suggestions: forms.suggestions }} loadText={loadText} place={place} onImportImage={onImportImage} onError={setError}

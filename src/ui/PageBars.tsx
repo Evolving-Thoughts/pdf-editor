@@ -24,7 +24,7 @@ interface Props {
   workspaceRef: RefObject<HTMLDivElement | null>
   tools: ToolSettings
   selected: Pick<EditorSelection, 'chosenShapes'>
-  forms: { suggestions: FieldSuggestionPort; unsupported: readonly string[] }
+  forms: { suggestions: FieldSuggestionPort; unsupported: readonly string[]; xfa: boolean }
   foil: Pick<ReturnType<typeof useFoilPanel>, 'lifted' | 'liftState' | 'landFromBanner'>
   /** The page the reader is on: the field banner speaks of it. */
   currentPage: number
@@ -55,7 +55,7 @@ export function PageBars({ workspace, workspaceRef, tools, selected, forms, foil
     {pdf && !pageBusy && shapeBarSubject && <ShapeToolbar
       workspaceRef={workspaceRef} subject={shapeBarSubject}
       onStyle={(kind, next) => { if (kind === 'marker') tools.setMarkerStyle(next); else tools.setShapeStyle(next) }} />}
-    {!!forms.unsupported.length && <p className="hint" role="status">{t.app.main.unsupportedFields(forms.unsupported.join(', '))}</p>}
+    {!!forms.unsupported.length && <p className="hint" role="status">{forms.xfa ? t.app.main.xfaFields : t.app.main.unsupportedFields(forms.unsupported.join(', '))}</p>}
     {tool === 'signature' && readySignature && !lifted && <div className="lift-banner signature-ready">
       <SignaturePreview signature={readySignature} height={24} />
       <span><span className="on-pointer">{t.app.main.signatureClick}</span><span className="on-touch">{t.app.main.signatureTap}</span>

@@ -1,5 +1,6 @@
 // Core module: export a PDF (pdf-lib). Overlays are written as real,
 // selectable PDF text objects (see ADR-001 and the spec).
+import { dropUsageRights } from './permissions'
 import {
   BlendMode, LineCapStyle, LineJoinStyle, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, popGraphicsState, pushGraphicsState,
   beginText, endText, nextLine, rotateAndSkewTextRadiansAndTranslate, setFillingColor, setFontAndSize, setGraphicsState, setLineHeight, toRadians,
@@ -61,6 +62,7 @@ function drawText(page: PDFPage, text: string, font: TextFont, place: TextPlace)
 export async function exportPdf(bytes: Uint8Array, overlays: Overlay[], pageIds: readonly string[]): Promise<Uint8Array> {
   // No library entries: metadata is decided in T24 and must not come back by itself.
   const doc = await PDFDocument.load(bytes, { updateMetadata: false })
+  dropUsageRights(doc)
   const fonts = new Map<string, PDFFont>()
   const images = new Map<string, PDFImage>()
   // Form fields of the foil become real fields (T39.4), named apart from the fields the document has already.

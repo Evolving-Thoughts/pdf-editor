@@ -51,6 +51,8 @@ export function useDocumentForms(workspace: Workspace<HeldSelection>, refused: L
   const suggestions = useFieldSuggestions({ store, pdf: pdf ?? null, original: originalBytes, nativeWidgets, signature,
     formsKnown: !documentPages?.some(needsNativeFormInspection) || !!known })
   return {
+    /** The document's own fields are part of an XFA form, which the app leaves as it is. */
+    xfa: !!documentPages?.some(page => page.hasXfa),
     signature, fieldsRefused, nativeWidgets, suggestions,
     /** The fields for the foil list, once read. */
     fields: known?.widgets,
