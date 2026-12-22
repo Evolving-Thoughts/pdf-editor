@@ -187,6 +187,8 @@ export class SearchSession {
   private foilChanged() {
     const { overlays, pages, redactions } = this.ports.store.state, last = this.foil
     if (last && last.overlays === overlays && last.pages === pages && last.redactions === redactions) return
+    // Applied, undone or changed: „n Bereiche vorgemerkt“ speaks of areas that are no longer there like that.
+    if (last && last.redactions !== redactions && this.state.marked) this.state = { ...this.state, marked: null }
     // Without a query no hit can change: nothing to tell.
     if (!this.state.query.trim()) { this.foil = { overlays, pages, redactions }; return }
     this.update({})
