@@ -16,13 +16,18 @@ const name = (key: string) => PDFName.of(key)
 const PLAIN_ENTRIES = new Set(['Type', 'Subtype', 'Width', 'Height', 'ColorSpace', 'BitsPerComponent', 'Decode', 'Filter', 'DecodeParms', 'DL', 'Length', 'Interpolate', 'Name', 'Intent', 'Metadata', 'ID', 'StructParent'])
 /** Finer than any print: an image squeezed to a hairline or a dot is not shown. */
 const MOST_PIXELS_PER_POINT = 1200 / 72
+/** Far less than a pixel of any image that counts: numbers are written rounded. */
+const EDGE = 0.01
+/** Whether an entry of a graphics state leaves an image painted after it whole. */
+const harmless = (key: string, value: PDFObject | undefined) => ['Type', 'LW', 'LC', 'LJ', 'ML', 'D', 'RI', 'SA', 'SM', 'FL', 'AIS', 'TK', 'Font', 'CA'].includes(key)
+  || key === 'ca' && value?.toString() === '1' || key === 'BM' && ['Normal', 'Compatible'].includes(nameOf(value) ?? '') || key === 'SMask' && nameOf(value) === 'None'
 const PAINTS = new Set(['f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'S', 's'])
 const PATHS = new Set(['m', 'l', 'c', 'v', 'y', 're'])
 const numbersOf = (value: PDFObject | undefined): number[] => value instanceof PDFArray ? value.asArray().map((_, n) => Number(value.lookup(n)?.toString())) : []
 const meet = (a: Box, b: Box) => !(a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1)
 const decodeName = (token: ContentToken | undefined) => token?.kind === 'name' ? token.raw.slice(1).replace(/#([\da-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))) : undefined
 
-interface State { ctm: Matrix; plain: boolean; pen: number; miter: number; font?: RemovalFont; size: number; Tc: number; Tw: number; Th: number; TL: number; Ts: number }
+interface State { ctm: Matrix; plain: boolean; clip: Box; Tr: number; pen: number; miter: number; font?: RemovalFont; size: number; Tc: number; Tw: number; Th: number; TL: number; Ts: number }
 
 /** Each side of the image is at least as long as its pixels need to be seen. */
 function largeEnough(image: PDFRawStream, [a, b, c, d]: Matrix): boolean {
@@ -53,8 +58,8 @@ export function imagesInFull(page: PDFPage, frame: Box): Set<PDFRawStream> {
 
 function shownImages(page: PDFPage, frame: Box): { image: PDFRawStream; box: Box }[] {
   const context = page.doc.context, resources = page.node.Resources(), fonts = new RemovalFonts(), stack: State[] = []
-  let shown: { image: PDFRawStream; box: Box }[] = [], gs: State = { ctm: IDENTITY, plain: true, pen: 1, miter: 10, size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0 }
-  let operands: ContentToken[] = [], path: Point[] = [], layers = 0, tm = IDENTITY, tlm = IDENTITY
+  let shown: { image: PDFRawStream; box: Box }[] = [], gs: State = { ctm: IDENTITY, plain: true, clip: frame, Tr: 0, pen: 1, miter: 10, size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0 }
+  let operands: ContentToken[] = [], path: Point[] = [], parts = '', layers = 0, tm = IDENTITY, tlm = IDENTITY
   const resource = (kind: string, key: string | undefined) => key === undefined ? undefined : resources?.lookupMaybe(name(kind), PDFDict)?.lookup(name(key))
   /** Something is painted here; undefined: anywhere. */
   const cover = (points: readonly Point[] | undefined, by = 0) => {
@@ -65,7 +70,8 @@ function shownImages(page: PDFPage, frame: Box): { image: PDFRawStream; box: Box
   const fontOf = (dict: PDFObject | undefined) => { try { const font = dict instanceof PDFDict ? fonts.get(dict) : undefined; return font?.type3 ? undefined : font } catch { return undefined } }
   const show = (items: readonly ContentToken[]) => {
     const { font, size } = gs
-    if (!font) { cover(undefined); return }
+    // Letters with an outline reach as far as its width; as a clip they hide what follows.
+    if (!font || gs.Tr !== 0) { cover(undefined); return }
     for (const item of items) {
       if (item.kind === 'number') { const by = -Number(item.raw) / 1000 * size; tm = compose(font.down ? translate(0, by) : translate(by * gs.Th, 0), tm); continue }
       if (item.kind !== 'string' || !item.bytes) { cover(undefined); return }
@@ -73,8 +79,8 @@ function shownImages(page: PDFPage, frame: Box): { image: PDFRawStream; box: Box
         const down = font.down?.(code), advance = down ? down.advance : font.advance(code), m = compose(tm, gs.ctm)
         if (advance === undefined) { cover(undefined); return }
         const cell = down?.cell ?? { x0: 0, x1: font.boxWidth(code), y0: font.descent, y1: font.ascent }
-        // Glyphs may reach out of the box the font states.
-        cover(quad(m, { x0: cell.x0 * size * gs.Th, x1: cell.x1 * size * gs.Th, y0: cell.y0 * size + gs.Ts, y1: cell.y1 * size + gs.Ts }), Math.abs(size) * stretch(m) / 2)
+        // Glyphs may reach out of the box the font states, and be wider than it says.
+        cover(quad(m, { x0: cell.x0 * size * gs.Th, x1: cell.x1 * size * gs.Th, y0: cell.y0 * size + gs.Ts, y1: cell.y1 * size + gs.Ts }), Math.abs(size) * stretch(m))
         const moved = (advance * size + gs.Tc + (length === 1 && code === 32 ? gs.Tw : 0)) * (down ? 1 : gs.Th)
         tm = compose(down ? translate(0, moved) : translate(moved, 0), tm)
       }
@@ -85,31 +91,39 @@ function shownImages(page: PDFPage, frame: Box): { image: PDFRawStream; box: Box
     if (token.kind !== 'operator' || ['true', 'false', 'null'].includes(token.raw)) { operands.push(token); continue }
     const op = token.raw
     if (PATHS.has(op)) {
+      parts += `${op} `
       const values = need(op === 'c' ? 6 : op === 'm' || op === 'l' ? 2 : 4)
       if (op === 're') path.push(...quad(gs.ctm, { x0: values[0], y0: values[1], x1: values[0] + values[2], y1: values[1] + values[3] }))
       else for (let n = 0; n < values.length; n += 2) path.push(map(gs.ctm, values[n], values[n + 1]))
     } else if (PAINTS.has(op)) {
       if (path.length) cover(path, /[fF]/.test(op) ? 0 : gs.pen * Math.max(gs.miter, 2) * stretch(gs.ctm))
-      path = []
+      path = []; parts = ''
     } else switch (op) {
       case 'q': stack.push(gs); gs = { ...gs }; break
       case 'Q': { const last = stack.pop(); if (!last) throw new Error('Q'); gs = last; break }
       case 'cm': gs.ctm = compose(need(6) as unknown as Matrix, gs.ctm); break
-      case 'W': case 'W*': gs.plain = false; break
-      case 'n': path = []; break
+      case 'W': case 'W*': {
+        // A frame along the page, as most programs set one: what lies inside it is shown whole.
+        const inside = boundsOf(path)
+        if (parts !== 're ' || Math.abs(gs.ctm[1]) + Math.abs(gs.ctm[2]) > 1e-9 && Math.abs(gs.ctm[0]) + Math.abs(gs.ctm[3]) > 1e-9) gs.plain = false
+        else gs.clip = { x0: Math.max(gs.clip.x0, inside.x0), y0: Math.max(gs.clip.y0, inside.y0), x1: Math.min(gs.clip.x1, inside.x1), y1: Math.min(gs.clip.y1, inside.y1) }
+        break
+      }
+      case 'n': path = []; parts = ''; break
       case 'w': gs.pen = Math.abs(need(1)[0]); break
       case 'M': gs.miter = Math.abs(need(1)[0]); break
       case 'gs': {
-        gs.plain = false
         const state = resource('ExtGState', decodeName(operands[0]))
         if (!(state instanceof PDFDict)) throw new Error('gs')
+        if (!state.entries().every(([key]) => harmless(key.decodeText(), state.lookup(key)))) gs.plain = false
         for (const [key, field] of [['LW', 'pen'], ['ML', 'miter']] as const) { const value = state.lookup(name(key)); if (value) gs[field] = value instanceof PDFNumber ? Math.abs(value.asNumber()) : NaN }
         if (state.has(name('Font'))) gs.font = undefined
         break
       }
-      case 'BDC': layers++; break
+      // Other marks name a paragraph or an artifact; only this one can be switched off.
+      case 'BDC': if (decodeName(operands[0]) === 'OC') layers++; break
       case 'BT': tm = tlm = IDENTITY; break
-      case 'Tr': gs.plain = false; break
+      case 'Tr': gs.Tr = need(1)[0]; if (gs.Tr >= 4) gs.plain = false; break
       case 'Tf': gs.size = need(1)[0]; gs.font = fontOf(resource('Font', decodeName(operands[0]))); break
       case 'Tc': gs.Tc = need(1)[0]; break
       case 'Tw': gs.Tw = need(1)[0]; break
@@ -132,7 +146,7 @@ function shownImages(page: PDFPage, frame: Box): { image: PDFRawStream; box: Box
         if (kind === 'Image') {
           const square = unitSquare(gs.ctm), box = boundsOf(square)
           cover(square)
-          if (gs.plain && !layers && largeEnough(object, gs.ctm) && box.x0 >= frame.x0 && box.x1 <= frame.x1 && box.y0 >= frame.y0 && box.y1 <= frame.y1 && object.dict.keys().every(key => PLAIN_ENTRIES.has(key.decodeText()))) shown.push({ image: object, box })
+          if (gs.plain && !layers && largeEnough(object, gs.ctm) && box.x0 >= gs.clip.x0 - EDGE && box.x1 <= gs.clip.x1 + EDGE && box.y0 >= gs.clip.y0 - EDGE && box.y1 <= gs.clip.y1 + EDGE && object.dict.keys().every(key => PLAIN_ENTRIES.has(key.decodeText()))) shown.push({ image: object, box })
         } else {
           // A form paints inside its box.
           const [x0, y0, x1, y1] = numbersOf(object.dict.lookup(name('BBox'))), matrix = object.dict.has(name('Matrix')) ? numbersOf(object.dict.lookup(name('Matrix'))) : IDENTITY
