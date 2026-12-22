@@ -5,6 +5,7 @@ import type { FormValues } from '../forms'
 import { applyFormValues, carriesXfa, updateFormAppearances } from './acroForm'
 import { PDFDocument, PDFName, PDFNumber, PDFObjectCopier, PDFPage, PDFPageLeaf, PDFRef, StandardFonts, degrees } from 'pdf-lib'
 import { copyOutlines, copyTags, keepsTagOrder, pageOrigin } from './preserveStructure'
+import { carryLayers, prepareLayers } from './optionalContent'
 import { transplantRevisions } from './revisedContent'
 import { cloneOverlay, createId, type Overlay } from '../model'
 import { exportPdf } from './exportPdf'
@@ -161,6 +162,7 @@ async function composeBase(
       detachOmittedPages(doc, indices, retainPageWidgets(doc, indices))
       if (secure) sanitizeRedactedSource(doc, indices)
       else thinOmittedResources(doc, indices)
+      prepareLayers(doc, secure)
       namespaceFormResources(doc, `Source${loaded.size}`)
       source = { doc, copier: PDFObjectCopier.for(doc.context, output.context) }
       loaded.set(id, source)
@@ -182,6 +184,7 @@ async function composeBase(
     const source = loaded.get(id)
     if (source) mergeAcroForm(source.doc, output, source.copier)
   }
+  carryLayers([...loaded.values()], output, secure)
   // A redacted export carries no navigation: it could name what was blacked out.
   if (!secure) await carryStructure(original, sources, pages, output, outputRefs, loaded)
   return output.save({ updateFieldAppearances: false })
