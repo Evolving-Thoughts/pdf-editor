@@ -152,11 +152,13 @@ describe('finding 5: both lexers find the same end of an inline image or refuse 
     expect(() => contentTokens('BI /W 1 /H 1 /BPC 8 /CS /G /L 1 ID xy EI')).toThrow()
     expect(contentTokens('BI /W 1 /H 1 /BPC 8 /CS /G /L 2 ID xy EI Q').map(t => t.raw)).toEqual(['BI', 'Q'])
   })
-  test('the remover still refuses an inline image under an area, and the verifier finds one', async () => {
+  test('the verifier finds an inline image under an area; the remover puts a redacted copy in its place', async () => {
     const { bytes } = await onePage(inlineImage('\x80'))
     const area: VerifyArea = { pageIndex: 0, x: 298, y: 48, width: 14, height: 14, fill: 'black' }
-    expect((await removeUnderAreas(bytes, [area])).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'inline-image' }])
     expect((await verifyRedaction(bytes, [area], { texts: [] })).findings.map(f => f.kind)).toContain('inline-image')
+    const removed = await removeUnderAreas(bytes, [area])
+    expect(removed.plans[0]).toMatchObject({ kind: 'precise', removed: { images: 1 } })
+    expect((await verifyRedaction(removed.bytes, [area], { texts: [] })).findings.map(f => f.kind)).not.toContain('inline-image')
   })
 })
 
@@ -264,7 +266,7 @@ describe('finding 6: an image or form redacted on one page is not kept as origin
     return prepareRedaction(bytes, state, nodeEnv())
   }
   test('a page that becomes an image keeps no object another page draws: that page becomes an image too', async () => {
-    const { bytes } = await sharedDoc([`${draw} q 100 100 20 20 re W n /Sh sh Q`, `q 140 100 40 80 re W n ${draw} Q`])
+    const { bytes } = await sharedDoc([`${draw} q /Sh sh Q`, `q 140 100 40 80 re W n ${draw} Q`])
     const result = await prepared(bytes, [leftHalf])
     expect(result.plans.map(p => p.kind === 'raster' && p.reason)).toEqual(['pattern-or-shading', 'shared-object'])
     expect((await imageStreams(new Uint8Array(result.source.bytes))).some(i => i.data.length === pixels.length)).toBe(false)

@@ -101,8 +101,9 @@ const ASCII_ENDS: Record<string, string> = { AHx: '>', ASCIIHexDecode: '>', A85:
  * The end is the first `EI` followed by white space or the end. It must follow white
  * space, or the end mark of an ASCII filter (`>`, `~>`): elsewhere readers disagree
  * where the data stops, so it fails closed. A given /L must reach exactly that `EI`.
+ * `data` to `dataEnd` is the encoded data.
  */
-export function inlineImage(content: string, from: number): { dict: ContentToken[]; end: number } {
+export function inlineImage(content: string, from: number): { dict: ContentToken[]; end: number; data: number; dataEnd: number } {
   const id = /\sID[\s]/g
   id.lastIndex = from
   const at = id.exec(content)
@@ -123,5 +124,6 @@ export function inlineImage(content: string, from: number): { dict: ContentToken
     const end = data + Number(length.raw)
     if (length.kind !== 'number' || !Number.isInteger(Number(length.raw)) || end > stop || !Array.from(content.slice(end, stop)).every(white)) bad()
   }
-  return { dict, end: stop + 2 }
+  // One white space before `EI` belongs to the operator, not to the data.
+  return { dict, end: stop + 2, data, dataEnd: stop > data && white(content[stop - 1]) ? stop - 1 : stop }
 }

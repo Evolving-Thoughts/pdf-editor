@@ -39,8 +39,8 @@ const toBox = (rect: { x: number; y: number; width: number; height: number }): B
 /** Reads and rewrites one page; changes reach the page only through `apply`, after everything was understood. */
 function planPage(page: PDFPage, areas: readonly AreaBox[], fonts: RemovalFonts, paintBars: boolean, shared: PageScope['shared'], copies: CopyBook) {
   const counts: RemovedCounts = { glyphs: 0, images: 0, paths: 0, annotations: 0 }
-  const scope: PageScope = { areas, fonts, counts, marked: [], shared, copies }
   const context = page.doc.context
+  const scope: PageScope = { context, areas, fonts, counts, marked: [], shared, copies }
   const resources = new StreamResources(page.node.Resources(), context)
   const walked = walk(scope, contentOf(page.node.lookup(PDFName.of('Contents')), context), resources, IDENTITY, 0)
   const annotations = planAnnotations(page, scope, resources)

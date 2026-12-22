@@ -10,7 +10,8 @@ import { contentTokens, type ContentToken } from '../sourceText/contentTokens'
 import { redactImage, unitSquare, type AreaBox } from './removeImages'
 import { RemovalFonts, type RemovalFont } from './removeFonts'
 import { boundsOf, grow, IDENTITY, map, meet, overlaps, pdfNumber, quad, stretch, compose, translate, type Box, type Matrix, type Point } from './removeGeometry'
-import { cutClip, cutPath, CUT_MARGIN, pointsOf, type Subpath } from './removePaths'
+import { cutClip, cutPath, CUT_MARGIN, fillAround, lappedPieces, pieceOutline, pointsOf, userSpace, type Dash, type Subpath } from './removePaths'
+import { inlineObject } from './removeInline'
 import { fallback, type RemovedCounts } from './removePlan'
 import { bytesOf, CONTENT_LIMIT, decode, latin1 } from './removeStreams'
 import type { CopyBook } from './removeShared'
@@ -20,6 +21,7 @@ import { nameOf } from '../sourceText/bytes'
 /** A marked-content sequence with an MCID whose content was changed; `stream` is the form it lives in (absent: the page). */
 export interface MarkedTouch { stream?: PDFRef; mcid: number }
 export interface PageScope {
+  context: PDFContext
   areas: readonly AreaBox[]; fonts: RemovalFonts; counts: RemovedCounts; marked: MarkedTouch[]
   /** Redacted copies of drawn objects, across pages: a drawing of an original uses its latest copy. */
   copies: CopyBook
@@ -33,10 +35,17 @@ type InheritedState = Omit<GState, 'ctm'>
 
 const MAX_DEPTH = 12
 const PATH_OPERATORS = new Set(['m', 'l', 'c', 'v', 'y', 'h', 're', 'W', 'W*', 'S', 's', 'f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'n'])
-const ATTRIBUTES = new Set(['ActualText', 'Alt', 'E', 'Lang'])
+/** Properties of a marked sequence that say what it shows; /Contents repeats the text of an artifact (a footer, a watermark). */
+const ATTRIBUTES = new Set(['ActualText', 'Alt', 'E', 'Lang', 'Contents'])
 const STREAM_KEYS = new Set(['Length', 'Filter', 'DecodeParms', 'DL'])
 const decodeName = (raw: string) => raw.slice(1).replace(/#([\da-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
 
+/** Undefined for a solid line. */
+const dashOf = (array: number[], phase: number): Dash | undefined => {
+  if (!array.length) return undefined
+  if (![...array, phase].every(Number.isFinite)) fallback('unknown-operator', msg('redaction.content.operatorHasInvalidValues', 'd'))
+  return { array, phase }
+}
 export { pdfNumber } from './removeGeometry'
 const hex = (bytes: readonly number[]) => `<${bytes.map(b => b.toString(16).padStart(2, '0')).join('')}>`
 
@@ -90,7 +99,10 @@ export class StreamResources {
   }
 }
 
-interface GState { ctm: Matrix; font?: RemovalFont; size: number; Tc: number; Tw: number; Th: number; TL: number; Ts: number; Tr: number; lineWidth: number; dashed: boolean; clip?: Box; fillPattern: boolean; strokePattern: boolean }
+interface GState { ctm: Matrix; font?: RemovalFont; size: number; Tc: number; Tw: number; Th: number; TL: number; Ts: number; Tr: number; lineWidth: number; dash?: Dash; clip?: Box; fillPattern: boolean; strokePattern: boolean
+  /** The fill pattern is a plain gradient. */
+  fillShading: boolean
+  alpha: number; masked: boolean; blended: boolean }
 interface Span { touched: boolean; props?: ContentToken; mcid?: number }
 type Piece = { kind: 'bytes'; bytes: number[] } | { kind: 'number'; value: number; raw?: string }
 interface Edit { start: number; end: number; text: string }
@@ -129,7 +141,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   const { areas, counts } = scope
   const edits: Edit[] = []
   const stack: GState[] = [], spans: Span[] = []
-  let gs: GState = { size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0, Tr: 0, lineWidth: 1, dashed: false, fillPattern: false, strokePattern: false, ...inherited, ctm: start }
+  let gs: GState = { size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0, Tr: 0, lineWidth: 1, fillPattern: false, strokePattern: false, fillShading: false, alpha: 1, masked: false, blended: false, ...inherited, ctm: start }
   let tm: Matrix = IDENTITY, tlm: Matrix = IDENTITY, subs: Subpath[] = [], pathDirty = false, clip: ContentToken | undefined, compat = 0
   let operands: ContentToken[] = []
   const kept = new Set<string>(), replaced = new Set<string>()
@@ -142,6 +154,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     if (values.length < count || !values.every(Number.isFinite)) fallback('unknown-operator', msg('redaction.content.operatorHasInvalidValues', op))
     return values
   }
+  /** Painting twice shows the same as painting once. */
+  const opaque = () => gs.alpha === 1 && !gs.masked && !gs.blended
   const nameOperand = (index = 0) => { const t = operands[index]; return t?.kind === 'name' ? decodeName(t.raw) : undefined }
   const isPattern = (space: string | undefined) => {
     if (space === 'Pattern') return true
@@ -236,20 +250,22 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   const paint = (op: string, token: ContentToken) => {
     const fill = ['f', 'F', 'f*', 'B', 'B*', 'b', 'b*'].includes(op), stroke = ['S', 's', 'B', 'B*', 'b', 'b*'].includes(op)
     const points = pointsOf(subs)
-    if (op !== 'n' && points.length) {
-      const reach = stroke ? gs.lineWidth / 2 * stretch(gs.ctm) + 0.02 : 0.02
-      if (((fill && gs.fillPattern) || (stroke && gs.strokePattern)) && hitsArea(quad(IDENTITY, boundsOf(points)), reach))
-        fallback('pattern-or-shading', msg('redaction.content.patternLiesUnderArea'))
-    }
+    const reach = stroke ? gs.lineWidth / 2 * stretch(gs.ctm) + 0.02 : 0.02
+    const patterned = op !== 'n' && points.length > 0 && ((fill && gs.fillPattern) || (stroke && gs.strokePattern)) && hitsArea(quad(IDENTITY, boundsOf(points)), reach)
+    if (patterned && ((stroke && gs.strokePattern) || !gs.fillShading || !opaque())) fallback('pattern-or-shading', msg('redaction.content.patternLiesUnderArea'))
     if (points.length) {
-      const painted = { subs, source: text, fill, stroke, closing: ['s', 'b', 'b*'].includes(op), evenOdd: op.endsWith('*'), ctm: gs.ctm, dashed: gs.dashed }, boxes = areas.map(a => grow(a.box, CUT_MARGIN))
-      const cut = op === 'n' ? undefined : cutPath(painted, boxes)
+      const painted = { subs, source: text, fill, stroke, closing: ['s', 'b', 'b*'].includes(op), evenOdd: op.endsWith('*'), ctm: gs.ctm, dash: gs.dash }, boxes = areas.map(a => grow(a.box, CUT_MARGIN))
+      const around = () => {
+        const outline = cutPath({ ...painted, fill: false }, boxes), last = subs[subs.length - 1]
+        return { text: [fillAround(painted, boxes), stroke ? outline?.text ?? `${text.slice(subs[0].from, last.to)}${painted.closing ? ' h' : ''} S` : ''].filter(Boolean).join('\n'), count: Math.max(1, outline?.count ?? 0) }
+      }
+      const cut = op === 'n' ? undefined : patterned ? around() : cutPath(painted, boxes)
       const clipCut = clip ? cutClip({ ...painted, evenOdd: clip.raw === 'W*' }, boxes) : undefined
       if (cut || clipCut) {
         const last = subs[subs.length - 1], original = text.slice(subs[0].from, last.to)
         if (pathDirty || (clip && clip.start < last.to)) fallback('filled-path-crossing', msg('redaction.content.drawingCannotReadSafely'))
         const paintText = op === 'n' ? '' : cut ? cut.text : `${original} ${op}`
-        const clipText = clip ? `${clipCut ? clipCut.text : original} ${clipCut ? 'W' : clip.raw} n` : ''
+        const clipText = clip ? `${clipCut ? clipCut.text : original} ${clip.raw} n` : ''
         replace(subs[0].from, token.end, [paintText, clipText].filter(Boolean).join('\n') || ' ')
         counts.paths += Math.max(cut?.count ?? 0, clipCut?.count ?? 0)
         // A clip of one rectangle is a frame; any other shape could itself be what the area covers.
@@ -342,7 +358,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       case 'cm': gs.ctm = compose(need(op, 6) as unknown as Matrix, gs.ctm); break
       case 'w': gs.lineWidth = Math.abs(need(op, 1)[0]); break
       case 'J': case 'j': case 'M': case 'ri': case 'i': case 'MP': case 'DP': case 'd0': case 'd1': break
-      case 'd': { const dash = operands[0]; if (dash?.kind !== 'array') fallback('unknown-operator', msg('redaction.content.operatorHasInvalidValues', 'd')); gs.dashed = (dash.items ?? []).length > 0; break }
+      case 'd': { const dash = operands[0]; if (dash?.kind !== 'array') fallback('unknown-operator', msg('redaction.content.operatorHasInvalidValues', 'd')); gs.dash = dashOf((dash.items ?? []).map(t => Number(t.raw)), Number(operands[1]?.raw)); break }
       case 'BX': compat++; break
       case 'EX': compat = Math.max(0, compat - 1); break
       case 'gs': {
@@ -354,10 +370,14 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
           if (!(dict instanceof PDFDict) || !Number.isFinite(size)) fallback('unknown-operator', msg('redaction.content.graphicsStateSetsInvalidFont'))
           gs.font = scope.fonts.get(dict); gs.size = size
         }
+        const alpha = state.lookup(PDFName.of('ca')), blend = state.lookup(PDFName.of('BM')), soft = state.lookup(PDFName.of('SMask'))
+        if (alpha !== undefined) gs.alpha = Number(alpha.toString())
+        if (blend !== undefined) gs.blended = !['Normal', 'Compatible'].includes(nameOf(blend) ?? '')
+        if (soft !== undefined) gs.masked = nameOf(soft) !== 'None'
         const width = Number(state.lookup(PDFName.of('LW'))?.toString())
         if (Number.isFinite(width)) gs.lineWidth = Math.abs(width)
         const dash = state.lookup(PDFName.of('D'))
-        if (dash instanceof PDFArray) { const pattern = dash.lookup(0); gs.dashed = !(pattern instanceof PDFArray) || pattern.size() > 0 }
+        if (dash instanceof PDFArray) { const pattern = dash.lookup(0); gs.dash = dashOf(pattern instanceof PDFArray ? pattern.asArray().map(v => Number(state.context.lookup(v)?.toString())) : [NaN], Number(dash.lookup(1)?.toString())) }
         const mask = state.lookup(PDFName.of('SMask')), group = mask instanceof PDFDict ? mask.lookup(PDFName.of('G')) : undefined
         if (group instanceof PDFRawStream) {
           const own = group.dict.lookup(PDFName.of('Resources'))
@@ -371,7 +391,12 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         if (op === 'CS') gs.strokePattern = pattern; else gs.fillPattern = pattern
         break
       }
-      case 'SC': case 'SCN': case 'sc': case 'scn': break
+      case 'SC': case 'SCN': case 'sc': break
+      case 'scn': {
+        const last = operands[operands.length - 1], pattern = last?.kind === 'name' ? resources.lookup('Pattern', decodeName(last.raw)) : undefined
+        gs.fillShading = pattern instanceof PDFDict && pattern.lookup(PDFName.of('PatternType'))?.toString() === '2' && !pattern.has(PDFName.of('ExtGState'))
+        break
+      }
       case 'g': case 'rg': case 'k': gs.fillPattern = false; break
       case 'G': case 'RG': case 'K': gs.strokePattern = false; break
       case 'm': { const [x, y] = need(op, 2); subs.push({ start: at(x, y), segs: [], closed: false, rect: false, implicit: false, from: opStart(token), to: token.end }); break }
@@ -399,7 +424,12 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
           const b = bbox.asArray().map(v => Number(dict.context.lookup(v)?.toString()))
           if (b.length === 4 && b.every(Number.isFinite)) region = meet(region, boundsOf(quad(gs.ctm, { x0: b[0], y0: b[1], x1: b[2], y1: b[3] })))
         }
-        if (!region || (region.x1 > region.x0 && region.y1 > region.y0 && hitsArea(quad(IDENTITY, region)))) fallback('pattern-or-shading', msg('redaction.content.shadingLiesUnderArea'))
+        if (!region || (region.x1 > region.x0 && region.y1 > region.y0 && hitsArea(quad(IDENTITY, region)))) {
+          if (!region || !opaque()) return fallback('pattern-or-shading', msg('redaction.content.shadingLiesUnderArea'))
+          const { user } = userSpace(gs.ctm)
+          replace(operands[0].start, token.end, lappedPieces(region, areas.map(a => grow(a.box, CUT_MARGIN))).map(piece => `q ${pieceOutline(piece, user)} W n ${operands[0].raw} sh Q`).join('\n') || ' ')
+          counts.paths++; lost = true; touch()
+        }
         break
       }
       case 'Do': {
@@ -417,7 +447,12 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         else fallback('unknown-operator', msg('redaction.file.unsupportedObject', subtype ?? '?'))
         break
       }
-      case 'BI': if (hitsArea(unitSquare(gs.ctm))) fallback('inline-image', msg('redaction.image.embeddedImageLiesUnderArea')); break
+      case 'BI': {
+        if (!hitsArea(unitSquare(gs.ctm))) break
+        const copy = redactImage(inlineObject(text, token.start + 2, scope.context, name => resources.lookup('ColorSpace', name)), gs.ctm, areas)
+        if (copy) { replace(token.start, token.end, `/${resources.add('XObject', copy)} Do`); counts.images++; lost = true; touch() }
+        break
+      }
       case 'BT': settle(false); tm = tlm = IDENTITY; break
       case 'ET': settle(false); break
       case 'Tc': gs.Tc = need(op, 1)[0]; break
