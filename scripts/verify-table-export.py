@@ -31,7 +31,7 @@ for row in table.getElementsByType(TableRow):
     for cell in row.getElementsByType(TableCell):
         kind = cell.getAttribute("valuetype")
         assert cell.getAttribute("formula") is None, "must not be a formula"
-        if kind == "float":
+        if kind in ("float", "currency"):
             value = float(cell.getAttribute("value"))
             values.append(int(value) if value.is_integer() else value)
         else:

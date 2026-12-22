@@ -1,0 +1,189 @@
+import { expect, test } from 'vitest'
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts, type PDFRef } from 'pdf-lib'
+import { composePages, exportPageDocument, inspectPages, preparePages } from '../../src/core/pdf/pageOperations'
+import { normalizeA4 } from '../../src/core/pdf/normalizeA4'
+import { prepareRedaction } from '../../src/core/pdf/redactDocument'
+import type { DocumentPage } from '../../src/core/pages'
+import { nodeEnv } from './redactionEnv'
+import { key, layer, paint, shown, square } from './layerFixture'
+import { sourceRevision } from './singleCommands'
+
+/** Page 1: plain, "Entwurf" (off), "Lösung" (on). Page 2: plain and "Zweite" (off). Page 3: text. */
+async function layered(change?: (doc: PDFDocument, layers: PDFRef[], config: PDFDict) => void) {
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica)
+  const [first, second, third] = [1, 2, 3].map(() => doc.addPage([200, 200]))
+  const layers = ['Entwurf', 'Loesung', 'Zweite'].map(name => layer(doc, name))
+  square(first, 0); square(first, 1, layers[0]); square(first, 2, layers[1])
+  square(second, 0); square(second, 1, layers[2])
+  third.drawText('Geheimnis', { x: 20, y: 150, size: 12, font })
+  const config = doc.context.obj({ OFF: [layers[0], layers[2]], Order: layers, Name: PDFString.of('Ansicht'), Creator: PDFString.of('Zeichner') })
+  doc.catalog.set(key('OCProperties'), doc.context.obj({ OCGs: layers, D: config }))
+  change?.(doc, layers, config)
+  const bytes = await doc.save({ useObjectStreams: false })
+  return { bytes, pages: await inspectPages(bytes, 'a.pdf') }
+}
+async function read(bytes: Uint8Array) {
+  const doc = await PDFDocument.load(bytes), properties = doc.catalog.lookupMaybe(key('OCProperties'), PDFDict)
+  const nameOf = (item: unknown): unknown => {
+    const object = doc.context.lookup(item as PDFRef)
+    if (object instanceof PDFDict) return (object.lookup(key('Name')) as PDFString).decodeText()
+    if (object instanceof PDFArray) return object.asArray().map(nameOf)
+    return object instanceof PDFString || object instanceof PDFHexString ? `"${object.decodeText()}"` : object?.toString()
+  }
+  const config = properties?.lookup(key('D'), PDFDict), list = (dict: PDFDict | undefined, name: string) => (dict?.has(key(name)) ? nameOf(dict.get(key(name))) : undefined)
+  return { doc, config, groups: list(properties, 'OCGs'), off: list(config, 'OFF'), order: list(config, 'Order'), choices: list(config, 'RBGroups'), locked: list(config, 'Locked') }
+}
+const secret = { id: 'm', x: 15, y: 145, width: 90, height: 30, fill: 'black' as const }
+
+test('a hidden layer stays hidden when another page is deleted, and only layers in use arrive', async () => {
+  const { bytes, pages } = await layered()
+  expect(await shown(bytes)).toEqual([true, false, true])
+  const output = await composePages(bytes, [], [pages[0], pages[2]])
+  expect(await shown(output)).toEqual([true, false, true])
+  expect((await paint(output)).data).toEqual((await paint(bytes)).data)
+  expect(await read(output)).toMatchObject({ groups: ['Entwurf', 'Loesung'], off: ['Entwurf'], order: ['Entwurf', 'Loesung'] })
+})
+
+test('hidden layers stay hidden after turning, moving, inserting and extracting pages', async () => {
+  const { bytes, pages } = await layered(), other = await layered((doc, layers, config) => {
+    config.set(key('BaseState'), key('OFF')); config.delete(key('OFF')); config.set(key('ON'), doc.context.obj([layers[0]]))
+  })
+  const turned = await composePages(bytes, [], pages.map((page, index) => (index === 2 ? { ...page, rotation: 90 } : page)))
+  expect([await shown(turned), await shown(turned, 1, 2)]).toEqual([[true, false, true], [true, false]])
+  const inserted = await preparePages(other.bytes, 'b.pdf')
+  const merged = await composePages(bytes, [inserted.source], [pages[1], inserted.pages[0], pages[0]])
+  expect([await shown(merged, 0, 2), await shown(merged, 1), await shown(merged, 2)]).toEqual([[true, false], [true, true, false], [true, false, true]])
+  expect(await read(merged)).toMatchObject({ groups: ['Entwurf', 'Loesung', 'Zweite', 'Entwurf', 'Loesung'], off: ['Entwurf', 'Zweite', 'Loesung'] })
+  const extracted = await exportPageDocument(bytes, [], pages, [], { pageId: [pages[1].id] })
+  expect(await shown(extracted, 0, 2)).toEqual([true, false])
+  expect(await read(extracted)).toMatchObject({ groups: ['Zweite'], off: ['Zweite'] })
+})
+
+test('a corrected page, alone or beside its uncorrected copy, keeps its layers', async () => {
+  const { bytes, pages } = await layered()
+  const state = { overlays: [], pages: [...pages], pageSources: [] }
+  sourceRevision(state, pages[0].id, (await (await PDFDocument.load(bytes)).save()).slice().buffer).apply(state)
+  const corrected = (state.pages as DocumentPage[])[0]
+  const moved = await composePages(bytes, state.pageSources, [pages[2], corrected])
+  expect(await shown(moved, 1)).toEqual([true, false, true])
+  const both = await composePages(bytes, state.pageSources, [corrected, { ...pages[0], id: 'copy' }])
+  expect([await shown(both), await shown(both, 1)]).toEqual([[true, false, true], [true, false, true]])
+})
+
+test('memberships, expressions, form XObjects and annotations count as use', async () => {
+  const { bytes, pages } = await layered((doc, layers, config) => {
+    const page = doc.getPage(0), extra = ['VE', 'Formular', 'Notiz'].map(name => layer(doc, name))
+    doc.catalog.lookup(key('OCProperties'), PDFDict).set(key('OCGs'), doc.context.obj([...layers, ...extra]))
+    config.set(key('OFF'), doc.context.obj([layers[0], layers[2], ...extra]))
+    // Shown while "Loesung" is off, or while "VE" is on: neither holds.
+    square(page, 0, doc.context.register(doc.context.obj({ Type: 'OCMD', OCGs: [layers[1]], P: 'AllOff' })))
+    square(page, 3, doc.context.obj({ Type: 'OCMD', VE: ['And', layers[1], ['Not', extra[0]]] }))
+    const form = doc.context.register(doc.context.flateStream('1 0 0 rg 0 0 40 40 re f', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 40, 40], OC: extra[1] }))
+    page.node.setXObject(key('Fx'), form)
+    page.node.addAnnot(doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Stamp', Rect: [10, 10, 50, 50], OC: extra[2] })))
+    page.node.set(key('Contents'), doc.context.obj([...page.node.Contents()!.asArray(), doc.context.register(doc.context.flateStream('q 1 0 0 1 10 40 cm /Fx Do Q'))]))
+  })
+  const output = await composePages(bytes, [], pages.slice(0, 1))
+  expect((await paint(output)).data).toEqual((await paint(bytes)).data)
+  expect(await shown(output, 0, 4)).toEqual(await shown(bytes, 0, 4))
+  expect(await read(output)).toMatchObject({ groups: ['Entwurf', 'Loesung', 'VE', 'Formular', 'Notiz'], off: ['Entwurf', 'VE', 'Formular', 'Notiz'] })
+})
+
+test('the panel tree, choices, locks and automatic states are cut down to the carried layers', async () => {
+  const { bytes, pages } = await layered((doc, layers, config) => {
+    config.set(key('Order'), doc.context.obj([layers[2], [layers[0]], [PDFString.of('Gruppe'), layers[1], [layers[2]]], [PDFString.of('Leer'), layers[2]]]))
+    config.set(key('RBGroups'), doc.context.obj([[layers[0], layers[1], layers[2]], [layers[0], layers[2]]]))
+    config.set(key('Locked'), doc.context.obj([layers[0], layers[2]]))
+    config.set(key('AS'), doc.context.obj([{ Event: 'Print', Category: ['Print'], OCGs: [layers[1], layers[2]] }, { Event: 'View', Category: ['View'], OCGs: [layers[2]] }]))
+  })
+  const result = await read(await composePages(bytes, [], [pages[0]]))
+  expect(result).toMatchObject({ order: ['Entwurf', ['"Gruppe"', 'Loesung']], choices: [['Entwurf', 'Loesung']], locked: ['Entwurf'] })
+  const events = result.config!.lookup(key('AS'), PDFArray)
+  expect(events.size()).toBe(1)
+  expect(events.lookup(0, PDFDict).lookup(key('OCGs'), PDFArray).size()).toBe(1)
+})
+
+test('a layer whose intent the file counts keeps its say in the rebuilt file', async () => {
+  const { bytes, pages } = await layered((doc, layers, config) => {
+    config.set(key('Intent'), key('Design'))
+    doc.context.lookup(layers[0], PDFDict).set(key('Intent'), key('Design'))
+  })
+  const { doc, groups } = await read(await composePages(bytes, [], [pages[0]]))
+  expect(groups).toEqual(['Entwurf', 'Loesung'])
+  const intents = doc.catalog.lookup(key('OCProperties'), PDFDict).lookup(key('OCGs'), PDFArray).asArray().map(ref => doc.context.lookup(ref, PDFDict).get(key('Intent'))?.toString())
+  expect(intents).toEqual(['/View', '/Design'])
+})
+
+test('a document without layers gets none, and unused layers do not arrive', async () => {
+  const { bytes, pages } = await layered()
+  expect((await PDFDocument.load(await composePages(bytes, [], [pages[2]]))).catalog.has(PDFName.of('OCProperties'))).toBe(false)
+})
+
+test('bringing pages to A4 keeps hidden layers hidden, also in the export after it', async () => {
+  const { bytes, pages } = await layered()
+  const prepared = await normalizeA4({ original: bytes, state: { overlays: [], pages: [pages[2], pages[0]], pageSources: [] } })
+  const direct = await PDFDocument.load(prepared.source.bytes)
+  expect(direct.catalog.has(key('OCProperties'))).toBe(true)
+  const output = await composePages(bytes, [prepared.source], prepared.pages)
+  expect((await read(output)).off).toEqual(['Entwurf'])
+  const reds = (image: { data: Uint8ClampedArray }) => image.data.filter((value, at) => at % 4 === 1 && value === 0 && image.data[at - 1] === 255).length
+  // Two of three squares, enlarged to A4 width.
+  const side = 40 * 595.28 / 200
+  expect(reds(await paint(output, 1)) / (side * side)).toBeCloseTo(2, 1)
+})
+
+test('redacting another page keeps layers hidden but takes every name and note about them along', async () => {
+  const { bytes, pages } = await layered((doc, layers, config) => {
+    config.set(key('Order'), doc.context.obj([[PDFString.of('Vertraulich Gruppe'), ...layers]]))
+    config.set(key('AS'), doc.context.obj([{ Event: 'Print', Category: ['Print', 'User'], OCGs: [layers[1]] }]))
+    const drawn = doc.context.lookup(layers[1], PDFDict), name = doc.context.register(PDFString.of('Vertraulich indirekt'))
+    drawn.set(key('Name'), name)
+    drawn.set(key('Private'), PDFString.of('Vertraulich privat'))
+    drawn.set(key('Usage'), doc.context.obj({ CreatorInfo: { Creator: PDFString.of('Vertraulich Programm'), Subtype: 'Artwork' }, User: { Type: 'Ind', Name: PDFString.of('Vertraulich Person') }, Print: { PrintState: 'OFF', Subtype: 'VertraulichArt' } }))
+  })
+  const run = await prepareRedaction(bytes, { overlays: [], pages, pageSources: [], redactions: [{ ...secret, pageId: pages[2].id }] }, nodeEnv())
+  const redacted = new Uint8Array(run.source.bytes)
+  expect(run.plans.map(plan => plan.kind)).toEqual(['precise'])
+  const output = await composePages(bytes, [run.source], run.replacements, { secure: true })
+  for (const file of [redacted, output]) {
+    expect([await shown(file), await shown(file, 1, 2)]).toEqual([[true, false, true], [true, false]])
+    expect((await paint(file)).data).toEqual((await paint(bytes)).data)
+    const { doc, groups, off, order } = await read(file)
+    expect({ groups, off, order }).toEqual({ groups: ['Ebene 1', 'Ebene 2', 'Ebene 3'], off: ['Ebene 1', 'Ebene 3'], order: ['Ebene 1', 'Ebene 2', 'Ebene 3'] })
+    const everything = doc.context.enumerateIndirectObjects().map(([, object]) => object.toString()).join('\n')
+    expect(everything).not.toMatch(/Vertraulich|Entwurf|Loesung|Zweite|Zeichner|Ansicht|\/User\s/)
+    expect(everything).toMatch(/\/PrintState \/OFF/)
+  }
+})
+
+test('a redacted page as an image shows no hidden layer, also in a document whose pages were moved', async () => {
+  const { bytes, pages } = await layered((doc) => {
+    // A dashed line through the area: this page can only be redacted as an image.
+    const page = doc.getPage(0)
+    page.node.set(key('Contents'), doc.context.obj([...page.node.Contents()!.asArray(), doc.context.register(doc.context.flateStream('[3 3] 0 d 10 155 m 150 155 l S'))]))
+  })
+  const run = await prepareRedaction(bytes, { overlays: [], pages: [pages[1], pages[0]], pageSources: [], redactions: [{ ...secret, pageId: pages[0].id }] }, nodeEnv(72))
+  expect(run.plans.map(plan => plan.kind)).toEqual(['raster'])
+  const file = new Uint8Array(run.source.bytes)
+  expect([await shown(file, 0, 2), await shown(file, 1)]).toEqual([[true, false], [true, false, true]])
+  expect((await read(file)).groups).toEqual(['Ebene 1'])
+})
+
+test('what is hidden under an area is removed, what is hidden beside it stays in the file and stays hidden; an image keeps neither', async () => {
+  for (const kind of ['precise', 'raster'] as const) {
+    const { bytes, pages } = await layered((doc, layers) => {
+      const page = doc.getPage(0), font = page.node.newFontDictionary('F', doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', Encoding: 'WinAnsiEncoding' })))
+      page.node.lookup(key('Resources'), PDFDict).lookup(key('Properties'), PDFDict).set(key('Hid'), layers[0])
+      const text = `/OC /Hid BDC BT ${font} 12 Tf 20 150 Td (Darunter) Tj ET BT ${font} 12 Tf 20 50 Td (Daneben) Tj ET EMC${kind === 'raster' ? ' [3 3] 0 d 10 155 m 150 155 l S' : ''}`
+      page.node.set(key('Contents'), doc.context.obj([...page.node.Contents()!.asArray(), doc.context.register(doc.context.flateStream(text))]))
+    })
+    const run = await prepareRedaction(bytes, { overlays: [], pages, pageSources: [], redactions: [{ ...secret, pageId: pages[0].id }] }, nodeEnv(72))
+    expect(run.plans.map(plan => plan.kind)).toEqual([kind])
+    const view = await nodeEnv().open(new Uint8Array(run.source.bytes)), texts = (await view.text(0)).map(fragment => fragment.text)
+    await view.destroy()
+    expect(texts).toEqual(kind === 'precise' ? ['Daneben'] : [])
+    const { data, width } = await paint(new Uint8Array(run.source.bytes))
+    const ink = (x0: number, x1: number, y0: number, y1: number) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (data[(y * width + x) * 4 + 2] < 128) return true; return false }
+    expect(ink(15, 90, 140, 155)).toBe(false)
+  }
+})

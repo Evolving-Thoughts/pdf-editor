@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { strFromU8, unzipSync } from 'fflate'
 import { buildTable, COLUMN_CROSSING, detectColumns, groupRows, mergeRows, reclassifyRows, TABLE_LIMITS, wordsFromFragments, wordsInRegion, type TableWord } from '../../src/core/tables/extract'
-import { asNumberCell, classifyCell, parseNumber } from '../../src/core/tables/values'
+import { asNumberCell, classifyCell, parseAmount, parseNumber } from '../../src/core/tables/values'
 import { buildOds, buildXlsx } from '../../src/core/tables/workbook'
 import type { TableCell } from '../../src/core/tables/values'
 import { say } from '../../src/i18n'
@@ -175,4 +175,51 @@ test('a new number format reads the cells again and keeps a crossing word', () =
   expect(row[0]).toEqual(plain('Toner schwarz'))
   expect(row[1].type).toBe('text')
   expect(row[2]).toEqual({ ...number('89.90'), note: COLUMN_CROSSING })
+})
+
+test.each([
+  ['1.234,56 €', 'de', 1234.56], ['€ 12,00', 'de', 12], ['€12,00', 'de', 12], ['EUR 5,00', 'de', 5], ['5,00 EUR', 'de', 5], ['1.234,56\u00a0€', 'de', 1234.56],
+  ['1.234,56-', 'de', -1234.56], ['12,00- €', 'de', -12], ['12,00 €-', 'de', -12], ['-12,00 €', 'de', -12], ['€ -12,00', 'de', -12], ['−€ 12,00', 'de', -12],
+  ['12 €', 'de', 12], ['0,99 €', 'de', 0.99], ['1.234,56 CHF', 'de', 1234.56], ['$1,234.50', 'en', 1234.5], ['£ 3.20', 'en', 3.2], ['1,234.56-', 'en', -1234.56],
+] as const)('the amount %s (%s) becomes the number it shows', (text, locale, value) => {
+  expect(classifyCell(text, locale)).toEqual({ text, type: 'number' })
+  expect(parseAmount(text, locale)?.value).toBe(value)
+})
+
+test.each([
+  ['1.234 €', /Unklar/], ['1.234-', /Unklar/], ['€ 1,234', /Unklar/], ['0042 €', /Führende Null/], ['1234567890123456 EUR', /Kennnummer/], ['12.50 €', /Zahlenformat/], ['1,234.56-', /Zahlenformat/], ['12,- €', /Zahlenformat/],
+] as const)('the unclear amount %s stays text and says why', (text, note) => {
+  expect([classifyCell(text, 'de').type, noteOf(classifyCell(text, 'de'))]).toEqual(['text', expect.stringMatching(note)])
+})
+
+test('what only resembles an amount stays plain text', () => {
+  for (const text of ['12-', '2024-', '12,-', '€ 12,00 €', '-12,00-', 'EUR5', '12 € pro Stück', '12 – 14 €', 'EUR', '5,00 PLN', '50 %', '12 kg', '12,00 -', 'eur 5,00'])
+    expect(classifyCell(text, 'de'), text).toEqual({ text, type: 'text' })
+})
+
+test('a person can turn an unclear amount into a number', () => {
+  expect(asNumberCell(plain('1.234 €'), 'de')).toEqual({ text: '1.234 €', type: 'number' })
+  expect(asNumberCell(plain('12 € pro Stück'), 'de').type).toBe('text')
+})
+
+const amounts = [[plain('Posten'), number('1.234,56 €'), number('EUR 5,00')], [plain('Papier'), number('0,125 €'), number('12345,60-')], [plain('Rest'), number('1.234,50'), number('2.000,10 €')]]
+
+test('xlsx gives amounts a format with their currency, side and every decimal; plain numbers stay as they were', () => {
+  const files = unzipSync(buildXlsx(amounts, 'de')), sheet = strFromU8(files['xl/worksheets/sheet1.xml']), styles = strFromU8(files['xl/styles.xml'])
+  expect(sheet).toContain('<c r="B1" s="1"><v>1234.56</v></c><c r="C1" s="2"><v>5</v></c>')
+  expect(sheet).toContain('<c r="B2" s="3"><v>0.125</v></c><c r="C2" s="4"><v>-12345.6</v></c>')
+  expect(sheet).toContain('<c r="B3"><v>1234.5</v></c><c r="C3" s="1"><v>2000.1</v></c>')
+  const formats = [...styles.matchAll(/formatCode="([^"]*)"/g)].map(match => match[1].replaceAll('&quot;', '"'))
+  expect(formats).toEqual(['#,##0.00\\ "€"', '"EUR"\\ #,##0.00', '#,##0.000\\ "€"', '0.00'])
+  expect(strFromU8(files['[Content_Types].xml'])).toContain('/xl/styles.xml')
+  expect(strFromU8(files['xl/_rels/workbook.xml.rels'])).toContain('styles.xml')
+  expect(unzipSync(buildXlsx([[number('1.234,50')]], 'de'))['xl/styles.xml']).toBeUndefined()
+})
+
+test('ods stores amounts as currency with the text the page shows', () => {
+  const content = odsContent(buildOds(amounts, 'de'))
+  expect(content).toMatch(/table:style-name="Z1" office:value-type="currency" office:currency="EUR" office:value="1234.56"><text:p>1\.234,56 €<\/text:p>/)
+  expect(content).toMatch(/office:value-type="float" office:value="-12345.6"/)
+  expect(content).toContain('number:decimal-places="3"')
+  expect(content).toContain('<number:currency-symbol>€</number:currency-symbol>')
 })

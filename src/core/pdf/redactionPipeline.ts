@@ -104,7 +104,7 @@ export async function finishRedaction({ removed, pages, rasters, areas, canaries
     composed = base.map(page => replaced.get(page.id) ?? page)
     sources = [written.source]
   }
-  const output = await composePages(removed, sources, composed, { secure: true })
+  const output = await composePages(removed, sources, composed, { secure: true, labelPages: base })
   let bytes: Uint8Array
   try { bytes = (await cleanFonts(output)).bytes } catch (error) {
     if (error instanceof FontCleanError) return { kind: 'fonts', failures: error.failures }
