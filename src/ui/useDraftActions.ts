@@ -1,8 +1,8 @@
 // Dokument wechseln from the screen: a PDF chosen or dropped, a draft from „Zuletzt bearbeitet“ opened, and a draft deleted
 // after asking (docs/unumkehrbare-aktionen.md). The document session decides the switch itself.
-import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
 import { openFailure } from '../core/pdf/openFailure'
-import { browserClaimPorts, DraftClaims } from '../core/persistence/draftClaims'
+import type { DraftClaims } from '../core/persistence/draftClaims'
 import { draftOpenFailure } from '../core/persistence/draftOpenFailure'
 import { DraftConflictError } from '../core/persistence/drafts'
 import type { Workspace } from '../core/workspace'
@@ -17,6 +17,8 @@ type DeviceSave = ReturnType<typeof useDeviceSave>
 
 export interface DraftActionsScreen {
   workspace: Workspace<HeldSelection>
+  /** Which tab writes which draft (appCore). */
+  claims(): DraftClaims | null
   vault: ReturnType<typeof useVault>['vault']
   saving: Pick<DeviceSave, 'device' | 'drafts' | 'saver' | 'forgetDraft' | 'pauseSaving' | 'persistActiveDraft' | 'reportDraftProblem'>
   askConfirm(question: ConfirmQuestion): Promise<boolean>
@@ -32,48 +34,14 @@ export interface DraftActionsScreen {
 const TAKE_OVER_MS = 15000
 
 export function useDraftActions(inputs: DraftActionsScreen) {
-  const { workspace: { session }, vault, saving, askConfirm, askPassword, cancelPassword, setError, setNotice, setFocusRecent } = inputs
+  const { workspace: { session }, claims: currentClaims, vault, saving, askConfirm, askPassword, cancelPassword, setError, setNotice, setFocusRecent } = inputs
   const { device, drafts, saver, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem } = saving
-  // Ein PDF, ein schreibender Tab: the shown draft is held for as long as it is shown; another tab asks before it opens it.
-  const claimsRef = useRef<DraftClaims | null>(null)
-  useEffect(() => {
-    const { locks, channel } = browserClaimPorts()
-    /** Saved here and closed, because the person works on it in another tab now. Closed only once saved: what could not
-     *  be saved stays open here (taken without asking: it is saved beside, as soon as it can be). */
-    const handOver = async (id: string, taken: boolean, givenUp: () => boolean = () => false) => {
-      if (id !== session.activeDraftId) return true
-      if (session.busy) return false
-      const name = session.draft?.name ?? t.confirm.draftFallbackName
-      const saved = await device.handOver()
-      if (id !== session.activeDraftId) return true
-      if (!saved || session.busy || givenUp()) {
-        if (taken) setNotice(t.app.main.takenUnsaved(name))
-        return false
-      }
-      session.close()
-      setNotice(t.app.main.handedOver(name))
-      return true
-    }
-    const claims = new DraftClaims(locks, channel, {
-      leave: (id, givenUp) => handOver(id, false, givenUp),
-      lost: id => void handOver(id, true),
-    })
-    claimsRef.current = claims
-    const follow = () => claims.follow(session.activeDraftId)
-    follow()
-    const stop = session.subscribe(follow)
-    return () => {
-      stop()
-      claims.dispose()
-      if (claimsRef.current === claims) claimsRef.current = null
-    }
-  }, [device, session, setNotice])
   /** A draft being taken over from another tab: a second click waits for it. */
   const takingOver = useRef(false)
 
   /** Holds the draft for this tab before it is opened here, asking the other tab for it if needed. False: it stays there. */
   const claimForOpening = useCallback(async (id: string, name: string): Promise<boolean> => {
-    const claims = claimsRef.current
+    const claims = currentClaims()
     if (!claims || await claims.claim(id) === 'held') return true
     const leave = (problem: string | null) => { claims.unpin(id); setNotice(null); setError(problem); return false }
     if (!await askConfirm({ title: t.confirm.takeOverTitle, subject: t.confirm.takeOverSubject(name), message: t.confirm.takeOverMessage, confirmLabel: t.confirm.takeOverConfirm }))
@@ -89,7 +57,7 @@ export function useDraftActions(inputs: DraftActionsScreen) {
     }
     setNotice(null)
     return true
-  }, [askConfirm, setError, setNotice])
+  }, [askConfirm, currentClaims, setError, setNotice])
   const onOpenFile = useCallback(
     async (file: File, madeHere = false) => {
       cancelPassword()
@@ -112,7 +80,7 @@ export function useDraftActions(inputs: DraftActionsScreen) {
       if (session.loadingDraftId || takingOver.current) return
       setError(null)
       setNotice(null)
-      const claims = claimsRef.current
+      const claims = currentClaims()
       const name = draftNames(drafts).get(id) ?? t.confirm.draftFallbackName
       if (id !== session.activeDraftId) {
         takingOver.current = true
@@ -141,7 +109,7 @@ export function useDraftActions(inputs: DraftActionsScreen) {
         claims?.unpin(id)
       }
     },
-    [claimForOpening, drafts, forgetDraft, saver, session, setError, setNotice, vault],
+    [claimForOpening, currentClaims, drafts, forgetDraft, saver, session, setError, setNotice, vault],
   )
 
   const onDeleteDraft = useCallback(
@@ -150,7 +118,7 @@ export function useDraftActions(inputs: DraftActionsScreen) {
       const name = draftNames(drafts).get(id) ?? draft?.name ?? t.confirm.draftFallbackName
       const closes = id === session.activeDraftId
       // Open in another tab: that tab would go on writing it, so it is not removed from here.
-      const claims = closes ? null : claimsRef.current
+      const claims = closes ? null : currentClaims()
       if (claims && await claims.claim(id) === 'elsewhere') {
         claims.unpin(id)
         setError(t.app.main.deleteElsewhere)
@@ -196,7 +164,7 @@ export function useDraftActions(inputs: DraftActionsScreen) {
         claims?.unpin(id)
       }
     },
-    [askConfirm, device, drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session, setError, setFocusRecent, setNotice],
+    [askConfirm, currentClaims, device, drafts, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem, saver, session, setError, setFocusRecent, setNotice],
   )
 
   return { onOpenFile, onOpenDraft, onDeleteDraft }

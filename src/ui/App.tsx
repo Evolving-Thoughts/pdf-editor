@@ -203,6 +203,7 @@ export default function App({ core }: { core: AppCore }) {
     screen.set({
       selectSingle,
       pickImage: () => imageInputRef.current?.click(),
+      notice: setNotice,
       confirmUnsaved: why => askConfirm(why === 'noVault' ? {
         title: t.vault.unsavedTitle,
         message: t.vault.unsavedMessage,
@@ -241,7 +242,7 @@ export default function App({ core }: { core: AppCore }) {
   const rail = useMemo(() => railNotes(documentPages, foil, textLocks, sourceTextOpen ? sourceDrafts : null), [foil, documentPages, textLocks, sourceTextOpen, sourceDrafts])
 
   const { onOpenFile, onOpenDraft, onDeleteDraft } = useDraftActions({
-    workspace, vault, saving: { device, drafts, saver, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem },
+    workspace, claims: useCallback(() => core.claims, [core]), vault, saving: { device, drafts, saver, forgetDraft, pauseSaving, persistActiveDraft, reportDraftProblem },
     askConfirm, askPassword, cancelPassword, setError, setNotice, setFocusRecent,
   })
 

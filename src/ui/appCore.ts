@@ -6,6 +6,7 @@ import { fieldsRefusal } from '../core/formFields/fields'
 import { loadPdf } from '../core/pdf/loadPdf'
 import { browserRedactionEnv } from '../core/pdf/redactionEnv'
 import { prepareRedaction } from '../core/pdf/redactDocument'
+import { browserClaimPorts, DraftClaims } from '../core/persistence/draftClaims'
 import { broadcastSignatureSignal, vaultSignatureStorage } from '../core/persistence/signatureStore'
 import { SignatureMemory } from '../core/signatureMemory'
 import { LeftoverSession } from '../core/vault/leftovers'
@@ -14,6 +15,7 @@ import { browserPasskey } from '../core/vault/passkey'
 import { broadcastVaultSignal, keepStorage, VaultSession } from '../core/vault/vault'
 import { openVaultDb } from '../core/vault/vaultDb'
 import { Workspace } from '../core/workspace'
+import { t } from '../i18n'
 import { exposeSavedDrafts, withDevHooks } from './devHooks'
 import { Latest } from './latest'
 import { measureLine } from './measureLine'
@@ -30,8 +32,9 @@ interface Screen {
   pickImage(): void
   /** Whether a document with unsaved changes may be left anyway. */
   confirmUnsaved(why: 'failed' | 'noVault'): Promise<boolean>
+  notice(text: string): void
 }
-export const NO_SCREEN: Screen = { selectSingle: () => undefined, pickImage: () => undefined, confirmUnsaved: async () => false }
+export const NO_SCREEN: Screen = { selectSingle: () => undefined, pickImage: () => undefined, confirmUnsaved: async () => false, notice: () => undefined }
 
 /** What went with the display and cannot be shown again. */
 export interface CrashLoss { field: boolean; scan: boolean }
@@ -64,6 +67,34 @@ export class AppCore {
   })
   readonly device = createDeviceSave(this.workspace, this.vault, why => this.screen.value.confirmUnsaved(why))
 
+  /** Ein PDF, ein schreibender Tab: the shown draft is held for as long as it is open, also while the display is down; another
+   *  tab asks before it opens it. Null until connected. */
+  claims: DraftClaims | null = null
+  connectClaims(): () => void {
+    const { session } = this.workspace, { locks, channel } = browserClaimPorts()
+    /** Saved here and closed, because the person works on it in another tab now. Closed only once saved: what could not
+     *  be saved stays open here (taken without asking: it is saved beside, as soon as it can be). */
+    const handOver = async (id: string, taken: boolean, givenUp: () => boolean = () => false) => {
+      if (id !== session.activeDraftId) return true
+      if (session.busy) return false
+      const name = session.draft?.name ?? t.confirm.draftFallbackName
+      const saved = await this.device.handOver()
+      if (id !== session.activeDraftId) return true
+      if (!saved || session.busy || givenUp()) {
+        if (taken) this.screen.value.notice(t.app.main.takenUnsaved(name))
+        return false
+      }
+      session.close()
+      this.screen.value.notice(t.app.main.handedOver(name))
+      return true
+    }
+    const claims = this.claims = new DraftClaims(locks, channel, { leave: (id, givenUp) => handOver(id, false, givenUp), lost: id => void handOver(id, true) })
+    const follow = () => claims.follow(session.activeDraftId)
+    follow()
+    const stop = session.subscribe(follow)
+    return () => { stop(); claims.dispose(); if (this.claims === claims) this.claims = null }
+  }
+
   /** The display is about to go down with its components: open paragraph drafts stay with the document. Answers what is lost. */
   hold(): CrashLoss {
     return { scan: unloadQuestion.holds('scan'), field: this.workspace.sourceText.survive().field }
@@ -91,7 +122,8 @@ export class AppCore {
 }
 
 /** Connects the work to the browser for as long as the app is open, whether or not its display stands. */
-export function useAppCore({ vault, leftovers, workspace, device }: AppCore) {
+export function useAppCore(core: AppCore) {
+  const { vault, leftovers, workspace, device } = core
   useEffect(() => {
     void vault.start()
     void leftovers.check()
@@ -99,6 +131,7 @@ export function useAppCore({ vault, leftovers, workspace, device }: AppCore) {
     return () => { stop(); stopHook() }
   }, [vault, leftovers])
   useEffect(() => device.connect(workspace.session), [device, workspace])
+  useEffect(() => core.connectClaims(), [core])
 
   // Release the worker document when the app goes away. React may take the effects down and set them up again at once with the
   // same session (Strict Mode in the dev server, Fast Refresh): only an app still gone after that releases it, so a file chosen
