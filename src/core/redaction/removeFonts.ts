@@ -97,12 +97,12 @@ function describeSymbols(dict: PDFDict, standard: StandardFonts, names: readonly
 const singleBytes = (bytes: Uint8Array) => Array.from(bytes, code => ({ code, length: 1 }))
 
 function simpleFont(dict: PDFDict, describe: (write: () => void) => void): RemovalFont {
-  const descriptor = descriptorOf(dict), base = nameOf(dict.lookup(name('BaseFont')))?.replace(/^[A-Z]{6}\+/, '')
+  const descriptor = descriptorOf(dict), fontName = nameOf(dict.lookup(name('BaseFont'))), base = fontName?.replace(/^[A-Z]{6}\+/, '')
   const standard = base && !embedded(descriptor) ? STANDARD[base] : undefined
   const symbolic = standard === StandardFonts.Symbol || standard === StandardFonts.ZapfDingbats
   const encoding = dict.lookup(name('Encoding'))
-  // Another base encoding on a symbol font: renderers disagree on what it draws, so its widths stay unproven.
-  const foreign = symbolic && (encoding instanceof PDFDict ? encoding.has(name('BaseEncoding')) : encoding !== undefined)
+  // Another base encoding on a symbol font, or a subset of one that is not in the file: renderers disagree on what it draws, so its widths stay unproven.
+  const foreign = symbolic && (fontName !== base || (encoding instanceof PDFDict ? encoding.has(name('BaseEncoding')) : encoding !== undefined))
   const names = glyphNames(dict, standard && (symbolic ? ownNames(standard) : STANDARD_ENCODING))
   if (symbolic && !foreign) describe(() => describeSymbols(dict, standard, names))
   const widths = numbers(dict, 'Widths'), first = numberOf(dict.lookup(name('FirstChar'))) ?? 0

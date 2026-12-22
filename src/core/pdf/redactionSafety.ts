@@ -205,12 +205,14 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>, d
   if (drop) {
     // On any way a kept page may draw: resources, fonts, patterns, masks, appearances. Every page is named at once, so the caller can make them images too.
     const gone = [...drop].map(ref => context.lookup(ref)), reaches = (...roots: (PDFObject | undefined)[]) => { const all = reachable(context, roots); return gone.some(object => object && all.has(object)) }
-    const sharing = [...indices].filter(index => reaches(...['Resources', 'Contents', 'Annots'].map(key => pages[index].node.get(name(key)))))
+    const sharing = [...indices].filter(index => reaches(...pages[index].node.entries().filter(([key]) => key !== name('Parent')).map(([, value]) => value)))
     if (sharing.length || reaches(root.get(name('DR')))) throw new SharedObjectsError(sharing)
   }
   // Fail closed if an uncommon retained object still reaches an omitted page.
   const allowed = new Set<PDFDict>([...indices].map(index => pages[index].node)), visited = new Set<unknown>()
-  const check = (raw: PDFObject | undefined) => {
+  // Here the keys are names the file chose, not meanings: a font called /A, a glyph called B.
+  const named = new Set(['Font', 'XObject', 'ExtGState', 'ColorSpace', 'Pattern', 'Shading', 'Properties', 'CharProcs'])
+  const check = (raw: PDFObject | undefined, names = false) => {
     const object = context.lookup(raw)
     if (!object || visited.has(object)) return
     visited.add(object)
@@ -218,13 +220,13 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>, d
     if (object instanceof PDFArray) { for (const value of object.asArray()) check(value); return }
     if (!(object instanceof PDFDict)) return
     // Auxiliary metadata/actions on retained fonts/resources can also contain private payloads.
-    cleanDict(object)
+    if (!names) cleanDict(object)
     const type = object.get(name('Type'))?.toString()
     if (type === '/Pages' || type === '/Catalog' || (type === '/Page' && !allowed.has(object))) throw unsafe()
     for (const [key, value] of object.entries()) {
       // Page tree parent is stripped by PDFObjectCopier.copyPDFPage.
       if (type === '/Page' && key.toString() === '/Parent') continue
-      check(value)
+      check(value, named.has(key.decodeText()))
     }
   }
   for (const index of indices) check(pages[index].node)

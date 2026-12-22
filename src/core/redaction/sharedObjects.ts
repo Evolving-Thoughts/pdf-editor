@@ -101,21 +101,36 @@ function touchedAppearances(page: PDFPage, areas: readonly Box[]): PDFObject[] {
   })
 }
 
+/** Whether a stream may draw an object by name; unreadable counts as yes. Names are left out (`/Document BDC`). */
+function mayDraw(stream: PDFStream): boolean {
+  if (!(stream instanceof PDFRawStream)) return true
+  try { return latin1(decode(stream, CONTENT_LIMIT, 'content-too-large', 'unknown-operator')).replace(/\/[^\s/<>[\](){}%]+/g, ' ').includes('Do') } catch { return true }
+}
+
 /**
  * What the page draws on other ways than `Do`: patterns, soft masks, Type3 glyphs and touched annotations,
- * whose places are not followed. `borrows`: one of them has no resources of its own, so it may draw any
- * object of the page.
+ * whose places are not followed. `drawings`: the streams among it that hold drawing instructions or pixels,
+ * by the place they are used in, since files leave out `/Subtype`. `borrows`: one of them has no resources
+ * of its own and draws an object by name, so that may be any object of the page.
  */
-function sideObjects(page: PDFPage, drawn: ReadonlySet<PDFRawStream>, areas: readonly Box[]): { objects: Set<PDFObject>; borrows: boolean } {
+function sideObjects(page: PDFPage, drawn: ReadonlySet<PDFRawStream>, areas: readonly Box[]): { objects: Set<PDFObject>; drawings: Set<PDFRawStream>; borrows: boolean } {
   const context = page.doc.context, looks = touchedAppearances(page, areas)
   const resources = [page.node.Resources(), ...[...drawn].map(s => s.dict.lookupMaybe(name('Resources'), PDFDict))]
   const objects = reachable(context, [...resources.flatMap(r => (r?.entries() ?? []).flatMap(([key, value]) => key === name('XObject') ? [] : [value])), ...looks])
-  const bare = (value: PDFObject | undefined) => value instanceof PDFStream && !value.dict.has(name('Resources'))
-  const borrows = [...objects].some(object => {
-    if (object instanceof PDFStream) return (object.dict.has(name('PatternType')) || nameOf(object.dict.lookup(name('Subtype'))) === 'Form') && bare(object)
-    return object instanceof PDFDict && ((object.has(name('CharProcs')) && !object.has(name('Resources'))) || bare(object.lookup(name('G'))))
-  }) || looks.some(look => look instanceof PDFDict && look.values().some(value => { const v = context.lookup(value); return bare(v) || (v instanceof PDFDict && v.values().some(state => bare(context.lookup(state)))) }))
-  return { objects, borrows }
+  const drawings = new Set<PDFRawStream>(), glyphs: PDFStream[] = []
+  const draws = (value: PDFObject | undefined) => { const object = context.lookup(value); if (object instanceof PDFRawStream) drawings.add(object) }
+  const each = (value: PDFObject | undefined, visit: (value: PDFObject) => void) => { if (value instanceof PDFDict) value.values().forEach(visit) }
+  for (const object of objects) {
+    if (object instanceof PDFStream) { if (['Image', 'Form'].includes(nameOf(object.dict.lookup(name('Subtype'))) ?? '') || object.dict.has(name('PatternType'))) draws(object); continue }
+    if (!(object instanceof PDFDict)) continue
+    each(object.lookup(name('XObject')), draws)
+    const mask = object.lookup(name('SMask'))
+    if (mask instanceof PDFDict) draws(mask.get(name('G')))
+    if (!object.has(name('Resources'))) each(object.lookup(name('CharProcs')), value => { const glyph = context.lookup(value); if (glyph instanceof PDFStream) glyphs.push(glyph) })
+  }
+  for (const look of looks) each(look, value => { draws(value); each(context.lookup(value), draws) })
+  const borrows = [...drawings].some(stream => !isImage(stream) && !stream.dict.has(name('Resources')) && mayDraw(stream)) || glyphs.some(mayDraw)
+  return { objects, drawings, borrows }
 }
 
 /** The images of a page no area touches, with the masks only they use. */
@@ -142,8 +157,7 @@ export function originalsToDrop(doc: PDFDocument, imagePages: readonly number[],
     const page = doc.getPage(index), boxes = own.map(area => grow(userBox(area, page.node, box(page.getMediaBox()), box(page.getCropBox()), page.getRotation().angle), MARGIN))
     const objects = drawnObjects(page.node.Resources()), side = sideObjects(page, objects, boxes)
     const kept = side.borrows ? new Set<PDFRawStream>() : untouched(page, objects, side.objects, boxes)
-    const reached = [...side.objects].filter((o): o is PDFRawStream => o instanceof PDFRawStream && ['Image', 'Form'].includes(nameOf(o.dict.lookup(name('Subtype'))) ?? ''))
-    for (const object of [...objects, ...reached]) { const ref = doc.context.getObjectRef(object); if (ref && !kept.has(object)) drop.add(ref) }
+    for (const object of [...objects, ...side.drawings]) { const ref = doc.context.getObjectRef(object); if (ref && !kept.has(object)) drop.add(ref) }
   }
   return drop
 }
