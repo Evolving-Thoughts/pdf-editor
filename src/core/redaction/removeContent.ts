@@ -40,6 +40,20 @@ const ATTRIBUTES = new Set(['ActualText', 'Alt', 'E', 'Lang', 'Contents'])
 const STREAM_KEYS = new Set(['Length', 'Filter', 'DecodeParms', 'DL'])
 const decodeName = (raw: string) => raw.slice(1).replace(/#([\da-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
 
+/**
+ * A gradient along a line or between circles from a few colours. Its object stays in the file whole,
+ * so a mesh, a function of the place or a table of samples, which can be a picture of its own, does not count.
+ */
+function plainGradient(shading: PDFObject | undefined): boolean {
+  if (!(shading instanceof PDFDict) || !['2', '3'].includes(shading.lookup(PDFName.of('ShadingType'))?.toString() ?? '')) return false
+  const plain = (value: PDFObject | undefined, stitched: boolean): boolean => {
+    if (!(value instanceof PDFDict)) return false
+    const kind = value.lookup(PDFName.of('FunctionType'))?.toString(), parts = value.lookup(PDFName.of('Functions'))
+    return kind === '2' || (stitched && kind === '3' && parts instanceof PDFArray && parts.size() <= 8 && parts.asArray().every(part => plain(value.context.lookup(part), false)))
+  }
+  const own = shading.lookup(PDFName.of('Function'))
+  return own instanceof PDFArray ? own.size() <= 4 && own.asArray().every(part => plain(shading.context.lookup(part), true)) : plain(own, true)
+}
 /** Undefined for a solid line. */
 const dashOf = (array: number[], phase: number): Dash | undefined => {
   if (!array.length) return undefined
@@ -102,7 +116,7 @@ export class StreamResources {
 interface GState { ctm: Matrix; font?: RemovalFont; size: number; Tc: number; Tw: number; Th: number; TL: number; Ts: number; Tr: number; lineWidth: number; dash?: Dash; clip?: Box; fillPattern: boolean; strokePattern: boolean
   /** The fill pattern is a plain gradient. */
   fillShading: boolean
-  alpha: number; masked: boolean; blended: boolean }
+  alpha: number; strokeAlpha: number; masked: boolean; blended: boolean }
 interface Span { touched: boolean; props?: ContentToken; mcid?: number }
 type Piece = { kind: 'bytes'; bytes: number[] } | { kind: 'number'; value: number; raw?: string }
 interface Edit { start: number; end: number; text: string }
@@ -141,7 +155,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   const { areas, counts } = scope
   const edits: Edit[] = []
   const stack: GState[] = [], spans: Span[] = []
-  let gs: GState = { size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0, Tr: 0, lineWidth: 1, fillPattern: false, strokePattern: false, fillShading: false, alpha: 1, masked: false, blended: false, ...inherited, ctm: start }
+  let gs: GState = { size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0, Tr: 0, lineWidth: 1, fillPattern: false, strokePattern: false, fillShading: false, alpha: 1, strokeAlpha: 1, masked: false, blended: false, ...inherited, ctm: start }
   let tm: Matrix = IDENTITY, tlm: Matrix = IDENTITY, subs: Subpath[] = [], pathDirty = false, clip: ContentToken | undefined, compat = 0
   let operands: ContentToken[] = []
   const kept = new Set<string>(), replaced = new Set<string>()
@@ -261,6 +275,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       }
       const cut = op === 'n' ? undefined : patterned ? around() : cutPath(painted, boxes)
       const clipCut = clip ? cutClip({ ...painted, evenOdd: clip.raw === 'W*' }, boxes) : undefined
+      // Fill and outline of one operator never show through each other; drawn apart they would.
+      if (cut && fill && stroke && (gs.strokeAlpha !== 1 || gs.masked || gs.blended)) fallback('filled-path-crossing', msg('redaction.content.drawingCannotReadSafely'))
       if (cut || clipCut) {
         const last = subs[subs.length - 1], original = text.slice(subs[0].from, last.to)
         if (pathDirty || (clip && clip.start < last.to)) fallback('filled-path-crossing', msg('redaction.content.drawingCannotReadSafely'))
@@ -372,6 +388,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         }
         const alpha = state.lookup(PDFName.of('ca')), blend = state.lookup(PDFName.of('BM')), soft = state.lookup(PDFName.of('SMask'))
         if (alpha !== undefined) gs.alpha = Number(alpha.toString())
+        const strokeAlpha = state.lookup(PDFName.of('CA'))
+        if (strokeAlpha !== undefined) gs.strokeAlpha = Number(strokeAlpha.toString())
         if (blend !== undefined) gs.blended = !['Normal', 'Compatible'].includes(nameOf(blend) ?? '')
         if (soft !== undefined) gs.masked = nameOf(soft) !== 'None'
         const width = Number(state.lookup(PDFName.of('LW'))?.toString())
@@ -394,7 +412,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       case 'SC': case 'SCN': case 'sc': break
       case 'scn': {
         const last = operands[operands.length - 1], pattern = last?.kind === 'name' ? resources.lookup('Pattern', decodeName(last.raw)) : undefined
-        gs.fillShading = pattern instanceof PDFDict && pattern.lookup(PDFName.of('PatternType'))?.toString() === '2' && !pattern.has(PDFName.of('ExtGState'))
+        gs.fillShading = pattern instanceof PDFDict && pattern.lookup(PDFName.of('PatternType'))?.toString() === '2' && plainGradient(pattern.lookup(PDFName.of('Shading'))) && !pattern.has(PDFName.of('ExtGState'))
         break
       }
       case 'g': case 'rg': case 'k': gs.fillPattern = false; break
@@ -425,7 +443,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
           if (b.length === 4 && b.every(Number.isFinite)) region = meet(region, boundsOf(quad(gs.ctm, { x0: b[0], y0: b[1], x1: b[2], y1: b[3] })))
         }
         if (!region || (region.x1 > region.x0 && region.y1 > region.y0 && hitsArea(quad(IDENTITY, region)))) {
-          if (!region || !opaque()) return fallback('pattern-or-shading', msg('redaction.content.shadingLiesUnderArea'))
+          if (!region || !opaque() || !plainGradient(shading)) return fallback('pattern-or-shading', msg('redaction.content.shadingLiesUnderArea'))
           const { user } = userSpace(gs.ctm)
           replace(operands[0].start, token.end, lappedPieces(region, areas.map(a => grow(a.box, CUT_MARGIN))).map(piece => `q ${pieceOutline(piece, user)} W n ${operands[0].raw} sh Q`).join('\n') || ' ')
           counts.paths++; lost = true; touch()

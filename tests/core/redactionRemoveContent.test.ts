@@ -226,7 +226,25 @@ describe('R16: a table with lines and filled re cells', () => {
     expect(plans[0]).toMatchObject({ kind: 'precise', removed: { paths: 1 } })
     expect(await verified(out, areas)).toEqual([])
     // Right of the area the line starts again at 320.015: (320.015 - 72) / 2 user units after its start, on top of the phase of 1.
-    expect((await pageContent(out)).text).toContain('q [3 2] 1 d 36 250 m 89.9925 250 l S\n[3 2] 125.0075 d 160.0075 250 m 200 250 l S Q')
+    expect((await pageContent(out)).text).toContain('q [3 2] 1 d 36 250 m 89.9925 250 l S\n[3 2] 0.0075 d 160.0075 250 m 200 250 l S Q')
+  })
+  test('the pattern of a dashed line that starts in the area does not tell where', async () => {
+    // Starts a whole pattern apart (5 pt) give the same file.
+    const [one, two] = await Promise.all([200.25, 240.25].map(async x => (await pageContent((await removeUnderAreas(await page(`[3 2] 0 d ${x} 500 m 500 500 l S`), areas)).bytes)).text))
+    expect(one).toBe(two)
+  })
+  test.each(['s', 'b', 'b*'])('%s closes only the last part of a path', async op => {
+    const bytes = await page(`2 w 0.8 g 50 50 m 150 50 l 150 150 l 200 460 m 400 460 l 400 600 l ${op}`), { bytes: out, plans } = await removeUnderAreas(bytes, areas, { paintBars: false })
+    expect(plans[0].kind).toBe('precise')
+    expect(await verified(out, areas)).toEqual([])
+    const stroke = (await paintedPaths(out)).find(p => p.op === 'S')!, first = stroke.subpaths.find(s => s[0][0] === 50)!
+    expect(first).toEqual([[50, 50], [150, 50], [150, 150]])
+  })
+  test('fill and outline in one with a see-through outline fall back: drawn apart, the fill would show through it', async () => {
+    for (const state of [{ CA: 0.5 }, { BM: 'Multiply' }]) {
+      const bytes = await page('/G1 gs 20 w 150 450 m 250 550 l 350 450 l b', (doc, resources) => resources.set(PDFName.of('ExtGState'), doc.context.obj({ G1: state as never })))
+      expect((await removeUnderAreas(bytes, areas)).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'filled-path-crossing' }])
+    }
   })
   test('a dashed curve or bend that vanishes in the area falls back: the phase would tell how long the hidden way was', async () => {
     for (const path of ['72 500 m 150 600 300 400 400 500 c', '72 500 m 250 500 l 250 700 l', '100 480 200 40 re'])
@@ -299,7 +317,7 @@ describe('copies never leave the original reachable', () => {
     expect(await verified(out, [area])).toEqual([])
     const doc = await PDFDocument.load(out, { updateMetadata: false })
     const forms = doc.context.enumerateIndirectObjects().flatMap(([, o]) => o instanceof PDFRawStream && o.dict.get(PDFName.of('Subtype'))?.toString() === '/Form' ? [Buffer.from(decodeStream(o).bytes).toString('latin1')] : [])
-    expect(forms).toEqual([expect.stringContaining('[3 3] 150.015 d 150.015 120 m 400 120 l S')])
+    expect(forms).toEqual([expect.stringContaining('[3 3] 0.015 d 150.015 120 m 400 120 l S')])
   })
   test('a form inherits the text state: glyphs spaced by an outer Tc are removed where they really stand', async () => {
     const doc = await PDFDocument.create(), font = await doc.embedFont('Helvetica'), p = doc.addPage([595, 842])
@@ -469,6 +487,22 @@ describe('gradients under an area', () => {
     const f = await fixture('R17'), { bytes, plans } = await removeUnderAreas(f.bytes, f.areas)
     expect(plans[0].kind).toBe('precise')
     expect(await verified(bytes, f.areas, f.canaries.texts)).toEqual([])
+  })
+  test('only simple gradients are cut: a mesh or a table of samples is a picture of its own and would stay in the file whole', async () => {
+    const simple = shading.Function, stripes = { FunctionType: 3, Domain: [0, 1], Functions: Array(40).fill(simple), Bounds: Array.from({ length: 39 }, (_, i) => (i + 1) / 40), Encode: Array(80).fill(0) }
+    const kinds: [string, (doc: PDFDocument) => unknown][] = [
+      ['mesh', doc => doc.context.register(doc.context.flateStream(new Uint8Array(30), { ShadingType: 4, ColorSpace: 'DeviceGray', BitsPerCoordinate: 8, BitsPerComponent: 8, BitsPerFlag: 8, Decode: [0, 255, 0, 255, 0, 1] }))],
+      ['function', doc => doc.context.obj({ ShadingType: 1, ColorSpace: 'DeviceGray', Function: doc.context.register(doc.context.flateStream(new Uint8Array(16), { FunctionType: 0, Domain: [0, 1, 0, 1], Range: [0, 1], Size: [4, 4], BitsPerSample: 8 })) })],
+      ['samples', doc => doc.context.obj({ ...shading, Function: doc.context.register(doc.context.flateStream(new Uint8Array(16), { FunctionType: 0, Domain: [0, 1], Range: [0, 1], Size: [16], BitsPerSample: 8 })) })],
+      ['stripes', doc => doc.context.obj({ ...shading, Function: stripes as never })],
+    ]
+    for (const [name, make] of kinds) for (const content of ['0 0 595 842 re W n /Sh1 sh', '/Pattern cs /P1 scn 0 0 595 842 re f']) {
+      const bytes = await page(content, (doc, resources) => {
+        const own = make(doc) as PDFDict
+        resources.set(PDFName.of('Shading'), doc.context.obj({ Sh1: own })); resources.set(PDFName.of('Pattern'), doc.context.obj({ P1: { PatternType: 2, Shading: own } }))
+      })
+      expect((await removeUnderAreas(bytes, spot)).plans, name).toEqual([{ kind: 'raster', pageId: '0', reason: 'pattern-or-shading' }])
+    }
   })
   test('a gradient without a clip has no known extent: fallback', async () => {
     expect((await removeUnderAreas(await withShading('/Sh1 sh'), spot)).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'pattern-or-shading' }])

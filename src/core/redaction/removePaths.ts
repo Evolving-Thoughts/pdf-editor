@@ -105,6 +105,13 @@ function complement(cuts: Interval[]): Interval[] {
 }
 
 interface Piece { from: Point; seg: Segment; whole: Cubic | [Point, Point]; t0: number; t1: number; index: number }
+/** The phase after `length`, within one repeat of the pattern: the whole sum would tell where the line starts under the area. */
+function phaseAt({ array, phase }: Dash, length: number): number {
+  const repeat = array.reduce((sum, v) => sum + v, 0) * (array.length % 2 ? 2 : 1)
+  // Rounded as it is written, so a start one repeat further back cannot differ in the last digit.
+  const rest = repeat > 0 ? Math.round((phase + length) % repeat * 1e4) / 1e4 : 0
+  return rest < 0 ? rest + repeat : rest
+}
 /** The strokes of one subpath that remain, as text in user space; undefined when nothing was cut. */
 function cutStroke(sub: Subpath, close: boolean, boxes: readonly Box[], user: (p: Point) => string, dash?: { pattern: Dash; length(a: Point, b: Point): number }): string | undefined {
   if (!sub.segs.length) return boxes.some(b => inside(sub.start, b)) ? '' : undefined
@@ -145,7 +152,7 @@ function cutStroke(sub: Subpath, close: boolean, boxes: readonly Box[], user: (p
     if (length <= 1e-6) continue
     if (!dash) { out.push(parts.join(' ')); continue }
     const before = segs.slice(0, run[0].index).reduce((sum, s) => sum + dash.length(s.from, endOf(s.seg)), 0) + dash.length(run[0].from, startPoint)
-    out.push(`[${dash.pattern.array.map(pdfNumber).join(' ')}] ${pdfNumber(dash.pattern.phase + before)} d ${parts.join(' ')} S`)
+    out.push(`[${dash.pattern.array.map(pdfNumber).join(' ')}] ${pdfNumber(phaseAt(dash.pattern, before))} d ${parts.join(' ')} S`)
   }
   return out.join('\n')
 }
@@ -251,7 +258,9 @@ export function fillAround(path: PaintedPath, boxes: readonly Box[]): string {
  */
 export function cutPath(path: PaintedPath, boxes: readonly Box[]): { text: string; count: number } | undefined {
   const { subs, fill, stroke, closing } = path
-  const hit = subs.map(sub => touches(sub, sub.closed || fill || closing, boxes))
+  // `s` and `b` close the last part of the path only.
+  const closes = (index: number) => closing && index === subs.length - 1
+  const hit = subs.map((sub, i) => touches(sub, sub.closed || fill || closes(i), boxes))
   if (!hit.some(Boolean)) return undefined
   if (stroke && path.dash && subs.length > 1) fallback('filled-path-crossing', msg('redaction.content.dashedLineTouchesArea'))
   const { inv, user } = userSpace(path.ctm)
@@ -270,8 +279,8 @@ export function cutPath(path: PaintedPath, boxes: readonly Box[]): { text: strin
       }
     }
     if (stroke) {
-      const close = sub.closed || closing, cut = hit[i] ? cutStroke(sub, close, boxes, user, dash) : undefined
-      if (cut === undefined) strokes.push(`${original(sub, closing)}${dash ? ' S' : ''}`)
+      const close = sub.closed || closes(i), cut = hit[i] ? cutStroke(sub, close, boxes, user, dash) : undefined
+      if (cut === undefined) strokes.push(`${original(sub, closes(i))}${dash ? ' S' : ''}`)
       else { if (cut) strokes.push(cut); changed = true }
     }
     if (changed) count++
