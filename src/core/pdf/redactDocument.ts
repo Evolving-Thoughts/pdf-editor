@@ -107,9 +107,12 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
   const areasOn = (index: number) => composed.areas.filter(a => a.pageIndex === index)
   const marksOn = (index: number) => marks.filter(m => m.pageId === pages[index].id)
   const affected = [...new Set(composed.areas.map(a => a.pageIndex))].sort((a, b) => a - b)
+  /** Every page with a plan: the affected ones and those that become an image for the sake of another. */
+  const planned = () => pages.flatMap((page, index) => plans.has(page.id) ? [index] : [])
   const plans = new Map(composed.plans.map(plan => [plan.pageId, plan]))
   const planOf = (index: number) => plans.get(pages[index].id)!
   const view = await env.open(composed.composite)
+  const images = new Map<number, RasterizedPage>()
   try {
     // Read before anything is removed; text that stays visible elsewhere is no canary.
     const read = await Promise.all(pages.map(async (_, index) => ({ fragments: await view.text(index), size: await view.size(index) })))
@@ -117,20 +120,29 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
     const initialsOn = (index: number) => marksOn(index).filter(mark => mark.keep === 'initials')
     const wordsBefore = new Map(affected.filter(index => initialsOn(index).length).map(index => [index, pageGlyphs(read[index].fragments, read[index].size)]))
     for (let round = 0; ; round++) {
-      const rasterPages = affected.filter(index => planOf(index).kind === 'raster'), rasters: RasterRow[] = [], replacements: { index: number; at: Replacement }[] = []
+      const rasterPages = planned().filter(index => planOf(index).kind === 'raster'), rasters: RasterRow[] = [], replacements: { index: number; at: Replacement }[] = []
       // A page image cannot be read again, so the estimated boundary after an initial is not checked there (Review Codex 4):
       // such words are redacted whole before painting. Each run has fewer initials areas, so this ends.
       const guessed = rasterPages.filter(index => initialsOn(index).length)
       if (guessed.length) return prepareRedaction(original, { ...state, redactions: wholeWords(marks, guessed.map(index => ({ index, pageId: pages[index].id, ...read[index] }))) }, env, onStep, widened)
       if (rasterPages.length) onStep?.('images')
       for (const index of rasterPages) {
-        const image = await view.rasterize(index, marksOn(index))
+        const image = images.get(index) ?? await view.rasterize(index, marksOn(index))
+        images.set(index, image)
         rasters.push({ pageIndex: index, png: image.png })
         replacements.push(...image.replacements.map(at => ({ index, at })))
       }
       onStep?.('checking')
       const finished = await env.finish({ removed: composed.removed, pages, rasters, areas: composed.areas, canaries, vanish: composed.vanish })
       if (finished.kind === 'fonts') throw new MessageError(fontFailureMessage(finished.failures))
+      if (finished.kind === 'shared') {
+        // A page that becomes an image takes its objects along; the pages that draw them follow, each once.
+        const following = finished.pageIndices.filter(index => plans.get(pages[index].id)?.kind !== 'raster')
+        if (!following.length) throw new MessageError(msg('export.sharedObjects'))
+        for (const index of following) plans.set(pages[index].id, { kind: 'raster', pageId: pages[index].id, reason: 'shared-object' })
+        round--
+        continue
+      }
       const failing = new Set<number>()
       let anywhere = false
       for (const finding of finished.findings) { if ('pageIndex' in finding) failing.add(finding.pageIndex); else anywhere = true }
@@ -155,7 +167,7 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       if (!failing.size && !anywhere) {
         for (const index of affected) if (planOf(index).kind === 'precise' && marksOn(index).some(m => m.fill === 'white'))
           replacements.push(...(await view.suggest(index, marksOn(index))).map(at => ({ index, at })))
-        return assemble(pages, plans, affected, areasOn, finished.bytes, replacements, composed.burned, marks)
+        return assemble(pages, plans, planned(), areasOn, finished.bytes, replacements, composed.burned, marks)
       }
       // Words left only in fields or comments the verifier names: an image of a redacted page cannot take them away when
       // they lie on other pages, so the run ends here and says where they are.
@@ -182,7 +194,7 @@ function wholeWords(marks: readonly Redaction[], onPages: readonly { pageId: str
   return widenLeaks(marks, leaks).map(mark => pageIds.has(mark.pageId) && mark.keep === 'initials' ? whole(mark) : mark)
 }
 
-function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, PagePlan>, affected: readonly number[], areasOn: (index: number) => RemovalArea[], bytes: Uint8Array, replacements: readonly { index: number; at: Replacement }[], burned: string[], marks: Redaction[]): PreparedRedaction {
+function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, PagePlan>, planned: readonly number[], areasOn: (index: number) => RemovalArea[], bytes: Uint8Array, replacements: readonly { index: number; at: Replacement }[], burned: string[], marks: Redaction[]): PreparedRedaction {
   const source: PageSource = { id: `redacted-${createId()}`, bytes: bytes.slice().buffer as ArrayBuffer }
   const rebuilt = pages.map((page, index): DocumentPage => {
     const plan = plans.get(page.id)
@@ -190,9 +202,10 @@ function assemble(pages: readonly DocumentPage[], plans: ReadonlyMap<string, Pag
       ? { box: { x: 0, y: 0, ...pageSize(page) }, unit: 1, rotation: 0, cropped: false, previewBox: undefined, hasForms: false, hasXfa: false }
       : { box: page.box, unit: page.unit, rotation: page.rotation }
     const next: DocumentPage = { ...page, ...geometry, sourceId: source.id, sourceIndex: index, ocr: undefined, revisionOf: undefined }
-    if (plan) Object.assign(next, { redacted: true, redaction: pageRedaction(page.redaction, plan, areasOn(index), { box: page.box, unit: page.unit, rotation: page.rotation }, { box: next.box, unit: next.unit, rotation: next.rotation }) })
+    // A page that is an image only for the sake of another has nothing blacked out.
+    if (plan && (page.redaction || areasOn(index).length)) Object.assign(next, { redacted: true, redaction: pageRedaction(page.redaction, plan, areasOn(index), { box: page.box, unit: page.unit, rotation: page.rotation }, { box: next.box, unit: next.unit, rotation: next.rotation }) })
     return next
   })
   const newText: Textbox[] = replacements.map(({ index, at }) => ({ id: createId(), pageId: pages[index].id, x: at.x, y: at.y, text: '', font: at.font, fontSize: at.fontSize, rotation: at.rotation, bold: false, italic: false, underline: false }))
-  return { source, replacements: rebuilt, newText, plans: affected.map(index => plans.get(pages[index].id)!), burned, marks }
+  return { source, replacements: rebuilt, newText, plans: planned.map(index => plans.get(pages[index].id)!), burned, marks }
 }

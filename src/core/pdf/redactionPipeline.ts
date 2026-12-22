@@ -6,9 +6,11 @@ import { isComment, isField, type Overlay } from '../model'
 import type { DocumentPage } from '../pages'
 import { validateRedactions } from '../redactions'
 import { FontCleanError, cleanFonts, type FontCleanFailure } from '../redaction/fontClean'
+import { originalsToDrop } from '../redaction/sharedObjects'
 import { removeUnderAreas, type PagePlan, type RemovalArea } from '../redaction/remove'
 import { verifyRedaction, type Residue, type VerifyFinding } from '../redaction/verify'
 import { composePages, exportPageDocument } from './pageOperations'
+import { SharedObjectsError } from './redactionSafety'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
 import { exportPdf } from './exportPdf'
 import { writeRasterSource } from './rasterSource'
@@ -89,6 +91,8 @@ export type FinishOutput =
   | { kind: 'done'; bytes: Uint8Array; findings: VerifyFinding[]; residues?: Residue[] }
   /** Nothing applied: these fonts cannot be cleaned. */
   | { kind: 'fonts'; failures: FontCleanFailure[] }
+  /** Nothing applied: these pages draw an original that has to go with a page that becomes an image. */
+  | { kind: 'shared'; pageIndices: number[] }
 
 /** Pages as they stand in the composite (one per page, same order and frames). */
 const compositePages = (pages: readonly DocumentPage[]): DocumentPage[] =>
@@ -104,8 +108,12 @@ export async function finishRedaction({ removed, pages, rasters, areas, canaries
     composed = base.map(page => replaced.get(page.id) ?? page)
     sources = [written.source]
   }
-  const output = await composePages(removed, sources, composed, { secure: true, labelPages: base })
-  let bytes: Uint8Array
+  const drop = rasters.length ? originalsToDrop(await PDFDocument.load(removed, { updateMetadata: false }), rasters.map(row => row.pageIndex), areas) : undefined
+  let output: Uint8Array, bytes: Uint8Array
+  try { output = await composePages(removed, sources, composed, { secure: true, labelPages: base, drop }) } catch (error) {
+    if (error instanceof SharedObjectsError && error.pageIndices.length) return { kind: 'shared', pageIndices: [...error.pageIndices] }
+    throw error
+  }
   try { bytes = (await cleanFonts(output)).bytes } catch (error) {
     if (error instanceof FontCleanError) return { kind: 'fonts', failures: error.failures }
     throw error

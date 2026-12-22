@@ -263,9 +263,11 @@ describe('finding 6: an image or form redacted on one page is not kept as origin
     const state = { pages, pageSources: [], overlays: [], redactions: areas.map((a, n) => ({ id: `r${n}`, pageId: ids[a.pageIndex], x: a.x, y: a.y, width: a.width, height: a.height, fill: a.fill })) }
     return prepareRedaction(bytes, state, nodeEnv())
   }
-  test('a page that becomes an image keeps no object another page draws: the secure composition refuses', async () => {
+  test('a page that becomes an image keeps no object another page draws: that page becomes an image too', async () => {
     const { bytes } = await sharedDoc([`${draw} q 100 100 20 20 re W n /Sh sh Q`, `q 140 100 40 80 re W n ${draw} Q`])
-    await expect(prepared(bytes, [leftHalf])).rejects.toThrow(/Gemeinsam genutzte/)
+    const result = await prepared(bytes, [leftHalf])
+    expect(result.plans.map(p => p.kind === 'raster' && p.reason)).toEqual(['pattern-or-shading', 'shared-object'])
+    expect((await imageStreams(new Uint8Array(result.source.bytes))).some(i => i.data.length === pixels.length)).toBe(false)
   })
 
   test('counter-test: an original that a copy should replace but that survives is refused at the end', async () => {

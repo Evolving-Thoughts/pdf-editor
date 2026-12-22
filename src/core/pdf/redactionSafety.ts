@@ -1,5 +1,6 @@
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, type PDFObject, PDFRawStream, PDFString, decodePDFRawStream } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, type PDFObject, PDFRawStream, type PDFRef, PDFString, decodePDFRawStream } from 'pdf-lib'
 import { inlineImage, type ContentToken } from '../sourceText/contentTokens'
+import { drawnObjects } from '../redaction/sharedObjects'
 import { MessageError, msg } from '../../i18n'
 
 const name = PDFName.of
@@ -85,27 +86,27 @@ export function resourceUses(text: string): Uses {
   return uses
 }
 
-/** Secure mode only: do not carry unused resources or navigation/action references into the new document. */
-export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>) {
+/** Kept pages draw an object that has to leave the file; `pageIndices` names them (empty: reached from outside the pages). */
+export class SharedObjectsError extends MessageError {
+  readonly pageIndices: readonly number[]
+  constructor(pageIndices: readonly number[]) { super(msg('export.sharedObjects')); this.pageIndices = pageIndices }
+}
+
+/**
+ * Secure mode only: do not carry unused resources or navigation/action references into the new document.
+ * `drop`: the original objects that must not stay (`originalsToDrop`); without it, all of the pages left out.
+ */
+export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>, drop?: ReadonlySet<PDFRef>) {
   const context = doc.context, seen = new Set<PDFRawStream>()
   // A shared image/form may contain pixels/text hidden by another page's clip.
   // Keeping it would retain the unmasked original. Fail closed rather than silently
   // changing additional pages or pretending a page-local mask removes that payload.
   const omitted = new Set<PDFRawStream>()
-  const collect = (resources: PDFDict | undefined) => {
-    const objects = resources?.lookupMaybe(name('XObject'), PDFDict)
-    for (const [, raw] of objects?.entries() ?? []) {
-      const stream = context.lookup(raw)
-      if (!(stream instanceof PDFRawStream) || omitted.has(stream)) continue
-      omitted.add(stream)
-      collect(stream.dict.lookupMaybe(name('Resources'), PDFDict))
-      for (const key of ['SMask', 'Mask']) {
-        const mask = stream.dict.lookup(name(key))
-        if (mask instanceof PDFRawStream) omitted.add(mask)
-      }
-    }
-  }
-  doc.getPages().forEach((page, index) => { if (!indices.has(index)) collect(page.node.Resources()) })
+  if (drop) for (const ref of drop) { const stream = context.lookup(ref); if (stream instanceof PDFRawStream) omitted.add(stream) }
+  if (!drop) doc.getPages().forEach((page, index) => { if (!indices.has(index)) drawnObjects(page.node.Resources(), omitted) })
+  // Every kept page that draws one is named at once: the caller can make them images too.
+  const sharing = new Set<number>(), tainted = new Set<PDFRawStream>(), open: PDFRawStream[] = []
+  let current: number | undefined
   const textOf = (raw: PDFObject | undefined): string => {
     const object = context.lookup(raw)
     if (object instanceof PDFArray) return object.asArray().map(textOf).join('\n')
@@ -139,9 +140,19 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>) {
     return result
   }
   const cleanStream = (stream: PDFRawStream, inherited?: PDFDict) => {
-    if (omitted.has(stream)) throw new MessageError(msg('export.sharedObjects'))
+    if (omitted.has(stream) || tainted.has(stream)) {
+      if (current === undefined) throw new SharedObjectsError([])
+      sharing.add(current)
+      open.forEach(s => tainted.add(s))
+      return
+    }
     if (seen.has(stream)) return
     seen.add(stream)
+    open.push(stream)
+    cleanOpen(stream, inherited)
+    open.pop()
+  }
+  const cleanOpen = (stream: PDFRawStream, inherited?: PDFDict) => {
     const dict = stream.dict
     for (const key of ['Metadata', 'PieceInfo', 'OPI', 'Alternates', 'Ref', 'AF', 'LastModified']) dict.delete(name(key))
     if (dict.get(name('Subtype'))?.toString() === '/Form' || dict.has(name('PatternType'))) {
@@ -171,6 +182,7 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>) {
   }
   const pages = doc.getPages()
   for (const index of indices) {
+    current = index
     const page = pages[index], resources = page.node.Resources(), contents = page.node.get(name('Contents'))
     page.node.set(name('Resources'), prune(resources, contents ? resourceUses(textOf(contents)) : new Map()))
     cleanDict(page.node)
@@ -182,6 +194,8 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>) {
       if (dict.get(name('Subtype'))?.toString() !== '/Widget') { dict.delete(name('P')); dict.delete(name('Parent')) }
     }
   }
+  if (sharing.size) throw new SharedObjectsError([...sharing])
+  current = undefined
   const form = doc.getForm(), root = form.acroForm.dict, defaults: string[] = []
   const appearance = (dict: PDFDict) => {
     cleanDict(dict)

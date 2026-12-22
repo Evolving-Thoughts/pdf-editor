@@ -112,6 +112,8 @@ export interface ComposeOptions {
   /** Leaves out everything that could carry removed content. */
   secure?: boolean
   keptTree?: boolean
+  /** Secure only: the original objects that must not stay; without it, all of the pages left out. */
+  drop?: ReadonlySet<PDFRef>
   /** The pages as they were before some became images: those keep their page labels through these. */
   labelPages?: readonly DocumentPage[]
 }
@@ -121,9 +123,9 @@ export async function composePages(
   original: Uint8Array,
   sources: PageSource[],
   pages: DocumentPage[],
-  { formValues = {}, secure = pages.some(page => page.redacted), keptTree, labelPages = pages }: ComposeOptions = {},
+  { formValues = {}, secure = pages.some(page => page.redacted), keptTree, drop, labelPages = pages }: ComposeOptions = {},
 ): Promise<Uint8Array> {
-  return writeOcrLayers(await composeBase(original, sources, pages, formValues, secure, keptTree, labelPages), pages)
+  return writeOcrLayers(await composeBase(original, sources, pages, formValues, secure, keptTree, labelPages, drop), pages)
 }
 
 async function composeBase(
@@ -134,6 +136,7 @@ async function composeBase(
   secure: boolean,
   keptTree: boolean | undefined,
   labelPages: readonly DocumentPage[],
+  drop?: ReadonlySet<PDFRef>,
 ): Promise<Uint8Array> {
   if (!pages.length) throw new MessageError(msg('pages.atLeastOnePage'))
   // An ordinary overlay edit must not rebuild the page tree: preserve forms,
@@ -168,7 +171,7 @@ async function composeBase(
       // A redacted export carries no links (sanitizeRedactedSource).
       if (!secure) directLinkTargets(doc, indices)
       detachOmittedPages(doc, indices, retainPageWidgets(doc, indices))
-      if (secure) { sanitizeRedactedSource(doc, indices); neutralPropertyNames(doc, indices) }
+      if (secure) { sanitizeRedactedSource(doc, indices, id === 'original' ? drop : undefined); neutralPropertyNames(doc, indices) }
       else thinOmittedResources(doc, indices)
       prepareLayers(doc, secure)
       namespaceFormResources(doc, `Source${loaded.size}`)
