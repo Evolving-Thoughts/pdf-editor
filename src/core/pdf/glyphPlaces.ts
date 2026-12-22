@@ -111,6 +111,8 @@ export function glyphPlaces(content: TextContent, list: OperatorList, OPS: Opera
   })
   const startingAt = (x: number, y: number) => [...new Set([-SAME, SAME].flatMap(dx => [-SAME, SAME].map(dy => `${cell(x + dx)} ${cell(y + dy)}`)))]
     .flatMap(key => starts.get(key) ?? []).filter(index => Math.abs(glyphs[index].start[0] - x) <= SAME && Math.abs(glyphs[index].start[1] - y) <= SAME)
+  const beginning = new Map<string, number[]>()
+  glyphs.forEach(({ text: [letter] }, index) => { const there = beginning.get(letter); if (there) there.push(index); else beginning.set(letter, [index]) })
   let next: number | undefined = 0
   const claimed = new Set<number>()
   const found = content.items.map(entry => {
@@ -121,7 +123,7 @@ export function glyphPlaces(content: TextContent, list: OperatorList, OPS: Opera
     const agrees = ({ places: { width } }: { places: ItemPlaces }) => Math.abs(width - length) <= SAME
     const best = runs.find(agrees) ?? runs[0]
     // The thread is kept past an item whose letters are the next ones drawn, only not one after the other in a row.
-    const whole = best ?? (next === undefined ? undefined : stretch(item.str, glyphs, next, along)) ?? onlyRun(item.str, glyphs, along, length)
+    const whole = best ?? (next === undefined ? undefined : stretch(item.str, glyphs, next, along)) ?? onlyRun(item.str, glyphs, beginning, along, length)
     next = whole?.next
     if (whole?.places) for (let index = whole.first; index < whole.next; index++) claimed.add(index)
     return whole?.places
@@ -135,10 +137,13 @@ export function glyphPlaces(content: TextContent, list: OperatorList, OPS: Opera
 }
 
 /** The one place on the page where the glyphs read like the item: PDF.js leaves out letters beside the page and loses its place. */
-function onlyRun(text: string, glyphs: readonly DrawnGlyph[], along: Point, measured: number) {
+function onlyRun(text: string, glyphs: readonly DrawnGlyph[], beginning: ReadonlyMap<string, readonly number[]>, along: Point, measured: number) {
   let only: ReturnType<typeof follow>
-  for (let index = 0; index < glyphs.length; index++) {
-    const run = follow(text, glyphs, index, along, measured)
+  const letters = text.replace(/\s/gu, '')
+  // Most places differ after a few letters; a page full of such items would take minutes otherwise.
+  const reads = (index: number) => { for (let at = 0; at < letters.length;) { const glyph = glyphs[index++]; if (!glyph || !letters.startsWith(glyph.text, at)) return false; at += glyph.text.length } return true }
+  for (const index of beginning.get([...text.trimStart()][0]) ?? []) {
+    const run = reads(index) ? follow(text, glyphs, index, along, measured) : undefined
     if (run && only) return undefined
     only ??= run
   }
@@ -149,7 +154,8 @@ function onlyRun(text: string, glyphs: readonly DrawnGlyph[], along: Point, meas
 function wholeLine(item: TextItem, down: boolean, glyphs: readonly DrawnGlyph[]): ItemPlaces {
   const [a, b, c, d, x, y] = item.transform as number[], [ax, ay]: Point = down ? [-c, -d] : [a, b], length = Math.hypot(ax, ay) || 1
   const along = ([px, py]: Point) => ((px - x) * ax + (py - y) * ay) / length
-  const own = glyphs.filter(({ start: [px, py] }) => Math.abs((py - y) * ax - (px - x) * ay) / length <= length / 2)
+  const own: DrawnGlyph[] = [], reach = length * length / 2
+  for (const glyph of glyphs) { const { start } = glyph; if (Math.abs((start[1] - y) * ax - (start[0] - x) * ay) <= reach) own.push(glyph) }
   const ends = [0, down ? item.height : item.width, ...own.flatMap(({ start, end }) => [along(start), along(end)])].filter(Number.isFinite)
   const low = Math.min(...ends), width = Math.max(...ends) - low, sides = sidesOf(own)
   return { x: x + low * ax / length, y: y + low * ay / length, width, unsure: true, spans: Array.from({ length: item.str.length }, (): [number, number] => [0, 1]), ...(sides ? { sides } : {}) }
