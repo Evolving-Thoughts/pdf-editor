@@ -45,7 +45,8 @@ export function Start({ load }: { load: () => Promise<{ default: ComponentType }
 function EarlyStartPage({ failed }: { failed: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   const wish = useSyncExternalStore(earlyWishes.subscribe, earlyWishes.current)
-  useEffect(() => {
+  // In the same step as the page appears: a file chosen right then finds its listener.
+  useLayoutEffect(() => {
     const element = picker = input.current!
     // On the element itself, not through React: the answer may come after this page is gone.
     element.addEventListener('change', () => {

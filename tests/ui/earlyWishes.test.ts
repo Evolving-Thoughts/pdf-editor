@@ -28,3 +28,13 @@ test('a cancelled opening is not handed over', () => {
   wishes.follow(editor)
   expect(editor).not.toHaveBeenCalled()
 })
+
+test('help and a refused drop wait beside a chosen PDF instead of pushing it away', () => {
+  const wishes = new EarlyWishes(), editor = vi.fn()
+  wishes.ask({ kind: 'pdf', file })
+  wishes.ask({ kind: 'refused' })
+  wishes.ask({ kind: 'help', topic: null })
+  expect(wishes.current()).toEqual({ kind: 'pdf', file })
+  wishes.follow(editor)
+  expect(editor.mock.calls).toEqual([[{ kind: 'pdf', file }], [{ kind: 'help', topic: null }]])
+})
