@@ -1,5 +1,6 @@
 // What stands over the pages of the document: the drawing and shape bars, the banners of a ready signature, of the form fields
 // and of the lifted foil, and the hint about fields the app cannot fill. It draws with App, as the page list does.
+import { shortFieldName } from '../core/fieldName'
 import type { RefObject } from 'react'
 import { clearDrawing } from '../core/commands'
 import { isMarker, isShape, isSignature, isStroke } from '../core/model'
@@ -55,7 +56,7 @@ export function PageBars({ workspace, workspaceRef, tools, selected, forms, foil
     {pdf && !pageBusy && shapeBarSubject && <ShapeToolbar
       workspaceRef={workspaceRef} subject={shapeBarSubject}
       onStyle={(kind, next) => { if (kind === 'marker') tools.setMarkerStyle(next); else tools.setShapeStyle(next) }} />}
-    {!!forms.unsupported.length && <p className="hint" role="status">{forms.xfa ? t.app.main.xfaFields : t.app.main.unsupportedFields(forms.unsupported.join(', '))}</p>}
+    {!!forms.unsupported.length && <p className="hint" role="status">{forms.xfa ? t.app.main.xfaFields : t.app.main.unsupportedFields([...new Set(forms.unsupported.map(shortFieldName))].join(', '))}</p>}
     {tool === 'signature' && readySignature && !lifted && <div className="lift-banner signature-ready">
       <SignaturePreview signature={readySignature} height={24} />
       <span><span className="on-pointer">{t.app.main.signatureClick}</span><span className="on-touch">{t.app.main.signatureTap}</span>

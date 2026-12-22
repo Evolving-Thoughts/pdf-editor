@@ -25,7 +25,7 @@
 .status-icon { margin-right: 6px; color: var(--acc-ink); vertical-align: -0.25em; }
 .hint .status-icon { color: var(--warn); }
 .color-check { stroke-width: 3; }
-.hint { max-width: 64ch; padding-inline: 16px; text-align: center; color: var(--ink2); }
+.hint { max-width: 64ch; padding-inline: 16px; text-align: center; color: var(--ink2); overflow-wrap: anywhere; }
 .drawing-toolbar button, .drawing-footer button, .minibar, .image-options button, .image-options input { border-radius: var(--radius); }
 .drawing-toolbar button[aria-pressed="true"], .image-options button[aria-pressed="true"] { color: var(--acc-ink); }
 /* Document content keeps the PDF's own figures; tabular figures are for the interface only. */
