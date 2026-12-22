@@ -12,8 +12,7 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 
 - **Kennzeichnungen im Seiteninhalt:** In einer geschwärzten Datei werden die Kürzel der Ebenen neutral, nicht aber selbst erfundene Kennzeichnungen von Abschnitten (`/Akte_Meier BMC`). Programme schreiben dort meist `Span`, `Artifact` oder den Namen einer Formatvorlage.
 - **Schwärzen in echten Formularen** (gemessen 2026-12-22 mit kg1, fw9, dod_character, W-4, 1040, I-9, Bonn und Marburg; je sechs ganze Wörter und neun Probebereiche): Wegen Formen, Verläufen, Bildern oder Feldern wird dort keine Seite mehr zum Bild. Offen bleibt:
-  - **Das geschwärzte Wort steht im Namen eines Formularfelds** (dod_character „CHARACTER“, I-9 „Translator“ in `/T`): Die Seite wird zum Bild. Ein Feld umzubenennen, änderte das Formular an anderer Stelle. (Hilfetexte: seit 2026-12-22 fragt der Dialog.)
-  - **Das Wort ist zugleich ein Name aus der PDF-Sprache:** „sources“ in `/Resources` (W-4, Absage), „get“ in `/Widget` (1040, Bild), „period“ in `/periodcentered` (I-9, Absage). Das ist ein Fehlalarm der Gegenprüfung; betroffen sind fast nur englische Wörter. Eine Änderung an `canary.ts` braucht einen ausdrücklichen Auftrag.
+  - Steht das geschwärzte Wort in einem Namen, den ein Programm selbst vergeben hat (Name einer eigenen Schrift, Formatvorlage oder Kennzeichnung), wird die Seite weiter zum Bild oder die Schwärzung abgelehnt.
   - Weiter zum Bild führen: Bilder in JBIG2, JPEG 2000 und Fax-Kodierung (Scans), Kachelmuster, durchscheinende Verläufe, Verläufe ohne Ausschnitt oder aus Netzen und Abtasttabellen, gestrichelte Kurven an der Kante, durchscheinende Umrandungen gefüllter Formen.
   - Wer Seiten löscht und danach schwärzt, bekommt weiter eine Absage (`export.sharedObjects`), wenn eine gelöschte und eine behaltene Seite dasselbe Bild nutzen: Bei einer gelöschten Seite ist alles Entfernte vertraulich, auch ein Bildteil, den nur sie zeigte.
 
