@@ -2,20 +2,21 @@
 // it had to be estimated with another font, and a redaction then took the first or last letter of the word beside it along.
 // The page's operator list holds every drawn glyph with its own width: replayed here and matched to the items. An item that does
 // not match keeps its estimate. Free of browser APIs, like pageText.ts.
-import type { TextContent, TextItem } from 'pdfjs-dist/types/src/display/api'
+import type { PDFPageProxy, TextContent, TextItem } from 'pdfjs-dist/types/src/display/api'
 import { compose, IDENTITY, map, translate, type Matrix, type Point } from '../redaction/removeGeometry'
 
 interface OperatorList { fnArray: readonly number[]; argsArray: readonly unknown[] }
 type Operators = Readonly<Record<'save' | 'restore' | 'transform' | 'paintFormXObjectBegin' | 'paintFormXObjectEnd' | 'beginText' | 'setFont' | 'setGState' | 'setCharSpacing' | 'setWordSpacing'
   | 'setHScale' | 'setLeading' | 'setTextRise' | 'moveText' | 'setLeadingMoveText' | 'setTextMatrix' | 'nextLine' | 'showText', number>>
 interface DrawnGlyph { text: string; start: Point; end: Point }
-interface FontGlyph { unicode?: string; width?: number; isSpace?: boolean }
-interface State { ctm: Matrix; size: number; Tc: number; Tw: number; Th: number; TL: number; rise: number }
+/** `operatorListId`: the drawing of a Type 3 glyph; its width counts in units of the font's own matrix. */
+interface FontGlyph { unicode?: string; width?: number; isSpace?: boolean; operatorListId?: unknown }
+interface State { ctm: Matrix; font: string; size: number; Tc: number; Tw: number; Th: number; TL: number; rise: number }
 
 /** Every glyph the page draws, in drawing order, in user space. Spacing counts to the gap after a glyph, not to the glyph. */
-function drawnGlyphs(list: OperatorList, OPS: Operators, normalize: (text: string) => string): DrawnGlyph[] {
+function drawnGlyphs(list: OperatorList, OPS: Operators, normalize: (text: string) => string, unitOf: (font: string) => number): DrawnGlyph[] {
   const glyphs: DrawnGlyph[] = [], stack: State[] = []
-  let gs: State = { ctm: IDENTITY, size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, rise: 0 }, tm: Matrix = IDENTITY, line: Matrix = IDENTITY
+  let gs: State = { ctm: IDENTITY, font: '', size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, rise: 0 }, tm: Matrix = IDENTITY, line: Matrix = IDENTITY
   const move = (x: number, y: number) => { line = compose(translate(x, y), line); tm = line }
   const matrix = (args: readonly unknown[]) => {
     const values = args.length === 1 ? args[0] as ArrayLike<number> | null : args as ArrayLike<number>
@@ -29,9 +30,9 @@ function drawnGlyphs(list: OperatorList, OPS: Operators, normalize: (text: strin
       case OPS.restore: case OPS.paintFormXObjectEnd: gs = stack.pop() ?? gs; break
       case OPS.transform: gs = { ...gs, ctm: compose(matrix(args), gs.ctm) }; break
       case OPS.beginText: tm = line = IDENTITY; break
-      case OPS.setFont: gs = { ...gs, size: second }; break
+      case OPS.setFont: gs = { ...gs, font: args[0] as string, size: second }; break
       case OPS.setGState:
-        for (const [key, value] of (args[0] ?? []) as [string, unknown][]) if (key === 'Font') gs = { ...gs, size: (value as [string, number])[1] }
+        for (const [key, value] of (args[0] ?? []) as [string, unknown][]) if (key === 'Font') gs = { ...gs, font: (value as [string, number])[0], size: (value as [string, number])[1] }
         break
       case OPS.setCharSpacing: gs = { ...gs, Tc: first }; break
       case OPS.setWordSpacing: gs = { ...gs, Tw: first }; break
@@ -45,7 +46,7 @@ function drawnGlyphs(list: OperatorList, OPS: Operators, normalize: (text: strin
       case OPS.showText:
         for (const glyph of args[0] as (FontGlyph | number)[]) {
           if (typeof glyph === 'number') { tm = compose(translate(-glyph * gs.size / 1000 * gs.Th, 0), tm); continue }
-          const at = compose(tm, gs.ctm), width = (glyph.width ?? NaN) * gs.size / 1000, text = normalize(glyph.unicode ?? '')
+          const at = compose(tm, gs.ctm), width = (glyph.width ?? NaN) * gs.size * (glyph.operatorListId == null ? .001 : unitOf(gs.font)), text = normalize(glyph.unicode ?? '')
           // PDF.js leaves invisible format marks (a soft hyphen, drawn or not) out of the text.
           if (text.trim() && !/^\p{Cf}+$/u.test(text)) glyphs.push({ text, start: map(at, 0, gs.rise), end: map(at, width * gs.Th, gs.rise) })
           tm = compose(translate((width + gs.Tc + (glyph.isSpace ? gs.Tw : 0)) * gs.Th, 0), tm)
@@ -65,11 +66,25 @@ const cell = (value: number) => Math.floor(value)
  *  right-to-left text, letters set back. */
 export interface ItemPlaces { x: number; y: number; width: number; starts?: number[]; spans?: [number, number][] }
 
+/** Where each item of `content` was drawn, read from the page itself. */
+export async function placesOnPage(page: PDFPageProxy, content: TextContent, OPS: Operators, normalize: (text: string) => string, annotationMode: number) {
+  const list = await page.getOperatorList({ annotationMode }) as OperatorList, units = new Map<string, number>()
+  let font = ''
+  for (const [index, fn] of list.fnArray.entries()) {
+    const args = list.argsArray[index] as unknown[]
+    if (fn === OPS.setFont) font = args[0] as string
+    else if (fn === OPS.setGState) font = ((args[0] as [string, unknown][]).find(([key]) => key === 'Font')?.[1] as [string] | undefined)?.[0] ?? font
+    else if (fn === OPS.showText && !units.has(font) && (args[0] as (FontGlyph | number)[]).some(glyph => typeof glyph !== 'number' && glyph.operatorListId != null))
+      units.set(font, await new Promise<number>(resolve => page.commonObjs.get(font, (loaded: { fontMatrix?: number[] } | null) => resolve(loaded?.fontMatrix?.[0] ?? NaN))))
+  }
+  return glyphPlaces(content, list, OPS, normalize, name => units.get(name) ?? NaN)
+}
+
 /** For each item of `content` (as normalized by PDF.js) where it was drawn, or undefined where its text does not agree with
  *  the glyphs (vertical writing). PDF.js itself loses its place after a character it leaves out or takes
  *  for one without width; then the item is found as the text drawn next after the one before it, and the drawn place counts. */
-export function glyphPlaces(content: TextContent, list: OperatorList, OPS: Operators, normalize: (text: string) => string): (ItemPlaces | undefined)[] {
-  const glyphs = drawnGlyphs(list, OPS, normalize), starts = new Map<string, number[]>()
+export function glyphPlaces(content: TextContent, list: OperatorList, OPS: Operators, normalize: (text: string) => string, unitOf: (font: string) => number = () => NaN): (ItemPlaces | undefined)[] {
+  const glyphs = drawnGlyphs(list, OPS, normalize, unitOf), starts = new Map<string, number[]>()
   glyphs.forEach(({ start: [x, y] }, index) => {
     const key = `${cell(x)} ${cell(y)}`, there = starts.get(key)
     if (there) there.push(index); else starts.set(key, [index])

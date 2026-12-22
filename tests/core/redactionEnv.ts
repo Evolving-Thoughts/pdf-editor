@@ -8,7 +8,7 @@ import type { TextContent } from 'pdfjs-dist/types/src/display/api'
 import type { PageViewport } from 'pdfjs-dist'
 import { composeRedaction, finishRedaction } from '../../src/core/pdf/redactionPipeline'
 import type { RedactionEnv, RedactionView } from '../../src/core/pdf/redactDocument'
-import { glyphPlaces } from '../../src/core/pdf/glyphPlaces'
+import { placesOnPage } from '../../src/core/pdf/glyphPlaces'
 import { replacementsFor, searchFragments } from '../../src/core/pdf/pageText'
 import { maskRects } from '../../src/core/pdf/rasterMask'
 
@@ -29,7 +29,7 @@ export async function openView(bytes: Uint8Array, dpi = 100): Promise<RedactionV
       // And the glyphs as drawn, for where each character starts.
       const content = await page.getTextContent() as TextContent
       return searchFragments(content, page.getViewport({ scale: 1 }) as unknown as PageViewport, measure,
-        { content: await page.getTextContent({ disableNormalization: true }) as TextContent, normalize: normalizeUnicode, places: asMeasured ? undefined : glyphPlaces(content, await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE }), OPS, normalizeUnicode) })
+        { content: await page.getTextContent({ disableNormalization: true }) as TextContent, normalize: normalizeUnicode, places: asMeasured ? undefined : await placesOnPage(page, content, OPS, normalizeUnicode, AnnotationMode.DISABLE) })
     },
     async size(index) { const v = (await doc.getPage(index + 1)).getViewport({ scale: 1 }); return { width: v.width, height: v.height } },
     async rasterize(index, marks) {

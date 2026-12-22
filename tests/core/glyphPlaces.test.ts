@@ -122,6 +122,21 @@ describe('nothing of a word stays where PDF.js measures its text wrongly', () =>
   it.each([['(#%$ ) Tj ( im ZZ) Tj', 'im', /^[^a-z]*ZZ[^a-z]*$/], ['(A--B ) Tj (#%$ ) Tj ( Albert #% ZZ) Tj', 'Albert', /^[^a-z]*ZZ[^a-z]*$/], ['(#%$ ) Tj (Willi und Peter ) Tj (%# ) Tj', 'Willi', /und Peter/], ['(#%$ %## $%) Tj', '\u05d2\u05d1\u05d0', /^(?!.*\u05d2\u05d1\u05d0)(?=.*\u05d1)/]])('a word in one item with right-to-left text goes whole: %s', async (shown, word, left) => {
     expect(await redacted(await page(`BT /F 12 Tf 50 300 Td ${shown} ET`, { '-': '\u00ad', '#': '\u05d0', '%': '\u05d1', '$': '\u05d2' }), word)).toMatch(left)
   })
+  // Its glyphs are measured by a matrix of the font's own, which the operator list does not hold.
+  it.each([.01, .001, .0005])('a Type 3 font with a matrix of %s: the word goes whole', async scale => {
+    const doc = await PDFDocument.create(), sheet = doc.addPage([600, 400]), glyphs = [...'Heriwlgt '], em = 1 / scale
+    const widths = glyphs.map((_, n) => (.25 + n * .02) * em)
+    const procs = doc.context.obj(Object.fromEntries(glyphs.map((char, n) => [`g${char}`, doc.context.register(doc.context.stream(`${widths[n]} 0 0 0 ${widths[n]} ${.7 * em} d1 0 0 ${widths[n] * .9} ${.7 * em} re f`))])))
+    const codes = glyphs.map(char => char.charCodeAt(0))
+    const all = Array.from({ length: 256 }, (_, code) => widths[codes.indexOf(code)] ?? 0), differences = codes.flatMap((code, n) => [code, PDFName.of(`g${glyphs[n]}`)])
+    const hex = (code: number, digits: number) => code.toString(16).padStart(digits, '0')
+    const cmap = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange ${codes.length} beginbfchar ${codes.map(code => `<${hex(code, 2)}> <${hex(code, 4)}>`).join('\n')} endbfchar endcmap end end`
+    sheet.node.setFontDictionary(PDFName.of('F'), doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type3', FontBBox: [0, 0, .4 * em, .7 * em], FontMatrix: [scale, 0, 0, scale, 0, 0], CharProcs: procs, Encoding: { Type: 'Encoding', Differences: differences },
+      FirstChar: 0, LastChar: 255, Widths: all, ToUnicode: doc.context.register(doc.context.stream(cmap)), Resources: {} } as never)))
+    sheet.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream('BT /F 12 Tf 1 0 0 1 50 300 Tm (Herr) Tj 1 0 0 1 100 300 Tm (will) Tj 1 0 0 1 150 300 Tm (geht) Tj 1 0 0 1 50 250 Tm (Heeeeeri will itgg) Tj ET')))
+    const bytes = new Uint8Array(await doc.save({ useObjectStreams: false }))
+    expect(await redacted(bytes, 'will')).toBe('Herr geht Heeeeeri itgg')
+  })
   it('text whose drawn place is not found is checked by the measure its area came from, and becomes an image when a letter is left', async () => {
     const bytes = await page('BT /F 12 Tf 50 300 Td (A-B-C ) Tj /F 11 Tf (#%$ ) Tj /F 12 Tf (Peter) Tj ET', { '-': '\u00ad', '#': '\u05d0', '%': '\u05d1', '$': '\u05d2' }), pages = await inspectPages(bytes, 'original'), env = nodeEnv()
     const view = await openView(bytes), size = await view.size(0), read = (await view.text(0, true)).map(fragment => ({ ...fragment, unplaced: true }))

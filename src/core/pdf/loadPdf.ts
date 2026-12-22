@@ -10,7 +10,7 @@ import { MessageError, msg } from '../../i18n'
 import { appPartMissing, APP_PART_WAIT_MS } from './appPart'
 import type { SearchFragment } from '../search'
 import { maskRects } from './rasterMask'
-import { glyphPlaces } from './glyphPlaces'
+import { placesOnPage } from './glyphPlaces'
 import { replacementsFor, searchFragments, type Replacement } from './pageText'
 import { IMAGE_FORMATS, type PageRasterizer } from '../pageImages'
 
@@ -223,7 +223,7 @@ export async function loadPdf(fileName: string, bytes: Uint8Array, signal?: Abor
       const context = document.createElement('canvas').getContext('2d')
       // Where each character starts, from the glyphs as drawn; what cannot be read there stays an estimate.
       const places = asMeasured || !content.items.some(item => 'str' in item && item.str.trim()) ? undefined
-        : await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE }).then(list => glyphPlaces(content, list, OPS, normalizeUnicode), () => undefined)
+        : await placesOnPage(page, content, OPS, normalizeUnicode, AnnotationMode.DISABLE).catch(() => undefined)
       // The list also holds the page's pictures: not to be kept for every page of a long document.
       page.cleanup()
       return searchFragments(content, viewport, context ? (font, text) => { context.font = font; return context.measureText(text).width } : undefined, { content: drawn, normalize: normalizeUnicode, places })
