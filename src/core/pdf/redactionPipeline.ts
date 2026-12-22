@@ -9,6 +9,7 @@ import { FontCleanError, cleanFonts, type FontCleanFailure } from '../redaction/
 import { cleanImages } from '../redaction/imageMetadata'
 import { originalsToDrop } from '../redaction/sharedObjects'
 import { removeUnderAreas, type PagePlan, type RemovalArea } from '../redaction/remove'
+import { withReadableImages } from '../redaction/readableImages'
 import { withoutHints, type KeptHints } from '../redaction/fieldHints'
 import { deriveCanaries, verifyRedaction, type Residue, type VerifyFinding } from '../redaction/verify'
 import { composePages, exportPageDocument } from './pageOperations'
@@ -88,7 +89,7 @@ export async function composeRedaction({ original, state }: DocumentSnapshot): P
     if (await touching(overlay, frames, pageIds, areas)) burned.push(overlay)
   }
   const composite = await exportPageDocument(original, state.pageSources ?? [], pages, burned, { formValues: state.formValues, secure: isSecure(state) })
-  const removed = await removeUnderAreas(composite, areas, { pageIds })
+  const removed = await removeUnderAreas(await withReadableImages(composite, areas), areas, { pageIds })
   return { composite, removed: removed.bytes, plans: removed.plans, burned: burned.map(o => o.id), areas: removed.areas, vanish: removed.vanish, fieldPages: await pagesWithFields(removed.bytes) }
 }
 

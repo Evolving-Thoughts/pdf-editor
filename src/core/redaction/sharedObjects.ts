@@ -34,7 +34,7 @@ export function drawnObjects(resources: PDFDict | undefined, into = new Set<PDFR
 const isImage = (stream: PDFRawStream) => nameOf(stream.dict.lookup(name('Subtype'))) === 'Image'
 
 /** The images an area touches, read from the page's drawing instructions; throws when they cannot be followed. */
-function touchedImages(page: PDFPage, areas: readonly Box[]): Set<PDFRawStream> {
+export function imagesUnder(page: PDFPage, areas: readonly Box[]): Set<PDFRawStream> {
   const touched = new Set<PDFRawStream>(), context = page.doc.context
   const walk = (text: string, resources: PDFDict | undefined, start: Matrix, depth: number) => {
     if (depth > MAX_DEPTH) throw new Error('depth')
@@ -136,7 +136,7 @@ function sideObjects(page: PDFPage, drawn: ReadonlySet<PDFRawStream>, areas: rea
 /** The images of a page no area touches, with the masks only they use. */
 function untouched(page: PDFPage, objects: ReadonlySet<PDFRawStream>, side: ReadonlySet<PDFObject>, areas: readonly Box[]): Set<PDFRawStream> {
   let touched: Set<PDFRawStream>
-  try { touched = touchedImages(page, areas) } catch { return new Set() }
+  try { touched = imagesUnder(page, areas) } catch { return new Set() }
   const masksOf = (image: PDFRawStream) => MASKS.map(key => image.dict.lookup(name(key))).filter((m): m is PDFRawStream => m instanceof PDFRawStream)
   const owned = new Set([...objects].flatMap(masksOf))
   const proven = new Set([...objects].filter(o => isImage(o) && !owned.has(o) && !touched.has(o) && !side.has(o)))

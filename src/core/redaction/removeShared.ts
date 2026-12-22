@@ -55,5 +55,8 @@ export class CopyBook {
 
 /** Stream data of every original that lost content to its copy: the finished file is checked for it (an original must not survive). */
 export function vanishing(doc: PDFDocument, copies: CopyBook): Uint8Array[] {
-  return copies.originals().map(ref => doc.context.lookup(ref)).filter((o): o is PDFRawStream => o instanceof PDFRawStream).map(o => o.contents.slice())
+  const dataOf = (ref: PDFRef | undefined) => { const object = ref && doc.context.lookup(ref); return object instanceof PDFRawStream ? object.contents : undefined }
+  const same = (a: Uint8Array, b: Uint8Array | undefined) => a.length === b?.length && a.every((byte, n) => byte === b[n])
+  // A black area on pixels that were black already: the copy has the very data of the original, nothing is left to hide.
+  return copies.originals().flatMap(ref => { const data = dataOf(ref); return data && !same(data, dataOf(copies.latest(ref))) ? [data.slice()] : [] })
 }
