@@ -182,6 +182,8 @@ export function sanitizeRedactedSource(doc: PDFDocument, indices: Set<number>, d
       const dict = context.lookup(raw)
       if (!(dict instanceof PDFDict)) throw unsafe()
       cleanDict(dict)
+      // An annotation's own name only serves replies to it (IRT, gone above) and may hold words of the text around it.
+      dict.delete(name('NM'))
       if (dict.get(name('Subtype'))?.toString() !== '/Widget') { dict.delete(name('P')); dict.delete(name('Parent')) }
     }
   }
