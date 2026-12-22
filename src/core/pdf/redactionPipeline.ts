@@ -9,7 +9,8 @@ import { FontCleanError, cleanFonts, type FontCleanFailure } from '../redaction/
 import { cleanImages } from '../redaction/imageMetadata'
 import { originalsToDrop } from '../redaction/sharedObjects'
 import { removeUnderAreas, type PagePlan, type RemovalArea } from '../redaction/remove'
-import { verifyRedaction, type Residue, type VerifyFinding } from '../redaction/verify'
+import { withoutTooltips, type KeptTooltips } from '../redaction/tooltips'
+import { deriveCanaries, verifyRedaction, type Residue, type VerifyFinding } from '../redaction/verify'
 import { composePages, exportPageDocument } from './pageOperations'
 import { SharedObjectsError } from './redactionSafety'
 import { isSecure, type DocumentSnapshot } from './documentOutput'
@@ -100,7 +101,9 @@ export interface FinishInput {
   vanish: Uint8Array[]
 }
 export type FinishOutput =
-  | { kind: 'done'; bytes: Uint8Array; findings: VerifyFinding[]; residues?: Residue[] }
+  | { kind: 'done'; bytes: Uint8Array; findings: VerifyFinding[]; residues?: Residue[]
+    /** Redacted words are left in tooltips of kept fields: `bytes` and the findings are the file without them, this is the one with them. */
+    tooltips?: KeptTooltips }
   /** Nothing applied: these fonts cannot be cleaned. */
   | { kind: 'fonts'; failures: FontCleanFailure[] }
   /** Nothing applied: these pages draw an original that has to go with a page that becomes an image. */
@@ -134,8 +137,12 @@ export async function finishRedaction({ removed, pages, rasters, areas, canaries
   // After the check for kept originals, which compares bytes: a cleaned original would no longer be recognised.
   bytes = await cleanImages(bytes)
   // Every canary is searched; only a word's occurrence as a whole name or a field's name is structure (Codex review 15).
-  const report = await verifyRedaction(bytes, areas, { texts: canaries, structural: true })
-  return { kind: 'done', bytes, findings: report.findings, ...(report.residues ? { residues: report.residues } : {}) }
+  const check = () => verifyRedaction(bytes, areas, { texts: canaries, structural: true })
+  let report = await check()
+  // A word left in tooltips is the person's choice; the file without them has to pass the same check.
+  const cleaned = report.findings.some(finding => finding.kind === 'canary') ? await withoutTooltips(bytes, deriveCanaries(canaries)) : undefined
+  if (cleaned) { bytes = cleaned.bytes; report = await check() }
+  return { kind: 'done', bytes, ...(cleaned ? { tooltips: cleaned.kept } : {}), findings: report.findings, ...(report.residues ? { residues: report.residues } : {}) }
 }
 
 export const KEPT_ORIGINAL = msg('export.keptOriginal')

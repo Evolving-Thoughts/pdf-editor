@@ -52,6 +52,9 @@ export interface PreparedRedaction {
   /** The areas as applied: the pending ones, or more where words were made whole (Review A, Codex 4). Which fields and
    *  comments go, and what the confirmation says, follows these (Review Codex r2 2). */
   marks: Redaction[]
+  /** Redacted words are still in tooltips of kept fields: `source` is the file without these tooltips, `kept` the same file
+   *  with them. The person chooses before anything is applied (`publishable`). */
+  tooltips?: { words: string[]; fields: number; pages: number[]; kept: ArrayBuffer }
 }
 
 export const VERIFICATION_FAILED = msg('export.verificationFailed')
@@ -170,7 +173,10 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       if (!failing.size && !anywhere) {
         for (const index of affected) if (planOf(index).kind === 'precise' && marksOn(index).some(m => m.fill === 'white'))
           replacements.push(...(await view.suggest(index, marksOn(index))).map(at => ({ index, at })))
-        return assemble(pages, plans, planned(), areasOn, finished.bytes, replacements, composed.burned, marks, composed.fieldPages)
+        {
+          const { tooltips } = finished, prepared = assemble(pages, plans, planned(), areasOn, finished.bytes, replacements, composed.burned, marks, composed.fieldPages)
+          return tooltips ? { ...prepared, tooltips: { words: tooltips.words, fields: tooltips.fields, pages: tooltips.pageIndices.map(index => index + 1), kept: tooltips.bytes.slice().buffer as ArrayBuffer } } : prepared
+        }
       }
       // Words left only in fields or comments the verifier names: an image of a redacted page cannot take them away when
       // they lie on other pages, so the run ends here and says where they are.

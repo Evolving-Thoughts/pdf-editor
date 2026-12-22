@@ -229,6 +229,19 @@ export const exporting = {
     final: 'Jetzt endgültig schwärzen',
     residuesWhy: 'Diese Stellen lassen sich mitschwärzen. Danach läuft die Prüfung erneut.',
     residuesFix: 'Diese Stellen mitschwärzen',
+    /** Redacted words left in the tooltips of fields that stay: `pages` from 1, may be empty. */
+    tooltips: {
+      question: (words: readonly string[], fields: number, pages: readonly number[]) => {
+        const named = words.slice(0, 3).map(word => `„${word.length > 40 ? `${word.slice(0, 39)}…` : word}“`), more = words.length - named.length
+        const list = (parts: readonly string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
+        const where = pages.length ? ` (${pages.length === 1 ? 'Seite' : 'Seiten'} ${list(pages.map(String))})` : ''
+        return `${list(more ? [...named, `${more} weitere`] : named)} ${words.length === 1 ? 'steht' : 'stehen'} noch im unsichtbaren Hilfetext von ${fields === 1 ? 'einem Formularfeld' : `${fields} Formularfeldern`}${where}. Was soll damit passieren?`
+      },
+      remove: 'Hilfetexte entfernen',
+      removeWhy: 'Der geschwärzte Text ist dann ganz aus der Datei. Den Feldern fehlt der Hinweis beim Überfahren und für Vorleseprogramme.',
+      keep: 'Hilfetexte behalten',
+      keepWhy: 'Am Formular ändert sich nichts. Der geschwärzte Text lässt sich in der Datei aber weiter finden.',
+    },
   },
   /** A pending area on the page, for screen readers. */
   area: {

@@ -225,6 +225,18 @@ export const exporting: typeof De = {
     final: 'Redact for good now',
     residuesWhy: 'These places can be redacted too. The check then runs again.',
     residuesFix: 'Redact these places too',
+    tooltips: {
+      question: (words, fields, pages) => {
+        const named = words.slice(0, 3).map(word => `“${word.length > 40 ? `${word.slice(0, 39)}…` : word}”`), more = words.length - named.length
+        const list = (parts: readonly string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
+        const where = pages.length ? ` (${pages.length === 1 ? 'page' : 'pages'} ${list(pages.map(String))})` : ''
+        return `${list(more ? [...named, `${more} more`] : named)} ${words.length === 1 ? 'is' : 'are'} still in the hidden help text of ${fields === 1 ? 'one form field' : `${fields} form fields`}${where}. What should happen to it?`
+      },
+      remove: 'Remove the help texts',
+      removeWhy: 'The redacted text is then gone from the file completely. The fields lose the hint shown on hover and read by screen readers.',
+      keep: 'Keep the help texts',
+      keepWhy: 'The form stays as it is. The redacted text can still be found in the file, though.',
+    },
   },
   area: {
     label: 'Pending redaction area',

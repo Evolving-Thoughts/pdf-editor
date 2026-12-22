@@ -103,6 +103,11 @@
 .redaction-confirm .redaction-plan{margin:10px 0 0;gap:4px;font-size:var(--text-label);color:var(--ink)}
 .redaction-confirm .redaction-plan + .redaction-impact{margin-top:6px}
 .redaction-confirm .redaction-failed{display:flex;gap:8px;margin-top:12px;padding:10px 12px;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink)}
+.redaction-confirm .redaction-tooltips{margin:12px 0 0;padding:10px 12px;border:0;border-radius:var(--radius);background:var(--warn-wash);color:var(--ink);font-size:var(--text-label)}
+.redaction-tooltips legend{float:left;width:100%;padding:0;font-weight:600;overflow-wrap:anywhere}
+.redaction-tooltips label{clear:both;display:flex;align-items:flex-start;gap:10px;padding-top:10px;cursor:pointer}
+.redaction-tooltips input{flex:none;width:18px;height:18px;margin:1px 0 0}
+.redaction-tooltips small{display:block;margin-top:2px;font-size:var(--text-xs);line-height:1.4}
 .redaction-failed .icon{flex:none;margin-top:1px;color:var(--warn)}
 .redaction-confirm .redaction-final:disabled{opacity:.45;cursor:not-allowed;filter:none}
 .foil-group[data-group="redacted"]{margin-top:16px}

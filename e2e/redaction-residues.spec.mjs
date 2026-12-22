@@ -1,8 +1,9 @@
 // Claude review 3, finding 1: the redacted word is also a form field's value or a comment on another page. The cross-check
 // still applies nothing, but it says where the word is, and „Diese Stellen mitschwärzen“ adds those places so the run passes.
+// In a tooltip of a kept field it is the person's choice: „Jetzt endgültig schwärzen“ waits for it.
 // Controls: the same word as page text or as a field name elsewhere never stopped the run and still does not.
 import { chooseTool, collectErrors, confirmRedaction, pageReady, pdfInput, pendingRedactions } from './browser-helper.mjs'
-import { PDFDocument, PDFString, StandardFonts } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib'
 import assert from 'node:assert/strict'
 import { test } from './smoke-fixtures.mjs'
 
@@ -17,6 +18,7 @@ async function input(variant) {
   a.drawText('Oeffentlich bleibt dies.', { x: 40, y: 300, size: 18, font })
   if (variant === 'fieldvalue') { const field = doc.getForm().createTextField('Kunde'); field.setText(WORD); field.addToPage(b, { x: 40, y: 600, width: 200, height: 26 }) }
   if (variant === 'fieldname') { const field = doc.getForm().createTextField(WORD); field.setText('x'); field.addToPage(b, { x: 40, y: 600, width: 200, height: 26 }) }
+  if (variant.startsWith('tooltip')) { const field = doc.getForm().createTextField('Kunde'); field.addToPage(b, { x: 40, y: 600, width: 200, height: 26 }); field.acroField.dict.set(PDFName.of('TU'), PDFString.of(`Anschrift ${WORD}`)) }
   if (variant === 'comment') b.node.addAnnot(doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [40, 600, 60, 620], Contents: PDFString.of(`Notiz ${WORD}`) })))
   if (variant === 'pagetext') b.drawText(`Nochmal ${WORD} hier`, { x: 40, y: 700, size: 18, font })
   return Buffer.from(await doc.save())
@@ -24,7 +26,7 @@ async function input(variant) {
 
 const browser = await launchBrowser()
 try {
-  for (const variant of ['fieldvalue', 'comment', 'pagetext', 'fieldname']) {
+  for (const variant of ['fieldvalue', 'comment', 'pagetext', 'fieldname', 'tooltip-remove', 'tooltip-keep']) {
     const errors = []
     const p = await browser.newPage({ viewport: { width: 1280, height: 1100 } })
     collectErrors(p, errors)
@@ -50,10 +52,23 @@ try {
       await dialog.locator('.redaction-plan').waitFor({ timeout: 60_000 })
       assert.equal(await dialog.locator('.redaction-failed').count(), 0)
     } else assert.equal(await fix.count(), 0)
+    if (variant.startsWith('tooltip')) {
+      const question = dialog.getByRole('group', { name: /„.*MUELLERX.*“ steht noch im unsichtbaren Hilfetext von einem Formularfeld \(Seite 2\)/ })
+      await question.waitFor()
+      assert.equal(await question.getByRole('radio', { checked: true }).count(), 0, 'nothing is chosen in advance')
+      assert.equal(await final.isDisabled(), true, 'the choice comes first')
+      await question.scrollIntoViewIfNeeded()
+      await p.screenshot({ path: `${process.env.SMOKE_ARTIFACT_DIR ?? 'qa-artifacts'}/${variant}.png` })
+      await question.getByRole('radio', { name: variant === 'tooltip-keep' ? /^Hilfetexte behalten/ : /^Hilfetexte entfernen/ }).check()
+    } else assert.equal(await dialog.locator('.redaction-tooltips').count(), 0)
     assert.equal(await final.isDisabled(), false, `${variant}: the run passes`)
     await confirmRedaction(p)
     await p.waitForFunction(() => !document.querySelector('.redaction-overlay') && !document.querySelector('.pages[data-rebuilding]'), null, { timeout: 60_000 })
     assert.equal(await pendingRedactions(p), 0)
+    if (variant.startsWith('tooltip')) {
+      const label = await p.locator('.pages .page').nth(1).locator('input[type=text]').getAttribute('aria-label')
+      assert.equal(label?.includes(WORD), variant === 'tooltip-keep', `${variant}: ${label}`)
+    }
     assert.deepEqual(errors, [])
     await p.close()
   }

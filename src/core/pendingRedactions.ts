@@ -10,7 +10,7 @@ import { ResidueError, type PreparedRedaction } from './pdf/redactDocument'
 import { carryLabel } from './groupEdit'
 import { carried, groupStep, type CarryTarget } from './objectGeometry'
 import { redactionImpact, redactionImpactLines, redactionPlanLines } from './redactionImpact'
-import { IDLE, publishable, redactionRun, type RedactionRun, type RedactionRunEvent, type RedactionStep } from './redactionRun'
+import { IDLE, publishable, redactionRun, type RedactionRun, type RedactionRunEvent, type RedactionStep, type TooltipChoice } from './redactionRun'
 import { APPLY_REDACTION, applyRedactionResult, moveRedaction, replaceRedactions, type Redaction } from './redactions'
 import type { LoadPageText, PageText } from './textCache'
 import { coverLines, markCoverage, snapMark, type Cover, type Cut } from './textCover'
@@ -305,6 +305,9 @@ export class PendingRedactions {
     this.setPhase({ kind: 'confirming', run: IDLE })
     this.startDryRun()
   }
+
+  /** What happens to tooltips that repeat a redacted word; the ready dry run holds both files. */
+  chooseTooltips(choice: TooltipChoice): void { this.send({ type: 'tooltips', choice }) }
 
   /** „Jetzt endgültig schwärzen“: uses the ready dry run of this state and the measurement of this state (waiting for it
    *  if it still runs, never measuring again), and counts the areas that cut text per page. */
