@@ -3,6 +3,7 @@ import { checkExportAbort } from '../core/pdf/compressPdf'
 import { encryptInWorker, exportInWorker, preflightInWorker } from '../core/pdf/exportJob'
 import type { ExportChoices, ExportProgress, ExportResult } from '../core/pdf/exportPipeline'
 import { downloadFile } from '../core/pdf/downloadPdf'
+import { printPort } from '../core/pdf/printPdf'
 import { deliverExport as deliver, sharePort, type Delivery, type DeliveryHold, type ExportFile } from '../core/exportDelivery'
 import { pageImagesOf, type ImageNames, type PageImageOptions, type PageImagesProgress } from '../core/pageImages'
 import { rasterizeExport } from '../core/pdf/loadPdf'
@@ -63,7 +64,8 @@ export function useExportFlow(store: EditorStore, session: DocumentSession, page
   )
   // Asked once: whether the browser can share files does not change while the editor is open.
   const [share] = useState(() => sharePort(typeof navigator === 'undefined' ? undefined : navigator))
-  /** The same hand-over for both ways: encrypted in the worker, then downloaded or shared (T39.7). */
+  const [print] = useState(() => printPort(typeof window === 'undefined' ? undefined : window))
+  /** The same hand-over for every way: encrypted in the worker, then downloaded or shared (T39.7); printed as it is. */
   const deliverExport = useCallback(async (file: ExportFile, password: string | undefined, way: Delivery, signal: AbortSignal, hold?: DeliveryHold) => {
     const task = session.begin('exporting')
     try {
@@ -72,11 +74,12 @@ export function useExportFlow(store: EditorStore, session: DocumentSession, page
         encrypt: (input, secret, abort) => encryptInWorker(input, secret, { signal: abort }),
         download: file => downloadFile(file.bytes, file.name, file.type),
         share,
+        print,
       })
     } finally {
       task.finish()
     }
-  }, [session, share])
+  }, [session, share, print])
 
-  return { checkExport, prepareExport, prepareImages, deliverExport, canShare: !!share }
+  return { checkExport, prepareExport, prepareImages, deliverExport, canShare: !!share, canPrint: !!print }
 }

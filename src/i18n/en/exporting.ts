@@ -72,6 +72,12 @@ export const exporting: typeof De = {
     opening: 'Opening the share sheet …',
     again: 'The file is ready. The browser only opens sharing after one more tap: tap “Share …” again.',
   },
+  print: {
+    button: 'Print …',
+    opening: 'Opening the print dialog …',
+    done: 'Handed to the print dialog',
+    after: 'Choose the printer and the pages there. No file was saved: to keep the result, download the PDF as well.',
+  },
   done: {
     title: 'Done – saved as ',
     redacted: original => `The original “${original}” stays unchanged and still contains the redacted content. Only pass on the new file.`,

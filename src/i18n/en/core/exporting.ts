@@ -48,6 +48,7 @@ export const exportingCore: typeof De = {
   'export.unavailable': 'Export is not available right now.',
   'export.redactionsPending': 'Apply or discard the pending redactions first; they are not safely removed yet.',
   'export.changedSinceCheck': 'The document has changed since the check. Please open the export again.',
+  'export.printFailed': 'The browser did not open the print dialog. Download the PDF and print it from another program.',
   'export.changedDuring': 'The document changed during the export. Please export again.',
   'export.fieldUnsupported': name => `The form field “${name}” is not supported yet.`,
   'export.fieldNotDrawn': 'A form field cannot be drawn as fixed page content: its position in the file cannot be read. Turn off “Reduce forms” to keep the fields fillable; your changes are kept.',

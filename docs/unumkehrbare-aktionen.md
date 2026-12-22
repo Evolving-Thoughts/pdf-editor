@@ -41,6 +41,13 @@ Die Seiten verlassen den Browser als PNG oder JPG (mehrere als ZIP). Was auf ein
 - **Absicherung:** Die Bilder entstehen aus der Export-PDF, nach derselben Freigabe wie der PDF-Export (`requestStart`, `exportGate`, Prüfpunkte); vorgemerkte Schwärzungen sperren „Exportieren“, und `pageImagesOf` (`src/core/pageImages.ts`) lehnt sie selbst noch einmal ab, bevor exportiert oder gerendert wird. Alle Bilder zusammen dürfen höchstens 150 MB groß werden (`MAX_IMAGES_BYTES`), sonst bricht der Export mit Grund ab; keine Seite fällt still weg (Codex-Review 11). Ohne Folie fehlen nur die Seitenobjekte; angewendete Schwärzungen sind Seiteninhalt und bleiben.
 - **Tests:** `tests/core/pageImages.test.ts` („pending redactions are never exported as a mere box over readable text“, „all pages: one picture per page in a ZIP …“, „with or without the foil …“). Smoke: `e2e/page-images.spec.mjs` (Schwärzung sperrt, angewendete Schwärzung schwarz im Bild, ZIP mit PNG in Seitengröße, einzelne Seite als JPG).
 
+## 1d. Drucken
+
+Die Seiten verlassen das Gerät über den Druckdialog des Browsers, auf Papier oder an einen Netzwerkdrucker.
+
+- **Absicherung:** Drucken hat keinen eigenen Weg an der Export-Freigabe vorbei: dasselbe Tor (`requestStart`), dieselbe Sperre (`exportGate`), dieselben Prüfpunkte. Gedruckt wird die fertige Export-PDF, nie die Ansicht des Editors; vorgemerkte Schwärzungen sperren also auch den Druck. Ein gesetztes Passwort gilt nicht (Papier hat keins): Die unverschlüsselte Datei liegt nur im Arbeitsspeicher, als Blob-URL in einem unsichtbaren Rahmen, bis zum nächsten Druck oder bis die Seite verlassen wird (`src/core/pdf/printPdf.ts`). Auf Handys gibt es den Knopf nicht, dort führt „Teilen …“ zum Drucken.
+- **Tests:** `tests/core/exportDelivery.test.ts` („every way gets the same answer from the one gate“, „printing hands over the prepared file as it is …“). Smoke: `e2e/print.spec.mjs`.
+
 ## 2. Export mit Passwort
 
 Wer das Passwort vergisst, kommt an die exportierte Datei nicht mehr heran. Die App merkt sich das Passwort nicht.

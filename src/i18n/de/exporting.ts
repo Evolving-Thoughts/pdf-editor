@@ -75,6 +75,12 @@ export const exporting = {
     opening: 'Teilen wird geöffnet …',
     again: 'Die Datei ist fertig. Der Browser öffnet das Teilen erst nach einem weiteren Tippen: Tippe noch einmal auf „Teilen …“.',
   },
+  print: {
+    button: 'Drucken …',
+    opening: 'Druckdialog wird geöffnet …',
+    done: 'An den Druckdialog übergeben',
+    after: 'Drucker und Seiten wählst du dort. Eine Datei wurde nicht gespeichert: Willst du das Ergebnis behalten, lade die PDF auch herunter.',
+  },
   done: {
     title: 'Fertig – gespeichert als ',
     redacted: (original: string) => `Das Original „${original}“ bleibt unverändert und enthält die geschwärzten Inhalte noch. Gib nur die neue Datei weiter.`,

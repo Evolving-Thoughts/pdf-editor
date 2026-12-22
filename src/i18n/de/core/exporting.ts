@@ -51,6 +51,7 @@ export const exportingCore = {
   'export.unavailable': 'Der Export ist gerade nicht verfügbar.',
   'export.redactionsPending': 'Vorgemerkte Schwärzungen zuerst anwenden oder verwerfen; sie sind noch nicht sicher entfernt.',
   'export.changedSinceCheck': 'Der Stand hat sich seit der Prüfung geändert. Bitte den Export neu öffnen.',
+  'export.printFailed': 'Der Browser hat den Druckdialog nicht geöffnet. Lade die PDF herunter und drucke sie aus einem anderen Programm.',
   'export.changedDuring': 'Das Dokument hat sich während des Exports geändert. Bitte erneut exportieren.',
   'export.fieldUnsupported': (name: string) => `Das Formularfeld „${name}“ wird noch nicht unterstützt.`,
   'export.fieldNotDrawn': 'Ein Formularfeld lässt sich nicht als fester Seiteninhalt zeichnen, seine Lage in der Datei ist nicht lesbar. „Formulare reduzieren“ ausschalten, dann bleiben die Felder ausfüllbar; deine Änderungen bleiben erhalten.',
