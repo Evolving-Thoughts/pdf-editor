@@ -1,6 +1,7 @@
 // T26.3: images, paths, annotations and structure under redaction areas, checked by the independent verifier.
 import { prepareRedaction } from '../../src/core/pdf/redactDocument'
-import { nodeEnv } from './redactionEnv'
+import { nodeEnv, openView } from './redactionEnv'
+import { createCanvas, loadImage } from '@napi-rs/canvas'
 import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFRef, PDFString } from 'pdf-lib'
@@ -248,9 +249,28 @@ describe('R16: a table with lines and filled re cells', () => {
       expect((await removeUnderAreas(bytes, areas)).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'filled-path-crossing' }])
     }
   })
-  test('a dashed curve or bend that vanishes in the area falls back: the phase would tell how long the hidden way was', async () => {
-    for (const path of ['72 500 m 150 600 300 400 400 500 c', '72 500 m 250 500 l 250 700 l', '100 480 200 40 re'])
-      expect((await removeUnderAreas(await page(`[3 2] 0 d ${path} S`), areas)).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'filled-path-crossing' }])
+  test('after a dashed curve or bend that vanishes in the area the pattern starts anew: it would tell how long the hidden way was', async () => {
+    for (const path of ['72 500 m 150 600 300 400 400 500 c', '72 500 m 250 500 l 250 700 l', '100 480 200 40 re']) {
+      const bytes = await page(`[3 2] 1 d ${path} S`), { bytes: out, plans } = await removeUnderAreas(bytes, areas, { paintBars: false })
+      expect(plans[0].kind, path).toBe('precise')
+      expect(await verified(out, areas)).toEqual([])
+      expect(compareStrokes(await paintedPaths(bytes), await paintedPaths(out), areas)).toEqual([])
+      const phases = [...(await pageContent(out)).text.matchAll(/\[3 2\] (\S+) d \S+ \S+ m/g)].map(m => m[1])
+      expect(phases.length).toBeGreaterThan(0)
+      expect([...new Set(phases)]).toEqual(['1'])
+    }
+  })
+  test('a hidden detour of a dashed line leaves no trace in the file', async () => {
+    const [short, long] = await Promise.all(['250 520 l 260 500 l', '250 540 l 263 505 l 260 500 l'].map(async way => (await pageContent((await removeUnderAreas(await page(`[3 2] 0 d 72 500 m 240 500 l ${way} 500 500 l S`), [rect(200, 480, 120, 80)])).bytes)).text))
+    expect(short).toBe(long)
+  })
+  test('several dashed parts in one go are cut; where see-through ones could cross, the page becomes an image', async () => {
+    const lines = '[3 2] 0 d 72 500 m 500 500 l 250 100 m 250 800 l S', bytes = await page(lines), { bytes: out, plans } = await removeUnderAreas(bytes, areas, { paintBars: false })
+    expect(plans[0].kind).toBe('precise')
+    expect(await verified(out, areas)).toEqual([])
+    expect(compareStrokes(await paintedPaths(bytes), await paintedPaths(out), areas)).toEqual([])
+    const faint = await page(`/G1 gs ${lines}`, (doc, resources) => resources.set(PDFName.of('ExtGState'), doc.context.obj({ G1: { CA: 0.5 } })))
+    expect((await removeUnderAreas(faint, areas)).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'filled-path-crossing' }])
   })
   test('filled shapes of any form, with holes, overlaps and curves, look the same outside the areas under both fill rules', async () => {
     const coordinate = fc.integer({ min: 0, max: 120 }).map(v => v + 100.5), point = fc.tuple(coordinate, coordinate)
@@ -539,12 +559,13 @@ describe('gradients under an area', () => {
     expect(plans[0].kind).toBe('precise')
     expect(await verified(bytes, f.areas, f.canaries.texts)).toEqual([])
   })
-  test('only simple gradients are cut: a mesh or a table of samples is a picture of its own and would stay in the file whole', async () => {
+  test('only simple gradients are cut: a mesh or a table of samples that goes up and down is a picture of its own and would stay in the file whole', async () => {
     const simple = shading.Function, stripes = { FunctionType: 3, Domain: [0, 1], Functions: Array(40).fill(simple), Bounds: Array.from({ length: 39 }, (_, i) => (i + 1) / 40), Encode: Array(80).fill(0) }
     const kinds: [string, (doc: PDFDocument) => unknown][] = [
       ['mesh', doc => doc.context.register(doc.context.flateStream(new Uint8Array(30), { ShadingType: 4, ColorSpace: 'DeviceGray', BitsPerCoordinate: 8, BitsPerComponent: 8, BitsPerFlag: 8, Decode: [0, 255, 0, 255, 0, 1] }))],
       ['function', doc => doc.context.obj({ ShadingType: 1, ColorSpace: 'DeviceGray', Function: doc.context.register(doc.context.flateStream(new Uint8Array(16), { FunctionType: 0, Domain: [0, 1, 0, 1], Range: [0, 1], Size: [4, 4], BitsPerSample: 8 })) })],
-      ['samples', doc => doc.context.obj({ ...shading, Function: doc.context.register(doc.context.flateStream(new Uint8Array(16), { FunctionType: 0, Domain: [0, 1], Range: [0, 1], Size: [16], BitsPerSample: 8 })) })],
+      ['samples', doc => doc.context.obj({ ...shading, Function: doc.context.register(doc.context.flateStream(Uint8Array.from({ length: 16 }, (_, n) => n % 2 * 255), { FunctionType: 0, Domain: [0, 1], Range: [0, 1], Size: [16], BitsPerSample: 8 })) })],
+      ['more data than samples', doc => doc.context.obj({ ...shading, Function: doc.context.register(doc.context.flateStream(new Uint8Array(17), { FunctionType: 0, Domain: [0, 1], Range: [0, 1], Size: [16], BitsPerSample: 8 })) })],
       ['stripes', doc => doc.context.obj({ ...shading, Function: stripes as never })],
     ]
     for (const [name, make] of kinds) for (const content of ['0 0 595 842 re W n /Sh1 sh', '/Pattern cs /P1 scn 0 0 595 842 re f']) {
@@ -555,8 +576,32 @@ describe('gradients under an area', () => {
       expect((await removeUnderAreas(bytes, spot)).plans, name).toEqual([{ kind: 'raster', pageId: '0', reason: 'pattern-or-shading' }])
     }
   })
-  test('a gradient without a clip has no known extent: fallback', async () => {
-    expect((await removeUnderAreas(await withShading('/Sh1 sh'), spot)).plans).toEqual([{ kind: 'raster', pageId: '0', reason: 'pattern-or-shading' }])
+  /** Every place where the picture changed, outside the area (and a pixel around it). */
+  const changed = async (one: Uint8Array, two: Uint8Array) => {
+    const [a, b] = await Promise.all([one, two].map(async bytes => {
+      const view = await openView(bytes, 72), image = await loadImage(Buffer.from((await view.rasterize(0, [])).png)), context = createCanvas(595, 842).getContext('2d')
+      await view.destroy(); context.drawImage(image, 0, 0)
+      return context.getImageData(0, 0, 595, 842).data
+    }))
+    const places: string[] = []
+    for (let n = 0; n < a.length; n += 4) { const x = n / 4 % 595, y = 842 - Math.floor(n / 4 / 595); if (Math.abs(a[n] - b[n]) > 6 && !(x > 177 && x < 323 && y > 487 && y < 533)) places.push(`${x} ${y}`) }
+    return places
+  }
+  test.each([['upright', ''], ['turned and scaled', '.4 .3 -.3 .4 300 100 cm '], ['in a form', 'form']])('a gradient without a clip fills the page around the area (%s)', async (_, matrix) => {
+    const bytes = matrix === 'form' ? await page('/Fm1 Do', (doc, resources) => setXObjects(doc, resources, { Fm1: doc.context.register(doc.context.flateStream('/Sh1 sh', { Type: 'XObject', Subtype: 'Form', BBox: [100, 100, 500, 700], Resources: { Shading: { Sh1: shading } } })) })) : await withShading(`${matrix}/Sh1 sh`)
+    const { bytes: out, plans } = await removeUnderAreas(bytes, spot, { paintBars: false })
+    expect(plans[0].kind).toBe('precise')
+    expect(await verified(out, spot)).toEqual([])
+    expect(await changed(bytes, out)).toEqual([])
+  })
+  test.each([[1, 8], [3, 8], [3, 16]])('a gradient from a table of samples is cut when it runs like one (%i colours, %i bits)', async (colours, bits) => {
+    const samples = Uint8Array.from({ length: 512 * colours * bits / 8 }, (_, n) => { const at = Math.floor(n * 8 / bits / colours); return bits === 16 && n % 2 ? 0 : Math.floor(Math.abs(at - 200) / 2) })
+    const bytes = await page('0 0 595 842 re W n /Sh1 sh', (doc, resources) => resources.set(PDFName.of('Shading'), doc.context.obj({ Sh1: { ...shading, ColorSpace: colours === 1 ? 'DeviceGray' : 'DeviceRGB',
+      Function: doc.context.register(doc.context.flateStream(samples, { FunctionType: 0, Domain: [0, 1], Range: Array.from({ length: colours }, () => [0, 1]).flat(), Size: [512], BitsPerSample: bits })) } })))
+    const { bytes: out, plans } = await removeUnderAreas(bytes, spot, { paintBars: false })
+    expect(plans[0].kind).toBe('precise')
+    expect(await verified(out, spot)).toEqual([])
+    expect(await changed(bytes, out)).toEqual([])
   })
   test('see-through or blended gradients fall back: overlapping pieces would show', async () => {
     for (const state of [{ ca: 0.5 }, { BM: 'Multiply' }])

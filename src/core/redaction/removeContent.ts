@@ -57,17 +57,39 @@ const decodeName = (raw: string) => raw.slice(1).replace(/#([\da-f]{2})/gi, (_, 
 
 /**
  * A gradient along a line or between circles from a few colours. Its object stays in the file whole,
- * so a mesh, a function of the place or a table of samples, which can be a picture of its own, does not count.
+ * so a mesh, a function of the place or a table of samples that goes up and down, which can be a picture of its own, does not count.
  */
 function plainGradient(shading: PDFObject | undefined): boolean {
   if (!(shading instanceof PDFDict) || !['2', '3'].includes(shading.lookup(PDFName.of('ShadingType'))?.toString() ?? '')) return false
   const plain = (value: PDFObject | undefined, stitched: boolean): boolean => {
+    if (stitched && value instanceof PDFRawStream) return plainSamples(value)
     if (!(value instanceof PDFDict)) return false
     const kind = value.lookup(PDFName.of('FunctionType'))?.toString(), parts = value.lookup(PDFName.of('Functions'))
-    return kind === '2' || (stitched && kind === '3' && parts instanceof PDFArray && parts.size() <= 8 && parts.asArray().every(part => plain(value.context.lookup(part), false)))
+    return kind === '2' || (stitched && kind === '3' && parts instanceof PDFArray && parts.size() <= MOST_PARTS && parts.asArray().every(part => plain(value.context.lookup(part), false)))
   }
   const own = shading.lookup(PDFName.of('Function'))
   return own instanceof PDFArray ? own.size() <= 4 && own.asArray().every(part => plain(shading.context.lookup(part), true)) : plain(own, true)
+}
+/** The most parts a gradient may have, or turns between lighter and darker. */
+const MOST_PARTS = 8
+/** A table of colours along a line (as macOS writes gradients) that turns no more often than a gradient of a few parts, and holds nothing else. */
+function plainSamples(table: PDFRawStream): boolean {
+  const list = (key: string) => { const value = table.dict.lookup(PDFName.of(key)); return value instanceof PDFArray ? value.asArray().map(v => Number(table.dict.context.lookup(v)?.toString())) : [] }
+  const [count, ...more] = list('Size'), outputs = list('Range').length / 2, wide = Number(table.dict.lookup(PDFName.of('BitsPerSample'))?.toString()) / 8
+  if (table.dict.lookup(PDFName.of('FunctionType'))?.toString() !== '0' || more.length || !(count >= 2 && count <= 4096) || ![1, 3, 4].includes(outputs) || ![1, 2].includes(wide)) return false
+  let data: Uint8Array
+  try { data = decode(table, 64 * 1024, 'content-too-large', 'unknown-operator') } catch { return false }
+  if (data.length !== count * outputs * wide) return false
+  for (let output = 0; output < outputs; output++) {
+    let turns = 0, direction = 0, last: number | undefined
+    for (let n = 0; n < count; n++) {
+      const at = (n * outputs + output) * wide, value = wide === 1 ? data[at] : data[at] * 256 + data[at + 1], step = Math.sign(value - (last ?? value))
+      if (step && step !== direction) { turns++; direction = step }
+      last = value
+    }
+    if (turns > MOST_PARTS) return false
+  }
+  return true
 }
 /** Undefined for a solid line. */
 const dashOf = (array: number[], phase: number): Dash | undefined => {
@@ -296,7 +318,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
     const patterned = op !== 'n' && points.length > 0 && ((fill && gs.fillPattern) || (stroke && gs.strokePattern)) && hitsArea(quad(IDENTITY, boundsOf(points)), reach)
     if (patterned && ((stroke && gs.strokePattern) || !gs.fillShading || !opaque())) fallback('pattern-or-shading', msg('redaction.content.patternLiesUnderArea'))
     if (points.length) {
-      const painted = { subs, source: text, fill, stroke, closing: ['s', 'b', 'b*'].includes(op), evenOdd: op.endsWith('*'), ctm: gs.ctm, dash: gs.dash }, boxes = areas.map(a => grow(a.box, CUT_MARGIN))
+      const painted = { subs, source: text, fill, stroke, closing: ['s', 'b', 'b*'].includes(op), evenOdd: op.endsWith('*'), ctm: gs.ctm, dash: gs.dash, solid: gs.strokeAlpha === 1 && !gs.masked && !gs.blended }, boxes = areas.map(a => grow(a.box, CUT_MARGIN))
       const around = () => {
         const outline = cutPath({ ...painted, fill: false }, boxes), last = subs[subs.length - 1]
         return { text: [fillAround(painted, boxes), stroke ? outline?.text ?? `${text.slice(subs[0].from, last.to)}${painted.closing ? ' h' : ''} S` : ''].filter(Boolean).join('\n'), count: Math.max(1, outline?.count ?? 0) }
@@ -470,13 +492,15 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         const shading = resources.lookup('Shading', nameOperand())
         const dict = shading instanceof PDFRawStream ? shading.dict : shading instanceof PDFDict ? shading : fallback('unknown-operator', msg('redaction.content.shadingMissing'))
         const bbox = dict.lookup(PDFName.of('BBox'))
-        let region = gs.clip
+        const EVERYWHERE = 20_000
+        // Without a clip a gradient fills the page, however large.
+        let region: Box = gs.clip ?? { x0: -EVERYWHERE, y0: -EVERYWHERE, x1: EVERYWHERE, y1: EVERYWHERE }
         if (bbox instanceof PDFArray) {
           const b = bbox.asArray().map(v => Number(dict.context.lookup(v)?.toString()))
           if (b.length === 4 && b.every(Number.isFinite)) region = meet(region, boundsOf(quad(gs.ctm, { x0: b[0], y0: b[1], x1: b[2], y1: b[3] })))
         }
-        if (!region || (region.x1 > region.x0 && region.y1 > region.y0 && hitsArea(quad(IDENTITY, region)))) {
-          if (!region || !opaque() || !plainGradient(shading)) return fallback('pattern-or-shading', msg('redaction.content.shadingLiesUnderArea'))
+        if (region.x1 > region.x0 && region.y1 > region.y0 && hitsArea(quad(IDENTITY, region))) {
+          if (!opaque() || !plainGradient(shading)) return fallback('pattern-or-shading', msg('redaction.content.shadingLiesUnderArea'))
           const { user } = userSpace(gs.ctm)
           replace(operands[0].start, token.end, lappedPieces(region, areas.map(a => grow(a.box, CUT_MARGIN))).map(piece => `q ${pieceOutline(piece, user)} W n ${operands[0].raw} sh Q`).join('\n') || ' ')
           counts.paths++; lost = content = true; touch()

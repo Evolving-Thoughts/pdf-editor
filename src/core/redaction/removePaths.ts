@@ -11,7 +11,9 @@ import { msg } from '../../i18n'
 type Segment = { kind: 'l'; p: Point } | { kind: 'c'; p1: Point; p2: Point; p3: Point }
 /** One subpath as built by the content, in device space, with the source text range of its operators. */
 export interface Subpath { start: Point; segs: Segment[]; closed: boolean; rect: boolean; implicit: boolean; from: number; to: number }
-interface PaintedPath { subs: readonly Subpath[]; source: string; fill: boolean; stroke: boolean; closing: boolean; evenOdd: boolean; ctm: Matrix; dash?: Dash }
+interface PaintedPath { subs: readonly Subpath[]; source: string; fill: boolean; stroke: boolean; closing: boolean; evenOdd: boolean; ctm: Matrix; dash?: Dash
+  /** The outline shows nothing of what lies under it. */
+  solid?: boolean }
 /** A dash pattern as the content sets it (lengths in user space); absent for a solid line. */
 export interface Dash { array: readonly number[]; phase: number }
 
@@ -132,15 +134,21 @@ function cutStroke(sub: Subpath, close: boolean, boxes: readonly Box[], user: (p
     }
   })
   if (full) return undefined
-  // A dashed line goes on where its pattern stands. Only gaps within one straight stretch: around a bend the phase would tell how long the hidden way was.
-  if (dash && (segs.some(({ seg }) => seg.kind === 'c') || runs.some((run, k) => k ? run[0].index !== runs[k - 1][runs[k - 1].length - 1].index : run[0].index > 0) || (close && runs.length > 0)))
-    return fallback('filled-path-crossing', msg('redaction.content.dashedLineTouchesArea'))
-  if (close && runs.length > 1) {
+  // A dashed line goes on where its pattern stands, after a gap within one straight stretch. Around a bend or in a curve that
+  // would tell how long the hidden way was: from there on the pattern starts anew.
+  let anew = false
+  const phases = runs.map((run, k) => {
+    const { index, t0, from } = run[0], last = k ? runs[k - 1][runs[k - 1].length - 1].index : 0
+    if (!dash || !k && !index && !t0) return dash?.pattern.phase ?? 0
+    anew ||= index !== last || segs.slice(0, index + 1).some(({ seg }) => seg.kind === 'c')
+    return anew ? dash.pattern.phase : phaseAt(dash.pattern, segs.slice(0, index).reduce((sum, s) => sum + dash.length(s.from, endOf(s.seg)), 0) + dash.length(from, lerp(from, endOf(run[0].seg), t0)))
+  })
+  if (close && !dash && runs.length > 1) {
     const first = runs[0], lastRun = runs[runs.length - 1], end = lastRun[lastRun.length - 1]
     if (first[0].index === 0 && first[0].t0 === 0 && end.index === segs.length - 1 && end.t1 === 1) runs[0] = [...runs.pop()!, ...first]
   }
   const out: string[] = []
-  for (const run of runs) {
+  for (const [n, run] of runs.entries()) {
     const pointAt = (p: Piece, t: number) => p.whole.length === 2 ? lerp(p.whole[0], p.whole[1], t) : subCurve(p.whole, 0, t)[3]
     const startPoint = pointAt(run[0], run[0].t0)
     let length = 0, cursor = startPoint
@@ -151,8 +159,7 @@ function cutStroke(sub: Subpath, close: boolean, boxes: readonly Box[], user: (p
     }
     if (length <= 1e-6) continue
     if (!dash) { out.push(parts.join(' ')); continue }
-    const before = segs.slice(0, run[0].index).reduce((sum, s) => sum + dash.length(s.from, endOf(s.seg)), 0) + dash.length(run[0].from, startPoint)
-    out.push(`[${dash.pattern.array.map(pdfNumber).join(' ')}] ${pdfNumber(phaseAt(dash.pattern, before))} d ${parts.join(' ')} S`)
+    out.push(`[${dash.pattern.array.map(pdfNumber).join(' ')}] ${pdfNumber(phases[n])} d ${parts.join(' ')} S`)
   }
   return out.join('\n')
 }
@@ -262,7 +269,8 @@ export function cutPath(path: PaintedPath, boxes: readonly Box[]): { text: strin
   const closes = (index: number) => closing && index === subs.length - 1
   const hit = subs.map((sub, i) => touches(sub, sub.closed || fill || closes(i), boxes))
   if (!hit.some(Boolean)) return undefined
-  if (stroke && path.dash && subs.length > 1) fallback('filled-path-crossing', msg('redaction.content.dashedLineTouchesArea'))
+  // Each part is drawn on its own then: where two cross, a see-through line would show twice.
+  if (stroke && path.dash && subs.length > 1 && !path.solid) fallback('filled-path-crossing', msg('redaction.content.dashedLineTouchesArea'))
   const { inv, user } = userSpace(path.ctm)
   const dash = path.dash && { pattern: path.dash, length: (a: Point, b: Point) => { const p = map(inv, a[0], a[1]), q = map(inv, b[0], b[1]); return Math.hypot(q[0] - p[0], q[1] - p[1]) } }
   const original = (sub: Subpath, close: boolean) => `${sub.implicit ? `${user(sub.start)} m ` : ''}${path.source.slice(sub.from, sub.to)}${close && !sub.closed ? ' h' : ''}`
