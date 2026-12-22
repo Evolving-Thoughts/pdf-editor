@@ -20,11 +20,21 @@ const pdf = async (jpeg: Uint8Array) => { const d = await PDFDocument.create(), 
 
 describe('a JPEG says nothing beside its pixels', () => {
   test('Exif, Photoshop data and comments go; colour data and pixels stay', async () => {
-    const jpeg = picture(), full = insert(jpeg, segment(0xe1, ascii('Exif GEHEIM')), segment(0xe2, ascii('ICC_PROFILE')), segment(0xed, ascii('8BIM GEHEIM')), segment(0xee, ascii('Adobe\x00d\x00\x00\x00\x00\x01')), segment(0xfe, ascii('GEHEIM')))
+    const jpeg = picture(), full = insert(jpeg, segment(0xe1, ascii('Exif GEHEIM')), segment(0xe2, ascii('ICC_PROFILE\0')), segment(0xed, ascii('8BIM GEHEIM')), segment(0xee, ascii('Adobe\x00d\x00\x00\x00\x00\x01')), segment(0xfe, ascii('GEHEIM')))
     const clean = withoutJpegMetadata(full)!
     expect(has(clean, 'GEHEIM')).toBe(false)
     expect(has(clean, 'ICC_PROFILE') && has(clean, 'Adobe')).toBe(true)
     expect(await pixels(withoutJpegMetadata(insert(jpeg, segment(0xe1, ascii('Exif GEHEIM'))))!)).toEqual(await pixels(jpeg))
+  })
+  test('previews and notes between the scans and behind the picture go too', async () => {
+    const jpeg = picture(), scan = jpeg.findIndex((v, i) => v === 0xff && jpeg[i + 1] === 0xda), jfif = Uint8Array.from([...ascii('JFIF\0\x01\x01\0\0\x01\0\x01\x01\x02'), ...ascii('GEHEIM')])
+    const body = jpeg[3] === 0xe0 ? jpeg.subarray(2 + 2 + (jpeg[4] << 8 | jpeg[5])) : jpeg.subarray(2)
+    const full = Uint8Array.from([0xff, 0xd8, ...segment(0xe0, jfif), ...segment(0xe0, ascii('JFXX\0GEHEIM')), ...segment(0xe2, ascii('MPF\0GEHEIM')), ...body.subarray(0, -2), ...segment(0xfe, ascii('GEHEIM')), 0xff, 0xd9, ...ascii('GEHEIM')])
+    expect(scan).toBeGreaterThan(0)
+    const clean = withoutJpegMetadata(full)!
+    expect(has(clean, 'GEHEIM')).toBe(false)
+    expect(has(clean, 'JFIF')).toBe(true)
+    expect(await pixels(clean)).toEqual(await pixels(jpeg))
   })
   test('nothing to drop, or not readable as a JPEG: left as it is', () => {
     expect(withoutJpegMetadata(picture())).toBeUndefined()
