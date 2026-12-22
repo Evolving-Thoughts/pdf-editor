@@ -49,7 +49,11 @@ function heights(dict: PDFDict, standard: StandardFonts | undefined) {
   if (ascent !== undefined && descent !== undefined && (ascent > 0 || descent < 0)) return { ascent: Math.max(ascent, descent) / 1000, descent: Math.min(ascent, descent, 0) / 1000 }
   const bbox = (descriptor && numbers(descriptor, 'FontBBox')) ?? numbers(dict, 'FontBBox')
   if (bbox && bbox.length === 4 && bbox.every(Number.isFinite) && (bbox[1] || bbox[3])) return { ascent: Math.max(bbox[1], bbox[3], 0) / 1000, descent: Math.min(bbox[1], bbox[3], 0) / 1000 }
-  if (standard) { const font = afm(standard); return { ascent: Number(font.Ascender) / 1000, descent: Math.min(0, Number(font.Descender)) / 1000 } }
+  if (standard) {
+    // Symbol and ZapfDingbats name no ascender: their box is what they have.
+    const font = afm(standard), box = font.FontBBox
+    return { ascent: Number(font.Ascender ?? box[3]) / 1000, descent: Math.min(0, Number(font.Descender ?? box[1])) / 1000 }
+  }
   return { ascent: 1, descent: -0.25 }
 }
 
@@ -75,9 +79,24 @@ function glyphNames(dict: PDFDict, fallbackBase: readonly string[] | undefined):
   }
   return names
 }
+/**
+ * Writes the metrics of Symbol and ZapfDingbats into the file. A font dictionary may leave them out
+ * because every viewer knows them; the cross-check measures only what the file or the AFM's ascender says.
+ */
+function describeSymbols(dict: PDFDict, standard: StandardFonts, names: readonly (string | undefined)[]) {
+  const context = dict.context, font = afm(standard), box = [...font.FontBBox]
+  if (dict.lookup(name('Widths')) === undefined) {
+    const widths = Array.from({ length: 256 }, (_, code) => { const w = names[code] ? Number(font.getWidthOfGlyph(names[code]!)) : 0; return Number.isFinite(w) ? w : 0 })
+    dict.set(name('FirstChar'), PDFNumber.of(0)); dict.set(name('LastChar'), PDFNumber.of(255)); dict.set(name('Widths'), context.obj(widths))
+  }
+  const metrics = { FontBBox: context.obj(box), Ascent: PDFNumber.of(box[3]), Descent: PDFNumber.of(box[1]) }
+  const descriptor = descriptorOf(dict)
+  if (descriptor) for (const [key, value] of Object.entries(metrics)) descriptor.set(name(key), value)
+  else dict.set(name('FontDescriptor'), context.register(context.obj({ Type: 'FontDescriptor', FontName: standard, Flags: 4, ItalicAngle: 0, CapHeight: box[3], StemV: 80, ...metrics })))
+}
 const singleBytes = (bytes: Uint8Array) => Array.from(bytes, code => ({ code, length: 1 }))
 
-function simpleFont(dict: PDFDict): RemovalFont {
+function simpleFont(dict: PDFDict, describe: (write: () => void) => void): RemovalFont {
   const descriptor = descriptorOf(dict), base = nameOf(dict.lookup(name('BaseFont')))?.replace(/^[A-Z]{6}\+/, '')
   const standard = base && !embedded(descriptor) ? STANDARD[base] : undefined
   const symbolic = standard === StandardFonts.Symbol || standard === StandardFonts.ZapfDingbats
@@ -85,6 +104,7 @@ function simpleFont(dict: PDFDict): RemovalFont {
   // Another base encoding on a symbol font: renderers disagree on what it draws, so its widths stay unproven.
   const foreign = symbolic && (encoding instanceof PDFDict ? encoding.has(name('BaseEncoding')) : encoding !== undefined)
   const names = glyphNames(dict, standard && (symbolic ? ownNames(standard) : STANDARD_ENCODING))
+  if (symbolic && !foreign) describe(() => describeSymbols(dict, standard, names))
   const widths = numbers(dict, 'Widths'), first = numberOf(dict.lookup(name('FirstChar'))) ?? 0
   const missing = descriptor ? numberOf(descriptor.lookup(name('MissingWidth'))) : undefined
   const metrics = standard ? afm(standard) : undefined
@@ -221,12 +241,15 @@ function type3Font(dict: PDFDict): RemovalFont {
 /** Reads fonts once per dictionary; a font the remover cannot measure sends the page to the fallback when it is used. */
 export class RemovalFonts {
   private cache = new Map<PDFDict, RemovalFont | Error>()
+  private descriptions: (() => void)[] = []
+  /** Writes what the fonts read so far left out of the file; once the pages are planned. */
+  describe() { for (const write of this.descriptions.splice(0)) write() }
   get(dict: PDFDict): RemovalFont {
     let font = this.cache.get(dict)
     if (!font) {
       const subtype = nameOf(dict.lookup(name('Subtype')))
       try {
-        font = subtype === 'Type0' ? type0Font(dict) : subtype === 'Type3' ? type3Font(dict) : subtype === 'Type1' || subtype === 'MMType1' || subtype === 'TrueType' ? simpleFont(dict) : fallback('unknown-operator', msg('redaction.font.unknownFontType'))
+        font = subtype === 'Type0' ? type0Font(dict) : subtype === 'Type3' ? type3Font(dict) : subtype === 'Type1' || subtype === 'MMType1' || subtype === 'TrueType' ? simpleFont(dict, write => this.descriptions.push(write)) : fallback('unknown-operator', msg('redaction.font.unknownFontType'))
       } catch (error) { font = error instanceof Error ? error : new Error(String(error)) }
       this.cache.set(dict, font)
     }

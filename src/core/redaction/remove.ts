@@ -127,6 +127,7 @@ export async function removeUnderAreas(bytes: Uint8Array, areas: readonly Remova
   }
   const vanish = vanishing(doc, copies)
   if (!precise) return { bytes, plans, vanish }
+  fonts.describe()
   copies.redirect(doc)
   scrubReferences(doc, removed, stripObjects)
   // An embedded page thumbnail shows the page as it was.
