@@ -3,7 +3,7 @@
 import { createId } from './model'
 import type { Redaction } from './redactions'
 import { fragmentRange, type SearchFragment, type SearchPoint } from './search'
-import { glyphCover, snapAreas, textAreas, type CoverArea, type GlyphBox } from './textCover'
+import { glyphCover, slantedAreas, textAreas, type CoverArea, type GlyphBox } from './textCover'
 import { initialsAreas, wordUnits, type WordKeep } from './initials'
 import type { PageTextRect } from './rects'
 
@@ -150,20 +150,23 @@ function within(area: PageTextRect, whole: readonly CoverArea[]): CoverArea {
 export function redactionMarks(existing: readonly Redaction[], targets: readonly RedactionTarget[], fill: Redaction['fill']): Redaction[] {
   const known = [...existing], added: Redaction[] = []
   for (const target of targets) {
-    for (const raw of textLines(target.polygons)) {
-      const placed = onPage(raw, target.size)
-      if (!placed) continue
-      // A hit in one half of a word divided at a line end also covers the other half, with its own area.
-      const clipped = (area: CoverArea): CoverArea[] => {
-        const box = onPage(area, target.size)
-        return box ? [{ ...box, ...(area.margin ? { margin: area.margin } : {}) }] : []
-      }
-      const areasFor = (glyphs: readonly GlyphBox[]) => raw.vertical ? snapAreas(placed, glyphs) : textAreas(raw.core, placed, glyphs)
-      const whole: CoverArea[] = target.glyphs ? areasFor(target.glyphs).flatMap(clipped) : [placed]
-      const initials = target.keep === 'initials' && target.glyphs ? withInitials(whole, target.glyphs) : null
+    const { glyphs, size } = target
+    const clipped = (area: CoverArea): CoverArea[] => {
+      const box = onPage(area, size)
+      return box ? [{ ...box, ...(area.margin ? { margin: area.margin } : {}) }] : []
+    }
+    const slanted = target.polygons.map(polygon => glyphs && polygon.length === 4 ? slantedAreas(polygon, INITIALS_PADDING.across(Math.hypot(polygon[3].x - polygon[0].x, polygon[3].y - polygon[0].y)), glyphs) : null)
+    // A hit in one half of a word divided at a line end also covers the other half, with its own area.
+    const straight = textLines(target.polygons.filter((_, n) => !slanted[n])).map(raw => {
+      const placed = onPage(raw, size)
+      return !placed ? [] : glyphs ? textAreas(raw.core, placed, glyphs, raw.vertical) : [placed]
+    })
+    for (const found of [...straight, ...slanted.flatMap(areas => areas ? [areas] : [])]) {
+      const whole = found.flatMap(clipped)
+      const initials = target.keep === 'initials' && glyphs && whole.length ? withInitials(whole, glyphs) : null
       const areas = initials ? initials.flatMap(clipped) : whole
       for (const box of areas) {
-        const place = { pageId: target.pageId, x: box.left, y: target.size.height - box.bottom, width: box.right - box.left, height: box.bottom - box.top }
+        const place = { pageId: target.pageId, x: box.left, y: size.height - box.bottom, width: box.right - box.left, height: box.bottom - box.top }
         if (known.some(mark => covers(mark, place))) continue
         const mark: Redaction = { id: createId(), ...place, fill, origin: 'text', ...(initials ? { keep: 'initials' as const } : {}), ...(box.margin ? { margin: box.margin } : {}) }
         known.push(mark)

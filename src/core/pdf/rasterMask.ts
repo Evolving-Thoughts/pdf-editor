@@ -1,11 +1,11 @@
-import type { PixelMargin } from '../redactions'
+import { withMargin, type PixelMargin } from '../redactions'
 
 interface Mask { x: number; y: number; width: number; height: number; fill: 'black' | 'white'; margin?: PixelMargin }
 type Extent = { width: number; height: number }
 
-/** What to paint over a page image, in order: first the margins of areas that were cut short of a neighbouring line, then the areas. */
+/** What to paint over a page image, in order: first the margins of areas that were cut short of the text beside them, then the areas. */
 export function maskRects(marks: readonly Mask[], view: Extent, size: Extent) {
-  const wide = marks.flatMap(mark => mark.margin ? [{ ...mark, y: mark.y - mark.margin.below, height: mark.height + mark.margin.above + mark.margin.below }] : [])
+  const wide = marks.flatMap(mark => mark.margin ? [withMargin(mark, mark.margin)] : [])
   return [...wide, ...marks].map(mark => ({ ...maskPixels(mark, view, size), fill: mark.fill }))
 }
 

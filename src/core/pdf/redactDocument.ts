@@ -202,7 +202,7 @@ export async function prepareRedaction(original: Uint8Array, state: EditorState,
       const switching = anywhere ? precise : precise.filter(index => failing.has(index))
       // Areas the remover shortened there are first taken as they stand: more goes, but the page need not become an image.
       // First only on pages a finding names, so the lines around the areas of the others stay.
-      const shortened = switching.filter(index => marksOn(index).some(m => m.origin === 'text' && !m.adjusted) && areasOn(index).some((area, n) => area.height !== askedOn(index)[n].height)), named = shortened.filter(index => failing.has(index))
+      const shortened = switching.filter(index => marksOn(index).some(m => m.origin === 'text' && !m.adjusted) && areasOn(index).some((area, n) => area.height !== askedOn(index)[n].height || area.width !== askedOn(index)[n].width)), named = shortened.filter(index => failing.has(index))
       const again = new Set((named.length ? named : shortened).map(index => pages[index].id))
       if (again.size) return prepareRedaction(original, { ...state, redactions: marks.map(m => again.has(m.pageId) ? { ...m, adjusted: true } : m) }, env, onStep, widened)
       const stuck = [...failing].some(index => !precise.includes(index))

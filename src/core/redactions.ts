@@ -7,9 +7,13 @@ import { MessageError, msg, type Msg } from '../i18n'
 type RedactionOrigin = 'text' | 'drawn'
 /** `initials` (T39.12): the area leaves the first letter of a name standing on purpose; its edge in the word is no cut. */
 type RedactionKeep = 'initials'
-/** How far, in page points, an area was cut short above and below because the next line of text stands there. Glyphs are
- *  removed whole, so the area is enough for text; where pixels show the word (scans, page images) this much more is painted. */
-export interface PixelMargin { above: number; below: number }
+/** How far, in page points, an area was cut short above and below (for turned text beside it, `left` and `right`) because other
+ *  text stands there. Glyphs are removed whole, so the area is enough for text; where pixels show the word (scans, page images)
+ *  this much more is painted. */
+export interface PixelMargin { above: number; below: number; left?: number; right?: number }
+/** The area as far as pixels are painted, in page coordinates with the origin at the bottom. */
+export const withMargin = <T extends { x: number; y: number; width: number; height: number }>(area: T, { above, below, left = 0, right = 0 }: PixelMargin): T =>
+  ({ ...area, x: area.x - left, y: area.y - below, width: area.width + left + right, height: area.height + above + below })
 export interface Redaction { id: string; pageId: string; x: number; y: number; width: number; height: number; fill: 'black' | 'white'; origin?: RedactionOrigin; keep?: RedactionKeep; margin?: PixelMargin
   /** Moved or resized by hand, or to be taken as it stands: it no longer means one line of text, so all it touches goes. */
   adjusted?: boolean }
@@ -48,7 +52,7 @@ export function validateRedactions(marks: Redaction[], pages: DocumentPage[]) {
     const page = pages.find(p => p.id === mark.pageId)
     if (!page || page.hasXfa) throw new MessageError(msg('export.pageMissing'))
     const size = pageSize(page)
-    if (![mark.x, mark.y, mark.width, mark.height].every(Number.isFinite) || mark.x < 0 || mark.y < 0 || mark.width < 2 || mark.height < 2 || mark.x + mark.width > size.width + 1e-6 || mark.y + mark.height > size.height + 1e-6 || !['black', 'white'].includes(mark.fill) || (mark.margin && ![mark.margin.above, mark.margin.below].every(v => Number.isFinite(v) && v >= 0))) throw new MessageError(msg('export.invalidArea'))
+    if (![mark.x, mark.y, mark.width, mark.height].every(Number.isFinite) || mark.x < 0 || mark.y < 0 || mark.width < 2 || mark.height < 2 || mark.x + mark.width > size.width + 1e-6 || mark.y + mark.height > size.height + 1e-6 || !['black', 'white'].includes(mark.fill) || (mark.margin && ![mark.margin.above, mark.margin.below, mark.margin.left ?? 0, mark.margin.right ?? 0].every(v => Number.isFinite(v) && v >= 0))) throw new MessageError(msg('export.invalidArea'))
   }
 }
 /** The label of the step that applies the pending areas: Rückgängig right after it brings them back. */

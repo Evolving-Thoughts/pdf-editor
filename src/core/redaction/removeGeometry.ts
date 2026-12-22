@@ -1,5 +1,6 @@
 /** Geometry of the remover (own code path, not shared with the verifier). Matrices in PDF row-vector order. */
 import { PDFName, PDFNumber, type PDFPageLeaf } from 'pdf-lib'
+import { withMargin, type PixelMargin } from '../redactions'
 import { fallback } from './removePlan'
 import { msg } from '../../i18n'
 
@@ -56,13 +57,13 @@ export function overlaps(shape: readonly Point[], box: Box): boolean {
 
 /** A redaction area as the app stores it: page display coordinates (points × UserUnit, origin bottom left, after /Rotate). */
 export interface RemovalArea { pageIndex: number; x: number; y: number; width: number; height: number; fill: 'black' | 'white'
-  /** How far the area was cut short above and below, before a neighbouring line of text: pixels are painted that much further. */
-  margin?: { above: number; below: number }
+  /** How far the area was cut short before the text beside it: pixels are painted that much further. */
+  margin?: PixelMargin
   /** Made from found or selected text: meant for whole lines of it, so it may be shortened to them (`fitAreas`). */
   fromText?: boolean
 }
 /** The area as far as pixels are painted. */
-export const pixelArea = ({ margin, ...area }: RemovalArea): RemovalArea => margin ? { ...area, y: area.y - margin.below, height: area.height + margin.above + margin.below } : area
+export const pixelArea = ({ margin, ...area }: RemovalArea): RemovalArea => margin ? withMargin(area, margin) : area
 
 /** The area in default user space of its page. */
 export function userBox(area: RemovalArea, page: PDFPageLeaf, mediaBox: Box, cropBox: Box, rotation: number): Box {
