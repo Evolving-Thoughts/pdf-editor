@@ -6,7 +6,7 @@
  * appearance draws into an area, a field viewers rebuild (NeedAppearances) or a
  * field that keeps a widget outside falls back with `annotation-appearance`.
  */
-import { PDFArray, PDFBool, PDFDict, PDFName, PDFNull, PDFNumber, PDFRawStream, PDFRef, PDFStream, type PDFDocument, type PDFObject, type PDFPage } from 'pdf-lib'
+import { PDFArray, PDFBool, PDFDict, PDFHexString, PDFName, PDFNull, PDFNumber, PDFRawStream, PDFRef, PDFStream, PDFString, type PDFDocument, type PDFObject, type PDFPage } from 'pdf-lib'
 import { StreamResources, walk, type PageScope } from './removeContent'
 import { boundsOf, compose, IDENTITY, overlaps, pdfNumber, quad, type Box, type Matrix } from './removeGeometry'
 import { Fallback, fallback } from './removePlan'
@@ -66,6 +66,12 @@ function fieldOf(widget: PDFDict, ref: PDFObject): { dict: PDFDict; ref: PDFObje
 }
 /** Entries of a field that hold what it shows or says: inherited by its kids, so they stay with any kid that stays. */
 const FIELD_CONTENT = ['V', 'DV', 'TU', 'TM', 'Opt', 'RV', 'AA']
+/** An empty text says nothing: forms made from XFA carry `/V ()` at their root. */
+const saysSomething = (field: PDFDict, key: string) => {
+  const value = field.lookup(PDFName.of(key))
+  if (value instanceof PDFString || value instanceof PDFHexString) return value.asBytes().length > 0
+  return value !== undefined && value !== PDFNull
+}
 /** Whether every widget below `node` is removed (the node itself, or all its kids, all the way down). */
 function allRemoved(node: PDFDict, removed: ReadonlySet<PDFDict>, depth = 0): boolean {
   if (removed.has(node)) return true
@@ -81,7 +87,7 @@ function checkAncestors(field: PDFDict, removed: ReadonlySet<PDFDict>) {
     const parent = field.context.lookup(up)
     if (!(parent instanceof PDFDict) || seen.has(parent)) return fallback('annotation-appearance', msg('redaction.annotation.formFieldCannotRead'))
     seen.add(parent)
-    if (FIELD_CONTENT.some(name => parent.has(PDFName.of(name))) && !allRemoved(parent, removed))
+    if (FIELD_CONTENT.some(key => saysSomething(parent, key)) && !allRemoved(parent, removed))
       fallback('annotation-appearance', msg('redaction.annotation.parentFieldWouldKeepValueOutside'))
     up = parent.get(PDFName.of('Parent'))
   }
