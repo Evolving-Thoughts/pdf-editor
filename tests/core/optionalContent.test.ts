@@ -2,7 +2,7 @@ import { hiddenLayers } from '../../src/core/pdf/optionalContent'
 import { preflightExport } from '../../src/core/pdf/preflight'
 import type { PageSource } from '../../src/core/pages'
 import { expect, test } from 'vitest'
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef, PDFString, StandardFonts, type PDFObject } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef, PDFString, StandardFonts, PDFRawStream, decodePDFRawStream, rgb, type PDFObject } from 'pdf-lib'
 import { composePages, exportPageDocument, inspectPages, preparePages } from '../../src/core/pdf/pageOperations'
 import { normalizeA4 } from '../../src/core/pdf/normalizeA4'
 import { prepareRedaction } from '../../src/core/pdf/redactDocument'
@@ -213,4 +213,44 @@ test('whatever hides content counts as a hidden layer, however the file says so'
     found[name] = [(await shown(bytes, 0, 1))[0], hiddenLayers(await PDFDocument.load(bytes)) > 0]
   }
   expect(found).toEqual({ shown: [true, false], 'shown by a condition': [true, false], 'off on screen': [false, true], 'off on paper': [true, true], 'unless all are off': [false, true], 'negated expression': [false, true] })
+})
+
+test('a form field on a hidden layer stays hidden when an area takes a part of it', async () => {
+  const { bytes, pages } = await layered((doc, layers) => {
+    const page = doc.getPage(2), field = doc.getForm().createTextField('Verdeckt')
+    field.setText('Verdeckter Wert')
+    field.addToPage(page, { x: 60, y: 140, width: 120, height: 30, borderWidth: 0, backgroundColor: rgb(1, 0, 0) })
+    field.acroField.getWidgets()[0].dict.set(key('OC'), layers[0])
+  })
+  const red = async (file: Uint8Array) => { const { data } = await paint(file, 2); for (let i = 0; i < data.length; i += 4) if (data[i] > 200 && data[i + 1] < 60) return true; return false }
+  expect(await red(bytes)).toBe(false)
+  const run = await prepareRedaction(bytes, { overlays: [], pages, pageSources: [], redactions: [{ ...secret, pageId: pages[2].id }] }, nodeEnv())
+  expect(run.plans.map(plan => plan.kind)).toEqual(['precise'])
+  const file = new Uint8Array(run.source.bytes)
+  expect(await red(file)).toBe(false)
+  // It is still on its layer: switched on, the part beside the area shows.
+  const doc = await PDFDocument.load(file)
+  doc.catalog.lookup(key('OCProperties'), PDFDict).lookup(key('D'), PDFDict).delete(key('OFF'))
+  expect(await red(await doc.save())).toBe(true)
+})
+
+test('telling names under which pages, forms and drawings address their layers leave a redacted file', async () => {
+  const { bytes, pages } = await layered((doc, layers) => {
+    const page = doc.getPage(0), resources = page.node.lookup(key('Resources'), PDFDict)
+    resources.lookup(key('Properties'), PDFDict).set(key('Mandant_Meier'), layers[0])
+    resources.lookup(key('Properties'), PDFDict).set(key('Akte Süd'), layers[1])
+    const inner = doc.context.register(doc.context.flateStream('/OC /Mandant_Meier BDC 0 1 0 rg 10 10 40 40 re f EMC', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 200, 200], Resources: { Properties: { Mandant_Meier: layers[0] } } }))
+    resources.set(key('XObject'), doc.context.obj({ Fm0: inner }))
+    // The operator may be spread over two streams of the page.
+    const streams = ['/Fm0 Do /OC /Mandant_Meier ', 'BDC 0 0 1 rg 60 10 40 40 re f EMC /OC /Akte#20S#FCd BDC 0 0 1 rg 110 10 40 40 re f EMC']
+    page.node.set(key('Contents'), doc.context.obj([...page.node.Contents()!.asArray(), ...streams.map(text => doc.context.register(doc.context.flateStream(text)))]))
+  })
+  const run = await prepareRedaction(bytes, { overlays: [], pages, pageSources: [], redactions: [{ ...secret, pageId: pages[2].id }] }, nodeEnv())
+  const redacted = new Uint8Array(run.source.bytes), output = await composePages(bytes, [run.source], run.replacements, { secure: true })
+  for (const file of [redacted, output]) {
+    const doc = await PDFDocument.load(file)
+    const all = doc.context.enumerateIndirectObjects().map(([, object]) => object.toString() + (object instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(object).decode()).toString('latin1') : '')).join('\n')
+    expect(all).not.toMatch(/Mandant|Meier|Akte/)
+    expect((await paint(file)).data).toEqual((await paint(bytes)).data)
+  }
 })

@@ -2,7 +2,7 @@
  * Annotations under an area (T26.3): every annotation whose rectangle touches an
  * area is removed (its popup with it); a form field widget is first flattened
  * into the page, so the walk removes what of its appearance lies in the area and
- * the rest stays visible. Fields outside stay fields. An annotation outside whose
+ * the rest stays as visible as it was. Fields outside stay fields. An annotation outside whose
  * appearance draws into an area, a field viewers rebuild (NeedAppearances) or a
  * field that keeps a widget outside falls back with `annotation-appearance`.
  */
@@ -136,7 +136,10 @@ export function planAnnotations(page: PDFPage, scope: PageScope, resources: Stre
       const shown = shownAppearance(annot)
       if (!shown) { if (hasValue(field.dict)) fallback('annotation-appearance', msg('redaction.annotation.fieldWithValueHasNoAppearance')); continue }
       const matrix = appearanceMatrix(context.lookup(shown) as PDFRawStream, rectOf(annot))
-      draws.push(`q ${matrix.map(pdfNumber).join(' ')} cm /${resources.add('XObject', shown)} Do Q`)
+      const drawn = `q ${matrix.map(pdfNumber).join(' ')} cm /${resources.add('XObject', shown)} Do Q`
+      // A field on a layer stays on it: one the viewer hides must not become visible as page content.
+      const layer = annot.get(PDFName.of('OC'))
+      draws.push(layer ? `/OC /${resources.add('Properties', layer instanceof PDFRef ? layer : context.register(layer))} BDC ${drawn} EMC` : drawn)
     }
   }
   scope.counts.annotations += [...removed].filter(a => a.lookup(PDFName.of('Subtype'))?.toString() !== '/Popup').length
