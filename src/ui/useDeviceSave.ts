@@ -6,6 +6,7 @@ import { DeviceSave, type RecentProblem } from '../core/persistence/deviceSave'
 import type { VaultSession } from '../core/vault/vault'
 import type { SourceTextSession } from '../core/sourceText/session'
 import { previewSource } from './draftPreview'
+import { unloadQuestion } from './unloadQuestion'
 
 /** The line for each problem with „Zuletzt bearbeitet“ or a save. */
 function recentProblemText(kind: RecentProblem): string {
@@ -22,19 +23,6 @@ function recentProblemText(kind: RecentProblem): string {
     case 'notSaved': return main.draftNotSaved
     case 'notDeleted': return main.draftNotDeleted
   }
-}
-
-/** Whether the page is being left as the person agreed to (Codex r5 6): a reload after „Neu laden“, for the stand agreed to. */
-let unloadAgreed: () => boolean = () => false
-/** Called right before such a reload: the browser does not ask once more, so a cancelled question cannot leave the update
- *  hanging. Only while `agreed` holds: an edit since asks again. */
-export function agreeToUnload(agreed: () => boolean) { unloadAgreed = agreed }
-
-/** The browser asks itself whether the tab may close; its words cannot be chosen. */
-export function askBeforeUnload(event: BeforeUnloadEvent) {
-  if (unloadAgreed()) return
-  event.preventDefault()
-  event.returnValue = true
 }
 
 /** Speichern auf dem Gerät (T34.2): the framework-free holder, connected to the document session while the app runs.
@@ -58,13 +46,9 @@ export function useDeviceSave(store: EditorStore, session: DocumentSession, vaul
     },
     preview: () => previewSource(session, store.state.pages),
     warn: (problem, kind) => console.warn(recentProblemText(kind), problem),
-    // Only while something would be lost: a page without the listener can stay in the back/forward cache.
-    unsaved: unsaved => {
-      if (unsaved) window.addEventListener('beforeunload', askBeforeUnload)
-      else window.removeEventListener('beforeunload', askBeforeUnload)
-    },
+    unsaved: unsaved => unloadQuestion.set('document', unsaved),
   }))
-  useEffect(() => () => window.removeEventListener('beforeunload', askBeforeUnload), [])
+  useEffect(() => () => unloadQuestion.set('document', false), [])
   useSyncExternalStore(device.subscribe, device.getVersion)
   useEffect(() => device.connect(session), [device, session])
   const { recent, unreadable, loaded, problem, auto, manual, heldForPages, pending } = device.state
