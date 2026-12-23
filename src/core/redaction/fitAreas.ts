@@ -4,14 +4,20 @@
  * area is removed: in ordinary line spacing that took the lines above and below, where no bar lies. The baseline of a glyph
  * is exact, so which line an area means is known; only its height is changed, never its width, and never so far that a glyph
  * of its own line would no longer be touched. What was cut off is kept as the margin that pixels are painted with.
+ * An area drawn or placed by hand means all it lies on: it only spares letters it does not reach as they are drawn, as the
+ * preview shows. If the reading of the finished page finds one left under it after all, the run repeats without shortening.
  */
 import { boundsOf, corners, grow, inverse, map, overlaps, type Box, type Matrix, type Point, type RemovalArea } from './removeGeometry'
 
-/** A glyph an area touches, in user space: its stated box and the part between the baseline and the height of an „x“. `hidden`: invisible text (Tr 3). */
-export interface TouchedGlyph { area: number; box: readonly Point[]; core: readonly Point[]; along: Point; hidden?: boolean }
+/** A glyph an area touches, in user space: its stated box and the part between the baseline and the height of an „x“. `ink`: how far letters are drawn, whatever the font states. `hidden`: invisible text (Tr 3). */
+export interface TouchedGlyph { area: number; box: readonly Point[]; core: readonly Point[]; ink?: readonly Point[]; along: Point; hidden?: boolean }
 
 /** The part of the em above the baseline that every line of text has to itself. */
 export const CORE = { from: 0.1, to: 0.45 }
+/** From below a „g“ or a bracket to above an „Ä“, in font sizes. */
+export const INK = { from: -0.22, to: 0.92 }
+/** Touching a letter by less is no touching, as in the preview (`textCover`), in points. */
+const HAIR = 0.25
 /** How far an area stays off the stated box of a neighbouring line, in points. */
 const CLEARANCE = 0.05
 const LEAST_HEIGHT = 2
@@ -45,7 +51,7 @@ export function fitAreas(areas: readonly RemovalArea[], glyphs: readonly Touched
   if (!shown) return [...areas]
   const bounds = (points: readonly Point[]): Box => boundsOf(points.map(([x, y]) => map(shown, x, y)))
   return areas.map((area, index) => {
-    if (!area.fromText) return area
+    if (!area.fromText && !area.byHand) return area
     const own = glyphs.filter(glyph => glyph.area === index)
     // Only text running along the page's lines, or all of it up or down the page: for any other, neither height nor width separates the lines.
     const runs = (up: boolean) => own.every(({ along: [x, y] }) => { const dx = shown[0] * x + shown[2] * y, dy = shown[1] * x + shown[3] * y; return up ? Math.abs(dx) < Math.abs(dy) * 0.01 : Math.abs(dy) < Math.abs(dx) * 0.01 })
@@ -54,11 +60,15 @@ export function fitAreas(areas: readonly RemovalArea[], glyphs: readonly Touched
     /** Across the lines: the height of the page, for turned text its width. */
     const across = (points: readonly Point[]): Box => { const b = bounds(points); return upright ? { x0: b.y0, x1: b.y1, y0: b.x0, y1: b.x1 } : b }
     const low = upright ? area.x : area.y, high = low + (upright ? area.width : area.height), middle = (low + high) / 2
-    const lines = own.map(glyph => ({ box: across(glyph.box), core: across(glyph.core) }))
-    const meant = lines.filter(({ core }) => (core.y0 + core.y1) / 2 > low && (core.y0 + core.y1) / 2 < high)
+    const lines = own.map(glyph => ({ box: across(glyph.box), core: across(glyph.core), ink: across(glyph.ink ?? glyph.box) }))
+    // By hand every letter is meant that the area lies on, however little.
+    const reached = ({ ink }: { ink: Box }) => ink.y0 < high - HAIR && ink.y1 > low + HAIR
+    const meant = lines.filter(line => area.byHand ? reached(line) : (line.core.y0 + line.core.y1) / 2 > low && (line.core.y0 + line.core.y1) / 2 < high)
     if (!meant.length || meant.length === lines.length) return area
     // The lowest the top may go and the highest the bottom may go: every glyph meant stays touched in its middle.
-    const leastTop = Math.max(...meant.map(({ core }) => core.y1)), mostBottom = Math.min(...meant.map(({ core }) => core.y0))
+    // By hand it may lie on the edge of a letter only, which then has to stay touched there.
+    const leastTop = Math.max(...meant.map(({ core, ink }) => area.byHand ? Math.min(high, Math.max(core.y1, ink.y0 + CLEARANCE)) : core.y1))
+    const mostBottom = Math.min(...meant.map(({ core, ink }) => area.byHand ? Math.max(low, Math.min(core.y0, ink.y1 - CLEARANCE)) : core.y0))
     let top = high, bottom = low
     for (const line of lines) {
       if (meant.includes(line)) continue

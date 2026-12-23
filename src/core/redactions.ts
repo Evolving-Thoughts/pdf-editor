@@ -15,8 +15,10 @@ export interface PixelMargin { above: number; below: number; left?: number; righ
 export const withMargin = <T extends { x: number; y: number; width: number; height: number }>(area: T, { above, below, left = 0, right = 0 }: PixelMargin): T =>
   ({ ...area, x: area.x - left, y: area.y - below, width: area.width + left + right, height: area.height + above + below })
 export interface Redaction { id: string; pageId: string; x: number; y: number; width: number; height: number; fill: 'black' | 'white'; origin?: RedactionOrigin; keep?: RedactionKeep; margin?: PixelMargin
-  /** Moved or resized by hand, or to be taken as it stands: it no longer means one line of text, so all it touches goes. */
-  adjusted?: boolean }
+  /** Moved or resized by hand: it no longer means one line of text, so all it lies on goes. */
+  adjusted?: boolean
+  /** Taken as it stands, once the check found text left under it: every letter goes whose stated box it touches. */
+  exact?: boolean }
 export function createRedaction(pageId: string, start: StrokePoint, end: StrokePoint, size: { width: number; height: number }, fill: Redaction['fill']): Redaction | null {
   const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value))
   const x1 = clamp(start.x, size.width), x2 = clamp(end.x, size.width), y1 = clamp(start.y, size.height), y2 = clamp(end.y, size.height)

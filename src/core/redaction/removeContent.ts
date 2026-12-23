@@ -10,7 +10,7 @@ import { contentTokens, type ContentToken } from '../sourceText/contentTokens'
 import { pixelBoxes, redactImage, unitSquare, type AreaBox } from './removeImages'
 import { RemovalFonts, type RemovalFont } from './removeFonts'
 import { boundsOf, grow, IDENTITY, map, meet, overlaps, pdfNumber, quad, runsOff, stretch, compose, translate, type Box, type Matrix, type Point } from './removeGeometry'
-import { CORE, letterShape, type TouchedGlyph } from './fitAreas'
+import { CORE, INK, letterShape, type TouchedGlyph } from './fitAreas'
 import { cutClip, cutPath, CUT_MARGIN, fillAround, lappedPieces, pieceOutline, pointsOf, userSpace, type Dash, type Subpath } from './removePaths'
 import { inlineObject } from './removeInline'
 import { fallback, type RemovedCounts } from './removePlan'
@@ -255,7 +255,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         counts.glyphs++
         const middle = (place.x0 + place.x1) / 2, half = (CORE.to - CORE.from) / 2 * Math.abs(gs.size)
         const box = quad(m, place), core = quad(m, down ? { ...place, x0: middle - half, x1: middle + half } : { x0, y0: CORE.from * gs.size + gs.Ts, x1, y1: CORE.to * gs.size + gs.Ts })
-        areas.forEach((a, area) => { if (overlaps(box, a.box)) scope.touchedGlyphs.push({ area, box, core, along: down ? [-m[2], -m[3]] : [m[0], m[1]], hidden: gs.Tr === 3 }) })
+        const ink = down || font.type3 ? box : quad(m, { x0, y0: INK.from * gs.size + gs.Ts, x1, y1: INK.to * gs.size + gs.Ts })
+        areas.forEach((a, area) => { if (overlaps(box, a.box)) scope.touchedGlyphs.push({ area, box, core, ink, along: down ? [-m[2], -m[3]] : [m[0], m[1]], hidden: gs.Tr === 3 }) })
         let shift = 0
         if (down || gs.Th !== 0) {
           if (gs.size !== 0) shift = -(advance * gs.size + spacing) * 1000 / gs.size
