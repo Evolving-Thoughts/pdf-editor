@@ -30,7 +30,7 @@ async function type(page, text, y = 300) {
 /** From now on drawing throws while `when` holds; a new width makes the app draw. */
 const breakWhile = async (page, when) => {
   await page.evaluate(source => { window.__throwIn = new Function('shown', `return ${source}`) }, when)
-  await page.setViewportSize({ width: 600, height: 900 })
+  await page.setViewportSize({ width: page.viewportSize().width === 600 ? 610 : 600, height: 900 })
 }
 const repair = page => page.evaluate(() => { delete window.__throwIn })
 async function asksOnClose(page) {
