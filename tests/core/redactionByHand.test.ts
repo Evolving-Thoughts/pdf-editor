@@ -6,6 +6,7 @@ import { inspectPages } from '../../src/core/pdf/pageOperations'
 import { prepareRedaction } from '../../src/core/pdf/redactDocument'
 import { createRedaction, resizeRedaction, type Redaction } from '../../src/core/redactions'
 import { glyphCover, markArea, pageGlyphs, snapMarks } from '../../src/core/textCover'
+import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { nodeEnv, openView } from './redactionEnv'
 
 const SIZE = { width: 300, height: 200 }, LINES = ['Obere Zeile mit gjpq', 'Hier steht Geheimag drin', 'Untere ÄÖ Zeile (AB)']
@@ -56,5 +57,48 @@ describe('an area by hand takes exactly what the preview shows under it', () => 
     expect(after).not.toContain('Untere')
     expect(after).not.toContain('Hier')
     expect(after).toContain('ObereZeile')
+  })
+})
+
+// The font of the line below states an ascent of two ems, so its box fills the lower half of the area.
+describe('between the letters it spares, all else under an area by hand goes', () => {
+  const AREA = { x: 18, y: 104, width: 72, height: 27 }
+  const LINES = 'BT /P 12 Tf 1 0 0 1 20 120 Tm (Gehalt) Tj ET BT /H 12 Tf 1 0 0 1 20 90 Tm (Nachbar) Tj ET'
+  async function page(content: string, annotation?: Record<string, unknown>, ascent = 2000) {
+    const doc = await PDFDocument.create(), page = doc.addPage([200, 200]), name = PDFName.of
+    const font = (extra: object) => doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', Encoding: 'WinAnsiEncoding', ...extra } as never))
+    const descriptor = doc.context.register(doc.context.obj({ Type: 'FontDescriptor', FontName: 'Helvetica', Flags: 32, Ascent: ascent, Descent: -325, CapHeight: 718, ItalicAngle: 0, StemV: 88, FontBBox: [-166, -325, 1000, ascent] }))
+    page.node.setFontDictionary(name('P'), font({}))
+    page.node.setFontDictionary(name('H'), font({ FirstChar: 32, LastChar: 126, Widths: Array<number>(95).fill(556), FontDescriptor: descriptor }))
+    page.node.set(name('Contents'), doc.context.register(doc.context.stream(`${LINES} ${content}`)))
+    if (annotation) {
+      const form = doc.context.register(doc.context.stream('BT /P 6 Tf 0 0.5 0 rg 1 1 Td (Notiz) Tj ET', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 40, 7], Resources: { Font: { P: font({}) } } }))
+      page.node.set(name('Annots'), doc.context.obj([doc.context.register(doc.context.obj({ Type: 'Annot', F: 4, ...annotation, ...(annotation.Subtype === 'FreeText' ? { AP: { N: form } } : {}) } as never))]))
+    }
+    return new Uint8Array(await doc.save({ useObjectStreams: false }))
+  }
+  async function run(bytes: Uint8Array) {
+    const pages = await inspectPages(bytes, 'x'), result = await prepareRedaction(bytes, { overlays: [], pages, redactions: [{ id: 'a', pageId: pages[0].id, ...AREA, fill: 'black', origin: 'drawn' }] } as never, nodeEnv())
+    expect(result.plans.map(plan => plan.kind)).toEqual(['precise'])
+    const out = new Uint8Array(result.source.bytes), view = await openView(out, 72), image = await loadImage(Buffer.from((await view.rasterize(0, [])).png)), canvas = createCanvas(200, 200), context = canvas.getContext('2d')
+    context.drawImage(image, 0, 0)
+    const left = text(pageGlyphs(await view.text(0), await view.size(0)))
+    await view.destroy()
+    // The bar is painted as large as the preview showed it.
+    for (const y of [106, 112, 118, 129]) for (const x of [20, 50, 88]) expect([...context.getImageData(x, 199 - y, 1, 1).data.subarray(0, 3)], `${x} ${y}`).toEqual([0, 0, 0])
+    expect(left).toBe('Nachbar')
+    return PDFDocument.load(out)
+  }
+  it.each([['a thin rule', '1 0 0 rg 25 107 50 1.5 re f'], ['a filled box', '1 0 0 rg 10 105.5 120 6 re f'], ['a line', '1 0 0 RG 25 108 m 75 108 l S']])('%s', async (_, content) => {
+    const doc = await run(await page(content)), contents = doc.getPage(0).node.Contents()
+    expect(contents?.toString()).not.toContain('25 107 50 1.5 re')
+  })
+  it.each([['a note', { Subtype: 'Text', Contents: 'GeheimeNotiz' }], ['a link', { Subtype: 'Link', A: { S: 'URI' } }], ['a text field of a comment', { Subtype: 'FreeText', Contents: 'Notiz' }]])('%s', async (_, annotation) => {
+    const doc = await run(await page('', { ...annotation, Rect: [25, 105, 65, 112] }))
+    expect(doc.getPage(0).node.Annots()?.size() ?? 0).toBe(0)
+  })
+  it('a comment with text beside a line whose font states a usual ascent', async () => {
+    const doc = await run(await page('', { Subtype: 'FreeText', Contents: 'Notiz', Rect: [25, 105, 65, 112] }, 1300))
+    expect(doc.getPage(0).node.Annots()?.size() ?? 0).toBe(0)
   })
 })

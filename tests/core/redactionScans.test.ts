@@ -81,7 +81,14 @@ it.each([['fax', 'CCITTFaxDecode', fax, { DecodeParms: { K: -1, Columns: WIDTH, 
   objects.set(n('Scan'), doc.context.register(PDFRawStream.of(scan.dict.clone(), scan.contents)))
   second.node.set(n('Contents'), doc.context.register(doc.context.stream('q 0 0 50 200 re W n q 128 0 0 128 20 20 cm /Scan Do Q Q')))
   const bytes = new Uint8Array(await doc.save({ useObjectStreams: false })), pages = await inspectPages(bytes, 'original')
-  await expect(prepareRedaction(bytes, { overlays: [], pages, redactions: [{ id: 'a', pageId: pages[0].id, x: 60, y: 60, width: 30, height: 30, fill }] } as never, nodeEnv())).rejects.toThrow()
+  const result = await prepareRedaction(bytes, { overlays: [], pages, redactions: [{ id: 'a', pageId: pages[0].id, x: 60, y: 60, width: 30, height: 30, fill }] } as never, nodeEnv())
+  expect(result.plans.map(plan => plan.kind)).toEqual(['precise'])
+  // Both pages show one image now, and it has lost the place, also where the clip of the second page hides it.
+  const streams = (await PDFDocument.load(new Uint8Array(result.source.bytes))).context.enumerateIndirectObjects().flatMap(([, o]) => o instanceof PDFRawStream ? [o] : [])
+  expect(streams.filter(o => o.dict.get(n('Width'))?.toString() === String(WIDTH))).toHaveLength(1)
+  expect(streams.filter(o => Buffer.from(o.contents).includes(Buffer.from(fax())))).toEqual([])
+  expect((await dark(new Uint8Array(result.source.bytes), PLACES))[1]).toBe(true)
+  expect(await dark(new Uint8Array(result.source.bytes), [[70, 70]])).toEqual([false])
 })
 
 it.each<[string, Record<string, unknown>, string]>([

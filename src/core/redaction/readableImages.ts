@@ -9,6 +9,7 @@ import { grow, pixelArea, userBox, type Box, type RemovalArea } from './removeGe
 import { jpxInfo } from './jpxInfo'
 import { baseSpace } from './removeImages'
 import { applyFilter, filterChain } from './removeStreams'
+import { pointTo } from './removeShared'
 import { imagesUnder } from './sharedObjects'
 
 const key = PDFName.of
@@ -96,6 +97,7 @@ export async function withReadableImages(bytes: Uint8Array, areas: readonly Remo
   for (const image of [...found]) for (const mask of ['SMask', 'Mask']) { const own = image.dict.lookup(key(mask)); if (own instanceof PDFRawStream) found.add(own) }
   const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, n) => byte === b[n])
   const streams = context.enumerateIndirectObjects().flatMap(([ref, object]) => object instanceof PDFRawStream ? [{ ref, object }] : [])
+  const merged = new Map<PDFRef, PDFRef>(), entriesOf = ({ dict }: PDFRawStream) => dict.entries().filter(([name]) => name !== key('Length') && name !== key('Name')).map(entry => entry.join(' ')).sort().join(' ')
   const plain: { ref: PDFRef; image: PDFRawStream; own: Pixels }[] = []
   for (const image of found) {
     const own = await pixels(image)
@@ -103,8 +105,14 @@ export async function withReadableImages(bytes: Uint8Array, areas: readonly Remo
     // The check that no original stays compares data. Second objects with the same data have to become the same pixels with
     // it; where one reads them in another way, all stay as they are, and every page that shows one becomes an image.
     const twins = streams.filter(({ object }) => same(object.contents, image.contents)), read = await Promise.all(twins.map(({ object }) => object === image ? own : pixels(object)))
-    if (read.every(twin => twin && same(twin.data, own.data))) plain.push(...twins.map(({ ref, object }, n) => ({ ref, image: object, own: read[n]! })))
+    if (!read.every(twin => twin && same(twin.data, own.data))) continue
+    // Copies that say the same become one object, or the original would stay in the one no area lies on. Others stay as they are.
+    if (new Set(twins.map(({ object }) => entriesOf(object))).size > 1) continue
+    for (const { ref } of twins.slice(1)) merged.set(ref, twins[0].ref)
+    plain.push({ ref: twins[0].ref, image: twins[0].object, own })
   }
+  if (merged.size) pointTo(doc, merged)
+  for (const ref of merged.keys()) context.delete(ref)
   let changed = false
   for (const { ref, image, own } of plain) {
     const entries: Record<string, PDFObject> = {}

@@ -63,6 +63,8 @@ export interface RemovalArea { pageIndex: number; x: number; y: number; width: n
   fromText?: boolean
   /** Drawn or placed by hand: meant for all it visibly lies on, so only text it does not reach may be spared (`fitAreas`). */
   byHand?: boolean
+  /** Set by the remover on an area by hand it shortened for the letters beside it: the area as asked, by which all else went. */
+  asked?: { x: number; y: number; width: number; height: number }
 }
 /** The area as far as pixels are painted. */
 export const pixelArea = ({ margin, ...area }: RemovalArea): RemovalArea => margin ? withMargin(area, margin) : area

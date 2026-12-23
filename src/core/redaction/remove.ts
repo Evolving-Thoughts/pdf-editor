@@ -40,10 +40,10 @@ interface RemovalResult {
 const toBox = (rect: { x: number; y: number; width: number; height: number }): Box => ({ x0: rect.x, y0: rect.y, x1: rect.x + rect.width, y1: rect.y + rect.height })
 
 /** Reads and rewrites one page; changes reach the page only through `apply`, after everything was understood. */
-function planPage(page: PDFPage, frame: Box, areas: readonly AreaBox[], fonts: RemovalFonts, paintBars: boolean, shared: PageScope['shared'], copies: CopyBook, removed: ReadonlySet<PDFRef>) {
+function planPage(page: PDFPage, frame: Box, areas: readonly AreaBox[], fonts: RemovalFonts, paintBars: boolean, shared: PageScope['shared'], copies: CopyBook, removed: ReadonlySet<PDFRef>, letters?: readonly AreaBox[]) {
   const counts: RemovedCounts = { glyphs: 0, images: 0, paths: 0, annotations: 0 }
   const context = page.doc.context
-  const scope: PageScope = { context, frame, areas, fonts, counts, marked: [], shared, copies, touchedGlyphs: [], outlined: new Set() }
+  const scope: PageScope = { context, frame, areas, letters, fonts, counts, marked: [], shared, copies, touchedGlyphs: [], outlined: new Set() }
   const resources = new StreamResources(page.node.Resources(), context)
   const walked = walk(scope, contentOf(page.node.lookup(PDFName.of('Contents')), context), resources, IDENTITY, 0)
   const annotations = planAnnotations(page, scope, resources, removed)
@@ -123,15 +123,17 @@ export async function removeUnderAreas(bytes: Uint8Array, areas: readonly Remova
     const visible = shownFrame(frame[1], frame[2])
     const boxesOf = (list: readonly RemovalArea[]): AreaBox[] => list.map(a => ({ box: userBox(a, ...frame), fill: a.fill, ...(a.margin ? { wide: userBox(pixelArea(a), ...frame) } : {}) }))
     const own = areas.filter(a => a.pageIndex === index)
-    let boxes = boxesOf(own)
+    let boxes = boxesOf(own), letters: AreaBox[] | undefined
     try {
       let plan = planPage(page, visible, boxes, fonts, options.paintBars ?? true, shared, copies, removed)
       const fitted = fitAreas(own, plan.touched, displayToUser(...frame))
       if (fitted.some((area, n) => area !== own[n])) {
         copies.discard()
-        boxes = boxesOf(fitted)
-        plan = planPage(page, visible, boxes, fonts, options.paintBars ?? true, shared, copies, removed)
-        own.forEach((area, n) => done.set(area, fitted[n]))
+        // By hand only the letters are told apart by the shorter area; the bar, shapes, images and annotations keep the whole.
+        letters = boxesOf(fitted)
+        boxes = letters.map((box, n) => own[n].byHand ? boxes[n] : box)
+        plan = planPage(page, visible, boxes, fonts, options.paintBars ?? true, shared, copies, removed, letters)
+        own.forEach((area, n) => { const { x, y, width, height } = area; done.set(area, area.byHand && fitted[n] !== area ? { ...fitted[n], asked: { x, y, width, height } } : fitted[n]) })
       }
       // Shapes may show the word instead of the text over them (outlines, a scan's hidden text): where one could be part of a
       // letter, or the text is hidden, an area cut short of the next line reaches its full margin.
@@ -139,7 +141,8 @@ export async function removeUnderAreas(bytes: Uint8Array, areas: readonly Remova
       const overShapes = (n: number) => !!boxes[n].wide && (outlined.has(n) || allHidden(n))
       if (boxes.some((_, n) => overShapes(n))) {
         copies.discard()
-        plan = planPage(page, visible, boxes.map((area, n) => overShapes(n) ? { box: area.wide!, fill: area.fill } : area), fonts, options.paintBars ?? true, shared, copies, removed)
+        const full = (list: readonly AreaBox[]) => list.map((area, n) => overShapes(n) ? { box: boxes[n].wide!, fill: area.fill } : area)
+        plan = planPage(page, visible, full(boxes), fonts, options.paintBars ?? true, shared, copies, removed, letters && full(letters))
       }
       for (const ref of plan.apply()) removed.add(ref)
       copies.commit()

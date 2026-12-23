@@ -40,17 +40,21 @@ export class CopyBook {
     const target = new Map<PDFRef, PDFRef>()
     for (const [root, latest] of this.latestOf) target.set(root, latest)
     for (const [copy, root] of this.rootOf) if (copy !== this.latestOf.get(root)) target.set(copy, this.latestOf.get(root)!)
-    if (!target.size) return
-    const seen = new Set<PDFObject>()
-    const visit = (value: PDFObject) => {
-      if (seen.has(value)) return
-      seen.add(value)
-      if (value instanceof PDFStream) visit(value.dict)
-      else if (value instanceof PDFDict) for (const [key, item] of value.entries()) { const to = item instanceof PDFRef ? target.get(item) : undefined; if (to) value.set(key, to); else visit(item) }
-      else if (value instanceof PDFArray) value.asArray().forEach((item, i) => { const to = item instanceof PDFRef ? target.get(item) : undefined; if (to) value.set(i, to); else visit(item) })
-    }
-    for (const [ref, object] of doc.context.enumerateIndirectObjects()) if (!target.has(ref)) visit(object)
+    if (target.size) pointTo(doc, target)
   }
+}
+
+/** Every reference to a key of `target` leads to its value instead. */
+export function pointTo(doc: PDFDocument, target: ReadonlyMap<PDFRef, PDFRef>) {
+  const seen = new Set<PDFObject>()
+  const visit = (value: PDFObject) => {
+    if (seen.has(value)) return
+    seen.add(value)
+    if (value instanceof PDFStream) visit(value.dict)
+    else if (value instanceof PDFDict) for (const [key, item] of value.entries()) { const to = item instanceof PDFRef ? target.get(item) : undefined; if (to) value.set(key, to); else visit(item) }
+    else if (value instanceof PDFArray) value.asArray().forEach((item, i) => { const to = item instanceof PDFRef ? target.get(item) : undefined; if (to) value.set(i, to); else visit(item) })
+  }
+  for (const [ref, object] of doc.context.enumerateIndirectObjects()) if (!target.has(ref)) visit(object)
 }
 
 /** Stream data of every original that lost content to its copy: the finished file is checked for it (an original must not survive). */

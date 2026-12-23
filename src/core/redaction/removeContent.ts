@@ -26,6 +26,8 @@ export interface PageScope {
   /** The part of the page that is shown. */
   frame: Box
   areas: readonly AreaBox[]; fonts: RemovalFonts; counts: RemovedCounts; marked: MarkedTouch[]
+  /** The areas as far as letters go by them, in the same order: one by hand spares the lines beside it (`fitAreas`), while all else under it goes. */
+  letters?: readonly AreaBox[]
   /** Collects every removed glyph with the areas it touches. */
   touchedGlyphs: TouchedGlyph[]
   /** Appearances of empty fields, which show a frame at most: losing a piece of it is no loss of content. With the field's rectangle. */
@@ -222,6 +224,8 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
   /** Shows a string: returns the pieces to write when a glyph was removed, otherwise undefined. */
   const show = (bytes: Uint8Array): Piece[] | undefined => {
     const font = gs.font ?? fallback('unknown-operator', msg('redaction.content.textWithoutSelectedFont'))
+    // What a glyph of a Type 3 font draws is content like any other.
+    const letters = font.type3 ? areas : scope.letters ?? areas
     const pieces: Piece[] = []
     let removedAny = false, offset = 0
     for (const { code, length } of font.split(bytes)) {
@@ -237,7 +241,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
       const m = compose(tm, gs.ctm)
       const cell = down && { a: down.cell.x0 * gs.size * gs.Th, b: down.cell.x1 * gs.size * gs.Th, c: down.cell.y0 * gs.size + gs.Ts, d: down.cell.y1 * gs.size + gs.Ts }
       const place: Box = cell ? { x0: Math.min(cell.a, cell.b), x1: Math.max(cell.a, cell.b), y0: Math.min(cell.c, cell.d), y1: Math.max(cell.c, cell.d) } : { x0, y0: Math.min(ya, yd) + gs.Ts, x1, y1: Math.max(ya, yd) + gs.Ts }
-      let hit = hitsArea(quad(m, place))
+      let hit = letters.some(a => overlaps(quad(m, place), a.box))
       if (font.type3) {
         font.type3.check(code)
         if (!hit) hit = hitsArea(quad(compose(font.type3.matrix, compose([gs.size * gs.Th, 0, 0, gs.size, 0, gs.Ts], m)), font.type3.bbox))
@@ -247,7 +251,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         const reach = OFF_PAGE / Math.max(1e-6, down ? Math.hypot(m[2], m[3]) : Math.hypot(m[0], m[1]))
         const far = (low: number, high: number) => [low - reach, high + reach], [from, to] = down ? far(place.y0, place.y1) : far(place.x0, place.x1), lies = quad(m, place)
         const middle = (place.x0 + place.x1) / 2, line = quad(m, down ? { x0: middle, x1: middle, y0: from, y1: to } : { x0: from, x1: to, y0: CORE.from * gs.size + gs.Ts, y1: CORE.to * gs.size + gs.Ts })
-        hit = areas.some(a => runsOff(lies, line, a.box, scope.frame))
+        hit = letters.some(a => runsOff(lies, line, a.box, scope.frame))
       }
       if (hit) {
         if (gs.Tr >= 4) fallback('unknown-operator', msg('redaction.content.textUsedAsClipWouldChange'))
@@ -256,7 +260,7 @@ export function walk(scope: PageScope, text: string, resources: StreamResources,
         const middle = (place.x0 + place.x1) / 2, half = (CORE.to - CORE.from) / 2 * Math.abs(gs.size)
         const box = quad(m, place), core = quad(m, down ? { ...place, x0: middle - half, x1: middle + half } : { x0, y0: CORE.from * gs.size + gs.Ts, x1, y1: CORE.to * gs.size + gs.Ts })
         const ink = down || font.type3 ? box : quad(m, { x0, y0: INK.from * gs.size + gs.Ts, x1, y1: INK.to * gs.size + gs.Ts })
-        areas.forEach((a, area) => { if (overlaps(box, a.box)) scope.touchedGlyphs.push({ area, box, core, ink, along: down ? [-m[2], -m[3]] : [m[0], m[1]], hidden: gs.Tr === 3 }) })
+        letters.forEach((a, area) => { if (overlaps(box, a.box)) scope.touchedGlyphs.push({ area, box, core, ink, along: down ? [-m[2], -m[3]] : [m[0], m[1]], hidden: gs.Tr === 3 }) })
         let shift = 0
         if (down || gs.Th !== 0) {
           if (gs.size !== 0) shift = -(advance * gs.size + spacing) * 1000 / gs.size

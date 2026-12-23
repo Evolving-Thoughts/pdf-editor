@@ -140,7 +140,13 @@ export async function finishRedaction({ removed, pages, rasters, areas, canaries
   bytes = await cleanImages(bytes)
   if (canaries.length) bytes = await withoutTellingNames(bytes, deriveCanaries(canaries)) ?? bytes
   // Every canary is searched; only a word's occurrence as a whole name or a field's name is structure (Codex review 15).
-  const check = () => verifyRedaction(bytes, areas, { texts: canaries, structural: true })
+  const asked = areas.flatMap(area => area.asked ? [{ ...area, ...area.asked }] : [])
+  const check = async () => {
+    const report = await verifyRedaction(bytes, areas, { texts: canaries, structural: true })
+    // An area by hand that was shortened for the letters beside it: all else has to be gone from the whole of it.
+    const rest = asked.length ? (await verifyRedaction(bytes, asked, { texts: [] })).findings.filter(({ kind }) => !['glyph', 'width-residue', 'font'].includes(kind)) : []
+    return { ...report, ok: report.ok && !rest.length, findings: [...report.findings, ...rest] }
+  }
   let report = await check()
   // A word left in hints is the person's choice, also where the check passes over it (a name that is the word itself, other
   // capitals); the file without them has to pass the same check.

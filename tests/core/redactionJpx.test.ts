@@ -65,6 +65,18 @@ describe.each([
   })
 })
 
+it.each([['grey', greyJpx, GREY], ['colour', colourJpx, COLOUR]] as const)('a copy of the same image (%s) as an object of its own loses it too: no original stays', async (_, data, entries) => {
+  const doc = await PDFDocument.load(await file(data, entries, 3))
+  for (const page of doc.getPages().slice(1)) {
+    const objects = page.node.normalizedEntries().XObject, scan = objects.lookup(n('Scan')) as PDFRawStream
+    objects.set(n('Scan'), doc.context.register(PDFRawStream.of(scan.dict.clone(), scan.contents.slice())))
+  }
+  const result = await redact(new Uint8Array(await doc.save({ useObjectStreams: false }))), out = new Uint8Array(result.source.bytes)
+  expect(result.plans.map(plan => plan.kind)).toEqual(['precise'])
+  expect(await holds(out, data)).toBe(false)
+  for (const index of [0, 1, 2]) expect((await picture(out, index))(75, 75)).toEqual([255, 255, 255])
+})
+
 const with16Bit = Uint8Array.from(greyJpx, (byte, i) => i === 42 ? 15 : byte), halved = Uint8Array.from(colourJpx, (byte, i) => i === 46 || i === 47 ? 2 : byte)
 it.each<[string, Uint8Array, Entries]>([
   ['transparency inside the data', colourJpx, { ...COLOUR, SMaskInData: 1 }],

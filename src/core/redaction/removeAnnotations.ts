@@ -126,7 +126,9 @@ function sharedEmptyField(field: PDFDict): boolean {
 }
 
 /** `earlier`: widgets already removed from other pages; their fields still list them until the end. */
-export function planAnnotations(page: PDFPage, scope: PageScope, resources: StreamResources, earlier: ReadonlySet<PDFRef> = new Set()): AnnotationPlan {
+export function planAnnotations(page: PDFPage, pageScope: PageScope, resources: StreamResources, earlier: ReadonlySet<PDFRef> = new Set()): AnnotationPlan {
+  // An annotation goes by the whole area, its letters too.
+  const scope: PageScope = { ...pageScope, letters: undefined }
   const context = page.doc.context, annots = page.node.lookup(PDFName.of('Annots'))
   if (annots === undefined) return { draws: '', apply: () => [] }
   if (!(annots instanceof PDFArray)) return fallback('annotation-appearance', msg('redaction.annotation.annotationsPageCannotRead'))
