@@ -14,4 +14,8 @@ declare module 'pdfjs-dist/image_decoders/pdf.image_decoders.mjs' {
     parse(data: Uint8Array): void
     getData(options: { width: number; height: number; forceRGB?: boolean; forceRGBA?: boolean; isSourcePDF?: boolean }): Uint8ClampedArray
   }
+  /** `numComponents`: samples per pixel in the result; null or an error for what it cannot read. */
+  export class JpxImage {
+    static get instance(): { decode(bytes: Uint8Array, options: { numComponents: number }): Promise<Uint8Array | Uint8ClampedArray | null> }
+  }
 }

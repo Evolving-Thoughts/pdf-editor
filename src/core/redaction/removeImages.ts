@@ -29,7 +29,7 @@ const unsupported = (detail: Msg): never => fallback('image-filter', detail)
 export const unitSquare = (ctm: Matrix) => [map(ctm, 0, 0), map(ctm, 1, 0), map(ctm, 1, 1), map(ctm, 0, 1)]
 
 const numberOf = (value: PDFObject | undefined) => value instanceof PDFNumber ? value.asNumber() : undefined
-function baseSpace(value: PDFObject | undefined, dict: PDFDict): Base | undefined {
+export function baseSpace(value: PDFObject | undefined, dict: PDFDict): Base | undefined {
   const plain = nameOf(value)
   if (plain === 'DeviceGray' || plain === 'G' || plain === 'CalGray') return { kind: 'gray', n: 1 }
   if (plain === 'DeviceRGB' || plain === 'RGB' || plain === 'CalRGB') return { kind: 'rgb', n: 3 }

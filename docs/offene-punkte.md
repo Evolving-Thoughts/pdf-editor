@@ -11,11 +11,10 @@ Gesammelt am 2026-12-20 aus den Ticket-Dokus T11 bis T36, bevor sie entfernt wur
 - Gemessen an 40 LibreOffice-PDFs (26.8, je 20 aus Writer und aus DOCX, zehn Schriften, deutsche Geschäftstexte; `scripts/measure-missing-glyphs.mjs`, 2026-12-21): Von allen Absatz×Zeichen-Paaren fehlen 35 % (die Schriften sind Teilmengen), davon lassen sich 1,3 % aus einer anderen Teilmenge derselben Schrift holen; 16 der 40 PDFs haben mindestens einen solchen Fall. Nicht gemessen: PDFs aus Microsoft Word (nicht installiert).
 
 - **Schwärzen** (gemessen 2026-12-23 mit kg1, fw9, dod_character, W-4, 1040, I-9, Bonn und Marburg: keine Seite wird zum Bild, kein Buchstabe eines geschwärzten Worts bleibt). Bewusst so, die Gründe stehen in ADR-005:
-  - Weiter zum Bild führen: Kachelmuster, Verläufe aus Netzen oder unruhigen Abtasttabellen, durchscheinende Verläufe, durchscheinende Umrandungen gefüllter Formen.
+  - Weiter zum Bild führen: Kachelmuster, Verläufe aus Netzen oder unruhigen Abtasttabellen, durchscheinende Verläufe, durchscheinende Umrandungen gefüllter Formen, JPEG-2000-Bilder mit mehr als 8 Bit, eigener Transparenz oder Farbtabelle, YCC-Farben oder verkleinerten Farbkanälen.
   - Text, der wirklich über ein gefundenes Wort gesetzt ist, geht mit, und der Balken zeigt es. Wer eine hohe Klammer selbst schwärzt oder einen Rahmen über schrägen Text zieht, nimmt die Zeilen daneben mit: Der Balken ist ein Rechteck, und was unter ihm liegt, muss gehen.
 - **Schwärzen, noch offen:**
-  - Bilder in JPEG 2000 machen die Seite weiter zum Bild; zum Prüfen fehlt eine echte Beispieldatei.
-  - Nennt eine Schrift ihre Zeichen viel schmaler, als sie sie zeichnet, ragt auf Seiten, die zum Bild werden, der letzte Buchstabe über den Balken hinaus (nachgestellt mit halbierten Breiten, in echten Dateien nicht gesehen).
+  - Nennt eine Schrift ihre Zeichen viel schmaler, als sie sie zeichnet, ragt auf Seiten, die zum Bild werden, der letzte Buchstabe über den Balken hinaus. Die Vorschau zeigt denselben Balken über derselben Darstellung, der Buchstabe steht also auch dort daneben (nachgestellt mit halbierten Breiten, in echten Dateien nicht gesehen).
 
 ## Auf echtem Gerät prüfen
 
